@@ -71,7 +71,9 @@ vec3 applyAtmos(vec3 col, vec3 wp){
   col=mix(col,hazeColor(dir),f);
   if(cameraPosition.y<uUnderwaterSurface){
     float wet=dir.y>0.001?min(d,(uUnderwaterSurface-cameraPosition.y)/dir.y):d;
-    col=mix(col*vec3(.72,.91,.94),vec3(.12,.39,.43),1.-exp(-max(0.,wet)*.13));
+    float absorption=1.-exp(-max(0.,wet)*.22);
+    col=mix(col,col*vec3(.72,.91,.94),absorption);
+    col=mix(col,vec3(.12,.39,.43),1.-exp(-max(0.,wet)*.13));
   }
   return grade(col);
 }`
@@ -716,7 +718,8 @@ function makeOcean() {
   return m;
 }
 function makeRivers() {
-  const group = new Group(), mists = [];
+  const group = new Group(), mists = [], ribbons = [];
+  const addRibbon=(run,width,mat)=>{const mesh=ribbon(run,width,mat);ribbons.push(mesh.geometry);group.add(mesh);};
   const ribbonMat = waterMaterial(
     /* glsl */
     `
@@ -762,14 +765,15 @@ function makeRivers() {
       }
       let j = i;
       while (j < pts.length - 1 && steep(pts[j], pts[j + 1])) j++;
-      if (run.length > 1) group.add(ribbon(run, r.width, ribbonMat));
+      if (run.length > 1) addRibbon(run, r.width, ribbonMat);
       group.add(fallSheet(pts[i], pts[j], r.width, fallMat));
       mists.push(...fallMist(pts[j], r.width, group));
       run = [pts[j]];
       i = j - 1;
     }
-    if (run.length > 1) group.add(ribbon(run, r.width, ribbonMat));
+    if (run.length > 1) addRibbon(run, r.width, ribbonMat);
   }
+  group.userData.waterSurfaceAt=createRiverWaterSampler(ribbons);
   group.userData.update = (t) => {
     for (const s of mists) {
       const k = (Math.sin(t * s.userData.f + s.userData.ph) + 1) * 0.5;
@@ -779,6 +783,38 @@ function makeRivers() {
     }
   };
   return group;
+}
+// Sample rendered ribbon triangles. Waterfall sheets are not swim surfaces.
+function createRiverWaterSampler(geometries){
+  const cellSize=24,cells=new Map(),key=(x,z)=>x+":"+z;
+  for(const geometry of geometries){
+    const p=geometry.getAttribute("position").array,idx=geometry.index.array;
+    for(let i=0;i<idx.length;i+=3){
+      const a=idx[i]*3,b=idx[i+1]*3,c=idx[i+2]*3;
+      const ax=p[a],az=p[a+2],bx=p[b],bz=p[b+2],cx=p[c],cz=p[c+2];
+      const det=(bx-ax)*(cz-az)-(bz-az)*(cx-ax);
+      if(Math.abs(det)<1e-8)continue;
+      const t=[ax,az,p[a+1],bx-ax,bz-az,p[b+1]-p[a+1],cx-ax,cz-az,p[c+1]-p[a+1],1/det];
+      for(let x=Math.floor(Math.min(ax,bx,cx)/cellSize);x<=Math.floor(Math.max(ax,bx,cx)/cellSize);x++){
+        for(let z=Math.floor(Math.min(az,bz,cz)/cellSize);z<=Math.floor(Math.max(az,bz,cz)/cellSize);z++){
+          const k=key(x,z);let list=cells.get(k);if(!list)cells.set(k,list=[]);list.push(t);
+        }
+      }
+    }
+  }
+  let lastX=NaN,lastZ=NaN,lastY=null;
+  return (x,z)=>{
+    if(x===lastX&&z===lastZ)return lastY;
+    let y=null;
+    for(const [ax,az,ay,bx,bz,by,cx,cz,cy,inv] of cells.get(key(Math.floor(x/cellSize),Math.floor(z/cellSize)))??[]){
+      const dx=x-ax,dz=z-az,u=(dx*cz-dz*cx)*inv,v=(bx*dz-bz*dx)*inv;
+      if(u>=-1e-7&&v>=-1e-7&&u+v<=1+1e-7){
+        const height=ay+u*by+v*cy;
+        y=y===null?height:Math.max(y,height);
+      }
+    }
+    lastX=x;lastZ=z;lastY=y;return y;
+  };
 }
 function ribbon(run, width, mat2) {
   const across = 8, pos = [], idx = [], lim = CFG.half - 40;

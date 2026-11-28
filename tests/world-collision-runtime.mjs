@@ -1229,3 +1229,23 @@ playerEnv.install(null);
   }
   console.log('PASS cross-source mesh and mixed coplanar seams');
  }
+
+{
+ const cameraEnv=Function('WorldCollision','Fog','shared','PLAYER','playerTerrain','waterLevel',
+   'var CONTACT_SKIN=.002;'+slicePart(gameplay,'var SWIM_IN =','var BOUND =')+
+   'return {underwaterSurfaceAt,createWaterView};');
+ const wetBridge=createRuntimeCollisionBridge({...env,stairUV:()=>[0,0,1],stairMinV:-1,stairMaxV:1});
+ wetBridge.setRegion('wet-camera');
+ wetBridge.water({contains:(x,z)=>x>0&&x<4&&z>0&&z<4,surfaceAt:(x)=>x*.25,bottomAt:()=>-3,
+   bounds:{center:[2,-1,2],half:[2,2,2]}});
+ const shared={uUnderwaterSurface:{value:-1e6}},baseFog={},scene={fog:baseFog},renderer={domElement:{style:{filter:'contrast(1.05)'}}};
+ const {underwaterSurfaceAt,createWaterView}=cameraEnv(wetBridge,class Fog{},shared,{radius:.35,body:1.72},()=>{throw Error('legacy terrain fallback');},()=>{throw Error('legacy water fallback');});
+ const update=createWaterView(scene,renderer),camera={position:{x:2,y:0,z:2}};
+ assert.equal(underwaterSurfaceAt(2,0,2),.5);assert.equal(underwaterSurfaceAt(2,.5,2),null);
+ assert.equal(underwaterSurfaceAt(2,-3.01,2),null);assert.equal(underwaterSurfaceAt(4,0,2),null);
+ update(camera);assert.notEqual(scene.fog,baseFog);assert.equal(shared.uUnderwaterSurface.value,.5);
+ camera.position.x=4;update(camera);assert.equal(scene.fog,baseFog);assert.equal(renderer.domElement.style.filter,'contrast(1.05)');
+ camera.position.x=2;update(camera);wetBridge.suspendRegion('wet-camera');update(camera);
+ assert.equal(scene.fog,baseFog);assert.equal(shared.uUnderwaterSurface.value,-1e6);
+ console.log('PASS: registered water camera boundaries, sloped surface, region suspension and filter restoration');
+}

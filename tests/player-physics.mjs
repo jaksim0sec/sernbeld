@@ -37,6 +37,11 @@ clear();terrain=()=>-3;water=()=>0;p=player(0,0,-3);tick(p,input(1,0),180);asser
 clear();terrain=()=>-3;water=()=>0;box(4,0,-.96,6,4,-3);p=player(0,0,-3);
 tick(p,input(),180);assert(p.swimming,'deep water must enter swim');
 tick(p,input(1,0),90);assert(p.pos.x>1.1&&!p.swimming&&p.onGround,'reachable shallow shelf exit failed '+JSON.stringify(p.pos));
+clear();terrain=()=>-3;water=()=>0;box(2,0,-1.18,2,4,-3);box(5,0,-.9,4,4,-3);p=player(0,0,-3);
+tick(p,input(),180);let reachedIntermediate=false;
+for(let k=0;k<180;k++){tick(p,input(1,0));reachedIntermediate||=p.swimming&&p.pos.x>1.2&&p.pos.x<2.8&&p.pos.y>=-1.181;}
+assert(reachedIntermediate,'intermediate submerged shelf must not block a bank approach');
+assert(!p.swimming&&p.pos.x>3&&p.onGround,'two-stage submerged exit failed '+JSON.stringify(p.pos));
 clear();terrain=()=>-3;water=()=>0;box(2,0,2,2,4,-3);p=player(0,0,-3);
 tick(p,input(),180);tick(p,input(1,0),90);assert(p.swimming&&p.pos.x<.7,'swimming passed through tall wall');
 clear();terrain=()=>-3;water=(x)=>x<2?0:-100;p=player(0,0,-3);
@@ -586,4 +591,21 @@ for(const a of [3.04,4.64,6.24,1.44]){
     assert(landed,'split tread top-out failed '+JSON.stringify({side,i,offset,pos:p.pos}));
   }
   console.log('PASS: 30 split stair side top-outs');
+}
+
+{
+ const createSampler=Function(part(render,'function createRiverWaterSampler','function ribbon(')+'return createRiverWaterSampler;')();
+ const geometry=(p,idx)=>({getAttribute:()=>({array:new Float32Array(p)}),index:{array:idx}});
+ const base=geometry([0,4,0,8,6,0,2,5,4,10,7,4],[0,1,2,1,3,2]);
+ const high=geometry([3,9,1,4,9,1,3,9,2],[0,1,2]);
+ const surface=createSampler([base,high]);
+ assert.equal(surface(-.01,0),null);assert.equal(surface(0,0),4);
+ assert.equal(surface(2,4),5);assert.equal(surface(10,4),7);
+ assert.equal(surface(0,4),null);assert.equal(surface(9,0),null);
+ assert.equal(surface(3.2,1.2),9);assert.equal(surface(3.2,1.2),9);
+ assert(Math.abs(surface(5,2)-5.5)<1e-9);
+ assert.equal(createSampler([])(0,0),null);
+ const acrossCell=createSampler([geometry([23,2,23,26,5,23,23,2,26],[0,1,2])]);
+ assert.equal(acrossCell(24,24),3);assert.equal(acrossCell(26,26),null);
+ console.log('PASS: river triangle height, edges, overlap and spatial cells');
 }

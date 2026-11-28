@@ -3050,10 +3050,11 @@ function swimExitSupport(x,z,y,solids){
   const floor=playerFloor(x,z,limit,PLAYER.radius,solids);
   if(!Number.isFinite(floor)||floor<y-CONTACT_SKIN||floor>limit||playerSteepGround(x,z,floor))return null;
   const water=swimWaterAt(x,floor,z);
-  return !water||water.surfaceY-floor<=SWIM_OUT?floor:null;
+  // Admit an intermediate shelf at equilibrium feet without ending swimming early.
+  return !water||water.surfaceY-floor<=FLOAT?floor:null;
 }
 function createWaterView(scene,renderer){
-  const normalFog=scene.fog,waterFog=new Fog(0x397f88,.2,18);
+  const normalFog=scene.fog,normalFilter=renderer.domElement.style.filter,waterFog=new Fog(0x397f88,.2,18);
   let submerged=false;
   return camera=>{
     const {x,y,z}=camera.position,surface=underwaterSurfaceAt(x,y,z);
@@ -3062,7 +3063,7 @@ function createWaterView(scene,renderer){
     if(inside===submerged)return;
     submerged=inside;
     scene.fog=inside?waterFog:normalFog;
-    renderer.domElement.style.filter=inside?"saturate(.78) sepia(.12) brightness(.86)":"";
+    renderer.domElement.style.filter=inside?[normalFilter,"saturate(.78) sepia(.12) brightness(.86)"].filter(v=>v&&v!=="none").join(" "):normalFilter;
   };
 }
 var BOUND = 1500;
@@ -7689,9 +7690,6 @@ async function boot() {
   const waterBounds={center:[0,0,0],half:[BOUND,1000,BOUND]};
   WorldCollision?.water({collisionId:region.id+":sea",bounds:waterBounds,
     contains:(x,z)=>sample(x,z)<CFG.seaLevel,surfaceAt:()=>CFG.seaLevel,bottomAt:sample});
-  WorldCollision?.water({collisionId:region.id+":river",bounds:waterBounds,priority:1,
-    contains:(x,z)=>waterLevel(x,z,sample(x,z))>CFG.seaLevel,
-    surfaceAt:(x,z)=>waterLevel(x,z,sample(x,z)),bottomAt:sample});
   for(const flight of STAIRS)WorldCollision?.stair(flight);
   shared.uSunDir.value.copy(World.sun);
   shared.uHeight.value = World.heightTex;
@@ -7707,6 +7705,10 @@ async function boot() {
   const ocean = makeOcean();
   scene.add(ocean);
   const rivers = makeRivers();
+  const riverSurfaceAt=rivers.userData.waterSurfaceAt;
+  WorldCollision?.water({collisionId:region.id+":river",bounds:waterBounds,priority:1,
+    contains:(x,z)=>{const surface=riverSurfaceAt(x,z);return surface!==null&&surface>CFG.seaLevel;},
+    surfaceAt:riverSurfaceAt,bottomAt:sample});
   scene.add(rivers);
   const blockout = buildBlockout(region);
   scene.add(blockout);
