@@ -539,6 +539,19 @@ export function createRuntimeCollisionBridge({query,inside,local,playerContact,r
   });
   return best;
  }
+ // Search only spatially adjacent active mesh sources on the same plane.
+ function meshCoplanarClimbFace(x,z,y,nx,nz,eps){
+  const bounds={min:[x-eps,y-1e-7,z-eps],max:[x+eps,y+1e-7,z+eps]};
+  let best=null;
+  for(const [id,source] of boundaryCandidates(regionId,bounds)){
+   if(source.type!=="triangleMesh"||source.policy.climb!=="face"||!intersects(source.bounds,bounds))continue;
+   const rec=registry.get(id);if(!rec?.effectiveActive)continue;
+   const hit=meshClimbFace(id,rec.revision,x,z,y,-nx,-nz,-eps,eps);
+   if(!hit||Math.abs(hit.normal[1])>.000001||hit.normal[0]*nx+hit.normal[2]*nz<.9999)continue;
+   if(!best||Math.abs(hit.along)<Math.abs(best.along))best={...hit,id,revision:rec.revision};
+  }
+  return best;
+ }
  function meshSlope(x,z,floor,walkMax){
   if(!Number.isFinite(floor))return undefined;
   const hit=meshSupport(x,z,floor,floor-.002);
@@ -724,5 +737,5 @@ export function createRuntimeCollisionBridge({query,inside,local,playerContact,r
   return true;
  }
  function debugSnapshot(){return {regionId,counts:{...types},registered:handles.size,analyticalIndex:registry.analyticalIndexStats(),boundaryIndex:{regions:boundaryGrids.size,cells:[...boundaryGrids.values()].reduce((n,g)=>n+g.cells.size,0),large:[...boundaryGrids.values()].reduce((n,g)=>n+g.large.size,0),lastCandidates:lastBoundaryCandidates,deferredResident:deferredGeometry.size,deferredLimit:DEFERRED_LIMIT},capabilities:registry.capabilities()};}
- return {setRegion,primitive,roof,terrain,triangleMesh,labSurface,stair,water,support,surfaceAt,hasSurfaceKind,groundSlope,activePrimitives,sampleWater,staticSupport,staticCeiling,meshSupport,meshDescent,meshTraversalEntries,meshMantlePlans,meshClimbEntries,meshClimbFace,meshSlope,staticSweep,surfaceBoundarySweep,overlap,contacts,meshContacts,remove,get:registry.get,suspendRegion:id=>{const changed=registry.suspendRegion(id);traversalEpoch++;return changed;},resumeRegion:id=>{const changed=registry.resumeRegion(id);traversalEpoch++;return changed;},traversalEpoch:()=>traversalEpoch,record:id=>records.get(id)??null,debugSnapshot};
+ return {setRegion,primitive,roof,terrain,triangleMesh,labSurface,stair,water,support,surfaceAt,hasSurfaceKind,groundSlope,activePrimitives,sampleWater,staticSupport,staticCeiling,meshSupport,meshDescent,meshTraversalEntries,meshMantlePlans,meshClimbEntries,meshClimbFace,meshCoplanarClimbFace,meshSlope,staticSweep,surfaceBoundarySweep,overlap,contacts,meshContacts,remove,get:registry.get,suspendRegion:id=>{const changed=registry.suspendRegion(id);traversalEpoch++;return changed;},resumeRegion:id=>{const changed=registry.resumeRegion(id);traversalEpoch++;return changed;},traversalEpoch:()=>traversalEpoch,record:id=>records.get(id)??null,debugSnapshot};
 }

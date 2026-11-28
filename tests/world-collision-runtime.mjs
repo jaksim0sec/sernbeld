@@ -1187,3 +1187,45 @@ playerEnv.install(null);
   playerEnv.install(null);
   console.log('PASS T4-B exact failure caching, fixed-tick budget, resume and invalidation');
 }
+
+ // Split mesh and mixed box/mesh coplanar seams, using real registry and fixed ticks.
+ {
+  for(const mixed of [false,true])for(const dir of [-1,1]){
+   const m=createRuntimeCollisionBridge({...playerEnv,stairUV:()=>[0,0,1],stairMinV:-1,stairMaxV:1});
+   m.setRegion('coplanar-seam');playerEnv.install(m);
+   const x=100,z=101;
+   const wall=(id,a,b,h)=>{
+    const p=[a,0,z],q=[b,0,z],r=[b,h,z],s=[a,h,z];
+    return m.triangleMesh({collisionId:id,triangles:[[p,q,r],[p,r,s]],support:true,climb:true});
+   };
+   const initial=wall('start',x-1,x+1,12);
+   for(let i=0;i<8;i++){
+    const a=x+dir*(1+i*.4),b=x+dir*(1+(i+1)*.4),lo=Math.min(a,b),hi=Math.max(a,b);
+    if(mixed&&i%2===0)playerEnv.addBox({cx:(a+b)/2,cz:z-.5,cy:6+i*.1,hy:6+i*.1,hx:.2,hz:.5,walk:false});
+    else wall('next'+i,lo,hi,12+i*.2);
+   }
+   assert.equal(m.meshCoplanarClimbFace(x,z,1,0,1,.003)?.id,initial.id,'local coplanar mesh query');
+   assert.equal(m.meshCoplanarClimbFace(x,z+.05,1,0,1,.003),null,'off-plane query');
+   const p=new playerEnv.Player();p.teleport(x,z+.41,0,0,0);
+   let jump=true;const grab={...neutral,move:()=>({x:0,y:1,mag:1}),consumeJump:()=>{const j=jump;jump=false;return j}};
+   for(let i=0;i<120;i++)p.advance(1/60,grab,[]);
+   for(let i=0;i<40;i++)p.advance(1/60,neutral,[]);
+   assert(p.traversal,'mesh latch for seam');
+   const start=p.pos.clone(),side={...neutral,move:()=>({x:dir,y:0,mag:1})};let prior=p.traversal;
+   for(let i=0;i<330;i++){
+    p.stamina=100;p.advance(1/60,side,[]);
+    assert.equal(playerEnv.playerContacts(p.pos.x,p.pos.z,p.pos.y,[]).length,0,'mesh seam body clearance');
+    const a=p.traversal;
+    if(a!==prior&&a?.kind==='climb'&&prior){
+     assert.equal(a.hands[1-a.moving],prior.hands[1-a.moving],'mesh seam planted hand');
+     assert.equal(a.feet[a.moving],prior.feet[a.moving],'mesh seam planted foot');
+     assert(a.hands.every(h=>Math.abs(h.point.z-z)<.004&&h.sourceRef&&m.get(h.sourceRef.id)?.effectiveActive),'real mesh/box source per hold');
+    }
+    prior=a;
+   }
+   assert(dir*(p.pos.x-start.x)>1.4,'mesh split wall blocked '+JSON.stringify({mixed,dir,start:start.toArray(),end:p.pos.toArray()}));
+   assert(p.traversalSearchStats.maxTick<=playerEnv.TRAVERSE_QUERY_LIMIT,'seam budget');
+   playerEnv.install(null);
+  }
+  console.log('PASS cross-source mesh and mixed coplanar seams');
+ }

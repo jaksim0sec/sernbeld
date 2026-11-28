@@ -50086,7 +50086,7 @@ function traversalHold(surface,side,y,along) {
 }
 // A latch acquires all four holds. A climb step only searches for its
 // moving hand and opposite foot; the other two are existing anchors.
-function traversalContacts(surface,y,along,scale,lead,root=null,moving=null) {
+function traversalContacts(surface,y,along,scale,lead,root=null,moving=null,resolve=null) {
   const hands=[],feet=[];
   const steepSide=surface.steepSide;
   for(const sign of [-1,1]) {
@@ -50095,10 +50095,10 @@ function traversalContacts(surface,y,along,scale,lead,root=null,moving=null) {
     let hand=null;
     // At a crest, use the last reachable part of the actual face. A wall
     // whose top is within reach is held at its top edge.
-    const want=surface.box?Math.min(y+reach,traversalFaceTop(surface.box,traversalSolidPoint(surface,sign*.195))-.03):y+reach;
+    const want=surface.box&&!resolve?Math.min(y+reach,traversalFaceTop(surface.box,traversalSolidPoint(surface,sign*.195))-.03):y+reach;
     for(const drop of needHand?[0,.14,.28,.42,.56,.70,.84,.98]:[]) {
       if(steepSide&&want-drop<y+.94)break;
-      hand=traversalHold(surface,sign*.195,want-drop,along);
+      hand=resolve?resolve(sign*.195,want-drop):traversalHold(surface,sign*.195,want-drop,along);
       if(hand&&(!root||Math.hypot(hand.point.x-root.x,hand.point.z-root.z)<=.85))break;
       hand=null;
     }
@@ -50107,7 +50107,8 @@ function traversalContacts(surface,y,along,scale,lead,root=null,moving=null) {
     const footY=y+(steepSide?(sign===lead?.46:.52):(sign===lead?.15:.36))*scale;
     let foot=null;
     for(const offset of !needFoot?[]:root?[0,.12,.24,-.12,.36]:[0]){
-      foot=traversalHold(surface,sign*.110,(surface.box?Math.max(footY,Math.min(surface.box.bot+.03,footY+.3)):footY)+offset,along);
+      const h=(surface.box&&!resolve?Math.max(footY,Math.min(surface.box.bot+.03,footY+.3)):footY)+offset;
+      foot=resolve?resolve(sign*.110,h):traversalHold(surface,sign*.110,h,along);
       if(foot&&(!root||Math.hypot(foot.point.x-root.x,foot.point.z-root.z)<=.85))break;
       foot=null;
     }
@@ -50645,7 +50646,61 @@ function traversalSide(player,old,dir,rise=0) {
   }
   return null;
 }
+// A narrow geometric fallback across adjacent coplanar sources. Retain
+// planted holds; each newly acquired hold has its own source reference.
+function traversalCoplanarAt(x,z,y,nx,nz) {
+  return traversalMemo(["coplanar",x,z,y,nx,nz],()=>{
+    const eps=.003;
+    for(const box of traversalPrimitiveCandidates(x,z,eps)){
+      if(box.type!=="box"||!traversalSolid(box)||y<box.bot-1e-8||y>box.top+1e-8)continue;
+      const [lx,lz]=local(box,x,z),u=nx*box.cos-nz*box.sin,v=nx*box.sin+nz*box.cos;
+      if(!(Math.abs(u)>.9999&&Math.abs(v)<.015&&Math.abs(lx-Math.sign(u)*box.hx)<=eps&&Math.abs(lz)<=box.hz+1e-8||
+           Math.abs(v)>.9999&&Math.abs(u)<.015&&Math.abs(lz-Math.sign(v)*box.hz)<=eps&&Math.abs(lx)<=box.hx+1e-8))continue;
+      const axis=Math.abs(u)>Math.abs(v)?0:1;
+      const a=axis===0?Math.sign(u)*box.hx:lx,b=axis===1?Math.sign(v)*box.hz:lz;
+      const px=box.cx+a*box.cos+b*box.sin,pz=box.cz-a*box.sin+b*box.cos;
+      const mx=axis===0?Math.sign(u)*box.cos:Math.sign(v)*box.sin,mz=axis===0?-Math.sign(u)*box.sin:Math.sign(v)*box.cos;
+      if(playerTerrain(px+mx*.045,pz+mz*.045)>y+.015)continue;
+      const surface=traversalBindFace({box,x:px,z:pz,nx:mx,nz:mz});
+      return {surface,point:new Vector3(px,y,pz),normal:new Vector3(mx,0,mz),along:0,sourceRef:surface.sourceRef};
+    }
+    const hit=WorldCollision?.meshCoplanarClimbFace?.(x,z,y,nx,nz,eps);
+    if(!hit)return null;
+    const surface={meshId:hit.id,revision:hit.revision,x:hit.point[0],z:hit.point[2],nx:hit.normal[0],nz:hit.normal[2]};
+    return {surface,point:new Vector3(...hit.point),normal:new Vector3(...hit.normal),along:0,sourceRef:{id:hit.id,revision:hit.revision}};
+  });
+}
+function traversalCoplanarStep(player,old,dir,stride,rise) {
+  const {surface}=old,p=player.pos;
+  if(surface.box?.type==="cyl"||!surface.box&&!surface.meshId||Math.abs(old.tilt)>.025)return null;
+  const origin=traversalAcross(surface,0,old.along??0),dx=surface.nz*stride*dir,dz=-surface.nx*stride*dir;
+  // Sample continuity along the body transfer, not just the destination.
+  // Sub-sample gaps are not an exact topology proof.
+  const count=Math.max(1,Math.ceil(Math.hypot(stride,rise)/.025));
+  const different=s=>s.box!==surface.box||s.meshId!==surface.meshId;
+  let face=null,crossed=false;
+  for(let i=0;i<=count;i++){
+    const t=i/count;
+    face=traversalCoplanarAt(origin.x+dx*t,origin.z+dz*t,p.y+rise*t+.40,surface.nx,surface.nz);
+    if(!face)return null;
+    crossed||=different(face.surface);
+  }
+  const next=face.surface,y=p.y+rise,moving=old.moving===0?1:0,lead=dir>0?1:-1;
+  const to=new Vector3(next.x+next.nx*TRAVERSE_WALL_GAP,y,next.z+next.nz*TRAVERSE_WALL_GAP);
+  const resolve=(side,h)=>{
+    const hold=traversalCoplanarAt(next.x+next.nz*side,next.z-next.nx*side,h,next.nx,next.nz);
+    if(hold)crossed||=different(hold.surface);
+    return hold;
+  };
+  const contacts=traversalContacts(next,y,0,1,lead,to,moving,resolve);
+  if(!contacts||!crossed)return null;
+  const action=traversalStep(player,old,next,to,0,0,moving,lead,contacts);
+  return action&&traversalAnchorsActive(action)?action:null;
+}
 function traversalSideStep(player,old,dir,stride,rise) {
+  return traversalSameSourceSideStep(player,old,dir,stride,rise)??traversalCoplanarStep(player,old,dir,stride,rise);
+}
+function traversalSameSourceSideStep(player,old,dir,stride,rise) {
   const {surface}=old,p=player.pos,step=stride*dir;
   let next,to,along=old.along,tilt=old.tilt;
   if(surface.box){

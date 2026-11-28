@@ -259,6 +259,42 @@ console.log('PASS: fixed-step diagonal movement, wall slide, generic steps, head
   assert(p.traversal&&Math.abs(p.pos.y-y0)<1e-6&&p.pos.x>1.4&&p.pos.x<2,'sideways climb did not hold height or stop at the edge');
   assert(p.traversal.hands.every(h=>Math.abs(h.point.z-1)<1e-8&&h.point.x<=2+1e-8),'sideways palms left the face');
 
+  // Same wall, different collider subdivisions and heights.
+  for(const dir of [-1,1])for(const diagonal of [false,true]){
+    const run=(split,gap=0,blocked=false)=>{
+      clear();
+      if(!split)addBox({cx:0,cz:0,cy:6,hy:6,hx:5,hz:1,walk:false});
+      else{
+        addBox({cx:0,cz:0,cy:6,hy:6,hx:1,hz:1,walk:false});
+        for(let n=0;n<10;n++){
+          const h=12+n*.2;
+          addBox({cx:dir*(1.2+n*.4+gap),cz:0,cy:h/2,hy:h/2,hx:.2,hz:1,walk:false,climbable:!blocked});
+        }
+      }
+      const q=player(0,1.41),grab=input(0,1);grab.jump=true;
+      tick(q,grab,120);tick(q,input(),40);
+      const start=q.pos.clone();let prior=q.traversal;
+      for(let k=0;k<240;k++){
+        q.stamina=100;tick(q,input(dir,diagonal?1:0));assert(clean(q.pos),'split wall penetration');
+        const a=q.traversal;
+        if(a!==prior&&a?.kind==='climb'&&prior){
+          assert(a.hands[1-a.moving]===prior.hands[1-a.moving],'seam moved planted hand');
+          assert(a.feet[a.moving]===prior.feet[a.moving],'seam moved planted foot');
+          assert(a.hands.every(h=>Math.abs(h.point.z-1)<1e-7),'seam hand off plane');
+        }
+        prior=a;
+      }
+      return {x:dir*(q.pos.x-start.x),y:q.pos.y-start.y};
+    };
+    const single=run(false),split=run(true);
+    assert(split.x>1.5&&Math.abs(single.x-split.x)<.35,'split wall stopped at seam '+JSON.stringify({dir,diagonal,single,split}));
+    assert(Math.abs(single.y-split.y)<.35,'split wall changed climb height');
+    if(!diagonal){
+      assert(run(true,.15).x<1.2,'crossed a real gap');
+      assert(run(true,0,true).x<1.2,'crossed nonclimbable neighbor');
+    }
+  }
+
   // A diagonal stick command must produce a single rising lateral contact step.
   for(const dir of [-1,1]){
     clear();addBox({cx:0,cz:0,cy:5,hy:5,hx:5,hz:1,walk:false});
