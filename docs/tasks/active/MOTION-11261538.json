@@ -38,5 +38,5 @@
     "MOVEMENT-002",
     "NPC-11252115"
   ],
-  "next": "MOTION-11261538/T4-C: 지속가능 — lab planar/curved ramps share mesh geometry, curved side departure and 60-degree side mantle pass in Chromium. Remaining: production repro locations for any other invisible blockers, oblique boulder grip drift, user live acceptance and device performance."
+  "next": "MOTION-11261538/T4-C: 지속가능 — traversal hinge limits and grab/pull-up/drop continuity pass on both rigs at 30/60 fps in Chromium. Remaining: rapid in-stage rotations on steep crests, oblique boulder grip drift, physical-device feedback and performance."
 }

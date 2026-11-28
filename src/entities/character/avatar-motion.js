@@ -54,7 +54,8 @@ function armRig(T,actor){
    new T.Vector3(0,-1,0),new T.Vector3(0,0,1),new T.Vector3(-1,0,0))));
   rig[side]={frame,frameInv:frame.clone().invert(),grip,mount,palm:palm.clone(),
    upperRest:actor.B['forearm_'+side].position.clone().normalize(),
-   lowerRest:actor.B['hand_'+side].position.clone().normalize()};
+   lowerRest:actor.B['hand_'+side].position.clone().normalize(),
+   twist:actor.data.bones.find(b=>b.id==='forearm_'+side).axes[1]};
  }
  return actor._armRig=rig;
 }
@@ -86,6 +87,17 @@ function twistAbout(T,q,axis){
  return t.lengthSq()<1e-12?new T.Quaternion():t.normalize();
 }
 
+// Transport the prior bend plane as the target direction changes. A pole
+// passing behind the target cannot flip the knee or elbow to the other side.
+export function guideSurfacePole(T,pole,dir,motion,dt){
+ if(!motion.pole){motion.pole=pole.clone();return;}
+ const prior=motion.pole.addScaledVector(dir,-motion.pole.dot(dir));
+ if(prior.lengthSq()<1e-8){prior.copy(pole);return;}
+ prior.normalize();
+ const angle=Math.atan2(dir.dot((motion.cross??=new T.Vector3()).crossVectors(prior,pole)),prior.dot(pole));
+ const step=clamp(angle,-10*dt,10*dt);
+ pole.copy(prior.applyAxisAngle(dir,step));
+}
 // An elbow is not a ball joint: cap flexion at the model's 128-degree range.
 // Calculate the minimum wrist distance from the law of cosines, rather than
 // letting IK invert its pole when the target is too close to the shoulder.
@@ -97,7 +109,7 @@ export function clampArmReach(l1,l2,desired,maxFlex=128){
 
 // Two-bone IK with an explicit elbow pole and forearm twist sharing.
 // wristW and handQW are world-space. poleW points where the elbow should go.
-export function solveArmChain(T,actor,side,wristW,handQW,poleW,{twistShare=.5}={}){
+export function solveArmChain(T,actor,side,wristW,handQW,poleW,{twistShare=.5,surfaceMotion=null,dt=0}={}){
  const rig=armRig(T,actor)[side];
  const upper=actor.B['upper_arm_'+side],lower=actor.B['forearm_'+side],hand=actor.B['hand_'+side];
  const scale=actor.units*actor.group.scale.x;
@@ -113,6 +125,7 @@ export function solveArmChain(T,actor,side,wristW,handQW,poleW,{twistShare=.5}={
   pole.copy(fallback).addScaledVector(dir,-fallback.dot(dir));
  }
  pole.normalize();
+ if(surfaceMotion)guideSurfacePole(T,pole,dir,surfaceMotion,dt);
  if(rig.previousPole)rig.previousPole.copy(pole);else rig.previousPole=pole.clone();
  const along=(distance*distance+l1*l1-l2*l2)/(2*distance),height=Math.sqrt(Math.max(0,l1*l1-along*along));
  const elbow=shoulder.clone().addScaledVector(dir,along).addScaledVector(pole,height);
@@ -126,7 +139,16 @@ export function solveArmChain(T,actor,side,wristW,handQW,poleW,{twistShare=.5}={
  // Share the wrist twist with the forearm (pronation/supination) to avoid a candy-wrapper wrist.
  const handLocal=lowerW.clone().invert().multiply(handQW);
  const twist=twistAbout(T,handLocal,rig.lowerRest);
- lowerW=lowerW.multiply(new T.Quaternion().slerp(twist,twistShare));
+ if(surfaceMotion){
+  const axis=rig.lowerRest,signed=twist.x*axis.x+twist.y*axis.y+twist.z*axis.z;
+  const raw=2*Math.atan2(signed,twist.w),prior=surfaceMotion.rawTwist??0;
+  const delta=raw-prior;
+  surfaceMotion.rawTwist=prior+Math.atan2(Math.sin(delta),Math.cos(delta));
+  const goal=clamp(surfaceMotion.rawTwist*twistShare,rig.twist.min*Math.PI/180,rig.twist.max*Math.PI/180);
+  const previous=surfaceMotion.twist??goal;
+  surfaceMotion.twist=previous+clamp(goal-previous,-9*dt,9*dt);
+  lowerW.multiply(new T.Quaternion().setFromAxisAngle(axis,surfaceMotion.twist));
+ }else lowerW.multiply(new T.Quaternion().slerp(twist,twistShare));
  lower.quaternion.copy(upperW.clone().invert().multiply(lowerW));
  hand.quaternion.copy(lowerW.clone().invert().multiply(handQW));
  return {elbow,wrist,reach:distance/(l1+l2)};
@@ -171,7 +193,7 @@ export function fitSurfaceReachOffset(holds){
   const target=clamp(d,h.min,h.max);
   if(Math.abs(d-target)<1e-7||r<1e-8)continue;
   const allowed=Math.sqrt(Math.max(0,target*target-h.lateral*h.lateral));
-  const factor=(1-allowed/r)*Math.min(1,h.weight*2);
+  const factor=(1-allowed/r)*Math.min(1,h.weight*2)*clamp(r/.10,0,1);
   outward=clamp(outward+x*factor,-.08,.08);
   vertical=clamp(vertical+y*factor,-.28,.28);
  }
@@ -191,13 +213,20 @@ export function fitSurfaceHandReach(T,actor,holds,outward){
  const correction=fitSurfaceReachOffset(constraints);
  return outward.clone().multiplyScalar(correction.outward).add(new T.Vector3(0,correction.vertical,0));
 }
-export function poseSurfaceHand(T,actor,side,contact,normal,fingers,pole,weight){
+export function poseSurfaceHand(T,actor,side,contact,normal,fingers,pole,weight,surfaceMotion,dt){
  if(weight<=0)return;
  const hand=actor.B['hand_'+side];
  const {wrist,orientation}=surfaceHandTarget(T,actor,side,contact,normal,fingers);
  const current=hand.getWorldPosition(new T.Vector3()).lerp(wrist,weight);
  const rotation=hand.getWorldQuaternion(new T.Quaternion()).slerp(orientation,weight);
- return solveArmChain(T,actor,side,current,rotation,pole);
+ // As contact fades, the authored arm regains the bend plane continuously.
+ const influence=clamp(weight/.55,0,1),blend=influence*influence*(3-2*influence);
+ if(blend===1)return solveArmChain(T,actor,side,current,rotation,pole,{surfaceMotion,dt});
+ const joints=['upper_arm_','forearm_','hand_'].map(prefix=>actor.B[prefix+side]);
+ const before=joints.map(bone=>bone.quaternion.clone());
+ const result=solveArmChain(T,actor,side,current,rotation,pole,{surfaceMotion,dt});
+ for(let i=0;i<joints.length;i++)joints[i].quaternion.slerp(before[i],1-blend);
+ return result;
 }
 // Compatibility wrapper: place the wrist at targetWorld with the given hand orientation.
 export function solveArm(T,actor,side,targetWorld,orientationWorld){

@@ -176,12 +176,15 @@ for(const body of ['male','female']){
     const to=outward.clone().multiplyScalar(-.36);to.y=height;
     const hands=[-1,1].map(sign=>({point:across.clone().multiplyScalar(sign*.195).add(new T.Vector3(0,height,0)),normal:new T.Vector3(0,1,0),lip:true}));
     const action={kind:'mantle',surface:{nx:outward.x,nz:outward.z},from,approach,to,hands,tilt:0};
-    for(let frame=26;frame<=59;frame++){
+    // Each lip is a fresh action. Run the reach-in before measuring planted palms.
+    player.teleportId++;
+    for(let frame=0;frame<=59;frame++){
      const t=frame/100;
      player.renderPos.copy(approach).lerp(to,phase(.63,.92,t));
      player.renderPos.y=(height+.045)*phase(.25,.63,t);
      player.renderTraversal={action,t};
      runtime.update(1/60,t,{});
+     if(frame<26)continue;
      for(const [i,side] of ['left','right'].entries()){
       const target=hands[i].point.clone().add(new T.Vector3(0,.029,0)).addScaledVector(outward,-.014);
       const actual=runtime.actor.B['hand_'+side].localToWorld(gripFrame(T,runtime.actor,side).grip.clone());
@@ -233,7 +236,8 @@ for(const body of ['male','female']){
    const from=new T.Vector3(0,0,.368),approach=new T.Vector3(0,0,.7+.38),to=new T.Vector3(0,edgeY+.35,.315);
    const action={kind:'mantle',pull:true,surface:{nx:0,nz:1},from,approach,to,over:to.y+.05,hands,previous,tilt:0};
    let maxError=0;
-   for(let frame=20;frame<=55;frame++){
+   player.teleportId++;
+   for(let frame=0;frame<=55;frame++){
     const t=frame/100;
     player.renderPos.copy(from).lerp(approach,phase(.06,.25,t));
     if(t>=.25){player.renderPos.copy(approach);player.renderPos.y=(action.over)*phase(.25,.63,t);}

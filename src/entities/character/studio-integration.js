@@ -1,6 +1,6 @@
 import {normalizeStudioCharacter} from './appearance.js';
 import {pivotFootTarget} from './schoolyard-motion.js';
-import {animatePlayer,armTargets,mountWeapon,poseGrip,poseSurfaceHand,fitSurfaceHandReach} from './avatar-motion.js';
+import {animatePlayer,armTargets,mountWeapon,poseGrip,poseSurfaceHand,fitSurfaceHandReach,guideSurfacePole} from './avatar-motion.js';
 const clamp01=x=>Math.max(0,Math.min(1,x));
 const phase=(from,to,t)=>{
  const fraction=clamp01((t-from)/(to-from));
@@ -430,30 +430,69 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
   return anchors={chest,eye:chest.clone().add(new T.Vector3(0,.19,.06)),headRest:pivot('head'),
    ankleRest:Math.min(pivot('foot_left').y,pivot('foot_right').y),
    soleOffsets:Object.fromEntries(['left','right'].map(side=>{const rest=footSoleOffsets(T,actor,side);return [side,{rest,world:rest.map(()=>new T.Vector3())}];})),
+   legAxes:Object.fromEntries(actor.data.bones.filter(b=>/^(shin|foot)_(left|right)$/.test(b.id)).map(({id,axes:[spec]})=>[id,{...spec,axis:new T.Vector3(...spec.d).normalize()}])),
    kneeFlex:Object.fromEntries(['left','right'].map(side=>[side,actor.data.bones.find(b=>b.id==='shin_'+side)?.axes[0]?.max]))};
  }
  const flipY=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),Math.PI);
  const upAxis=new T.Vector3(0,1,0),displacement=new T.Vector3();
  const wrap=angle=>Math.atan2(Math.sin(angle),Math.cos(angle));
  const _grip=new T.Vector3(),_blade=new T.Vector3(),_inward=new T.Vector3(),_pole=new T.Vector3();
+ let poseActor=null,poseTeleport=null,lastTraversal=null,traversalTurnFrom=0,poseBlend=null,wasFirst=false;
+ const priorPoseRoot=new T.Vector3(),blendRoot=new T.Vector3();
+ let surfaceMotion=null;
+ const reachOffset=new T.Vector3(),reachDelta=new T.Vector3();
+ function blendTraversalBoundary(dt,root){
+  if(!poseBlend)return;
+  poseBlend.elapsed+=dt;
+  const weight=1-phase(0,poseBlend.duration,poseBlend.elapsed);
+  if(!weight){poseBlend=null;return;}
+  actor.group.position.lerp(blendRoot.copy(root).add(poseBlend.offset),weight);
+  actor.group.quaternion.slerp(poseBlend.rotation,weight);
+  actor.B.pelvis.position.lerp(poseBlend.pelvis,weight);
+  for(const [bone,rotation] of poseBlend.joints)bone.quaternion.slerp(rotation,weight);
+  actor.group.updateWorldMatrix(true,false);
+ }
  function update(dt,t,combat){
   attachWeapons();
   const walking=player.mode==='walk',traversal=player.renderTraversal,firstPerson=!third&&walking&&!traversal;
   for(const weapon of Object.values(weapons))if(weapon)weapon.visible=!traversal;
   actor.group.visible=walking;actor.setFirst(firstPerson);actor.setShadow(!firstPerson);
-  if(!walking){bodyCut=null;bodyY=null;bodyGrounded=false;bodyVelocity=0;runHeadState=null;cameraCut=null;turnFeet={};gaitFeet={};treadFeet={};return;}
+  if(!walking){poseActor=null;poseBlend=null;lastTraversal=null;bodyCut=null;bodyY=null;bodyGrounded=false;bodyVelocity=0;runHeadState=null;cameraCut=null;turnFeet={};gaitFeet={};treadFeet={};return;}
   const pose=attackPose(combat.swing),renderPos=player.renderPos??player.pos;
+  const action=traversal?.action??null,poseReset=poseActor!==actor||poseTeleport!==player.teleportId;
+  if(poseReset){lastTraversal=null;poseBlend=null;}
+  else if(Boolean(action)!==Boolean(lastTraversal)){
+   poseBlend=firstPerson||wasFirst?null:{
+    offset:actor.group.position.clone().sub(priorPoseRoot),rotation:actor.group.quaternion.clone(),
+    pelvis:actor.B.pelvis.position.clone(),joints:Object.values(actor.B).map(bone=>[bone,bone.quaternion.clone()]),
+    duration:action?(action.kind==='mantle'?.19:.20):.23,elapsed:0
+   };
+  }
+  poseActor=actor;poseTeleport=player.teleportId;priorPoseRoot.copy(renderPos);wasFirst=firstPerson;
   const cameraReset=cameraCut!==player.teleportId;
   cameraY=smoothCameraHeight(cameraReset?null:cameraY,renderPos.y,dt,player.onGround&&!player.swimming);
   cameraCut=player.teleportId;
   const aimYaw=player.yaw+Math.PI;
   const steeringYaw=player.keyboardSteering&&!player.swimming&&!player.slide&&Number.isFinite(player.facingYaw)?player.facingYaw+Math.PI:aimYaw;
   if(traversal){
-   bodyYaw=Math.atan2(-traversal.action.surface.nx,-traversal.action.surface.nz);
+   const yaw=Math.atan2(-action.surface.nx,-action.surface.nz);
+   if(!lastTraversal){
+    surfaceMotion={left:{arm:{},leg:{}},right:{arm:{},leg:{}}};
+    reachOffset.set(0,0,0);
+   }
+   if(action!==lastTraversal)traversalTurnFrom=lastTraversal?bodyYaw:yaw;
+   bodyYaw=yaw+wrap(traversalTurnFrom-yaw)*(1-phase(0,.44,traversal.t));
+   lastTraversal=action;
    gaitSpeed=0;bodyY=null;bodyGrounded=false;bodyVelocity=0;runHeadState=null;turnFeet={};gaitFeet={};treadFeet={};
-   poseTraversal(traversal.action,traversal.t,renderPos);
+   poseTraversal(action,traversal.t,renderPos,dt);
+   blendTraversalBoundary(dt,renderPos);
+   for(const side of ['left','right']){
+    limitLegHinge(actor.B['shin_'+side],bodyAnchors().legAxes['shin_'+side]);
+    limitLegHinge(actor.B['foot_'+side],bodyAnchors().legAxes['foot_'+side],surfaceMotion[side].leg,dt);
+   }
    return;
   }
+  lastTraversal=null;
   const bodyReset=bodyCut!==player.teleportId;
   if(bodyReset){bodyYaw=firstPerson?aimYaw:steeringYaw;bodyCut=player.teleportId;gaitSpeed=0;bodyVelocity=0;runHeadState=null;actor._combatStance=null;turnFeet={};gaitFeet={};treadFeet={};}
   const grounded=!firstPerson&&player.onGround&&!player.swimming;
@@ -610,6 +649,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
    }
    poseGrip(T,actor,side,_grip,_blade,_inward,_pole);
   }
+  blendTraversalBoundary(dt,renderPos);
  }
  // Ground-adaptive two-segment leg pose. This is presentation only; it
  // never writes player position/velocity. Preserve the swing phase and lift
@@ -684,7 +724,19 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
    solveFoot(a,side,goalV,footWorldQ,null,bodyAnchors().kneeFlex[side]??135,weight);
   }
  }
- function solveFoot(a,side,target,rotation,preferredPole=null,groundFlex=null,weight=1){
+ function limitLegHinge(bone,spec,motion=null,dt=0){
+  const q=bone.quaternion,angle=wrap(hingeSignedAngle(q,spec.axis));
+  const minimum=spec.min*Math.PI/180,maximum=spec.max*Math.PI/180;
+  let target=Math.max(minimum,Math.min(maximum,angle));
+  if(motion){
+   // The nearest signed twist can wrap at 180 degrees. Track the applied
+   // ankle flexion so the foot cannot jump between the two hinge stops.
+   const prior=motion.ankle??target,delta=target-prior;
+   target=motion.ankle=prior+Math.max(-8*dt,Math.min(8*dt,delta));
+  }
+  q.setFromAxisAngle(spec.axis,target);
+ }
+ function solveFoot(a,side,target,rotation,preferredPole=null,groundFlex=null,weight=1,contact=null,legMotion=null,dt=0){
   const hip=a.B['thigh_'+side],knee=a.B['shin_'+side],foot=a.B['foot_'+side];
   const scale=a.units*a.group.scale.x;
   hip.getWorldPosition(hipV);knee.getWorldPosition(kneeV);foot.getWorldPosition(footV);
@@ -696,7 +748,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
   if(preferredPole)poleV.copy(preferredPole);
   else poleV.copy(kneeV).sub(hipV);
   poleV.addScaledVector(dirV,-poleV.dot(dirV));
-  if(groundFlex!==null){
+  if(groundFlex!==null&&!preferredPole){
    // The projected authored knee can become singular or cross the ankle line
    // as the target moves backward. Keep the bend in the anatomical forward
    // hemisphere; retain authored lateral bias when it is well conditioned.
@@ -715,9 +767,38 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
   if(groundFlex!==null){
    const joint=a.data.bones.find(b=>b.id==='shin_'+side);
    if(joint?.axes.length===1){
-    const solution=solveGroundHinge(T,hingeUpper.copy(knee.position).multiplyScalar(scale),hingeLower.copy(foot.position).multiplyScalar(scale),joint.axes[0],d,knee.quaternion,dirV,poleV,hingeScratch);
+    hingeUpper.copy(knee.position).multiplyScalar(scale);hingeLower.copy(foot.position).multiplyScalar(scale);
+    const spec=legMotion?{...joint.axes[0],min:10}:joint.axes[0];
+    let solution=solveGroundHinge(T,hingeUpper,hingeLower,spec,d,knee.quaternion,dirV,poleV,hingeScratch);
     // Do not fall back to unrestricted knee rotation for a singular hinge.
     if(!solution)return;
+    if(contact){
+     // Keep the knee in front of the surface while the planted ankle stays at
+     // its hold. Rotate the bend plane around the hip-to-ankle line.
+     newKnee.copy(hingeUpper).applyQuaternion(solution.hip);
+     const axial=newKnee.dot(dirV),bend=newKnee.addScaledVector(dirV,-axial).length();
+     const normal=contact.normal,transverse=oldDir.copy(normal).addScaledVector(dirV,-normal.dot(dirV));
+     const length=transverse.length();
+     if(bend*length>1e-6){
+      transverse.divideScalar(length);
+      const centre=goalV.copy(hipV).addScaledVector(dirV,axial).sub(contact.surfacePoint??contact.point);
+      const limit=Math.min(1,(.055-centre.dot(normal))/(bend*length));
+      const alignment=poleV.dot(transverse);
+      if(alignment<limit){
+       newDir.copy(poleV).addScaledVector(transverse,-alignment);
+       if(newDir.lengthSq()<1e-8)newDir.crossVectors(dirV,transverse).multiplyScalar(side==='left'?1:-1);
+       newDir.normalize();
+       poleV.copy(transverse).multiplyScalar(limit).addScaledVector(newDir,Math.sqrt(1-limit*limit));
+       // The clearance direction is a destination for the bend plane.
+       // Carry the prior plane toward it below, including across a swing.
+      }
+     }
+    }
+    if(legMotion){
+     guideSurfacePole(T,poleV,dirV,legMotion,dt);
+     solution=solveGroundHinge(T,hingeUpper,hingeLower,spec,d,knee.quaternion,dirV,poleV,hingeScratch);
+     if(!solution)return;
+    }
     hip.parent.getWorldQuaternion(qParent);
     hip.quaternion.slerp(qParent.invert().multiply(solution.hip),weight);
     knee.quaternion.slerp(solution.knee,weight);
@@ -780,7 +861,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
  }
  const traversalYaw=new T.Quaternion(),traversalLean=new T.Quaternion(),xAxis=new T.Vector3(1,0,0);
  const surfaceBasis=new T.Matrix4();
- function poseTraversal(action,t,root){
+ function poseTraversal(action,t,root,dt){
   const {kind,surface,previous}=action;
   const outward=new T.Vector3(surface.nx,0,surface.nz),uphill=outward.clone().negate();
   const across=new T.Vector3(surface.nz,0,-surface.nx);
@@ -810,19 +891,22 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
   actor._combatStance=null;
   const curl=mantle?phase(.3,.68,t)*(1-settle):0;
   const climbing=!(mantle||crest),turn=climbing&&action.moving!==undefined?(action.moving===0?-1:1)*Math.sin(t*Math.PI):0;
+  const transfer=climbing?0:previous?phase(0,.24,t):1;
+  const authored=(from,to)=>from+(to-from)*transfer;
   actor.pose({
-   waist:[-(mantle?9+41*crouch:4),turn*5],ribcage:[-(mantle?10*crouch:3),turn*8],
-   neck:[mantle?crouch*16:6],head:[0,mantle?crouch*10:7],
-   thigh_left:[climbing?28:14+curl*84,6],shin_left:[climbing?43:13+curl*84],
-   thigh_right:[climbing?32:10+curl*66,8],shin_right:[climbing?48:13+curl*78],
-   upper_arm_left:[mantle?22+22*pull:42,8],forearm_left:[36,0],
-   upper_arm_right:[mantle?17+22*pull:42,8],forearm_right:[36,0]
+   waist:[-authored(4,mantle?9+41*crouch:4),turn*5],ribcage:[-authored(3,mantle?10*crouch:3),turn*8],
+   neck:[authored(6,mantle?crouch*16:6)],head:[0,authored(7,mantle?crouch*10:7)],
+   thigh_left:[authored(28,14+curl*84),6],shin_left:[authored(43,13+curl*84)],
+   thigh_right:[authored(32,10+curl*66),8],shin_right:[authored(48,13+curl*78)],
+   upper_arm_left:[authored(42,mantle?22+22*pull:42),8],forearm_left:[36,0],
+   upper_arm_right:[authored(42,mantle?17+22*pull:42),8],forearm_right:[36,0]
   });
   actor.group.updateWorldMatrix(true,false);
   const swing=(from,to,progress,clearance)=>{
    const normal=from.normal.clone().lerp(to.normal,progress).normalize();
-   const point=from.point.clone().lerp(to.point,progress).addScaledVector(normal,Math.sin(progress*Math.PI)*clearance);
-   return {point,normal,lip:to.lip&&progress>.5};
+   const surfacePoint=from.point.clone().lerp(to.point,progress);
+   const point=surfacePoint.clone().addScaledVector(normal,Math.sin(progress*Math.PI)*clearance);
+   return {point,surfacePoint,normal,lip:(from.lip?1-progress:0)+(to.lip?progress:0)};
   };
   const sole=bodyAnchors().ankleRest*actor.group.scale.y;
   const limbs=[];
@@ -849,35 +933,36 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
    }
    let fingers,palm,pole;
    if(hand){
-    fingers=hand.lip?uphill:upAxis.clone().addScaledVector(hand.normal,-hand.normal.y).normalize();
-    palm=hand.point.clone().addScaledVector(hand.normal,hand.lip?.029:.018);
-    if(hand.lip)palm.addScaledVector(uphill,.014);
+    const lip=Number(hand.lip??0);
+    fingers=upAxis.clone().addScaledVector(hand.normal,-hand.normal.y).normalize().lerp(uphill,lip).normalize();
+    palm=hand.point.clone().addScaledVector(hand.normal,.018+.011*lip).addScaledVector(uphill,.014*lip);
     // The released limb lifts away before merging back to the arm swing.
     if(mantle&&t>.59)palm.addScaledVector(upAxis,phase(.60,.82,t)*.12);
     pole=across.clone().multiplyScalar(sign*.65).addScaledVector(outward,.27).addScaledVector(upAxis,-.71);
    }
    limbs.push({i,side,sign,hand,foot,handWeight,footWeight,fingers,palm,pole});
   }
-  const fitClimb=climbing&&surface.meshId;
-  if(mantle||fitClimb){
-   // Fit from the same anatomical targets used by IK before solving any limb.
-   actor.group.position.add(fitSurfaceHandReach(T,actor,limbs,outward));
-   actor.group.updateWorldMatrix(true,false);
-  }
+  // Every contact stage uses the same torso fit, including the first frame
+  // of a pull-up while the previous holds still carry the body.
+  reachDelta.copy(fitSurfaceHandReach(T,actor,limbs,outward)).sub(reachOffset);
+  reachOffset.add(reachDelta.clampLength(0,3.6*dt));
+  actor.group.position.add(reachOffset);
+  actor.group.updateWorldMatrix(true,false);
   for(const {i,side,sign,hand,foot,handWeight,footWeight,fingers,palm,pole} of limbs){
    if(hand){
-    actor.grip(side,hand.lip?.15:.055);
-    poseSurfaceHand(T,actor,side,palm,hand.normal,fingers,pole,handWeight);
+    actor.grip(side,.055+.095*Number(hand.lip??0));
+    poseSurfaceHand(T,actor,side,palm,hand.normal,fingers,pole,handWeight,surfaceMotion[side].arm,dt);
    }else actor.grip(side,.08);
    const footBone=actor.B['foot_'+side];
+   const kneePole=uphill.clone().addScaledVector(across,sign*.24).addScaledVector(upAxis,.35);
    if(foot&&footWeight>0){
     const normal=foot.normal,fingers=upAxis.clone().addScaledVector(normal,-normal.y).normalize();
     const ankle=foot.point.clone().addScaledVector(normal,.115).addScaledVector(fingers,-.026);
     const rotation=new T.Quaternion().setFromRotationMatrix(surfaceBasis.makeBasis(
      new T.Vector3().crossVectors(normal,fingers),normal,fingers));
-    const pole=across.clone().multiplyScalar(sign*.52).addScaledVector(outward,.26).addScaledVector(upAxis,.26);
     const target=footBone.getWorldPosition(new T.Vector3()).lerp(ankle,footWeight);
-    solveFoot(actor,side,target,footBone.getWorldQuaternion(new T.Quaternion()).slerp(rotation,footWeight),pole);
+    solveFoot(actor,side,target,footBone.getWorldQuaternion(new T.Quaternion()).slerp(rotation,footWeight),
+     kneePole,bodyAnchors().kneeFlex[side],phase(0,.55,footWeight),foot,surfaceMotion[side].leg,dt);
    }
    if(mantle||crest){
     const plant=phase(.64+i*.10,.86+i*.105,t);
@@ -886,7 +971,8 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
      target.y=(groundSurface?.(target.x,target.z,action.to.y)??action.to.y)+sole;
      target.y+=Math.sin(plant*Math.PI)*.13;
      const blend=footBone.getWorldPosition(new T.Vector3()).lerp(target,plant);
-     solveFoot(actor,side,blend,footBone.getWorldQuaternion(new T.Quaternion()).slerp(traversalYaw,plant));
+     solveFoot(actor,side,blend,footBone.getWorldQuaternion(new T.Quaternion()).slerp(traversalYaw,plant),
+      kneePole,bodyAnchors().kneeFlex[side],phase(0,.55,plant),null,surfaceMotion[side].leg,dt);
     }
    }
   }

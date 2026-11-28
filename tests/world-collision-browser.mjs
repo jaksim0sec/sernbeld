@@ -408,6 +408,71 @@ try{
   return {ramps:routes,rock:rockRoutes};
  });
  console.log('T4 ramp side, jump at lip and boulder posed contact evidence '+JSON.stringify(traversalEvidence));
+ // Use the live limb solver through grab, climb, mantle/crest and release.
+ const climbMotion=await page.evaluate(()=>{
+  const d=window.__dev,p=d.player,Vector3=p.pos.constructor;
+  const profile=d.avatars.profile,{wall,ramps,rock,mantle}=d.fixtures;
+  const ramp=ramps.find(r=>r.angle===60);
+  const routes=[
+   {name:'wall',x:wall.x,z:wall.z+wall.depth/2+.85,yaw:0,top:6,exit:'mantle'},
+   {name:'ramp',x:ramp.x,z:ramp.z+.7,yaw:0,top:6,exit:'crest'},
+   {name:'boulder',x:rock.maxX+.7,z:rock.z,yaw:Math.PI/2,top:1.7,exit:'crest'},
+   {name:'low mantle',x:mantle.x,z:mantle.z+2,yaw:0,top:1,exit:'mantle'},
+   {name:'drop',x:wall.x,z:wall.z+wall.depth/2+.85,yaw:0,top:0,exit:'air'}
+  ];
+  const results=[];
+  for(const body of ['male','female']){
+   d.avatars.setProfile({...profile,body});
+   const actor=d.avatars.actor;
+   const axes=actor.data.bones.filter(b=>/^(shin|foot)_(left|right)$/.test(b.id)).map(({id,axes:[spec]})=>{
+    const axis=new Vector3(...spec.d).normalize();
+    return {bone:actor.B[id],axis,min:spec.min*Math.PI/180,max:spec.max*Math.PI/180};
+   });
+   const endpoints=['hand_left','hand_right','foot_left','foot_right'].map(key=>actor.B[key]);
+   const joints=actor.data.bones.filter(b=>/^(upper_arm|forearm|hand|thigh|shin|foot)_/.test(b.id)).map(b=>actor.B[b.id]);
+   for(const hz of [30,60])for(const route of routes){
+    p.stamina=100;p.exhausted=false;p.staminaDelay=0;p.moveBasisYaw=null;
+    p.teleport(route.x,route.z,route.yaw,0,0);
+    const dt=1/hz,stages=new Set();
+    let previous=null,dropped=false,finished=false;
+    let limbJump=0,poseJump=0,rootJump=0,axisError=0;
+    for(let frame=0;frame<hz*18;frame++){
+     const drop=route.name==='drop'&&!dropped&&p.traversal&&p.pos.y>1.6;
+     dropped||=Boolean(drop);
+     p.advance(dt,{move:()=>dropped?{x:0,y:0,mag:0}:{x:0,y:1,mag:1},
+      run:()=>false,consumeJump:()=>drop||frame===Math.round(.22*hz)},[]);
+     d.avatars.update(dt,frame/hz,{swing:null});
+     const action=p.renderTraversal?.action,stage=action?.kind??(p.onGround?'ground':'air');
+     if(action){
+      stages.add(stage);
+      for(const {bone,axis,min,max} of axes){
+       const q=bone.quaternion,twist=q.x*axis.x+q.y*axis.y+q.z*axis.z;
+       const angle=2*Math.atan2(twist,q.w);
+       axisError=Math.max(axisError,Math.hypot(q.x-twist*axis.x,q.y-twist*axis.y,q.z-twist*axis.z),min-angle,angle-max);
+      }
+     }
+     const world=endpoints.map(b=>b.getWorldPosition(new Vector3()));
+     const local=joints.map(b=>b.quaternion.clone());
+     const offset=actor.group.position.clone().sub(p.renderPos);
+     if(previous&&(action||previous.action)&&stage!==previous.stage){
+      limbJump=Math.max(limbJump,...world.map((v,i)=>v.distanceTo(previous.world[i])));
+      poseJump=Math.max(poseJump,...local.map((q,i)=>q.angleTo(previous.local[i])));
+      rootJump=Math.max(rootJump,offset.distanceTo(previous.offset));
+      stages.add(stage);
+     }
+     previous={action,stage,world,local,offset};
+     if(stages.has(route.exit)&&p.onGround&&p.pos.y>=route.top-.05){finished=true;break;}
+    }
+    const result={body,hz,route:route.name,finished,stages:[...stages],axisError,limbJump,poseJump,rootJump};
+    if(!finished||axisError>1e-6||limbJump>(hz===60?.09:.13)||poseJump>.62||rootJump>.02)
+     throw Error('Traversal motion discontinuity or anatomical limit '+JSON.stringify(result));
+    results.push(result);
+   }
+  }
+  d.avatars.setProfile(profile);p.stamina=100;p.exhausted=false;p.staminaDelay=0;
+  return results;
+ });
+ console.log('T4 constrained joints and traversal handoffs '+JSON.stringify(climbMotion));
  await page.evaluate(()=>window.__dev.reset());
  const trials=await page.evaluate(async()=>{
   const d=window.__dev,p=d.player,input=d.input;
