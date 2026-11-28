@@ -259,6 +259,25 @@ console.log('PASS: fixed-step diagonal movement, wall slide, generic steps, head
   assert(p.traversal&&Math.abs(p.pos.y-y0)<1e-6&&p.pos.x>1.4&&p.pos.x<2,'sideways climb did not hold height or stop at the edge');
   assert(p.traversal.hands.every(h=>Math.abs(h.point.z-1)<1e-8&&h.point.x<=2+1e-8),'sideways palms left the face');
 
+  // A diagonal stick command must produce a single rising lateral contact step.
+  for(const dir of [-1,1]){
+    clear();addBox({cx:0,cz:0,cy:5,hy:5,hx:5,hz:1,walk:false});
+    p=player(0,1.41);move=input(0,1);move.jump=true;tick(p,move,120);tick(p,input(),40);
+    const start=p.pos.clone(),diagonal=input(dir,1);
+    let seen=false,prior=p.traversal;
+    for(let k=0;k<120;k++){
+      tick(p,diagonal);assert(clean(p.pos),'diagonal penetrated wall');
+      const a=p.traversal;
+      if(a!==prior&&a?.kind==='climb'&&prior){
+        assert(a.hands[1-a.moving]===prior.hands[1-a.moving],'diagonal changed planted hand');
+        assert(a.feet[a.moving]===prior.feet[a.moving],'diagonal changed planted foot');
+        seen||=dir*(a.to.x-a.from.x)>.05&&a.to.y-a.from.y>.05;
+      }
+      prior=a;
+    }
+    assert(seen&&dir*(p.pos.x-start.x)>.5&&p.pos.y-start.y>.5,'diagonal did not move on both axes');
+  }
+
   // Airborne press against a wall grabs it.
   clear();
   addBox({cx:0,cz:0,cy:5,hy:5,hx:3,hz:2.5,walk:false});

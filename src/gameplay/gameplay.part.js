@@ -3788,7 +3788,7 @@ function traversalSideStep(player,old,dir,stride,rise) {
       next={...surface,x:surface.x+surface.nz*step,z:surface.z-surface.nx*step};
     }
     const q=traversalSolidPoint(next,0);
-    to=new Vector3(q.x+q.nx*TRAVERSE_WALL_GAP,p.y,q.z+q.nz*TRAVERSE_WALL_GAP);
+    to=new Vector3(q.x+q.nx*TRAVERSE_WALL_GAP,p.y+rise,q.z+q.nz*TRAVERSE_WALL_GAP);
   }else{
     next={...surface,x:surface.x+surface.nz*step,z:surface.z-surface.nx*step};
     const y=p.y+rise;
@@ -3956,7 +3956,7 @@ var Player = class {
       const away=dx*surface.nx+dz*surface.nz,side=dx*surface.nz-dz*surface.nx;
       if(this.climbSide&&(mv.mag<.35||mv.x*this.climbSide.x+mv.y*this.climbSide.y<mv.mag*.87))this.climbSide=null;
       // Keep a held lateral command as the face curves out from the camera.
-      if(climbing&&surface.meshId&&!this.climbSide&&Math.abs(side)>.35&&Math.abs(side)>Math.abs(away)){
+      if(climbing&&surface.meshId&&!this.climbSide&&Math.abs(side)>.35&&Math.abs(side)>Math.abs(away)&&away>=-.20){
         this.climbSide={x:mv.x/mv.mag,y:mv.y/mv.mag,direction:Math.sign(side)};
       }
       const direction=this.climbSide?.direction??0;
@@ -4134,6 +4134,21 @@ var Player = class {
         }
         if(this.traversalSearch?.pending)return;
         this.climbBoostUntil=0;
+      }
+      // Resolve a diagonal as one contact step, not alternating axis commands.
+      // Quantize the angle for a stable search key while a touch stick jitters.
+      if(!sideDirection&&up>.20&&Math.abs(side)>.20){
+        const angle=Math.round(Math.atan2(Math.abs(side),up)*12/Math.PI)*Math.PI/12;
+        const dir=Math.sign(side),stride=CLIMB.side*Math.sin(angle),rise=CLIMB.rise*Math.cos(angle);
+        this.traversal=traversalAttempt(this,"diagonal",dir,angle,action,()=>{
+          for(const scale of [1,.65,.4]){
+            const step=traversalSideStep(this,action,dir,stride*scale,rise*scale);
+            if(step)return step;
+          }
+          // A blocked diagonal may still have a legal dominant-axis step.
+          return angle>Math.PI/4?traversalSide(this,action,dir):traversalNext(this,action);
+        })??action;
+        return;
       }
       const direction=sideDirection||(Math.abs(side)>.35&&Math.abs(side)>up?Math.sign(side):0);
       if(direction)this.traversal=traversalAttempt(this,"side",direction,0,action,()=>traversalSide(this,action,direction))??action;

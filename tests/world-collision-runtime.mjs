@@ -1104,6 +1104,30 @@ playerEnv.install(null);
   // Actual irregular rock: directed input only, a real climb and crown landing.
   route('rock',f.rock.maxX+.7,f.rock.z,Math.PI/2,550,1.7,'latch');
 
+  // A diagonal command on a real ramp mesh must rise and move along its side.
+  for(const side of [-1,1]){
+   const r=f.ramps.find(r=>r.angle===60),p=new playerEnv.Player();
+   p.teleport(r.x+side*(r.width/2+.7),r.z-r.run*.6,side*Math.PI/2,0,0);
+   for(let i=0;i<60&&!p.traversal;i++)p.advance(1/60,forward,[]);
+   assert.equal(p.traversal?.surface.meshId,r.id);
+   for(let i=0;i<40;i++)p.advance(1/60,neutral,[]);
+   const start=p.pos.clone(),diagonal={...neutral,move:()=>({x:side*Math.SQRT1_2,y:Math.SQRT1_2,mag:1})};
+   let seen=false,prior=p.traversal;
+   for(let i=0;i<120;i++){
+    p.advance(1/60,diagonal,[]);
+    assert.equal(playerEnv.playerContacts(p.pos.x,p.pos.z,p.pos.y,[]).length,0,'diagonal mesh body clearance');
+    const a=p.traversal;
+    if(a!==prior&&a?.kind==='climb'&&prior){
+     assert.equal(a.hands[1-a.moving],prior.hands[1-a.moving]);
+     assert.equal(a.feet[a.moving],prior.feet[a.moving]);
+     seen||=a.from.z-a.to.z>.04&&a.to.y-a.from.y>.04;
+    }
+    prior=a;
+   }
+   assert(seen&&start.z-p.pos.z>.15&&p.pos.y-start.y>.15,'mesh diagonal did not move on both axes '+side+' '+JSON.stringify({start:start.toArray(),end:p.pos.toArray()}));
+   assert(p.traversalSearchStats.maxTick<=playerEnv.TRAVERSE_QUERY_LIMIT);
+  }
+
   // T4-C: step-off airborne contact, buffered neutral boost and deliberate release.
   const air=new playerEnv.Player();air.teleport(f.wall.x,f.wall.z+f.wall.depth/2+.52,0,0,0);
   air.pos.y=1.2;air.onGround=false;air.vel.y=-.2;
