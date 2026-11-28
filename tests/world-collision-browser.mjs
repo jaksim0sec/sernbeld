@@ -445,7 +445,8 @@ try{
  const climbMotion=await page.evaluate(async()=>{
   const d=window.__dev,p=d.player,Vector3=p.pos.constructor;
   const {footSoleOffsets}=await import(new URL('src/entities/character/studio-integration.js',location.href).href);
-  const profile=d.avatars.profile,{wall,ramps,rock,mantle,ledges}=d.fixtures;
+  const profile=d.avatars.profile,{wall,ramps,rock,mantle,ledges,stairs}=d.fixtures;
+  const thirdTread={x:stairs.x,z:stairs.z+2.5*stairs.run,width:stairs.width,depth:stairs.run,height:3*stairs.rise};
   const ramp=ramps.find(r=>r.angle===60);
   const routes=[
    {name:'wall',x:wall.x,z:wall.z+wall.depth/2+.85,yaw:0,top:6,exit:'mantle'},
@@ -454,6 +455,7 @@ try{
    ...[...ledges.slice(0,3),{...mantle,height:1,width:2.4,depth:2.4}].map(l=>({
     name:'low mantle '+l.height,x:l.x,z:l.z+l.depth/2+.8,yaw:0,top:l.height,exit:'mantle',ledge:l
    })),
+   {name:'third stair side mantle',x:thirdTread.x+thirdTread.width/2+.8,z:thirdTread.z,yaw:Math.PI/2,top:thirdTread.height,exit:'mantle',ledge:thirdTread},
    {name:'drop',x:wall.x,z:wall.z+wall.depth/2+.85,yaw:0,top:0,exit:'air'}
   ];
   const results=[];
@@ -500,15 +502,15 @@ try{
       const maxLegTurn=Math.max(...local.map((q,i)=>/^(thigh|shin|foot)_/.test(joints[i].name)?q.angleTo(previous.local[i]):0));
       if(maxLegTurn>(hz===60?.52:.70))throw Error('Waist mantle leg rotation '+body+' '+hz+'Hz '+maxLegTurn);
      }
-     if(route.ledge?.height===1.38&&action?.kind==='mantle'){
+     if(route.ledge?.height>=.55&&route.ledge.height<=1.48&&action?.kind==='mantle'&&!action.previous&&!action.pull){
       for(const side of ['left','right']){
        const hip=actor.B['thigh_'+side].getWorldPosition(new Vector3());
        const ankle=actor.B['foot_'+side].getWorldPosition(new Vector3()).sub(hip);
-       if(ankle.y>.08)throw Error('Shoulder mantle ankle rose above hip '+body+' '+hz+'Hz '+ankle.y);
+       if(ankle.y>.08)throw Error('Mid-height mantle ankle rose above hip '+body+' '+hz+'Hz '+ankle.y);
       }
       if(action===previous?.action){
        const maxLegTurn=Math.max(...local.map((q,i)=>/^(thigh|shin|foot)_/.test(joints[i].name)?q.angleTo(previous.local[i]):0));
-       if(maxLegTurn>(hz===60?.65:.95))throw Error('Shoulder mantle leg rotation '+body+' '+hz+'Hz '+maxLegTurn);
+       if(maxLegTurn>(hz===60?.65:.95))throw Error('Mid-height mantle leg rotation '+body+' '+hz+'Hz '+maxLegTurn);
       }
      }
      const offset=actor.group.position.clone().sub(p.renderPos);
