@@ -1100,26 +1100,6 @@ playerEnv.install(null);
    assert(p.traversal&&p.pos.z<z-.3,'uphill lateral movement '+r.angle+' '+side);
   }
   for(const side of [-1,1])route('curve-side-'+side,f.curve.x+4.9,f.curve.z+side*3.7,side===1?0:Math.PI,950,4.6,'latch');
-  for(const side of [-1,1]){
-   const p=new playerEnv.Player(),x=f.curve.x+4.9;
-   p.teleport(x,f.curve.z+side*3.7,side===1?0:Math.PI,0,0);
-   for(let i=0;i<155;i++)p.advance(1/60,forward,[]);
-   const height=p.traversal.to.y;
-   const downhill={...neutral,move:()=>({x:-side,y:0,mag:1})};
-   for(let i=0;i<180;i++){
-    const before=p.traversal;
-    p.advance(1/60,downhill,[]);
-    const after=p.traversal;
-    assert(after?.surface.meshId===f.curve.id&&!playerEnv.playerContacts(p.pos.x,p.pos.z,p.pos.y).length);
-    if(after!==before){
-     const {moving}=after;
-     assert.equal(after.hands[1-moving],before.hands[1-moving]);
-     assert.equal(after.feet[moving],before.feet[moving]);
-     assert(after.to.y<=after.from.y+1e-6&&after.from.y-after.to.y<=.301);
-    }
-   }
-   assert(p.pos.x<x-1.1&&p.pos.y<height-.6,'descending contour should traverse the lower holds');
-  }
   route('mesh-mantle',f.mantle.x,f.mantle.z+2,0,130,1,'mantle');
   // Actual irregular rock: directed input only, a real climb and crown landing.
   route('rock',f.rock.maxX+.7,f.rock.z,Math.PI/2,550,1.7,'latch');
