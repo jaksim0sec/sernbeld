@@ -649,3 +649,26 @@ for(const a of [3.04,4.64,6.24,1.44]){
  }
  console.log('PASS: 20 continuous walk-run-grab-climb-mantle-fall-swim-exit-walk chains');
 }
+
+{
+ // Both first-person displacement producers must use the same scene ray
+ // as the third-person boom; legacy primitives alone miss lab meshes.
+ const source=part(game,'var CameraRig =','var KEY =')+
+  part(game,'function shiftCameraWithinWorld','var ViewModel =');
+ let legacyCalls=0,meshCalls=0;
+ const legacy=(_o,_d,l)=>{legacyCalls++;return l;};
+ const mesh=()=>{meshCalls++;return .075;};
+ const pose=()=>({extension:1,pull:0,recoil:0,arc:0,weight:1});
+ const {CameraRig,shiftCameraWithinWorld,maktwoAttackCamera}=new Function('maktwoWorldRay','maktwoAttackPose','PLAYER','clamp2',source+'return {CameraRig,shiftCameraWithinWorld,maktwoAttackCamera}')(legacy,pose,PLAYER,(x,a,b)=>Math.max(a,Math.min(b,x)));
+ const cam={position:new T.Vector3(),rotation:new T.Euler(),fov:65,updateProjectionMatrix(){}};
+ shiftCameraWithinWorld(cam,0,0,-.2,mesh);
+ assert(cam.position.lengthSq()===0&&meshCalls===1&&legacyCalls===0,'mesh ray ignored by camera shift');
+ const actor=player(),rig=new CameraRig(cam);
+ rig.update(1/60,actor,mesh);
+ assert(cam.position.distanceTo(new T.Vector3(actor.pos.x,actor.pos.y+PLAYER.height,actor.pos.z))<1e-9&&meshCalls===2,'base rig ignored scene ray');
+ const before=cam.position.clone();maktwoAttackCamera(cam,{},1,mesh);
+ assert(cam.position.distanceTo(before)<1e-9&&meshCalls===3,'attack camera ignored scene ray');
+ shiftCameraWithinWorld(cam,0,0,-.2);
+ assert(legacyCalls===1&&Math.abs(cam.position.z-before.z+.2)<1e-9,'default production ray changed');
+ console.log('PASS: scene ray parity for base eye displacement and attack offset');
+}

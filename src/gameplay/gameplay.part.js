@@ -4546,7 +4546,7 @@ var CameraRig = class {
     this.roll = this.lean = this.strafe = this.dip = this.dipV = 0;
     this.fov = this.baseFov;
   }
-  update(dt, p) {
+  update(dt, p, worldRay=maktwoWorldRay) {
     const cam = this.cam;
     const cut = this.mode !== p.mode || this.lastTeleport !== p.teleportId;
     if (cut) this.reset(p);
@@ -4606,7 +4606,8 @@ var CameraRig = class {
       cam,
       cosYaw * sway * motion - sinYaw * forward,
       (bob + this.dip) * motion,
-      -sinYaw * sway * motion - cosYaw * forward
+      -sinYaw * sway * motion - cosYaw * forward,
+      worldRay
     );
     cam.rotation.set(
       clamp2(this.pitch + (nod - this.lean + this.dip * 0.28) * motion, -1.55, 1.55),
@@ -6535,18 +6536,18 @@ function maktwoWorldRay(origin, dir, limit) {
   }
   return best;
 }
-function shiftCameraWithinWorld(camera, x, y, z) {
+function shiftCameraWithinWorld(camera, x, y, z, worldRay=maktwoWorldRay) {
   const distance = Math.hypot(x, y, z);
   if (distance < 1e-3) return;
   const direction = { x: x / distance, y: y / distance, z: z / distance };
   const margin = 0.075;
-  const room = maktwoWorldRay(camera.position, direction, distance + margin);
+  const room = worldRay(camera.position, direction, distance + margin);
   const fraction = clamp2((room - margin) / distance, 0, 1);
   camera.position.x += x * fraction;
   camera.position.y += y * fraction;
   camera.position.z += z * fraction;
 }
-function maktwoAttackCamera(camera, swing, motion) {
+function maktwoAttackCamera(camera, swing, motion, worldRay=maktwoWorldRay) {
   if (!swing || motion <= 0) return;
   const pose = maktwoAttackPose(swing);
   const cy = Math.cos(camera.rotation.y), sy = Math.sin(camera.rotation.y);
@@ -6558,7 +6559,8 @@ function maktwoAttackCamera(camera, swing, motion) {
     camera,
     (-sy * cp * forward + cy * right + sy * sp * up) * motion,
     (sp * forward + cp * up) * motion,
-    (-cy * cp * forward - sy * right + cy * sp * up) * motion
+    (-cy * cp * forward - sy * right + cy * sp * up) * motion,
+    worldRay
   );
   camera.rotation.y -= pose.arc * pose.weight * 0.23 * motion;
   camera.rotation.x = clamp2(camera.rotation.x + (pose.pull * 0.061 - pose.extension * 0.1 + pose.recoil * 0.032) * motion, -1.55, 1.55);
@@ -7709,8 +7711,8 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
       }
       if(input.independentHeading&&!combat.swing)movementCamera.update(dt,player);
     }
-    rig.update(dt,player);
-    if(player.mode==="walk"&&avatars.mode==="first"&&!player.traversal)maktwoAttackCamera(camera,combat.swing,rig.motion);
+    rig.update(dt,player,labRay);
+    if(player.mode==="walk"&&avatars.mode==="first"&&!player.traversal)maktwoAttackCamera(camera,combat.swing,rig.motion,labRay);
     avatars.update(dt,t,combat);avatars.applyThirdCamera(dt,rig);avatars.updateTrail(combat);
     if(motionTrace.active){
       try{
