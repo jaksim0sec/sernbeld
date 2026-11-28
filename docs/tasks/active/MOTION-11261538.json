@@ -40,5 +40,5 @@
     "MOVEMENT-002",
     "NPC-11252115"
   ],
-  "next": "MOTION-11261538/T6: camera/worldRay ownership and continuous transitions; retain T5 W08, registered world river/waterfall, arbitrary water-volume optical boundaries, browser/mobile and final integration verification."
+  "next": "MOTION-11261538/T6: continuity sweep physics and reset cases passed in isolated V8; audit camera/worldRay and presentation handoffs; verify actual browser/mobile and W11, retain prior final gates."
 }

@@ -609,3 +609,43 @@ for(const a of [3.04,4.64,6.24,1.44]){
  assert.equal(acrossCell(24,24),3);assert.equal(acrossCell(26,26),null);
  console.log('PASS: river triangle height, edges, overlap and spatial cells');
 }
+
+{
+  for(let repeat=0;repeat<20;repeat++){
+    clear();terrain=()=>-3;water=()=>0;
+    const p=player(0,0,-3);tick(p,input(),180);
+    assert(p.swimming,'precondition swimming');
+    p.moveBasisYaw=Math.PI/2;p.keyboardSteering=true;p.stepRise=.2;
+    p.setMode('fly');
+    assert(!p.swimming&&!p.onGround&&!p.traversal&&!p.slide,'flight retained previous action state');
+    assert(p.moveBasisYaw===null&&!p.keyboardSteering&&p.stepRise===0,'flight retained input or step state');
+    const flyY=p.pos.y;p.setMode('fly');assert.equal(p.pos.y,flyY,'same-mode call displaced actor');
+    tick(p,{...input(0,1),vertical:()=>0},10);
+    p.setMode('walk');
+    assert(!p.swimming&&p.onGround&&!p.traversal,'walk transition retained flight state');
+    clear();p.moveBasisYaw=Math.PI/2;p.keyboardSteering=true;p.stepRise=.2;
+    p.teleport(0,0,0);
+    assert(p.moveBasisYaw===null&&!p.keyboardSteering&&p.stepRise===0,'teleport retained previous input state');
+    tick(p,input(0,1),30);
+    assert(p.pos.z<-.5&&Math.abs(p.pos.x)<1e-8,'post-teleport movement used old heading');
+  }
+  console.log('PASS: 20 swim-flight-walk-teleport reset cycles');
+}
+
+{
+ for(let repeat=0;repeat<20;repeat++){
+  clear();terrain=(x,z)=>z< -1.5?-3:0;water=(x,z)=>z< -1.5&&z> -7?0:-100;
+  box(0,0,3.4,4,1.5);
+  const p=player(0,3.5,0),move=input(0,1),run=input(0,1,true);
+  const check=()=>{assert([p.pos.x,p.pos.y,p.pos.z,p.vel.x,p.vel.y,p.vel.z,p.renderPos.x,p.renderPos.y,p.renderPos.z].every(Number.isFinite),'nonfinite transition');assert(Number(p.onGround)+Number(p.swimming)+Number(!!p.traversal)+Number(!!p.slide)<=1,'overlapping action state');assert(!playerContacts(p.pos.x,p.pos.z,p.pos.y).length,'transition penetration');};
+  const until=(i,limit,done,label)=>{for(let k=0;k<limit;k++){tick(p,i);check();if(done())return;}throw Error(label+' '+JSON.stringify({pos:p.pos,action:p.traversal?.kind,ground:p.onGround,swimming:p.swimming}));};
+  tick(p,input(),3);tick(p,move,10);until(run,60,()=>p.pos.z<1.3,'run approach');
+  move.jump=true;until(move,60,()=>p.traversal?.kind==='latch','grab');
+  let climbed=false;until(move,450,()=>{climbed||=p.traversal?.kind==='climb';return p.onGround&&p.pos.y>3.39;},'mantle');
+  assert(climbed,'climb absent');
+  until(move,220,()=>p.swimming,'fall/swim');
+  until(move,300,()=>!p.swimming&&p.onGround&&p.pos.z< -7,'swim/dry exit');
+  until(move,40,()=>p.vel.z< -2,'walk after exit');
+ }
+ console.log('PASS: 20 continuous walk-run-grab-climb-mantle-fall-swim-exit-walk chains');
+}

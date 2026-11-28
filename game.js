@@ -50900,7 +50900,7 @@ var Player = class {
     this.swimming = false;
     this.running = false;
     this.landImpact = 0;
-    this.moveHeading=null;this.stepRise=0;
+    this.moveHeading=null;this.moveBasisYaw=null;this.keyboardSteering=false;this.stepRise=0;
     this.traversalSearch=null;this.traversalBudget=null;this.traversal=this.renderTraversal=this.slide=null;this.grabIntentUntil=0;this.climbBoostUntil=0;this.climbSide=null;this.autoTraverseRetry=0;this.autoTraverseSuppressed=false;
     this.resetInterpolation();
     this.teleportId++;
@@ -51345,10 +51345,14 @@ var Player = class {
     input.consumeJump();
   }
   setMode(m) {
+    if(m===this.mode)return;
     this.mode = m;
     this.vel.set(0, 0, 0);
     this.landImpact = 0;
     this.running = false;
+    this.swimming = false;
+    this.wish.set(0,0);
+    this.stepRise=0;
     if (m === "walk") {
       const floor=playerFloor(this.pos.x,this.pos.z,this.pos.y+PLAYER.step,0);
       const safe=playerSafeSpawn(this.pos.x,this.pos.z,Number.isFinite(floor)?floor:null);
@@ -51357,7 +51361,7 @@ var Player = class {
       this.swimming = false;
     } else {this.pos.y += PLAYER.height;this.onGround=false;}
     this.traversalSearch=null;this.traversalBudget=null;this.traversal=this.renderTraversal=this.slide=null;this.grabIntentUntil=0;this.climbBoostUntil=0;this.climbSide=null;this.autoTraverseRetry=0;this.autoTraverseSuppressed=false;
-    this.moveHeading=null;this.facingYaw=null;this.keyboardSteering=false;this.resetInterpolation();this.teleportId++;
+    this.moveHeading=null;this.moveBasisYaw=null;this.facingYaw=null;this.keyboardSteering=false;this.resetInterpolation();this.teleportId++;
   }
 };
 // Third-person recentering is an input-segment operation. Freeze the movement
