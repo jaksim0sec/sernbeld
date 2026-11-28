@@ -40,5 +40,5 @@
     "MOVEMENT-002",
     "NPC-11252115"
   ],
-  "next": "MOTION-11261538/T5: user playtest motion-lab swim pose, camera water entry/exit and shallow/ledge exits; record feedback. Browser/mobile, W08, arbitrary horizontal water-ray clipping and real-world river/waterfall transition gates remain."
+  "next": "MOTION-11261538/T6: camera/worldRay ownership and continuous transitions; retain T5 W08, registered world river/waterfall, arbitrary water-volume optical boundaries, browser/mobile and final integration verification."
 }
