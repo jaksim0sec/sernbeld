@@ -30,10 +30,470 @@ function convertChannelPose(p){
  if(Number.isFinite(p.lean))(out.waist??=[])[0]=-p.lean;
  return out;
 }
-export const SCHOOLYARD_CLIPS=Object.freeze(Object.fromEntries(Object.entries(sourceNames).map(([id,original])=>{
+// Original stylized fantasy combat presentation only; these clips do not
+// implement a hit, root movement, damage, contact or weapon-use simulation.
+// Key poses use existing studio channels, with grounded leg IK left authoritative.
+const FANTASY_ATTACK_DATA=[
+ {
+  "id": "fantasyAttackCrescent",
+  "label": "초승달 · 검",
+  "sword": true,
+  "duration": 1.24,
+  "keys": [
+   [
+    0.13,
+    [
+     -4,
+     -10,
+     -18,
+     6,
+     40,
+     48,
+     62,
+     14,
+     16,
+     36
+    ]
+   ],
+   [
+    0.34,
+    [
+     -7,
+     -14,
+     -26,
+     11,
+     82,
+     50,
+     78,
+     23,
+     22,
+     54
+    ]
+   ],
+   [
+    0.49,
+    [
+     5,
+     12,
+     24,
+     -8,
+     58,
+     18,
+     30,
+     44,
+     24,
+     51
+    ]
+   ],
+   [
+    0.65,
+    [
+     8,
+     9,
+     17,
+     -5,
+     26,
+     22,
+     48,
+     35,
+     34,
+     59
+    ]
+   ],
+   [
+    0.85,
+    [
+     0,
+     2,
+     5,
+     0,
+     17,
+     12,
+     33,
+     18,
+     14,
+     31
+    ]
+   ]
+  ]
+ },
+ {
+  "id": "fantasyAttackStarlight",
+  "label": "별빛 · 검",
+  "sword": true,
+  "duration": 1.42,
+  "keys": [
+   [
+    0.12,
+    [
+     -5,
+     4,
+     8,
+     -4,
+     43,
+     13,
+     69,
+     24,
+     24,
+     46
+    ]
+   ],
+   [
+    0.37,
+    [
+     -6,
+     8,
+     14,
+     -8,
+     132,
+     21,
+     57,
+     30,
+     42,
+     65
+    ]
+   ],
+   [
+    0.53,
+    [
+     5,
+     -8,
+     -16,
+     7,
+     73,
+     45,
+     40,
+     38,
+     30,
+     56
+    ]
+   ],
+   [
+    0.7,
+    [
+     8,
+     -4,
+     -10,
+     4,
+     34,
+     27,
+     55,
+     25,
+     24,
+     44
+    ]
+   ],
+   [
+    0.86,
+    [
+     2,
+     0,
+     -2,
+     0,
+     19,
+     12,
+     31,
+     15,
+     12,
+     28
+    ]
+   ]
+  ]
+ },
+ {
+  "id": "fantasyAttackRibbon",
+  "label": "빛의 리본 · 검",
+  "sword": true,
+  "duration": 1.58,
+  "keys": [
+   [
+    0.12,
+    [
+     1,
+     -6,
+     -10,
+     3,
+     48,
+     36,
+     68,
+     31,
+     24,
+     52
+    ]
+   ],
+   [
+    0.31,
+    [
+     -4,
+     -10,
+     -18,
+     6,
+     94,
+     58,
+     59,
+     47,
+     43,
+     48
+    ]
+   ],
+   [
+    0.46,
+    [
+     2,
+     5,
+     12,
+     -5,
+     56,
+     24,
+     32,
+     66,
+     50,
+     57
+    ]
+   ],
+   [
+    0.63,
+    [
+     -3,
+     -5,
+     -8,
+     4,
+     91,
+     42,
+     62,
+     38,
+     39,
+     65
+    ]
+   ],
+   [
+    0.76,
+    [
+     4,
+     8,
+     15,
+     -5,
+     38,
+     30,
+     47,
+     29,
+     25,
+     47
+    ]
+   ],
+   [
+    0.89,
+    [
+     1,
+     1,
+     3,
+     0,
+     17,
+     13,
+     30,
+     16,
+     10,
+     27
+    ]
+   ]
+  ]
+ },
+ {
+  "id": "fantasyAttackRune",
+  "label": "룬 파동 · 맨손",
+  "sword": false,
+  "duration": 1.38,
+  "keys": [
+   [
+    0.15,
+    [
+     -5,
+     0,
+     3,
+     0,
+     36,
+     16,
+     72,
+     42,
+     16,
+     76
+    ]
+   ],
+   [
+    0.36,
+    [
+     -8,
+     -3,
+     -4,
+     3,
+     57,
+     23,
+     96,
+     61,
+     24,
+     98
+    ]
+   ],
+   [
+    0.54,
+    [
+     3,
+     0,
+     2,
+     -2,
+     85,
+     54,
+     39,
+     83,
+     58,
+     42
+    ]
+   ],
+   [
+    0.7,
+    [
+     6,
+     0,
+     0,
+     -3,
+     66,
+     42,
+     56,
+     64,
+     46,
+     61
+    ]
+   ],
+   [
+    0.88,
+    [
+     1,
+     0,
+     0,
+     0,
+     19,
+     11,
+     30,
+     18,
+     12,
+     31
+    ]
+   ]
+  ]
+ },
+ {
+  "id": "fantasyAttackNova",
+  "label": "성운 · 맨손",
+  "sword": false,
+  "duration": 1.76,
+  "keys": [
+   [
+    0.12,
+    [
+     -5,
+     4,
+     7,
+     -3,
+     44,
+     20,
+     75,
+     35,
+     23,
+     68
+    ]
+   ],
+   [
+    0.3,
+    [
+     -7,
+     7,
+     12,
+     -4,
+     83,
+     43,
+     77,
+     68,
+     34,
+     73
+    ]
+   ],
+   [
+    0.48,
+    [
+     -3,
+     1,
+     2,
+     -1,
+     125,
+     38,
+     59,
+     119,
+     42,
+     63
+    ]
+   ],
+   [
+    0.6,
+    [
+     5,
+     -3,
+     -4,
+     3,
+     82,
+     66,
+     32,
+     86,
+     66,
+     34
+    ]
+   ],
+   [
+    0.75,
+    [
+     7,
+     -1,
+     -2,
+     1,
+     44,
+     52,
+     53,
+     48,
+     55,
+     55
+    ]
+   ],
+   [
+    0.89,
+    [
+     1,
+     0,
+     0,
+     0,
+     20,
+     13,
+     30,
+     19,
+     12,
+     30
+    ]
+   ]
+  ]
+ }
+];
+export const FANTASY_ATTACK_PREVIEWS=Object.freeze(FANTASY_ATTACK_DATA.map(({id,label,sword})=>Object.freeze({id,label,sword})));
+function fantasyPose(v){
+ const [lean,hip,torso,look,rUp,rOut,rElbow,lUp,lOut,lElbow]=v;
+ return {pelvis:[lean*.25,hip*.35],waist:[lean*.65,hip*.65],ribcage:[lean*.3,torso],neck:[-lean*.15,0],head:[look,-lean*.35],
+ upper_arm_right:[rUp,rOut],forearm_right:[rElbow,0],upper_arm_left:[lUp,lOut],forearm_left:[lElbow,0]};
+}
+const fantasyClips=Object.fromEntries(FANTASY_ATTACK_DATA.map(({id,duration,keys})=>[id,Object.freeze({
+ duration,source:'original fantasy presentation',original:true,
+ channels:[{t:0,p:{}},...keys.map(([u,v])=>({t:u*duration,p:fantasyPose(v)})),{t:duration,p:{}}]
+})]));
+export const SCHOOLYARD_CLIPS=Object.freeze({...Object.fromEntries(Object.entries(sourceNames).map(([id,original])=>{
  const ability=SCHOOLYARD_REFERENCE_ABILITIES[original];
  return [id,Object.freeze({duration:ability.end,source:original,channels:ability.keys.map(key=>({t:key.t,p:convertChannelPose(key.p)}))})];
-})));
+})),...fantasyClips});
 function blendInto(target,clip,time,weight){
  const keys=clip.channels;if(!keys||!weight)return;
  const t=clamp(time,0,clip.duration);let i=0;
@@ -72,6 +532,7 @@ export function createSchoolyardMotion(actor){
  let anim=null,pivotWeight=0,pivotPhase=0;
  const api={
   play(name){if(!SCHOOLYARD_CLIPS[name])return false;anim={name,time:0};return true;},
+  cancel(){anim=null;},
   get active(){return anim?.name??null;},
   update(dt,t,player,swing,{first=false,runSpeed=5,turnRate=null,gazeYaw=0,gaitSpeed=Math.hypot(player.vel.x,player.vel.z),residentSocial=null}={}){
    dt=clamp(dt,0,.12);clock+=dt;
@@ -203,6 +664,7 @@ export function createSchoolyardMotion(actor){
     targets['upper_arm_'+lead][0]+=(19*pull-15*extension)*w;
     targets['forearm_'+lead][0]+=(22*pull+11*extension)*w;
    }
+   if(anim&&SCHOOLYARD_CLIPS[anim.name].original&&(!grounded||player.traversal||player.slide||speed>.18||swing?.weight))anim=null;
    if(anim){
     anim.time+=dt;
     const clip=SCHOOLYARD_CLIPS[anim.name],weight=ease(clamp(Math.min(anim.time/.12,(clip.duration-anim.time)/.17),0,1));

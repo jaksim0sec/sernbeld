@@ -88,3 +88,26 @@ console.log('PASS stationary pivot alternating knees, planted support, swing lif
   assert.deepEqual(swimPlayer.pos,origin,'swim animation modified player translation');
  }
  console.log('PASS T5 alternating crawl arms and elbows, gentle idle, unchanged translation');
+
+// T7 original fantasy presentation: distinct clips, finite samples, safe cancellation.
+const fantasyNames=["fantasyAttackCrescent","fantasyAttackStarlight","fantasyAttackRibbon","fantasyAttackRune","fantasyAttackNova"];
+const signatures=new Set();
+for(const id of fantasyNames){
+ const clip=SCHOOLYARD_CLIPS[id];assert(clip.original&&clip.duration>0);
+ assert.equal(clip.channels[0].t,0);assert.equal(clip.channels.at(-1).t,clip.duration);
+ const signature=[];
+ for(let i=0;i<=60;i++){
+  const pose=sampleSchoolyardClip(id,clip.duration*i/60);
+  for(const values of Object.values(pose))for(const value of values)assert(Number.isFinite(value));
+  signature.push(pose.upper_arm_right[0],pose.upper_arm_left[0],pose.ribcage[1]);
+ }
+ signatures.add(JSON.stringify(signature));
+ const driver=createSchoolyardMotion(actor),p={...player,onGround:true,swimming:false,vel:{x:0,y:0,z:0}};
+ assert(driver.play(id));
+ for(let i=0;i<120;i++)driver.update(1/60,i/60,p,null);
+ assert.equal(driver.active,null);assert.deepEqual(p.pos,origin);
+ driver.play(id);p.vel.x=1;driver.update(1/60,3,p,null);assert.equal(driver.active,null);
+ p.vel.x=0;driver.play(id);driver.cancel();assert.equal(driver.active,null);
+}
+assert.equal(signatures.size,5);
+console.log('PASS T7 five distinct fantasy presentation clips, no root writes, completion/cancel');

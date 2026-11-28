@@ -650,7 +650,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
   for(const side of ['right','left']){
    const weapon=weapons[side];
    const target=armTargets(T,side,pose,{armed:Boolean(weapon),first:firstPerson,aspect:camera.aspect||1,phase:actor.phase,moving});
-   if(!weapon&&!target.show)continue;
+   if(actor._schoolyardMotion?.active?.startsWith('fantasyAttack')||(!weapon&&!target.show))continue;
    _grip.copy(target.grip).add(base).applyMatrix4(m);
    _blade.copy(target.blade).transformDirection(m);
    _inward.copy(target.inward).transformDirection(m);
