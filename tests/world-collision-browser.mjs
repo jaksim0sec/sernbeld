@@ -441,6 +441,7 @@ try{
   const routes=[
    {name:'wall',x:wall.x,z:wall.z+wall.depth/2+.85,yaw:0,top:6,exit:'mantle'},
    {name:'ramp',x:ramp.x,z:ramp.z+.7,yaw:0,top:6,exit:'crest'},
+   {name:'curved ramp',x:d.fixtures.curve.x-.7,z:d.fixtures.curve.z,yaw:-Math.PI/2,top:4.6,exit:'crest',auto:true},
    {name:'boulder',x:rock.maxX+.7,z:rock.z,yaw:Math.PI/2,top:1.7,exit:'crest'},
    ...[...ledges.slice(0,2),{...mantle,height:1,width:2.4,depth:2.4}].map(l=>({
     name:'low mantle '+l.height,x:l.x,z:l.z+l.depth/2+.8,yaw:0,top:l.height,exit:'mantle',ledge:l
@@ -463,17 +464,23 @@ try{
     p.teleport(route.x,route.z,route.yaw,0,0);
     const dt=1/hz,stages=new Set();
     let previous=null,dropped=false,finished=false;
-    let limbJump=0,poseJump=0,rootJump=0,axisError=0,soleDepth=0,cameraJump=0;
+    let limbJump=0,poseJump=0,rootJump=0,axisError=0,soleDepth=0,cameraJump=0,kneeSpread=0;
     for(let frame=0;frame<hz*18;frame++){
      const drop=route.name==='drop'&&!dropped&&p.traversal&&p.pos.y>1.6;
      dropped||=Boolean(drop);
      p.advance(dt,{move:()=>({x:0,y:drop?-1:dropped?0:1,mag:drop||!dropped?1:0}),
-      run:()=>false,consumeJump:()=>frame===Math.round(.22*hz)},[]);
+      run:()=>false,consumeJump:()=>!route.auto&&frame===Math.round(.22*hz)},[]);
      d.avatars.update(dt,frame/hz,{swing:null});
      if(route.ledge)d.avatars.applyThirdCamera(dt,{yaw:Math.PI,pitch:-.32});
      const action=p.renderTraversal?.action,stage=action?.kind??(p.onGround?'ground':'air');
      if(action){
       stages.add(stage);
+      if(action.kind==='climb'){
+       const {nx,nz}=action.surface;
+       const left=actor.B.shin_left.getWorldPosition(new Vector3());
+       const right=actor.B.shin_right.getWorldPosition(new Vector3());
+       kneeSpread=Math.max(kneeSpread,Math.abs((left.x-right.x)*nz-(left.z-right.z)*nx));
+      }
       if(route.ledge)for(let i=0;i<2;i++)for(const offset of soles[i]){
        const sole=endpoints[i+2].localToWorld(offset.clone()),l=route.ledge;
        const top=Math.abs(sole.x-l.x)<l.width/2-.01&&Math.abs(sole.z-l.z)<l.depth/2-.01?l.height:0;
@@ -492,9 +499,9 @@ try{
      const camera=route.ledge?d.camera.position.clone():null;
      if(camera&&previous?.action&&stage==='ground')cameraJump=camera.distanceTo(previous.camera);
      if(previous&&(action||previous.action)&&stage!==previous.stage){
-      // A low ledge can be grabbed on the first rising jump frame. Measure
-      // the pose handoff relative to the moving root on that entry alone.
-      const rootTravel=route.ledge&&action&&!previous.action?render.clone().sub(previous.render):null;
+      // These entries can carry a pre-existing rise from the approach.
+      // Measure their pose handoff relative to the moving root.
+      const rootTravel=(route.ledge||route.auto)&&action&&!previous.action?render.clone().sub(previous.render):null;
       limbJump=Math.max(limbJump,...world.map((v,i)=>rootTravel?
        v.clone().sub(rootTravel).distanceTo(previous.world[i]):v.distanceTo(previous.world[i])));
       poseJump=Math.max(poseJump,...local.map((q,i)=>q.angleTo(previous.local[i])));
@@ -504,9 +511,9 @@ try{
      previous={action,stage,world,local,offset,render,camera};
      if(stages.has(route.exit)&&p.onGround&&p.pos.y>=route.top-.05){finished=true;break;}
     }
-    const result={body,hz,route:route.name,finished,stages:[...stages],axisError,limbJump,poseJump,rootJump,soleDepth,cameraJump};
+    const result={body,hz,route:route.name,finished,stages:[...stages],axisError,limbJump,poseJump,rootJump,soleDepth,cameraJump,kneeSpread};
     if(!finished||axisError>1e-6||limbJump>(hz===60?.09:.13)||poseJump>.62||rootJump>.02||
-       soleDepth>.012||cameraJump>.04)
+       soleDepth>.012||cameraJump>.04||(route.name.includes('ramp')&&kneeSpread>.40))
      throw Error('Traversal motion discontinuity or anatomical limit '+JSON.stringify(result));
     results.push(result);
    }

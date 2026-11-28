@@ -790,10 +790,9 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
       const limit=Math.min(1,(.055-centre.dot(normal))/(bend*length));
       const alignment=poleV.dot(transverse);
       if(alignment<limit){
-       newDir.copy(poleV).addScaledVector(transverse,-alignment);
-       if(newDir.lengthSq()<1e-8)newDir.crossVectors(dirV,transverse).multiplyScalar(side==='left'?1:-1);
-       newDir.normalize();
-       poleV.copy(transverse).multiplyScalar(limit).addScaledVector(newDir,Math.sqrt(1-limit*limit));
+       // The old arc could send the knee sideways when its preferred
+       // direction and the surface clearance direction almost opposed.
+       poleV.copy(transverse);
        // The clearance direction is a destination for the bend plane.
        // Carry the prior plane toward it below, including across a swing.
       }
@@ -866,9 +865,29 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
  }
  const traversalYaw=new T.Quaternion(),traversalLean=new T.Quaternion(),xAxis=new T.Vector3(1,0,0);
  const surfaceBasis=new T.Matrix4();
+ let mantleEdgeAction=null,mantleEdge=null;
+ function mantleTreadEdge(action){
+  if(action===mantleEdgeAction)return mantleEdge;
+  mantleEdgeAction=action;mantleEdge=null;
+  if(!action.hands.every(h=>h.lip&&h.normal.y>.999))return null;
+  if(!action.surface.meshId)return mantleEdge=action.hands[0].point;
+  // Mesh palm anchors can sit inside the edge. Find the actual tread using
+  // the same support query as locomotion and the mantle's two validated ends.
+  let lo=0,hi=1;
+  const sample=action.from.clone();
+  for(let i=0;i<10;i++){
+   const mid=(lo+hi)*.5;
+   sample.copy(action.from).lerp(action.to,mid);
+   const floor=groundSurface(sample.x,sample.z,action.to.y);
+   if(Number.isFinite(floor)&&floor>=action.to.y-.01)hi=mid;
+   else lo=mid;
+  }
+  mantleEdge=sample.copy(action.from).lerp(action.to,lo).setY(action.to.y);
+  return mantleEdge;
+ }
  function fitMantleSoles(action,floor){
   const {nx,nz}=action.surface,out=new T.Vector3(nx,0,nz),across=new T.Vector3(nz,0,-nx);
-  const edge=action.hands.every(h=>h.lip&&h.normal.y>.999)?action.hands[0].point:null;
+  const edge=mantleTreadEdge(action);
   const {soleOffsets,legAxes,kneeFlex}=bodyAnchors(),sample=new T.Vector3(),pole=new T.Vector3();
   for(const side of ['left','right']){
    const foot=actor.B['foot_'+side],ankle=foot.getWorldPosition(new T.Vector3());
@@ -881,7 +900,9 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
      lift=Math.max(lift,floor+.006-sample.y);
      if(edge){
       const depth=(edge.x-sample.x)*nx+(edge.z-sample.z)*nz;
-      away=Math.max(away,depth*phase(0,.09,edge.y-sample.y));
+      const below=edge.y-sample.y;
+      if(depth>.002&&below>0&&below<.08)lift=Math.max(lift,below+.008);
+      else away=Math.max(away,(depth+.02)*phase(.04,.12,below));
      }
     }
     if(Math.max(lift,away)<.002)break;
@@ -991,6 +1012,9 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
    const kneePole=uphill.clone().addScaledVector(across,sign*.045).addScaledVector(upAxis,.46);
    if(foot&&footWeight>0){
     const normal=foot.normal,fingers=upAxis.clone().addScaledVector(normal,-normal.y).normalize();
+    // Bend out from the hold and up the face, in the leg's usual flexion
+    // plane. A fixed world-up pole can point through a tilted slope.
+    kneePole.copy(normal).addScaledVector(fingers,.55);
     const ankle=foot.point.clone().addScaledVector(normal,.115).addScaledVector(fingers,-.026);
     const rotation=new T.Quaternion().setFromRotationMatrix(surfaceBasis.makeBasis(
      new T.Vector3().crossVectors(normal,fingers),normal,fingers));
@@ -1004,8 +1028,10 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
     start.y=(groundSurface?.(start.x,start.z,startFloor)??startFloor)+sole;
     const target=action.to.clone().addScaledVector(across,sign*.105).addScaledVector(uphill,i===0?.125:-.055);
     target.y=(groundSurface?.(target.x,target.z,action.to.y)??action.to.y)+sole;
-    const lift=phase(.32+i*.12,.60+i*.13,t),cross=phase(.58+i*.13,.82+i*.12,t);
-    const lower=phase(.73+i*.12,.91+i*.08,t),over=Math.max(start.y,target.y)+.13;
+    const lift=i===0?phase(.30,.55,t):phase(.60,.80,t);
+    const cross=i===0?phase(.55,.72,t):phase(.78,.94,t);
+    const lower=i===0?phase(.69,.83,t):phase(.87,.99,t);
+    const over=Math.max(start.y,target.y)+.13;
     const ankle=start.lerp(target,cross);
     ankle.y+=lift*(over-ankle.y)*(1-lower);
     const leg=ankle.clone().sub(actor.B['thigh_'+side].getWorldPosition(new T.Vector3()));

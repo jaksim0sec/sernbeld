@@ -50086,7 +50086,7 @@ function traversalHold(surface,side,y,along) {
 }
 // A latch acquires all four holds. A climb step only searches for its
 // moving hand and opposite foot; the other two are existing anchors.
-function traversalContacts(surface,y,along,scale,lead,root=null,moving=null) {
+function traversalContacts(surface,y,along,scale,lead,root=null,moving=null,descending=false) {
   const hands=[],feet=[];
   const steepSide=surface.steepSide;
   for(const sign of [-1,1]) {
@@ -50096,11 +50096,13 @@ function traversalContacts(surface,y,along,scale,lead,root=null,moving=null) {
     // At a crest, use the last reachable part of the actual face. A wall
     // whose top is within reach is held at its top edge.
     const want=surface.box?Math.min(y+reach,traversalFaceTop(surface.box,traversalSolidPoint(surface,sign*.195))-.03):y+reach;
+    const minHand=y+(descending?.64:.94);
     for(const drop of needHand?[0,.14,.28,.42,.56,.70,.84,.98]:[]) {
-      if(steepSide&&want-drop<y+.94)break;
-      hand=traversalHold(surface,sign*.195,want-drop,along);
+      const height=steepSide?Math.max(minHand,want-drop):want-drop;
+      hand=traversalHold(surface,sign*.195,height,along);
       if(hand&&(!root||Math.hypot(hand.point.x-root.x,hand.point.z-root.z)<=.85))break;
       hand=null;
+      if(steepSide&&height===minHand)break;
     }
     // A face that starts a little above the ground (a building on its
     // plinth) is stood on at its bottom edge.
@@ -50339,7 +50341,7 @@ function traversalEntryBody(action,target,t,out) {
     out.copy(entryVia).lerp(target,traversalEase(split,1,t));
 }
 // Keep the same cylinder collision/path validator for a curved mesh face.
-function* traversalMeshPoses(surface,face,y,lead,moving=null){
+function* traversalMeshPoses(surface,face,y,lead,moving=null,descending=false){
   const along=face.along,baseTilt=Math.atan(1/face.grade);
   let profileTilt=baseTilt;
   // A curved face can recede above the feet even when the lowest facet is vertical.
@@ -50366,7 +50368,7 @@ function* traversalMeshPoses(surface,face,y,lead,moving=null){
         if(safe){tilt=candidate;break;}
       }
     }
-    const contacts=traversalContacts(surface,y,along,Math.cos(tilt),lead,to,moving);
+    const contacts=traversalContacts(surface,y,along,Math.cos(tilt),lead,to,moving,descending);
     if(contacts)yield {to,along,tilt,contacts};
   }
 }
@@ -50639,9 +50641,28 @@ function traversalNext(player,old,boost=false) {
 }
 // Sideways along the face at the same height while retaining the planted pair.
 function traversalSide(player,old,dir,rise=0) {
-  for(const stride of old.surface.meshId?[CLIMB.side,.16,.09]:[CLIMB.side]){
+  const {surface,along}=old;
+  const strides=surface.meshId?[CLIMB.side,.16,.09]:[CLIMB.side];
+  for(const stride of strides){
     const step=traversalSideStep(player,old,dir,stride,rise);
     if(step)return step;
+  }
+  if(surface.steepSide&&rise===0){
+    // A descending lip eventually runs out of level handholds. Follow its
+    // contour with a lower stance on the same face while the old pair holds.
+    const lip=side=>{
+      const q=traversalAcross(surface,side,along+.025);
+      return traversalMemo(["side-lip",q.x,q.z],()=>WorldCollision.meshSupport(q.x,q.z,Infinity,-Infinity));
+    };
+    const near=lip(0);
+    for(const stride of strides){
+      const next=lip(dir*stride);
+      if(near?.instanceId!==surface.meshId||next?.instanceId!==surface.meshId)continue;
+      const drop=near.point[1]-next.point[1];
+      if(drop<.045)continue;
+      const step=traversalSideStep(player,old,dir,stride,-Math.min(CLIMB.rise,drop+.10));
+      if(step)return step;
+    }
   }
   return null;
 }
@@ -50672,9 +50693,11 @@ function traversalSideStep(player,old,dir,stride,rise) {
         next={...next,x:face.point.x,z:face.point.z,nx,nz};
         face={...face,along:0,grade:horizontal/Math.max(face.normal.y,1e-8)};
       }
-      for(const pose of traversalMeshPoses(next,face,y,dir,moving)){
-        const action=traversalStep(player,old,next,pose.to,pose.along,pose.tilt,moving,dir,pose.contacts);
-        if(action)return action;
+      for(const hand of [moving,1-moving]){
+        for(const pose of traversalMeshPoses(next,face,y,dir,hand,rise<0)){
+          const action=traversalStep(player,old,next,pose.to,pose.along,pose.tilt,hand,dir,pose.contacts);
+          if(action)return action;
+        }
       }
       return null;
     }
@@ -50993,7 +51016,7 @@ var Player = class {
       const up=-(dx*surface.nx+dz*surface.nz),side=dx*surface.nz-dz*surface.nx;
       if(this.climbBoostUntil>this.simTime&&this.stamina>CLIMB.boostCost+CLIMB.boostDuration*CLIMB.drain){
         const next=traversalAttempt(this,"boost",-surface.nx,-surface.nz,action,()=>traversalNext(this,action,true));
-        if(next){
+        if(next&&(next.kind!=="climb"||next.to.y>this.pos.y+.05)){
           this.climbBoostUntil=0;
           this.updateStamina(1,true,CLIMB.boostCost);
           if(next.kind==="climb"){next.duration=CLIMB.boostDuration;next.boost=true;}
