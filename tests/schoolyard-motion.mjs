@@ -63,3 +63,28 @@ for(let i=0;i<20;i++){
  assert(s.lift>0,'swing foot not lifted');
 }
 console.log('PASS stationary pivot alternating knees, planted support, swing lift, idle and walking preservation');
+
+ // T5: a forward crawl must alternate reaching and pulling; idle treads gently.
+ for(const fps of [30,60,120]){
+  const swimPlayer={...player,swimming:true,onGround:false,vel:{x:1.7,y:0,z:0}};
+  const driver=createSchoolyardMotion(actor);
+  let leftLead=false,rightLead=false,leftBent=false,rightBent=false;
+  for(let i=0;i<fps*8;i++){
+   actor.phase=(i/fps*3.02)%(2*Math.PI);
+   driver.update(1/fps,i/fps,swimPlayer,null,{gaitSpeed:1.7});
+   if(i<fps)continue;
+   const l=lastPose.upper_arm_left[0],r=lastPose.upper_arm_right[0];
+   leftLead||=l-r>65;rightLead||=r-l>65;
+   leftBent||=lastPose.forearm_left[0]-lastPose.forearm_right[0]>30;
+   rightBent||=lastPose.forearm_right[0]-lastPose.forearm_left[0]>30;
+  }
+  assert(leftLead&&rightLead,'swim arms did not alternate reach and pull');
+  assert(leftBent&&rightBent,'swim elbow recovery did not alternate');
+  for(let i=0;i<fps*3;i++){
+   actor.phase=(i/fps*2.2)%(2*Math.PI);
+   driver.update(1/fps,8+i/fps,swimPlayer,null,{gaitSpeed:0});
+   if(i>=fps)assert(Math.abs(lastPose.upper_arm_left[0]-lastPose.upper_arm_right[0])<20,'idle swim stroke too large');
+  }
+  assert.deepEqual(swimPlayer.pos,origin,'swim animation modified player translation');
+ }
+ console.log('PASS T5 alternating crawl arms and elbows, gentle idle, unchanged translation');

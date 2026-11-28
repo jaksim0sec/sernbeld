@@ -6,6 +6,11 @@ import {applyCombatStance} from './combat-stance.js';
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const ease=t=>t*t*(3-2*t);
 const rad=180/Math.PI;
+// phase, shoulder flexion, shoulder abduction, elbow flexion (degrees)
+const SWIM_STROKE=[
+ [0,145,12,8],[.16,112,18,48],[.34,52,15,76],
+ [.50,-23,9,12],[.65,5,52,88],[.82,100,44,65],[1,145,12,8]
+];
 const IDLE={pelvis:[0,0],waist:[0,0],ribcage:[0,0],neck:[0,0],head:[0,0],
  thigh_left:[8,4],thigh_right:[-5,4],shin_left:[12],shin_right:[17],
  upper_arm_left:[16,8],upper_arm_right:[16,8],forearm_left:[26,0],forearm_right:[26,0],
@@ -121,12 +126,20 @@ export function createSchoolyardMotion(actor){
    for(const [side,o] of [['left',0],['right',Math.PI]]){
     const q=Math.sin(phase+o),push=Math.cos(phase+o);
     if(player.swimming){
-     const stroke=Math.sin(phase),sweep=.5+.5*Math.cos(phase);
+     const p=((phase+o)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)/(2*Math.PI);
+     // Each arm runs its own half-cycle offset: reach, catch, pull,
+     // finish at the hip, then recover with a bent elbow outside the torso.
+     const keys=SWIM_STROKE;
+     let i=0;while(i<keys.length-2&&p>=keys[i+1][0])i++;
+     const a=keys[i],b=keys[i+1],u=ease((p-a[0])/(b[0]-a[0]));
+     const channel=j=>a[j]+(b[j]-a[j])*u;
+     const idlePitch=35+7*q,idleSpread=24+8*push,idleElbow=42+8*q;
      put('thigh_'+side,q*(12+13*swimDrive)-9*swimDrive,3);
      put('shin_'+side,12+21*Math.max(0,push));
      put('foot_'+side,-12*swimDrive);
-     put('upper_arm_'+side,48+stroke*13+swimDrive*(38+stroke*33),26+swimDrive*(8+36*sweep));
-     put('forearm_'+side,30+swimDrive*(12+34*sweep),0);
+     put('upper_arm_'+side,idlePitch+(channel(1)-idlePitch)*swimDrive,
+      idleSpread+(channel(2)-idleSpread)*swimDrive);
+     put('forearm_'+side,idleElbow+(channel(3)-idleElbow)*swimDrive,0);
     }else if(!grounded){
      // Raise one knee on takeoff. On descent, reach down with that leg
      // while the trailing knee folds and the heel lifts behind the body.
