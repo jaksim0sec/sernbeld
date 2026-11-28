@@ -787,7 +787,9 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
      if(bend*length>1e-6){
       transverse.divideScalar(length);
       const centre=goalV.copy(hipV).addScaledVector(dirV,axial).sub(contact.surfacePoint??contact.point);
-      const limit=Math.min(1,(.055-centre.dot(normal))/(bend*length));
+      // Inclines can use a slightly smaller knee gap without changing the bend direction.
+      const clearance=normal.y>.25?.045:.055;
+      const limit=Math.min(1,(clearance-centre.dot(normal))/(bend*length));
       const alignment=poleV.dot(transverse);
       if(alignment<limit){
        newDir.copy(poleV).addScaledVector(transverse,-alignment);

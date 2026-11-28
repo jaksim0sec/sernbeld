@@ -38,5 +38,5 @@
     "MOVEMENT-002",
     "NPC-11252115"
   ],
-  "next": "MOTION-11261538/T4-C: start from restored v141 behavior and verify a small climbing knee adjustment against the phone screenshot. Tall ledges and curved-side edge cases remain open."
+  "next": "MOTION-11261538/T4-C: verify the restored side-climbing pose and small incline adjustment on Galaxy S22. Tall-ledge sole timing and curved-side edge cases remain open."
 }
