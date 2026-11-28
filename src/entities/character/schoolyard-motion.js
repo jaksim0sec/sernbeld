@@ -110,11 +110,23 @@ export function createSchoolyardMotion(actor){
    put('ribcage',pitch*.12-crouch*.25+Math.sin(t*1.7)*.8,-(6+4*run)*s*moving+clamp(turn*.9,-13,13)+gaze*.32);
    put('neck',pitch*.30+crouch*.16,0);
    put('head',-clamp(turn*.75,-12,12)+gaze*.68,pitch*.46+crouch*.12);
+   const swimDrive=player.swimming?ease(clamp(speed/1.7,0,1)):0;
+   if(player.swimming){
+    put('pelvis',-28*swimDrive,0);
+    put('waist',-19*swimDrive,0);
+    put('ribcage',-7*swimDrive,Math.sin(phase)*5*swimDrive);
+    put('neck',19*swimDrive,0);
+    put('head',gaze*.45,13*swimDrive);
+   }
    for(const [side,o] of [['left',0],['right',Math.PI]]){
     const q=Math.sin(phase+o),push=Math.cos(phase+o);
     if(player.swimming){
-     put('thigh_'+side,q*18,0);put('shin_'+side,20+10*Math.max(0,push));
-     put('upper_arm_'+side,55+q*25,35);put('forearm_'+side,35,0);
+     const stroke=Math.sin(phase),sweep=.5+.5*Math.cos(phase);
+     put('thigh_'+side,q*(12+13*swimDrive)-9*swimDrive,3);
+     put('shin_'+side,12+21*Math.max(0,push));
+     put('foot_'+side,-12*swimDrive);
+     put('upper_arm_'+side,48+stroke*13+swimDrive*(38+stroke*33),26+swimDrive*(8+36*sweep));
+     put('forearm_'+side,30+swimDrive*(12+34*sweep),0);
     }else if(!grounded){
      // Raise one knee on takeoff. On descent, reach down with that leg
      // while the trailing knee folds and the heel lifts behind the body.

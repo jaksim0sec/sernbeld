@@ -45579,6 +45579,7 @@ var shared = {
   uTime: { value: 0 },
   uWarm: { value: 0.72 },
   uHazeK: { value: 36e-5 },
+  uUnderwaterSurface: { value: -1e6 },
   uFogDens: { value: 3e-4 },
   uFogFall: { value: 85e-4 },
   uNoise: { value: null },
@@ -45613,6 +45614,7 @@ var GLSL_ATMOS = (
 uniform vec3 uSunDir;
 uniform float uTime, uWarm, uHazeK, uFogDens, uFogFall, uDay;
 uniform vec3 uSkyTint;
+uniform float uUnderwaterSurface;
 uniform sampler2D uNoise;
 vec3 skyRaw(vec3 d);
 vec3 skyBase(vec3 d){ return skyRaw(d)*uSkyTint; }
@@ -45643,6 +45645,10 @@ vec3 applyAtmos(vec3 col, vec3 wp){
   float l=dot(col,vec3(.299,.587,.114));
   col=mix(col,vec3(l),f*0.06);
   col=mix(col,hazeColor(dir),f);
+  if(cameraPosition.y<uUnderwaterSurface){
+    float wet=dir.y>0.001?min(d,(uUnderwaterSurface-cameraPosition.y)/dir.y):d;
+    col=mix(col*vec3(.72,.91,.94),vec3(.12,.39,.43),1.-exp(-max(0.,wet)*.13));
+  }
   return grade(col);
 }`
 );
@@ -49902,6 +49908,37 @@ var COS_SLIDE = Math.cos(50 * Math.PI / 180);
 var SWIM_IN = 1.3;
 var SWIM_OUT = 1.05;
 var FLOAT = 1.32;
+var SWIM_PROFILE = {radius:PLAYER.radius,height:PLAYER.body};
+// Shared region-aware volume query; legacy fallback for isolated physics fixtures.
+function swimWaterAt(x,y,z){
+  if(WorldCollision?.sampleWater)return WorldCollision.sampleWater([x,y,z],SWIM_PROFILE);
+  const bottomY=playerTerrain(x,z),surfaceY=waterLevel(x,z,bottomY);
+  return surfaceY>bottomY?{surfaceY,bottomY,depth:surfaceY-bottomY}:null;
+}
+function underwaterSurfaceAt(x,y,z){
+  const water=swimWaterAt(x,y,z);
+  return water&&y>=water.bottomY&&y<water.surfaceY?water.surfaceY:null;
+}
+function swimExitSupport(x,z,y,solids){
+  const limit=y+PLAYER.step+CONTACT_SKIN;
+  const floor=playerFloor(x,z,limit,PLAYER.radius,solids);
+  if(!Number.isFinite(floor)||floor<y-CONTACT_SKIN||floor>limit||playerSteepGround(x,z,floor))return null;
+  const water=swimWaterAt(x,floor,z);
+  return !water||water.surfaceY-floor<=SWIM_OUT?floor:null;
+}
+function createWaterView(scene,renderer){
+  const normalFog=scene.fog,waterFog=new Fog(0x397f88,.2,18);
+  let submerged=false;
+  return camera=>{
+    const {x,y,z}=camera.position,surface=underwaterSurfaceAt(x,y,z);
+    shared.uUnderwaterSurface.value=surface??-1e6;
+    const inside=surface!==null;
+    if(inside===submerged)return;
+    submerged=inside;
+    scene.fog=inside?waterFog:normalFog;
+    renderer.domElement.style.filter=inside?"saturate(.78) sepia(.12) brightness(.86)":"";
+  };
+}
 var BOUND = 1500;
 var STAMINA = { max: 100, drain: 12.5, recovery: 25, delay: .8, restart: 30 };
 // Traversal anchors and body paths share the collision world's metres and surfaces.
@@ -50975,6 +51012,19 @@ var Player = class {
     const ux=dx/(mv.mag||1),uz=dz/(mv.mag||1);
     let directedBlock=false;
     for(let i=0;i<count;i++)directedBlock=this.tryMove(this.vel.x*dt/count,this.vel.z*dt/count,ux,uz)||directedBlock;
+    // Swim-to-land ledges reuse the existing validated mantle trajectory.
+    if(this.swimming&&directedBlock&&mv.mag>.24&&this.simTime>=this.autoTraverseRetry){
+      this.autoTraverseRetry=this.simTime+.12;
+      const action=traversalAttempt(this,"swim-exit",ux,uz,null,()=>traversalStart(this,ux,uz,true));
+      if(this.traversalSearch?.pending)this.autoTraverseRetry=this.simTime;
+      if(action?.kind==="mantle"&&action.to.y>this.pos.y){
+        const destination=swimWaterAt(action.to.x,action.to.y,action.to.z);
+        if(!destination||destination.surfaceY-action.to.y<=SWIM_OUT){
+          this.swimming=false;this.traversal=action;this.grabIntentUntil=0;this.vel.set(0,0,0);
+          this.running=this.onGround=false;this.slide=null;this.stepRise=0;this.solids=null;return;
+        }
+      }
+    }
     // Ordinary step/slope locomotion has priority over automatic traversal.
     if(!jump&&!this.swimming&&!this.autoTraverseSuppressed&&mv.mag>.24&&
        this.simTime>=this.autoTraverseRetry&&
@@ -50989,13 +51039,17 @@ var Player = class {
       }
     }
     const x=this.pos.x,z=this.pos.z,feet=this.pos.y;
-    const terrain=playerTerrain(x,z),water=waterLevel(x,z,terrain);
-    const bottom=playerFloor(x,z,Math.max(feet+CONTACT_SKIN,water-.01),PLAYER.radius,this.solids);
-    const depth=water-(Number.isFinite(bottom)?bottom:terrain);
-    if(!this.swimming&&depth>SWIM_IN&&feet<=water-FLOAT+.05&&!this.onGround)this.swimming=true;
-    // Enter deep water while walking down the shore as well.
-    if(!this.swimming&&depth>SWIM_IN&&feet<=water-FLOAT-.03)this.swimming=true;
-    if(this.swimming&&depth<SWIM_OUT)this.swimming=false;
+    const volume=swimWaterAt(x,feet,z),water=volume?.surfaceY??-Infinity;
+    const bottom=volume?playerFloor(x,z,Math.max(feet+CONTACT_SKIN,Math.min(water-.01,feet+PLAYER.step)),PLAYER.radius,this.solids):-Infinity;
+    const depth=volume?water-(Number.isFinite(bottom)?Math.max(volume.bottomY,bottom):volume.bottomY):0;
+    if(!this.swimming&&depth>SWIM_IN&&feet<=water-FLOAT+(this.onGround?-.03:.05))this.swimming=true;
+    if(this.swimming&&(!volume||depth<=SWIM_OUT)){
+      this.swimming=false;
+      const support=playerFloor(x,z,feet+CONTACT_SKIN,PLAYER.radius,this.solids);
+      if(Number.isFinite(support)&&Math.abs(support-feet)<=CONTACT_SKIN&&!playerSteepGround(x,z,support)){
+        this.onGround=true;this.vel.y=0;
+      }
+    }
     if(this.swimming){
       const target=water-FLOAT+Math.sin(this.simTime*2.1)*.025;
       this.vel.y+=((target-feet)*6-this.vel.y)*(1-Math.exp(-dt*8));
@@ -51145,7 +51199,8 @@ var Player = class {
   }
   candidate(dx,dz){
     const p=this.pos,x=clamp2(p.x+dx,-BOUND,BOUND),z=clamp2(p.z+dz,-BOUND,BOUND);
-    const maxRise=this.onGround&&!this.swimming?PLAYER.step:0;
+    const exitFloor=this.swimming?swimExitSupport(x,z,p.y,this.solids):null;
+    const maxRise=(this.onGround&&!this.swimming||exitFloor!==null)?PLAYER.step:0;
     const limit=p.y+maxRise+CONTACT_SKIN,terrain=playerTerrain(x,z,limit);
     let floor=playerFloor(x,z,limit,PLAYER.radius,this.solids);
     const sideHits=WorldCollision?.surfaceBoundarySweep?.(p.x,p.z,p.y,x-p.x,z-p.z,PLAYER.radius,PLAYER.body,{grounded:maxRise>0,floor})??[];
@@ -54356,6 +54411,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   labSave.data.settings.view="third";
   scene.background=new Color(0xa7acb1);
   scene.fog=new Fog(0xa7acb1,55,150);
+  const updateWaterView=createWaterView(scene,renderer);
   const gridFloor=new GridHelper(20,20,0x92999e,0x92999e);
   gridFloor.position.y=.003;gridFloor.name="motion-lab-grid";scene.add(gridFloor);
   scene.add(new HemisphereLight(0xffffff,0x777777,2.0));
@@ -54457,6 +54513,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     light.target.position.set(player.pos.x,0,player.pos.z);
     light.position.copy(light.target.position).add(new Vector3(5,10,6));
     renderer.shadowMap.needsUpdate=true;
+    updateWaterView(camera);
     renderer.render(scene,camera);hud.tick(dt,renderer.info.render,player.pos);
     ui.setStamina(player,camera,avatars.mode==="third"&&avatars.bodyRoot.visible,ui.travel.hidden);
   };
@@ -54503,6 +54560,12 @@ async function boot() {
   // Register the actual generated heightfield and fixed stair records once.
   // Sampled normals never replace the current sliding/traversal authority yet.
   WorldCollision?.terrain({heights:World.H,gridN:GRID_N,cell:CFG.cell,half:CFG.half});
+  const waterBounds={center:[0,0,0],half:[BOUND,1000,BOUND]};
+  WorldCollision?.water({collisionId:region.id+":sea",bounds:waterBounds,
+    contains:(x,z)=>sample(x,z)<CFG.seaLevel,surfaceAt:()=>CFG.seaLevel,bottomAt:sample});
+  WorldCollision?.water({collisionId:region.id+":river",bounds:waterBounds,priority:1,
+    contains:(x,z)=>waterLevel(x,z,sample(x,z))>CFG.seaLevel,
+    surfaceAt:(x,z)=>waterLevel(x,z,sample(x,z)),bottomAt:sample});
   for(const flight of STAIRS)WorldCollision?.stair(flight);
   shared.uSunDir.value.copy(World.sun);
   shared.uHeight.value = World.heightTex;
@@ -54514,6 +54577,7 @@ async function boot() {
   const tmat = makeTerrainMaterial();
   const terrain = new TerrainLOD(scene, tmat);
   scene.add(makeFarRing(tmat));
+  const updateWaterView=createWaterView(scene,renderer);
   const ocean = makeOcean();
   scene.add(ocean);
   const rivers = makeRivers();
@@ -55056,6 +55120,7 @@ async function boot() {
     rivers.userData.update(t);
     blockout.userData.update(t);
     waypoints.userData.update(t);
+    updateWaterView(camera);
     renderer.render(scene, camera);
     hud.tick(dt, renderer.info.render, player.pos);
     ui.setClock(clock.label);

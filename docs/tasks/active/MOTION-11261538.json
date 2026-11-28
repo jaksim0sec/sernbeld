@@ -25,7 +25,9 @@
     "docs/knowledge/MOTION_VIDEO_LESSONS.md",
     "docs/tasks/active/MOTION-11261538-video-bugs.md",
     "src/entities/character/studio-integration.js",
-    "tests/player-physics.mjs"
+    "tests/player-physics.mjs",
+    "src/entities/character/schoolyard-motion.js",
+    "src/entities/character/avatar-motion.js"
   ],
   "contracts": [
     "docs/contracts/CHARACTER_RIG.md",
@@ -38,5 +40,5 @@
     "MOVEMENT-002",
     "NPC-11252115"
   ],
-  "next": "MOTION-11261538/T4-C: verify the restored side-climbing pose and small incline adjustment on Galaxy S22. Tall-ledge sole timing and curved-side edge cases remain open."
+  "next": "MOTION-11261538/T5: verify actual lab swimming pose, underwater camera boundary and exits on browser/mobile; complete registered water and W08 regression. T4 beta accepted; residual T4 checks retained."
 }

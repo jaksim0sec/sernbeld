@@ -3,6 +3,7 @@ var shared = {
   uTime: { value: 0 },
   uWarm: { value: 0.72 },
   uHazeK: { value: 36e-5 },
+  uUnderwaterSurface: { value: -1e6 },
   uFogDens: { value: 3e-4 },
   uFogFall: { value: 85e-4 },
   uNoise: { value: null },
@@ -37,6 +38,7 @@ var GLSL_ATMOS = (
 uniform vec3 uSunDir;
 uniform float uTime, uWarm, uHazeK, uFogDens, uFogFall, uDay;
 uniform vec3 uSkyTint;
+uniform float uUnderwaterSurface;
 uniform sampler2D uNoise;
 vec3 skyRaw(vec3 d);
 vec3 skyBase(vec3 d){ return skyRaw(d)*uSkyTint; }
@@ -67,6 +69,10 @@ vec3 applyAtmos(vec3 col, vec3 wp){
   float l=dot(col,vec3(.299,.587,.114));
   col=mix(col,vec3(l),f*0.06);
   col=mix(col,hazeColor(dir),f);
+  if(cameraPosition.y<uUnderwaterSurface){
+    float wet=dir.y>0.001?min(d,(uUnderwaterSurface-cameraPosition.y)/dir.y):d;
+    col=mix(col*vec3(.72,.91,.94),vec3(.12,.39,.43),1.-exp(-max(0.,wet)*.13));
+  }
   return grade(col);
 }`
 );

@@ -17,7 +17,7 @@ export function animatePlayer(actor,dt,t,player,swingPose,equip,{first=false,run
   player.vel.x*Math.sin(heading)+player.vel.z*Math.cos(heading)>.08;
  const gait=gaitPhaseStep(gaitSpeed,dt),turn=Math.abs(turnStep)*2.2;
  // Preserve the original forward/turning cadence; only reverse translation reverses the stride.
- const phaseStep=backpedal&&gait>turn?-gait:Math.max(gait,turn);
+ const phaseStep=player.swimming?dt*(2.2+1.25*clamp(gaitSpeed/2.6,0,1.4)):backpedal&&gait>turn?-gait:Math.max(gait,turn);
  actor.phase=(actor.phase+phaseStep+2*Math.PI)%(2*Math.PI);
  const motion=actor._schoolyardMotion??(actor._schoolyardMotion=createSchoolyardMotion(actor));
  const response=motion.update(dt,t,player,swingPose,{first,runSpeed,turnRate,gazeYaw,gaitSpeed});
