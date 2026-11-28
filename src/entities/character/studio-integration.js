@@ -902,6 +902,9 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
   const mantle=kind==='mantle',crest=kind==='crest';
   const rise=action.to.y-action.from.y;
   const lowStep=startFloor!==null&&rise<=1.10;
+  const treadRise=action.to.y-startFloor;
+  const waistStep=lowStep&&treadRise>=.80&&treadRise<=.90;
+  const slopedMantle=lowStep&&!waistStep&&surface.meshId&&action.hands.some(hold=>hold.normal.y<.995);
   const settle=phase(.77,1,t),reach=phase(0,.25,t),pull=phase(.24,.66,t);
   const step=phase(.26,1,t),lift=kind==='latch'?phase(0,1,t):step;
   let lean=action.tilt*lift+(action.oldTilt??previous?.tilt??(kind==='latch'?0:action.tilt))*(1-lift);
@@ -1006,11 +1009,12 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
     start.y=(groundSurface?.(start.x,start.z,startFloor)??startFloor)+sole;
     const target=action.to.clone().addScaledVector(across,sign*.105).addScaledVector(uphill,i===0?.125:-.055);
     target.y=(groundSurface?.(target.x,target.z,action.to.y)??action.to.y)+sole;
-    const treadRise=action.to.y-startFloor;
-    const waistStep=treadRise>=.80&&treadRise<=.90;
-    const lift=waistStep?phase(.46+i*.09,.76+i*.04,t):phase(.32+i*.12,.60+i*.13,t);
-    const cross=waistStep?phase(.79+i*.04,.94+i*.05,t):phase(.58+i*.13,.82+i*.12,t);
-    const lower=waistStep?phase(.87+i*.055,.96+i*.04,t):phase(.73+i*.12,.91+i*.08,t);
+    const lift=waistStep?phase(.46+i*.09,.76+i*.04,t):
+     slopedMantle?phase(.29+i*.12,.69+i*.10,t):phase(.32+i*.12,.60+i*.13,t);
+    const cross=waistStep?phase(.79+i*.04,.94+i*.05,t):
+     slopedMantle?phase(.69+i*.09,.92+i*.06,t):phase(.58+i*.13,.82+i*.12,t);
+    const lower=waistStep?phase(.87+i*.055,.96+i*.04,t):
+     slopedMantle?phase(.80+i*.08,.94+i*.055,t):phase(.73+i*.12,.91+i*.08,t);
     const over=Math.max(start.y,target.y)+.13;
     const ankle=start.lerp(target,cross);
     ankle.y+=lift*(over-ankle.y)*(1-lower);
@@ -1018,6 +1022,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
     // Keep the lifting ankle below the hip so the thigh cannot follow
     // it around the hip while the torso is still below the ledge.
     if(waistStep)ankle.y=Math.min(ankle.y,hip.y-.14);
+    else if(slopedMantle)ankle.y=Math.min(ankle.y,hip.y-.07);
     const leg=ankle.clone().sub(hip);
     kneePole.crossVectors(across,leg);
     solveFoot(actor,side,ankle,traversalYaw,kneePole,bodyAnchors().kneeFlex[side]);

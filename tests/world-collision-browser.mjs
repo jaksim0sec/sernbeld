@@ -389,17 +389,26 @@ try{
     const yaw=(90-angle)*Math.PI/180;
     p.teleport(rock.x+Math.sin(yaw)*5,rock.z+Math.cos(yaw)*5,yaw,0,0);
     const actor=d.avatars.actor,contacts=contactStats();
-    let landed=false,overlaps=0;
+    let landed=false,overlaps=0,backwardKick=0;
     for(let frame=0;frame<550;frame++){
      p.advance(1/60,input,[]);
      d.avatars.update(1/60,frame/60,{swing:null});
      if(p.onGround&&p.pos.y>=1.7){landed=true;break;}
      if(!p.renderTraversal)continue;
+     const {action}=p.renderTraversal;
+     if(action.kind==='mantle')for(const side of ['left','right']){
+      const hip=actor.B['thigh_'+side].getWorldPosition(new Vector3());
+      const ankle=actor.B['foot_'+side].getWorldPosition(new Vector3()).sub(hip);
+      if(ankle.x*action.surface.nx+ankle.z*action.surface.nz>.08){
+       backwardKick=Math.max(backwardKick,ankle.y);
+      }
+     }
      measureContacts(actor,p.renderTraversal,contacts);
      for(const joint of torso)if(insideRock(actor.B[joint].getWorldPosition(new Vector3())))overlaps++;
     }
-    const route={body,angle,landed,overlaps,...contacts};
-    if(!landed||overlaps||angle===0&&(!contacts.planted||Math.max(contacts.wristGap,contacts.ankleGap)>.03))
+    const route={body,angle,landed,overlaps,backwardKick,...contacts};
+    if(!landed||overlaps||backwardKick>.12||
+       angle===0&&(!contacts.planted||Math.max(contacts.wristGap,contacts.ankleGap)>.03))
      throw Error('Boulder traversal or posed contact regression '+JSON.stringify(route));
     rockRoutes.push(route);
    }
