@@ -413,6 +413,22 @@ try{
     rockRoutes.push(route);
    }
   }
+  const stairTopOuts=[];
+  const stair=d.fixtures.stairs;
+  for(const side of [-1,1])for(const i of [7,8,9,10,11])for(const offset of [-.20,0,.20]){
+   p.stamina=100;p.exhausted=false;p.staminaDelay=0;p.moveBasisYaw=null;
+   p.teleport(stair.x+side*(stair.width/2+.41),stair.z+(i+.5)*stair.run+offset,side*Math.PI/2,0,0);
+   let jump=true,landed=false;
+   for(let frame=0;frame<500;frame++){
+    p.stamina=100;
+    p.advance(1/60,{move:()=>({x:0,y:1,mag:1}),run:()=>false,consumeJump:()=>{const j=jump;jump=false;return j}},[]);
+    if(d.playerContacts(p.pos.x,p.pos.z,p.pos.y).length)throw Error('Stair side top-out penetration');
+    if(p.onGround&&p.pos.y>1.5){landed=true;break;}
+   }
+   if(!landed)throw Error('Actual stair side top-out failed '+JSON.stringify({side,i,offset,pos:p.pos}));
+   stairTopOuts.push({side,i,offset,landing:p.pos.toArray()});
+  }
+  console.log('Actual stair top-outs '+JSON.stringify(stairTopOuts));
   const curvedSide=[];
   for(const direction of [-1,1]){
    p.stamina=100;p.exhausted=false;p.staminaDelay=0;p.moveBasisYaw=null;

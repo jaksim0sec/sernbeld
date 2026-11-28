@@ -3295,7 +3295,7 @@ function traversalStance(surface) {
   const {box}=surface,target=traversalAcross(surface,0,PLAYER.radius+.035);
   return traversalMemo(["stance",box.collisionId,box.top,target.x,target.z],()=>({x:target.x,z:target.z,y:Math.max(box.top,playerTerrain(target.x,target.z))}));
 }
-function traversalMantle(surface,from,previous=null) {
+function traversalMantle(surface,from,previous=null,sharedLip=false) {
   const {box,nx,nz,x,z}=surface;
   if(box.stance===false)return null;
   const top=traversalFaceTop(box,traversalSolidPoint(surface,0));
@@ -3310,6 +3310,11 @@ function traversalMantle(surface,from,previous=null) {
   }
   const hands=[];
   for(const sign of [-1,1]){
+    if(sharedLip){
+      const lip=traversalSharedBoxLip(surface,sign*.195,stand,from.y);
+      if(!lip)return null;
+      hands.push(lip);continue;
+    }
     const face=traversalFaceAt(surface,sign*.195,traversalFaceTop(box,traversalSolidPoint(surface,sign*.195)),0);
     if(!face)return null;
     // Palms rest on the visible surface just inside the lip (roof tiles or
@@ -3684,6 +3689,41 @@ function traversalMeshCrest(p,old,side) {
   }
   return null;
 }
+// Resolve each palm against its own exposed coplanar box lip. Uneven
+// adjacent tops may share the same walkable landing footprint.
+function traversalSharedBoxLip(surface,side,stand,fromY) {
+  const q=traversalAcross(surface,side,0),{nx,nz}=surface;
+  for(const box of traversalPrimitiveCandidates(q.x,q.z,.003)){
+    if(box.type!=="box"||!traversalSolid(box)||Math.abs(box.top-stand)>.24||box.top-fromY>1.53||box.top<fromY+.15)continue;
+    const hit=traversalCoplanarAt(q.x,q.z,box.top-.003,nx,nz);
+    if(hit?.surface.box!==box)continue;
+    const p=hit.point.clone();p.y=box.top;
+    const x=p.x-nx*.012,z=p.z-nz*.012;
+    if(playerTerrain(x,z)>p.y+.015||traversalPrimitiveCandidates(x,z,0).some(o=>o!==box&&inside(o,x,z,0)&&o.bot<p.y+.015&&o.top>p.y+.015))continue;
+    return {point:p,normal:new Vector3(0,1,0),lip:true,sourceRef:hit.sourceRef};
+  }
+  return null;
+}
+function traversalSharedBoxCrest(p,old) {
+  const {surface}=old;
+  if(surface.box?.type!=="box"||Math.abs(old.tilt)>.025)return null;
+  // Search the same bounded lateral neighbourhood as a mesh crest.
+  // Check continuous exposed face at every 25mm between the old and new centre.
+  for(const side of [0,.09,-.09,.18,-.18,.27,-.27,.34,-.34]){
+    const y=Math.min(p.y+.10,surface.box.top-.003);
+    const count=Math.max(1,Math.ceil(Math.abs(side)/.025));let hit=null;
+    for(let i=0;i<=count;i++){
+      const q=traversalAcross(surface,side*i/count,0);
+      hit=traversalCoplanarAt(q.x,q.z,y,surface.nx,surface.nz);
+      if(!hit?.surface.box){hit=null;break;}
+    }
+    if(!hit)continue;
+    const next=hit.surface;
+    const action=traversalMantle(next,p,old,true);
+    if(action&&action.to.y-p.y<=1.53&&traversalAnchorsActive(action))return action;
+  }
+  return null;
+}
 function traversalNext(player,old,boost=false) {
   let {surface}=old;
   const p=player.pos;
@@ -3724,7 +3764,7 @@ function traversalNext(player,old,boost=false) {
     return null;
   }
   if(surface.box && traversalStance(surface).y-p.y<=1.53){
-    const mantle=traversalMantle(surface,p,old);
+    const mantle=traversalMantle(surface,p,old)??traversalSharedBoxCrest(p,old);
     if(mantle)return mantle;
   }
   const overhang=traversalOverhang(surface,p,old);

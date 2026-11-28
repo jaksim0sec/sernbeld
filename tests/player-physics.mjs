@@ -558,3 +558,22 @@ for(const a of [3.04,4.64,6.24,1.44]){
  assert(free.pos.x< -2&&Math.abs(free.pos.z)<1e-8&&free.yaw===0,'camera orbit changed actor movement');
  console.log('PASS: keyboard forward/backpedal, turn in place, combined steering, cancellation, fixed ticks, independent camera dead zone and easing, manual orbit, continuous rotation, touch vector retained');
 }
+
+{
+  // Actual lab dimensions, including split side faces and the lower terrain adapter.
+  for(const side of [-1,1])for(const i of [7,8,9,10,11])for(const offset of [-.20,0,.20]){
+    clear();
+    for(let k=0;k<12;k++)box(0,(k+.5)*.55,(k+1)*.22,4,.55);
+    box(0,8.6,2.64,4,4);
+    stairs=(x,z)=>Math.abs(x)<=2&&z>=0&&z<=6.6?Math.min(12,Math.floor(z/.55)+1)*.22:null;
+    const p=player(side*2.41,(i+.5)*.55+offset,0);p.yaw=side*Math.PI/2;
+    const move=input(0,1);move.jump=true;let landed=false;
+    for(let k=0;k<500;k++){
+      p.stamina=100;tick(p,move);
+      assert(!playerContacts(p.pos.x,p.pos.z,p.pos.y).length,'split tread top-out penetration');
+      if(p.onGround&&p.pos.y>1.5){landed=true;break;}
+    }
+    assert(landed,'split tread top-out failed '+JSON.stringify({side,i,offset,pos:p.pos}));
+  }
+  console.log('PASS: 30 split stair side top-outs');
+}
