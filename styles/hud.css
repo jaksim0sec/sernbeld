@@ -81,3 +81,11 @@ body:has(.speech:not([hidden])) :is(#view,.hud-rail button,.bar button){pointer-
 .stick{position:fixed;width:112px;height:112px;margin:-56px 0 0 -56px;border:1px solid var(--ui-stroke);border-radius:50%;background:var(--ui-control-wash);pointer-events:none;display:none}
 .stick i{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;background:rgba(245,253,249,.35);border:1px solid rgba(255,255,255,.35)}
 
+
+/* Motion lab only: direct one-tap previews; no production HUD changes. */
+#motionLabPreviews{position:fixed;z-index:3;top:calc(env(safe-area-inset-top,0px) + 3.75rem);left:50%;transform:translateX(-50%);display:flex;gap:.3rem;max-width:calc(100vw - 1rem);width:max-content;flex-wrap:wrap;justify-content:center;pointer-events:none}
+#motionLabPreviews[hidden],body:has(.panel:not([hidden]),#intro:not([hidden]),#character-chooser[open]) #motionLabPreviews{display:none}
+#motionLabPreviews button{pointer-events:auto;touch-action:manipulation;min-height:var(--seed-touch,2.75rem);min-width:var(--seed-touch,2.75rem);border:0;border-radius:var(--seed-radius-pill,2rem);padding:.25rem .65rem;font-family:var(--seed-font,system-ui);font-size:var(--seed-button-size,.8rem);font-weight:var(--seed-button-weight,650);color:var(--seed-white,#fafafa);background:#181818e8;cursor:pointer;transition:background var(--seed-motion-color,200ms ease),transform var(--seed-motion-press,180ms ease)}
+#motionLabPreviews button:active{transform:scale(.97);background:var(--seed-raised,#363636)}
+#motionLabPreviews button:disabled{opacity:.38;cursor:default}
+@media(prefers-reduced-motion:reduce){#motionLabPreviews button{transition:none}}
