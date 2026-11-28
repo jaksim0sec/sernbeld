@@ -27,7 +27,8 @@
     "src/entities/character/studio-integration.js",
     "tests/player-physics.mjs",
     "src/entities/character/schoolyard-motion.js",
-    "src/entities/character/avatar-motion.js"
+    "src/entities/character/avatar-motion.js",
+    "tests/camera-comfort.mjs"
   ],
   "contracts": [
     "docs/contracts/CHARACTER_RIG.md",
@@ -40,5 +41,5 @@
     "MOVEMENT-002",
     "NPC-11252115"
   ],
-  "next": "MOTION-11261538/T6: scene-ray parity fixed; continue production camera/worldRay registration and presentation handoff review, browser/mobile W11 and final gates."
+  "next": "MOTION-11261538/T6: production shared camera/worldRay geometry and region policy migration; actual browser/mobile camera and W11 presentation verification; retain prior final gates."
 }

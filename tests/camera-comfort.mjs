@@ -144,3 +144,22 @@ console.log('PASS camera comfort:',JSON.stringify(regression(smoothCameraHeight,
  check(walkMax<=.045,'60 FPS stair walk exceeded expected root rise');
  console.log('PASS body support:',cases,'authored stair profile cases; 60fps walking max',walkMax,'m/frame');
 }
+
+{
+ const base={feet:{x:0,y:0,z:0},aimY:0,yaw:0,pitch:0,near:.2,fov:65,aspect:16/9,
+  height:1.76,previous:0,reset:false,dt:1/60,surface:{nx:0,nz:-1}};
+ const ball=radius=>(_o,_d,limit)=>Math.min(radius,limit);
+ for(const fps of [30,60,120]){
+  for(const radius of [.94,.96,.98,1,1.02,1.04,1.06]){
+   const q=solveTraversalCamera({...base,dt:1/fps,worldRay:ball(radius)});
+   if(!q.fallback||q.boom!==0)throw Error('Traversal bypassed recovery clearance: '+radius);
+   const active=solveTraversalCamera({...base,dt:1/fps,previous:.9,worldRay:ball(radius)});
+   if(active.fallback)throw Error('Existing safe camera unnecessarily hidden');
+  }
+  const q=solveTraversalCamera({...base,dt:1/fps,worldRay:ball(3.5)});
+  if(q.fallback||q.boom<.85||q.boom>=2)throw Error('Traversal recovery snapped or entered body');
+  const alternative=solveTraversalCamera({...base,dt:1/fps,worldRay:(_o,d,limit)=>d.z>.4?Math.min(1,limit):limit});
+  if(alternative.fallback||alternative.position.z>.4)throw Error('Recoverable alternative orbit ignored');
+ }
+ console.log('PASS traversal fallback hysteresis: 48 cases at 30/60/120fps');
+}

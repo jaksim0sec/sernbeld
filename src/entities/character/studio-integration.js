@@ -287,7 +287,7 @@ export function smoothCameraHeight(previous,target,dt,grounded){
  const next=target+(previous-target)*Math.exp(-Math.max(0,dt)*(grounded?8:14));
  return Math.max(target-.42,Math.min(target+.42,next));
 }
-export function solveThirdBoom({feet,bodyFeet=feet,aimY,yaw,pitch,near,fov,aspect,height,previous,reset,dt,worldRay}){
+export function solveThirdBoom({feet,bodyFeet=feet,aimY,yaw,pitch,near,fov,aspect,height,previous,reset,dt,worldRay,requireRecoveryClearance=false}){
  const desired=3.1, margin=.075, minBoom=.85;
  const sy=Math.sin(yaw),cy=Math.cos(yaw),sp=Math.sin(pitch),cp=Math.cos(pitch);
  const direction={x:sy*cp,y:-sp,z:cy*cp};
@@ -323,7 +323,7 @@ export function solveThirdBoom({feet,bodyFeet=feet,aimY,yaw,pitch,near,fov,aspec
  }
  // Recovery starts outside the body, not at the compressed (inside-body) boom.
  // A little extra clearance prevents flickering at the mode threshold.
- if(!reset&&previous===0&&room<minimum+.15)return {fallback:true,boom:0};
+ if((requireRecoveryClearance||!reset&&previous===0)&&room<minimum+.15)return {fallback:true,boom:0};
  let boom=reset?room:Math.min(room,room+(Math.max(minimum,previous)-room)*Math.exp(-Math.max(0,dt)*8));
  // The room candidate was already world-checked above. In open space this
  // keeps the normal frame at five rays instead of checking it three times.
@@ -342,6 +342,7 @@ export function solveTraversalCamera({surface,previousView,...base}){
  const previous=base.reset?null:previousView;
  const yaw=previous?previous.yaw+wrap(base.yaw-previous.yaw)*follow:base.yaw;
  const preferredPitch=previous?previous.pitch+(pitch-previous.pitch)*follow:pitch;
+ const requireRecoveryClearance=!base.reset&&base.previous===0;
  const candidates=[[yaw,preferredPitch]];
  if(previous)candidates.push([previous.yaw,previous.pitch]);
  for(const a of [outward,outward+Math.PI/3,outward-Math.PI/3,outward+Math.PI/2,outward-Math.PI/2,base.yaw+Math.PI/2,base.yaw-Math.PI/2]){
@@ -349,7 +350,7 @@ export function solveTraversalCamera({surface,previousView,...base}){
  }
  let best=null;
  for(const [a,p] of candidates){
-  const result=solveThirdBoom({...base,yaw:a,pitch:p,reset:true});
+  const result=solveThirdBoom({...base,yaw:a,pitch:p,reset:true,requireRecoveryClearance});
   if(result.fallback)continue;
   const view={...result,yaw:a,pitch:p};
   if(!best||view.boom>best.boom)best=view;
@@ -357,7 +358,7 @@ export function solveTraversalCamera({surface,previousView,...base}){
  }
  if(!best)return {fallback:true,boom:0,yaw:base.yaw,pitch:base.pitch};
  const eased=solveThirdBoom({...base,yaw:best.yaw,pitch:best.pitch});
- return {...(eased.fallback?best:eased),yaw:best.yaw,pitch:best.pitch};
+ return {...eased,yaw:best.yaw,pitch:best.pitch};
 }
 
 export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,makeCharacter,makeWeapon,attackPose,worldRay,groundSurface,view,height,runSpeed=5}){
