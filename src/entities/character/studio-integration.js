@@ -455,7 +455,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
  }
  function update(dt,t,combat){
   attachWeapons();
-  const walking=player.mode==='walk',traversal=player.renderTraversal,firstPerson=!third&&walking&&!traversal;
+  const walking=player.mode==='walk',traversal=player.renderTraversal,firstPerson=!third&&walking;
   for(const weapon of Object.values(weapons))if(weapon)weapon.visible=!traversal;
   actor.group.visible=walking;actor.setFirst(firstPerson);actor.setShadow(!firstPerson);
   if(!walking){poseActor=null;poseBlend=null;lastTraversal=null;bodyCut=null;bodyY=null;bodyGrounded=false;bodyVelocity=0;runHeadState=null;cameraCut=null;turnFeet={};gaitFeet={};treadFeet={};return;}
@@ -500,6 +500,8 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
     limitLegHinge(actor.B['foot_'+side],bodyAnchors().legAxes['foot_'+side],surfaceMotion[side].leg,dt);
    }
    if(tread!==null||guardedFloor!==null)fitMantleSoles(action,tread??guardedFloor,guardedFloor!==null);
+    // Keep the collision-aware eye camera and world-space hand contact IK.
+    if(firstPerson){headCut=null;lastHeadMode=null;headMotion.set(0,0,0);headPitch=headYaw=headRoll=0;}
    return;
   }
   lastTraversal=null;
@@ -1078,7 +1080,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
   p.needsUpdate=a.needsUpdate=true;view.trailMesh.visible=trail.length>1;
  }
  function applyThirdCamera(dt,rig){
-  if((!third&&!player.renderTraversal)||player.mode!=='walk')return;
+  if(!third||player.mode!=='walk')return;
   const yaw=rig.yaw,pitch=rig.pitch,feet=player.renderPos??player.pos;
   const traversal=player.renderTraversal,mode=traversal?'traversal':player.mode;
   const reset=cut!==player.teleportId||lastMode===null;

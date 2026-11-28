@@ -557,6 +557,46 @@ try{
   return results;
  });
  console.log('T4 constrained joints and traversal handoffs '+JSON.stringify(climbMotion));
+ // First-person traversal must never enable the third-person boom.
+ const firstTraversal=await page.evaluate(()=>{
+  const d=window.__dev,p=d.player,a=d.avatars,original=a.mode,actor=a.actor;
+  const {wall,ledges}=d.fixtures,ledge=ledges[1];
+  const routes=[{name:'wall',x:wall.x,z:wall.z+wall.depth/2+.85},
+   {name:'mantle',x:ledge.x,z:ledge.z+ledge.depth/2+.8}];
+  const results=[];let firstMask=null;
+  const setFirst=actor.setFirst;
+  actor.setFirst=function(value){firstMask=value;return setFirst.call(this,value);};
+  try{
+   a.setThird(false,{persist:false});
+   for(const route of routes){
+    p.stamina=100;p.exhausted=false;p.staminaDelay=0;p.moveBasisYaw=null;
+    p.teleport(route.x,route.z,0,0,0);
+    let samples=0,stages=new Set();
+    for(let frame=0;frame<60*12;frame++){
+     p.advance(1/60,{move:()=>({x:0,y:1,mag:1}),run:()=>false,
+      consumeJump:()=>frame===13},[]);
+     d.rig.update(1/60,p);
+     const base=d.camera.position.clone(),rotation=d.camera.quaternion.clone();
+     a.update(1/60,frame/60,{swing:null});
+     a.applyThirdCamera(1/60,d.rig);
+     const action=p.renderTraversal?.action;
+     if(action){
+      samples++;stages.add(action.kind);
+      if(a.mode!=='first'||firstMask!==true||!actor.group.visible||
+         d.camera.position.distanceTo(base)>1e-8||d.camera.quaternion.angleTo(rotation)>1e-6)
+       throw Error('First-person traversal overrode eye camera or arm visibility '+route.name);
+     }
+     if(samples&&p.onGround&&!p.renderTraversal)break;
+    }
+    if(!samples||!stages.has(route.name==='wall'?'climb':'mantle'))
+     throw Error('First-person traversal fixture did not exercise '+route.name+' '+[...stages]);
+    results.push({route:route.name,samples,stages:[...stages]});
+   }
+  }finally{actor.setFirst=setFirst;a.setThird(original==='third',{persist:false});}
+  return results;
+ });
+ console.log('PASS first-person live traversal camera '+JSON.stringify(firstTraversal));
+
  await page.evaluate(()=>window.__dev.reset());
  const trials=await page.evaluate(async()=>{
   const d=window.__dev,p=d.player,input=d.input;
