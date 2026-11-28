@@ -451,7 +451,7 @@ try{
    {name:'wall',x:wall.x,z:wall.z+wall.depth/2+.85,yaw:0,top:6,exit:'mantle'},
    {name:'ramp',x:ramp.x,z:ramp.z+.7,yaw:0,top:6,exit:'crest'},
    {name:'boulder',x:rock.maxX+.7,z:rock.z,yaw:Math.PI/2,top:1.7,exit:'crest'},
-   ...[...ledges.slice(0,2),{...mantle,height:1,width:2.4,depth:2.4}].map(l=>({
+   ...[...ledges.slice(0,3),{...mantle,height:1,width:2.4,depth:2.4}].map(l=>({
     name:'low mantle '+l.height,x:l.x,z:l.z+l.depth/2+.8,yaw:0,top:l.height,exit:'mantle',ledge:l
    })),
    {name:'drop',x:wall.x,z:wall.z+wall.depth/2+.85,yaw:0,top:0,exit:'air'}
@@ -499,6 +499,17 @@ try{
      if(route.ledge?.height===.85&&action&&action===previous?.action){
       const maxLegTurn=Math.max(...local.map((q,i)=>/^(thigh|shin|foot)_/.test(joints[i].name)?q.angleTo(previous.local[i]):0));
       if(maxLegTurn>(hz===60?.52:.70))throw Error('Waist mantle leg rotation '+body+' '+hz+'Hz '+maxLegTurn);
+     }
+     if(route.ledge?.height===1.38&&action?.kind==='mantle'){
+      for(const side of ['left','right']){
+       const hip=actor.B['thigh_'+side].getWorldPosition(new Vector3());
+       const ankle=actor.B['foot_'+side].getWorldPosition(new Vector3()).sub(hip);
+       if(ankle.y>.08)throw Error('Shoulder mantle ankle rose above hip '+body+' '+hz+'Hz '+ankle.y);
+      }
+      if(action===previous?.action){
+       const maxLegTurn=Math.max(...local.map((q,i)=>/^(thigh|shin|foot)_/.test(joints[i].name)?q.angleTo(previous.local[i]):0));
+       if(maxLegTurn>(hz===60?.65:.95))throw Error('Shoulder mantle leg rotation '+body+' '+hz+'Hz '+maxLegTurn);
+      }
      }
      const offset=actor.group.position.clone().sub(p.renderPos);
      const render=p.renderPos.clone();

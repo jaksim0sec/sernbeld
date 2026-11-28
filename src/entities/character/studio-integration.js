@@ -488,13 +488,18 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
    const floor=action.kind==='mantle'&&!action.previous&&!action.pull?
     groundSurface?.(action.from.x,action.from.z,action.from.y):undefined;
    const tread=Number.isFinite(floor)&&Math.abs(floor-action.from.y)<.12?floor:null;
-   poseTraversal(action,traversal.t,renderPos,dt,tread);
+   // A direct shoulder-height flat lip can be grabbed slightly airborne.
+   // Use the lower support, not the remaining rise from the jump, to select its leg transfer.
+   const shoulderFloor=Number.isFinite(floor)&&action.from.y-floor>=-.12&&action.from.y-floor<=.65&&
+    action.to.y-floor>=1.28&&action.to.y-floor<=1.48&&
+    action.hands?.length===2&&action.hands.every(h=>h.lip&&h.normal.y>.995)?floor:null;
+   poseTraversal(action,traversal.t,renderPos,dt,tread,shoulderFloor);
    blendTraversalBoundary(dt,renderPos);
    for(const side of ['left','right']){
     limitLegHinge(actor.B['shin_'+side],bodyAnchors().legAxes['shin_'+side]);
     limitLegHinge(actor.B['foot_'+side],bodyAnchors().legAxes['foot_'+side],surfaceMotion[side].leg,dt);
    }
-   if(tread!==null)fitMantleSoles(action,tread);
+   if(tread!==null||shoulderFloor!==null)fitMantleSoles(action,tread??shoulderFloor);
    return;
   }
   lastTraversal=null;
@@ -895,13 +900,14 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
    }
   }
  }
- function poseTraversal(action,t,root,dt,startFloor){
+ function poseTraversal(action,t,root,dt,startFloor,shoulderFloor=null){
   const {kind,surface,previous}=action;
   const outward=new T.Vector3(surface.nx,0,surface.nz),uphill=outward.clone().negate();
   const across=new T.Vector3(surface.nz,0,-surface.nx);
   const mantle=kind==='mantle',crest=kind==='crest';
   const rise=action.to.y-action.from.y;
   const lowStep=startFloor!==null&&rise<=1.10;
+  const shoulderStep=shoulderFloor!==null;
   const treadRise=action.to.y-startFloor;
   const waistStep=lowStep&&treadRise>=.80&&treadRise<=.90;
   const slopedMantle=lowStep&&!waistStep&&surface.meshId&&action.hands.some(hold=>hold.normal.y<.995);
@@ -1003,17 +1009,18 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
     solveFoot(actor,side,target,footBone.getWorldQuaternion(new T.Quaternion()).slerp(rotation,footWeight),
      kneePole,bodyAnchors().kneeFlex[side],phase(0,.55,footWeight),foot,surfaceMotion[side].leg,dt);
    }
-   if(lowStep){
+   if(lowStep||shoulderStep){
     // Push off the lower tread, then lift each sole before crossing the lip.
+    const footFloor=shoulderFloor??startFloor;
     const start=action.from.clone().addScaledVector(across,sign*.105).addScaledVector(outward,i===0?.065:.12);
-    start.y=(groundSurface?.(start.x,start.z,startFloor)??startFloor)+sole;
+    start.y=(groundSurface?.(start.x,start.z,footFloor)??footFloor)+sole;
     const target=action.to.clone().addScaledVector(across,sign*.105).addScaledVector(uphill,i===0?.125:-.055);
     target.y=(groundSurface?.(target.x,target.z,action.to.y)??action.to.y)+sole;
-    const lift=waistStep?phase(.46+i*.09,.76+i*.04,t):
+    const lift=shoulderStep?phase(.38+i*.09,.76+i*.04,t):waistStep?phase(.46+i*.09,.76+i*.04,t):
      slopedMantle?phase(.29+i*.12,.69+i*.10,t):phase(.32+i*.12,.60+i*.13,t);
-    const cross=waistStep?phase(.79+i*.04,.94+i*.05,t):
+    const cross=shoulderStep?phase(.75+i*.06,.94+i*.05,t):waistStep?phase(.79+i*.04,.94+i*.05,t):
      slopedMantle?phase(.69+i*.09,.92+i*.06,t):phase(.58+i*.13,.82+i*.12,t);
-    const lower=waistStep?phase(.87+i*.055,.96+i*.04,t):
+    const lower=shoulderStep?phase(.88+i*.045,.97+i*.03,t):waistStep?phase(.87+i*.055,.96+i*.04,t):
      slopedMantle?phase(.80+i*.08,.94+i*.055,t):phase(.73+i*.12,.91+i*.08,t);
     const over=Math.max(start.y,target.y)+.13;
     const ankle=start.lerp(target,cross);
@@ -1021,7 +1028,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
     const hip=actor.B['thigh_'+side].getWorldPosition(new T.Vector3());
     // Keep the lifting ankle below the hip so the thigh cannot follow
     // it around the hip while the torso is still below the ledge.
-    if(waistStep)ankle.y=Math.min(ankle.y,hip.y-.14);
+    if(shoulderStep||waistStep)ankle.y=Math.min(ankle.y,hip.y-.14);
     else if(slopedMantle)ankle.y=Math.min(ankle.y,hip.y-.07);
     const leg=ankle.clone().sub(hip);
     kneePole.crossVectors(across,leg);
