@@ -349,17 +349,19 @@ try{
     p.stamina=100;p.exhausted=false;p.staminaDelay=0;p.moveBasisYaw=null;
     p.teleport(ramp.x+side*(ramp.width/2+.7),ramp.z-ramp.run*.6,side*Math.PI/2,0,0);
     const actor=d.avatars.actor;
-    let latch=-1,previous=null,seam=0,jumped=false,landed=false;
+    let latch=-1,previous=null,seam=0,jumped=false,jumpPulledOver=false,landed=false;
     const contacts=contactStats();
     for(let frame=0;frame<930;frame++){
-     const lateral=latch>=0&&(frame-latch)%135>=90;
+     const lateral=latch>=0&&p.pos.z>=ramp.z-ramp.run-.32;
      input.stick.x=lateral?side:0;input.stick.y=lateral?0:1;
-     if(!jumped&&!lateral&&p.traversal?.surface.meshId===ramp.id&&p.pos.y>=ramp.height-1.5&&p.pos.z<ramp.z-ramp.run-.22){
+     if(!jumped&&!lateral&&p.traversal?.kind==='climb'&&p.traversal.surface.meshId===ramp.id&&p.pos.y>=ramp.height-1.53){
       input.jumpQueued=true;jumped=true;
      }
+     const stamina=p.stamina;
      p.advance(1/60,input,[]);
      d.avatars.update(1/60,frame/60,{swing:null});
      const current=p.traversal,render=p.renderTraversal;
+     jumpPulledOver||=jumped&&current?.kind==='mantle'&&stamina-p.stamina>7.5;
      if(latch<0&&current)latch=frame;
      for(const root of [p.pos,p.renderPos])if(d.playerContacts(root.x,root.z,root.y).length)throw Error('Ramp side capsule overlap '+body+' '+side);
      if(current&&current!==previous){
@@ -375,8 +377,8 @@ try{
      if(p.onGround&&p.pos.y>=ramp.height-.003){landed=true;break;}
      measureContacts(actor,render,contacts);
     }
-    const route={body,side,seam,landed,jumped,...contacts};
-    if(!landed||!jumped||seam!==1||!contacts.planted||!contacts.lip||
+    const route={body,side,seam,landed,jumpPulledOver,...contacts};
+    if(!landed||!jumpPulledOver||seam!==1||!contacts.planted||!contacts.lip||
        Math.max(contacts.wristGap,contacts.ankleGap,contacts.lipGap)>.03)
      throw Error('Ramp side traversal or posed contact regression '+JSON.stringify(route));
     routes.push(route);
@@ -402,22 +404,47 @@ try{
     rockRoutes.push(route);
    }
   }
+  const curvedSide=[];
+  for(const direction of [-1,1]){
+   p.stamina=100;p.exhausted=false;p.staminaDelay=0;p.moveBasisYaw=null;
+   p.teleport(rock.maxX+.7,rock.z,Math.PI/2,0,0);
+   let moves=0,turns=0;
+   for(let i=0;i<360;i++){
+    const before=p.traversal;
+    const x=before?direction:0,y=before?0:1;
+    p.advance(1/60,{move:()=>({x,y,mag:1}),run:()=>false,consumeJump:()=>false},[]);
+    const after=p.traversal;
+    if(before&&!after)throw Error('Curved side lost its holds');
+    if(!before||before===after)continue;
+    const {moving}=after;
+    if(after.surface.meshId!==rock.id||Math.abs(before.to.y-after.to.y)>1e-6||
+       after.hands[1-moving]!==before.hands[1-moving]||after.feet[moving]!==before.feet[moving]||
+       d.playerContacts(p.pos.x,p.pos.z,p.pos.y).length)throw Error('Curved side moved without valid support');
+    moves++;
+    if(before.surface.nx*after.surface.nx+before.surface.nz*after.surface.nz<.999)turns++;
+   }
+   if(!moves||!turns)throw Error('Curved side locked before rounding a facet');
+   curvedSide.push({direction,moves,turns});
+  }
   input.stick.x=input.stick.y=0;input.jumpQueued=false;input.keyboardSteering=keyboardSteering;
   p.stamina=100;p.exhausted=false;p.staminaDelay=0;
   d.avatars.setProfile(profile);
-  return {ramps:routes,rock:rockRoutes};
+  return {ramps:routes,rock:rockRoutes,curvedSide};
  });
  console.log('T4 ramp side, jump at lip and boulder posed contact evidence '+JSON.stringify(traversalEvidence));
  // Use the live limb solver through grab, climb, mantle/crest and release.
- const climbMotion=await page.evaluate(()=>{
+ const climbMotion=await page.evaluate(async()=>{
   const d=window.__dev,p=d.player,Vector3=p.pos.constructor;
-  const profile=d.avatars.profile,{wall,ramps,rock,mantle}=d.fixtures;
+  const {footSoleOffsets}=await import(new URL('src/entities/character/studio-integration.js',location.href).href);
+  const profile=d.avatars.profile,{wall,ramps,rock,mantle,ledges}=d.fixtures;
   const ramp=ramps.find(r=>r.angle===60);
   const routes=[
    {name:'wall',x:wall.x,z:wall.z+wall.depth/2+.85,yaw:0,top:6,exit:'mantle'},
    {name:'ramp',x:ramp.x,z:ramp.z+.7,yaw:0,top:6,exit:'crest'},
    {name:'boulder',x:rock.maxX+.7,z:rock.z,yaw:Math.PI/2,top:1.7,exit:'crest'},
-   {name:'low mantle',x:mantle.x,z:mantle.z+2,yaw:0,top:1,exit:'mantle'},
+   ...[...ledges.slice(0,2),{...mantle,height:1,width:2.4,depth:2.4}].map(l=>({
+    name:'low mantle '+l.height,x:l.x,z:l.z+l.depth/2+.8,yaw:0,top:l.height,exit:'mantle',ledge:l
+   })),
    {name:'drop',x:wall.x,z:wall.z+wall.depth/2+.85,yaw:0,top:0,exit:'air'}
   ];
   const results=[];
@@ -429,22 +456,29 @@ try{
     return {bone:actor.B[id],axis,min:spec.min*Math.PI/180,max:spec.max*Math.PI/180};
    });
    const endpoints=['hand_left','hand_right','foot_left','foot_right'].map(key=>actor.B[key]);
+   const soles=['left','right'].map(side=>footSoleOffsets({Vector3},actor,side));
    const joints=actor.data.bones.filter(b=>/^(upper_arm|forearm|hand|thigh|shin|foot)_/.test(b.id)).map(b=>actor.B[b.id]);
    for(const hz of [30,60])for(const route of routes){
     p.stamina=100;p.exhausted=false;p.staminaDelay=0;p.moveBasisYaw=null;
     p.teleport(route.x,route.z,route.yaw,0,0);
     const dt=1/hz,stages=new Set();
     let previous=null,dropped=false,finished=false;
-    let limbJump=0,poseJump=0,rootJump=0,axisError=0;
+    let limbJump=0,poseJump=0,rootJump=0,axisError=0,soleDepth=0,cameraJump=0;
     for(let frame=0;frame<hz*18;frame++){
      const drop=route.name==='drop'&&!dropped&&p.traversal&&p.pos.y>1.6;
      dropped||=Boolean(drop);
-     p.advance(dt,{move:()=>dropped?{x:0,y:0,mag:0}:{x:0,y:1,mag:1},
-      run:()=>false,consumeJump:()=>drop||frame===Math.round(.22*hz)},[]);
+     p.advance(dt,{move:()=>({x:0,y:drop?-1:dropped?0:1,mag:drop||!dropped?1:0}),
+      run:()=>false,consumeJump:()=>frame===Math.round(.22*hz)},[]);
      d.avatars.update(dt,frame/hz,{swing:null});
+     if(route.ledge)d.avatars.applyThirdCamera(dt,{yaw:Math.PI,pitch:-.32});
      const action=p.renderTraversal?.action,stage=action?.kind??(p.onGround?'ground':'air');
      if(action){
       stages.add(stage);
+      if(route.ledge)for(let i=0;i<2;i++)for(const offset of soles[i]){
+       const sole=endpoints[i+2].localToWorld(offset.clone()),l=route.ledge;
+       const top=Math.abs(sole.x-l.x)<l.width/2-.01&&Math.abs(sole.z-l.z)<l.depth/2-.01?l.height:0;
+       soleDepth=Math.max(soleDepth,top-sole.y);
+      }
       for(const {bone,axis,min,max} of axes){
        const q=bone.quaternion,twist=q.x*axis.x+q.y*axis.y+q.z*axis.z;
        const angle=2*Math.atan2(twist,q.w);
@@ -454,17 +488,25 @@ try{
      const world=endpoints.map(b=>b.getWorldPosition(new Vector3()));
      const local=joints.map(b=>b.quaternion.clone());
      const offset=actor.group.position.clone().sub(p.renderPos);
+     const render=p.renderPos.clone();
+     const camera=route.ledge?d.camera.position.clone():null;
+     if(camera&&previous?.action&&stage==='ground')cameraJump=camera.distanceTo(previous.camera);
      if(previous&&(action||previous.action)&&stage!==previous.stage){
-      limbJump=Math.max(limbJump,...world.map((v,i)=>v.distanceTo(previous.world[i])));
+      // A low ledge can be grabbed on the first rising jump frame. Measure
+      // the pose handoff relative to the moving root on that entry alone.
+      const rootTravel=route.ledge&&action&&!previous.action?render.clone().sub(previous.render):null;
+      limbJump=Math.max(limbJump,...world.map((v,i)=>rootTravel?
+       v.clone().sub(rootTravel).distanceTo(previous.world[i]):v.distanceTo(previous.world[i])));
       poseJump=Math.max(poseJump,...local.map((q,i)=>q.angleTo(previous.local[i])));
       rootJump=Math.max(rootJump,offset.distanceTo(previous.offset));
       stages.add(stage);
      }
-     previous={action,stage,world,local,offset};
+     previous={action,stage,world,local,offset,render,camera};
      if(stages.has(route.exit)&&p.onGround&&p.pos.y>=route.top-.05){finished=true;break;}
     }
-    const result={body,hz,route:route.name,finished,stages:[...stages],axisError,limbJump,poseJump,rootJump};
-    if(!finished||axisError>1e-6||limbJump>(hz===60?.09:.13)||poseJump>.62||rootJump>.02)
+    const result={body,hz,route:route.name,finished,stages:[...stages],axisError,limbJump,poseJump,rootJump,soleDepth,cameraJump};
+    if(!finished||axisError>1e-6||limbJump>(hz===60?.09:.13)||poseJump>.62||rootJump>.02||
+       soleDepth>.012||cameraJump>.04)
      throw Error('Traversal motion discontinuity or anatomical limit '+JSON.stringify(result));
     results.push(result);
    }

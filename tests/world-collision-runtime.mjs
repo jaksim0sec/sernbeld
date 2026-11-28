@@ -1091,7 +1091,7 @@ playerEnv.install(null);
   route('curve-ground-entry',f.curve.x-.7,f.curve.z,-Math.PI/2,650,4.6,'latch');
   for(const side of [-1,1])for(const k of [3,5])route('stair-side-'+side+'-'+k,f.stairs.x+side*(f.stairs.width/2+.7),f.stairs.z+(k+.5)*f.stairs.run,side*Math.PI/2,180,(k+1)*f.stairs.rise,'mantle');
   for(const r of f.ramps)for(const side of [-1,1]){
-   route('ramp-side-'+r.angle+'-'+side,r.x+side*(r.width/2+.7),r.z-r.run*.6,side*Math.PI/2,500,r.angle<60?r.height*.6:null,'latch');
+   route('ramp-side-'+r.angle+'-'+side,r.x+side*(r.width/2+.7),r.z-r.run*.6,side*Math.PI/2,1000,r.angle<60?r.height*.6:r.height,'latch');
    const p=new playerEnv.Player();p.teleport(r.x+side*(r.width/2+.7),r.z-r.run*.6,side*Math.PI/2,0,0);
    for(let i=0;i<60&&!p.traversal;i++)p.advance(1/60,forward,[]);
    assert.equal(p.traversal?.surface.meshId,r.id,'ramp side uses the same registered mesh as the top');
@@ -1099,19 +1099,23 @@ playerEnv.install(null);
    for(let i=0;i<100;i++)p.advance(1/60,{...neutral,move:()=>({x:side,y:0,mag:1})},[]);
    assert(p.traversal&&p.pos.z<z-.3,'uphill lateral movement '+r.angle+' '+side);
   }
+  for(const side of [-1,1])route('curve-side-'+side,f.curve.x+4.9,f.curve.z+side*3.7,side===1?0:Math.PI,950,4.6,'latch');
   route('mesh-mantle',f.mantle.x,f.mantle.z+2,0,130,1,'mantle');
   // Actual irregular rock: directed input only, a real climb and crown landing.
   route('rock',f.rock.maxX+.7,f.rock.z,Math.PI/2,550,1.7,'latch');
 
-  // T4-C: step-off airborne contact and directional jump while latched.
+  // T4-C: step-off airborne contact, buffered neutral boost and deliberate release.
   const air=new playerEnv.Player();air.teleport(f.wall.x,f.wall.z+f.wall.depth/2+.52,0,0,0);
   air.pos.y=1.2;air.onGround=false;air.vel.y=-.2;
   for(let i=0;i<60&&!air.traversal;i++)air.advance(1/60,forward,[]);
   assert(air.traversal,"directed airborne wall contact without fresh jump");
-  air.advance(1/60,{...forward,consumeJump:()=>true},[]);
-  assert(air.traversal,"toward-wall jump must not drop");
+  const beforeBoost=air.stamina;
   air.advance(1/60,{...neutral,consumeJump:()=>true},[]);
-  assert(!air.traversal,"neutral jump deliberately releases");
+  for(let i=0;i<25&&!air.traversal?.boost;i++)air.advance(1/60,neutral,[]);
+  assert(air.traversal?.boost&&air.stamina<beforeBoost-8,"neutral jump boosts after the latch");
+  for(let i=0;i<25;i++)air.advance(1/60,neutral,[]);
+  air.advance(1/60,{...neutral,move:()=>({x:0,y:-1,mag:1})},[]);
+  assert(!air.traversal,"outward input deliberately releases");
   const climber=new playerEnv.Player();climber.teleport(f.rock.maxX+.7,f.rock.z,Math.PI/2,0,0);
   for(let i=0;i<120&&!climber.traversal;i++)climber.advance(1/60,forward,[]);
   assert.equal(climber.traversal?.kind,'latch');

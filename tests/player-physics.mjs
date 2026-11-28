@@ -139,7 +139,13 @@ console.log('PASS: fixed-step diagonal movement, wall slide, generic steps, head
   const hang=dangling.p.pos.clone();
   tick(dangling.p,input(),45);
   assert(dangling.p.pos.distanceTo(hang)<1e-8,'neutral input should hang');
-  const release=input();release.jump=true;tick(dangling.p,release);
+  const boost=input();boost.jump=true;
+  const stamina=dangling.p.stamina;
+  tick(dangling.p,boost);
+  assert(dangling.p.traversal?.boost&&dangling.p.traversal.to.y>=hang.y+.40,'neutral jump did not boost upward');
+  tick(dangling.p,boost,30);
+  assert(dangling.p.pos.y>=hang.y+.40&&dangling.p.stamina<stamina-8,'boost did not advance and spend stamina');
+  const release=input(0,-1);tick(dangling.p,release);
   assert.equal(dangling.p.traversal,null);
   assert(dangling.p.vel.z>0);
   const exhausted=traverseFixture({height:12});

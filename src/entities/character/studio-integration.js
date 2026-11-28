@@ -364,7 +364,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
  let profile=normalizeStudioCharacter(Save.data.character??{body:'male'}),actor=makeCharacter(profile);
  scene.add(actor.group);actor.group.name='SERNBELD Player';
  let third=Save.data.settings.view==='third',open=false,frame=null,first=false;
- let weapons={right:null,left:null},equipped={},boom=3.1,cut=-1,lastMode=null,traversalView=null;
+ let weapons={right:null,left:null},equipped={},boom=3.1,cut=-1,lastMode=null,traversalView=null,cameraHandoff=null;
  let bodyYaw=player.yaw+Math.PI,bodyCut=null,bodyY=null,bodyRootY=null,bodyGrounded=false,gaitSpeed=0,slideWeight=0,lastSlide=null,bodyVelocity=0,runHeadState=null;
  const dialog=document.createElement('dialog');dialog.id='character-chooser';
  dialog.style.cssText='position:fixed;inset:0;border:0;padding:0;margin:0;width:100vw;max-width:none;height:100dvh;max-height:none;background:#181818;z-index:1000;';
@@ -409,6 +409,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
  }
  function setThird(value, {persist=true}={}){
   third=Boolean(value);headCut=null;bodyCut=null;lastHeadMode=null;headRoll=0;lastMode=null;
+  cameraHandoff=traversalView=null;
   if(persist){Save.data.settings.view=third?'third':'first';Save.write();}
  }
  // Body-frame anchors (metres, actor group space): the shoulder midpoint and the
@@ -484,12 +485,16 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
    bodyYaw=yaw+wrap(traversalTurnFrom-yaw)*(1-phase(0,.44,traversal.t));
    lastTraversal=action;
    gaitSpeed=0;bodyY=null;bodyGrounded=false;bodyVelocity=0;runHeadState=null;turnFeet={};gaitFeet={};treadFeet={};
-   poseTraversal(action,traversal.t,renderPos,dt);
+   const floor=action.kind==='mantle'&&!action.previous&&!action.pull?
+    groundSurface?.(action.from.x,action.from.z,action.from.y):undefined;
+   const tread=Number.isFinite(floor)&&Math.abs(floor-action.from.y)<.12?floor:null;
+   poseTraversal(action,traversal.t,renderPos,dt,tread);
    blendTraversalBoundary(dt,renderPos);
    for(const side of ['left','right']){
     limitLegHinge(actor.B['shin_'+side],bodyAnchors().legAxes['shin_'+side]);
     limitLegHinge(actor.B['foot_'+side],bodyAnchors().legAxes['foot_'+side],surfaceMotion[side].leg,dt);
    }
+   if(tread!==null)fitMantleSoles(action,tread);
    return;
   }
   lastTraversal=null;
@@ -861,11 +866,40 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
  }
  const traversalYaw=new T.Quaternion(),traversalLean=new T.Quaternion(),xAxis=new T.Vector3(1,0,0);
  const surfaceBasis=new T.Matrix4();
- function poseTraversal(action,t,root,dt){
+ function fitMantleSoles(action,floor){
+  const {nx,nz}=action.surface,out=new T.Vector3(nx,0,nz),across=new T.Vector3(nz,0,-nx);
+  const edge=action.hands.every(h=>h.lip&&h.normal.y>.999)?action.hands[0].point:null;
+  const {soleOffsets,legAxes,kneeFlex}=bodyAnchors(),sample=new T.Vector3(),pole=new T.Vector3();
+  for(const side of ['left','right']){
+   const foot=actor.B['foot_'+side],ankle=foot.getWorldPosition(new T.Vector3());
+   const hip=actor.B['thigh_'+side].getWorldPosition(new T.Vector3());
+   const rotation=foot.getWorldQuaternion(new T.Quaternion());
+   for(let attempt=0;attempt<2;attempt++){
+    let lift=0,away=0;
+    for(const rest of soleOffsets[side].rest){
+     foot.localToWorld(sample.copy(rest));
+     lift=Math.max(lift,floor+.006-sample.y);
+     if(edge){
+      const depth=(edge.x-sample.x)*nx+(edge.z-sample.z)*nz;
+      away=Math.max(away,depth*phase(0,.09,edge.y-sample.y));
+     }
+    }
+    if(Math.max(lift,away)<.002)break;
+    foot.getWorldPosition(ankle).addScaledVector(out,away);
+    ankle.y+=lift;
+    pole.subVectors(ankle,hip).crossVectors(across,pole);
+    solveFoot(actor,side,ankle,rotation,pole,kneeFlex[side]);
+    limitLegHinge(foot,legAxes['foot_'+side]);
+   }
+  }
+ }
+ function poseTraversal(action,t,root,dt,startFloor){
   const {kind,surface,previous}=action;
   const outward=new T.Vector3(surface.nx,0,surface.nz),uphill=outward.clone().negate();
   const across=new T.Vector3(surface.nz,0,-surface.nx);
   const mantle=kind==='mantle',crest=kind==='crest';
+  const rise=action.to.y-action.from.y;
+  const lowStep=startFloor!==null&&rise<=1.10;
   const settle=phase(.77,1,t),reach=phase(0,.25,t),pull=phase(.24,.66,t);
   const step=phase(.26,1,t),lift=kind==='latch'?phase(0,1,t):step;
   let lean=action.tilt*lift+(action.oldTilt??previous?.tilt??(kind==='latch'?0:action.tilt))*(1-lift);
@@ -874,11 +908,11 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
   if(mantle){
    // The standing collision volume goes over the edge first. The rig stays
    // tucked underneath it until the knees and hips have crossed the lip.
-   const low=clamp01((1.31-(action.to.y-action.from.y))/.85);
-   const down=action.from.y-.57*low*reach;
+   const low=clamp01((1.31-rise)/.85);
+   const down=action.from.y-(lowStep?.37:.57)*low*reach;
    const tuck=Math.max(down,action.to.y-.81);
-   const rise=Math.max(tuck,action.to.y-.56);
-   const folded=down+(tuck-down)*pull+(rise-tuck)*phase(.57,.76,t);
+   const raised=Math.max(tuck,action.to.y-.56);
+   const folded=down+(tuck-down)*pull+(raised-tuck)*phase(.57,.76,t);
    actor.group.position.y=folded+(action.to.y-folded)*settle;
    lean=(previous?.tilt??0)*(1-reach);
    crouch=Math.max(low*reach,.82*pull)*(1-settle);
@@ -889,15 +923,15 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
   actor.group.quaternion.copy(traversalYaw.setFromAxisAngle(upAxis,bodyYaw)).multiply(traversalLean.setFromAxisAngle(xAxis,lean));
   actor.B.pelvis.position.copy(actor.rest.pelvis);
   actor._combatStance=null;
-  const curl=mantle?phase(.3,.68,t)*(1-settle):0;
+  const curl=mantle?phase(.3,.68,t)*(1-settle)*(lowStep?.38:1):0;
   const climbing=!(mantle||crest),turn=climbing&&action.moving!==undefined?(action.moving===0?-1:1)*Math.sin(t*Math.PI):0;
   const transfer=climbing?0:previous?phase(0,.24,t):1;
   const authored=(from,to)=>from+(to-from)*transfer;
   actor.pose({
    waist:[-authored(4,mantle?9+41*crouch:4),turn*5],ribcage:[-authored(3,mantle?10*crouch:3),turn*8],
    neck:[authored(6,mantle?crouch*16:6)],head:[0,authored(7,mantle?crouch*10:7)],
-   thigh_left:[authored(28,14+curl*84),6],shin_left:[authored(43,13+curl*84)],
-   thigh_right:[authored(32,10+curl*66),8],shin_right:[authored(48,13+curl*78)],
+   thigh_left:[authored(28,14+curl*84),2],shin_left:[authored(43,13+curl*84)],
+   thigh_right:[authored(32,10+curl*66),2],shin_right:[authored(48,13+curl*78)],
    upper_arm_left:[authored(42,mantle?22+22*pull:42),8],forearm_left:[36,0],
    upper_arm_right:[authored(42,mantle?17+22*pull:42),8],forearm_right:[36,0]
   });
@@ -954,7 +988,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
     poseSurfaceHand(T,actor,side,palm,hand.normal,fingers,pole,handWeight,surfaceMotion[side].arm,dt);
    }else actor.grip(side,.08);
    const footBone=actor.B['foot_'+side];
-   const kneePole=uphill.clone().addScaledVector(across,sign*.24).addScaledVector(upAxis,.35);
+   const kneePole=uphill.clone().addScaledVector(across,sign*.045).addScaledVector(upAxis,.46);
    if(foot&&footWeight>0){
     const normal=foot.normal,fingers=upAxis.clone().addScaledVector(normal,-normal.y).normalize();
     const ankle=foot.point.clone().addScaledVector(normal,.115).addScaledVector(fingers,-.026);
@@ -964,7 +998,20 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
     solveFoot(actor,side,target,footBone.getWorldQuaternion(new T.Quaternion()).slerp(rotation,footWeight),
      kneePole,bodyAnchors().kneeFlex[side],phase(0,.55,footWeight),foot,surfaceMotion[side].leg,dt);
    }
-   if(mantle||crest){
+   if(lowStep){
+    // Push off the lower tread, then lift each sole before crossing the lip.
+    const start=action.from.clone().addScaledVector(across,sign*.105).addScaledVector(outward,i===0?.065:.12);
+    start.y=(groundSurface?.(start.x,start.z,startFloor)??startFloor)+sole;
+    const target=action.to.clone().addScaledVector(across,sign*.105).addScaledVector(uphill,i===0?.125:-.055);
+    target.y=(groundSurface?.(target.x,target.z,action.to.y)??action.to.y)+sole;
+    const lift=phase(.32+i*.12,.60+i*.13,t),cross=phase(.58+i*.13,.82+i*.12,t);
+    const lower=phase(.73+i*.12,.91+i*.08,t),over=Math.max(start.y,target.y)+.13;
+    const ankle=start.lerp(target,cross);
+    ankle.y+=lift*(over-ankle.y)*(1-lower);
+    const leg=ankle.clone().sub(actor.B['thigh_'+side].getWorldPosition(new T.Vector3()));
+    kneePole.crossVectors(across,leg);
+    solveFoot(actor,side,ankle,traversalYaw,kneePole,bodyAnchors().kneeFlex[side]);
+   }else if(mantle||crest){
     const plant=phase(.64+i*.10,.86+i*.105,t);
     if(plant>0){
      const target=action.to.clone().addScaledVector(across,sign*.125).addScaledVector(uphill,i===0?.125:-.055);
@@ -1003,12 +1050,30 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
   if((!third&&!player.renderTraversal)||player.mode!=='walk')return;
   const yaw=rig.yaw,pitch=rig.pitch,feet=player.renderPos??player.pos;
   const traversal=player.renderTraversal,mode=traversal?'traversal':player.mode;
-  const reset=cut!==player.teleportId||lastMode!==mode;
+  const reset=cut!==player.teleportId||lastMode===null;
+  if(reset||traversal)cameraHandoff=null;
+  else if(lastMode==='traversal'&&traversalView)cameraHandoff={...traversalView,elapsed:0};
   const base={feet,aimY:cameraY??feet.y,yaw,pitch,near:camera.near??.2,
    fov:camera.fov??65,aspect:camera.aspect||1,height,previous:boom,reset,dt,worldRay};
-  const result=traversal?solveTraversalCamera({...base,bodyFeet:actor.group.position,
-   aimY:actor.group.position.y-.28,surface:traversal.action.surface,previousView:traversalView}):solveThirdBoom({...base,bodyFeet:actor.group.position});
-  traversalView=traversal&&!result.fallback?{yaw:result.yaw,pitch:result.pitch}:null;
+  base.bodyFeet=actor.group.position;
+  let result;
+  if(traversal){
+   base.aimY=actor.group.position.y-.28;
+   result=solveTraversalCamera({...base,surface:traversal.action.surface,previousView:traversalView});
+  }else if(cameraHandoff){
+   cameraHandoff.elapsed+=dt;
+   const t=phase(0,.38,cameraHandoff.elapsed),from=cameraHandoff;
+   base.yaw=from.yaw+wrap(yaw-from.yaw)*t;
+   base.pitch=from.pitch+(pitch-from.pitch)*t;
+   base.aimY=from.aimY+(base.aimY-from.aimY)*t;
+   result={...solveThirdBoom(base),yaw:base.yaw,pitch:base.pitch};
+   if(result.fallback){
+    const alternate=solveThirdBoom({...base,yaw:from.yaw,pitch:from.pitch});
+    if(!alternate.fallback)result={...alternate,yaw:from.yaw,pitch:from.pitch};
+   }
+   if(t===1)cameraHandoff=null;
+  }else result=solveThirdBoom(base);
+  traversalView=traversal&&!result.fallback?{yaw:result.yaw,pitch:result.pitch,aimY:base.aimY}:null;
   boom=result.boom;cut=player.teleportId;lastMode=mode;
   if(result.fallback){
    // No collision-free third-person view outside the body. Keep the base
