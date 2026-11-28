@@ -54333,6 +54333,85 @@ function labProfileGeometry(sections,width){
 function curvedLabGeometry(){
   return labProfileGeometry([[0,0],[2,.5],[4,1.6],[6,4.6],[8,4.6]],6);
 }
+// Finite lab water volume, including the shallow entry ramp. The camera
+// may be half submerged: each ray is clipped independently of eye height.
+function labWaterPlanes(pool){
+  const slope=-pool.bottom/pool.entry;
+  return [[1,0,0,-pool.minX],[-1,0,0,pool.maxX],[0,0,1,-pool.minZ],[0,0,-1,pool.maxZ],
+    [0,-1,0,pool.surface],[0,1,0,-pool.bottom],[-slope,1,0,slope*pool.maxX]];
+}
+function createLabWaterView(scene,renderer,pool,water){
+  const size=new Vector2(),screen=new Scene(),screenCamera=new OrthographicCamera(-1,1,1,-1,0,1);
+  let target=null;
+  const uniforms={uScene:{value:null},uDepth:{value:null},uInvProjection:{value:new Matrix4()},
+    uCameraWorld:{value:new Matrix4()},uPlanes:{value:labWaterPlanes(pool).map(p=>new Vector4(...p))},uWeight:{value:1}};
+  const material=new ShaderMaterial({
+    uniforms,depthTest:false,depthWrite:false,toneMapped:false,
+    vertexShader:`varying vec2 vUv; void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}`,
+    fragmentShader:`
+      uniform sampler2D uScene,uDepth;
+      uniform mat4 uInvProjection,uCameraWorld;
+      uniform vec4 uPlanes[7];
+      uniform float uWeight;
+      varying vec2 vUv;
+      float waterPath(vec3 origin,vec3 ray,float limit){
+        float lo=0.,hi=limit;
+        for(int i=0;i<7;i++){
+          vec4 p=uPlanes[i];
+          float a=dot(p.xyz,origin)+p.w,b=dot(p.xyz,ray);
+          if(abs(b)<.00001){if(a<0.)return 0.;}
+          else{
+            float t=-a/b;
+            if(b>0.)lo=max(lo,t);else hi=min(hi,t);
+          }
+          if(hi<=lo)return 0.;
+        }
+        return max(0.,hi-lo);
+      }
+      void main(){
+        vec4 base=texture2D(uScene,vUv);
+        float depth=texture2D(uDepth,vUv).r;
+        vec4 v=uInvProjection*vec4(vUv*2.-1.,depth*2.-1.,1.);
+        vec3 viewPoint=v.xyz/max(v.w,.0000001);
+        vec3 ray=normalize(mat3(uCameraWorld)*viewPoint);
+        float wet=waterPath(uCameraWorld[3].xyz,ray,min(length(viewPoint),180.));
+        if(wet>0.){
+          vec3 trans=exp(-vec3(.48,.22,.15)*wet);
+          vec3 scatter=vec3(.045,.23,.29);
+          base.rgb=mix(base.rgb,base.rgb*trans+scatter*(1.-trans),uWeight);
+        }
+        gl_FragColor=base;
+        #include <colorspace_fragment>
+      }`
+  });
+  const quad=new Mesh(new PlaneGeometry(2,2),material);
+  quad.frustumCulled=false;screen.add(quad);
+  return camera=>{
+    const p=camera.position;
+    const dx=Math.max(pool.minX-p.x,0,p.x-pool.maxX),dz=Math.max(pool.minZ-p.z,0,p.z-pool.maxZ);
+    const dy=Math.max(pool.bottom-p.y,0,p.y-pool.surface);
+    const f=Math.max(0,Math.min(1,(18-Math.hypot(dx,dz,dy))/6)),weight=f*f*(3-2*f);
+    water.material.opacity=.64-.42*weight;
+    if(weight<=0){renderer.render(scene,camera);return renderer.info.render;}
+    renderer.getDrawingBufferSize(size);
+    if(!target){
+      target=new WebGLRenderTarget(size.x,size.y,{depthBuffer:true,stencilBuffer:false});
+      target.depthTexture=new DepthTexture(size.x,size.y,UnsignedIntType);
+      uniforms.uScene.value=target.texture;uniforms.uDepth.value=target.depthTexture;
+    }else if(target.width!==size.x||target.height!==size.y)target.setSize(size.x,size.y);
+    camera.updateMatrixWorld();
+    uniforms.uInvProjection.value.copy(camera.projectionMatrixInverse);
+    uniforms.uCameraWorld.value.copy(camera.matrixWorld);
+    uniforms.uWeight.value=weight;
+    const previous=renderer.getRenderTarget();
+    renderer.setRenderTarget(target);
+    try{renderer.render(scene,camera);}finally{renderer.setRenderTarget(previous);}
+    const stats={...renderer.info.render};
+    renderer.render(screen,screenCamera);
+    for(const k of ['calls','triangles','points','lines'])stats[k]+=renderer.info.render[k]||0;
+    return stats;
+  };
+}
 function createMotionLabFixtures(scene){
   const root=new Group();root.name="motion-lab-fixtures";scene.add(root);
   const floorMat=new MeshStandardMaterial({color:0x737b82,roughness:1});
@@ -54430,7 +54509,7 @@ function createMotionLabFixtures(scene){
     const step=stairHeight(x,z,0,true);if(step!==null)return step;
     return 0;
   };
-  return {root,pool,stairs,ramps,rampMeshes,wall,ledges,dummy,rock,curve,mantle,height,stairHeight,waterLevel:(x,z)=>inPool(x,z)?pool.surface:-1e6};
+  return {root,pool,water,stairs,ramps,rampMeshes,wall,ledges,dummy,rock,curve,mantle,height,stairHeight,waterLevel:(x,z)=>inPool(x,z)?pool.surface:-1e6};
 }
 async function bootMotionLab({renderer,scene,camera,canvas2}){
   // The page is disposable. Normal-world collision registrations are never built.
@@ -54448,7 +54527,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   labSave.data.settings.view="third";
   scene.background=new Color(0xa7acb1);
   scene.fog=new Fog(0xa7acb1,55,150);
-  const updateWaterView=createWaterView(scene,renderer);
+  const renderWaterView=createLabWaterView(scene,renderer,pool,fixtures.water);
   const gridFloor=new GridHelper(20,20,0x92999e,0x92999e);
   gridFloor.position.y=.003;gridFloor.name="motion-lab-grid";scene.add(gridFloor);
   scene.add(new HemisphereLight(0xffffff,0x777777,2.0));
@@ -54550,12 +54629,11 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     light.target.position.set(player.pos.x,0,player.pos.z);
     light.position.copy(light.target.position).add(new Vector3(5,10,6));
     renderer.shadowMap.needsUpdate=true;
-    updateWaterView(camera);
-    renderer.render(scene,camera);hud.tick(dt,renderer.info.render,player.pos);
+    hud.tick(dt,renderWaterView(camera),player.pos);
     ui.setStamina(player,camera,avatars.mode==="third"&&avatars.bodyRoot.visible,ui.travel.hidden);
   };
   renderer.setAnimationLoop(tick);
-  window.__dev={motionLab:true,motionExperiment,collision:{stats:()=>WorldCollision?.debugSnapshot(),probe:(x,z,y)=>{const legacy=playerFloor(x,z,y+PLAYER.step),hit=WorldCollision?.support([x,y,z],{radius:PLAYER.radius,height:PLAYER.body},{maxRise:PLAYER.step});return {legacy,hit,difference:hit?hit.point[1]-legacy:null};}},scene,camera,renderer,player,input,rig,avatars,fixtures,combat,waterLevel,playerTerrain,playerFloor,playerFootSurface,playerContacts,collidersAt,ui,Save:labSave,reset,frame:()=>tick(performance.now())};
+  window.__dev={motionLab:true,motionExperiment,collision:{stats:()=>WorldCollision?.debugSnapshot(),probe:(x,z,y)=>{const legacy=playerFloor(x,z,y+PLAYER.step),hit=WorldCollision?.support([x,y,z],{radius:PLAYER.radius,height:PLAYER.body},{maxRise:PLAYER.step});return {legacy,hit,difference:hit?hit.point[1]-legacy:null};}},scene,camera,renderer,renderWaterView,player,input,rig,avatars,fixtures,combat,waterLevel,playerTerrain,playerFloor,playerFootSurface,playerContacts,collidersAt,ui,Save:labSave,reset,frame:()=>tick(performance.now())};
 }
 async function boot() {
   const canvas2 = document.getElementById("view");

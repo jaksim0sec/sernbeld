@@ -60,6 +60,7 @@ try{
  const context=await browser.newContext({viewport:{width:780,height:360},isMobile:true,hasTouch:true,serviceWorkers:'block'});
  const page=await context.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(String(e)));
+ page.on('console',m=>{if(m.type()==='error'&&/Shader Error|VALIDATE_STATUS|shader compilation/i.test(m.text()))errors.push(m.text());});
  await page.goto(url,{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>!!window.__dev?.collision?.stats,{},{timeout:180000});
  const main=await page.evaluate(()=>{
@@ -147,6 +148,28 @@ try{
   if(d.collidersAt(400,-450,10).length)throw Error('Lab world contaminated by Kael colliders');
   return {region:s.regionId,registered:s.registered,types:s.counts,fixtures:f.ledges.length};
  });
+ // Synchronously sample a half-submerged view without advancing physics.
+ const waterline=await page.evaluate(()=>{
+  const d=window.__dev,p=d.fixtures.pool,c=d.camera,r=d.renderer;
+  const savedPosition=c.position.clone(),savedRotation=c.quaternion.clone();
+  const gl=r.getContext(),pixel=new Uint8Array(4);
+  const read=(x,y)=>{gl.readPixels(Math.floor(gl.drawingBufferWidth*x),Math.floor(gl.drawingBufferHeight*y),1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);return Array.from(pixel);};
+  const opacity=d.fixtures.water.material.opacity;
+  try{
+   const x=(p.minX+p.maxX)/2,z=(p.minZ+p.maxZ)/2;
+   c.position.set(x,p.surface,z);c.lookAt(x,p.surface,z-1);
+   r.render(d.scene,c);const before=[read(.5,.75),read(.5,.25)];
+   d.renderWaterView(c);const after=[read(.5,.75),read(.5,.25)];
+   const delta=(a,b)=>a.slice(0,3).reduce((sum,v,i)=>sum+Math.abs(v-b[i]),0);
+   if(delta(before[1],after[1])<15)throw Error('No wet-ray color change '+JSON.stringify({before,after}));
+   if(delta(before[0],after[0])>25)throw Error('Dry upper ray changed '+JSON.stringify({before,after}));
+   return {before,after};
+  }finally{
+   c.position.copy(savedPosition);c.quaternion.copy(savedRotation);
+   d.fixtures.water.material.opacity=opacity;
+  }
+ });
+ console.log('T5 half-submerged waterline '+JSON.stringify(waterline));
  await page.evaluate(()=>window.__dev.motionExperiment.start());
  await page.waitForFunction(()=>window.__dev.motionExperiment.read().frames.length>=3,{},{timeout:10000});
  await page.evaluate(()=>{window.__dev.input.independentHeading=true;window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyW'}));});
