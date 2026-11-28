@@ -1006,11 +1006,19 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
     start.y=(groundSurface?.(start.x,start.z,startFloor)??startFloor)+sole;
     const target=action.to.clone().addScaledVector(across,sign*.105).addScaledVector(uphill,i===0?.125:-.055);
     target.y=(groundSurface?.(target.x,target.z,action.to.y)??action.to.y)+sole;
-    const lift=phase(.32+i*.12,.60+i*.13,t),cross=phase(.58+i*.13,.82+i*.12,t);
-    const lower=phase(.73+i*.12,.91+i*.08,t),over=Math.max(start.y,target.y)+.13;
+    const treadRise=action.to.y-startFloor;
+    const waistStep=treadRise>=.80&&treadRise<=.90;
+    const lift=waistStep?phase(.46+i*.09,.76+i*.04,t):phase(.32+i*.12,.60+i*.13,t);
+    const cross=waistStep?phase(.79+i*.04,.94+i*.05,t):phase(.58+i*.13,.82+i*.12,t);
+    const lower=waistStep?phase(.87+i*.055,.96+i*.04,t):phase(.73+i*.12,.91+i*.08,t);
+    const over=Math.max(start.y,target.y)+.13;
     const ankle=start.lerp(target,cross);
     ankle.y+=lift*(over-ankle.y)*(1-lower);
-    const leg=ankle.clone().sub(actor.B['thigh_'+side].getWorldPosition(new T.Vector3()));
+    const hip=actor.B['thigh_'+side].getWorldPosition(new T.Vector3());
+    // Keep the lifting ankle below the hip so the thigh cannot follow
+    // it around the hip while the torso is still below the ledge.
+    if(waistStep)ankle.y=Math.min(ankle.y,hip.y-.14);
+    const leg=ankle.clone().sub(hip);
     kneePole.crossVectors(across,leg);
     solveFoot(actor,side,ankle,traversalYaw,kneePole,bodyAnchors().kneeFlex[side]);
    }else if(mantle||crest){

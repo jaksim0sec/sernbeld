@@ -487,6 +487,10 @@ try{
      }
      const world=endpoints.map(b=>b.getWorldPosition(new Vector3()));
      const local=joints.map(b=>b.quaternion.clone());
+     if(route.ledge?.height===.85&&action&&action===previous?.action){
+      const maxLegTurn=Math.max(...local.map((q,i)=>/^(thigh|shin|foot)_/.test(joints[i].name)?q.angleTo(previous.local[i]):0));
+      if(maxLegTurn>(hz===60?.52:.70))throw Error('Waist mantle leg rotation '+body+' '+hz+'Hz '+maxLegTurn);
+     }
      const offset=actor.group.position.clone().sub(p.renderPos);
      const render=p.renderPos.clone();
      const camera=route.ledge?d.camera.position.clone():null;
