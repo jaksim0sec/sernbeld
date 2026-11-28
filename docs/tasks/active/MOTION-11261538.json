@@ -41,5 +41,5 @@
     "MOVEMENT-002",
     "NPC-11252115"
   ],
-  "next": "MOTION-11261538/T6: production shared camera/worldRay geometry and region policy migration; actual browser/mobile camera and W11 presentation verification; retain prior final gates."
+  "next": "MOTION-11261538/T7: shared entity and asset registration; retain T6 production camera query migration and W03/W11 as required same-task final integration gates."
 }
