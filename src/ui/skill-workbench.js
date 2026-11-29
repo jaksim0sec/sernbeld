@@ -6,7 +6,7 @@ const DRAFT_ID='workbench-thrust';
 const PREVIEW_ACTOR={stamina:10000,mana:10000,maxMana:10000,physicalControl:3,magicControl:0};
 const SPEEDS=[.75,1,1.25];
 const REPEATS=[1,2,3];
-const ACTION_RUNE='<path d="M8 28 27 9M19 9h8v8M10 22l-3 7 7-3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>';
+const icon=id=>`<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="./assets/ui-icons.svg#${id}"></use></svg>`;
 const point=(radius,angle)=>[180+radius*Math.cos(angle),180+radius*Math.sin(angle)];
 const fresh=()=>({discipline:'physical',manaInjection:0,actions:[]});
 const defaultAction=slot=>({action:'thrust',speed:1,repeat:1,power:1,share:100,slot});
@@ -41,7 +41,7 @@ function buildGeometry(svg) {
       return `<path d="M${x-3} ${y-3}l6 3-6 3" transform="rotate(${a*180/Math.PI+90} ${x} ${y})"/>`;
     }).join('')}</g>`;
 }
-function rune() {return `<svg viewBox="0 0 36 36" aria-hidden="true">${ACTION_RUNE}</svg>`;}
+function rune() {return icon("ui-thrust");}
 
 export function createSkillWorkbench({library,canOpen,enter,leave}) {
   const byId=id=>document.getElementById(id);
@@ -83,7 +83,7 @@ export function createSkillWorkbench({library,canOpen,enter,leave}) {
       button.style.left=`${x/360*100}%`;button.style.top=`${y/360*100}%`;
       button.setAttribute('aria-label',empty?`${index+1}번 행동 추가`:`${index+1}번 행동: 찌르기, ${action.share}%`);
       button.setAttribute('aria-pressed',String(selected===index && !empty));
-      button.innerHTML=`<span class="skill-slot-face">${empty?'<span class="skill-slot-plus" aria-hidden="true">+</span>':rune()}</span>${empty?'':`<span class="skill-slot-share" aria-hidden="true">${action.share}%</span>`}`;
+      button.innerHTML=`<span class="skill-slot-face">${empty?icon("ui-plus"):rune()}</span>${empty?'':`<span class="skill-slot-share" aria-hidden="true">${action.share}%</span>`}`;
       button.addEventListener('click',()=>{
         if(performance.now()-dragFinishedAt<450)return;
         if(empty){config.actions=distributeEvenly([...config.actions,defaultAction(index)]).sort((a,b)=>a.slot-b.slot);selected=index;render();}
@@ -155,7 +155,7 @@ export function createSkillWorkbench({library,canOpen,enter,leave}) {
     mini.innerHTML=`<svg class="skill-mini-lines" viewBox="0 0 240 240" aria-hidden="true"><circle class="skill-mini-guide" cx="120" cy="120" r="104"/><circle class="skill-mini-center-ring" cx="120" cy="120" r="53"/><path class="skill-mini-speed-track" d="M30 68 A104 104 0 0 1 210 68"/><path class="skill-mini-repeat-track" d="M210 172 A104 104 0 0 1 30 172"/></svg>
       <span class="skill-mini-group-label skill-mini-group-label-speed">속도</span><span class="skill-mini-group-label skill-mini-group-label-repeat">반복</span>
       <div class="skill-mini-center">${rune()}<strong>찌르기</strong><small>마력 ${action.share}%</small><small class="skill-mini-summary">×${action.speed} · ${action.repeat}회</small></div>
-      <button type="button" class="skill-mini-remove" aria-label="선택한 행동 삭제" title="선택한 행동 삭제"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5h12M8 5V3h4v2M6 6l.6 10h6.8L14 6M9 8v6M11 8v6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></svg><span>삭제</span></button>`;
+      <button type="button" class="skill-mini-remove" aria-label="선택한 행동 삭제" title="선택한 행동 삭제">${icon("ui-trash")}<span>삭제</span></button>`;
     const controls=[...SPEEDS.map((value,i)=>({type:'speed',value,angle:-150+i*60})),...REPEATS.map((value,i)=>({type:'repeat',value,angle:30+i*60}))];
     controls.forEach(({type,value,angle})=>{
       const b=document.createElement('button');b.type='button';
@@ -195,7 +195,7 @@ export function createSkillWorkbench({library,canOpen,enter,leave}) {
   }
   function updateSatellite(){
     const record=library.get(DRAFT_ID);
-    satellite.textContent=record?'◇':'+';
+    satellite.innerHTML=icon(record?'ui-skill':'ui-plus');
     satellite.classList.toggle('has-skill',Boolean(record));
     satellite.setAttribute('aria-label',record?'저장한 기술 열기':'기술 만들기');
   }
