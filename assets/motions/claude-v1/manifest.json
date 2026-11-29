@@ -67,15 +67,13 @@
   "notes": [
     "Field tags are tentative browsing categories, independent of equipment type; no job lock.",
     "sourceClass is provenance only. Weapon labels are source labels, not registered game item identifiers.",
-    "Root displacement, phases and speed are reference-only; no gameplay events, effects, costs or physics imported.",
     "Seat-dependent hip keys are generated at restHipY=0; seatHipWeight adjusts to target hip and seat height.",
     "Procedural object-dependent pickup, door interactions and demo rendering are not included as fixed clips.",
     "Central docs/catalog registration remains pending because INFRA-001 owns that path.",
     "Additive overlays use the neutral life idle base; all records can be selected in the developer motion world. This is provisional visual playback, not production skill or NPC integration.",
-    "Developer-only temporary held props, furniture and magic-phase visuals; no production items/effects. Crate pick holds its last pose until another preview or stop; physical world interaction remains unbound.",
     "Six lab-only composite gesture recipes reference existing IDs; finite loop counts, persistent prop families and release-point placement. Carry walking is stationary preview, not navigation.",
-    "Magic preview uses batched layered glyphs and sparse motes; provisional visual design tied only to source phase windows.",
-    "Lab-only sole support correction and solved-primary hand contact, playback pause/speed/repeat; visual quality remains unverified."
+    "Lab-only sole support correction and solved-primary hand contact, playback pause/speed/repeat; visual quality remains unverified.",
+    "Original procedural weapon, carry and life meshes plus per-clip original combat/reaction events and particle/ribbon/shader kit reconnected in lab. No production physics, inventory or skill effects. Full/low/off and mana preview controls; default full. Studio adapters replace source body and post pipeline. Camera shake, bloom/chromatic aberration, source arena rune, procedural doors/collection and whole NPC scenes are not fully ported; actual browser and visual parity NOT RUN."
   ],
   "runtime": {
     "registry": "src/entities/character/gesture-registry.js",
