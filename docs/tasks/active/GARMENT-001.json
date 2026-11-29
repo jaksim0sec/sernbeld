@@ -11,12 +11,14 @@
     "tools/garment-quality-search.mjs",
     ".github/workflows/garment-quality.yml",
     "src/entities/character/clothing/garment-pose.js",
-    "src/entities/character/clothing/garment-binding.js"
+    "src/entities/character/clothing/garment-binding.js",
+    "tools/garment-motion-fit.mjs",
+    ".github/workflows/garment-motion-fit.yml"
   ],
   "contracts": [
     "docs/contracts/CHARACTER_RIG.md",
     "src/entities/character/clothing/README.md"
   ],
   "dependencies": [],
-  "next": "극단 자세 가중치 수정과 기존 자동 검증 PASS. 전체 의상 간섭과 실제 화면/실기기 품질은 별도 검증 필요."
+  "next": "Compare native-weight retention candidates against actual lower-body pose sections, then integrate only a measured improvement with rebaked assets and existing validation gates."
 }

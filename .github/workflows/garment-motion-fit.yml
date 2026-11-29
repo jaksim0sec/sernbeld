@@ -1,0 +1,27 @@
+name: Garment motion fit candidates
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/garment-motion-fit.mjs'
+      - '.github/workflows/garment-motion-fit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node tools/check-infra.mjs
+      - run: node tools/garment-motion-fit.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: garment-motion-fit
+          path: test-results/garment-motion-fit/
+          if-no-files-found: error
