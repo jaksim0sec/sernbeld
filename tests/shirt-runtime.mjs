@@ -23,7 +23,35 @@ const shirts=await loadDefaultShirts(async url=>new Response(readFileSync(url)))
 import {registerClothing} from '../src/entities/character/clothing/registry.js';
 import {poseGrip} from '../src/entities/character/avatar-motion.js';
 import {acquireGarmentBinding} from '../src/entities/character/clothing/garment-binding.js';
-import {createGarmentPart} from '../src/entities/character/clothing/garment-pose.js';
+import {createGarmentPart,acquireGarmentPose} from '../src/entities/character/clothing/garment-pose.js';
+
+// A hierarchy-aligned DQ changes hemisphere when a child passes 180°
+// relative to its parent. The old 50/50 blend jumps ~2m for a 1m lever.
+// Test actual CPU pose code, including an independent rigid anchor.
+for(const slots of [4,8])for(const poseLinearBlend of [0,.25]){
+ const model=new T.Group(),parent=new T.Bone(),child=new T.Bone();
+ model.add(parent);parent.add(child);
+ const joints=new Uint8Array(2*slots),skinWeight=new Float32Array(2*slots);
+ joints[1]=1;joints[slots]=1;skinWeight[0]=skinWeight[1]=.5;skinWeight[slots]=1;
+ const binding={boneIds:[0,1],slots,joints,skinWeight,rest:Float32Array.of(1,0,0,1,0,0),
+  poseLinearBlend,ref:{frame:new T.Matrix4(),inverseBones:[new T.Matrix4(),new T.Matrix4()]}};
+ const state=acquireGarmentPose(T,{model,bones:[parent,child]},binding);
+ function sample(degrees){
+  child.quaternion.setFromAxisAngle(new T.Vector3(0,0,1),degrees*Math.PI/180);
+  model.updateMatrixWorld(true);state.update();
+  const mixed=state.deformVertex(0),rigid=state.deformVertex(1);
+  assert(rigid.distanceTo(new T.Vector3(1,0,0).applyQuaternion(child.quaternion))<1e-6,'rigid garment anchor drift');
+  assert(mixed.toArray().every(Number.isFinite),'nonfinite blended garment');
+  return mixed;
+ }
+ const rightAngle=sample(90),expected=(1-poseLinearBlend)*Math.SQRT1_2+poseLinearBlend*.5;
+ assert(rightAngle.distanceTo(new T.Vector3(expected,expected,0))<1e-6,'ordinary DQ blend changed');
+ const before=sample(179.9),after=sample(180.1);
+ assert(before.distanceTo(after)<.005,'garment hemisphere crossing is discontinuous');
+ assert(sample(180).length()<1e-6,'ambiguous mixed influence must use affine fallback');
+ state.release();
+}
+console.log('PASS garment hemisphere crossing, ordinary DQ and rigid anchors (4/8 influences)');
 // A separate garment with no shirt metadata must be able to use the same
 // binder, pose shader and clothing registry, including independent coverage.
 const vestAsset={position:Float32Array.of(-.02,1.26,.13,.02,1.26,.13,.02,1.30,.13,-.02,1.30,.13),normal:Float32Array.of(0,0,1,0,0,1,0,0,1,0,0,1),index:Uint16Array.of(0,1,2,0,2,3)};
