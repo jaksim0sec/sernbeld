@@ -194,7 +194,7 @@ export function createGestureProps(T,actor,record,{makeWeapon}={}){
     // Preserve the actual release point, rather than teleporting to a fixed
     // coordinate as soon as the placement phase ends.
     if(time<.95)held.position.copy(mid);
-    else {if(!setDown)setDown=mid.clone();held.position.copy(setDown);}
+    else {if(!setDown){setDown=mid.clone();if(fixture){fixture.position.x=setDown.x;fixture.position.z=setDown.z;const h=Math.max(.08,setDown.y-.21);fixture.scale.y=h/.55;fixture.position.y=h*.5;}}held.position.copy(setDown);}
    }else held.position.copy(mid);
    // Follow the hand-to-hand axis, keeping the crate upright.
    if(id!=='pick'||time>.8){

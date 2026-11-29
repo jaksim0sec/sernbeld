@@ -68,7 +68,7 @@ export function applyGestureTargets(T,actor,ch,record,solveFoot){
  const hipLocal=new T.Vector3(ch.hip[0],m.restHipY+ch.hip[1],ch.hip[2]);
  const hipW=pelvis.getWorldPosition(new T.Vector3());
  const chest=actor.B.ribcage,chestW=chest.getWorldPosition(new T.Vector3()),chestQ=chest.getWorldQuaternion(new T.Quaternion());
- const bodyQ=gq.clone().multiply(yawQ),pelW=gq.clone().multiply(pelQ);
+ const bodyQ=gq.clone().multiply(yawQ);
  const fs=clamp(ch.fs?.[0]??0);
  for(const [i,side] of SIDES.entries()){
   const f=ch[i===0?'lf':'rf'],local=new T.Vector3(f[0],m.ankles[side]+f[1],f[2]);
@@ -79,7 +79,7 @@ export function applyGestureTargets(T,actor,ch,record,solveFoot){
   }
   const q=gq.clone().multiply(fq),a=(ch.kp?.[i]??8)*(i===0?1:-1)*DEG;
   const pole=new T.Vector3(Math.sin(a),.25,Math.cos(a)).applyQuaternion(q).normalize();
-  solveFoot(actor,side,toWorld(local),q,pole);
+  solveFoot(actor,side,toWorld(local),q,pole,{lift:f[1],follow:fs});
  }
  const hands=[];
  for(const [i,side] of SIDES.entries()){
@@ -98,15 +98,21 @@ export function applyGestureTargets(T,actor,ch,record,solveFoot){
   hands.push({side,hd,mode,p,a,b,q,wrist:p.clone().sub(offset),pole});
  }
  const secondary=clamp(ch.l2?.[0]??0);
+ // The second hand follows the actually reachable primary grip.
+ const solve=(h,i)=>{
+  solveArmChain(T,actor,h.side,h.wrist,h.q,h.pole);
+  actor.grip(h.side,clamp(ch.g?.[i]??.15),h.mode==='grip'||i===0&&secondary>.5);
+ };
+ const l=hands[0],r=hands[1];solve(r,1);
  if(secondary>0){
-  const l=hands[0],r=hands[1],q=orientation(T,l.hd,r.a,r.b,'grip');
-  const p=r.p.clone().addScaledVector(r.a,record.secondaryGripOffset??-.1);
+  const right=actor.B.hand_right,actualQ=right.getWorldQuaternion(new T.Quaternion());
+  const a=r.hd.g.clone().applyQuaternion(actualQ),b=r.hd.e.clone().applyQuaternion(actualQ);
+  const primary=right.localToWorld(r.hd.grip.clone().divideScalar(actor.units));
+  const q=orientation(T,l.hd,a,b,'grip');
+  const p=primary.addScaledVector(a,record.secondaryGripOffset??-.1);
   const wrist=p.sub(l.hd.grip.clone().multiplyScalar(g.scale.x).applyQuaternion(q));
   l.wrist.lerp(wrist,secondary);l.q.slerp(q,secondary);
  }
- for(const [i,h] of hands.entries()){
-  solveArmChain(T,actor,h.side,h.wrist,h.q,h.pole);
-  actor.grip(h.side,clamp(ch.g?.[i]??.15),h.mode==='grip'||i===0&&secondary>.5);
- }
+ solve(l,0);
  g.updateWorldMatrix(true,true);
 }

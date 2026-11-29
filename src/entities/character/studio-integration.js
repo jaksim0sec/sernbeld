@@ -1135,7 +1135,30 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
  if(new URLSearchParams(location.search).get('motionLab')==='1'){
   import('./gesture-lab.js').then(({createGestureLab})=>{
    gestureLab=createGestureLab({T,getActor:()=>actor,getPlayer:()=>player,setThird,getThird:()=>third,getWeapons:()=>weapons,makeWeapon,
-    solveFoot:(a,side,target,rotation,pole)=>solveFoot(a,side,target,rotation,pole,bodyAnchors().kneeFlex[side]??135)});
+    isFlat:()=>{
+     if(!groundSurface)return true;
+     const p=player.pos;
+     return [[0,0],[.4,0],[-.4,0],[0,.4],[0,-.4]].every(([x,z])=>{
+      const h=groundSurface(p.x+x,p.z+z,p.y);
+      return Number.isFinite(h)&&Math.abs(h-p.y)<=.08;
+     });
+    },
+    solveFoot:(a,side,target,rotation,pole,contact)=>{
+     // Preview-only support correction using measured, rotated sole samples.
+     // Preserve deliberate foot lifts; never modify player or collision state.
+     const offsets=bodyAnchors().soleOffsets[side].rest;
+     const scale=a.units*a.group.scale.x;let floor=-Infinity;
+     for(const rest of offsets){
+      const v=rest.clone().multiplyScalar(scale).applyQuaternion(rotation);
+      const h=groundSurface?.(target.x+v.x,target.z+v.z,player.pos.y)??player.pos.y;
+      if(Number.isFinite(h)&&Math.abs(h-player.pos.y)<=.12)floor=Math.max(floor,h-v.y);
+     }
+     if(Number.isFinite(floor)){
+      if(contact?.lift<=.018&&contact?.follow<.15&&target.y-floor<.06)target.y=floor;
+      else target.y=Math.max(target.y,floor);
+     }
+     solveFoot(a,side,target,rotation,pole,bodyAnchors().kneeFlex[side]??135);
+    }});
    gestureLab.attach();
   }).catch(error=>console.error('Gesture lab initialization',error));
  }
