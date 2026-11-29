@@ -89,8 +89,17 @@ function ring(T,parent,color){
  for(let i=0;i<32;i++){const a=i*Math.PI/16;const b=box(T,g,.1,.008,.024,color,Math.cos(a)*.46,0,Math.sin(a)*.46);b.rotation.y=-a-Math.PI/2;b.castShadow=false;}
  return g;
 }
-export function createGestureProps(T,actor,record,{makeWeapon,carryFrom=null}={}){
+function family(record){
  const id=record.id.split('.').at(-1),cat=record.category,type=record.weaponTypes[0];
+ if(cat==='carry'&&CARRY.has(id))return 'crate';
+ if(cat==='life'&&SEATED.has(id))return 'seat';
+ if(cat==='life'&&HAMMER.has(id))return 'hammer';
+ if(cat==='life'&&MINE.has(id))return 'mine';
+ return record.id;
+}
+export function createGestureProps(T,actor,record,{makeWeapon}={}){
+ let id=record.id.split('.').at(-1);
+ const cat=record.category,type=record.weaponTypes[0],propFamily=family(record);
  const root=group(T,actor.group);root.name='gesture-preview-props';
  const attached=[];let held=null,seat=null,read=null,fx=null,fixture=null,parcel=null,meal=null,placed=null,fxKind=null;
  const localFrame=side=>{
@@ -108,7 +117,7 @@ export function createGestureProps(T,actor,record,{makeWeapon,carryFrom=null}={}
  }else if(cat==='carry'&&id==='walkParcel'){
   parcel=crate(T,root,.22,.13,.17);
  }
- if(cat==='life'&&SEATED.has(id)){seat=chair(T,root);if(id==='read'||id==='doze')read=book(T,root);}
+ if(cat==='life'&&SEATED.has(id)){seat=chair(T,root);read=book(T,root);read.visible=id==='read'||id==='doze';}
  if(cat==='life'&&HAMMER.has(id)){
   fixture=group(T,root);fixture.position.z=.63;box(T,fixture,.34,.60,.34,DARK,0,.30,0);box(T,fixture,.46,.12,.22,IRON,0,.66,0);
   attached.push(gripProp(T,actor,'right',p=>{box(T,p,.035,.3,.035,WOOD,0,.10,0);box(T,p,.08,.07,.15,IRON,0,.27,0);}));
@@ -125,18 +134,38 @@ export function createGestureProps(T,actor,record,{makeWeapon,carryFrom=null}={}
   const c=fxKind==='heal'?0x8de6bc:fxKind==='ward'?0x9bd8fd:0xb7a9ff;
   fx=ring(T,root,c);fx.visible=false;
  }
+ let setDown=null,grabFrom=null;
+ function change(next){
+  if(family(next)!==propFamily)return false;
+  const nextId=next.id.split('.').at(-1);
+  if(held){
+   if(nextId==='pick'){grabFrom=held.position.clone();setDown=null;}
+   if(nextId==='put')setDown=null;
+   if(fixture)fixture.visible=nextId==='pick'||nextId==='put';
+  }
+  record=next;id=nextId;
+  if(read)read.visible=id==='read'||id==='doze';
+  return true;
+ }
  function update(time){
-  if(!held&&!parcel&&!read&&!meal&&!fx)return;
+  if(!held&&!parcel&&!read?.visible&&!meal&&!fx)return;
   root.updateWorldMatrix(true,true);
   const l=localFrame('left'),r=localFrame('right'),mid=l.p.clone().lerp(r.p,.5);
   if(held){
-   if(id==='pick'){const w=smooth((time-.8)/.15);held.position.copy(placed).lerp(mid,w);}
+   if(id==='pick'){const w=smooth((time-.8)/.15);held.position.copy(grabFrom??placed).lerp(mid,w);}
    else if(id==='put'){
-    if(time<.95)held.position.copy(mid);else held.position.copy(placed);
+    // Preserve the actual release point, rather than teleporting to a fixed
+    // coordinate as soon as the placement phase ends.
+    if(time<.95)held.position.copy(mid);
+    else {if(!setDown)setDown=mid.clone();held.position.copy(setDown);}
    }else held.position.copy(mid);
+   // Follow the hand-to-hand axis, keeping the crate upright.
+   if(id!=='pick'||time>.8){
+    const axis=l.p.clone().sub(r.p);if(axis.x*axis.x+axis.z*axis.z>1e-5&&!(id==='put'&&time>=.95))held.rotation.y=Math.atan2(-axis.z,axis.x);
+   }
   }
   if(parcel)parcel.position.copy(r.p).add(v(T,0,.075,0));
-  if(read){
+  if(read?.visible){
    const tilt=id==='doze'?1.3:.95,n=v(T,0,Math.sin(tilt),-Math.cos(tilt)),right=v(T,1,0,0),up=v(T).crossVectors(n,right).normalize();
    read.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(right.negate(),up.negate(),n));read.position.copy(mid).addScaledVector(n,.02);
   }
@@ -157,5 +186,5 @@ export function createGestureProps(T,actor,record,{makeWeapon,carryFrom=null}={}
    }
   }
  }
- return {update,dispose(){for(const g of attached)dispose(g);dispose(root);}};
+ return {update,change,dispose(){for(const g of attached)dispose(g);dispose(root);}};
 }

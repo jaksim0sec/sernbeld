@@ -1,4 +1,4 @@
-import {loadGestureRegistry} from './gesture-registry.js';
+import {loadGestureRegistry,gestureSequences} from './gesture-registry.js';
 import {gestureRigMetrics,applyGestureTargets,captureGesturePose,blendGesturePose} from './gesture-retarget.js';
 import {createGestureProps} from './gesture-props.js';
 
@@ -19,7 +19,7 @@ function element(tag,style='',value=''){const e=document.createElement(tag);e.st
 const buttonStyle='min-height:var(--seed-touch,2.75rem);border:0;border-radius:.75rem;padding:.65rem .8rem;background:var(--seed-surface-raised,#363636);color:var(--seed-white,#fafafa);font:650 .8rem system-ui;cursor:pointer;text-align:left;';
 const selectStyle=buttonStyle+'width:100%;min-width:0;';
 export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeapons,makeWeapon,solveFoot}){
- let registry=null,active=null,last=null,lastPose=null,button=null,dialog=null,list=null,category=null,field=null,weapon=null,info=null,loading=null,props=null;
+ let registry=null,active=null,last=null,lastPose=null,button=null,dialog=null,list=null,category=null,field=null,weapon=null,info=null,loading=null,props=null,sequence=null;
  function allowed(){
   const p=getPlayer();return p.mode==='walk'&&p.onGround&&!p.renderTraversal&&!p.traversal&&!p.swimming&&!p.slide&&Math.hypot(p.vel.x,p.vel.z)<=.18;
  }
@@ -27,21 +27,35 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
   if(!immediate&&active&&lastPose?.actor===active.actor){
    active.release={from:lastPose,elapsed:0};if(button)button.textContent='제스처 · 종료 중';return;
   }
-  active=null;lastPose=null;props?.dispose();props=null;
+  active=null;sequence=null;lastPose=null;props?.dispose();props=null;
   if(button)button.textContent='제스처';
  }
- function play(id,transition=false){
+ function play(id,transition=false,keepSequence=false){
   const record=registry?.get(id),actor=getActor();if(!record||!actor||!allowed()){if(info)info.textContent='평지에 멈춘 뒤 다시 선택해 줘.';return false;}
+  if(!keepSequence)sequence=null;
   const from=lastPose?.actor===actor?lastPose:captureGesturePose(actor);
   const sampler=registry.sample(id,{...gestureRigMetrics(T,actor),seatHeight:.53});
   actor._schoolyardMotion?.cancel();
   if(!getThird())setThird(true,{persist:false});
   active={id,record,actor,sampler,elapsed:0,from,teleportId:getPlayer().teleportId,fade:transition?.18:.22};
-  if(!transition)last=id;
-  props?.dispose();props=null;
-  try{props=createGestureProps(T,actor,record,{makeWeapon});}catch(error){console.error('Gesture props',error);}
-  if(button)button.textContent='제스처 · 재생 중';
+  if(!transition&&!keepSequence)last={kind:'clip',id};
+  try{
+   if(!props||!props.change(record)){props?.dispose();props=null;props=createGestureProps(T,actor,record,{makeWeapon});}
+  }catch(error){console.error('Gesture props',error);props?.dispose();props=null;}
+  if(button)button.textContent=sequence?'제스처 · '+(sequence.index+1)+'/'+sequence.recipe.steps.length:'제스처 · 재생 중';
   if(dialog?.open)dialog.close();return true;
+ }
+ function playSequence(id){
+  const recipe=registry&&gestureSequences(registry).find(s=>s.id===id);
+  if(!recipe||!allowed())return false;
+  sequence={recipe,index:0};
+  if(!play(recipe.steps[0].id,false,true)){sequence=null;return false;}
+  last={kind:'sequence',id};return true;
+ }
+ function replayLast(){
+  if(last?.kind==='sequence')return playSequence(last.id);
+  if(last?.kind==='clip')return play(last.id);
+  return false;
  }
  function guard(combat){
   if(!active)return;
@@ -60,21 +74,22 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
     else stop();return;
    }
    a.elapsed+=step;
-   const base=captureGesturePose(actor),time=Math.min(a.elapsed,a.record.loop?Infinity:a.record.duration);
+   const base=captureGesturePose(actor),stageDuration=sequence?sequence.recipe.steps[sequence.index].duration:a.record.loop?Infinity:a.record.duration;
+   const time=Math.min(a.elapsed,stageDuration);
    const sample=a.sampler(time);
    const record=a.record.format==='additive-targets-v1'?{...a.record,handModes:['palm','palm']}:a.record;
    // Only the preview owns the visual pose during playback.
    for(const item of Object.values(getWeapons()))if(item)item.visible=false;
    applyGestureTargets(T,actor,sample,record,solveFoot);
    blendGesturePose(actor,a.from,1-smooth(a.elapsed/a.fade));
-   const next=NEXT[a.id];
-   const hold=HOLD_END.has(a.id);
-   if(!a.record.loop&&!next&&!hold)blendGesturePose(actor,base,smooth((a.elapsed-(a.record.duration-.18))/.18));
+   const next=sequence?sequence.recipe.steps[sequence.index+1]?.id:NEXT[a.id];
+   const hold=!sequence&&HOLD_END.has(a.id);
+   if(Number.isFinite(stageDuration)&&!next&&!hold)blendGesturePose(actor,base,smooth((a.elapsed-(stageDuration-.18))/.18));
    actor.group.updateWorldMatrix(true,true);
    lastPose=captureGesturePose(actor);props?.update(time);
-   if(hold&&a.elapsed>=a.record.duration){a.elapsed=a.record.duration;return;}
-   if(!a.record.loop&&a.elapsed>=a.record.duration){
-    if(next){if(!play(next,true))stop();}else stop();
+   if(hold&&a.elapsed>=stageDuration){a.elapsed=stageDuration;return;}
+   if(a.elapsed>=stageDuration){
+    if(next){if(sequence)sequence.index++;if(!play(next,true,!!sequence))stop();}else stop();
    }
   }catch(error){console.error('Gesture preview',error);stop();if(info)info.textContent='재생 오류: '+error.message;}
  }
@@ -82,6 +97,15 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
  function render(){
   list.replaceChildren();if(!registry)return;
   const filters={category:category.value||undefined,fieldTag:field.value||undefined,weaponType:weapon.value||undefined};
+  if(category.value==='sequence'){
+   const recipes=gestureSequences(registry);info.textContent=recipes.length+'개 · 연속 동작을 한 번에 재생';
+   for(const recipe of recipes){
+    const b=element('button',buttonStyle,recipe.title);b.type='button';b.dataset.gestureSequence=recipe.id;
+    b.append(element('span','display:block;color:#b8b8b8;font-size:.7rem;margin-top:.2rem;',recipe.steps.length+'단계 · '+recipe.steps.reduce((s,x)=>s+x.duration,0).toFixed(1)+'초'));
+    b.onclick=()=>playSequence(recipe.id);list.append(b);
+   }
+   return;
+  }
   const records=registry.list(filters);
   info.textContent=records.length+'개 · 누르면 바로 3인칭 재생 · 임시 소품/마법 연출';
   for(const r of records){
@@ -101,13 +125,13 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
   top.append(element('strong','font-size:1.35rem;font-weight:780;letter-spacing:-.045em;','제스처 라이브러리'));
   const close=element('button',buttonStyle,'닫기');close.onclick=()=>dialog.close();top.append(close);
   const filters=element('div','display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.4rem;margin:.8rem 0;');
-  category=element('select',selectStyle);category.setAttribute('aria-label','행동 분류');option(category,'','전체 동작');for(const [k,v] of CATS)option(category,k,v);
+  category=element('select',selectStyle);category.setAttribute('aria-label','행동 분류');option(category,'','전체 동작');option(category,'sequence','연속 동작');for(const [k,v] of CATS)option(category,k,v);
   field=element('select',selectStyle);field.setAttribute('aria-label','기술 분야');option(field,'','전체 분야');for(const [k,v] of Object.entries(FIELDS))option(field,k,v);
   weapon=element('select',selectStyle);weapon.setAttribute('aria-label','무기 유형');option(weapon,'','전체 무기');for(const [k,v] of Object.entries(TYPES))option(weapon,k,v);
-  for(const el of [category,field,weapon]){el.onchange=render;filters.append(el);}
+  for(const el of [category,field,weapon]){el.onchange=()=>{field.disabled=weapon.disabled=category.value==='sequence';render();};filters.append(el);}
   const actions=element('div','display:flex;gap:.4rem;');
   const replay=element('button',buttonStyle,'다시 재생'),end=element('button',buttonStyle,'재생 중지');
-  replay.onclick=()=>{if(last)play(last);};end.onclick=()=>{stop(false);dialog.close();};actions.append(replay,end);
+  replay.onclick=replayLast;end.onclick=()=>{stop(false);dialog.close();};actions.append(replay,end);
   info=element('p','color:#b8b8b8;font-size:.75rem;margin:.65rem 0;','데이터 불러오는 중');
   list=element('div','display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.35rem;overflow:auto;max-height:49dvh;overscroll-behavior:contain;');
   dialog.append(top,filters,actions,info,list);document.body.append(dialog);
@@ -126,5 +150,5 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
   button=element('button','','제스처');button.type='button';button.dataset.gestureLibrary='true';button.onclick=open;bar.append(button);
   bar.addEventListener('click',e=>{if(e.target.closest('[data-motion-preview]'))stop();},true);
  }
- return {guard,update,stop,attach,get active(){return active?.id??null;}};
+ return {guard,update,stop,attach,playSequence,get active(){return active?.id??null;},get sequence(){return sequence?{id:sequence.recipe.id,index:sequence.index}:null;}};
 }

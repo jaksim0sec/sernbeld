@@ -30,6 +30,23 @@ export function sampleGestureOverlay(base,record,time){
  }
  return out;
 }
+// Composite gestures are recipes over existing immutable clip IDs, never new
+// skill permissions, player displacement or NPC scheduling.
+const SEQUENCES=freeze([
+ {id:'sequence.carry',title:'상자 들기 → 운반 → 내려놓기',steps:[['claude.carry.pick'],['claude.carry.walkBox',3],['claude.carry.put']]},
+ {id:'sequence.read',title:'앉기 → 독서 → 일어서기',steps:[['claude.life.sit'],['claude.life.read',1],['claude.life.stand']]},
+ {id:'sequence.rest',title:'앉기 → 졸기 → 일어서기',steps:[['claude.life.sit'],['claude.life.doze',1],['claude.life.stand']]},
+ {id:'sequence.hammer',title:'작업 준비 → 망치 작업 → 종료',steps:[['claude.life.toHammer'],['claude.life.hammer',2],['claude.life.fromHammer']]},
+ {id:'sequence.mine',title:'채광 준비 → 채광 → 종료',steps:[['claude.life.toMine'],['claude.life.mine',1],['claude.life.fromMine']]},
+ {id:'sequence.social',title:'대기 → 대화 → 반응 → 대기',steps:[['claude.social.idle',1],['claude.social.talk1'],['claude.social.chuckle'],['claude.social.talk2'],['claude.social.idle',1]]}
+]);
+export function gestureSequences(library){
+ return SEQUENCES.filter(s=>s.steps.every(([id])=>!!library.get(id))).map(s=>({
+  id:s.id,title:s.title,steps:s.steps.map(([id,cycles=1])=>{
+   const r=library.get(id);return {id,duration:r.duration*cycles};
+  })
+ }));
+}
 export function createGestureRegistry(records){
  const map=new Map();
  for(const r of records){
