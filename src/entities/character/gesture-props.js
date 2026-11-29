@@ -84,10 +84,47 @@ function symbol(T,parent,type){
  }
  return g;
 }
-function ring(T,parent,color){
- const g=group(T,parent);
- for(let i=0;i<32;i++){const a=i*Math.PI/16;const b=box(T,g,.1,.008,.024,color,Math.cos(a)*.46,0,Math.sin(a)*.46);b.rotation.y=-a-Math.PI/2;b.castShadow=false;}
- return g;
+// Batched, unlit preview glyphs: one mesh per layer rather than one per dash.
+// All positions are local to the visual actor; no damage or hit logic.
+function glyph(T,parent,color,radius,segments,coverage,width){
+ const points=[];
+ for(let i=0;i<segments;i++){
+  const a=2*Math.PI*i/segments,b=a+coverage*2*Math.PI/segments;
+  const inner=radius-width*.5,outer=radius+width*.5;
+  const at=(r,t)=>[r*Math.cos(t),0,r*Math.sin(t)];
+  const v0=at(inner,a),v1=at(inner,b),v2=at(outer,b),v3=at(outer,a);
+  points.push(...v0,...v1,...v2,...v0,...v2,...v3);
+ }
+ const geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(new Float32Array(points),3));
+ const mat=new T.MeshBasicMaterial({color,transparent:true,opacity:0,depthWrite:false,side:T.DoubleSide});
+ const mesh=new T.Mesh(geo,mat);mesh.userData.gestureOwnMaterial=true;mesh.renderOrder=6;parent.add(mesh);return mesh;
+}
+function magicGlyph(T,parent,kind,color){
+ const root=group(T,parent),outer=glyph(T,root,color,.48,64,.8,.012),inner=glyph(T,root,color,.36,12,.55,.018);
+ const accents=glyph(T,root,0xe8efff,.42,8,.24,.035);
+ const orbit=group(T,root),motes=[];
+ const count=kind==='heal'?8:kind==='ward'?6:5;
+ for(let i=0;i<count;i++){
+  const o=box(T,orbit,.035,.035,.035,color);o.material.transparent=true;o.material.depthWrite=false;o.material.opacity=0;o.castShadow=false;o.receiveShadow=false;
+  motes.push(o);
+ }
+ root.visible=false;
+ return {root,show(time,u,at){
+  root.visible=true;root.position.copy(at);
+  const envelope=smooth(u/.2)*smooth((1-u)/.32);
+  outer.material.opacity=.72*envelope;inner.material.opacity=.5*envelope;accents.material.opacity=.85*envelope;
+  outer.rotation.y=time*1.3;inner.rotation.y=-time*1.8;accents.rotation.y=time*.45;
+  const growth=kind==='heal'?.85+.7*smooth(u):kind==='ward'?1.25+.35*smooth(u):.45+.85*smooth(u);
+  root.scale.setScalar(growth);
+  root.rotation.set(kind==='arcane'?Math.PI/2:0,0,0);
+  for(let i=0;i<motes.length;i++){
+   const a=2*Math.PI*i/motes.length+time*1.8;
+   const r=kind==='ward'?.48:kind==='heal'?.33+.12*u:.28+.2*u;
+   const y=kind==='heal'?.12+u*.78:kind==='ward'?.12+.35*Math.sin(i*1.7+time):.08+.12*u;
+   const o=motes[i];o.position.set(Math.cos(a)*r,y,Math.sin(a)*r);
+   o.rotation.set(time*1.5,a,time*1.1);o.material.opacity=.8*envelope;
+  }
+ },hide(){root.visible=false;}};
 }
 function family(record){
  const id=record.id.split('.').at(-1),cat=record.category,type=record.weaponTypes[0];
@@ -132,7 +169,7 @@ export function createGestureProps(T,actor,record,{makeWeapon}={}){
  if(cat==='combat'&&record.fieldTags.includes('magic')){
   fxKind=record.fieldTags.includes('healing')?'heal':record.fieldTags.includes('defense')?'ward':'arcane';
   const c=fxKind==='heal'?0x8de6bc:fxKind==='ward'?0x9bd8fd:0xb7a9ff;
-  fx=ring(T,root,c);fx.visible=false;
+  fx=magicGlyph(T,root,fxKind,c);
  }
  let setDown=null,grabFrom=null;
  function change(next){
@@ -178,12 +215,10 @@ export function createGestureProps(T,actor,record,{makeWeapon}={}){
    }
   }
   if(fx){
-   const phase=record.referencePhases?.find(p=>p[3]&&time>=p[0]&&time<p[1]);fx.visible=!!phase;
+   const phase=record.referencePhases?.find(p=>p[3]&&time>=p[0]&&time<p[1]);
    if(phase){const u=clamp((time-phase[0])/(phase[1]-phase[0]));
-    fx.position.copy(fxKind==='ward'?v(T,0,.75,0):fxKind==='heal'?v(T,0,.08,0):r.p);
-    fx.rotation.set(fxKind==='arcane'?Math.PI/2:0,time*1.7,0);
-    fx.scale.setScalar((fxKind==='ward'?1.4:.65)+.45*smooth(u));
-   }
+    fx.show(time,u,fxKind==='ward'?v(T,0,.75,0):fxKind==='heal'?v(T,0,.08,0):r.p);
+   }else fx.hide();
   }
  }
  return {update,change,dispose(){for(const g of attached)dispose(g);dispose(root);}};

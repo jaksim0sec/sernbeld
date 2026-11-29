@@ -73,7 +73,8 @@
     "Central docs/catalog registration remains pending because INFRA-001 owns that path.",
     "Additive overlays use the neutral life idle base; all records can be selected in the developer motion world. This is provisional visual playback, not production skill or NPC integration.",
     "Developer-only temporary held props, furniture and magic-phase visuals; no production items/effects. Crate pick holds its last pose until another preview or stop; physical world interaction remains unbound.",
-    "Six lab-only composite gesture recipes reference existing IDs; finite loop counts, persistent prop families and release-point placement. Carry walking is stationary preview, not navigation."
+    "Six lab-only composite gesture recipes reference existing IDs; finite loop counts, persistent prop families and release-point placement. Carry walking is stationary preview, not navigation.",
+    "Magic preview uses batched layered glyphs and sparse motes; provisional visual design tied only to source phase windows."
   ],
   "runtime": {
     "registry": "src/entities/character/gesture-registry.js",
