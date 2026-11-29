@@ -34,7 +34,7 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
    paused=false;active.release={from:lastPose,elapsed:0};if(button)button.textContent='제스처 · 종료 중';syncControls();return;
   }
   active=null;sequence=null;paused=false;lastPose=null;props?.dispose();props=null;
-  if(button)button.textContent='제스처';syncControls();
+  if(button)button.textContent='신규 모션 전체';syncControls();
  }
  function play(id,transition=false,keepSequence=false){
   const record=registry?.get(id),actor=getActor();if(!record||!actor||!allowed()){if(info)info.textContent='평지에 멈춘 뒤 다시 선택해 줘.';return false;}
@@ -173,7 +173,13 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
  function attach(){
   if(button?.isConnected)return;
   const bar=document.getElementById('motionLabPreviews');if(!bar)return;
-  button=element('button','','제스처');button.type='button';button.dataset.gestureLibrary='true';button.onclick=open;bar.append(button);
+  for(const legacy of bar.querySelectorAll('[data-motion-preview]'))legacy.remove();
+  button=element('button','','신규 모션 전체');button.type='button';button.dataset.gestureLibrary='true';button.onclick=open;bar.append(button);
+  const direct=[['claude.combat.slash','한손검'],['claude.combat.gsweep','대검'],['claude.combat.bolt','마법'],['claude.combat.shot','활']];
+  for(const [id,title] of direct){
+   const b=element('button','',title);b.type='button';b.dataset.gestureQuick=id;bar.append(b);
+   b.onclick=async()=>{try{registry??=await (loading??=loadGestureRegistry());play(id);}catch(error){loading=null;console.error(error);}};
+  }
   bar.addEventListener('click',e=>{if(e.target.closest('[data-motion-preview]'))stop();},true);
  }
  return {guard,update,stop,attach,playSequence,get active(){return active?.id??null;},get paused(){return paused;},get sequence(){return sequence?{id:sequence.recipe.id,index:sequence.index}:null;}};
