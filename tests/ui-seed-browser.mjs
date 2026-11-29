@@ -1,0 +1,70 @@
+#!/usr/bin/env node
+// Independent UI regression; does not bypass the full integration gate.
+import assert from 'node:assert/strict';
+import {mkdir} from 'node:fs/promises';
+import {spawn} from 'node:child_process';
+import {chromium} from 'playwright';
+import {completeCharacterCreation} from './character-start.mjs';
+const port=8799,url='http://127.0.0.1:'+port;
+const server=spawn('python3',['-m','http.server',String(port),'--bind','127.0.0.1'],{stdio:'ignore'});
+let browser;
+try {
+ let ready=false;
+ for(let i=0;i<80;i++){try{if((await fetch(url+'/index.html')).ok){ready=true;break}}catch{}await new Promise(r=>setTimeout(r,120));}
+ assert(ready,'HTTP server not ready');
+ browser=await chromium.launch({headless:true,args:['--no-sandbox','--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+ const context=await browser.newContext({viewport:{width:780,height:360},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
+ const page=await context.newPage(),errors=[];
+ page.on('pageerror',e=>errors.push(String(e)));
+ await page.goto(url+'/index.html',{waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>!!window.__dev,{timeout:180000});
+ await completeCharacterCreation(page);
+ await page.evaluate(()=>{window.__dev.renderer.setAnimationLoop(null);window.__dev.frame()});
+ for(let i=0;i<6&&await page.locator('#intro').isVisible();i++)await page.locator('#intro').click();
+ await mkdir('test-results/ui-seed',{recursive:true});
+ const checkIcons=async selectors=>{
+  const values=await page.evaluate(selectors=>selectors.map(sel=>{
+   const b=document.querySelector(sel),s=b?.querySelector('svg'),use=s?.querySelector('use'),c=s&&getComputedStyle(s);
+   return {sel,visible:!!b&&b.getBoundingClientRect().width>0&&getComputedStyle(b).visibility==='visible',view:s?.getAttribute('viewBox'),href:use?.getAttribute('href'),stroke:c?.strokeWidth,cap:c?.strokeLinecap,join:c?.strokeLinejoin,fill:c?.fill,box:s?{w:s.getBoundingClientRect().width,h:s.getBoundingClientRect().height}:null};
+  }),selectors);
+  for(const v of values){assert(v.visible,v.sel+' invisible');assert.equal(v.view,'0 0 24 24',v.sel);assert(v.href?.includes('ui-icons.svg#'),v.sel);assert.equal(parseFloat(v.stroke),1.8,v.sel);assert.equal(v.cap,'round',v.sel);assert.equal(v.join,'round',v.sel);assert.equal(v.fill,'none',v.sel);assert(v.box.w>0&&v.box.h>0,v.sel);}
+  const valid=await page.evaluate(async refs=>{const xml=new DOMParser().parseFromString(await (await fetch('./assets/ui-icons.svg')).text(),'image/svg+xml');return refs.every(ref=>xml.getElementById(ref.split('#')[1]));},values.map(v=>v.href));
+  assert(valid,'missing SVG symbol');
+ };
+ for(const [width,height] of [[780,360],[390,740]]){
+  await page.setViewportSize({width,height});
+  await page.evaluate(()=>window.__dev.frame());
+  await checkIcons(['#tpBtn','#skillsBtn','#atk','#jump','#sprint','#skillSatellite']);
+  if(await page.locator('#bagBtn').isVisible())await checkIcons(['#bagBtn']);
+  await page.screenshot({path:'test-results/ui-seed/hud-'+width+'.png'});
+  await page.locator('#tpBtn').click();
+  await page.locator('#travel').waitFor({state:'visible'});
+  await checkIcons(['.system-menu-exit']);
+  await page.screenshot({path:'test-results/ui-seed/menu-'+width+'.png'});
+  await page.locator('.system-menu-exit').click();
+  await page.locator('#travel').waitFor({state:'hidden'});
+  await page.locator('#skillsBtn').click();
+  await page.locator('#skillWorkbench').waitFor({state:'visible'});
+  await checkIcons(['#skillClose','#skillPreview','#skillSave','.skill-slot']);
+  const existing=page.locator('.skill-slot:not(.is-empty)').first();
+  if(await existing.count()){await existing.click();await page.locator('.skill-mini-remove').click();}
+  await page.locator('.skill-slot.is-empty').first().click();
+  await page.locator('#skillOptions').waitFor({state:'visible'});
+  await checkIcons(['.skill-slot.is-selected','.skill-mini-remove']);
+  assert.equal(await page.locator('.skill-slot.is-selected .skill-slot-face').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(250, 250, 250)');
+  assert.equal(await page.locator('.skill-slot.is-selected .skill-slot-face').evaluate(el=>getComputedStyle(el).color),'rgb(16, 16, 16)');
+  assert((await page.locator('#skillManaRing').evaluate(el=>el.style.getPropertyValue('--skill-mana-gradient'))).includes('conic-gradient'));
+  await page.screenshot({path:'test-results/ui-seed/spell-'+width+'.png'});
+  await page.locator('#skillSave').click();
+  assert(await page.locator('#skillSave').evaluate(el=>el.classList.contains('saved')),'save did not succeed');
+  await page.locator('#skillClose').click();
+  await page.locator('#skillWorkbench').waitFor({state:'hidden'});
+  await page.locator('#skillSatellite').click();
+  await page.locator('#skillWorkbench').waitFor({state:'visible'});
+  assert(await page.locator('.skill-slot:not(.is-empty)').count()>0,'saved action missing');
+  await page.locator('#skillClose').click();
+  console.log('PASS UI SEED '+width+'x'+height+': HUD/menu/spell icon contract, selected contrast, mana orbit, save and reopen');
+ }
+ assert.deepEqual(errors,[],'page errors');
+ await context.close();
+} finally {if(browser)await browser.close();server.kill();}
