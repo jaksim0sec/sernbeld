@@ -1,0 +1,76 @@
+{
+  "id": "dev.claude-motion-reference",
+  "version": 1,
+  "source": "세른벨드 전투 모션 랩.html (user-supplied Claude prototype)",
+  "format": "source target data; not studio-v1 joint angles",
+  "status": "PROTOTYPED",
+  "counts": {
+    "combat": 18,
+    "stances": 6,
+    "social": 9,
+    "carry": 8,
+    "life": 14,
+    "reactions": 60,
+    "overlays": 9
+  },
+  "groups": [
+    "combat.json",
+    "stances.json",
+    "social.json",
+    "carry.json",
+    "life.json",
+    "reactions.json",
+    "overlays.json"
+  ],
+  "sourceLineRanges": [
+    [
+      1917,
+      2380
+    ],
+    [
+      2385,
+      2438
+    ],
+    [
+      2480,
+      2596
+    ],
+    [
+      2601,
+      2697
+    ],
+    [
+      2717,
+      2821
+    ],
+    [
+      3213,
+      3276
+    ],
+    [
+      3339,
+      3394
+    ],
+    [
+      3516,
+      3597
+    ],
+    [
+      3681,
+      3733
+    ],
+    [
+      416,
+      481
+    ]
+  ],
+  "notes": [
+    "Field tags are tentative browsing categories, independent of equipment type; no job lock.",
+    "sourceClass is provenance only. Weapon labels are source labels, not registered game item identifiers.",
+    "Root displacement, phases and speed are reference-only; no gameplay events, effects, costs or physics imported.",
+    "Seat-dependent hip keys are generated at restHipY=0; seatHipWeight adjusts to target hip and seat height.",
+    "Overlay records retain source nullable targets and are intentionally not accepted by the full-body sampler.",
+    "Procedural object-dependent pickup, door interactions and demo rendering are not included as fixed clips.",
+    "Central docs/catalog registration remains pending because INFRA-001 owns that path."
+  ]
+}
