@@ -1,0 +1,91 @@
+// Focused T7 smoke test; actual game, actual studio-v1 rig, actual picker.
+// Screenshots are evidence for human review, not automatic aesthetic approval.
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {mkdirSync} from 'node:fs';
+import {chromium} from 'playwright';
+const port=8796,home='http://127.0.0.1:'+port+'/';
+const server=spawn('python3',['-m','http.server',String(port),'--bind','127.0.0.1'],{stdio:'ignore'});
+let browser;
+try{
+ for(let i=0;i<80;i++){try{if((await fetch(home)).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
+ browser=await chromium.launch({headless:true,args:['--no-sandbox','--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+ const context=await browser.newContext({viewport:{width:780,height:360},isMobile:true,hasTouch:true,serviceWorkers:'block'});
+ const page=await context.newPage(),errors=[];
+ page.on('pageerror',e=>errors.push(String(e)));
+ page.on('console',m=>{if(m.type()==='error'&&/Gesture (preview|props|lab initialization)/.test(m.text()))errors.push(m.text());});
+ await page.goto(home+'?motionLab=1',{waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>!!window.__dev?.avatars?.gestureLab,{},{timeout:180000});
+ await page.evaluate(()=>{
+  const d=window.__dev;d.renderer.setAnimationLoop(null);d.reset();d.frame();
+  if(!d.player.onGround||!d.ui.travel.hidden)throw Error('Gesture lab unavailable');
+  window.__gestureSmokeSave=localStorage.getItem('sernbeld.save.v1');
+ });
+ const open=async()=>{
+  await page.locator('[data-gesture-library]').click();
+  await page.waitForSelector('#gestureLabPicker[open] [data-gesture-id]',{timeout:30000});
+ };
+ // Wait for real JSON loading rather than checking the legacy button count.
+ await open();
+ assert.equal(await page.locator('#gestureLabPicker [data-gesture-id]').count(),124);
+ await page.locator('#gestureLabPicker select[aria-label="행동 분류"]').selectOption('combat');
+ await page.locator('#gestureLabPicker select[aria-label="기술 분야"]').selectOption('magic');
+ await page.locator('#gestureLabPicker select[aria-label="무기 유형"]').selectOption('wand');
+ assert.equal(await page.locator('#gestureLabPicker [data-gesture-id]').count(),7);
+ await page.locator('#gestureLabPicker select[aria-label="행동 분류"]').selectOption('');
+ await page.locator('#gestureLabPicker select[aria-label="기술 분야"]').selectOption('');
+ await page.locator('#gestureLabPicker select[aria-label="무기 유형"]').selectOption('');
+ const checked=[];
+ mkdirSync('test-results',{recursive:true});
+ for(const [id,frames,screenshot] of [
+  ['claude.social.talk1',55,'social'],
+  ['claude.life.seatIdle',50,'seat'],
+  ['claude.carry.walkBox',40,'carry'],
+  ['claude.emotion.think',40,null],
+  ['claude.food.drink',45,null],
+  ['claude.combat.mend',35,'magic'],
+  ['claude.reaction.hit.front.none',12,null]
+ ]){
+  if(!(await page.locator('#gestureLabPicker[open]').count()))await open();
+  await page.locator('[data-gesture-id="'+id+'"]').click();
+  const state=await page.evaluate(({id,frames})=>{
+   const d=window.__dev,a=d.avatars.actor,lab=d.avatars.gestureLab,root=d.player.pos.clone();
+   const pose=()=>a.bones.flatMap(b=>b.quaternion.toArray());
+   const initial=pose();
+   if(lab.active!==id)throw Error('Gesture selection failed '+id+' active='+lab.active);
+   let changed=false;
+   for(let n=0;n<frames;n++){
+    d.avatars.update(1/60,n/60,d.combat);
+    const q=pose();if(q.some(x=>!Number.isFinite(x))||!a.B.pelvis.position.toArray().every(Number.isFinite))throw Error('Invalid rig transform '+id);
+    if(q.some((x,i)=>Math.abs(x-initial[i])>.01))changed=true;
+    if(!lab.active)throw Error('Unexpected preview termination '+id+' frame '+n);
+   }
+   if(!changed)throw Error('No pose change '+id);
+   if(d.player.pos.distanceTo(root)>1e-8)throw Error('Gesture moved physics root '+id);
+   if(d.avatars.mode!=='third')throw Error('Preview not third-person');
+   d.avatars.applyThirdCamera(1/60,d.rig);d.renderer.render(d.scene,d.camera);
+   return {id,changed,props:!!a.group.getObjectByName('gesture-preview-props')};
+  },{id,frames});
+  checked.push(state);
+  if(screenshot)await page.screenshot({path:'test-results/gesture-'+screenshot+'.png'});
+  await page.evaluate(()=>{const d=window.__dev;d.avatars.gestureLab.stop();d.avatars.update(1/60,0,d.combat);
+   if(d.avatars.actor.group.getObjectByName('gesture-preview-props'))throw Error('Props leaked after stop');});
+ }
+ await open();
+ await page.locator('#gestureLabPicker select[aria-label="행동 분류"]').selectOption('sequence');
+ assert.equal(await page.locator('#gestureLabPicker [data-gesture-sequence]').count(),6);
+ await page.locator('[data-gesture-sequence="sequence.read"]').click();
+ const sequence=await page.evaluate(()=>{
+  const d=window.__dev,l=d.avatars.gestureLab,a=d.avatars.actor;
+  const root=a.group.getObjectByName('gesture-preview-props'),seen=new Set();
+  for(let n=0;n<100;n++){d.avatars.update(1/60,n/60,d.combat);seen.add(l.active);}
+  if(!seen.has('claude.life.sit')||!seen.has('claude.life.read'))throw Error('Sit/read transition did not execute');
+  if(root!==a.group.getObjectByName('gesture-preview-props'))throw Error('Seat props replaced between steps');
+  const pausedAt=l.active;d.player.teleport(0,0,0,0);d.avatars.update(1/60,2,d.combat);
+  if(l.active||a.group.getObjectByName('gesture-preview-props'))throw Error('Reset did not cancel sequence');
+  if(localStorage.getItem('sernbeld.save.v1')!==window.__gestureSmokeSave)throw Error('Gesture preview changed main save');
+  return {transition:pausedAt,propIdentity:true,reset:true};
+ });
+ assert.deepEqual(errors,[]);
+ console.log('PASS gesture lab browser smoke '+JSON.stringify({checked,sequence}));
+}finally{await browser?.close();server.kill();}
