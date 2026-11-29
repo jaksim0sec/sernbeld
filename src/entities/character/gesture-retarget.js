@@ -32,6 +32,11 @@ function info(T,actor){
  cache.set(actor,m);return m;
 }
 export const gestureRigMetrics=(T,actor)=>({restHipY:info(T,actor).restHipY});
+// Final bone-space palm basis, shared by the lab's held-object presentation.
+export function gesturePalmFrame(T,actor,side){
+ const hd=info(T,actor).hands[side],hand=actor.B['hand_'+side],q=hand.getWorldQuaternion(new T.Quaternion());
+ return {position:hand.localToWorld(hd.palm.clone().divideScalar(actor.units)),normal:hd.pn.clone().applyQuaternion(q),forward:hd.h.clone().applyQuaternion(q)};
+}
 function frame(T,a,b){
  const x=a.clone();if(x.lengthSq()<1e-8)x.set(0,0,1);x.normalize();
  const y=b.clone().addScaledVector(x,-b.dot(x));

@@ -71,11 +71,13 @@
     "Seat-dependent hip keys are generated at restHipY=0; seatHipWeight adjusts to target hip and seat height.",
     "Procedural object-dependent pickup, door interactions and demo rendering are not included as fixed clips.",
     "Central docs/catalog registration remains pending because INFRA-001 owns that path.",
-    "Additive overlays use the neutral life idle base; all records can be selected in the developer motion world. This is provisional visual playback, not production skill or NPC integration."
+    "Additive overlays use the neutral life idle base; all records can be selected in the developer motion world. This is provisional visual playback, not production skill or NPC integration.",
+    "Developer-only temporary held props, furniture and magic-phase visuals; no production items/effects. Crate pick holds its last pose until another preview or stop; physical world interaction remains unbound."
   ],
   "runtime": {
     "registry": "src/entities/character/gesture-registry.js",
     "retarget": "src/entities/character/gesture-retarget.js",
-    "preview": "src/entities/character/gesture-lab.js"
+    "preview": "src/entities/character/gesture-lab.js",
+    "props": "src/entities/character/gesture-props.js"
   }
 }
