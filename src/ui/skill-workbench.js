@@ -195,7 +195,7 @@ export function createSkillWorkbench({library,canOpen,enter,leave}) {
   }
   function updateSatellite(){
     const record=library.get(DRAFT_ID);
-    satellite.innerHTML=icon(record?'ui-skill':'ui-plus');
+    satellite.innerHTML=icon(record?'ui-skill-saved':'ui-plus');
     satellite.classList.toggle('has-skill',Boolean(record));
     satellite.setAttribute('aria-label',record?'저장한 기술 열기':'기술 만들기');
   }

@@ -2,7 +2,7 @@
 <symbol id="ui-01" viewBox="0 0 24 24"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/></symbol>
 <symbol id="ui-02" viewBox="0 0 160 160"><path fill="currentColor" fill-rule="evenodd" d="M 56.73 113.50 L 54.52 123.50 L 54.48 131.50 L 53.52 134.50 L 54.73 146.50 L 58.52 154.50 L 63.50 159.27 L 71.50 162.48 L 142.50 162.48 L 151.50 158.48 L 156.27 153.50 L 159.48 145.50 L 159.48 124.50 L 156.25 111.50 L 154.50 110.00 L 147.50 115.25 L 142.50 116.73 L 139.75 118.52 L 139.25 133.50 L 135.50 136.48 L 133.50 136.25 L 130.75 133.50 L 130.48 119.50 L 129.48 117.75 L 83.75 117.75 L 83.27 132.50 L 81.48 135.27 L 78.50 136.47 L 74.75 133.50 L 74.25 118.52 L 63.50 113.27 L 60.27 109.77 L 58.52 110.52 Z M 59.53 94.50 L 60.73 100.50 L 63.52 105.50 L 66.50 108.27 L 74.50 111.48 L 139.50 111.48 L 148.50 107.48 L 151.27 104.50 L 153.48 99.50 L 153.48 91.50 L 150.48 84.50 L 146.50 80.73 L 140.50 77.73 L 134.50 77.48 L 132.52 76.48 L 131.52 74.50 L 131.27 70.50 L 129.25 65.50 L 126.48 61.50 L 120.50 56.73 L 114.50 54.52 L 99.50 54.52 L 95.50 55.73 L 90.50 58.73 L 84.75 65.50 L 82.25 75.48 L 80.50 76.48 L 72.50 77.73 L 64.52 82.52 L 60.73 89.50 Z M 91.52 73.50 L 93.73 68.50 L 97.50 64.75 L 101.50 63.52 L 112.50 63.52 L 117.50 65.73 L 119.48 67.50 L 122.27 72.50 L 122.25 75.48 L 120.50 76.48 L 93.50 76.48 L 91.75 75.48 Z"/></symbol>
 <symbol id="ui-03" viewBox="0 0 160 160"><path fill="currentColor" fill-rule="evenodd" d="M 149.50 64.73 L 142.50 64.73 L 107.50 80.73 L 68.50 99.75 L 64.73 105.50 L 65.75 110.50 L 69.50 113.27 L 97.50 116.52 L 101.48 119.50 L 103.48 127.50 L 103.52 134.50 L 104.48 137.50 L 104.52 143.50 L 105.73 150.50 L 106.73 152.48 L 109.50 154.27 L 112.50 155.03 L 115.50 154.25 L 119.25 150.50 L 153.27 74.50 L 153.27 68.50 L 152.27 66.52 Z"/></symbol>
-<symbol id="ui-04" viewBox="0 0 24 24"><path d="M5 9h14v11H5zM9 9V6a3 3 0 0 1 6 0v3M9 13h6"/></symbol>
+<symbol id="ui-04" viewBox="0 0 24 24"><path d="M4.5 10.5V17a4 4 0 0 0 4 4h7a4 4 0 0 0 4-4v-6.5M8 7V6a4 4 0 0 1 8 0v1"/><path d="M8 7h8a3.5 3.5 0 0 1 3.5 3.5v1A3.5 3.5 0 0 1 16 15H8a3.5 3.5 0 0 1-3.5-3.5v-1A3.5 3.5 0 0 1 8 7ZM8 15v3m8-3v3"/></symbol>
 <symbol id="ui-05" viewBox="0 0 24 24"><path d="m12 2 8 8-8 12-8-12 8-8Zm0 5-3 6 6-3-3-3Z"/></symbol>
 <symbol id="ui-06" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/></symbol>
 <symbol id="ui-07" viewBox="0 0 24 24"><path d="m5 19 5-5m2-2 7-7-4-1-7 7m3 3 3 3-5 5-4-4 5-5"/></symbol>
@@ -20,11 +20,13 @@
 <symbol id="ui-save" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="16" rx="2"/><path d="M8 4v6h8V4M8 17h8"/></symbol>
 <symbol id="ui-next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
 <symbol id="ui-jump" viewBox="0 0 24 24"><path d="M12 17V4m-5 5 5-5 5 5M5 20h14"/></symbol>
-<symbol id="ui-attack" viewBox="0 0 24 24"><path d="m14 4 6-1-1 6L9 19l-4-4L14 4ZM4 14l6 6m-3-3-4 4"/></symbol>
+<symbol id="ui-attack" viewBox="0 0 24 24"><path d="m20.5 3.5-4 .8L6.8 14l3.2 3.2 9.7-9.7.8-4ZM4.7 12.6l6.7 6.7m-3.3-3.3-4 4M3.5 3.5l4 .8 3.6 3.6M3.5 3.5l.8 4L8 11.2m5.6 5.6 3.1 3.1m-3.9-6.9 4.4 4.4m-1.3-1.4 3.4-3.4m-3.4 3.4 4.1 4.1"/></symbol>
 <symbol id="ui-sprint" viewBox="0 0 24 24"><circle cx="15.5" cy="4.5" r="2"/><path d="m12 9-3 4 4 3-3 5M12 9l4 3 4-1M12 9l-4 1-3 4M9 13l-3 5H2"/></symbol>
 <symbol id="ui-skill" viewBox="0 0 24 24"><path d="M12 3c0 5-4 9-9 9 5 0 9 4 9 9 0-5 4-9 9-9-5 0-9-4-9-9Z"/></symbol>
 <symbol id="ui-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
 <symbol id="ui-play" viewBox="0 0 24 24"><path d="m8 5 12 7-12 7V5Z"/></symbol>
 <symbol id="ui-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5"/></symbol>
 <symbol id="ui-thrust" viewBox="0 0 24 24"><path d="M4 20 20 4m-8 0h8v8M4 14v6h6"/></symbol>
+<symbol id="ui-bookmark" viewBox="0 0 24 24"><path d="M7 4h10v16l-5-4-5 4V4Z"/></symbol>
+<symbol id="ui-skill-saved" viewBox="0 0 24 24"><path d="m12 3 9 9-9 9-9-9 9-9Z"/></symbol>
 </svg>
