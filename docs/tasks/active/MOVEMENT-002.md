@@ -71,3 +71,9 @@
 ## MOTION-11261538/T3 sequential presentation integration (2026-11-27)
 
 Transferred only `src/entities/character/studio-integration.js` to MOTION-11261538 for ground gait integration. MOVEMENT-002 retains avatar-motion.js, its tests, traversal/camera and real-rig verification obligations; no prior approval or gate is removed. Subsequent changes to the shared runtime must coordinate with MOTION-11261538.
+
+## 공유 파일 점유 충돌 정리 (2026-11-29)
+
+- `src/entities/character/avatar-motion.js`: 편집 점유를 MOTION-11261538에 단일화. 기존 기능·회귀·실기기 검증 의무와 작업 상태는 유지하며 후속 편집 전 소유 작업과 조정한다.
+- `tests/player-physics.mjs`: 편집 점유를 MOTION-11261538에 단일화. 기존 기능·회귀·실기기 검증 의무와 작업 상태는 유지하며 후속 편집 전 소유 작업과 조정한다.
+- `tests/camera-comfort.mjs`: 편집 점유를 MOTION-11261538에 단일화. 기존 기능·회귀·실기기 검증 의무와 작업 상태는 유지하며 후속 편집 전 소유 작업과 조정한다.

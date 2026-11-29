@@ -15,10 +15,8 @@
     "docs/contracts/NPC_DIALOGUE.md",
     "src/core/resident-activity.js",
     "tests/resident-activity.mjs",
-    "tools/verify.mjs",
     "src/core/npc-movement.js",
-    "src/entities/character/studio-model.js",
-    "src/entities/character/schoolyard-motion.js"
+    "src/entities/character/studio-model.js"
   ],
   "contracts": [
     "docs/contracts/LIVING_WORLD.md",

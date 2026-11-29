@@ -4,10 +4,7 @@
   "baseline": "352b593efea0d81fa2c2ebe370ac689ca475ee06",
   "detail": "docs/tasks/active/MOVEMENT-002.md",
   "scope": [
-    "src/entities/character/avatar-motion.js",
-    "tests/player-physics.mjs",
     "tests/world-playability.mjs",
-    "tests/camera-comfort.mjs",
     "tests/studio-model.mjs"
   ],
   "contracts": [
