@@ -31,7 +31,10 @@
     "tests/camera-comfort.mjs",
     "assets/motions/claude-v1",
     "src/entities/character/claude-motion-reference.js",
-    "tests/claude-motion-reference.mjs"
+    "tests/claude-motion-reference.mjs",
+    "src/entities/character/gesture-registry.js",
+    "src/entities/character/gesture-retarget.js",
+    "src/entities/character/gesture-lab.js"
   ],
   "contracts": [
     "docs/contracts/CHARACTER_RIG.md",
@@ -44,5 +47,5 @@
     "MOVEMENT-002",
     "NPC-11252115"
   ],
-  "next": "MOTION-11261538/T7: retarget normalized Claude target clips to studio-v1 using existing rig/contacts; validate independent field and equipment compatibility in motion lab; coordinate catalog registration with INFRA-001 and complete shared entity/asset registration; retain T6 camera migration and W03/W11 final gates."
+  "next": "MOTION-11261538/T7: motion lab visual approval and retarget/contact/prop refinement; central catalog coordination; then separate future production skill/NPC registration. Preserve T6 camera and W03/W11 final gates."
 }

@@ -3,7 +3,7 @@
   "version": 1,
   "source": "세른벨드 전투 모션 랩.html (user-supplied Claude prototype)",
   "format": "source target data; not studio-v1 joint angles",
-  "status": "PROTOTYPED",
+  "status": "REGISTERED_LAB",
   "counts": {
     "combat": 18,
     "stances": 6,
@@ -69,8 +69,13 @@
     "sourceClass is provenance only. Weapon labels are source labels, not registered game item identifiers.",
     "Root displacement, phases and speed are reference-only; no gameplay events, effects, costs or physics imported.",
     "Seat-dependent hip keys are generated at restHipY=0; seatHipWeight adjusts to target hip and seat height.",
-    "Overlay records retain source nullable targets and are intentionally not accepted by the full-body sampler.",
     "Procedural object-dependent pickup, door interactions and demo rendering are not included as fixed clips.",
-    "Central docs/catalog registration remains pending because INFRA-001 owns that path."
-  ]
+    "Central docs/catalog registration remains pending because INFRA-001 owns that path.",
+    "Additive overlays use the neutral life idle base; all records can be selected in the developer motion world. This is provisional visual playback, not production skill or NPC integration."
+  ],
+  "runtime": {
+    "registry": "src/entities/character/gesture-registry.js",
+    "retarget": "src/entities/character/gesture-retarget.js",
+    "preview": "src/entities/character/gesture-lab.js"
+  }
 }

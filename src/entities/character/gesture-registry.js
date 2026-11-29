@@ -1,0 +1,65 @@
+import {createReferenceSampler,findReferenceMotions} from './claude-motion-reference.js';
+
+const ROOT=new URL('../../../assets/motions/claude-v1/',import.meta.url);
+const FILES=['combat.json','stances.json','social.json','carry.json','life.json','reactions.json','overlays.json'];
+const CATEGORIES=new Set(['combat','stance','social','carry','life','reaction','emotion','food']);
+const CHANNELS=['hip','yaw','pel','wst','chest','neck','head','lf','rf','kp','lh','rh','lp','rp','g','hs','l2','fs'];
+const clamp=x=>Math.min(1,Math.max(0,x));
+const lerp=(a,b,w)=>a+(b-a)*w;
+const mix=(a,b,w)=>a.map((v,i)=>lerp(v,b[i],w));
+let pending;
+function freeze(value){
+ if(value&&typeof value==='object'&&!Object.isFrozen(value)){for(const v of Object.values(value))freeze(v);Object.freeze(value);}
+ return value;
+}
+// Additive source overlays retain independent hand weights and nullable targets.
+// They never mutate the underlying full-body sample.
+export function sampleGestureOverlay(base,record,time){
+ if(record.format!=='additive-targets-v1')throw Error('Not an overlay');
+ if(!Number.isFinite(time))throw Error('Invalid overlay time');
+ const t=record.loop?((time%record.duration)+record.duration)%record.duration:Math.max(0,Math.min(record.duration,time));
+ const keys=record.keys;let i=0;while(i<keys.length-2&&keys[i+1].t<=t)i++;
+ const a=keys[i],b=keys[i+1],u=clamp((t-a.t)/(b.t-a.t)),w=u*u*(3-2*u),out={...base};
+ for(const k of ['chest','neck','head','hip'])out[k]=base[k].map((v,j)=>v+lerp(a[k][j],b[k][j],w));
+ for(const [h,p,weight,gi] of [['lh','lp','lw',0],['rh','rp','rw',1]]){
+  const va=a[h]||b[h],vb=b[h]||a[h],hw=lerp(a[weight],b[weight],w);
+  if(!va||!vb||hw<=.001)continue;
+  out[h]=mix(base[h],mix(va,vb,w),hw);
+  const pole=a[p]||b[p];if(pole)out[p]=mix(base[p],pole,hw);
+  if(a.g?.[gi]!=null){if(out.g===base.g)out.g=base.g.slice();out.g[gi]=lerp(base.g[gi],a.g[gi],hw);}
+ }
+ return out;
+}
+export function createGestureRegistry(records){
+ const map=new Map();
+ for(const r of records){
+  if(typeof r.id!=='string'||map.has(r.id)||!CATEGORIES.has(r.category)||!Array.isArray(r.fieldTags)||!Array.isArray(r.weaponTypes)||!Number.isFinite(r.duration)||r.duration<=0||!Array.isArray(r.keys)||r.keys.length<2)throw Error('Invalid gesture: '+r.id);
+  if(r.format!=='full-body-targets-v1'&&r.format!=='additive-targets-v1')throw Error('Unknown gesture format: '+r.id);
+  if(r.keys.some((k,i)=>!Number.isFinite(k.t)||k.t<0||k.t>r.duration+1e-6||(i>0&&k.t<=r.keys[i-1].t)))throw Error('Invalid gesture key times: '+r.id);
+  if(r.format==='full-body-targets-v1'&&CHANNELS.some(k=>!r.keys.some(key=>Array.isArray(key[k]))))throw Error('Missing gesture target: '+r.id);
+  map.set(r.id,freeze(r));
+ }
+ const list=Object.freeze([...map.values()]);
+ return Object.freeze({
+  get:id=>map.get(id)??null,
+  list:filters=>findReferenceMotions(list,filters),
+  sample(id,options={}){
+   const r=map.get(id);if(!r)throw Error('Unknown gesture: '+id);
+   if(r.format==='full-body-targets-v1')return createReferenceSampler(r,options);
+   const base=map.get(options.baseId??'claude.life.idle');
+   if(base?.format!=='full-body-targets-v1')throw Error('Overlay needs a full-body base');
+   const sample=createReferenceSampler(base,options);
+   return t=>sampleGestureOverlay(sample(t),r,t);
+  }
+ });
+}
+export function loadGestureRegistry(fetchImpl=fetch){
+ return pending??=(async()=>{
+  const read=async name=>{const r=await fetchImpl(new URL(name,ROOT));if(!r.ok)throw Error('Gesture data HTTP '+r.status+': '+name);return r.json();};
+  const manifest=await read('manifest.json');
+  if(manifest.version!==1||JSON.stringify(manifest.groups)!==JSON.stringify(FILES))throw Error('Unsupported gesture manifest');
+  const groups=await Promise.all(FILES.map(read)),records=groups.flat();
+  if(records.length!==Object.values(manifest.counts).reduce((a,b)=>a+b,0))throw Error('Incomplete gesture library');
+  return createGestureRegistry(records);
+ })().catch(e=>{pending=null;throw e;});
+}

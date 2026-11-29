@@ -366,6 +366,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
  scene.add(actor.group);actor.group.name='SERNBELD Player';
  let third=Save.data.settings.view==='third',open=false,frame=null,first=false;
  let weapons={right:null,left:null},equipped={},boom=3.1,cut=-1,lastMode=null,traversalView=null,cameraHandoff=null;
+ let gestureLab=null;
  let bodyYaw=player.yaw+Math.PI,bodyCut=null,bodyY=null,bodyRootY=null,bodyGrounded=false,gaitSpeed=0,slideWeight=0,lastSlide=null,bodyVelocity=0,runHeadState=null;
  const dialog=document.createElement('dialog');dialog.id='character-chooser';
  dialog.style.cssText='position:fixed;inset:0;border:0;padding:0;margin:0;width:100vw;max-width:none;height:100dvh;max-height:none;background:#181818;z-index:1000;';
@@ -456,6 +457,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
  }
  function update(dt,t,combat){
   attachWeapons();
+  gestureLab?.guard(combat);
   const walking=player.mode==='walk',traversal=player.renderTraversal,firstPerson=!third&&walking;
   for(const weapon of Object.values(weapons))if(weapon)weapon.visible=!traversal;
   actor.group.visible=walking;actor.setFirst(firstPerson);actor.setShadow(!firstPerson);
@@ -663,6 +665,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
    poseGrip(T,actor,side,_grip,_blade,_inward,_pole);
   }
   blendTraversalBoundary(dt,renderPos);
+  gestureLab?.update(dt,combat);
  }
  // Ground-adaptive two-segment leg pose. This is presentation only; it
  // never writes player position/velocity. Preserve the swing phase and lift
@@ -1128,7 +1131,16 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
  }
 
  attachWeapons();
+ // Developer motion world only: no registry/data download or preview playback in Kael.
+ if(new URLSearchParams(location.search).get('motionLab')==='1'){
+  import('./gesture-lab.js').then(({createGestureLab})=>{
+   gestureLab=createGestureLab({T,getActor:()=>actor,getPlayer:()=>player,setThird,getThird:()=>third,getWeapons:()=>weapons,makeWeapon,
+    solveFoot:(a,side,target,rotation,pole)=>solveFoot(a,side,target,rotation,pole,bodyAnchors().kneeFlex[side]??135)});
+   gestureLab.attach();
+  }).catch(error=>console.error('Gesture lab initialization',error));
+ }
  return {update,updateTrail,applyThirdCamera,setThird,setProfile,openChooser,closeChooser,
+  get gestureLab(){return gestureLab;},
   get mode(){return third?'third':'first';},get isOpen(){return open;},get profile(){return profile;},
   get actor(){return actor;},get bodyRoot(){return actor.group;},get handWeapons(){return weapons;}};
 }
