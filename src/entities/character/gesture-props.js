@@ -3,6 +3,7 @@
 // 2991–3000, 3397–3416, 3600–3657. No production combat or collision authority.
 import {mountWeapon} from './avatar-motion.js';
 import {gesturePalmFrame} from './gesture-retarget.js';
+import {resolveManaNature,tintMagicColor} from '../../core/mana-natures.js';
 
 export function createGestureProps(THREE,actor,record,{getCamera,quality=2,mana=1,persistent=false,getOrigin}={}){
 // Validate capabilities before allocating a scene or touching the actor.
@@ -346,7 +347,10 @@ class Weapon {
 // ============ VISUAL EFFECTS ============
 const FX = { list: [], time: 0 };
 const rand = (a = 0, b = 1) => a + Math.random() * (b - a);
-const HDR = (hex, k) => new THREE.Color(hex).multiplyScalar(k);
+// Scope tint to authored cast events and their own deferred descendants.
+// Physical models and non-cast effects never pass through this scoped adapter.
+let castPalette=null,fxPalette=null;
+const HDR = (hex, k) => new THREE.Color(tintMagicColor(hex,fxPalette)).multiplyScalar(k);
 const NOISE_GLSL = `
 float fh(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 float fn2(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(fh(i),fh(i+vec2(1,0)),f.x),mix(fh(i+vec2(0,1)),fh(i+vec2(1,1)),f.x),f.y); }
@@ -438,15 +442,15 @@ class Particles {
 const PFX = new Particles(5000, true), SMOKE = new Particles(1200, false);
 
 // ---------------- generic timed effect objects ----------------
-function addFx(obj) { obj.ground=fxGround; FX.list.push(obj); if (obj.mesh) scene.add(obj.mesh); return obj; }
+function addFx(obj) { obj.ground=fxGround; obj.manaPalette=fxPalette; FX.list.push(obj); if (obj.mesh) scene.add(obj.mesh); return obj; }
 function updateFx(dt) {
   FX.time += dt;
   for (let i = FX.list.length - 1; i >= 0; i--) {
     const f = FX.list[i]; f.t = (f.t || 0) + dt;
     if (f.delay && f.t < f.delay) continue;
-    const priorGround=fxGround; let alive;
-     fxGround=f.ground;
-     try { alive=f.update(f.t - (f.delay || 0), dt); } finally { fxGround=priorGround; }
+    const priorGround=fxGround,priorPalette=fxPalette; let alive;
+     fxGround=f.ground;fxPalette=f.manaPalette??null;
+     try { alive=f.update(f.t - (f.delay || 0), dt); } finally { fxGround=priorGround;fxPalette=priorPalette; }
     if (!alive) { if (f.mesh) { scene.remove(f.mesh); f.mesh.traverse(o => { if (o.geometry && !o.geometry.userData.keep) o.geometry.dispose(); if (o.material && !o.material.userData.keep) o.material.dispose(); }); } if (f.dispose) f.dispose(); FX.list.splice(i, 1); }
   }
   PFX.update(dt); SMOKE.update(dt);
@@ -576,14 +580,14 @@ function ring(pos, opts) {
 const LIGHTS = [0, 1, 2, 3].map(() => { const l = new THREE.PointLight(0xffffff, 0, 8, 1.6); scene.add(l); return { l, t: 1, life: 1, peak: 0 }; });
 function flashLight(pos, col, peak, life, dist = 7) {
   const L = LIGHTS.reduce((a, b) => (a.t / a.life > b.t / b.life ? a : b));
-  L.l.position.copy(pos); L.l.color.set(col); L.l.distance = dist; L.t = 0; L.life = life; L.peak = peak;
+  L.l.position.copy(pos); L.l.color.set(tintMagicColor(col,fxPalette)); L.l.distance = dist; L.t = 0; L.life = life; L.peak = peak;
   return L;
 }
 function updateLights(dt) { for (const L of LIGHTS) { L.t += dt; const k = Math.min(L.t / L.life, 1); L.l.intensity = L.peak * (k < 0.08 ? k / 0.08 : Math.pow(1 - (k - 0.08) / 0.92, 2)); } }
 
 // ---------------- screen effects ----------------
 const SCREEN = { flash: 0, flashCol: new THREE.Color(1, 1, 1), aber: 0, hitstop: 0, slow: 0, slowK: 1, tint: 0 };
-function screenFlash(k, col = '#ffffff') { SCREEN.flash = Math.max(SCREEN.flash, k); SCREEN.flashCol.set(col); }
+function screenFlash(k, col = '#ffffff') { SCREEN.flash = Math.max(SCREEN.flash, k); SCREEN.flashCol.set(tintMagicColor(col,fxPalette)); }
 function hitStop(sec) { SCREEN.hitstop = Math.max(SCREEN.hitstop, sec); }
 function updateScreen(dt) {
   SCREEN.flash *= Math.exp(-dt * 11); SCREEN.aber *= Math.exp(-dt * 6);
@@ -2200,7 +2204,9 @@ function smoothPts(pts) {
  function frameFx(dt){updateFx(dt);updateLights(dt);flashFrame(dt);if(DIR.wpn)DIR.wpn.u.uTime.value=FX.time;if(DIR.trail)DIR.trail.update(FX.time);if(neutralFx){if(DIR.wpn)DIR.wpn.u.uWGlow.value=0;applyNeutralVisibility();}}
  function begin(next,options={}){
   if(!persistent||next.category!=='combat'||next.weaponTypes[0]!==DIR.wpn?.kind)return false;
-  onCombatQuery=options.onCombatQuery??null;record=next;id=idOf(next);quality=options.quality??quality;neutralFx=options.neutral===true;DIR.mod.m=options.mana??mana;fxLevel();
+  onCombatQuery=options.onCombatQuery??null;record=next;id=idOf(next);quality=options.quality??quality;neutralFx=options.neutral===true;DIR.mod.m=options.mana??mana;
+  castPalette=options.nature===undefined||neutralFx?null:resolveManaNature({natureId:options.nature,mana:DIR.mod.m,motionId:next.id}).visualStyle;
+  fxLevel();
   SCREEN.hitstop=0;settling=false;DIR.wpn.setDissolve(1);setupEvents();syncEffectAnchors();castGround=actorOrigin.y;return true;
  }
  function change(next){
@@ -2229,8 +2235,9 @@ function smoothPts(pts) {
    DIR.swing.push({b:W.baseWorld(V()),t:W.tipWorld(V()),time});if(DIR.swing.length>400)DIR.swing.shift();
   }
   if(time<prev){prev=-1;fired.clear();}
-  for(const ev of events){if(!DIR.fxOn&&!ev.core&&!onCombatQuery)continue;if(ev.until!=null){if(time>=ev.t&&prev<=ev.until)ev.fn(ctx,Math.min((time-ev.t)/(ev.until-ev.t),1),dt);}
-   else if(!fired.has(ev)&&ev.t<=time&&ev.t>=prev-1e-6){fired.add(ev);ev.fn(ctx);}}
+  const priorPalette=fxPalette;fxPalette=castPalette;
+  try{for(const ev of events){if(!DIR.fxOn&&!ev.core&&!onCombatQuery)continue;if(ev.until!=null){if(time>=ev.t&&prev<=ev.until)ev.fn(ctx,Math.min((time-ev.t)/(ev.until-ev.t),1),dt);}
+   else if(!fired.has(ev)&&ev.t<=time&&ev.t>=prev-1e-6){fired.add(ev);ev.fn(ctx);}}}finally{fxPalette=priorPalette;}
   if(DIR.trail)DIR.trail.record(FX.time);
   if(held){
    if(id==='pick')held.position.copy(grabFrom??placed).lerp(mid,smooth((time-.8)/.15));
@@ -2266,7 +2273,7 @@ function smoothPts(pts) {
  }
  function advance(dt){if(SCREEN.hitstop>0){SCREEN.hitstop=Math.max(0,SCREEN.hitstop-dt);return 0;}return dt;}
  function finish(){
-  DIR.trail?.stop();tail=0;SCREEN.hitstop=0;
+  DIR.trail?.stop();castPalette=null;tail=0;SCREEN.hitstop=0;
   if(!persistent){for(const g of attached)g.visible=false;return;}
   settling=true;const W=DIR.wpn;if(W){W.setDissolve(1);W.u.uWGlow.value=0;W.u.uSweep.value=-9;
    if(W.kind==='bow'){W.nock=false;W.drawT=0;W.draw=0;W.twang=0;W.str.mid.copy(W.str.rest);W.layString();}}
