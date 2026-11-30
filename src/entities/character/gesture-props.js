@@ -1616,16 +1616,16 @@ function mirrorPose(p) {
   function fireArrow(pos, dir, o) {
     o = Object.assign({ speed: 26, col: GOLD, s: 1, life: 0.6, grav: 0, glow: 2.6, trail: 1.2, ground: true, onHit: null, spark: 0.6 }, o);
     const g = new THREE.Group(); g.name='gesture-released-arrow';g.position.copy(pos);
-    const ar = makeArrowMesh(HEADMAT, null); ar.scale.setScalar(o.s); g.add(ar);
+    const plain=neutralFx;const ar = makeArrowMesh(HEADMAT, null); ar.scale.setScalar(plain?1:o.s); g.add(ar);
     const sm = new THREE.MeshBasicMaterial({ color: HDR(o.col, o.glow), transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
-    const st = new THREE.Mesh(STREAK, sm); st.scale.set(0.012 * o.s, 0.012 * o.s, 0.001); st.renderOrder = 11; g.add(st); let dist = 0;
+    const st = new THREE.Mesh(STREAK, sm); st.scale.set(0.012 * o.s, 0.012 * o.s, 0.001); st.renderOrder = 11;st.visible=!plain; g.add(st); let dist = 0;
     const v = dir.clone().normalize().multiplyScalar(o.speed), q = V(0, 0, 1);
     let stuck = -1;const query=o.combatQuery??onCombatQuery;
     addFx({ mesh: g, update(t, dt) {
       if (stuck >= 0) { stuck += dt; sm.opacity = Math.max(0.9 - stuck * 4, 0); return stuck < 0.9; }
       const from=g.position.clone();v.y -= o.grav * dt; g.position.addScaledVector(v, dt);
       const impact=query?.({kind:'segment',from,to:g.position.clone(),radius:.06});if(impact){g.position.copy(impact.point);o.onHit?.(g.position.clone());return false;} dist += v.length() * dt; st.scale.z = Math.max(Math.min(o.trail * o.s, dist * 0.8), 0.001); g.quaternion.setFromUnitVectors(q, v.clone().normalize());
-      if (Math.random() < o.spark) PFX.emit({ p: g.position.clone(), v: v.clone().multiplyScalar(-0.04).add(V(rand(-0.3, 0.3), rand(-0.3, 0.3), rand(-0.3, 0.3))), c: HDR(Math.random() < 0.3 ? WHITE : o.col, 2.4), life: rand(0.15, 0.35), size: rand(0.008, 0.016) * o.s, type: 1, drag: 2, stretch: 0.03 });
+      if (!plain&&Math.random() < o.spark) PFX.emit({ p: g.position.clone(), v: v.clone().multiplyScalar(-0.04).add(V(rand(-0.3, 0.3), rand(-0.3, 0.3), rand(-0.3, 0.3))), c: HDR(Math.random() < 0.3 ? WHITE : o.col, 2.4), life: rand(0.15, 0.35), size: rand(0.008, 0.016) * o.s, type: 1, drag: 2, stretch: 0.03 });
       if (o.ground && g.position.y < fxGround + 0.03 && v.y < 0) {
         const p = g.position.clone().setY(fxGround + 0.02); stuck = 0; g.position.y = fxGround + 0.03 + 0.25 * o.s * Math.max(-v.clone().normalize().y, 0) * 0.2;
         ring(p.clone().setY(fxGround + 0.03), { r0: 0.04, r1: 0.45 * o.s, life: 0.35, col: o.col, k: 2.4, thick: 0.25 });
@@ -1754,7 +1754,7 @@ function mirrorPose(p) {
       { t: 0.18, fn: c => { pull(c, 1); dustRing(c.at(0, 0, 0), Math.round(8 + 4 * c.m), 0.3, 1.8, '#8a8790', 0.24); c.glow(1); } },
       { t: 0.39, fn: c => {
         const m = c.m, r = loose(c, { s: 1.1 + 0.3 * m, glow: 3, trail: 1.8, speed: 30, life: 0.3, ground: false });
-        if (!r) return; muzzle(c, r, GOLD, 1 + m); c.shake(0.008); flashLight(r.p.clone().addScaledVector(r.dir, 0.8), GOLD, 3, 0.25);
+        if (!r||neutralFx) return; muzzle(c, r, GOLD, 1 + m); c.shake(0.008); flashLight(r.p.clone().addScaledVector(r.dir, 0.8), GOLD, 3, 0.25);
         const ctr = c.at(0, 0, 3.6 + 0.4 * m), R = 1.0 + 0.4 * m, n = Math.round(10 + 12 * m);
         // telegraph circle, then the volley falls
         addFx({ delay: 0.25, update(t) { if (t <= 0) return true; magicCircle(ctr.clone().setY(fxGround + 0.03), V(0, 1, 0), { size: R * 2.4, col: GOLD, k: 2.2, life: 1.3, hold: 0.8, spin: 0.6 }); return false; } });
@@ -2064,7 +2064,9 @@ function smoothPts(pts) {
 
  // Studio-v1 adapter. FX use a stable world frame; held life props retain their local frame.
  const attached=[], owned=[], disposed=new Set(), glowMaterials=new Map();
- const fxLevel=()=>{setFxLevel(quality);if(worldEffects)scene.visible=quality>0;};
+ let neutralFx=false;const hiddenNeutral=new Map();
+ const applyNeutralVisibility=()=>{if(!worldEffects)return;if(neutralFx){for(const child of scene.children){if(child.name==='gesture-released-arrow')continue;if(!hiddenNeutral.has(child))hiddenNeutral.set(child,child.visible);child.visible=false;}for(const child of hiddenNeutral.keys())if(child.parent!==scene)hiddenNeutral.delete(child);}else{for(const [child,visible] of hiddenNeutral)if(child.parent===scene)child.visible=visible;hiddenNeutral.clear();}};
+ const fxLevel=()=>{setFxLevel(quality);if(worldEffects)scene.visible=quality>0||neutralFx;applyNeutralVisibility();};
  const clamp=x=>Math.max(0,Math.min(1,x)), smooth=x=>{x=clamp(x);return x*x*(3-2*x);};
  const idOf=r=>r.id.split('.').at(-1);
  const family=r=>r.category==='carry'&&['walkBox','pick','put','turnBox'].includes(idOf(r))?'crate':r.category==='life'&&['sit','seatIdle','stand','read','doze'].includes(idOf(r))?'seat':r.category==='life'&&['hammer','toHammer','fromHammer'].includes(idOf(r))?'hammer':r.category==='life'&&['mine','toMine','fromMine'].includes(idOf(r))?'mine':r.id;
@@ -2195,10 +2197,10 @@ function smoothPts(pts) {
  }
  }catch(error){dispose();throw error;}
  function flashFrame(dt){updateScreen(dt);if(overlay){overlay.style.background='#'+SCREEN.flashCol.getHexString();overlay.style.opacity=String(quality>0?Math.min(.75,SCREEN.flash):0);}shake*=Math.exp(-dt*12);}
- function frameFx(dt){updateFx(dt);updateLights(dt);flashFrame(dt);if(DIR.wpn)DIR.wpn.u.uTime.value=FX.time;if(DIR.trail)DIR.trail.update(FX.time);}
+ function frameFx(dt){updateFx(dt);updateLights(dt);flashFrame(dt);if(DIR.wpn)DIR.wpn.u.uTime.value=FX.time;if(DIR.trail)DIR.trail.update(FX.time);if(neutralFx){if(DIR.wpn)DIR.wpn.u.uWGlow.value=0;applyNeutralVisibility();}}
  function begin(next,options={}){
   if(!persistent||next.category!=='combat'||next.weaponTypes[0]!==DIR.wpn?.kind)return false;
-  onCombatQuery=options.onCombatQuery??null;record=next;id=idOf(next);quality=options.quality??quality;DIR.mod.m=options.mana??mana;fxLevel();
+  onCombatQuery=options.onCombatQuery??null;record=next;id=idOf(next);quality=options.quality??quality;neutralFx=options.neutral===true;DIR.mod.m=options.mana??mana;fxLevel();
   SCREEN.hitstop=0;settling=false;DIR.wpn.setDissolve(1);setupEvents();syncEffectAnchors();castGround=actorOrigin.y;return true;
  }
  function change(next){

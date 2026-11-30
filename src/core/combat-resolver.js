@@ -32,7 +32,7 @@ export function createCombatResolver({registry,worldRay=(_o,_d,d)=>d,onHit=()=>{
   const e=registry.get(sourceId),a=registry.getCapability(sourceId,'combat');
   if(!e||!a?.alive())return null;
   const authority=registry.getCapability(sourceId,'stats')??a.stats;
-  let paid=null;if(receipt){paid=claimPaidStage(receipt,authority);if(!paid||paid.action!=='thrust'||mana!==0)return null;mana=paid.mana;stageId=paid.stageId;basePower*=paid.power;}
+  let paid=null;if(receipt){paid=claimPaidStage(receipt,authority);if(!paid||mana!==0||(paid.action==='thrust'?skillId!=='custom.thrust':paid.action!==skillId))return null;mana=paid.mana;stageId=paid.stageId;basePower*=paid.power;}
   else if(mana!==0)return null;
   const stats=authority?.snapshot();
   let ap;try{ap=attackPower({basePower,mana,intellect:stats?.attributes.intellect??10,momentum:stats?.current.momentum??0});}catch{return null;}

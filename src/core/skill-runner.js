@@ -71,3 +71,19 @@ export function createResourceSkillRunner({stats,mastery=()=>({}),onStep,onCompl
   start(config){if(runner.isActive())return {ok:false,reason:'busy'};const actor=skillActorFromStats(stats,mastery()),validation=validateSkill(config,actor);if(!validation.ok)return {ok:false,reason:validation.errors.join(', ')};const snapshot=JSON.parse(JSON.stringify(config)),result=runner.start(compileSkill(snapshot,actor));if(result.ok){castId=++paidCastSerial;castConfig=snapshot;}return result;}
  };
 }
+
+// Isolated authored-action fixture: same atomic resource authority and receipt
+// as compiled custom skills, without adding reference IDs to production skill saves.
+export function createResourceActionRunner({stats,onStep,onComplete}){
+ let castId=0;
+ const runner=createSkillRunner({spend:cost=>stats.spend(cost),onStep(step,index){
+  const receipt=Object.freeze({});
+  paidStages.set(receipt,{stats,castId,stageId:index,action:step.action,mana:step.mana,power:step.power,speed:step.speed});
+  try{onStep(step,index,receipt);}finally{paidStages.delete(receipt);}
+ },onComplete});
+ return {isActive:runner.isActive,advance:runner.advance,cancel:runner.cancel,start(plan){
+  if(runner.isActive())return {ok:false,reason:'busy'};
+  if(!plan?.steps?.every(s=>Number.isFinite(s.speed)&&s.speed>0))return {ok:false,reason:'invalid speed'};
+  const result=runner.start(plan);if(result.ok)castId=++paidCastSerial;return result;
+ }};
+}

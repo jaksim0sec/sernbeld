@@ -7768,13 +7768,13 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   const labHealth=createCombatHealth({stats:player.stats,onChange:(hp,before,hit)=>{ui.hurt(hp/labHealth.max,hit?(before-hp)/labHealth.max:0);combat.downed=hp<=0;if(hit){combat.reaction={hit,age:0};customRunner?.cancel();combat.swing=null;avatars.gestureLab?.stop();rig.dipV-=.5;}}});
   const playerCapability={body:()=>({x:player.pos.x,y:player.pos.y,z:player.pos.z,radius:PLAYER.radius,height:PLAYER.body}),alive:()=>labHealth.alive()&&player.mode==='walk',health:labHealth.health,receive:labHealth.receive};
   labRegions.mount('motion-lab',[{id:'player',kind:'player',ref:player,capabilities:{combat:playerCapability,stats:player.stats},getState:()=>player.stats.exportState(),setState:state=>player.stats.restore(state)},{id:'motion-lab:person',kind:'training-target',ref:trainingActor,capabilities:{reaction:trainingTarget,combat:trainingTarget.combat,stats:trainingTarget.stats},getState:()=>trainingTarget.stats.exportState(),setState:state=>trainingTarget.stats.restore(state),setActive:flag=>{trainingActor.group.visible=flag;}}]);
-  const resolver=createCombatResolver({registry:labEntities,worldRay:labRay,onHit:event=>{impacts.hit(event);if(event.targetId==='motion-lab:person'){counterWind=0;counterCooldown=.65;}}});
+  const resolver=createCombatResolver({registry:labEntities,worldRay:labRay,onHit:event=>{impacts.hit(event);if(statLab){const line=statLog.find(x=>x.castId===event.castId);if(line){line.damage=event.damage;line.reaction=event.reaction;line.outcome='적중';}}if(event.targetId==='motion-lab:person'){counterWind=0;counterCooldown=.65;}}});
   let casts=new WeakMap();
-  const onLabContact=({kind,record,origin,forward,castToken,from,to,radius})=>{
-    if(statLab)return null; // Reference gestures never execute paid combat in the stat fixture.
+  const onLabContact=({kind,record,origin,forward,castToken,from,to,radius,receipt})=>{
     const policy=labActionPolicy(record);if(!castToken||!policy)return null;
-    if(kind==='begin'){const cast=resolver.begin({sourceId:'player',...policy,skillId:record.id});if(cast)casts.set(castToken,cast);return null;}
+    if(kind==='begin'){if(statLab&&!receipt)return null;const cast=resolver.begin({sourceId:'player',...policy,skillId:record.id,receipt});if(!cast)return null;casts.set(castToken,cast);if(statLab)statLog.push({castId:cast.castId,stage:cast.stageId+1,mana:cast.mana,ap:cast.attackPower,damage:0,reaction:null,outcome:'미적중'});return true;}
     const cast=casts.get(castToken);if(!cast)return null;
+    if(statLab&&record.weaponTypes[0]!=='bow'&&kind!=='melee')return null; // No free magical reach from reference sword FX.
     if(kind==='segment')return resolver.segment(cast,from,to,radius);
     if(kind==='area')return resolver.area(cast,origin,radius);
     if(kind==='melee'){const type=record.weaponTypes[0];return resolver.area(cast,{x:origin.x,y:origin.y+.85,z:origin.z},type==='greatsword'?2.2:type==='spear'?2.4:1.65,{forward,minDot:.4}).length>0;}
@@ -7805,7 +7805,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
       const dur=.36/step.speed,spec=maktwoAttackSpec(null,dur);combat.swing={customVisual:true,hand:'right',w:FISTS,t:spec.windup+spec.swing*.35,dur,spec,contact:null,aimYaw:player.yaw,aimPitch:player.pitch};
     }});return customRunner.start(config);
   }
-  const reset=()=>{customRunner?.cancel();casts=new WeakMap();combat.swing=null;combat.reaction=null;counterWind=counterCooldown=0;avatars.gestureLab?.stop();impacts.reset();player.stats.reset();player.exhausted=false;labHealth.reset();trainingTarget.reset();syncTrainingTarget(0,0);statLog=[];statResult=null;if(statLab)player.teleport(6,-2.1,0,0);else player.teleport(0,0,0,-.10);movementCamera.reset(player);};
+  const reset=()=>{customRunner?.cancel();casts=new WeakMap();combat.swing=null;combat.reaction=null;counterWind=counterCooldown=0;avatars.gestureLab?.stop();impacts.reset();player.stats.reset();player.exhausted=false;labHealth.reset();trainingTarget.reset();syncTrainingTarget(0,0);statLog=[];statResult=null;if(statLab)player.teleport(6,-1.4,0,0);else player.teleport(0,0,0,-.10);movementCamera.reset(player);};
   reset();
   $("hudMapOpen").style.display="none";
   $("bagBtn").style.display="none";
@@ -7814,7 +7814,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   $("clock").textContent=statLab?"전투 수치 테스트":"모션 테스트 공간";
   document.querySelector(".hud-world-kicker").textContent="개발자 모드";
   $("goal").textContent="";
-  const previewBar=document.createElement("div");previewBar.id=statLab?"statLabControls":"motionLabPreviews";previewBar.setAttribute("role","group");previewBar.setAttribute("aria-label",statLab?"실전 수치 검증":"참조 모션 및 접촉 테스트");
+  const previewBar=document.createElement("div");previewBar.id="motionLabPreviews";if(statLab)previewBar.dataset.statLab="1";previewBar.setAttribute("role","group");previewBar.setAttribute("aria-label",statLab?"실전 수치 검증":"참조 모션 및 접촉 테스트");
   if(statLab)previewBar.style.cssText="position:fixed;top:3.4rem;left:50%;transform:translateX(-50%);z-index:20;width:min(33rem,94vw);max-height:48vh;overflow:auto;background:#17191de8;color:#fff;border-radius:.8rem;padding:.55rem;font-size:.75rem;box-sizing:border-box;pointer-events:auto";
   document.body.append(previewBar);
   const combatStatus=document.createElement('div');combatStatus.style.cssText='font-size:.75rem;text-align:center;color:var(--seed-white,#fff);pointer-events:none';previewBar.append(combatStatus);
@@ -7822,7 +7822,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   customButton.onclick=()=>{const saved=labSave.data.customSkills?.find(x=>x.id==='workbench-thrust');const config=saved?.config??{discipline:'physical',baseAction:'thrust',repeat:1,speed:1,power:1,manaInjection:10,energyDistribution:'even'};const result=startCustomSkill(config);customButton.title=result.ok?'시전 중':result.reason;};skillRow.append(customButton);previewBar.append(skillRow);
   let statReport=null,statInputs=[];
   if(statLab){
-    const label=document.createElement('div');label.textContent='실전 찌르기 · B 10 / I 10 / 기세 0 · 마력 성질 FX 미적용';previewBar.prepend(label);
+    const label=document.createElement('div');label.textContent='무기·스킬 장착 → 마나 설정 → 실전 시전 · 마력 FX는 원본 임시 연출';previewBar.prepend(label);
     const controls=document.createElement('div');controls.style.cssText='display:flex;flex-wrap:wrap;gap:.3rem;align-items:center;margin:.35rem 0';
     function pick(id,title,options){const wrap=document.createElement('label');wrap.textContent=title+' ';const select=document.createElement('select');select.id=id;select.style.cssText='font-size:inherit;padding:.3rem;background:#303238;color:white;border:0;border-radius:.35rem';for(const [value,name] of options){const opt=document.createElement('option');opt.value=value;opt.textContent=name;select.append(opt);}wrap.append(select);controls.append(wrap);statInputs.push(select);return select;}
     const mana=pick('statLabMana','마나',[[0,'0 (무마력)'],[10,'10'],[20,'20'],[50,'50'],[100,'100']]);
@@ -7836,7 +7836,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     previewBar.insertBefore(controls,skillRow);
     customButton.textContent='실전 시전';customButton.style.cssText='background:#eee;color:#161616;border:0;border-radius:.4rem;padding:.45rem .8rem;font-size:inherit';
     statReport=document.createElement('div');statReport.style.cssText='white-space:pre-line;font-variant-numeric:tabular-nums;line-height:1.45;margin-top:.3rem';previewBar.append(statReport);
-    customButton.onclick=()=>{const config={discipline:'physical',baseAction:'thrust',repeat:+repeat.value,speed:+speed.value,power:+power.value,manaInjection:+mana.value,energyDistribution:distribution.value};const before=player.stats.current('mana'),sp=player.stats.current('stamina'),result=startCustomSkill(config);if(result.ok){statLog=[];statResult='소비 MP '+(before-player.stats.current('mana'))+' / SP '+(sp-player.stats.current('stamina'));}else statResult='시전 거부: '+result.reason;};
+    customButton.onclick=()=>{const lab=avatars.gestureLab,record=lab?.selectedRecord;if(!record){statResult='무기와 스킬을 먼저 장착해 줘';return;}const before=player.stats.current('mana'),sp=player.stats.current('stamina');statLog=[];const policy=labActionPolicy(record);const ok=lab.attack(policy?{mana:+mana.value,repeat:+repeat.value,speed:+speed.value,power:+power.value,distribution:distribution.value}:undefined);if(ok)statResult=policy?record.id.split('.').at(-1)+' · B '+policy.basePower+' · 소비 MP '+(before-player.stats.current('mana'))+' / SP '+(sp-player.stats.current('stamina')):'참조 재생 · 순수 마법/지원은 정책 미승인 (피해·마나 소비 없음)';else statResult='시전 거부: 자원, 장착, 이동 상태 확인';};
   }else{
     const note=document.createElement('div');note.style.cssText='font-size:.7rem;color:white;text-align:center';note.textContent='참조 FX는 마나 소비·성질과 무관한 모션 원본입니다.';previewBar.prepend(note);
     const statLink=document.createElement('button');statLink.type='button';statLink.textContent='전투 수치 테스트';statLink.onclick=()=>location.assign(motionLabURL(true,true));skillRow.append(statLink);
@@ -7888,7 +7888,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     avatars.update(dt,t,combat);trainingTarget.update(dt);if(ui.travel.hidden&&(!statLab||statCounter))updateCounter(dt);syncTrainingTarget(dt,t);impacts.update(dt);avatars.applyThirdCamera(dt,rig);avatars.updateTrail(combat);
     customButton.disabled=!!(customRunner?.isActive()||combat.swing||combat.downed||avatars.gestureLab?.active||player.mode!=='walk'||player.swimming||player.traversal);
     const status='플레이어 '+Math.ceil(labHealth.health())+'/'+labHealth.max+' · MP '+Math.floor(player.stats.current('mana'))+'/'+player.stats.maximum('mana')+' · 연습 대상 '+Math.ceil(trainingTarget.combat.health())+'/'+trainingTarget.stats.maximum('health')+(combat.downed?' · 초기화 필요':!trainingTarget.combat.alive()?' · 제압됨':'');if(combatStatus.textContent!==status)combatStatus.textContent=status;
-    if(statReport){const report=[statResult??'같은 조건 비교: 초기화 → 마나 선택 → 실전 시전',...statLog.map(s=>s.stage+'타 · MP '+s.mana+' · AP '+(s.ap?.toFixed(2)??'—')+' · 피해 '+s.damage.toFixed(2)+' · '+s.outcome+(s.reaction?' / '+s.reaction:'')+(s.mana===0?' · 무마력':' · 마력 증폭'))].join('\n');if(statReport.textContent!==report)statReport.textContent=report;for(const control of statInputs)control.disabled=!!customRunner?.isActive();}
+    if(statReport){const report=[statResult??'무기·스킬 선택 → 마나 설정 → 실전 시전',...statLog.map(s=>s.stage+'타 · MP '+s.mana+' · AP '+(s.ap?.toFixed(2)??'—')+' · 피해 '+s.damage.toFixed(2)+' · '+s.outcome+(s.reaction?' / '+s.reaction:'')+(s.mana===0?' · 무마력':' · 마력 증폭'))].join('\n');if(statReport.textContent!==report)statReport.textContent=report;for(const control of statInputs)control.disabled=!!(customRunner?.isActive()||avatars.gestureLab?.active);}
     if(motionTrace.active){
       try{
         const actor=avatars.actor,root=player.pos;

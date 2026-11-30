@@ -36,3 +36,12 @@ export function createStatusEffectLedger({policies={}}={}){
  cancel(id){return active.delete(id);},cancelSource(sourceId){let n=0;for(const [key,e] of active)if(e.sourceId===sourceId){active.delete(key);n++;}return n;},
  clear(){active.clear();seen.clear();now=0;}};
 }
+
+export function createLabActionPlan(record,{mana=0,repeat=1,speed=1,power=1,distribution='even'}={}){
+ const policy=labActionPolicy(record);
+ if(!policy||!Number.isFinite(record.duration)||record.duration<=0||
+ !Number.isSafeInteger(mana)||mana<0||!Number.isInteger(repeat)||repeat<1||repeat>3||
+ ![.75,1,1.25].includes(speed)||![.75,1,1.25].includes(power)||!['even','last'].includes(distribution))return null;
+ const duration=record.duration/speed,steps=Array.from({length:repeat},(_,i)=>({at:i*duration,action:record.id,power,speed,mana:distribution==='last'?(i===repeat-1?mana:0):Math.floor(mana/repeat)+(i<mana%repeat?1:0)}));
+ return {duration:duration*repeat,steps,cost:{mana,stamina:Math.ceil(8*repeat*power*speed**2)}};
+}
