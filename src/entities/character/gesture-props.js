@@ -118,16 +118,23 @@ function extrudeShape(pts, depth, bevel = 0.003) {
 function curvePts(fn, n) { const a = []; for (let i = 0; i <= n; i++) a.push(fn(i / n)); return a; }
 
 
-// shared arrow model: +Z forward, origin at the nock
+// Shared arrow geometry/materials are adapter-owned, not projectile-owned.
+const arrowAssets = new Map();
 function makeArrowMesh(head, glow, len = 0.74) {
+  let asset = arrowAssets.get(len);
+  if (!asset) {
+    const shaftG = new THREE.CylinderGeometry(0.0045, 0.0045, len - 0.06, 6); shaftG.rotateX(Math.PI / 2); shaftG.translate(0, 0, (len - 0.06) / 2);
+    const hg = new THREE.ConeGeometry(0.012, 0.07, 4); hg.rotateX(Math.PI / 2); hg.translate(0, 0, len - 0.03);
+    asset = {shaftG, hg, finG:new THREE.PlaneGeometry(0.02, 0.09),
+      wood:new THREE.MeshLambertMaterial({color:new THREE.Color('#d9c8a6')}),
+      fl:new THREE.MeshBasicMaterial({color:new THREE.Color('#ffd36e'),side:THREE.DoubleSide})};
+    for (const resource of Object.values(asset)) { resource.userData.keep=true; shared.push(resource); }
+    arrowAssets.set(len,asset);
+  }
   const g = new THREE.Group();
-  const shaftG = new THREE.CylinderGeometry(0.0045, 0.0045, len - 0.06, 6); shaftG.rotateX(Math.PI / 2); shaftG.translate(0, 0, (len - 0.06) / 2);
-  const wood = new THREE.MeshLambertMaterial({ color: new THREE.Color('#d9c8a6') });
-  g.add(new THREE.Mesh(shaftG, wood));
-  const hg = new THREE.ConeGeometry(0.012, 0.07, 4); hg.rotateX(Math.PI / 2); hg.translate(0, 0, len - 0.03); g.add(new THREE.Mesh(hg, head));
-  const fl = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffd36e'), side: THREE.DoubleSide });
-  for (let i = 0; i < 3; i++) { const f = new THREE.Mesh(new THREE.PlaneGeometry(0.02, 0.09), fl); f.rotation.x = Math.PI / 2; f.position.set(0, 0, 0.07);
-    const h = new THREE.Group(); h.add(f); f.position.x = 0.012; h.rotation.z = i / 3 * Math.PI * 2; g.add(h); }
+  g.add(new THREE.Mesh(asset.shaftG, asset.wood),new THREE.Mesh(asset.hg, head));
+  for (let i = 0; i < 3; i++) { const f = new THREE.Mesh(asset.finG, asset.fl); f.rotation.x = Math.PI / 2; f.position.set(0.012, 0, 0.07);
+    const h = new THREE.Group(); h.add(f); h.rotation.z = i / 3 * Math.PI * 2; g.add(h); }
   return g;
 }
 class Weapon {
@@ -404,7 +411,11 @@ class Particles {
       j++;
     }
     this.n = j; const g = this.mesh.geometry; g.instanceCount = j;
-    this.aPos.needsUpdate = this.aVel.needsUpdate = this.aCol.needsUpdate = this.aP.needsUpdate = true;
+    // Only upload the live prefix, never the entire capacity on empty frames.
+    if (j) for (const a of [this.aPos,this.aVel,this.aCol,this.aP]) {
+      if (a.clearUpdateRanges && a.addUpdateRange) { a.clearUpdateRanges(); a.addUpdateRange(0,j*a.itemSize); }
+      a.needsUpdate=true;
+    }
   }
 }
 const PFX = new Particles(5000, true), SMOKE = new Particles(1200, false);
@@ -2064,10 +2075,11 @@ function smoothPts(pts) {
  }
  // Same rim shader as source Ghosts; clone and rebind the actual studio skeleton,
  // including visible clothing meshes, rather than instantiating the source body.
- function ghost(col,lifeTime=.45,k=1.6){
+ const ghostPool=[];
+ function makeGhostSlot(){
   const model=actor.model,copy=model.clone(true),map=new Map(),a=[],b=[];
   model.traverse(o=>a.push(o));copy.traverse(o=>b.push(o));a.forEach((o,i)=>map.set(o,b[i]));
-  const u={uCol:{value:HDR(col,k)},uA:{value:1}};
+  const u={uCol:{value:HDR('#ffffff',1)},uA:{value:1}};
   const mat=new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending});
   mat.onBeforeCompile=sh=>{Object.assign(sh.uniforms,u);
    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vGN; varying vec3 vGV;').replace('#include <project_vertex>','#include <project_vertex>\n#ifdef USE_SKINNING\nvGN = normalize(normalMatrix * objectNormal);\n#else\nvGN = normalize(normalMatrix * normal);\n#endif\nvGV = -mvPosition.xyz;');
@@ -2079,12 +2091,35 @@ function smoothPts(pts) {
    if(o.isSkinnedMesh){const bones=o.skeleton.bones.map(x=>map.get(x));if(bones.some(x=>!x)){p.visible=false;continue;}
     const sk=new THREE.Skeleton(bones,o.skeleton.boneInverses.map(x=>x.clone()));p.bind(sk,o.bindMatrix.clone());skeletons.push(sk);}
   }
+  copy.name='gesture-afterimage';
+  return {model,copy,a,b,u,mat,skeletons,sourceSkeletons:a.map(o=>o.skeleton),busy:false};
+ }
+ function destroyGhostSlot(slot){
+  slot.copy.removeFromParent();slot.mat.dispose();slot.skeletons.forEach(x=>x.dispose());
+ }
+ function ghost(col,lifeTime=.45,k=1.6){
+  const model=actor.model,nodes=[];model.traverse(o=>nodes.push(o));
+  // Invalidate idle snapshots if outfit, geometry or skeleton identity changes.
+  const matches=slot=>slot.model===model&&slot.a.length===nodes.length&&slot.a.every((o,i)=>o===nodes[i]&&(!o.isMesh||o.geometry===slot.b[i].geometry)&&o.skeleton===slot.sourceSkeletons[i]);
+  for(let i=ghostPool.length-1;i>=0;i--)if(!ghostPool[i].busy&&!matches(ghostPool[i])){destroyGhostSlot(ghostPool[i]);ghostPool.splice(i,1);}
+  let slot=ghostPool.find(x=>!x.busy&&matches(x));
+  if(!slot){slot=makeGhostSlot();ghostPool.push(slot);}
+  const {copy,a,b,u}=slot;slot.busy=true;
+  u.uCol.value.copy(HDR(col,k));u.uA.value=1;
+  for(let i=0;i<a.length;i++){
+   const src=a[i],dst=b[i];
+   dst.position.copy(src.position);dst.quaternion.copy(src.quaternion);dst.scale.copy(src.scale);
+   dst.matrix.copy(src.matrix);dst.matrixAutoUpdate=src.matrixAutoUpdate;
+   dst.visible=src.visible&&(!src.isSkinnedMesh||dst.skeleton!==src.skeleton);
+   if(src.morphTargetInfluences&&dst.morphTargetInfluences)
+    for(let j=0;j<src.morphTargetInfluences.length;j++)dst.morphTargetInfluences[j]=src.morphTargetInfluences[j];
+  }
   // Snapshot references live geometry; never dispose actor-owned geometry.
   model.updateWorldMatrix(true,false);scene.updateWorldMatrix(true,false);
-   new THREE.Matrix4().copy(scene.matrixWorld).invert().multiply(model.matrixWorld).decompose(copy.position,copy.quaternion,copy.scale);
-   scene.add(copy);copy.updateMatrixWorld(true);
-  const release=()=>{copy.removeFromParent();mat.dispose();skeletons.forEach(x=>x.dispose());};
-  addFx({update(t){u.uA.value=Math.max(1-t/lifeTime,0)**1.5;return t<lifeTime;},dispose:release});
+  new THREE.Matrix4().copy(scene.matrixWorld).invert().multiply(model.matrixWorld).decompose(copy.position,copy.quaternion,copy.scale);
+  copy.updateMatrix();scene.add(copy);copy.updateMatrixWorld(true);
+  addFx({update(t){u.uA.value=Math.max(1-t/lifeTime,0)**1.5;return t<lifeTime;},
+    dispose(){copy.removeFromParent();slot.busy=false;}});
  }
  function setGlow(col,k,dur){
   const m=actor.mesh?.material;
@@ -2132,6 +2167,12 @@ function smoothPts(pts) {
  setupEvents();
  if(worldEffects){if(!actor.group.parent)throw Error('Gesture actor is not in a world scene');actor.group.parent.add(scene);}
   else actor.group.add(scene);
+  // Allocate the original three dash / two backstep snapshots at equip time.
+  // A failed warm-up must not prevent equipment from being used.
+  if(persistent&&actor.model){
+   const count=DIR.wpn?.kind==='sword'?3:DIR.wpn?.kind==='bow'?2:0;
+   for(let i=0;i<count;i++){try{ghostPool.push(makeGhostSlot());}catch{break;}}
+  }
  if(typeof document!=='undefined'&&(persistent||record.category==='combat'||record.category==='reaction')){
   overlay=document.createElement('div');overlay.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:8;opacity:0;mix-blend-mode:screen';document.body.append(overlay);
  }
@@ -2151,7 +2192,8 @@ function smoothPts(pts) {
   return true;
  }
  function syncEffectAnchors(){
-  scene.updateWorldMatrix(true,true);updateCamera();
+  // Anchor queries update their own world matrices; do not traverse every live FX here.
+  scene.updateWorldMatrix(true,false);updateCamera();
    if(worldEffects){
     actorOrigin.copy(local(getOrigin?.()?.clone()??actor.group.getWorldPosition(V())));
     actorHeading.copy(scene.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(actor.group.getWorldQuaternion(new THREE.Quaternion())));
@@ -2164,7 +2206,7 @@ function smoothPts(pts) {
   fxGround=castGround;
   const l=palmFrame('left'),r=palmFrame('right'),mid=l.p.clone().lerp(r.p,.5);
   if(DIR.wpn){
-   const W=DIR.wpn;W.group.updateWorldMatrix(true,true);if(W.kind==='bow')W.updateBow(gesturePalmFrame(THREE,actor,'right').position,dt);
+   const W=DIR.wpn;W.group.updateWorldMatrix(true,false);if(W.kind==='bow')W.updateBow(gesturePalmFrame(THREE,actor,'right').position,dt);
    DIR.swing.push({b:W.baseWorld(V()),t:W.tipWorld(V()),time});if(DIR.swing.length>400)DIR.swing.shift();
   }
   if(time<prev){prev=-1;fired.clear();}
@@ -2231,6 +2273,7 @@ function smoothPts(pts) {
  function tickTail(dt){tail+=dt;frameFx(dt);return tail<5&&(FX.list.length>0||PFX.n>0||SMOKE.n>0||DIR.trail?.samples.length>0);}
  function dispose(){
   for(const fx of FX.list)fx.dispose?.();FX.list.length=0;
+  for(const slot of ghostPool)destroyGhostSlot(slot);ghostPool.length=0;
   for(const [u,value] of glowMaterials)u.copy(value);
   overlay?.remove();for(const g of attached)disposeGroup(g);for(const g of owned)disposeGroup(g);disposeGroup(scene);
   for(const x of [TOON_GRAD,ROCK_GEO,ROCK_MAT,SPIKE_GEO,ICE_MAT,ICE_CORE,ORB_GEO,...shared,...Object.values(CRACK_TEX)])disposeOne(x);
