@@ -1,6 +1,7 @@
 import {productionSkillFragment, fragmentStaminaCost} from './skill-fragments.js';
+import {validManaNature} from './mana-natures.js';
 // Data-only compiler. The runtime owns animations, collision and spending resources.
-const FIELDS = new Set(['discipline', 'baseAction', 'repeat', 'speed', 'power', 'manaInjection', 'energyDistribution']);
+const FIELDS = new Set(['discipline', 'baseAction', 'repeat', 'speed', 'power', 'manaInjection', 'energyDistribution', 'manaNature']);
 export const MAX_PHYSICAL_ACTIONS = 3;
 const SPEEDS = [0.75, 1, 1.25];
 const POWERS = [0.75, 1, 1.25];
@@ -8,7 +9,7 @@ const validActor = value => value && typeof value === 'object' && !Array.isArray
   ['stamina', 'mana', 'maxMana'].every(k => Number.isFinite(value[k]) && value[k] >= 0) &&
   ['physicalControl', 'magicControl'].every(k => Number.isSafeInteger(value[k]) && value[k] >= 0);
 
-const ACTION_FIELDS = new Set(['action', 'share', 'repeat', 'speed', 'power', 'slot']);
+const ACTION_FIELDS = new Set(['action', 'share', 'repeat', 'speed', 'power', 'slot', 'manaNature']);
 const V2_FIELDS = new Set(['discipline', 'manaInjection', 'actions']);
 
 function validateComposite(config, actor) {
@@ -27,6 +28,7 @@ function validateComposite(config, actor) {
       for (const key of Object.keys(action)) if (!ACTION_FIELDS.has(key)) errors.push('unknown action field: ' + key);
       const fragment = productionSkillFragment(action.action);
       if (!fragment) errors.push('unsupported baseAction');
+      if (!validManaNature(action.manaNature)) errors.push('invalid manaNature');
       if (action.slot !== undefined) {
         if (!Number.isSafeInteger(action.slot) || action.slot<0 || action.slot>=MAX_PHYSICAL_ACTIONS || usedSlots.has(action.slot)) errors.push('invalid slot');
         usedSlots.add(action.slot);
@@ -78,6 +80,7 @@ export function validateSkill(config, actor) {
   if (config.discipline !== 'physical') errors.push('unsupported discipline');
   const fragment = productionSkillFragment(config.baseAction);
   if (!fragment) errors.push('unsupported baseAction');
+  if (!validManaNature(config.manaNature)) errors.push('invalid manaNature');
   if (!Number.isSafeInteger(config.repeat) || config.repeat < 1 || config.repeat > 3) errors.push('invalid repeat');
   if (!SPEEDS.includes(config.speed)) errors.push('invalid speed');
   if (!POWERS.includes(config.power)) errors.push('invalid power');
@@ -117,7 +120,7 @@ export function compileSkill(config, actor) {
       const {start,interval,recovery}=productionSkillFragment(action.action).timing;
       for(let index=0;index<repeat;index++) {
         const mana=Math.floor(allocations[actionIndex]/repeat)+(index<allocations[actionIndex]%repeat?1:0);
-        steps.push({at:offset+(start+interval*index)/speed,action:action.action,power,mana,actionIndex});
+        steps.push({at:offset+(start+interval*index)/speed,action:action.action,power,mana,actionIndex,...(action.manaNature===undefined?{}:{nature:action.manaNature})});
       }
       offset+=(start+interval*(repeat-1)+recovery)/speed+0.12;
     });
@@ -129,7 +132,7 @@ export function compileSkill(config, actor) {
   for (let index = 0; index < repeat; index++) {
     const mana = energyDistribution === 'last' ? (index === repeat - 1 ? manaInjection : 0) :
       Math.floor(manaInjection / repeat) + (index < manaInjection % repeat ? 1 : 0);
-    steps.push({at: (start + interval * index) / speed, action: config.baseAction, power, mana});
+    steps.push({at: (start + interval * index) / speed, action: config.baseAction, power, mana,...(config.manaNature===undefined?{}:{nature:config.manaNature})});
   }
   return {duration: (start + interval * (repeat - 1) + recovery) / speed, steps, cost: validation.cost};
 }
