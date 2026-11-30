@@ -48,5 +48,5 @@
     "MOTION-11261538",
     "INFRA-001"
   ],
-  "next": "STAT-001/T3: use completed T2.5 data contract; integrate authored fragments into production editor/save/compile/paid execution with weapon/unlock checks, then mana natures/FX. Existing lab/preview gates and T4 pending validation preserved."
+  "next": "STAT-001/T3 (PARTIAL): shared mana palettes, paid lab FX and saved nature selection implemented; user visual review and Chromium results pending. Integrate authored fragment selection/save/paid execution with actual world equipment/unlock authority; preserve gated effects and T4 final checks."
 }
