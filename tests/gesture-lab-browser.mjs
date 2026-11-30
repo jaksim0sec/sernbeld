@@ -189,6 +189,13 @@ try{
   }
   if(a.group.quaternion.angleTo(root)<.6||!pivotLeg)throw Error('Armed stationary turn froze the legs');
   p.keyboardSteering=prior.keyboard;p.facingYaw=prior.facing;
+  // Traversal presentation is evaluated even when the avatar traversal branch returns early.
+  const oldSwim=p.swimming;p.swimming=true;
+  for(let n=0;n<30;n++)d.avatars.update(1/60,6+n/60,d.combat);
+  if(w.visible||l.weaponObject!==w||l.equippedWeapon.id!==record.id)throw Error('Swim carry lost ownership or failed to conceal');
+  p.swimming=oldSwim;
+  for(let n=0;n<60;n++)d.avatars.update(1/60,7+n/60,d.combat);
+  if(!w.visible||l.weaponObject!==w)throw Error('Carry did not recover from swim');
   if(!l.equipSkill('claude.combat.backhand')||l.active||l.weaponObject!==w)throw Error('Skill swap replaced weapon or autoplayed');
   if(l.equipSkill('claude.combat.shot'))throw Error('Incompatible skill accepted');
   if(!l.equipWeapon('bow')||l.equippedSkill||l.weaponObject===w||l.weaponObject?.parent!==d.avatars.actor.B.hand_left||w.parent)throw Error('Weapon swap did not update equipment');

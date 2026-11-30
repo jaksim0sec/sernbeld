@@ -1,6 +1,7 @@
 import {loadGestureRegistry,gestureSequences} from './gesture-registry.js';
 import {gestureRigMetrics,applyGestureTargets,captureGesturePose,blendGesturePose} from './gesture-retarget.js';
 import {createGestureProps} from './gesture-props.js';
+import {createCarryPresentation,carryActivity,hasCarryPose,applyWeaponCarry} from './weapon-carry.js';
 import {createItemRuntime,extendItemDefinitions} from '../../core/shared-items.js';
 import {createSkillRunner} from '../../core/skill-runner.js';
 
@@ -28,7 +29,7 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
  const inventory=createItemRuntime({data:{},write:()=>true},()=>definitions);
  inventory.initialize();
  for(const k of Object.keys(TYPES))if(k!=='none')inventory.add('lab_'+k);
- let gear=null,gearActor=null,stance=null,stanceClock=0,stanceMove=0,skillId=null,casts=0,equipSelect=null,quickWeapons=null,quickSkills=null,quickType=null;
+ let gear=null,gearActor=null,stance=null,carry=null,stanceClock=0,stanceMove=0,skillId=null,casts=0,equipSelect=null,quickWeapons=null,quickSkills=null,quickType=null;
  const equipped=()=>inventory.equipped('right')??inventory.equipped('left');
  const weaponType=()=>equipped()?.definitionId.slice(4)??'none';
  const currentSkill=()=>registry?.get(skillId)??null;
@@ -55,11 +56,12 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
  function syncGear(){
   const actor=getActor(),type=weaponType();if(!actor||!registry)return false;
   if(gearActor===actor&&(type==='none'?!gear:gear?.weapon?.userData.sourceWeapon===type))return true;
-  if(active)stop();gear?.dispose();gear=null;stance=null;gearActor=actor;stanceClock=0;stanceMove=0;
+  if(active)stop();gear?.dispose();gear=null;stance=null;carry=null;gearActor=actor;stanceClock=0;stanceMove=0;
   if(type==='none')return true;
   const record=registry.get('claude.stance.'+type);if(!record)throw Error('Missing equipped stance '+type);
   gear=createGestureProps(T,actor,record,{quality,mana,persistent:true,getOrigin:()=>getPlayer().renderPos});
   stance={record,sampler:registry.sample(record.id,{...gestureRigMetrics(T,actor),seatHeight:.53})};
+  carry=createCarryPresentation();
   return true;
  }
  function equipWeapon(type){
@@ -80,16 +82,29 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
  const runner=createSkillRunner({spend:()=>true,onStep:step=>{if(!play(step.action,false,false,true))runner.cancel();}});
  function attack(){
   const r=currentSkill();
-  if(!compatible(r)||!castAllowed()||!gear||runner.isActive()||dialog?.open)return false;
+  if(!compatible(r)||!castAllowed()||!gear||!carry?.ready||runner.isActive()||dialog?.open)return false;
   // Imported clips do not have production balance data yet: use the shared
   // execution runner with an explicitly zero-cost isolated test plan.
   const result=runner.start({duration:r.duration,cost:{stamina:0,mana:0},steps:[{at:0,action:r.id,power:1,mana}]});
   if(!result.ok)return false;
   runner.advance(0);if(!runner.isActive())return false;casts++;return true;
  }
+ function carryFrame(step,allowPose=true){
+  const p=getPlayer(),actor=getActor();if(!carry||!gear||!actor)return false;
+  const type=weaponType(),f=carry.update(step,carryActivity(p),Math.hypot(p.vel.x,p.vel.z));
+  gear.setCarryVisibility(f.visible,f.event);
+  if(!allowPose||f.activity||!f.weight)return true;
+  if(hasCarryPose(type)){applyWeaponCarry(T,actor,type,f,{spine:getThird()});return true;}
+  return false;
+ }
+ function updateTraversal(dt,combat){
+  guard(combat);if(registry)syncGear();if(!active){carryFrame(dt,false);gear?.idle(dt);}
+ }
  function idleStance(step,combat,motion){
   const p=getPlayer(),actor=getActor();
-  if(!stance||!gear||!actor||!getThird()||combat?.swing||actor._schoolyardMotion?.active)return;
+  if(!stance||!gear||!actor)return;
+  if(carryFrame(step,!combat?.swing&&!actor._schoolyardMotion?.active&&!p.slide))return;
+  if(!getThird()||combat?.swing||actor._schoolyardMotion?.active)return;
   // Stationary previews still use allowed(); equipped gear must not lose its
   // grip when the player starts walking or follows uneven ground.
   if(p.mode!=='walk'||!p.onGround||p.renderTraversal||p.traversal||p.swimming||p.slide){stanceMove=1;return;}
@@ -307,5 +322,5 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
   bar.append(quickWeapons,quickSkills);refreshStatus();
   bar.addEventListener('click',e=>{if(e.target.closest('[data-motion-preview]'))stop();},true);
  }
- return {guard,prepareRootMotion,update,stop,attach,attack,equipWeapon,equipSkill,playSequence,get equippedWeapon(){return equipped();},get equippedSkill(){return skillId;},get weaponObject(){return gear?.weapon??null;},get castCount(){return casts;},get active(){return active?.id??null;},get paused(){return paused;},get visuals(){return (props??tail??gear)?.stats()??null;},get sequence(){return sequence?{id:sequence.recipe.id,index:sequence.index}:null;}};
+ return {guard,prepareRootMotion,update,updateTraversal,stop,attach,attack,equipWeapon,equipSkill,playSequence,get equippedWeapon(){return equipped();},get equippedSkill(){return skillId;},get weaponObject(){return gear?.weapon??null;},get castCount(){return casts;},get active(){return active?.id??null;},get paused(){return paused;},get visuals(){return (props??tail??gear)?.stats()??null;},get sequence(){return sequence?{id:sequence.recipe.id,index:sequence.index}:null;}};
 }

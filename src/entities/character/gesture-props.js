@@ -2209,6 +2209,19 @@ function smoothPts(pts) {
   if(!persistent)return;
   if(settling){syncEffectAnchors();frameFx(dt);settling=!!(FX.list.length||PFX.n||SMOKE.n||DIR.trail?.samples.length||SCREEN.flash>.005||LIGHTS.some(L=>L.t<L.life));}
  }
+ function setCarryVisibility(value,event){
+  const W=DIR.wpn;if(!W)return;
+  W.setDissolve(value);
+  if(!event||quality===0)return;
+  syncEffectAnchors();const reveal=event==='reveal',count=reveal?6:5;
+  const col=({sword:'#9ff0d8',greatsword:'#ffb36a',bow:'#ffd36e',wand:'#b9a8ff'})[W.kind]??'#fff3c4';
+  const base=W.baseWorld(V()),tip=W.tipWorld(V());
+  for(let i=0;i<count;i++){
+   const u=(reveal?count-1-i:i)/Math.max(1,count-1);
+   ANI.star(base.clone().lerp(tip,u),{size:reveal?.1:.08,col:i%2?'#ffffff':col,life:reveal?.4:.42,delay:i*(reveal?.035:.04),vel:V(0,reveal?0:.5,0),drag:0});
+  }
+  ring(base,{r0:(reveal?.18:.16)*.6,r1:(reveal?.18:.16)*1.2,life:reveal?.34:.3,col,k:2.2,thick:.12});settling=true;
+ }
  function setVisible(value){if(DIR.wpn)DIR.wpn.group.visible=!!value;if(!worldEffects)scene.visible=!!value;if(overlay){overlay.style.display=value?'':'none';if(!value)overlay.style.opacity='0';}}
  function tickTail(dt){tail+=dt;frameFx(dt);return tail<5&&(FX.list.length>0||PFX.n>0||SMOKE.n>0||DIR.trail?.samples.length>0);}
  function dispose(){
@@ -2217,5 +2230,5 @@ function smoothPts(pts) {
   overlay?.remove();for(const g of attached)disposeGroup(g);for(const g of owned)disposeGroup(g);disposeGroup(scene);
   for(const x of [TOON_GRAD,ROCK_GEO,ROCK_MAT,SPIKE_GEO,ICE_MAT,ICE_CORE,ORB_GEO,...shared,...Object.values(CRACK_TEX)])disposeOne(x);
  }
- return {update,advance,change,begin,finish,idle,setVisible,tickTail,dispose,actor,get weapon(){return DIR.wpn?.group??null;},stats:()=>({sourceEvents:events.length,fired:fired.size,effects:FX.list.length,particles:PFX.n+SMOKE.n,weapon:DIR.wpn?.kind??null})};
+ return {update,advance,change,begin,finish,idle,setVisible,setCarryVisibility,tickTail,dispose,actor,get weapon(){return DIR.wpn?.group??null;},stats:()=>({sourceEvents:events.length,fired:fired.size,effects:FX.list.length,particles:PFX.n+SMOKE.n,weapon:DIR.wpn?.kind??null})};
 }

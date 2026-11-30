@@ -1,5 +1,6 @@
 import {normalizeStudioCharacter} from './appearance.js';
 import {pivotFootTarget} from './schoolyard-motion.js';
+import {createCarryPresentation,carryActivity,applyWeaponCarry} from './weapon-carry.js';
 import {animatePlayer,armTargets,mountWeapon,poseGrip,poseSurfaceHand,fitSurfaceHandReach,guideSurfacePole} from './avatar-motion.js';
 const clamp01=x=>Math.max(0,Math.min(1,x));
 const phase=(from,to,t)=>{
@@ -365,7 +366,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
  let profile=normalizeStudioCharacter(Save.data.character??{body:'male'}),actor=makeCharacter(profile);
  scene.add(actor.group);actor.group.name='SERNBELD Player';
  let third=Save.data.settings.view==='third',open=false,frame=null,first=false;
- let weapons={right:null,left:null},equipped={},boom=3.1,cut=-1,lastMode=null,traversalView=null,cameraHandoff=null;
+ let weapons={right:null,left:null},equipped={},carryStates={},boom=3.1,cut=-1,lastMode=null,traversalView=null,cameraHandoff=null;
  let gestureLab=null;
  let bodyYaw=player.yaw+Math.PI,bodyCut=null,bodyY=null,bodyRootY=null,bodyGrounded=false,gaitSpeed=0,slideWeight=0,lastSlide=null,bodyVelocity=0,runHeadState=null;
  const dialog=document.createElement('dialog');dialog.id='character-chooser';
@@ -393,21 +394,21 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
  function attachWeapons(){
   for(const side of ['right','left']){
    const record=getEquipped(side),id=record&&record.wear<100?record.definitionId:null;if(equipped[side]===id)continue;
-   weapons[side]?.removeFromParent();weapons[side]?.geometry.dispose();weapons[side]=null;equipped[side]=id;
+   weapons[side]?.removeFromParent();weapons[side]?.geometry.dispose();weapons[side]=null;equipped[side]=id;delete carryStates[side];
    if(!id)continue;
    const item=makeWeapon(id);if(!item)continue;
    item.geometry.computeBoundingBox();
    item.userData.len=Math.max(.15,item.geometry.boundingBox.max.y);
    mountWeapon(T,actor,side,item);
    item.frustumCulled=false;item.castShadow=true;
-   actor.B['hand_'+side].add(item);weapons[side]=item;
+   actor.B['hand_'+side].add(item);weapons[side]=item;carryStates[side]=createCarryPresentation();
   }
  }
  function setProfile(raw){
   const next=normalizeStudioCharacter(raw),replacement=makeCharacter(next);
   for(const weapon of Object.values(weapons)){weapon?.removeFromParent();weapon?.geometry.dispose();}
   actor.dispose();actor=replacement;profile=next;actor.group.name='SERNBELD Player';scene.add(actor.group);
-  anchors=null;headCut=null;bodyCut=null;lastHeadMode=null;headRoll=0;headMotion.set(0,0,0);weapons={right:null,left:null};equipped={};attachWeapons();Save.data.character=profile;Save.write();
+  anchors=null;headCut=null;bodyCut=null;lastHeadMode=null;headRoll=0;headMotion.set(0,0,0);weapons={right:null,left:null};equipped={};carryStates={};attachWeapons();Save.data.character=profile;Save.write();
  }
  function setThird(value, {persist=true}={}){
   third=Boolean(value);headCut=null;bodyCut=null;lastHeadMode=null;headRoll=0;lastMode=null;
@@ -471,9 +472,14 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
    }
   }
   const walking=player.mode==='walk',traversal=player.renderTraversal,firstPerson=!third&&walking;
-  for(const weapon of Object.values(weapons))if(weapon)weapon.visible=!traversal;
+  const activity=carryActivity(player),carryFrames={};
+  for(const side of ['right','left'])if(weapons[side]){
+   const f=carryFrames[side]=carryStates[side].update(dt,activity,Math.hypot(player.vel.x,player.vel.z),runSpeed);
+   // Legacy production meshes share a material; never fade the world material.
+   weapons[side].visible=!activity&&(!!combat.swing||f.visible>.001);
+  }
   actor.group.visible=walking;actor.setFirst(firstPerson);actor.setShadow(!firstPerson);
-  if(!walking){poseActor=null;poseBlend=null;lastTraversal=null;bodyCut=null;bodyY=null;bodyGrounded=false;bodyVelocity=0;runHeadState=null;cameraCut=null;turnFeet={};gaitFeet={};treadFeet={};return;}
+  if(!walking){gestureLab?.updateTraversal(dt,combat);poseActor=null;poseBlend=null;lastTraversal=null;bodyCut=null;bodyY=null;bodyGrounded=false;bodyVelocity=0;runHeadState=null;cameraCut=null;turnFeet={};gaitFeet={};treadFeet={};return;}
   const pose=attackPose(combat.swing),renderPos=player.renderPos??player.pos;
   const action=traversal?.action??null,poseReset=poseActor!==actor||poseTeleport!==player.teleportId;
   if(poseReset){lastTraversal=null;poseBlend=null;}
@@ -517,6 +523,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
    if(tread!==null||guardedFloor!==null)fitMantleSoles(action,tread??guardedFloor,guardedFloor!==null);
     // Keep the collision-aware eye camera and world-space hand contact IK.
     if(firstPerson){headCut=null;lastHeadMode=null;headMotion.set(0,0,0);headPitch=headYaw=headRoll=0;}
+   gestureLab?.updateTraversal(dt,combat);
    return;
   }
   lastTraversal=null;
@@ -541,7 +548,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
    actor.group.position.copy(renderPos);actor.group.position.y=support.y;
    actor.group.quaternion.setFromAxisAngle(upAxis,bodyYaw);
   }
-  const motion=animatePlayer(actor,dt,t,player,pose,equipped,{
+  const motion=animatePlayer(actor,dt,t,player,pose,activity?{}:equipped,{
    first:firstPerson,runSpeed,turnRate:firstPerson?null:turnRate,turnStep,gaitSpeed,
    gazeYaw:firstPerson?0:wrap(aimYaw-bodyYaw)
   });
@@ -663,6 +670,11 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
   const moving=clamp01(speed/2),base=firstPerson?eye:chest,m=actor.group.matrixWorld;
   for(const side of ['right','left']){
    const weapon=weapons[side];
+   if(activity)continue;
+   const carry=carryFrames[side];
+   if(!combat.swing&&!firstPerson&&!player.slide&&equipped[side]==='apprentice_sword'&&carry&&!actor._schoolyardMotion?.active){
+    applyWeaponCarry(T,actor,'sword',carry,{side,spine:side==='right'||!weapons.right});continue;
+   }
    const target=armTargets(T,side,pose,{armed:Boolean(weapon),first:firstPerson,aspect:camera.aspect||1,phase:actor.phase,moving});
    if(actor._schoolyardMotion?.active?.startsWith('fantasyAttack')||(!weapon&&!target.show))continue;
    _grip.copy(target.grip).add(base).applyMatrix4(m);
