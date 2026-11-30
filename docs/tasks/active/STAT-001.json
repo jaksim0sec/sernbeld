@@ -40,5 +40,5 @@
     "MOTION-11261538",
     "INFRA-001"
   ],
-  "next": "STAT-001/T3: mana natures and skill/FX migration. T2 direct paid contact/browser gate passed; production policies gated. T4 retains whole CI, existing traversal failure, device/offline and visual approval."
+  "next": "STAT-001/T2.5: establish registered skill fragments and existing motion-ID binding, unify production/lab validation and execution; T3 depends on this gate. T2 closure and T4 pending validation preserved."
 }
