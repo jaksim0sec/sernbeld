@@ -407,3 +407,53 @@ for(let i=0;i<100;i++){
 }
 assert.equal(npcEyes.size,7,'NPC open-eye variety regressed');
 console.log('PASS canonical eye defaults, legacy migration and seeded NPC variety');
+
+// Exercise the actual humanoid rig on wall contacts at several inclinations
+// and world yaws, using low and high footholds in the same climb cycle.
+{
+ globalThis.document={createElement:()=>({style:{},addEventListener(){},querySelector:()=>({})}),body:{append(){}}};
+ globalThis.addEventListener=()=>{};
+ try {
+  for(const body of ['male','female']){
+   const player={mode:'walk',pos:new T.Vector3(),renderPos:new T.Vector3(),vel:new T.Vector3(),yaw:0,pitch:0,onGround:false,teleportId:1};
+   const runtime=createCharacterRuntime({T,scene:new T.Scene(),camera:new T.PerspectiveCamera(),player,
+    Save:{data:{character:{body},settings:{view:'third'}},write(){}},getEquipped:()=>null,
+    makeCharacter:profile=>createStudioModel(T,factory,profile,{clothing:false}),attackPose:()=>null,height:1.76});
+   let sideBend=0,kneeDepth=0,ankleError=0;
+   for(const yaw of [0,.71,1.56,2.8])for(const tilt of [0,.40])for(const heights of [[.15,.36],[.46,.52]]){
+    const outward=new T.Vector3(Math.sin(yaw),0,Math.cos(yaw));
+    const across=new T.Vector3(outward.z,0,-outward.x);
+    const normal=outward.clone().multiplyScalar(Math.cos(tilt)).setY(Math.sin(tilt));
+    const hold=(side,y)=>({point:across.clone().multiplyScalar(side).addScaledVector(outward,-y*Math.tan(tilt)).setY(y),normal});
+    const hands=[hold(-.195,1.46*Math.cos(tilt)),hold(.195,1.58*Math.cos(tilt))];
+    const feet=heights.map((y,i)=>hold(i===0?-.11:.11,y*Math.cos(tilt)));
+    const root=outward.clone().multiplyScalar(.368);
+    const action={kind:'latch',surface:{nx:outward.x,nz:outward.z},from:root,to:root,hands,feet,tilt};
+    player.renderPos.copy(root);
+    player.teleportId++;
+    for(let frame=0;frame<=30;frame++){
+     player.renderTraversal={action,t:frame/30};
+     runtime.update(1/60,frame/60,{});
+    }
+    for(const [i,side] of ['left','right'].entries()){
+     const {B}=runtime.actor;
+     const hip=B['thigh_'+side].getWorldPosition(new T.Vector3());
+     const knee=B['shin_'+side].getWorldPosition(new T.Vector3());
+     const ankle=B['foot_'+side].getWorldPosition(new T.Vector3());
+     const line=ankle.clone().sub(hip).normalize();
+     const bend=knee.clone().sub(hip);
+     bend.addScaledVector(line,-bend.dot(line));
+     sideBend=Math.max(sideBend,Math.abs(bend.dot(across)));
+     kneeDepth=Math.max(kneeDepth,-knee.clone().sub(feet[i].point).dot(normal));
+     const up=new T.Vector3(0,1,0).addScaledVector(normal,-normal.y).normalize();
+     const target=feet[i].point.clone().addScaledVector(normal,.115).addScaledVector(up,-.026);
+     ankleError=Math.max(ankleError,ankle.distanceTo(target));
+    }
+   }
+   assert(sideBend<.08,body+' knee splayed outside its sagittal plane');
+   assert(kneeDepth<.01&&ankleError<.045,body+' knee/ankle left its surface envelope');
+   console.log('PASS traversal planted leg alignment',body,{sideBend,kneeDepth,ankleError});
+   runtime.actor.dispose();
+  }
+ }finally{delete globalThis.document;delete globalThis.addEventListener;}
+}

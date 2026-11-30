@@ -369,7 +369,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
  scene.add(actor.group);actor.group.name='SERNBELD Player';
  let third=Save.data.settings.view==='third',open=false,frame=null,first=false;
  let weapons={right:null,left:null},equipped={},carryStates={},boom=3.1,cut=-1,lastMode=null,traversalView=null,cameraHandoff=null;
- let gestureLab=null;
+ let gestureLab=null,traversalAimAge=0;
  let bodyYaw=player.yaw+Math.PI,bodyCut=null,bodyY=null,bodyRootY=null,bodyGrounded=false,gaitSpeed=0,slideWeight=0,lastSlide=null,bodyVelocity=0,runHeadState=null;
  const dialog=document.createElement('dialog');dialog.id='character-chooser';
  dialog.style.cssText='position:fixed;inset:0;border:0;padding:0;margin:0;width:100vw;max-width:none;height:100dvh;max-height:none;background:#181818;z-index:1000;';
@@ -789,7 +789,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
   }
   q.setFromAxisAngle(spec.axis,target);
  }
- function solveFoot(a,side,target,rotation,preferredPole=null,groundFlex=null,weight=1,contact=null,legMotion=null,dt=0){
+ function solveFoot(a,side,target,rotation,preferredPole=null,groundFlex=null,weight=1,legMotion=null,dt=0,minFlex=0){
   const hip=a.B['thigh_'+side],knee=a.B['shin_'+side],foot=a.B['foot_'+side];
   const scale=a.units*a.group.scale.x;
   hip.getWorldPosition(hipV);knee.getWorldPosition(kneeV);foot.getWorldPosition(footV);
@@ -821,39 +821,11 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
    const joint=a.data.bones.find(b=>b.id==='shin_'+side);
    if(joint?.axes.length===1){
     hingeUpper.copy(knee.position).multiplyScalar(scale);hingeLower.copy(foot.position).multiplyScalar(scale);
-    const spec=legMotion?{...joint.axes[0],min:10}:joint.axes[0];
-    let solution=solveGroundHinge(T,hingeUpper,hingeLower,spec,d,knee.quaternion,dirV,poleV,hingeScratch);
-    // Do not fall back to unrestricted knee rotation for a singular hinge.
+    const min=Math.max(minFlex,legMotion?10:0);
+    const spec=min?{...joint.axes[0],min:Math.max(min,joint.axes[0].min)}:joint.axes[0];
+    if(legMotion)guideSurfacePole(T,poleV,dirV,legMotion,dt);
+    const solution=solveGroundHinge(T,hingeUpper,hingeLower,spec,d,knee.quaternion,dirV,poleV,hingeScratch);
     if(!solution)return;
-    if(contact){
-     // Keep the knee in front of the surface while the planted ankle stays at
-     // its hold. Rotate the bend plane around the hip-to-ankle line.
-     newKnee.copy(hingeUpper).applyQuaternion(solution.hip);
-     const axial=newKnee.dot(dirV),bend=newKnee.addScaledVector(dirV,-axial).length();
-     const normal=contact.normal,transverse=oldDir.copy(normal).addScaledVector(dirV,-normal.dot(dirV));
-     const length=transverse.length();
-     if(bend*length>1e-6){
-      transverse.divideScalar(length);
-      const centre=goalV.copy(hipV).addScaledVector(dirV,axial).sub(contact.surfacePoint??contact.point);
-      // Inclines can use a slightly smaller knee gap without changing the bend direction.
-      const clearance=normal.y>.25?.045:.055;
-      const limit=Math.min(1,(clearance-centre.dot(normal))/(bend*length));
-      const alignment=poleV.dot(transverse);
-      if(alignment<limit){
-       newDir.copy(poleV).addScaledVector(transverse,-alignment);
-       if(newDir.lengthSq()<1e-8)newDir.crossVectors(dirV,transverse).multiplyScalar(side==='left'?1:-1);
-       newDir.normalize();
-       poleV.copy(transverse).multiplyScalar(limit).addScaledVector(newDir,Math.sqrt(1-limit*limit));
-       // The clearance direction is a destination for the bend plane.
-       // Carry the prior plane toward it below, including across a swing.
-      }
-     }
-    }
-    if(legMotion){
-     guideSurfacePole(T,poleV,dirV,legMotion,dt);
-     solution=solveGroundHinge(T,hingeUpper,hingeLower,spec,d,knee.quaternion,dirV,poleV,hingeScratch);
-     if(!solution)return;
-    }
     hip.parent.getWorldQuaternion(qParent);
     hip.quaternion.slerp(qParent.invert().multiply(solution.hip),weight);
     knee.quaternion.slerp(solution.knee,weight);
@@ -943,7 +915,8 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
     // bound, even when a sole sample requests more vertical clearance.
     if(guarded)ankle.y=Math.min(ankle.y,hip.y-.14);
     pole.subVectors(ankle,hip).crossVectors(across,pole);
-    solveFoot(actor,side,ankle,rotation,pole,kneeFlex[side]);
+    const flex=guarded?Math.max(0,hingeSignedAngle(actor.B['shin_'+side].quaternion,legAxes['shin_'+side].axis)*180/Math.PI):0;
+    solveFoot(actor,side,ankle,rotation,pole,kneeFlex[side],1,null,0,flex);
     limitLegHinge(foot,legAxes['foot_'+side]);
    }
   }
@@ -998,12 +971,12 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
   actor.group.updateWorldMatrix(true,false);
   const swing=(from,to,progress,clearance)=>{
    const normal=from.normal.clone().lerp(to.normal,progress).normalize();
-   const surfacePoint=from.point.clone().lerp(to.point,progress);
-   const point=surfacePoint.clone().addScaledVector(normal,Math.sin(progress*Math.PI)*clearance);
-   return {point,surfacePoint,normal,lip:(from.lip?1-progress:0)+(to.lip?progress:0)};
+   const point=from.point.clone().lerp(to.point,progress).addScaledVector(normal,Math.sin(progress*Math.PI)*clearance);
+   return {point,normal,lip:(from.lip?1-progress:0)+(to.lip?progress:0)};
   };
   const sole=bodyAnchors().ankleRest*actor.group.scale.y;
   const limbs=[];
+  const legAcross=xAxis.clone().applyQuaternion(traversalYaw).negate();
   // Across is opposite the actor's local +X when facing into the surface.
   // Local +X is anatomical left: negative across belongs to the left limbs.
   for(const [i,side] of ['left','right'].entries()){
@@ -1012,7 +985,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
    let foot=action.feet?.[i]??previous?.feet[i],footWeight=1;
    if(kind==='latch'){
     handWeight=phase(i*.04,.83+i*.13,t);
-    footWeight=phase(.24+i*.08,.86+i*.12,t);
+    footWeight=phase(.04+i*.05,.88+i*.10,t);
    }else if(kind==='climb'){
     if(i===action.moving)hand=swing(action.oldHand,hand,phase(.035,.55,t),.13);
     else foot=swing(action.oldFoot,foot,phase(.36,.94,t),.14);
@@ -1055,8 +1028,12 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
     const rotation=new T.Quaternion().setFromRotationMatrix(surfaceBasis.makeBasis(
      new T.Vector3().crossVectors(normal,fingers),normal,fingers));
     const target=footBone.getWorldPosition(new T.Vector3()).lerp(ankle,footWeight);
+    const hip=actor.B['thigh_'+side].getWorldPosition(new T.Vector3());
+    // The body's interpolated heading supplies one sagittal bend plane.
+    // Project the knee into the open side throughout the contact cycle.
+    kneePole.crossVectors(target.clone().sub(hip),legAcross);
     solveFoot(actor,side,target,footBone.getWorldQuaternion(new T.Quaternion()).slerp(rotation,footWeight),
-     kneePole,bodyAnchors().kneeFlex[side],phase(0,.55,footWeight),foot,surfaceMotion[side].leg,dt);
+     kneePole,bodyAnchors().kneeFlex[side],footWeight,surfaceMotion[side].leg,dt);
    }
    if(lowStep||guardedStep){
     // Push off the lower tread, then lift each sole before crossing the lip.
@@ -1084,7 +1061,10 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
     else if(slopedMantle)ankle.y=Math.min(ankle.y,hip.y-.07);
     const leg=ankle.clone().sub(hip);
     kneePole.crossVectors(across,leg);
-    solveFoot(actor,side,ankle,traversalYaw,kneePole,bodyAnchors().kneeFlex[side]);
+    // A straight leg during lift is a singular reach: a small change
+    // in ankle distance creates a disproportionately large knee rotation.
+    const flex=guardedStep?24*phase(.03,.25,lift)*(1-lower):0;
+    solveFoot(actor,side,ankle,traversalYaw,kneePole,bodyAnchors().kneeFlex[side],1,null,0,flex);
    }else if(mantle||crest){
     const plant=phase(.64+i*.10,.86+i*.105,t);
     if(plant>0){
@@ -1093,7 +1073,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
      target.y+=Math.sin(plant*Math.PI)*.13;
      const blend=footBone.getWorldPosition(new T.Vector3()).lerp(target,plant);
      solveFoot(actor,side,blend,footBone.getWorldQuaternion(new T.Quaternion()).slerp(traversalYaw,plant),
-      kneePole,bodyAnchors().kneeFlex[side],phase(0,.55,plant),null,surfaceMotion[side].leg,dt);
+      kneePole,bodyAnchors().kneeFlex[side],phase(0,.55,plant),surfaceMotion[side].leg,dt);
     }
    }
   }
@@ -1132,7 +1112,10 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
   base.bodyFeet=actor.group.position;
   let result;
   if(traversal){
-   base.aimY=actor.group.position.y-.28;
+   // The ordinary follow pivot and the traversal framing have different
+   // vertical offsets. Ease that offset in while collision still owns the boom.
+   traversalAimAge=reset||lastMode!=='traversal'?0:traversalAimAge+dt;
+   base.aimY+=(actor.group.position.y-.28-base.aimY)*phase(0,.22,traversalAimAge);
    result=solveTraversalCamera({...base,surface:traversal.action.surface,previousView:traversalView});
   }else if(cameraHandoff){
    cameraHandoff.elapsed+=dt;
@@ -1169,7 +1152,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
 
  attachWeapons();
  // Developer motion world only: no registry/data download or preview playback in Kael.
- if(new URLSearchParams(location.search).get('motionLab')==='1'){
+ if(new URLSearchParams(globalThis.location?.search).get('motionLab')==='1'){
   import('./gesture-lab.js').then(({createGestureLab})=>{
    gestureLab=createGestureLab({T,getActor:()=>actor,getPlayer:()=>player,setThird,getThird:()=>third,getWeapons:()=>weapons,makeWeapon,onLabContact,
     moveRoot:(dx,dz)=>{

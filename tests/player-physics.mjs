@@ -672,3 +672,75 @@ for(const a of [3.04,4.64,6.24,1.44]){
  assert(legacyCalls===1&&Math.abs(cam.position.z-before.z+.2)<1e-9,'default production ray changed');
  console.log('PASS: scene ray parity for base eye displacement and attack offset');
 }
+
+{
+  // Swimming must hand over directly when there is a reachable wall or lip.
+  // Keep automatic bank exit and intentional tall-wall entry distinct.
+  for(const height of [0,3.2])for(const angle of [0,.60,1.02]){
+    clear();
+    terrain=()=>-3;
+    water=()=>0;
+    box(2,0,height,2,16,-3);
+    const p=player(0,0,-2);
+    tick(p,input(),120);
+    assert(p.swimming);
+    const move=input(Math.cos(angle),Math.sin(angle));
+    tick(p,move,50);
+    if(height>0 || !p.traversal)move.jump=true;
+    const stages=new Set(p.traversal?[p.traversal.kind]:[]);
+    let fellBack=false;
+    for(let frame=0;frame<780;frame++){
+      tick(p,stages.has('latch')&&angle===1.02?input(1,0):move);
+      if(p.traversal)stages.add(p.traversal.kind);
+      assert(Number(p.onGround)+Number(p.swimming)+Number(Boolean(p.traversal))<=1);
+      assert(!playerContacts(p.pos.x,p.pos.z,p.pos.y).length,'waterline capsule penetrated the wall');
+      if(height>0&&p.pos.y>-.25&&!fellBack&&angle===.60){
+        const away=input(-1,0);
+        tick(p,away);
+        assert(!p.traversal&&!p.renderTraversal&&!p.climbSide&&!p.climbBoostUntil);
+        tick(p,input(),100);
+        assert(p.swimming,'releasing into deep water did not return to swimming');
+        fellBack=true;
+        tick(p,move,30);
+        move.jump=true;
+      }
+      if(p.onGround&&Math.abs(p.pos.y-height)<1e-6)break;
+    }
+    assert(p.onGround&&!p.swimming&&!p.traversal&&Math.abs(p.pos.y-height)<1e-6,
+      'swim traversal failed '+JSON.stringify({height,angle,stages:[...stages],pos:p.pos}));
+    if(height>0)assert(stages.has('latch')&&stages.has('climb'));
+    assert(stages.has('mantle'));
+  }
+  clear();
+  box(0,-1,5,4,2);
+  const down=player(0,.4,2),grab=input(0,1);
+  grab.jump=true;
+  tick(down,grab);
+  assert.equal(down.traversal?.kind,'latch');
+  const descending=input(0,-.5);
+  tick(down,descending,90);
+  assert(down.traversal&&down.pos.y<1.4&&Math.abs(down.pos.x)<1e-6,'controlled descent blocked');
+  const before=down.pos.clone();
+  tick(down,input(.65,-.45),45);
+  assert(down.traversal&&down.pos.y<before.y&&down.pos.x>before.x,'diagonal descent blocked');
+  tick(down,input(0,-1));
+  assert(!down.traversal&&!down.renderTraversal,'full backward input must release');
+  // Explicit entry can acquire independent holds across a contiguous seam.
+  function segmented(gap){
+    clear();
+    for(let j=-10;j<10;j++)box((j+.5)*(.16+gap),-1,4,.16,2);
+    const p=player(0,.4);
+    const move=input(0,1);
+    move.jump=true;tick(p,move,8);
+    return p;
+  }
+  const seam=segmented(0);
+  assert.equal(seam.traversal?.kind,'latch','continuous segmented wall rejected');
+  assert(Math.abs(seam.traversal.to.x)<.001,'seam latch displaced the root along the wall');
+  tick(seam,input(0,1),100);
+  assert(seam.traversal?.kind==='climb'&&seam.pos.y>.65,'climb lost its holds at a column seam');
+  tick(seam,input(.8,.45),90);
+  assert(seam.traversal&&seam.pos.x>.30,'climbing diagonally snagged on a column seam');
+  assert(!segmented(.055).traversal,'latch accepted a face with missing holds');
+  console.log('PASS: waterline grab, climb, drop/reswim, mantle and continuous wall seam entry');
+}

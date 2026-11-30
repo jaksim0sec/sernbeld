@@ -311,6 +311,59 @@ try{
   return {hands,landing:p.pos.toArray()};
  });
  console.log('T3 actual mesh mantle evidence '+JSON.stringify(mantleEvidence));
+
+ // Run the real Input/Player/avatar/camera loop on both pool exits.
+ const waterTraversal=await page.evaluate(()=>{
+  const d=window.__dev,{player:p,avatars:a,input,rig}=d;
+  const view=a.mode,keyboard=input.keyboardSteering;
+  const evidence=[];
+  try{
+   input.keyboardSteering=false;input.keys.clear();input.setSprint(false);
+   for(const third of [false,true]){
+    a.setThird(third,{persist:false});
+    for(const fixture of d.fixtures.poolClimbs){
+     const tall=fixture.top>2,side=Math.sign(fixture.z),yaw=side<0?0:Math.PI;
+     p.teleport(fixture.x,fixture.z-side*2.8,yaw,0,d.fixtures.pool.bottom);
+     p.stamina=100;p.exhausted=false;
+     input.stick.x=input.stick.y=0;
+     for(let i=0;i<120;i++)p.advance(1/60,input,[]);
+     if(!p.swimming)throw Error('Pool traversal must start swimming');
+     input.stick.y=1;
+     const stages=new Set();
+     let maxCameraStep=0,previous=null,landed=false;
+     for(let frame=0;frame<660;frame++){
+      if(tall&&frame===44)input.jumpQueued=true;
+      p.advance(1/60,input,[]);
+      rig.update(1/60,p);
+      const eye=d.camera.position.clone();
+      a.update(1/60,frame/60,{swing:null});
+      a.applyThirdCamera(1/60,rig);
+      if(p.renderTraversal){
+       stages.add(p.renderTraversal.action.kind);
+       if(p.swimming||p.onGround||d.playerContacts(p.pos.x,p.pos.z,p.pos.y).length)
+        throw Error('Pool traversal ownership/collision violated');
+       if(!third&&d.camera.position.distanceTo(eye)>1e-8)
+        throw Error('Swimming grab switched away from first person');
+       if(previous)maxCameraStep=Math.max(maxCameraStep,d.camera.position.distanceTo(previous));
+      }
+      previous=d.camera.position.clone();
+      if(stages.size&&p.onGround&&Math.abs(p.pos.y-fixture.top)<.003){
+       landed=true;break;
+      }
+     }
+     const route={third,top:fixture.top,stages:[...stages],landed,maxCameraStep};
+     if(!landed||!stages.has('mantle')||tall&&!stages.has('climb')||maxCameraStep>.16)
+      throw Error('Pool traversal regression '+JSON.stringify(route));
+     evidence.push(route);
+    }
+   }
+  }finally{
+   input.stick.x=input.stick.y=0;input.jumpQueued=false;
+   input.keyboardSteering=keyboard;a.setThird(view==='third',{persist:false});d.reset();
+  }
+  return evidence;
+ });
+ console.log('PASS live swimming to ledge/wall, fixed eye and third-person camera '+JSON.stringify(waterTraversal));
  const traversalEvidence=await page.evaluate(async()=>{
   const d=window.__dev,p=d.player,input=d.input,ramp=d.fixtures.ramps.find(r=>r.angle===60);
   const {surfaceHandTarget}=await import(new URL('src/entities/character/avatar-motion.js',location.href).href);
@@ -731,6 +784,8 @@ try{
   }
   d.reset();return out;
  });
+ assert(trials.blocked.summary.actions.some(a=>a.action==='traversal'),'ramp side did not exercise latch');
+ assert(trials.blocked.quality.maxLocalJointDeltaRad<.62,'ramp-side latch snapped a limb');
  assert(trials.walk.summary.actions.some(a=>a.action==='walk'));
  assert(trials.run.summary.actions.some(a=>a.action==='run'),'actual sprint state did not activate');
  assert(trials.stairs.frames.some(f=>f.state.root[1]>.5),'actual stair route must ascend');

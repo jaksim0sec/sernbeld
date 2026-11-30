@@ -50010,7 +50010,7 @@ function traversalMemo(key,read){
 function traversalAttempt(player,kind,dx,dz,old,build){
   if(!WorldCollision?.traversalEpoch)return build();
   const p=player.pos,epoch=WorldCollision.traversalEpoch();
-  const key=JSON.stringify([kind,p.x,p.y,p.z,dx,dz,player.onGround,player.slide?.ux,player.slide?.uz,player.exhausted,epoch,
+  const key=JSON.stringify([kind,p.x,p.y,p.z,dx,dz,player.onGround,player.swimming,player.slide?.ux,player.slide?.uz,player.exhausted,epoch,
     player.nearby.map(o=>[o.collisionId,o.type,o.x,o.z,o.cx,o.cz,o.r,o.hx,o.hz,o.bot,o.top,o.sin,o.cos])]);
   const stats=player.traversalSearchStats??={queries:0,hits:0,deferred:0,failedSkips:0,maxTick:0};
   let work=player.traversalSearch;
@@ -50067,10 +50067,14 @@ function traversalLandingValid(action) {
     !playerSteepGround(x,z,y);
 }
 function traversalAnchorsActive(action) {
+  // A crest/mantle initially still animates against the previous holds.
+  const previous=action.previous;
   return traversalSurfaceActive(action.surface)&&
+    (!previous||traversalSurfaceActive(previous.surface))&&
     !action.sourceRefs?.some(ref=>!traversalRefActive(ref))&&
     traversalRefActive(action.landingRef)&&
-    ![...(action.hands??[]),...(action.feet??[]),action.oldHand,action.oldFoot].some(hold=>hold&&!traversalRefActive(hold.sourceRef));
+    ![...(action.hands??[]),...(action.feet??[]),action.oldHand,action.oldFoot,
+      ...(previous?.hands??[]),...(previous?.feet??[])].some(hold=>hold&&!traversalRefActive(hold.sourceRef));
 }
 function traversalSurfaceActive(surface) {
   for(let s=surface;s;s=s.lower){
@@ -50382,7 +50386,7 @@ function traversalLedgeAhead(player,dx,dz) {
 }
 // Capsule corner response normals do not describe actual flat faces.
 // Resolve incident box faces and reserve the required palm/stance width.
-function traversalBoxFaces(box,p,dx,dz,margin,alternates=false) {
+function traversalBoxFaces(box,p,dx,dz,margin,alternates=false,alignment=TRAVERSE_ENTRY.alignment) {
   const [lx,lz]=local(box,p.x,p.z),faces=[];
   for(const axis of [0,1]){
     const normal=axis===0?lx:lz,extent=axis===0?box.hx:box.hz;
@@ -50390,7 +50394,7 @@ function traversalBoxFaces(box,p,dx,dz,margin,alternates=false) {
     if(Math.abs(normal)<extent-.002||half<margin)continue;
     const sign=Math.sign(normal)||1,side=clamp2(tangent,-half+margin,half-margin);
     const nx=sign*(axis===0?box.cos:box.sin),nz=sign*(axis===0?-box.sin:box.cos);
-    if(-(dx*nx+dz*nz)<TRAVERSE_ENTRY.alignment)continue;
+    if(-(dx*nx+dz*nz)<alignment)continue;
     // A narrow tread can share support with its lower neighbor, but only a
     // position near its lower edge may leave the body clear of the higher one.
     const offsets=alternates?[side,-half+margin,half-margin]:[side];
@@ -50458,7 +50462,15 @@ function traversalStart(player,dx,dz,automatic=false) {
   const candidates=[];
   // All shape-backed candidates share direction, reach and minimum rise.
   // Candidate geometry is not an accepted action: every path must clear.
-  const options={radius:PLAYER.radius,height:PLAYER.body,step:minRise,reach:entry.reach,alignment:entry.alignment};
+  // Intentional grabs can follow an oblique approach; automatic traversal
+  // still requires a directed collision so grazing a wall keeps sliding.
+  const alignment=automatic?entry.alignment:.40;
+  const options={radius:PLAYER.radius,height:PLAYER.body,step:minRise,reach:entry.reach,alignment};
+  const accepts=action=>{
+    if(!action||!player.swimming||action.kind!=="mantle")return Boolean(action);
+    const water=swimWaterAt(action.to.x,action.to.y,action.to.z);
+    return !water||water.surfaceY-action.to.y<=SWIM_OUT;
+  };
   const meshEntries=WorldCollision?.meshTraversalEntries?.(p.x,p.z,p.y,dx,dz,options,traversalMemo);
   const mantlePlan=plan=>{
     const {stand,nx,nz,over}=plan;
@@ -50466,7 +50478,7 @@ function traversalStart(player,dx,dz,automatic=false) {
     const action={kind:"mantle",surface,from:p.clone(),to:new Vector3(stand.x,stand.y,stand.z),
       approach:p.clone(),over,hands:plan.hands.map(h=>({point:new Vector3(h.x,h.y,h.z),normal:new Vector3(...h.normal),lip:true})),
       previous:null,duration:1.02+(stand.y-p.y)*.17,tilt:0,elapsed:0};
-    return traversalPathClear(action)?action:null;
+    return accepts(action)&&traversalPathClear(action)?action:null;
   };
   if(meshEntries){
     for(const hit of meshEntries)if(hit.mantles)candidates.push({distance:PLAYER.radius+hit.toi*entry.reach,build:()=>{
@@ -50479,40 +50491,49 @@ function traversalStart(player,dx,dz,automatic=false) {
   for(const box of traversalPrimitiveCandidates(p.x,p.z,r)){
     if(!traversalSolid(box)||box.bot>p.y+.42||box.top-p.y<=minRise)continue;
     const contact=playerContact(box,p.x,p.z,r);
-    if(!contact||(box.type!=="box"&&-(dx*contact.nx+dz*contact.nz)<entry.alignment))continue;
+    if(!contact||(box.type!=="box"&&-(dx*contact.nx+dz*contact.nz)<alignment))continue;
     const distance=r-contact.depth;
     const surface={box,nx:contact.nx,nz:contact.nz,x:p.x-contact.nx*distance,z:p.z-contact.nz*distance};
     candidates.push({distance,build:()=>{
-      const mantleFaces=box.type==="box"?traversalBoxFaces(box,p,dx,dz,PLAYER.radius+.035).concat(traversalBoxFaces(box,p,dx,dz,.20,true)):[surface];
+      const mantleFaces=box.type==="box"?traversalBoxFaces(box,p,dx,dz,PLAYER.radius+.035,false,alignment).concat(traversalBoxFaces(box,p,dx,dz,.20,true,alignment)):[surface];
       const seen=new Set();
       for(const candidate of mantleFaces){
         const key=[candidate.x,candidate.z,candidate.nx,candidate.nz].join(",");if(seen.has(key))continue;seen.add(key);
         const face=traversalBindFace(candidate);
         if(traversalStance(face).y-p.y<=PLAYER.body){
-          const mantle=traversalMantle(face,p);if(mantle)return mantle;
+          const mantle=traversalMantle(face,p);if(accepts(mantle))return mantle;
         }
       }
       if(box.mantleOnly||automatic)return null;
-      const latchFaces=box.type==="box"?traversalBoxFaces(box,p,dx,dz,.20):[surface];
-      for(const candidate of latchFaces){
+      const latch=(candidate,shared)=> {
         const face=traversalBindFace(candidate);
-        // A failed low mantle is not permission to hang on an obstacle
-        // with no landing depth or headroom. Only a continuing tall face
-        // may use the independent wall-latch path.
-        if(traversalFaceTop(box,traversalSolidPoint(face,0))-p.y<=PLAYER.body+.002)continue;
+        // A failed low mantle is not permission to hang without independent wall holds.
+        if(traversalFaceTop(box,traversalSolidPoint(face,0))-p.y<=PLAYER.body+.002)return null;
         const to=new Vector3(face.x+face.nx*TRAVERSE_WALL_GAP,p.y,face.z+face.nz*TRAVERSE_WALL_GAP);
-        const contacts=traversalContacts(face,to.y,0,1,1);
-        if(!contacts)continue;
+        const resolve=shared?(side,y)=>{
+          const q=traversalAcross(face,side,0);
+          return traversalHold(face,side,y,0)??traversalCoplanarAt(q.x,q.z,y,face.nx,face.nz);
+        }:null;
+        const contacts=traversalContacts(face,to.y,0,1,1,null,null,resolve);
+        if(!contacts)return null;
         const action={kind:"latch",surface:face,from:p.clone(),to,entryVia:traversalEntryVia(face,p),along:0,tilt:0,...contacts,duration:.30,elapsed:0};
-        if(traversalPathClear(action))return action;
+        return traversalPathClear(action)?action:null;
+      };
+      const latchFaces=box.type==="box"?traversalBoxFaces(box,p,dx,dz,.20,false,alignment):[surface];
+      for(const face of latchFaces){
+        const action=latch(face,false);if(action)return action;
+      }
+      if(box.type==="box")for(const face of traversalBoxFaces(box,p,dx,dz,0,false,alignment)){
+        const action=latch(face,true);if(action)return action;
       }
       return null;
     }});
   }
-  for(const hit of meshEntries?meshEntries.filter(e=>e.climb):WorldCollision?.meshClimbEntries?.(p.x,p.z,p.y,dx,dz,PLAYER.radius,PLAYER.body,entry.reach,entry.alignment)??[]){
+  for(const hit of meshEntries?meshEntries.filter(e=>e.climb):WorldCollision?.meshClimbEntries?.(p.x,p.z,p.y,dx,dz,PLAYER.radius,PLAYER.body,entry.reach,alignment)??[]){
     candidates.push({distance:PLAYER.radius+hit.toi*entry.reach+.001,build:()=>{
-      const vertical=Math.abs(hit.normal?.[1]??1)<1e-8;
-      const surface={x:p.x,z:p.z,nx:vertical?hit.normal[0]:-dx,nz:vertical?hit.normal[2]:-dz,meshId:hit.id,revision:hit.revision};
+      const [gx,gy,gz]=hit.normal??[-dx,1,-dz];
+      const horizontal=Math.hypot(gx,gz),vertical=Math.abs(gy)<1e-8;
+      const surface={x:p.x,z:p.z,nx:vertical?gx:-dx,nz:vertical?gz:-dz,meshId:hit.id,revision:hit.revision};
       let slopedTop=false;
       if(vertical){
         const q=traversalAcross(surface,0,r+CONTACT_SKIN);
@@ -50522,15 +50543,26 @@ function traversalStart(player,dx,dz,automatic=false) {
           surface.steepSide=top.geometricNormal[1]<COS_SLIDE;
         }
       }
-      for(const rise of [.12,.24,.36,.48,.60]){
-        const face=traversalFaceAt(surface,0,p.y+rise,0);
-        if(!face||face.grade<TRAVERSE_GRADE-.04||automatic&&!slopedTop&&Math.abs(face.normal.y)<Math.cos(80*Math.PI/180)||face.along<0||face.along>PLAYER.radius+entry.reach+.3)continue;
-        for(const {to,along,tilt,contacts} of traversalMeshPoses(surface,face,p.y+rise,1)){
-          const action={kind:"latch",surface,from:p.clone(),to,along,tilt,...contacts,duration:.30,elapsed:0};
-          if(traversalPathClear(action))return action;
+      const latch=faceSurface=>{
+        for(const rise of [.12,.24,.36,.48,.60]){
+          const face=traversalFaceAt(faceSurface,0,p.y+rise,0);
+          if(!face||face.grade<TRAVERSE_GRADE-.04||automatic&&!slopedTop&&Math.abs(face.normal.y)<Math.cos(80*Math.PI/180)||face.along<0||face.along>r+.3)continue;
+          for(const {to,along,tilt,contacts} of traversalMeshPoses(faceSurface,face,p.y+rise,1)){
+            const action={kind:"latch",surface:faceSurface,from:p.clone(),to,along,tilt,...contacts,duration:.30,elapsed:0};
+            if(traversalPathClear(action))return action;
+          }
         }
+        return null;
+      };
+      // From an oblique grab, try the actual facet's facing before the
+      // approach ray. Irregular silhouettes may still need that second ray
+      // to find a reachable patch; both must revalidate all four holds.
+      const incidence=-(gx*dx+gz*dz)/horizontal;
+      if(!automatic&&!vertical&&incidence>=alignment&&incidence<.98){
+        const action=latch({...surface,nx:gx/horizontal,nz:gz/horizontal});
+        if(action)return action;
       }
-      return null;
+      return latch(surface);
     }});
   }
   // Stable ordering retains mesh precedence on equal-distance candidates.
@@ -50552,7 +50584,8 @@ function traversalStart(player,dx,dz,automatic=false) {
       }
     }
   }
-  return automatic?null:traversalLedgeAhead(player,dx,dz);
+  const ledge=automatic?null:traversalLedgeAhead(player,dx,dz);
+  return accepts(ledge)?ledge:null;
 }
 // Continue up a stacked collider (tapered tower segments, a wall standing
 // on a plinth) when the current face ends below the hands.
@@ -50677,11 +50710,12 @@ function traversalNext(player,old,boost=false) {
     if(crest)return crest;
     for(const rise of rises){
       const face=traversalFaceAt(surface,0,p.y+rise,old.along);
-      if(!face)continue;
-      for(const pose of traversalMeshPoses(surface,face,p.y+rise,lead,moving)){
+      if(face)for(const pose of traversalMeshPoses(surface,face,p.y+rise,lead,moving)){
         const action=traversalStep(player,old,surface,pose.to,pose.along,pose.tilt,moving,lead,pose.contacts);
         if(action)return action;
       }
+      const shared=traversalCoplanarStep(player,old,0,0,rise);
+      if(shared)return shared;
     }
     for(const side of [.18,-.18,.34,-.34]){
       const crest=traversalMeshCrest(p,old,side);
@@ -50751,7 +50785,7 @@ function traversalNext(player,old,boost=false) {
     const step=traversalStep(player,old,face,target,0,0,moving,sign);
     if(step)return step;
   }
-  return boost?traversalNext(player,old):null;
+  return traversalCoplanarStep(player,old,0,0,y-p.y)??(boost?traversalNext(player,old):null);
 }
 // Sideways along the face at the same height while retaining the planted pair.
 function traversalSide(player,old,dir,rise=0) {
@@ -50800,7 +50834,7 @@ function traversalCoplanarStep(player,old,dir,stride,rise) {
     if(!face)return null;
     crossed||=different(face.surface);
   }
-  const next=face.surface,y=p.y+rise,moving=old.moving===0?1:0,lead=dir>0?1:-1;
+  const next=face.surface,y=p.y+rise,moving=old.moving===0?1:0,lead=dir||(moving===0?-1:1);
   const to=new Vector3(next.x+next.nx*TRAVERSE_WALL_GAP,y,next.z+next.nz*TRAVERSE_WALL_GAP);
   const resolve=(side,h)=>{
     const hold=traversalCoplanarAt(next.x+next.nz*side,next.z-next.nx*side,h,next.nx,next.nz);
@@ -50969,6 +51003,7 @@ var Player = class {
     const terrainHere=playerTerrain(this.pos.x,this.pos.z,this.pos.y+CONTACT_SKIN,true);
     if(this.pos.y<terrainHere-CONTACT_SKIN){
       const safe=playerSafeSpawn(this.pos.x,this.pos.z,terrainHere);
+      this.finishTraversal();
       this.pos.set(safe.x,safe.y,safe.z);this.vel.y=0;this.onGround=true;this.swimming=false;
       this.previousPos.copy(this.pos);
     }
@@ -50994,7 +51029,7 @@ var Player = class {
       const away=dx*surface.nx+dz*surface.nz,side=dx*surface.nz-dz*surface.nx;
       if(this.climbSide&&(mv.mag<.35||mv.x*this.climbSide.x+mv.y*this.climbSide.y<mv.mag*.87))this.climbSide=null;
       // Keep a held lateral command as the face curves out from the camera.
-      if(climbing&&surface.meshId&&!this.climbSide&&Math.abs(side)>.35&&Math.abs(side)>Math.abs(away)&&away>=-.20){
+      if(climbing&&surface.meshId&&!this.climbSide&&Math.abs(side)>.35&&Math.abs(side)>Math.abs(away)&&Math.abs(away)<.20){
         this.climbSide={x:mv.x/mv.mag,y:mv.y/mv.mag,direction:Math.sign(side)};
       }
       const direction=this.climbSide?.direction??0;
@@ -51008,16 +51043,12 @@ var Player = class {
     // A jump press expresses a bounded grab intent, not a one-tick race.
     // Retry during the same jump/airborne approach. Tall vertical walls and
     // overhead ledges still require this explicit request.
-    if(this.swimming||(!jump&&this.onGround&&!this.slide)||mv.mag<=.24)this.grabIntentUntil=0;
-    if(jump&&!this.swimming&&mv.mag>.24)this.grabIntentUntil=this.simTime+TRAVERSE_ENTRY.intentTime;
-    if(!this.swimming&&this.grabIntentUntil>this.simTime&&mv.mag>.24){
+    if((!jump&&this.onGround&&!this.slide)||mv.mag<=.24)this.grabIntentUntil=0;
+    if(jump&&mv.mag>.24)this.grabIntentUntil=this.simTime+TRAVERSE_ENTRY.intentTime;
+    if(this.grabIntentUntil>this.simTime&&mv.mag>.24){
       const action=traversalAttempt(this,"grab",dx/mv.mag,dz/mv.mag,null,()=>traversalStart(this,dx/mv.mag,dz/mv.mag));
       if(action&&(action.kind==="mantle"||!this.exhausted)){
-        this.traversal=action;this.grabIntentUntil=0;
-        this.vel.set(0,0,0);
-        this.running=this.onGround=false;
-        this.slide=null;
-        this.stepRise=0;
+        this.beginTraversal(action);
         return;
       }
     }
@@ -51051,17 +51082,11 @@ var Player = class {
     let directedBlock=false;
     for(let i=0;i<count;i++)directedBlock=this.tryMove(this.vel.x*dt/count,this.vel.z*dt/count,ux,uz)||directedBlock;
     // Swim-to-land ledges reuse the existing validated mantle trajectory.
-    if(this.swimming&&directedBlock&&mv.mag>.24&&this.simTime>=this.autoTraverseRetry){
+    if(this.swimming&&!this.autoTraverseSuppressed&&directedBlock&&mv.mag>.24&&this.simTime>=this.autoTraverseRetry){
       this.autoTraverseRetry=this.simTime+.12;
       const action=traversalAttempt(this,"swim-exit",ux,uz,null,()=>traversalStart(this,ux,uz,true));
       if(this.traversalSearch?.pending)this.autoTraverseRetry=this.simTime;
-      if(action?.kind==="mantle"&&action.to.y>this.pos.y){
-        const destination=swimWaterAt(action.to.x,action.to.y,action.to.z);
-        if(!destination||destination.surfaceY-action.to.y<=SWIM_OUT){
-          this.swimming=false;this.traversal=action;this.grabIntentUntil=0;this.vel.set(0,0,0);
-          this.running=this.onGround=false;this.slide=null;this.stepRise=0;this.solids=null;return;
-        }
-      }
+      if(action?.kind==="mantle"){this.beginTraversal(action);return;}
     }
     // Ordinary step/slope locomotion has priority over automatic traversal.
     if(!jump&&!this.swimming&&!this.autoTraverseSuppressed&&mv.mag>.24&&
@@ -51072,8 +51097,7 @@ var Player = class {
       const action=traversalAttempt(this,airborne?"air-contact":"auto",ux,uz,null,()=>traversalStart(this,ux,uz,!airborne));
       if(this.traversalSearch?.pending)this.autoTraverseRetry=this.simTime;
       if(action&&(action.kind==="mantle"||!this.exhausted)){
-        this.traversal=action;this.grabIntentUntil=0;this.vel.set(0,0,0);
-        this.running=this.onGround=false;this.slide=null;this.stepRise=0;this.solids=null;return;
+        this.beginTraversal(action);return;
       }
     }
     const x=this.pos.x,z=this.pos.z,feet=this.pos.y;
@@ -51155,13 +51179,26 @@ var Player = class {
     if(speed>.12)this.moveHeading=Math.atan2(this.vel.x,this.vel.z);
     else if(mv.mag<.05)this.moveHeading=null;
   }
+  beginTraversal(action) {
+    this.traversal=action;
+    this.grabIntentUntil=0;
+    this.vel.set(0,0,0);
+    this.running=this.onGround=this.swimming=false;
+    this.slide=null;
+    this.stepRise=0;
+    this.solids=null;
+  }
+  finishTraversal() {
+    this.traversal=this.traversalSearch=this.climbSide=null;
+    this.climbBoostUntil=0;
+  }
   advanceTraversal(dt,dx,dz,drop,sideDirection=0) {
     const action=this.traversal,climbing=action.kind==="latch"||action.kind==="climb";
     const {surface}=action;
-    if(!traversalAnchorsActive(action)){this.traversalSearch=null;this.traversal=null;this.onGround=false;this.vel.set(0,-.25,0);return;}
+    if(!traversalAnchorsActive(action)){this.finishTraversal();this.vel.set(0,-.25,0);return;}
     if(climbing)this.updateStamina(dt,true,CLIMB.drain);
     if(drop||(climbing&&this.exhausted)){
-      this.traversalSearch=null;this.traversal=null;
+      this.finishTraversal();
       this.vel.set(surface.nx*.9,-.25,surface.nz*.9);
       return;
     }
@@ -51169,7 +51206,7 @@ var Player = class {
     const progress=action.elapsed/action.duration;
     const probe=traversalBody(action,progress,this.traverseProbe);
     if(!traversalClear(probe,this.nearby)){
-      this.traversalSearch=null;this.traversal=null;
+      this.finishTraversal();
       this.vel.set(0,-.25,0);
       return;
     }
@@ -51192,26 +51229,32 @@ var Player = class {
       }
       // Resolve a diagonal as one contact step, not alternating axis commands.
       // Quantize the angle for a stable search key while a touch stick jitters.
-      if(!sideDirection&&up>.20&&Math.abs(side)>.20){
-        const angle=Math.round(Math.atan2(Math.abs(side),up)*12/Math.PI)*Math.PI/12;
-        const dir=Math.sign(side),stride=CLIMB.side*Math.sin(angle),rise=CLIMB.rise*Math.cos(angle);
-        this.traversal=traversalAttempt(this,"diagonal",dir,angle,action,()=>{
+      // Gentle input away descends; a deliberate strong backward input
+      // still releases the grip. Side-dominant input can descend diagonally.
+      const vertical=Math.abs(up)>.20?up:0;
+      const verticalStep=()=>vertical>0?traversalNext(this,action):
+        traversalSideStep(this,action,0,0,-CLIMB.rise);
+      if(!sideDirection&&vertical&&Math.abs(side)>.20){
+        const angle=Math.round(Math.atan2(Math.abs(side),Math.abs(vertical))*12/Math.PI)*Math.PI/12;
+        const dir=Math.sign(side),stride=CLIMB.side*Math.sin(angle),rise=Math.sign(vertical)*CLIMB.rise*Math.cos(angle);
+        this.traversal=traversalAttempt(this,"diagonal",dir,Math.sign(vertical)*angle,action,()=>{
           for(const scale of [1,.65,.4]){
             const step=traversalSideStep(this,action,dir,stride*scale,rise*scale);
             if(step)return step;
           }
           // A blocked diagonal may still have a legal dominant-axis step.
-          return angle>Math.PI/4?traversalSide(this,action,dir):traversalNext(this,action);
+          const lateral=()=>traversalSide(this,action,dir);
+          return angle>Math.PI/4?lateral()??verticalStep():verticalStep()??lateral();
         })??action;
         return;
       }
       const direction=sideDirection||(Math.abs(side)>.35&&Math.abs(side)>up?Math.sign(side):0);
       if(direction)this.traversal=traversalAttempt(this,"side",direction,0,action,()=>traversalSide(this,action,direction))??action;
-      else if(up>.20)this.traversal=traversalAttempt(this,"up",dx,dz,action,()=>traversalNext(this,action))??action;
+      else if(vertical)this.traversal=traversalAttempt(this,vertical>0?"up":"down",0,0,action,verticalStep)??action;
       else this.traversalSearch=null;
       return;
     }
-    this.traversal=null;
+    this.finishTraversal();
     if(!traversalLandingValid(action)){this.onGround=false;this.vel.set(0,-.25,0);return;}
     this.onGround=true;
     this.previousPos.copy(this.pos);
@@ -54469,6 +54512,10 @@ function createMotionLabFixtures(scene){
   const basinRamp=mesh(basinGeo,poolMat,0,0,0);basinRamp.name="motion-lab-pool-entry";root.add(basinRamp);
   solid("pool-west-side",poolMat,pool.minX-.1,midZ,.2,pool.maxZ-pool.minZ,3,-3,false,false);
   for(const z of [pool.minZ-.1,pool.maxZ+.1])solid("pool-side",poolMat,midX,z,pool.maxX-pool.minX,.2,3,-3,false,false);
+  // Reachable props on opposite sides of the deep pool make the two
+  // existing swim exit paths reproducible without changing the harbor.
+  const poolClimbs=[{x:pool.minX+5,z:pool.minZ+1.5,top:.12},{x:pool.minX+5,z:pool.maxZ-1.5,top:3.2}];
+  for(const {x,z,top} of poolClimbs)solid("pool-climb-"+top,ledgeMat,x,z,4,2,top-pool.bottom,pool.bottom);
   const water=plane("motion-lab-water",waterMat,midX,pool.surface,midZ,pool.maxX-pool.minX,pool.maxZ-pool.minZ);
   water.renderOrder=2;water.receiveShadow=false;
   const inPool=(x,z)=>x>pool.minX&&x<pool.maxX&&z>pool.minZ&&z<pool.maxZ;
@@ -54527,7 +54574,7 @@ function createMotionLabFixtures(scene){
     const step=stairHeight(x,z,0,true);if(step!==null)return step;
     return 0;
   };
-  return {root,pool,water,stairs,ramps,rampMeshes,wall,ledges,dummy,rock,curve,mantle,height,stairHeight,waterLevel:(x,z)=>inPool(x,z)?pool.surface:-1e6};
+  return {root,pool,poolClimbs,water,stairs,ramps,rampMeshes,wall,ledges,dummy,rock,curve,mantle,height,stairHeight,waterLevel:(x,z)=>inPool(x,z)?pool.surface:-1e6};
 }
 async function bootMotionLab({renderer,scene,camera,canvas2}){
   // The page is disposable. Normal-world collision registrations are never built.
