@@ -15,7 +15,10 @@
     "game.js",
     "sw.js",
     "tests/player-physics.mjs",
-    "tests/stat-runtime.mjs"
+    "tests/stat-runtime.mjs",
+    "src/core/skill-runner.js",
+    "src/ui/skill-workbench.js",
+    "tests/world-playability.mjs"
   ],
   "contracts": [
     "docs/contracts/DELIVERABLES.md",
@@ -26,5 +29,5 @@
     "MOTION-11261538",
     "INFRA-001"
   ],
-  "next": "STAT-001/T1: 공용 HP 어댑터 이관 후 카엘 Combat HP 및 Player SP/저장/HUD 단일화, 모션랩 동일 인스턴스, 직접 검증."
+  "next": "STAT-001/T2: AP 계산 및 실제 피해·피격 결과 통합; T1 구현 종결, 잔여 검증 T4."
 }

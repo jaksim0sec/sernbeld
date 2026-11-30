@@ -1,6 +1,6 @@
 # STAT-001 — 공통 스탯·전투 수치·마력 성질
 
-- 상태: in_progress / PARTIAL (T1 공통 코어 및 모션랩 HP 어댑터 이관, 나머지 런타임 통합 미완료)
+- 상태: in_progress / INTEGRATED (T1 구현 종결; 다음 T2; 검증 범위는 하단 참조)
 - 이번 기준: 4a8a9695573ad8da7fca5f9c13d269cd9cddd347
 - [원본 설계](../../superpowers/specs/2026-11-30-stat-system-design.md) · [구현 계획](../../superpowers/plans/2026-11-30-stat-system.md)
 - 의존: MOTION-11261538의 공유 경로 조정 및 INFRA-001의 검증 등록 협의. 이 기록은 신규 코어와 직접 테스트만 점유한다.
@@ -24,7 +24,7 @@ AP·실제 피해·피격 단계·특수 효과 계약, 실제 상호 공격과 
 ## T4 실게임 통합 및 밸런스
 실제 브라우저·DPS·저장·모바일·PWA·통합 검증 및 승인. 직접 검증: NOT RUN.
 
-다음: STAT-001/T1 — MOTION 공유 경로 인계 후 실제 단일 자원 권한 연결 및 직접 회귀. INFRA 검증 등록 협의. T1을 완료로 표시하지 않는다.
+다음: STAT-001/T2 — AP·실제 피해·피격 결과 통합. T1의 역사적 미완료 기록은 하단 종결 기록으로 갱신한다.
 
 ## T1 경로 인계 (2026-11-30)
 사용자 MOTION 종결 지시에 따라 해당 작업을 archive로 이전하고 T1 런타임 경로 점유를 인계 받음. INFRA 검증 실행기 점유는 유지. 기존 T1 코어 결과 및 미검증은 보존.
@@ -33,3 +33,10 @@ AP·실제 피해·피격 단계·특수 효과 계약, 실제 상호 공격과 
 - 기존 `createCombatHealth`의 별도 HP 저장을 제거하고 `createEntityStats`를 사용한다. 주입한 stats가 있을 때 같은 인스턴스를 읽고 변경하며, 기존 API와 피격 이벤트·최대치·제압·reset 동작을 보존한다. HP reset은 다른 리소스를 충전하지 않는다. 모션랩 플레이어의 기존 HP 어댑터와 연습 대상은 자동으로 공용 HP 코어를 사용하고 연습 대상의 stats를 노출한다. 별도의 회복 tick은 추가하지 않아 기존 동작을 보존한다.
 - 기준 b2181b26af4c6a4ec655cc8d61c899c985aa7792; 기존 combat-resolver, lab-training-target, entity-stats 및 신규 stat-runtime 검증의 assertion을 연결 도구 V8에서 실행(PASS; ESM import/export를 명시적으로 주입하고 Node assert의 사용 메서드만 대응). 실제 Node 실행/전체 checkout/Chromium/CI/실기기 NOT RUN. PWA 의존 경로 등록 및 버전 184; 실제 오프라인 검증 NOT RUN. gameplay.part.js와 game.js는 변경하지 않음.
 - 다음: 실제 카엘 Combat HP 및 Player 이동 SP, 저장 이관, 스킬 런타임 MP, registry/lifecycle 및 HUD 단일화. 모션랩 플레이어도 HP와 SP가 아직 동일 컴포넌트가 아니므로 T1 종결 금지. GitHub DNS 실패로 전체 로컬 checkout 및 번들 재생성 환경 확보 필요.
+
+## T1 구현 종결 (2026-11-30)
+- 구현 커밋 [8ec61f2](https://github.com/jaksim0sec/sernbeld/commit/8ec61f2eb5a993564cc8c58dbe097c49cce3e592)의 실제 Kael Player/Combat과 모션랩 플레이어는 같은 개체 stats 인스턴스를 참조. 이동 SP 소비·회복과 HP tick은 각각 core의 단일 리소스 채널만 갱신. 기존 SP 100/25 per sec/.8s/restart 30, HP 4/s/6s를 유지. legacy vitals SP 30은 기존 이동에서 사용하지 않던 값이므로 최초 이관은 실제 기존 이동 SP 100을 보존; 기존 root hp 및 MP 20/30을 반영하고 이후 versioned stats를 권위 저장으로 사용. 기존 hp/vitals는 checkpoint에서 파생 호환 mirror. 제압 후 HP만 복구; 저장된 HP 0의 재진입은 기존 부활 경로로 추가 비용 없이 처리. MP/기세 미합의 자동 정책 비활성 유지.
+- NPC에 비전투 stats capability 및 getState/setState 연결; 연습 대상별 stats; lab 복제 저장은 기존 regionEntities/stats 제거, 독립 초기화. HUD SP 비율 실제 max, HP 실제 max, 기술 편집기에 현재 MP/최대 MP 표시, 4+5 snapshot 노출. 성장 API는 기존 core 사용, 미합의 성장 배분 UI와 몬스터 콘텐츠는 추가하지 않음.
+- 실전 skill runner는 현재 stats와 mastery로 컴파일 검증하고 SP/MP 원자적 소비, 중복 시전 거부 및 행동 불가 시 취소. Combat.startSkill에서 실제 onStep executor를 요구; 무료 편집기 미리보기 보존. 등록 모션별 비용·AP·실제 custom skill 행동 executor/접촉·FX 연결은 T2/T3의 범위로 남겨 두며, 미리보기를 실제 시전으로 간주하지 않음.
+- 검증: 연결 V8에서 entity-stats, combat-resolver, lab-training-target, region-lifecycle, stat-runtime assertion PASS (정적 import/export 주입과 사용 assert 대응). player-physics 동일 기준 SHA/변경 SHA 양쪽 전체 assertion PASS(이동·등반·수영·카메라 등 21개 로그; 로더 초기화를 위한 AbortController stub 및 메모리 read 주입). 전체 source 6개 실제 원문 concat과 game.js blob 663e314a6e4a5a34c2539d8ed8f5a4b256ced771 바이트 문자열 동일 PASS; 구문 검사 PASS(ESM import/import.meta만 파서 대응 변환). PWA 버전 185. Foundation 전체 실행은 연결 환경 top-level await 제약으로 미실행, Node CLI, world-playability, check-infra, 실제 Chromium/실기기/배포/CI NOT RUN; 로컬 git DNS 실패. INFRA 점유 중인 검증 실행기 변경하지 않음.
+- 사용자 지시에 따라 T1 구현 종결. 미실행 검증을 PASS로 바꾸지 않고 T4 최종 게이트에 유지; 신규 실제 실패는 재현 시 수정. 다음 T2. 사용자 시각 품질 승인으로 해석하지 않음.

@@ -58,4 +58,4 @@ TRACE의 작업 주소는 `AREA-NNN` 또는 `AREA-NNN/Tn`이다. 작업 ID는 �
 
 [공용 물리·상호작용·모션 개편 (MOTION-11261538)](archive/MOTION-11261538.md) — 사용자 지시 종결, 경로 점유 해제. 기존 단계별 PASS/PARTIAL/NOT RUN 및 미이관/실게임 검증은 보관 기록과 TODO에 그대로 유지.
 
-[공통 스탯·전투 수치·마력 성질 (STAT-001)](active/STAT-001.md) — T1 독립 코어 및 모션랩 공용 HP 어댑터 PARTIAL; 격리 검증 PASS, 실제 카엘 HP/이동 SP/저장/HUD 통합 및 직접 검증 미완료; T2~T4 계획 보강.
+[공통 스탯·전투 수치·마력 성질 (STAT-001)](active/STAT-001.md) — T1 공용 스탯 런타임·저장·HUD·스킬 비용 권한 구현 종결; 직접 검증 PASS 범위 및 미실행 최종 게이트는 상세 기록 참조. 다음 T2.
