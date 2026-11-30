@@ -386,7 +386,16 @@ try{
      const {wrist}=surfaceHandTarget(T,actor,sideName,palm,hand.normal,finger);
      const gap=wrist.distanceTo(actor.B['hand_'+sideName].getWorldPosition(new Vector3()));
      if(mantling){contacts.lip++;contacts.lipGap=Math.max(contacts.lipGap,gap);}
-     else{contacts.planted++;contacts.wristGap=Math.max(contacts.wristGap,gap);}
+     else{
+      contacts.planted++;
+      if(gap>contacts.wristGap){
+       const shoulder=actor.B['upper_arm_'+sideName].getWorldPosition(new Vector3());
+       const scale=actor.units*actor.group.scale.x;
+       const l1=actor.B['forearm_'+sideName].position.length()*scale,l2=actor.B['hand_'+sideName].position.length()*scale;
+       contacts.wristWorst={side:sideName,t,moving:action.moving,tilt:action.tilt,oldTilt:action.oldTilt,shoulder:shoulder.toArray(),wrist:wrist.toArray(),actual:actor.B['hand_'+sideName].getWorldPosition(new Vector3()).toArray(),reach:shoulder.distanceTo(wrist),max:l1+l2-.001,min:Math.sqrt(l1*l1+l2*l2+2*l1*l2*Math.cos(128*Math.PI/180)),bodyRoot:actor.group.position.toArray(),physicalRoot:p.renderPos.toArray(),bodyRotation:actor.group.quaternion.toArray(),from:action.from.toArray(),to:action.to.toArray(),surface:[action.surface.nx,action.surface.nz],normal:hand.normal.toArray()};
+      }
+      contacts.wristGap=Math.max(contacts.wristGap,gap);
+     }
     }
     if(climbing&&(i===action.moving||t>=.95)){
      const finger=new Vector3(0,1,0).addScaledVector(foot.normal,-foot.normal.y).normalize();

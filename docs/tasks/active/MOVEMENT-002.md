@@ -77,3 +77,6 @@ Transferred only `src/entities/character/studio-integration.js` to MOTION-112615
 - `src/entities/character/avatar-motion.js`: 편집 점유를 MOTION-11261538에 단일화. 기존 기능·회귀·실기기 검증 의무와 작업 상태는 유지하며 후속 편집 전 소유 작업과 조정한다.
 - `tests/player-physics.mjs`: 편집 점유를 MOTION-11261538에 단일화. 기존 기능·회귀·실기기 검증 의무와 작업 상태는 유지하며 후속 편집 전 소유 작업과 조정한다.
 - `tests/camera-comfort.mjs`: 편집 점유를 MOTION-11261538에 단일화. 기존 기능·회귀·실기기 검증 의무와 작업 상태는 유지하며 후속 편집 전 소유 작업과 조정한다.
+
+## 바위 등반 손목 접촉 회귀 조사 (2026-12-01)
+- 기준 e426907; 이전 실제 Chromium 67c753d에서 남성 0° 바위 등반 wristGap .1092567m (허용 .03m), 발목 .02055m, 몸통 관통 0, 착지 성공. 기존 실패 assertion 그대로 유지하고 최악 접촉 프레임의 실제 손목/어깨/목표, 해부학적 도달 범위, 몸통/물리 위치, 표면 방향·단계 진행률 로그를 추가. 최근 9b8e1a1의 팔 도달 보정 후 다리 몸통 기울기/하강 적용 순서가 원인 후보이며 실제 측정 전 확정하지 않음. 로컬 Git DNS 불가, CI 재현 대기. 변경은 테스트 진단만.
