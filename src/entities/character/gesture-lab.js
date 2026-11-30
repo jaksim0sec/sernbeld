@@ -347,7 +347,10 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
    const b=element('button','',TYPES[type]);b.type='button';b.dataset.gestureQuick=type;quickWeapons.append(b);
    b.onclick=async()=>{try{registry??=await (loading??=loadGestureRegistry());equipWeapon(type);refreshStatus();}catch(error){loading=null;console.error(error);}};
   }
-  bar.append(quickWeapons,quickSkills);refreshStatus();
+  // Keep loadout ahead of numeric controls in the unified scrollable lab.
+  const anchor=bar.querySelector('button[aria-expanded]');
+  if(anchor)anchor.after(quickWeapons,quickSkills);else bar.prepend(quickWeapons,quickSkills);
+  refreshStatus();
   bar.addEventListener('click',e=>{if(e.target.closest('[data-motion-preview]'))stop();},true);
  }
  async function load(){registry??=await (loading??=loadGestureRegistry()).catch(error=>{loading=null;throw error;});return registry;}
