@@ -1,0 +1,54 @@
+// Shared resource authority. Defaults are a provisional balance profile, not live game tuning.
+const ATTR=['vitality','recovery','intellect','willpower','luck'];
+const STAT=['health','mana','stamina','momentum'];
+const object=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+const nonnegative=x=>Number.isFinite(x)&&x>=0;
+const positive=x=>nonnegative(x)&&x>0;
+const check=(x,label)=>{if(!nonnegative(x))throw new TypeError('Invalid '+label);return x;};
+const clamp=(x,max)=>Math.min(max,Math.max(0,x));
+const fields=(keys,fn)=>Object.fromEntries(keys.map(k=>[k,fn(k)]));
+const defaults={health:6,mana:null,stamina:null,momentum:null};
+function maxima(a,overrides){
+ const m={health:60+4*a.vitality,mana:50+5*a.intellect,stamina:60+2*a.vitality+2*a.willpower,momentum:100,...overrides};
+ if(!STAT.every(k=>positive(m[k])))throw new TypeError('Invalid maximum');return m;
+}
+function normalizedAttributes(raw){return fields(ATTR,k=>nonnegative(raw?.[k])?raw[k]:10);}
+function overridesFrom(raw){return Object.fromEntries(STAT.filter(k=>k!=='momentum'&&positive(raw?.[k])).map(k=>[k,raw[k]]));}
+export function createEntityStats({attributes,current,profile={},saved,onChange=()=>{}}={}){
+ if(saved?.v!==undefined&&saved.v!==1)throw new TypeError('Unsupported stats version');
+ const maxOverrides={...overridesFrom(profile.maxOverrides),...overridesFrom(saved?.maxOverrides)};
+ let a=normalizedAttributes(saved?.attributes??attributes),max;
+ // Corrupt persisted attributes can overflow a derived maximum; recover to defaults.
+ try{max=maxima(a,maxOverrides);}catch(error){if(!saved)throw error;a=normalizedAttributes();max=maxima(a,maxOverrides);}
+ const delays=fields(STAT,k=>{const value=profile.delays?.[k]===undefined?defaults[k]:profile.delays[k];return value===null?null:check(value,k+' delay');});
+ const raw=saved?.current??current;
+ let values=fields(STAT,k=>Number.isFinite(raw?.[k])?clamp(raw[k],max[k]):k==='momentum'?0:max[k]);
+ let wait=fields(STAT,k=>delays[k]===null?0:nonnegative(saved?.wait?.[k])?Math.min(delays[k],saved.wait[k]):0);
+ const snapshot=()=>({attributes:{...a},current:{...values},max:{...max}});
+ const exportState=()=>({v:1,attributes:{...a},current:{...values},maxOverrides:{...maxOverrides},wait:{...wait}});
+ const notify=()=>onChange(snapshot());
+ function restore(state){
+  if(!object(state)||state.v!==1)throw new TypeError('Invalid stats state');
+  const next=createEntityStats({profile,saved:state}).exportState();
+  for(const k of Object.keys(maxOverrides))delete maxOverrides[k];Object.assign(maxOverrides,next.maxOverrides);
+  a=next.attributes;max=maxima(a,maxOverrides);values=next.current;wait=next.wait;notify();
+ }
+ return {snapshot,exportState,restore,
+  spend({mana=0,stamina=0}={}){check(mana,'mana cost');check(stamina,'stamina cost');if(values.health===0||mana>values.mana||stamina>values.stamina)return false;
+   for(const [k,cost] of Object.entries({mana,stamina}))if(cost>0){values[k]-=cost;wait[k]=delays[k]??0;}
+   if(mana||stamina)notify();return true;},
+  applyHealth(delta){if(!Number.isFinite(delta))throw new TypeError('Invalid health delta');if(values.health===0)return 0;const before=values.health;values.health=clamp(before+delta,max.health);if(delta<0)wait.health=delays.health??0;if(before!==values.health)notify();return values.health-before;},
+  addMomentum(amount){check(amount,'momentum gain');if(values.health===0)return 0;const before=values.momentum;values.momentum=clamp(before+amount,max.momentum);if(amount>0)wait.momentum=delays.momentum??0;if(before!==values.momentum)notify();return values.momentum-before;},
+  setAttributes(patch){if(!object(patch))throw new TypeError('Invalid attributes');const next={...a};for(const [k,v] of Object.entries(patch)){if(!ATTR.includes(k))throw new TypeError('Unknown attribute '+k);next[k]=check(v,k);}const m=maxima(next,maxOverrides);a=next;max=m;values=fields(STAT,k=>clamp(values[k],max[k]));notify();},
+  tick(dt,context={}){check(dt,'dt');if(values.health===0||dt===0)return;const fr=.5+a.recovery/20;const rates={health:2*fr,mana:3*fr,stamina:10*fr,momentum:-160/(10+a.willpower)};let changed=false;
+   for(const k of STAT){if(delays[k]===null)continue;if(context[k+'Active']===true){wait[k]=delays[k];continue;}const active=Math.max(0,dt-wait[k]);wait[k]=Math.max(0,wait[k]-dt);if(active===0)continue;const before=values[k];values[k]=clamp(before+rates[k]*active,max[k]);changed||=before!==values[k];}if(changed)notify();},
+  reset(){values=fields(STAT,k=>k==='momentum'?0:max[k]);wait=fields(STAT,()=>0);notify();}
+ };
+}
+// Keep unrelated save fields and old vitals until live adapters are migrated together.
+export function migrateStatsSave(save,{profile={}}={}){
+ if(!object(save))throw new TypeError('Invalid save');
+ const legacy=save.vitals;
+ const saved=save.stats??(object(legacy)?{current:legacy,maxOverrides:{mana:legacy.maxMana,stamina:legacy.maxStamina,health:legacy.maxHealth}}:undefined);
+ return {...save,stats:createEntityStats({profile,saved}).exportState()};
+}

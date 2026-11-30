@@ -58,4 +58,4 @@ TRACE의 작업 주소는 `AREA-NNN` 또는 `AREA-NNN/Tn`이다. 작업 ID는 �
 
 [공용 물리·상호작용·모션 개편 (MOTION-11261538)](active/MOTION-11261538.md) — XL/T1~T8, T1 공용 등록·표면 및 정적 Player 기반 DONE (직접 Node/Chromium PASS), T2 실험 기반 PARTIAL, T3 구현 DONE (사용자 종결 승인·직접 물리/브라우저 PASS; 품질·통합 PARTIAL), T3.5 DONE (사용자 승인·직접 Node/Chromium PASS; 잔여 품질 보존), T4 베타 승인, T5 DONE (사용자 종결 승인; 격리 회귀 PASS, W08/실월드·브라우저·모바일 PARTIAL), T6 DONE (사용자 지시 종결; 연속 행동·카메라 격리 회귀 PASS, production camera 등록 이관 및 W03/W11 통합 PARTIAL 유지), T7 다음. 잔여 행동·등록·W01~W12/모바일 게이트 유지.
 
-[공통 스탯·전투 수치·마력 성질 (STAT-001)](active/STAT-001.md) — planned / T1~T4; 공유 경로 조정 후 착수.
+[공통 스탯·전투 수치·마력 성질 (STAT-001)](active/STAT-001.md) — T1 독립 코어 PROTOTYPED / 격리 Node PASS, 공유 런타임 통합 및 직접 검증 미완료; T2~T4 계획 보강.

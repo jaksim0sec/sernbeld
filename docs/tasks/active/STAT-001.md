@@ -1,13 +1,19 @@
 # STAT-001 — 공통 스탯·전투 수치·마력 성질
 
-- 상태: planned / DESIGNED (설계 초안 기준, 구현 전)
-- 기준: 3f5836a5f4c5d9435dfe81628668c110796e7ae9
+- 상태: blocked / PROTOTYPED (T1 독립 코어 구현 및 격리 회귀 PASS, 실제 런타임 통합 미완료)
+- 이번 기준: 4a8a9695573ad8da7fca5f9c13d269cd9cddd347
 - [원본 설계](../../superpowers/specs/2026-11-30-stat-system-design.md) · [구현 계획](../../superpowers/plans/2026-11-30-stat-system.md)
-- 의존: MOTION-11261538의 공유 경로 조정 및 INFRA-001의 검증 등록 협의. 계획 상태는 경로를 점유하지 않는다. 구현 착수 전 최신 main과 점유를 재확인한다.
-- 승인: 합의된 설계 원칙과 제안 수치를 분리; 미결 정책과 생산 적용은 사용자 검토 후 결정.
+- 의존: MOTION-11261538의 공유 경로 조정 및 INFRA-001의 검증 등록 협의. 이 기록은 신규 코어와 직접 테스트만 점유한다.
+- 승인: 합의 원칙과 제안 수치 분리; 실제 생산 밸런스는 미승인.
 
 ## T1 공통 스탯과 리소스 소유권
-단일 상태 권한, 기존 저장·이동·UI 호환. 직접 검증: NOT RUN.
+
+- 구현: [entity-stats.js](../../../src/core/entity-stats.js) 공통 4+5 스탯, 파생 최대치, 범위 제한, 원자적 MP/SP 소비, 체력 변경, 기세 조작 및 자연 감소, 회복 지연, 상태 스냅샷, 버전 1 exportState/restore, 기존 저장 이관. 개체별 최대치 override 지원. 능력치 변경 시 현재 자원 자동 충전 없음.
+- Ruling: 기존 Save.vitals의 MP 20/30과 SP 30을 보존하고 기존 vitals도 유지; 실제 writer 전환 전 중복 저장을 활성화하지 않음. MP/SP/기세 지연 미정은 자동 갱신 비활성, 테스트에서만 명시. 0 HP에서 수동 reset 외 회복 불가; 부활 정책 미정.
+- 검증: Node 22.16.0 격리 디렉터리, [entity-stats.mjs](../../../tests/entity-stats.mjs) RED (ERR_MODULE_NOT_FOUND) → GREEN (exit 0, defaults, atomic spending, recovery, migration, persistence and isolation PASS). 추가 복원/override/멱등 이관 검사 포함. 로컬 Git blob SHA: 구현 ffcf47c961a49a20279b201696686312c3a586e3; 테스트 f529f3a3d484618193dddbde174b781026f63a9a.
+- 미완료: 실제 Player.updateStamina, Save, lab player/target HP, NPC/monster 생성, skill consumption, HUD 연결. 현행 STAMINA 100/25 per sec/.8s와 legacy save 30/20/30 사이 의미 보존 검토 필요. MOTION이 gameplay.part.js, combat-resolver.js, lab-training-target.js, game.js, sw.js 및 관련 검증 파일 점유 중. 동시 소유권 변경하지 않음.
+- 직접 integration/region-lifecycle/foundation/player-physics/lab-training-target/check-infra 및 browser/CI: NOT RUN. GitHub DNS 불가로 전체 로컬 checkout 불가. 독립 리뷰어 없음; 작성자 자체 검사. T1 종결 조건 미충족.
+- 계획 보강: 공통 엔티티 초기화 및 lifecycle, 상태 UI, growth, 기세 획득, 지력의 스킬 구성, 상태효과, 이동 및 비공격 증폭, 행운의 채집/전리품, 실제 성질 효과별 검증.
 
 ## T2 AP 및 실피격 결과 통합
 AP·실제 피해·피격 단계·특수 효과 계약, 실제 상호 공격과 마나 배분. 직접 검증: NOT RUN.
@@ -18,4 +24,4 @@ AP·실제 피해·피격 단계·특수 효과 계약, 실제 상호 공격과 
 ## T4 실게임 통합 및 밸런스
 실제 브라우저·DPS·저장·모바일·PWA·통합 검증 및 승인. 직접 검증: NOT RUN.
 
-다음: STAT-001/T1 계획 검토 및 점유 조정. 본 기록은 구현 완료가 아니다.
+다음: STAT-001/T1 — MOTION 공유 경로 인계 후 실제 단일 자원 권한 연결 및 직접 회귀. INFRA 검증 등록 협의. T1을 완료로 표시하지 않는다.
