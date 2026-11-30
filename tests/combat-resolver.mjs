@@ -30,3 +30,8 @@ assert.equal(hits[2].damageBeforeHpClamp,500);assert.equal(hits[2].hpAfter,0);
 assert.equal(resolver.begin({sourceId:'target',basePower:10,mana:5}),null);
 const blocks=[];const blocked=createCombatResolver({registry,damagePolicy:()=>({damage:0,absorbed:10}),onBlock:e=>blocks.push(e),onHit:()=>{throw Error('No HP loss')}});
 actor('new-player',0);const shieldCast=blocked.begin({sourceId:'new-player',basePower:10});assert.equal(blocked.segment(shieldCast,from,to).blocked,true);assert.equal(b.health(),100);assert.equal(blocks.length,1);assert.equal(blocked.segment(shieldCast,from,to),null);
+
+// Existing CI entry point also exercises the independent STAT-001 suites.
+import './combat-numbers.mjs';
+import './paid-combat.mjs';
+import './paid-combat-runtime.mjs';

@@ -1,6 +1,6 @@
 # STAT-001 — 공통 스탯·전투 수치·마력 성질
 
-- 상태: in_progress / INTEGRATED (T1 구현 종결; 다음 T2; 검증 범위는 하단 참조)
+- 상태: in_progress / INTEGRATED (T1/T2 구현 종결; 다음 T3; 검증 범위는 하단 참조)
 - 이번 기준: 4a8a9695573ad8da7fca5f9c13d269cd9cddd347
 - [원본 설계](../../superpowers/specs/2026-11-30-stat-system-design.md) · [구현 계획](../../superpowers/plans/2026-11-30-stat-system.md)
 - 의존: MOTION-11261538의 공유 경로 조정 및 INFRA-001의 검증 등록 협의. 이 기록은 신규 코어와 직접 테스트만 점유한다.
@@ -16,7 +16,7 @@
 - 계획 보강: 공통 엔티티 초기화 및 lifecycle, 상태 UI, growth, 기세 획득, 지력의 스킬 구성, 상태효과, 이동 및 비공격 증폭, 행운의 채집/전리품, 실제 성질 효과별 검증.
 
 ## T2 AP 및 실피격 결과 통합
-AP·실제 피해·피격 단계·특수 효과 계약, 실제 상호 공격과 마나 배분. 직접 검증: NOT RUN.
+AP·실제 피해·피격 단계·특수 효과 계약, 실제 상호 공격과 마나 배분. 직접 검증: PASS (아래 T2 종결 기록).
 
 ## T3 마력 성질과 스킬/FX 연결
 6종 데이터·기존 18종 이관·선택/저장/판정 및 월드 좌표 검증. 직접 검증: NOT RUN.
@@ -24,7 +24,7 @@ AP·실제 피해·피격 단계·특수 효과 계약, 실제 상호 공격과 
 ## T4 실게임 통합 및 밸런스
 실제 브라우저·DPS·저장·모바일·PWA·통합 검증 및 승인. 직접 검증: NOT RUN.
 
-다음: STAT-001/T2 — AP·실제 피해·피격 결과 통합. T1의 역사적 미완료 기록은 하단 종결 기록으로 갱신한다.
+다음: STAT-001/T3 — 마력 성질 및 FX. 역사적 기록과 이후 갱신은 하단 참조.
 
 ## T1 경로 인계 (2026-11-30)
 사용자 MOTION 종결 지시에 따라 해당 작업을 archive로 이전하고 T1 런타임 경로 점유를 인계 받음. INFRA 검증 실행기 점유는 유지. 기존 T1 코어 결과 및 미검증은 보존.
@@ -50,3 +50,11 @@ AP·실제 피해·피격 단계·특수 효과 계약, 실제 상호 공격과 
 - main `a6df0217abb8a51561a86811bf1d503c5add8c79`에서 world Combat.startSkill, workbench live cast, motion lab 제작 기술 시전 버튼 및 MP/HP 상태, 단계별 유료 receipt, 단일 대상 할당, action fixture, 미합의 magic/support gate 확인. 상태효과 및 기세 획득은 명시 정책 주입 전 비활성. 생산 밸런스 승인 아님.
 - `82185c22237445e81d7b992a2b2ee7776180bdf3`에서 skill-runner, combat-resolver, paid-combat assertion 연결 V8 PASS. 최신 SHA Pages build/deployment success (46414149785); main validation 46414150811 조회 당시 진행 중. 최신 전체 Node/Chromium 및 실제 기기 직접 검증은 이 세션에서 NOT RUN.
 - 사용자 평가: 개발자 모드 → 모션 테스트 공간 → 연습 대상 접근/조준 → 제작 기술 시전, MP 10 감소 및 HP 감소/피격, 사거리 밖에서는 피해 없음, 반복 단계별 피해, 일반 공격/반격, 초기화. 무료 미리보기와 실전 시전 구분. 사용자 평가 요청에 따라 인계하되 T2 종결 및 미승인 상태효과/기세/비공격 정책을 구현 완료로 표기하지 않음.
+
+## T2 구현 종결 (2026-11-30)
+- 위 인계 기록 보존. 직접 기능 검증을 이후 CI에서 확인하여 T2 구현 종결. 코드 SHA [a6df021](https://github.com/jaksim0sec/sernbeld/commit/a6df0217abb8a51561a86811bf1d503c5add8c79).
+- SP/MP 원자적 단일 지출, compiled mana 보존, 같은 개체 stats에 결합한 일회용 단계 receipt, AP 계산과 single-target 배분, 단계/피격 dedup 및 no implicit refund. 기존 world 무기 B 및 action별 lab fixture는 임시 수치. 카엘 workbench 실전 시전과 lab 제작 기술 시전 버튼/MP 표기 연결, 무료 미리보기 유지. 기존 pose는 피해를 재발행하지 않는 시각 피드백. 새 전용 찌르기 원본 모션과 마력 FX는 T3/T4 대상. NPC 전투 미등록.
+- 기세 성공 이벤트 dedup, 상태 효과 ID/면역/refresh/replace/stack/expiry/cancel 계약을 opt-in으로 구현·검증; 생산 정책 없음. 순수 마법/치유/보호는 시각 재생만, 다중 대상 mana 할당·치명타·비공격 수치 및 이동/회복 변경은 승인 전 비활성. 기존 이동 비용/속도/스태미나를 보존. 최종 정책 및 수치 승인과 효과별 실게임 검증은 T3/T4에 명시적으로 유지.
+- 직접 연결 V8 assertion PASS: paid-combat, paid-combat-runtime(실제 Kael Combat 추출; 1/60s, .12s, 2s, 취소/거부/중복 방지), combat-numbers, skill-engine, skill-runner, combat-resolver, lab-training-target. Node ESM/assert/FS 및 JSON-only structuredClone 대응한 격리 환경; standalone Node CLI와 구분. 신규 스위트는 기존 combat-resolver CI entry에서 실행하도록 등록.
+- GitHub Actions [46414150811](https://github.com/jaksim0sec/sernbeld/actions/runs/46414150811), 코드 SHA a6df021: 실제 Node build-game --check(바이트 동일), game.js syntax, check-infra, foundation, skill-engine/runner/orbit/library, combat-resolver, lab-training-target, player-physics, world-collision-runtime, world-performance, world-playability --no-browser PASS. Chromium world-playability 및 gesture-lab-browser PASS(새 실제 유료 기술 HP 감소/MP·SP 차감/중복 거부와 기존 모션/FX/상호 피격 포함). PWA 189. 기존 추출 collision 테스트에 createPlayerStats 주입 누락 수정 후 통과; wildlife-removal의 주민 등록 문자열 assertion은 whitespace 허용으로 동일 의미 유지 수정(다음 CI 재확인).
+- 전체 CI는 PASS 아님. 바위 등반 wristGap .10925670206837793 실패는 이전 SHA 5f486c9의 [46409428029](https://github.com/jaksim0sec/sernbeld/actions/runs/46409428029)와 a6df021에서 동일하게 재현된 기존 traversal 문제. 의상 clearance PARTIAL 유지. 최종 전체 CI, gated Pages 배포, 실기기/오프라인 및 사용자 시각 승인 미확인. 해당 실패와 정책 결정은 T4 최종 게이트 유지. T2 직접 기능 검증 종결이며 생산 밸런스/시각 승인과 구분. 다음 T3; STAT-001 전체는 in_progress.

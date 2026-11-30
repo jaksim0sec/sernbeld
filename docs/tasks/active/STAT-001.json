@@ -25,7 +25,11 @@
     "tests/lab-training-target.mjs",
     "src/core/combat-actions.js",
     "tests/paid-combat.mjs",
-    "tests/gesture-lab-browser.mjs"
+    "tests/gesture-lab-browser.mjs",
+    "src/entities/character/gesture-lab.js",
+    "tests/paid-combat-runtime.mjs",
+    "tests/world-collision-runtime.mjs",
+    "tests/wildlife-removal.mjs"
   ],
   "contracts": [
     "docs/contracts/DELIVERABLES.md",
@@ -36,5 +40,5 @@
     "MOTION-11261538",
     "INFRA-001"
   ],
-  "next": "STAT-001/T2: user gameplay evaluation of integrated paid skill and reciprocal hits; verify CI and remaining direct contracts before closure; approval-gated balance/effects remain disabled."
+  "next": "STAT-001/T3: mana natures and skill/FX migration. T2 direct paid contact/browser gate passed; production policies gated. T4 retains whole CI, existing traversal failure, device/offline and visual approval."
 }

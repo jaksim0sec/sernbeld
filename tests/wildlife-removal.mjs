@@ -7,7 +7,7 @@ for (const term of ['var Wildlife =','var SPECIES =','new Wildlife(','fluff_shee
   assert(!game.includes(term),'Legacy wildlife remains: '+term);
 assert(!region.includes('habitats:'),'Legacy wildlife spawns remain');
 assert(game.includes('WorldRegions.mount(region.id, regionEntries);'),'Region system must remain');
-assert(game.includes("kind: 'resident'"),'Resident registration must remain');
+assert(/\bkind\s*:\s*['"]resident['"]/.test(game),'Resident registration must remain');
 const start=game.indexOf('var OBSOLETE_ANIMAL_TEMPLATES =');
 const end=game.indexOf('var RISK =',start);
 assert(start>=0&&end>start,'Missing saved quest cleanup');
