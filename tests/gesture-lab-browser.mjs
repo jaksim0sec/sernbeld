@@ -13,7 +13,7 @@ try{
  const context=await browser.newContext({viewport:{width:780,height:360},isMobile:true,hasTouch:true,serviceWorkers:'block'});
  const page=await context.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(String(e)));
- page.on('console',m=>{if(m.type()==='error'&&/Gesture (preview|props|lab initialization)/.test(m.text()))errors.push(m.text());});
+ page.on('console',m=>{if(m.type()==='error'&&/Gesture (preview|props|lab initialization)|THREE\.WebGLProgram: Shader Error/.test(m.text()))errors.push(m.text());});
  await page.goto(home+'?motionLab=1',{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>!!window.__dev?.avatars?.gestureLab,{},{timeout:180000});
  await page.evaluate(()=>{
@@ -38,6 +38,10 @@ try{
  const checked=[];
  mkdirSync('test-results',{recursive:true});
  for(const [id,frames,screenshot] of [
+  ['claude.combat.slash',12,'sword'],
+  ['claude.combat.gsweep',20,'greatsword'],
+  ['claude.combat.bolt',18,'wand'],
+  ['claude.combat.shot',18,'bow'],
   ['claude.social.talk1',55,'social'],
   ['claude.life.seatIdle',50,'seat'],
   ['claude.carry.walkBox',40,'carry'],
@@ -52,6 +56,9 @@ try{
    const d=window.__dev,a=d.avatars.actor,lab=d.avatars.gestureLab,root=d.player.pos.clone();
    const pose=()=>a.bones.flatMap(b=>b.quaternion.toArray());
    const initial=pose();
+   if(!lab.visuals)throw Error('Source visual initialization failed '+id);
+   const expected={'claude.combat.slash':'sword','claude.combat.gsweep':'greatsword','claude.combat.bolt':'wand','claude.combat.shot':'bow','claude.combat.mend':'wand'}[id];
+   if(expected){const w=a.group.getObjectByName('gesture-source-weapon');if(!w||w.userData.sourceWeapon!==expected||w.parent!==a.B[expected==='bow'?'hand_left':'hand_right']||!w.visible||!w.children.some(m=>m.isMesh&&m.geometry.attributes.position.count>0))throw Error('Source weapon missing or not held '+id);}
    if(lab.active!==id)throw Error('Gesture selection failed '+id+' active='+lab.active);
    let changed=false;
    for(let n=0;n<frames;n++){
@@ -69,7 +76,7 @@ try{
   checked.push(state);
   if(screenshot)await page.screenshot({path:'test-results/gesture-'+screenshot+'.png'});
   await page.evaluate(()=>{const d=window.__dev;d.avatars.gestureLab.stop();d.avatars.update(1/60,0,d.combat);
-   if(d.avatars.actor.group.getObjectByName('gesture-preview-props'))throw Error('Props leaked after stop');});
+   if(d.avatars.actor.group.getObjectByName('gesture-preview-props')||d.avatars.actor.group.getObjectByName('gesture-source-weapon'))throw Error('Props leaked after stop');});
  }
  await open();
  await page.locator('#gestureLabPicker select[aria-label="행동 분류"]').selectOption('sequence');

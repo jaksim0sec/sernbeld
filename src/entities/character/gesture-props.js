@@ -5,7 +5,10 @@ import {mountWeapon} from './avatar-motion.js';
 import {gesturePalmFrame} from './gesture-retarget.js';
 
 export function createGestureProps(THREE,actor,record,{getCamera,quality=2,mana=1}={}){
-const scene=new THREE.Group();scene.name='gesture-preview-props';actor.group.add(scene);
+// Validate capabilities before allocating a scene or touching the actor.
+const missing=["BoxGeometry","BufferAttribute","BufferGeometry","CanvasTexture","CatmullRomCurve3","CircleGeometry","Color","ConeGeometry","CylinderGeometry","DataTexture","Euler","ExtrudeGeometry","Float32BufferAttribute","Group","IcosahedronGeometry","InstancedBufferAttribute","InstancedBufferGeometry","InstancedMesh","LatheGeometry","Matrix4","Mesh","MeshBasicMaterial","MeshLambertMaterial","MeshToonMaterial","OctahedronGeometry","PlaneGeometry","PointLight","Quaternion","ShaderMaterial","Shape","Skeleton","SphereGeometry","TorusGeometry","TubeGeometry","Vector2","Vector3","Vector4"].filter(k=>typeof THREE[k]!=='function');
+if(missing.length)throw Error('Incomplete gesture visual Three.js namespace: '+missing.join(', '));
+const scene=new THREE.Group();scene.name='gesture-preview-props';
 const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z), DEG=Math.PI/180, GRIP=.9, Y_AXIS=V(0,1,0);
 const _v1=V(),_v2=V(),_v3=V(),_v4=V(),shared=[];
 const DIR={swing:[],mod:{m:mana,s:1},fxOn:true,wpn:null,trail:null};
@@ -2036,7 +2039,7 @@ function smoothPts(pts) {
  function hold(g,side){g.userData.handleY=0;mountWeapon(THREE,actor,side,g);actor.B['hand_'+side].add(g);attached.push(g);return g;}
  function originalWeapon(type){
   if(!type||type==='none')return;
-  const W=new Weapon(type);hold(W.group,type==='bow'?'left':'right');W.setDissolve(1);
+  const W=new Weapon(type);W.group.name='gesture-source-weapon';W.group.userData.sourceWeapon=type;hold(W.group,type==='bow'?'left':'right');W.setDissolve(1);
   const at=W.atWorld.bind(W),tip=W.tipWorld.bind(W),base=W.baseWorld.bind(W);
   W.atWorld=(y,out)=>local(at(y,out));W.tipWorld=out=>local(tip(out));W.baseWorld=out=>local(base(out));
   const arrow=W.arrowWorld.bind(W);W.arrowWorld=(p,d)=>{arrow(p,d);local(p);dirLocal(d);return p;};
@@ -2091,6 +2094,8 @@ function smoothPts(pts) {
   if(record.category==='combat'&&!def)throw Error('Missing source effects '+record.id);
   events=(def?.events??[]).slice().sort((a,b)=>a.t-b.t);prev=-1;fired.clear();DIR.swing.length=0;ctx=makeCtx();
  }
+ let overlay=null;
+ try{
  fxLevel();
  originalWeapon(record.weaponTypes[0]);
  if(propFamily==='crate'){held=crateMesh(.5,.42,.42,'#b88a55','#7d5a36');fixture=crateMesh(.72,.55,.62,'#8a6a48','#5e452e');scene.add(held,fixture);fixture.position.set(0,.275,.5);fixture.visible=id==='pick'||id==='put';held.position.copy(placed);}
@@ -2104,10 +2109,11 @@ function smoothPts(pts) {
   if(record.category==='food'){food=life.food[id==='drink'?'mug':id];if(food)scene.add(food);if(id==='bento')scene.add(life.food.sticks);}
  }
  setupEvents();
- let overlay=null;
+ actor.group.add(scene);
  if(typeof document!=='undefined'&&(record.category==='combat'||record.category==='reaction')){
   overlay=document.createElement('div');overlay.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:8;opacity:0;mix-blend-mode:screen';document.body.append(overlay);
  }
+ }catch(error){dispose();throw error;}
  function flashFrame(dt){updateScreen(dt);if(overlay){overlay.style.background='#'+SCREEN.flashCol.getHexString();overlay.style.opacity=String(Math.min(.75,SCREEN.flash));}shake*=Math.exp(-dt*12);}
  function frameFx(dt){updateFx(dt);updateLights(dt);flashFrame(dt);if(DIR.wpn)DIR.wpn.u.uTime.value=FX.time;if(DIR.trail)DIR.trail.update(FX.time);}
  function change(next){

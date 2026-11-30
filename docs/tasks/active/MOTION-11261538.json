@@ -49,5 +49,5 @@
     "MOVEMENT-002",
     "NPC-11252115"
   ],
-  "next": "T7 visual re-transfer: targeted browser validation of source props/individual FX events, shader compatibility, scene cleanup, actor rig and visual comparison. Original arena/postprocessing and procedural door/collection remain partial; no production integration."
+  "next": "T7: verify original weapon/FX preview via gesture-lab browser smoke after full Three.js namespace fix; compare visuals in accessible deployment. Prior source-port limitations retained."
 }

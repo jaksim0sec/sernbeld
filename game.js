@@ -54562,7 +54562,8 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   let testSword=false,nextHand="right",fantasyPreview=null,pendingFantasy=null;
   const fantasyModes=[{"id":"fantasyAttackCrescent","label":"초승달 · 검","sword":true},{"id":"fantasyAttackStarlight","label":"별빛 · 검","sword":true},{"id":"fantasyAttackRibbon","label":"빛의 리본 · 검","sword":true},{"id":"fantasyAttackRune","label":"룬 파동 · 맨손","sword":false},{"id":"fantasyAttackNova","label":"성운 · 맨손","sword":false}];
   const cancelFantasy=()=>{if(avatars.actor?._schoolyardMotion?.active?.startsWith("fantasyAttack"))avatars.actor._schoolyardMotion.cancel();};
-  const avatars=createCharacterRuntime({T:characterTypes,scene,camera,player,Save:labSave,
+  // The gesture lab imports source-authored meshes and shaders, which need the full bundled Three.js namespace.
+  const avatars=createCharacterRuntime({T:three_module_exports,scene,camera,player,Save:labSave,
     getEquipped:side=>testSword&&side==="right"?{definitionId:"apprentice_sword",wear:0}:null,makeCharacter,
     makeWeapon:id=>{const model=ITEMS[id]?.model;if(!model||!MODELS[model])return null;const weapon=new Mesh(MODELS[model](),view.mat);weapon.userData.handleY=-.08;return weapon;},view,height:PLAYER.height,
     attackPose:maktwoAttackPose,worldRay:labRay,groundSurface:playerFootSurface,runSpeed:PLAYER.run});

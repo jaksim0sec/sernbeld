@@ -50,7 +50,7 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
   if(!transition&&!keepSequence)last={kind:'clip',id};
   try{
    if(!props||!props.change(record)){props?.dispose();props=null;props=createGestureProps(T,actor,record,{quality,mana});}
-  }catch(error){console.error('Gesture props',error);props?.dispose();props=null;}
+  }catch(error){console.error('Gesture props',error);stop();if(info)info.textContent='원본 소품/이펙트 생성 실패: '+error.message;return false;}
   if(button)button.textContent=sequence?'제스처 · '+(sequence.index+1)+'/'+sequence.recipe.steps.length:'제스처 · 재생 중';
   syncControls();if(dialog?.open)dialog.close();return true;
  }
