@@ -5,6 +5,7 @@ import {createCarryPresentation,carryActivity,hasCarryPose,applyWeaponCarry} fro
 import {createItemRuntime,extendItemDefinitions} from '../../core/shared-items.js';
 import {createSkillRunner,createResourceActionRunner} from '../../core/skill-runner.js';
 import {createLabActionPlan,labActionPolicy} from '../../core/combat-actions.js';
+import {validManaNature} from '../../core/mana-natures.js';
 
 const CATS=[['combat','전투'],['stance','기본 자세'],['reaction','상태 반응'],['social','대화'],['carry','운반'],['life','생활'],['emotion','감정'],['food','식사']];
 const TYPES={none:'맨손',sword:'한손검',greatsword:'대검',spear:'장창',wand:'마법봉',bow:'활'};
@@ -80,10 +81,11 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
   if(!compatible(r)){if(info)info.textContent='먼저 호환 무기를 장착해 줘: '+(r?.weaponTypes.map(x=>TYPES[x]).join(', ')??'');return false;}
   if(active)stop();skillId=id;refreshStatus();if(dialog?.open)dialog.close();return true;
  }
- const runner=createSkillRunner({spend:()=>true,onStep:step=>{if(!play(step.action,false,false,true))runner.cancel();}});
+ const runner=createSkillRunner({spend:()=>true,onStep:step=>{if(!play(step.action,false,false,true,null,step.nature))runner.cancel();}});
  const paidRunner=createResourceActionRunner({stats:getPlayer().stats,onStep:(step,index,receipt)=>{if(!play(step.action,false,false,true,{step,index,receipt}))paidRunner.cancel();}});
  function attack(options){
   const r=currentSkill();
+  if(!validManaNature(options?.nature))return false;
   if(!compatible(r)||!castAllowed()||!gear||!carry?.ready||runner.isActive()||paidRunner.isActive()||active||dialog?.open)return false;
   if(options&&labActionPolicy(r)){
    const plan=createLabActionPlan(r,options);if(!plan)return false;
@@ -92,7 +94,7 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
   }
   // Imported clips do not have production balance data yet: use the shared
   // execution runner with an explicitly zero-cost isolated test plan.
-  const result=runner.start({duration:r.duration,cost:{stamina:0,mana:0},steps:[{at:0,action:r.id,power:1,mana:0}]});
+  const result=runner.start({duration:r.duration,cost:{stamina:0,mana:0},steps:[{at:0,action:r.id,power:1,mana:0,...(options?.nature===undefined?{}:{nature:options.nature})}]});
   if(!result.ok)return false;
   runner.advance(0);if(!runner.isActive())return false;casts++;return true;
  }
@@ -140,7 +142,7 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
   if(props===gear)gear?.finish();else props?.dispose();props=null;tail?.dispose();tail=null;gear?.setVisible(true);
   refreshStatus();syncControls();
  }
- function play(id,transition=false,keepSequence=false,cast=false,paid=null){
+ function play(id,transition=false,keepSequence=false,cast=false,paid=null,previewNature){
   const record=registry?.get(id),actor=getActor();if(record?.category==='combat'&&!cast)return equipSkill(id);
   if(!record||!actor||!(cast?castAllowed():allowed())){if(info)info.textContent='평지에 멈춘 뒤 다시 선택해 줘.';return false;}
   if(!keepSequence)sequence=null;
@@ -162,7 +164,7 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
   }
   if(!cast&&!transition&&!keepSequence)last={kind:'clip',id};
   try{
-   if(cast){if(props&&props!==gear)props.dispose();props=gear;gear.setVisible(true);const castToken={};active.castToken=castToken;const accepted=onLabContact?.({kind:'begin',record,castToken,receipt:paid?.receipt});if(paid&&!accepted){stop();return false;}const mp=paid?.step.mana;const neutral=!!paid&&mp===0;if(!gear.begin(record,{quality:neutral?0:quality,mana:paid?mp===0?0:Math.min(3,.5+mp/25):mana,neutral,nature:paid?.step.nature,onCombatQuery:query=>onLabContact?.({...query,record,castToken})}))throw Error('Incompatible equipped weapon');}
+   if(cast){if(props&&props!==gear)props.dispose();props=gear;gear.setVisible(true);const castToken={};active.castToken=castToken;const accepted=onLabContact?.({kind:'begin',record,castToken,receipt:paid?.receipt});if(paid&&!accepted){stop();return false;}const mp=paid?.step.mana;const neutral=!!paid&&mp===0;if(!gear.begin(record,{quality:neutral?0:quality,mana:paid?mp===0?0:Math.min(3,.5+mp/25):mana,neutral,nature:paid?.step.nature??previewNature,onCombatQuery:query=>onLabContact?.({...query,record,castToken})}))throw Error('Incompatible equipped weapon');}
    else {gear?.setVisible(false);if(!props||!props.change(record)){props?.dispose();props=null;props=createGestureProps(T,actor,record,{quality,mana,getOrigin:()=>getPlayer().renderPos});}}
   }catch(error){console.error('Gesture props',error);stop();if(info)info.textContent='원본 소품/이펙트 생성 실패: '+error.message;return false;}
   if(button&&!cast)button.textContent=sequence?'제스처 · '+(sequence.index+1)+'/'+sequence.recipe.steps.length:'제스처 · 재생 중';
