@@ -78,7 +78,9 @@ try{
     if(!dome||!dome.visible||!shell?.visible||!(shell.material.uniforms.uForm.value>.95)||lab.visuals.fired!==1)throw Error('Aegis did not form');
    }
    if(id==='claude.combat.mend'&&(!lab.visuals.fired||!lab.visuals.effects))throw Error('Mend FX did not start');
-   if(d.player.pos.distanceTo(root)>1e-8)throw Error('Gesture moved physics root '+id);
+   const movingCast=['claude.combat.slash','claude.combat.gsweep','claude.combat.bolt'].includes(id);
+   if(!movingCast&&d.player.pos.distanceTo(root)>1e-8)throw Error('Stationary gesture moved physics root '+id);
+   if(movingCast&&d.player.pos.distanceTo(root)>.25)throw Error('Gesture exceeded authored displacement '+id);
    if(d.avatars.mode!=='third')throw Error('Preview not third-person');
    d.avatars.applyThirdCamera(1/60,d.rig);d.renderer.render(d.scene,d.camera);
    return {id,changed,props:!!a.group.getObjectByName('gesture-preview-props')};
@@ -117,6 +119,18 @@ try{
    if(l.active||l.weaponObject!==w||!w.visible||l.equippedWeapon.id!==record.id)throw Error('Weapon disappeared or was replaced after cast');
   }
   if(l.castCount!==initial+2)throw Error('Recast failed');
+  // Full authored dash persists at the physics root and at the camera anchor.
+  d.reset();d.frame();
+  if(!l.equipSkill('claude.combat.dash'))throw Error('Dash unavailable');
+  const startRoot=d.player.pos.clone();
+  d.input.attackQueued=true;d.frame();
+  for(let n=0;n<150;n++)d.avatars.update(1/60,n/60,d.combat);
+  const endRoot=d.player.pos.clone();
+  if(l.active||Math.abs(endRoot.distanceTo(startRoot)-1.24)>.08)throw Error('Dash displacement was lost');
+  if(d.player.renderPos.distanceTo(endRoot)>.08)throw Error('Camera render anchor missed dash displacement');
+  d.avatars.applyThirdCamera(1/60,d.rig);
+  if(d.camera.position.distanceTo(endRoot)>6)throw Error('Camera failed to follow dash');
+  d.reset();d.frame();if(!l.equipSkill('claude.combat.slash'))throw Error('Slash unavailable');
   const a=d.avatars.actor, chest=a.B.ribcage;
   // Compare held weapon orientation in the chest frame, not world yaw.
   // The old speed gate fell straight back to the bare-hand walk pose.

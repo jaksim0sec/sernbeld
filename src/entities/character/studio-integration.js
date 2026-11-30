@@ -458,6 +458,18 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
  function update(dt,t,combat){
   attachWeapons();
   gestureLab?.guard(combat);
+  const castShift=gestureLab?.prepareRootMotion(dt);
+  // The standard first-person rig was evaluated before the avatar update;
+  // carry its anchor by the accepted root delta, using its normal ray guard.
+  // Third person solves its boom afterwards from the updated renderPos.
+  if(!third&&castShift){
+   const distance=castShift.length();
+   if(distance>1e-6){
+    const dir=castShift.clone().divideScalar(distance);
+    const safe=worldRay?Math.max(0,Math.min(distance,worldRay(camera.position,dir,distance+.075)-.075)):distance;
+    camera.position.addScaledVector(dir,safe);
+   }
+  }
   const walking=player.mode==='walk',traversal=player.renderTraversal,firstPerson=!third&&walking;
   for(const weapon of Object.values(weapons))if(weapon)weapon.visible=!traversal;
   actor.group.visible=walking;actor.setFirst(firstPerson);actor.setShadow(!firstPerson);
@@ -1135,6 +1147,16 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
  if(new URLSearchParams(location.search).get('motionLab')==='1'){
   import('./gesture-lab.js').then(({createGestureLab})=>{
    gestureLab=createGestureLab({T,getActor:()=>actor,getPlayer:()=>player,setThird,getThird:()=>third,getWeapons:()=>weapons,makeWeapon,
+    moveRoot:(dx,dz)=>{
+     const p=player,before=p.pos.clone(),distance=Math.hypot(dx,dz),count=Math.max(1,Math.ceil(distance/.09));
+     // Use the same swept candidate/response as ordinary movement. Do not
+     // inject velocity, teleport, or bypass the player's terrain checks.
+     for(let i=0;i<count;i++)p.tryMove(dx/count,dz/count,dx/(distance||1),dz/(distance||1));
+     const accepted=p.pos.clone().sub(before);
+     p.previousPos.add(accepted);p.renderPos.add(accepted);
+     if(Number.isFinite(p.visualY))p.visualY+=accepted.y;
+     return accepted;
+    },
     isFlat:()=>{
      if(!groundSurface)return true;
      const p=player.pos;

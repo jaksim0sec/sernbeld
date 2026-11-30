@@ -50,5 +50,5 @@
     "MOVEMENT-002",
     "NPC-11252115"
   ],
-  "next": "T7 quick loadout UI available in code without modal; pending browser/layout and deployment, existing pivot and spell FX checks remain."
+  "next": "T7 authored combat displacement now uses existing swept movement; pending runtime/browser, blocked root motion, first-person and third-person camera validation and deployment."
 }
