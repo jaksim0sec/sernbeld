@@ -1,6 +1,7 @@
 import {skillFragments, fragmentMotionMatches, fragmentStaminaCost} from './skill-fragments.js';
 // Provisional lab action fixtures. Visual reference mana is not gameplay mana.
-export const MANA_NATURES=Object.freeze(['focus','burst','conduction','anchor','circulation','erosion']);
+import {MANA_NATURES,defaultManaNature} from './mana-natures.js';
+export {MANA_NATURES} from './mana-natures.js';
 export function impactNature(mana,nature){return mana>0?(MANA_NATURES.includes(nature)?nature:'focus'):null;}
 export function labActionPolicy(record){
  const fragment=skillFragments.getByMotion(record?.id);
@@ -45,6 +46,6 @@ export function createLabActionPlan(record,{mana=0,repeat=1,speed=1,power=1,dist
  if(!policy||!Number.isFinite(record.duration)||record.duration<=0||
  !Number.isSafeInteger(mana)||mana<0||!Number.isInteger(repeat)||repeat<1||repeat>3||
  ![.75,1,1.25].includes(speed)||![.75,1,1.25].includes(power)||!['even','last'].includes(distribution)||(nature!==undefined&&!MANA_NATURES.includes(nature)))return null;
- const duration=record.duration/speed,steps=Array.from({length:repeat},(_,i)=>({at:i*duration,action:record.id,power,speed,...(nature===undefined?{}:{nature}),mana:distribution==='last'?(i===repeat-1?mana:0):Math.floor(mana/repeat)+(i<mana%repeat?1:0)}));
+ const duration=record.duration/speed,steps=Array.from({length:repeat},(_,i)=>({at:i*duration,action:record.id,power,speed,nature:nature??defaultManaNature(record.id),mana:distribution==='last'?(i===repeat-1?mana:0):Math.floor(mana/repeat)+(i<mana%repeat?1:0)}));
  return {duration:duration*repeat,steps,cost:{mana,stamina:fragmentStaminaCost(skillFragments.getByMotion(record.id),repeat,speed,power)}};
 }
