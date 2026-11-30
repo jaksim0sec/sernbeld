@@ -33,7 +33,11 @@
     "src/core/skill-fragments.js",
     "src/core/skill-engine.js",
     "tests/skill-engine.mjs",
-    "tests/lab-action-plan.mjs"
+    "tests/lab-action-plan.mjs",
+    "src/core/mana-natures.js",
+    "src/entities/character/gesture-props.js",
+    "tests/mana-natures.mjs",
+    "src/core/skill-library.js"
   ],
   "contracts": [
     "docs/contracts/DELIVERABLES.md",
