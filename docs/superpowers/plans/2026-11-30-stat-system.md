@@ -106,9 +106,43 @@ Direct implementation gate passed at a6df021 (actual Chromium paid lab and recip
 - [ ] Direct tests: register a second compatible supported action by data only, compose/save/reload/execute it with real payment and contact; unknown/duplicate motion or action IDs, incompatible weapon, unsupported handler, invalid event time and locked fragment fail safely before resource payment. Verify old v1/v2 thrust saves, unchanged existing authored motion/FX and separate social/life playback, speed/repeat scheduling, canceled/duplicate stages and projectile behavior. Run relevant existing compiler, runner, library, motion-reference, resolver and actual Chromium game/lab regressions; rebuild generated bundle/PWA if changed. Record actual results, preserve T2/T4 pending gates.
 - [ ] Before touching new paths, check latest main and TRACE ownership, update scope only for concrete implementation files and coordinate INFRA-001. Gate: data-only addition of a supported fragment reaches the real editor and actual cast through shared registration without per-skill compiler changes. Document new-content registration steps with one tested example. No new palette work or job progression implementation required; T3 consumes this contract.
 
+### T2.5 data-contract closure (2026-11-30, user narrowed to data fix; no browser gate)
+
+The implemented registration source is [skill-fragments.js](../../../src/core/skill-fragments.js), schema version 1. It holds 19 immutable definitions: legacy procedural thrust (production), 11 previously supported physical authored actions (lab), and 7 reference-only magic/support actions (preview). Existing motion JSON/IDs remain unchanged. The production compiler resolves its legacy action/cost/timing through this catalog; the lab uses full motion-ID lookup and the same catalog for cost/base-power policy instead of suffix-based dispatch.
+
+**Register a fragment:** add a plain data record to `definitions`, using an existing motion ID from the gesture manifest. Example (existing authored action):
+
+```js
+{
+  id: "sword.slash",
+  name: "Cut",
+  weaponTypes: ["sword"],
+  motionId: "claude.combat.slash",
+  proceduralMotionId: null,
+  handlerId: "authored-combat",
+  fxId: "claude.combat.slash",
+  availability: "lab",
+  unlock: {type: "unassigned"},
+  timing: {mode: "motion"},
+  staminaBase: 8,
+  basePower: 14,
+  legacyMotionAlias: true
+}
+```
+
+- `id` is the stable fragment ID, separate from the motion ID. For multiple fragments referencing one motion use unique fragment IDs and `legacyMotionAlias: false` on additional fragments. Only the existing canonical alias is selected by old clip-based lab selection.
+- `motionId` resolves through the existing registry; actual duration, authored phases, grips, keyframes and root movement remain in that record. `fxId` currently references the existing clip-associated FX, not an independent implemented FX registry. `legacy.thrust` is explicitly procedural, with its old timing/cost preserved.
+- Handler/availability pairs are explicit: legacy.thrust/production, authored-combat/lab, reference-only/preview. Preview-only records have null cost and base power. Lab numbers are preserved provisional values. Registering a record does not implement a new handler, grant production availability, or add a profession unlock. Unlock metadata supports basic, unassigned and specialized with specializationId; specialization progression is not yet enabled.
+- Registration validation rejects invalid/duplicate IDs, duplicate canonical aliases, unknown handlers, incompatible or missing motion bindings and invalid costs/timing. Motion-binding verification is exercised against the actual combat JSON in [lab-action-plan.mjs](../../../tests/lab-action-plan.mjs). Existing test entry remains in combat-resolver suite.
+- Verification: 432 identical legacy v1/v2 compiled-plan comparisons; direct fetched-source V8 assertions: skill-engine 30, skill-library 28, skill-runner 30, paid-combat 36, lab-action-plan 164 (including all 18 authored bindings and duplicate/missing/weapon/handler/alias regressions). Node CLI/full checkout unavailable due GitHub DNS in local container; V8 used explicit import/assert/fs/URL/structuredClone adapters. Browser explicitly not required by user and NOT RUN; no runtime bundle source changed. PWA cache bumped to 194 and registers the new module. No change to existing motion files.
+
+**Scope decision:** T2.5 registration/data work is closed. The original larger end-to-end gate (selecting new authored fragments in the regular workbench, production save/compile/cast through authored handlers, and full specialization access enforcement) is not satisfied by a data fix. Preserve this as a concrete T3 prerequisite for real playable integration, not as PASS. Actual approved effect policies, palette tint, production handler integration and visual/device validation remain pending. Existing supported lab actions and legacy thrust behavior remain available.
+
 ## T3 — Mana nature data, skill composition and existing FX migration
 
 ### T3 content scope and palette contract (user direction, 2026-11-30)
+
+- Before claiming a new authored action playable in the regular skill editor, connect the existing T2.5 catalog to actual editor selection, weapon/unlock validation, save/compile and shared paid execution; retain the explicit lab/preview gate until a production handler is implemented. Do not create a second catalog or count a data registration as a live cast.
 
 - The existing 18 motion/FX presets are a small, representative set of actual in-game skills, not the entire future skill catalog or exhaustive weapon/nature combinations. Register reusable skill/action definitions and preserve their individual choreography, silhouette, timing, particles and quality. Do not create every possible recolor as a separate skill or asset.
 - For the same skill, changing the supported mana nature changes the mana FX palette only; the skill's geometry, choreography, timing, emitter behavior and physical weapon/projectile visuals stay the same. Shape differences belong to the skill itself, not a mandatory nature-specific emitter. Keep a neutral/white core and relative gradient detail where present.
@@ -150,4 +184,4 @@ Direct implementation gate passed at a6df021 (actual Chromium paid lab and recip
 
 ## Completion and scope gates
 
-T1, T2, T2.5, T3 and T4 are independent deliverable boundaries (shared resources, actual combat, registered action composition, nature composition, integrated playable acceptance). T3 depends on the T2.5 registration gate. T4 is substantive balancing and real runtime acceptance, not a standalone reporting step. T1 and pure T2/T3 tests may begin after user review; shared file changes require scope coordination. All unfinished spec items remain explicit; do not mark STAT-001 done until the intended scope is implemented and required evidence recorded, or user explicitly narrows scope. No game code changed in this planning commit. Review focus covered in T1–T3, spec sections 1–8→T1/T2/T4, 9→T2, 10→T3, 11–12→all. Independent reviewer not available in this planning session; implementation/browser/CI NOT RUN.
+T1, T2, T2.5, T3 and T4 are independent deliverable boundaries (shared resources, actual combat, registered action composition, nature composition, integrated playable acceptance). T3 consumes the T2.5 data contract and must fulfill the deferred production action integration gate before claiming playable authored skill support. T4 is substantive balancing and real runtime acceptance, not a standalone reporting step. T1 and pure T2/T3 tests may begin after user review; shared file changes require scope coordination. All unfinished spec items remain explicit; do not mark STAT-001 done until the intended scope is implemented and required evidence recorded, or user explicitly narrows scope. No game code changed in this planning commit. Review focus covered in T1–T3, spec sections 1–8→T1/T2/T4, 9→T2, 10→T3, 11–12→all. Independent reviewer not available in this planning session; implementation/browser/CI NOT RUN.
