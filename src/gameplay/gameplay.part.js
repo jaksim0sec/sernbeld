@@ -7834,6 +7834,17 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     button('HP·MP·위치 초기화',()=>reset());const counter=button('반격 OFF',()=>{statCounter=!statCounter;counter.textContent=statCounter?'반격 ON':'반격 OFF';counterWind=counterCooldown=0;});
     const back=button('모션 참조로 이동',()=>location.assign(motionLabURL(true)));
     previewBar.insertBefore(controls,skillRow);
+    const collapse=document.createElement('button');
+    collapse.type='button';collapse.textContent='접기';collapse.setAttribute('aria-expanded','true');
+    collapse.style.cssText='display:block;margin:0 0 .25rem auto;min-height:2.75rem;padding:0 .85rem;border:0;border-radius:2rem;background:#363636;color:white;font:inherit;cursor:pointer';
+    previewBar.prepend(collapse);
+    collapse.onclick=()=>{
+      const collapsed=collapse.getAttribute('aria-expanded')==='true';
+      collapse.setAttribute('aria-expanded',String(!collapsed));
+      collapse.textContent=collapsed?'수치 테스트 펼치기':'접기';
+      for(const child of previewBar.children)if(child!==collapse){if(collapsed){child.dataset.statLabDisplay=child.style.display;child.style.display='none';}else{child.style.display=child.dataset.statLabDisplay??'';delete child.dataset.statLabDisplay;}}
+      previewBar.style.width=collapsed?'max-content':'min(33rem,94vw)';
+    };
     customButton.textContent='실전 시전';customButton.style.cssText='background:#eee;color:#161616;border:0;border-radius:.4rem;padding:.45rem .8rem;font-size:inherit';
     statReport=document.createElement('div');statReport.style.cssText='white-space:pre-line;font-variant-numeric:tabular-nums;line-height:1.45;margin-top:.3rem';previewBar.append(statReport);
     customButton.onclick=()=>{const lab=avatars.gestureLab,record=lab?.selectedRecord;if(!record){statResult='무기와 스킬을 먼저 장착해 줘';return;}const before=player.stats.current('mana'),sp=player.stats.current('stamina');statLog=[];const policy=labActionPolicy(record);const ok=lab.attack(policy?{mana:+mana.value,repeat:+repeat.value,speed:+speed.value,power:+power.value,distribution:distribution.value}:undefined);if(ok)statResult=policy?record.id.split('.').at(-1)+' · B '+policy.basePower+' · 소비 MP '+(before-player.stats.current('mana'))+' / SP '+(sp-player.stats.current('stamina')):'참조 재생 · 순수 마법/지원은 정책 미승인 (피해·마나 소비 없음)';else statResult='시전 거부: 자원, 장착, 이동 상태 확인';};
