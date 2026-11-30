@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {manaNatureProfiles,getManaNature,defaultManaNature,resolveManaNature,tintMagicColor} from '../src/core/mana-natures.js';
+import {skillImpactStyle,skillFragments} from '../src/core/skill-fragments.js';
 import {compileSkill,validateSkill} from '../src/core/skill-engine.js';
 import {createSkillLibrary} from '../src/core/skill-library.js';
 import {createLabActionPlan,executeThrustStage} from '../src/core/combat-actions.js';
@@ -14,6 +15,7 @@ assert.equal(manaNatureProfiles.length,6);
 assert.deepEqual(manaNatureProfiles.map(p=>p.color),['#65C9D8','#FF9950','#B88CFF','#FFD27A','#6FE3A8','#E44959']);
 for(const record of motions){
  const baseline=resolveManaNature({mana:10,motionId:record.id});
+ const fragment=skillFragments.getByMotion(record.id);assert.equal(skillImpactStyle(record.id),fragment.impactStyle);assert.equal(skillImpactStyle(fragment.id),fragment.impactStyle);
  assert.equal(baseline.natureId,defaultManaNature(record.id));
  for(const profile of manaNatureProfiles){
   const v=resolveManaNature({mana:10,motionId:record.id,natureId:profile.id});
@@ -24,6 +26,7 @@ for(const record of motions){
   assert.equal(resolveManaNature({mana:0,motionId:record.id,natureId:profile.id}).visualStyle,null);
  }
 }
+assert.equal(skillImpactStyle('custom.thrust'),'focus');
 assert.equal(getManaNature('unknown'),null);
 assert.throws(()=>resolveManaNature({mana:1,natureId:'unknown'}),/Invalid/);
 assert.throws(()=>resolveManaNature({mana:-1}),/Invalid/);
