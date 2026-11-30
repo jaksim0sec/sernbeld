@@ -44,5 +44,5 @@
     "MOTION-11261538",
     "INFRA-001"
   ],
-  "next": "STAT-001/T2.5: establish registered skill fragments and existing motion-ID binding, unify production/lab validation and execution; T3 depends on this gate. T2 closure and T4 pending validation preserved."
+  "next": "STAT-001/T3: use completed T2.5 data contract; integrate authored fragments into production editor/save/compile/paid execution with weapon/unlock checks, then mana natures/FX. Existing lab/preview gates and T4 pending validation preserved."
 }
