@@ -49,5 +49,5 @@
     "MOVEMENT-002",
     "NPC-11252115"
   ],
-  "next": "T7: verify original weapon/FX preview via gesture-lab browser smoke after full Three.js namespace fix; compare visuals in accessible deployment. Prior source-port limitations retained."
+  "next": "T7: replace combat clip autoplay/temporary prop lifecycle with isolated real equipment + equipped skill runtime test. Equip weapon independently of skill (field and weapon compatibility); selecting a skill must not cast; normal attack input casts repeatedly; weapon stays held through idle, cast, recovery and movement until unequipped. Preserve imported source meshes/FX; use shared item/equipment/skill execution contracts rather than a second preview combat system, with no Kael save mutation. Add regression for select/equip/cast/recast/unequip, existing noncombat previews, and save isolation. Source inspection: gesture-lab hides equipment, gesture-props finish hides attached weapon, bootMotionLab uses testSword + synthetic swing; skill-engine currently supports thrust only. Not implemented or browser verified; previous source-port limitations retained."
 }
