@@ -306,18 +306,31 @@ try{
  const statResults=await page.evaluate(()=>{
   const d=window.__dev,l=d.avatars.gestureLab,p=d.player,t=d.trainingTarget;
   const results=[];
-  for(const mana of [0,10]){
+  for(const [mana,nature] of [[0,'erosion'],[10,'focus'],[10,'erosion']]){
    d.reset();p.teleport(6,-2.7,0,0);p.onGround=true;
    for(let i=0;i<60;i++)d.avatars.update(1/60,i/60,d.combat);
    const before=p.stats.current('mana'),weapon=l.weaponObject;
    document.getElementById('statLabMana').value=String(mana);
+   document.getElementById('statLabNature').value=nature;
    document.getElementById('motionLabCustomCast').click();
    if(l.active!=='claude.combat.slash'||!weapon||l.weaponObject!==weapon||d.combat.swing)throw Error('Stat fixture replaced original weapon or clip');
-   for(let i=0;i<110;i++){d.avatars.update(1/60,1+i/60,d.combat);t.update(1/60);}
+   let trailColor=false;
+   for(let i=0;i<110;i++){d.avatars.update(1/60,1+i/60,d.combat);t.update(1/60);
+    if(mana&&l.active==='claude.combat.slash'&&i>8&&i<20){
+     const T=d.characterTypes,expected=new T.Color(nature==='focus'?'#65C9D8':'#E44959');
+     d.scene.traverse(o=>{const c=o.material?.uniforms?.uCol?.value;if(!c?.isColor)return;const k=Math.max(c.r,c.g,c.b),e=Math.max(expected.r,expected.g,expected.b);if(k>0&&Math.abs(c.r/k-expected.r/e)+Math.abs(c.g/k-expected.g/e)+Math.abs(c.b/k-expected.b/e)<.03)trailColor=true;});
+    }
+   }
+   if(mana&&!trailColor)throw Error('Authored slash palette did not reach shader uniforms: '+nature);
    const stage=d.statReport().stages[0],ap=14*(mana?Math.log2(3):1);
    if(!stage||stage.mana!==mana||Math.abs(stage.ap-ap)>1e-6||Math.abs(stage.damage-ap)>1e-6||t.state.hits!==1||Math.abs(t.combat.health()-(100-ap))>1e-6||p.stats.current('mana')!==before-mana)throw Error('Authored paid stat contact mismatch '+JSON.stringify({mana,stage,hp:t.combat.health(),hits:t.state.hits}));
-   results.push(stage);
+   const impact=d.scene.getObjectByName('confirmed-combat-impact');
+   if(!impact||stage.nature!==(mana?nature:null)||impact.userData.nature!==(mana?nature:'physical'))throw Error('Incorrect confirmed nature');
+   const colors=impact.children.map(o=>o.material?.color?.getHexString()).filter(Boolean);
+   if(mana&&!colors.includes(nature==='focus'?'65c9d8':'e44959'))throw Error('Confirmed impact color mismatch');
+   results.push({...stage,shape:impact.userData.impactShape,parts:impact.children.length});
   }
+  if(results[1].damage!==results[2].damage||results[1].shape!==results[2].shape||results[1].parts!==results[2].parts)throw Error('Nature changed gameplay or impact shape');
   return results;
  });
  console.log('STAT AUTHORED CAST '+JSON.stringify(statResults));
