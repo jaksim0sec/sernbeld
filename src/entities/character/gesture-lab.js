@@ -85,7 +85,7 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
   if(!compatible(r)||!castAllowed()||!gear||!carry?.ready||runner.isActive()||dialog?.open)return false;
   // Imported clips do not have production balance data yet: use the shared
   // execution runner with an explicitly zero-cost isolated test plan.
-  const result=runner.start({duration:r.duration,cost:{stamina:0,mana:0},steps:[{at:0,action:r.id,power:1,mana}]});
+  const result=runner.start({duration:r.duration,cost:{stamina:0,mana:0},steps:[{at:0,action:r.id,power:1,mana:0}]});
   if(!result.ok)return false;
   runner.advance(0);if(!runner.isActive())return false;casts++;return true;
  }

@@ -9,6 +9,7 @@ import {createEntityRegistry} from './src/core/entity-registry.js';
 import {createCombatResolver,createCombatHealth,applyCombatReaction} from './src/core/combat-resolver.js';
 import {createEntityStats,createPlayerStats,checkpointPlayerStats,skillActorFromStats} from './src/core/entity-stats.js';
 import {createResourceSkillRunner} from './src/core/skill-runner.js';
+import {executeThrustStage,labActionPolicy} from './src/core/combat-actions.js';
 import {createItemRuntime, extendItemDefinitions} from './src/core/shared-items.js';
 import {createRegionLifecycle} from './src/core/region-lifecycle.js';
 import {createNpcStateStore,selectNpcLine,npcLinePool,runNpcAction,createDialogueSession,createTopicSession} from './src/core/npc-dialogue.js';
@@ -6775,8 +6776,16 @@ var Combat = class {
   get max(){return this.stats.maximum('health');}
   startSkill(config,onStep){
     if(!this.canAct()||this.swing||this.skillRunner?.isActive())return {ok:false,reason:'busy or unavailable'};
-    if(typeof onStep!=='function')throw new TypeError('Live action executor required');
-    this.skillRunner=createResourceSkillRunner({stats:this.stats,mastery:()=>Save.data.mastery,onStep});
+    if(!this.resolver&&typeof onStep!=='function')return {ok:false,reason:'combat unavailable'};
+    const hand=this.weapon("right")!==FISTS||this.weapon("left")===FISTS?"right":"left",w=this.weapon(hand);
+    const execute=typeof onStep==='function'?onStep:(step,index,receipt)=>{
+      const p=this.player,cp=Math.cos(p.pitch),forward={x:-Math.sin(p.yaw)*cp,y:Math.sin(p.pitch),z:-Math.cos(p.yaw)*cp};
+      executeThrustStage({resolver:this.resolver,sourceId:'player',receipt,basePower:w.dmg,origin:{x:p.pos.x,y:p.pos.y+PLAYER.height-.18,z:p.pos.z},forward,reach:w.reach});
+      // Reuse the existing pose adapter for contact feedback, without a second damage query.
+      const dur=.36/step.speed,spec=maktwoAttackSpec(w.model,dur);
+      this.swing={customVisual:true,hand,w,t:spec.windup+spec.swing*.35,dur,spec,contact:null,aimYaw:p.yaw,aimPitch:p.pitch};
+    };
+    this.skillRunner=createResourceSkillRunner({stats:this.stats,mastery:()=>Save.data.mastery,onStep:execute});
     const result=this.skillRunner.start(config);if(result.ok&&this.player.stamina<=1e-7){this.player.exhausted=true;this.player.running=false;}return result;
   }
   weapon(hand) {
@@ -6808,7 +6817,7 @@ var Combat = class {
     else if (L !== FISTS && R === FISTS) hand = "left";
     this.next = hand === "right" ? "left" : "right";
     const w = this.weapon(hand), dur = 1.15 / w.rate;
-    this.swing = { cast:this.resolver?.begin({sourceId:'player',damage:w.dmg,reaction:w.dmg>=18?'heavy':'hit'}), hand, w, t: 0, dur, spec: maktwoAttackSpec(w.model, dur), contact: null, hit: false,
+    this.swing = { cast:this.resolver?.begin({sourceId:'player',basePower:w.dmg}), hand, w, t: 0, dur, spec: maktwoAttackSpec(w.model, dur), contact: null, hit: false,
       aimYaw: Save.data.settings.view === "third" ? this.player.yaw : null,
       aimPitch: Save.data.settings.view === "third" ? this.player.pitch : null };
   }
@@ -6861,7 +6870,7 @@ var Combat = class {
           this.queued = false;
           this.attack();
         }
-      } else if (!s.contact && s.t >= spec.windup && old < spec.windup + spec.swing) {
+      } else if (!s.customVisual && !s.contact && s.t >= spec.windup && old < spec.windup + spec.swing) {
         const start = clamp2((old - spec.windup) / spec.swing, 0, 1);
         const end = clamp2((s.t - spec.windup) / spec.swing, 0, 1);
         const ease3 = (v) => {
@@ -7759,8 +7768,8 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   const resolver=createCombatResolver({registry:labEntities,worldRay:labRay,onHit:event=>{impacts.hit(event);if(event.targetId==='motion-lab:person'){counterWind=0;counterCooldown=.65;}}});
   let casts=new WeakMap();
   const onLabContact=({kind,record,origin,forward,castToken,from,to,radius})=>{
-    if(!castToken||!record||record.fieldTags?.some(t=>t==='healing'||t==='defense'))return null;
-    if(kind==='begin'){const type=record.weaponTypes[0],magic=record.fieldTags.includes('magic');const cast=resolver.begin({sourceId:'player',damage:type==='greatsword'?24:magic?18:type==='bow'?12:14,reaction:magic?'blast':type==='greatsword'?'heavy':'hit',skillId:record.id});if(cast)casts.set(castToken,cast);return null;}
+    const policy=labActionPolicy(record);if(!castToken||!policy)return null;
+    if(kind==='begin'){const cast=resolver.begin({sourceId:'player',...policy,skillId:record.id});if(cast)casts.set(castToken,cast);return null;}
     const cast=casts.get(castToken);if(!cast)return null;
     if(kind==='segment')return resolver.segment(cast,from,to,radius);
     if(kind==='area')return resolver.area(cast,origin,radius);
@@ -7781,7 +7790,16 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   rig.motion=labSave.data.settings.motion;
   const motionTrace=createMotionTrace();let traceRig=null,traceActor=null;
   const motionExperiment={manifest:()=>motionManifest(),rig:()=>measureRig(avatars.actor),replay:options=>replayMotion(makeCharacter,avatars.profile,options),start:()=>{traceActor=avatars.actor;traceRig=measureRig(traceActor);motionTrace.start();},stop:()=>motionTrace.stop(),read:()=>motionTrace.read()};
-  const reset=()=>{casts=new WeakMap();combat.swing=null;combat.reaction=null;counterWind=counterCooldown=0;avatars.gestureLab?.stop();impacts.reset();player.stats.reset();player.exhausted=false;labHealth.reset();trainingTarget.reset();syncTrainingTarget(0,0);player.teleport(0,0,0,-.10);movementCamera.reset(player);};
+  let customRunner=null;
+  function startCustomSkill(config){
+    if(combat.downed||player.mode!=='walk'||player.swimming||player.traversal||avatars.gestureLab?.active||customRunner?.isActive())return {ok:false,reason:'busy or unavailable'};
+    // Isolated lab fixture: standard AP10, existing reach, full mastery for composition testing.
+    customRunner=createResourceSkillRunner({stats:player.stats,mastery:()=>({physicalControl:3}),onStep:(_step,_index,receipt)=>{
+      const cp=Math.cos(player.pitch),forward={x:-Math.sin(player.yaw)*cp,y:Math.sin(player.pitch),z:-Math.cos(player.yaw)*cp};
+      executeThrustStage({resolver,sourceId:'player',receipt,basePower:10,origin:{x:player.pos.x,y:player.pos.y+.85,z:player.pos.z},forward,reach:2.1});
+    }});return customRunner.start(config);
+  }
+  const reset=()=>{customRunner?.cancel();casts=new WeakMap();combat.swing=null;combat.reaction=null;counterWind=counterCooldown=0;avatars.gestureLab?.stop();impacts.reset();player.stats.reset();player.exhausted=false;labHealth.reset();trainingTarget.reset();syncTrainingTarget(0,0);player.teleport(0,0,0,-.10);movementCamera.reset(player);};
   reset();
   $("hudMapOpen").style.display="none";
   $("bagBtn").style.display="none";
@@ -7827,9 +7845,10 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
       const manualLook=player.look(input);
       movementCamera.prepare(player,input,manualLook,input.independentHeading);
       player.advance(dt,input,[]);
-      if(input.consumeAttack()&&!combat.downed)avatars.gestureLab?.attack();
+      if(input.consumeAttack()&&!combat.downed&&!customRunner?.isActive())avatars.gestureLab?.attack();
       if(input.independentHeading)movementCamera.update(dt,player);
     }
+    if(customRunner?.isActive()){if(combat.downed||player.mode!=='walk'||player.swimming||player.traversal||!ui.travel.hidden)customRunner.cancel();else customRunner.advance(dt);}
     previewBar.hidden=!ui.travel.hidden;
     rig.update(dt,player,labRay);
     if(player.mode==="walk"&&avatars.mode==="first"&&!player.traversal)maktwoAttackCamera(camera,combat.swing,rig.motion,labRay);
@@ -7851,7 +7870,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     ui.setStamina(player,camera,avatars.mode==="third"&&avatars.bodyRoot.visible,ui.travel.hidden);
   };
   renderer.setAnimationLoop(tick);
-  window.__dev={motionLab:true,labEntities,trainingTarget,trainingActor,combatResolver:resolver,playerHealth:labHealth,motionExperiment,collision:{stats:()=>WorldCollision?.debugSnapshot(),probe:(x,z,y)=>{const legacy=playerFloor(x,z,y+PLAYER.step),hit=WorldCollision?.support([x,y,z],{radius:PLAYER.radius,height:PLAYER.body},{maxRise:PLAYER.step});return {legacy,hit,difference:hit?hit.point[1]-legacy:null};}},scene,camera,renderer,renderWaterView,player,input,rig,avatars,fixtures,combat,waterLevel,playerTerrain,playerFloor,playerFootSurface,playerContacts,collidersAt,ui,Save:labSave,reset,frame:()=>tick(performance.now())};
+  window.__dev={motionLab:true,labEntities,trainingTarget,trainingActor,combatResolver:resolver,playerHealth:labHealth,skills:{start:startCustomSkill,actor:()=>skillActorFromStats(player.stats,{physicalControl:3})},motionExperiment,collision:{stats:()=>WorldCollision?.debugSnapshot(),probe:(x,z,y)=>{const legacy=playerFloor(x,z,y+PLAYER.step),hit=WorldCollision?.support([x,y,z],{radius:PLAYER.radius,height:PLAYER.body},{maxRise:PLAYER.step});return {legacy,hit,difference:hit?hit.point[1]-legacy:null};}},scene,camera,renderer,renderWaterView,player,input,rig,avatars,fixtures,combat,waterLevel,playerTerrain,playerFloor,playerFootSurface,playerContacts,collidersAt,ui,Save:labSave,reset,frame:()=>tick(performance.now())};
 }
 async function boot() {
   const canvas2 = document.getElementById("view");
@@ -8117,6 +8136,7 @@ async function boot() {
   };
   const skillWorkbench = createSkillWorkbench({
     library: SkillLibrary,
+    cast:config=>combat.startSkill(config),
     actor:()=>skillActorFromStats(player.stats,Save.data.mastery),
     canOpen: () => !avatars.isOpen && !combat.downed && player.mode === "walk" &&
       ui.bag.hidden && ui.travel.hidden && ui.boardP.hidden && $("intro").hidden &&
@@ -8481,7 +8501,7 @@ async function boot() {
     ui.setLabels(regionActive ? folk.labels(camera, player,t,ambientAllowed,groupLines) : [], camera);
   };
   renderer.setAnimationLoop(tick);
-  window.__dev = { collision:{stats:()=>WorldCollision?.debugSnapshot(),probe:(x,z,y)=>{const legacy=playerFloor(x,z,y+PLAYER.step),hit=WorldCollision?.support([x,y,z],{radius:PLAYER.radius,height:PLAYER.body},{maxRise:PLAYER.step});return {legacy,hit,difference:hit?hit.point[1]-legacy:null};}}, playerTerrain, playerFloor, playerFootSurface, playerContacts, maktwoWorldRay, stairs:STAIRS, stairBounds:[STAIR_MIN_V,STAIR_MAX_V], graphics: {set: applyGraphics, get: () => graphicsKey(Save.data.settings.graphics), presets: GRAPHICS}, terrain, grass, rocks, gatherables, avatars,characterTypes,studioFactory, cutstoneBridge, fullMap, miniMap, collidersAt, groundAt, occupiedAt, renderer, scene, camera, player, input, rig, World, teleport, region, entities: WorldEntities, regions: WorldRegions, events: GameEvents, npcState: NpcState, livingWorld: living.ok?{snapshot:living.snapshot}: {status:living}, inventory: Inventory, skills: {validate:validateSkill, compile:compileSkill, library:SkillLibrary, actor:()=>skillActorFromStats(player.stats,Save.data.mastery),start:(config,execute)=>combat.startSkill(config,execute)},stats:()=>player.stats.snapshot(), forest, veg, nodes, explore, ui, Save, clock, folk, society, Guild, combat, frame: () => tick(performance.now()) };
+  window.__dev = { collision:{stats:()=>WorldCollision?.debugSnapshot(),probe:(x,z,y)=>{const legacy=playerFloor(x,z,y+PLAYER.step),hit=WorldCollision?.support([x,y,z],{radius:PLAYER.radius,height:PLAYER.body},{maxRise:PLAYER.step});return {legacy,hit,difference:hit?hit.point[1]-legacy:null};}}, playerTerrain, playerFloor, playerFootSurface, playerContacts, maktwoWorldRay, stairs:STAIRS, stairBounds:[STAIR_MIN_V,STAIR_MAX_V], graphics: {set: applyGraphics, get: () => graphicsKey(Save.data.settings.graphics), presets: GRAPHICS}, terrain, grass, rocks, gatherables, avatars,characterTypes,studioFactory, cutstoneBridge, fullMap, miniMap, collidersAt, groundAt, occupiedAt, renderer, scene, camera, player, input, rig, World, teleport, region, entities: WorldEntities, regions: WorldRegions, events: GameEvents, npcState: NpcState, livingWorld: living.ok?{snapshot:living.snapshot}: {status:living}, inventory: Inventory, skills: {validate:validateSkill, compile:compileSkill, library:SkillLibrary, actor:()=>skillActorFromStats(player.stats,Save.data.mastery),start:(config)=>combat.startSkill(config)},stats:()=>player.stats.snapshot(), forest, veg, nodes, explore, ui, Save, clock, folk, society, Guild, combat, frame: () => tick(performance.now()) };
 }
 boot().catch((e) => {
   console.error(e);

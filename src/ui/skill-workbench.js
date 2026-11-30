@@ -43,13 +43,14 @@ function buildGeometry(svg) {
 }
 function rune() {return icon("ui-thrust");}
 
-export function createSkillWorkbench({library,canOpen,enter,leave,actor=()=>PREVIEW_ACTOR}) {
+export function createSkillWorkbench({library,canOpen,enter,leave,cast,actor=()=>PREVIEW_ACTOR}) {
   const byId=id=>document.getElementById(id);
   const panel=byId('skillWorkbench'), toolbar=byId('skillsBtn'), satellite=byId('skillSatellite');
   const stage=byId('skillStage'), main=byId('skillMain'), core=byId('skillCore');
   const diagram=byId('skillDiagram'), ring=byId('skillManaRing'), slots=byId('skillSlots');
   const mini=byId('skillOptions'), preview=byId('skillPreview'), save=byId('skillSave');
   const status=byId('skillStatus'),close=byId('skillClose');
+  const live=document.createElement('button');live.type='button';live.className='skill-tool';live.id='skillCast';live.textContent='시전';live.setAttribute('aria-label','실전 시전');live.title='실제 마나와 스태미나를 소비해 시전';live.hidden=typeof cast!=='function';save.after(live);
   let config=fresh(), selected=-1, opener=null, frame=0, hold=null, drag=null, dragFinishedAt=-Infinity;
   let plan=null;
   buildGeometry(diagram);
@@ -191,7 +192,7 @@ export function createSkillWorkbench({library,canOpen,enter,leave,actor=()=>PREV
       '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 15v34M15 32h34" stroke="currentColor" stroke-width="1.6" opacity=".65"/></svg>';
     if(!config.actions.some(a=>a.slot===selected))selected=-1;
     renderSlots();renderMini();
-    preview.disabled=save.disabled=!count;
+    preview.disabled=save.disabled=live.disabled=!count;
     save.classList.remove('saved','save-error');
     status.value=count?`${count}개 행동 · 총 마나 ${config.manaInjection}`:'행동을 추가할 수 있어';
   }
@@ -225,6 +226,7 @@ export function createSkillWorkbench({library,canOpen,enter,leave,actor=()=>PREV
       updateSatellite();save.classList.add('saved');status.value='기술을 저장했어';
     }catch{save.classList.add('save-error');status.value='기술을 저장할 수 없어';}
   });
+  live.addEventListener('click',()=>{if(!plan||typeof cast!=='function')return;const result=cast(config);if(result?.ok)dismiss();else status.value='시전 불가 · '+(result?.reason??'현재 상태');});
   preview.addEventListener('click',()=>{
     if(!plan||runner.isActive())return;
     cancelPreview();runner.start(plan);
