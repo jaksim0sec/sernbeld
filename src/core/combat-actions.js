@@ -1,10 +1,11 @@
+import {skillFragments, fragmentMotionMatches, fragmentStaminaCost} from './skill-fragments.js';
 // Provisional lab action fixtures. Visual reference mana is not gameplay mana.
 export const MANA_NATURES=Object.freeze(['focus','burst','conduction','anchor','circulation','erosion']);
 export function impactNature(mana,nature){return mana>0?(MANA_NATURES.includes(nature)?nature:'focus'):null;}
-const PHYSICAL=Object.freeze({slash:14,backhand:14,cleave:14,dash:14,gsweep:24,gspin:24,gslam:24,shot:12,pierce:12,backstep:12,rain:12});
 export function labActionPolicy(record){
- const id=record?.id?.split('.').at(-1),basePower=Object.hasOwn(PHYSICAL,id)?PHYSICAL[id]:null;
- return basePower!==null&&record.category==='combat'&&record.fieldTags?.includes('physical')?{basePower,mana:0}:null;
+ const fragment=skillFragments.getByMotion(record?.id);
+ return fragment?.availability==='lab' && fragmentMotionMatches(fragment,record)
+   ? {basePower:fragment.basePower,mana:0} : null;
 }
 export function executeThrustStage({resolver,sourceId,receipt,basePower,origin,forward,reach}){
  if(!receipt||!Number.isFinite(reach)||reach<=0||!origin||!forward||![origin.x,origin.y,origin.z,forward.x,forward.y,forward.z].every(Number.isFinite))return null;
@@ -45,5 +46,5 @@ export function createLabActionPlan(record,{mana=0,repeat=1,speed=1,power=1,dist
  !Number.isSafeInteger(mana)||mana<0||!Number.isInteger(repeat)||repeat<1||repeat>3||
  ![.75,1,1.25].includes(speed)||![.75,1,1.25].includes(power)||!['even','last'].includes(distribution)||(nature!==undefined&&!MANA_NATURES.includes(nature)))return null;
  const duration=record.duration/speed,steps=Array.from({length:repeat},(_,i)=>({at:i*duration,action:record.id,power,speed,...(nature===undefined?{}:{nature}),mana:distribution==='last'?(i===repeat-1?mana:0):Math.floor(mana/repeat)+(i<mana%repeat?1:0)}));
- return {duration:duration*repeat,steps,cost:{mana,stamina:Math.ceil(8*repeat*power*speed**2)}};
+ return {duration:duration*repeat,steps,cost:{mana,stamina:fragmentStaminaCost(skillFragments.getByMotion(record.id),repeat,speed,power)}};
 }
