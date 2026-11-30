@@ -58,7 +58,7 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
   if(active)stop();gear?.dispose();gear=null;stance=null;gearActor=actor;stanceClock=0;stanceMove=0;
   if(type==='none')return true;
   const record=registry.get('claude.stance.'+type);if(!record)throw Error('Missing equipped stance '+type);
-  gear=createGestureProps(T,actor,record,{quality,mana,persistent:true});
+  gear=createGestureProps(T,actor,record,{quality,mana,persistent:true,getOrigin:()=>getPlayer().renderPos});
   stance={record,sampler:registry.sample(record.id,{...gestureRigMetrics(T,actor),seatHeight:.53})};
   return true;
  }
@@ -141,7 +141,7 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
   if(!cast&&!transition&&!keepSequence)last={kind:'clip',id};
   try{
    if(cast){if(props&&props!==gear)props.dispose();props=gear;gear.setVisible(true);if(!gear.begin(record,{quality,mana}))throw Error('Incompatible equipped weapon');}
-   else {gear?.setVisible(false);if(!props||!props.change(record)){props?.dispose();props=null;props=createGestureProps(T,actor,record,{quality,mana});}}
+   else {gear?.setVisible(false);if(!props||!props.change(record)){props?.dispose();props=null;props=createGestureProps(T,actor,record,{quality,mana,getOrigin:()=>getPlayer().renderPos});}}
   }catch(error){console.error('Gesture props',error);stop();if(info)info.textContent='원본 소품/이펙트 생성 실패: '+error.message;return false;}
   if(button&&!cast)button.textContent=sequence?'제스처 · '+(sequence.index+1)+'/'+sequence.recipe.steps.length:'제스처 · 재생 중';
   syncControls();if(dialog?.open)dialog.close();return true;
