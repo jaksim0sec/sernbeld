@@ -71,7 +71,7 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
   if(!result.ok)return false;
   runner.advance(0);if(!runner.isActive())return false;casts++;return true;
  }
- function idleStance(step,combat){
+ function idleStance(step,combat,motion){
   const p=getPlayer(),actor=getActor();
   if(!stance||!gear||!actor||!getThird()||combat?.swing||actor._schoolyardMotion?.active)return;
   // Stationary previews still use allowed(); equipped gear must not lose its
@@ -83,7 +83,7 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
   stanceMove+=(target-stanceMove)*(1-Math.exp(-step*12));
   if(Math.abs(target-stanceMove)<.001)stanceMove=target;
   stanceClock+=step;
-  applyGestureTargets(T,actor,stance.sampler(stanceClock),stance.record,solveFoot,{locomotion:stanceMove});
+  applyGestureTargets(T,actor,stance.sampler(stanceClock),stance.record,solveFoot,{locomotion:Math.max(stanceMove,motion?.pivotWeight??0)});
  }
  function allowed(){
   const p=getPlayer();return p.mode==='walk'&&p.onGround&&!p.renderTraversal&&!p.traversal&&!p.swimming&&!p.slide&&Math.hypot(p.vel.x,p.vel.z)<=.18&&isFlat();
@@ -141,10 +141,10 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
   const p=getPlayer(),actor=getActor();
   if(active.actor!==actor||active.teleportId!==p.teleportId||!(active.cast?castAllowed():allowed())||(!active.cast&&!getThird())||combat?.swing||actor._schoolyardMotion?.active)stop();
  }
- function update(dt,combat){
+ function update(dt,combat,motion){
   attach();guard(combat);if(registry)syncGear();const step=Math.max(0,Math.min(.12,dt));
   if(!active){if(tail&&(tail.actor!==getActor()||!allowed()||!tail.tickTail(step))){tail.dispose();tail=null;}
-   idleStance(step,combat);gear?.idle(step);return;}
+   idleStance(step,combat,motion);gear?.idle(step);return;}
   if(!active.cast)gear?.idle(step);
   const a=active,actor=a.actor;
   try{
@@ -162,7 +162,7 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
     if(w>0){for(const item of Object.values(getWeapons()))if(item)item.visible=false;props?.update(Math.min(a.elapsed,a.record.duration));}
     else stop();return;
    }
-   const delta=(props?.advance(step)??step)*(a.cast?1:rate);a.elapsed+=delta;if(a.cast){runner.advance(delta);idleStance(step,combat);}
+   const delta=(props?.advance(step)??step)*(a.cast?1:rate);a.elapsed+=delta;if(a.cast){runner.advance(delta);idleStance(step,combat,motion);}
    const base=captureGesturePose(actor),stageDuration=sequence?sequence.recipe.steps[sequence.index].duration:a.record.loop?Infinity:a.record.duration;
    const time=Math.min(a.elapsed,stageDuration);
    const sample=a.sampler(time);

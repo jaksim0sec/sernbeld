@@ -665,7 +665,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
    poseGrip(T,actor,side,_grip,_blade,_inward,_pole);
   }
   blendTraversalBoundary(dt,renderPos);
-  gestureLab?.update(dt,combat);
+  gestureLab?.update(dt,combat,motion);
  }
  // Ground-adaptive two-segment leg pose. This is presentation only; it
  // never writes player position/velocity. Preserve the swing phase and lift

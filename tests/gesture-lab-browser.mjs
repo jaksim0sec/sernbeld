@@ -127,6 +127,22 @@ try{
   for(let n=0;n<60;n++)d.avatars.update(1/60,2+n/60,d.combat);
   if(relative(w).angleTo(standing)>.15)throw Error('Armed gait did not settle to stance');
   if(l.weaponObject!==w||!w.visible)throw Error('Movement discarded weapon');
+  // Stationary keyboard rotation uses the existing locomotion pivot.
+  const p=d.player,prior={keyboard:p.keyboardSteering,facing:p.facingYaw};
+  p.keyboardSteering=true;
+  p.facingYaw=p.yaw;
+  p.vel.x=p.vel.z=0;
+  for(let n=0;n<60;n++)d.avatars.update(1/60,3+n/60,d.combat);
+  const start=a.B.shin_left.quaternion.clone(),root=a.group.quaternion.clone();
+  let pivotLeg=false;
+  for(let n=0;n<60;n++){
+   p.facingYaw+=.045;
+   d.avatars.update(1/60,4+n/60,d.combat);
+   if(a.B.shin_left.quaternion.angleTo(start)>.10)pivotLeg=true;
+   if(relative(w).angleTo(standing)>.55)throw Error('Pivot lost equipped grip orientation');
+  }
+  if(a.group.quaternion.angleTo(root)<.6||!pivotLeg)throw Error('Armed stationary turn froze the legs');
+  p.keyboardSteering=prior.keyboard;p.facingYaw=prior.facing;
   if(!l.equipSkill('claude.combat.backhand')||l.active||l.weaponObject!==w)throw Error('Skill swap replaced weapon or autoplayed');
   if(l.equipSkill('claude.combat.shot'))throw Error('Incompatible skill accepted');
   if(!l.equipWeapon('bow')||l.equippedSkill||l.weaponObject===w||l.weaponObject?.parent!==d.avatars.actor.B.hand_left||w.parent)throw Error('Weapon swap did not update equipment');

@@ -50,5 +50,5 @@
     "MOVEMENT-002",
     "NPC-11252115"
   ],
-  "next": "T7 Aegis visual compositing and tail anchor correction, focused Aegis/Mend browser assertions added; exact visual symptom and new deployment not yet verified. Existing gait/contact verification and production skill integration remain separate."
+  "next": "T7 equipped stationary turn now reuses existing Schoolyard pivotWeight; focused turn, gait and Aegis browser checks and deployment pending. Production combat integration separate."
 }
