@@ -284,6 +284,19 @@ try{
   d.reset();if(d.playerHealth.health()!==100||d.scene.getObjectByName('confirmed-combat-impact'))throw Error('Player combat reset failed');
   l.equipWeapon('none');
  });
+ // Paid custom skill must hit the real registered target, spend once, and preserve the isolated save.
+ await page.evaluate(async()=>{
+  const d=window.__dev,p=d.player,target=d.trainingTarget;
+  d.reset();p.teleport(6,-2.1,0,0);p.onGround=true;d.input.keys.clear();d.input.stick.x=d.input.stick.y=0;
+  const mana=p.stats.current('mana'),sp=p.stats.current('stamina');
+  const config={discipline:'physical',baseAction:'thrust',repeat:1,speed:1,power:1,manaInjection:10,energyDistribution:'even'};
+  if(!document.getElementById('motionLabCustomCast')||!d.skills.start(config).ok)throw Error('Paid lab skill unavailable');
+  if(p.stats.current('mana')!==mana-10||p.stats.current('stamina')!==sp-8||d.skills.start(config).ok)throw Error('Paid lab resource or busy gate failed');
+  for(let i=0;i<36;i++){await new Promise(r=>setTimeout(r,20));d.frame();}
+  const expected=100-10*Math.log2(3);
+  if(target.state.hits!==1||Math.abs(target.combat.health()-expected)>1e-6||p.stats.current('mana')!==mana-10)throw Error('Paid lab contact did not commit exactly once '+JSON.stringify({hits:target.state.hits,hp:target.combat.health(),mana:p.stats.current('mana')}));
+  d.reset();
+ });
  await page.goto(home,{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>!!window.__dev?.inventory,{},{timeout:180000});
  await completeCharacterCreation(page);

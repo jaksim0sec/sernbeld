@@ -34,7 +34,7 @@ assert.equal(ledger.accept({id:'support:1',kind:'support',successful:true}),5);
 const statusEvent={id:'status:1',sourceId:'a',type:'stun'};
 assert.equal(createStatusEffectLedger().apply(statusEvent),null);
 const effects=createStatusEffectLedger({policies:{stun:(_e,c)=>c?.immune?null:{duration:2,mode:'refresh'}}});
-assert.equal(effects.apply(statusEvent,{immune:true}),null);
+assert.equal(effects.apply({...statusEvent,id:'immune:1'},{immune:true}),null);assert.equal(effects.apply({...statusEvent,id:'immune:1'}),null);
 const stun=effects.apply(statusEvent);assert.equal(stun.type,'stun');assert.equal(effects.apply(statusEvent),null);
 effects.tick(1);assert.equal(effects.apply({...statusEvent,id:'status:2'}).id,stun.id);assert.equal(effects.tick(1).length,0);assert.equal(effects.tick(1).length,1);assert.equal(effects.read().length,0);
 effects.apply({...statusEvent,id:'status:3'});assert.equal(effects.cancelSource('a'),1);
