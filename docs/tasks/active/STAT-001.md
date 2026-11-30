@@ -112,3 +112,6 @@ AP·실제 피해·피격 단계·특수 효과 계약, 실제 상호 공격과 
 - 원인: 세로 flex scroll panel의 자식 row가 기본 flex-shrink로 높이 0까지 축소. stat lab의 직접 자식만 shrink 방지하여 원래 무기/스킬 장착, 라이브러리 및 수치 조작을 유지하고 세로 스크롤로 해결. 격리 Chromium HTML/CSS 재현에서 780×360 및 360×780 모두 row 0→44px, 실제 click PASS. 실제 게임 회귀에는 780×360 및 390×844 row 높이 및 클릭 가능성 검사를 추가. 실제 전체 게임 Chromium 재실행은 NOT RUN (로컬 GitHub DNS 제한). PWA 198; 오프라인 미확인.
 - TRACE 충돌: NPC-11252115의 CURRENT_STATE.md 점유를 보존하고 STAT-001에서 해당 파일의 독점 범위만 해제; 해당 문서 내용은 변경하지 않음. HUD CSS의 다른 active 점유 없음. 실제 check-infra 재실행 NOT RUN.
 - T4 PARTIAL. 정식 authored browser, 실제 DPS/TTD·save/모바일/오프라인, 기존 traversal/garment 게이트 및 수치·정책 승인 미완료. 기존 스킬/장착 UI 유지; 미승인 효과나 성장·행운 확률은 활성화하지 않음. 다음 최신 CI에서 실게임 클릭 및 이어지는 회귀 확인.
+
+## MOVEMENT-002 우선 복구에 따른 순차 범위 인계 (2026-12-01)
+사용자 등반 오류 집중 수정 지시로 gameplay/game.js/sw.js/player-physics 편집 범위만 MOVEMENT-002로 인계. STAT-001/T4의 구현·검증 의무 유지, 이동 작업 이후 재조정. 77d9aba CI의 모션랩 버튼 접근 후 `Attack input failed or replaced equipment` 회귀 확인; 기존 통합/수치/장착 검증은 미완료 상태로 보존.

@@ -50177,6 +50177,11 @@ function traversalInclinedHandReach(surface,root,hold,tilt,retained=false) {
   const sin=Math.sin(tilt),cos=Math.cos(tilt);
   const outward=dx*surface.nx+dz*surface.nz;
   const bodyHeight=dy*cos-outward*sin;
+  // The tilted shoulder projection extends the reach envelope on a steep
+  // face, but not across a shallow upper facet of a curved mesh. A crest
+  // can still be a valid nearby hold; never use tilt to reach beyond the
+  // ordinary horizontal envelope there.
+  if(hold.normal?.y>COS_SLIDE&&Math.hypot(dx,dz)>.85)return false;
   const shoulderAdvance=1.35*sin;
   return bodyHeight>=(retained?.80:1.10)&&
     Math.hypot(dx+surface.nx*shoulderAdvance,dz+surface.nz*shoulderAdvance)<=.85;

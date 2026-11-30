@@ -747,13 +747,24 @@ for(const a of [3.04,4.64,6.24,1.44]){
 }
 
 {
-  const select=new Function('traversalHold',part(game,'function traversalInclinedHandReach','function traversalBody')+';return traversalContacts;');
+  const source=part(game,'function traversalInclinedHandReach','function traversalBody');
+  const select=new Function('traversalHold','COS_SLIDE',source+';return traversalContacts;');
+  const canReach=new Function('COS_SLIDE',source+';return traversalInclinedHandReach;')(Math.cos(50*Math.PI/180));
+  // Representative far, shallow upper facet from the measured boulder failure.
+  // Tilt projection is valid on steep slopes, not as extra horizontal reach on a crest.
+  const root={x:29.90616813172017,y:.66,z:4.005533271603911};
+  const shallow={point:{x:28.79,y:1.8,z:4.24},normal:{x:.4006520144886585,y:.8822675782734163,z:.2471474936424422}};
+  const surface={nx:1,nz:0};
+  assert(!canReach(surface,root,shallow,.45804121711400636),'distant shallow crest accepted as an inclined handhold');
+  assert(!canReach(surface,root,shallow,.45804121711400636,true),'retained shallow crest exceeds reach envelope');
+  assert(canReach(surface,root,{...shallow,point:{x:29.16,y:1.8,z:4.24}},.45804121711400636),'near shallow crest rejected');
+  
   for(const angle of [51,55,60,65,70,75,80,85,90])for(const yaw of [0,.7,1.57,2.8])for(const gap of [.368,.448,.528]){
     const tilt=(90-angle)*Math.PI/180,nx=Math.sin(yaw),nz=Math.cos(yaw);
     const surface={nx,nz,meshId:'incline'};
     const root={x:nx*gap,y:0,z:nz*gap};
-    const hold=(surface,side,y)=>({point:{x:nz*side-nx*y*Math.tan(tilt),y,z:-nx*side-nz*y*Math.tan(tilt)}});
-    const contacts=select(hold)(surface,0,0,tilt,1,root);
+    const hold=(surface,side,y)=>({point:{x:nz*side-nx*y*Math.tan(tilt),y,z:-nx*side-nz*y*Math.tan(tilt)},normal:{x:nx*Math.cos(tilt),y:Math.sin(tilt),z:nz*Math.cos(tilt)}});
+    const contacts=select(hold,Math.cos(50*Math.PI/180))(surface,0,0,tilt,1,root);
     assert(contacts,'inclined stance rejected '+angle);
     for(const [i,h] of contacts.hands.entries()){
       const want=(i===0?1.36:1.58)*Math.cos(tilt);
@@ -761,7 +772,7 @@ for(const a of [3.04,4.64,6.24,1.44]){
     }
     if(tilt>1e-6){
       const lowOnly=(surface,side,y)=>y<.55?hold(surface,side,y):null;
-      assert(!select(lowOnly)(surface,0,0,tilt,1,root),'waist-level fallback accepted '+angle);
+      assert(!select(lowOnly,Math.cos(50*Math.PI/180))(surface,0,0,tilt,1,root),'waist-level fallback accepted '+angle);
     }
   }
   console.log('PASS inclined hand selection: 108 planar stances, low-only rejection');

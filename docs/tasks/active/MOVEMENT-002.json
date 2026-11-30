@@ -5,12 +5,16 @@
   "detail": "docs/tasks/active/MOVEMENT-002.md",
   "scope": [
     "tests/studio-model.mjs",
-    "tests/world-collision-browser.mjs"
+    "tests/world-collision-browser.mjs",
+    "src/gameplay/gameplay.part.js",
+    "game.js",
+    "sw.js",
+    "tests/player-physics.mjs"
   ],
   "contracts": [
     "docs/contracts/CHARACTER_RIG.md",
     "docs/validation/VALIDATION_POLICY.md"
   ],
   "dependencies": [],
-  "next": "Boulder wrist regression: inspect instrumented real-rig Chromium worst frame, then isolate and correct reach/leg fit ordering without weakening contacts, preserve other traversal regressions."
+  "next": "Verify real boulder regression and all traversal routes at fix SHA; evaluate remaining angle-specific contact gaps separately before closure."
 }

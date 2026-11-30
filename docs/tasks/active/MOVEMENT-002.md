@@ -80,3 +80,8 @@ Transferred only `src/entities/character/studio-integration.js` to MOTION-112615
 
 ## 바위 등반 손목 접촉 회귀 조사 (2026-12-01)
 - 기준 e426907; 이전 실제 Chromium 67c753d에서 남성 0° 바위 등반 wristGap .1092567m (허용 .03m), 발목 .02055m, 몸통 관통 0, 착지 성공. 기존 실패 assertion 그대로 유지하고 최악 접촉 프레임의 실제 손목/어깨/목표, 해부학적 도달 범위, 몸통/물리 위치, 표면 방향·단계 진행률 로그를 추가. 최근 9b8e1a1의 팔 도달 보정 후 다리 몸통 기울기/하강 적용 순서가 원인 후보이며 실제 측정 전 확정하지 않음. 로컬 Git DNS 불가, CI 재현 대기. 변경은 테스트 진단만.
+
+## 바위 손목 회귀 원인 후보 검증 및 표면별 도달 범위 수정 (2026-12-01)
+- 사용자 우선순위 변경에 따라 STAT-001의 gameplay/game.js/sw.js/player-physics 편집 범위를 순차 인계. STAT-001 기능·검증 의무는 유지. 이전 9b8e1a1 [CI 46364940215](https://github.com/jaksim0sec/sernbeld/actions/runs/46364940215) 바위 0° 남/녀 손목 오차 약 0, 이후 경사 접점 변경 b090198 및 기록 3f5836a5 [CI 46366392702](https://github.com/jaksim0sec/sernbeld/actions/runs/46366392702)에서 동일 .1092567m 회귀. 무릎 보정 자체를 원인으로 단정하지 않음.
+- 77d9aba [CI 46488756080](https://github.com/jaksim0sec/sernbeld/actions/runs/46488756080) 실제 남성 0° 실패 프레임 t=.5797101, 이동 왼손, 기울기 .458041rad, 어깨-목표 .656235m, 최대 팔 길이 .546978m, 손목 오차 .109257m, 접점 normal.y=.882268(완만한 상부 facet), 착지 성공/몸통 관통 0. 가설: 경사 보정이 완만한 상부 facet에 기존 .85m 수평 제한을 넘기는 접점을 허용. 물리 홀드 선택에서만 해당 경우 기존 수평 제한을 복원; 정상 급경사 평면의 tilted shoulder projection 및 낮은 손 거절, 팔/무릎 리그와 카메라/전투 로직 유지. 모든 실제 곡면 및 턱 오르기 접촉 품질이 해결됐다고 간주하지 않음.
+- 검증: 실제 소스 추출 V8에서 진단 수치 기반 대표 완만 facet fixture RED (distant shallow crest accepted) → GREEN (423 assertions, 기존 108 경사 조합, 낮은 홀드 거절, 가까운 crest 및 retained hold 포함). 대표 fixture 좌표는 실제 손목 목표를 참고한 합성 접점이며 실측 손바닥 좌표는 아님. 기존 6-part concat 동일 확인 후 동일 방식 game.js 재생성, PWA 199. native Node/Chromium 전체는 미실행(로컬 Git DNS 제한); 최신 CI에서 기존 기준 3cm 유지한 실제 바위/램프/수영/착지 검증 확인 필요. 기존 다른 각도의 바위 lip/hand gap도 별도 추적. 이전 진단 CI gesture-lab-browser의 Attack input failed or replaced equipment는 STAT-001에 보존.
