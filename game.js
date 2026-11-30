@@ -50165,8 +50165,22 @@ function traversalHold(surface,side,y,along) {
 }
 // A latch acquires all four holds. A climb step only searches for its
 // moving hand and opposite foot; the other two are existing anchors.
-function traversalContacts(surface,y,along,scale,lead,root=null,moving=null,resolve=null) {
-  const hands=[],feet=[];
+// A tilted body moves its shoulders uphill: use the shoulder projection
+// rather than the feet as the horizontal reach origin on inclined faces.
+function traversalInclinedHandReach(surface,root,hold,tilt,retained=false) {
+  const dx=hold.point.x-root.x,dz=hold.point.z-root.z,dy=hold.point.y-root.y;
+  const sin=Math.sin(tilt),cos=Math.cos(tilt);
+  const outward=dx*surface.nx+dz*surface.nz;
+  const bodyHeight=dy*cos-outward*sin;
+  const shoulderAdvance=1.35*sin;
+  return bodyHeight>=(retained?.80:1.10)&&
+    Math.hypot(dx+surface.nx*shoulderAdvance,dz+surface.nz*shoulderAdvance)<=.85;
+}
+function traversalContacts(surface,y,along,tilt,lead,root=null,moving=null,resolve=null) {
+  const hands=[],feet=[],scale=Math.cos(tilt);
+  const inclined=Math.abs(tilt)>1e-6;
+  const base=inclined&&!root?traversalAcross(surface,0,along):null;
+  const handRoot=root??(base?{x:base.x+surface.nx*TRAVERSE_WALL_GAP,y,z:base.z+surface.nz*TRAVERSE_WALL_GAP}:null);
   const steepSide=surface.steepSide;
   for(const sign of [-1,1]) {
     const index=sign===-1?0:1,needHand=moving===null||moving===index,needFoot=moving===null||moving!==index;
@@ -50178,7 +50192,8 @@ function traversalContacts(surface,y,along,scale,lead,root=null,moving=null,reso
     for(const drop of needHand?[0,.14,.28,.42,.56,.70,.84,.98]:[]) {
       if(steepSide&&want-drop<y+.94)break;
       hand=resolve?resolve(sign*.195,want-drop):traversalHold(surface,sign*.195,want-drop,along);
-      if(hand&&(!root||Math.hypot(hand.point.x-root.x,hand.point.z-root.z)<=.85))break;
+      if(hand&&(inclined?traversalInclinedHandReach(surface,handRoot,hand,tilt):
+        !root||Math.hypot(hand.point.x-root.x,hand.point.z-root.z)<=.85))break;
       hand=null;
     }
     // A face that starts a little above the ground (a building on its
@@ -50451,7 +50466,7 @@ function* traversalMeshPoses(surface,face,y,lead,moving=null){
         if(safe){tilt=candidate;break;}
       }
     }
-    const contacts=traversalContacts(surface,y,along,Math.cos(tilt),lead,to,moving);
+    const contacts=traversalContacts(surface,y,along,tilt,lead,to,moving);
     if(contacts)yield {to,along,tilt,contacts};
   }
 }
@@ -50514,7 +50529,7 @@ function traversalStart(player,dx,dz,automatic=false) {
           const q=traversalAcross(face,side,0);
           return traversalHold(face,side,y,0)??traversalCoplanarAt(q.x,q.z,y,face.nx,face.nz);
         }:null;
-        const contacts=traversalContacts(face,to.y,0,1,1,null,null,resolve);
+        const contacts=traversalContacts(face,to.y,0,0,1,null,null,resolve);
         if(!contacts)return null;
         const action={kind:"latch",surface:face,from:p.clone(),to,entryVia:traversalEntryVia(face,p),along:0,tilt:0,...contacts,duration:.30,elapsed:0};
         return traversalPathClear(action)?action:null;
@@ -50577,7 +50592,7 @@ function traversalStart(player,dx,dz,automatic=false) {
     if(y-p.y>=.09&&y-p.y<=.65){
       const tilt=Math.atan(1/grade);
       const to=new Vector3(foot.x+surface.nx*TRAVERSE_WALL_GAP,y,foot.z+surface.nz*TRAVERSE_WALL_GAP);
-      const contacts=traversalContacts(surface,to.y,along,Math.cos(tilt),1);
+      const contacts=traversalContacts(surface,to.y,along,tilt,1);
       if(contacts){
         const action={kind:"latch",surface,from:p.clone(),to,along,tilt,...contacts,duration:.30,elapsed:0};
         if(traversalPathClear(action))return action;
@@ -50603,7 +50618,7 @@ function traversalHandoff(surface,p) {
   return best?traversalBindFace(best.surface):null;
 }
 function traversalStep(player,old,surface,to,along,tilt,moving,lead,knownContacts=null) {
-  const contacts=knownContacts??traversalContacts(surface,to.y,along,Math.cos(tilt),lead,surface.meshId?to:null,moving);
+  const contacts=knownContacts??traversalContacts(surface,to.y,along,tilt,lead,surface.meshId?to:null,moving);
   if(!contacts)return null;
   const hands=old.hands.slice(),feet=old.feet.slice();
   hands[moving]=contacts.hands[moving];feet[1-moving]=contacts.feet[1-moving];
@@ -50612,8 +50627,11 @@ function traversalStep(player,old,surface,to,along,tilt,moving,lead,knownContact
   // On wall/mesh stances, apply the existing horizontal hold envelope to
   // retained as well as acquired contacts. Sloped terrain uses a different
   // tilted body frame; this is not an anatomical IK reach guarantee.
+  const retainedHand=hands[1-moving];
+  const inclined=Math.abs(tilt)>1e-6;
+  if(inclined&&!traversalInclinedHandReach(surface,to,retainedHand,tilt,true))return null;
   if(surface.meshId||surface.box){
-    for(const hold of [hands[1-moving],feet[moving]])if(Math.hypot(hold.point.x-to.x,hold.point.z-to.z)>.85)return null;
+    for(const hold of inclined?[feet[moving]]:[retainedHand,feet[moving]])if(Math.hypot(hold.point.x-to.x,hold.point.z-to.z)>.85)return null;
     if(surface.steepSide){
       const hold=hands[1-moving].point,across=(hold.x-to.x)*surface.nz-(hold.z-to.z)*surface.nx;
       if(hold.y<to.y+.91||Math.abs(across-(moving===0?.14:-.14))>.31)return null;
@@ -50841,7 +50859,7 @@ function traversalCoplanarStep(player,old,dir,stride,rise) {
     if(hold)crossed||=different(hold.surface);
     return hold;
   };
-  const contacts=traversalContacts(next,y,0,1,lead,to,moving,resolve);
+  const contacts=traversalContacts(next,y,0,0,lead,to,moving,resolve);
   if(!contacts||!crossed)return null;
   const action=traversalStep(player,old,next,to,0,0,moving,lead,contacts);
   return action&&traversalAnchorsActive(action)?action:null;

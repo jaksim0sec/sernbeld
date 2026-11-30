@@ -744,3 +744,24 @@ for(const a of [3.04,4.64,6.24,1.44]){
   assert(!segmented(.055).traversal,'latch accepted a face with missing holds');
   console.log('PASS: waterline grab, climb, drop/reswim, mantle and continuous wall seam entry');
 }
+
+{
+  const select=new Function('traversalHold',part(game,'function traversalInclinedHandReach','function traversalBody')+';return traversalContacts;');
+  for(const angle of [51,55,60,65,70,75,80,85,90])for(const yaw of [0,.7,1.57,2.8])for(const gap of [.368,.448,.528]){
+    const tilt=(90-angle)*Math.PI/180,nx=Math.sin(yaw),nz=Math.cos(yaw);
+    const surface={nx,nz,meshId:'incline'};
+    const root={x:nx*gap,y:0,z:nz*gap};
+    const hold=(surface,side,y)=>({point:{x:nz*side-nx*y*Math.tan(tilt),y,z:-nx*side-nz*y*Math.tan(tilt)}});
+    const contacts=select(hold)(surface,0,0,tilt,1,root);
+    assert(contacts,'inclined stance rejected '+angle);
+    for(const [i,h] of contacts.hands.entries()){
+      const want=(i===0?1.36:1.58)*Math.cos(tilt);
+      assert(Math.abs(h.point.y-want)<1e-8,'nominal reachable hold lowered '+angle);
+    }
+    if(tilt>1e-6){
+      const lowOnly=(surface,side,y)=>y<.55?hold(surface,side,y):null;
+      assert(!select(lowOnly)(surface,0,0,tilt,1,root),'waist-level fallback accepted '+angle);
+    }
+  }
+  console.log('PASS inclined hand selection: 108 planar stances, low-only rejection');
+}
