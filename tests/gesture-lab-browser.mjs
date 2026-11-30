@@ -297,6 +297,30 @@ try{
   if(target.state.hits!==1||Math.abs(target.combat.health()-expected)>1e-6||p.stats.current('mana')!==mana-10)throw Error('Paid lab contact did not commit exactly once '+JSON.stringify({hits:target.state.hits,hp:target.combat.health(),mana:p.stats.current('mana')}));
   d.reset();
  });
+ // The separate stat fixture must retain the original weapon and clip.
+ await page.goto(home+'?motionLab=1&statLab=1',{waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>!!window.__dev?.statLab&&!!window.__dev?.avatars?.gestureLab,{},{timeout:180000});
+ await page.evaluate(()=>{const d=window.__dev;d.renderer.setAnimationLoop(null);d.reset();d.frame();});
+ await page.locator('[data-gesture-quick="sword"]').click();
+ await page.locator('[data-gesture-quick-skill="claude.combat.slash"]').click();
+ const statResults=await page.evaluate(()=>{
+  const d=window.__dev,l=d.avatars.gestureLab,p=d.player,t=d.trainingTarget;
+  const results=[];
+  for(const mana of [0,10]){
+   d.reset();p.teleport(6,-2.7,0,0);p.onGround=true;
+   for(let i=0;i<60;i++)d.avatars.update(1/60,i/60,d.combat);
+   const before=p.stats.current('mana'),weapon=l.weaponObject;
+   document.getElementById('statLabMana').value=String(mana);
+   document.getElementById('motionLabCustomCast').click();
+   if(l.active!=='claude.combat.slash'||!weapon||l.weaponObject!==weapon||d.combat.swing)throw Error('Stat fixture replaced original weapon or clip');
+   for(let i=0;i<110;i++){d.avatars.update(1/60,1+i/60,d.combat);t.update(1/60);}
+   const stage=d.statReport().stages[0],ap=14*(mana?Math.log2(3):1);
+   if(!stage||stage.mana!==mana||Math.abs(stage.ap-ap)>1e-6||Math.abs(stage.damage-ap)>1e-6||t.state.hits!==1||Math.abs(t.combat.health()-(100-ap))>1e-6||p.stats.current('mana')!==before-mana)throw Error('Authored paid stat contact mismatch '+JSON.stringify({mana,stage,hp:t.combat.health(),hits:t.state.hits}));
+   results.push(stage);
+  }
+  return results;
+ });
+ console.log('STAT AUTHORED CAST '+JSON.stringify(statResults));
  await page.goto(home,{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>!!window.__dev?.inventory,{},{timeout:180000});
  await completeCharacterCreation(page);

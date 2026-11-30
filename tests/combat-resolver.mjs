@@ -35,3 +35,5 @@ actor('new-player',0);const shieldCast=blocked.begin({sourceId:'new-player',base
 import './combat-numbers.mjs';
 import './paid-combat.mjs';
 import './paid-combat-runtime.mjs';
+
+import './lab-action-plan.mjs';

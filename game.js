@@ -54715,7 +54715,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
       const dur=.36/step.speed,spec=maktwoAttackSpec(null,dur);combat.swing={customVisual:true,hand:'right',w:FISTS,t:spec.windup+spec.swing*.35,dur,spec,contact:null,aimYaw:player.yaw,aimPitch:player.pitch};
     }});return customRunner.start(config);
   }
-  const reset=()=>{customRunner?.cancel();casts=new WeakMap();combat.swing=null;combat.reaction=null;counterWind=counterCooldown=0;avatars.gestureLab?.stop();impacts.reset();player.stats.reset();player.exhausted=false;labHealth.reset();trainingTarget.reset();syncTrainingTarget(0,0);statLog=[];statResult=null;if(statLab)player.teleport(6,-1.4,0,0);else player.teleport(0,0,0,-.10);movementCamera.reset(player);};
+  const reset=()=>{customRunner?.cancel();casts=new WeakMap();combat.swing=null;combat.reaction=null;counterWind=counterCooldown=0;avatars.gestureLab?.stop();impacts.reset();player.stats.reset();player.exhausted=false;labHealth.reset();trainingTarget.reset();syncTrainingTarget(0,0);statLog=[];statResult=null;if(statLab)player.teleport(6,-2.7,0,0);else player.teleport(0,0,0,-.10);movementCamera.reset(player);};
   reset();
   $("hudMapOpen").style.display="none";
   $("bagBtn").style.display="none";
