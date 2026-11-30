@@ -270,7 +270,7 @@ try{
   d.player.teleport(6,-2.7,0,0);d.player.onGround=true;
   if(!l.equipWeapon('greatsword')||!l.equipSkill('claude.combat.gsweep'))throw Error('Training weapon setup failed');
   for(let i=0;i<60;i++)d.avatars.update(1/60,i/60,d.combat);
-  if(!l.attack())throw Error('Training attack refused');
+  if(!l.attack({mana:0}))throw Error('Training attack refused');
   for(let i=0;i<100;i++){d.avatars.update(1/60,1+i/60,d.combat);target.update(1/60);}
   if(target.state.hits!==1||target.state.z>=-4.1||target.combat.health()!==76)throw Error('Training target did not take damage exactly once');
   d.reset();if(target.state.hits||target.state.z!==-4||target.combat.health()!==100||d.playerHealth.health()!==100)throw Error('Training reset failed');
@@ -297,9 +297,8 @@ try{
   if(target.state.hits!==1||Math.abs(target.combat.health()-expected)>1e-6||p.stats.current('mana')!==mana-10)throw Error('Paid lab contact did not commit exactly once '+JSON.stringify({hits:target.state.hits,hp:target.combat.health(),mana:p.stats.current('mana')}));
   d.reset();
  });
- // The separate stat fixture must retain the original weapon and clip.
- await page.goto(home+'?motionLab=1&statLab=1',{waitUntil:'domcontentloaded'});
- await page.waitForFunction(()=>!!window.__dev?.statLab&&!!window.__dev?.avatars?.gestureLab,{},{timeout:180000});
+ // Numerical settings must work in the same lab instance, without reload or statLab URL.
+ await page.evaluate(()=>{if(new URL(location.href).searchParams.has('statLab')||!window.__dev?.statLab||!document.getElementById('statLabMana')||!document.getElementById('motionLabSkillSource'))throw Error('Skill/stat test still split');});
  await page.evaluate(()=>{const d=window.__dev;d.renderer.setAnimationLoop(null);d.reset();d.frame();});
  await page.locator('[data-gesture-quick="sword"]').click();
  await page.locator('[data-gesture-quick-skill="claude.combat.slash"]').click();

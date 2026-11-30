@@ -94,3 +94,7 @@ AP·실제 피해·피격 단계·특수 효과 계약, 실제 상호 공격과 
 - 실제 Chromium regression 추가: statLab 같은 검/마나에 focus/erosion의 shader uniform 및 확정 피격 color/shape/damage/parts 비교, MP0. 아직 실행 결과 미확인. [CI e5d95c0](https://github.com/jaksim0sec/sernbeld/actions/runs/46440181070) 조회 당시 진행 중; 이전 [Pages 6a3473b](https://github.com/jaksim0sec/sernbeld/actions/runs/46439630518) 성공(사용자 평가 경로 포함), 최신 배포 미확인. 전체 CI, 실기기/시각, 모든 FX의 world-space/cleanup 및 기존 문제 검증은 보존.
 - 사용자 평가 경로: 개발자 모드 → 전투 수치 테스트 (`?motionLab=1&statLab=1`) → 한손검/검 모션 1 → 마나 10, 집중/침식 교체 후 시전. 동일 행동의 색상과 실루엣, MP0 및 원본 무기, preview-only의 비피해 구분 확인. 색상만 선택했다고 보호/치유/침식 등을 실제 부여하지 않음.
 - T3 PARTIAL. 정식 Kael workbench에서 authored 조각의 선택/저장/실제 실행 통합은 아직 미구현: studio-integration의 authored 실행기는 developer-only이며 별도 lab 장착 인벤토리를 사용한다. 실제 장착·기본/전문화 해금 권한 및 공유 pose/contact executor를 기존 인벤토리/런타임에 연결하기 전 production availability를 열지 않는다. 특수 효과 정책, 실제 검증·시각 승인도 남아 있음. 다음 STAT-001/T3: 사용자 팔레트 평가 결과 반영 및 정식 authored 실행 경로 구현. T4 최종 게이트 유지.
+
+## T3 통합 테스트 공간 수정 (2026-12-01)
+- 단일 모션 테스트 공간에서 장착 스킬의 실제 MP/SP 소비, AP·피해·마력 성질·원본 모션을 함께 검증한다. 기존 statLab URL은 같은 공간의 호환 별칭이며 별도 메뉴 제거. 이동·생활 참조 및 저장 제작 기술의 기존 실행을 유지하고 같은 결과 패널을 사용한다. 참조 재생에는 receipt가 없으므로 실제 피해 없음. 저장 제작 기술은 기존 설정을 그대로 사용하며 테스트용 수치를 덮어쓰지 않는다. 순수 마법/지원의 미승인 정책 유지.
+- 생성 전후 source concat 확인 및 V8 구문 검사 PASS. 동일 페이지의 장착 스킬 MP0/10 및 성질별 비교를 검증하도록 기존 Chromium 회귀 수정; 직접 브라우저 및 Node CLI/CI/배포 NOT RUN. 전체 T3 production authored 실행 및 T4 잔여 게이트 유지.
