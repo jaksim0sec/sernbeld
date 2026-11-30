@@ -419,7 +419,7 @@ console.log('PASS canonical eye defaults, legacy migration and seeded NPC variet
    const runtime=createCharacterRuntime({T,scene:new T.Scene(),camera:new T.PerspectiveCamera(),player,
     Save:{data:{character:{body},settings:{view:'third'}},write(){}},getEquipped:()=>null,
     makeCharacter:profile=>createStudioModel(T,factory,profile,{clothing:false}),attackPose:()=>null,height:1.76});
-   let sideBend=0,kneeDepth=0,ankleError=0;
+   let sideBend=0,kneeDepth=0,ankleError=0,reverseBend=0;
    for(const yaw of [0,.71,1.56,2.8])for(const tilt of [0,.40])for(const heights of [[.15,.36],[.46,.52]]){
     const outward=new T.Vector3(Math.sin(yaw),0,Math.cos(yaw));
     const across=new T.Vector3(outward.z,0,-outward.x);
@@ -444,15 +444,19 @@ console.log('PASS canonical eye defaults, legacy migration and seeded NPC variet
      const bend=knee.clone().sub(hip);
      bend.addScaledVector(line,-bend.dot(line));
      sideBend=Math.max(sideBend,Math.abs(bend.dot(across)));
+     const forward=new T.Vector3(0,0,1).applyQuaternion(runtime.actor.group.quaternion);
+     forward.addScaledVector(line,-forward.dot(line)).normalize();
+     reverseBend=Math.max(reverseBend,-bend.dot(forward));
      kneeDepth=Math.max(kneeDepth,-knee.clone().sub(feet[i].point).dot(normal));
      const up=new T.Vector3(0,1,0).addScaledVector(normal,-normal.y).normalize();
      const target=feet[i].point.clone().addScaledVector(normal,.115).addScaledVector(up,-.026);
      ankleError=Math.max(ankleError,ankle.distanceTo(target));
     }
    }
+   assert(reverseBend<.015,body+' knee bent backward by '+reverseBend);
    assert(sideBend<.08,body+' knee splayed outside its sagittal plane');
-   assert(kneeDepth<.01&&ankleError<.045,body+' knee/ankle left its surface envelope');
-   console.log('PASS traversal planted leg alignment',body,{sideBend,kneeDepth,ankleError});
+   assert(kneeDepth<.01&&ankleError<.045,body+' knee/ankle left its surface envelope '+JSON.stringify({kneeDepth,ankleError}));
+   console.log('PASS traversal planted leg alignment',body,{sideBend,reverseBend,kneeDepth,ankleError});
    runtime.actor.dispose();
   }
  }finally{delete globalThis.document;delete globalThis.addEventListener;}
