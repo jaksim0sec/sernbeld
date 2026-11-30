@@ -317,8 +317,7 @@ try{
    let trailColor=false;
    for(let i=0;i<110;i++){d.avatars.update(1/60,1+i/60,d.combat);t.update(1/60);
     if(mana&&l.active==='claude.combat.slash'&&i>8&&i<20){
-     const T=d.characterTypes,expected=new T.Color(nature==='focus'?'#65C9D8':'#E44959');
-     d.scene.traverse(o=>{const c=o.material?.uniforms?.uCol?.value;if(!c?.isColor)return;const k=Math.max(c.r,c.g,c.b),e=Math.max(expected.r,expected.g,expected.b);if(k>0&&Math.abs(c.r/k-expected.r/e)+Math.abs(c.g/k-expected.g/e)+Math.abs(c.b/k-expected.b/e)<.03)trailColor=true;});
+     d.scene.traverse(o=>{const c=o.material?.uniforms?.uCol?.value;if(!c?.isColor)return;const expected=new c.constructor(nature==='focus'?'#65C9D8':'#E44959');const k=Math.max(c.r,c.g,c.b),e=Math.max(expected.r,expected.g,expected.b);if(k>0&&Math.abs(c.r/k-expected.r/e)+Math.abs(c.g/k-expected.g/e)+Math.abs(c.b/k-expected.b/e)<.03)trailColor=true;});
     }
    }
    if(mana&&!trailColor)throw Error('Authored slash palette did not reach shader uniforms: '+nature);
