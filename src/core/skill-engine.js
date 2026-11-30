@@ -1,3 +1,4 @@
+import {productionSkillFragment, fragmentStaminaCost} from './skill-fragments.js';
 // Data-only compiler. The runtime owns animations, collision and spending resources.
 const FIELDS = new Set(['discipline', 'baseAction', 'repeat', 'speed', 'power', 'manaInjection', 'energyDistribution']);
 export const MAX_PHYSICAL_ACTIONS = 3;
@@ -24,7 +25,8 @@ function validateComposite(config, actor) {
     for (const action of config.actions) {
       if (!action || typeof action !== 'object' || Array.isArray(action)) { errors.push('invalid action'); continue; }
       for (const key of Object.keys(action)) if (!ACTION_FIELDS.has(key)) errors.push('unknown action field: ' + key);
-      if (action.action !== 'thrust') errors.push('unsupported baseAction');
+      const fragment = productionSkillFragment(action.action);
+      if (!fragment) errors.push('unsupported baseAction');
       if (action.slot !== undefined) {
         if (!Number.isSafeInteger(action.slot) || action.slot<0 || action.slot>=MAX_PHYSICAL_ACTIONS || usedSlots.has(action.slot)) errors.push('invalid slot');
         usedSlots.add(action.slot);
@@ -41,7 +43,7 @@ function validateComposite(config, actor) {
       }
       if (Number.isSafeInteger(action.repeat) && action.repeat >= 1 && action.repeat <= 3 &&
           SPEEDS.includes(action.speed) && POWERS.includes(action.power)) {
-        cost.stamina += Math.ceil(8 * action.repeat * action.power * action.speed ** 2);
+        if (fragment) cost.stamina += fragmentStaminaCost(fragment, action.repeat, action.speed, action.power);
       }
     }
     if (totalShare !== 100) errors.push('shares must total 100');
@@ -74,7 +76,8 @@ export function validateSkill(config, actor) {
   if (Object.hasOwn(config,'actions')) return validateComposite(config,actor);
   for (const field of Object.keys(config)) if (!FIELDS.has(field)) errors.push('unknown block: ' + field);
   if (config.discipline !== 'physical') errors.push('unsupported discipline');
-  if (config.baseAction !== 'thrust') errors.push('unsupported baseAction');
+  const fragment = productionSkillFragment(config.baseAction);
+  if (!fragment) errors.push('unsupported baseAction');
   if (!Number.isSafeInteger(config.repeat) || config.repeat < 1 || config.repeat > 3) errors.push('invalid repeat');
   if (!SPEEDS.includes(config.speed)) errors.push('invalid speed');
   if (!POWERS.includes(config.power)) errors.push('invalid power');
@@ -86,7 +89,7 @@ export function validateSkill(config, actor) {
     SPEEDS.includes(config.speed) && POWERS.includes(config.power) &&
     Number.isSafeInteger(config.manaInjection) && config.manaInjection >= 0;
   if (numbersValid) {
-    cost.stamina = Math.ceil(8 * config.repeat * config.power * config.speed ** 2);
+    if (fragment) cost.stamina = fragmentStaminaCost(fragment, config.repeat, config.speed, config.power);
     cost.mana = config.manaInjection;
   }
   if (validActor(actor)) {
@@ -111,20 +114,22 @@ export function compileSkill(config, actor) {
     let offset=0;
     config.actions.forEach((action,actionIndex)=>{
       const {repeat,speed,power}=action;
+      const {start,interval,recovery}=productionSkillFragment(action.action).timing;
       for(let index=0;index<repeat;index++) {
         const mana=Math.floor(allocations[actionIndex]/repeat)+(index<allocations[actionIndex]%repeat?1:0);
-        steps.push({at:offset+(0.3+0.45*index)/speed,action:action.action,power,mana,actionIndex});
+        steps.push({at:offset+(start+interval*index)/speed,action:action.action,power,mana,actionIndex});
       }
-      offset+=(0.3+0.45*(repeat-1)+0.25)/speed+0.12;
+      offset+=(start+interval*(repeat-1)+recovery)/speed+0.12;
     });
     return {duration:offset-0.12,steps,cost:validation.cost};
   }
   const steps = [];
   const {repeat, speed, power, manaInjection, energyDistribution} = config;
+  const {start,interval,recovery}=productionSkillFragment(config.baseAction).timing;
   for (let index = 0; index < repeat; index++) {
     const mana = energyDistribution === 'last' ? (index === repeat - 1 ? manaInjection : 0) :
       Math.floor(manaInjection / repeat) + (index < manaInjection % repeat ? 1 : 0);
-    steps.push({at: (0.3 + 0.45 * index) / speed, action: 'thrust', power, mana});
+    steps.push({at: (start + interval * index) / speed, action: config.baseAction, power, mana});
   }
-  return {duration: (0.3 + 0.45 * (repeat - 1) + 0.25) / speed, steps, cost: validation.cost};
+  return {duration: (start + interval * (repeat - 1) + recovery) / speed, steps, cost: validation.cost};
 }
