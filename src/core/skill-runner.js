@@ -78,7 +78,7 @@ export function createResourceActionRunner({stats,onStep,onComplete}){
  let castId=0;
  const runner=createSkillRunner({spend:cost=>stats.spend(cost),onStep(step,index){
   const receipt=Object.freeze({});
-  paidStages.set(receipt,{stats,castId,stageId:index,action:step.action,mana:step.mana,power:step.power,speed:step.speed});
+  paidStages.set(receipt,{stats,castId,stageId:index,action:step.action,mana:step.mana,power:step.power,speed:step.speed,nature:step.nature});
   try{onStep(step,index,receipt);}finally{paidStages.delete(receipt);}
  },onComplete});
  return {isActive:runner.isActive,advance:runner.advance,cancel:runner.cancel,start(plan){

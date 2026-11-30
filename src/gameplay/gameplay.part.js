@@ -6755,8 +6755,81 @@ var ViewModel = class {
 };
 // Confirmed impact feedback stays fixed in world space.
 function createCombatImpacts(scene){
- const effects=[],geometry=new SphereGeometry(.12,10,8);
- return {hit(event){const material=new MeshBasicMaterial({color:event.reaction==='blast'?0x9ddaff:0xffe5b0,transparent:true,opacity:.9,depthWrite:false});const mesh=new Mesh(geometry,material);mesh.name='confirmed-combat-impact';mesh.position.set(event.point.x,event.point.y,event.point.z);scene.add(mesh);effects.push({mesh,age:0});},update(dt){for(let i=effects.length-1;i>=0;i--){const e=effects[i];e.age+=dt;e.mesh.scale.setScalar(1+e.age*6);e.mesh.material.opacity=Math.max(0,.9*(1-e.age/.24));if(e.age>=.24){e.mesh.removeFromParent();e.mesh.material.dispose();effects.splice(i,1);}}},reset(){for(const e of effects){e.mesh.removeFromParent();e.mesh.material.dispose();}effects.length=0;}};
+ const T=three_module_exports, effects=[];
+ const profiles={
+  physical:{color:0xffe6bc,life:.23,shape:'physical'},
+  focus:{color:0x65c9d8,life:.36,shape:'focus'},
+  burst:{color:0xff9950,life:.48,shape:'burst'},
+  conduction:{color:0xb88cff,life:.42,shape:'conduction'},
+  anchor:{color:0xffd27a,life:.48,shape:'anchor'},
+  circulation:{color:0x6fe3a8,life:.50,shape:'circulation'},
+  erosion:{color:0xe44959,life:.52,shape:'erosion'}
+ };
+ const shard=new T.OctahedronGeometry(1,0), ring=new T.RingGeometry(.84,1,48), hex=new T.RingGeometry(.91,1,6), orb=new T.SphereGeometry(1,12,8);
+ const Z=new T.Vector3(0,0,1),Y=new T.Vector3(0,1,0);
+ function dispose(e){e.group.removeFromParent();e.number?.removeFromParent();e.number?.material.map.dispose();e.number?.material.dispose();for(const m of e.materials)m.dispose();for(const geo of e.dynamic)geo.dispose();}
+ function damageSprite(event, color){
+   const canvas=document.createElement('canvas');canvas.width=256;canvas.height=128;
+   const ctx=canvas.getContext('2d');if(!ctx)return null;
+   const amount=Number.isInteger(event.damage)?String(event.damage):String(Math.round(event.damage*10)/10);
+   ctx.font=(event.critical?'900':'800')+' 76px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';
+   ctx.strokeStyle='rgba(20,15,24,.86)';ctx.lineWidth=9;ctx.strokeText(amount,128,64);ctx.fillStyle='#'+color.toString(16).padStart(6,'0');ctx.fillText(amount,128,64);
+   const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
+   const sprite=new T.Sprite(new T.SpriteMaterial({map,transparent:true,depthWrite:false}));sprite.scale.set(.78,.39,1);sprite.renderOrder=8;
+   sprite.position.set(event.point.x,event.point.y+.32,event.point.z);scene.add(sprite);return sprite;
+ }
+ function hit(event){
+   if(!(event.damage>0))return;
+   const key=event.mana>0?(event.nature||'focus'):'physical',p=profiles[key]||profiles.physical;
+   const power=1+Math.min(.42,Math.log2(1+event.damage/12)*.12)+(event.reaction==='blast'?.12:0);
+   const group=new T.Group();group.name='confirmed-combat-impact';group.userData.nature=key;group.position.set(event.point.x,event.point.y,event.point.z);
+   const n=new T.Vector3(event.point.x-event.origin.x,event.point.y-event.origin.y,event.point.z-event.origin.z);
+   if(n.lengthSq()<1e-6)n.set(0,0,1);group.quaternion.setFromUnitVectors(Z,n.normalize());scene.add(group);
+   const materials=[],dynamic=[],parts=[];
+   const mat=(color,opacity,add=true)=>{const m=new T.MeshBasicMaterial({color,transparent:true,opacity,depthWrite:false,side:T.DoubleSide,blending:add?T.AdditiveBlending:T.NormalBlending});materials.push(m);return m;};
+   const colored=mat(p.color,.86),core=mat(0xfff8ec,.95),soft=mat(p.color,.28),solid=mat(p.color,.85,false);
+   const add=(geo,m,pos,scale,velocity,grow=0,spin=0)=>{const mesh=new T.Mesh(geo,m);mesh.position.copy(pos);mesh.scale.copy(scale);group.add(mesh);parts.push({mesh,pos:pos.clone(),scale:scale.clone(),velocity,grow,spin});return mesh;};
+   const v=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
+   const flash=add(orb,core,v(),v(.105,.105,.07),v(),-0.55);
+   const count=key==='physical'?7:key==='burst'?12:9;
+   for(let i=0;i<count;i++){
+     const a=i*2*Math.PI/count+(event.castId||0)*.71,dx=Math.cos(a),dy=Math.sin(a),z=(i%3-1)*.16;
+     let vel=v(dx*.82,dy*.82,z),size=v(.028,.15,.028),start=v(dx*.045,dy*.045,z*.1),spin=0;
+     if(key==='focus'){vel=v(dx*.30,dy*.30,1.25+(.14*(i%3)));size=v(.022,.22,.022);}
+     if(key==='burst'){vel.multiplyScalar(1.55);size=v(.055,.14,.045);}
+     if(key==='conduction'){vel.multiplyScalar(.75);size=v(.025,.11,.025);}
+     if(key==='anchor'){vel.multiplyScalar(.33);size=v(.045,.095,.045);}
+     if(key==='circulation'){vel=v(dx*.42,dy*.42+.32,.18);size=v(.055,.105,.022);spin=2.8;}
+     if(key==='erosion'){vel.multiplyScalar(.43);size=v(.045,.08,.032);start.multiplyScalar(3);spin=2;}
+     const m=add(shard,i%3===0?core:solid,start,size,vel,-.5,spin);
+     m.quaternion.setFromUnitVectors(Y,vel.clone().normalize());
+   }
+   if(key==='burst'||key==='anchor'||key==='circulation'){
+     const geo=key==='anchor'?hex:ring;const first=add(geo,colored,v(),v(.14,.14,.14),v(),key==='burst'?4.8:2.0,key==='anchor'?1.3:.5);
+     if(key==='burst'||key==='anchor')add(geo,soft,v(0,0,.035),v(.10,.10,.10),v(),key==='burst'?6:2.6,-.7);
+     if(key==='circulation'){first.scale.y*=.74;parts[parts.length-1].scale.y*=.74;}
+   }
+   if(key==='focus'){
+     add(shard,colored,v(0,0,.10),v(.055,.055,.32),v(0,0,.42),.8);
+     add(ring,soft,v(),v(.10,.10,.10),v(),3);
+   }
+   if(key==='conduction'){
+     for(let i=0;i<5;i++){const angle=i*Math.PI*2/5+.4,pts=[v()];for(let k=1;k<=4;k++){const d=k*.13,a=angle+(k%2?.35:-.20);pts.push(v(Math.cos(a)*d,Math.sin(a)*d,(k%2)*.055));}
+       const geo=new T.BufferGeometry().setFromPoints(pts);dynamic.push(geo);const material=new T.LineBasicMaterial({color:i%2?p.color:0xffe9ff,transparent:true,opacity:1,depthWrite:false,blending:T.AdditiveBlending});materials.push(material);const line=new T.Line(geo,material);group.add(line);parts.push({mesh:line,pos:v(),scale:v(1,1,1),velocity:v(),grow:.5,spin:0});}
+   }
+   if(key==='erosion'){for(let i=0;i<3;i++){const a=i*2.1;add(orb,soft,v(Math.cos(a)*.12,Math.sin(a)*.12,.03),v(.11,.11,.055),v(Math.cos(a)*.1,Math.sin(a)*.1,0),1.1);}}
+   group.scale.setScalar(power);const number=damageSprite(event,key==='physical'?0xffffff:p.color);
+   const effect={group,number,materials,dynamic,parts,age:0,life:p.life,key,flash,pointY:event.point.y};effects.push(effect);
+   if(effects.length>24)dispose(effects.shift());
+ }
+ return {hit,update(dt){for(let i=effects.length-1;i>=0;i--){const e=effects[i];e.age+=dt;const u=Math.min(1,e.age/e.life),fade=(1-u)**1.4;
+   if(e.age>=Math.max(e.life,.78)){dispose(e);effects.splice(i,1);continue;}
+   e.group.visible=u<1;
+   for(const part of e.parts){part.mesh.position.copy(part.pos).addScaledVector(part.velocity,e.age);part.mesh.scale.copy(part.scale).multiplyScalar(Math.max(.05,1+part.grow*u));if(part.spin)part.mesh.rotateZ(part.spin*dt);}
+   for(const m of e.materials){m.userData.initialOpacity??=m.opacity;m.opacity=m.userData.initialOpacity*fade*(e.key==='conduction'?.62+.38*Math.cos(u*21)**2:1);}
+   e.flash.visible=u<.34;
+   if(e.number){const t=Math.min(1,e.age/.78);e.number.position.y=e.pointY+.32+.47*(1-(1-t)**2);e.number.material.opacity=Math.min(1,(1-t)*3);const scale=.78*(1+.13*Math.exp(-t*9));e.number.scale.set(scale,scale*.5,1);}
+ }},reset(){for(const e of effects)dispose(e);effects.length=0;}};
 }
 var Combat = class {
   constructor({ player, rig, ui, view, onDown }) {
@@ -7772,7 +7845,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   let casts=new WeakMap();
   const onLabContact=({kind,record,origin,forward,castToken,from,to,radius,receipt})=>{
     const policy=labActionPolicy(record);if(!castToken||!policy)return null;
-    if(kind==='begin'){if(statLab&&!receipt)return null;const cast=resolver.begin({sourceId:'player',...policy,skillId:record.id,receipt});if(!cast)return null;casts.set(castToken,cast);if(statLab)statLog.push({castId:cast.castId,stage:cast.stageId+1,mana:cast.mana,ap:cast.attackPower,damage:0,reaction:null,outcome:'미적중'});return true;}
+    if(kind==='begin'){if(statLab&&!receipt)return null;const cast=resolver.begin({sourceId:'player',...policy,skillId:record.id,receipt});if(!cast)return null;casts.set(castToken,cast);if(statLab)statLog.push({castId:cast.castId,stage:cast.stageId+1,mana:cast.mana,nature:cast.nature,ap:cast.attackPower,damage:0,reaction:null,outcome:'미적중'});return true;}
     const cast=casts.get(castToken);if(!cast)return null;
     if(statLab&&record.weaponTypes[0]!=='bow'&&kind!=='melee')return null; // No free magical reach from reference sword FX.
     if(kind==='segment')return resolver.segment(cast,from,to,radius);
@@ -7822,10 +7895,11 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   customButton.onclick=()=>{const saved=labSave.data.customSkills?.find(x=>x.id==='workbench-thrust');const config=saved?.config??{discipline:'physical',baseAction:'thrust',repeat:1,speed:1,power:1,manaInjection:10,energyDistribution:'even'};const result=startCustomSkill(config);customButton.title=result.ok?'시전 중':result.reason;};skillRow.append(customButton);previewBar.append(skillRow);
   let statReport=null,statInputs=[];
   if(statLab){
-    const label=document.createElement('div');label.textContent='무기·스킬 장착 → 마나 설정 → 실전 시전 · 마력 FX는 원본 임시 연출';previewBar.prepend(label);
+    const label=document.createElement('div');label.textContent='무기·스킬 장착 → 마나 설정 → 실전 시전 · 시전 FX는 참조 · 피격 FX는 실제 마력 성질';previewBar.prepend(label);
     const controls=document.createElement('div');controls.style.cssText='display:flex;flex-wrap:wrap;gap:.3rem;align-items:center;margin:.35rem 0';
     function pick(id,title,options){const wrap=document.createElement('label');wrap.textContent=title+' ';const select=document.createElement('select');select.id=id;select.style.cssText='font-size:inherit;padding:.3rem;background:#303238;color:white;border:0;border-radius:.35rem';for(const [value,name] of options){const opt=document.createElement('option');opt.value=value;opt.textContent=name;select.append(opt);}wrap.append(select);controls.append(wrap);statInputs.push(select);return select;}
     const mana=pick('statLabMana','마나',[[0,'0 (무마력)'],[10,'10'],[20,'20'],[50,'50'],[100,'100']]);
+    const nature=pick('statLabNature','마력 성질',[['focus','집중'],['burst','격발'],['conduction','전도'],['anchor','정착'],['circulation','순환'],['erosion','침식']]);
     const repeat=pick('statLabRepeat','반복',[[1,'1'],[2,'2'],[3,'3']]);
     const speed=pick('statLabSpeed','속도',[[1,'1×'],[.75,'.75×'],[1.25,'1.25×']]);
     const power=pick('statLabPower','위력',[[1,'1×'],[.75,'.75×'],[1.25,'1.25×']]);
@@ -7847,7 +7921,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     };
     customButton.textContent='실전 시전';customButton.style.cssText='background:#eee;color:#161616;border:0;border-radius:.4rem;padding:.45rem .8rem;font-size:inherit';
     statReport=document.createElement('div');statReport.style.cssText='white-space:pre-line;font-variant-numeric:tabular-nums;line-height:1.45;margin-top:.3rem';previewBar.append(statReport);
-    customButton.onclick=()=>{const lab=avatars.gestureLab,record=lab?.selectedRecord;if(!record){statResult='무기와 스킬을 먼저 장착해 줘';return;}const before=player.stats.current('mana'),sp=player.stats.current('stamina');statLog=[];const policy=labActionPolicy(record);const ok=lab.attack(policy?{mana:+mana.value,repeat:+repeat.value,speed:+speed.value,power:+power.value,distribution:distribution.value}:undefined);if(ok)statResult=policy?record.id.split('.').at(-1)+' · B '+policy.basePower+' · 소비 MP '+(before-player.stats.current('mana'))+' / SP '+(sp-player.stats.current('stamina')):'참조 재생 · 순수 마법/지원은 정책 미승인 (피해·마나 소비 없음)';else statResult='시전 거부: 자원, 장착, 이동 상태 확인';};
+    customButton.onclick=()=>{const lab=avatars.gestureLab,record=lab?.selectedRecord;if(!record){statResult='무기와 스킬을 먼저 장착해 줘';return;}const before=player.stats.current('mana'),sp=player.stats.current('stamina');statLog=[];const policy=labActionPolicy(record);const ok=lab.attack(policy?{mana:+mana.value,repeat:+repeat.value,speed:+speed.value,power:+power.value,distribution:distribution.value,nature:nature.value}:undefined);if(ok)statResult=policy?record.id.split('.').at(-1)+' · B '+policy.basePower+' · 소비 MP '+(before-player.stats.current('mana'))+' / SP '+(sp-player.stats.current('stamina')):'참조 재생 · 순수 마법/지원은 정책 미승인 (피해·마나 소비 없음)';else statResult='시전 거부: 자원, 장착, 이동 상태 확인';};
   }else{
     const note=document.createElement('div');note.style.cssText='font-size:.7rem;color:white;text-align:center';note.textContent='참조 FX는 마나 소비·성질과 무관한 모션 원본입니다.';previewBar.prepend(note);
     const statLink=document.createElement('button');statLink.type='button';statLink.textContent='전투 수치 테스트';statLink.onclick=()=>location.assign(motionLabURL(true,true));skillRow.append(statLink);

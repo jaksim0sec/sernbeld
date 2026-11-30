@@ -2,6 +2,7 @@
 import {createEntityStats} from './entity-stats.js';
 import {attackPower,damageResult,resolveDamage,identityDamage} from './combat-numbers.js';
 import {claimPaidStage} from './skill-runner.js';
+import {impactNature} from './combat-actions.js';
 const valid=p=>p&&[p.x,p.y,p.z].every(Number.isFinite);
 const delta=(a,b)=>({x:b.x-a.x,y:b.y-a.y,z:b.z-a.z});
 const length=v=>Math.hypot(v.x,v.y,v.z);
@@ -37,7 +38,7 @@ export function createCombatResolver({registry,worldRay=(_o,_d,d)=>d,onHit=()=>{
   const stats=authority?.snapshot();
   let ap;try{ap=attackPower({basePower,mana,intellect:stats?.attributes.intellect??10,momentum:stats?.current.momentum??0});}catch{return null;}
   if(ap<=0)return null;
-  const cast={castId:++serial,paidCastId:paid?.castId??null,stageId,sourceId,region:e.region,attackPower:ap,mana,skillId,seen:new Set(),source:e,singleTarget:!!paid};issued.add(cast);return cast;
+  const cast={castId:++serial,paidCastId:paid?.castId??null,stageId,sourceId,region:e.region,attackPower:ap,mana,nature:impactNature(mana,paid?.nature),skillId,seen:new Set(),source:e,singleTarget:!!paid};issued.add(cast);return cast;
  }
  const live=c=>!!c&&issued.has(c)&&registry.get(c.sourceId)===c.source;
  const targets=c=>registry.list({region:c.region,capability:'combat'}).flatMap(e=>{
@@ -51,7 +52,7 @@ export function createCombatResolver({registry,worldRay=(_o,_d,d)=>d,onHit=()=>{
   const hpMax=stats?.max.health??t.a.max??before;
   const resolved=resolveDamage({attackPower:c.attackPower,target:{id:t.id,hp:before,hpMax,stats},damagePolicy});
   const result=damageResult({damage:resolved.damage,hpBefore:before,hpMax});
-  const event={castId:c.castId,paidCastId:c.paidCastId,stageId:c.stageId,sourceId:c.sourceId,targetId:t.id,skillId:c.skillId,attackPower:c.attackPower,mana:c.mana,absorbed:resolved.absorbed,critical:resolved.critical,...result,point:{...p},origin:{...origin},effects:[]};
+  const event={castId:c.castId,paidCastId:c.paidCastId,stageId:c.stageId,sourceId:c.sourceId,targetId:t.id,skillId:c.skillId,attackPower:c.attackPower,mana:c.mana,nature:c.nature,absorbed:resolved.absorbed,critical:resolved.critical,...result,point:{...p},origin:{...origin},effects:[]};
   c.seen.add(t.id);
   if(!result.damage){onBlock(event);return event;}
   if(t.a.receive(event)===false){c.seen.delete(t.id);return null;}
