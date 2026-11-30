@@ -1,5 +1,6 @@
 // Shared combat authority. Rendering, save and movement belong to adapters.
 import {createEntityStats} from './entity-stats.js';
+import {attackPower,damageResult,resolveDamage,identityDamage} from './combat-numbers.js';
 const valid=p=>p&&[p.x,p.y,p.z].every(Number.isFinite);
 const delta=(a,b)=>({x:b.x-a.x,y:b.y-a.y,z:b.z-a.z});
 const length=v=>Math.hypot(v.x,v.y,v.z);
@@ -18,17 +19,21 @@ export function createCombatHealth({max=100,hp=max,onChange=()=>{},stats}={}){
  const health=()=>authority.snapshot().current.health;
  return {stats:authority,get max(){return authority.snapshot().max.health;},health,alive:()=>health()>0,
   receive(hit){const before=health();if(before<=0||!Number.isFinite(hit.damage)||hit.damage<=0)return false;
-   const applied=authority.applyHealth(-hit.damage);const value=health();if(applied>=0)return false;
-   onChange(value,before,{...hit,damage:-applied,hp:value,defeated:value===0});return true;},
+   const result=hit.hpBefore===before&&hit.hpMax===authority.maximum('health')&&hit.damage===Math.min(hit.damageBeforeHpClamp,before)?hit:damageResult({damage:hit.damageBeforeHpClamp??hit.damage,hpBefore:before,hpMax:authority.maximum('health')});
+   const applied=authority.applyHealth(-result.damage);const value=health();if(applied>=0)return false;
+   onChange(value,before,{...hit,...result,damage:-applied,hp:value,hpAfter:value,defeated:value===0});return true;},
   reset(){authority.resetHealth();const value=health();onChange(value,value,null);}
  };
 }
-export function createCombatResolver({registry,worldRay=(_o,_d,d)=>d,onHit=()=>{}}){
- const issued=new WeakSet();
- function begin({sourceId,damage,reaction='hit',skillId='basic'}){
+export function createCombatResolver({registry,worldRay=(_o,_d,d)=>d,onHit=()=>{},onBlock=()=>{},damagePolicy=identityDamage}){
+ const issued=new WeakSet();let serial=0;
+ function begin({sourceId,damage,basePower=damage,mana=0,skillId='basic',stageId=0}){
   const e=registry.get(sourceId),a=registry.getCapability(sourceId,'combat');
-  if(!e||!a?.alive()||!Number.isFinite(damage)||damage<=0)return null;
-  const cast={sourceId,region:e.region,damage,reaction,skillId,seen:new Set(),source:e};issued.add(cast);return cast;
+  if(!e||!a?.alive()||mana!==0)return null; // Paid stage authorization not connected yet.
+  const stats=(registry.getCapability(sourceId,'stats')??a.stats)?.snapshot();
+  let ap;try{ap=attackPower({basePower,mana,intellect:stats?.attributes.intellect??10,momentum:stats?.current.momentum??0});}catch{return null;}
+  if(ap<=0)return null;
+  const cast={castId:++serial,stageId,sourceId,region:e.region,attackPower:ap,skillId,seen:new Set(),source:e};issued.add(cast);return cast;
  }
  const live=c=>!!c&&issued.has(c)&&registry.get(c.sourceId)===c.source;
  const targets=c=>registry.list({region:c.region,capability:'combat'}).flatMap(e=>{
@@ -38,11 +43,17 @@ export function createCombatResolver({registry,worldRay=(_o,_d,d)=>d,onHit=()=>{
  });
  function apply(c,t,p,origin){
   if(c.seen.has(t.id)||!t.a.alive())return null;
-  const before=t.a.health(),event={sourceId:c.sourceId,targetId:t.id,skillId:c.skillId,reaction:c.reaction,damage:c.damage,point:{...p},origin:{...origin}};
+  const before=t.a.health(),stats=(registry.getCapability(t.id,'stats')??t.a.stats)?.snapshot();
+  const hpMax=stats?.max.health??t.a.max??before;
+  const resolved=resolveDamage({attackPower:c.attackPower,target:{id:t.id,hp:before,hpMax,stats},damagePolicy});
+  const result=damageResult({damage:resolved.damage,hpBefore:before,hpMax});
+  const event={castId:c.castId,stageId:c.stageId,sourceId:c.sourceId,targetId:t.id,skillId:c.skillId,attackPower:c.attackPower,absorbed:resolved.absorbed,critical:resolved.critical,...result,point:{...p},origin:{...origin},effects:[]};
   c.seen.add(t.id);
+  if(!result.damage){onBlock(event);return event;}
   if(t.a.receive(event)===false){c.seen.delete(t.id);return null;}
   const hp=t.a.health();if(!(hp<before))return null;
-  const hit={...event,damage:before-hp,hp,defeated:hp<=0};onHit(hit);return hit;
+  if(Math.abs(hp-result.hpAfter)>1e-9)throw new Error('Combat receiver violated committed HP result');
+  onHit(event);return event;
  }
  function wall(a,d,n){return Math.max(0,Math.min(n,worldRay(a,{x:d.x/n,y:d.y/n,z:d.z/n},n)));}
  function segment(c,from,to,radius=0){
@@ -54,7 +65,7 @@ export function createCombatResolver({registry,worldRay=(_o,_d,d)=>d,onHit=()=>{
    for(let i=0;i<=count;i++){const k=sphere(from,d,{x:b.x,y:b.y+low+(high-low)*i/count,z:b.z},b.radius+radius);
     if(k!==null&&k*n<=w+1e-7&&(!near||k<near.k))near={...t,k};}
   }
-  if(near){const p=at(from,d,near.k),hit=apply(c,near,p,from);if(hit)return {point:p,hit};}
+  if(near){const p=at(from,d,near.k),hit=apply(c,near,p,from);if(hit)return hit.damage?{point:p,hit}:{point:p,blocked:true};}
   return w<n-1e-5?{point:at(from,d,w/n),blocked:true}:null;
  }
  function area(c,origin,radius,{forward=null,minDot=-1,vertical=1.1}={}){
@@ -64,7 +75,7 @@ export function createCombatResolver({registry,worldRay=(_o,_d,d)=>d,onHit=()=>{
    if(h>radius+t.b.radius||Math.abs(d.y)>vertical)continue;
    if(forward&&h>1e-6){const f=Math.hypot(forward.x,forward.z);if(f<1e-6||(d.x*forward.x+d.z*forward.z)/(h*f)<minDot)continue;}
    if(n>1e-6&&wall(origin,d,n)<n-.04)continue;
-   const hit=apply(c,t,p,origin);if(hit)hits.push(hit);
+   const hit=apply(c,t,p,origin);if(hit?.damage)hits.push(hit);
   }return hits;
  }
  return {begin,segment,area};
@@ -72,7 +83,7 @@ export function createCombatResolver({registry,worldRay=(_o,_d,d)=>d,onHit=()=>{
 // Apply after normal pose evaluation; no root or camera writes.
 export function applyCombatReaction(actor,hit,age){
  if(!actor?.B||!hit||!Number.isFinite(age)||age<0||age>=.65)return;
- const heavy=hit.reaction==='heavy'||hit.reaction==='blast';
+ const heavy=hit.reaction==='heavy'||hit.reaction==='blast'||hit.reaction==='fatal';
  // Fast recoil, followed by a controlled recovery. Evaluate after the base pose.
  const w=Math.min(1,(age+.012)/.065)*Math.exp(-age*(heavy?4:6))*(heavy?1.35:1);
  const p=actor.group.position,y=actor.group.rotation.y,dx=hit.origin.x-p.x,dz=hit.origin.z-p.z,n=Math.hypot(dx,dz)||1;

@@ -16,7 +16,7 @@ const lethal=resolver.begin({sourceId:'player',damage:500});assert.equal(resolve
 assert.equal(hits.length,3);b.reset();assert.equal(b.health(),100);registry.remove('player');assert.equal(resolver.segment(lethal,from,to),null);
 assert.equal(resolver.begin({sourceId:'target',damage:NaN}),null);
 const changes=[];const health=createCombatHealth({max:20,onChange:(hp,before,hit)=>changes.push({hp,before,hit})});
-assert(health.receive({damage:50}));assert.deepEqual(changes[0],{hp:0,before:20,hit:{damage:20,hp:0,defeated:true}});
+assert(health.receive({damage:50}));assert.deepEqual(changes[0],{hp:0,before:20,hit:{damage:20,damageBeforeHpClamp:50,hpBefore:20,hpAfter:0,hpMax:20,hp:0,reaction:'fatal',defeated:true}});
 assert.equal(health.receive({damage:1}),false);assert.equal(changes.length,1);
 const calls=[];const joints=['pelvis','waist','ribcage','head','upper_arm_left','upper_arm_right','forearm_left','forearm_right'];
 const rig={B:Object.fromEntries(joints.map(n=>[n,{rotateX:v=>calls.push([n,v]),rotateZ:v=>calls.push([n,v])}])),group:{position:{x:0,z:0},rotation:{y:0},updateWorldMatrix(){}}};
@@ -24,3 +24,9 @@ applyCombatReaction(rig,{origin:{x:0,z:1},reaction:'heavy'},.08);
 for(const joint of joints)assert(calls.some(([n,v])=>n===joint&&Number.isFinite(v)&&Math.abs(v)>0),joint);
 calls.length=0;applyCombatReaction(rig,{origin:{x:0,z:1},reaction:'heavy'},.7);assert.equal(calls.length,0);
 console.log('PASS: reciprocal combat, wall, cast deduplication, HP clamp, defeat, region isolation, reset and reaction joint coverage');
+
+assert.deepEqual(hits.map(h=>h.reaction),['heavy','hit','fatal']);
+assert.equal(hits[2].damageBeforeHpClamp,500);assert.equal(hits[2].hpAfter,0);
+assert.equal(resolver.begin({sourceId:'target',basePower:10,mana:5}),null);
+const blocks=[];const blocked=createCombatResolver({registry,damagePolicy:()=>({damage:0,absorbed:10}),onBlock:e=>blocks.push(e),onHit:()=>{throw Error('No HP loss')}});
+actor('new-player',0);const shieldCast=blocked.begin({sourceId:'new-player',basePower:10});assert.equal(blocked.segment(shieldCast,from,to).blocked,true);assert.equal(b.health(),100);assert.equal(blocks.length,1);assert.equal(blocked.segment(shieldCast,from,to),null);

@@ -1,9 +1,10 @@
 // Disposable motion-lab actor state, with a shared combat capability.
 import {createCombatHealth} from './combat-resolver.js';
+import {damageResult} from './combat-numbers.js';
 export function createLabTrainingTarget({x=6,z=-4,ground=()=>0,clear=()=>true}={}){
  const home={x,z,y:ground(x,z)},s={...home,yaw:Math.atan2(-x,-z),hits:0,age:0,vx:0,vy:0,vz:0,lean:0};
  let strength=0,hit=null;const health=createCombatHealth();
- const combat={stats:health.stats,body:()=>({x:s.x,y:s.y,z:s.z,radius:.32,height:1.65}),health:health.health,alive:health.alive,receive(event){if(!health.receive(event))return false;hit={...event,hp:health.health(),defeated:!health.alive()};const dx=s.x-event.origin.x,dz=s.z-event.origin.z,d=Math.hypot(dx,dz)||1;strength=event.reaction==='hit'?.45:1;s.vx=dx/d*4*strength;s.vz=dz/d*4*strength;s.vy=strength===1?3.1:.45;s.age=0;s.hits++;return true;}};
+ const combat={stats:health.stats,body:()=>({x:s.x,y:s.y,z:s.z,radius:.32,height:1.65}),health:health.health,alive:health.alive,receive(event){if(!Number.isFinite(event.damage)||event.damage<=0||!health.alive())return false;const result=event.hpBefore===health.health()&&event.hpMax===health.max?event:damageResult({damage:event.damageBeforeHpClamp??event.damage,hpBefore:health.health(),hpMax:health.max});if(!health.receive({...event,...result}))return false;hit={...event,...result};const dx=s.x-event.origin.x,dz=s.z-event.origin.z,d=Math.hypot(dx,dz)||1;strength=hit.reaction==='hit'?.45:hit.reaction==='heavy'?.75:1;s.vx=dx/d*4*strength;s.vz=dz/d*4*strength;s.vy=strength===1?3.1:strength===.75?2.6:.45;s.age=0;s.hits++;return true;}};
  function reset(){Object.assign(s,home,{yaw:Math.atan2(-x,-z),hits:0,age:0,vx:0,vy:0,vz:0,lean:0});strength=0;health.reset();hit=null;}
  function contact({record,origin,forward}){
   const type=record?.weaponTypes?.[0];

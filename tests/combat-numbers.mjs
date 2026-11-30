@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {attackPower,classifyReaction,resolveDamage,damageResult} from '../src/core/combat-numbers.js';
+for(const [mana,want] of [[0,10],[10,15.849625],[20,20],[50,28.073549],[100,35.849625]])assert(Math.abs(attackPower({basePower:10,mana})-want)<1e-5);
+assert.equal(attackPower({basePower:10,mana:0,intellect:100,momentum:100}),12.5);
+assert.equal(attackPower({basePower:0,mana:20,momentum:100}),0);
+assert.throws(()=>attackPower({basePower:NaN}));assert.throws(()=>attackPower({basePower:10,mana:-1}));assert.throws(()=>attackPower({basePower:Number.MAX_VALUE,mana:100}));
+for(const [damage,want] of [[0,null],[14.999,'hit'],[15,'heavy'],[34.999,'heavy'],[35,'blast']])assert.equal(classifyReaction({damage,hpBefore:100,hpMax:100}),want);
+assert.equal(classifyReaction({damage:35,hpBefore:500,hpMax:500}),'hit');
+assert.equal(classifyReaction({damage:10,hpBefore:8,hpMax:100}),'fatal');
+assert.equal(damageResult({damage:10,hpBefore:8,hpMax:100}).damage,8);
+assert.equal(resolveDamage({attackPower:10,damagePolicy:()=>({damage:0,absorbed:10})}).absorbed,10);
+assert.equal(resolveDamage({attackPower:10,modifiers:{critical:true,luck:40,rng:()=>.1}}).damage,15);
+assert.equal(resolveDamage({attackPower:10,modifiers:{critical:true,luck:40,rng:()=>.2}}).damage,10);
+assert.equal(resolveDamage({attackPower:10}).critical,false);

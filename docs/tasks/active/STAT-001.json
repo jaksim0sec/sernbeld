@@ -18,7 +18,11 @@
     "tests/stat-runtime.mjs",
     "src/core/skill-runner.js",
     "src/ui/skill-workbench.js",
-    "tests/world-playability.mjs"
+    "tests/world-playability.mjs",
+    "src/core/combat-numbers.js",
+    "tests/combat-numbers.mjs",
+    "tests/combat-resolver.mjs",
+    "tests/lab-training-target.mjs"
   ],
   "contracts": [
     "docs/contracts/DELIVERABLES.md",
@@ -29,5 +33,5 @@
     "MOTION-11261538",
     "INFRA-001"
   ],
-  "next": "STAT-001/T2: AP 계산 및 실제 피해·피격 결과 통합; T1 구현 종결, 잔여 검증 T4."
+  "next": "STAT-001/T2: finish live custom-skill authorization, per-action metadata, effect gates and direct integration validation; AP/result core integrated."
 }
