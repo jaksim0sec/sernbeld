@@ -1,0 +1,39 @@
+{
+  "id": "STAT-001",
+  "status": "planned",
+  "baseline": "3f5836a5f4c5d9435dfe81628668c110796e7ae9",
+  "detail": "docs/tasks/active/STAT-001.md",
+  "scope": [
+    "src/core/entity-stats.js",
+    "src/core/combat-numbers.js",
+    "src/core/mana-natures.js",
+    "src/core/combat-resolver.js",
+    "src/core/lab-training-target.js",
+    "src/core/skill-engine.js",
+    "src/core/skill-library.js",
+    "src/core/skill-runner.js",
+    "src/gameplay/gameplay.part.js",
+    "src/entities/character/gesture-props.js",
+    "assets/motions/claude-v1/combat.json",
+    "game.js",
+    "sw.js",
+    "tests/entity-stats.mjs",
+    "tests/combat-numbers.mjs",
+    "tests/mana-natures.mjs",
+    "tests/combat-resolver.mjs",
+    "tests/lab-training-target.mjs",
+    "tests/world-playability.mjs",
+    "tests/custom-skills-browser.mjs",
+    "tools/verify.mjs"
+  ],
+  "contracts": [
+    "docs/contracts/DELIVERABLES.md",
+    "docs/validation/VALIDATION_POLICY.md",
+    "docs/superpowers/specs/2026-11-30-stat-system-design.md"
+  ],
+  "dependencies": [
+    "MOTION-11261538",
+    "INFRA-001"
+  ],
+  "next": "STAT-001/T1: 계획 검토, 공유 경로 조정 후 공통 스탯과 리소스 권한 연결."
+}

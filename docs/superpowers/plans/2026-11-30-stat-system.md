@@ -1,0 +1,98 @@
+# Sernbeld Stat and Combat System Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Connect the shared status/attribute system, AP, actual damage, reactions and weapon-independent mana natures to the playable game without discarding existing combat assets.
+
+**Architecture:** Keep the entity registry and existing combat resolver as the contact authority. A shared stats component owns resources; a pure combat calculation produces a single committed result consumed by game adapters, motion, HUD and FX. Extend the existing skill compiler/runner and save schema rather than creating a second skill engine.
+
+**Tech Stack:** Existing JavaScript ES modules, Three.js game runtime, Node assert regression suites, Chromium/Playwright, existing generated game.js and PWA cache.
+
+**Spec:** [Original uploaded design](../specs/2026-11-30-stat-system-design.md), unchanged in substance. **TRACE:** [STAT-001](../../tasks/active/STAT-001.md). Baseline inspected: 3f5836a5f4c5d9435dfe81628668c110796e7ae9.
+
+## Global constraints
+
+- Four status stats (health, mana, stamina, momentum); five attributes (vitality, recovery, intellect, willpower, luck). No extra base attack/defense/element stats; existing mastery/control fields retain their current semantics, not new attributes.
+- Ordinary zero-mana attacks work. Vitality never changes AP; intellect changes AP only with actual mana injection. No weapon-specific nature lock.
+- Preserve existing traversal, combat geometry, world occlusion, region isolation, save v1, equipment, character rig, all 18 motion presets and their visual identity. No unsolicited rebalance or new UI framework.
+- All numerical coefficients below are **provisional test profile**, not approved production balance. Confirm production changes separately; preserve existing live behavior until the applicable gate. No guessed shield, heal, stun, erosion, pure-magic minimum or crit policies.
+- Prefer incremental integration over a rewrite (duplicate systems create divergent state); avoid recolor-only migration (would falsely signal gameplay semantics).
+- Read AGENTS.md, nearest applicable instructions, current main, TRACE scopes and existing tests before each T. MOTION-11261538 currently owns gameplay.part.js, game.js, sw.js, combat-resolver.js, lab-training-target.js, gesture-props.js and relevant tests/assets; coordinate explicit path handoff or implement shared changes under that owner. INFRA-001 owns tools/verify.mjs; coordinate any test registration. No competing claims, branch changes, force pushes or overwriting concurrent edits.
+
+## Current code evidence and file map
+
+| Existing path | Verified behavior / intended change |
+| --- | --- |
+| src/core/entity-registry.js | Existing combat capability; reuse, optionally add stats capability. |
+| src/core/combat-resolver.js | begin accepts damage/reaction; cast seen set; apply calls receive, emits actual HP delta. createCombatHealth owns separate fixed HP; unify storage, distinguish damage before HP clamp from applied HP loss. |
+| src/core/lab-training-target.js | Contact proxy uses fixed 14/24 and attacker reaction; own HP and displacement. Reuse movement/grounding; remove live bypass. |
+| src/gameplay/gameplay.part.js | Save vitals defaults 30 stamina /20 mana /30 maxMana; normal attack uses w.dmg and >=18 reaction; lab presets use 14/24/18/12 and magic blast; player lab and Kael health adapters diverge. Trace all writers before replacement. |
+| src/core/skill-engine.js | Strict allowed fields, v1/v2 configurations, per-step integer mana allocation. Extend without breaking old records. |
+| src/core/skill-runner.js, skill-library.js | Runner spends compiled cost once; library preserves unsupported versions. Extend existing contract, not a parallel executor. |
+| src/entities/character/gesture-props.js, assets/motions/claude-v1/combat.json | Existing FX and motion definitions; retain shape/timing and split nature from action. |
+| tests/combat-resolver.mjs, tests/lab-training-target.mjs, tests/world-playability.mjs, tests/custom-skills-browser.mjs | Extend direct and browser regressions; preserve prior legitimate coverage. |
+| tools/build-game.mjs, game.js, sw.js | Rebuild generated source; update actual cache imports/version as applicable. |
+
+Proposed new files: src/core/entity-stats.js (T1), src/core/combat-numbers.js (T2), src/core/mana-natures.js (T3), tests/entity-stats.mjs, tests/combat-numbers.mjs, tests/mana-natures.mjs. Exact new API names below are planning decisions, not existing APIs. Existing entry points must remain compatible during migration. Actual UI/save writer locations and nearest instructions must be checked at execution; do not invent paths.
+
+## Review focus
+
+- Legacy or malformed saves, missing fields and nonfinite values: safe migration without free refill on each load (T1).
+- Interrupted/duplicate casts, multi-stage and multi-target costs: one spend, explicit allocation, unique hit keys (T2).
+- Zero damage, overkill, full absorption and repeated hits on defeated targets: result ordering and one event (T2).
+- FX disabled, caster movement or region unload: contact/result independent of rendering, cleanup and world-space ownership (T3).
+- Old skill version or unsupported nature/action pair: preserve records, reject unsupported behavior rather than silently inventing damage (T3).
+
+## T1 — Shared stats and resource ownership
+
+**Files:** Create src/core/entity-stats.js, tests/entity-stats.mjs. Modify gameplay.part.js and existing HP/lab adapters only after scope handoff. Retain compatibility wrappers for old callers.
+
+**Interfaces (proposed):** createEntityStats({attributes, current, profile, onChange}) -> {snapshot(), spend({mana,stamina}), applyHealth(delta), tick(dt,context), reset()}; snapshot returns copies of {attributes,current,max}. All numeric inputs finite, nonnegative where appropriate; health delta signed; reject malformed runtime mutation and clamp on save load. Profiles may explicitly override maxima for entities without changing the five-attribute model.
+
+- [ ] Write failing assertions in tests/entity-stats.mjs: default attributes 10, maxima 100, current HP/MP/SP 100, momentum 0; with V=20,I=10,W=10 maxima 140/100/120; insufficient dual-resource spend leaves both unchanged; NaN/Infinity/negative costs rejected; HP never below zero or above max; snapshots cannot mutate authority.
+- [ ] Run `node tests/entity-stats.mjs`; expect missing module/failing assertions.
+- [ ] Implement the component and provisional formulas HPmax=60+4V, MPmax=50+5I, SPmax=60+2V+2W, Kmax=100; FR=.5+R/20; recovery 2/3/10 per second; HP delay 6s; momentum decay 160/(10+W). Treat MP/SP delay and momentum gain/decay-start as explicit profile inputs, not invented production rules. No passive revive at HP=0. Test R=10, W=10, dt partition equivalence, HP delay boundary and max clamp; no automatic max refill on stat change.
+- [ ] Integrate player and lab target with one per-entity authority; NPCs/monsters may opt in without enabling combat or changing social AI. Map current movement SP and skill mana consumption to this component; retain existing movement costs/conditions and HUD denominator from actual max. Do not have both old and new tick paths mutate resources.
+- [ ] Add old-save migration fixture: preserve known current legacy amounts and unrelated fields (including inventory/customSkills), fill missing attributes with baseline defaults, preserve explicit entity overrides, normalize malformed values, no fresh reset on reload; decide legacy max transition in test profile and require approval for live semantics. Lab state must not leak into world save. Test region suspend/resume and reset.
+- [ ] Run entity-stats, foundation, region-lifecycle, player-physics and lab-training-target suites; rebuild game.js and verify byte equality if runtime integration changes. Record exact results and commit only scoped files. Gate: shared runtime HP/MP/SP ownership proven, no regression in traversal or save.
+
+## T2 — AP, contact results, reactions and effects contract
+
+**Files:** Create src/core/combat-numbers.js, tests/combat-numbers.mjs. Modify combat-resolver.js, lab-training-target.js, gameplay.part.js, skill-engine.js/skill-runner.js as needed and existing combat tests.
+
+**Interfaces:** attackPower({basePower,mana,intellect,momentum}) -> number; classifyReaction({damage,hpBefore,hpMax}) -> null|'hit'|'heavy'|'blast'|'fatal'; resolveDamage({attackPower,target,modifiers,damagePolicy}) -> {damage,absorbed,critical}; target receive returns canonical result (legacy boolean callers supported until migrated). Result includes castId, stageId, sourceId, targetId, attackPower, damageBeforeHpClamp, damage (actual HP loss), hpBefore, hpAfter, hpMax, reaction, defeated, point, origin, effects. Only successful authoritative application publishes result; zero-HP-loss block event may be separate, not a damage reaction.
+
+- [ ] Write failing pure tests: B=10,I=10,K=0 and M=0/10/20/50/100 => AP 10/15.849625/20/28.073549/35.849625 within 1e-5; K=100 multiplier 1.25; B=0 => AP 0; M=0 with any I/V => B*FK; marginal gains decline; reject invalid inputs, overflow and nonfinite outputs. Run `node tests/combat-numbers.mjs`, expect red.
+- [ ] Implement E=(I+10)/20, FM=log2(2+M*E/10), FK=1+K/400, AP=B*FM*FK. Inject explicit damage policy; lab no-defense identity policy only, not final armor formula. Critical proposal .25*L/(L+40), multiplier 1.5, kept opt-in with seeded/injected RNG; test L=10/40/100 and disabled path. Do not round until display.
+- [ ] Write resolver tests: HPmax=100 D=0/14.999/15/34.999/35 => none/hit/heavy/heavy/blast; before=8,D=10 => fatal with actual loss 8; max=500,D=35 => hit; dead target ignored; shield absorbs all => no damage reaction; same source/target ID in different region cannot hit; blocker and repeat segment do not duplicate; independent stages may hit once each.
+- [ ] Refactor existing resolver/adapters so target defense/absorption, actual final D, HP commit and classification are computed once. Use the pre-clamp D for ratio, actual HP loss for HUD. Dispatch reaction from result, not attacker weapon/magic. Keep direction from origin independent. Existing hit/heavy/blast motion, fatal terminal blast/landing without recover, separate explicitly defined stun; no implicit stun. Both player and target must use same result. Preserve collision/ground and camera ownership; no FX dependency for hit detection.
+- [ ] Connect compiled per-step mana and weapon/action basePower to actual execution. Existing allocation sum equals total; runner spends once before start, rejects stale/insufficient resources atomically; stage tokens deduplicate. Define no implicit refund, no double spend, no casting if unsupported policy; document cancellation/refund as unresolved for production. Test total 10 across 3 steps (4/3/3 for equal distribution), insufficient mana no cast, interrupted cast no second debit, distinct stage hits and multi-target policy explicit. Avoid giving every target the whole pooled mana again: use only approved stage/target allocation; unsupported multi-target semantics stay gated.
+- [ ] Replace temporary weapon-type damage/reaction in lab with per-action test fixture base powers; normal world w.dmg may map as explicit provisional base metadata, not final balance. Verify real hit and counterattack with FX enabled/disabled, lethal terminal animation, reset, no duplicate events. Avoid live changes requiring unresolved pure magic, shield or stun policies; keep those preview-only or explicitly unavailable for gameplay rather than claiming implemented.
+- [ ] Run combat-numbers, combat-resolver, lab-training-target, foundation (skill compiler/runner), world-playability --no-browser and targeted browser fixture where reaction correctness depends on motion; regenerate bundle and PWA as needed. Commit scoped work. Gate: one authority and result across reciprocal real hits; no preview pretending to be gameplay.
+
+## T3 — Mana nature data, skill composition and existing FX migration
+
+**Files:** Create src/core/mana-natures.js, tests/mana-natures.mjs. Modify skill-engine.js, skill-library.js, skill-runner.js, actual existing editor/render adapter, gesture-props.js, combat.json only where necessary, gameplay.part.js and browser tests.
+
+**Interfaces:** getManaNature(id) -> frozen definition or null; resolveManaNature({natureId,mana,action,effects}) -> {active,natureId,visualStyle,effects} or explicit unsupported error; stage.manaNature optional in compatible skill schema; stage effects explicitly described independent of nature. Preserve unknown saved versions and optional missing field; extend allowlists and roundtrip tests. Prefer compatible optional v1/v2 field; use a new version only if existing semantics require it, with migration.
+
+- [ ] Write failing nature/skill tests: same nature valid on sword and bow or staff when action supports it; same action has distinct valid nature variants; mana=0 => no magic FX; unknown ID rejected; missing legacy value preserves previous nonmagical execution / explicit preset mapping; unknown saved version untouched; no automatic stun/heal/penetration/knockback; unsupported combination rejected; totals and timing unchanged.
+- [ ] Implement six proposed profiles focus #65C9D8 (convergent thin trails), burst #FF9950 (expanding pulse), conduction #B88CFF (branching flashes), anchor #FFD27A (closed stable shape), circulation #6FE3A8 (soft curves/leaves), erosion #E44959 (residual pulse). One per stage, independent of weapon. No added AP multiplier, elemental resistance or reaction table.
+- [ ] Use existing editor and SEED controls for a single nature selection; save/reload and compiler propagate selection. Explicit action/effect descriptors control mechanics, not color. Preserve geometry and physical trails at mana zero; pure-magic actions need explicit approved minimum and base power; don't fabricate them. Healing, barrier, chain and residual weakening require actual policy and timing; until approved keep unavailable/clearly labeled preview, not fake success.
+- [ ] Migrate preset mapping: slash/backhand/cleave/dash focus; gsweep/gspin/gslam burst; bolt/boltL focus; thunder conduction; nova/bloomcast burst; aegis anchor; mend circulation; shot/pierce/backstep/rain focus (zero-mana physical variants remain physical). Preserve original motion, shape, gradients and spawn timing; nova recolor is proposed, not blanket recolor. Implement erosion residual weakening only after effect policy approval (no automatic DoT plus debuff). Test all 18 IDs and cross-weapon variants, capture representative visuals of all six.
+- [ ] Ensure projectile/area transforms remain world-space and genuine attachments follow owner/target; test rotating/translating caster after emission, target movement and disposal, FX-off identical results, region unload cleanup, expired visual afterglow no hit. Actual impact region and duration match effect. Preserve render quality/particle budgets; compare before/after with same scene and camera.
+- [ ] Run mana-natures, foundation, claude-motion-reference, combat-resolver, custom-skills-browser and gesture-lab-browser; regenerate bundle/PWA if needed. Gate: six data profiles, actual supported effects and honest unsupported states; no claim of complete six-effect gameplay before approval and verification. Commit scoped work.
+
+## T4 — Playable integration and balance acceptance
+
+**Files:** Extend existing tests/world-playability.mjs, tests/custom-skills-browser.mjs; proposed tests/stat-combat-integration.mjs only if cross-layer cases cannot fit existing fixtures; update actual contracts/CURRENT_STATE/TODO after verified implementation, not now.
+
+- [ ] Build end-to-end test matrix for old/new save, player and humanoid target, basic/charged/multi-stage attack, ranged/area collision, counter, reset, defeated state, damage-to-HUD-to-FX/motion correlation and FPS-independent resource tick. No synthetic visual-only assertion is enough.
+- [ ] Measure actual effective DPS and time-to-defeat in the lab using fixed build/seed, hit cadence, missed/blocked hits, downtime and mana consumption. Compare spec HP 30–150/150–400/400–1000/1000–3000/3000–10000/10000–30000 and AP bands (2–5,8–15,15–30,20–50,50–100,100–250,300–500); standard HP100/AP10; growth HP100→600/AP10→90 illustrative only. Compare 2–5s,5–15s,15–30s,30–60s,1–3min,4–8min targets, not fabricated boss results. Solo/party and growth unapproved; report mismatch rather than tuning secretly.
+- [ ] Obtain user review of nature visual language, death/reaction and gameplay feel; keep approval distinct from test results. Decisions needed: final basePower and pure-magic cost; legacy max policy; recovery delays; momentum gain/start/anti-farm; armor/damage, healing/barrier, stun/resistance, erosion, chain/area/DoT allocation, crit opt-in; growth and party balance. Record decisions before enabling respective feature in world.
+- [ ] Run `node tools/build-game.mjs --check`, `node tools/check-infra.mjs`, targeted direct suites, `node tools/verify.mjs core`, `node tools/verify.mjs world`, applicable skill/browser and PWA/mobile checks, final `node tools/verify.mjs all` on merged tree. Coordinate INFRA-001 for new suites in verify runner. Capture actual command/status and known baseline failure separately; do not remove existing tests to pass. CI/deployment and actual visual evidence at final SHA per VALIDATION_POLICY.
+- [ ] Check latest main, integrate without scope collision, verify commit included; update TRACE, current state, TODO and contracts for actually implemented features, record pending approval/NOT RUN honestly.
+
+## Completion and scope gates
+
+T1–T4 are independent deliverable boundaries (shared resources, actual combat, nature composition, integrated playable acceptance). T4 is substantive balancing and real runtime acceptance, not a standalone reporting step. T1 and pure T2/T3 tests may begin after user review; shared file changes require scope coordination. All unfinished spec items remain explicit; do not mark STAT-001 done until the intended scope is implemented and required evidence recorded, or user explicitly narrows scope. No game code changed in this planning commit. Review focus covered in T1–T3, spec sections 1–8→T1/T2/T4, 9→T2, 10→T3, 11–12→all. Independent reviewer not available in this planning session; implementation/browser/CI NOT RUN.
