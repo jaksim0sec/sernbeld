@@ -3,7 +3,7 @@ import {createEntityStats} from '../src/core/entity-stats.js';
 import {createEntityRegistry} from '../src/core/entity-registry.js';
 import {createCombatHealth,createCombatResolver} from '../src/core/combat-resolver.js';
 import {createResourceSkillRunner,createSkillRunner} from '../src/core/skill-runner.js';
-import {executeThrustStage,labActionPolicy} from '../src/core/combat-actions.js';
+import {executeThrustStage,labActionPolicy,createMomentumLedger,createStatusEffectLedger} from '../src/core/combat-actions.js';
 import {attackPower} from '../src/core/combat-numbers.js';
 const registry=createEntityRegistry(),events=[];
 function actor(id,z){const stats=createEntityStats(),h=createCombatHealth({stats});registry.register({id,kind:'test',region:'test',ref:{},capabilities:{stats,combat:{...h,body:()=>({x:0,y:0,z,radius:.3,height:1.7})}}});return stats;}
@@ -24,3 +24,18 @@ assert.equal(labActionPolicy({id:'claude.combat.bolt',category:'combat',fieldTag
 assert.equal(labActionPolicy({id:'claude.combat.gsweep',category:'combat',fieldTags:['physical']}).basePower,24);
 assert.throws(()=>createSkillRunner({spend:()=>true,onStep:()=>{}}).start({duration:1,cost:{mana:0,stamina:0},steps:[{at:0,action:'thrust',power:1,mana:1}]}),/Invalid/);
 console.log('PASS: paid stage, single target, mana conservation, intensity, speed, unsupported magic gate');
+
+const gainEvent={id:'hit:1',kind:'hit',successful:true};
+assert.equal(createMomentumLedger({stats:a}).accept(gainEvent),0);
+const ledger=createMomentumLedger({stats:a,policy:()=>5});
+assert.equal(ledger.accept({...gainEvent,successful:false}),0);
+assert.equal(ledger.accept(gainEvent),5);assert.equal(ledger.accept(gainEvent),0);
+assert.equal(ledger.accept({id:'support:1',kind:'support',successful:true}),5);
+const statusEvent={id:'status:1',sourceId:'a',type:'stun'};
+assert.equal(createStatusEffectLedger().apply(statusEvent),null);
+const effects=createStatusEffectLedger({policies:{stun:(_e,c)=>c?.immune?null:{duration:2,mode:'refresh'}}});
+assert.equal(effects.apply(statusEvent,{immune:true}),null);
+const stun=effects.apply(statusEvent);assert.equal(stun.type,'stun');assert.equal(effects.apply(statusEvent),null);
+effects.tick(1);assert.equal(effects.apply({...statusEvent,id:'status:2'}).id,stun.id);assert.equal(effects.tick(1).length,0);assert.equal(effects.tick(1).length,1);assert.equal(effects.read().length,0);
+effects.apply({...statusEvent,id:'status:3'});assert.equal(effects.cancelSource('a'),1);
+console.log('PASS: explicitly gated momentum and status lifecycle, event dedup, immunity, refresh, expiry and cleanup');

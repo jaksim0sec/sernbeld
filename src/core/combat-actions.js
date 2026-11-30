@@ -11,3 +11,28 @@ export function executeThrustStage({resolver,sourceId,receipt,basePower,origin,f
  const to={x:origin.x+forward.x/n*reach,y:origin.y+forward.y/n*reach,z:origin.z+forward.z/n*reach};
  return {cast,impact:resolver.segment(cast,origin,to,.12)};
 }
+
+// Approval-gated policies. No live defaults for gain, status or non-attack mana.
+const eventKinds=new Set(['hit','defense','support','music','food','crisis']);
+export function createMomentumLedger({stats,policy=null}){
+ const seen=new Set();
+ return {accept(event){
+  if(!event||typeof event.id!=='string'||!event.id||seen.has(event.id)||event.successful!==true||!eventKinds.has(event.kind)||typeof policy!=='function')return 0;
+  const amount=policy(event,stats.snapshot());if(!Number.isFinite(amount)||amount<=0)return 0;
+  seen.add(event.id);return stats.addMomentum(amount);
+ },clear(){seen.clear();}};
+}
+export function createStatusEffectLedger({policies={}}={}){
+ let now=0;const active=new Map(),seen=new Set();
+ const read=()=>[...active.values()].map(e=>({...e}));
+ return {read,apply(event,context){
+  if(!event||typeof event.id!=='string'||!event.id||seen.has(event.id)||typeof event.sourceId!=='string'||!event.sourceId||typeof event.type!=='string'||!Object.hasOwn(policies,event.type))return null;
+  const policy=policies[event.type],decision=policy(event,context);
+  if(!decision||!Number.isFinite(decision.duration)||decision.duration<=0||!['refresh','replace','stack'].includes(decision.mode))return null;
+  const base=JSON.stringify([event.type,event.sourceId]),key=decision.mode==='stack'?JSON.stringify([base,event.id]):base;
+  const old=active.get(key),effect=decision.mode==='refresh'&&old?{...old,expiresAt:now+decision.duration}:{id:key,type:event.type,sourceId:event.sourceId,appliedAt:now,expiresAt:now+decision.duration};
+  seen.add(event.id);active.set(key,effect);return {...effect};
+ },tick(dt){if(!Number.isFinite(dt)||dt<0)throw new RangeError('Invalid effect delta');now+=dt;const expired=[];for(const [key,e] of active)if(e.expiresAt<=now){active.delete(key);expired.push({...e});}return expired;},
+ cancel(id){return active.delete(id);},cancelSource(sourceId){let n=0;for(const [key,e] of active)if(e.sourceId===sourceId){active.delete(key);n++;}return n;},
+ clear(){active.clear();seen.clear();now=0;}};
+}
