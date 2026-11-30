@@ -46920,6 +46920,7 @@ import {createCombatResolver,createCombatHealth,applyCombatReaction} from './src
 import {createEntityStats,createPlayerStats,checkpointPlayerStats,skillActorFromStats} from './src/core/entity-stats.js';
 import {createResourceSkillRunner} from './src/core/skill-runner.js';
 import {executeThrustStage,labActionPolicy} from './src/core/combat-actions.js';
+import {defaultManaNature,getManaNature,manaNatureProfiles,tintMagicColor} from './src/core/mana-natures.js';
 import {createItemRuntime, extendItemDefinitions} from './src/core/shared-items.js';
 import {createRegionLifecycle} from './src/core/region-lifecycle.js';
 import {createNpcStateStore,selectNpcLine,npcLinePool,runNpcAction,createDialogueSession,createTopicSession} from './src/core/npc-dialogue.js';
@@ -53667,13 +53668,8 @@ var ViewModel = class {
 function createCombatImpacts(scene){
  const T=three_module_exports, effects=[];
  const profiles={
-  physical:{color:0xffe6bc,life:.23,shape:'physical'},
-  focus:{color:0x65c9d8,life:.36,shape:'focus'},
-  burst:{color:0xff9950,life:.48,shape:'burst'},
-  conduction:{color:0xb88cff,life:.42,shape:'conduction'},
-  anchor:{color:0xffd27a,life:.48,shape:'anchor'},
-  circulation:{color:0x6fe3a8,life:.50,shape:'circulation'},
-  erosion:{color:0xe44959,life:.52,shape:'erosion'}
+  physical:{life:.23},focus:{life:.36},burst:{life:.48},
+  conduction:{life:.42},anchor:{life:.48},circulation:{life:.50},erosion:{life:.52}
  };
  const shard=new T.OctahedronGeometry(1,0), ring=new T.RingGeometry(.84,1,48), hex=new T.RingGeometry(.91,1,6), orb=new T.SphereGeometry(1,12,8);
  const Z=new T.Vector3(0,0,1),Y=new T.Vector3(0,1,0);
@@ -53690,9 +53686,13 @@ function createCombatImpacts(scene){
  }
  function hit(event){
    if(!(event.damage>0))return;
-   const key=event.mana>0?(event.nature||'focus'):'physical',p=profiles[key]||profiles.physical;
+   // Impact silhouette is authored per action; the selected nature changes tint only.
+   const key=event.mana>0?defaultManaNature(event.skillId):'physical';
+   const natureKey=event.mana>0?(getManaNature(event.nature)?.id??'focus'):'physical';
+   const color=natureKey==='physical'?0xffe6bc:parseInt(getManaNature(natureKey).color.slice(1),16);
+   const p={...profiles[key],color};
    const power=1+Math.min(.42,Math.log2(1+event.damage/12)*.12)+(event.reaction==='blast'?.12:0);
-   const group=new T.Group();group.name='confirmed-combat-impact';group.userData.nature=key;group.position.set(event.point.x,event.point.y,event.point.z);
+   const group=new T.Group();group.name='confirmed-combat-impact';group.userData.nature=natureKey;group.userData.impactShape=key;group.position.set(event.point.x,event.point.y,event.point.z);
    const n=new T.Vector3(event.point.x-event.origin.x,event.point.y-event.origin.y,event.point.z-event.origin.z);
    if(n.lengthSq()<1e-6)n.set(0,0,1);group.quaternion.setFromUnitVectors(Z,n.normalize());scene.add(group);
    const materials=[],dynamic=[],parts=[];
@@ -53725,7 +53725,7 @@ function createCombatImpacts(scene){
    }
    if(key==='conduction'){
      for(let i=0;i<5;i++){const angle=i*Math.PI*2/5+.4,pts=[v()];for(let k=1;k<=4;k++){const d=k*.13,a=angle+(k%2?.35:-.20);pts.push(v(Math.cos(a)*d,Math.sin(a)*d,(k%2)*.055));}
-       const geo=new T.BufferGeometry().setFromPoints(pts);dynamic.push(geo);const material=new T.LineBasicMaterial({color:i%2?p.color:0xffe9ff,transparent:true,opacity:1,depthWrite:false,blending:T.AdditiveBlending});materials.push(material);const line=new T.Line(geo,material);group.add(line);parts.push({mesh:line,pos:v(),scale:v(1,1,1),velocity:v(),grow:.5,spin:0});}
+       const geo=new T.BufferGeometry().setFromPoints(pts);dynamic.push(geo);const material=new T.LineBasicMaterial({color:i%2?p.color:tintMagicColor('#ffe9ff',{primary:getManaNature(natureKey).color,sourcePrimary:'#b88cff'}),transparent:true,opacity:1,depthWrite:false,blending:T.AdditiveBlending});materials.push(material);const line=new T.Line(geo,material);group.add(line);parts.push({mesh:line,pos:v(),scale:v(1,1,1),velocity:v(),grow:.5,spin:0});}
    }
    if(key==='erosion'){for(let i=0;i<3;i++){const a=i*2.1;add(orb,soft,v(Math.cos(a)*.12,Math.sin(a)*.12,.03),v(.11,.11,.055),v(Math.cos(a)*.1,Math.sin(a)*.1,0),1.1);}}
    group.scale.setScalar(power);const number=damageSprite(event,key==='physical'?0xffffff:p.color);
@@ -54805,11 +54805,11 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   customButton.onclick=()=>{const saved=labSave.data.customSkills?.find(x=>x.id==='workbench-thrust');const config=saved?.config??{discipline:'physical',baseAction:'thrust',repeat:1,speed:1,power:1,manaInjection:10,energyDistribution:'even'};const result=startCustomSkill(config);customButton.title=result.ok?'시전 중':result.reason;};skillRow.append(customButton);previewBar.append(skillRow);
   let statReport=null,statInputs=[];
   if(statLab){
-    const label=document.createElement('div');label.textContent='무기·스킬 장착 → 마나 설정 → 실전 시전 · 시전 FX는 참조 · 피격 FX는 실제 마력 성질';previewBar.prepend(label);
+    const label=document.createElement('div');label.textContent='무기·스킬 장착 → 마나 설정 → 실전 시전 · 시전·피격 FX는 선택한 마력 성질 · 형태 유지';previewBar.prepend(label);
     const controls=document.createElement('div');controls.style.cssText='display:flex;flex-wrap:wrap;gap:.3rem;align-items:center;margin:.35rem 0';
     function pick(id,title,options){const wrap=document.createElement('label');wrap.textContent=title+' ';const select=document.createElement('select');select.id=id;select.style.cssText='font-size:inherit;padding:.3rem;background:#303238;color:white;border:0;border-radius:.35rem';for(const [value,name] of options){const opt=document.createElement('option');opt.value=value;opt.textContent=name;select.append(opt);}wrap.append(select);controls.append(wrap);statInputs.push(select);return select;}
     const mana=pick('statLabMana','마나',[[0,'0 (무마력)'],[10,'10'],[20,'20'],[50,'50'],[100,'100']]);
-    const nature=pick('statLabNature','마력 성질',[['focus','집중'],['burst','격발'],['conduction','전도'],['anchor','정착'],['circulation','순환'],['erosion','침식']]);
+    const nature=pick('statLabNature','마력 성질',manaNatureProfiles.map(p=>[p.id,p.name]));
     const repeat=pick('statLabRepeat','반복',[[1,'1'],[2,'2'],[3,'3']]);
     const speed=pick('statLabSpeed','속도',[[1,'1×'],[.75,'.75×'],[1.25,'1.25×']]);
     const power=pick('statLabPower','위력',[[1,'1×'],[.75,'.75×'],[1.25,'1.25×']]);
@@ -54831,7 +54831,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     };
     customButton.textContent='실전 시전';customButton.style.cssText='background:#eee;color:#161616;border:0;border-radius:.4rem;padding:.45rem .8rem;font-size:inherit';
     statReport=document.createElement('div');statReport.style.cssText='white-space:pre-line;font-variant-numeric:tabular-nums;line-height:1.45;margin-top:.3rem';previewBar.append(statReport);
-    customButton.onclick=()=>{const lab=avatars.gestureLab,record=lab?.selectedRecord;if(!record){statResult='무기와 스킬을 먼저 장착해 줘';return;}const before=player.stats.current('mana'),sp=player.stats.current('stamina');statLog=[];const policy=labActionPolicy(record);const ok=lab.attack(policy?{mana:+mana.value,repeat:+repeat.value,speed:+speed.value,power:+power.value,distribution:distribution.value,nature:nature.value}:undefined);if(ok)statResult=policy?record.id.split('.').at(-1)+' · B '+policy.basePower+' · 소비 MP '+(before-player.stats.current('mana'))+' / SP '+(sp-player.stats.current('stamina')):'참조 재생 · 순수 마법/지원은 정책 미승인 (피해·마나 소비 없음)';else statResult='시전 거부: 자원, 장착, 이동 상태 확인';};
+    customButton.onclick=()=>{const lab=avatars.gestureLab,record=lab?.selectedRecord;if(!record){statResult='무기와 스킬을 먼저 장착해 줘';return;}const before=player.stats.current('mana'),sp=player.stats.current('stamina');statLog=[];const policy=labActionPolicy(record);const ok=lab.attack(policy?{mana:+mana.value,repeat:+repeat.value,speed:+speed.value,power:+power.value,distribution:distribution.value,nature:nature.value}:{nature:nature.value});if(ok)statResult=policy?record.id.split('.').at(-1)+' · B '+policy.basePower+' · 소비 MP '+(before-player.stats.current('mana'))+' / SP '+(sp-player.stats.current('stamina')):'참조 재생 · 순수 마법/지원은 정책 미승인 (피해·마나 소비 없음)';else statResult='시전 거부: 자원, 장착, 이동 상태 확인';};
   }else{
     const note=document.createElement('div');note.style.cssText='font-size:.7rem;color:white;text-align:center';note.textContent='참조 FX는 마나 소비·성질과 무관한 모션 원본입니다.';previewBar.prepend(note);
     const statLink=document.createElement('button');statLink.type='button';statLink.textContent='전투 수치 테스트';statLink.onclick=()=>location.assign(motionLabURL(true,true));skillRow.append(statLink);
