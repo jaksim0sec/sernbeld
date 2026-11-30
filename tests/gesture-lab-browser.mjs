@@ -95,9 +95,19 @@ try{
   await page.evaluate(()=>{const d=window.__dev;d.avatars.gestureLab.stop();d.avatars.update(1/60,0,d.combat);
    d.avatars.gestureLab.equipWeapon('none');if(d.avatars.actor.group.getObjectByName('gesture-preview-props')||d.avatars.actor.group.getObjectByName('gesture-source-weapon'))throw Error('Props leaked after unequip');});
  }
- await open();
- await page.locator('#gestureLabPicker select[aria-label="실제 무기 장착"]').selectOption('sword');
- await page.locator('[data-gesture-id="claude.combat.slash"]').click();
+ // Quick loadout must use the same persistent equipment and real attack path
+ // without opening the modal; switching weapons changes compatible buttons.
+ await page.locator('[data-gesture-quick="wand"]').click();
+ await page.locator('[data-gesture-quick-skill="claude.combat.aegis"]').click();
+ assert.equal(await page.locator('#gestureLabPicker[open]').count(),0);
+ assert.equal(await page.locator('[data-gesture-quick-skill="claude.combat.aegis"]').getAttribute('aria-pressed'),'true');
+ await page.locator('[data-gesture-quick-skill="claude.combat.mend"]').click();
+ assert.equal(await page.locator('[data-gesture-quick-skill="claude.combat.mend"]').getAttribute('aria-pressed'),'true');
+ await page.evaluate(()=>{const l=window.__dev.avatars.gestureLab;if(l.active||l.equippedSkill!=='claude.combat.mend')throw Error('Quick selection did not equip or autoplayed');});
+ await page.locator('[data-gesture-quick="sword"]').click();
+ assert.equal(await page.locator('[data-gesture-quick-skill="claude.combat.mend"]').count(),0);
+ await page.locator('[data-gesture-quick-skill="claude.combat.slash"]').click();
+ assert.equal(await page.locator('#gestureLabPicker[open]').count(),0);
  const loadout=await page.evaluate(()=>{
   const d=window.__dev,l=d.avatars.gestureLab,w=l.weaponObject,record=l.equippedWeapon,initial=l.castCount;
   if(l.active||!w?.visible||!record||l.equippedSkill!=='claude.combat.slash')throw Error('Equip is not persistent or autoplayed');

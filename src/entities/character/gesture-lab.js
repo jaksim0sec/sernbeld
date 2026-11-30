@@ -28,14 +28,30 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
  const inventory=createItemRuntime({data:{},write:()=>true},()=>definitions);
  inventory.initialize();
  for(const k of Object.keys(TYPES))if(k!=='none')inventory.add('lab_'+k);
- let gear=null,gearActor=null,stance=null,stanceClock=0,stanceMove=0,skillId=null,casts=0,equipSelect=null;
+ let gear=null,gearActor=null,stance=null,stanceClock=0,stanceMove=0,skillId=null,casts=0,equipSelect=null,quickWeapons=null,quickSkills=null,quickType=null;
  const equipped=()=>inventory.equipped('right')??inventory.equipped('left');
  const weaponType=()=>equipped()?.definitionId.slice(4)??'none';
  const currentSkill=()=>registry?.get(skillId)??null;
  const compatible=(r,k=weaponType())=>r?.category==='combat'&&r.weaponTypes.includes(k);
  const castAllowed=()=>{const p=getPlayer();return p.mode==='walk'&&p.onGround&&!p.renderTraversal&&!p.traversal&&!p.swimming&&!p.slide;};
  function status(){return TYPES[weaponType()]+' · '+(currentSkill()?label(currentSkill()):'스킬 미장착');}
- function refreshStatus(){if(button)button.textContent='무기·스킬 / '+status();if(equipSelect)equipSelect.value=weaponType();}
+ function refreshStatus(){
+  if(button){button.textContent='라이브러리';button.title=status();}
+  if(equipSelect)equipSelect.value=weaponType();
+  const type=weaponType();
+  for(const b of quickWeapons?.querySelectorAll('[data-gesture-quick]')??[])b.setAttribute('aria-pressed',String(b.dataset.gestureQuick===type));
+  if(!quickSkills)return;
+  if(quickType!==type){
+   quickType=type;quickSkills.replaceChildren();
+   const records=registry?.list({category:'combat',weaponType:type})??[];
+   for(const r of records){
+    const b=element('button','',label(r));b.type='button';b.dataset.gestureQuickSkill=r.id;
+    b.onclick=()=>equipSkill(r.id);quickSkills.append(b);
+   }
+   quickSkills.hidden=!records.length;
+  }
+  for(const b of quickSkills.querySelectorAll('[data-gesture-quick-skill]'))b.setAttribute('aria-pressed',String(b.dataset.gestureQuickSkill===skillId));
+ }
  function syncGear(){
   const actor=getActor(),type=weaponType();if(!actor||!registry)return false;
   if(gearActor===actor&&(type==='none'?!gear:gear?.weapon?.userData.sourceWeapon===type))return true;
@@ -121,7 +137,7 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
    if(cast){if(props&&props!==gear)props.dispose();props=gear;gear.setVisible(true);if(!gear.begin(record,{quality,mana}))throw Error('Incompatible equipped weapon');}
    else {gear?.setVisible(false);if(!props||!props.change(record)){props?.dispose();props=null;props=createGestureProps(T,actor,record,{quality,mana});}}
   }catch(error){console.error('Gesture props',error);stop();if(info)info.textContent='원본 소품/이펙트 생성 실패: '+error.message;return false;}
-  if(button)button.textContent=sequence?'제스처 · '+(sequence.index+1)+'/'+sequence.recipe.steps.length:'제스처 · 재생 중';
+  if(button&&!cast)button.textContent=sequence?'제스처 · '+(sequence.index+1)+'/'+sequence.recipe.steps.length:'제스처 · 재생 중';
   syncControls();if(dialog?.open)dialog.close();return true;
  }
  function playSequence(id){
@@ -257,12 +273,14 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
   if(button?.isConnected)return;
   const bar=document.getElementById('motionLabPreviews');if(!bar)return;
   for(const legacy of bar.querySelectorAll('[data-motion-preview]'))legacy.remove();
-  button=element('button','','무기·스킬 / '+status());button.type='button';button.dataset.gestureLibrary='true';button.onclick=open;bar.append(button);
-  const direct=['sword','greatsword','wand','bow'];
-  for(const type of direct){
-   const b=element('button','',TYPES[type]+' 장착');b.type='button';b.dataset.gestureQuick=type;bar.append(b);
-   b.onclick=async()=>{try{registry??=await (loading??=loadGestureRegistry());equipWeapon(type);await open();category.value='combat';field.value='';weapon.value=type;render();}catch(error){loading=null;console.error(error);}};
+  quickWeapons=element('div');quickWeapons.className='motion-lab-quick-row';quickWeapons.setAttribute('role','group');quickWeapons.setAttribute('aria-label','무기 빠른 장착');
+  quickSkills=element('div');quickSkills.className='motion-lab-quick-row';quickSkills.setAttribute('role','group');quickSkills.setAttribute('aria-label','호환 스킬 빠른 장착');quickType=null;
+  button=element('button','','라이브러리');button.type='button';button.dataset.gestureLibrary='true';button.onclick=open;quickWeapons.append(button);
+  for(const type of Object.keys(TYPES)){
+   const b=element('button','',TYPES[type]);b.type='button';b.dataset.gestureQuick=type;quickWeapons.append(b);
+   b.onclick=async()=>{try{registry??=await (loading??=loadGestureRegistry());equipWeapon(type);refreshStatus();}catch(error){loading=null;console.error(error);}};
   }
+  bar.append(quickWeapons,quickSkills);refreshStatus();
   bar.addEventListener('click',e=>{if(e.target.closest('[data-motion-preview]'))stop();},true);
  }
  return {guard,update,stop,attach,attack,equipWeapon,equipSkill,playSequence,get equippedWeapon(){return equipped();},get equippedSkill(){return skillId;},get weaponObject(){return gear?.weapon??null;},get castCount(){return casts;},get active(){return active?.id??null;},get paused(){return paused;},get visuals(){return (props??tail??gear)?.stats()??null;},get sequence(){return sequence?{id:sequence.recipe.id,index:sequence.index}:null;}};

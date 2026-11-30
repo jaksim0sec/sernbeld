@@ -50,5 +50,5 @@
     "MOVEMENT-002",
     "NPC-11252115"
   ],
-  "next": "T7 equipped stationary turn now reuses existing Schoolyard pivotWeight; focused turn, gait and Aegis browser checks and deployment pending. Production combat integration separate."
+  "next": "T7 quick loadout UI available in code without modal; pending browser/layout and deployment, existing pivot and spell FX checks remain."
 }
