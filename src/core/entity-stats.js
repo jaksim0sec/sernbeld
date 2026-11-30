@@ -42,6 +42,7 @@ export function createEntityStats({attributes,current,profile={},saved,onChange=
   setAttributes(patch){if(!object(patch))throw new TypeError('Invalid attributes');const next={...a};for(const [k,v] of Object.entries(patch)){if(!ATTR.includes(k))throw new TypeError('Unknown attribute '+k);next[k]=check(v,k);}const m=maxima(next,maxOverrides);a=next;max=m;values=fields(STAT,k=>clamp(values[k],max[k]));notify();},
   tick(dt,context={}){check(dt,'dt');if(values.health===0||dt===0)return;const fr=.5+a.recovery/20;const rates={health:2*fr,mana:3*fr,stamina:10*fr,momentum:-160/(10+a.willpower)};let changed=false;
    for(const k of STAT){if(delays[k]===null)continue;if(context[k+'Active']===true){wait[k]=delays[k];continue;}const active=Math.max(0,dt-wait[k]);wait[k]=Math.max(0,wait[k]-dt);if(active===0)continue;const before=values[k];values[k]=clamp(before+rates[k]*active,max[k]);changed||=before!==values[k];}if(changed)notify();},
+  resetHealth(){values.health=max.health;wait.health=0;notify();},
   reset(){values=fields(STAT,k=>k==='momentum'?0:max[k]);wait=fields(STAT,()=>0);notify();}
  };
 }

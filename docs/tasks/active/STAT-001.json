@@ -26,5 +26,5 @@
     "MOTION-11261538",
     "INFRA-001"
   ],
-  "next": "STAT-001/T1: MOTION 점유 해제 완료; 실제 단일 자원 권한 및 저장/HUD 연결, 직접 검증."
+  "next": "STAT-001/T1: 공용 HP 어댑터 이관 후 카엘 Combat HP 및 Player SP/저장/HUD 단일화, 모션랩 동일 인스턴스, 직접 검증."
 }

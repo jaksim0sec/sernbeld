@@ -1,6 +1,6 @@
 # STAT-001 — 공통 스탯·전투 수치·마력 성질
 
-- 상태: blocked / PROTOTYPED (T1 독립 코어 구현 및 격리 회귀 PASS, 실제 런타임 통합 미완료)
+- 상태: in_progress / PARTIAL (T1 공통 코어 및 모션랩 HP 어댑터 이관, 나머지 런타임 통합 미완료)
 - 이번 기준: 4a8a9695573ad8da7fca5f9c13d269cd9cddd347
 - [원본 설계](../../superpowers/specs/2026-11-30-stat-system-design.md) · [구현 계획](../../superpowers/plans/2026-11-30-stat-system.md)
 - 의존: MOTION-11261538의 공유 경로 조정 및 INFRA-001의 검증 등록 협의. 이 기록은 신규 코어와 직접 테스트만 점유한다.
@@ -28,3 +28,8 @@ AP·실제 피해·피격 단계·특수 효과 계약, 실제 상호 공격과 
 
 ## T1 경로 인계 (2026-11-30)
 사용자 MOTION 종결 지시에 따라 해당 작업을 archive로 이전하고 T1 런타임 경로 점유를 인계 받음. INFRA 검증 실행기 점유는 유지. 기존 T1 코어 결과 및 미검증은 보존.
+
+## T1 HP 권한 이관 (2026-11-30)
+- 기존 `createCombatHealth`의 별도 HP 저장을 제거하고 `createEntityStats`를 사용한다. 주입한 stats가 있을 때 같은 인스턴스를 읽고 변경하며, 기존 API와 피격 이벤트·최대치·제압·reset 동작을 보존한다. HP reset은 다른 리소스를 충전하지 않는다. 모션랩 플레이어의 기존 HP 어댑터와 연습 대상은 자동으로 공용 HP 코어를 사용하고 연습 대상의 stats를 노출한다. 별도의 회복 tick은 추가하지 않아 기존 동작을 보존한다.
+- 기준 b2181b26af4c6a4ec655cc8d61c899c985aa7792; 기존 combat-resolver, lab-training-target, entity-stats 및 신규 stat-runtime 검증의 assertion을 연결 도구 V8에서 실행(PASS; ESM import/export를 명시적으로 주입하고 Node assert의 사용 메서드만 대응). 실제 Node 실행/전체 checkout/Chromium/CI/실기기 NOT RUN. PWA 의존 경로 등록 및 버전 184; 실제 오프라인 검증 NOT RUN. gameplay.part.js와 game.js는 변경하지 않음.
+- 다음: 실제 카엘 Combat HP 및 Player 이동 SP, 저장 이관, 스킬 런타임 MP, registry/lifecycle 및 HUD 단일화. 모션랩 플레이어도 HP와 SP가 아직 동일 컴포넌트가 아니므로 T1 종결 금지. GitHub DNS 실패로 전체 로컬 checkout 및 번들 재생성 환경 확보 필요.

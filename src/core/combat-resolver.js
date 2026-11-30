@@ -1,4 +1,5 @@
 // Shared combat authority. Rendering, save and movement belong to adapters.
+import {createEntityStats} from './entity-stats.js';
 const valid=p=>p&&[p.x,p.y,p.z].every(Number.isFinite);
 const delta=(a,b)=>({x:b.x-a.x,y:b.y-a.y,z:b.z-a.z});
 const length=v=>Math.hypot(v.x,v.y,v.z);
@@ -10,10 +11,17 @@ function sphere(from,d,c,r){
  if(C<=0)return 0;if(A<1e-12)return null;
  const q=B*B-A*C;if(q<0)return null;const t=(-B-Math.sqrt(q))/A;return t>=0&&t<=1?t:null;
 }
-export function createCombatHealth({max=100,hp=max,onChange=()=>{}}={}){
- if(!Number.isFinite(max)||max<=0)throw new TypeError('Invalid HP');
- let value=Math.max(0,Math.min(max,Number.isFinite(hp)?hp:max));
- return {max,health:()=>value,alive:()=>value>0,receive(hit){if(value<=0||!Number.isFinite(hit.damage)||hit.damage<=0)return false;const before=value;value=Math.max(0,value-hit.damage);onChange(value,before,{...hit,damage:before-value,hp:value,defeated:value===0});return true;},reset(){value=max;onChange(value,value,null);}};
+// Compatibility adapter: all HP reads and mutations use the shared entity authority.
+export function createCombatHealth({max=100,hp=max,onChange=()=>{},stats}={}){
+ if(!stats&&(!Number.isFinite(max)||max<=0))throw new TypeError('Invalid HP');
+ const authority=stats??createEntityStats({current:{health:Number.isFinite(hp)?hp:max},profile:{maxOverrides:{health:max},delays:{health:null}}});
+ const health=()=>authority.snapshot().current.health;
+ return {stats:authority,get max(){return authority.snapshot().max.health;},health,alive:()=>health()>0,
+  receive(hit){const before=health();if(before<=0||!Number.isFinite(hit.damage)||hit.damage<=0)return false;
+   const applied=authority.applyHealth(-hit.damage);const value=health();if(applied>=0)return false;
+   onChange(value,before,{...hit,damage:-applied,hp:value,defeated:value===0});return true;},
+  reset(){authority.resetHealth();const value=health();onChange(value,value,null);}
+ };
 }
 export function createCombatResolver({registry,worldRay=(_o,_d,d)=>d,onHit=()=>{}}){
  const issued=new WeakSet();
