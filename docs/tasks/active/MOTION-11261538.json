@@ -50,5 +50,5 @@
     "MOVEMENT-002",
     "NPC-11252115"
   ],
-  "next": "T7 equipment + skill loadout wired to normal lab attack input; direct browser regression and Pages deployment pending. Shared item ledger isolated; source weapon instance retained during cast/recovery/movement; source FX retained. Production skill balance, hit resolution and Kael registration remain separate."
+  "next": "T7 equipped stance/gait continuity implemented for grounded third-person movement; direct browser regression, all weapon visual/contact checks and Pages deployment pending. Production skill balance, hit resolution and Kael registration remain separate."
 }

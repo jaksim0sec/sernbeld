@@ -57,8 +57,9 @@ export function blendGesturePose(actor,from,weight){
 }
 // Reuse the game's actual arm solver and the caller's constrained foot solver.
 // Source yaw belongs to the visual pelvis; it never turns the player.
-export function applyGestureTargets(T,actor,ch,record,solveFoot){
+export function applyGestureTargets(T,actor,ch,record,solveFoot,{locomotion=0}={}){
  const m=info(T,actor),v=a=>new T.Vector3(...a),g=actor.group;
+ const gait=locomotion>0?captureGesturePose(actor):null;
  const toWorld=p=>g.localToWorld(p),gq=g.getWorldQuaternion(new T.Quaternion());
  const yawQ=euler(T,0,ch.yaw[0],0),pelQ=yawQ.clone().multiply(euler(T,...ch.pel));
  const pelvis=actor.B.pelvis;
@@ -70,7 +71,7 @@ export function applyGestureTargets(T,actor,ch,record,solveFoot){
  const chest=actor.B.ribcage,chestW=chest.getWorldPosition(new T.Vector3()),chestQ=chest.getWorldQuaternion(new T.Quaternion());
  const bodyQ=gq.clone().multiply(yawQ);
  const fs=clamp(ch.fs?.[0]??0);
- for(const [i,side] of SIDES.entries()){
+ if(locomotion<1)for(const [i,side] of SIDES.entries()){
   const f=ch[i===0?'lf':'rf'],local=new T.Vector3(f[0],m.ankles[side]+f[1],f[2]);
   const fq=euler(T,f[4],f[3],f[5]);
   if(fs>0){
@@ -80,6 +81,16 @@ export function applyGestureTargets(T,actor,ch,record,solveFoot){
   const q=gq.clone().multiply(fq),a=(ch.kp?.[i]??8)*(i===0?1:-1)*DEG;
   const pole=new T.Vector3(Math.sin(a),.25,Math.cos(a)).applyQuaternion(q).normalize();
   solveFoot(actor,side,toWorld(local),q,pole,{lift:f[1],follow:fs});
+ }
+ // Preserve the original stance's chest-space hand targets while blending
+ // the body back to the live gait. Solve the held arms after the body blend,
+ // so the hand-mounted weapon does not inherit a bare-hand walk orientation.
+ let carryQ=null,carryChest=null;
+ if(gait){
+  blendGesturePose(actor,gait,locomotion);
+  g.updateWorldMatrix(true,true);
+  carryChest=chest.getWorldPosition(new T.Vector3());
+  carryQ=chest.getWorldQuaternion(new T.Quaternion()).multiply(chestQ.clone().invert());
  }
  const hands=[];
  for(const [i,side] of SIDES.entries()){
@@ -92,9 +103,10 @@ export function applyGestureTargets(T,actor,ch,record,solveFoot){
    const rel=chestQ.clone().multiply(bodyQ.clone().invert());
    a.lerp(a.clone().applyQuaternion(rel),hs);b.lerp(b.clone().applyQuaternion(rel),hs);
   }
+  const pole=v(ch[i===0?'lp':'rp']).applyQuaternion(bodyQ).normalize();
+  if(carryQ){p.sub(chestW).applyQuaternion(carryQ).add(carryChest);a.applyQuaternion(carryQ);b.applyQuaternion(carryQ);pole.applyQuaternion(carryQ);}
   a.normalize();b.normalize();
   const q=orientation(T,hd,a,b,mode),offset=(mode==='grip'?hd.grip:hd.palm).clone().multiplyScalar(g.scale.x).applyQuaternion(q);
-  const pole=v(ch[i===0?'lp':'rp']).applyQuaternion(bodyQ).normalize();
   hands.push({side,hd,mode,p,a,b,q,wrist:p.clone().sub(offset),pole});
  }
  const secondary=clamp(ch.l2?.[0]??0);
@@ -114,5 +126,12 @@ export function applyGestureTargets(T,actor,ch,record,solveFoot){
   l.wrist.lerp(wrist,secondary);l.q.slerp(q,secondary);
  }
  solve(l,0);
+ // Only unoccupied arms regain their natural gait swing. For two-handed
+ // weapons keep both solved grips, including the secondary hand constraint.
+ if(gait)for(const h of hands){
+  if(h.mode==='grip'||(h.side==='left'&&secondary>0))continue;
+  const arm=actor.B['upper_arm_'+h.side];
+  arm.traverse(b=>{const i=actor.bones.indexOf(b);if(i>=0)b.quaternion.slerp(gait.rotations[i],locomotion);});
+ }
  g.updateWorldMatrix(true,true);
 }

@@ -93,7 +93,25 @@ try{
    if(l.active||l.weaponObject!==w||!w.visible||l.equippedWeapon.id!==record.id)throw Error('Weapon disappeared or was replaced after cast');
   }
   if(l.castCount!==initial+2)throw Error('Recast failed');
-  d.player.vel.x=.8;d.avatars.update(1/60,0,d.combat);d.player.vel.x=0;
+  const a=d.avatars.actor, chest=a.B.ribcage;
+  // Compare held weapon orientation in the chest frame, not world yaw.
+  // The old speed gate fell straight back to the bare-hand walk pose.
+  const relative=weapon=>chest.getWorldQuaternion(chest.quaternion.clone()).invert().multiply(weapon.getWorldQuaternion(weapon.quaternion.clone()));
+  for(let n=0;n<60;n++)d.avatars.update(1/60,n/60,d.combat);
+  const standing=relative(w);
+  const before=a.B.pelvis.position.clone();
+  d.player.vel.x=.8;d.avatars.update(1/60,1,d.combat);
+  if(a.B.pelvis.position.distanceTo(before)*a.units>.045)throw Error('Abrupt stance-to-gait pelvis change');
+  let legChanged=false;const initialLeg=a.B.thigh_left.quaternion.clone();
+  for(let n=1;n<60;n++){
+   d.avatars.update(1/60,1+n/60,d.combat);
+   if(relative(w).angleTo(standing)>.55)throw Error('Walking lost equipped grip orientation');
+   if(a.B.thigh_left.quaternion.angleTo(initialLeg)>.06)legChanged=true;
+  }
+  if(!legChanged)throw Error('Armed walk froze the legs');
+  d.player.vel.x=0;
+  for(let n=0;n<60;n++)d.avatars.update(1/60,2+n/60,d.combat);
+  if(relative(w).angleTo(standing)>.15)throw Error('Armed gait did not settle to stance');
   if(l.weaponObject!==w||!w.visible)throw Error('Movement discarded weapon');
   if(!l.equipSkill('claude.combat.backhand')||l.active||l.weaponObject!==w)throw Error('Skill swap replaced weapon or autoplayed');
   if(l.equipSkill('claude.combat.shot'))throw Error('Incompatible skill accepted');

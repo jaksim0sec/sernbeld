@@ -28,7 +28,7 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
  const inventory=createItemRuntime({data:{},write:()=>true},()=>definitions);
  inventory.initialize();
  for(const k of Object.keys(TYPES))if(k!=='none')inventory.add('lab_'+k);
- let gear=null,gearActor=null,stance=null,stanceClock=0,skillId=null,casts=0,equipSelect=null;
+ let gear=null,gearActor=null,stance=null,stanceClock=0,stanceMove=0,skillId=null,casts=0,equipSelect=null;
  const equipped=()=>inventory.equipped('right')??inventory.equipped('left');
  const weaponType=()=>equipped()?.definitionId.slice(4)??'none';
  const currentSkill=()=>registry?.get(skillId)??null;
@@ -39,7 +39,7 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
  function syncGear(){
   const actor=getActor(),type=weaponType();if(!actor||!registry)return false;
   if(gearActor===actor&&(type==='none'?!gear:gear?.weapon?.userData.sourceWeapon===type))return true;
-  if(active)stop();gear?.dispose();gear=null;stance=null;gearActor=actor;stanceClock=0;
+  if(active)stop();gear?.dispose();gear=null;stance=null;gearActor=actor;stanceClock=0;stanceMove=0;
   if(type==='none')return true;
   const record=registry.get('claude.stance.'+type);if(!record)throw Error('Missing equipped stance '+type);
   gear=createGestureProps(T,actor,record,{quality,mana,persistent:true});
@@ -72,7 +72,18 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
   runner.advance(0);if(!runner.isActive())return false;casts++;return true;
  }
  function idleStance(step,combat){
-  if(stance&&gear&&allowed()&&getThird()&&!combat?.swing&&!getActor()._schoolyardMotion?.active){stanceClock+=step;applyGestureTargets(T,getActor(),stance.sampler(stanceClock),stance.record,solveFoot);getActor().group.updateWorldMatrix(true,true);}
+  const p=getPlayer(),actor=getActor();
+  if(!stance||!gear||!actor||!getThird()||combat?.swing||actor._schoolyardMotion?.active)return;
+  // Stationary previews still use allowed(); equipped gear must not lose its
+  // grip when the player starts walking or follows uneven ground.
+  if(p.mode!=='walk'||!p.onGround||p.renderTraversal||p.traversal||p.swimming||p.slide){stanceMove=1;return;}
+  const speed=Math.hypot(p.vel.x,p.vel.z);
+  const target=isFlat()?smooth((speed-.08)/.65):1;
+  // Time-based easing: fade the stance's body/feet, not the weapon grip.
+  stanceMove+=(target-stanceMove)*(1-Math.exp(-step*12));
+  if(Math.abs(target-stanceMove)<.001)stanceMove=target;
+  stanceClock+=step;
+  applyGestureTargets(T,actor,stance.sampler(stanceClock),stance.record,solveFoot,{locomotion:stanceMove});
  }
  function allowed(){
   const p=getPlayer();return p.mode==='walk'&&p.onGround&&!p.renderTraversal&&!p.traversal&&!p.swimming&&!p.slide&&Math.hypot(p.vel.x,p.vel.z)<=.18&&isFlat();
