@@ -1,6 +1,7 @@
 // Run the same generated-world scenarios in Chromium or with Node alone.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {createPlayerStats} from '../src/core/entity-stats.js';
 import {spawn} from 'node:child_process';
 
 function checkWorld(d=window.__dev) {
@@ -150,7 +151,7 @@ async function loadWorld() {
   return source.slice(i,j);
  };
  const game=read('src/gameplay/gameplay.part.js');
- const load=new Function('requestAnimationFrame',[
+ const load=new Function('requestAnimationFrame','createPlayerStats',[
   read('src/vendor/three-gltf.part.js'),
   read('src/world/region.part.js'),
   read('src/world/terrain-patch.part.js'),
@@ -169,7 +170,7 @@ async function loadWorld() {
       stairBounds: [STAIR_MIN_V, STAIR_MAX_V]};
   };`
  ].join('\n'));
- return load(queueMicrotask)();
+ return load(queueMicrotask,createPlayerStats)();
 }
 
 async function checkBrowser() {

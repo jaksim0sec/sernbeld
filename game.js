@@ -46917,6 +46917,8 @@ import {motionManifest,readMotionState,measureRig,capturePose,createMotionTrace,
 import {createGameEvents} from './src/core/game-events.js';
 import {createEntityRegistry} from './src/core/entity-registry.js';
 import {createCombatResolver,createCombatHealth,applyCombatReaction} from './src/core/combat-resolver.js';
+import {createEntityStats,createPlayerStats,checkpointPlayerStats,skillActorFromStats} from './src/core/entity-stats.js';
+import {createResourceSkillRunner} from './src/core/skill-runner.js';
 import {createItemRuntime, extendItemDefinitions} from './src/core/shared-items.js';
 import {createRegionLifecycle} from './src/core/region-lifecycle.js';
 import {createNpcStateStore,selectNpcLine,npcLinePool,runNpcAction,createDialogueSession,createTopicSession} from './src/core/npc-dialogue.js';
@@ -50907,7 +50909,10 @@ function traversalSameSourceSideStep(player,old,dir,stride,rise) {
   return traversalStep(player,old,next,to,along,tilt,old.moving===0?1:0,dir>0?1:-1);
 }
 var Player = class {
-  constructor() {
+  get stamina(){return this.stats.current('stamina');}
+  set stamina(value){this.stats.setStamina(value);}
+  get maxStamina(){return this.stats.maximum('stamina');}
+  constructor(stats=createPlayerStats(undefined,{lab:true})) {
     this.pos = new Vector3();
     this.vel = new Vector3();
     this.yaw = 0;
@@ -50918,9 +50923,8 @@ var Player = class {
     this.swimming = false;
     this.landImpact = 0;
     this.running = false;
-    this.stamina = STAMINA.max;
-    this.staminaDelay = 0;
-    this.exhausted = false;
+    this.stats = stats;
+    this.exhausted = this.stamina <= 1e-7;
     this.traversal = null;
     this.grabIntentUntil=0;
     this.autoTraverseRetry=0;this.autoTraverseSuppressed=false;
@@ -51281,8 +51285,7 @@ var Player = class {
   }
   updateStamina(dt, sprinted, drain = STAMINA.drain) {
     if (sprinted) {
-      this.stamina = Math.max(0, this.stamina - drain * dt);
-      this.staminaDelay = STAMINA.delay;
+      this.stats.drainStamina(drain * dt);
       if (this.stamina <= 1e-7) {
         this.stamina = 0;
         this.exhausted = true;
@@ -51290,10 +51293,8 @@ var Player = class {
       }
       return;
     }
-    if (this.stamina === STAMINA.max) return;
-    const recoveryTime = Math.max(0, dt - this.staminaDelay);
-    this.staminaDelay = Math.max(0, this.staminaDelay - dt);
-    this.stamina = Math.min(STAMINA.max, this.stamina + STAMINA.recovery * recoveryTime);
+    if (this.stamina === this.maxStamina) return;
+    this.stats.tick(dt,{only:'stamina'});
     if (this.stamina >= STAMINA.restart) this.exhausted = false;
   }
   candidate(dx,dz){
@@ -52418,14 +52419,14 @@ var GameUI = class {
   }
   setStamina(player, camera, bodyVisible, hudVisible) {
     const ring = this.staminaRing;
-    const show = hudVisible && player.mode === "walk" && player.stamina < STAMINA.max;
+    const show = hudVisible && player.mode === "walk" && player.stamina < player.maxStamina;
     if (show !== ring.classList.contains("is-visible")) {
       ring.classList.toggle("is-visible", show);
       ring.setAttribute("aria-hidden", String(!show));
     }
     if (!show) return;
 
-    const percent = player.stamina / STAMINA.max * 100;
+    const percent = player.stamina / player.maxStamina * 100;
     ring.setAttribute("aria-valuenow", String(Math.ceil(percent)));
     ring.classList.toggle("is-exhausted", player.exhausted);
     this.staminaArc.style.strokeDashoffset = String(100 - percent);
@@ -53670,15 +53671,23 @@ var Combat = class {
   constructor({ player, rig, ui, view, onDown }) {
     var _a;
     Object.assign(this, { player, rig, ui, view, onDown });
-    this.max = 100;
-    this.hp = clamp2(Number.isFinite(Save.data.hp)?Save.data.hp:100,0,this.max);
+    this.stats = player.stats;
+    this.skillRunner=null;
     this.reaction=null;
     this.swing = null;
     this.next = "right";
     this.queued = false;
-    this.calm = 0;
-    this.downed = false;
+    this.downed = this.hp<=0;
+    this.pendingRespawn=this.downed;
     this.refresh();
+  }
+  get hp(){return this.stats.current('health');}
+  get max(){return this.stats.maximum('health');}
+  startSkill(config,onStep){
+    if(!this.canAct()||this.swing||this.skillRunner?.isActive())return {ok:false,reason:'busy or unavailable'};
+    if(typeof onStep!=='function')throw new TypeError('Live action executor required');
+    this.skillRunner=createResourceSkillRunner({stats:this.stats,mastery:()=>Save.data.mastery,onStep});
+    const result=this.skillRunner.start(config);if(result.ok&&this.player.stamina<=1e-7){this.player.exhausted=true;this.player.running=false;}return result;
   }
   weapon(hand) {
     const item = Inventory.equipped(hand);
@@ -53698,7 +53707,7 @@ var Combat = class {
     return !this.downed && this.player.mode === "walk" && !this.player.swimming && !this.player.traversal;
   }
   attack() {
-    if (!this.canAct()) return;
+    if (!this.canAct()||this.skillRunner?.isActive()) return;
     if (this.swing) {
       this.queued = true;
       return;
@@ -53729,21 +53738,20 @@ var Combat = class {
   }
   hurt(dmg, src) {
     if (this.downed || this.player.mode !== "walk" || !Number.isFinite(dmg) || dmg<=0) return false;
-    this.hp = Math.max(0, this.hp - dmg);
+    const applied=-this.stats.applyHealth(-dmg);if(applied<=0)return false;
     if(src?.origin)this.reaction={hit:src,age:0};
-    this.calm = 0;
     this.rig.dipV -= 0.7;
-    this.ui.hurt(this.hp / this.max, dmg / this.max);
+    this.ui.hurt(this.hp / this.max, applied / this.max);
     if (this.hp <= 0) this.down();
     return true;
   }
-  down() {
-    this.downed = true;
-    this.swing = null;this.queued=false;
-    const lost = Math.floor(Wallet.get() * 0.2);
-    Wallet.spend(lost);
+  down({charge=true}={}) {
+    this.downed = true;this.pendingRespawn=false;
+    this.swing = null;this.queued=false;this.skillRunner?.cancel();
+    const lost = charge?Math.floor(Wallet.get() * 0.2):0;
+    if(lost>0)Wallet.spend(lost);
     this.ui.fade(() => {
-      this.hp = this.max;
+      this.stats.resetHealth();
       this.onDown?.(lost);
       this.downed = false;
       this.ui.hurt(1, 0);
@@ -53777,12 +53785,11 @@ var Combat = class {
         }
       }
     }
-    this.calm += dt;
-    if (!this.downed && this.calm > 6 && this.hp < this.max) {
-      this.hp = Math.min(this.max, this.hp + dt * 4);
-      this.ui.hurt(this.hp / this.max, 0);
-    }
-    Save.data.hp = Math.round(this.hp);
+    if(this.pendingRespawn)this.down({charge:false});
+    if(this.skillRunner?.isActive()){if(this.canAct())this.skillRunner.advance(dt);else this.skillRunner.cancel();}
+    const before=this.hp;
+    if(!this.downed)this.stats.tick(dt,{only:'health'});
+    if(this.hp!==before)this.ui.hurt(this.hp/this.max,0);
   }
 };
 var hud = new Hud();
@@ -54607,6 +54614,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   waterLevel=fixtures.waterLevel;
   Save.load();
   const labSave={data:JSON.parse(JSON.stringify(Save.data)),write:()=>true};
+  delete labSave.data.regionEntities;delete labSave.data.stats;
   labSave.data.settings.view="third";
   scene.background=new Color(0xa7acb1);
   scene.fog=new Fog(0xa7acb1,55,150);
@@ -54655,9 +54663,9 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     applyCombatReaction(trainingActor,trainingTarget.hit,s.age);
     if(counterWind>0&&trainingTarget.combat.alive()){const w=Math.sin(Math.PI*(1-counterWind/.55));trainingActor.B.upperarm_right?.rotateX(-.9*w);trainingActor.B.ribcage?.rotateY(-.22*w);trainingActor.group.updateWorldMatrix(true,true);}
   };
-  const labHealth=createCombatHealth({onChange:(hp,before,hit)=>{ui.hurt(hp/100,hit?(before-hp)/100:0);combat.downed=hp<=0;if(hit){combat.reaction={hit,age:0};avatars.gestureLab?.stop();rig.dipV-=.5;}}});
+  const labHealth=createCombatHealth({stats:player.stats,onChange:(hp,before,hit)=>{ui.hurt(hp/labHealth.max,hit?(before-hp)/labHealth.max:0);combat.downed=hp<=0;if(hit){combat.reaction={hit,age:0};avatars.gestureLab?.stop();rig.dipV-=.5;}}});
   const playerCapability={body:()=>({x:player.pos.x,y:player.pos.y,z:player.pos.z,radius:PLAYER.radius,height:PLAYER.body}),alive:()=>labHealth.alive()&&player.mode==='walk',health:labHealth.health,receive:labHealth.receive};
-  labRegions.mount('motion-lab',[{id:'player',kind:'player',ref:player,capabilities:{combat:playerCapability}},{id:'motion-lab:person',kind:'training-target',ref:trainingActor,capabilities:{reaction:trainingTarget,combat:trainingTarget.combat},setActive:flag=>{trainingActor.group.visible=flag;}}]);
+  labRegions.mount('motion-lab',[{id:'player',kind:'player',ref:player,capabilities:{combat:playerCapability,stats:player.stats},getState:()=>player.stats.exportState(),setState:state=>player.stats.restore(state)},{id:'motion-lab:person',kind:'training-target',ref:trainingActor,capabilities:{reaction:trainingTarget,combat:trainingTarget.combat,stats:trainingTarget.stats},getState:()=>trainingTarget.stats.exportState(),setState:state=>trainingTarget.stats.restore(state),setActive:flag=>{trainingActor.group.visible=flag;}}]);
   const resolver=createCombatResolver({registry:labEntities,worldRay:labRay,onHit:event=>{impacts.hit(event);if(event.targetId==='motion-lab:person'){counterWind=0;counterCooldown=.65;}}});
   let casts=new WeakMap();
   const onLabContact=({kind,record,origin,forward,castToken,from,to,radius})=>{
@@ -54683,7 +54691,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   rig.motion=labSave.data.settings.motion;
   const motionTrace=createMotionTrace();let traceRig=null,traceActor=null;
   const motionExperiment={manifest:()=>motionManifest(),rig:()=>measureRig(avatars.actor),replay:options=>replayMotion(makeCharacter,avatars.profile,options),start:()=>{traceActor=avatars.actor;traceRig=measureRig(traceActor);motionTrace.start();},stop:()=>motionTrace.stop(),read:()=>motionTrace.read()};
-  const reset=()=>{casts=new WeakMap();combat.swing=null;combat.reaction=null;counterWind=counterCooldown=0;avatars.gestureLab?.stop();impacts.reset();labHealth.reset();trainingTarget.reset();syncTrainingTarget(0,0);player.teleport(0,0,0,-.10);movementCamera.reset(player);};
+  const reset=()=>{casts=new WeakMap();combat.swing=null;combat.reaction=null;counterWind=counterCooldown=0;avatars.gestureLab?.stop();impacts.reset();player.stats.reset();player.exhausted=false;labHealth.reset();trainingTarget.reset();syncTrainingTarget(0,0);player.teleport(0,0,0,-.10);movementCamera.reset(player);};
   reset();
   $("hudMapOpen").style.display="none";
   $("bagBtn").style.display="none";
@@ -54737,7 +54745,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     if(player.mode==="walk"&&avatars.mode==="first"&&!player.traversal)maktwoAttackCamera(camera,combat.swing,rig.motion,labRay);
     if(combat.reaction){combat.reaction.age+=dt;if(combat.reaction.age>=.65)combat.reaction=null;}
     avatars.update(dt,t,combat);trainingTarget.update(dt);if(ui.travel.hidden)updateCounter(dt);syncTrainingTarget(dt,t);impacts.update(dt);avatars.applyThirdCamera(dt,rig);avatars.updateTrail(combat);
-    const status='플레이어 '+Math.ceil(labHealth.health())+'/100 · 연습 대상 '+Math.ceil(trainingTarget.combat.health())+'/100'+(combat.downed?' · 초기화 필요':!trainingTarget.combat.alive()?' · 제압됨':'');if(combatStatus.textContent!==status)combatStatus.textContent=status;
+    const status='플레이어 '+Math.ceil(labHealth.health())+'/'+labHealth.max+' · 연습 대상 '+Math.ceil(trainingTarget.combat.health())+'/'+trainingTarget.stats.maximum('health')+(combat.downed?' · 초기화 필요':!trainingTarget.combat.alive()?' · 제압됨':'');if(combatStatus.textContent!==status)combatStatus.textContent=status;
     if(motionTrace.active){
       try{
         const actor=avatars.actor,root=player.pos;
@@ -54842,7 +54850,7 @@ async function boot() {
     document.getElementById("atk").hidden = false;
     document.getElementById("sprint").hidden = false;
   }
-  const player = new Player();
+  const player = new Player(createPlayerStats(Save.data));
   const miniMap = new Minimap(document.getElementById("miniMap"), region);
   const rig = new CameraRig(camera);
   const movementCamera = new MovementCameraFollow();
@@ -54918,17 +54926,18 @@ async function boot() {
   ui.activeIds = () => Save.data.requests.map((q) => q.id);
   explore.providers.push((p) => folk.candidate(p), (p) => society.boardCandidate(p));
   scene.add(camera);
-  const regionEntries = folk.list.map((n, i) => ({
-    id: 'resident:' + region.id + ':' + i, kind: 'resident', ref: n,
-    getState: () => ({lineI: n.lineI}),
-    setState: state => { if (Number.isSafeInteger(state.lineI) && state.lineI >= 0) n.lineI = state.lineI; },
-    setActive: active => { if(!active)observeNpc(n); if(n.ch)n.ch.group.visible = active && !n.hidden; }
-  }));
-  regionEntries.push({id:'player',kind:'player',ref:player,capabilities:{combat:{body:()=>({x:player.pos.x,y:player.pos.y,z:player.pos.z,radius:PLAYER.radius,height:PLAYER.body}),alive:()=>!combat.downed&&combat.hp>0&&player.mode==='walk',health:()=>combat.hp,receive:hit=>combat.hurt(hit.damage,hit)}}});
+  const regionEntries = folk.list.map((n, i) => {
+    n.stats=createEntityStats({profile:{delays:{health:null}}});
+    return {id:'resident:'+region.id+':'+i,kind:'resident',ref:n,capabilities:{stats:n.stats},
+    getState:()=>({lineI:n.lineI,stats:n.stats.exportState()}),
+    setState:state=>{if(Number.isSafeInteger(state.lineI)&&state.lineI>=0)n.lineI=state.lineI;if(state.stats?.v===1)n.stats.restore(state.stats);},
+    setActive:active=>{if(!active)observeNpc(n);if(n.ch)n.ch.group.visible=active&&!n.hidden;}};
+  });
+  regionEntries.push({id:'player',kind:'player',ref:player,capabilities:{stats:player.stats,combat:{body:()=>({x:player.pos.x,y:player.pos.y,z:player.pos.z,radius:PLAYER.radius,height:PLAYER.body}),alive:()=>!combat.downed&&combat.hp>0&&player.mode==='walk',health:()=>combat.hp,receive:hit=>combat.hurt(hit.damage,hit)}}});
   WorldRegions.mount(region.id, regionEntries);
   for(const n of folk.list)n.lineI=NpcState.ensure(n.def.id,region.id,n.lineI).lineI;
   const checkpointRegions=Save.beforeWrite;
-  Save.beforeWrite=()=>{checkpointRegions();Save.data.clock={day:clock.day,hour:clock.hour};if(WorldRegions.isActive(region.id))for(const n of folk.list)observeNpc(n);};
+  Save.beforeWrite=()=>{checkpointRegions();checkpointPlayerStats(Save.data,player.stats);Save.data.clock={day:clock.day,hour:clock.hour};if(WorldRegions.isActive(region.id))for(const n of folk.list)observeNpc(n);};
   const validateResidentSegment=(a,b)=>{
     const d=Math.hypot(b.x-a.x,b.y-a.y,b.z-a.z),steps=Math.max(1,Math.ceil(d/.35));
     if(steps>4096)return false;
@@ -55018,6 +55027,7 @@ async function boot() {
   };
   const skillWorkbench = createSkillWorkbench({
     library: SkillLibrary,
+    actor:()=>skillActorFromStats(player.stats,Save.data.mastery),
     canOpen: () => !avatars.isOpen && !combat.downed && player.mode === "walk" &&
       ui.bag.hidden && ui.travel.hidden && ui.boardP.hidden && $("intro").hidden &&
       $("speech").hidden && !fullMap.isOpen(),
@@ -55381,7 +55391,7 @@ async function boot() {
     ui.setLabels(regionActive ? folk.labels(camera, player,t,ambientAllowed,groupLines) : [], camera);
   };
   renderer.setAnimationLoop(tick);
-  window.__dev = { collision:{stats:()=>WorldCollision?.debugSnapshot(),probe:(x,z,y)=>{const legacy=playerFloor(x,z,y+PLAYER.step),hit=WorldCollision?.support([x,y,z],{radius:PLAYER.radius,height:PLAYER.body},{maxRise:PLAYER.step});return {legacy,hit,difference:hit?hit.point[1]-legacy:null};}}, playerTerrain, playerFloor, playerFootSurface, playerContacts, maktwoWorldRay, stairs:STAIRS, stairBounds:[STAIR_MIN_V,STAIR_MAX_V], graphics: {set: applyGraphics, get: () => graphicsKey(Save.data.settings.graphics), presets: GRAPHICS}, terrain, grass, rocks, gatherables, avatars,characterTypes,studioFactory, cutstoneBridge, fullMap, miniMap, collidersAt, groundAt, occupiedAt, renderer, scene, camera, player, input, rig, World, teleport, region, entities: WorldEntities, regions: WorldRegions, events: GameEvents, npcState: NpcState, livingWorld: living.ok?{snapshot:living.snapshot}: {status:living}, inventory: Inventory, skills: {validate:validateSkill, compile:compileSkill, library:SkillLibrary}, forest, veg, nodes, explore, ui, Save, clock, folk, society, Guild, combat, frame: () => tick(performance.now()) };
+  window.__dev = { collision:{stats:()=>WorldCollision?.debugSnapshot(),probe:(x,z,y)=>{const legacy=playerFloor(x,z,y+PLAYER.step),hit=WorldCollision?.support([x,y,z],{radius:PLAYER.radius,height:PLAYER.body},{maxRise:PLAYER.step});return {legacy,hit,difference:hit?hit.point[1]-legacy:null};}}, playerTerrain, playerFloor, playerFootSurface, playerContacts, maktwoWorldRay, stairs:STAIRS, stairBounds:[STAIR_MIN_V,STAIR_MAX_V], graphics: {set: applyGraphics, get: () => graphicsKey(Save.data.settings.graphics), presets: GRAPHICS}, terrain, grass, rocks, gatherables, avatars,characterTypes,studioFactory, cutstoneBridge, fullMap, miniMap, collidersAt, groundAt, occupiedAt, renderer, scene, camera, player, input, rig, World, teleport, region, entities: WorldEntities, regions: WorldRegions, events: GameEvents, npcState: NpcState, livingWorld: living.ok?{snapshot:living.snapshot}: {status:living}, inventory: Inventory, skills: {validate:validateSkill, compile:compileSkill, library:SkillLibrary, actor:()=>skillActorFromStats(player.stats,Save.data.mastery),start:(config,execute)=>combat.startSkill(config,execute)},stats:()=>player.stats.snapshot(), forest, veg, nodes, explore, ui, Save, clock, folk, society, Guild, combat, frame: () => tick(performance.now()) };
 }
 boot().catch((e) => {
   console.error(e);

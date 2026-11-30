@@ -43,7 +43,7 @@ function buildGeometry(svg) {
 }
 function rune() {return icon("ui-thrust");}
 
-export function createSkillWorkbench({library,canOpen,enter,leave}) {
+export function createSkillWorkbench({library,canOpen,enter,leave,actor=()=>PREVIEW_ACTOR}) {
   const byId=id=>document.getElementById(id);
   const panel=byId('skillWorkbench'), toolbar=byId('skillsBtn'), satellite=byId('skillSatellite');
   const stage=byId('skillStage'), main=byId('skillMain'), core=byId('skillCore');
@@ -183,7 +183,9 @@ export function createSkillWorkbench({library,canOpen,enter,leave}) {
     ring.style.setProperty('--skill-mana-gradient',manaGradient);
     const count=config.actions.length;
     core.querySelector('.skill-core-name').textContent=count?`찌르기 · ${count}동작`:'새 기술';
-    core.querySelector('.skill-core-total').textContent=`마나 ${config.manaInjection}`;
+    const budget=actor();
+    core.querySelector('.skill-core-total').textContent=`마나 ${config.manaInjection} · ${Math.floor(budget.mana)}/${budget.maxMana}`;
+    core.querySelector('.skill-core-total').title=`현재 마나 ${Math.floor(budget.mana)}/${budget.maxMana} · 시험 재생은 실제 자원을 소모하지 않음`;
     core.querySelector('.skill-core-signature').innerHTML=count?
       `<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="22" fill="none" stroke="currentColor" opacity=".45"/>${Array.from({length:count},(_,i)=>{const a=-Math.PI/2+i*2*Math.PI/count;const[x,y]=[32+22*Math.cos(a),32+22*Math.sin(a)];return `<circle cx="${x}" cy="${y}" r="3.4" fill="currentColor"/>`;}).join('')}</svg>`:
       '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 15v34M15 32h34" stroke="currentColor" stroke-width="1.6" opacity=".65"/></svg>';

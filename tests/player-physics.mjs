@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {createPlayerStats} from '../src/core/entity-stats.js';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const game=read('src/gameplay/gameplay.part.js'),render=read('src/render/world-render.part.js'),region=read('src/world/region.part.js');
 const part=(s,a,b)=>{const i=s.indexOf(a),j=s.indexOf(b,i);assert(i>=0&&j>i);return s.slice(i,j);};
 const T=new Function(read('src/vendor/three-gltf.part.js')+';return three_module_exports;')();
 let terrain=()=>0,stairs=()=>null,water=()=>-100;
-const env=new Function('Vector3','Vector2','sample','stairSurface','waterLevel','normalAt','World','HALF','GRID_N','CFG','clamp2',
+const env=new Function('Vector3','Vector2','sample','stairSurface','waterLevel','normalAt','World','HALF','GRID_N','CFG','clamp2','createPlayerStats',
  part(region,'var PLAYER =','var ring =')+part(render,'var CELL =','function occupiedAt')+part(game,'var _n =','var CameraRig =')+part(game,'function maktwoWorldRay','function shiftCameraWithinWorld')+'return {Player,PLAYER,addBox,addCyl,addRoof,playerFloor,playerContacts,playerTerrain,maktwoWorldRay,grid,all,roofGrid,roofSlabHit};'
-)(T.Vector3,T.Vector2,(x,z)=>terrain(x,z),(x,z,m,e)=>stairs(x,z,m,e),(x,z)=>water(x,z),(x,z,v)=>v.set(0,1,0),{},0,0,{cell:2.5,seaLevel:0},(x,a,b)=>Math.max(a,Math.min(b,x)));
+)(T.Vector3,T.Vector2,(x,z)=>terrain(x,z),(x,z,m,e)=>stairs(x,z,m,e),(x,z)=>water(x,z),(x,z,v)=>v.set(0,1,0),{},0,0,{cell:2.5,seaLevel:0},(x,a,b)=>Math.max(a,Math.min(b,x)),createPlayerStats);
 const {Player,PLAYER,addBox,addCyl,addRoof,playerContacts,grid,all,roofGrid,roofSlabHit}=env;
 const clear=()=>{grid.clear();roofGrid.clear();all.length=0;terrain=()=>0;stairs=()=>null;water=()=>-100;};
 function player(x=0,z=0,y=null){const p=new Player();p.teleport(x,z,0,0,y);return p;}

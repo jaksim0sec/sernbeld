@@ -1,3 +1,5 @@
+import {compileSkill,validateSkill} from './skill-engine.js';
+import {skillActorFromStats} from './entity-stats.js';
 // Deterministic frame-time runner. Rendering and collision stay with the game runtime.
 const validPlan = plan => {
   if (!plan || !Number.isFinite(plan.duration) || plan.duration <= 0 || !Array.isArray(plan.steps) || !plan.steps.length ||
@@ -52,4 +54,11 @@ export function createSkillRunner({spend, onStep, onComplete=()=>{}}) {
       return true;
     }
   };
+}
+
+export function createResourceSkillRunner({stats,mastery=()=>({}),onStep,onComplete}){
+ const runner=createSkillRunner({spend:cost=>stats.spend(cost),onStep,onComplete});
+ return {isActive:runner.isActive,advance:runner.advance,cancel:runner.cancel,
+  start(config){if(runner.isActive())return {ok:false,reason:'busy'};const actor=skillActorFromStats(stats,mastery()),validation=validateSkill(config,actor);if(!validation.ok)return {ok:false,reason:validation.errors.join(', ')};return runner.start(compileSkill(config,actor));}
+ };
 }
