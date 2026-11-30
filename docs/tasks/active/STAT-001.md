@@ -104,3 +104,5 @@ AP·실제 피해·피격 단계·특수 효과 계약, 실제 상호 공격과 
 - 정식 카엘 및 모션 테스트 공간 저장 기술의 동일 compiler/receipt/원본 authored player 연결. 등록 모션 길이/속도에 따른 단계 실행, 실제 장착 item 및 원본 motion registry 확인 후 MP/SP 원자 지출, 실제 검의 피해/사거리 및 공유 resolver 연결, 교체/이동 불가/취소 및 중복 단계 방어. 실전에는 기존 실제 장착 모델을 유지하고 FX의 숨은 source 무기 proxy는 노출하지 않음. 원본 참조·lab 11종과 색상 6종 유지.
 - 검증: 실제 fetched-source V8 compiler/library/runner 78 assertion PASS(ESM/Node assert/structuredClone 어댑터); 수정 모듈 및 전체 번들 V8 구문 PASS, 기준 source 6개 concat과 기존 game.js 일치 및 변경 source로 생성물 재구성. PWA 197. native Node CLI/Chromium/실기기 미실행(로컬 GitHub DNS 제약). 기존 테스트에 context/저장/장착 불일치/실제 clip/유료 실행 회귀 추가; CI 실제 결과 미확인.
 - T3 구현 범위 연결 완료, 직접 브라우저 게이트 및 사용자 시각 품질·미승인 정책은 완료로 간주하지 않음. 다음 T3 직접 Chromium/실행 검증, T4 전체 통합·밸런스·잔여 품질 게이트 보존.
+
+- 후속 직접 검증(d2e5d9d): lab-action-plan 165, paid-combat-runtime 36(실제 Kael Combat class 추출 및 신규 bounded runner), mana-natures 815 assertion PASS. 합계 추가 1,016 assertion, 앞선 78 포함 1,094 assertion. 연결 V8 ESM/FS/assert/URL/structuredClone 어댑터 사용; 실제 Chromium/Node CLI 결과와 구분.
