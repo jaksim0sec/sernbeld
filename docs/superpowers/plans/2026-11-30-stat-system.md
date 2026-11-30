@@ -126,7 +126,8 @@ The implemented registration source is [skill-fragments.js](../../../src/core/sk
   timing: {mode: "motion"},
   staminaBase: 8,
   basePower: 14,
-  legacyMotionAlias: true
+  legacyMotionAlias: true,
+  impactStyle: "focus"
 }
 ```
 
@@ -160,6 +161,12 @@ The implemented registration source is [skill-fragments.js](../../../src/core/sk
 - [ ] Migrate preset mapping: slash/backhand/cleave/dash focus; gsweep/gspin/gslam burst; bolt/boltL focus; thunder conduction; nova/bloomcast burst; aegis anchor; mend circulation; shot/pierce/backstep/rain focus (zero-mana physical variants remain physical). Preserve original motion, shape, gradients and spawn timing; nova recolor is proposed, not blanket recolor. Implement erosion residual weakening only after effect policy approval (no automatic DoT plus debuff). Test all 18 IDs and cross-weapon variants, capture representative visuals of all six.
 - [ ] Ensure projectile/area transforms remain world-space and genuine attachments follow owner/target; test rotating/translating caster after emission, target movement and disposal, FX-off identical results, region unload cleanup, expired visual afterglow no hit. Actual impact region and duration match effect. Preserve render quality/particle budgets; compare before/after with same scene and camera.
 - [ ] Run mana-natures, foundation, claude-motion-reference, combat-resolver, custom-skills-browser and gesture-lab-browser; regenerate bundle/PWA if needed. Gate: six data profiles, actual supported effects and honest unsupported states; no claim of complete six-effect gameplay before approval and verification. Commit scoped work.
+
+### T3 first integration and palette registration contract
+
+Implemented (not full T3 closure): edit one `color: "#RRGGBB"` entry in [mana-natures.js](../../../src/core/mana-natures.js) to change a nature palette across authored cast FX and confirmed impact color. The source motion-ID table specifies a default nature and the original primary color used to derive secondary gradients; no per-nature emitter copies. `impactStyle` in [skill-fragments.js](../../../src/core/skill-fragments.js) independently specifies impact choreography. Explicit stage `manaNature` is optional and persists in the existing v1/v2 format. The stat lab can select any of the six palettes for existing authored actions; reference-only magic/support stays visually previewed without resource payment or damage. Standard legacy thrust supports nature selection/save and confirmed hit tint, but no authored production handler is implied.
+
+Source-level tests PASS (1,103 assertions with V8 adapters, see TRACE); generated bundle equality and delayed FX palette/ground snapshot PASS. Native Node/Chromium and final CI/visual/device gates not yet confirmed. Browser regression added to compare shader uniform and confirmed impact color with identical action silhouette/contact/cost. Do not mark complete until remaining approved gameplay/production integration and direct validation are satisfied.
 
 ### T3 representative effect acceptance
 
