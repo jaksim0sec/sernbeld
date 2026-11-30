@@ -34,11 +34,13 @@ export function createSkillRunner({spend, onStep, onComplete=()=>{}}) {
       cast={plan:snap,time:0,index:0};
       return {ok:true};
     },
-    advance(dt) {
+    advance(dt, singleStep=false) {
       if (!Number.isFinite(dt) || dt < 0) throw new RangeError('Invalid frame delta');
       if (!cast) return 0;
       const running=cast;
       running.time+=dt;
+      // An authored stage owns its clip clock, including hit stop.
+      if(singleStep&&running.index<running.plan.steps.length)running.time=Math.min(running.time,running.plan.steps[running.index].at);
       let fired=0;
       while (cast===running && running.index < running.plan.steps.length &&
              running.plan.steps[running.index].at <= running.time + 1e-9) {
@@ -60,7 +62,7 @@ export function createSkillRunner({spend, onStep, onComplete=()=>{}}) {
   };
 }
 
-export function createResourceSkillRunner({stats,mastery=()=>({}),onStep,onComplete}){
+export function createResourceSkillRunner({stats,mastery=()=>({}),context=()=>undefined,onStep,onComplete}){
  if(typeof onStep!=='function')throw new TypeError('Live action executor required');
  let castId=0,castConfig=null;
  const runner=createSkillRunner({spend:cost=>stats.spend(cost),onStep(step,index){
@@ -69,7 +71,7 @@ export function createResourceSkillRunner({stats,mastery=()=>({}),onStep,onCompl
   try{onStep({...step,speed},index,receipt);}finally{paidStages.delete(receipt);}
  },onComplete});
  return {isActive:runner.isActive,advance:runner.advance,cancel:runner.cancel,
-  start(config){if(runner.isActive())return {ok:false,reason:'busy'};const actor=skillActorFromStats(stats,mastery()),validation=validateSkill(config,actor);if(!validation.ok)return {ok:false,reason:validation.errors.join(', ')};const snapshot=JSON.parse(JSON.stringify(config)),result=runner.start(compileSkill(snapshot,actor));if(result.ok){castId=++paidCastSerial;castConfig=snapshot;}return result;}
+  start(config){if(runner.isActive())return {ok:false,reason:'busy'};const actor=skillActorFromStats(stats,mastery()),authority=context(),validation=validateSkill(config,actor,authority);if(!validation.ok)return {ok:false,reason:validation.errors.join(', ')};const snapshot=JSON.parse(JSON.stringify(config)),result=runner.start(compileSkill(snapshot,actor,authority));if(result.ok){castId=++paidCastSerial;castConfig=snapshot;}return result;}
  };
 }
 

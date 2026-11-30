@@ -66,3 +66,21 @@ test('no_cast_when_current_mana_is_insufficient',()=>{
   assert(result.errors.some(e=>e.includes('mana')));
   assert.equal(a.mana,9);
 });
+
+const authoredRecord={id:'claude.combat.slash',category:'combat',weaponTypes:['sword'],fieldTags:['physical'],duration:1.2};
+const auth={weaponType:'sword',motionRegistry:{get:id=>id===authoredRecord.id?authoredRecord:null},canExecute:()=>true};
+const authoredConfig={discipline:'physical',manaInjection:7,actions:[{action:'sword.slash',share:100,repeat:2,speed:1.25,power:1,manaNature:'erosion'}]};
+const trained=actor({stamina:100,physicalControl:2});
+test('authored_motion_requires_actual_authority_and_uses_registered_duration',()=>{
+ assert.equal(validateSkill(authoredConfig,trained).ok,false);
+ assert.equal(validateSkill(authoredConfig,trained,{...auth,weaponType:'bow'}).ok,false);
+ assert.equal(validateSkill(authoredConfig,trained,{...auth,canExecute:()=>false}).ok,false);
+ assert.equal(validateSkill(authoredConfig,trained,{...auth,motionRegistry:{get:()=>null}}).ok,false);
+ const p=compileSkill(authoredConfig,trained,auth);
+ assert.deepEqual(p.steps.map(s=>s.action),['sword.slash','sword.slash']);
+ assert.deepEqual(p.steps.map(s=>s.at),[0,1.2/1.25]);
+ assert.equal(p.duration,2*1.2/1.25);
+ assert.deepEqual(p.steps.map(s=>s.mana),[4,3]);
+ assert.equal(p.steps[0].nature,'erosion');
+ assert.equal(validateSkill({...authoredConfig,actions:[{...authoredConfig.actions[0],action:'wand.mend'}]},trained,auth).ok,false);
+});

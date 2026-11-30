@@ -22,3 +22,15 @@ assert.equal(f.events.length,2);assert.deepEqual(f.events.map(e=>e.mana),[4,3]);
 const f=fixture();assert.equal(f.combat.startSkill(config).ok,true);f.combat.update(.3);f.player.swimming=true;f.combat.update(1);assert.equal(f.events.length,1);assert.equal(f.stats.current('mana'),93);
 const rejected=fixture();assert.equal(rejected.combat.startSkill({...config,manaInjection:101}).ok,false);assert.equal(rejected.stats.current('mana'),100);assert.equal(rejected.events.length,0);
 console.log('PASS: actual Kael Combat class: paid stages, frame partition, no duplicate visual hit, cancellation and insufficient mana');
+
+const authoredRecord={id:'claude.combat.slash',category:'combat',weaponTypes:['sword'],fieldTags:['physical'],duration:1.2};
+const authority={weaponType:'sword',motionRegistry:{get:id=>id===authoredRecord.id?authoredRecord:null},canExecute:()=>true};
+const boundedStats=createEntityStats(),stages=[];
+const bounded=createResourceSkillRunner({stats:boundedStats,mastery:()=>({physicalControl:2}),context:()=>authority,onStep:(s,i)=>stages.push([s.action,i,s.mana])});
+const combo={discipline:'physical',baseAction:'sword.slash',repeat:2,speed:1,power:1,manaInjection:7,energyDistribution:'even'};
+assert.equal(bounded.start(combo).ok,true);
+bounded.advance(10,true);assert.deepEqual(stages,[['sword.slash',0,4]]);
+bounded.advance(1.2,true);assert.deepEqual(stages,[['sword.slash',0,4],['sword.slash',1,3]]);
+bounded.advance(1.2,true);assert.equal(bounded.isActive(),false);assert.equal(boundedStats.current('mana'),93);
+const denied=createResourceSkillRunner({stats:boundedStats,mastery:()=>({physicalControl:2}),context:()=>({...authority,weaponType:'bow'}),onStep:()=>{throw Error('invalid callback');}});
+assert.equal(denied.start(combo).ok,false);assert.equal(boundedStats.current('mana'),93);

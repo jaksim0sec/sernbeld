@@ -98,3 +98,9 @@ AP·실제 피해·피격 단계·특수 효과 계약, 실제 상호 공격과 
 ## T3 통합 테스트 공간 수정 (2026-12-01)
 - 단일 모션 테스트 공간에서 장착 스킬의 실제 MP/SP 소비, AP·피해·마력 성질·원본 모션을 함께 검증한다. 기존 statLab URL은 같은 공간의 호환 별칭이며 별도 메뉴 제거. 이동·생활 참조 및 저장 제작 기술의 기존 실행을 유지하고 같은 결과 패널을 사용한다. 참조 재생에는 receipt가 없으므로 실제 피해 없음. 저장 제작 기술은 기존 설정을 그대로 사용하며 테스트용 수치를 덮어쓰지 않는다. 순수 마법/지원의 미승인 정책 유지.
 - 생성 전후 source concat 확인 및 V8 구문 검사 PASS. 동일 페이지의 장착 스킬 MP0/10 및 성질별 비교를 검증하도록 기존 Chromium 회귀 수정; 직접 브라우저 및 Node CLI/CI/배포 NOT RUN. 전체 T3 production authored 실행 및 T4 잔여 게이트 유지.
+
+## T3 정식 authored 실행 연결 (2026-12-01)
+- 카엘 기술 편집기에 장착/해금 권한을 만족하는 행동 선택 추가. 기존 스킬 ID와 v1/v2 저장 유지; 장착 해제 시 저장은 보존하되 실전 실행은 거절. 정식 등록된 오른손 단독 한손검의 slash/backhand/cleave/dash 4종을 기본 해금으로 임시 연결; 실제 인벤토리에 없는 대검/활 등은 lab-only, 미합의 마법/치유/보호는 preview-only 유지. 전문화 정책·생산 밸런스는 미승인.
+- 정식 카엘 및 모션 테스트 공간 저장 기술의 동일 compiler/receipt/원본 authored player 연결. 등록 모션 길이/속도에 따른 단계 실행, 실제 장착 item 및 원본 motion registry 확인 후 MP/SP 원자 지출, 실제 검의 피해/사거리 및 공유 resolver 연결, 교체/이동 불가/취소 및 중복 단계 방어. 실전에는 기존 실제 장착 모델을 유지하고 FX의 숨은 source 무기 proxy는 노출하지 않음. 원본 참조·lab 11종과 색상 6종 유지.
+- 검증: 실제 fetched-source V8 compiler/library/runner 78 assertion PASS(ESM/Node assert/structuredClone 어댑터); 수정 모듈 및 전체 번들 V8 구문 PASS, 기준 source 6개 concat과 기존 game.js 일치 및 변경 source로 생성물 재구성. PWA 197. native Node CLI/Chromium/실기기 미실행(로컬 GitHub DNS 제약). 기존 테스트에 context/저장/장착 불일치/실제 clip/유료 실행 회귀 추가; CI 실제 결과 미확인.
+- T3 구현 범위 연결 완료, 직접 브라우저 게이트 및 사용자 시각 품질·미승인 정책은 완료로 간주하지 않음. 다음 T3 직접 Chromium/실행 검증, T4 전체 통합·밸런스·잔여 품질 게이트 보존.

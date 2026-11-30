@@ -364,7 +364,7 @@ export function solveTraversalCamera({surface,previousView,...base}){
  return {...eased,yaw:best.yaw,pitch:best.pitch};
 }
 
-export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,makeCharacter,makeWeapon,attackPose,worldRay,groundSurface,view,height,runSpeed=5,onLabContact}){
+export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,makeCharacter,makeWeapon,attackPose,worldRay,groundSurface,view,height,runSpeed=5,onLabContact,worldEquipment=null,onExternalComplete,onExternalInterrupt,externalActive}){
  let profile=normalizeStudioCharacter(Save.data.character??{body:'male'}),actor=makeCharacter(profile);
  scene.add(actor.group);actor.group.name='SERNBELD Player';
  let third=Save.data.settings.view==='third',open=false,frame=null,first=false;
@@ -1222,10 +1222,11 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
  }
 
  attachWeapons();
- // Developer motion world only: no registry/data download or preview playback in Kael.
- if(new URLSearchParams(globalThis.location?.search).get('motionLab')==='1'){
-  import('./gesture-lab.js').then(({createGestureLab})=>{
-   gestureLab=createGestureLab({T,getActor:()=>actor,getPlayer:()=>player,setThird,getThird:()=>third,getWeapons:()=>weapons,makeWeapon,onLabContact,
+ // Load the shared clip player lazily in production. Developer UI and its
+ // disposable loadout remain exclusive to the motion test world.
+ let gestureInit=null;
+ function initGestures(){return gestureInit??=(import('./gesture-lab.js').then(({createGestureLab})=>{
+   gestureLab=createGestureLab({T,getActor:()=>actor,getPlayer:()=>player,setThird,getThird:()=>third,getWeapons:()=>weapons,makeWeapon,onLabContact,worldEquipment,worldGripReady:()=>carryStates.right?.ready===true,onExternalComplete,onExternalInterrupt,externalActive,
     moveRoot:(dx,dz)=>{
      const p=player,before=p.pos.clone(),distance=Math.hypot(dx,dz),count=Math.max(1,Math.ceil(distance/.09));
      // Use the same swept candidate/response as ordinary movement. Do not
@@ -1260,10 +1261,12 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
      }
      solveFoot(a,side,target,rotation,pole,bodyAnchors().kneeFlex[side]??135);
     }});
-   gestureLab.attach();
-  }).catch(error=>console.error('Gesture lab initialization',error));
- }
+   if(!worldEquipment)gestureLab.attach();
+   return gestureLab;
+  }).catch(error=>{gestureInit=null;throw error;}));}
+ if(new URLSearchParams(globalThis.location?.search).get('motionLab')==='1')initGestures().catch(error=>console.error('Gesture lab initialization',error));
  return {update,updateTrail,applyThirdCamera,setThird,setProfile,openChooser,closeChooser,
+  loadAuthored:()=>initGestures().then(g=>g.load()),authoredContext:()=>gestureLab?.context(),prepareAuthored:()=>gestureLab?.prepareExternal()===true,playAuthored:(step,index,receipt)=>gestureLab?.playExternal(step,index,receipt)===true,stopAuthored:()=>gestureLab?.stop(),get authoredActive(){return !!gestureLab?.active;},
   get gestureLab(){return gestureLab;},
   get mode(){return third?'third':'first';},get isOpen(){return open;},get profile(){return profile;},
   get actor(){return actor;},get bodyRoot(){return actor.group;},get handWeapons(){return weapons;}};

@@ -1,4 +1,4 @@
-import {productionSkillFragment, fragmentStaminaCost} from './skill-fragments.js';
+import {productionSkillFragment, storableSkillFragment, fragmentStaminaCost} from './skill-fragments.js';
 import {validManaNature} from './mana-natures.js';
 // Data-only compiler. The runtime owns animations, collision and spending resources.
 const FIELDS = new Set(['discipline', 'baseAction', 'repeat', 'speed', 'power', 'manaInjection', 'energyDistribution', 'manaNature']);
@@ -12,7 +12,7 @@ const validActor = value => value && typeof value === 'object' && !Array.isArray
 const ACTION_FIELDS = new Set(['action', 'share', 'repeat', 'speed', 'power', 'slot', 'manaNature']);
 const V2_FIELDS = new Set(['discipline', 'manaInjection', 'actions']);
 
-function validateComposite(config, actor) {
+function validateComposite(config, actor, resolveFragment) {
   const errors = [];
   const cost = {stamina: 0, mana: 0};
   for (const key of Object.keys(config)) if (!V2_FIELDS.has(key)) errors.push('unknown block: ' + key);
@@ -26,7 +26,7 @@ function validateComposite(config, actor) {
     for (const action of config.actions) {
       if (!action || typeof action !== 'object' || Array.isArray(action)) { errors.push('invalid action'); continue; }
       for (const key of Object.keys(action)) if (!ACTION_FIELDS.has(key)) errors.push('unknown action field: ' + key);
-      const fragment = productionSkillFragment(action.action);
+      const fragment = resolveFragment(action.action);
       if (!fragment) errors.push('unsupported baseAction');
       if (!validManaNature(action.manaNature)) errors.push('invalid manaNature');
       if (action.slot !== undefined) {
@@ -69,16 +69,16 @@ function weightedMana(actions, total) {
   return result;
 }
 
-export function validateSkill(config, actor) {
+function validateWith(config, actor, resolveFragment) {
   const errors = [];
   const cost = {stamina: 0, mana: 0};
   if (!config || typeof config !== 'object' || Array.isArray(config)) {
     return {ok: false, errors: ['invalid config'], cost};
   }
-  if (Object.hasOwn(config,'actions')) return validateComposite(config,actor);
+  if (Object.hasOwn(config,'actions')) return validateComposite(config,actor,resolveFragment);
   for (const field of Object.keys(config)) if (!FIELDS.has(field)) errors.push('unknown block: ' + field);
   if (config.discipline !== 'physical') errors.push('unsupported discipline');
-  const fragment = productionSkillFragment(config.baseAction);
+  const fragment = resolveFragment(config.baseAction);
   if (!fragment) errors.push('unsupported baseAction');
   if (!validManaNature(config.manaNature)) errors.push('invalid manaNature');
   if (!Number.isSafeInteger(config.repeat) || config.repeat < 1 || config.repeat > 3) errors.push('invalid repeat');
@@ -108,8 +108,14 @@ export function validateSkill(config, actor) {
   return {ok: errors.length === 0, errors, cost};
 }
 
-export function compileSkill(config, actor) {
-  const validation = validateSkill(config, actor);
+export function validateSkill(config,actor,context) {
+  return validateWith(config,actor,id=>productionSkillFragment(id,context));
+}
+export function validateStoredSkill(config,actor) {
+  return validateWith(config,actor,storableSkillFragment);
+}
+export function compileSkill(config, actor, context) {
+  const validation = validateSkill(config, actor, context);
   if (!validation.ok) throw new RangeError('Invalid skill: ' + validation.errors.join(', '));
   if (Object.hasOwn(config,'actions')) {
     const steps=[];
@@ -117,7 +123,7 @@ export function compileSkill(config, actor) {
     let offset=0;
     config.actions.forEach((action,actionIndex)=>{
       const {repeat,speed,power}=action;
-      const {start,interval,recovery}=productionSkillFragment(action.action).timing;
+      const {start,interval,recovery}=productionSkillFragment(action.action,context).timing;
       for(let index=0;index<repeat;index++) {
         const mana=Math.floor(allocations[actionIndex]/repeat)+(index<allocations[actionIndex]%repeat?1:0);
         steps.push({at:offset+(start+interval*index)/speed,action:action.action,power,mana,actionIndex,...(action.manaNature===undefined?{}:{nature:action.manaNature})});
@@ -128,7 +134,7 @@ export function compileSkill(config, actor) {
   }
   const steps = [];
   const {repeat, speed, power, manaInjection, energyDistribution} = config;
-  const {start,interval,recovery}=productionSkillFragment(config.baseAction).timing;
+  const {start,interval,recovery}=productionSkillFragment(config.baseAction,context).timing;
   for (let index = 0; index < repeat; index++) {
     const mana = energyDistribution === 'last' ? (index === repeat - 1 ? manaInjection : 0) :
       Math.floor(manaInjection / repeat) + (index < manaInjection % repeat ? 1 : 0);

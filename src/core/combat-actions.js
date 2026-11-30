@@ -5,7 +5,7 @@ export const MANA_NATURES=NATURE_IDS;
 export function impactNature(mana,nature){return mana>0?(MANA_NATURES.includes(nature)?nature:'focus'):null;}
 export function labActionPolicy(record){
  const fragment=skillFragments.getByMotion(record?.id);
- return fragment?.availability==='lab' && fragmentMotionMatches(fragment,record)
+ return fragment?.handlerId==='authored-combat' && fragmentMotionMatches(fragment,record)
    ? {basePower:fragment.basePower,mana:0} : null;
 }
 export function executeThrustStage({resolver,sourceId,receipt,basePower,origin,forward,reach}){

@@ -5,7 +5,7 @@ import {mountWeapon} from './avatar-motion.js';
 import {gesturePalmFrame} from './gesture-retarget.js';
 import {resolveManaNature,tintMagicColor} from '../../core/mana-natures.js';
 
-export function createGestureProps(THREE,actor,record,{getCamera,quality=2,mana=1,persistent=false,getOrigin}={}){
+export function createGestureProps(THREE,actor,record,{getCamera,quality=2,mana=1,persistent=false,getOrigin,actualWeapon}={}){
 // Validate capabilities before allocating a scene or touching the actor.
 const missing=["BoxGeometry","BufferAttribute","BufferGeometry","CanvasTexture","CatmullRomCurve3","CircleGeometry","Color","ConeGeometry","CylinderGeometry","DataTexture","Euler","ExtrudeGeometry","Float32BufferAttribute","Group","IcosahedronGeometry","InstancedBufferAttribute","InstancedBufferGeometry","InstancedMesh","LatheGeometry","Matrix4","Mesh","MeshBasicMaterial","MeshLambertMaterial","MeshToonMaterial","OctahedronGeometry","PlaneGeometry","PointLight","Quaternion","ShaderMaterial","Shape","Skeleton","SphereGeometry","TorusGeometry","TubeGeometry","Vector2","Vector3","Vector4"].filter(k=>typeof THREE[k]!=='function');
 if(missing.length)throw Error('Incomplete gesture visual Three.js namespace: '+missing.join(', '));
@@ -2092,7 +2092,10 @@ function smoothPts(pts) {
   if(!type||type==='none')return;
   const W=new Weapon(type);W.group.name='gesture-source-weapon';W.group.userData.sourceWeapon=type;hold(W.group,type==='bow'?'left':'right');W.setDissolve(1);
   const at=W.atWorld.bind(W),tip=W.tipWorld.bind(W),base=W.baseWorld.bind(W);
-  W.atWorld=(y,out)=>local(at(y,out));W.tipWorld=out=>local(tip(out));W.baseWorld=out=>local(base(out));
+  // World casts keep the owned mesh visible. The source weapon is an invisible
+  // FX anchor; sample the real blade geometry for trails instead of substituting it.
+  const actualPoint=(y,out,fallback)=>{const mesh=actualWeapon?.(),box=mesh?.geometry?.boundingBox;if(!mesh||!box)return local(fallback(y,out));mesh.updateWorldMatrix(true,false);const f=Math.max(0,Math.min(1,(y-W.base)/Math.max(.001,W.tip-W.base)));return local(mesh.localToWorld(out.set(0,(mesh.userData.handleY??box.min.y)+(box.max.y-(mesh.userData.handleY??box.min.y))*f,0)));};
+  W.atWorld=(y,out)=>actualPoint(y,out,at);W.tipWorld=out=>actualPoint(W.tip,out,(_y,o)=>tip(o));W.baseWorld=out=>actualPoint(W.base,out,(_y,o)=>base(o));
   const arrow=W.arrowWorld.bind(W);W.arrowWorld=(p,d)=>{arrow(p,d);local(p);dirLocal(d);return p;};
   DIR.wpn=W;DIR.trail=new Trail(W);DIR.trail.mesh.geometry.setDrawRange(0,0);
  }

@@ -1,4 +1,5 @@
-import {compileSkill} from '../core/skill-engine.js';
+import {compileSkill,validateSkill} from '../core/skill-engine.js';
+import {skillFragments,productionSkillFragment,storableSkillFragment} from '../core/skill-fragments.js';
 import {manaNatureProfiles,getManaNature} from '../core/mana-natures.js';
 import {createSkillRunner} from '../core/skill-runner.js';
 import {MAX_SKILL_ACTIONS, distributeEvenly, normalizeShares, moveSlot, orbitSlots, makeOrbitGradient} from './skill-orbit-model.js';
@@ -15,9 +16,9 @@ const defaultAction=slot=>({action:'thrust',speed:1,repeat:1,power:1,share:100,s
 function loadDraft(saved) {
   if(saved?.version===2 && Array.isArray(saved.config?.actions))
     return {...saved.config,actions:normalizeShares(saved.config.actions.map((action,index)=>({...action,slot:action.slot??index})).sort((a,b)=>a.slot-b.slot))};
-  if(saved?.version===1 && saved.config?.baseAction==='thrust') {
+  if(saved?.version===1 && storableSkillFragment(saved.config?.baseAction)) {
     const c=saved.config;
-    return {discipline:'physical',manaInjection:c.manaInjection,actions:[{action:'thrust',speed:c.speed,repeat:c.repeat,power:c.power,share:100,slot:0,...(c.manaNature===undefined?{}:{manaNature:c.manaNature})}]};
+    return {discipline:'physical',manaInjection:c.manaInjection,actions:[{action:c.baseAction,speed:c.speed,repeat:c.repeat,power:c.power,share:100,slot:0,...(c.manaNature===undefined?{}:{manaNature:c.manaNature})}]};
   }
   return fresh();
 }
@@ -43,8 +44,9 @@ function buildGeometry(svg) {
     }).join('')}</g>`;
 }
 function rune() {return icon("ui-thrust");}
+const actionName=id=>skillFragments.get(id)?.name??id;
 
-export function createSkillWorkbench({library,canOpen,enter,leave,cast,actor=()=>PREVIEW_ACTOR}) {
+export function createSkillWorkbench({library,canOpen,enter,leave,cast,actor=()=>PREVIEW_ACTOR,context=()=>undefined,loadActions}) {
   const byId=id=>document.getElementById(id);
   const panel=byId('skillWorkbench'), toolbar=byId('skillsBtn'), satellite=byId('skillSatellite');
   const stage=byId('skillStage'), main=byId('skillMain'), core=byId('skillCore');
@@ -83,7 +85,7 @@ export function createSkillWorkbench({library,canOpen,enter,leave,cast,actor=()=
       button.dataset.slot=String(index);
       const [x,y]=point(110,-Math.PI/2+index*Math.PI*2/MAX_SKILL_ACTIONS);
       button.style.left=`${x/360*100}%`;button.style.top=`${y/360*100}%`;
-      button.setAttribute('aria-label',empty?`${index+1}번 행동 추가`:`${index+1}번 행동: 찌르기, ${action.share}%`);
+      button.setAttribute('aria-label',empty?`${index+1}번 행동 추가`:`${index+1}번 행동: ${actionName(action.action)}, ${action.share}%`);
       button.setAttribute('aria-pressed',String(selected===index && !empty));
       button.innerHTML=`<span class="skill-slot-face">${empty?icon("ui-plus"):rune()}</span>${empty?'':`<span class="skill-slot-share" aria-hidden="true">${action.share}%</span>`}`;
       button.addEventListener('click',()=>{
@@ -156,8 +158,12 @@ export function createSkillWorkbench({library,canOpen,enter,leave,cast,actor=()=
     if(!action)return;
     mini.innerHTML=`<svg class="skill-mini-lines" viewBox="0 0 240 240" aria-hidden="true"><circle class="skill-mini-guide" cx="120" cy="120" r="104"/><circle class="skill-mini-center-ring" cx="120" cy="120" r="53"/><path class="skill-mini-speed-track" d="M30 68 A104 104 0 0 1 210 68"/><path class="skill-mini-repeat-track" d="M210 172 A104 104 0 0 1 30 172"/></svg>
       <span class="skill-mini-group-label skill-mini-group-label-speed">속도</span><span class="skill-mini-group-label skill-mini-group-label-repeat">반복</span>
-      <div class="skill-mini-center">${rune()}<strong>찌르기</strong><small>마력 ${action.share}%</small><small class="skill-mini-summary">×${action.speed} · ${action.repeat}회</small></div>
+      <div class="skill-mini-center">${rune()}<strong></strong><small>마력 ${action.share}%</small><small class="skill-mini-summary">×${action.speed} · ${action.repeat}회</small></div>
       <button type="button" class="skill-mini-remove" aria-label="선택한 행동 삭제" title="선택한 행동 삭제">${icon("ui-trash")}<span>삭제</span></button>`;
+    const center=mini.querySelector('.skill-mini-center');center.querySelector('strong').textContent=actionName(action.action);
+    const actionChoice=document.createElement('select');actionChoice.setAttribute('aria-label','행동 종류');actionChoice.style.cssText='max-width:6rem;font:inherit;font-size:.7rem;color:inherit;background:var(--seed-panel,#242424);border:0;border-radius:.35rem';
+    for(const fragment of skillFragments.list()){const allowed=!!productionSkillFragment(fragment.id,context());if(!allowed&&fragment.id!==action.action)continue;const opt=document.createElement('option');opt.value=fragment.id;opt.textContent=fragment.name+(allowed?'':' (사용 불가)');opt.disabled=!allowed;actionChoice.append(opt);}
+    actionChoice.value=action.action;actionChoice.onchange=()=>{if(!productionSkillFragment(actionChoice.value,context()))return;config.actions=config.actions.map(item=>item.slot===selected?{...item,action:actionChoice.value}:item);render();};center.append(actionChoice);
     const choice=document.createElement('select');choice.setAttribute('aria-label','마력 성질');choice.title='마나가 주입된 행동의 마력 성질';
     choice.style.cssText='max-width:5rem;font:inherit;font-size:.7rem;color:inherit;background:var(--seed-panel,#242424);border:0;border-radius:.35rem;padding:.15rem .2rem';
     for(const profile of [{id:'',name:'기본 성질'},...manaNatureProfiles]){const opt=document.createElement('option');opt.value=profile.id;opt.textContent=profile.name;choice.append(opt);}
@@ -186,11 +192,12 @@ export function createSkillWorkbench({library,canOpen,enter,leave,cast,actor=()=
   }
   function render() {
     cancelPreview();
-    plan=config.actions.length?compileSkill(config,PREVIEW_ACTOR):null;
+    const authority=context(),validation=config.actions.length?validateSkill(config,PREVIEW_ACTOR,authority):null;
+    plan=validation?.ok?compileSkill(config,PREVIEW_ACTOR,authority):null;
     const manaGradient=makeOrbitGradient(config.actions);
     ring.style.setProperty('--skill-mana-gradient',manaGradient);
     const count=config.actions.length;
-    core.querySelector('.skill-core-name').textContent=count?`찌르기 · ${count}동작`:'새 기술';
+    core.querySelector('.skill-core-name').textContent=count?`${actionName(config.actions[0].action)} · ${count}동작`:'새 기술';
     const budget=actor();
     core.querySelector('.skill-core-total').textContent=`마나 ${config.manaInjection} · ${Math.floor(budget.mana)}/${budget.maxMana}`;
     core.querySelector('.skill-core-total').title=`현재 마나 ${Math.floor(budget.mana)}/${budget.maxMana} · 시험 재생은 실제 자원을 소모하지 않음`;
@@ -199,9 +206,9 @@ export function createSkillWorkbench({library,canOpen,enter,leave,cast,actor=()=
       '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 15v34M15 32h34" stroke="currentColor" stroke-width="1.6" opacity=".65"/></svg>';
     if(!config.actions.some(a=>a.slot===selected))selected=-1;
     renderSlots();renderMini();
-    preview.disabled=save.disabled=live.disabled=!count;
+    preview.disabled=live.disabled=!plan;save.disabled=!count;
     save.classList.remove('saved','save-error');
-    status.value=count?`${count}개 행동 · 총 마나 ${config.manaInjection}`:'행동을 추가할 수 있어';
+    status.value=count?(plan?`${count}개 행동 · 총 마나 ${config.manaInjection}`:'현재 장착·해금 또는 모션 상태에서 사용할 수 없는 행동이 있어'):'행동을 추가할 수 있어';
   }
   function updateSatellite(){
     const record=library.get(DRAFT_ID);
@@ -215,6 +222,7 @@ export function createSkillWorkbench({library,canOpen,enter,leave,cast,actor=()=
     config=loadDraft(library.get(DRAFT_ID));selected=-1;
     enter();panel.hidden=false;document.body.classList.add('skill-editing');
     render();
+    if(loadActions)Promise.resolve().then(loadActions).then(()=>{if(!panel.hidden)render();}).catch(error=>{if(!panel.hidden)status.value='등록 행동을 불러오지 못했어';console.error(error);});
     (slots.querySelector('.skill-slot')||close).focus({preventScroll:true});
   }
   function dismiss(){
@@ -229,7 +237,7 @@ export function createSkillWorkbench({library,canOpen,enter,leave,cast,actor=()=
   save.addEventListener('click',()=>{
     if(!config.actions.length)return;
     try{
-      library.put({id:DRAFT_ID,name:'찌르기 기술',discipline:'physical',version:2,config});
+      library.put({id:DRAFT_ID,name:actionName(config.actions[0].action)+' 기술',discipline:'physical',version:2,config});
       updateSatellite();save.classList.add('saved');status.value='기술을 저장했어';
     }catch{save.classList.add('save-error');status.value='기술을 저장할 수 없어';}
   });

@@ -28,7 +28,8 @@ const authored=JSON.parse(readFileSync(new URL('../assets/motions/claude-v1/comb
 const motionLookup=new Map(authored.map(m=>[m.id,m]));
 assert.equal(skillFragments.list().length,authored.length+1);
 assert.equal(validateSkillFragmentMotionBindings(skillFragments,motionLookup),true);
-assert.equal(skillFragments.list().filter(f=>f.availability==='lab').length,11);
+assert.equal(skillFragments.list().filter(f=>f.handlerId==='authored-combat').length,11);
+assert.equal(skillFragments.list().filter(f=>f.availability==='production'&&f.timing.mode==='motion').length,4);
 assert.equal(skillFragments.list().filter(f=>f.availability==='preview').length,7);
 for(const clip of authored){
  const fragment=skillFragments.getByMotion(clip.id);
@@ -38,7 +39,7 @@ for(const clip of authored){
  assert.equal(Object.isFrozen(fragment.weaponTypes),true);
  assert.equal(productionSkillFragment(fragment.id),null);
  const compiled=createLabActionPlan(clip,{mana:7,repeat:2,speed:1.25});
- if(fragment.availability==='lab'){
+ if(fragment.handlerId==='authored-combat'){
   assert.equal(compiled.steps[0].action,clip.id);
   assert.equal(compiled.duration,2*clip.duration/1.25);
   assert.equal(compiled.steps.reduce((sum,s)=>sum+s.mana,0),7);

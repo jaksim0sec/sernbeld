@@ -1,4 +1,4 @@
-import {validateSkill} from './skill-engine.js';
+import {validateStoredSkill} from './skill-engine.js';
 
 // V1 physical configurations stay editable; v2 stores ordered action compositions.
 // Unknown saved versions survive intact.
@@ -20,7 +20,7 @@ export function createSkillLibrary(save, events) {
       if (!entry || !idValid(entry.id) || typeof entry.name !== 'string' ||
           !entry.name.trim() || entry.name.length > 64 || ![1,2].includes(entry.version) ||
           entry.discipline !== 'physical' || entry.config?.discipline !== entry.discipline ||
-          !validateSkill(entry.config, FREE_ACTOR).ok ||
+          !validateStoredSkill(entry.config, FREE_ACTOR).ok ||
           (entry.version === 1 && Object.hasOwn(entry.config,'actions')) ||
           (entry.version === 2 && !Object.hasOwn(entry.config,'actions'))) {
         throw new TypeError('Invalid skill entry');

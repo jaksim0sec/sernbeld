@@ -56,6 +56,27 @@ try {
   assert.deepEqual(recovered.saved,result.stored,'custom skill lost after reload');
   assert.equal(recovered.version,1);
   assert.equal(recovered.hasGuild,false);
+  const authored=await page.evaluate(async()=>{
+    const d=window.__dev;d.renderer.setAnimationLoop(null);await d.skills.loadAuthored();d.frame();
+    const config={discipline:'physical',manaInjection:5,actions:[{action:'sword.slash',share:100,repeat:1,speed:1,power:1,manaNature:'erosion'}]};
+    const actor=d.skills.actor(),sword=d.inventory.equipped('right');
+    if(!sword)throw Error('Actual starter sword missing');
+    const validation=d.skills.validate(config,actor);
+    d.skills.library.put({id:'browser-authored',name:'검 기술',discipline:'physical',version:2,config});
+    d.player.onGround=true;
+    const before=d.player.stats.current('mana');
+    const result=d.skills.start(config);
+    let played=false;
+    if(result.ok){for(let i=0;i<240;i++){d.combat.update(1/60);d.avatars.update(1/60,i/60,d.combat);played||=d.avatars.gestureLab?.active==='claude.combat.slash';}}
+    const after=d.player.stats.current('mana'),active=d.combat.skillRunner?.isActive();
+    d.combat.unequip(sword.definitionId);d.avatars.update(1/60,5,d.combat);
+    const denied=d.skills.start(config),afterDenied=d.player.stats.current('mana');
+    return {validation,result,played,active,before,after,denied,afterDenied,saved:d.skills.library.get('browser-authored')};
+  });
+  assert.equal(authored.validation.ok,true);assert.equal(authored.result.ok,true);
+  assert.equal(authored.played,true);assert.equal(authored.active,false);
+  assert.equal(authored.before-authored.after,5);assert.equal(authored.denied.ok,false);assert.equal(authored.afterDenied,authored.after);
+  assert.equal(authored.saved.config.actions[0].action,'sword.slash');
   assert.deepEqual(errors,[],'browser runtime errors');
   await context.close();
   console.log('PASS browser: free start, v1 save, compiled skill and reload persistence');

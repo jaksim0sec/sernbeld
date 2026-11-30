@@ -6852,14 +6852,19 @@ var Combat = class {
     if(!this.canAct()||this.swing||this.skillRunner?.isActive())return {ok:false,reason:'busy or unavailable'};
     if(!this.resolver&&typeof onStep!=='function')return {ok:false,reason:'combat unavailable'};
     const hand=this.weapon("right")!==FISTS||this.weapon("left")===FISTS?"right":"left",w=this.weapon(hand);
+    const authored=(Array.isArray(config?.actions)?config.actions:[{action:config?.baseAction}]).some(a=>a?.action&&a.action!=='thrust');
+    const context=()=>this.authoredRuntime?.authoredContext();
+    if(authored&&(!this.authoredRuntime||!validateSkill(config,skillActorFromStats(this.stats,Save.data.mastery),context()).ok||!this.authoredRuntime.prepareAuthored()))return {ok:false,reason:'authored action, equipment or movement unavailable'};
     const execute=typeof onStep==='function'?onStep:(step,index,receipt)=>{
+      if(step.action!=='thrust'){if(this.swing?.customVisual)this.swing=null;if(!this.authoredRuntime.playAuthored(step,index,receipt))this.skillRunner?.cancel();return;}
       const p=this.player,cp=Math.cos(p.pitch),forward={x:-Math.sin(p.yaw)*cp,y:Math.sin(p.pitch),z:-Math.cos(p.yaw)*cp};
       executeThrustStage({resolver:this.resolver,sourceId:'player',receipt,basePower:w.dmg,origin:{x:p.pos.x,y:p.pos.y+PLAYER.height-.18,z:p.pos.z},forward,reach:w.reach});
       // Reuse the existing pose adapter for contact feedback, without a second damage query.
       const dur=.36/step.speed,spec=maktwoAttackSpec(w.model,dur);
       this.swing={customVisual:true,hand,w,t:spec.windup+spec.swing*.35,dur,spec,contact:null,aimYaw:p.yaw,aimPitch:p.pitch};
     };
-    this.skillRunner=createResourceSkillRunner({stats:this.stats,mastery:()=>Save.data.mastery,onStep:execute});
+    this.authoredCast=authored;this.authoredEquipmentKey=authored?context()?.equipmentKey:null;
+    this.skillRunner=createResourceSkillRunner({stats:this.stats,mastery:()=>Save.data.mastery,context,onStep:execute});
     const result=this.skillRunner.start(config);if(result.ok&&this.player.stamina<=1e-7){this.player.exhausted=true;this.player.running=false;}return result;
   }
   weapon(hand) {
@@ -6959,7 +6964,7 @@ var Combat = class {
       }
     }
     if(this.pendingRespawn)this.down({charge:false});
-    if(this.skillRunner?.isActive()){if(this.canAct())this.skillRunner.advance(dt);else this.skillRunner.cancel();}
+    if(this.skillRunner?.isActive()){const context=this.authoredRuntime?.authoredContext();if(this.canAct()&&(!this.authoredCast||(this.player.onGround&&context?.equipmentKey===this.authoredEquipmentKey&&context.equipmentKey!==null))){if(!this.authoredCast||!this.authoredRuntime?.authoredActive)this.skillRunner.advance(dt,this.authoredCast);}else{this.skillRunner.cancel();if(this.authoredCast)this.authoredRuntime?.stopAuthored();}}
     const before=this.hp;
     if(!this.downed)this.stats.tick(dt,{only:'health'});
     if(this.hp!==before)this.ui.hurt(this.hp/this.max,0);
@@ -7844,9 +7849,9 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   labRegions.mount('motion-lab',[{id:'player',kind:'player',ref:player,capabilities:{combat:playerCapability,stats:player.stats},getState:()=>player.stats.exportState(),setState:state=>player.stats.restore(state)},{id:'motion-lab:person',kind:'training-target',ref:trainingActor,capabilities:{reaction:trainingTarget,combat:trainingTarget.combat,stats:trainingTarget.stats},getState:()=>trainingTarget.stats.exportState(),setState:state=>trainingTarget.stats.restore(state),setActive:flag=>{trainingActor.group.visible=flag;}}]);
   const resolver=createCombatResolver({registry:labEntities,worldRay:labRay,onHit:event=>{impacts.hit(event);if(statLab){const line=statLog.find(x=>x.castId===event.castId);if(line){line.damage=event.damage;line.reaction=event.reaction;line.outcome='적중';}}if(event.targetId==='motion-lab:person'){counterWind=0;counterCooldown=.65;}}});
   let casts=new WeakMap();
-  const onLabContact=({kind,record,origin,forward,castToken,from,to,radius,receipt})=>{
+  const onLabContact=({kind,record,origin,forward,castToken,from,to,radius,receipt,actionId})=>{
     const policy=labActionPolicy(record);if(!castToken||!policy)return null;
-    if(kind==='begin'){if(!receipt)return null;const cast=resolver.begin({sourceId:'player',...policy,skillId:record.id,receipt});if(!cast)return null;casts.set(castToken,cast);if(statLab)statLog.push({castId:cast.castId,stage:cast.stageId+1,mana:cast.mana,nature:cast.nature,ap:cast.attackPower,damage:0,reaction:null,outcome:'미적중'});return true;}
+    if(kind==='begin'){if(!receipt)return null;const cast=resolver.begin({sourceId:'player',...policy,skillId:actionId??record.id,receipt});if(!cast)return null;casts.set(castToken,cast);if(statLab)statLog.push({castId:cast.castId,stage:cast.stageId+1,mana:cast.mana,nature:cast.nature,ap:cast.attackPower,damage:0,reaction:null,outcome:'미적중'});return true;}
     const cast=casts.get(castToken);if(!cast)return null;
     if(record.weaponTypes[0]!=='bow'&&kind!=='melee')return null; // No free magical reach from reference sword FX.
     if(kind==='segment')return resolver.segment(cast,from,to,radius);
@@ -7862,17 +7867,23 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   }
   syncTrainingTarget(0,0);
   const avatars=createCharacterRuntime({T:three_module_exports,scene,camera,player,Save:labSave,onLabContact,
+    onExternalComplete:duration=>customRunner?.advance(duration,true),onExternalInterrupt:()=>customRunner?.cancel(),externalActive:()=>!!customRunner?.isActive(),
     getEquipped:()=>null,makeCharacter,
     makeWeapon:id=>{const model=ITEMS[id]?.model;if(!model||!MODELS[model])return null;const weapon=new Mesh(MODELS[model](),view.mat);weapon.userData.handleY=-.08;return weapon;},view,height:PLAYER.height,
     attackPose:maktwoAttackPose,worldRay:labRay,groundSurface:playerFootSurface,runSpeed:PLAYER.run});
   rig.motion=labSave.data.settings.motion;
   const motionTrace=createMotionTrace();let traceRig=null,traceActor=null;
   const motionExperiment={manifest:()=>motionManifest(),rig:()=>measureRig(avatars.actor),replay:options=>replayMotion(makeCharacter,avatars.profile,options),start:()=>{traceActor=avatars.actor;traceRig=measureRig(traceActor);motionTrace.start();},stop:()=>motionTrace.stop(),read:()=>motionTrace.read()};
-  let customRunner=null;
+  let customRunner=null,customAuthored=false,customEquipmentKey=null;
   function startCustomSkill(config){
     if(combat.downed||combat.swing||player.mode!=='walk'||player.swimming||player.traversal||avatars.gestureLab?.active||customRunner?.isActive())return {ok:false,reason:'busy or unavailable'};
-    // Isolated lab fixture: standard AP10, existing reach, full mastery for composition testing.
-    customRunner=createResourceSkillRunner({stats:player.stats,mastery:()=>({physicalControl:3}),onStep:(step,_index,receipt)=>{
+    // The saved composition uses the same compiler and clip executor as Kael.
+    const context=()=>avatars.authoredContext();
+    customAuthored=(Array.isArray(config?.actions)?config.actions:[{action:config?.baseAction}]).some(a=>a?.action&&a.action!=='thrust');
+    if(customAuthored&&(!validateSkill(config,skillActorFromStats(player.stats,{physicalControl:3}),context()).ok||!avatars.prepareAuthored()))return {ok:false,reason:'등록 행동 또는 장착 무기 확인'};
+    customEquipmentKey=customAuthored?context()?.equipmentKey:null;
+    customRunner=createResourceSkillRunner({stats:player.stats,mastery:()=>({physicalControl:3}),context,onStep:(step,_index,receipt)=>{
+      if(step.action!=='thrust'){if(combat.swing?.customVisual)combat.swing=null;if(!avatars.playAuthored(step,_index,receipt))customRunner.cancel();return;}
       const cp=Math.cos(player.pitch),forward={x:-Math.sin(player.yaw)*cp,y:Math.sin(player.pitch),z:-Math.cos(player.yaw)*cp};
       const result=executeThrustStage({resolver,sourceId:'player',receipt,basePower:10,origin:{x:player.pos.x,y:player.pos.y+.85,z:player.pos.z},forward,reach:2.1});
       if(statLab){const hit=result?.impact?.hit;statLog.push({stage:_index+1,mana:step.mana,ap:result?.cast.attackPower??null,damage:hit?.damage??0,reaction:hit?.reaction??null,outcome:hit?'적중':result?.impact?.blocked?'차단':'빗나감'});}
@@ -7984,7 +7995,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
       if(input.consumeAttack()&&!combat.downed&&!customRunner?.isActive()){customButton.click();}
       if(input.independentHeading)movementCamera.update(dt,player);
     }
-    if(customRunner?.isActive()){if(combat.downed||player.mode!=='walk'||player.swimming||player.traversal||!ui.travel.hidden)customRunner.cancel();else customRunner.advance(dt);}
+    if(customRunner?.isActive()){if(combat.downed||player.mode!=='walk'||player.swimming||player.traversal||!ui.travel.hidden||(customAuthored&&(!player.onGround||avatars.authoredContext()?.equipmentKey!==customEquipmentKey))){customRunner.cancel();if(customAuthored)avatars.stopAuthored();}else if(!customAuthored||!avatars.authoredActive)customRunner.advance(dt,customAuthored);}
     if(combat.swing?.customVisual){combat.swing.t+=dt;if(combat.swing.t>=combat.swing.dur||player.traversal||player.swimming||combat.downed)combat.swing=null;}
     previewBar.hidden=!ui.travel.hidden;
     rig.update(dt,player,labRay);
@@ -8256,7 +8267,18 @@ async function boot() {
   } });
   const impacts=createCombatImpacts(scene);
   combat.resolver=createCombatResolver({registry:WorldEntities,worldRay:maktwoWorldRay,onHit:hit=>{impacts.hit(hit);GameEvents.emit('combat.hit',hit);}});
-  const avatars=createCharacterRuntime({T:characterTypes,scene,camera,player,Save,getEquipped:side=>Inventory.equipped(side),makeCharacter,view,height:PLAYER.height,
+  // An authored sword clip is available only for the actual supported
+  // single right-hand sword grip, not a disposable developer loadout.
+  const worldEquipment=()=>{const item=Inventory.equipped('right'),left=Inventory.equipped('left');return item&&item.wear<100&&ITEMS[item.definitionId]?.model==='sword'&&(!left||left.wear>=100)?{item,type:'sword',key:item.id??item.instanceId??item.definitionId}:null;};
+  const worldCasts=new WeakMap();
+  const onWorldContact=({kind,record,origin,forward,castToken,receipt,actionId})=>{
+    const equipment=worldEquipment();if(!castToken||!equipment||!combat.canAct()||!record.weaponTypes.includes('sword'))return null;
+    if(kind==='begin'){if(!receipt)return null;const w=combat.weapon('right'),cast=combat.resolver.begin({sourceId:'player',basePower:w.dmg,skillId:actionId,receipt});if(!cast)return null;worldCasts.set(castToken,{cast,key:equipment.key,reach:w.reach});return true;}
+    const active=worldCasts.get(castToken);if(!active||active.key!==equipment.key||kind!=='melee')return null;
+    return combat.resolver.area(active.cast,{x:origin.x,y:origin.y+.85,z:origin.z},active.reach,{forward,minDot:.4}).length>0;
+  };
+  const avatars=createCharacterRuntime({T:three_module_exports,scene,camera,player,Save,getEquipped:side=>Inventory.equipped(side),makeCharacter,view,height:PLAYER.height,
+    worldEquipment,onLabContact:onWorldContact,onExternalComplete:duration=>combat.skillRunner?.advance(duration,true),onExternalInterrupt:()=>combat.skillRunner?.cancel(),externalActive:()=>!!combat.skillRunner?.isActive(),
     makeWeapon:id=>{
       const model=ITEMS[id]?.model;
       if(!model||!MODELS[model])return null;
@@ -8265,6 +8287,7 @@ async function boot() {
       return weapon;
     },
     attackPose:maktwoAttackPose,worldRay:maktwoWorldRay,groundSurface:playerFootSurface,runSpeed:PLAYER.run});
+  combat.authoredRuntime=avatars;
   let previousView;
   const clearEditorInput = () => {
     input.setSprint(false);
@@ -8275,7 +8298,7 @@ async function boot() {
   };
   const skillWorkbench = createSkillWorkbench({
     library: SkillLibrary,
-    cast:config=>combat.startSkill(config),
+    cast:config=>combat.startSkill(config),context:()=>avatars.authoredContext(),loadActions:()=>avatars.loadAuthored(),
     actor:()=>skillActorFromStats(player.stats,Save.data.mastery),
     canOpen: () => !avatars.isOpen && !combat.downed && player.mode === "walk" &&
       ui.bag.hidden && ui.travel.hidden && ui.boardP.hidden && $("intro").hidden &&
@@ -8640,7 +8663,7 @@ async function boot() {
     ui.setLabels(regionActive ? folk.labels(camera, player,t,ambientAllowed,groupLines) : [], camera);
   };
   renderer.setAnimationLoop(tick);
-  window.__dev = { collision:{stats:()=>WorldCollision?.debugSnapshot(),probe:(x,z,y)=>{const legacy=playerFloor(x,z,y+PLAYER.step),hit=WorldCollision?.support([x,y,z],{radius:PLAYER.radius,height:PLAYER.body},{maxRise:PLAYER.step});return {legacy,hit,difference:hit?hit.point[1]-legacy:null};}}, playerTerrain, playerFloor, playerFootSurface, playerContacts, maktwoWorldRay, stairs:STAIRS, stairBounds:[STAIR_MIN_V,STAIR_MAX_V], graphics: {set: applyGraphics, get: () => graphicsKey(Save.data.settings.graphics), presets: GRAPHICS}, terrain, grass, rocks, gatherables, avatars,characterTypes,studioFactory, cutstoneBridge, fullMap, miniMap, collidersAt, groundAt, occupiedAt, renderer, scene, camera, player, input, rig, World, teleport, region, entities: WorldEntities, regions: WorldRegions, events: GameEvents, npcState: NpcState, livingWorld: living.ok?{snapshot:living.snapshot}: {status:living}, inventory: Inventory, skills: {validate:validateSkill, compile:compileSkill, library:SkillLibrary, actor:()=>skillActorFromStats(player.stats,Save.data.mastery),start:(config)=>combat.startSkill(config)},stats:()=>player.stats.snapshot(), forest, veg, nodes, explore, ui, Save, clock, folk, society, Guild, combat, frame: () => tick(performance.now()) };
+  window.__dev = { collision:{stats:()=>WorldCollision?.debugSnapshot(),probe:(x,z,y)=>{const legacy=playerFloor(x,z,y+PLAYER.step),hit=WorldCollision?.support([x,y,z],{radius:PLAYER.radius,height:PLAYER.body},{maxRise:PLAYER.step});return {legacy,hit,difference:hit?hit.point[1]-legacy:null};}}, playerTerrain, playerFloor, playerFootSurface, playerContacts, maktwoWorldRay, stairs:STAIRS, stairBounds:[STAIR_MIN_V,STAIR_MAX_V], graphics: {set: applyGraphics, get: () => graphicsKey(Save.data.settings.graphics), presets: GRAPHICS}, terrain, grass, rocks, gatherables, avatars,characterTypes,studioFactory, cutstoneBridge, fullMap, miniMap, collidersAt, groundAt, occupiedAt, renderer, scene, camera, player, input, rig, World, teleport, region, entities: WorldEntities, regions: WorldRegions, events: GameEvents, npcState: NpcState, livingWorld: living.ok?{snapshot:living.snapshot}: {status:living}, inventory: Inventory, skills: {validate:(config,actor)=>validateSkill(config,actor,avatars.authoredContext()), compile:(config,actor)=>compileSkill(config,actor,avatars.authoredContext()),loadAuthored:()=>avatars.loadAuthored(), library:SkillLibrary, actor:()=>skillActorFromStats(player.stats,Save.data.mastery),start:(config)=>combat.startSkill(config)},stats:()=>player.stats.snapshot(), forest, veg, nodes, explore, ui, Save, clock, folk, society, Guild, combat, frame: () => tick(performance.now()) };
 }
 boot().catch((e) => {
   console.error(e);

@@ -37,7 +37,13 @@
     "src/core/mana-natures.js",
     "src/entities/character/gesture-props.js",
     "tests/mana-natures.mjs",
-    "src/core/skill-library.js"
+    "src/core/skill-library.js",
+    "src/entities/character/studio-integration.js",
+    "tests/skill-library.mjs",
+    "tests/custom-skills-browser.mjs",
+    "docs/tasks/INDEX.md",
+    "docs/core/TODO.md",
+    "docs/core/CURRENT_STATE.md"
   ],
   "contracts": [
     "docs/contracts/DELIVERABLES.md",
@@ -48,5 +54,5 @@
     "MOTION-11261538",
     "INFRA-001"
   ],
-  "next": "STAT-001/T3 (PARTIAL): shared mana palettes, paid lab FX and saved nature selection implemented; user visual review and Chromium results pending. Integrate authored fragment selection/save/paid execution with actual world equipment/unlock authority; preserve gated effects and T4 final checks."
+  "next": "STAT-001/T3: production authored sword selection/save/paid execution integrated; verify direct Chromium/world cast and existing regressions, preserve unapproved preview/effect gates and T4 final checks."
 }

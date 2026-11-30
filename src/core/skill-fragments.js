@@ -4,10 +4,10 @@
 export const SKILL_FRAGMENT_SCHEMA_VERSION = 1;
 const definitions = [
   {"id":"thrust","name":"찌르기","weaponTypes":[],"motionId":null,"proceduralMotionId":"legacy.thrust","handlerId":"legacy.thrust","fxId":null,"availability":"production","unlock":{"type":"basic"},"timing":{"mode":"procedural","start":0.3,"interval":0.45,"recovery":0.25},"staminaBase":8,"legacyMotionAlias":false,"impactStyle":"focus"},
-  {"id":"sword.slash","name":"Cut","weaponTypes":["sword"],"motionId":"claude.combat.slash","proceduralMotionId":null,"handlerId":"authored-combat","fxId":"claude.combat.slash","availability":"lab","unlock":{"type":"unassigned"},"timing":{"mode":"motion"},"staminaBase":8,"basePower":14,"legacyMotionAlias":true,"impactStyle":"focus"},
-  {"id":"sword.backhand","name":"Backhand","weaponTypes":["sword"],"motionId":"claude.combat.backhand","proceduralMotionId":null,"handlerId":"authored-combat","fxId":"claude.combat.backhand","availability":"lab","unlock":{"type":"unassigned"},"timing":{"mode":"motion"},"staminaBase":8,"basePower":14,"legacyMotionAlias":true,"impactStyle":"focus"},
-  {"id":"sword.cleave","name":"Leaping Cleave","weaponTypes":["sword"],"motionId":"claude.combat.cleave","proceduralMotionId":null,"handlerId":"authored-combat","fxId":"claude.combat.cleave","availability":"lab","unlock":{"type":"unassigned"},"timing":{"mode":"motion"},"staminaBase":8,"basePower":14,"legacyMotionAlias":true,"impactStyle":"focus"},
-  {"id":"sword.dash","name":"Dash Thrust","weaponTypes":["sword"],"motionId":"claude.combat.dash","proceduralMotionId":null,"handlerId":"authored-combat","fxId":"claude.combat.dash","availability":"lab","unlock":{"type":"unassigned"},"timing":{"mode":"motion"},"staminaBase":8,"basePower":14,"legacyMotionAlias":true,"impactStyle":"focus"},
+  {"id":"sword.slash","name":"Cut","weaponTypes":["sword"],"motionId":"claude.combat.slash","proceduralMotionId":null,"handlerId":"authored-combat","fxId":"claude.combat.slash","availability":"production","unlock":{"type":"basic"},"timing":{"mode":"motion"},"staminaBase":8,"basePower":14,"legacyMotionAlias":true,"impactStyle":"focus"},
+  {"id":"sword.backhand","name":"Backhand","weaponTypes":["sword"],"motionId":"claude.combat.backhand","proceduralMotionId":null,"handlerId":"authored-combat","fxId":"claude.combat.backhand","availability":"production","unlock":{"type":"basic"},"timing":{"mode":"motion"},"staminaBase":8,"basePower":14,"legacyMotionAlias":true,"impactStyle":"focus"},
+  {"id":"sword.cleave","name":"Leaping Cleave","weaponTypes":["sword"],"motionId":"claude.combat.cleave","proceduralMotionId":null,"handlerId":"authored-combat","fxId":"claude.combat.cleave","availability":"production","unlock":{"type":"basic"},"timing":{"mode":"motion"},"staminaBase":8,"basePower":14,"legacyMotionAlias":true,"impactStyle":"focus"},
+  {"id":"sword.dash","name":"Dash Thrust","weaponTypes":["sword"],"motionId":"claude.combat.dash","proceduralMotionId":null,"handlerId":"authored-combat","fxId":"claude.combat.dash","availability":"production","unlock":{"type":"basic"},"timing":{"mode":"motion"},"staminaBase":8,"basePower":14,"legacyMotionAlias":true,"impactStyle":"focus"},
   {"id":"greatsword.gsweep","name":"Ember Sweep","weaponTypes":["greatsword"],"motionId":"claude.combat.gsweep","proceduralMotionId":null,"handlerId":"authored-combat","fxId":"claude.combat.gsweep","availability":"lab","unlock":{"type":"unassigned"},"timing":{"mode":"motion"},"staminaBase":8,"basePower":24,"legacyMotionAlias":true,"impactStyle":"burst"},
   {"id":"greatsword.gspin","name":"Whirlwind","weaponTypes":["greatsword"],"motionId":"claude.combat.gspin","proceduralMotionId":null,"handlerId":"authored-combat","fxId":"claude.combat.gspin","availability":"lab","unlock":{"type":"unassigned"},"timing":{"mode":"motion"},"staminaBase":8,"basePower":24,"legacyMotionAlias":true,"impactStyle":"burst"},
   {"id":"greatsword.gslam","name":"Meteor Smash","weaponTypes":["greatsword"],"motionId":"claude.combat.gslam","proceduralMotionId":null,"handlerId":"authored-combat","fxId":"claude.combat.gslam","availability":"lab","unlock":{"type":"unassigned"},"timing":{"mode":"motion"},"staminaBase":8,"basePower":24,"legacyMotionAlias":true,"impactStyle":"burst"},
@@ -35,7 +35,7 @@ const freeze = value => {
 };
 const handlers = Object.freeze({
   'legacy.thrust': 'production',
-  'authored-combat': 'lab',
+  'authored-combat': ['lab','production'],
   'reference-only': 'preview'
 });
 
@@ -48,7 +48,7 @@ export function createSkillFragmentRegistry(records) {
         typeof raw.name !== 'string' || !raw.name.trim() ||
         !Array.isArray(raw.weaponTypes) || raw.weaponTypes.some(w => !token(w)) ||
         new Set(raw.weaponTypes).size !== raw.weaponTypes.length ||
-        !Object.hasOwn(handlers, raw.handlerId) || handlers[raw.handlerId] !== raw.availability ||
+        !Object.hasOwn(handlers, raw.handlerId) || ![].concat(handlers[raw.handlerId]).includes(raw.availability) ||
         !['basic','specialized','unassigned'].includes(raw.unlock?.type) ||
         (raw.unlock.type === 'specialized' && !token(raw.unlock.specializationId)) ||
         typeof raw.legacyMotionAlias !== 'boolean' || !['focus','burst','conduction','anchor','circulation','erosion'].includes(raw.impactStyle)) throw Error('Invalid skill fragment: '+raw?.id);
@@ -62,7 +62,7 @@ export function createSkillFragmentRegistry(records) {
                !finiteNonnegative(raw.timing.start) || !(raw.timing.interval > 0 && Number.isFinite(raw.timing.interval)) ||
                !finiteNonnegative(raw.timing.recovery)) throw Error('Invalid procedural timing: '+raw.id);
     if (raw.availability === 'preview' ? raw.staminaBase !== null || raw.basePower !== null :
-        !finiteNonnegative(raw.staminaBase) || (raw.availability === 'lab' && !finiteNonnegative(raw.basePower))) {
+        !finiteNonnegative(raw.staminaBase) || (raw.handlerId === 'authored-combat' && !finiteNonnegative(raw.basePower))) {
       throw Error('Invalid fragment cost: '+raw.id);
     }
     if (raw.legacyMotionAlias && byMotionAlias.has(raw.motionId)) throw Error('Duplicate legacy motion alias: '+raw.motionId);
@@ -83,7 +83,7 @@ export function fragmentMotionMatches(fragment, motion) {
     motion.category === 'combat' && Array.isArray(motion.weaponTypes) &&
     fragment.weaponTypes.every(w => motion.weaponTypes.includes(w)) &&
     Number.isFinite(motion.duration) && motion.duration > 0 &&
-    (fragment.availability !== 'lab' || motion.fieldTags?.includes('physical'));
+    (fragment.handlerId !== 'authored-combat' || motion.fieldTags?.includes('physical'));
 }
 
 export function validateSkillFragmentMotionBindings(registry, motionRegistry) {
@@ -95,11 +95,20 @@ export function validateSkillFragmentMotionBindings(registry, motionRegistry) {
   return true;
 }
 
-// Existing production runtime executes only legacy thrust; do not mark a
-// reference motion production-ready merely because it is registered.
-export function productionSkillFragment(id) {
-  const fragment = skillFragments.get(id);
-  return fragment?.availability === 'production' && fragment.unlock.type === 'basic' ? fragment : null;
+// Storage can retain a registered playable action when unequipped. Live
+// compilation additionally requires real equipment and executor authority.
+export function storableSkillFragment(id) {
+  const fragment=skillFragments.get(id);
+  return fragment?.availability==='production'&&fragment.unlock.type==='basic'?fragment:null;
+}
+export function productionSkillFragment(id,context) {
+  const fragment=storableSkillFragment(id);
+  if(!fragment)return null;
+  if(fragment.timing.mode==='procedural')return fragment;
+  const motion=context?.motionRegistry?.get(fragment.motionId);
+  if(!fragmentMotionMatches(fragment,motion)||!fragment.weaponTypes.includes(context?.weaponType)||
+     context?.canExecute?.(fragment)!==true)return null;
+  return {...fragment,timing:{mode:'motion',start:0,interval:motion.duration,recovery:motion.duration}};
 }
 export function fragmentStaminaCost(fragment, repeat, speed, power) {
   return Math.ceil(fragment.staminaBase * repeat * power * speed ** 2);

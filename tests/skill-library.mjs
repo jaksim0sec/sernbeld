@@ -54,3 +54,10 @@ test('remove_missing_does_not_save',()=>{
  assert.equal(f.store.remove('a'),true);
  assert.deepEqual(f.store.list(),[]);assert.equal(f.seen.at(-1).id,'a');assert.equal(f.saved.length,2);
 });
+
+test('registered_authored_save_survives_unequip_and_reload',()=>{
+ const f=fixture(),entry={id:'authored',name:'검 기술',discipline:'physical',version:2,config:{discipline:'physical',manaInjection:6,actions:[{action:'sword.slash',share:100,repeat:1,speed:1,power:1,manaNature:'focus'}]}};
+ f.store.put(entry);assert.deepEqual(fixture(JSON.parse(f.saved[0])).store.get(entry.id),entry);
+ const bad={...entry,id:'bad',config:{...entry.config,actions:[{...entry.config.actions[0],action:'wand.mend'}]}};
+ assert.throws(()=>f.store.put(bad),/Invalid/);assert.equal(f.store.get('bad'),null);
+});
