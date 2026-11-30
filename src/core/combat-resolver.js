@@ -1,6 +1,7 @@
 // Shared combat authority. Rendering, save and movement belong to adapters.
 import {createEntityStats} from './entity-stats.js';
 import {attackPower,damageResult,resolveDamage,identityDamage} from './combat-numbers.js';
+import {claimPaidStage} from './skill-runner.js';
 const valid=p=>p&&[p.x,p.y,p.z].every(Number.isFinite);
 const delta=(a,b)=>({x:b.x-a.x,y:b.y-a.y,z:b.z-a.z});
 const length=v=>Math.hypot(v.x,v.y,v.z);
@@ -27,27 +28,30 @@ export function createCombatHealth({max=100,hp=max,onChange=()=>{},stats}={}){
 }
 export function createCombatResolver({registry,worldRay=(_o,_d,d)=>d,onHit=()=>{},onBlock=()=>{},damagePolicy=identityDamage}){
  const issued=new WeakSet();let serial=0;
- function begin({sourceId,damage,basePower=damage,mana=0,skillId='basic',stageId=0}){
+ function begin({sourceId,damage,basePower=damage,mana=0,skillId='basic',stageId=0,receipt}){
   const e=registry.get(sourceId),a=registry.getCapability(sourceId,'combat');
-  if(!e||!a?.alive()||mana!==0)return null; // Paid stage authorization not connected yet.
-  const stats=(registry.getCapability(sourceId,'stats')??a.stats)?.snapshot();
+  if(!e||!a?.alive())return null;
+  const authority=registry.getCapability(sourceId,'stats')??a.stats;
+  let paid=null;if(receipt){paid=claimPaidStage(receipt,authority);if(!paid||paid.action!=='thrust'||mana!==0)return null;mana=paid.mana;stageId=paid.stageId;basePower*=paid.power;}
+  else if(mana!==0)return null;
+  const stats=authority?.snapshot();
   let ap;try{ap=attackPower({basePower,mana,intellect:stats?.attributes.intellect??10,momentum:stats?.current.momentum??0});}catch{return null;}
   if(ap<=0)return null;
-  const cast={castId:++serial,stageId,sourceId,region:e.region,attackPower:ap,skillId,seen:new Set(),source:e};issued.add(cast);return cast;
+  const cast={castId:++serial,paidCastId:paid?.castId??null,stageId,sourceId,region:e.region,attackPower:ap,mana,skillId,seen:new Set(),source:e,singleTarget:!!paid};issued.add(cast);return cast;
  }
  const live=c=>!!c&&issued.has(c)&&registry.get(c.sourceId)===c.source;
  const targets=c=>registry.list({region:c.region,capability:'combat'}).flatMap(e=>{
-  if(e.id===c.sourceId||c.seen.has(e.id))return [];
+  if(e.id===c.sourceId||c.seen.has(e.id)||(c.singleTarget&&c.seen.size))return [];
   const a=registry.getCapability(e.id,'combat'),b=a.body();
   return a.alive()&&valid(b)&&Number.isFinite(b.radius)&&b.radius>0&&Number.isFinite(b.height)&&b.height>0?[{id:e.id,a,b}]:[];
  });
  function apply(c,t,p,origin){
-  if(c.seen.has(t.id)||!t.a.alive())return null;
+  if(c.seen.has(t.id)||!t.a.alive()||(c.singleTarget&&c.seen.size))return null;
   const before=t.a.health(),stats=(registry.getCapability(t.id,'stats')??t.a.stats)?.snapshot();
   const hpMax=stats?.max.health??t.a.max??before;
   const resolved=resolveDamage({attackPower:c.attackPower,target:{id:t.id,hp:before,hpMax,stats},damagePolicy});
   const result=damageResult({damage:resolved.damage,hpBefore:before,hpMax});
-  const event={castId:c.castId,stageId:c.stageId,sourceId:c.sourceId,targetId:t.id,skillId:c.skillId,attackPower:c.attackPower,absorbed:resolved.absorbed,critical:resolved.critical,...result,point:{...p},origin:{...origin},effects:[]};
+  const event={castId:c.castId,paidCastId:c.paidCastId,stageId:c.stageId,sourceId:c.sourceId,targetId:t.id,skillId:c.skillId,attackPower:c.attackPower,mana:c.mana,absorbed:resolved.absorbed,critical:resolved.critical,...result,point:{...p},origin:{...origin},effects:[]};
   c.seen.add(t.id);
   if(!result.damage){onBlock(event);return event;}
   if(t.a.receive(event)===false){c.seen.delete(t.id);return null;}

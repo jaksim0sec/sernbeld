@@ -1,18 +1,21 @@
 import {compileSkill,validateSkill} from './skill-engine.js';
 import {skillActorFromStats} from './entity-stats.js';
+// Paid stage receipts are issued only after atomic resource payment.
+const paidStages=new WeakMap();let paidCastSerial=0;
+export function claimPaidStage(receipt,stats){const stage=receipt&&paidStages.get(receipt);if(!stage||stage.stats!==stats)return null;paidStages.delete(receipt);return stage;}
 // Deterministic frame-time runner. Rendering and collision stay with the game runtime.
 const validPlan = plan => {
   if (!plan || !Number.isFinite(plan.duration) || plan.duration <= 0 || !Array.isArray(plan.steps) || !plan.steps.length ||
       !plan.cost || !Number.isFinite(plan.cost.stamina) || !Number.isFinite(plan.cost.mana) ||
       plan.cost.stamina < 0 || plan.cost.mana < 0) return false;
-  let last = -1;
+  let last = -1,allocated=0;
   for (const step of plan.steps) {
     if (!step || typeof step.action !== 'string' || !step.action || !Number.isFinite(step.at) ||
-        step.at < 0 || step.at <= last || step.at > plan.duration || !Number.isFinite(step.power) ||
+        step.at < 0 || step.at <= last || step.at > plan.duration || !Number.isFinite(step.power) || step.power<=0 ||
         !Number.isFinite(step.mana) || step.mana < 0) return false;
-    last = step.at;
+    last = step.at;allocated+=step.mana;
   }
-  return true;
+  return Number.isFinite(allocated)&&Math.abs(allocated-plan.cost.mana)<1e-9;
 };
 
 export function createSkillRunner({spend, onStep, onComplete=()=>{}}) {
@@ -57,8 +60,14 @@ export function createSkillRunner({spend, onStep, onComplete=()=>{}}) {
 }
 
 export function createResourceSkillRunner({stats,mastery=()=>({}),onStep,onComplete}){
- const runner=createSkillRunner({spend:cost=>stats.spend(cost),onStep,onComplete});
+ if(typeof onStep!=='function')throw new TypeError('Live action executor required');
+ let castId=0,castConfig=null;
+ const runner=createSkillRunner({spend:cost=>stats.spend(cost),onStep(step,index){
+  const receipt=Object.freeze({}),speed=castConfig.actions?.[step.actionIndex]?.speed??castConfig.speed;
+  paidStages.set(receipt,{stats,castId,stageId:index,action:step.action,mana:step.mana,power:step.power,speed});
+  try{onStep({...step,speed},index,receipt);}finally{paidStages.delete(receipt);}
+ },onComplete});
  return {isActive:runner.isActive,advance:runner.advance,cancel:runner.cancel,
-  start(config){if(runner.isActive())return {ok:false,reason:'busy'};const actor=skillActorFromStats(stats,mastery()),validation=validateSkill(config,actor);if(!validation.ok)return {ok:false,reason:validation.errors.join(', ')};return runner.start(compileSkill(config,actor));}
+  start(config){if(runner.isActive())return {ok:false,reason:'busy'};const actor=skillActorFromStats(stats,mastery()),validation=validateSkill(config,actor);if(!validation.ok)return {ok:false,reason:validation.errors.join(', ')};const snapshot=JSON.parse(JSON.stringify(config)),result=runner.start(compileSkill(snapshot,actor));if(result.ok){castId=++paidCastSerial;castConfig=snapshot;}return result;}
  };
 }
