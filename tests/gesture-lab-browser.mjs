@@ -42,6 +42,7 @@ try{
   ['claude.combat.gsweep',20,'greatsword'],
   ['claude.combat.bolt',18,'wand'],
   ['claude.combat.shot',18,'bow'],
+  ['claude.combat.thunder',12,null],
   ['claude.social.talk1',55,'social'],
   ['claude.life.seatIdle',50,'seat'],
   ['claude.carry.walkBox',40,'carry'],
@@ -52,7 +53,7 @@ try{
   ['claude.reaction.hit.front.none',12,null]
  ]){
   if(!(await page.locator('#gestureLabPicker[open]').count()))await open();
-  const type={'claude.combat.slash':'sword','claude.combat.gsweep':'greatsword','claude.combat.bolt':'wand','claude.combat.shot':'bow','claude.combat.mend':'wand','claude.combat.aegis':'wand'}[id];
+  const type={'claude.combat.slash':'sword','claude.combat.gsweep':'greatsword','claude.combat.bolt':'wand','claude.combat.shot':'bow','claude.combat.thunder':'wand','claude.combat.mend':'wand','claude.combat.aegis':'wand'}[id];
   if(type)await page.locator('#gestureLabPicker select[aria-label="실제 무기 장착"]').selectOption(type);
   await page.locator('[data-gesture-id="'+id+'"]').click();
   if(type)await page.evaluate(id=>{const d=window.__dev,l=d.avatars.gestureLab;if(l.active||l.equippedSkill!==id)throw Error('Selection cast or did not equip');const w=l.weaponObject;if(!w?.visible)throw Error('Equipment not visible before cast');d.input.attackQueued=true;d.frame();if(l.active!==id||w!==l.weaponObject)throw Error('Attack input failed or replaced equipment');},id);
@@ -61,7 +62,7 @@ try{
    const pose=()=>a.bones.flatMap(b=>b.quaternion.toArray());
    const initial=pose();
    if(!lab.visuals)throw Error('Source visual initialization failed '+id);
-   const expected={'claude.combat.slash':'sword','claude.combat.gsweep':'greatsword','claude.combat.bolt':'wand','claude.combat.shot':'bow','claude.combat.mend':'wand','claude.combat.aegis':'wand'}[id];
+   const expected={'claude.combat.slash':'sword','claude.combat.gsweep':'greatsword','claude.combat.bolt':'wand','claude.combat.shot':'bow','claude.combat.thunder':'wand','claude.combat.mend':'wand','claude.combat.aegis':'wand'}[id];
    if(expected){const w=a.group.getObjectByName('gesture-source-weapon');if(!w||w.userData.sourceWeapon!==expected||w.parent!==a.B[expected==='bow'?'hand_left':'hand_right']||!w.visible||!w.children.some(m=>m.isMesh&&m.geometry.attributes.position.count>0))throw Error('Source weapon missing or not held '+id);}
    if(lab.active!==id)throw Error('Gesture selection failed '+id+' active='+lab.active);
    let changed=false;
@@ -72,13 +73,34 @@ try{
     if(!lab.active)throw Error('Unexpected preview termination '+id+' frame '+n);
    }
    if(!changed)throw Error('No pose change '+id);
+   if(expected){
+    const fx=d.scene.getObjectByName('gesture-world-effects');
+    if(!fx||fx.parent!==d.scene||a.group.getObjectByName('gesture-world-effects'))throw Error('FX still owned by caster');
+    const probe=id==='claude.combat.shot'?fx.getObjectByName('gesture-released-arrow'):
+      id==='claude.combat.thunder'?fx.children.find(o=>o.isGroup&&o.children.some(m=>m.material?.uniforms?.tMap)):
+      id==='claude.combat.aegis'?fx.getObjectByName('gesture-aegis-dome'):null;
+    if(['claude.combat.shot','claude.combat.thunder','claude.combat.aegis'].includes(id)){
+     if(!probe)throw Error('Missing transform regression probe '+id);
+     const pos=a.group.position.clone(),rot=a.group.quaternion.clone(),renderPos=d.player.renderPos.clone();
+     const world=probe.getWorldPosition(pos.clone()),delta=pos.clone().set(2,0,-3);
+     const frame=fx.matrixWorld.clone();
+     a.group.position.add(delta);a.group.rotateY(Math.PI/2);d.player.renderPos.add(delta);
+     lab.update(0,d.combat);fx.updateWorldMatrix(true,true);
+     const after=probe.getWorldPosition(pos.clone());
+     if(!fx.matrixWorld.equals(frame))throw Error('World FX frame inherited caster transform '+id);
+     if(id==='claude.combat.aegis'){
+      if(Math.hypot(after.x-world.x,after.z-world.z)<1)throw Error('Explicit caster-bound shield did not follow');
+     }else if(after.distanceTo(world)>1e-6)throw Error('Emitted FX moved with caster '+id);
+     a.group.position.copy(pos);a.group.quaternion.copy(rot);d.player.renderPos.copy(renderPos);lab.update(0,d.combat);
+    }
+   }
    if(id==='claude.combat.aegis'){
-    const dome=a.group.getObjectByName('gesture-aegis-dome');
+    const dome=d.scene.getObjectByName('gesture-aegis-dome');
     const shell=dome?.children[0];
     if(!dome||!dome.visible||!shell?.visible||!(shell.material.uniforms.uForm.value>.95)||lab.visuals.fired!==1)throw Error('Aegis did not form');
    }
    if(id==='claude.combat.mend'&&(!lab.visuals.fired||!lab.visuals.effects))throw Error('Mend FX did not start');
-   const movingCast=['claude.combat.slash','claude.combat.gsweep','claude.combat.bolt'].includes(id);
+   const movingCast=['claude.combat.slash','claude.combat.gsweep','claude.combat.bolt','claude.combat.thunder'].includes(id);
    if(!movingCast&&d.player.pos.distanceTo(root)>1e-8)throw Error('Stationary gesture moved physics root '+id);
    if(movingCast&&d.player.pos.distanceTo(root)>.25)throw Error('Gesture exceeded authored displacement '+id);
    if(d.avatars.mode!=='third')throw Error('Preview not third-person');
@@ -90,12 +112,12 @@ try{
   if(id==='claude.combat.aegis')await page.evaluate(()=>{
    const d=window.__dev,a=d.avatars.actor,l=d.avatars.gestureLab,w=l.weaponObject;
    for(let n=0;n<60;n++)d.avatars.update(1/60,1+n/60,d.combat);
-   if(l.active||l.weaponObject!==w||!a.group.getObjectByName('gesture-aegis-dome'))throw Error('Aegis lost its tail after cast');
+   if(l.active||l.weaponObject!==w||!d.scene.getObjectByName('gesture-aegis-dome'))throw Error('Aegis lost its tail after cast');
    for(let n=0;n<240;n++)d.avatars.update(1/60,2+n/60,d.combat);
-   if(a.group.getObjectByName('gesture-aegis-dome'))throw Error('Aegis did not expire');
+   if(d.scene.getObjectByName('gesture-aegis-dome'))throw Error('Aegis did not expire');
   });
   await page.evaluate(()=>{const d=window.__dev;d.avatars.gestureLab.stop();d.avatars.update(1/60,0,d.combat);
-   d.avatars.gestureLab.equipWeapon('none');if(d.avatars.actor.group.getObjectByName('gesture-preview-props')||d.avatars.actor.group.getObjectByName('gesture-source-weapon'))throw Error('Props leaked after unequip');});
+   d.avatars.gestureLab.equipWeapon('none');if(d.avatars.actor.group.getObjectByName('gesture-preview-props')||d.avatars.actor.group.getObjectByName('gesture-source-weapon')||d.scene.getObjectByName('gesture-world-effects'))throw Error('Props leaked after unequip');});
  }
  // Quick loadout must use the same persistent equipment and real attack path
  // without opening the modal; switching weapons changes compatible buttons.
