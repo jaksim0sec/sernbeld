@@ -29,7 +29,11 @@
     "src/entities/character/gesture-lab.js",
     "tests/paid-combat-runtime.mjs",
     "tests/world-collision-runtime.mjs",
-    "tests/wildlife-removal.mjs"
+    "tests/wildlife-removal.mjs",
+    "src/core/skill-fragments.js",
+    "src/core/skill-engine.js",
+    "tests/skill-engine.mjs",
+    "tests/lab-action-plan.mjs"
   ],
   "contracts": [
     "docs/contracts/DELIVERABLES.md",
