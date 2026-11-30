@@ -4,11 +4,16 @@
 import {mountWeapon} from './avatar-motion.js';
 import {gesturePalmFrame} from './gesture-retarget.js';
 
-export function createGestureProps(THREE,actor,record,{getCamera,quality=2,mana=1,persistent=false}={}){
+export function createGestureProps(THREE,actor,record,{getCamera,quality=2,mana=1,persistent=false,getOrigin}={}){
 // Validate capabilities before allocating a scene or touching the actor.
 const missing=["BoxGeometry","BufferAttribute","BufferGeometry","CanvasTexture","CatmullRomCurve3","CircleGeometry","Color","ConeGeometry","CylinderGeometry","DataTexture","Euler","ExtrudeGeometry","Float32BufferAttribute","Group","IcosahedronGeometry","InstancedBufferAttribute","InstancedBufferGeometry","InstancedMesh","LatheGeometry","Matrix4","Mesh","MeshBasicMaterial","MeshLambertMaterial","MeshToonMaterial","OctahedronGeometry","PlaneGeometry","PointLight","Quaternion","ShaderMaterial","Shape","Skeleton","SphereGeometry","TorusGeometry","TubeGeometry","Vector2","Vector3","Vector4"].filter(k=>typeof THREE[k]!=='function');
 if(missing.length)throw Error('Incomplete gesture visual Three.js namespace: '+missing.join(', '));
-const scene=new THREE.Group();scene.name='gesture-preview-props';
+const worldEffects=persistent||record.category==='combat'||record.category==='reaction';
+ const scene=new THREE.Group();scene.name=worldEffects?'gesture-world-effects':'gesture-preview-props';
+ // World FX coordinates never inherit the character root. Ground-relative
+ // source recipes use a captured floor offset, including delayed descendants.
+ let fxGround=0,castGround=0;
+ const actorOrigin=new THREE.Vector3(),actorHeading=new THREE.Quaternion();
 const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z), DEG=Math.PI/180, GRIP=.9, Y_AXIS=V(0,1,0);
 const _v1=V(),_v2=V(),_v3=V(),_v4=V(),shared=[];
 const DIR={swing:[],mod:{m:mana,s:1},fxOn:true,wpn:null,trail:null};
@@ -405,13 +410,15 @@ class Particles {
 const PFX = new Particles(5000, true), SMOKE = new Particles(1200, false);
 
 // ---------------- generic timed effect objects ----------------
-function addFx(obj) { FX.list.push(obj); if (obj.mesh) scene.add(obj.mesh); return obj; }
+function addFx(obj) { obj.ground=fxGround; FX.list.push(obj); if (obj.mesh) scene.add(obj.mesh); return obj; }
 function updateFx(dt) {
   FX.time += dt;
   for (let i = FX.list.length - 1; i >= 0; i--) {
     const f = FX.list[i]; f.t = (f.t || 0) + dt;
     if (f.delay && f.t < f.delay) continue;
-    const alive = f.update(f.t - (f.delay || 0), dt);
+    const priorGround=fxGround; let alive;
+     fxGround=f.ground;
+     try { alive=f.update(f.t - (f.delay || 0), dt); } finally { fxGround=priorGround; }
     if (!alive) { if (f.mesh) { scene.remove(f.mesh); f.mesh.traverse(o => { if (o.geometry && !o.geometry.userData.keep) o.geometry.dispose(); if (o.material && !o.material.userData.keep) o.material.dispose(); }); } if (f.dispose) f.dispose(); FX.list.splice(i, 1); }
   }
   PFX.update(dt); SMOKE.update(dt);
@@ -569,7 +576,7 @@ function burst(pos, n, o) {
 function dustRing(pos, n, radius, speed, col = '#8a8790', size = 0.25) {
   for (let i = 0; i < n; i++) {
     const a = rand(0, Math.PI * 2), d = new THREE.Vector3(Math.cos(a), rand(0.05, 0.3), Math.sin(a));
-    SMOKE.emit({ p: pos.clone().addScaledVector(d, radius * rand(0.3, 1)).setY(0.08), v: d.multiplyScalar(speed * rand(0.5, 1.2)), c: new THREE.Color(col).multiplyScalar(rand(0.7, 1.1)),
+    SMOKE.emit({ p: pos.clone().addScaledVector(d, radius * rand(0.3, 1)).setY(fxGround + 0.08), v: d.multiplyScalar(speed * rand(0.5, 1.2)), c: new THREE.Color(col).multiplyScalar(rand(0.7, 1.1)),
       life: rand(0.7, 1.4), size: size * rand(0.6, 1.3), grow: 2.4, type: 3, drag: 2.6, grav: -0.3 });
   }
 }
@@ -609,7 +616,7 @@ function groundDecal(pos, size, opts) {
           float a=m.r*grow*fade; gl_FragColor=vec4(c + uHot*heat*m.r*0.6, a*0.95); }
         else { vec3 c=mix(vec3(0.75,0.92,1.0), vec3(1.6,2.2,2.6), m.r*0.5); float a=m.r*grow*fade*0.8; gl_FragColor=vec4(c, a); } }`
   }));
-  mesh.rotation.set(-Math.PI / 2, 0, o.yaw); mesh.position.copy(pos).setY(0.012); mesh.renderOrder = 2;
+  mesh.rotation.set(-Math.PI / 2, 0, o.yaw); mesh.position.copy(pos).setY(fxGround + 0.012); mesh.renderOrder = 2;
   addFx({ mesh, update(t) { u.uT.value = Math.min(t / o.life, 1); return t < o.life; } });
 }
 
@@ -623,7 +630,7 @@ function rocks(pos, n, opts) {
     st.push({ p: pos.clone().add(new THREE.Vector3(Math.cos(a) * 0.3, 0.05, Math.sin(a) * 0.3)), v: new THREE.Vector3(Math.cos(a) * sp * o.spread, rand(...o.up), Math.sin(a) * sp * o.spread), s: rand(...o.size), r: new THREE.Euler(rand(0, 6), rand(0, 6), 0), w: new THREE.Vector3(rand(-9, 9), rand(-9, 9), rand(-9, 9)) }); }
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
   addFx({ mesh: im, update(t, dt) { const k = t / o.life;
-    st.forEach((r, i) => { r.v.y -= 14 * dt; r.p.addScaledVector(r.v, dt); if (r.p.y < r.s * 0.5) { r.p.y = r.s * 0.5; r.v.y *= -0.35; r.v.x *= 0.6; r.v.z *= 0.6; r.w.multiplyScalar(0.6); }
+    st.forEach((r, i) => { r.v.y -= 14 * dt; r.p.addScaledVector(r.v, dt); if (r.p.y < fxGround + r.s * 0.5) { r.p.y = fxGround + r.s * 0.5; r.v.y *= -0.35; r.v.x *= 0.6; r.v.z *= 0.6; r.w.multiplyScalar(0.6); }
       r.r.x += r.w.x * dt; r.r.y += r.w.y * dt; q.setFromEuler(r.r); sc.setScalar(r.s * (k > 0.75 ? 1 - (k - 0.75) / 0.25 : 1)); im.setMatrixAt(i, m.compose(r.p, q, sc)); });
     im.instanceMatrix.needsUpdate = true; return k < 1; } });
 }
@@ -702,7 +709,7 @@ function lightning(a, b, opts) {
     grp.children.forEach(c => c.geometry.dispose()); grp.clear();
     const strands = [{ p: boltPath(a, b, o.rough, 6), w: o.width }];
     for (let i = 0; i < o.branches; i++) { const main = strands[0].p; const s = main[(rand(0.2, 0.8) * main.length) | 0];
-      const e = s.clone().add(new THREE.Vector3(rand(-1.5, 1.5), -rand(0.6, 2.2), rand(-1.5, 1.5))); if (e.y < 0) e.y = 0.02; strands.push({ p: boltPath(s, e, 0.4, 4), w: o.width * 0.45 }); }
+      const e = s.clone().add(new THREE.Vector3(rand(-1.5, 1.5), -rand(0.6, 2.2), rand(-1.5, 1.5))); if (e.y < fxGround) e.y = fxGround + 0.02; strands.push({ p: boltPath(s, e, 0.4, 4), w: o.width * 0.45 }); }
     for (const st of strands) {
       const P = [], UV = [], I = [], pts = st.p, cp = camera.position;
       for (let i = 0; i < pts.length; i++) {
@@ -739,7 +746,7 @@ function iceSpike(pos, dir, h, w, delay, life) {
       const tip = pos.clone().addScaledVector(dir, h * 0.6);
       burst(tip, 14, { col: [HDR('#bdf2ff', 2.4), HDR('#ffffff', 3)], speed: [1.5, 4], life: [0.3, 0.7], size: [0.02, 0.05], type: 1, grav: 7, drag: 1, stretch: 0.05 });
       burst(tip, 5, { col: HDR('#d9f6ff', 2.2), speed: [0.4, 1.4], life: [0.4, 0.9], size: [0.03, 0.07], type: 2, drag: 2 });
-      SMOKE.emit({ p: pos.clone().setY(0.15), v: new THREE.Vector3(0, 0.3, 0), c: new THREE.Color('#cfefff'), life: 1.2, size: 0.4 * w / 0.12, grow: 2, type: 3, drag: 1 }); } }
+      SMOKE.emit({ p: pos.clone().setY(fxGround + 0.15), v: new THREE.Vector3(0, 0.3, 0), c: new THREE.Color('#cfefff'), life: 1.2, size: 0.4 * w / 0.12, grow: 2, type: 3, drag: 1 }); } }
     grp.scale.set(Math.max(sx, 0.0001), Math.max(sy, 0.0001), Math.max(sx, 0.0001));
     return t < life + 0.12; } });
 }
@@ -806,7 +813,7 @@ function groundSlash(from, dir, len, opts) {
         float n=fbm2(vec2(along*14.0+uSeed, vUv.x*3.0)); float w=0.25+0.75*(1.0-along)*n;
         float core=smoothstep(w,w*0.2,across); float a=core*reach*pow(1.0-uT,1.6);
         gl_FragColor=vec4((uCol+vec3(0.6)*smoothstep(0.3,0.0,across))*a,1.); }` }));
-  mesh.position.copy(from).setY(0.015); mesh.lookAt(from.clone().add(new THREE.Vector3(dir.x, 0, dir.z)).setY(0.015)); mesh.renderOrder = 3;
+  mesh.position.copy(from).setY(fxGround + 0.015); mesh.lookAt(from.clone().add(new THREE.Vector3(dir.x, 0, dir.z)).setY(fxGround + 0.015)); mesh.renderOrder = 3;
   addFx({ mesh, update(t) { u.uT.value = Math.min(t / o.life, 1); return t < o.life; } });
 }
 // per-frame emission helper along the weapon
@@ -821,7 +828,7 @@ function orbMat(col, k, op) { return new THREE.MeshBasicMaterial({ color: HDR(co
 // glowing orb that flies along vel; calls onHit(pos) when it dies
 function orb(pos, vel, o) {
   o = Object.assign({ r: 0.12, col: '#7fd4ff', core: '#ffffff', life: 0.9, trail: 3, wobble: 0, onHit: null, grow: 0.12 }, o);
-  const grp = new THREE.Group(); grp.position.copy(pos);
+  const grp = new THREE.Group(); grp.name='gesture-released-orb';grp.position.copy(pos);
   const core = new THREE.Mesh(ORB_GEO, orbMat(o.core, 2.6, 1)); core.scale.setScalar(o.r * 0.55); grp.add(core);
   const halo = new THREE.Mesh(ORB_GEO, orbMat(o.col, 2.2, 0.45)); halo.scale.setScalar(o.r); grp.add(halo);
   const halo2 = new THREE.Mesh(ORB_GEO, orbMat(o.col, 1.4, 0.16)); halo2.scale.setScalar(o.r * 1.9); grp.add(halo2);
@@ -838,17 +845,17 @@ function orb(pos, vel, o) {
     for (let i = 0; i < o.trail; i++) PFX.emit({ p: grp.position.clone().add(new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(o.r * 0.6)),
       v: v.clone().multiplyScalar(-rand(0.05, 0.2)).add(new THREE.Vector3(rand(-0.3, 0.3), rand(-0.3, 0.3), rand(-0.3, 0.3))), c: HDR(Math.random() < 0.3 ? o.core : o.col, 2.4),
       life: rand(0.15, 0.35), size: rand(0.6, 1.1) * o.r * 0.28, type: 1, drag: 2, stretch: 0.03 });
-    const alive = t < o.life && grp.position.y > 0.02;
+    const alive = t < o.life && grp.position.y > fxGround + 0.02;
     if (!alive && o.onHit) o.onHit(grp.position.clone());
     return alive; } });
 }
 // the arcane burst used by mage impacts
 function arcaneBlast(p, m, col, core = '#ffffff') {
-  ring(p.clone().setY(Math.max(p.y, 0.04)), { r0: 0.05, r1: 0.6 + 0.6 * m, life: 0.35, col: core, k: 3, thick: 0.3, normal: new THREE.Vector3(0, 1, 0) });
+  ring(p.clone().setY(Math.max(p.y, fxGround + 0.04)), { r0: 0.05, r1: 0.6 + 0.6 * m, life: 0.35, col: core, k: 3, thick: 0.3, normal: new THREE.Vector3(0, 1, 0) });
   ring(p.clone(), { r0: 0.05, r1: 0.4 + 0.4 * m, life: 0.3, col, k: 3, thick: 0.35, normal: camera.position.clone().sub(p).normalize() });
   burst(p, Math.round(16 + 18 * m), { col: [HDR(col, 3), HDR(core, 3)], speed: [1.5, 3 + 2.5 * m], life: [0.15, 0.45], size: [0.012, 0.03], type: 1, drag: 2, stretch: 0.05 });
   burst(p, Math.round(3 + 4 * m), { col: HDR(col, 1.6), speed: [0.3, 1], life: [0.3, 0.6], size: [0.06, 0.14] , type: 0, drag: 3 });
-  flashLight(p.clone().setY(Math.max(p.y, 0.4)), col, 6 + 8 * m, 0.4, 6);
+  flashLight(p.clone().setY(Math.max(p.y, fxGround + 0.4)), col, 6 + 8 * m, 0.4, 6);
 }
 
 // ======================= EFFECT LEVEL: full / low / off =======================
@@ -1214,16 +1221,16 @@ const GALE = (function () {
       { t: 0.26, fn: c => dustRing(c.at(0, 0, 0.1), Math.round(6 + 4 * c.m), 0.3, 1.4, '#7f8a96', 0.2) },
       { t: 0.28, until: 0.62, fn: c => sparks(c, Math.max(1, Math.round(1.5 * c.m)), { speed: 0.9, life: [0.25, 0.55], size: [0.012, 0.028], stretch: 0.06 }) },
       { t: 0.62, fn: c => {
-        const m = c.m, p = c.tip().setY(0.02), fwd = c.dir(0, 0, 1);
+        const m = c.m, p = c.tip().setY(fxGround + 0.02), fwd = c.dir(0, 0, 1);
         c.trail(false); c.arc(0.3, 0.62, { col: MINT, life: 0.5, ext: 0.4 + 0.15 * m, width: 0.7 + 0.25 * m, k: 3.2 + 0.4 * m });
         c.stop(0.07); c.shake(0.03, fwd.clone().multiplyScalar(-0.04)); c.flash(0.2, '#bffff4'); SCREEN.aber = 0.006 * m;
-        flashLight(p.clone().setY(0.6), MINT, 12 + 8 * m, 0.5, 9); c.rune(0.3 + 0.2 * m, MINT);
+        flashLight(p.clone().setY(fxGround + 0.6), MINT, 12 + 8 * m, 0.5, 9); c.rune(0.3 + 0.2 * m, MINT);
         ring(p, { r0: 0.1, r1: 1.3 + 0.9 * m, life: 0.5, col: MINT, k: 3, thick: 0.18 });
-        if (m > 0.8) ring(p.clone().setY(0.03), { r0: 0.2, r1: 2 + 1.6 * m, life: 0.8, col: '#d9fff8', k: 1.4, thick: 0.08, delay: 0.04 });
+        if (m > 0.8) ring(p.clone().setY(fxGround + 0.03), { r0: 0.2, r1: 2 + 1.6 * m, life: 0.8, col: '#d9fff8', k: 1.4, thick: 0.08, delay: 0.04 });
         groundSlash(p.clone().addScaledVector(fwd, -0.2), fwd, 1.5 + 2.2 * m, { col: MINT, life: 1.3, width: 0.18 + 0.08 * m });
         dustRing(p, Math.round(12 + 10 * m), 0.5, 2 + m, '#8b96a2', 0.3);
-        burst(p.clone().setY(0.1), Math.round(20 * m), { col: [HDR(MINT, 3), HDR(WHITE, 3)], speed: [2, 4 + 2 * m], life: [0.2, 0.6], size: [0.015, 0.035], type: 1, dir: new THREE.Vector3(0, 1, 0), spread: 1.2, grav: 6, drag: 1.5, stretch: 0.05 });
-        if (m >= 1.4) { const pts = []; for (let i = 0; i <= 20; i++) { const a = (i / 20 - 0.5) * 2.4; const b = p.clone().addScaledVector(fwd, 0.4).setY(0.05); const t = b.clone().add(new THREE.Vector3(0, Math.cos(a) * 1.3, 0)).add(new THREE.Vector3(-fwd.z, 0, fwd.x).multiplyScalar(Math.sin(a) * 1.0)); b.lerp(t, 0.35); pts.push({ b, t }); }
+        burst(p.clone().setY(fxGround + 0.1), Math.round(20 * m), { col: [HDR(MINT, 3), HDR(WHITE, 3)], speed: [2, 4 + 2 * m], life: [0.2, 0.6], size: [0.015, 0.035], type: 1, dir: new THREE.Vector3(0, 1, 0), spread: 1.2, grav: 6, drag: 1.5, stretch: 0.05 });
+        if (m >= 1.4) { const pts = []; for (let i = 0; i <= 20; i++) { const a = (i / 20 - 0.5) * 2.4; const b = p.clone().addScaledVector(fwd, 0.4).setY(fxGround + 0.05); const t = b.clone().add(new THREE.Vector3(0, Math.cos(a) * 1.3, 0)).add(new THREE.Vector3(-fwd.z, 0, fwd.x).multiplyScalar(Math.sin(a) * 1.0)); b.lerp(t, 0.35); pts.push({ b, t }); }
           slashArc(pts, { col: MINT, life: 0.7, ext: 0.1, width: 0.25 + 0.06 * m, inner: 0.1, k: 3.2, vel: fwd.clone().multiplyScalar(6 + 2 * m), grow: 0.4 + 0.15 * m }); }
       } },
       { t: 0.63, until: 1.0, fn: c => { if (Math.random() < 0.5) tipEmit(c, 1, { col: HDR(MINT, 1.8), speed: 0.4, life: [0.6, 1.0], size: [0.015, 0.03], type: 0, grav: -0.4, swirl: 1.5 }); } },
@@ -1357,24 +1364,24 @@ const GALE = (function () {
       { t: 0.2, fn: c => { c.trail(true, { col: EMB, core: HOT, life: 0.22, from: 0.1, k: 3.4 + 0.4 * c.m }); c.glow(1 + 0.5 * c.m); c.charGlow(EMB, 0.2 + 0.15 * c.m, 0.8); c.sweep(0, 0.22); } },
       { t: 0.26, until: 0.46, fn: c => emb(c, Math.max(1, Math.round(3 * c.m)), { speed: 1.4, life: [0.2, 0.45], size: [0.016, 0.034], grav: -1, stretch: 0.06, from: 0.2 }) },
       { t: 0.46, fn: c => {
-        const m = c.m, fwd = c.dir(0, 0, 1), side = c.dir(1, 0, 0), p = c.tip().setY(0.02);
+        const m = c.m, fwd = c.dir(0, 0, 1), side = c.dir(1, 0, 0), p = c.tip().setY(fxGround + 0.02);
         c.trail(false); c.arc(0.3, 0.46, { col: EMB, core: HOT, life: 0.5, ext: 0.4, width: 0.8 + 0.25 * m, k: 3.6 + 0.3 * m });
         c.stop(0.08); c.shake(0.035, fwd.clone().multiplyScalar(-0.05)); c.flash(0.22, '#ffd9a8'); SCREEN.aber = 0.006 * m;
-        flashLight(p.clone().setY(0.7), EMB, 14 + 10 * m, 0.9, 10); c.rune(0.3 + 0.25 * m, EMB);
+        flashLight(p.clone().setY(fxGround + 0.7), EMB, 14 + 10 * m, 0.9, 10); c.rune(0.3 + 0.25 * m, EMB);
         groundDecal(p, 2.2 + 1.6 * m, { kind: 'crack', hot: EMB, life: 2.4 + 0.6 * m, k: 4 + m, yaw: Math.atan2(fwd.x, fwd.z) });
-        ring(p.clone().setY(0.04), { r0: 0.1, r1: 1.4 + 0.9 * m, life: 0.5, col: GOLD, k: 3.2, thick: 0.2 });
-        if (m > 0.8) ring(p.clone().setY(0.05), { r0: 0.3, r1: 2.2 + 1.4 * m, life: 0.9, col: EMB, k: 1.6, thick: 0.08, delay: 0.05 });
+        ring(p.clone().setY(fxGround + 0.04), { r0: 0.1, r1: 1.4 + 0.9 * m, life: 0.5, col: GOLD, k: 3.2, thick: 0.2 });
+        if (m > 0.8) ring(p.clone().setY(fxGround + 0.05), { r0: 0.3, r1: 2.2 + 1.4 * m, life: 0.9, col: EMB, k: 1.6, thick: 0.08, delay: 0.05 });
         pillar(p, { h: 1.2 + 1.2 * m, r: 0.3 + 0.08 * m, col: EMB, k: 3.4, life: 0.6 });
         rocks(p, Math.round(8 + 8 * m), { speed: [1.5, 2 + 1.5 * m], up: [3, 4 + 2 * m], size: [0.04, 0.13], life: 1.8 });
         dustRing(p, Math.round(14 + 10 * m), 0.6, 2.2 + m, '#7d6e68', 0.34);
-        burst(p.clone().setY(0.1), Math.round(30 * m), { col: [HDR(EMB, 3.2), HDR(GOLD, 3.2), HDR(HOT, 3)], speed: [2, 4 + 2 * m], life: [0.3, 0.9], size: [0.015, 0.04], type: 1, dir: new THREE.Vector3(0, 1, 0), spread: 1.0, grav: 5, drag: 1.2, stretch: 0.05 });
+        burst(p.clone().setY(fxGround + 0.1), Math.round(30 * m), { col: [HDR(EMB, 3.2), HDR(GOLD, 3.2), HDR(HOT, 3)], speed: [2, 4 + 2 * m], life: [0.3, 0.9], size: [0.015, 0.04], type: 1, dir: new THREE.Vector3(0, 1, 0), spread: 1.0, grav: 5, drag: 1.2, stretch: 0.05 });
         const N = Math.round(Math.max(0, (m - 0.6) * 3));
         for (let i = 1; i <= N; i++) { const q = p.clone().addScaledVector(fwd, i * 0.62).addScaledVector(side, rand(-0.15, 0.15));
-          addFx({ delay: i * 0.06, update(t) { pillar(q, { h: 1.6 - i * 0.12, r: 0.2, col: EMB, k: 3, life: 0.5 }); burst(q.clone().setY(0.05), 12, { col: [HDR(EMB, 3), HDR(GOLD, 3)], speed: [1.5, 4], life: [0.3, 0.7], size: [0.015, 0.035], type: 1, dir: new THREE.Vector3(0, 1, 0), spread: 0.6, grav: 3, stretch: 0.05 }); dustRing(q, 5, 0.2, 1.2, '#6e625e', 0.22); return false; } }); }
+          addFx({ delay: i * 0.06, update(t) { pillar(q, { h: 1.6 - i * 0.12, r: 0.2, col: EMB, k: 3, life: 0.5 }); burst(q.clone().setY(fxGround + 0.05), 12, { col: [HDR(EMB, 3), HDR(GOLD, 3)], speed: [1.5, 4], life: [0.3, 0.7], size: [0.015, 0.035], type: 1, dir: new THREE.Vector3(0, 1, 0), spread: 0.6, grav: 3, stretch: 0.05 }); dustRing(q, 5, 0.2, 1.2, '#6e625e', 0.22); return false; } }); }
         if (N) groundSlash(p.clone().addScaledVector(fwd, -0.1), fwd, N * 0.65 + 0.4, { col: EMB, life: 1.6, width: 0.26, k: 3.2 });
       } },
-      { t: 0.47, until: 1.3, fn: c => { if (Math.random() < 0.6) burst(c.tip().setY(0.05), 1, { col: [HDR(EMB, 2), HDR(GOLD, 2)], speed: [0.2, 0.8], life: [0.8, 1.4], size: [0.012, 0.026], type: 0, dir: new THREE.Vector3(0, 1, 0), spread: 0.8, grav: -0.8, swirl: 1.2 }); } },
-      { t: 0.5, until: 1.0, fn: c => { if (Math.random() < 0.4 * c.m) burst(c.tip().setY(0.15), 1, { col: new THREE.Color('#3a3432'), speed: [0.2, 0.6], life: [1.0, 1.6], size: [0.18, 0.3], type: 3, alpha: true, dir: new THREE.Vector3(0, 1, 0), spread: 0.4, grav: -0.5, grow: 2, drag: 1.5 }); } },
+      { t: 0.47, until: 1.3, fn: c => { if (Math.random() < 0.6) burst(c.tip().setY(fxGround + 0.05), 1, { col: [HDR(EMB, 2), HDR(GOLD, 2)], speed: [0.2, 0.8], life: [0.8, 1.4], size: [0.012, 0.026], type: 0, dir: new THREE.Vector3(0, 1, 0), spread: 0.8, grav: -0.8, swirl: 1.2 }); } },
+      { t: 0.5, until: 1.0, fn: c => { if (Math.random() < 0.4 * c.m) burst(c.tip().setY(fxGround + 0.15), 1, { col: new THREE.Color('#3a3432'), speed: [0.2, 0.6], life: [1.0, 1.6], size: [0.18, 0.3], type: 3, alpha: true, dir: new THREE.Vector3(0, 1, 0), spread: 0.4, grav: -0.5, grow: 2, drag: 1.5 }); } },
       { t: 1.2, fn: c => c.trail(true, { col: EMB, core: HOT, life: 0.12, from: 0.4, k: 2 }) },
       { t: 1.5, fn: c => c.trail(false) },
     ],
@@ -1430,7 +1437,7 @@ function mirrorPose(p) {
         ring(p, { r0: 0.04, r1: 0.25 + 0.2 * m, life: 0.22, col: WHITE, k: 3, thick: 0.3, normal: fwd });
         burst(p, Math.round(6 + 8 * m), { col: [HDR(ARC, 3), HDR(WHITE, 3)], speed: [1, 3 + m], life: [0.08, 0.2], size: [0.01, 0.02], type: 1, dir: fwd, spread: 0.7, stretch: 0.04 });
         orb(p, fwd.clone().multiplyScalar(8 + 3 / m), { r: 0.05 + 0.06 * m, col: ARC, life: 0.55 + 0.1 * m, trail: 2 + Math.round(m * 2), wobble: m < 0.8 ? 1.2 : 0,
-          onHit: q => { arcaneBlast(q, m, ARC); if (m >= 1.6) magicCircle(q.clone().setY(0.03), UP, { size: 1 + 0.4 * m, col: ARC, life: 0.9, hold: 0.4 }); } });
+          onHit: q => { arcaneBlast(q, m, ARC); if (m >= 1.6) magicCircle(q.clone().setY(fxGround + 0.03), UP, { size: 1 + 0.4 * m, col: ARC, life: 0.9, hold: 0.4 }); } });
       } },
     ],
   });
@@ -1457,18 +1464,18 @@ function mirrorPose(p) {
     events: [
       { t: 0.04, fn: c => { const m = c.m, tgt = c.at(0, 0.03, 2.6 + 0.3 * m); c.tgt = tgt;
         magicCircle(tgt, UP, { size: 1.0 + 0.6 * m, col: VIO, life: 1.3, hold: 0.7, spin: 1.4 });
-        if (m >= 1) magicCircle(tgt.clone().setY(4.2), new THREE.Vector3(0, -1, 0), { size: 1.4 + 0.6 * m, col: VIO, k: 2, life: 1.2, hold: 0.6, spin: -1 }); } },
+        if (m >= 1) magicCircle(tgt.clone().setY(fxGround + 4.2), new THREE.Vector3(0, -1, 0), { size: 1.4 + 0.6 * m, col: VIO, k: 2, life: 1.2, hold: 0.6, spin: -1 }); } },
       { t: 0.06, until: 0.42, fn: c => { gather(c, c.tip(), VIO, Math.max(1, Math.round(2 * c.m)), 0.3); if (Math.random() < 0.15 * c.m) { const h = c.tip(); lightning(h, h.clone().add(new THREE.Vector3(rand(-0.4, 0.4), rand(0.1, 0.5), rand(-0.4, 0.4))), { col: VIO, width: 0.02, life: 0.12, branches: 0, rough: 0.4 }); } } },
       { t: 0.42, fn: c => {
         const m = c.m, tgt = c.tgt || c.at(0, 0.03, 2.6), n = 1 + Math.floor(m);
         for (let i = 0; i < n; i++) { const off = i ? new THREE.Vector3(rand(-0.5, 0.5) * m * 0.6, 0, rand(-0.5, 0.5) * m * 0.6) : new THREE.Vector3();
-          addFx({ delay: i * 0.07, update() { lightning(tgt.clone().add(off).setY(4.2), tgt.clone().add(off), { col: VIO, width: 0.06 + 0.03 * m, life: 0.35 + 0.1 * m, branches: 2 + Math.round(m * 2) }); return false; } }); }
+          addFx({ delay: i * 0.07, update() { lightning(tgt.clone().add(off).setY(fxGround + 4.2), tgt.clone().add(off), { col: VIO, width: 0.06 + 0.03 * m, life: 0.35 + 0.1 * m, branches: 2 + Math.round(m * 2) }); return false; } }); }
         c.shake(0.02 + 0.01 * m); c.stop(0.05); c.flash(0.25, '#e8dcff'); SCREEN.aber = 0.006 * m;
-        flashLight(tgt.clone().setY(1.2), VIO, 16 + 10 * m, 0.6, 10); c.rune(0.25 + 0.2 * m, VIO);
+        flashLight(tgt.clone().setY(fxGround + 1.2), VIO, 16 + 10 * m, 0.6, 10); c.rune(0.25 + 0.2 * m, VIO);
         groundDecal(tgt, 1.6 + 1.2 * m, { kind: 'crack', hot: VIO, cool: '#231c2e', life: 2.2, k: 4 });
-        ring(tgt.clone().setY(0.05), { r0: 0.1, r1: 1.2 + 1.0 * m, life: 0.5, col: VIO, k: 3, thick: 0.2 });
+        ring(tgt.clone().setY(fxGround + 0.05), { r0: 0.1, r1: 1.2 + 1.0 * m, life: 0.5, col: VIO, k: 3, thick: 0.2 });
         pillar(tgt, { h: 4.2, r: 0.18 + 0.1 * m, col: VIO, k: 3, life: 0.4 });
-        burst(tgt.clone().setY(0.1), Math.round(20 + 20 * m), { col: [HDR(VIO, 3), HDR(WHITE, 3)], speed: [2, 4 + 3 * m], life: [0.15, 0.5], size: [0.012, 0.03], type: 1, dir: UP, spread: 1.4, grav: 6, drag: 1, stretch: 0.06 });
+        burst(tgt.clone().setY(fxGround + 0.1), Math.round(20 + 20 * m), { col: [HDR(VIO, 3), HDR(WHITE, 3)], speed: [2, 4 + 3 * m], life: [0.15, 0.5], size: [0.012, 0.03], type: 1, dir: UP, spread: 1.4, grav: 6, drag: 1, stretch: 0.06 });
         dustRing(tgt, Math.round(10 + 8 * m), 0.4, 2 + m, '#6f6a80', 0.28);
       } },
       { t: 0.5, until: 1.0, fn: c => { if (Math.random() < 0.12 * c.m && c.tgt) { const a = c.tgt.clone().add(new THREE.Vector3(rand(-0.6, 0.6), 0.05, rand(-0.6, 0.6))); lightning(a, a.clone().add(new THREE.Vector3(rand(-0.4, 0.4), rand(0.1, 0.4), rand(-0.4, 0.4))), { col: VIO, width: 0.02, life: 0.1, branches: 0 }); } } },
@@ -1500,12 +1507,12 @@ function mirrorPose(p) {
         const m = c.m, f = c.at(0, 0.03, 0.1);
         magicCircle(f, UP, { size: 1.6 + 1.1 * m, col: NOVA, life: 1.4, hold: 0.6, spin: 2 });
         ring(f, { r0: 0.2, r1: 1.6 + 1.4 * m, life: 0.55, col: WHITE, k: 2.6, thick: 0.18 });
-        ring(f.clone().setY(0.06), { r0: 0.4, r1: 2.6 + 1.8 * m, life: 0.9, col: NOVA, k: 1.8, thick: 0.08, delay: 0.05 });
+        ring(f.clone().setY(fxGround + 0.06), { r0: 0.4, r1: 2.6 + 1.8 * m, life: 0.9, col: NOVA, k: 1.8, thick: 0.08, delay: 0.05 });
         pillar(f, { h: 2.2 + 1.6 * m, r: 0.5 + 0.25 * m, col: NOVA, k: 2.6, life: 0.55 });
         helix(f, UP, { len: 1.6 + 1.2 * m, radius: 0.5 + 0.2 * m, turns: 1.6, strands: 3, col: NOVA, k: 3, life: 0.6, width: 0.04, speed: 0.8 });
-        burst(f.clone().setY(0.2), Math.round(24 + 26 * m), { col: [HDR(NOVA, 3), HDR(WHITE, 3)], speed: [2, 3 + 3 * m], life: [0.2, 0.6], size: [0.012, 0.03], type: 1, dir: UP, spread: 1.6, flat: 0.4, drag: 1.5, stretch: 0.05 });
+        burst(f.clone().setY(fxGround + 0.2), Math.round(24 + 26 * m), { col: [HDR(NOVA, 3), HDR(WHITE, 3)], speed: [2, 3 + 3 * m], life: [0.2, 0.6], size: [0.012, 0.03], type: 1, dir: UP, spread: 1.6, flat: 0.4, drag: 1.5, stretch: 0.05 });
         dustRing(f, Math.round(14 + 10 * m), 0.4, 2.4 + m, '#6f6a80', 0.3);
-        c.shake(0.02 + 0.008 * m); c.stop(0.05); c.flash(0.2, '#efe2ff'); flashLight(f.clone().setY(0.6), NOVA, 14 + 8 * m, 0.6, 9); c.rune(0.4 + 0.25 * m, NOVA); c.charGlow(NOVA, 0.4, 0.6);
+        c.shake(0.02 + 0.008 * m); c.stop(0.05); c.flash(0.2, '#efe2ff'); flashLight(f.clone().setY(fxGround + 0.6), NOVA, 14 + 8 * m, 0.6, 9); c.rune(0.4 + 0.25 * m, NOVA); c.charGlow(NOVA, 0.4, 0.6);
       } },
       { t: 0.45, until: 1.1, fn: c => { if (Math.random() < 0.5) { const a = rand(0, 6.28), r = rand(0.3, 1.2 + 0.4 * c.m), p = c.at(Math.cos(a) * r, 0.05, Math.sin(a) * r);
         PFX.emit({ p, v: new THREE.Vector3(0, rand(0.6, 1.8), 0), c: HDR(NOVA, 2), life: rand(0.5, 0.9), size: rand(0.01, 0.02), type: 1, drag: 0.4, stretch: 0.06 }); } } },
@@ -1576,7 +1583,7 @@ function mirrorPose(p) {
   HEADMAT.userData.keep = true; shared.push(HEADMAT);
   function fireArrow(pos, dir, o) {
     o = Object.assign({ speed: 26, col: GOLD, s: 1, life: 0.6, grav: 0, glow: 2.6, trail: 1.2, ground: true, onHit: null, spark: 0.6 }, o);
-    const g = new THREE.Group(); g.position.copy(pos);
+    const g = new THREE.Group(); g.name='gesture-released-arrow';g.position.copy(pos);
     const ar = makeArrowMesh(HEADMAT, null); ar.scale.setScalar(o.s); g.add(ar);
     const sm = new THREE.MeshBasicMaterial({ color: HDR(o.col, o.glow), transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
     const st = new THREE.Mesh(STREAK, sm); st.scale.set(0.012 * o.s, 0.012 * o.s, 0.001); st.renderOrder = 11; g.add(st); let dist = 0;
@@ -1586,10 +1593,10 @@ function mirrorPose(p) {
       if (stuck >= 0) { stuck += dt; sm.opacity = Math.max(0.9 - stuck * 4, 0); return stuck < 0.9; }
       v.y -= o.grav * dt; g.position.addScaledVector(v, dt); dist += v.length() * dt; st.scale.z = Math.max(Math.min(o.trail * o.s, dist * 0.8), 0.001); g.quaternion.setFromUnitVectors(q, v.clone().normalize());
       if (Math.random() < o.spark) PFX.emit({ p: g.position.clone(), v: v.clone().multiplyScalar(-0.04).add(V(rand(-0.3, 0.3), rand(-0.3, 0.3), rand(-0.3, 0.3))), c: HDR(Math.random() < 0.3 ? WHITE : o.col, 2.4), life: rand(0.15, 0.35), size: rand(0.008, 0.016) * o.s, type: 1, drag: 2, stretch: 0.03 });
-      if (o.ground && g.position.y < 0.03 && v.y < 0) {
-        const p = g.position.clone().setY(0.02); stuck = 0; g.position.y = 0.03 + 0.25 * o.s * Math.max(-v.clone().normalize().y, 0) * 0.2;
-        ring(p.clone().setY(0.03), { r0: 0.04, r1: 0.45 * o.s, life: 0.35, col: o.col, k: 2.4, thick: 0.25 });
-        burst(p.clone().setY(0.05), Math.round(8 * o.s), { col: [HDR(o.col, 2.6), HDR(WHITE, 2.6)], speed: [1, 3], life: [0.15, 0.35], size: [0.01, 0.02], type: 1, dir: V(0, 1, 0), spread: 0.9, grav: 4, stretch: 0.04 });
+      if (o.ground && g.position.y < fxGround + 0.03 && v.y < 0) {
+        const p = g.position.clone().setY(fxGround + 0.02); stuck = 0; g.position.y = fxGround + 0.03 + 0.25 * o.s * Math.max(-v.clone().normalize().y, 0) * 0.2;
+        ring(p.clone().setY(fxGround + 0.03), { r0: 0.04, r1: 0.45 * o.s, life: 0.35, col: o.col, k: 2.4, thick: 0.25 });
+        burst(p.clone().setY(fxGround + 0.05), Math.round(8 * o.s), { col: [HDR(o.col, 2.6), HDR(WHITE, 2.6)], speed: [1, 3], life: [0.15, 0.35], size: [0.01, 0.02], type: 1, dir: V(0, 1, 0), spread: 0.9, grav: 4, stretch: 0.04 });
         dustRing(p, 3, 0.1, 0.8, '#8a8790', 0.12);
         if (o.onHit) o.onHit(p); return true;
       }
@@ -1717,12 +1724,12 @@ function mirrorPose(p) {
         if (!r) return; muzzle(c, r, GOLD, 1 + m); c.shake(0.008); flashLight(r.p.clone().addScaledVector(r.dir, 0.8), GOLD, 3, 0.25);
         const ctr = c.at(0, 0, 3.6 + 0.4 * m), R = 1.0 + 0.4 * m, n = Math.round(10 + 12 * m);
         // telegraph circle, then the volley falls
-        addFx({ delay: 0.25, update(t) { if (t <= 0) return true; magicCircle(ctr.clone().setY(0.03), V(0, 1, 0), { size: R * 2.4, col: GOLD, k: 2.2, life: 1.3, hold: 0.8, spin: 0.6 }); return false; } });
+        addFx({ delay: 0.25, update(t) { if (t <= 0) return true; magicCircle(ctr.clone().setY(fxGround + 0.03), V(0, 1, 0), { size: R * 2.4, col: GOLD, k: 2.2, life: 1.3, hold: 0.8, spin: 0.6 }); return false; } });
         const sky = c.dir(-0.25, 1, -0.55);
         for (let i = 0; i < n; i++) { const a = rand(0, 6.28), rr = R * Math.sqrt(Math.random()), hit = ctr.clone().add(V(Math.cos(a) * rr, 0, Math.sin(a) * rr));
           const from = hit.clone().addScaledVector(sky, 7), dir = hit.clone().sub(from).normalize();
           addFx({ delay: 0.45 + rand(0, 0.45), update(t) { if (t <= 0) return true; fireArrow(from, dir, { s: 0.9 + 0.2 * m, glow: 2.6, trail: 1.4, speed: 22, life: 1.2, spark: 0.4 }); return false; } }); }
-        addFx({ delay: 1.0, update(t) { if (t <= 0) return true; ring(ctr.clone().setY(0.04), { r0: 0.2, r1: R * 1.8, life: 0.6, col: GOLD, k: 2.6, thick: 0.12 }); flashLight(ctr.clone().setY(0.8), GOLD, 10 + 6 * m, 0.5, 8); addShake(0.01 + 0.006 * m);
+        addFx({ delay: 1.0, update(t) { if (t <= 0) return true; ring(ctr.clone().setY(fxGround + 0.04), { r0: 0.2, r1: R * 1.8, life: 0.6, col: GOLD, k: 2.6, thick: 0.12 }); flashLight(ctr.clone().setY(fxGround + 0.8), GOLD, 10 + 6 * m, 0.5, 8); addShake(0.01 + 0.006 * m);
           if (m >= 1.6) pillar(ctr, { h: 3, r: R * 0.5, col: GOLD, k: 2.4, life: 0.5 }); return false; } });
       } },
       { t: 0.66, fn: c => { dustRing(c.at(0, 0, 0.12), Math.round(8 + 4 * c.m), 0.3, 2, '#8a8790', 0.26); c.shake(0.008); } },
@@ -1813,9 +1820,9 @@ const REACT = {};
       phases = [[0, 0.07, 'Blast', 1], [0.07, 0.62, 'Airborne'], [0.62, 1.5, 'Down'], [1.5, 3.3, 'Get up']];
       events = [{ t: 0.0, core: true, fn: c => { c.stop(0.06); c.shake(0.07, c.dir(0, 0, -1).multiplyScalar(0.06)); c.charGlow(BLAST, 1, 0.3); c.flash(0.3, '#ffd9a8'); SCREEN.aber = 0.012; } },
         { t: 0.0, fn: c => { const p = c.at(0, 0.05, 0.9);
-          flashLight(p.clone().setY(0.8), BLAST, 26, 0.7, 9); ring(p.clone().setY(0.05), { r0: 0.2, r1: 3.6, life: 0.6, col: BLAST, k: 2.6, thick: 0.14 });
+          flashLight(p.clone().setY(fxGround + 0.8), BLAST, 26, 0.7, 9); ring(p.clone().setY(fxGround + 0.05), { r0: 0.2, r1: 3.6, life: 0.6, col: BLAST, k: 2.6, thick: 0.14 });
           pillar(p, { h: 2.6, r: 0.6, col: BLAST, k: 3, life: 0.5 }); rocks(p, 18, { speed: [2, 5], up: [3, 6], size: [0.04, 0.1], life: 1.6 });
-          burst(p.clone().setY(0.4), 60, { col: [HDR(BLAST, 3.2), HDR('#ffd27a', 3), HDR(W8, 3)], speed: [2, 9], life: [0.2, 0.7], size: [0.015, 0.04], type: 1, dir: new THREE.Vector3(0, 1, 0), spread: 1.4, grav: 4, drag: 1.2, stretch: 0.05 });
+          burst(p.clone().setY(fxGround + 0.4), 60, { col: [HDR(BLAST, 3.2), HDR('#ffd27a', 3), HDR(W8, 3)], speed: [2, 9], life: [0.2, 0.7], size: [0.015, 0.04], type: 1, dir: new THREE.Vector3(0, 1, 0), spread: 1.4, grav: 4, drag: 1.2, stretch: 0.05 });
           dustRing(p, 26, 0.5, 3.2, '#7d6e68', 0.34);
           groundDecal(p, 2.4, { kind: 'scorch', hot: BLAST, life: 3, k: 3 }); } },
         { t: 0.05, until: 0.6, fn: c => { if (Math.random() < 0.6) burst(c.at(0, 1.0, 0), 1, { col: new THREE.Color('#3a3432'), speed: [0.1, 0.4], life: [0.6, 1.0], size: [0.12, 0.2], type: 3, alpha: true, dir: new THREE.Vector3(0, 1, 0), spread: 0.5, grav: -0.3, grow: 2, drag: 1.5 }); } },
@@ -1833,24 +1840,24 @@ const REACT = {};
   const I = IDLE.wand, S = (p, yaw, pitch) => [p[0], p[1], p[2], ...D(yaw, pitch), ...D(yaw, pitch - 90)];
   const pose = o => Object.assign(clone(I), o);
   const GOLD = '#ffd27a', CREAM = '#fff4dc', PEACH = '#ffb36a', AMBER = '#ffbf5c', MINTG = '#8ff0c0', LEAF = '#6fe3a8';
-  const follow = (y) => p => p.set(CHAR.T.pelvisPos.x, y, CHAR.T.pelvisPos.z);
+  const follow = (y) => p => p.set(CHAR.T.pelvisPos.x, actorOrigin.y+y, CHAR.T.pelvisPos.z);
 
   // ---------------- Bloom Burst (explosion) ----------------
   function bloom(c, p, m) {
-    const s = 0.8 + 0.3 * m, g = p.clone().setY(0.03), up = V(0, 1, 0);
-    c.stop(0.04); c.shake(0.014 + 0.006 * m); flashLight(p.clone().setY(0.8), '#ffc98a', 8 + 4 * m, 0.4, 8);
-    ANI.cel(p.clone().setY(0.55), { r: 0.42 * s, lit: '#fffbe8', shade: '#ffd9a0', rim: '#ffffff', life: 0.36, grow: 0.07, additive: true, k: 0.75 });
-    ANI.disc(p.clone().setY(0.8), { mode: 0, billboard: true, r1: 1.5 * s, life: 0.45, n: 6, col: '#ffffff', col2: GOLD, w: 0.34, k: 1.7 });
+    const s = 0.8 + 0.3 * m, g = p.clone().setY(fxGround + 0.03), up = V(0, 1, 0);
+    c.stop(0.04); c.shake(0.014 + 0.006 * m); flashLight(p.clone().setY(fxGround + 0.8), '#ffc98a', 8 + 4 * m, 0.4, 8);
+    ANI.cel(p.clone().setY(fxGround + 0.55), { r: 0.42 * s, lit: '#fffbe8', shade: '#ffd9a0', rim: '#ffffff', life: 0.36, grow: 0.07, additive: true, k: 0.75 });
+    ANI.disc(p.clone().setY(fxGround + 0.8), { mode: 0, billboard: true, r1: 1.5 * s, life: 0.45, n: 6, col: '#ffffff', col2: GOLD, w: 0.34, k: 1.7 });
     ANI.disc(g, { mode: 0, r1: 2.3 * s, life: 0.7, n: 8, col: '#fffdf0', col2: PEACH, w: 0.28, k: 2.2 });
-    ANI.disc(g.clone().setY(0.035), { mode: 1, draw: 0.28, r0: 1.1 * s, r1: 1.8 * s, life: 1.3, n: 8, col: '#fff1c2', col2: PEACH, spin: 0.5, k: 1.8 });
+    ANI.disc(g.clone().setY(fxGround + 0.035), { mode: 1, draw: 0.28, r0: 1.1 * s, r1: 1.8 * s, life: 1.3, n: 8, col: '#fff1c2', col2: PEACH, spin: 0.5, k: 1.8 });
     const n = 6, a0 = rand(0, 6.28);
     for (let i = 0; i < n; i++) { const a = a0 + i / n * Math.PI * 2 + rand(-0.15, 0.15), dir = V(Math.cos(a), 0, Math.sin(a)), side = V(-dir.z, 0, dir.x), curl = rand(0.15, 0.3) * (i % 2 ? 1 : -1);
       ANI.ribbon(u => p.clone().addScaledVector(dir, 0.25 + u * 1.5 * s).addScaledVector(up, 0.25 + Math.sin(u * Math.PI) * 0.85 * s + u * 0.15).addScaledVector(side, Math.sin(u * Math.PI) * curl),
         { width: 0.055 * s, col: GOLD, core: '#fffaf0', k: 2.2, draw: 0.22, chase: 0.16, life: 0.55, side: (u, q, tg) => V().crossVectors(tg, dir) }); }
     for (let i = 0; i < 5; i++) { const a = a0 + i / 5 * 6.28 + 0.3, dir = V(Math.cos(a), 0, Math.sin(a));
-      ANI.cel(p.clone().addScaledVector(dir, 0.35 * s).setY(0.22), { r: rand(0.22, 0.3) * s, lit: '#fff1dc', shade: '#f6b991', rim: '#fffaf0', life: rand(0.8, 1.0), grow: 0.16, vel: dir.clone().multiplyScalar(1.3 * s).add(V(0, 0.5, 0)), drag: 2.6, delay: 0.03 * i }); }
+      ANI.cel(p.clone().addScaledVector(dir, 0.35 * s).setY(fxGround + 0.22), { r: rand(0.22, 0.3) * s, lit: '#fff1dc', shade: '#f6b991', rim: '#fffaf0', life: rand(0.8, 1.0), grow: 0.16, vel: dir.clone().multiplyScalar(1.3 * s).add(V(0, 0.5, 0)), drag: 2.6, delay: 0.03 * i }); }
     for (let i = 0; i < 9; i++) { const d = V(rand(-1, 1), rand(0.3, 1.2), rand(-1, 1)).normalize();
-      ANI.star(p.clone().setY(0.5), { size: rand(0.1, 0.17) * s, col: i % 3 ? '#fff3c4' : '#ffffff', vel: d.multiplyScalar(rand(3, 5) * s), drag: 3.2, life: rand(0.6, 0.95), spin: rand(-2, 2) }); }
+      ANI.star(p.clone().setY(fxGround + 0.5), { size: rand(0.1, 0.17) * s, col: i % 3 ? '#fff3c4' : '#ffffff', vel: d.multiplyScalar(rand(3, 5) * s), drag: 3.2, life: rand(0.6, 0.95), spin: rand(-2, 2) }); }
   }
   block('bloomcast', {
     name: 'Bloom Burst', tag: 'flower-shaped explosion', cls: 'spell', color: GOLD, weapon: 'wand',
@@ -1865,8 +1872,8 @@ const REACT = {};
       { t: 0.02, fn: c => { c.glow(0.8); for (let i = 0; i < 5; i++) { const off = V(rand(-1, 1), rand(-0.2, 1), rand(-1, 1)).normalize().multiplyScalar(0.5); const tip = c.tip();
         ANI.star(tip.clone().add(off), { size: 0.07, col: '#fff3c4', vel: off.clone().multiplyScalar(-1 / 0.22), drag: 0, life: 0.24, delay: i * 0.03 }); } } },
       { t: 0.42, fn: c => {
-        const m = c.m, a = c.tip(), b = c.at(0, 0, 3.0 + 0.4 * m), ctl = a.clone().lerp(b, 0.5).setY(Math.max(a.y, 1.4) + 0.5);
-        const path = u => { const q = 1 - u; return a.clone().multiplyScalar(q * q).addScaledVector(ctl, 2 * q * u).addScaledVector(b.clone().setY(0.45), u * u); };
+        const m = c.m, a = c.tip(), b = c.at(0, 0, 3.0 + 0.4 * m), ctl = a.clone().lerp(b, 0.5).setY(Math.max(a.y, fxGround + 1.4) + 0.5);
+        const path = u => { const q = 1 - u; return a.clone().multiplyScalar(q * q).addScaledVector(ctl, 2 * q * u).addScaledVector(b.clone().setY(fxGround + 0.45), u * u); };
         ANI.ribbon(path, { width: 0.045, col: GOLD, core: '#ffffff', k: 2.4, draw: 0.22, chase: 0.12, life: 0.36, side: (u, q, tg) => V().crossVectors(tg, camera.position.clone().sub(q).normalize()) });
         const st = ANI.star(a, { size: 0.16, col: '#ffffff', life: 0.24 }); const s0 = performance.now();
         addFx({ update(t) { st.mesh.position.copy(path(Math.min(t / 0.22, 1))); return t < 0.22; } });
@@ -1887,13 +1894,13 @@ const REACT = {};
     dur: 1.4, hold: 0.3, hit: 0.3, rec: 0.7, chainAt: 0.8, end: [0, 0, 0],
     phases: [[0, 0.3, 'Plant'], [0.3, 0.7, 'Ward', 1], [0.7, 1.4, 'Recover']],
     events: [{ t: 0.3, fn: c => {
-      const m = c.m, life = 3.0 + 0.6 * m, R = 1.25 * (0.92 + 0.1 * m), ctr = c.at(0, 0, 0).setY(0.02);
-      c.shake(0.008); flashLight(ctr.clone().setY(1), AMBER, 5, 0.4);
+      const m = c.m, life = 3.0 + 0.6 * m, R = 1.25 * (0.92 + 0.1 * m), ctr = c.at(0, 0, 0).setY(fxGround + 0.02);
+      c.shake(0.008); flashLight(ctr.clone().setY(fxGround + 1), AMBER, 5, 0.4);
       ANI.disc(ctr, { mode: 1, draw: 0.3, r0: R * 1.02, r1: R * 1.08, life, n: 8, col: '#fff1c2', col2: AMBER, spin: 0.25, k: 1.8, follow: follow(0.03) });
       for (const sgn of [1, -1]) { const a0 = rand(0, 6.28);
         ANI.ribbon(u => { const th = (1 - u) * 1.5 + 0.12, a = a0 + sgn * u * 2.4; return ctr.clone().add(V(Math.sin(th) * Math.cos(a), Math.cos(th), Math.sin(th) * Math.sin(a)).multiplyScalar(R)); },
           { width: 0.05, col: GOLD, core: '#ffffff', k: 2.2, draw: 0.34, chase: 0.24, life: 0.62 }); }
-      const dome = ANI.dome({ r: R, life, follow: p => p.set(CHAR.T.pelvisPos.x, 0, CHAR.T.pelvisPos.z) });
+      const dome = ANI.dome({ r: R, life, follow: follow(0) });
       for (let i = 0; i < 8; i++) { const a = i / 8 * 6.28; ANI.star(ctr.clone().add(V(Math.cos(a) * R, 0.1, Math.sin(a) * R)), { size: 0.09, col: '#fff3c4', vel: V(0, 1.2, 0), drag: 2, life: 0.6, delay: 0.05 + i * 0.03 }); }
       for (const [t, yaw] of [[1.1, rand(-30, 30)], [1.8, rand(-60, 60)], [2.4, rand(-40, 40)]]) addFx({ delay: t, update(tt) { if (tt <= 0) return true;
         const d = c.dir(Math.sin(yaw * DEG), rand(0.15, 0.6), Math.cos(yaw * DEG)).normalize(), hp = dome.mesh.position.clone().addScaledVector(d, R);
@@ -1917,12 +1924,12 @@ const REACT = {};
     phases: [[0, 0.32, 'Raise'], [0.32, 0.95, 'Mend', 1], [0.95, 1.5, 'Recover']],
     events: [
       { t: 0.32, fn: c => {
-        const m = c.m, life = 2.4 + 0.4 * m, ctr = c.at(0, 0, 0).setY(0.03);
+        const m = c.m, life = 2.4 + 0.4 * m, ctr = c.at(0, 0, 0).setY(fxGround + 0.03);
         c.charGlow(MINTG, 0.55, 0.5);
         ANI.disc(ctr, { mode: 2, draw: 0.36, r0: 0.95, r1: 1.05, life, n: 12, col: '#bff7d6', col2: LEAF, spin: 0.3, k: 1.5, k2: 1.5, follow: follow(0.03) });
-        ANI.disc(ctr.clone().setY(0.035), { mode: 1, draw: 0.5, r0: 0.55, r1: 0.6, life: life - 0.3, n: 6, col: '#e9fff2', col2: LEAF, spin: -0.5, k: 1.2, k2: 1.0, follow: follow(0.035) });
+        ANI.disc(ctr.clone().setY(fxGround + 0.035), { mode: 1, draw: 0.5, r0: 0.55, r1: 0.6, life: life - 0.3, n: 6, col: '#e9fff2', col2: LEAF, spin: -0.5, k: 1.2, k2: 1.0, follow: follow(0.035) });
         for (let i = 0; i < 3; i++) { const a0 = i / 3 * 6.28;
-          addFx({ delay: i * 0.18, update(t) { if (t <= 0) return true; const base = CHAR.T.pelvisPos.clone().setY(0);
+          addFx({ delay: i * 0.18, update(t) { if (t <= 0) return true; const base = CHAR.T.pelvisPos.clone().setY(actorOrigin.y);
             ANI.ribbon(u => base.clone().add(V(Math.cos(a0 + u * 7.5) * (0.5 - 0.12 * u), 0.05 + u * 2.0, Math.sin(a0 + u * 7.5) * (0.5 - 0.12 * u))),
               { width: 0.045, col: '#a8ffd0', core: '#ffffff', k: 2.0, draw: 0.6, chase: 0.45, life: 1.15, side: (u, q, tg) => q.clone().sub(base).setY(0).normalize() }); return false; } }); }
         for (let i = 0; i < 9 + Math.round(3 * m); i++) { const a = rand(0, 6.28), r = rand(0.45, 0.95);
@@ -2022,8 +2029,8 @@ function smoothPts(pts) {
     return P;
   }
 
- // Studio-v1 adapter. Original effect positions are actor-local metres.
- const root=scene, attached=[], owned=[], disposed=new Set(), glowMaterials=new Map();
+ // Studio-v1 adapter. FX use a stable world frame; held life props retain their local frame.
+ const attached=[], owned=[], disposed=new Set(), glowMaterials=new Map();
  const fxLevel=()=>setFxLevel(quality);
  const clamp=x=>Math.max(0,Math.min(1,x)), smooth=x=>{x=clamp(x);return x*x*(3-2*x);};
  const idOf=r=>r.id.split('.').at(-1);
@@ -2068,7 +2075,9 @@ function smoothPts(pts) {
     const sk=new THREE.Skeleton(bones,o.skeleton.boneInverses.map(x=>x.clone()));p.bind(sk,o.bindMatrix.clone());skeletons.push(sk);}
   }
   // Snapshot references live geometry; never dispose actor-owned geometry.
-  scene.add(copy);copy.updateMatrixWorld(true);
+  model.updateWorldMatrix(true,false);scene.updateWorldMatrix(true,false);
+   new THREE.Matrix4().copy(scene.matrixWorld).invert().multiply(model.matrixWorld).decompose(copy.position,copy.quaternion,copy.scale);
+   scene.add(copy);copy.updateMatrixWorld(true);
   const release=()=>{copy.removeFromParent();mat.dispose();skeletons.forEach(x=>x.dispose());};
   addFx({update(t){u.uA.value=Math.max(1-t/lifeTime,0)**1.5;return t<lifeTime;},dispose:release});
  }
@@ -2082,7 +2091,9 @@ function smoothPts(pts) {
   else flashLight(CHAR.T.pelvisPos.clone().add(V(0,.45,0)),col,2*k,dur,2);
  }
  function makeCtx(){return {
-  W:()=>DIR.wpn,at:V,dir:(x,y,z)=>V(x,y,z).normalize(),
+  W:()=>DIR.wpn,
+   at:(x,y,z)=>{const p=V(x,y,z);if(worldEffects){p.applyQuaternion(actorHeading).add(actorOrigin);p.y=castGround+y;}return p;},
+   dir:(x,y,z)=>{const d=V(x,y,z);if(worldEffects)d.applyQuaternion(actorHeading);return d.normalize();},
   palm:(s,out=V())=>out.copy(palm(s)),tip:(out=V())=>DIR.wpn?DIR.wpn.tipWorld(out):out,
   wat:(y,out=V())=>DIR.wpn?DIR.wpn.atWorld(y,out):out,
   trail(on,o){if(DIR.trail)on?DIR.trail.start(o):DIR.trail.stop();},
@@ -2092,7 +2103,7 @@ function smoothPts(pts) {
   get m(){return DIR.mod.m;},flash:(k,col)=>screenFlash(k*Math.min(.5+.5*DIR.mod.m,1.8),col),shake:(a,k)=>addShake(a,k),
   stop:s=>hitStop(s*Math.min(.35+.65*DIR.mod.m,2.4)),
   charGlow:setGlow,
-  rune(k,col){ring(V(0,.025,0),{r0:.35,r1:1.15,life:.45,col:col??'#fff',k:2*k,thick:.3});},
+  rune(k,col){ring(this.at(0,.025,0),{r0:.35,r1:1.15,life:.45,col:col??'#fff',k:2*k,thick:.3});},
  };}
  function setupEvents(){
   const def=record.category==='combat'?MOVES[id]:record.category==='reaction'?REACT.get(record.weaponTypes[0],record.reaction,record.direction):null;
@@ -2114,7 +2125,8 @@ function smoothPts(pts) {
   if(record.category==='food'){food=life.food[id==='drink'?'mug':id];if(food)scene.add(food);if(id==='bento')scene.add(life.food.sticks);}
  }
  setupEvents();
- actor.group.add(scene);
+ if(worldEffects){if(!actor.group.parent)throw Error('Gesture actor is not in a world scene');actor.group.parent.add(scene);}
+  else actor.group.add(scene);
  if(typeof document!=='undefined'&&(persistent||record.category==='combat'||record.category==='reaction')){
   overlay=document.createElement('div');overlay.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:8;opacity:0;mix-blend-mode:screen';document.body.append(overlay);
  }
@@ -2124,7 +2136,7 @@ function smoothPts(pts) {
  function begin(next,options={}){
   if(!persistent||next.category!=='combat'||next.weaponTypes[0]!==DIR.wpn?.kind)return false;
   record=next;id=idOf(next);quality=options.quality??quality;DIR.mod.m=options.mana??mana;fxLevel();
-  SCREEN.hitstop=0;settling=false;DIR.wpn.setDissolve(1);setupEvents();return true;
+  SCREEN.hitstop=0;settling=false;DIR.wpn.setDissolve(1);setupEvents();syncEffectAnchors();castGround=actorOrigin.y;return true;
  }
  function change(next){
   if(family(next)!==propFamily||next.category==='combat'||next.category==='reaction')return false;
@@ -2135,10 +2147,16 @@ function smoothPts(pts) {
  }
  function syncEffectAnchors(){
   scene.updateWorldMatrix(true,true);updateCamera();
+   if(worldEffects){
+    actorOrigin.copy(local(getOrigin?.()?.clone()??actor.group.getWorldPosition(V())));
+    actorHeading.copy(scene.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(actor.group.getWorldQuaternion(new THREE.Quaternion())));
+   }
   CHAR.T.pelvisPos.copy(local(actor.B.pelvis.getWorldPosition(V())));CHAR.rig.wp[0].copy(local(actor.B.head.getWorldPosition(V())));
  }
  function update(time,dt=0){
   syncEffectAnchors();
+  if(prev<0)castGround=actorOrigin.y;
+  fxGround=castGround;
   const l=palmFrame('left'),r=palmFrame('right'),mid=l.p.clone().lerp(r.p,.5);
   if(DIR.wpn){
    const W=DIR.wpn;W.group.updateWorldMatrix(true,true);if(W.kind==='bow')W.updateBow(gesturePalmFrame(THREE,actor,'right').position,dt);
@@ -2191,7 +2209,7 @@ function smoothPts(pts) {
   if(!persistent)return;
   if(settling){syncEffectAnchors();frameFx(dt);settling=!!(FX.list.length||PFX.n||SMOKE.n||DIR.trail?.samples.length||SCREEN.flash>.005||LIGHTS.some(L=>L.t<L.life));}
  }
- function setVisible(value){if(DIR.wpn)DIR.wpn.group.visible=!!value;scene.visible=!!value;if(overlay){overlay.style.display=value?'':'none';if(!value)overlay.style.opacity='0';}}
+ function setVisible(value){if(DIR.wpn)DIR.wpn.group.visible=!!value;if(!worldEffects)scene.visible=!!value;if(overlay){overlay.style.display=value?'':'none';if(!value)overlay.style.opacity='0';}}
  function tickTail(dt){tail+=dt;frameFx(dt);return tail<5&&(FX.list.length>0||PFX.n>0||SMOKE.n>0||DIR.trail?.samples.length>0);}
  function dispose(){
   for(const fx of FX.list)fx.dispose?.();FX.list.length=0;
