@@ -22,7 +22,10 @@
     "src/core/combat-numbers.js",
     "tests/combat-numbers.mjs",
     "tests/combat-resolver.mjs",
-    "tests/lab-training-target.mjs"
+    "tests/lab-training-target.mjs",
+    "src/core/combat-actions.js",
+    "tests/paid-combat.mjs",
+    "tests/gesture-lab-browser.mjs"
   ],
   "contracts": [
     "docs/contracts/DELIVERABLES.md",
@@ -33,5 +36,5 @@
     "MOTION-11261538",
     "INFRA-001"
   ],
-  "next": "STAT-001/T2: finish live custom-skill authorization, per-action metadata, effect gates and direct integration validation; AP/result core integrated."
+  "next": "STAT-001/T2: user gameplay evaluation of integrated paid skill and reciprocal hits; verify CI and remaining direct contracts before closure; approval-gated balance/effects remain disabled."
 }

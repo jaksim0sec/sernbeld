@@ -45,3 +45,8 @@ AP·실제 피해·피격 단계·특수 효과 계약, 실제 상호 공격과 
 - 공통 AP 식 및 피해 정책, 실제 HP 손실과 pre-clamp 피해 분리, 15/35% 비율 및 fatal 우선 판정, block 이벤트, 공격 ID 및 단계 필드 도입. 기존 resolver 호출은 damage를 provisional basePower로 받아 호환; 기존 공격자 지정 reaction은 무시. 양방향 lab 및 기존 world resolver 호출 경로에 적용. 유료 마나 단계는 지출 권한 연결 전 명시적으로 거절. 치명타는 순수 계산의 opt-in이며 실제 기본 비활성. 실제 보호막/치유/기절/기세 획득 정책 미확정.
 - combat-numbers, combat-resolver, lab-training-target 연결 V8 assertion PASS (ESM 주입 및 assert 대체). Node CLI, browser, world-playability, CI, check-infra NOT RUN. PWA 186; 실제 오프라인 NOT RUN. 로컬 Git DNS 실패 및 연결 도구에서 game.js 원문 suffix 비교 불일치로 생성물/게임플레이 소스 변경하지 않음(저장소 실제 번들 불일치로 단정할 수 없음). 기존 per-weapon fixture와 magic preview live bypass는 남음.
 - T2 PARTIAL 유지. 남은 범위: 실제 compiled step 실행/지출 증명/단계 중복 방지, action별 metadata 및 미합의 마법 판정 gate, 상태 효과/기세 정책 및 직접 실게임 검증. 생산 밸런스 승인 아님.
+
+## T2 사용자 평가 인계 (2026-11-30)
+- main `a6df0217abb8a51561a86811bf1d503c5add8c79`에서 world Combat.startSkill, workbench live cast, motion lab 제작 기술 시전 버튼 및 MP/HP 상태, 단계별 유료 receipt, 단일 대상 할당, action fixture, 미합의 magic/support gate 확인. 상태효과 및 기세 획득은 명시 정책 주입 전 비활성. 생산 밸런스 승인 아님.
+- `82185c22237445e81d7b992a2b2ee7776180bdf3`에서 skill-runner, combat-resolver, paid-combat assertion 연결 V8 PASS. 최신 SHA Pages build/deployment success (46414149785); main validation 46414150811 조회 당시 진행 중. 최신 전체 Node/Chromium 및 실제 기기 직접 검증은 이 세션에서 NOT RUN.
+- 사용자 평가: 개발자 모드 → 모션 테스트 공간 → 연습 대상 접근/조준 → 제작 기술 시전, MP 10 감소 및 HP 감소/피격, 사거리 밖에서는 피해 없음, 반복 단계별 피해, 일반 공격/반격, 초기화. 무료 미리보기와 실전 시전 구분. 사용자 평가 요청에 따라 인계하되 T2 종결 및 미승인 상태효과/기세/비공격 정책을 구현 완료로 표기하지 않음.
