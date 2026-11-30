@@ -10,7 +10,8 @@ import {createCombatResolver,createCombatHealth,applyCombatReaction} from './src
 import {createEntityStats,createPlayerStats,checkpointPlayerStats,skillActorFromStats} from './src/core/entity-stats.js';
 import {createResourceSkillRunner} from './src/core/skill-runner.js';
 import {executeThrustStage,labActionPolicy} from './src/core/combat-actions.js';
-import {defaultManaNature,getManaNature,manaNatureProfiles,tintMagicColor} from './src/core/mana-natures.js';
+import {getManaNature,manaNatureProfiles,tintMagicColor} from './src/core/mana-natures.js';
+import {skillImpactStyle} from './src/core/skill-fragments.js';
 import {createItemRuntime, extendItemDefinitions} from './src/core/shared-items.js';
 import {createRegionLifecycle} from './src/core/region-lifecycle.js';
 import {createNpcStateStore,selectNpcLine,npcLinePool,runNpcAction,createDialogueSession,createTopicSession} from './src/core/npc-dialogue.js';
@@ -6777,7 +6778,7 @@ function createCombatImpacts(scene){
  function hit(event){
    if(!(event.damage>0))return;
    // Impact silhouette is authored per action; the selected nature changes tint only.
-   const key=event.mana>0?defaultManaNature(event.skillId):'physical';
+   const key=event.mana>0?skillImpactStyle(event.skillId):'physical';
    const natureKey=event.mana>0?(getManaNature(event.nature)?.id??'focus'):'physical';
    const color=natureKey==='physical'?0xffe6bc:parseInt(getManaNature(natureKey).color.slice(1),16);
    const p={...profiles[key],color};
