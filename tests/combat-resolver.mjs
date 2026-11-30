@@ -37,3 +37,5 @@ import './paid-combat.mjs';
 import './paid-combat-runtime.mjs';
 
 import './lab-action-plan.mjs';
+
+import './mana-natures.mjs';
