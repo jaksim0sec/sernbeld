@@ -37,7 +37,11 @@
     "src/entities/character/gesture-lab.js",
     "src/entities/character/gesture-props.js",
     "tests/gesture-lab-browser.mjs",
-    "tests/world-playability.mjs"
+    "tests/world-playability.mjs",
+    "src/core/combat-resolver.js",
+    "src/core/lab-training-target.js",
+    "tests/combat-resolver.mjs",
+    "tests/lab-training-target.mjs"
   ],
   "contracts": [
     "docs/contracts/CHARACTER_RIG.md",
@@ -50,5 +54,5 @@
     "MOVEMENT-002",
     "NPC-11252115"
   ],
-  "next": "T7 authored combat displacement now uses existing swept movement; pending runtime/browser, blocked root motion, first-person and third-person camera validation and deployment."
+  "next": "T7 shared combat exchange: validate motion lab reciprocal hits, ranged/area collisions, reactions and existing root motion in browser; final integration and deployment pending."
 }

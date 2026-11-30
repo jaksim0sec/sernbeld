@@ -272,8 +272,16 @@ try{
   for(let i=0;i<60;i++)d.avatars.update(1/60,i/60,d.combat);
   if(!l.attack())throw Error('Training attack refused');
   for(let i=0;i<100;i++){d.avatars.update(1/60,1+i/60,d.combat);target.update(1/60);}
-  if(target.state.hits!==1||target.state.z>=-4.1)throw Error('Training target did not react once to cast');
-  d.reset();if(target.state.hits||target.state.z!==-4)throw Error('Training reset failed');
+  if(target.state.hits!==1||target.state.z>=-4.1||target.combat.health()!==76)throw Error('Training target did not take damage exactly once');
+  d.reset();if(target.state.hits||target.state.z!==-4||target.combat.health()!==100||d.playerHealth.health()!==100)throw Error('Training reset failed');
+  // Use the real registered target as an attack source; player health,
+  // reaction and world-space confirmed hit presentation must all update.
+  d.player.teleport(6,-2.7,0,0);d.player.onGround=true;
+  const cast=d.combatResolver.begin({sourceId:'motion-lab:person',damage:10,skillId:'test.counter'});
+  const hit=d.combatResolver.area(cast,{x:6,y:.85,z:-4},1.55,{forward:{x:0,z:1},minDot:.55});
+  if(hit.length!==1||d.playerHealth.health()!==90||d.combat.reaction?.hit.targetId!=='player'||!d.scene.getObjectByName('confirmed-combat-impact'))throw Error('Reciprocal combat pipeline failed');
+  if(d.combatResolver.area(cast,{x:6,y:.85,z:-4},1.55).length||d.playerHealth.health()!==90)throw Error('Duplicate hit applied');
+  d.reset();if(d.playerHealth.health()!==100||d.scene.getObjectByName('confirmed-combat-impact'))throw Error('Player combat reset failed');
   l.equipWeapon('none');
  });
  await page.goto(home,{waitUntil:'domcontentloaded'});
