@@ -106,3 +106,9 @@ AP·실제 피해·피격 단계·특수 효과 계약, 실제 상호 공격과 
 - T3 구현 범위 연결 완료, 직접 브라우저 게이트 및 사용자 시각 품질·미승인 정책은 완료로 간주하지 않음. 다음 T3 직접 Chromium/실행 검증, T4 전체 통합·밸런스·잔여 품질 게이트 보존.
 
 - 후속 직접 검증(d2e5d9d): lab-action-plan 165, paid-combat-runtime 36(실제 Kael Combat class 추출 및 신규 bounded runner), mana-natures 815 assertion PASS. 합계 추가 1,016 assertion, 앞선 78 포함 1,094 assertion. 연결 V8 ESM/FS/assert/URL/structuredClone 어댑터 사용; 실제 Chromium/Node CLI 결과와 구분.
+
+## T4 착수 — 최신 통합 회귀 및 조작 가능성 복구 (2026-12-01)
+- 기준 `67c753d358115f9afc376e2b3e42d730f9e7f5da`, [main CI 46485103776](https://github.com/jaksim0sec/sernbeld/actions/runs/46485103776): 직접 Node 물리/실월드·combat core PASS, 통합 43/45 PASS, 의상 PARTIAL 및 check-infra FAIL. Chromium world-collision-browser 기존 wristGap .10925670206837793 FAIL; gesture-lab-browser는 라이브러리 클릭 시 scroll panel이 pointer events를 가로채 FAIL, 이후 통합 스킬/팔레트 회귀는 실행되지 않음. Pages 별도 배포 성공, 검증 게이트 배포는 skipped.
+- 원인: 세로 flex scroll panel의 자식 row가 기본 flex-shrink로 높이 0까지 축소. stat lab의 직접 자식만 shrink 방지하여 원래 무기/스킬 장착, 라이브러리 및 수치 조작을 유지하고 세로 스크롤로 해결. 격리 Chromium HTML/CSS 재현에서 780×360 및 360×780 모두 row 0→44px, 실제 click PASS. 실제 게임 회귀에는 780×360 및 390×844 row 높이 및 클릭 가능성 검사를 추가. 실제 전체 게임 Chromium 재실행은 NOT RUN (로컬 GitHub DNS 제한). PWA 198; 오프라인 미확인.
+- TRACE 충돌: NPC-11252115의 CURRENT_STATE.md 점유를 보존하고 STAT-001에서 해당 파일의 독점 범위만 해제; 해당 문서 내용은 변경하지 않음. HUD CSS의 다른 active 점유 없음. 실제 check-infra 재실행 NOT RUN.
+- T4 PARTIAL. 정식 authored browser, 실제 DPS/TTD·save/모바일/오프라인, 기존 traversal/garment 게이트 및 수치·정책 승인 미완료. 기존 스킬/장착 UI 유지; 미승인 효과나 성장·행운 확률은 활성화하지 않음. 다음 최신 CI에서 실게임 클릭 및 이어지는 회귀 확인.

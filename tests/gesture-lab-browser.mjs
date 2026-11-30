@@ -26,6 +26,16 @@ try{
   await page.locator('[data-gesture-library]').click();
   await page.waitForSelector('#gestureLabPicker[open] [data-gesture-id]',{timeout:30000});
  };
+ // The vertically scrollable panel must preserve its child rows rather than
+ // shrinking their touch targets to zero height on a short mobile viewport.
+ for(const viewport of [{width:780,height:360},{width:390,height:844}]){
+  await page.setViewportSize(viewport);
+  const library=page.locator('[data-gesture-library]');
+  const row=library.locator('..');
+  assert((await row.boundingBox())?.height>=44,'Loadout row collapsed at '+JSON.stringify(viewport));
+  await library.click({trial:true,timeout:5000});
+ }
+ await page.setViewportSize({width:780,height:360});
  // Wait for real JSON loading rather than checking the legacy button count.
  await open();
  assert.equal(await page.locator('#gestureLabPicker [data-gesture-id]').count(),124);

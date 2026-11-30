@@ -43,7 +43,7 @@
     "tests/custom-skills-browser.mjs",
     "docs/tasks/INDEX.md",
     "docs/core/TODO.md",
-    "docs/core/CURRENT_STATE.md"
+    "styles/hud.css"
   ],
   "contracts": [
     "docs/contracts/DELIVERABLES.md",
@@ -54,5 +54,5 @@
     "MOTION-11261538",
     "INFRA-001"
   ],
-  "next": "STAT-001/T3: production authored sword selection/save/paid execution integrated; verify direct Chromium/world cast and existing regressions, preserve unapproved preview/effect gates and T4 final checks."
+  "next": "STAT-001/T4: verify unified lab scroll/click fix and production authored browser gate; measure actual DPS, save/mobile/PWA and final validation; unresolved policies remain gated."
 }

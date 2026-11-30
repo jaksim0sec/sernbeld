@@ -83,6 +83,7 @@ body:has(.speech:not([hidden])) :is(#view,.hud-rail button,.bar button){pointer-
 
 /* Motion lab only: persistent weapon and compatible-skill rows. */
 #motionLabPreviews{position:fixed;z-index:3;top:calc(env(safe-area-inset-top,0px) + 3.75rem);left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:flex-start;gap:.3rem;max-width:calc(100vw - 1rem);width:max-content;pointer-events:none}
+#motionLabPreviews[data-stat-lab="1"] > *{flex-shrink:0}
 #motionLabPreviews .motion-lab-quick-row{display:flex;gap:.3rem;max-width:100%;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;pointer-events:auto}
 #motionLabPreviews .motion-lab-quick-row[hidden]{display:none}
 #motionLabPreviews .motion-lab-quick-row button{flex:none;white-space:nowrap}
