@@ -1,0 +1,106 @@
+// Version 1: action fragments reference the existing motion registry; they do not
+// copy keyframes or encode gameplay behavior in animation data. Authored lab
+// powers are the existing provisional values, not production balance.
+export const SKILL_FRAGMENT_SCHEMA_VERSION = 1;
+const definitions = [
+  {"id":"thrust","name":"찌르기","weaponTypes":[],"motionId":null,"proceduralMotionId":"legacy.thrust","handlerId":"legacy.thrust","fxId":null,"availability":"production","unlock":{"type":"basic"},"timing":{"mode":"procedural","start":0.3,"interval":0.45,"recovery":0.25},"staminaBase":8,"legacyMotionAlias":false},
+  {"id":"sword.slash","name":"Cut","weaponTypes":["sword"],"motionId":"claude.combat.slash","proceduralMotionId":null,"handlerId":"authored-combat","fxId":"claude.combat.slash","availability":"lab","unlock":{"type":"unassigned"},"timing":{"mode":"motion"},"staminaBase":8,"basePower":14,"legacyMotionAlias":true},
+  {"id":"sword.backhand","name":"Backhand","weaponTypes":["sword"],"motionId":"claude.combat.backhand","proceduralMotionId":null,"handlerId":"authored-combat","fxId":"claude.combat.backhand","availability":"lab","unlock":{"type":"unassigned"},"timing":{"mode":"motion"},"staminaBase":8,"basePower":14,"legacyMotionAlias":true},
+  {"id":"sword.cleave","name":"Leaping Cleave","weaponTypes":["sword"],"motionId":"claude.combat.cleave","proceduralMotionId":null,"handlerId":"authored-combat","fxId":"claude.combat.cleave","availability":"lab","unlock":{"type":"unassigned"},"timing":{"mode":"motion"},"staminaBase":8,"basePower":14,"legacyMotionAlias":true},
+  {"id":"sword.dash","name":"Dash Thrust","weaponTypes":["sword"],"motionId":"claude.combat.dash","proceduralMotionId":null,"handlerId":"authored-combat","fxId":"claude.combat.dash","availability":"lab","unlock":{"type":"unassigned"},"timing":{"mode":"motion"},"staminaBase":8,"basePower":14,"legacyMotionAlias":true},
+  {"id":"greatsword.gsweep","name":"Ember Sweep","weaponTypes":["greatsword"],"motionId":"claude.combat.gsweep","proceduralMotionId":null,"handlerId":"authored-combat","fxId":"claude.combat.gsweep","availability":"lab","unlock":{"type":"unassigned"},"timing":{"mode":"motion"},"staminaBase":8,"basePower":24,"legacyMotionAlias":true},
+  {"id":"greatsword.gspin","name":"Whirlwind","weaponTypes":["greatsword"],"motionId":"claude.combat.gspin","proceduralMotionId":null,"handlerId":"authored-combat","fxId":"claude.combat.gspin","availability":"lab","unlock":{"type":"unassigned"},"timing":{"mode":"motion"},"staminaBase":8,"basePower":24,"legacyMotionAlias":true},
+  {"id":"greatsword.gslam","name":"Meteor Smash","weaponTypes":["greatsword"],"motionId":"claude.combat.gslam","proceduralMotionId":null,"handlerId":"authored-combat","fxId":"claude.combat.gslam","availability":"lab","unlock":{"type":"unassigned"},"timing":{"mode":"motion"},"staminaBase":8,"basePower":24,"legacyMotionAlias":true},
+  {"id":"wand.bolt","name":"Arcane Bolt","weaponTypes":["wand"],"motionId":"claude.combat.bolt","proceduralMotionId":null,"handlerId":"reference-only","fxId":"claude.combat.bolt","availability":"preview","unlock":{"type":"unassigned"},"timing":{"mode":"motion"},"staminaBase":null,"basePower":null,"legacyMotionAlias":true},
+  {"id":"wand.boltL","name":"Arcane Bolt (L)","weaponTypes":["wand"],"motionId":"claude.combat.boltL","proceduralMotionId":null,"handlerId":"reference-only","fxId":"claude.combat.boltL","availability":"preview","unlock":{"type":"unassigned"},"timing":{"mode":"motion"},"staminaBase":null,"basePower":null,"legacyMotionAlias":true},
+  {"id":"wand.thunder","name":"Thunder Call","weaponTypes":["wand"],"motionId":"claude.combat.thunder","proceduralMotionId":null,"handlerId":"reference-only","fxId":"claude.combat.thunder","availability":"preview","unlock":{"type":"unassigned"},"timing":{"mode":"motion"},"staminaBase":null,"basePower":null,"legacyMotionAlias":true},
+  {"id":"wand.nova","name":"Arcane Nova","weaponTypes":["wand"],"motionId":"claude.combat.nova","proceduralMotionId":null,"handlerId":"reference-only","fxId":"claude.combat.nova","availability":"preview","unlock":{"type":"unassigned"},"timing":{"mode":"motion"},"staminaBase":null,"basePower":null,"legacyMotionAlias":true},
+  {"id":"bow.shot","name":"Quick Shot","weaponTypes":["bow"],"motionId":"claude.combat.shot","proceduralMotionId":null,"handlerId":"authored-combat","fxId":"claude.combat.shot","availability":"lab","unlock":{"type":"unassigned"},"timing":{"mode":"motion"},"staminaBase":8,"basePower":12,"legacyMotionAlias":true},
+  {"id":"bow.pierce","name":"Piercing Shot","weaponTypes":["bow"],"motionId":"claude.combat.pierce","proceduralMotionId":null,"handlerId":"authored-combat","fxId":"claude.combat.pierce","availability":"lab","unlock":{"type":"unassigned"},"timing":{"mode":"motion"},"staminaBase":8,"basePower":12,"legacyMotionAlias":true},
+  {"id":"bow.backstep","name":"Backstep Shot","weaponTypes":["bow"],"motionId":"claude.combat.backstep","proceduralMotionId":null,"handlerId":"authored-combat","fxId":"claude.combat.backstep","availability":"lab","unlock":{"type":"unassigned"},"timing":{"mode":"motion"},"staminaBase":8,"basePower":12,"legacyMotionAlias":true},
+  {"id":"bow.rain","name":"Starfall Volley","weaponTypes":["bow"],"motionId":"claude.combat.rain","proceduralMotionId":null,"handlerId":"authored-combat","fxId":"claude.combat.rain","availability":"lab","unlock":{"type":"unassigned"},"timing":{"mode":"motion"},"staminaBase":8,"basePower":12,"legacyMotionAlias":true},
+  {"id":"wand.bloomcast","name":"Bloom Burst","weaponTypes":["wand"],"motionId":"claude.combat.bloomcast","proceduralMotionId":null,"handlerId":"reference-only","fxId":"claude.combat.bloomcast","availability":"preview","unlock":{"type":"unassigned"},"timing":{"mode":"motion"},"staminaBase":null,"basePower":null,"legacyMotionAlias":true},
+  {"id":"wand.aegis","name":"Aegis","weaponTypes":["wand"],"motionId":"claude.combat.aegis","proceduralMotionId":null,"handlerId":"reference-only","fxId":"claude.combat.aegis","availability":"preview","unlock":{"type":"unassigned"},"timing":{"mode":"motion"},"staminaBase":null,"basePower":null,"legacyMotionAlias":true},
+  {"id":"wand.mend","name":"Mend","weaponTypes":["wand"],"motionId":"claude.combat.mend","proceduralMotionId":null,"handlerId":"reference-only","fxId":"claude.combat.mend","availability":"preview","unlock":{"type":"unassigned"},"timing":{"mode":"motion"},"staminaBase":null,"basePower":null,"legacyMotionAlias":true}
+];
+
+const token = value => typeof value === 'string' && /^[a-zA-Z][a-zA-Z0-9._-]*$/.test(value);
+const finiteNonnegative = value => Number.isFinite(value) && value >= 0;
+const freeze = value => {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    for (const child of Object.values(value)) freeze(child);
+    Object.freeze(value);
+  }
+  return value;
+};
+const handlers = Object.freeze({
+  'legacy.thrust': 'production',
+  'authored-combat': 'lab',
+  'reference-only': 'preview'
+});
+
+// Multiple fragments may reuse a motion. Only the legacy lookup alias must be
+// unique, so old clip-based lab selection has an unambiguous migration path.
+export function createSkillFragmentRegistry(records) {
+  const byId = new Map(), byMotionAlias = new Map();
+  for (const raw of records) {
+    if (!raw || !token(raw.id) || byId.has(raw.id) ||
+        typeof raw.name !== 'string' || !raw.name.trim() ||
+        !Array.isArray(raw.weaponTypes) || raw.weaponTypes.some(w => !token(w)) ||
+        new Set(raw.weaponTypes).size !== raw.weaponTypes.length ||
+        !Object.hasOwn(handlers, raw.handlerId) || handlers[raw.handlerId] !== raw.availability ||
+        !['basic','specialized','unassigned'].includes(raw.unlock?.type) ||
+        (raw.unlock.type === 'specialized' && !token(raw.unlock.specializationId)) ||
+        typeof raw.legacyMotionAlias !== 'boolean') throw Error('Invalid skill fragment: '+raw?.id);
+    const authored = raw.timing?.mode === 'motion';
+    if (authored) {
+      if (!token(raw.motionId) || raw.proceduralMotionId !== null || raw.weaponTypes.length === 0 ||
+          raw.fxId !== raw.motionId || raw.handlerId === 'legacy.thrust') throw Error('Invalid motion reference: '+raw.id);
+    } else if (raw.timing?.mode !== 'procedural' || raw.motionId !== null ||
+               raw.proceduralMotionId !== 'legacy.thrust' || raw.handlerId !== 'legacy.thrust' ||
+               raw.fxId !== null || raw.legacyMotionAlias ||
+               !finiteNonnegative(raw.timing.start) || !(raw.timing.interval > 0 && Number.isFinite(raw.timing.interval)) ||
+               !finiteNonnegative(raw.timing.recovery)) throw Error('Invalid procedural timing: '+raw.id);
+    if (raw.availability === 'preview' ? raw.staminaBase !== null || raw.basePower !== null :
+        !finiteNonnegative(raw.staminaBase) || (raw.availability === 'lab' && !finiteNonnegative(raw.basePower))) {
+      throw Error('Invalid fragment cost: '+raw.id);
+    }
+    if (raw.legacyMotionAlias && byMotionAlias.has(raw.motionId)) throw Error('Duplicate legacy motion alias: '+raw.motionId);
+    const record = freeze(JSON.parse(JSON.stringify(raw)));
+    byId.set(record.id, record);
+    if (record.legacyMotionAlias) byMotionAlias.set(record.motionId, record);
+  }
+  return Object.freeze({
+    get: id => byId.get(id) ?? null,
+    getByMotion: id => byMotionAlias.get(id) ?? null,
+    list: () => [...byId.values()]
+  });
+}
+export const skillFragments = createSkillFragmentRegistry(definitions);
+
+export function fragmentMotionMatches(fragment, motion) {
+  return !!fragment && fragment.timing.mode === 'motion' && motion?.id === fragment.motionId &&
+    motion.category === 'combat' && Array.isArray(motion.weaponTypes) &&
+    fragment.weaponTypes.every(w => motion.weaponTypes.includes(w)) &&
+    Number.isFinite(motion.duration) && motion.duration > 0 &&
+    (fragment.availability !== 'lab' || motion.fieldTags?.includes('physical'));
+}
+
+export function validateSkillFragmentMotionBindings(registry, motionRegistry) {
+  for (const fragment of registry.list()) {
+    if (fragment.timing.mode === 'motion' && !fragmentMotionMatches(fragment, motionRegistry.get(fragment.motionId))) {
+      throw Error('Missing or incompatible motion: '+fragment.motionId);
+    }
+  }
+  return true;
+}
+
+// Existing production runtime executes only legacy thrust; do not mark a
+// reference motion production-ready merely because it is registered.
+export function productionSkillFragment(id) {
+  const fragment = skillFragments.get(id);
+  return fragment?.availability === 'production' && fragment.unlock.type === 'basic' ? fragment : null;
+}
+export function fragmentStaminaCost(fragment, repeat, speed, power) {
+  return Math.ceil(fragment.staminaBase * repeat * power * speed ** 2);
+}
