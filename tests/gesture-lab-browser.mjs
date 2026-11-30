@@ -63,11 +63,14 @@ try{
   ['claude.combat.aegis',50,'aegis'],
   ['claude.reaction.hit.front.none',12,null]
  ]){
+  // The animation loop is deliberately stopped: reset resources and refresh
+  // the actual HUD frame before every independent visual fixture.
+  await page.evaluate(()=>{const d=window.__dev;d.reset();d.frame();document.getElementById('statLabMana').value='10';});
   if(!(await page.locator('#gestureLabPicker[open]').count()))await open();
   const type={'claude.combat.slash':'sword','claude.combat.gsweep':'greatsword','claude.combat.bolt':'wand','claude.combat.shot':'bow','claude.combat.thunder':'wand','claude.combat.mend':'wand','claude.combat.aegis':'wand'}[id];
   if(type)await page.locator('#gestureLabPicker select[aria-label="실제 무기 장착"]').selectOption(type);
   await page.locator('[data-gesture-id="'+id+'"]').click();
-  if(type)await page.evaluate(id=>{const d=window.__dev,l=d.avatars.gestureLab;if(l.active||l.equippedSkill!==id)throw Error('Selection cast or did not equip');const w=l.weaponObject;if(!w?.visible)throw Error('Equipment not visible before cast');d.input.attackQueued=true;d.frame();if(l.active!==id||w!==l.weaponObject)throw Error('Attack input failed or replaced equipment');},id);
+  if(type)await page.evaluate(({id,type})=>{const d=window.__dev,l=d.avatars.gestureLab,p=d.player;if(l.active||l.equippedSkill!==id)throw Error('Selection cast or did not equip '+id);const w=l.weaponObject;if(!w?.visible)throw Error('Equipment not visible before cast '+id);d.frame();const b=document.getElementById('motionLabCustomCast'),mp=p.stats.current('mana');if(b.disabled)throw Error('Cast control unexpectedly disabled '+id);d.input.attackQueued=true;d.frame();if(l.active!==id||w!==l.weaponObject)throw Error('Attack input failed or replaced equipment '+JSON.stringify({id,active:l.active,disabled:b.disabled,ground:p.onGround,mode:p.mode,mp:p.stats.current('mana'),report:d.statReport()}));if(p.stats.current('mana')!==mp-(type==='wand'?0:10))throw Error('Incorrect visual fixture mana cost '+id);},{id,type});
   const state=await page.evaluate(({id,frames})=>{
    const d=window.__dev,a=d.avatars.actor,lab=d.avatars.gestureLab,root=d.player.pos.clone();
    const pose=()=>a.bones.flatMap(b=>b.quaternion.toArray());
@@ -127,7 +130,7 @@ try{
    for(let n=0;n<240;n++)d.avatars.update(1/60,2+n/60,d.combat);
    if(d.scene.getObjectByName('gesture-aegis-dome'))throw Error('Aegis did not expire');
   });
-  await page.evaluate(()=>{const d=window.__dev;d.avatars.gestureLab.stop();d.avatars.update(1/60,0,d.combat);
+  await page.evaluate(()=>{const d=window.__dev;d.avatars.gestureLab.stop();d.avatars.update(1/60,0,d.combat);d.frame();
    d.avatars.gestureLab.equipWeapon('none');if(d.avatars.actor.group.getObjectByName('gesture-preview-props')||d.avatars.actor.group.getObjectByName('gesture-source-weapon')||d.scene.getObjectByName('gesture-world-effects'))throw Error('Props leaked after unequip');});
  }
  // Quick loadout must use the same persistent equipment and real attack path
@@ -146,8 +149,9 @@ try{
  const loadout=await page.evaluate(()=>{
   const d=window.__dev,l=d.avatars.gestureLab,w=l.weaponObject,record=l.equippedWeapon,initial=l.castCount;
   if(l.active||!w?.visible||!record||l.equippedSkill!=='claude.combat.slash')throw Error('Equip is not persistent or autoplayed');
+  d.reset();d.frame();document.getElementById('statLabMana').value='0';
   for(let k=0;k<2;k++){
-   d.input.attackQueued=true;d.frame();if(l.active!=='claude.combat.slash')throw Error('Attack input not routed to equipped skill');
+   d.frame();d.input.attackQueued=true;d.frame();if(l.active!=='claude.combat.slash')throw Error('Attack input not routed to equipped skill');
    for(let n=0;n<180;n++)d.avatars.update(1/60,n/60,d.combat);
    if(l.active||l.weaponObject!==w||!w.visible||l.equippedWeapon.id!==record.id)throw Error('Weapon disappeared or was replaced after cast');
   }
@@ -316,7 +320,7 @@ try{
   const d=window.__dev,l=d.avatars.gestureLab,p=d.player,t=d.trainingTarget;
   const results=[];
   for(const [mana,nature] of [[0,'erosion'],[10,'focus'],[10,'erosion']]){
-   d.reset();p.teleport(6,-2.7,0,0);p.onGround=true;
+   d.reset();p.teleport(6,-2.7,0,0);p.onGround=true;d.frame();
    for(let i=0;i<60;i++)d.avatars.update(1/60,i/60,d.combat);
    const before=p.stats.current('mana'),weapon=l.weaponObject;
    document.getElementById('statLabMana').value=String(mana);
