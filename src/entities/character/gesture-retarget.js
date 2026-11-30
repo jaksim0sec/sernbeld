@@ -46,6 +46,11 @@ function frame(T,a,b){
 function orientation(T,hd,a,b,mode){
  return frame(T,a,b).multiply(frame(T,mode==='grip'?hd.g:hd.h,mode==='grip'?hd.e:hd.pn).invert());
 }
+// Source grip +Y is pinky-to-index, +Z is wrist-to-knuckles, not palm normal.
+export function gestureGripOrientation(T,actor,side,a,b){return orientation(T,info(T,actor).hands[side],a,b,'grip');}
+export function gestureGripDirections(T,actor,side,handQ){
+ const {g,e}=info(T,actor).hands[side];return {a:g.clone().applyQuaternion(handQ),b:e.clone().applyQuaternion(handQ)};
+}
 export function captureGesturePose(actor){
  return {actor,pelvis:actor.B.pelvis.position.clone(),rotations:actor.bones.map(b=>b.quaternion.clone())};
 }

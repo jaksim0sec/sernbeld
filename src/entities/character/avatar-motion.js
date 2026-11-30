@@ -55,7 +55,8 @@ function armRig(T,actor){
   rig[side]={frame,frameInv:frame.clone().invert(),grip,mount,palm:palm.clone(),
    upperRest:actor.B['forearm_'+side].position.clone().normalize(),
    lowerRest:actor.B['hand_'+side].position.clone().normalize(),
-   twist:actor.data.bones.find(b=>b.id==='forearm_'+side).axes[1]};
+   twist:actor.data.bones.find(b=>b.id==='forearm_'+side).axes[1],
+   wristAxes:actor.data.bones.find(b=>b.id==='hand_'+side).axes.map(a=>({axis:new T.Vector3(...a.d).normalize(),min:a.min*Math.PI/180,max:a.max*Math.PI/180}))};
  }
  return actor._armRig=rig;
 }
@@ -107,9 +108,25 @@ export function clampArmReach(l1,l2,desired,maxFlex=128){
  return clamp(Number.isFinite(desired)?desired:max,Math.min(min,max),max);
 }
 
+// Fit the wrist in the rig's measured ordered joint axes (Studio pose q0*q1*q2).
+export function constrainWrist(T,desired,axes){
+ const angles=axes.map(()=>0),step=new T.Quaternion(),pre=new T.Quaternion(),post=new T.Quaternion(),residual=new T.Quaternion();
+ for(let pass=0;pass<6;pass++)for(let i=0;i<axes.length;i++){
+  pre.identity();post.identity();
+  for(let j=0;j<i;j++)pre.multiply(step.setFromAxisAngle(axes[j].axis,angles[j]));
+  for(let j=i+1;j<axes.length;j++)post.multiply(step.setFromAxisAngle(axes[j].axis,angles[j]));
+  residual.copy(pre).invert().multiply(desired).multiply(post.invert());
+  const {axis,min,max}=axes[i];
+  const a=2*Math.atan2(residual.x*axis.x+residual.y*axis.y+residual.z*axis.z,residual.w);
+  angles[i]=clamp(Math.atan2(Math.sin(a),Math.cos(a)),min,max);
+ }
+ const rotation=new T.Quaternion();for(let i=0;i<axes.length;i++)rotation.multiply(step.setFromAxisAngle(axes[i].axis,angles[i]));
+ return {rotation,angles};
+}
+
 // Two-bone IK with an explicit elbow pole and forearm twist sharing.
 // wristW and handQW are world-space. poleW points where the elbow should go.
-export function solveArmChain(T,actor,side,wristW,handQW,poleW,{twistShare=.5,surfaceMotion=null,dt=0}={}){
+export function solveArmChain(T,actor,side,wristW,handQW,poleW,{twistShare=.5,surfaceMotion=null,dt=0,anatomicalWrist=false}={}){
  const rig=armRig(T,actor)[side];
  const upper=actor.B['upper_arm_'+side],lower=actor.B['forearm_'+side],hand=actor.B['hand_'+side];
  const scale=actor.units*actor.group.scale.x;
@@ -148,9 +165,13 @@ export function solveArmChain(T,actor,side,wristW,handQW,poleW,{twistShare=.5,su
   const previous=surfaceMotion.twist??goal;
   surfaceMotion.twist=previous+clamp(goal-previous,-9*dt,9*dt);
   lowerW.multiply(new T.Quaternion().setFromAxisAngle(axis,surfaceMotion.twist));
+ }else if(anatomicalWrist){
+  const axis=rig.lowerRest,a=2*Math.atan2(twist.x*axis.x+twist.y*axis.y+twist.z*axis.z,twist.w);
+  lowerW.multiply(new T.Quaternion().setFromAxisAngle(axis,clamp(Math.atan2(Math.sin(a),Math.cos(a))*twistShare,rig.twist.min*Math.PI/180,rig.twist.max*Math.PI/180)));
  }else lowerW.multiply(new T.Quaternion().slerp(twist,twistShare));
  lower.quaternion.copy(upperW.clone().invert().multiply(lowerW));
  hand.quaternion.copy(lowerW.clone().invert().multiply(handQW));
+ if(anatomicalWrist)hand.quaternion.copy(constrainWrist(T,hand.quaternion,rig.wristAxes).rotation);
  return {elbow,wrist,reach:distance/(l1+l2)};
 }
 

@@ -1,6 +1,7 @@
 // Claude sernbeld-weapon-carry-v1: drawn idle/walk/run poses and activity policy.
 // Presentation only. Never write root, pelvis, legs, movement or camera.
 import {gripFrame,solveArmChain} from './avatar-motion.js';
+import {gestureGripOrientation,gestureGripDirections} from './gesture-retarget.js';
 const clamp=x=>Math.max(0,Math.min(1,x)),smooth=x=>{x=clamp(x);return x*x*(3-2*x);};
 const mix=(a,b,t)=>a+(b-a)*t;
 const hand=(h,p,c=null)=>({h,p,c});
@@ -50,11 +51,6 @@ function getMetrics(T,actor){
  metrics.set(actor,result);return result;
 }
 const blendArray=(a,b,t)=>a.map((v,i)=>mix(v,b[i],t));
-function weaponRotation(T,a,b){
- const y=a.clone().normalize(),z=b.clone().addScaledVector(y,-b.dot(y));
- if(z.lengthSq()<1e-8){z.set(Math.abs(y.z)<.9?0:1,0,Math.abs(y.z)<.9?1:0);z.addScaledVector(y,-z.dot(y));}
- z.normalize();return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(new T.Vector3().crossVectors(y,z),y,z));
-}
 export function applyWeaponCarry(T,actor,type,f,{side=DATA[type]?.side,spine=true}={}){
  const d=DATA[type];if(!d||!f.weight||f.activity||!side)return;
  const s=Math.max(0,Math.min(2,f.speed)),i=s<1?0:1,t=s-i,A=d.poses[i],B=d.poses[i+1];
@@ -64,29 +60,33 @@ export function applyWeaponCarry(T,actor,type,f,{side=DATA[type]?.side,spine=tru
  if(mirror<0){h[0]*=-1;h[3]*=-1;h[6]*=-1;pole[0]*=-1;}
  const position=v(h.slice(0,3)).sub(v(SOURCE_SHOULDER)).multiplyScalar(m.scale).add(m.shoulder)
   .multiplyScalar(actor.group.scale.x).applyQuaternion(q).add(hip);
- const orientation=weaponRotation(T,v(h.slice(3,6)).applyQuaternion(q),v(h.slice(6,9)).applyQuaternion(q));
+ // Slerp the anatomical hand frame; walk/run source vectors can be antiparallel.
+ const sourceOrientation=pose=>{
+  const a=v(pose.h.slice(3,6)),b=v(pose.h.slice(6,9));a.x*=mirror;b.x*=mirror;
+  return gestureGripOrientation(T,actor,side,a.applyQuaternion(q),b.applyQuaternion(q));
+ };
+ const primaryQ=sourceOrientation(A).slerp(sourceOrientation(B),t);
  if(spine){
   const c=blendArray(A.c??[0,0,0],B.c??[0,0,0],t),r=Math.PI/180*f.weight;
   actor.B.ribcage.quaternion.multiply(new T.Quaternion().setFromEuler(new T.Euler(c[0]*r,c[1]*r*mirror,c[2]*r*mirror,'YXZ')));
   if(type==='sword')actor.B.head.quaternion.multiply(new T.Quaternion().setFromEuler(new T.Euler(0,2*(1-Math.min(1,s))*r*mirror,0,'YXZ')));
  }
  actor.group.updateWorldMatrix(true,true);
- function solve(side,p,w,worldPole){
+ function solve(side,p,w,worldPole,handQ){
   if(w<=0)return;
   const rig=gripFrame(T,actor,side),bone=actor.B['hand_'+side],upper=actor.B['upper_arm_'+side],lower=actor.B['forearm_'+side];
-  const handQ=orientation.clone().multiply(rig.mount.clone().invert());
   const target=p.clone().sub(rig.grip.clone().multiplyScalar(actor.units*actor.group.scale.x).applyQuaternion(handQ));
   const current=bone.getWorldPosition(v([0,0,0])),currentQ=bone.getWorldQuaternion(new T.Quaternion());
   const basePole=lower.getWorldPosition(v([0,0,0])).sub(upper.getWorldPosition(v([0,0,0]))).normalize();
-  solveArmChain(T,actor,side,current.lerp(target,w),currentQ.slerp(handQ,w),basePole.lerp(worldPole,w).normalize());
+  solveArmChain(T,actor,side,current.lerp(target,w),currentQ.slerp(handQ,w),basePole.lerp(worldPole,w).normalize(),{twistShare:.8,anatomicalWrist:true});
   actor.grip(side,mix(.15,.9,w),w>.5);
  }
- solve(side,position,f.weight,v(pole).applyQuaternion(q));
+ solve(side,position,f.weight,v(pole).applyQuaternion(q),primaryQ);
  if(d.secondary!==undefined&&side==='right'&&s<2){
   const rig=gripFrame(T,actor,side),bone=actor.B.hand_right;
-  const p=bone.localToWorld(rig.grip.clone()),axis=v([0,1,0]).applyQuaternion(bone.getWorldQuaternion(new T.Quaternion()).multiply(rig.mount));
-  p.addScaledVector(axis,d.secondary);
-  solve('left',p,f.weight*Math.min(1,2-s),v([.6,-.7,-.2]).applyQuaternion(q));
+  const p=bone.localToWorld(rig.grip.clone()),{a,b}=gestureGripDirections(T,actor,side,bone.getWorldQuaternion(new T.Quaternion()));
+  p.addScaledVector(a,d.secondary);
+  solve('left',p,f.weight*Math.min(1,2-s),v([.6,-.7,-.2]).applyQuaternion(q),gestureGripOrientation(T,actor,'left',a,b));
  }
  actor.group.updateWorldMatrix(true,true);
 }

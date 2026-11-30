@@ -202,6 +202,37 @@ try{
   if(!l.equipWeapon('none')||l.weaponObject||l.equippedWeapon||l.equippedSkill)throw Error('Unequip failed');
   return {recasts:2,identity:true,movement:true,compatibility:true,unequip:true};
  });
+ // Actual bone-local wrist rotation, not just weapon mesh attachment.
+ const wristEvidence=await page.evaluate(async()=>{
+  const d=window.__dev,l=d.avatars.gestureLab,a=d.avatars.actor,p=d.player;
+  const {gestureGripOrientation,gestureGripDirections}=await import('/src/entities/character/gesture-retarget.js');
+  const {constrainWrist}=await import('/src/entities/character/avatar-motion.js');
+  const T={Vector3:a.group.position.constructor,Quaternion:a.group.quaternion.constructor,Matrix4:a.group.matrix.constructor,Euler:a.group.rotation.constructor};
+  const result=[];
+  for(const [type,sides] of [['sword',['right']],['greatsword',['right','left']],['bow',['left']],['wand',['right']]]){
+   if(!l.equipWeapon(type))throw Error('Carry equip failed '+type);
+   p.vel.x=0;
+   for(let i=0;i<40;i++)d.avatars.update(1/60,10+i/60,d.combat);
+   const actor=d.avatars.actor;
+   for(const side of sides){
+    const hand=actor.B['hand_'+side],spec=actor.data.bones.find(b=>b.id==='hand_'+side).axes;
+    const axes=spec.map(x=>({axis:new T.Vector3(...x.d).normalize(),min:x.min*Math.PI/180,max:x.max*Math.PI/180}));
+    const g=new T.Vector3(0,1,0),e=new T.Vector3(0,0,1),q=gestureGripOrientation(T,actor,side,g,e),dir=gestureGripDirections(T,actor,side,q);
+    if(dir.a.distanceTo(g)>1e-6||dir.b.distanceTo(e)>1e-6)throw Error('Source grip axis mapping '+type+' '+side);
+    let maxResidual=0,maxAngle=0;
+    for(let n=0;n<=20;n++){
+     p.vel.x=n/20*(side==='left'&&type==='greatsword'?3:5);
+     d.avatars.update(1/60,11+n/60,d.combat);
+     const wrist=hand.quaternion.clone(),fit=constrainWrist(T,wrist,axes),error=wrist.angleTo(fit.rotation);
+     if(!Number.isFinite(error)||error>.12)throw Error('Carry wrist outside anatomical manifold '+type+' '+side+' '+error);
+     maxResidual=Math.max(maxResidual,error);maxAngle=Math.max(maxAngle,wrist.angleTo(new T.Quaternion()));
+    }
+    result.push({type,side,maxResidual,maxAngle});
+   }
+  }
+  p.vel.x=0;l.equipWeapon('none');d.reset();d.frame();return result;
+ });
+ console.log('CARRY WRIST '+JSON.stringify(wristEvidence));
  await open();
  await page.locator('#gestureLabPicker select[aria-label="행동 분류"]').selectOption('sequence');
  assert.equal(await page.locator('#gestureLabPicker [data-gesture-sequence]').count(),6);
