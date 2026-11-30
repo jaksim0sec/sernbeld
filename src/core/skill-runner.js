@@ -1,5 +1,6 @@
 import {compileSkill,validateSkill} from './skill-engine.js';
 import {skillActorFromStats} from './entity-stats.js';
+import {validManaNature} from './mana-natures.js';
 // Paid stage receipts are issued only after atomic resource payment.
 const paidStages=new WeakMap();let paidCastSerial=0;
 export function claimPaidStage(receipt,stats){const stage=receipt&&paidStages.get(receipt);if(!stage||stage.stats!==stats)return null;paidStages.delete(receipt);return stage;}
@@ -12,7 +13,7 @@ const validPlan = plan => {
   for (const step of plan.steps) {
     if (!step || typeof step.action !== 'string' || !step.action || !Number.isFinite(step.at) ||
         step.at < 0 || step.at <= last || step.at > plan.duration || !Number.isFinite(step.power) || step.power<=0 ||
-        !Number.isFinite(step.mana) || step.mana < 0) return false;
+        !Number.isFinite(step.mana) || step.mana < 0 || !validManaNature(step.nature)) return false;
     last = step.at;allocated+=step.mana;
   }
   return Number.isFinite(allocated)&&Math.abs(allocated-plan.cost.mana)<1e-9;
@@ -64,7 +65,7 @@ export function createResourceSkillRunner({stats,mastery=()=>({}),onStep,onCompl
  let castId=0,castConfig=null;
  const runner=createSkillRunner({spend:cost=>stats.spend(cost),onStep(step,index){
   const receipt=Object.freeze({}),speed=castConfig.actions?.[step.actionIndex]?.speed??castConfig.speed;
-  paidStages.set(receipt,{stats,castId,stageId:index,action:step.action,mana:step.mana,power:step.power,speed});
+  paidStages.set(receipt,{stats,castId,stageId:index,action:step.action,mana:step.mana,power:step.power,speed,nature:step.nature});
   try{onStep({...step,speed},index,receipt);}finally{paidStages.delete(receipt);}
  },onComplete});
  return {isActive:runner.isActive,advance:runner.advance,cancel:runner.cancel,
