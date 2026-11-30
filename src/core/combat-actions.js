@@ -1,7 +1,7 @@
 import {skillFragments, fragmentMotionMatches, fragmentStaminaCost} from './skill-fragments.js';
 // Provisional lab action fixtures. Visual reference mana is not gameplay mana.
-import {MANA_NATURES,defaultManaNature} from './mana-natures.js';
-export {MANA_NATURES} from './mana-natures.js';
+import {MANA_NATURES as NATURE_IDS,defaultManaNature} from './mana-natures.js';
+export const MANA_NATURES=NATURE_IDS;
 export function impactNature(mana,nature){return mana>0?(MANA_NATURES.includes(nature)?nature:'focus'):null;}
 export function labActionPolicy(record){
  const fragment=skillFragments.getByMotion(record?.id);
