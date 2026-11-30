@@ -21,7 +21,7 @@ const text=(el,value)=>{el.textContent=value;return el;};
 function element(tag,style='',value=''){const e=document.createElement(tag);e.style.cssText=style;if(value)e.textContent=value;return e;}
 const buttonStyle='min-height:var(--seed-touch,2.75rem);border:0;border-radius:.75rem;padding:.65rem .8rem;background:var(--seed-surface-raised,#363636);color:var(--seed-white,#fafafa);font:650 .8rem system-ui;cursor:pointer;text-align:left;';
 const selectStyle=buttonStyle+'width:100%;min-width:0;';
-export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeapons,makeWeapon,solveFoot,moveRoot,isFlat=()=>true}){
+export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeapons,makeWeapon,solveFoot,moveRoot,isFlat=()=>true,onLabContact}){
  let registry=null,active=null,last=null,lastPose=null,button=null,dialog=null,list=null,category=null,field=null,weapon=null,info=null,loading=null,props=null,sequence=null,paused=false,rate=1,repeat=false,controls=null,tail=null,quality=2,mana=1;
  // The equipment ledger uses the game's actual item/slot contract, with a
  // disposable save. Reference weapons are not granted to the real inventory.
@@ -232,6 +232,11 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
    if(Number.isFinite(stageDuration)&&!next&&!hold&&!repeatEnd)blendGesturePose(actor,base,smooth((a.elapsed-(stageDuration-.18))/.18));
    actor.group.updateWorldMatrix(true,true);
    lastPose=captureGesturePose(actor);props?.update(time,step*(a.cast?1:rate));
+   // One accepted lab contact per cast, only in an authored active phase.
+   if(a.cast&&onLabContact&&!a.labContact&&a.record.referencePhases?.some(p=>p[3]===1&&time>=p[0]&&time-delta<=p[1])){
+    const p=getPlayer(),forward=new T.Vector3(0,0,1).applyQuaternion(actor.group.quaternion);
+    a.labContact=!!onLabContact({record:a.record,origin:p.pos,forward});
+   }
    if(hold&&a.elapsed>=stageDuration){a.elapsed=stageDuration;return;}
    if(a.elapsed>=stageDuration){
     if(a.cast){gear.finish();props=null;active=null;sequence=null;lastPose=null;runner.cancel();refreshStatus();syncControls();}

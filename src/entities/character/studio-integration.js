@@ -363,7 +363,7 @@ export function solveTraversalCamera({surface,previousView,...base}){
  return {...eased,yaw:best.yaw,pitch:best.pitch};
 }
 
-export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,makeCharacter,makeWeapon,attackPose,worldRay,groundSurface,view,height,runSpeed=5}){
+export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,makeCharacter,makeWeapon,attackPose,worldRay,groundSurface,view,height,runSpeed=5,onLabContact}){
  let profile=normalizeStudioCharacter(Save.data.character??{body:'male'}),actor=makeCharacter(profile);
  scene.add(actor.group);actor.group.name='SERNBELD Player';
  let third=Save.data.settings.view==='third',open=false,frame=null,first=false;
@@ -1169,7 +1169,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
  // Developer motion world only: no registry/data download or preview playback in Kael.
  if(new URLSearchParams(location.search).get('motionLab')==='1'){
   import('./gesture-lab.js').then(({createGestureLab})=>{
-   gestureLab=createGestureLab({T,getActor:()=>actor,getPlayer:()=>player,setThird,getThird:()=>third,getWeapons:()=>weapons,makeWeapon,
+   gestureLab=createGestureLab({T,getActor:()=>actor,getPlayer:()=>player,setThird,getThird:()=>third,getWeapons:()=>weapons,makeWeapon,onLabContact,
     moveRoot:(dx,dz)=>{
      const p=player,before=p.pos.clone(),distance=Math.hypot(dx,dz),count=Math.max(1,Math.ceil(distance/.09));
      // Use the same swept candidate/response as ordinary movement. Do not

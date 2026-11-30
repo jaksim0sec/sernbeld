@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {createLabTrainingTarget} from '../src/core/lab-training-target.js';
+const target=createLabTrainingTarget({x:0,z:-1});
+const cast={record:{category:'combat',fieldTags:['physical'],weaponTypes:['sword']},origin:{x:0,y:0,z:0},forward:{x:0,z:-1}};
+assert.equal(target.contact({...cast,forward:{x:0,z:1}}),false);
+assert.equal(target.contact({...cast,origin:{x:0,y:0,z:10}}),false);
+assert.equal(target.contact({...cast,record:{...cast.record,weaponTypes:['bow']}}),false);
+assert.equal(target.contact(cast),true);
+assert.equal(target.state.hits,1);
+target.update(.1);assert(target.state.z<-1);
+target.reset();assert.equal(target.state.z,-1);assert.equal(target.state.hits,0);
+assert.equal(target.contact({...cast,record:{...cast.record,weaponTypes:['greatsword']}}),true);
+for(let i=0;i<12;i++)target.update(1/60);
+assert(target.state.y>.25);assert(target.state.z<-1.2);
+for(let i=0;i<120;i++)target.update(1/60);
+assert.equal(target.state.y,0);assert.equal(target.state.lean,0);assert.equal(target.state.hits,1);
+const blocked=createLabTrainingTarget({x:0,z:-1,clear:()=>false});assert.equal(blocked.contact(cast),false);
+console.log('PASS: lab contact direction, range, unsupported skill, displacement, landing, reset and occlusion');

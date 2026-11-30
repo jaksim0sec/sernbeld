@@ -264,6 +264,18 @@ try{
   return {transition:pausedAt,propIdentity:true,reset:true};
  });
  // The normal world mounts different assets and uses a camera-locked arm in 1P.
+ await page.evaluate(()=>{
+  const d=window.__dev,l=d.avatars.gestureLab,target=d.trainingTarget;
+  d.reset();if(!d.labEntities.get('motion-lab:person')||!d.scene.getObjectByName('motion-lab-human-target'))throw Error('Human training target missing');
+  d.player.teleport(6,-2.7,0,0);d.player.onGround=true;
+  if(!l.equipWeapon('greatsword')||!l.equipSkill('claude.combat.gsweep'))throw Error('Training weapon setup failed');
+  for(let i=0;i<60;i++)d.avatars.update(1/60,i/60,d.combat);
+  if(!l.attack())throw Error('Training attack refused');
+  for(let i=0;i<100;i++){d.avatars.update(1/60,1+i/60,d.combat);target.update(1/60);}
+  if(target.state.hits!==1||target.state.z>=-4.1)throw Error('Training target did not react once to cast');
+  d.reset();if(target.state.hits||target.state.z!==-4)throw Error('Training reset failed');
+  l.equipWeapon('none');
+ });
  await page.goto(home,{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>!!window.__dev?.inventory,{},{timeout:180000});
  await completeCharacterCreation(page);

@@ -54560,14 +54560,31 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     return ray.intersectObjects(fixtures.rampMeshes,false)[0]?.distance??ray.far;
   };
   // The gesture lab imports source-authored meshes and shaders, which need the full bundled Three.js namespace.
-  const avatars=createCharacterRuntime({T:three_module_exports,scene,camera,player,Save:labSave,
+  const {createLabTrainingTarget}=await import('./src/core/lab-training-target.js');
+  const labEntities=createEntityRegistry();
+  const labRegions=createRegionLifecycle({registry:labEntities,save:labSave});
+  const trainingActor=makeCharacter(resolveNpcAppearance({id:'motion-lab:person',name:'연습용 인형',gender:'male'}).character);
+  trainingActor.group.name='motion-lab-human-target';scene.add(trainingActor.group);
+  const trainingTarget=createLabTrainingTarget({ground:fixtures.height,clear:(a,b)=>{
+    const dir=new Vector3(b.x-a.x,b.y-a.y,b.z-a.z),d=dir.length();
+    return d<.001||labRay(a,dir.divideScalar(d),d)>=d-.025;
+  }});
+  const syncTrainingTarget=(dt,t)=>{
+    const s=trainingTarget.state;
+    trainingActor.group.position.set(s.x,s.y,s.z);trainingActor.group.rotation.y=s.yaw;
+    trainingActor.animate(dt,t);trainingActor.model.rotation.x=s.lean;
+  };
+  labRegions.mount('motion-lab',[{id:'motion-lab:person',kind:'training-target',ref:trainingActor,capabilities:{reaction:trainingTarget},setActive:flag=>{trainingActor.group.visible=flag;}}]);
+  syncTrainingTarget(0,0);
+  const onLabContact=({record,origin,forward})=>labEntities.list({capability:'reaction'}).some(e=>labEntities.getCapability(e.id,'reaction').contact({record,origin,forward}));
+  const avatars=createCharacterRuntime({T:three_module_exports,scene,camera,player,Save:labSave,onLabContact,
     getEquipped:()=>null,makeCharacter,
     makeWeapon:id=>{const model=ITEMS[id]?.model;if(!model||!MODELS[model])return null;const weapon=new Mesh(MODELS[model](),view.mat);weapon.userData.handleY=-.08;return weapon;},view,height:PLAYER.height,
     attackPose:maktwoAttackPose,worldRay:labRay,groundSurface:playerFootSurface,runSpeed:PLAYER.run});
   rig.motion=labSave.data.settings.motion;
   const motionTrace=createMotionTrace();let traceRig=null,traceActor=null;
   const motionExperiment={manifest:()=>motionManifest(),rig:()=>measureRig(avatars.actor),replay:options=>replayMotion(makeCharacter,avatars.profile,options),start:()=>{traceActor=avatars.actor;traceRig=measureRig(traceActor);motionTrace.start();},stop:()=>motionTrace.stop(),read:()=>motionTrace.read()};
-  const reset=()=>{combat.swing=null;avatars.gestureLab?.stop();player.teleport(0,0,0,-.10);movementCamera.reset(player);};
+  const reset=()=>{combat.swing=null;avatars.gestureLab?.stop();trainingTarget.reset();syncTrainingTarget(0,0);player.teleport(0,0,0,-.10);movementCamera.reset(player);};
   reset();
   $("hudMapOpen").style.display="none";
   $("bagBtn").style.display="none";
@@ -54590,7 +54607,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     add(avatars.mode==="third"?"1인칭으로 전환":"3인칭으로 전환",()=>{avatars.setThird(avatars.mode!=="third",{persist:false});ui.close(ui.travel);});
     add("카엘 항구로 돌아가기",()=>location.replace(motionLabURL(false)));
     const note=document.createElement("p");note.className="system-menu-note";
-    note.textContent="북쪽: 30°·45°·60° 경사와 90° 벽 / 서쪽: 수영 연못 / 남쪽: 계단과 높이별 턱 / 동쪽: 더미·불규칙 바위·연속 경사. 상단에서 무기와 스킬을 장착한 뒤 일반 공격 입력(J/K 또는 공격 버튼)으로 발동합니다. 비전투 동작은 라이브러리에서 재생할 수 있습니다. 위치와 장비 변경은 저장되지 않습니다.";body.append(note);
+    note.textContent="북쪽: 30°·45°·60° 경사와 90° 벽 / 서쪽: 수영 연못 / 남쪽: 계단과 높이별 턱 / 동쪽: 더미·불규칙 바위·연속 경사. 시작점 북동쪽에는 인간형 연습용 인형(한손검·대검 반응)이 있습니다. 상단에서 무기와 스킬을 장착한 뒤 일반 공격 입력(J/K 또는 공격 버튼)으로 발동합니다. 비전투 동작은 라이브러리에서 재생할 수 있습니다. 위치와 장비 변경은 저장되지 않습니다.";body.append(note);
   };
   const resize=()=>{
     const quality=GRAPHICS[graphicsKey(labSave.data.settings.graphics)];
@@ -54618,7 +54635,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     previewBar.hidden=!ui.travel.hidden;
     rig.update(dt,player,labRay);
     if(player.mode==="walk"&&avatars.mode==="first"&&!player.traversal)maktwoAttackCamera(camera,combat.swing,rig.motion,labRay);
-    avatars.update(dt,t,combat);avatars.applyThirdCamera(dt,rig);avatars.updateTrail(combat);
+    avatars.update(dt,t,combat);trainingTarget.update(dt);syncTrainingTarget(dt,t);avatars.applyThirdCamera(dt,rig);avatars.updateTrail(combat);
     if(motionTrace.active){
       try{
         const actor=avatars.actor,root=player.pos;
@@ -54634,7 +54651,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     ui.setStamina(player,camera,avatars.mode==="third"&&avatars.bodyRoot.visible,ui.travel.hidden);
   };
   renderer.setAnimationLoop(tick);
-  window.__dev={motionLab:true,motionExperiment,collision:{stats:()=>WorldCollision?.debugSnapshot(),probe:(x,z,y)=>{const legacy=playerFloor(x,z,y+PLAYER.step),hit=WorldCollision?.support([x,y,z],{radius:PLAYER.radius,height:PLAYER.body},{maxRise:PLAYER.step});return {legacy,hit,difference:hit?hit.point[1]-legacy:null};}},scene,camera,renderer,renderWaterView,player,input,rig,avatars,fixtures,combat,waterLevel,playerTerrain,playerFloor,playerFootSurface,playerContacts,collidersAt,ui,Save:labSave,reset,frame:()=>tick(performance.now())};
+  window.__dev={motionLab:true,labEntities,trainingTarget,trainingActor,motionExperiment,collision:{stats:()=>WorldCollision?.debugSnapshot(),probe:(x,z,y)=>{const legacy=playerFloor(x,z,y+PLAYER.step),hit=WorldCollision?.support([x,y,z],{radius:PLAYER.radius,height:PLAYER.body},{maxRise:PLAYER.step});return {legacy,hit,difference:hit?hit.point[1]-legacy:null};}},scene,camera,renderer,renderWaterView,player,input,rig,avatars,fixtures,combat,waterLevel,playerTerrain,playerFloor,playerFootSurface,playerContacts,collidersAt,ui,Save:labSave,reset,frame:()=>tick(performance.now())};
 }
 async function boot() {
   const canvas2 = document.getElementById("view");
