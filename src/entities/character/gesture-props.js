@@ -125,7 +125,25 @@ function makeArrowMesh(head, glow, len = 0.74) {
   if (!asset) {
     const shaftG = new THREE.CylinderGeometry(0.0045, 0.0045, len - 0.06, 6); shaftG.rotateX(Math.PI / 2); shaftG.translate(0, 0, (len - 0.06) / 2);
     const hg = new THREE.ConeGeometry(0.012, 0.07, 4); hg.rotateX(Math.PI / 2); hg.translate(0, 0, len - 0.03);
-    asset = {shaftG, hg, finG:new THREE.PlaneGeometry(0.02, 0.09),
+    // Bake the three original rotated fins into one draw, retaining their
+    // positions, winding and UVs (all share the same double-sided material).
+    const plane=new THREE.PlaneGeometry(0.02,0.09), positions=[],uvs=[],indices=[];
+    const pos=plane.attributes.position,uv=plane.attributes.uv;
+    for(let i=0;i<3;i++){
+      const angle=i/3*Math.PI*2,cos=Math.cos(angle),sin=Math.sin(angle),base=positions.length/3;
+      for(let j=0;j<pos.count;j++){
+        const x=pos.getX(j)+0.012,y=pos.getY(j)*Math.cos(Math.PI/2);
+        positions.push(x*cos-y*sin,x*sin+y*cos,0.07+pos.getY(j)*Math.sin(Math.PI/2));
+        uvs.push(uv.getX(j),uv.getY(j));
+      }
+      for(let j=0;j<plane.index.count;j++)indices.push(base+plane.index.getX(j));
+    }
+    plane.dispose();
+    const finG=new THREE.BufferGeometry();
+    finG.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+    finG.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
+    finG.setIndex(indices);finG.computeVertexNormals();
+    asset = {shaftG, hg, finG,
       wood:new THREE.MeshLambertMaterial({color:new THREE.Color('#d9c8a6')}),
       fl:new THREE.MeshBasicMaterial({color:new THREE.Color('#ffd36e'),side:THREE.DoubleSide})};
     for (const resource of Object.values(asset)) { resource.userData.keep=true; shared.push(resource); }
@@ -133,8 +151,7 @@ function makeArrowMesh(head, glow, len = 0.74) {
   }
   const g = new THREE.Group();
   g.add(new THREE.Mesh(asset.shaftG, asset.wood),new THREE.Mesh(asset.hg, head));
-  for (let i = 0; i < 3; i++) { const f = new THREE.Mesh(asset.finG, asset.fl); f.rotation.x = Math.PI / 2; f.position.set(0.012, 0, 0.07);
-    const h = new THREE.Group(); h.add(f); h.rotation.z = i / 3 * Math.PI * 2; g.add(h); }
+  g.add(new THREE.Mesh(asset.finG,asset.fl));
   return g;
 }
 class Weapon {
