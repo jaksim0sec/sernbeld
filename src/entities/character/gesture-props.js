@@ -1006,7 +1006,7 @@ const ANI = {};
   // ---------- shield dome: fresnel shell, faint hex lattice, rising shimmer, hit ripples, bottom-up form / top-down dissolve ----------
   const DOME_FS = `varying vec3 vN,vV,vP; uniform vec3 uCol,uCol2; uniform float uForm,uOut,uTime; uniform vec4 uHit[3];
     float hexd(vec2 p){ p=abs(p); return max(dot(p,vec2(0.866,0.5)),p.y); }
-    void main(){ vec3 n=normalize(vN); float f=pow(1.-abs(dot(n,normalize(vV))),2.4);
+    void main(){ vec3 n=normalize(vN); float f=pow(clamp(1.-abs(dot(n,normalize(vV))),0.,1.),2.4);
       float h=vP.y; // -1..1 over the dome
       float formEdge=uForm*2.2-1.1; if(h>formEdge) discard; float outEdge=1.1-uOut*2.2; if(h>outEdge) discard;
       vec2 sp=vec2(atan(vP.z,vP.x)*3.2,h*5.5); vec2 g=vec2(sp.x+mod(floor(sp.y),2.)*0.5,sp.y); vec2 c=fract(g)-0.5; float hx=1.-smoothstep(0.42,0.47,hexd(c));
@@ -1015,16 +1015,20 @@ const ANI = {};
       float rip=0.; for(int i=0;i<3;i++){ float age=uHit[i].w; if(age<0.||age>1.) continue; float d=acos(clamp(dot(normalize(vP),uHit[i].xyz),-1.,1.)); rip+=exp(-pow((d-age*2.4)*7.,2.))*(1.-age)*1.6; }
       float edge=(1.-smoothstep(0.,0.07,formEdge-h))+(1.-smoothstep(0.,0.07,outEdge-h));
       float k=f*0.85+lattice+band*f+rip+edge*1.3+0.02;
-      vec3 col=mix(uCol2,uCol,clamp(f+edge+rip,0.,1.)); gl_FragColor=vec4(col*k,1.); }`;
+      vec3 col=mix(uCol2,uCol,clamp(f+edge+rip,0.,1.));
+      // Preserve the reference lattice and ripples against a bright outdoor scene.
+      float alpha=clamp(0.09+k*0.62,0.,0.82);
+      vec3 tint=mix(col*0.38,min(col,vec3(1.0)),clamp(k*0.8,0.,1.));
+      gl_FragColor=vec4(tint,alpha); }`;
   ANI.dome = function (o) {
     o = Object.assign({ r: 1.25, col: '#fff1c2', col2: '#ffbf5c', k: 1.6, k2: 1.2, life: 3.6, form: 0.38, follow: null }, o);
     const hits = [new THREE.Vector4(0, 0, 1, -1), new THREE.Vector4(0, 0, 1, -1), new THREE.Vector4(0, 0, 1, -1)];
     const u = { uCol: { value: HDR(o.col, o.k) }, uCol2: { value: HDR(o.col2, o.k2) }, uForm: { value: 0 }, uOut: { value: 0 }, uTime: { value: 0 }, uHit: { value: hits } };
     const g = new THREE.SphereGeometry(1, 48, 24, 0, Math.PI * 2, 0, Math.PI * 0.56);
-    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.NormalBlending,
       vertexShader: `varying vec3 vN,vV,vP; void main(){ vP=position; vec4 w=modelViewMatrix*vec4(position,1.); vN=normalMatrix*normal; vV=-w.xyz; gl_Position=projectionMatrix*w; }`, fragmentShader: DOME_FS }));
     m.renderOrder = 6;
-    const grp = new THREE.Group(); grp.add(m);
+    const grp = new THREE.Group(); grp.name='gesture-aegis-dome'; grp.add(m);
     // equator ornament: thin gold band + four diamonds that slowly orbit
     const bandM = new THREE.MeshBasicMaterial({ color: HDR(o.col2, 1.6), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
     const band = new THREE.Mesh(new THREE.TorusGeometry(1.0, 0.008, 6, 96), bandM); band.rotation.x = Math.PI / 2; band.position.y = 0.06; grp.add(band);
@@ -2129,9 +2133,12 @@ function smoothPts(pts) {
   if(life&&propFamily==='seat')life.book.visible=id==='read'||id==='doze';
   return true;
  }
- function update(time,dt=0){
+ function syncEffectAnchors(){
   scene.updateWorldMatrix(true,true);updateCamera();
   CHAR.T.pelvisPos.copy(local(actor.B.pelvis.getWorldPosition(V())));CHAR.rig.wp[0].copy(local(actor.B.head.getWorldPosition(V())));
+ }
+ function update(time,dt=0){
+  syncEffectAnchors();
   const l=palmFrame('left'),r=palmFrame('right'),mid=l.p.clone().lerp(r.p,.5);
   if(DIR.wpn){
    const W=DIR.wpn;W.group.updateWorldMatrix(true,true);if(W.kind==='bow')W.updateBow(gesturePalmFrame(THREE,actor,'right').position,dt);
@@ -2182,7 +2189,7 @@ function smoothPts(pts) {
  }
  function idle(dt){
   if(!persistent)return;
-  if(settling){frameFx(dt);settling=!!(FX.list.length||PFX.n||SMOKE.n||DIR.trail?.samples.length||SCREEN.flash>.005||LIGHTS.some(L=>L.t<L.life));}
+  if(settling){syncEffectAnchors();frameFx(dt);settling=!!(FX.list.length||PFX.n||SMOKE.n||DIR.trail?.samples.length||SCREEN.flash>.005||LIGHTS.some(L=>L.t<L.life));}
  }
  function setVisible(value){if(DIR.wpn)DIR.wpn.group.visible=!!value;scene.visible=!!value;if(overlay){overlay.style.display=value?'':'none';if(!value)overlay.style.opacity='0';}}
  function tickTail(dt){tail+=dt;frameFx(dt);return tail<5&&(FX.list.length>0||PFX.n>0||SMOKE.n>0||DIR.trail?.samples.length>0);}

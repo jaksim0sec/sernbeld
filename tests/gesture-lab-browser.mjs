@@ -48,10 +48,11 @@ try{
   ['claude.emotion.think',40,null],
   ['claude.food.drink',45,null],
   ['claude.combat.mend',35,'magic'],
+  ['claude.combat.aegis',50,'aegis'],
   ['claude.reaction.hit.front.none',12,null]
  ]){
   if(!(await page.locator('#gestureLabPicker[open]').count()))await open();
-  const type={'claude.combat.slash':'sword','claude.combat.gsweep':'greatsword','claude.combat.bolt':'wand','claude.combat.shot':'bow','claude.combat.mend':'wand'}[id];
+  const type={'claude.combat.slash':'sword','claude.combat.gsweep':'greatsword','claude.combat.bolt':'wand','claude.combat.shot':'bow','claude.combat.mend':'wand','claude.combat.aegis':'wand'}[id];
   if(type)await page.locator('#gestureLabPicker select[aria-label="실제 무기 장착"]').selectOption(type);
   await page.locator('[data-gesture-id="'+id+'"]').click();
   if(type)await page.evaluate(id=>{const d=window.__dev,l=d.avatars.gestureLab;if(l.active||l.equippedSkill!==id)throw Error('Selection cast or did not equip');const w=l.weaponObject;if(!w?.visible)throw Error('Equipment not visible before cast');d.input.attackQueued=true;d.frame();if(l.active!==id||w!==l.weaponObject)throw Error('Attack input failed or replaced equipment');},id);
@@ -60,7 +61,7 @@ try{
    const pose=()=>a.bones.flatMap(b=>b.quaternion.toArray());
    const initial=pose();
    if(!lab.visuals)throw Error('Source visual initialization failed '+id);
-   const expected={'claude.combat.slash':'sword','claude.combat.gsweep':'greatsword','claude.combat.bolt':'wand','claude.combat.shot':'bow','claude.combat.mend':'wand'}[id];
+   const expected={'claude.combat.slash':'sword','claude.combat.gsweep':'greatsword','claude.combat.bolt':'wand','claude.combat.shot':'bow','claude.combat.mend':'wand','claude.combat.aegis':'wand'}[id];
    if(expected){const w=a.group.getObjectByName('gesture-source-weapon');if(!w||w.userData.sourceWeapon!==expected||w.parent!==a.B[expected==='bow'?'hand_left':'hand_right']||!w.visible||!w.children.some(m=>m.isMesh&&m.geometry.attributes.position.count>0))throw Error('Source weapon missing or not held '+id);}
    if(lab.active!==id)throw Error('Gesture selection failed '+id+' active='+lab.active);
    let changed=false;
@@ -71,6 +72,12 @@ try{
     if(!lab.active)throw Error('Unexpected preview termination '+id+' frame '+n);
    }
    if(!changed)throw Error('No pose change '+id);
+   if(id==='claude.combat.aegis'){
+    const dome=a.group.getObjectByName('gesture-aegis-dome');
+    const shell=dome?.children[0];
+    if(!dome||!dome.visible||!shell?.visible||!(shell.material.uniforms.uForm.value>.95)||lab.visuals.fired!==1)throw Error('Aegis did not form');
+   }
+   if(id==='claude.combat.mend'&&(!lab.visuals.fired||!lab.visuals.effects))throw Error('Mend FX did not start');
    if(d.player.pos.distanceTo(root)>1e-8)throw Error('Gesture moved physics root '+id);
    if(d.avatars.mode!=='third')throw Error('Preview not third-person');
    d.avatars.applyThirdCamera(1/60,d.rig);d.renderer.render(d.scene,d.camera);
@@ -78,6 +85,13 @@ try{
   },{id,frames});
   checked.push(state);
   if(screenshot)await page.screenshot({path:'test-results/gesture-'+screenshot+'.png'});
+  if(id==='claude.combat.aegis')await page.evaluate(()=>{
+   const d=window.__dev,a=d.avatars.actor,l=d.avatars.gestureLab,w=l.weaponObject;
+   for(let n=0;n<60;n++)d.avatars.update(1/60,1+n/60,d.combat);
+   if(l.active||l.weaponObject!==w||!a.group.getObjectByName('gesture-aegis-dome'))throw Error('Aegis lost its tail after cast');
+   for(let n=0;n<240;n++)d.avatars.update(1/60,2+n/60,d.combat);
+   if(a.group.getObjectByName('gesture-aegis-dome'))throw Error('Aegis did not expire');
+  });
   await page.evaluate(()=>{const d=window.__dev;d.avatars.gestureLab.stop();d.avatars.update(1/60,0,d.combat);
    d.avatars.gestureLab.equipWeapon('none');if(d.avatars.actor.group.getObjectByName('gesture-preview-props')||d.avatars.actor.group.getObjectByName('gesture-source-weapon'))throw Error('Props leaked after unequip');});
  }

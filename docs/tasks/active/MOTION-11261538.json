@@ -50,5 +50,5 @@
     "MOVEMENT-002",
     "NPC-11252115"
   ],
-  "next": "T7 equipped stance/gait continuity implemented for grounded third-person movement; direct browser regression, all weapon visual/contact checks and Pages deployment pending. Production skill balance, hit resolution and Kael registration remain separate."
+  "next": "T7 Aegis visual compositing and tail anchor correction, focused Aegis/Mend browser assertions added; exact visual symptom and new deployment not yet verified. Existing gait/contact verification and production skill integration remain separate."
 }

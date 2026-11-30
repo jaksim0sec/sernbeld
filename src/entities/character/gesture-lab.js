@@ -143,9 +143,9 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
  }
  function update(dt,combat){
   attach();guard(combat);if(registry)syncGear();const step=Math.max(0,Math.min(.12,dt));
-  if(!active?.cast)gear?.idle(step);
   if(!active){if(tail&&(tail.actor!==getActor()||!allowed()||!tail.tickTail(step))){tail.dispose();tail=null;}
-   idleStance(step,combat);return;}
+   idleStance(step,combat);gear?.idle(step);return;}
+  if(!active.cast)gear?.idle(step);
   const a=active,actor=a.actor;
   try{
    const step=Math.max(0,Math.min(.12,dt));
