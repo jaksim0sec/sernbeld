@@ -42,8 +42,12 @@ const rgb=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255);
 const isHex=x=>typeof x==='string'&&/^#[0-9a-f]{6}$/i.test(x);
 const clamp=x=>Math.min(1,Math.max(0,x));
 const saturation=c=>{const max=Math.max(...c);return max===0?0:(max-Math.min(...c))/max;};
+// Immutable per-cast palette objects are short-lived; memoize repeated particle colors.
+const tintCache=new WeakMap();
 export function tintMagicColor(source,palette){
  if(!palette||!isHex(source)||!isHex(palette.primary)||!isHex(palette.sourcePrimary))return source;
+ let cache=tintCache.get(palette);if(!cache){cache=new Map();tintCache.set(palette,cache);}
+ if(cache.has(source))return cache.get(source);
  const c=rgb(source),base=rgb(palette.sourcePrimary),target=rgb(palette.primary);
  const sat=saturation(c),bs=saturation(base),ts=saturation(target);
  if(sat<.015||bs<.015||ts<.015)return source;
@@ -51,5 +55,5 @@ export function tintMagicColor(source,palette){
  const v=clamp(tv*value/bv),s=clamp(ts*sat/bs);
  const normalized=target.map(x=>(x-Math.min(...target))/(tv-Math.min(...target)));
  const out=normalized.map(x=>Math.round(255*v*(1-s+s*x)).toString(16).padStart(2,'0'));
- return '#'+out.join('');
+ const result='#'+out.join('');if(Object.isFrozen(palette))cache.set(source,result);return result;
 }
