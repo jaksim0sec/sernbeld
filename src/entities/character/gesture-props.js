@@ -2036,7 +2036,7 @@ function smoothPts(pts) {
 
  // Studio-v1 adapter. FX use a stable world frame; held life props retain their local frame.
  const attached=[], owned=[], disposed=new Set(), glowMaterials=new Map();
- const fxLevel=()=>setFxLevel(quality);
+ const fxLevel=()=>{setFxLevel(quality);if(worldEffects)scene.visible=quality>0;};
  const clamp=x=>Math.max(0,Math.min(1,x)), smooth=x=>{x=clamp(x);return x*x*(3-2*x);};
  const idOf=r=>r.id.split('.').at(-1);
  const family=r=>r.category==='carry'&&['walkBox','pick','put','turnBox'].includes(idOf(r))?'crate':r.category==='life'&&['sit','seatIdle','stand','read','doze'].includes(idOf(r))?'seat':r.category==='life'&&['hammer','toHammer','fromHammer'].includes(idOf(r))?'hammer':r.category==='life'&&['mine','toMine','fromMine'].includes(idOf(r))?'mine':r.id;
@@ -2136,7 +2136,7 @@ function smoothPts(pts) {
   overlay=document.createElement('div');overlay.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:8;opacity:0;mix-blend-mode:screen';document.body.append(overlay);
  }
  }catch(error){dispose();throw error;}
- function flashFrame(dt){updateScreen(dt);if(overlay){overlay.style.background='#'+SCREEN.flashCol.getHexString();overlay.style.opacity=String(Math.min(.75,SCREEN.flash));}shake*=Math.exp(-dt*12);}
+ function flashFrame(dt){updateScreen(dt);if(overlay){overlay.style.background='#'+SCREEN.flashCol.getHexString();overlay.style.opacity=String(quality>0?Math.min(.75,SCREEN.flash):0);}shake*=Math.exp(-dt*12);}
  function frameFx(dt){updateFx(dt);updateLights(dt);flashFrame(dt);if(DIR.wpn)DIR.wpn.u.uTime.value=FX.time;if(DIR.trail)DIR.trail.update(FX.time);}
  function begin(next,options={}){
   if(!persistent||next.category!=='combat'||next.weaponTypes[0]!==DIR.wpn?.kind)return false;
@@ -2168,7 +2168,7 @@ function smoothPts(pts) {
    DIR.swing.push({b:W.baseWorld(V()),t:W.tipWorld(V()),time});if(DIR.swing.length>400)DIR.swing.shift();
   }
   if(time<prev){prev=-1;fired.clear();}
-  for(const ev of events){if(!DIR.fxOn&&!ev.core)continue;if(ev.until!=null){if(time>=ev.t&&prev<=ev.until)ev.fn(ctx,Math.min((time-ev.t)/(ev.until-ev.t),1),dt);}
+  for(const ev of events){if(!DIR.fxOn&&!ev.core&&!onCombatQuery)continue;if(ev.until!=null){if(time>=ev.t&&prev<=ev.until)ev.fn(ctx,Math.min((time-ev.t)/(ev.until-ev.t),1),dt);}
    else if(!fired.has(ev)&&ev.t<=time&&ev.t>=prev-1e-6){fired.add(ev);ev.fn(ctx);}}
   if(DIR.trail)DIR.trail.record(FX.time);
   if(held){

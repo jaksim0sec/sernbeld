@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {createEntityRegistry} from '../src/core/entity-registry.js';
-import {createCombatHealth,createCombatResolver} from '../src/core/combat-resolver.js';
+import {createCombatHealth,createCombatResolver,applyCombatReaction} from '../src/core/combat-resolver.js';
 const registry=createEntityRegistry(),hits=[];
 function actor(id,x,region='lab'){const hp=createCombatHealth();registry.register({id,kind:'test',region,ref:hp,capabilities:{combat:{...hp,body:()=>({x,y:0,z:0,radius:.3,height:1.65})}}});return hp;}
 const a=actor('player',0),b=actor('target',2),c=actor('other',1,'other');
@@ -15,4 +15,12 @@ const counter=resolver.begin({sourceId:'target',damage:10});assert.equal(resolve
 const lethal=resolver.begin({sourceId:'player',damage:500});assert.equal(resolver.segment(lethal,from,to).hit.damage,76);assert.equal(b.health(),0);assert.equal(resolver.begin({sourceId:'target',damage:10}),null);
 assert.equal(hits.length,3);b.reset();assert.equal(b.health(),100);registry.remove('player');assert.equal(resolver.segment(lethal,from,to),null);
 assert.equal(resolver.begin({sourceId:'target',damage:NaN}),null);
-console.log('PASS: reciprocal combat, wall, cast deduplication, HP clamp, defeat, region isolation and reset');
+const changes=[];const health=createCombatHealth({max:20,onChange:(hp,before,hit)=>changes.push({hp,before,hit})});
+assert(health.receive({damage:50}));assert.deepEqual(changes[0],{hp:0,before:20,hit:{damage:20,hp:0,defeated:true}});
+assert.equal(health.receive({damage:1}),false);assert.equal(changes.length,1);
+const calls=[];const joints=['pelvis','waist','ribcage','head','upper_arm_left','upper_arm_right','forearm_left','forearm_right'];
+const rig={B:Object.fromEntries(joints.map(n=>[n,{rotateX:v=>calls.push([n,v]),rotateZ:v=>calls.push([n,v])}])),group:{position:{x:0,z:0},rotation:{y:0},updateWorldMatrix(){}}};
+applyCombatReaction(rig,{origin:{x:0,z:1},reaction:'heavy'},.08);
+for(const joint of joints)assert(calls.some(([n,v])=>n===joint&&Number.isFinite(v)&&Math.abs(v)>0),joint);
+calls.length=0;applyCombatReaction(rig,{origin:{x:0,z:1},reaction:'heavy'},.7);assert.equal(calls.length,0);
+console.log('PASS: reciprocal combat, wall, cast deduplication, HP clamp, defeat, region isolation, reset and reaction joint coverage');

@@ -54,5 +54,5 @@
     "MOVEMENT-002",
     "NPC-11252115"
   ],
-  "next": "T7 shared combat exchange: validate motion lab reciprocal hits, ranged/area collisions, reactions and existing root motion in browser; final integration and deployment pending."
+  "next": "T7 combat follow-up: verify HP/reaction and persistent defeat regressions, effects-off ranged/area hits, reciprocal browser combat and final deployment; NOT RUN in connector-only session."
 }

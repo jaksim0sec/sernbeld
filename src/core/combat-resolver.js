@@ -13,7 +13,7 @@ function sphere(from,d,c,r){
 export function createCombatHealth({max=100,hp=max,onChange=()=>{}}={}){
  if(!Number.isFinite(max)||max<=0)throw new TypeError('Invalid HP');
  let value=Math.max(0,Math.min(max,Number.isFinite(hp)?hp:max));
- return {max,health:()=>value,alive:()=>value>0,receive(hit){if(value<=0||!Number.isFinite(hit.damage)||hit.damage<=0)return false;const before=value;value=Math.max(0,value-hit.damage);onChange(value,before,hit);return true;},reset(){value=max;onChange(value,value,null);}};
+ return {max,health:()=>value,alive:()=>value>0,receive(hit){if(value<=0||!Number.isFinite(hit.damage)||hit.damage<=0)return false;const before=value;value=Math.max(0,value-hit.damage);onChange(value,before,{...hit,damage:before-value,hp:value,defeated:value===0});return true;},reset(){value=max;onChange(value,value,null);}};
 }
 export function createCombatResolver({registry,worldRay=(_o,_d,d)=>d,onHit=()=>{}}){
  const issued=new WeakSet();
@@ -64,10 +64,20 @@ export function createCombatResolver({registry,worldRay=(_o,_d,d)=>d,onHit=()=>{
 // Apply after normal pose evaluation; no root or camera writes.
 export function applyCombatReaction(actor,hit,age){
  if(!actor?.B||!hit||!Number.isFinite(age)||age<0||age>=.65)return;
- const w=Math.min(1,age/.055)*Math.exp(-age*(hit.reaction==='heavy'?4:6))*(hit.reaction==='hit'?1:1.35);
+ const heavy=hit.reaction==='heavy'||hit.reaction==='blast';
+ // Fast recoil, followed by a controlled recovery. Evaluate after the base pose.
+ const w=Math.min(1,(age+.012)/.065)*Math.exp(-age*(heavy?4:6))*(heavy?1.35:1);
  const p=actor.group.position,y=actor.group.rotation.y,dx=hit.origin.x-p.x,dz=hit.origin.z-p.z,n=Math.hypot(dx,dz)||1;
  const side=(dx*Math.cos(y)-dz*Math.sin(y))/n,front=(dx*Math.sin(y)+dz*Math.cos(y))/n;
- actor.B.ribcage?.rotateX(-front*.28*w);actor.B.ribcage?.rotateZ(side*.22*w);
- actor.B.head?.rotateX(-front*.16*w);actor.B.head?.rotateZ(side*.12*w);
+ actor.B.pelvis?.rotateX(-front*.12*w);actor.B.pelvis?.rotateZ(side*.09*w);
+ actor.B.waist?.rotateX(-front*.16*w);actor.B.waist?.rotateZ(side*.11*w);
+ actor.B.ribcage?.rotateX(-front*.34*w);actor.B.ribcage?.rotateZ(side*.28*w);
+ actor.B.head?.rotateX(-front*.19*w);actor.B.head?.rotateZ(side*.16*w);
+ for(const [name,sign] of [['left',1],['right',-1]]){
+  const arm=actor.B['upper_arm_'+name],forearm=actor.B['forearm_'+name];
+  arm?.rotateX(-(.26+.22*front)*w);arm?.rotateZ(sign*(.18+.10*side*sign)*w);
+  forearm?.rotateX(-.24*w);
+ }
+ // Keep feet under movement authority; never translate the rig root here.
  actor.group.updateWorldMatrix(true,true);
 }
