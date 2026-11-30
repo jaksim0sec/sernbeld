@@ -1,4 +1,5 @@
 import {compileSkill} from '../core/skill-engine.js';
+import {manaNatureProfiles,getManaNature} from '../core/mana-natures.js';
 import {createSkillRunner} from '../core/skill-runner.js';
 import {MAX_SKILL_ACTIONS, distributeEvenly, normalizeShares, moveSlot, orbitSlots, makeOrbitGradient} from './skill-orbit-model.js';
 
@@ -16,7 +17,7 @@ function loadDraft(saved) {
     return {...saved.config,actions:normalizeShares(saved.config.actions.map((action,index)=>({...action,slot:action.slot??index})).sort((a,b)=>a.slot-b.slot))};
   if(saved?.version===1 && saved.config?.baseAction==='thrust') {
     const c=saved.config;
-    return {discipline:'physical',manaInjection:c.manaInjection,actions:[{action:'thrust',speed:c.speed,repeat:c.repeat,power:c.power,share:100,slot:0}]};
+    return {discipline:'physical',manaInjection:c.manaInjection,actions:[{action:'thrust',speed:c.speed,repeat:c.repeat,power:c.power,share:100,slot:0,...(c.manaNature===undefined?{}:{manaNature:c.manaNature})}]};
   }
   return fresh();
 }
@@ -157,6 +158,12 @@ export function createSkillWorkbench({library,canOpen,enter,leave,cast,actor=()=
       <span class="skill-mini-group-label skill-mini-group-label-speed">속도</span><span class="skill-mini-group-label skill-mini-group-label-repeat">반복</span>
       <div class="skill-mini-center">${rune()}<strong>찌르기</strong><small>마력 ${action.share}%</small><small class="skill-mini-summary">×${action.speed} · ${action.repeat}회</small></div>
       <button type="button" class="skill-mini-remove" aria-label="선택한 행동 삭제" title="선택한 행동 삭제">${icon("ui-trash")}<span>삭제</span></button>`;
+    const choice=document.createElement('select');choice.setAttribute('aria-label','마력 성질');choice.title='마나가 주입된 행동의 마력 성질';
+    choice.style.cssText='max-width:5rem;font:inherit;font-size:.7rem;color:inherit;background:var(--seed-panel,#242424);border:0;border-radius:.35rem;padding:.15rem .2rem';
+    for(const profile of [{id:'',name:'기본 성질'},...manaNatureProfiles]){const opt=document.createElement('option');opt.value=profile.id;opt.textContent=profile.name;choice.append(opt);}
+    choice.value=action.manaNature??'';choice.style.color=getManaNature(choice.value)?.color??'';
+    choice.addEventListener('change',()=>{config.actions=config.actions.map(item=>{if(item.slot!==selected)return item;const next={...item};if(choice.value)next.manaNature=choice.value;else delete next.manaNature;return next;});render();});
+    mini.querySelector('.skill-mini-center').append(choice);
     const controls=[...SPEEDS.map((value,i)=>({type:'speed',value,angle:-150+i*60})),...REPEATS.map((value,i)=>({type:'repeat',value,angle:30+i*60}))];
     controls.forEach(({type,value,angle})=>{
       const b=document.createElement('button');b.type='button';
