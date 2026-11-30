@@ -72,6 +72,8 @@ export function createSkillFragmentRegistry(records) {
   }
   return Object.freeze({
     get: id => byId.get(id) ?? null,
+    // Canonical IDs are authoritative; legacy motion aliases require explicit opt-in.
+    resolve: (id,{allowLegacyMotion=false}={}) => byId.get(id) ?? (allowLegacyMotion ? byMotionAlias.get(id) : null) ?? null,
     getByMotion: id => byMotionAlias.get(id) ?? null,
     list: () => [...byId.values()]
   });

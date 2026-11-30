@@ -41,11 +41,15 @@ export function createStatusEffectLedger({policies={}}={}){
  clear(){active.clear();seen.clear();now=0;}};
 }
 
-export function createLabActionPlan(record,{mana=0,repeat=1,speed=1,power=1,distribution='even',nature}={}){
+export function createLabActionPlan(record,{mana=0,repeat=1,speed=1,power=1,distribution='even',nature,fragmentId}={}){
+ const fragment=skillFragments.getByMotion(record?.id);
+ // The current lab contact adapter supports the registered default fragment per
+ // motion. Reject other IDs instead of silently paying for a different action.
+ if(fragmentId!==undefined&&fragment?.id!==fragmentId)return null;
  const policy=labActionPolicy(record);
  if(!policy||!Number.isFinite(record.duration)||record.duration<=0||
  !Number.isSafeInteger(mana)||mana<0||!Number.isInteger(repeat)||repeat<1||repeat>3||
  ![.75,1,1.25].includes(speed)||![.75,1,1.25].includes(power)||!['even','last'].includes(distribution)||(nature!==undefined&&!MANA_NATURES.includes(nature)))return null;
- const duration=record.duration/speed,steps=Array.from({length:repeat},(_,i)=>({at:i*duration,action:record.id,power,speed,nature:nature??defaultManaNature(record.id),mana:distribution==='last'?(i===repeat-1?mana:0):Math.floor(mana/repeat)+(i<mana%repeat?1:0)}));
- return {duration:duration*repeat,steps,cost:{mana,stamina:fragmentStaminaCost(skillFragments.getByMotion(record.id),repeat,speed,power)}};
+ const duration=record.duration/speed,steps=Array.from({length:repeat},(_,i)=>({at:i*duration,action:fragment.id,power,speed,nature:nature??defaultManaNature(record.id),mana:distribution==='last'?(i===repeat-1?mana:0):Math.floor(mana/repeat)+(i<mana%repeat?1:0)}));
+ return {duration:duration*repeat,steps,cost:{mana,stamina:fragmentStaminaCost(fragment,repeat,speed,power)}};
 }

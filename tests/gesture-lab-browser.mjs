@@ -144,11 +144,11 @@ try{
  await page.evaluate(()=>{const l=window.__dev.avatars.gestureLab;if(l.active||l.equippedSkill!=='claude.combat.mend')throw Error('Quick selection did not equip or autoplayed');});
  await page.locator('[data-gesture-quick="sword"]').click();
  assert.equal(await page.locator('[data-gesture-quick-skill="claude.combat.mend"]').count(),0);
- await page.locator('[data-gesture-quick-skill="claude.combat.slash"]').click();
+ await page.locator('[data-gesture-quick-skill="claude.combat.slash"][data-skill-fragment-id="sword.slash"]').click();
  assert.equal(await page.locator('#gestureLabPicker[open]').count(),0);
  const loadout=await page.evaluate(()=>{
   const d=window.__dev,l=d.avatars.gestureLab,w=l.weaponObject,record=l.equippedWeapon,initial=l.castCount;
-  if(l.active||!w?.visible||!record||l.equippedSkill!=='claude.combat.slash')throw Error('Equip is not persistent or autoplayed');
+  if(l.active||!w?.visible||!record||l.equippedSkill!=='claude.combat.slash'||l.equippedFragmentId!=='sword.slash')throw Error('Canonical fragment equip is not persistent or autoplayed');
   d.reset();d.frame();document.getElementById('statLabMana').value='0';
   for(let k=0;k<2;k++){
    d.frame();d.input.attackQueued=true;d.frame();if(l.active!=='claude.combat.slash')throw Error('Attack input not routed to equipped skill');
@@ -211,7 +211,7 @@ try{
   p.swimming=oldSwim;
   for(let n=0;n<60;n++)d.avatars.update(1/60,7+n/60,d.combat);
   if(!w.visible||l.weaponObject!==w)throw Error('Carry did not recover from swim');
-  if(!l.equipSkill('claude.combat.backhand')||l.active||l.weaponObject!==w)throw Error('Skill swap replaced weapon or autoplayed');
+  if(!l.equipSkill('sword.backhand')||l.equippedFragmentId!=='sword.backhand'||l.active||l.weaponObject!==w)throw Error('Skill swap replaced weapon or autoplayed');
   if(l.equipSkill('claude.combat.shot'))throw Error('Incompatible skill accepted');
   if(!l.equipWeapon('bow')||l.equippedSkill||l.weaponObject===w||l.weaponObject?.parent!==d.avatars.actor.B.hand_left||w.parent)throw Error('Weapon swap did not update equipment');
   if(!l.equipWeapon('none')||l.weaponObject||l.equippedWeapon||l.equippedSkill)throw Error('Unequip failed');
