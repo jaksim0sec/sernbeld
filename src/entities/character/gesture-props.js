@@ -4,7 +4,7 @@
 import {mountWeapon} from './avatar-motion.js';
 import {gesturePalmFrame} from './gesture-retarget.js';
 
-export function createGestureProps(THREE,actor,record,{getCamera,quality=2,mana=1}={}){
+export function createGestureProps(THREE,actor,record,{getCamera,quality=2,mana=1,persistent=false}={}){
 // Validate capabilities before allocating a scene or touching the actor.
 const missing=["BoxGeometry","BufferAttribute","BufferGeometry","CanvasTexture","CatmullRomCurve3","CircleGeometry","Color","ConeGeometry","CylinderGeometry","DataTexture","Euler","ExtrudeGeometry","Float32BufferAttribute","Group","IcosahedronGeometry","InstancedBufferAttribute","InstancedBufferGeometry","InstancedMesh","LatheGeometry","Matrix4","Mesh","MeshBasicMaterial","MeshLambertMaterial","MeshToonMaterial","OctahedronGeometry","PlaneGeometry","PointLight","Quaternion","ShaderMaterial","Shape","Skeleton","SphereGeometry","TorusGeometry","TubeGeometry","Vector2","Vector3","Vector4"].filter(k=>typeof THREE[k]!=='function');
 if(missing.length)throw Error('Incomplete gesture visual Three.js namespace: '+missing.join(', '));
@@ -2025,6 +2025,7 @@ function smoothPts(pts) {
  const idOf=r=>r.id.split('.').at(-1);
  const family=r=>r.category==='carry'&&['walkBox','pick','put','turnBox'].includes(idOf(r))?'crate':r.category==='life'&&['sit','seatIdle','stand','read','doze'].includes(idOf(r))?'seat':r.category==='life'&&['hammer','toHammer','fromHammer'].includes(idOf(r))?'hammer':r.category==='life'&&['mine','toMine','fromMine'].includes(idOf(r))?'mine':r.id;
  const propFamily=family(record);
+ let settling=false;
  let id=idOf(record),prev=-1,tail=0,held=null,fixture=null,parcel=null,life=null,food=null,setDown=null,grabFrom=null,placed=V(0,.76,.5),events=[],fired=new Set(),ctx=null;
  const local=p=>scene.worldToLocal(p),dirLocal=p=>p.transformDirection(new THREE.Matrix4().copy(scene.matrixWorld).invert());
  const palm=(s)=>local(gesturePalmFrame(THREE,actor,s).position);
@@ -2110,12 +2111,17 @@ function smoothPts(pts) {
  }
  setupEvents();
  actor.group.add(scene);
- if(typeof document!=='undefined'&&(record.category==='combat'||record.category==='reaction')){
+ if(typeof document!=='undefined'&&(persistent||record.category==='combat'||record.category==='reaction')){
   overlay=document.createElement('div');overlay.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:8;opacity:0;mix-blend-mode:screen';document.body.append(overlay);
  }
  }catch(error){dispose();throw error;}
  function flashFrame(dt){updateScreen(dt);if(overlay){overlay.style.background='#'+SCREEN.flashCol.getHexString();overlay.style.opacity=String(Math.min(.75,SCREEN.flash));}shake*=Math.exp(-dt*12);}
  function frameFx(dt){updateFx(dt);updateLights(dt);flashFrame(dt);if(DIR.wpn)DIR.wpn.u.uTime.value=FX.time;if(DIR.trail)DIR.trail.update(FX.time);}
+ function begin(next,options={}){
+  if(!persistent||next.category!=='combat'||next.weaponTypes[0]!==DIR.wpn?.kind)return false;
+  record=next;id=idOf(next);quality=options.quality??quality;DIR.mod.m=options.mana??mana;fxLevel();
+  SCREEN.hitstop=0;settling=false;DIR.wpn.setDissolve(1);setupEvents();return true;
+ }
  function change(next){
   if(family(next)!==propFamily||next.category==='combat'||next.category==='reaction')return false;
   record=next;id=idOf(record);prev=-1;fired.clear();
@@ -2168,7 +2174,17 @@ function smoothPts(pts) {
   prev=time;frameFx(dt);
  }
  function advance(dt){if(SCREEN.hitstop>0){SCREEN.hitstop=Math.max(0,SCREEN.hitstop-dt);return 0;}return dt;}
- function finish(){DIR.trail?.stop();for(const g of attached)g.visible=false;tail=0;}
+ function finish(){
+  DIR.trail?.stop();tail=0;SCREEN.hitstop=0;
+  if(!persistent){for(const g of attached)g.visible=false;return;}
+  settling=true;const W=DIR.wpn;if(W){W.setDissolve(1);W.u.uWGlow.value=0;W.u.uSweep.value=-9;
+   if(W.kind==='bow'){W.nock=false;W.drawT=0;W.draw=0;W.twang=0;W.str.mid.copy(W.str.rest);W.layString();}}
+ }
+ function idle(dt){
+  if(!persistent)return;
+  if(settling){frameFx(dt);settling=!!(FX.list.length||PFX.n||SMOKE.n||DIR.trail?.samples.length||SCREEN.flash>.005||LIGHTS.some(L=>L.t<L.life));}
+ }
+ function setVisible(value){if(DIR.wpn)DIR.wpn.group.visible=!!value;scene.visible=!!value;if(overlay){overlay.style.display=value?'':'none';if(!value)overlay.style.opacity='0';}}
  function tickTail(dt){tail+=dt;frameFx(dt);return tail<5&&(FX.list.length>0||PFX.n>0||SMOKE.n>0||DIR.trail?.samples.length>0);}
  function dispose(){
   for(const fx of FX.list)fx.dispose?.();FX.list.length=0;
@@ -2176,5 +2192,5 @@ function smoothPts(pts) {
   overlay?.remove();for(const g of attached)disposeGroup(g);for(const g of owned)disposeGroup(g);disposeGroup(scene);
   for(const x of [TOON_GRAD,ROCK_GEO,ROCK_MAT,SPIKE_GEO,ICE_MAT,ICE_CORE,ORB_GEO,...shared,...Object.values(CRACK_TEX)])disposeOne(x);
  }
- return {update,advance,change,finish,tickTail,dispose,actor,stats:()=>({sourceEvents:events.length,fired:fired.size,effects:FX.list.length,particles:PFX.n+SMOKE.n,weapon:DIR.wpn?.kind??null})};
+ return {update,advance,change,begin,finish,idle,setVisible,tickTail,dispose,actor,get weapon(){return DIR.wpn?.group??null;},stats:()=>({sourceEvents:events.length,fired:fired.size,effects:FX.list.length,particles:PFX.n+SMOKE.n,weapon:DIR.wpn?.kind??null})};
 }

@@ -54559,18 +54559,15 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     ray.far=maktwoWorldRay(origin,dir,limit);
     return ray.intersectObjects(fixtures.rampMeshes,false)[0]?.distance??ray.far;
   };
-  let testSword=false,nextHand="right",fantasyPreview=null,pendingFantasy=null;
-  const fantasyModes=[{"id":"fantasyAttackCrescent","label":"초승달 · 검","sword":true},{"id":"fantasyAttackStarlight","label":"별빛 · 검","sword":true},{"id":"fantasyAttackRibbon","label":"빛의 리본 · 검","sword":true},{"id":"fantasyAttackRune","label":"룬 파동 · 맨손","sword":false},{"id":"fantasyAttackNova","label":"성운 · 맨손","sword":false}];
-  const cancelFantasy=()=>{if(avatars.actor?._schoolyardMotion?.active?.startsWith("fantasyAttack"))avatars.actor._schoolyardMotion.cancel();};
   // The gesture lab imports source-authored meshes and shaders, which need the full bundled Three.js namespace.
   const avatars=createCharacterRuntime({T:three_module_exports,scene,camera,player,Save:labSave,
-    getEquipped:side=>testSword&&side==="right"?{definitionId:"apprentice_sword",wear:0}:null,makeCharacter,
+    getEquipped:()=>null,makeCharacter,
     makeWeapon:id=>{const model=ITEMS[id]?.model;if(!model||!MODELS[model])return null;const weapon=new Mesh(MODELS[model](),view.mat);weapon.userData.handleY=-.08;return weapon;},view,height:PLAYER.height,
     attackPose:maktwoAttackPose,worldRay:labRay,groundSurface:playerFootSurface,runSpeed:PLAYER.run});
   rig.motion=labSave.data.settings.motion;
   const motionTrace=createMotionTrace();let traceRig=null,traceActor=null;
   const motionExperiment={manifest:()=>motionManifest(),rig:()=>measureRig(avatars.actor),replay:options=>replayMotion(makeCharacter,avatars.profile,options),start:()=>{traceActor=avatars.actor;traceRig=measureRig(traceActor);motionTrace.start();},stop:()=>motionTrace.stop(),read:()=>motionTrace.read()};
-  const reset=()=>{combat.swing=null;pendingFantasy=null;cancelFantasy();player.teleport(0,0,0,-.10);movementCamera.reset(player);};
+  const reset=()=>{combat.swing=null;avatars.gestureLab?.stop();player.teleport(0,0,0,-.10);movementCamera.reset(player);};
   reset();
   $("hudMapOpen").style.display="none";
   $("bagBtn").style.display="none";
@@ -54579,16 +54576,9 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   $("clock").textContent="모션 테스트 공간";
   document.querySelector(".hud-world-kicker").textContent="개발자 모드";
   $("goal").textContent="";
-  const previewBar=document.createElement("div");previewBar.id="motionLabPreviews";previewBar.setAttribute("role","group");previewBar.setAttribute("aria-label","신규 모션 직접 재생");
-  for(const mode of fantasyModes){
-    const button=document.createElement("button");button.type="button";button.dataset.motionPreview=mode.id;
-    button.textContent=mode.label.split(" · ")[0];button.title=mode.label;button.setAttribute("aria-label",mode.label+" 모션 재생");
-    button.addEventListener("click",()=>{pendingFantasy=mode;});
-    previewBar.append(button);
-  }
+  const previewBar=document.createElement("div");previewBar.id="motionLabPreviews";previewBar.setAttribute("role","group");previewBar.setAttribute("aria-label","무기와 스킬 장착");
   document.body.append(previewBar);
   ui.renderTravel=()=>{
-    pendingFantasy=null;
     $("systemMenuTitle").textContent="모션 테스트";
     $("systemMenuBack").hidden=true;$("menuMoney").hidden=true;
     const body=ui.travel.querySelector(".system-menu-body");body.replaceChildren();
@@ -54598,10 +54588,9 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     };
     add("원래 위치로 초기화",()=>{reset();ui.close(ui.travel);});
     add(avatars.mode==="third"?"1인칭으로 전환":"3인칭으로 전환",()=>{avatars.setThird(avatars.mode!=="third",{persist:false});ui.close(ui.travel);});
-    add(testSword?"기존 맨손 테스트":"기존 검 테스트",()=>{cancelFantasy();fantasyPreview=null;testSword=!testSword;combat.swing=null;view.setWeapon("right",testSword?ITEMS.apprentice_sword:null);ui.close(ui.travel);});
     add("카엘 항구로 돌아가기",()=>location.replace(motionLabURL(false)));
     const note=document.createElement("p");note.className="system-menu-note";
-    note.textContent="북쪽: 30°·45°·60° 경사와 90° 벽 / 서쪽: 수영 연못 / 남쪽: 계단과 높이별 턱 / 동쪽: 더미·불규칙 바위·연속 경사. 신규 모션은 화면 상단의 버튼을 정지 상태에서 한 번 누르면 재생됩니다. 초기 버전은 품질 검수에서 실패한 비교용 모션입니다. 위치와 장비 변경은 저장되지 않습니다.";body.append(note);
+    note.textContent="북쪽: 30°·45°·60° 경사와 90° 벽 / 서쪽: 수영 연못 / 남쪽: 계단과 높이별 턱 / 동쪽: 더미·불규칙 바위·연속 경사. 상단에서 무기와 스킬을 장착한 뒤 일반 공격 입력(J/K 또는 공격 버튼)으로 발동합니다. 비전투 동작은 라이브러리에서 재생할 수 있습니다. 위치와 장비 변경은 저장되지 않습니다.";body.append(note);
   };
   const resize=()=>{
     const quality=GRAPHICS[graphicsKey(labSave.data.settings.graphics)];
@@ -54617,35 +54606,16 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     for(const code of input.consumeToggles())if(code==="Escape")ui.toggleTravel();
     if(!ui.travel.hidden){
       movementCamera.reset(player);input.setSprint(false);input.keys.clear();input.stick.x=input.stick.y=0;
-      input.consumeLook();input.consumeAttack();input.consumeJump();pendingFantasy=null;
+      input.consumeLook();input.consumeAttack();input.consumeJump();
     }else{
       input.independentHeading=avatars.mode==="third";
       const manualLook=player.look(input);
       movementCamera.prepare(player,input,manualLook,input.independentHeading);
       player.advance(dt,input,[]);
-      const attack=input.consumeAttack();
-      if(player.traversal||player.swimming)combat.swing=null;
-      if(!player.onGround||player.traversal||player.swimming||player.slide||player.mode!=="walk"||Math.hypot(player.vel.x,player.vel.z)>.18)cancelFantasy();
-      if(combat.swing){combat.swing.t+=dt;if(combat.swing.t>=combat.swing.dur)combat.swing=null;}
-      const requested=pendingFantasy;pendingFantasy=null;
-      if(requested&&player.mode==="walk"&&player.onGround&&!player.traversal&&!player.swimming&&!player.slide&&Math.hypot(player.vel.x,player.vel.z)<=.18){
-        const driver=avatars.actor?._schoolyardMotion;
-        if(driver){cancelFantasy();fantasyPreview=requested.id;testSword=requested.sword;combat.swing=null;view.setWeapon("right",testSword?ITEMS.apprentice_sword:null);driver.play(fantasyPreview);}
-      }
-      if(attack&&!requested&&fantasyPreview&&player.mode==="walk"&&player.onGround&&!player.traversal&&!player.swimming&&!player.slide&&Math.hypot(player.vel.x,player.vel.z)<=.18){
-        const driver=avatars.actor?._schoolyardMotion;
-        if(driver&&!driver.active)driver.play(fantasyPreview);
-      }
-      if(attack&&!requested&&!fantasyPreview&&!combat.swing&&player.mode==="walk"&&!player.traversal&&!player.swimming){
-        const w=testSword?ITEMS.apprentice_sword:FISTS,hand=testSword?"right":nextHand,dur=1.15/w.rate;
-        nextHand=hand==="right"?"left":"right";
-        combat.swing={hand,w,t:0,dur,spec:maktwoAttackSpec(w.model,dur),contact:null,hit:false,aimYaw:avatars.mode==="third"?player.yaw:null,aimPitch:avatars.mode==="third"?player.pitch:null};
-      }
-      if(input.independentHeading&&!combat.swing)movementCamera.update(dt,player);
+      if(input.consumeAttack())avatars.gestureLab?.attack();
+      if(input.independentHeading)movementCamera.update(dt,player);
     }
-    const canPreview=player.mode==="walk"&&player.onGround&&!player.traversal&&!player.swimming&&!player.slide&&Math.hypot(player.vel.x,player.vel.z)<=.18&&!!avatars.actor?._schoolyardMotion;
     previewBar.hidden=!ui.travel.hidden;
-    for(const button of previewBar.children){if(button.disabled===canPreview)button.disabled=!canPreview;}
     rig.update(dt,player,labRay);
     if(player.mode==="walk"&&avatars.mode==="first"&&!player.traversal)maktwoAttackCamera(camera,combat.swing,rig.motion,labRay);
     avatars.update(dt,t,combat);avatars.applyThirdCamera(dt,rig);avatars.updateTrail(combat);

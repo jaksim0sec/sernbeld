@@ -51,7 +51,10 @@ try{
   ['claude.reaction.hit.front.none',12,null]
  ]){
   if(!(await page.locator('#gestureLabPicker[open]').count()))await open();
+  const type={'claude.combat.slash':'sword','claude.combat.gsweep':'greatsword','claude.combat.bolt':'wand','claude.combat.shot':'bow','claude.combat.mend':'wand'}[id];
+  if(type)await page.locator('#gestureLabPicker select[aria-label="실제 무기 장착"]').selectOption(type);
   await page.locator('[data-gesture-id="'+id+'"]').click();
+  if(type)await page.evaluate(id=>{const d=window.__dev,l=d.avatars.gestureLab;if(l.active||l.equippedSkill!==id)throw Error('Selection cast or did not equip');const w=l.weaponObject;if(!w?.visible)throw Error('Equipment not visible before cast');d.input.attackQueued=true;d.frame();if(l.active!==id||w!==l.weaponObject)throw Error('Attack input failed or replaced equipment');},id);
   const state=await page.evaluate(({id,frames})=>{
    const d=window.__dev,a=d.avatars.actor,lab=d.avatars.gestureLab,root=d.player.pos.clone();
    const pose=()=>a.bones.flatMap(b=>b.quaternion.toArray());
@@ -76,8 +79,28 @@ try{
   checked.push(state);
   if(screenshot)await page.screenshot({path:'test-results/gesture-'+screenshot+'.png'});
   await page.evaluate(()=>{const d=window.__dev;d.avatars.gestureLab.stop();d.avatars.update(1/60,0,d.combat);
-   if(d.avatars.actor.group.getObjectByName('gesture-preview-props')||d.avatars.actor.group.getObjectByName('gesture-source-weapon'))throw Error('Props leaked after stop');});
+   d.avatars.gestureLab.equipWeapon('none');if(d.avatars.actor.group.getObjectByName('gesture-preview-props')||d.avatars.actor.group.getObjectByName('gesture-source-weapon'))throw Error('Props leaked after unequip');});
  }
+ await open();
+ await page.locator('#gestureLabPicker select[aria-label="실제 무기 장착"]').selectOption('sword');
+ await page.locator('[data-gesture-id="claude.combat.slash"]').click();
+ const loadout=await page.evaluate(()=>{
+  const d=window.__dev,l=d.avatars.gestureLab,w=l.weaponObject,record=l.equippedWeapon,initial=l.castCount;
+  if(l.active||!w?.visible||!record||l.equippedSkill!=='claude.combat.slash')throw Error('Equip is not persistent or autoplayed');
+  for(let k=0;k<2;k++){
+   d.input.attackQueued=true;d.frame();if(l.active!=='claude.combat.slash')throw Error('Attack input not routed to equipped skill');
+   for(let n=0;n<180;n++)d.avatars.update(1/60,n/60,d.combat);
+   if(l.active||l.weaponObject!==w||!w.visible||l.equippedWeapon.id!==record.id)throw Error('Weapon disappeared or was replaced after cast');
+  }
+  if(l.castCount!==initial+2)throw Error('Recast failed');
+  d.player.vel.x=.8;d.avatars.update(1/60,0,d.combat);d.player.vel.x=0;
+  if(l.weaponObject!==w||!w.visible)throw Error('Movement discarded weapon');
+  if(!l.equipSkill('claude.combat.backhand')||l.active||l.weaponObject!==w)throw Error('Skill swap replaced weapon or autoplayed');
+  if(l.equipSkill('claude.combat.shot'))throw Error('Incompatible skill accepted');
+  if(!l.equipWeapon('bow')||l.equippedSkill||l.weaponObject===w||l.weaponObject?.parent!==d.avatars.actor.B.hand_left||w.parent)throw Error('Weapon swap did not update equipment');
+  if(!l.equipWeapon('none')||l.weaponObject||l.equippedWeapon||l.equippedSkill)throw Error('Unequip failed');
+  return {recasts:2,identity:true,movement:true,compatibility:true,unequip:true};
+ });
  await open();
  await page.locator('#gestureLabPicker select[aria-label="행동 분류"]').selectOption('sequence');
  assert.equal(await page.locator('#gestureLabPicker [data-gesture-sequence]').count(),6);
@@ -94,5 +117,5 @@ try{
   return {transition:pausedAt,propIdentity:true,reset:true};
  });
  assert.deepEqual(errors,[]);
- console.log('PASS gesture lab browser smoke '+JSON.stringify({checked,sequence}));
+ console.log('PASS gesture lab browser smoke '+JSON.stringify({checked,sequence,loadout}));
 }finally{await browser?.close();server.kill();}

@@ -222,19 +222,11 @@ async function checkBrowser() {
    for(let n=0;n<120;n++)p.advance(1/60,i,[]);
    if(!p.swimming)throw Error("Pool swimming did not activate");
    if(!d.scene.getObjectByName("motion-lab-training-dummy")||!d.collidersAt(f.dummy.x,f.dummy.z,.1).length)throw Error("Lab dummy missing");
-   d.reset();i.attackQueued=true;d.frame();
-   if(!d.combat.swing)throw Error("Lab attack preview missing");
    d.reset();d.frame();
-   const direct=[...document.querySelectorAll("#motionLabPreviews button")];
-   if(direct.length!==5||direct.some(b=>b.disabled)||!d.ui.travel.hidden)throw Error("Direct previews unavailable");
-   for(const button of direct){
-    button.click();d.frame();
-    if(d.avatars.actor._schoolyardMotion.active!==button.dataset.motionPreview||!d.ui.travel.hidden)throw Error("One-tap preview failed "+button.dataset.motionPreview);
-    button.click();d.frame();
-    if(d.avatars.actor._schoolyardMotion.active!==button.dataset.motionPreview)throw Error("Replay failed");
-   }
-   d.reset();d.frame();
-   if(d.avatars.actor._schoolyardMotion.active?.startsWith("fantasyAttack"))throw Error("Reset left preview playing");
+   if(!d.ui.travel.hidden)throw Error("Lab controls unavailable");
+   // The dedicated gesture-lab browser suite verifies async registry loading,
+   // persistent equipment and attack input. No old preview buttons are built.
+   if(document.querySelector('[data-motion-preview]'))throw Error("Legacy autoplay controls still present");
    if(localStorage.getItem(key)!==saved)throw Error("Lab wrote main save");
    d.ui.toggleTravel();
    if(![...d.ui.travel.querySelectorAll("button")].some(b=>b.textContent.trim()==="카엘 항구로 돌아가기"))throw Error("Lab return missing");
