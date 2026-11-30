@@ -12,7 +12,7 @@ const worldEffects=persistent||record.category==='combat'||record.category==='re
  const scene=new THREE.Group();scene.name=worldEffects?'gesture-world-effects':'gesture-preview-props';
  // World FX coordinates never inherit the character root. Ground-relative
  // source recipes use a captured floor offset, including delayed descendants.
- let fxGround=0,castGround=0;
+ let fxGround=0,castGround=0,onCombatQuery=null;
  const actorOrigin=new THREE.Vector3(),actorHeading=new THREE.Quaternion();
 const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z), DEG=Math.PI/180, GRIP=.9, Y_AXIS=V(0,1,0);
 const _v1=V(),_v2=V(),_v3=V(),_v4=V(),shared=[];
@@ -834,11 +834,13 @@ function orb(pos, vel, o) {
   const halo2 = new THREE.Mesh(ORB_GEO, orbMat(o.col, 1.4, 0.16)); halo2.scale.setScalar(o.r * 1.9); grp.add(halo2);
   grp.renderOrder = 11;
   const L = flashLight(pos, o.col, 3 + o.r * 20, o.life + 0.1, 4);
+  const query=onCombatQuery;
   const v = vel.clone(), side = new THREE.Vector3(-v.z, 0, v.x).normalize(), ph = rand(0, 6);
   return addFx({ mesh: grp, update(t, dt) {
     const k = Math.min(t / 0.1, 1);
-    grp.position.addScaledVector(v, dt);
+    const from=grp.position.clone();grp.position.addScaledVector(v, dt);
     if (o.wobble) grp.position.addScaledVector(side, Math.cos(t * 14 + ph) * o.wobble * dt);
+    const impact=query?.({kind:'segment',from,to:grp.position.clone(),radius:o.r*.5});if(impact){grp.position.copy(impact.point);o.onHit?.(grp.position.clone());return false;}
     const pulse = 1 + Math.sin(t * 40) * 0.08;
     grp.scale.setScalar(k * pulse);
     halo.rotation.y = t * 8; L.l.position.copy(grp.position);
@@ -1468,6 +1470,7 @@ function mirrorPose(p) {
       { t: 0.06, until: 0.42, fn: c => { gather(c, c.tip(), VIO, Math.max(1, Math.round(2 * c.m)), 0.3); if (Math.random() < 0.15 * c.m) { const h = c.tip(); lightning(h, h.clone().add(new THREE.Vector3(rand(-0.4, 0.4), rand(0.1, 0.5), rand(-0.4, 0.4))), { col: VIO, width: 0.02, life: 0.12, branches: 0, rough: 0.4 }); } } },
       { t: 0.42, fn: c => {
         const m = c.m, tgt = c.tgt || c.at(0, 0.03, 2.6), n = 1 + Math.floor(m);
+        onCombatQuery?.({kind:'area',origin:tgt.clone().add(V(0,.8,0)),radius:1.2+1.0*m});
         for (let i = 0; i < n; i++) { const off = i ? new THREE.Vector3(rand(-0.5, 0.5) * m * 0.6, 0, rand(-0.5, 0.5) * m * 0.6) : new THREE.Vector3();
           addFx({ delay: i * 0.07, update() { lightning(tgt.clone().add(off).setY(fxGround + 4.2), tgt.clone().add(off), { col: VIO, width: 0.06 + 0.03 * m, life: 0.35 + 0.1 * m, branches: 2 + Math.round(m * 2) }); return false; } }); }
         c.shake(0.02 + 0.01 * m); c.stop(0.05); c.flash(0.25, '#e8dcff'); SCREEN.aber = 0.006 * m;
@@ -1505,6 +1508,7 @@ function mirrorPose(p) {
       { t: 0.02, until: 0.4, fn: c => { const a = c.tip(), b = c.palm('left'), mid = a.add(b).multiplyScalar(0.5); gather(c, mid, NOVA, Math.max(1, Math.round(3 * c.m)), 0.4); } },
       { t: 0.41, fn: c => {
         const m = c.m, f = c.at(0, 0.03, 0.1);
+        onCombatQuery?.({kind:'area',origin:f.clone().add(V(0,.8,0)),radius:1.6+1.4*m});
         magicCircle(f, UP, { size: 1.6 + 1.1 * m, col: NOVA, life: 1.4, hold: 0.6, spin: 2 });
         ring(f, { r0: 0.2, r1: 1.6 + 1.4 * m, life: 0.55, col: WHITE, k: 2.6, thick: 0.18 });
         ring(f.clone().setY(fxGround + 0.06), { r0: 0.4, r1: 2.6 + 1.8 * m, life: 0.9, col: NOVA, k: 1.8, thick: 0.08, delay: 0.05 });
@@ -1588,10 +1592,11 @@ function mirrorPose(p) {
     const sm = new THREE.MeshBasicMaterial({ color: HDR(o.col, o.glow), transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
     const st = new THREE.Mesh(STREAK, sm); st.scale.set(0.012 * o.s, 0.012 * o.s, 0.001); st.renderOrder = 11; g.add(st); let dist = 0;
     const v = dir.clone().normalize().multiplyScalar(o.speed), q = V(0, 0, 1);
-    let stuck = -1;
+    let stuck = -1;const query=o.combatQuery??onCombatQuery;
     addFx({ mesh: g, update(t, dt) {
       if (stuck >= 0) { stuck += dt; sm.opacity = Math.max(0.9 - stuck * 4, 0); return stuck < 0.9; }
-      v.y -= o.grav * dt; g.position.addScaledVector(v, dt); dist += v.length() * dt; st.scale.z = Math.max(Math.min(o.trail * o.s, dist * 0.8), 0.001); g.quaternion.setFromUnitVectors(q, v.clone().normalize());
+      const from=g.position.clone();v.y -= o.grav * dt; g.position.addScaledVector(v, dt);
+      const impact=query?.({kind:'segment',from,to:g.position.clone(),radius:.06});if(impact){g.position.copy(impact.point);o.onHit?.(g.position.clone());return false;} dist += v.length() * dt; st.scale.z = Math.max(Math.min(o.trail * o.s, dist * 0.8), 0.001); g.quaternion.setFromUnitVectors(q, v.clone().normalize());
       if (Math.random() < o.spark) PFX.emit({ p: g.position.clone(), v: v.clone().multiplyScalar(-0.04).add(V(rand(-0.3, 0.3), rand(-0.3, 0.3), rand(-0.3, 0.3))), c: HDR(Math.random() < 0.3 ? WHITE : o.col, 2.4), life: rand(0.15, 0.35), size: rand(0.008, 0.016) * o.s, type: 1, drag: 2, stretch: 0.03 });
       if (o.ground && g.position.y < fxGround + 0.03 && v.y < 0) {
         const p = g.position.clone().setY(fxGround + 0.02); stuck = 0; g.position.y = fxGround + 0.03 + 0.25 * o.s * Math.max(-v.clone().normalize().y, 0) * 0.2;
@@ -1725,10 +1730,10 @@ function mirrorPose(p) {
         const ctr = c.at(0, 0, 3.6 + 0.4 * m), R = 1.0 + 0.4 * m, n = Math.round(10 + 12 * m);
         // telegraph circle, then the volley falls
         addFx({ delay: 0.25, update(t) { if (t <= 0) return true; magicCircle(ctr.clone().setY(fxGround + 0.03), V(0, 1, 0), { size: R * 2.4, col: GOLD, k: 2.2, life: 1.3, hold: 0.8, spin: 0.6 }); return false; } });
-        const sky = c.dir(-0.25, 1, -0.55);
+        const sky = c.dir(-0.25, 1, -0.55),combatQuery=onCombatQuery;
         for (let i = 0; i < n; i++) { const a = rand(0, 6.28), rr = R * Math.sqrt(Math.random()), hit = ctr.clone().add(V(Math.cos(a) * rr, 0, Math.sin(a) * rr));
           const from = hit.clone().addScaledVector(sky, 7), dir = hit.clone().sub(from).normalize();
-          addFx({ delay: 0.45 + rand(0, 0.45), update(t) { if (t <= 0) return true; fireArrow(from, dir, { s: 0.9 + 0.2 * m, glow: 2.6, trail: 1.4, speed: 22, life: 1.2, spark: 0.4 }); return false; } }); }
+          addFx({ delay: 0.45 + rand(0, 0.45), update(t) { if (t <= 0) return true; fireArrow(from, dir, { s: 0.9 + 0.2 * m, glow: 2.6, trail: 1.4, speed: 22, life: 1.2, spark: 0.4, combatQuery }); return false; } }); }
         addFx({ delay: 1.0, update(t) { if (t <= 0) return true; ring(ctr.clone().setY(fxGround + 0.04), { r0: 0.2, r1: R * 1.8, life: 0.6, col: GOLD, k: 2.6, thick: 0.12 }); flashLight(ctr.clone().setY(fxGround + 0.8), GOLD, 10 + 6 * m, 0.5, 8); addShake(0.01 + 0.006 * m);
           if (m >= 1.6) pillar(ctr, { h: 3, r: R * 0.5, col: GOLD, k: 2.4, life: 0.5 }); return false; } });
       } },
@@ -2135,7 +2140,7 @@ function smoothPts(pts) {
  function frameFx(dt){updateFx(dt);updateLights(dt);flashFrame(dt);if(DIR.wpn)DIR.wpn.u.uTime.value=FX.time;if(DIR.trail)DIR.trail.update(FX.time);}
  function begin(next,options={}){
   if(!persistent||next.category!=='combat'||next.weaponTypes[0]!==DIR.wpn?.kind)return false;
-  record=next;id=idOf(next);quality=options.quality??quality;DIR.mod.m=options.mana??mana;fxLevel();
+  onCombatQuery=options.onCombatQuery??null;record=next;id=idOf(next);quality=options.quality??quality;DIR.mod.m=options.mana??mana;fxLevel();
   SCREEN.hitstop=0;settling=false;DIR.wpn.setDissolve(1);setupEvents();syncEffectAnchors();castGround=actorOrigin.y;return true;
  }
  function change(next){

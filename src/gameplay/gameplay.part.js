@@ -6,6 +6,7 @@ import {createCharacterRuntime} from './src/entities/character/studio-integratio
 import {motionManifest,readMotionState,measureRig,capturePose,createMotionTrace,sampleLabGround,replayMotion} from './src/entities/character/motion-experiment.js';
 import {createGameEvents} from './src/core/game-events.js';
 import {createEntityRegistry} from './src/core/entity-registry.js';
+import {createCombatResolver,createCombatHealth,applyCombatReaction} from './src/core/combat-resolver.js';
 import {createItemRuntime, extendItemDefinitions} from './src/core/shared-items.js';
 import {createRegionLifecycle} from './src/core/region-lifecycle.js';
 import {createNpcStateStore,selectNpcLine,npcLinePool,runNpcAction,createDialogueSession,createTopicSession} from './src/core/npc-dialogue.js';
@@ -6689,12 +6690,18 @@ var ViewModel = class {
     pos.needsUpdate = al.needsUpdate = true;
   }
 };
+// Confirmed impact feedback stays fixed in world space.
+function createCombatImpacts(scene){
+ const effects=[],geometry=new SphereGeometry(.12,10,8);
+ return {hit(event){const material=new MeshBasicMaterial({color:event.reaction==='blast'?0x9ddaff:0xffe5b0,transparent:true,opacity:.9,depthWrite:false});const mesh=new Mesh(geometry,material);mesh.name='confirmed-combat-impact';mesh.position.set(event.point.x,event.point.y,event.point.z);scene.add(mesh);effects.push({mesh,age:0});},update(dt){for(let i=effects.length-1;i>=0;i--){const e=effects[i];e.age+=dt;e.mesh.scale.setScalar(1+e.age*6);e.mesh.material.opacity=Math.max(0,.9*(1-e.age/.24));if(e.age>=.24){e.mesh.removeFromParent();e.mesh.material.dispose();effects.splice(i,1);}}},reset(){for(const e of effects){e.mesh.removeFromParent();e.mesh.material.dispose();}effects.length=0;}};
+}
 var Combat = class {
   constructor({ player, rig, ui, view, onDown }) {
     var _a;
     Object.assign(this, { player, rig, ui, view, onDown });
     this.max = 100;
-    this.hp = Save.data.hp ?? 100;
+    this.hp = clamp2(Number.isFinite(Save.data.hp)?Save.data.hp:100,0,this.max);
+    this.reaction=null;
     this.swing = null;
     this.next = "right";
     this.queued = false;
@@ -6731,7 +6738,7 @@ var Combat = class {
     else if (L !== FISTS && R === FISTS) hand = "left";
     this.next = hand === "right" ? "left" : "right";
     const w = this.weapon(hand), dur = 1.15 / w.rate;
-    this.swing = { hand, w, t: 0, dur, spec: maktwoAttackSpec(w.model, dur), contact: null, hit: false,
+    this.swing = { cast:this.resolver?.begin({sourceId:'player',damage:w.dmg,reaction:w.dmg>=18?'heavy':'hit'}), hand, w, t: 0, dur, spec: maktwoAttackSpec(w.model, dur), contact: null, hit: false,
       aimYaw: Save.data.settings.view === "third" ? this.player.yaw : null,
       aimPitch: Save.data.settings.view === "third" ? this.player.pitch : null };
   }
@@ -6743,21 +6750,25 @@ var Combat = class {
     const origin = { x: p.pos.x, y: p.pos.y + PLAYER.height - 0.18, z: p.pos.z };
     const reach = a.w.reach * (0.84 + 0.16 * Math.sin(progress * Math.PI));
     const solid = maktwoWorldRay(origin, dir, reach);
-    if (solid >= reach - 1e-3) return false;
-    a.contact = { time: a.t, arc, distance: solid, extension: clamp2((solid - a.w.reach * 0.75) / 0.62, 0, 0.85) };
+    const impact=this.resolver?.segment(a.cast,origin,{x:origin.x+dir.x*reach,y:origin.y+dir.y*reach,z:origin.z+dir.z*reach},.12);
+    const contact=impact?Math.hypot(impact.point.x-origin.x,impact.point.y-origin.y,impact.point.z-origin.z):solid;
+    if (!impact && solid >= reach - 1e-3) return false;
+    a.contact = { time: a.t, arc, distance: contact, extension: clamp2((contact - a.w.reach * 0.75) / 0.62, 0, 0.85) };
     return true;
   }
   hurt(dmg, src) {
-    if (this.downed || this.player.mode !== "walk") return;
+    if (this.downed || this.player.mode !== "walk" || !Number.isFinite(dmg) || dmg<=0) return false;
     this.hp = Math.max(0, this.hp - dmg);
+    if(src?.origin)this.reaction={hit:src,age:0};
     this.calm = 0;
     this.rig.dipV -= 0.7;
     this.ui.hurt(this.hp / this.max, dmg / this.max);
     if (this.hp <= 0) this.down();
+    return true;
   }
   down() {
     this.downed = true;
-    this.swing = null;
+    this.swing = null;this.queued=false;
     const lost = Math.floor(Wallet.get() * 0.2);
     Wallet.spend(lost);
     this.ui.fade(() => {
@@ -6768,6 +6779,7 @@ var Combat = class {
     }, "\uC4F0\uB7EC\uC84C\uB2E4\u2026");
   }
   update(dt) {
+    if(this.reaction){this.reaction.age+=dt;if(this.reaction.age>=.65)this.reaction=null;}
     const s = this.swing;
     if (s) {
       const old = s.t;
@@ -6795,7 +6807,7 @@ var Combat = class {
       }
     }
     this.calm += dt;
-    if (this.calm > 6 && this.hp < this.max) {
+    if (!this.downed && this.calm > 6 && this.hp < this.max) {
       this.hp = Math.min(this.max, this.hp + dt * 4);
       this.ui.hurt(this.hp / this.max, 0);
     }
@@ -7642,7 +7654,8 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   const makeCharacter=(profile,options)=>createStudioModel(characterTypes,studioFactory,profile,options);
   const player=new Player(),rig=new CameraRig(camera),movementCamera=new MovementCameraFollow(),ui=new GameUI();
   const input=new Input(canvas2,{stickEl:hud.el.stick,jumpEl:hud.el.jump,atkEl:$("atk"),sprintEl:$("sprint"),onAnyInput:()=>hud.hideHint()});
-  const view=new ViewModel(camera),combat={swing:null};
+  const view=new ViewModel(camera),combat={swing:null,reaction:null,downed:false};
+  const impacts=createCombatImpacts(scene);
   const ray=new Raycaster(),originV=new Vector3(),directionV=new Vector3();
   const labRay=(origin,dir,limit)=>{
     ray.set(originV.copy(origin),directionV.copy(dir));
@@ -7659,14 +7672,35 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     const dir=new Vector3(b.x-a.x,b.y-a.y,b.z-a.z),d=dir.length();
     return d<.001||labRay(a,dir.divideScalar(d),d)>=d-.025;
   }});
+  let counterWind=0,counterCooldown=0;
   const syncTrainingTarget=(dt,t)=>{
     const s=trainingTarget.state;
     trainingActor.group.position.set(s.x,s.y,s.z);trainingActor.group.rotation.y=s.yaw;
     trainingActor.animate(dt,t);trainingActor.model.rotation.x=s.lean;
+    applyCombatReaction(trainingActor,trainingTarget.hit,s.age);
+    if(counterWind>0&&trainingTarget.combat.alive()){const w=Math.sin(Math.PI*(1-counterWind/.55));trainingActor.B.upperarm_right?.rotateX(-.9*w);trainingActor.B.ribcage?.rotateY(-.22*w);trainingActor.group.updateWorldMatrix(true,true);}
   };
-  labRegions.mount('motion-lab',[{id:'motion-lab:person',kind:'training-target',ref:trainingActor,capabilities:{reaction:trainingTarget},setActive:flag=>{trainingActor.group.visible=flag;}}]);
+  const labHealth=createCombatHealth({onChange:(hp,before,hit)=>{ui.hurt(hp/100,hit?(before-hp)/100:0);combat.downed=hp<=0;if(hit){combat.reaction={hit,age:0};avatars.gestureLab?.stop();rig.dipV-=.5;}}});
+  const playerCapability={body:()=>({x:player.pos.x,y:player.pos.y,z:player.pos.z,radius:PLAYER.radius,height:PLAYER.body}),alive:()=>labHealth.alive()&&player.mode==='walk',health:labHealth.health,receive:labHealth.receive};
+  labRegions.mount('motion-lab',[{id:'player',kind:'player',ref:player,capabilities:{combat:playerCapability}},{id:'motion-lab:person',kind:'training-target',ref:trainingActor,capabilities:{reaction:trainingTarget,combat:trainingTarget.combat},setActive:flag=>{trainingActor.group.visible=flag;}}]);
+  const resolver=createCombatResolver({registry:labEntities,worldRay:labRay,onHit:event=>{impacts.hit(event);if(event.targetId==='motion-lab:person'){counterWind=0;counterCooldown=.65;}}});
+  let casts=new WeakMap();
+  const onLabContact=({kind,record,origin,forward,castToken,from,to,radius})=>{
+    if(!castToken||!record||record.fieldTags?.some(t=>t==='healing'||t==='defense'))return null;
+    if(kind==='begin'){const type=record.weaponTypes[0],magic=record.fieldTags.includes('magic');const cast=resolver.begin({sourceId:'player',damage:type==='greatsword'?24:magic?18:type==='bow'?12:14,reaction:magic?'blast':type==='greatsword'?'heavy':'hit',skillId:record.id});if(cast)casts.set(castToken,cast);return null;}
+    const cast=casts.get(castToken);if(!cast)return null;
+    if(kind==='segment')return resolver.segment(cast,from,to,radius);
+    if(kind==='area')return resolver.area(cast,origin,radius);
+    if(kind==='melee'){const type=record.weaponTypes[0];return resolver.area(cast,{x:origin.x,y:origin.y+.85,z:origin.z},type==='greatsword'?2.2:type==='spear'?2.4:1.65,{forward,minDot:.4}).length>0;}
+    return null;
+  };
+  function updateCounter(dt){
+    counterCooldown=Math.max(0,counterCooldown-dt);if(!trainingTarget.combat.alive()||!playerCapability.alive()){counterWind=0;return;}
+    const s=trainingTarget.state,p=player.pos,dx=p.x-s.x,dz=p.z-s.z,d=Math.hypot(dx,dz);
+    if(counterWind>0){counterWind-=dt;if(counterWind<=0){counterWind=0;counterCooldown=1.35;const cast=resolver.begin({sourceId:'motion-lab:person',damage:10,skillId:'training.counter'});resolver.area(cast,{x:s.x,y:s.y+.85,z:s.z},1.55,{forward:{x:Math.sin(s.yaw),z:Math.cos(s.yaw)},minDot:.55});}return;}
+    if(counterCooldown===0&&d<1.65&&Math.abs(p.y-s.y)<.8&&d>.05){s.yaw=Math.atan2(dx,dz);counterWind=.55;}
+  }
   syncTrainingTarget(0,0);
-  const onLabContact=({record,origin,forward})=>labEntities.list({capability:'reaction'}).some(e=>labEntities.getCapability(e.id,'reaction').contact({record,origin,forward}));
   const avatars=createCharacterRuntime({T:three_module_exports,scene,camera,player,Save:labSave,onLabContact,
     getEquipped:()=>null,makeCharacter,
     makeWeapon:id=>{const model=ITEMS[id]?.model;if(!model||!MODELS[model])return null;const weapon=new Mesh(MODELS[model](),view.mat);weapon.userData.handleY=-.08;return weapon;},view,height:PLAYER.height,
@@ -7674,7 +7708,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   rig.motion=labSave.data.settings.motion;
   const motionTrace=createMotionTrace();let traceRig=null,traceActor=null;
   const motionExperiment={manifest:()=>motionManifest(),rig:()=>measureRig(avatars.actor),replay:options=>replayMotion(makeCharacter,avatars.profile,options),start:()=>{traceActor=avatars.actor;traceRig=measureRig(traceActor);motionTrace.start();},stop:()=>motionTrace.stop(),read:()=>motionTrace.read()};
-  const reset=()=>{combat.swing=null;avatars.gestureLab?.stop();trainingTarget.reset();syncTrainingTarget(0,0);player.teleport(0,0,0,-.10);movementCamera.reset(player);};
+  const reset=()=>{casts=new WeakMap();combat.swing=null;combat.reaction=null;counterWind=counterCooldown=0;avatars.gestureLab?.stop();impacts.reset();labHealth.reset();trainingTarget.reset();syncTrainingTarget(0,0);player.teleport(0,0,0,-.10);movementCamera.reset(player);};
   reset();
   $("hudMapOpen").style.display="none";
   $("bagBtn").style.display="none";
@@ -7685,6 +7719,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   $("goal").textContent="";
   const previewBar=document.createElement("div");previewBar.id="motionLabPreviews";previewBar.setAttribute("role","group");previewBar.setAttribute("aria-label","무기와 스킬 장착");
   document.body.append(previewBar);
+  const combatStatus=document.createElement('div');combatStatus.style.cssText='font-size:.75rem;text-align:center;color:var(--seed-white,#fff);pointer-events:none';previewBar.append(combatStatus);
   ui.renderTravel=()=>{
     $("systemMenuTitle").textContent="모션 테스트";
     $("systemMenuBack").hidden=true;$("menuMoney").hidden=true;
@@ -7697,7 +7732,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     add(avatars.mode==="third"?"1인칭으로 전환":"3인칭으로 전환",()=>{avatars.setThird(avatars.mode!=="third",{persist:false});ui.close(ui.travel);});
     add("카엘 항구로 돌아가기",()=>location.replace(motionLabURL(false)));
     const note=document.createElement("p");note.className="system-menu-note";
-    note.textContent="북쪽: 30°·45°·60° 경사와 90° 벽 / 서쪽: 수영 연못 / 남쪽: 계단과 높이별 턱 / 동쪽: 더미·불규칙 바위·연속 경사. 시작점 북동쪽에는 인간형 연습용 인형(한손검·대검 반응)이 있습니다. 상단에서 무기와 스킬을 장착한 뒤 일반 공격 입력(J/K 또는 공격 버튼)으로 발동합니다. 비전투 동작은 라이브러리에서 재생할 수 있습니다. 위치와 장비 변경은 저장되지 않습니다.";body.append(note);
+    note.textContent="북쪽: 30°·45°·60° 경사와 90° 벽 / 서쪽: 수영 연못 / 남쪽: 계단과 높이별 턱 / 동쪽: 더미·불규칙 바위·연속 경사. 시작점 북동쪽에는 인간형 연습용 인형(공격·반격·체력 테스트)이 있습니다. 상단에서 무기와 스킬을 장착한 뒤 일반 공격 입력(J/K 또는 공격 버튼)으로 발동합니다. 비전투 동작은 라이브러리에서 재생할 수 있습니다. 위치와 장비 변경은 저장되지 않습니다.";body.append(note);
   };
   const resize=()=>{
     const quality=GRAPHICS[graphicsKey(labSave.data.settings.graphics)];
@@ -7719,13 +7754,15 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
       const manualLook=player.look(input);
       movementCamera.prepare(player,input,manualLook,input.independentHeading);
       player.advance(dt,input,[]);
-      if(input.consumeAttack())avatars.gestureLab?.attack();
+      if(input.consumeAttack()&&!combat.downed)avatars.gestureLab?.attack();
       if(input.independentHeading)movementCamera.update(dt,player);
     }
     previewBar.hidden=!ui.travel.hidden;
     rig.update(dt,player,labRay);
     if(player.mode==="walk"&&avatars.mode==="first"&&!player.traversal)maktwoAttackCamera(camera,combat.swing,rig.motion,labRay);
-    avatars.update(dt,t,combat);trainingTarget.update(dt);syncTrainingTarget(dt,t);avatars.applyThirdCamera(dt,rig);avatars.updateTrail(combat);
+    if(combat.reaction){combat.reaction.age+=dt;if(combat.reaction.age>=.65)combat.reaction=null;}
+    avatars.update(dt,t,combat);trainingTarget.update(dt);if(ui.travel.hidden)updateCounter(dt);syncTrainingTarget(dt,t);impacts.update(dt);avatars.applyThirdCamera(dt,rig);avatars.updateTrail(combat);
+    const status='플레이어 '+Math.ceil(labHealth.health())+'/100 · 연습 대상 '+Math.ceil(trainingTarget.combat.health())+'/100'+(combat.downed?' · 초기화 필요':!trainingTarget.combat.alive()?' · 제압됨':'');if(combatStatus.textContent!==status)combatStatus.textContent=status;
     if(motionTrace.active){
       try{
         const actor=avatars.actor,root=player.pos;
@@ -7741,7 +7778,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     ui.setStamina(player,camera,avatars.mode==="third"&&avatars.bodyRoot.visible,ui.travel.hidden);
   };
   renderer.setAnimationLoop(tick);
-  window.__dev={motionLab:true,labEntities,trainingTarget,trainingActor,motionExperiment,collision:{stats:()=>WorldCollision?.debugSnapshot(),probe:(x,z,y)=>{const legacy=playerFloor(x,z,y+PLAYER.step),hit=WorldCollision?.support([x,y,z],{radius:PLAYER.radius,height:PLAYER.body},{maxRise:PLAYER.step});return {legacy,hit,difference:hit?hit.point[1]-legacy:null};}},scene,camera,renderer,renderWaterView,player,input,rig,avatars,fixtures,combat,waterLevel,playerTerrain,playerFloor,playerFootSurface,playerContacts,collidersAt,ui,Save:labSave,reset,frame:()=>tick(performance.now())};
+  window.__dev={motionLab:true,labEntities,trainingTarget,trainingActor,combatResolver:resolver,playerHealth:labHealth,motionExperiment,collision:{stats:()=>WorldCollision?.debugSnapshot(),probe:(x,z,y)=>{const legacy=playerFloor(x,z,y+PLAYER.step),hit=WorldCollision?.support([x,y,z],{radius:PLAYER.radius,height:PLAYER.body},{maxRise:PLAYER.step});return {legacy,hit,difference:hit?hit.point[1]-legacy:null};}},scene,camera,renderer,renderWaterView,player,input,rig,avatars,fixtures,combat,waterLevel,playerTerrain,playerFloor,playerFootSurface,playerContacts,collidersAt,ui,Save:labSave,reset,frame:()=>tick(performance.now())};
 }
 async function boot() {
   const canvas2 = document.getElementById("view");
@@ -7912,6 +7949,7 @@ async function boot() {
     setState: state => { if (Number.isSafeInteger(state.lineI) && state.lineI >= 0) n.lineI = state.lineI; },
     setActive: active => { if(!active)observeNpc(n); if(n.ch)n.ch.group.visible = active && !n.hidden; }
   }));
+  regionEntries.push({id:'player',kind:'player',ref:player,capabilities:{combat:{body:()=>({x:player.pos.x,y:player.pos.y,z:player.pos.z,radius:PLAYER.radius,height:PLAYER.body}),alive:()=>!combat.downed&&combat.hp>0&&player.mode==='walk',health:()=>combat.hp,receive:hit=>combat.hurt(hit.damage,hit)}}});
   WorldRegions.mount(region.id, regionEntries);
   for(const n of folk.list)n.lineI=NpcState.ensure(n.def.id,region.id,n.lineI).lineI;
   const checkpointRegions=Save.beforeWrite;
@@ -7984,6 +8022,8 @@ async function boot() {
     ui.say({ name: "\uC5D0\uB2E4 \uC218\uB140", title: "\uC218\uB3C4\uC6D0 \uC57D\uCD08\uD559\uC790" }, lost ? `\uB4E4\uD310\uC5D0\uC11C \uC2E4\uB824 \uC654\uC5B4\uC694. \uCE58\uB8CC\uBE44\uB85C \uC740\uD654 ${lost}\uB2E2 \uBC1B\uC558\uC5B4\uC694. \uBB34\uB9AC\uD558\uC9C0 \uB9C8\uC138\uC694.` : "\uB4E4\uD310\uC5D0\uC11C \uC2E4\uB824 \uC654\uC5B4\uC694. \uBB34\uB9AC\uD558\uC9C0 \uB9C8\uC138\uC694.");
     Save.write();
   } });
+  const impacts=createCombatImpacts(scene);
+  combat.resolver=createCombatResolver({registry:WorldEntities,worldRay:maktwoWorldRay,onHit:hit=>{impacts.hit(hit);GameEvents.emit('combat.hit',hit);}});
   const avatars=createCharacterRuntime({T:characterTypes,scene,camera,player,Save,getEquipped:side=>Inventory.equipped(side),makeCharacter,view,height:PLAYER.height,
     makeWeapon:id=>{
       const model=ITEMS[id]?.model;
@@ -8322,7 +8362,7 @@ async function boot() {
       folk.update(dt, t, clock.hour, player, camera.position, camera);
     }
     if(player.traversal){combat.swing=null;combat.queued=false;}
-    combat.update(dt);
+    combat.update(dt);impacts.update(dt);
     if (player.mode === "walk" && avatars.mode === "first" && !player.traversal) maktwoAttackCamera(camera, combat.swing, rig.motion);
     view.root.visible = player.mode === "walk";
     avatars.update(dt,t,combat);

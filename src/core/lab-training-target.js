@@ -1,8 +1,10 @@
-// Disposable motion-lab actor state. No production NPC, save or combat authority.
+// Disposable motion-lab actor state, with a shared combat capability.
+import {createCombatHealth} from './combat-resolver.js';
 export function createLabTrainingTarget({x=6,z=-4,ground=()=>0,clear=()=>true}={}){
  const home={x,z,y:ground(x,z)},s={...home,yaw:Math.atan2(-x,-z),hits:0,age:0,vx:0,vy:0,vz:0,lean:0};
- let strength=0;
- function reset(){Object.assign(s,home,{yaw:Math.atan2(-x,-z),hits:0,age:0,vx:0,vy:0,vz:0,lean:0});strength=0;}
+ let strength=0,hit=null;const health=createCombatHealth();
+ const combat={body:()=>({x:s.x,y:s.y,z:s.z,radius:.32,height:1.65}),health:health.health,alive:health.alive,receive(event){if(!health.receive(event))return false;hit=event;const dx=s.x-event.origin.x,dz=s.z-event.origin.z,d=Math.hypot(dx,dz)||1;strength=event.reaction==='hit'?.45:1;s.vx=dx/d*4*strength;s.vz=dz/d*4*strength;s.vy=strength===1?3.1:.45;s.age=0;s.hits++;return true;}};
+ function reset(){Object.assign(s,home,{yaw:Math.atan2(-x,-z),hits:0,age:0,vx:0,vy:0,vz:0,lean:0});strength=0;health.reset();hit=null;}
  function contact({record,origin,forward}){
   const type=record?.weaponTypes?.[0];
   if(record?.category!=='combat'||!record.fieldTags?.includes('physical')||!['sword','greatsword'].includes(type))return false;
@@ -11,9 +13,7 @@ export function createLabTrainingTarget({x=6,z=-4,ground=()=>0,clear=()=>true}={
   const reach=type==='greatsword'?2.2:1.65;
   if(!Number.isFinite(d)||!Number.isFinite(dy)||!Number.isFinite(f)||Math.abs(dy)>.95||d<.05||d>reach||f<.001||
      (dx*forward.x+dz*forward.z)/(d*f)<.4||!clear({x:origin.x,y:origin.y+1,z:origin.z},{x:s.x,y:s.y+1,z:s.z}))return false;
-  strength=type==='greatsword'?1:.45;
-  s.vx=dx/d*(type==='greatsword'?4:1.55);s.vz=dz/d*(type==='greatsword'?4:1.55);
-  s.vy=type==='greatsword'?3.1:.45;s.yaw=Math.atan2(-dx,-dz);s.age=0;s.hits++;return true;
+  return combat.receive({origin,damage:type==='greatsword'?24:14,reaction:type==='greatsword'?'heavy':'hit'});
  }
  function update(dt){
   let left=Math.max(0,Math.min(.12,dt));
@@ -31,5 +31,5 @@ export function createLabTrainingTarget({x=6,z=-4,ground=()=>0,clear=()=>true}={
    if(s.age>=1.5&&s.y<=floor+1e-5){s.vx=s.vy=s.vz=s.lean=0;strength=0;}
   }
  }
- return {state:s,reset,contact,update};
+ return {state:s,reset,contact,update,combat,get hit(){return hit;}};
 }

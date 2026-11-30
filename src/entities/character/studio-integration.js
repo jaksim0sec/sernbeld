@@ -1,3 +1,4 @@
+import {applyCombatReaction} from '../../core/combat-resolver.js';
 import {normalizeStudioCharacter} from './appearance.js';
 import {pivotFootTarget} from './schoolyard-motion.js';
 import {createCarryPresentation,carryActivity,applyWeaponCarry,applyFirstPersonCarry} from './weapon-carry.js';
@@ -701,6 +702,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
   }
   blendTraversalBoundary(dt,renderPos);
   gestureLab?.update(dt,combat,motion);
+  applyCombatReaction(actor,combat?.reaction?.hit,combat?.reaction?.age);
  }
  // Ground-adaptive two-segment leg pose. This is presentation only; it
  // never writes player position/velocity. Preserve the swing phase and lift

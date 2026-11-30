@@ -1,0 +1,73 @@
+// Shared combat authority. Rendering, save and movement belong to adapters.
+const valid=p=>p&&[p.x,p.y,p.z].every(Number.isFinite);
+const delta=(a,b)=>({x:b.x-a.x,y:b.y-a.y,z:b.z-a.z});
+const length=v=>Math.hypot(v.x,v.y,v.z);
+const at=(a,d,t)=>({x:a.x+d.x*t,y:a.y+d.y*t,z:a.z+d.z*t});
+const center=b=>({x:b.x,y:b.y+b.height*.52,z:b.z});
+const dot=(a,b)=>a.x*b.x+a.y*b.y+a.z*b.z;
+function sphere(from,d,c,r){
+ const o=delta(c,from),A=dot(d,d),B=dot(o,d),C=dot(o,o)-r*r;
+ if(C<=0)return 0;if(A<1e-12)return null;
+ const q=B*B-A*C;if(q<0)return null;const t=(-B-Math.sqrt(q))/A;return t>=0&&t<=1?t:null;
+}
+export function createCombatHealth({max=100,hp=max,onChange=()=>{}}={}){
+ if(!Number.isFinite(max)||max<=0)throw new TypeError('Invalid HP');
+ let value=Math.max(0,Math.min(max,Number.isFinite(hp)?hp:max));
+ return {max,health:()=>value,alive:()=>value>0,receive(hit){if(value<=0||!Number.isFinite(hit.damage)||hit.damage<=0)return false;const before=value;value=Math.max(0,value-hit.damage);onChange(value,before,hit);return true;},reset(){value=max;onChange(value,value,null);}};
+}
+export function createCombatResolver({registry,worldRay=(_o,_d,d)=>d,onHit=()=>{}}){
+ const issued=new WeakSet();
+ function begin({sourceId,damage,reaction='hit',skillId='basic'}){
+  const e=registry.get(sourceId),a=registry.getCapability(sourceId,'combat');
+  if(!e||!a?.alive()||!Number.isFinite(damage)||damage<=0)return null;
+  const cast={sourceId,region:e.region,damage,reaction,skillId,seen:new Set(),source:e};issued.add(cast);return cast;
+ }
+ const live=c=>!!c&&issued.has(c)&&registry.get(c.sourceId)===c.source;
+ const targets=c=>registry.list({region:c.region,capability:'combat'}).flatMap(e=>{
+  if(e.id===c.sourceId||c.seen.has(e.id))return [];
+  const a=registry.getCapability(e.id,'combat'),b=a.body();
+  return a.alive()&&valid(b)&&Number.isFinite(b.radius)&&b.radius>0&&Number.isFinite(b.height)&&b.height>0?[{id:e.id,a,b}]:[];
+ });
+ function apply(c,t,p,origin){
+  if(c.seen.has(t.id)||!t.a.alive())return null;
+  const before=t.a.health(),event={sourceId:c.sourceId,targetId:t.id,skillId:c.skillId,reaction:c.reaction,damage:c.damage,point:{...p},origin:{...origin}};
+  c.seen.add(t.id);
+  if(t.a.receive(event)===false){c.seen.delete(t.id);return null;}
+  const hp=t.a.health();if(!(hp<before))return null;
+  const hit={...event,damage:before-hp,hp,defeated:hp<=0};onHit(hit);return hit;
+ }
+ function wall(a,d,n){return Math.max(0,Math.min(n,worldRay(a,{x:d.x/n,y:d.y/n,z:d.z/n},n)));}
+ function segment(c,from,to,radius=0){
+  if(!live(c)||!valid(from)||!valid(to)||!Number.isFinite(radius)||radius<0)return null;
+  const d=delta(from,to),n=length(d);if(n<1e-7)return null;
+  const w=wall(from,d,n);let near=null;
+  for(const t of targets(c)){
+   const b=t.b,low=Math.min(b.radius,b.height*.5),high=b.height-low,count=Math.max(1,Math.ceil((high-low)/Math.max(.1,b.radius)));
+   for(let i=0;i<=count;i++){const k=sphere(from,d,{x:b.x,y:b.y+low+(high-low)*i/count,z:b.z},b.radius+radius);
+    if(k!==null&&k*n<=w+1e-7&&(!near||k<near.k))near={...t,k};}
+  }
+  if(near){const p=at(from,d,near.k),hit=apply(c,near,p,from);if(hit)return {point:p,hit};}
+  return w<n-1e-5?{point:at(from,d,w/n),blocked:true}:null;
+ }
+ function area(c,origin,radius,{forward=null,minDot=-1,vertical=1.1}={}){
+  if(!live(c)||!valid(origin)||!Number.isFinite(radius)||radius<=0)return [];
+  const hits=[];
+  for(const t of targets(c)){const p=center(t.b),d=delta(origin,p),h=Math.hypot(d.x,d.z),n=length(d);
+   if(h>radius+t.b.radius||Math.abs(d.y)>vertical)continue;
+   if(forward&&h>1e-6){const f=Math.hypot(forward.x,forward.z);if(f<1e-6||(d.x*forward.x+d.z*forward.z)/(h*f)<minDot)continue;}
+   if(n>1e-6&&wall(origin,d,n)<n-.04)continue;
+   const hit=apply(c,t,p,origin);if(hit)hits.push(hit);
+  }return hits;
+ }
+ return {begin,segment,area};
+}
+// Apply after normal pose evaluation; no root or camera writes.
+export function applyCombatReaction(actor,hit,age){
+ if(!actor?.B||!hit||!Number.isFinite(age)||age<0||age>=.65)return;
+ const w=Math.min(1,age/.055)*Math.exp(-age*(hit.reaction==='heavy'?4:6))*(hit.reaction==='hit'?1:1.35);
+ const p=actor.group.position,y=actor.group.rotation.y,dx=hit.origin.x-p.x,dz=hit.origin.z-p.z,n=Math.hypot(dx,dz)||1;
+ const side=(dx*Math.cos(y)-dz*Math.sin(y))/n,front=(dx*Math.sin(y)+dz*Math.cos(y))/n;
+ actor.B.ribcage?.rotateX(-front*.28*w);actor.B.ribcage?.rotateZ(side*.22*w);
+ actor.B.head?.rotateX(-front*.16*w);actor.B.head?.rotateZ(side*.12*w);
+ actor.group.updateWorldMatrix(true,true);
+}

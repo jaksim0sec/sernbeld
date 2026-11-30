@@ -155,7 +155,7 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
   }
   if(!cast&&!transition&&!keepSequence)last={kind:'clip',id};
   try{
-   if(cast){if(props&&props!==gear)props.dispose();props=gear;gear.setVisible(true);if(!gear.begin(record,{quality,mana}))throw Error('Incompatible equipped weapon');}
+   if(cast){if(props&&props!==gear)props.dispose();props=gear;gear.setVisible(true);const castToken={};active.castToken=castToken;onLabContact?.({kind:'begin',record,castToken});if(!gear.begin(record,{quality,mana,onCombatQuery:query=>onLabContact?.({...query,record,castToken})}))throw Error('Incompatible equipped weapon');}
    else {gear?.setVisible(false);if(!props||!props.change(record)){props?.dispose();props=null;props=createGestureProps(T,actor,record,{quality,mana,getOrigin:()=>getPlayer().renderPos});}}
   }catch(error){console.error('Gesture props',error);stop();if(info)info.textContent='원본 소품/이펙트 생성 실패: '+error.message;return false;}
   if(button&&!cast)button.textContent=sequence?'제스처 · '+(sequence.index+1)+'/'+sequence.recipe.steps.length:'제스처 · 재생 중';
@@ -235,7 +235,7 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
    // One accepted lab contact per cast, only in an authored active phase.
    if(a.cast&&onLabContact&&!a.labContact&&a.record.referencePhases?.some(p=>p[3]===1&&time>=p[0]&&time-delta<=p[1])){
     const p=getPlayer(),forward=new T.Vector3(0,0,1).applyQuaternion(actor.group.quaternion);
-    a.labContact=!!onLabContact({record:a.record,origin:p.pos,forward});
+    if(a.record.fieldTags?.includes('physical')&&!a.record.weaponTypes.includes('bow'))a.labContact=!!onLabContact({kind:'melee',record:a.record,origin:p.pos,forward,castToken:a.castToken});
    }
    if(hold&&a.elapsed>=stageDuration){a.elapsed=stageDuration;return;}
    if(a.elapsed>=stageDuration){

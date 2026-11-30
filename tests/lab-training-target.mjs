@@ -6,7 +6,7 @@ assert.equal(target.contact({...cast,forward:{x:0,z:1}}),false);
 assert.equal(target.contact({...cast,origin:{x:0,y:0,z:10}}),false);
 assert.equal(target.contact({...cast,record:{...cast.record,weaponTypes:['bow']}}),false);
 assert.equal(target.contact(cast),true);
-assert.equal(target.state.hits,1);
+assert.equal(target.state.hits,1);assert.equal(target.combat.health(),86);
 target.update(.1);assert(target.state.z<-1);
 target.reset();assert.equal(target.state.z,-1);assert.equal(target.state.hits,0);
 assert.equal(target.contact({...cast,record:{...cast.record,weaponTypes:['greatsword']}}),true);
