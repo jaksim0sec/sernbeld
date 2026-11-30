@@ -1,3 +1,4 @@
+import {normalizeEntityCapabilities} from './entity-registry.js';
 // Region-scoped live entities. Keeps inactive region state, not scene instances, in the save.
 // Call unmount() after the caller has disposed a suspended region's actual 3D resources.
 export function createRegionLifecycle({registry, save, events} = {}) {
@@ -23,14 +24,14 @@ export function createRegionLifecycle({registry, save, events} = {}) {
         throw new TypeError('Invalid or duplicate region entity');
       if (registry.get(entry.id)) throw new Error('Entity already registered: ' + entry.id);
       ids.add(entry.id);
-      return {...entry, baseline: entry.getState ? copy(entry.getState()) : null};
+      return {...entry, capabilities:normalizeEntityCapabilities(entry.capabilities), baseline: entry.getState ? copy(entry.getState()) : null};
     });
     const state = savedRegion(id);
     const registered = [];
     try {
       for (const e of entries) {
         if (state && Object.hasOwn(state, e.id) && e.setState) e.setState(copy(state[e.id]));
-        registry.register({id:e.id,kind:e.kind,region:id,ref:e.ref});
+        registry.register({id:e.id,kind:e.kind,region:id,ref:e.ref,capabilities:e.capabilities});
         registered.push(e.id);
       }
     } catch (error) {
@@ -83,7 +84,7 @@ export function createRegionLifecycle({registry, save, events} = {}) {
     const registered = [];
     try {
       for (const e of region.entries) {
-        registry.register({id:e.id,kind:e.kind,region:id,ref:e.ref});
+        registry.register({id:e.id,kind:e.kind,region:id,ref:e.ref,capabilities:e.capabilities});
         registered.push(e.id);
       }
     } catch (error) {

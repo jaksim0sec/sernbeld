@@ -1,12 +1,7 @@
 import assert from 'node:assert/strict';
+import {createEntityRegistry} from '../src/core/entity-registry.js';
 import {createRegionLifecycle} from '../src/core/region-lifecycle.js';
-const entries=new Map();
-const registry={
-  get:id=>entries.get(id)??null,
-  register:e=>{if(entries.has(e.id))throw Error('duplicate');entries.set(e.id,e);},
-  remove:id=>entries.delete(id),
-  list:()=>[...entries.values()]
-};
+const registry=createEntityRegistry();
 const messages=[];let writes=0;
 const save={data:{v:1,inv:{flower:3}},write(){writes++;this.beforeWrite?.();}};
 const regions=createRegionLifecycle({registry,save,events:{emit:(type,payload)=>messages.push([type,payload])}});
@@ -56,3 +51,34 @@ assert.throws(()=>regions.mount('sernbeld',[]),/mounted/);
 assert.throws(()=>regions.mount('fail',[descriptor('dup',{hp:1,dead:0}),descriptor('dup',{hp:2,dead:0})]),/duplicate/);
 assert.equal(regions.isMounted('fail'),false);
 console.log('PASS: region mount, checkpoint, suspend, resume, unmount, state restoration');
+
+// Mixed entity kinds expose optional live capabilities, not saved state.
+const directory=createEntityRegistry();
+const walking={speed:2};
+const capabilityMap={movement:walking};
+const mixed=createRegionLifecycle({registry:directory,save:{data:{v:1}}});
+const resident={id:'resident:cap',kind:'resident',ref:{},capabilities:capabilityMap};
+const prop={id:'prop:cap',kind:'prop',ref:{}};
+mixed.mount('port',[resident,prop]);
+assert.deepEqual(directory.list({capability:'movement'}).map(e=>e.id),['resident:cap']);
+assert.equal(directory.getCapability('resident:cap','movement'),walking);
+assert.equal(directory.getCapability('prop:cap','movement'),null);
+assert.equal(directory.getCapability('missing','movement'),null);
+assert.equal(directory.getCapability('resident:cap','constructor'),null);
+assert.deepEqual(directory.list({region:'port',kind:'prop',capability:'movement'}),[]);
+capabilityMap.movement={speed:99};
+mixed.suspend('port');
+assert.equal(directory.getCapability('resident:cap','movement'),null);
+mixed.resume('port');
+assert.equal(directory.getCapability('resident:cap','movement'),walking);
+mixed.unmount('port');
+assert.equal(directory.list({capability:'movement'}).length,0);
+assert.throws(()=>directory.register({id:'bad',kind:'prop',region:'port',ref:{},capabilities:{movement:null}}),/capabilit/i);
+assert.equal(directory.get('bad'),null);
+let restored=false;
+const badSave={data:{regionEntities:{bad:{bad:{hp:1}}}}};
+const invalid=createRegionLifecycle({registry:directory,save:badSave});
+assert.throws(()=>invalid.mount('bad',[{id:'bad',kind:'prop',ref:{},capabilities:[],getState:()=>({hp:2}),setState:()=>{restored=true;}}]),/capabilit/i);
+assert.equal(restored,false);
+assert.equal(invalid.isMounted('bad'),false);
+console.log('PASS: optional capabilities, combined filtering, validation and region lifecycle');

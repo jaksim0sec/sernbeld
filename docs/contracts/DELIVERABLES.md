@@ -6,6 +6,7 @@
 | --- | --- |
 | 일반 3D | 분류, 미터 단위 크기, 축·피벗, 재질, LOD, 충돌 정책. [에셋 흐름](../workflows/MODEL_ASSETS.md)과 [월드 배치 코드](../../src/gameplay/gameplay.part.js) |
 | 의상 | 슬롯, 체형, 리그 버전, 관절 범위, 가림, 레이어, 재질. [의상 등록 계약](../../src/entities/character/clothing/README.md) |
+| 공용 엔티티 | 안정 ID·kind·region·ref 필수. 선택적 `capabilities`는 기능명→실행 중 어댑터 객체/함수이며 `getCapability(id, name)` 또는 `list({region, kind, capability})`로 접근한다. 지역 mount/suspend/resume과 함께 등록·해제하며 저장에는 기존 getState/setState만 사용한다. 미지원 기능은 null/조회 제외; 어댑터의 실제 구현·갱신·자원 해제는 해당 시스템 책임. [레지스트리](../../src/core/entity-registry.js), [회귀](../../tests/region-lifecycle.mjs) |
 | NPC | ID, 지역, 역할, 외형, 생활 행동, 대화, 저장 상태. [엔티티](../../src/core/entity-registry.js), [지역](../../src/core/region-lifecycle.js), 게임의 `Townsfolk` |
 | 아이템 | ID, 분류, 설명, 스택/인스턴스 정책, 외형, 상호작용. [인벤토리](../../src/core/inventory.js)와 게임의 아이템 정의 |
 | 건물 | 배치 기준, 출입구·동선, 보행면·충돌, 상호작용, 지역. 게임의 `box2`·계단과 [실제 이동 검증](../../tests/world-playability.mjs) |
