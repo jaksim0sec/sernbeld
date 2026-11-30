@@ -21,7 +21,7 @@ assert.equal(resolver.begin({sourceId:'a',basePower:10,mana:7}),null);
 assert.equal(runner.start(config).ok,true);assert.equal(a.current('mana'),93);
 runner.advance(10);assert.equal(events.length,2);assert.deepEqual(events.map(e=>e.mana),[4,3]);assert.deepEqual(events.map(e=>e.stageId),[0,1]);assert.equal(events[0].paidCastId,events[1].paidCastId);assert.equal(events[0].attackPower,attackPower({basePower:12.5,mana:4,intellect:10,momentum:0}));assert.equal(c.current('health'),100);assert.equal(resolver.begin({sourceId:'a',basePower:10,receipt:oldReceipt}),null);
 assert.equal(labActionPolicy({id:'claude.combat.bolt',category:'combat',fieldTags:['magic']}),null);
-assert.equal(labActionPolicy({id:'claude.combat.gsweep',category:'combat',fieldTags:['physical']}).basePower,24);
+assert.equal(labActionPolicy({id:'claude.combat.gsweep',category:'combat',fieldTags:['physical'],weaponTypes:['greatsword'],duration:1.25}).basePower,24);
 assert.throws(()=>createSkillRunner({spend:()=>true,onStep:()=>{}}).start({duration:1,cost:{mana:0,stamina:0},steps:[{at:0,action:'thrust',power:1,mana:1}]}),/Invalid/);
 console.log('PASS: paid stage, single target, mana conservation, intensity, speed, unsupported magic gate');
 
