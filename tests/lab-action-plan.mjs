@@ -19,3 +19,43 @@ const runner=createResourceActionRunner({stats,onStep(step,index,receipt){
 }});
 assert.equal(runner.start(plan).ok,true);assert.equal(stats.current('mana'),90);runner.advance(0);runner.advance(1);runner.advance(1);runner.advance(1);assert.equal(hits.length,3);assert.deepEqual(hits.map(e=>e.mana),[4,3,3]);assert.equal(runner.isActive(),false);
 console.log('lab authored action plan PASS');
+
+import {readFileSync} from 'node:fs';
+import {skillFragments,createSkillFragmentRegistry,validateSkillFragmentMotionBindings,productionSkillFragment} from '../src/core/skill-fragments.js';
+import {labActionPolicy} from '../src/core/combat-actions.js';
+
+const authored=JSON.parse(readFileSync(new URL('../assets/motions/claude-v1/combat.json',import.meta.url),'utf8'));
+const motionLookup=new Map(authored.map(m=>[m.id,m]));
+assert.equal(skillFragments.list().length,authored.length+1);
+assert.equal(validateSkillFragmentMotionBindings(skillFragments,motionLookup),true);
+assert.equal(skillFragments.list().filter(f=>f.availability==='lab').length,11);
+assert.equal(skillFragments.list().filter(f=>f.availability==='preview').length,7);
+for(const clip of authored){
+ const fragment=skillFragments.getByMotion(clip.id);
+ assert.equal(fragment.motionId,clip.id);
+ assert.equal(fragment.fxId,clip.id);
+ assert.deepEqual(fragment.weaponTypes,clip.weaponTypes);
+ assert.equal(Object.isFrozen(fragment.weaponTypes),true);
+ assert.equal(productionSkillFragment(fragment.id),null);
+ const compiled=createLabActionPlan(clip,{mana:7,repeat:2,speed:1.25});
+ if(fragment.availability==='lab'){
+  assert.equal(compiled.steps[0].action,clip.id);
+  assert.equal(compiled.duration,2*clip.duration/1.25);
+  assert.equal(compiled.steps.reduce((sum,s)=>sum+s.mana,0),7);
+ }else assert.equal(compiled,null);
+}
+const sweep=skillFragments.getByMotion('claude.combat.gsweep');
+assert.equal(skillFragments.get(sweep.id),sweep);
+assert.equal(labActionPolicy({...record,id:'unregistered.combat.gsweep'}),null);
+assert.equal(labActionPolicy({...record,weaponTypes:['bow']}),null);
+assert.equal(labActionPolicy({...record,category:'life'}),null);
+assert.throws(()=>createSkillFragmentRegistry([sweep,sweep]),/Invalid skill fragment/);
+assert.throws(()=>createSkillFragmentRegistry([sweep,{...sweep,id:'test.alias'}]),/Duplicate legacy motion alias/);
+assert.throws(()=>createSkillFragmentRegistry([{...sweep,handlerId:'unknown'}]),/Invalid skill fragment/);
+assert.throws(()=>validateSkillFragmentMotionBindings(createSkillFragmentRegistry([{...sweep,motionId:'missing.motion',fxId:'missing.motion'}]),motionLookup),/Missing or incompatible motion/);
+const reusable=createSkillFragmentRegistry([sweep,{...sweep,id:'test.specialized',legacyMotionAlias:false,unlock:{type:'specialized',specializationId:'greatsword'}}]);
+assert.equal(validateSkillFragmentMotionBindings(reusable,motionLookup),true);
+assert.equal(reusable.get('test.specialized').motionId,sweep.motionId);
+assert.equal(reusable.getByMotion(sweep.motionId).id,sweep.id);
+assert.equal(productionSkillFragment('thrust').proceduralMotionId,'legacy.thrust');
+console.log('skill fragment registration and all authored motion bindings PASS');
