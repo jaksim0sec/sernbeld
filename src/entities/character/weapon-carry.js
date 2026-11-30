@@ -1,28 +1,53 @@
-// Claude sernbeld-weapon-carry-v1: drawn idle/walk/run poses and activity policy.
-// Presentation only. Never write root, pelvis, legs, movement or camera.
-import {gripFrame,solveArmChain} from './avatar-motion.js';
-import {gestureGripOrientation,gestureGripDirections} from './gesture-retarget.js';
+// Drawn weapon poses for the Studio rig, layered over locomotion.
+const DEG=Math.PI/180;
 const clamp=x=>Math.max(0,Math.min(1,x)),smooth=x=>{x=clamp(x);return x*x*(3-2*x);};
 const mix=(a,b,t)=>a+(b-a)*t;
-const hand=(h,p,c=null)=>({h,p,c});
+
+// Degrees in joint order: shoulder lift, spread and roll; elbow bend and
+// forearm roll; wrist flexion, deviation and roll. The handle stays mounted
+// to the resulting hand. A world-space grip target can demand angles the arm
+// cannot produce, even when the last joint in the chain is limited.
 const DATA={
  sword:{side:'right',poses:[
- hand([-.24,.04,.22,-.2865,-.3746,.8818,-.1158,.9272,.3563],[-.5,-.55,-.7],[2,-4,0]),
- hand([-.25,-.05,.12,-.1162,-.7431,.659,-.129,.6691,.7319],[-.4,-.5,-.8],[1,0,0]),
- hand([-.24,-.03,0,-.1154,-.5592,-.821,-.0778,.829,-.5538],[-.5,-.6,-.6],[3,0,0])]},
- greatsword:{side:'right',secondary:-.155,poses:[
- hand([-.12,.05,.28,-.133,-.6428,.7544,-.1116,.766,.633],[-.6,-.6,-.4],[3,-6,0]),
- hand([-.14,0,.25,-.0857,-.788,.6097,-.1097,.6157,.7803],[-.6,-.6,-.4],[2,-3,0]),
- hand([-.2,.24,.16,-.1869,.4384,-.8792,.0911,.8988,.4288],[-.7,-.7,.1],[4,-4,0])]},
+  [-3,-3,28,32,26,-2,-1,4],
+  [-2,-2,30,27,29,-2,-1,5],
+  [-4,0,34,22,27,-3,-2,6]
+ ],chest:[[2,-4],[1,0],[3,0]]},
  bow:{side:'left',poses:[
- hand([.25,.02,.13,.0289,.9903,.1361,.2059,-.1392,.9686],[.6,-.7,-.3],[1,3,0]),
- hand([.24,-.06,.08,.0537,.9511,.3043,.1651,-.309,.9366],[.5,-.6,-.6]),
- hand([.24,-.04,.02,.092,.848,-.5219,.1473,-.5299,-.8352],[.5,-.6,-.6],[3,0,0])]},
+  [-13,-7,-25,65,-37,5,3,-3],
+  [-12,-7,-26,54,-41,7,3,-1],
+  [-14,-8,-29,51,-42,8,4,0]
+ ],chest:[[1,3],[0,0],[3,0]]},
  wand:{side:'right',poses:[
- hand([-.24,.03,.17,-.0145,.9903,.1384,-.1035,-.1392,.9848],[-.4,-.8,-.4]),
- hand([-.24,-.02,.14,-.0239,.9397,.3412,-.0655,-.342,.9374],[-.4,-.8,-.4]),
- hand([-.23,-.02,.06,-.0429,.788,-.6142,-.055,-.6157,-.7861],[-.4,-.8,-.4],[3,0,0])]}
+  [-9,-8,24,59,37,9,4,2],
+  [-11,-8,26,55,40,9,4,0],
+  [-14,-8,27,51,40,8,4,0]
+ ],chest:[[0,0],[0,0],[3,0]]},
+ greatsword:{side:'right',chest:[[3,-6],[2,-3],[4,-4]]}
 };
+
+// These paired poses put the second palm 15.5 cm down the handle. Fit each
+// body separately because its shoulder width and segment lengths differ.
+const GREATSWORD={
+ male:{right:[3.8,-10,.9,53.7,55,7.4,-4.3,22],left:[13.7,-10,20.5,23.3,-2.4,2.1,0,.2]},
+ female:{right:[-2.1,-10,-6.5,63.3,55,8.8,-5.5,22],left:[10.8,-10,31.8,22.7,-20.2,9.7,2.8,1]}
+};
+
+// Camera-locked arms need the grip higher and farther forward. Narrow screens
+// bring it toward the centre while keeping the wrist aligned with the forearm.
+const FIRST_PERSON={
+ male:{
+  wide:[79,-30.7,64.3,72.1,-48.2,-11.8,-4.4,-1.3],
+  narrow:[74.8,-32,49,65.2,-30,-16.7,-7.5,1.5],
+  retracted:[52.5,-32,20.1,96,-9.4,-14.1,-6.4,2.5]
+ },
+ female:{
+  wide:[85.9,1.8,26.5,12,1.3,-11.4,-5.4,2.9],
+  narrow:[89,-7.9,29.3,12,7.1,-12.1,-6.1,3.6],
+  retracted:[65.3,-32,34.5,74.6,-7,-9.5,-4,1.6]
+ }
+};
+
 export const hasCarryPose=type=>Object.hasOwn(DATA,type);
 export const carryActivity=p=>p.renderTraversal||p.traversal?'climb':p.swimming?'swim':p.mode!=='walk'?'both_hands':null;
 export function createCarryPresentation(){
@@ -40,53 +65,55 @@ export function createCarryPresentation(){
    event:old===1&&visible<1?'hide':old===0&&visible>0?'reveal':null};
  },get ready(){return !activity&&visible>=.999&&weight>=.999;}};
 }
-const SOURCE_SHOULDER=[0,(430.9066-114.5298)*1.68/1430,(9.685-21.5222)*1.68/1430];
-const SOURCE_ARM=(190.3+174.5)*1.68/1430,metrics=new WeakMap();
-function getMetrics(T,actor){
- let result=metrics.get(actor);if(result)return result;
- const pivot=id=>new T.Vector3(...actor.data.bones.find(b=>b.id===id).pivot).multiplyScalar(actor.units/1428);
- const left=pivot('upper_arm_left'),right=pivot('upper_arm_right');
- result={shoulder:left.clone().add(right).multiplyScalar(.5).sub(pivot('pelvis')),
-  scale:(left.distanceTo(pivot('forearm_left'))+pivot('forearm_left').distanceTo(pivot('hand_left')))/SOURCE_ARM};
- metrics.set(actor,result);return result;
+const axesByActor=new WeakMap();
+function armAxes(T,actor,side){
+ let arms=axesByActor.get(actor);
+ if(!arms){arms={};axesByActor.set(actor,arms);}
+ if(!arms[side]){
+  const axes=joint=>actor.data.bones.find(b=>b.id===joint+'_'+side).axes.map(a=>new T.Vector3(...a.d).normalize());
+  arms[side]=[
+   [...axes('upper_arm'),actor.B['forearm_'+side].position.clone().normalize()],
+   axes('forearm'),axes('hand')
+  ];
+ }
+ return arms[side];
 }
-const blendArray=(a,b,t)=>a.map((v,i)=>mix(v,b[i],t));
+
+function poseArm(T,actor,side,a,b,t,weight,mirrored=false){
+ const axes=armAxes(T,actor,side),target=new T.Quaternion(),step=new T.Quaternion();
+ let channel=0;
+ for(const [index,joint] of ['upper_arm','forearm','hand'].entries()){
+  target.identity();
+  for(const axis of axes[index]){
+   const sign=mirrored&&(channel===2||channel===4||channel===7)?-1:1;
+   target.multiply(step.setFromAxisAngle(axis,mix(a[channel],b[channel],t)*sign*DEG));
+   channel++;
+  }
+  actor.B[joint+'_'+side].quaternion.slerp(target,weight);
+ }
+ actor.grip(side,mix(.15,.9,weight),weight>.5);
+}
+
+export function applyFirstPersonCarry(T,actor,side,aspect,weight,retract=0){
+ const pose=FIRST_PERSON[actor.profile.body]??FIRST_PERSON.male;
+ const width=smooth((aspect-.5)/.8);
+ const ready=pose.narrow.map((angle,i)=>mix(angle,pose.wide[i],width));
+ poseArm(T,actor,side,ready,pose.retracted,retract,weight,side==='left');
+}
+
 export function applyWeaponCarry(T,actor,type,f,{side=DATA[type]?.side,spine=true}={}){
  const d=DATA[type];if(!d||!f.weight||f.activity||!side)return;
- const s=Math.max(0,Math.min(2,f.speed)),i=s<1?0:1,t=s-i,A=d.poses[i],B=d.poses[i+1];
- const h=blendArray(A.h,B.h,t),pole=blendArray(A.p,B.p,t),m=getMetrics(T,actor);
- const v=x=>new T.Vector3(...x),q=actor.group.getWorldQuaternion(new T.Quaternion()),hip=actor.B.pelvis.getWorldPosition(v([0,0,0]));
- const mirror=side!==d.side?-1:1;
- if(mirror<0){h[0]*=-1;h[3]*=-1;h[6]*=-1;pole[0]*=-1;}
- const position=v(h.slice(0,3)).sub(v(SOURCE_SHOULDER)).multiplyScalar(m.scale).add(m.shoulder)
-  .multiplyScalar(actor.group.scale.x).applyQuaternion(q).add(hip);
- // Slerp the anatomical hand frame; walk/run source vectors can be antiparallel.
- const sourceOrientation=pose=>{
-  const a=v(pose.h.slice(3,6)),b=v(pose.h.slice(6,9));a.x*=mirror;b.x*=mirror;
-  return gestureGripOrientation(T,actor,side,a.applyQuaternion(q),b.applyQuaternion(q));
- };
- const primaryQ=sourceOrientation(A).slerp(sourceOrientation(B),t);
+ const speed=Math.max(0,Math.min(2,f.speed)),i=speed<1?0:1,t=speed-i,mirrored=side!==d.side;
  if(spine){
-  const c=blendArray(A.c??[0,0,0],B.c??[0,0,0],t),r=Math.PI/180*f.weight;
-  actor.B.ribcage.quaternion.multiply(new T.Quaternion().setFromEuler(new T.Euler(c[0]*r,c[1]*r*mirror,c[2]*r*mirror,'YXZ')));
-  if(type==='sword')actor.B.head.quaternion.multiply(new T.Quaternion().setFromEuler(new T.Euler(0,2*(1-Math.min(1,s))*r*mirror,0,'YXZ')));
+  const a=d.chest[i],b=d.chest[i+1],r=DEG*f.weight,sign=mirrored?-1:1;
+  actor.B.ribcage.quaternion.multiply(new T.Quaternion().setFromEuler(new T.Euler(mix(a[0],b[0],t)*r,mix(a[1],b[1],t)*r*sign,0,'YXZ')));
+  if(type==='sword')actor.B.head.quaternion.multiply(new T.Quaternion().setFromEuler(new T.Euler(0,2*(1-Math.min(1,speed))*r*sign,0,'YXZ')));
  }
- actor.group.updateWorldMatrix(true,true);
- function solve(side,p,w,worldPole,handQ){
-  if(w<=0)return;
-  const rig=gripFrame(T,actor,side),bone=actor.B['hand_'+side],upper=actor.B['upper_arm_'+side],lower=actor.B['forearm_'+side];
-  const target=p.clone().sub(rig.grip.clone().multiplyScalar(actor.units*actor.group.scale.x).applyQuaternion(handQ));
-  const current=bone.getWorldPosition(v([0,0,0])),currentQ=bone.getWorldQuaternion(new T.Quaternion());
-  const basePole=lower.getWorldPosition(v([0,0,0])).sub(upper.getWorldPosition(v([0,0,0]))).normalize();
-  solveArmChain(T,actor,side,current.lerp(target,w),currentQ.slerp(handQ,w),basePole.lerp(worldPole,w).normalize(),{twistShare:.8,anatomicalWrist:true});
-  actor.grip(side,mix(.15,.9,w),w>.5);
- }
- solve(side,position,f.weight,v(pole).applyQuaternion(q),primaryQ);
- if(d.secondary!==undefined&&side==='right'&&s<2){
-  const rig=gripFrame(T,actor,side),bone=actor.B.hand_right;
-  const p=bone.localToWorld(rig.grip.clone()),{a,b}=gestureGripDirections(T,actor,side,bone.getWorldQuaternion(new T.Quaternion()));
-  p.addScaledVector(a,d.secondary);
-  solve('left',p,f.weight*Math.min(1,2-s),v([.6,-.7,-.2]).applyQuaternion(q),gestureGripOrientation(T,actor,'left',a,b));
- }
- actor.group.updateWorldMatrix(true,true);
+ if(type==='greatsword'){
+  const pair=GREATSWORD[actor.profile.body]??GREATSWORD.male;
+  poseArm(T,actor,side,pair.right,pair.right,0,f.weight,mirrored);
+  // Keep both grips through walking, then let the support arm resume its gait.
+  const support=f.weight*(1-smooth(speed-1));
+  if(side==='right'&&support>0)poseArm(T,actor,'left',pair.left,pair.left,0,support);
+ }else poseArm(T,actor,side,d.poses[i],d.poses[i+1],t,f.weight,mirrored);
 }

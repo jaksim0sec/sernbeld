@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {mkdirSync} from 'node:fs';
 import {chromium} from 'playwright';
+import {completeCharacterCreation} from './character-start.mjs';
 const port=8796,home='http://127.0.0.1:'+port+'/';
 const server=spawn('python3',['-m','http.server',String(port),'--bind','127.0.0.1'],{stdio:'ignore'});
 let browser;
@@ -202,37 +203,51 @@ try{
   if(!l.equipWeapon('none')||l.weaponObject||l.equippedWeapon||l.equippedSkill)throw Error('Unequip failed');
   return {recasts:2,identity:true,movement:true,compatibility:true,unequip:true};
  });
- // Actual bone-local wrist rotation, not just weapon mesh attachment.
- const wristEvidence=await page.evaluate(async()=>{
-  const d=window.__dev,l=d.avatars.gestureLab,a=d.avatars.actor,p=d.player;
-  const {gestureGripOrientation,gestureGripDirections}=await import('/src/entities/character/gesture-retarget.js');
-  const {constrainWrist}=await import('/src/entities/character/avatar-motion.js');
-  const T={Vector3:a.group.position.constructor,Quaternion:a.group.quaternion.constructor,Matrix4:a.group.matrix.constructor,Euler:a.group.rotation.constructor};
+ // Verify the actual skinned rig and held handle on both Studio bodies.
+ const carryEvidence=await page.evaluate(async()=>{
+  const d=window.__dev,l=d.avatars.gestureLab,p=d.player;
+  const {gripFrame}=await import('/src/entities/character/avatar-motion.js');
+  const savedProfile=d.avatars.actor.profile;
   const result=[];
-  for(const [type,sides] of [['sword',['right']],['greatsword',['right','left']],['bow',['left']],['wand',['right']]]){
-   if(!l.equipWeapon(type))throw Error('Carry equip failed '+type);
-   p.vel.x=0;
-   for(let i=0;i<40;i++)d.avatars.update(1/60,10+i/60,d.combat);
-   const actor=d.avatars.actor;
-   for(const side of sides){
-    const hand=actor.B['hand_'+side],spec=actor.data.bones.find(b=>b.id==='hand_'+side).axes;
-    const axes=spec.map(x=>({axis:new T.Vector3(...x.d).normalize(),min:x.min*Math.PI/180,max:x.max*Math.PI/180}));
-    const g=new T.Vector3(0,1,0),e=new T.Vector3(0,0,1),q=gestureGripOrientation(T,actor,side,g,e),dir=gestureGripDirections(T,actor,side,q);
-    if(dir.a.distanceTo(g)>1e-6||dir.b.distanceTo(e)>1e-6)throw Error('Source grip axis mapping '+type+' '+side);
-    let maxResidual=0,maxAngle=0;
-    for(let n=0;n<=20;n++){
-     p.vel.x=n/20*(side==='left'&&type==='greatsword'?3:5);
-     d.avatars.update(1/60,11+n/60,d.combat);
-     const wrist=hand.quaternion.clone(),fit=constrainWrist(T,wrist,axes),error=wrist.angleTo(fit.rotation);
-     if(!Number.isFinite(error)||error>.12)throw Error('Carry wrist outside anatomical manifold '+type+' '+side+' '+error);
-     maxResidual=Math.max(maxResidual,error);maxAngle=Math.max(maxAngle,wrist.angleTo(new T.Quaternion()));
+  for(const body of ['male','female']){
+   d.avatars.setProfile({...savedProfile,body});
+   const a=d.avatars.actor;
+   const T={Vector3:a.group.position.constructor,Quaternion:a.group.quaternion.constructor,Matrix4:a.group.matrix.constructor};
+   const point=id=>a.B[id].getWorldPosition(new T.Vector3());
+   for(const [type,side] of [['sword','right'],['greatsword','right'],['bow','left'],['wand','right']]){
+    if(!l.equipWeapon(type))throw Error('Carry equip failed '+type);
+    const weapon=l.weaponObject;
+    if(weapon.parent!==a.B['hand_'+side])throw Error('Wrong carrying hand '+type);
+    let wrist=0,bend=0,secondGrip=0,secondAxis=0;
+    for(const speed of [0,.8,2,3.5,5,0]){
+     p.vel.x=speed;
+     for(let n=0;n<50;n++)d.avatars.update(1/60,11+n/60,d.combat);
+     if(!weapon.visible||l.weaponObject!==weapon)throw Error('Gait lost the equipped weapon '+type);
+     for(const handSide of type==='greatsword'&&speed<=2?['right','left']:[side]){
+      const hand=a.B['hand_'+handSide],origin=point('hand_'+handSide);
+      const forearm=origin.clone().sub(point('forearm_'+handSide));
+      const handForward=point('middle_'+handSide+'_0').sub(origin);
+      wrist=Math.max(wrist,hand.quaternion.angleTo(new T.Quaternion()));
+      bend=Math.max(bend,forearm.angleTo(handForward));
+     }
+     if(type==='greatsword'&&speed<=2){
+      const grip=gripFrame(T,a,'left'),hand=a.B.hand_left;
+      const p=hand.localToWorld(grip.grip.clone()),expected=weapon.localToWorld(new T.Vector3(0,-.155,0));
+      secondGrip=Math.max(secondGrip,p.distanceTo(expected));
+      const shaft=weapon.getWorldQuaternion(new T.Quaternion());
+      const palm=hand.getWorldQuaternion(new T.Quaternion()).multiply(grip.mount);
+      secondAxis=Math.max(secondAxis,new T.Vector3(0,1,0).applyQuaternion(shaft).angleTo(new T.Vector3(0,1,0).applyQuaternion(palm)));
+     }
     }
-    result.push({type,side,maxResidual,maxAngle});
+    if(!(wrist<.49&&bend<.36))throw Error('Carry wrist kink '+body+' '+type+' '+JSON.stringify({wrist,bend}));
+    if(!(secondGrip<.018&&secondAxis<.08))throw Error('Support hand missed the handle '+body+' '+JSON.stringify({secondGrip,secondAxis}));
+    result.push({body,type,wrist,bend,secondGrip,secondAxis});
    }
+   l.equipWeapon('none');
   }
-  p.vel.x=0;l.equipWeapon('none');d.reset();d.frame();return result;
+  d.avatars.setProfile(savedProfile);d.reset();d.frame();return result;
  });
- console.log('CARRY WRIST '+JSON.stringify(wristEvidence));
+ console.log('CARRY POSE '+JSON.stringify(carryEvidence));
  await open();
  await page.locator('#gestureLabPicker select[aria-label="행동 분류"]').selectOption('sequence');
  assert.equal(await page.locator('#gestureLabPicker [data-gesture-sequence]').count(),6);
@@ -248,6 +263,54 @@ try{
   if(localStorage.getItem('sernbeld.save.v1')!==window.__gestureSmokeSave)throw Error('Gesture preview changed main save');
   return {transition:pausedAt,propIdentity:true,reset:true};
  });
+ // The normal world mounts different assets and uses a camera-locked arm in 1P.
+ await page.goto(home,{waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>!!window.__dev?.inventory,{},{timeout:180000});
+ await completeCharacterCreation(page);
+ const worldCarry=[];
+ for(const viewport of [{width:780,height:360},{width:390,height:844}]){
+  await page.setViewportSize(viewport);
+  await page.waitForFunction(aspect=>Math.abs(__dev.camera.aspect-aspect)<.001,viewport.width/viewport.height);
+  const checks=await page.evaluate(()=>{
+   const d=window.__dev,a=d.avatars,T=d.characterTypes;
+   d.renderer.setAnimationLoop(null);
+   const places=Object.values(d.region.places).filter(p=>Array.isArray(p)&&p.length>=2).map(([x,z])=>[x+8,z+8]);
+   for(let x=-800;x<=800;x+=80)for(let z=-800;z<=800;z+=80)places.push([x,z]);
+   const clear=places.find(([x,z])=>{
+    const ground=d.groundAt(x,z,400);
+    return ground>2&&!d.collidersAt(x,z,5).some(o=>o.top>ground+.15&&o.bot<ground+2.5);
+   });
+   if(!clear)throw Error('No clear world carry test area');
+   d.player.teleport(...clear,0,0);d.player.onGround=true;d.player.vel.set(0,0,0);
+   d.rig.reset(d.player);d.rig.update(0,d.player);d.frame();
+   let maxWrist=0,maxBend=0,maxScreen=0;
+   for(const third of [true,false]){
+    a.setThird(third);
+    for(const body of ['male','female']){
+     a.setProfile({body});
+     for(const id of ['apprentice_sword','apprentice_dagger','woodcutter_axe'])for(const side of ['right','left']){
+      for(const slot of ['right','left']){
+       const current=d.inventory.equipped(slot);
+       if(current)d.inventory.unequipDefinition(current.definitionId);
+      }
+      if(!d.inventory.count(id))d.inventory.add(id);
+      if(!d.inventory.equipDefinition(id,side).ok)throw Error('Cannot equip '+id);
+      for(let n=0;n<30;n++)a.update(1/60,n/60,d.combat);
+      const point=name=>a.actor.B[name].getWorldPosition(new T.Vector3());
+      const hand=a.actor.B['hand_'+side],weapon=a.handWeapons[side],wrist=point('hand_'+side);
+      if(!weapon?.visible||weapon.parent!==hand)throw Error('Incorrect mount '+id+' '+side);
+      maxWrist=Math.max(maxWrist,hand.quaternion.angleTo(new T.Quaternion()));
+      maxBend=Math.max(maxBend,wrist.clone().sub(point('forearm_'+side)).angleTo(point('middle_'+side+'_0').sub(wrist)));
+      if(!third)maxScreen=Math.max(maxScreen,...wrist.project(d.camera).toArray().map(Math.abs));
+     }
+    }
+   }
+   return {maxWrist,maxBend,maxScreen};
+  });
+  assert(checks.maxWrist<.4&&checks.maxBend<.4&&checks.maxScreen<1,JSON.stringify({viewport,checks}));
+  worldCarry.push({viewport,...checks});
+ }
+ console.log('WORLD CARRY '+JSON.stringify(worldCarry));
  assert.deepEqual(errors,[]);
  console.log('PASS gesture lab browser smoke '+JSON.stringify({checked,sequence,loadout}));
 }finally{await browser?.close();server.kill();}

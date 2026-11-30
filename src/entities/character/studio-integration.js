@@ -1,7 +1,8 @@
 import {normalizeStudioCharacter} from './appearance.js';
 import {pivotFootTarget} from './schoolyard-motion.js';
-import {createCarryPresentation,carryActivity,applyWeaponCarry} from './weapon-carry.js';
+import {createCarryPresentation,carryActivity,applyWeaponCarry,applyFirstPersonCarry} from './weapon-carry.js';
 import {animatePlayer,armTargets,mountWeapon,poseGrip,poseSurfaceHand,fitSurfaceHandReach,guideSurfacePole} from './avatar-motion.js';
+const ONE_HANDED_WEAPONS=new Set(['apprentice_dagger','apprentice_sword','woodcutter_axe']);
 const clamp01=x=>Math.max(0,Math.min(1,x));
 const phase=(from,to,t)=>{
  const fraction=clamp01((t-from)/(to-from));
@@ -672,8 +673,18 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
    const weapon=weapons[side];
    if(activity)continue;
    const carry=carryFrames[side];
-   if(!combat.swing&&!firstPerson&&!player.slide&&equipped[side]==='apprentice_sword'&&carry&&!actor._schoolyardMotion?.active){
-    applyWeaponCarry(T,actor,'sword',carry,{side,spine:side==='right'||!weapons.right});continue;
+   if(!combat.swing&&!player.slide&&ONE_HANDED_WEAPONS.has(equipped[side])&&carry&&!actor._schoolyardMotion?.active){
+    if(firstPerson&&carry.weight>0){
+     const aspect=camera.aspect||1;
+     applyFirstPersonCarry(T,actor,side,aspect,carry.weight);
+     if(worldRay){
+      weapon.localToWorld(_grip.set(0,weapon.userData.handleY,0));
+      _blade.set(0,1,0).transformDirection(weapon.matrixWorld);
+      const reach=weapon.userData.len-weapon.userData.handleY,room=worldRay(_grip,_blade,reach);
+      if(room<reach)applyFirstPersonCarry(T,actor,side,aspect,carry.weight,clamp01((reach-room)/.25));
+     }
+    }else if(!firstPerson)applyWeaponCarry(T,actor,'sword',carry,{side,spine:side==='right'||!weapons.right});
+    continue;
    }
    const target=armTargets(T,side,pose,{armed:Boolean(weapon),first:firstPerson,aspect:camera.aspect||1,phase:actor.phase,moving});
    if(actor._schoolyardMotion?.active?.startsWith('fantasyAttack')||(!weapon&&!target.show))continue;
