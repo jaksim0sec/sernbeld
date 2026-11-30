@@ -1,6 +1,6 @@
 # 세른벨드 현행 물리엔진 구조 순회 기록
 
-2026-11-26 · 기준 main `715a141f42562d9b31b9ac0c12eb3e511cc89a30` · [MOTION-11261538](../tasks/active/MOTION-11261538.md) T1 준비 자료.
+2026-11-26 · 기준 main `715a141f42562d9b31b9ac0c12eb3e511cc89a30` · [MOTION-11261538](../tasks/archive/MOTION-11261538.md) T1 준비 자료.
 상태: 소스 정적 조사. 실제 브라우저/실기기 실행, 남녀 리그 계측, 월드 전체 collider 인스턴스 수와 성능은 NOT RUN. 줄번호는 기준 SHA의 소스에 한정한다. 구현 및 기존 작업 점유는 변경하지 않는다. [연구·데이터 명세](MOTION_ENGINEERING_RESEARCH.md)와 함께 사용.
 
 ## 1. 엔진 성격과 파일 지도

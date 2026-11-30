@@ -26,7 +26,7 @@
 - 지붕은 footprint와 돌출 overhang의 oneWay/support 정책을 분리 등록한다. heightfield/STAIRS/모션 실험실 pool의 analytical sampler를 등록하되 실제 벽면·처마 overlap, sweep/ceiling, 수역 출수 이동 및 NPC pathfinding은 legacy authoritative 경로를 유지한다. 참조 analytical 검색은 선형이라 매 프레임 대량 호출 금지.
 - `GameEvents`의 region 활성/중지/해제는 레지스트리에 전달되나, 레거시 grid의 정적 데이터 소유권 및 실제 지면 판정과 동등하게 비활성화된다는 뜻은 아니다. `window.__dev.collision.stats()/probe(x,z,y)`는 디버깅용으로 기존 floor/new sample의 불일치를 관찰할 뿐 자동 보정하지 않는다.
 - 로드되지 않은 NPC 모델도 `Townsfolk.playerContacts` 반환 후보에 남는다. 모델/LOD와 body의 생명주기는 분리됐지만 현재 NPC 충돌 반경 계산은 legacy 상수 기반이며, 프로파일 대칭·접촉 쌍 분리 및 필터 검증은 추가 필요.
-- `tests/world-collision-runtime.mjs`과 기존 3개 reference 테스트를 메인 workflow에서 직접 실행하도록 추가. CI 출력을 얻기 전까지 PASS라고 선언하지 않으며 관련 runtime 통합의 browser/실게임/실기기 결과도 NOT RUN. T1 잔여 B~E 직접 판정 이관과 W01~W12는 [작업 기록](../tasks/active/MOTION-11261538.md)에 유지.
+- `tests/world-collision-runtime.mjs`과 기존 3개 reference 테스트를 메인 workflow에서 직접 실행하도록 추가. CI 출력을 얻기 전까지 PASS라고 선언하지 않으며 관련 runtime 통합의 browser/실게임/실기기 결과도 NOT RUN. T1 잔여 B~E 직접 판정 이관과 W01~W12는 [작업 기록](../tasks/archive/MOTION-11261538.md)에 유지.
 
 ## 정적 플레이어 판정의 공용 권위 이관 (2026-11-26, PARTIAL)
 
@@ -52,7 +52,7 @@
 
 - `f3fde2ed817cb02e8f411b5f3f04e6490a7a8db2`의 [CI 45908960059](https://github.com/jaksim0sec/sernbeld/actions/runs/45908960059)에서 공용 등록/실제 소비자 Node 직접 검사, 물리/실월드 Node 회귀, 카엘 및 모션랩 Chromium 직접 회귀 PASS. 전체 CI는 check-infra 및 캐릭터 featureError FAIL이며 실모바일은 NOT RUN.
 - 등록/purpose/region/revision·primitive/analytical의 실제 지원 범위만 T1 계약으로 확정한다. 완전한 sweep/raycast, 미이관된 수역/경사/anchor/nav/camera/actor 및 manifest는 완료된 권위 API로 사용하지 않는다.
-- T2~T8의 미완료 필수 구현과 W01~W12·실모바일 책임은 [T1 종결 및 잔여 책임](../tasks/active/MOTION-11261538.md#t1-종결--공용-물리-기반의-독립-결과-2026-11-27)을 따른다. 기존 수치 및 검증 기준은 유지한다.
+- T2~T8의 미완료 필수 구현과 W01~W12·실모바일 책임은 [T1 종결 및 잔여 책임](../tasks/archive/MOTION-11261538.md#t1-종결--공용-물리-기반의-독립-결과-2026-11-27)을 따른다. 기존 수치 및 검증 기준은 유지한다.
 
 ## T2 모션 실험 초안 (2026-11-27)
 

@@ -1,14 +1,14 @@
 {
   "id": "MOTION-11261538",
-  "status": "in_progress",
+  "status": "done",
   "baseline": "04b799d6d584359262a1c9ee18e934c1799e3ac8",
-  "detail": "docs/tasks/active/MOTION-11261538.md",
+  "detail": "docs/tasks/archive/MOTION-11261538.md",
   "scope": [
     "src/core/world-collision.js",
     "tests/world-collision.mjs",
     "docs/contracts/MOTION_INTERACTION.md",
-    "docs/tasks/active/MOTION-11261538.md",
-    "docs/tasks/active/MOTION-11261538.json",
+    "docs/tasks/archive/MOTION-11261538.md",
+    "docs/tasks/archive/MOTION-11261538.json",
     "src/core/world-collision-legacy.js",
     "tests/world-collision-legacy.mjs",
     "tests/world-collision-surfaces.mjs",
@@ -23,7 +23,7 @@
     "src/entities/character/motion-experiment.js",
     "tests/motion-experiment.mjs",
     "docs/knowledge/MOTION_VIDEO_LESSONS.md",
-    "docs/tasks/active/MOTION-11261538-video-bugs.md",
+    "docs/tasks/archive/MOTION-11261538-video-bugs.md",
     "src/entities/character/studio-integration.js",
     "tests/player-physics.mjs",
     "src/entities/character/schoolyard-motion.js",
@@ -54,5 +54,5 @@
     "MOVEMENT-002",
     "NPC-11252115"
   ],
-  "next": "T7 combat follow-up: verify HP/reaction and persistent defeat regressions, effects-off ranged/area hits, reciprocal browser combat and final deployment; NOT RUN in connector-only session."
+  "next": "사용자 지시 종결 / 점유 해제; 기존 PARTIAL·NOT RUN은 보관 기록 및 TODO의 후속 검증 참조."
 }

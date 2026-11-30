@@ -1,7 +1,7 @@
 # 월드 지형·물체 판정 및 등록 표준화 평가
 
 - 기준 main: `486a1879ecf9002735a0f65c84ad2867c5cb131c` (2026-11-26).
-- [현행 물리 구조](PHYSICS_ENGINE_BASELINE.md), [실무 조사](MOTION_ENGINEERING_RESEARCH.md), [MOTION-11261538/T1](../tasks/active/MOTION-11261538.md)의 선행 조사.
+- [현행 물리 구조](PHYSICS_ENGINE_BASELINE.md), [실무 조사](MOTION_ENGINEERING_RESEARCH.md), [MOTION-11261538/T1](../tasks/archive/MOTION-11261538.md)의 선행 조사.
 - 사용자 원칙: 창조의 대상은 게임 콘텐츠 자체다. 기본 3D 동작까지 독자 발명할 필요가 없다. 기존 게임/엔진의 검증된 기법이나 라이브러리를 세른벨드에 적합하게 응용한다. 신규 엔진 채택 여부는 실측 및 별도 합의 사항이다.
 - 정적 소스 조사. 개별 인스턴스 총수, 물리/렌더 불일치율, 실기기 성능 및 영상 증상의 인과관계는 미측정.
 

@@ -1,6 +1,6 @@
 {
   "id": "STAT-001",
-  "status": "blocked",
+  "status": "in_progress",
   "baseline": "4a8a9695573ad8da7fca5f9c13d269cd9cddd347",
   "detail": "docs/tasks/active/STAT-001.md",
   "scope": [
@@ -8,7 +8,14 @@
     "tests/entity-stats.mjs",
     "docs/tasks/active/STAT-001.md",
     "docs/tasks/active/STAT-001.json",
-    "docs/superpowers/plans/2026-11-30-stat-system.md"
+    "docs/superpowers/plans/2026-11-30-stat-system.md",
+    "src/gameplay/gameplay.part.js",
+    "src/core/combat-resolver.js",
+    "src/core/lab-training-target.js",
+    "game.js",
+    "sw.js",
+    "tests/player-physics.mjs",
+    "tests/stat-runtime.mjs"
   ],
   "contracts": [
     "docs/contracts/DELIVERABLES.md",
@@ -19,5 +26,5 @@
     "MOTION-11261538",
     "INFRA-001"
   ],
-  "next": "STAT-001/T1: 독립 코어 PASS; MOTION 공유 경로 인계 후 실제 HP/MP/SP 단일 권한 및 기존 저장·HUD 연결, 직접 검증."
+  "next": "STAT-001/T1: MOTION 점유 해제 완료; 실제 단일 자원 권한 및 저장/HUD 연결, 직접 검증."
 }
