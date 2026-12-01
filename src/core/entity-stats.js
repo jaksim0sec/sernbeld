@@ -41,6 +41,7 @@ export function createEntityStats({attributes,current,profile={},saved,onChange=
   spend({mana=0,stamina=0}={}){check(mana,'mana cost');check(stamina,'stamina cost');if(values.health===0||mana>values.mana||stamina>values.stamina)return false;
    for(const [k,cost] of Object.entries({mana,stamina}))if(cost>0){values[k]-=cost;wait[k]=delays[k]??0;}
    if(mana||stamina)notify();return true;},
+  restoreMana(amount){check(amount,'mana return');const before=values.mana;values.mana=clamp(before+amount,max.mana);if(before!==values.mana)notify();},
   applyHealth(delta){if(!Number.isFinite(delta))throw new TypeError('Invalid health delta');if(values.health===0)return 0;const before=values.health;values.health=clamp(before+delta,max.health);if(delta<0)wait.health=delays.health??0;if(before!==values.health)notify();return values.health-before;},
   addMomentum(amount){check(amount,'momentum gain');if(values.health===0)return 0;const before=values.momentum;values.momentum=clamp(before+amount,max.momentum);if(amount>0)wait.momentum=delays.momentum??0;if(before!==values.momentum)notify();return values.momentum-before;},
   setAttributes(patch){if(!object(patch))throw new TypeError('Invalid attributes');const next={...a};for(const [k,v] of Object.entries(patch)){if(!ATTR.includes(k))throw new TypeError('Unknown attribute '+k);next[k]=check(v,k);}const m=maxima(next,maxOverrides);a=next;max=m;values=fields(STAT,k=>clamp(values[k],max[k]));notify();},

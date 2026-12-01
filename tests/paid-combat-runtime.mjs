@@ -19,7 +19,7 @@ const config={discipline:'physical',baseAction:'thrust',repeat:2,speed:1.25,powe
 for(const dt of [1/60,.12,2]){const f=fixture();assert.equal(f.combat.startSkill(config).ok,true);assert.equal(f.stats.current('mana'),93);assert.equal(f.combat.startSkill(config).ok,false);
 for(let t=0;t<3;t+=dt)f.combat.update(dt);
 assert.equal(f.events.length,2);assert.deepEqual(f.events.map(e=>e.mana),[4,3]);assert.equal(f.target.health(),100-f.events.reduce((sum,e)=>sum+e.damage,0));assert.equal(f.stats.current('mana'),93);}
-const f=fixture();assert.equal(f.combat.startSkill(config).ok,true);f.combat.update(.3);f.player.swimming=true;f.combat.update(1);assert.equal(f.events.length,1);assert.equal(f.stats.current('mana'),93);
+const f=fixture();assert.equal(f.combat.startSkill(config).ok,true);f.combat.update(.3);f.player.swimming=true;f.combat.update(1);assert.equal(f.events.length,1);assert.equal(f.stats.current('mana'),96);
 const rejected=fixture();assert.equal(rejected.combat.startSkill({...config,manaInjection:101}).ok,false);assert.equal(rejected.stats.current('mana'),100);assert.equal(rejected.events.length,0);
 console.log('PASS: actual Kael Combat class: paid stages, frame partition, no duplicate visual hit, cancellation and insufficient mana');
 

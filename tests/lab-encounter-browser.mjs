@@ -114,17 +114,55 @@ try{
   d.combatResolver.area(incoming,{x:6,y:.85,z:-4},2);
   window.stepLab(270);
   const report=d.statReport(),hp=d.playerHealth.health(),mp=d.player.stats.current('mana');
-  d.reset(true);d.skills.start(plan);window.stepLab(10);
+  d.reset(true);d.skills.start(plan);window.stepLab(2);
   const heavy=d.combatResolver.begin({sourceId:'motion-lab:person',damage:24});
   d.combatResolver.area(heavy,{x:6,y:.85,z:-4},2);
+  const returned=d.player.stats.current('mana');
   window.stepLab(270);
-  return {result,report,hp,mp,interrupted:d.statReport()};
+  return {result,report,hp,mp,returned,interrupted:d.statReport()};
  });
  assert(liveCombo.result.ok&&liveCombo.hp===90,JSON.stringify(liveCombo));
  assert.deepEqual(liveCombo.report.stages.map(s=>[s.action,s.mana]),[['sword.slash',3],['thrust',0],['sword.backhand',2],['sword.backhand',1]],JSON.stringify(liveCombo));
  assert.equal(liveCombo.report.progress.state,'finished');
  assert.equal(liveCombo.interrupted.progress.state,'interrupted');
  assert.equal(liveCombo.interrupted.stages.length,1);
+ assert.equal(liveCombo.returned,100,'An interrupted wind-up spends no mana');
+
+ const airborne=await page.evaluate(()=>{
+  const d=__dev,lab=d.avatars.gestureLab;
+  const config={discipline:'physical',manaInjection:10,actions:[
+   {action:'wand.bolt',share:60,repeat:1,speed:1,power:1},
+   {action:'wand.nova',share:40,repeat:1,speed:1,power:1}]};
+  function setup(){
+   d.reset(true);lab.equipWeapon('wand');window.stepLab(50);
+  }
+  setup();
+  d.input.jumpQueued=true;window.stepLab(5);
+  const inAir=!d.player.onGround,result=d.skills.start(config);
+  window.stepLab(13);
+  const clip=lab.active,airborneAtClip=!d.player.onGround;
+  window.stepLab(18);
+  const cast=d.combatResolver.begin({sourceId:'motion-lab:person',damage:24});
+  const p=d.player.pos;
+  d.combatResolver.area(cast,{x:p.x,y:p.y+.85,z:p.z-.6},1.5);
+  const remaining=d.player.stats.current('mana');
+  const run=casting=>{
+   setup();
+   if(casting)d.skills.start({discipline:'physical',baseAction:'thrust',manaInjection:0,repeat:1,speed:1,power:1,energyDistribution:'even'});
+   d.input.keys.add('KeyW');const z=d.player.pos.z;
+   window.stepLab(24);d.input.keys.clear();
+   return Math.abs(d.player.pos.z-z);
+  };
+  const speedRatio=run(true)/run(false);
+  setup();d.skills.start(config);window.stepLab(8);d.input.jumpQueued=true;window.stepLab(150);
+  return {inAir,result,clip,airborneAtClip,remaining,speedRatio,throughJump:d.statReport()};
+
+ });
+ assert(airborne.inAir&&airborne.result.ok&&airborne.clip==='claude.combat.bolt'&&airborne.airborneAtClip,JSON.stringify(airborne));
+ assert.equal(airborne.remaining,94,'Only the released bolt may consume MP');
+ assert.deepEqual(airborne.throughJump.stages.map(s=>s.action),['wand.bolt','wand.nova']);
+ assert.equal(airborne.throughJump.progress.state,'finished');
+ assert(airborne.speedRatio>.77&&airborne.speedRatio<.83,JSON.stringify(airborne));
  const normalSave=await page.evaluate(()=>localStorage.getItem('sernbeld.save.v1'));
  await page.locator('[data-gesture-quick="wand"]').click();
  await page.locator('[data-skill-fragment-id="wand.bloomcast"]').click();

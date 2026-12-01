@@ -24,7 +24,7 @@ const text=(el,value)=>{el.textContent=value;return el;};
 function element(tag,style='',value=''){const e=document.createElement(tag);e.style.cssText=style;if(value)e.textContent=value;return e;}
 const buttonStyle='min-height:var(--seed-touch,2.75rem);border:0;border-radius:.75rem;padding:.65rem .8rem;background:var(--seed-surface-raised,#363636);color:var(--seed-white,#fafafa);font:650 .8rem system-ui;cursor:pointer;text-align:left;';
 const selectStyle=buttonStyle+'width:100%;min-width:0;';
-export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeapons,makeWeapon,solveFoot,moveRoot,isFlat=()=>true,onLabContact,worldEquipment=null,worldGripReady=()=>true,onExternalComplete,onExternalInterrupt,externalActive}){
+export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeapons,makeWeapon,solveFoot,moveRoot,groundSurface,isFlat=()=>true,onLabContact,worldEquipment=null,worldGripReady=()=>true,onExternalComplete,onExternalInterrupt,externalActive}){
  let registry=null,active=null,last=null,lastPose=null,button=null,dialog=null,list=null,category=null,field=null,weapon=null,info=null,loading=null,props=null,sequence=null,paused=false,rate=1,repeat=false,controls=null,tail=null,quality=2,mana=1;
  // The equipment ledger uses the game's actual item/slot contract, with a
  // disposable save. Reference weapons are not granted to the real inventory.
@@ -42,7 +42,7 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
  const effectForMotion=r=>effectResources.getByMotion(r?.id);
  const fragmentLabel=r=>fragmentForMotion(r)?.name??effectForMotion(r)?.name??label(r);
  const compatible=(r,k=weaponType())=>r?.category==='combat'&&r.weaponTypes.includes(k);
- const castAllowed=()=>{const p=getPlayer();return p.mode==='walk'&&p.onGround&&!p.renderTraversal&&!p.traversal&&!p.swimming&&!p.slide;};
+ const castAllowed=()=>{const p=getPlayer();return p.mode==='walk'&&!p.renderTraversal&&!p.traversal&&!p.swimming&&!p.slide;};
  function status(){return TYPES[weaponType()]+' · '+(currentFragment()?.name??(currentEffect()?'효과 참조 · '+currentEffect().name:'스킬 미장착'));}
  function refreshStatus(){
   if(button){button.textContent='라이브러리';button.title=status();}
@@ -74,7 +74,7 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
   if(active)stop();gear?.dispose();gear=null;stance=null;carry=null;gearActor=actor;gearKey=key;stanceClock=0;stanceMove=0;
   if(type==='none')return true;
   const record=registry.get('claude.stance.'+type);if(!record)throw Error('Missing equipped stance '+type);
-  gear=createGestureProps(T,actor,record,{quality,mana,persistent:true,getOrigin:()=>getPlayer().renderPos,...(worldEquipment?{actualWeapon:()=>getWeapons()[worldEquipment()?.side??'right']}: {})});
+  gear=createGestureProps(T,actor,record,{quality,mana,persistent:true,getOrigin:()=>getPlayer().renderPos,getGround:p=>groundSurface?.(p.x,p.z,p.y),...(worldEquipment?{actualWeapon:()=>getWeapons()[worldEquipment()?.side??'right']}: {})});
   if(worldEquipment){gear.weapon.visible=false;return true;}
   stance={record,sampler:registry.sample(record.id,{...gestureRigMetrics(T,actor),seatHeight:.53})};
   carry=createCarryPresentation();

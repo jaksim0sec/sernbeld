@@ -38,7 +38,7 @@ export function createCombatResolver({registry,worldRay=(_o,_d,d)=>d,onHit=()=>{
   const stats=authority?.snapshot();
   let ap;try{ap=attackPower({basePower,mana,intellect:stats?.attributes.intellect??10,momentum:stats?.current.momentum??0});}catch{return null;}
   if(ap<=0)return null;
-  const cast={castId:++serial,paidCastId:paid?.castId??null,stageId,sourceId,region:e.region,attackPower:ap,mana,nature:impactNature(mana,paid?.nature),skillId,abilityId,seen:new Set(),source:e,team:a.team,singleTarget:!!paid&&!multiple};issued.add(cast);return cast;
+  const cast={castId:++serial,paidCastId:paid?.castId??null,stageId,sourceId,region:e.region,attackPower:ap,mana,nature:impactNature(mana,paid?.nature),skillId,abilityId,seen:new Set(),source:e,team:a.team,release:paid?.release,singleTarget:!!paid&&!multiple};issued.add(cast);return cast;
  }
  const live=c=>!!c&&issued.has(c)&&registry.get(c.sourceId)===c.source;
  const opponents=c=>registry.list({region:c.region,capability:'combat'}).flatMap(e=>{
@@ -62,9 +62,10 @@ export function createCombatResolver({registry,worldRay=(_o,_d,d)=>d,onHit=()=>{
   onHit(event);return event;
  }
  function wall(a,d,n){return Math.max(0,Math.min(n,worldRay(a,{x:d.x/n,y:d.y/n,z:d.z/n},n)));}
+ function release(c){return live(c)&&(c.release?.()??true);}
  function segment(c,from,to,radius=0,{pierce=false}={}){
   if(!live(c)||!valid(from)||!valid(to)||!Number.isFinite(radius)||radius<0)return null;
-  const d=delta(from,to),n=length(d);if(n<1e-7)return null;
+  const d=delta(from,to),n=length(d);if(n<1e-7||!release(c))return null;
   const w=wall(from,d,n),contacts=[];
   for(const t of targets(c)){
    const b=t.b,low=Math.min(b.radius,b.height*.5),high=b.height-low,count=Math.max(1,Math.ceil((high-low)/Math.max(.1,b.radius)));
@@ -82,6 +83,7 @@ export function createCombatResolver({registry,worldRay=(_o,_d,d)=>d,onHit=()=>{
  function area(c,origin,radius,{forward=null,minDot=-1,vertical=1.1}={}){
   if(!live(c)||!valid(origin)||!Number.isFinite(radius)||radius<=0)return [];
   const hits=[];
+  if(!release(c))return hits;
   for(const t of targets(c)){const p=center(t.b),d=delta(origin,p),h=Math.hypot(d.x,d.z),n=length(d);
    if(h>radius+t.b.radius||Math.abs(d.y)>vertical)continue;
    if(forward&&h>1e-6){const f=Math.hypot(forward.x,forward.z);if(f<1e-6||(d.x*forward.x+d.z*forward.z)/(h*f)<minDot)continue;}
@@ -110,7 +112,7 @@ export function createCombatResolver({registry,worldRay=(_o,_d,d)=>d,onHit=()=>{
   const d=delta(from,to),n=length(d);
   return n<1e-6?{...to}:at(from,d,Math.min(1,Math.max(0,wall(from,d,n)-.06)/n));
  }
- return {begin,segment,area,aim,placement};
+ return {begin,release,segment,area,aim,placement};
 }
 // Apply after normal pose evaluation; no root or camera writes.
 export function applyCombatReaction(actor,hit,age){

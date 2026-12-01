@@ -41,7 +41,9 @@ export function createAuthoredContactHandler({resolver,sourceId,authority,abilit
     return {...clipped,y:point.y};
    }};
   }
-  if(!active||!fragment.contactKinds.includes(kind))return null;
+  if(!active)return null;
+  if(kind==='release')return resolver.release(active.cast);
+  if(!fragment.contactKinds.includes(kind))return null;
   if(kind==='segment')return resolver.segment(active.cast,from,to,radius,{pierce:fragment.id==='bow.pierce'});
   if(kind==='area')return resolver.area(active.cast,origin,radius);
   if(kind==='melee'&&origin&&forward){

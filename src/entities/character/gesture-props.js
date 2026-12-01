@@ -5,7 +5,7 @@ import {mountWeapon} from './avatar-motion.js';
 import {gesturePalmFrame} from './gesture-retarget.js';
 import {resolveManaNature,tintMagicColor} from '../../core/mana-natures.js';
 
-export function createGestureProps(THREE,actor,record,{getCamera,quality=2,mana=1,persistent=false,getOrigin,actualWeapon}={}){
+export function createGestureProps(THREE,actor,record,{getCamera,quality=2,mana=1,persistent=false,getOrigin,getGround,actualWeapon}={}){
 // Validate capabilities before allocating a scene or touching the actor.
 const missing=["BoxGeometry","BufferAttribute","BufferGeometry","CanvasTexture","CatmullRomCurve3","CircleGeometry","Color","ConeGeometry","CylinderGeometry","DataTexture","Euler","ExtrudeGeometry","Float32BufferAttribute","Group","IcosahedronGeometry","InstancedBufferAttribute","InstancedBufferGeometry","InstancedMesh","LatheGeometry","Matrix4","Mesh","MeshBasicMaterial","MeshLambertMaterial","MeshToonMaterial","OctahedronGeometry","PlaneGeometry","PointLight","Quaternion","ShaderMaterial","Shape","Skeleton","SphereGeometry","TorusGeometry","TubeGeometry","Vector2","Vector3","Vector4"].filter(k=>typeof THREE[k]!=='function');
 if(missing.length)throw Error('Incomplete gesture visual Three.js namespace: '+missing.join(', '));
@@ -874,7 +874,7 @@ function orb(pos, vel, o) {
   const halo2 = new THREE.Mesh(ORB_GEO, orbMat(o.col, 1.4, 0.16)); halo2.scale.setScalar(o.r * 1.9); grp.add(halo2);
   grp.renderOrder = 11;
   const L = flashLight(pos, o.col, 3 + o.r * 20, o.life + 0.1, 4);
-  const query=onCombatQuery;
+  const query=onCombatQuery;query?.({kind:'release'});
   const v = vel.clone(), side = new THREE.Vector3(-v.z, 0, v.x).normalize(), ph = rand(0, 6);
   return addFx({ mesh: grp, update(t, dt) {
     const k = Math.min(t / 0.1, 1);
@@ -1634,7 +1634,7 @@ function mirrorPose(p) {
     const sm = new THREE.MeshBasicMaterial({ color: HDR(o.col, o.glow), transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
     const st = new THREE.Mesh(STREAK, sm); st.scale.set(0.012 * o.s, 0.012 * o.s, 0.001); st.renderOrder = 11;st.visible=!plain; g.add(st); let dist = 0;
     const v = dir.clone().normalize().multiplyScalar(o.speed), q = V(0, 0, 1);
-    let stuck = -1;const query=o.combatQuery===false?null:o.combatQuery??onCombatQuery;
+    let stuck = -1;const query=o.combatQuery===false?null:o.combatQuery??onCombatQuery;query?.({kind:'release'});
     addFx({ mesh: g, update(t, dt) {
       if (stuck >= 0) { stuck += dt; sm.opacity = Math.max(0.9 - stuck * 4, 0); return stuck < 0.9; }
       const from=g.position.clone();v.y -= o.grav * dt; g.position.addScaledVector(v, dt);
@@ -1774,6 +1774,7 @@ function mirrorPose(p) {
         // telegraph circle, then the volley falls
         addFx({ delay: 0.25, update(t) { if (t <= 0) return true; magicCircle(ctr.clone().setY(fxGround + 0.03), V(0, 1, 0), { size: R * 2.4, col: GOLD, k: 2.2, life: 1.3, hold: 0.8, spin: 0.6 }); return false; } });
         const sky = c.dir(-0.25, 1, -0.55),combatQuery=onCombatQuery;
+        combatQuery?.({kind:'release'});
         addFx({delay:.78,update(t){if(t<=0)return true;combatQuery?.({kind:'area',origin:ctr.clone().add(V(0,.8,0)),radius:R});return false;}});
         for (let i = 0; i < n; i++) { const a = rand(0, 6.28), rr = R * Math.sqrt(Math.random()), hit = ctr.clone().add(V(Math.cos(a) * rr, 0, Math.sin(a) * rr));
           const from = hit.clone().addScaledVector(sky, 7), dir = hit.clone().sub(from).normalize();
@@ -1927,6 +1928,7 @@ const REACT = {};
         const st = ANI.star(a, { size: 0.16, col: '#ffffff', life: 0.24 }); const s0 = performance.now();
         addFx({ update(t) { st.mesh.position.copy(path(Math.min(t / 0.22, 1))); return t < 0.22; } });
         const combatQuery=onCombatQuery,center=b.clone().add(V(0,.8,0));
+        combatQuery?.({kind:'release'});
         addFx({ delay: 0.22, update(t) { if (t > 0) { combatQuery?.({kind:'area',origin:center,radius:2.3*(.8+.3*m)});bloom(c, b, m); return false; } return true; } });
       } },
     ],
@@ -2260,7 +2262,7 @@ function smoothPts(pts) {
  }
  function update(time,dt=0){
   syncEffectAnchors();
-  if(prev<0)castGround=actorOrigin.y;
+  if(prev<0)castGround=(castAim?getGround?.(actorOrigin):undefined)??actorOrigin.y;
   fxGround=castGround;
   const l=palmFrame('left'),r=palmFrame('right'),mid=l.p.clone().lerp(r.p,.5);
   if(DIR.wpn){

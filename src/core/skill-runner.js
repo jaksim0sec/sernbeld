@@ -72,31 +72,50 @@ export function createSkillRunner({spend, onStep, onComplete=()=>{}}) {
   };
 }
 
-export function createResourceSkillRunner({stats,mastery=()=>({}),context=()=>undefined,onStep,onComplete}){
- if(typeof onStep!=='function')throw new TypeError('Live action executor required');
- let castId=0,castConfig=null;
- const runner=createSkillRunner({spend:cost=>stats.spend(cost),onStep(step,index){
-  const receipt=Object.freeze({}),speed=castConfig.actions?.[step.actionIndex]?.speed??castConfig.speed;
-  paidStages.set(receipt,{stats,castId,stageId:index,action:step.action,mana:step.mana,power:step.power,speed,nature:step.nature});
-  try{onStep({...step,speed},index,receipt);}finally{paidStages.delete(receipt);}
- },onComplete});
- return {isActive:runner.isActive,advance:runner.advance,completeStage:runner.completeStage,cancel:runner.cancel,
-  start(config){if(runner.isActive())return {ok:false,reason:'busy'};const actor=skillActorFromStats(stats,mastery()),authority=context(),validation=validateSkill(config,actor,authority);if(!validation.ok)return {ok:false,reason:validation.errors.join(', ')};const snapshot=JSON.parse(JSON.stringify(config)),result=runner.start(compileSkill(snapshot,actor,authority));if(result.ok){castId=++paidCastSerial;castConfig=snapshot;}return result;}
- };
-}
-
-// Isolated authored-action fixture: same atomic resource authority and receipt
-// as compiled custom skills, without adding reference IDs to production skill saves.
-export function createResourceActionRunner({stats,onStep,onComplete}){
- let castId=0;
- const runner=createSkillRunner({spend:cost=>stats.spend(cost),onStep(step,index){
-  const receipt=Object.freeze({});
-  paidStages.set(receipt,{stats,castId,stageId:index,action:step.action,mana:step.mana,power:step.power,speed:step.speed,nature:step.nature});
+function createPaidRunner({stats,onStep,onComplete}){
+ let payment;
+ const runner=createSkillRunner({spend(cost){
+  if(!stats.spend(cost))return false;
+  payment={id:++paidCastSerial,unreleasedMana:cost.mana,cancelled:false};
+  return true;
+ },onStep(step,index){
+  const receipt=Object.freeze({}),reserved=payment;
+  let released=false;
+  function release(){
+   if(released)return true;
+   if(reserved.cancelled)return false;
+   reserved.unreleasedMana-=step.mana;released=true;
+   return true;
+  }
+  paidStages.set(receipt,{stats,castId:reserved.id,stageId:index,action:step.action,mana:step.mana,power:step.power,speed:step.speed,nature:step.nature,release});
   try{onStep(step,index,receipt);}finally{paidStages.delete(receipt);}
  },onComplete});
- return {isActive:runner.isActive,advance:runner.advance,completeStage:runner.completeStage,cancel:runner.cancel,start(plan){
+ return {...runner,cancel(){
+  if(!runner.cancel())return false;
+  payment.cancelled=true;
+  if(payment.unreleasedMana>0)stats.restoreMana(payment.unreleasedMana);
+  return true;
+ }};
+}
+
+export function createResourceSkillRunner({stats,mastery=()=>({}),context=()=>undefined,onStep,onComplete}){
+ if(typeof onStep!=='function')throw new TypeError('Live action executor required');
+ const runner=createPaidRunner({stats,onStep,onComplete});
+ return {...runner,start(config){
+  if(runner.isActive())return {ok:false,reason:'busy'};
+  const actor=skillActorFromStats(stats,mastery()),authority=context(),validation=validateSkill(config,actor,authority);
+  if(!validation.ok)return {ok:false,reason:validation.errors.join(', ')};
+  const plan=compileSkill(config,actor,authority);
+  for(const step of plan.steps)step.speed=config.actions?.[step.actionIndex]?.speed??config.speed;
+  return runner.start(plan);
+ }};
+}
+
+export function createResourceActionRunner({stats,onStep,onComplete}){
+ const runner=createPaidRunner({stats,onStep,onComplete});
+ return {...runner,start(plan){
   if(runner.isActive())return {ok:false,reason:'busy'};
   if(!plan?.steps?.every(s=>Number.isFinite(s.speed)&&s.speed>0))return {ok:false,reason:'invalid speed'};
-  const result=runner.start(plan);if(result.ok)castId=++paidCastSerial;return result;
+  return runner.start(plan);
  }};
 }
