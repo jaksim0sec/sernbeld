@@ -141,3 +141,10 @@ AP·실제 피해·피격 단계·특수 효과 계약, 실제 상호 공격과 
 - 후속 직접 검증: 코드 SHA 2740cb2의 원격 실제 소스와 combat.json을 사용한 V8 ESM/Node assert/fs/URL/structuredClone 어댑터 실행에서 lab-action-plan 193, mana-natures 815, skill-engine 40, skill-library 31, 합계 1,079 assertions PASS. Native Node/Chromium 및 시각·실기기 검증과는 구분. 별도 효과 레코드는 생산 스킬로 컴파일/저장되지 않으며 기존 참조 ID 해석 및 마력 표현은 유지.
 
 - 사용자 지시로 MOVEMENT-002 공유 런타임 점유 3개 경로 인계. 이동 잔여 검증은 TODO로 이관하고 기존 기능/회귀 기준 보존.
+
+### 사용자 지정 연결 범위 및 공용 실행 (2026-12-01)
+- 코드 `8d2ec3225326f9b69f39f5fa91517489c47c5cd6`. 사용자의 정정: 17개만을 위한 예외적 기능이 아니라 기존 타격 체계의 조각 데이터 입력 계약 확장. 무기 진행 영향은 미확정, 대검/활/마법봉은 임시 장비. 보호막/회복은 원본 모션·FX 참조 등록만 유지하고 독립 실행 API/지원 효과 수치는 보류. 통합 검증 때문에 후속 개발을 막지 않는다.
+- 기존 compiler/library/resource runner, 유료 receipt 및 CombatResolver의 AP·HP·충돌·중복 처리 유지. 실월드와 lab의 접촉 처리를 createAuthoredContactHandler로 합침. 조각 fieldTag/contactKinds/minManaPerStep가 데이터로 들어가며, 근접·segment·area 공통 조회만 처리. 원본 마력탄/낙뢰/마력 폭발 접촉을 사용하고 마력 개화의 지연 폭발에 area 접촉을 연결. canonical ID/모션/FX/등급/저장 v1/v2 보존. 16 authored 조각과 기존 thrust production 등록. 스킬 생성기는 기존 physical discipline 저장 계약을 사용(마법 숙련/직업 정책은 미정). 1단계 1대상 기존 규칙 유지; 관통/범위 등 다중 대상 정책은 확정하지 않음.
+- 임시 장비 trial_greatsword, trial_bow, trial_wand: 기존 아이템/인벤토리의 실제 장착 모델 및 SVG 아이콘 등록; 개발자 메뉴 '임시 전투 장비 받기'에서 지급, 상인 초기 상품에는 포함하지 않음. 활 왼손, 대검/마법봉/한손검 오른손 단일 장착 권한. 가격·가치 0, 임시 dmg/rate/reach 및 마법 최소 1MP/단계·SP8·B14는 기술 검증용 구현 판단이지 정식 무기/경제/밸런스 정책 승인 아님. 정식 아트 별도 P2. 원본 활의 동적 시위와 실제 장착 임시 모델 간 시각 정합성은 미검증. 별도 마나 주입 숫자 입력 추가.
+- ITEM-001의 shared-items.js는 그 작업의 기존 점유를 유지하며 상인 초기 stock에서 provisional 아이템을 제외하는 국소 호환 수정만 적용(기존 공급/거래/예약 계약 변경 없음). NPC 작업의 CURRENT_STATE.md는 기존 점유 유지, 전투 항목만 순차 갱신. 별도 독점 범위 추가 없음.
+- PASS: 13개 변경 모듈/테스트 V8 구문 검사, 원본 game.js의 gameplay suffix 일치 확인 후 해당 suffix만 재생성, PWA 200. 실제 원격 코드 기반 V8 ESM/Node assert/fs/URL/structuredClone adapter: lab-action-plan 315(16 authored 조각별 저장→유료 runner→공통 contact adapter→실제 대상 HP/중복 방지 합성 fixture 포함), mana-natures 840, skill-engine 40, skill-library 31, paid-combat 36, 합계 1262 assertion PASS. 브라우저 모션 이벤트·실제 장비/시각·모바일/PWA/전체 CI NOT RUN; 사용자 진척 지시에 따라 별도 TODO로 추적하며 다른 개발을 막지 않는다. 카엘 전투 대상 추가는 이번 범위 아님.

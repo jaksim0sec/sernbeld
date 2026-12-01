@@ -53,5 +53,5 @@
     "MOTION-11261538",
     "INFRA-001"
   ],
-  "next": "Complete approved skill fragments execution and independent FX; retain T4 regression and balance gates."
+  "next": "Nonblocking T4 integration/visual/mobile/PWA verification; provisional weapon progression/balance pending design; shield/heal independent FX API deferred per user."
 }

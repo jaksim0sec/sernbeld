@@ -17,3 +17,5 @@ T1 추가: 정책 기반 복수 시장 구매 및 판매자 재고 예약·논�
 T1 추가: 공용 gather/offerUpdate, 실제 채집 노드 어댑터 및 picked 경쟁·offer expected/예약 검증. 추가 16 checks V8 PASS. 실제 지도/상인 등록 연결과 requestComplete 및 전체 검증은 남음. blocked 유지.
 
 T8 후속: 검증 함수 내부 owner/record/holding lookup 인덱스 사용, 저장/검증 계약 유지. V8 shared-items 12 scenarios 및 74 checks 통과. 실제 게임 장착은 canonical getter로 통합. 최종 CI/실기기 검증 별도.
+
+- 2026-12-01 STAT-001 순차 호환 수정(8d2ec32): 임시 검증용 provisional 무기를 smith 초기 stock에서만 제외. 기존 ITEM-001 소유권, 경제 정책 및 blocked 잔여 작업은 그대로 유지. 실제 경제 전체 회귀는 별도 TODO. 임시 장비는 게임 진행 및 거래 밸런스 확정 아님.

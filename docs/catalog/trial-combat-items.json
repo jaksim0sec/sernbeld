@@ -1,0 +1,71 @@
+[
+  {
+    "id": "trial_greatsword",
+    "kind": "item",
+    "title": "임시 대검",
+    "stage": "REGISTERED",
+    "source": [
+      "src/gameplay/gameplay.part.js"
+    ],
+    "runtime": "src/gameplay/gameplay.part.js",
+    "approval": "임시 검증용 등록만; 진행/밸런스/정식 외형 미승인",
+    "checks": [
+      {
+        "criterion": "등록/구문 및 번들 정합성",
+        "result": "PASS",
+        "evidence": "8d2ec32; docs/tasks/active/STAT-001.md"
+      },
+      {
+        "criterion": "실제 게임 장착·시각",
+        "result": "NOT RUN",
+        "evidence": "docs/tasks/active/STAT-001.md"
+      }
+    ]
+  },
+  {
+    "id": "trial_bow",
+    "kind": "item",
+    "title": "임시 활",
+    "stage": "REGISTERED",
+    "source": [
+      "src/gameplay/gameplay.part.js"
+    ],
+    "runtime": "src/gameplay/gameplay.part.js",
+    "approval": "임시 검증용 등록만; 진행/밸런스/정식 외형 미승인",
+    "checks": [
+      {
+        "criterion": "등록/구문 및 번들 정합성",
+        "result": "PASS",
+        "evidence": "8d2ec32; docs/tasks/active/STAT-001.md"
+      },
+      {
+        "criterion": "실제 게임 장착·시각",
+        "result": "NOT RUN",
+        "evidence": "docs/tasks/active/STAT-001.md"
+      }
+    ]
+  },
+  {
+    "id": "trial_wand",
+    "kind": "item",
+    "title": "임시 마법봉",
+    "stage": "REGISTERED",
+    "source": [
+      "src/gameplay/gameplay.part.js"
+    ],
+    "runtime": "src/gameplay/gameplay.part.js",
+    "approval": "임시 검증용 등록만; 진행/밸런스/정식 외형 미승인",
+    "checks": [
+      {
+        "criterion": "등록/구문 및 번들 정합성",
+        "result": "PASS",
+        "evidence": "8d2ec32; docs/tasks/active/STAT-001.md"
+      },
+      {
+        "criterion": "실제 게임 장착·시각",
+        "result": "NOT RUN",
+        "evidence": "docs/tasks/active/STAT-001.md"
+      }
+    ]
+  }
+]
