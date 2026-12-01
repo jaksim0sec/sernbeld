@@ -474,7 +474,8 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
     camera.position.addScaledVector(dir,safe);
    }
   }
-  const walking=player.mode==='walk',traversal=player.renderTraversal,firstPerson=!third&&walking;
+  const walking=player.mode==='walk',traversal=player.renderTraversal;
+  const firstPerson=!third&&walking&&!combat?.reaction?.launch;
   const activity=carryActivity(player),carryFrames={};
   for(const side of ['right','left'])if(weapons[side]){
    const f=carryFrames[side]=carryStates[side].update(dt,activity,Math.hypot(player.vel.x,player.vel.z),runSpeed);
@@ -710,7 +711,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
   gestureLab?.update(dt,combat,motion);
   const reaction=combat?.reaction;
   const casting=gestureLab?.paidActive||externalActive?.();
-  if((casting&&reaction?.hit.reaction==='hit')||!poseCombatReaction(T,actor,reaction,solveCombatFoot,{first:firstPerson})){
+  if((casting&&reaction?.hit.reaction==='hit')||!poseCombatReaction(T,actor,reaction,solveCombatFoot,{first:firstPerson,groundSurface})){
    applyCombatReaction(actor,reaction?.hit,reaction?.age);
   }
  }

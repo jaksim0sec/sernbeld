@@ -21,6 +21,19 @@ try{
    d.renderer.render=()=>{};
    window.stepLab=n=>{for(let i=0;i<n;i++)d.frame(now+=1000/60);};
    window.renderLab=()=>render(d.scene,d.camera);
+   window.measureDefeat=actor=>{
+    const mesh=actor.mesh,point=actor.group.position.clone();
+    const min=point.clone().set(Infinity,Infinity,Infinity),max=point.clone().set(-Infinity,-Infinity,-Infinity);
+    let lowestBone='';
+    actor.group.updateMatrixWorld(true);
+    for(let i=0;i<mesh.geometry.attributes.position.count;i++){
+     mesh.getVertexPosition(i,point).applyMatrix4(mesh.matrixWorld);
+     if(point.y<min.y)lowestBone=actor.bones[mesh.geometry.attributes.skinIndex.getX(i)]?.name;
+     min.min(point);max.max(point);
+    }
+    const joints=Object.fromEntries(['pelvis','ribcage','head','upper_arm_left','upper_arm_right','foot_left','foot_right'].map(id=>[id,actor.B[id].getWorldPosition(point).y]));
+    return {low:min.y,high:max.y,lowestBone,joints,span:Math.hypot(max.x-min.x,max.z-min.z),finite:actor.bones.every(b=>b.quaternion.toArray().every(Number.isFinite))};
+   };
   });
  }
  const step=n=>page.evaluate(n=>window.stepLab(n),n);
@@ -32,6 +45,61 @@ try{
    opponents:d.opponents.map(e=>({name:e.profile.name,hp:e.combat.health(),mp:e.stats.current('mana'),casting:e.casting,reaction:e.reaction?.record?.id,age:e.reaction?.age})),stages:d.statReport().stages};
  });
  await boot();
+ const movement=await page.evaluate(()=>{
+  const d=window.__dev;
+  const position=actor=>actor.group.position.clone();
+  const angle=(a,b)=>Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b)));
+  d.reset('encounter');window.stepLab(1);
+  const warden=d.opponents[0],actor=warden.actor;
+  const start=position(actor),startYaw=actor.group.rotation.y;
+  // Along the front edge, beyond the old hard-coded z=3 cutoff.
+  d.player.teleport(9,2.35,-Math.PI/2,0);
+  window.stepLab(1);
+  const turn=angle(startYaw,actor.group.rotation.y);
+  window.stepLab(100);
+  const pursuit=position(actor).distanceTo(start),engaged=d.encounterFlow.engaged;
+  d.player.teleport(8,-5,0,0);window.stepLab(20);
+  const grace=d.encounterFlow.engaged;
+  window.stepLab(55);
+  const outOfCombat=!d.encounterFlow.engaged&&d.opponents.every(e=>!e.casting);
+  window.stepLab(210);
+  const returned=position(actor).distanceTo(start);
+  const chest=actor.B.ribcage.quaternion.clone(),idlePosition=position(actor);
+  window.stepLab(33);
+  const breathing=chest.angleTo(actor.B.ribcage.quaternion),idleTravel=position(actor).distanceTo(idlePosition);
+  d.player.teleport(9,7.7,-Math.PI/2,0);window.stepLab(1);
+  return {turn,pursuit,engaged,grace,outOfCombat,returned,breathing,idleTravel,reacquired:d.encounterFlow.engaged};
+ });
+ assert(movement.turn>.001&&movement.turn<.06,JSON.stringify(movement));
+ assert(movement.engaged&&movement.pursuit>1&&movement.grace&&movement.outOfCombat,JSON.stringify(movement));
+ assert(movement.returned<.18&&movement.breathing>.0002&&movement.idleTravel<.03&&movement.reacquired,JSON.stringify(movement));
+ const playerDefeat=await page.evaluate(()=>{
+  const d=window.__dev;
+  d.reset(true);
+  d.player.teleport(6,-2.7,0,0,4);
+  const p=d.player.pos,cast=d.combatResolver.begin({sourceId:'motion-lab:person',damage:110});
+  d.combatResolver.area(cast,{x:p.x,y:p.y+.85,z:p.z-.6},1.5);
+  let sawAir=false,stoppedInAir=false;
+  for(let i=0;i<150;i++){
+   window.stepLab(1);
+   if(!d.player.onGround){sawAir=true;stoppedInAir||=d.combat.reaction?.settled===true;}
+  }
+  const reaction=d.combat.reaction,actor=d.avatars.actor,first=window.measureDefeat(actor);
+  window.stepLab(50);
+  return {sawAir,stoppedInAir,grounded:d.player.onGround,settled:reaction?.settled,first,last:window.measureDefeat(actor)};
+ });
+ assert(playerDefeat.sawAir&&!playerDefeat.stoppedInAir&&playerDefeat.grounded&&playerDefeat.settled,JSON.stringify(playerDefeat));
+ function onFloor(pose){
+  assert(pose.finite&&pose.low>=-.035&&pose.low<.055&&pose.high<.55&&pose.span>1.35&&Math.max(...Object.values(pose.joints))<.225,JSON.stringify(pose));
+ }
+ onFloor(playerDefeat.first);onFloor(playerDefeat.last);
+ assert(Math.abs(playerDefeat.first.low-playerDefeat.last.low)<.008,JSON.stringify(playerDefeat));
+ mkdirSync('test-results',{recursive:true});
+ await page.evaluate(()=>{
+  const d=window.__dev,p=d.avatars.actor.B.pelvis.getWorldPosition(d.player.pos.clone());
+  d.camera.position.set(p.x+2.9,p.y+2,p.z+2.2);d.camera.lookAt(p);document.getElementById('motionLabPreviews').hidden=true;window.renderLab();
+ });
+ await page.screenshot({path:'test-results/lab-defeat-player.png'});
  // A light hit during a paid combo must leave subsequent stages scheduled.
  const liveCombo=await page.evaluate(async()=>{
   const d=window.__dev,l=d.avatars.gestureLab;
@@ -113,13 +181,14 @@ try{
  // Leave the distinct opponents enough time to telegraph and land their own skills.
  await combatButton.click();await step(1);
  await page.evaluate(()=>window.__dev.player.teleport(11,7.8,-Math.PI/2,0));
- let seen=new Set(),playerClips=new Set(),lost=false;
+ let seen=new Set(),playerClips=new Set(),lost=false,overlap=false;
  for(let i=0;i<24;i++){
-  await step(30);snapshot=await read();
+  for(let frame=0;frame<30;frame+=5){await step(5);snapshot=await read();overlap||=snapshot.opponents.filter(e=>e.casting).length>1;}
   for(const e of snapshot.opponents)if(e.casting)seen.add(e.casting);
   if(snapshot.reaction)playerClips.add(snapshot.reaction);
   if(snapshot.hp===0){lost=true;break;}
  }
+ assert.equal(overlap,false,'Opponents cast at the same time');
  assert(seen.has('지반 파쇄')&&seen.has('잔뢰 낙인'),JSON.stringify([...seen]));
  assert(playerClips.size>0&&lost,JSON.stringify({snapshot,playerClips:[...playerClips]}));
  await step(120);
@@ -148,6 +217,15 @@ try{
  assert((await status.textContent()).includes('승리'),JSON.stringify(await read()));
  await step(120);
  assert((await read()).opponents.every(e=>e.hp===0&&e.reaction?.includes('.blast.')&&e.age===1.5));
+ const defeated=await page.evaluate(()=>__dev.opponents.map(({actor,reaction})=>({settled:reaction.settled,...window.measureDefeat(actor)})));
+ for(const pose of defeated){assert(pose.settled);onFloor(pose);}
+ await page.evaluate(()=>{
+  const d=window.__dev,p=d.opponents[1].actor.B.pelvis.getWorldPosition(d.player.pos.clone());
+  d.camera.position.set(p.x+3.1,p.y+2.4,p.z-1.7);d.camera.lookAt(p);document.getElementById('motionLabPreviews').hidden=true;window.renderLab();
+ });
+ await page.screenshot({path:'test-results/lab-defeat-opponent.png'});
+ console.log('PASS: pursuit across old boundary, eased facing, animated idle, disengagement and return, shared cast slot, airborne player landing and skinned ground clearance',JSON.stringify({movement,playerDefeat,defeated}));
+
  assert.equal(await page.evaluate(()=>localStorage.getItem('sernbeld.save.v1')),normalSave,'Lab altered the normal world save');
  assert.deepEqual(errors,[]);
  console.log('PASS: mixed four-stage combo through light hit, heavy interruption, named two-action UI save and reload, keyboard/mobile casting and encounter');

@@ -20,16 +20,20 @@ export function startCombatReaction(hit,position,yaw,weapon='none'){
  const prefix='claude.reaction.'+type+'.'+direction+'.';
  const record=registry?.get(prefix+weapon)??registry?.get(prefix+'none');
  const fatal=reaction==='fatal';
- const maxAge=fatal?(record?.referencePhases?.find(p=>p[2]==='Down')?.[1]??1.5):(record?.duration??.65);
- return {hit,record,fatal,age:0,maxAge,yaw:launch?sourceYaw:yaw,dx:-Math.sin(sourceYaw),dz:-Math.cos(sourceYaw),
+ const down=record?.referencePhases?.find(p=>p[2]==='Down');
+ const landingAge=down?.[0]??.62,downEnd=down?.[1]??1.5;
+ const maxAge=fatal?downEnd:(record?.duration??.65);
+ return {hit,record,fatal,launch,landingAge,downEnd,settled:false,age:0,maxAge,fromYaw:yaw,yaw:launch?sourceYaw:yaw,dx:-Math.sin(sourceYaw),dz:-Math.cos(sourceYaw),
   shove:launch?1.62:reaction==='heavy'?.32:0,shoveTime:launch?.74:.5,lock:launch?maxAge:reaction==='heavy'?.5:.16};
 }
 
 export const reactionLocked=reaction=>!!reaction&&(reaction.fatal||reaction.age<reaction.lock);
 
-export function advanceCombatReaction(reaction,dt,move){
+export function advanceCombatReaction(reaction,dt,move,{grounded=true}={}){
  if(!reaction)return null;
- const age=Math.min(reaction.maxAge,reaction.age+dt);
+ reaction.grounded=grounded;
+ const ageLimit=reaction.launch&&!grounded?reaction.landingAge:reaction.maxAge;
+ const age=Math.max(reaction.age,Math.min(ageLimit,reaction.age+dt));
  const progress=t=>smooth(t/reaction.shoveTime);
  const step=reaction.shove*(progress(age)-progress(reaction.age));
  if(step>0)move?.(reaction.dx*step,reaction.dz*step);
@@ -37,26 +41,85 @@ export function advanceCombatReaction(reaction,dt,move){
  return age<reaction.maxAge||reaction.fatal?reaction:null;
 }
 
-export function poseCombatReaction(T,actor,reaction,solveFoot,{first=false}={}){
+function restOnSurface(T,actor,groundSurface,clearance){
+ const {mesh,group}=actor,point=new T.Vector3(),floors=new Map();
+ group.updateMatrixWorld(true);
+ const base=group.position.y;
+ let correction=-Infinity;
+ // Use the actual skinned body so female and male rigs, head and shoulder
+ // thickness, and body proportions all agree with the contact pose.
+ const count=mesh.geometry.attributes.position.count,step=Math.max(1,Math.floor(count/650));
+ for(let i=0;i<count;i+=step){
+  mesh.getVertexPosition(i,point).applyMatrix4(mesh.matrixWorld);
+  let floor=base;
+  if(groundSurface){
+   const key=Math.round(point.x*5)+','+Math.round(point.z*5);
+   if(!floors.has(key))floors.set(key,groundSurface(point.x,point.z,base));
+   const surface=floors.get(key);
+   if(Number.isFinite(surface)&&surface>=base-.35&&surface<=base+.3)floor=surface;
+  }
+  correction=Math.max(correction,floor-point.y);
+ }
+ return Number.isFinite(correction)?correction+clearance:0;
+}
+
+function poseLaunch(T,actor,reaction,frame,groundSurface){
+ const {age,landingAge,downEnd}=reaction;
+ const p=clamp((age-.065)/(landingAge-.065));
+ const landed=smooth((age-landingAge)/.25);
+ const bounce=.045*Math.sin(Math.PI*landed);
+ const fold=(1-landed)*Math.sin(Math.PI*p);
+ // The airborne and downed legs are FK under the same pelvis. Standing
+ // foot-target IK would pull the ankles back toward the lowered hip.
+ actor.pose({
+  waist:[-3],ribcage:[-4],neck:[3],head:[-4,-3],
+  upper_arm_left:[-12+43*fold,20],upper_arm_right:[-9+39*fold,25],
+  forearm_left:[5+36*fold],forearm_right:[8+39*fold],
+  thigh_left:[9+18*fold,5],thigh_right:[15+15*fold,10],
+  shin_left:[10+31*fold],shin_right:[21+27*fold],
+  foot_left:[-2],foot_right:[3]
+ });
+ const pelvis=actor.B.pelvis,scale=actor.units*actor.group.scale.y;
+ pelvis.position.copy(actor.rest.pelvis);
+ pelvis.quaternion.setFromEuler(new T.Euler(
+  Math.max(-Math.PI/2,Math.min(.12,frame.pel[0]*Math.PI/180)),0,.035*smooth(p),'YXZ'));
+ blendGesturePose(actor,reaction.from,1-smooth(age/.09));
+ const clearance=(reaction.grounded===false?0:.32*Math.sin(p*Math.PI))+bounce+.008;
+ const support=restOnSurface(T,actor,groundSurface,clearance);
+ pelvis.position.y+=support/scale*smooth(age/.09);
+ actor.group.updateMatrixWorld(true);
+ if(age>=Math.min(downEnd,landingAge+.3))reaction.downPose=captureGesturePose(actor);
+}
+
+export function poseCombatReaction(T,actor,reaction,solveFoot,{first=false,groundSurface}={}){
  if(!reaction?.record)return false;
- const {record,age,maxAge,fatal,shove,yaw}=reaction;
+ const {record,age,maxAge,fatal,shove,yaw,fromYaw,launch,downEnd}=reaction;
  if(reaction.actor!==actor){
-  reaction.actor=actor;
+  reaction.actor=actor;reaction.downPose=null;
   reaction.sample=registry.sample(record.id,gestureRigMetrics(T,actor));
   reaction.from=captureGesturePose(actor);
  }
- const base=captureGesturePose(actor);
- if(!first)actor.group.rotation.y=yaw;
- const frame=reaction.sample(age);
+ if(!first){
+  const angle=Math.atan2(Math.sin(yaw-fromYaw),Math.cos(yaw-fromYaw));
+  actor.group.rotation.y=fromYaw+angle*smooth(age/.22);
+ }
+ if(launch&&age<=downEnd){
+  if(reaction.downPose)blendGesturePose(actor,reaction.downPose,1);
+  else poseLaunch(T,actor,reaction,reaction.sample(age),groundSurface);
+  if(fatal&&age>=maxAge)reaction.settled=true;
+  actor.group.updateMatrixWorld(true);
+  return true;
+ }
+ const base=captureGesturePose(actor),frame=reaction.sample(age);
  if(shove){
-  // Horizontal travel belongs to swept world movement. Retain the clip's
-  // airborne height, limb targets, landing and get-up.
+  // Horizontal travel belongs to swept movement, not the visual hips.
   const x=frame.hip[0],z=frame.hip[2];
   for(const key of ['hip','lf','rf']){frame[key][0]-=x;frame[key][2]-=z;}
  }
  applyGestureTargets(T,actor,frame,record,solveFoot);
- blendGesturePose(actor,reaction.from,1-smooth(age/.06));
+ if(launch)blendGesturePose(actor,reaction.downPose,1-smooth((age-downEnd)/.47));
+ else blendGesturePose(actor,reaction.from,1-smooth(age/.06));
  if(!fatal)blendGesturePose(actor,base,smooth((age-(maxAge-.18))/.18));
- actor.group.updateWorldMatrix(true,true);
+ actor.group.updateMatrixWorld(true);
  return true;
 }

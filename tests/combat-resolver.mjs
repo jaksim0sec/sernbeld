@@ -64,3 +64,5 @@ assert.equal(line.area(arrow,{x:0,y:.85,z:3},2).length,0);
 near.receive({damage:100});far.receive({damage:100});
 assert.equal(line.aim('archer',eye,forward),null);
 console.log('PASS: bounded assist, ally and region exclusion, line-of-sight, piercing and stage deduplication');
+
+import './combat-encounter.mjs';

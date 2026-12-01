@@ -9,12 +9,14 @@ import {advanceCombatReaction,poseCombatReaction,startCombatReaction} from './co
 
 export const labOpponents=Object.freeze([
  Object.freeze({id:'motion-lab:rust-warden',name:'녹슨 파수꾼',title:'지반 파쇄',abilityId:'rust-warden.earthbreak',gender:'male',x:12.2,z:7.7,
-  fragment:'greatsword.gslam',mana:10,nature:'burst',basePower:16,reach:2.1,attackRange:1.75,speed:1.85,health:78,cooldown:1.0,opening:.7}),
+  fragment:'greatsword.gslam',mana:10,nature:'burst',basePower:16,reach:2.1,attackRange:1.75,standby:2.5,strafe:1,speed:1.85,health:78,cooldown:1.0,opening:.7}),
  Object.freeze({id:'motion-lab:storm-weaver',name:'잔뢰술사',title:'잔뢰 낙인',abilityId:'storm-weaver.thunderbrand',gender:'female',x:13.7,z:9.2,
-  fragment:'wand.thunder',mana:10,nature:'conduction',basePower:10,reach:1.5,attackRange:4.1,speed:1.4,health:62,cooldown:1.65,opening:1.7})
+  fragment:'wand.thunder',mana:10,nature:'conduction',basePower:10,reach:1.5,attackRange:4.1,standby:3.6,strafe:-1,speed:1.4,health:62,cooldown:1.65,opening:1.7})
 ]);
 
-export function createLabCombatant({T,profile,actor,registry,motions,resolver,solveFoot,neutralRoom,ground,canOccupy}){
+const wrap=angle=>Math.atan2(Math.sin(angle),Math.cos(angle));
+export function createLabCombatant({T,profile,actor,registry,motions,resolver,solveFoot,ground,canMove,canSee}){
+ const home={x:profile.x,z:profile.z,yaw:-Math.PI/2};
  const fragment=skillFragments.get(profile.fragment),weapon=fragment.weaponTypes[0];
  const record=motions.get(fragment.motionId),stance=motions.get('claude.stance.'+weapon);
  const metrics=gestureRigMetrics(T,actor),sample=motions.sample(record.id,metrics),sampleStance=motions.sample(stance.id,metrics);
@@ -23,51 +25,102 @@ export function createLabCombatant({T,profile,actor,registry,motions,resolver,so
  const stats=createEntityStats({profile:{maxOverrides:{health:profile.health,mana:40},delays:{mana:.4,stamina:.6,health:null},rates:{mana:12,stamina:18}}});
  const health=createCombatHealth({stats,onChange:(_hp,_before,hit)=>{
   if(!hit)return;
+  turnSpent=true;
   reaction=startCombatReaction(hit,p,actor.group.rotation.y,weapon);interrupt();
  }});
  const combat={...health,team:'opponents',body:()=>({x:p.x,y:p.y,z:p.z,radius:.33,height:1.65}),alive:()=>enabled&&health.alive()};
  const contact=createAuthoredContactHandler({resolver,sourceId:profile.id,abilityId:profile.abilityId,authority:()=>({key:profile.fragment,basePower:profile.basePower,reach:profile.reach})});
- let gear,enabled=false,cooldown=0,age=0,active=null,reaction=null;
+ let gear,enabled=false,cooldown=0,age=0,active=null,reaction=null,turnSpent=false;
+ let yaw=home.yaw,visibleSpeed=0,mode='idle',detour=profile.strafe,sideStep=0;
  const runner=createResourceActionRunner({stats,onStep(step,_i,receipt){
-  const castToken={},yaw=actor.group.rotation.y,forward={x:Math.sin(yaw),y:0,z:Math.cos(yaw)};
+  const castToken={},forward={x:Math.sin(yaw),y:0,z:Math.cos(yaw)};
   const aim=contact({kind:'begin',record,castToken,receipt,actionId:step.action,origin:{x:p.x,y:p.y+.85,z:p.z},forward});
   if(!aim)return;
   gear.begin(record,{aim,mana:.5+step.mana/25,nature:step.nature,onCombatQuery:query=>contact({...query,record,castToken})});
-  active={time:0};cooldown=profile.cooldown;
+  active={time:0};turnSpent=true;cooldown=profile.cooldown;
  }});
  function interrupt(){
   if(active)gear.finish();
   active=null;runner.cancel();cooldown=Math.max(cooldown,.4);
  }
  function move(dx,dz,blockedByActors=false){
-  const x=p.x+dx,z=p.z+dz,y=ground(x,z);
-  if(!neutralRoom(x,z)||Math.abs(y-p.y)>.25||!canOccupy(p,{x,y,z}))return false;
+  const x=p.x+dx,z=p.z+dz,y=ground(x,z,p.y);
+  if(!Number.isFinite(y)||Math.abs(y-p.y)>.28||!canMove(p,{x,y,z},combat.body()))return false;
   if(blockedByActors&&registry.list({region:'motion-lab',capability:'combat'}).some(entity=>{
    const cap=registry.getCapability(entity.id,'combat'),body=cap.body();
-   return entity.id!==profile.id&&cap.alive()&&Math.abs(body.y-y)<.8&&Math.hypot(body.x-x,body.z-z)<body.radius+.37;
+   const radius=body.radius+.34;
+   return entity.id!==profile.id&&cap.alive()&&Math.abs(body.y-y)<.8&&
+    Math.hypot(body.x-x,body.z-z)<Math.min(radius,Math.hypot(body.x-p.x,body.z-p.z));
   }))return false;
   p.set(x,y,z);return true;
  }
- function update(dt,t,target){
-  if(!enabled)return;
+ function steer(dx,dz,dt){
+  const distance=Math.hypot(dx,dz);
+  if(distance<.035)return 0;
+  const heading=Math.atan2(dx,dz),step=Math.min(distance,profile.speed*dt);
+  // Keep the last successful detour side so a blocked straight path does not oscillate.
+  for(const offset of [0,detour*.58,-detour*.58,detour*1.18,-detour*1.18,detour*1.64]){
+   if(!move(Math.sin(heading+offset)*step,Math.cos(heading+offset)*step,true))continue;
+   if(offset)detour=Math.sign(offset);
+   sideStep=Math.sin(heading+offset-yaw);
+   return step/dt;
+  }
+  return 0;
+ }
+ function turn(heading,dt){
+  const delta=wrap(heading-yaw),limit=3.4*dt;
+  const step=Math.max(-limit,Math.min(limit,delta*(1-Math.exp(-10*dt))));
+  yaw=wrap(yaw+step);actor.group.rotation.y=yaw;
+  return step/dt;
+ }
+ function attackReady(target){
+  return combat.alive()&&!reaction&&!active&&cooldown<=0&&stats.current('mana')>=plan.cost.mana&&
+   stats.current('stamina')>=plan.cost.stamina&&Math.abs(target.y-p.y)<1.2&&
+   Math.hypot(target.x-p.x,target.z-p.z)<=profile.attackRange+1.15&&canSee(p,target);
+ }
+ function update(dt,t,target,hasTurn=false){
+  if(!enabled||dt<=0)return;
   cooldown=Math.max(0,cooldown-dt);age+=dt;
   stats.tick(dt,{manaActive:!!active,staminaActive:!!active});
-  let speed=0;
+  let speed=0,turnRate=0,gazeYaw=0;sideStep=0;
   if(reaction)reaction=advanceCombatReaction(reaction,dt,move);
-  if(!reaction&&!active&&health.alive()&&target&&neutralRoom(target.x,target.z)){
-   const dx=target.x-p.x,dz=target.z-p.z,distance=Math.hypot(dx,dz);
-   actor.group.rotation.y=Math.atan2(dx,dz);
-   if(distance>profile.attackRange&&distance>.001){
-    speed=profile.speed;
-    if(!move(dx/distance*speed*dt,dz/distance*speed*dt,true))speed=0;
-   }else if(!cooldown&&Math.abs(target.y-p.y)<1.2&&canOccupy(p,target)&&runner.start(plan).ok){
-    runner.advance(0);
+  if(!reaction&&health.alive()){
+   if(!target){
+    if(active){interrupt();contact.reset();}
+    const dx=home.x-p.x,dz=home.z-p.z,distance=Math.hypot(dx,dz);
+    mode=distance>.12?'returning':'idle';
+    turnRate=turn(mode==='returning'?Math.atan2(dx,dz):home.yaw,dt);
+    if(mode==='returning')speed=steer(dx,dz,dt);
+   }else if(active)mode='casting';
+   else{
+    const dx=target.x-p.x,dz=target.z-p.z,distance=Math.hypot(dx,dz);
+    const heading=distance>.03?Math.atan2(dx,dz):yaw;
+    turnRate=turn(heading,dt);gazeYaw=wrap(heading-yaw);
+    const clear=canSee(p,target),reach=profile.attackRange;
+    if(hasTurn&&distance<=reach&&distance>=.15&&Math.abs(gazeYaw)<.28&&
+       Math.abs(target.y-p.y)<1.2&&clear&&cooldown<=0&&runner.start(plan).ok){
+     runner.advance(0);mode='casting';
+    }else if(distance>(hasTurn?reach*.9:profile.standby+.2)||!clear){
+     mode='pursuit';speed=steer(dx,dz,dt);
+    }else{
+     mode='guard';
+     const radius=hasTurn?reach*.85:profile.standby;
+     const radial=Math.max(-.8,Math.min(.65,(distance-radius)*1.3));
+     const tangent=hasTurn?0:profile.strafe*.8;
+     speed=steer(Math.sin(heading)*radial+Math.cos(heading)*tangent,
+                 Math.cos(heading)*radial-Math.sin(heading)*tangent,dt);
+    }
    }
-  }
-  actor.speed=speed;actor.animate(dt,t);
-  if(poseCombatReaction(T,actor,reaction,solveFoot)){gear.idle(dt);return;}
+  }else if(reaction)mode=health.alive()?'staggered':reaction.settled?'down':'falling';
+  visibleSpeed+=(speed-visibleSpeed)*(1-Math.exp(-12*dt));
+  actor.speed=visibleSpeed;
+  if(reaction?.settled){gear.setVisible(false);gear.idle(dt);return;}
+  actor.animate(dt,t,{turnRate,gazeYaw,sideStep});
+  if(poseCombatReaction(T,actor,reaction,solveFoot,{groundSurface:ground})){yaw=actor.group.rotation.y;gear.idle(dt);return;}
+  actor.group.rotation.y=yaw;
   if(!active){
-   if(speed===0)applyGestureTargets(T,actor,sampleStance(age),stance,solveFoot);
+   // Keep the live gait or pivot underneath the authored weapon grip.
+   applyGestureTargets(T,actor,sampleStance(age),stance,solveFoot,{locomotion:mode==='guard'?.93:1});
    gear.idle(dt);return;
   }
   const delta=gear.advance(dt),time=Math.min(record.duration,active.time+delta);
@@ -77,11 +130,14 @@ export function createLabCombatant({T,profile,actor,registry,motions,resolver,so
   if(time>=record.duration){gear.finish();runner.advance(record.duration);active=null;}
  }
  return {
-  profile,actor,combat,stats,update,get reaction(){return reaction;},get casting(){return active?profile.title:null;},
+  profile,actor,combat,stats,update,attackReady,
+  beginTurn(){turnSpent=false;},
+  get turnSpent(){return turnSpent;},get mode(){return mode;},
+  get reaction(){return reaction;},get casting(){return active?profile.title:null;},
   start(){
    if(enabled)this.leave();
-   p.set(profile.x,ground(profile.x,profile.z),profile.z);
-   actor.group.rotation.y=-Math.PI/2;actor.group.visible=enabled=true;age=0;reaction=null;stats.reset();cooldown=profile.opening;
+   p.set(home.x,ground(home.x,home.z),home.z);
+   actor.group.rotation.y=yaw=home.yaw;actor.group.visible=enabled=true;age=visibleSpeed=0;mode='idle';reaction=null;turnSpent=false;stats.reset();cooldown=profile.opening;
    gear=createGestureProps(T,actor,stance,{persistent:true,quality:1});gear.setVisible(true);
   },
   leave(){interrupt();contact.reset();gear?.dispose();gear=null;enabled=actor.group.visible=false;reaction=null;}

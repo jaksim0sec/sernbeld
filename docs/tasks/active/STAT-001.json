@@ -45,7 +45,9 @@
     "sw.js",
     "src/entities/character/combat-reaction.js",
     "src/entities/character/lab-combatant.js",
-    "tests/lab-encounter-browser.mjs"
+    "tests/lab-encounter-browser.mjs",
+    "src/core/combat-encounter.js",
+    "tests/combat-encounter.mjs"
   ],
   "contracts": [
     "docs/contracts/DELIVERABLES.md",

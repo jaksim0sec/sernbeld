@@ -534,7 +534,7 @@ export function createSchoolyardMotion(actor){
   play(name){if(!SCHOOLYARD_CLIPS[name])return false;anim={name,time:0};return true;},
   cancel(){anim=null;},
   get active(){return anim?.name??null;},
-  update(dt,t,player,swing,{first=false,runSpeed=5,turnRate=null,gazeYaw=0,gaitSpeed=Math.hypot(player.vel.x,player.vel.z),residentSocial=null}={}){
+  update(dt,t,player,swing,{first=false,runSpeed=5,turnRate=null,gazeYaw=0,sideStep=0,gaitSpeed=Math.hypot(player.vel.x,player.vel.z),residentSocial=null}={}){
    dt=clamp(dt,0,.12);clock+=dt;
    const speed=gaitSpeed;
    const walking=clamp(speed/1.15,0,1);
@@ -617,6 +617,11 @@ export function createSchoolyardMotion(actor){
      put('shin_'+side,knee+lift*22);
      // Shin rotates opposite the hip axis in the studio rig.
      put('foot_'+side,clamp(knee-hip,-35,30)*.65);
+     if(sideStep){
+      const blend=clamp(Math.abs(sideStep),0,1),leading=Math.sign(sideStep)===(side==='left'?1:-1);
+      const spread=4+(leading?16:9)*(q*.5+.5)*stepping;
+      put('thigh_'+side,hip*(1-.68*blend)+lift*16,4+(spread-4)*blend);
+     }
      if(pivotWeight){
       const p=(pivotPhase+o)%(2*Math.PI),swingLift=p<Math.PI?Math.sin(p):0;
       const pivotHip=8+22*swingLift,pivotKnee=7+32*swingLift;

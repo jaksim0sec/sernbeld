@@ -221,15 +221,16 @@ export function createStudioModel(T, factory, profile, {scale=1,clothing=true}={
    uniforms.uClothCover.value=active?1:0;
   },
   setFirst(first){firstPerson=Boolean(first);uniforms.uFirst.value=firstPerson?1:0;applyIndex();api.clothing.setFirstPerson(firstPerson);},
-  animate(dt,t){
+  animate(dt,t,{turnRate=null,gazeYaw=0,sideStep=0}={}){
    // NPCs use the same joint-limit/spring pipeline as the player.
    // Their existing simulation and navigation keep authority over position.
    const speed=Math.max(0,this.speed);
    this.phase+=gaitPhaseStep(speed,dt);
    if(!this._npcLocomotion)this._npcLocomotion={vel:{x:0,z:0},onGround:true,swimming:false,pitch:0,yaw:0};
    this._npcLocomotion.vel.x=speed;
+   this._npcLocomotion.keyboardSteering=turnRate!==null;
    const motion=this._schoolyardMotion??(this._schoolyardMotion=createSchoolyardMotion(this));
-   motion.update(dt,t,this._npcLocomotion,null,{runSpeed:5,residentSocial:this.residentSocial??{mode:this.talk>0?"speaker":"idle",seed:0}});
+   motion.update(dt,t,this._npcLocomotion,null,{runSpeed:5,turnRate,gazeYaw,sideStep,residentSocial:this.residentSocial??{mode:this.talk>0?"speaker":"idle",seed:0}});
    this.talk=Math.max(0,this.talk-dt);
   },
   dispose(){
