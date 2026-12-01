@@ -51,3 +51,48 @@ for(const preset of Object.values(quality.GRAPHICS)){
  assert.equal(samples.length,60,'A nearby NPC pose updates on every rendered frame');
 }
 console.log('PASS: graphics presets, spatial geometry preservation, route cache and endpoint isolation');
+
+// The vendored r180 render ID must advance before object projection, not
+// between projection and shadows. Otherwise a shadow caster can retain the
+// prior frame's bone texture while custom garment uniforms use current bones.
+const vendor=readFileSync(new URL('../src/vendor/three-gltf.part.js',import.meta.url),'utf8');
+function verifySkeletonFrames(engine){
+ const start=engine.indexOf('function WebGLObjects('),end=engine.indexOf('var emptyTexture',start);
+ const makeObjects=new Function(engine.slice(start,end)+'return WebGLObjects;')();
+ const renderStart=engine.indexOf('this.render = function(scene, camera)');
+ const render=engine.slice(renderStart,engine.indexOf('function projectObject(',renderStart));
+ const positions=[
+  ['increment',render.indexOf('this.info.render.frame++;')],
+  ['project',render.indexOf('projectObject(scene, camera, 0, _this.sortObjects);')],
+  ['shadow',render.indexOf('shadowMap.render(shadowsArray, scene, camera);')]
+ ];
+ assert(positions.every(([,i])=>i>=0),'Renderer stage anchors must be present');
+ assert.equal(render.split('this.info.render.frame++;').length,2,'Exactly one frame increment per render');
+ const stages=positions.sort((a,b)=>a[1]-b[1]).map(([stage])=>stage);
+ const stale=[],extra=[];
+ for(const interval of [0,1,2,3,5]){
+  const info={render:{frame:0}};
+  const objects=makeObjects({}, {get:(_,g)=>g,update(){}},{},info);
+  let pose=-1,body=-1,updates=0;
+  const skeleton={update(){body=pose;updates++;}};
+  const mesh={geometry:{},isSkinnedMesh:true,skeleton};
+  const shared={geometry:{},isSkinnedMesh:true,skeleton};
+  for(let i=0;i<24;i++){
+   pose=i;const priorUpdates=updates;
+   for(const stage of stages){
+    if(stage==='increment')info.render.frame++;
+    if(stage==='project'||stage==='shadow'&&interval>0&&i%interval===0){
+     objects.update(mesh);objects.update(shared);
+    }
+   }
+   if(body!==pose)stale.push([interval,i,body]);
+   if(updates-priorUpdates!==1)extra.push([interval,i,updates-priorUpdates]);
+  }
+ }
+ assert.equal(stale.length,0,'Stale skeleton: '+JSON.stringify(stale));
+ assert.equal(extra.length,0,'Skeleton must update only once per frame: '+JSON.stringify(extra));
+ const xr=render.indexOf('projectObject(depthSensingMesh');
+ assert(xr<0||render.indexOf('this.info.render.frame++;')<xr,'XR projection must use the current frame ID');
+}
+verifySkeletonFrames(vendor);
+console.log('PASS: vendor skeleton cache remains current across intermittent shadow passes');

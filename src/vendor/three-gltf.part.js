@@ -40969,6 +40969,9 @@ var WebGLRenderer = class {
       currentRenderList = renderLists.get(scene, renderListStack.length);
       currentRenderList.init();
       renderListStack.push(currentRenderList);
+      // Keep one frame ID for projection, shadow and color passes. A late
+      // increment lets the next projection reuse the shadow pass's skeleton.
+      this.info.render.frame++;
       if (xr.enabled === true && xr.isPresenting === true) {
         const depthSensingMesh = _this.xr.getDepthSensingMesh();
         if (depthSensingMesh !== null) {
@@ -40984,7 +40987,6 @@ var WebGLRenderer = class {
       if (_renderBackground) {
         background.addToRenderList(currentRenderList, scene);
       }
-      this.info.render.frame++;
       if (_clippingEnabled === true) clipping.beginShadows();
       const shadowsArray = currentRenderState.state.shadowsArray;
       shadowMap.render(shadowsArray, scene, camera);
