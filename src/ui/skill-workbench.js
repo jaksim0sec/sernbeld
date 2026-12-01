@@ -54,6 +54,7 @@ export function createSkillWorkbench({library,canOpen,enter,leave,equipCycle,cas
   const clone=x=>JSON.parse(JSON.stringify(x)),validate=()=>validateCycle(config,actor(),context());
   const savedMatches=()=>{const e=id&&library.get(id);return e?.version===3&&e.name===name.value.trim()&&JSON.stringify(e.config)===JSON.stringify(config);};
   const availableFragments=()=>skillFragments.list().filter(f=>cycleFragmentProfile(f.id)&&productionSkillFragment(f.id,context()));
+  let paletteFilter='compatible';
   const newSlot=fragmentId=>({fragmentId,manaPerRepeat:cycleFragmentProfile(fragmentId).minMana,repeat:1});
   const readOptions=()=>{records.replaceChildren();option(records,'','새 기술');for(const e of library.list())if([1,2,3].includes(e.version))option(records,e.id,e.name+(e.version===3?'':' (구형)'));records.value=legacy?.id??id??'';};
   function openRecord(record){
@@ -204,18 +205,27 @@ export function createSkillWorkbench({library,canOpen,enter,leave,equipCycle,cas
       heading.append(el('strong','',replaceIndex>=0?'기술 교체':'스킬 선택'),el('small','',replaceIndex>=0?'선택한 슬롯의 기술만 교체':'마법진에 끌어 넣거나 기술을 탭'));
       mini.append(heading);
       const grid=el('div','skill-palette-grid');grid.setAttribute('role','group');grid.setAttribute('aria-label','사용 가능한 기술');
-      const available=availableFragments();
-      for(const f of available){
+      const all=skillFragments.list().filter(f=>cycleFragmentProfile(f.id));
+      const compatible=new Set(availableFragments().map(f=>f.id));
+      const filters=el('div','skill-palette-filter'),filter=field('select','기술 분류');
+      for(const [value,label] of [['compatible','호환 기술'],['all','전체 기술'],['common','공통'],['sword','한손검'],['greatsword','대검'],['bow','활'],['wand','마법봉']])option(filter,value,label);
+      filter.value=paletteFilter;filter.onchange=()=>{paletteFilter=filter.value;renderMini();};
+      const visible=all.filter(f=>paletteFilter==='compatible'?compatible.has(f.id):paletteFilter==='all'?true:paletteFilter==='common'?!f.weaponTypes.length:f.weaponTypes.includes(paletteFilter));
+      filters.append(filter,el('span','skill-palette-count',visible.length+'개'));mini.append(filters);
+      for(const f of visible){
         const tile=el('button','skill-palette-tile');tile.type='button';tile.dataset.fragmentId=f.id;
         const face=el('span','skill-palette-face');face.innerHTML=rune(f.id);
         const grade=skillFragmentGrade(f.id);if(grade){tile.dataset.grade=grade.id;tile.style.setProperty('--rar',grade.color);}
         tile.append(face,el('span','skill-palette-name',f.name));
-        tile.setAttribute('aria-label',f.name+' 추가');tile.title=f.name+' · 최소 '+cycleFragmentProfile(f.id).minMana+' MP';
+        const enabled=compatible.has(f.id);
+        tile.disabled=!enabled;
+        tile.setAttribute('aria-label',f.name+(enabled?' 추가':' · 현재 사용 불가'));
+        tile.title=f.name+' · 최소 '+cycleFragmentProfile(f.id).minMana+' MP'+(enabled?'':' · 현재 장비 또는 준비 상태와 호환되지 않음');
         tile.onpointerdown=e=>beginPointer(e,newSlot(f.id),null);
         tile.onclick=()=>{if(performance.now()-dragFinishedAt>=350)insert(f.id,picker);};
         grid.append(tile);
       }
-      if(!available.length)grid.append(el('p','skill-palette-empty','호환되는 기술이 없어. 장착한 무기 또는 기술 준비 상태를 확인해 줘.'));
+      if(!visible.length)grid.append(el('p','skill-palette-empty',paletteFilter==='compatible'?'호환되는 기술이 없어. 장착한 무기 또는 기술 준비 상태를 확인해 줘.':'이 분류에 등록된 기술이 없어.'));
       mini.append(grid);
       return;
     }

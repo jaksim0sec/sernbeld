@@ -43,6 +43,12 @@ try {
   await page.screenshot({path:'test-results/ui-seed/menu-'+width+'.png'});
   await page.locator('.system-menu-exit').click();
   await page.locator('#travel').waitFor({state:'hidden'});
+  await page.keyboard.press('i');await page.evaluate(()=>window.__dev.frame());
+  await page.locator('#bag').waitFor({state:'visible'});
+  const bagFrame=await page.locator('#bag .slot').first().evaluate(n=>{const c=getComputedStyle(n);return {radius:c.borderRadius,aspect:c.aspectRatio,border:c.borderTopWidth};});
+  await page.screenshot({path:'test-results/ui-seed/bag-'+width+'.png'});
+  await page.locator('#bag .close').click();
+  await page.locator('#bag').waitFor({state:'hidden'});
   await page.locator('#skillsBtn').click();
   await page.locator('#skillWorkbench').waitFor({state:'visible'});
   await checkIcons(['#skillClose','#skillPreview','#skillSave','.skill-slot.is-empty']);
@@ -51,6 +57,13 @@ try {
   await page.locator('.skill-slot.is-empty').first().click();
   await page.locator('#skillOptions').waitFor({state:'visible'});
   assert.equal(await page.locator('.skill-slot:not(.is-empty)').count(),0,'opening picker must not insert automatically');
+  const skillFrame=await page.locator('.skill-palette-face').first().evaluate(n=>{const c=getComputedStyle(n);return {radius:c.borderRadius,aspect:c.aspectRatio,border:c.borderTopWidth};});
+  assert.deepEqual(skillFrame,bagFrame,'bag and skill display frame contract');
+  await page.getByLabel('기술 분류',{exact:true}).selectOption('all');
+  assert(await page.locator('.skill-palette-tile:disabled').count()>0,'unavailable skills must be distinguished');
+  await page.getByLabel('기술 분류',{exact:true}).selectOption('compatible');
+  assert.equal(await page.locator('.skill-palette-tile:disabled').count(),0);
+  await page.screenshot({path:'test-results/ui-seed/palette-'+width+'.png'});
   await page.locator('.skill-palette-tile[data-fragment-id="thrust"]').click();
   await checkIcons(['.skill-mini-remove']);
   // Filled slots represent registered game content, not the shared UI control symbol.
