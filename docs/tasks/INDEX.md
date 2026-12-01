@@ -59,3 +59,5 @@ TRACE의 작업 주소는 `AREA-NNN` 또는 `AREA-NNN/Tn`이다. 작업 ID는 �
 [공용 물리·상호작용·모션 개편 (MOTION-11261538)](archive/MOTION-11261538.md) — 사용자 지시 종결, 경로 점유 해제. 기존 단계별 PASS/PARTIAL/NOT RUN 및 미이관/실게임 검증은 보관 기록과 TODO에 그대로 유지.
 
 [공통 스탯·전투 수치·마력 성질 (STAT-001)](active/STAT-001.md) — T1/T2 및 T2.5 데이터 등록 계약 종결; 직접 검증 PASS 범위 및 미실행 최종 게이트는 상세 기록 참조. T3/T4 17종 공용 접촉 연결·임시 장비 등록(8d2ec32), V8 1262 assertion PASS. 보호막/회복 독립 API 보류; 정식 무기 정책 미정, 실제 브라우저·시각 검증 비차단 TODO. T5 모션랩 실전 전투, 범위 판정, 공용 피격 모션 및 조합 저장을 실제 Chromium에서 검증.
+
+[STAT-001/T7–T10 — Combat continuity and frame pipeline integration](active/STAT-001.md#t7-frame-consistency-and-shared-combat-execution) — PROPOSED; resume T7. [English plan](../superpowers/plans/2026-12-01-combat-continuity-frame-pipeline.md). Prior verification and remaining gates preserved.
