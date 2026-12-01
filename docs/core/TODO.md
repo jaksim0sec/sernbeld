@@ -12,6 +12,8 @@
 
 ## P1 · 안정화와 필수 검증
 
+- [ ] **Combat continuity and frame pipeline integration (L)**: [STAT-001/T7–T10](../tasks/active/STAT-001.md#t7-frame-consistency-and-shared-combat-execution), [English implementation plan](../superpowers/plans/2026-12-01-combat-continuity-frame-pipeline.md). Video-based follow-up: same-frame pipeline and lab/world parity, pose and control continuity, spatial interaction, collision-safe camera and readable combat. All new implementation/direct verification NOT RUN; preserve prior gates and existing ownership.
+
 - [ ] **상옵 그래픽 프레임 안정화**: 모바일 상옵에서 심한 버벅거림 사용자 보고(2026-11-30). 동일 기기·카메라·경로에서 중/상옵 frame time p50/p95, CPU/GPU 비용·draw calls·triangles 및 해상도 전환 스파이크를 비교해 병목을 확정한다. `src/gameplay/gameplay.part.js`의 GRAPHICS 및 적응형 DPR, 그림자 해상도/갱신, 원거리 나무·잔디·바위 범위, NPC LOD와 지형 분할을 검토한다. 근거리 외형·실루엣·조작·충돌을 보존하며 실제 프레임 예산에 따라 원거리/그림자 비용을 조절하고 설정 진동을 방지한다. 완료 기준: 동일 조건 상옵 p95 프레임 시간 및 끊김 개선 실측, 중/하옵 회귀 없음, 시각 비교 및 실제 S22급 모바일 검증. 초기 로딩 PERF-001과 별개; 현재 코드 조사만 완료, 실기기 계측 및 수정 미착수.
 
 - [ ] **메뉴·전투 HUD·마법진 조작부 SEED 통일 검증**: 공용 24단위 아이콘과 SEED 버튼/선택/누름 규격 적용 후 모바일 세로·가로 실화면, 메뉴 진입·공격·점프·달리기·기술 편집/시험/저장/삭제/복귀 및 마나 궤도 보존 확인. 정적 변경 검사 PASS, 독립 [UI 브라우저 회귀](../../tests/ui-seed-browser.mjs) 및 [검증 workflow](../../.github/workflows/ui-seed-validation.yml) 추가; 실제 UI CI 46571803983에서 신규 조각 SVG를 기존 공용 심볼로 검사해 FAIL; 조작/콘텐츠 아이콘 검사 분리 후 Chromium 재실행·시각 승인 대기. 전체 통합의 기존 등반 회귀 실패는 MOTION-11261538에 유지하며 우회하지 않음.
