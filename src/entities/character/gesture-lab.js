@@ -4,9 +4,9 @@ import {createGestureProps} from './gesture-props.js';
 import {createCarryPresentation,carryActivity,hasCarryPose,applyWeaponCarry} from './weapon-carry.js';
 import {createItemRuntime,extendItemDefinitions} from '../../core/shared-items.js';
 import {createSkillRunner,createResourceActionRunner} from '../../core/skill-runner.js';
-import {createLabActionPlan,labActionPolicy} from '../../core/combat-actions.js';
+import {createLabActionPlan,createPlayerSkillAim,labActionPolicy} from '../../core/combat-actions.js';
 import {validManaNature,defaultManaNature} from '../../core/mana-natures.js';
-import {productionSkillFragment,skillFragments,fragmentMotionMatches,skillFragmentGrade,skillFragmentIcon,effectResources} from '../../core/skill-fragments.js';
+import {productionSkillFragment,skillFragments,fragmentMotionMatches,motionRecoveryStart,playerMotionDuration,skillFragmentGrade,skillFragmentIcon,effectResources} from '../../core/skill-fragments.js';
 
 const CATS=[['combat','전투'],['stance','기본 자세'],['reaction','상태 반응'],['social','대화'],['carry','운반'],['life','생활'],['emotion','감정'],['food','식사']];
 const TYPES={none:'맨손',sword:'한손검',greatsword:'대검',spear:'장창',wand:'마법봉',bow:'활'};
@@ -31,7 +31,7 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
  const definitions=extendItemDefinitions(Object.fromEntries(Object.keys(TYPES).filter(k=>k!=='none').map(k=>['lab_'+k,{name:TYPES[k],kind:'weapon',value:0,dmg:0,rate:1,reach:0}])));
  const inventory=worldEquipment?null:createItemRuntime({data:{},write:()=>true},()=>definitions);
  if(inventory){inventory.initialize();for(const k of Object.keys(TYPES))if(k!=='none')inventory.add('lab_'+k);}
- let externalIntent=null,gear=null,gearActor=null,stance=null,carry=null,stanceClock=0,stanceMove=0,fragmentId=null,effectId=null,casts=0,equipSelect=null,quickWeapons=null,quickSkills=null,quickType=null;
+ let externalIntent=null,equippedIntent=null,gear=null,gearActor=null,stance=null,carry=null,stanceClock=0,stanceMove=0,fragmentId=null,effectId=null,casts=0,equipSelect=null,quickWeapons=null,quickSkills=null,quickType=null;
  const equipped=()=>worldEquipment?worldEquipment()?.item??null:inventory.equipped('right')??inventory.equipped('left');
  const weaponType=()=>worldEquipment?worldEquipment()?.type??'none':equipped()?.definitionId.slice(4)??'none';
  const worldKey=()=>worldEquipment?.()?.key??null;let gearKey=null;
@@ -110,8 +110,9 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
   if(!validManaNature(options?.nature))return false;
   if(!compatible(r)||!castAllowed()||!gear||!carry?.ready||runner.isActive()||paidRunner.isActive()||active||dialog?.open)return false;
   if(options&&labActionPolicy(r)){
-   const plan=createLabActionPlan(r,{...options,fragmentId});if(!plan)return false;
+   const plan=createLabActionPlan(r,{...options,fragmentId,playerCast:true});if(!plan)return false;
    const result=paidRunner.start(plan);if(!result.ok)return false;
+   equippedIntent=createPlayerSkillAim(getPlayer());
    paidRunner.advance(0);if(!active)return false;casts++;return true;
   }
   // Imported clips do not have production balance data yet: use the shared
@@ -182,7 +183,7 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
   actor._schoolyardMotion?.cancel();
   if(!cast&&!getThird())setThird(true,{persist:false});
   const lastContact=cast?record.referencePhases?.findLast(phase=>phase[3]===1)?.[1]:null;
-  active={id,record,actor,sampler,elapsed:0,from,cast,paid,lastContact,speed:paid?.step.speed??1,teleportId:getPlayer().teleportId,fade:transition?.18:.22};
+  active={id,record,actor,sampler,elapsed:0,from,cast,paid,lastContact,recovery:paid?motionRecoveryStart(record):Infinity,speed:paid?.step.speed??1,teleportId:getPlayer().teleportId,fade:transition?.18:.22};
   // Only explicitly authored combat translation belongs to the world root.
   // Keep anticipation, vertical motion and ordinary stationary previews local.
   const end=record.referenceEnd;
@@ -192,14 +193,14 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
     if(props&&props!==gear)props.dispose();
     props=gear;gear.setVisible(true);
     const castToken={};active.castToken=castToken;
-    const p=getPlayer(),intent=paid?.external?externalIntent:p;
-    const {yaw,pitch}=intent,cp=Math.cos(pitch);
-    const forward={x:-Math.sin(yaw)*cp,y:Math.sin(pitch),z:-Math.cos(yaw)*cp};
-    const accepted=onLabContact?.({kind:'begin',record,castToken,receipt:paid?.receipt,actionId:paid?.step.action??record.id,origin:{x:p.pos.x,y:p.pos.y+.9,z:p.pos.z},forward});
+    const p=getPlayer(),intent=paid?.external?externalIntent:paid?equippedIntent:createPlayerSkillAim(p);
+    const {yaw,forward,assist}=intent.take();
+    const accepted=onLabContact?.({kind:'begin',record,castToken,receipt:paid?.receipt,actionId:paid?.step.action??record.id,origin:{x:p.pos.x,y:p.pos.y+.9,z:p.pos.z},forward,assist});
     if(paid&&!accepted){stop();return false;}
-    const direction=accepted?.forward;
+    const direction=accepted?.forward??forward;
+    intent.commit(direction);
     active.yaw=direction&&Math.hypot(direction.x,direction.z)>1e-5?Math.atan2(direction.x,direction.z):yaw+Math.PI;
-    active.pitch=direction?Math.atan2(direction.y,Math.hypot(direction.x,direction.z)):pitch;
+    active.pitch=Math.atan2(direction.y,Math.hypot(direction.x,direction.z));
     if(moveRoot&&end&&Math.hypot(end[0],end[1])>1e-5){
      const heading=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),active.yaw);
      active.root={x:end[0],z:end[1],progress:0,start:sampler(0,0).hip,heading};
@@ -230,12 +231,16 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
   const p=getPlayer(),actor=getActor();
   if((active.paid?.external&&externalActive?.()===false)||(worldEquipment&&gearKey!==worldKey())||active.actor!==actor||active.teleportId!==p.teleportId||!(active.cast?castAllowed():allowed())||(!active.cast&&!getThird())||combat?.swing||actor._schoolyardMotion?.active)stop();
  }
+ function motionDelta(action,dt){
+  const delta=dt*action.speed;
+  return delta+Math.max(0,delta-Math.max(0,action.recovery-action.elapsed));
+ }
  function prepareRootMotion(dt){
   const a=active,r=a?.root;if(!r||!castAllowed())return null;
   const step=Math.max(0,Math.min(.12,dt));
   // Advance once, using the same hit-stop clock as the visual pose.
   const delta=props?.advance(step)??step;a.preparedDelta=delta;
-  const time=Math.min(a.elapsed+delta*a.speed,a.record.duration),hip=a.sampler(time).hip;
+  const time=Math.min(a.elapsed+motionDelta(a,delta),a.record.duration),hip=a.sampler(time).hip;
   const progress=time>=a.record.duration?1:Math.max(r.progress,Math.min(1,((hip[0]-r.start[0])*r.x+(hip[2]-r.start[2])*r.z)/(r.x*r.x+r.z*r.z)));
   const d=progress-r.progress;r.progress=progress;
   if(d<=0)return null;
@@ -246,6 +251,7 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
   if(!worldEquipment)attach();guard(combat);if(registry)syncGear();const step=Math.max(0,Math.min(.12,dt));
   if(!active){
    if(paidRunner.isActive())paidRunner.advance(step,true);
+   if(!paidRunner.isActive()&&!externalActive?.())lastPose=null;
    if(tail&&(tail.actor!==getActor()||!allowed()||!tail.tickTail(step))){tail.dispose();tail=null;}
    idleStance(step,combat,motion);gear?.idle(step);if(worldEquipment&&gear?.weapon)gear.weapon.visible=false;return;}
   if(!active.cast)gear?.idle(step);
@@ -265,7 +271,7 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
     if(w>0){for(const item of Object.values(getWeapons()))if(item)item.visible=false;props?.update(Math.min(a.elapsed,a.record.duration));}
     else stop();return;
    }
-   const delta=(a.preparedDelta??(props?.advance(step)??step))*(a.cast?a.speed:rate);a.preparedDelta=undefined;a.elapsed+=delta;if(a.cast){if(!a.paid)runner.advance(delta);idleStance(step,combat,motion);}
+   const elapsed=a.preparedDelta??(props?.advance(step)??step);const delta=a.cast?motionDelta(a,elapsed):elapsed*rate;a.preparedDelta=undefined;a.elapsed+=delta;if(a.cast){if(!a.paid)runner.advance(delta);idleStance(step,combat,motion);}
    const base=captureGesturePose(actor),stageDuration=sequence?sequence.recipe.steps[sequence.index].duration:a.record.loop?Infinity:a.record.duration;
    const time=Math.min(a.elapsed,stageDuration);
    const sample=a.sampler(time);
@@ -294,7 +300,7 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
    }
    if(hold&&a.elapsed>=stageDuration){a.elapsed=stageDuration;return;}
    if(a.elapsed>=stageDuration){
-    if(a.cast){gear.finish();if(worldEquipment&&gear.weapon)gear.weapon.visible=false;props=null;active=null;sequence=null;lastPose=null;runner.cancel();refreshStatus();syncControls();if(a.paid?.external)onExternalComplete?.(a.paid.index,a.record.duration/a.speed);else if(a.paid&&paidRunner.isActive())paidRunner.completeStage(a.paid.index,a.record.duration/a.speed);}
+    if(a.cast){gear.finish();if(worldEquipment&&gear.weapon)gear.weapon.visible=false;props=null;active=null;sequence=null;runner.cancel();refreshStatus();syncControls();const duration=playerMotionDuration(a.record)/a.speed;if(a.paid?.external)onExternalComplete?.(a.paid.index,duration);else if(a.paid&&paidRunner.isActive())paidRunner.completeStage(a.paid.index,duration);}
     else if(next){if(sequence)sequence.index++;if(!play(next,true,!!sequence))stop();}
     else if(repeat){if(!replayLast())stop();}
     else if(props&&a.record.category==='reaction'){props.finish();tail=props;props=null;active=null;sequence=null;lastPose=null;gear?.setVisible(true);refreshStatus();syncControls();}
@@ -386,7 +392,7 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
  }
  async function load(){registry??=await (loading??=loadGestureRegistry()).catch(error=>{loading=null;throw error;});return registry;}
  function context(){return {weaponType:weaponType(),equipmentKey:worldEquipment?worldKey():equipped()?.definitionId??null,motionRegistry:registry,canExecute:fragment=>!!registry&&(!worldEquipment||!!worldEquipment()&&!!getWeapons()[worldEquipment()?.side??'right'])&&fragment.weaponTypes.includes(weaponType())};}
- function prepareExternal(){if(!registry||!castAllowed()||active||paidRunner.isActive()||runner.isActive()||(worldEquipment?!worldEquipment()||!getWeapons()[worldEquipment()?.side??'right']||!worldGripReady():!carry?.ready))return false;try{if(!syncGear(true)||!gear)return false;const {yaw,pitch}=getPlayer();externalIntent={yaw,pitch};return true;}catch(error){console.error('Authored combat preparation',error);return false;}}
+ function prepareExternal(intent){if(!registry||!castAllowed()||active||paidRunner.isActive()||runner.isActive()||(worldEquipment?!worldEquipment()||!getWeapons()[worldEquipment()?.side??'right']||!worldGripReady():!carry?.ready))return false;try{if(!syncGear(true)||!gear)return false;externalIntent=intent??createPlayerSkillAim(getPlayer());return true;}catch(error){console.error('Authored combat preparation',error);return false;}}
  function playExternal(step,index,receipt){const fragment=productionSkillFragment(step.action,context());if(!fragment||fragment.timing.mode!=='motion'||active||!castAllowed()||!gear||!receipt||(worldEquipment&&gearKey!==worldKey()))return false;return play(fragment.motionId,false,false,true,{step,index,receipt,external:true});}
  return {guard,prepareRootMotion,update,updateTraversal,stop,attach,attack,load,context,prepareExternal,playExternal,equipWeapon,equipSkill,selectEffect,playSequence,get equippedWeapon(){return equipped();},get equippedSkill(){return currentFragment()?.motionId??null;},get selectedEffectId(){return effectId;},get equippedFragmentId(){return fragmentId;},get selectedRecord(){return currentSkill();},get paidActive(){return paidRunner.isActive();},get weaponObject(){return gear?.weapon??null;},get castCount(){return casts;},get active(){return active?.id??null;},
   get castActive(){return active?.cast===true;},get castYaw(){return active?.yaw??null;},get castPitch(){return active?.pitch??null;},get recovering(){return active?.lastContact!=null&&active.elapsed>=active.lastContact;},get paused(){return paused;},get visuals(){return (props??tail??gear)?.stats()??null;},get sequence(){return sequence?{id:sequence.recipe.id,index:sequence.index}:null;}};

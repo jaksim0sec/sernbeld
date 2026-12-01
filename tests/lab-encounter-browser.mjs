@@ -134,6 +134,34 @@ try{
  assert.equal(liveCombo.interrupted.stages.length,1);
  assert.equal(liveCombo.returned,100,'An interrupted wind-up spends no mana');
 
+ // Aim changes are committed only at stage boundaries, and a new stage
+ // starts on the next frame once the accelerated authored recovery ends.
+ const reaim=await page.evaluate(()=>{
+  const d=__dev,lab=d.avatars.gestureLab;
+  d.reset();lab.equipWeapon('sword');window.stepLab(45);
+  const result=d.skills.start({discipline:'physical',manaInjection:0,actions:[
+   {action:'sword.slash',share:25,repeat:1,speed:1,power:1},
+   {action:'sword.backhand',share:75,repeat:3,speed:1,power:1}]});
+  const stages=[],changes=[];let lastIndex=-1;
+  for(let frame=0;frame<190&&d.combat.castLocked;frame++){
+   window.stepLab(1);
+   if(!lab.castActive)continue;
+   const index=d.statReport().progress.index,heading=lab.castYaw;
+   if(index!==lastIndex){stages.push({frame,heading});lastIndex=index;}
+   changes[index]=Math.max(changes[index]??0,Math.abs(heading-stages[index].heading));
+   if(frame===8)d.input.lookX=.62;
+   if(index===1&&frame===stages[1].frame+4)d.input.keys.add('KeyD');
+   if(d.input.keys.has('KeyD')&&frame===stages[1].frame+15)d.input.keys.delete('KeyD');
+  }
+  d.input.keys.clear();
+  const angle=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
+  return {result,changes,frames:stages.slice(1).map((s,i)=>s.frame-stages[i].frame),
+   turns:stages.slice(1).map((s,i)=>angle(s.heading,stages[i].heading)),progress:d.statReport().progress};
+ });
+ assert(reaim.result.ok&&reaim.progress.state==='finished'&&reaim.changes.every(n=>n<1e-8),JSON.stringify(reaim));
+ assert(reaim.frames.every(n=>n>=30&&n<=35),JSON.stringify(reaim));
+ assert(Math.abs(reaim.turns[0]+.62)<.02&&Math.abs(reaim.turns[1]+.44)<.05&&Math.abs(reaim.turns[2])<.01,JSON.stringify(reaim));
+
  const airborne=await page.evaluate(()=>{
   const d=__dev,lab=d.avatars.gestureLab;
   const config={discipline:'physical',manaInjection:10,actions:[

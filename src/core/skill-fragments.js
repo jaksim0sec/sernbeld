@@ -122,6 +122,15 @@ export function storableSkillFragment(id) {
   const fragment=skillFragments.get(id);
   return fragment?.availability==='production'&&fragment.unlock.type==='basic'?fragment:null;
 }
+export function motionRecoveryStart(motion){
+  const tail=motion.referencePhases?.at(-1);
+  return tail?.[2]==='Recover'&&tail[3]!==1?tail[0]:motion.duration;
+}
+export function playerMotionDuration(motion){
+  const start=motionRecoveryStart(motion);
+  return start+(motion.duration-start)/2;
+}
+
 export function productionSkillFragment(id,context) {
   const fragment=storableSkillFragment(id);
   if(!fragment)return null;
@@ -129,7 +138,8 @@ export function productionSkillFragment(id,context) {
   const motion=context?.motionRegistry?.get(fragment.motionId);
   if(!fragmentMotionMatches(fragment,motion)||!fragment.weaponTypes.includes(context?.weaponType)||
      context?.canExecute?.(fragment)!==true)return null;
-  return {...fragment,timing:{mode:'motion',start:0,interval:motion.duration,recovery:motion.duration}};
+  const duration=playerMotionDuration(motion);
+  return {...fragment,timing:{mode:'motion',start:0,interval:duration,recovery:duration}};
 }
 export function fragmentStaminaCost(fragment, repeat, speed, power) {
   return Math.ceil(fragment.staminaBase * repeat * power * speed ** 2);

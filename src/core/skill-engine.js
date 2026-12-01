@@ -134,9 +134,9 @@ export function compileSkill(config, actor, context) {
         const mana=Math.floor(allocations[actionIndex]/repeat)+(index<allocations[actionIndex]%repeat?1:0);
         steps.push({at:offset+(start+interval*index)/speed,action:action.action,power,mana,actionIndex,...(action.manaNature===undefined?{}:{nature:action.manaNature})});
       }
-      offset+=(start+interval*(repeat-1)+recovery)/speed+0.12;
+      offset+=(start+interval*(repeat-1)+recovery)/speed;
     });
-    return {duration:offset-0.12,steps,cost:validation.cost};
+    return {duration:offset,steps,cost:validation.cost};
   }
   const steps = [];
   const {repeat, speed, power, manaInjection, energyDistribution} = config;

@@ -371,6 +371,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
  let third=Save.data.settings.view==='third',open=false,frame=null,first=false;
  let weapons={right:null,left:null},equipped={},carryStates={},boom=3.1,cut=-1,lastMode=null,traversalView=null,cameraHandoff=null;
  let gestureLab=null,traversalAimAge=0;
+ let firstCastPitch=null;
  let bodyYaw=player.yaw+Math.PI,bodyCut=null,bodyY=null,bodyRootY=null,bodyGrounded=false,gaitSpeed=0,slideWeight=0,lastSlide=null,bodyVelocity=0,runHeadState=null;
  const dialog=document.createElement('dialog');dialog.id='character-chooser';
  dialog.style.cssText='position:fixed;inset:0;border:0;padding:0;margin:0;width:100vw;max-width:none;height:100dvh;max-height:none;background:#181818;z-index:1000;';
@@ -537,7 +538,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
   }
   lastTraversal=null;
   const bodyReset=bodyCut!==player.teleportId;
-  if(bodyReset){bodyYaw=firstPerson?aimYaw:steeringYaw;bodyCut=player.teleportId;gaitSpeed=0;bodyVelocity=0;runHeadState=null;actor._combatStance=null;turnFeet={};gaitFeet={};treadFeet={};}
+  if(bodyReset){firstCastPitch=null;bodyYaw=firstPerson?aimYaw:steeringYaw;bodyCut=player.teleportId;gaitSpeed=0;bodyVelocity=0;runHeadState=null;actor._combatStance=null;turnFeet={};gaitFeet={};treadFeet={};}
   const grounded=!firstPerson&&player.onGround&&!player.swimming;
   const speed=Math.hypot(player.vel.x,player.vel.z);
   const support=grounded?sampleBodySupport(renderPos,player.pos.y,player.vel.x,player.vel.z,groundSurface):{y:renderPos.y,stepped:false};
@@ -546,15 +547,24 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
   else gaitSpeed+=(speed-gaitSpeed)*(1-Math.exp(-dt*12));
   let turnRate=0,turnStep=0;
   const authoredYaw=gestureLab?.castYaw;
-  if(firstPerson)bodyYaw=authoredYaw??aimYaw;
-  else{
+  if(firstPerson){
+   const fixedYaw=authoredYaw??(combat.swing?.customVisual?combat.swing.aimYaw+Math.PI:null);
+   if(fixedYaw!=null||firstCastPitch!=null){
+    const target=fixedYaw??aimYaw,alpha=1-Math.exp(-17*dt);
+    const pitch=gestureLab?.castPitch??(combat.swing?.customVisual?combat.swing.aimPitch:player.pitch);
+    firstCastPitch=(firstCastPitch??player.pitch)+(pitch-(firstCastPitch??player.pitch))*alpha;
+    bodyYaw+=wrap(target-bodyYaw)*alpha;
+    if(fixedYaw==null&&Math.abs(wrap(target-bodyYaw))<.01&&Math.abs(player.pitch-firstCastPitch)<.01)firstCastPitch=null;
+   }else bodyYaw=aimYaw;
+  }else{
+   firstCastPitch=null;
    const target=combat.swing?(combat.swing.aimYaw??player.yaw)+Math.PI:
     authoredYaw??(castLocked?bodyYaw:player.keyboardSteering&&!player.swimming&&!player.slide?steeringYaw:
     speed>.12?(player.moveHeading??Math.atan2(player.vel.x,player.vel.z)):bodyYaw);
    const delta=wrap(target-bodyYaw);
    turnStep=delta*(1-Math.exp(-(pose||authoredYaw!=null?17:11)*dt));
    bodyYaw+=turnStep;
-   if(authoredYaw!=null&&player.keyboardSteering)player.facingYaw=bodyYaw-Math.PI;
+   if((authoredYaw!=null||combat.swing?.customVisual)&&player.keyboardSteering)player.facingYaw=bodyYaw-Math.PI;
    turnRate=turnStep/Math.max(.001,dt);
   }
   if(!firstPerson){
@@ -628,8 +638,8 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
    );
    // Camera-locked arms: the skinned model follows the final, head-aware view.
    camera.updateMatrixWorld(true);
-   if(authoredYaw!=null){
-    headViewEuler.set(gestureLab.castPitch,authoredYaw-Math.PI,0,'YXZ');
+   if(firstCastPitch!=null){
+    headViewEuler.set(firstCastPitch,bodyYaw-Math.PI,0,'YXZ');
     actor.group.quaternion.setFromEuler(headViewEuler).multiply(flipY);
    }else actor.group.quaternion.copy(camera.quaternion).multiply(flipY);
    actor.group.position.copy(camera.position).sub(displacement.copy(eye).applyQuaternion(actor.group.quaternion));
@@ -1285,7 +1295,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
   }).catch(error=>{gestureInit=null;throw error;}));}
  if(new URLSearchParams(globalThis.location?.search).get('motionLab')==='1')initGestures().catch(error=>console.error('Gesture lab initialization',error));
  return {update,updateTrail,applyThirdCamera,setThird,setProfile,openChooser,closeChooser,solveCombatFoot,
-  loadAuthored:()=>initGestures().then(g=>g.load()),authoredContext:()=>gestureLab?.context(),prepareAuthored:()=>gestureLab?.prepareExternal()===true,playAuthored:(step,index,receipt)=>gestureLab?.playExternal(step,index,receipt)===true,stopAuthored:()=>gestureLab?.stop(),get authoredActive(){return !!gestureLab?.active;},
+  loadAuthored:()=>initGestures().then(g=>g.load()),authoredContext:()=>gestureLab?.context(),prepareAuthored:intent=>gestureLab?.prepareExternal(intent)===true,playAuthored:(step,index,receipt)=>gestureLab?.playExternal(step,index,receipt)===true,stopAuthored:()=>gestureLab?.stop(),get authoredActive(){return !!gestureLab?.active;},
   get gestureLab(){return gestureLab;},
   get mode(){return third?'third':'first';},get isOpen(){return open;},get profile(){return profile;},
   get actor(){return actor;},get bodyRoot(){return actor.group;},get handWeapons(){return weapons;}};

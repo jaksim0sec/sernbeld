@@ -11,7 +11,7 @@ import {createEntityRegistry} from './src/core/entity-registry.js';
 import {createCombatResolver,createCombatHealth,applyCombatReaction} from './src/core/combat-resolver.js';
 import {createEntityStats,createPlayerStats,checkpointPlayerStats,skillActorFromStats} from './src/core/entity-stats.js';
 import {createResourceSkillRunner} from './src/core/skill-runner.js';
-import {executeThrustStage,labActionPolicy,createLabActionPlan,createAuthoredContactHandler} from './src/core/combat-actions.js';
+import {executeThrustStage,createPlayerSkillAim,labActionPolicy,createLabActionPlan,createAuthoredContactHandler} from './src/core/combat-actions.js';
 import {getManaNature,manaNatureProfiles,tintMagicColor} from './src/core/mana-natures.js';
 import {skillImpactStyle,skillFragments,productionSkillFragment} from './src/core/skill-fragments.js';
 import {rebalanceShare} from './src/ui/skill-orbit-model.js';
@@ -4158,6 +4158,7 @@ var Player = class {
     const locked=castLocked&&!this.traversal&&!this.swimming&&!this.slide;
     const mv=locked?neutralMove:this.keyboardSteering?input.groundMove():input.move();
     if(locked){
+      if(this.keyboardSteering)this.skillAimTurn=(this.skillAimTurn??0)-input.groundMove().turn*2.4*dt;
       this.facingYaw??=this.yaw;
     }else if(this.keyboardSteering){
       this.moveBasisYaw=null;
@@ -6947,17 +6948,17 @@ var Combat = class {
     if(!this.resolver&&typeof onStep!=='function')return {ok:false,reason:'combat unavailable'};
     const hand=this.weapon("right")!==FISTS||this.weapon("left")===FISTS?"right":"left",w=this.weapon(hand);
     const authored=(Array.isArray(config?.actions)?config.actions:[{action:config?.baseAction}]).some(a=>a?.action&&a.action!=='thrust');
-    const context=()=>this.authoredRuntime?.authoredContext();
+    const context=()=>this.authoredRuntime?.authoredContext(),aim=createPlayerSkillAim(this.player);
     if(authored){
       const validation=validateSkill(config,skillActorFromStats(this.stats,Save.data.mastery),context());
       if(!validation.ok)return {ok:false,reason:validation.errors.map(explainSkillError).join(' · ')};
-      if(!this.authoredRuntime?.prepareAuthored())return {ok:false,reason:'장착한 무기를 사용할 준비가 아직 안 됐어'};
+      if(!this.authoredRuntime?.prepareAuthored(aim))return {ok:false,reason:'장착한 무기를 사용할 준비가 아직 안 됐어'};
     }
-    const {yaw,pitch}=this.player;
     const execute=typeof onStep==='function'?onStep:(step,index,receipt)=>{
       if(step.action!=='thrust'){if(this.swing?.customVisual)this.swing=null;if(!this.authoredRuntime.playAuthored(step,index,receipt))this.skillRunner?.cancel();return;}
-      const p=this.player,cp=Math.cos(pitch),forward={x:-Math.sin(yaw)*cp,y:Math.sin(pitch),z:-Math.cos(yaw)*cp};
-      const result=executeThrustStage({resolver:this.resolver,sourceId:'player',receipt,basePower:w.dmg,origin:{x:p.pos.x,y:p.pos.y+PLAYER.height-.18,z:p.pos.z},forward,reach:w.reach});
+      const p=this.player,{yaw,pitch,forward,assist}=aim.take();
+      const result=executeThrustStage({resolver:this.resolver,sourceId:'player',receipt,basePower:w.dmg,origin:{x:p.pos.x,y:p.pos.y+PLAYER.height-.18,z:p.pos.z},forward,reach:w.reach,assist});
+      if(result)aim.commit(result.direction);
       // Reuse the existing pose adapter for contact feedback, without a second damage query.
       const dur=.36/step.speed,spec=maktwoAttackSpec(w.model,dur);
       this.swing={customVisual:true,hand,w,t:spec.windup+spec.swing*.35,dur,spec,contact:null,aimYaw:result?Math.atan2(-result.direction.x,-result.direction.z):yaw,aimPitch:pitch};
@@ -8060,14 +8061,15 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     const actor=skillActorFromStats(player.stats,{physicalControl:3});
     const validation=validateSkill(config,actor,context());
     if(!validation.ok)return {ok:false,reason:validation.errors.map(explainSkillError).join(' · ')};
-    if(customAuthored&&!avatars.prepareAuthored())return {ok:false,reason:'무기와 현재 자세를 확인해 줘'};
+    const aim=createPlayerSkillAim(player);
+    if(customAuthored&&!avatars.prepareAuthored(aim))return {ok:false,reason:'무기와 현재 자세를 확인해 줘'};
     customEquipmentKey=customAuthored?context()?.equipmentKey:null;
-    const {yaw,pitch}=player;
     customRunner=createResourceSkillRunner({stats:player.stats,mastery:()=>({physicalControl:3}),context,onComplete:()=>{castProgress.state='finished';},onStep:(step,_index,receipt)=>{
       castProgress.index=_index;castProgress.action=step.action;
       if(step.action!=='thrust'){if(combat.swing?.customVisual)combat.swing=null;if(!avatars.playAuthored(step,_index,receipt))cancelCustomSkill('행동을 시작할 수 없어 시전 중단');return;}
-      const cp=Math.cos(pitch),forward={x:-Math.sin(yaw)*cp,y:Math.sin(pitch),z:-Math.cos(yaw)*cp};
-      const result=executeThrustStage({resolver,sourceId:'player',receipt,basePower:10,origin:{x:player.pos.x,y:player.pos.y+.85,z:player.pos.z},forward,reach:2.1});
+      const {yaw,pitch,forward,assist}=aim.take();
+      const result=executeThrustStage({resolver,sourceId:'player',receipt,basePower:10,origin:{x:player.pos.x,y:player.pos.y+.85,z:player.pos.z},forward,reach:2.1,assist});
+      if(result)aim.commit(result.direction);
       if(statLab){const hit=result?.impact?.hit;statLog.push({stage:_index+1,action:step.action,mana:step.mana,ap:result?.cast.attackPower??null,damage:hit?.damage??0,reaction:hit?.reaction??null,outcome:hit?'적중':result?.impact?.blocked?'차단':'빗나감'});}
       const dur=.36/step.speed,spec=maktwoAttackSpec(null,dur);combat.swing={customVisual:true,hand:'right',w:FISTS,t:spec.windup+spec.swing*.35,dur,spec,contact:null,aimYaw:result?Math.atan2(-result.direction.x,-result.direction.z):yaw,aimPitch:pitch};
     }});

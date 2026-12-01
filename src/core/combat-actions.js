@@ -1,4 +1,4 @@
-import {skillFragments, fragmentMotionMatches, fragmentStaminaCost} from './skill-fragments.js';
+import {skillFragments, fragmentMotionMatches, fragmentStaminaCost, playerMotionDuration} from './skill-fragments.js';
 // Provisional lab action fixtures. Visual reference mana is not gameplay mana.
 import {MANA_NATURES as NATURE_IDS,defaultManaNature} from './mana-natures.js';
 export const MANA_NATURES=NATURE_IDS;
@@ -12,10 +12,34 @@ export function labActionPolicy(record){
 const wideMelee={'greatsword.gsweep':.15,'greatsword.gspin':-1};
 const splash=new Set(['greatsword.gslam','wand.thunder','wand.nova','wand.bloomcast','bow.rain']);
 const targetedGround=new Set(['wand.thunder','wand.bloomcast','bow.rain']);
+// A single action owns its direction. Between actions follow fresh input or
+// carry the last resolved heading, without searching for a new target.
+export function createPlayerSkillAim(player){
+ let yaw=player.yaw,pitch=player.pitch,viewYaw=yaw,viewPitch=pitch,turn=player.skillAimTurn??0,started=false;
+ return {
+  take(){
+   const nextTurn=player.skillAimTurn??0;
+   const looked=started&&(player.yaw!==viewYaw||player.pitch!==viewPitch);
+   const steered=started&&nextTurn!==turn;
+   if(looked){yaw=player.yaw;pitch=player.pitch;}
+   else if(steered)yaw+=nextTurn-turn;
+   const assist=!started||looked;
+   if(started){viewYaw=player.yaw;viewPitch=player.pitch;turn=nextTurn;}
+   started=true;
+   const cp=Math.cos(pitch);
+   return {yaw,pitch,assist,forward:{x:-Math.sin(yaw)*cp,y:Math.sin(pitch),z:-Math.cos(yaw)*cp}};
+  },
+  commit(direction){
+   const length=Math.hypot(direction.x,direction.z);
+   if(length>1e-5)yaw=Math.atan2(-direction.x,-direction.z);
+   pitch=Math.atan2(direction.y,length);
+  }
+ };
+}
 // Shared receipt-backed contact adapter: fragments supply data, resolver owns damage.
 export function createAuthoredContactHandler({resolver,sourceId,authority,abilityId,groundAt,onBegin=()=>{}}){
  let casts=new WeakMap();
- const handle=({kind,record,origin,forward,castToken,from,to,radius,receipt,actionId})=>{
+ const handle=({kind,record,origin,forward,castToken,from,to,radius,receipt,actionId,assist=true})=>{
   if(!castToken||typeof castToken!=='object')return null;
   const active=casts.get(castToken);
   const fragment=skillFragments.get(kind==='begin'?actionId:active?.fragmentId);
@@ -33,7 +57,7 @@ export function createAuthoredContactHandler({resolver,sourceId,authority,abilit
    if(!origin||!forward)return true;
    const ranged=fragment.contactKinds.includes('segment')||targetedGround.has(fragment.id);
    const range=fragment.id==='wand.thunder'?4.2:fragment.id==='wand.bloomcast'?4.8:fragment.id==='bow.rain'?6:ranged?8:current.reach+.35;
-   const assisted=resolver.aim(sourceId,origin,forward,{range,angle:ranged?15:20});
+   const assisted=assist?resolver.aim(sourceId,origin,forward,{range,angle:ranged?15:20}):null;
    // Both the pose and hit geometry use the heading chosen at commitment.
    const direction=assisted?{x:assisted.point.x-origin.x,y:assisted.point.y-origin.y,z:assisted.point.z-origin.z}:forward;
    stage.forward=direction;
@@ -63,11 +87,11 @@ export function createAuthoredContactHandler({resolver,sourceId,authority,abilit
  handle.reset=()=>{casts=new WeakMap();};
  return handle;
 }
-export function executeThrustStage({resolver,sourceId,receipt,basePower,origin,forward,reach}){
+export function executeThrustStage({resolver,sourceId,receipt,basePower,origin,forward,reach,assist=true}){
  if(!receipt||!Number.isFinite(reach)||reach<=0||!origin||!forward||![origin.x,origin.y,origin.z,forward.x,forward.y,forward.z].every(Number.isFinite))return null;
  const n=Math.hypot(forward.x,forward.y,forward.z);if(n<1e-9)return null;
  const cast=resolver.begin({sourceId,basePower,receipt,skillId:'custom.thrust'});if(!cast)return null;
- const target=resolver.aim(sourceId,origin,forward,{range:reach+.25,angle:20})?.point;
+ const target=assist?resolver.aim(sourceId,origin,forward,{range:reach+.25,angle:20})?.point:null;
  const direction=target?{x:target.x-origin.x,y:target.y-origin.y,z:target.z-origin.z}:forward;
  const distance=target?Math.hypot(direction.x,direction.y,direction.z):n;
  const to={x:origin.x+direction.x/distance*reach,y:origin.y+direction.y/distance*reach,z:origin.z+direction.z/distance*reach};
@@ -99,7 +123,7 @@ export function createStatusEffectLedger({policies={}}={}){
  clear(){active.clear();seen.clear();now=0;}};
 }
 
-export function createLabActionPlan(record,{mana=0,repeat=1,speed=1,power=1,distribution='even',nature,fragmentId}={}){
+export function createLabActionPlan(record,{mana=0,repeat=1,speed=1,power=1,distribution='even',nature,fragmentId,playerCast=false}={}){
  const fragment=skillFragments.getByMotion(record?.id);
  // The current lab contact adapter supports the registered default fragment per
  // motion. Reject other IDs instead of silently paying for a different action.
@@ -108,7 +132,7 @@ export function createLabActionPlan(record,{mana=0,repeat=1,speed=1,power=1,dist
  if(!policy||!Number.isFinite(record.duration)||record.duration<=0||
  !Number.isSafeInteger(mana)||mana<0||!Number.isInteger(repeat)||repeat<1||repeat>3||
  ![.75,1,1.25].includes(speed)||![.75,1,1.25].includes(power)||!['even','last'].includes(distribution)||(nature!==undefined&&!MANA_NATURES.includes(nature)))return null;
- const duration=record.duration/speed,steps=Array.from({length:repeat},(_,i)=>({at:i*duration,action:fragment.id,power,speed,nature:nature??defaultManaNature(record.id),mana:distribution==='last'?(i===repeat-1?mana:0):Math.floor(mana/repeat)+(i<mana%repeat?1:0)}));
+ const duration=(playerCast?playerMotionDuration(record):record.duration)/speed,steps=Array.from({length:repeat},(_,i)=>({at:i*duration,action:fragment.id,power,speed,nature:nature??defaultManaNature(record.id),mana:distribution==='last'?(i===repeat-1?mana:0):Math.floor(mana/repeat)+(i<mana%repeat?1:0)}));
  if(steps.some(s=>s.mana<(fragment.minManaPerStep??0)))return null;
  return {duration:duration*repeat,steps,cost:{mana,stamina:fragmentStaminaCost(fragment,repeat,speed,power)}};
 }
