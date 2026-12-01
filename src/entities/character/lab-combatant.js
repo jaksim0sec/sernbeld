@@ -5,6 +5,7 @@ import {skillFragments} from '../../core/skill-fragments.js';
 import {createResourceActionRunner} from '../../core/skill-runner.js';
 import {createGestureProps} from './gesture-props.js';
 import {applyGestureTargets,gestureRigMetrics,captureGesturePose,blendGesturePose} from './gesture-retarget.js';
+import {advanceTurn,combatTurn,nearestTurn} from './presentation-turn.js';
 import {advanceCombatReaction,poseCombatReaction,startCombatReaction} from './combat-reaction.js';
 
 export const labOpponents=Object.freeze([
@@ -30,11 +31,13 @@ export function createLabCombatant({T,profile,actor,registry,motions,resolver,so
  const health=createCombatHealth({stats,onChange:(_hp,_before,hit)=>{
   if(!hit)return;
   turnSpent=true;
-  reaction=startCombatReaction(hit,p,actor.group.rotation.y,weapon);interrupt();
+  reactionTurn.angle=yaw;reactionTurn.velocity=0;
+  reaction=startCombatReaction(hit,p,yaw,weapon);interrupt();
  }});
  const combat={...health,team:'opponents',body:()=>({x:p.x,y:p.y,z:p.z,radius:.33,height:1.65}),alive:()=>enabled&&health.alive()};
  const contact=createAuthoredContactHandler({resolver,sourceId:profile.id,abilityId:profile.abilityId,groundAt:ground,authority:()=>({key:profile.fragment,basePower:profile.basePower,reach:profile.reach})});
  let gear,enabled=false,cooldown=0,age=0,active=null,reaction=null,turnSpent=false;
+ const reactionTurn={angle:home.yaw,velocity:0};
  let yaw=home.yaw,visibleSpeed=0,mode='idle',detour=profile.strafe,sideStep=0,moveHeading=null;
  const runner=createResourceActionRunner({stats,onStep(step,_i,receipt){
   const castToken={},forward={x:Math.sin(yaw),y:0,z:Math.cos(yaw)};
@@ -78,7 +81,7 @@ export function createLabCombatant({T,profile,actor,registry,motions,resolver,so
  function turn(heading,dt){
   const delta=wrap(heading-yaw),limit=3.4*dt;
   const step=Math.max(-limit,Math.min(limit,delta*(1-Math.exp(-10*dt))));
-  yaw=wrap(yaw+step);actor.group.rotation.y=yaw;
+  yaw=wrap(yaw+step);
   return step/dt;
  }
  function canEngage(target){
@@ -142,9 +145,13 @@ export function createLabCombatant({T,profile,actor,registry,motions,resolver,so
   visibleSpeed+=(speed-visibleSpeed)*(1-Math.exp(-12*dt));
   actor.speed=visibleSpeed;
   if(reaction?.settled){gear.setVisible(false);gear.idle(dt);return;}
-  actor.animate(dt,t,{turnRate,gazeYaw,sideStep});
-  if(poseCombatReaction(T,actor,reaction,solveFoot,{groundSurface:ground})){yaw=actor.group.rotation.y;gear.idle(dt);return;}
+  if(reaction){
+   advanceTurn(reactionTurn,nearestTurn(reactionTurn.angle,reaction.yaw),dt,combatTurn);
+   yaw=reactionTurn.angle;
+  }
   actor.group.rotation.y=yaw;
+  actor.animate(dt,t,{turnRate,gazeYaw,sideStep});
+  if(poseCombatReaction(T,actor,reaction,solveFoot,{groundSurface:ground})){gear.idle(dt);return;}
   if(!active){
    // Keep the live gait or pivot underneath the authored weapon grip.
    applyGestureTargets(T,actor,sampleStance(age),stance,solveFoot,{locomotion:mode==='guard'?.93:1});

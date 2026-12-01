@@ -4,13 +4,14 @@ import {createEntityStats} from '../src/core/entity-stats.js';
 import {createEntityRegistry} from '../src/core/entity-registry.js';
 import {createCombatHealth,createCombatResolver} from '../src/core/combat-resolver.js';
 import {createResourceSkillRunner} from '../src/core/skill-runner.js';
-import {executeThrustStage,createPlayerSkillAim} from '../src/core/combat-actions.js';
+import {prepareThrustStage,createPlayerSkillAim} from '../src/core/combat-actions.js';
+import {advanceTurn,combatTurn,nearestTurn,turnDuration,turnFrameTime} from '../src/entities/character/presentation-turn.js';
 import {interruptsPlayerCast} from '../src/entities/character/combat-reaction.js';
 import {PLAYER_RECOVERY_RATE,motionRecoveryStart,playerMotionDuration} from '../src/core/skill-fragments.js';
 const game=readFileSync(new URL('../src/gameplay/gameplay.part.js',import.meta.url),'utf8');
 const slice=(a,b)=>{const i=game.indexOf(a),j=game.indexOf(b,i);assert(i>=0&&j>i);return game.slice(i,j);};
 const FISTS={dmg:10,rate:1,reach:2.1,model:null};
-const Combat=new Function('createResourceSkillRunner','executeThrustStage','createPlayerSkillAim','Save','Inventory','ITEMS','FISTS','PLAYER','clamp2','maktwoWorldRay','Wallet','interruptsPlayerCast',slice('function maktwoAttackSpec','function maktwoAttackPose')+slice('var Combat = class','var hud = new Hud()')+'return Combat;')(createResourceSkillRunner,executeThrustStage,createPlayerSkillAim,{data:{mastery:{physicalControl:3},settings:{view:'third'}}},{equipped:()=>null},{},FISTS,{height:1.7},(x,a,b)=>Math.max(a,Math.min(b,x)),(_o,_d,n)=>n,{get:()=>0},interruptsPlayerCast);
+const Combat=new Function('createResourceSkillRunner','prepareThrustStage','createPlayerSkillAim','Save','Inventory','ITEMS','FISTS','PLAYER','clamp2','maktwoWorldRay','Wallet','interruptsPlayerCast','turnFrameTime',slice('function maktwoAttackSpec','function maktwoAttackPose')+slice('var Combat = class','var hud = new Hud()')+'return Combat;')(createResourceSkillRunner,prepareThrustStage,createPlayerSkillAim,{data:{mastery:{physicalControl:3},settings:{view:'third'}}},{equipped:()=>null},{},FISTS,{height:1.7},(x,a,b)=>Math.max(a,Math.min(b,x)),(_o,_d,n)=>n,{get:()=>0},interruptsPlayerCast,turnFrameTime);
 function fixture(options={}){const stats=createEntityStats(),registry=createEntityRegistry(),events=[],player={stats,mode:'walk',pos:{x:0,y:0,z:0},yaw:0,pitch:0,stamina:100};
 const combat=new Combat({player,rig:{dipV:0},ui:{hurt(){}},view:{setWeapon(){}},...options});
 const target=createCombatHealth();
@@ -56,7 +57,7 @@ assert.equal(denied.start(combo).ok,false);assert.equal(boundedStats.current('ma
 const gestureSource=readFileSync(new URL('../src/entities/character/gesture-lab.js',import.meta.url),'utf8');
 const clockStart=gestureSource.indexOf(' function motionDelta('),clockEnd=gestureSource.indexOf(' function prepareRootMotion(',clockStart);
 assert(clockStart>=0&&clockEnd>clockStart);
-const {motionDelta,motionExitFade}=new Function('PLAYER_RECOVERY_RATE',gestureSource.slice(clockStart,clockEnd)+'return {motionDelta,motionExitFade};')(PLAYER_RECOVERY_RATE);
+const {motionDelta,motionExitFade}=new Function('PLAYER_RECOVERY_RATE','turnFrameTime',gestureSource.slice(clockStart,clockEnd)+'return {motionDelta,motionExitFade};')(PLAYER_RECOVERY_RATE,turnFrameTime);
 const authoredClips=JSON.parse(readFileSync(new URL('../assets/motions/claude-v1/combat.json',import.meta.url),'utf8'));
 assert.equal(PLAYER_RECOVERY_RATE,1.25);
 for(const record of authoredClips)for(const speed of [.75,1,1.25]){
@@ -75,3 +76,23 @@ for(const record of authoredClips)for(const speed of [.75,1,1.25]){
  }
 }
 console.log('PASS: authored player recovery clock, blend duration, and planned duration agree at 60/30/20 FPS and 120 ms steps');
+
+
+// A stationary target has the same trajectory when frame partitions differ.
+const initial={angle:Math.PI-.05,velocity:1.9},target=nearestTurn(initial.angle,-Math.PI+.2);
+const duration=turnDuration(initial,target,combatTurn);
+assert(duration>.06&&duration<.2&&target>Math.PI);
+for(const elapsed of [duration/3,duration*.9,duration,duration+.05]){
+ const whole={...initial};advanceTurn(whole,target,elapsed,combatTurn);
+ for(const count of [2,7,19]){
+  const state={...initial};
+  for(let i=0;i<count;i++)advanceTurn(state,target,elapsed/count,combatTurn);
+  assert(Math.abs(state.angle-whole.angle)<1e-9&&Math.abs(state.velocity-whole.velocity)<1e-9);
+ }
+}
+const reversing={angle:0,velocity:combatTurn.speed};
+advanceTurn(reversing,-1,1/60,combatTurn);
+assert(reversing.angle>0&&reversing.velocity>0,'A retarget must brake before reversing');
+assert(Math.abs(reversing.velocity-combatTurn.speed)<=combatTurn.acceleration/60+1e-9);
+assert.equal(turnFrameTime(.094),.05);
+console.log('PASS: presentation turn is frame-partition invariant, wraps the short way, and brakes before reversal');

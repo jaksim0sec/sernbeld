@@ -87,15 +87,21 @@ export function createAuthoredContactHandler({resolver,sourceId,authority,abilit
  handle.reset=()=>{casts=new WeakMap();};
  return handle;
 }
-export function executeThrustStage({resolver,sourceId,receipt,basePower,origin,forward,reach,assist=true}){
+export function prepareThrustStage({resolver,sourceId,receipt,basePower,origin,forward,reach,assist=true}){
  if(!receipt||!Number.isFinite(reach)||reach<=0||!origin||!forward||![origin.x,origin.y,origin.z,forward.x,forward.y,forward.z].every(Number.isFinite))return null;
  const n=Math.hypot(forward.x,forward.y,forward.z);if(n<1e-9)return null;
  const cast=resolver.begin({sourceId,basePower,receipt,skillId:'custom.thrust'});if(!cast)return null;
  const target=assist?resolver.aim(sourceId,origin,forward,{range:reach+.25,angle:20})?.point:null;
  const direction=target?{x:target.x-origin.x,y:target.y-origin.y,z:target.z-origin.z}:forward;
  const distance=target?Math.hypot(direction.x,direction.y,direction.z):n;
- const to={x:origin.x+direction.x/distance*reach,y:origin.y+direction.y/distance*reach,z:origin.z+direction.z/distance*reach};
- return {cast,direction,impact:resolver.segment(cast,origin,to,.12)};
+ const offset={x:direction.x/distance*reach,y:direction.y/distance*reach,z:direction.z/distance*reach};
+ let result=null;
+ return {direction,release(from=origin){
+  return result??={cast,direction,impact:resolver.segment(cast,from,{x:from.x+offset.x,y:from.y+offset.y,z:from.z+offset.z},.12)};
+ }};
+}
+export function executeThrustStage(options){
+ return prepareThrustStage(options)?.release()??null;
 }
 
 // Approval-gated policies. No live defaults for gain, status or non-attack mana.

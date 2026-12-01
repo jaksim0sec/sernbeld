@@ -23,7 +23,7 @@ export function startCombatReaction(hit,position,yaw,weapon='none'){
  const down=record?.referencePhases?.find(p=>p[2]==='Down');
  const landingAge=down?.[0]??.62,downEnd=down?.[1]??1.5;
  const maxAge=fatal?downEnd:(record?.duration??.65);
- return {hit,record,fatal,launch,landingAge,downEnd,settled:false,age:0,maxAge,fromYaw:yaw,yaw:launch?sourceYaw:yaw,dx:-Math.sin(sourceYaw),dz:-Math.cos(sourceYaw),
+ return {hit,record,fatal,launch,landingAge,downEnd,settled:false,age:0,maxAge,yaw:launch?sourceYaw:yaw,dx:-Math.sin(sourceYaw),dz:-Math.cos(sourceYaw),
   shove:launch?1.62:reaction==='heavy'?.32:0,shoveTime:launch?.74:.5,lock:launch?maxAge:reaction==='heavy'?.5:.16};
 }
 
@@ -92,17 +92,13 @@ function poseLaunch(T,actor,reaction,frame,groundSurface){
  if(age>=Math.min(downEnd,landingAge+.3))reaction.downPose=captureGesturePose(actor);
 }
 
-export function poseCombatReaction(T,actor,reaction,solveFoot,{first=false,groundSurface}={}){
+export function poseCombatReaction(T,actor,reaction,solveFoot,{groundSurface}={}){
  if(!reaction?.record)return false;
- const {record,age,maxAge,fatal,shove,yaw,fromYaw,launch,downEnd}=reaction;
+ const {record,age,maxAge,fatal,shove,launch,downEnd}=reaction;
  if(reaction.actor!==actor){
   reaction.actor=actor;reaction.downPose=null;
   reaction.sample=registry.sample(record.id,gestureRigMetrics(T,actor));
   if(reaction.from?.actor!==actor)reaction.from=captureGesturePose(actor);
- }
- if(!first){
-  const angle=Math.atan2(Math.sin(yaw-fromYaw),Math.cos(yaw-fromYaw));
-  actor.group.rotation.y=fromYaw+angle*smooth(age/.22);
  }
  if(launch&&age<=downEnd){
   if(reaction.downPose)blendGesturePose(actor,reaction.downPose,1);

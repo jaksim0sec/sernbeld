@@ -250,7 +250,7 @@ AP·실제 피해·피격 단계·특수 효과 계약, 실제 상호 공격과 
 
 ## T7 Frame consistency and shared combat execution
 
-- Status: PARTIAL. Implemented in the recovered checkpoint. Node parity and Chromium frame-order checks passed. The supplied heading regression and Chromium movement/cast regression passed after alignment.
+- Status: PARTIAL. The recovered frame pipeline passed parity and frame-order checks. Reopened the rendered rotation criteria after the user reproduced snaps on main. See the T7–T8 correction below.
 - Plan: [Combat Continuity & Frame Pipeline Integration](../../superpowers/plans/2026-12-01-combat-continuity-frame-pipeline.md#t7-frame-consistency-and-shared-combat-execution).
 - Goal: resolve same-frame look, movement, knockback/root-motion, pose, final camera and camera-dependent updates; consolidate equivalent world/lab combat execution without duplicating resource receipts, stage completion, refunds or contact authority.
 - Acceptance: actual frame-stage traces and equivalent-input combat outputs agree; final position and camera are synchronized; no double advancement; existing heading semantics are preserved. Confirm heading prerequisite against the refreshed main before editing; do not blindly reapply.
@@ -258,11 +258,33 @@ AP·실제 피해·피격 단계·특수 효과 계약, 실제 상호 공격과 
 
 ## T8 Animation and action continuity
 
-- Status: PARTIAL. Implemented in the recovered checkpoint. Authored chains, aim lock, re-aim, interruption and return to movement passed Chromium. Follow-up input and visual quality still need direct review.
+- Status: PARTIAL. Reopened action boundaries and contact alignment. The presentation correction below adds rendered-root regressions and leaves visual approval open.
 - Plan: [T8](../../superpowers/plans/2026-12-01-combat-continuity-frame-pipeline.md#t8-animation-and-action-continuity).
 - Goal: remove unintended neutral-pose resets and preserve pose, weapon and action continuity between authored attacks and transitions to movement/reaction; restore appropriate control at eligible phase boundaries without altering committed contacts or refund rules.
 - Acceptance: continuous measured pose handoffs and predictable re-aiming; no duplicate or reset under rapid input; authored timing and foot-plant contracts preserved.
 - Direct verification: chained-skill and transition regressions at variable frame rates, pose/weapon traces, actual authored skill browser replay.
+
+### T7–T8 Rendered rotation and contact alignment
+
+Baseline `510eb96`. The former combat yaw expression applied a fraction of the entire residual once per frame. In the lab at 60 Hz, a 180° attack request rotated the root 44.41° on its first frame. Re-aiming at each new action repeated the same step. Ordinary and strong hit reactions copied impact-time simulation yaw into the actor after its pose and root had already been resolved. The same replay showed a 167.26° jump at the ordinary hit boundary. Launch used a second, independent turn toward the source. When the reaction cleared, locomotion resumed from the hidden `bodyYaw` that had continued to advance behind it. Changing view also reset that accumulator; first-person head sampling temporarily wrote aim yaw to the same root before writing the camera-facing weapon orientation.
+
+| Value | Writers and consumers |
+| --- | --- |
+| `player.heading`, `player.facingYaw`, `player.moveHeading` | Player teleport, movement, traversal and `faceToward()` own simulation heading and keyboard facing. Physics derives movement heading from horizontal velocity. The avatar reads the applicable heading or movement direction. Retargeting and stance IK read the chosen transform without feeding it back to the Player. |
+| `player.yaw` | Look input, first-person steering, camera follow, traversal and view/spawn entry supply the camera yaw. The camera rig consumes it. Aim snapshots it at commitment or a fresh input boundary. |
+| `combat.swing.aimYaw`, `gestureLab.castYaw` | Legacy combat windup and the authored action adapter commit one world direction. The resolver owns the melee cone, thrust segment and release or area policy. The avatar, authored displacement, weapon and effects use that commitment. Later stage input can choose a new commitment. |
+| `bodyYaw`, `actor.group.quaternion`, `actor.group.rotation` | The player avatar runtime owns rendered yaw and velocity and writes the walking root once. First-person eye sampling projects the skeleton into a temporary aim frame without modifying the actor. Traversal owns its contact pose and seeds the following turn with the rendered exit transform. Actor replacement and teleport are cuts. The lab training target and opponents write their own roots before posing, and `poseCombatReaction()` only poses the skeleton. |
+| Authored pelvis and stance | `gesture-retarget.js` applies source yaw and pelvis pitch/roll to the local pelvis. `combat-stance.js` positions the local pelvis and solves planted feet in world space. Local capture and blend carry joints across actions. The separate rendered turn state carries the root, keeping intentional local coil and spin in the animation. |
+
+The turn solver integrates acceleration, cruise and braking along a committed short arc. Locomotion has a 360°/s limit and 2,880°/s² acceleration, with headroom above the 2.4 rad/s keyboard turn. Combat uses 540°/s and 4,320°/s², so a stationary half-turn takes about 458 ms. A stalled frame advances at most 50 ms of turning, which caps yaw at 27° per rendered step. A new target inherits angular velocity and brakes before reversing. Hit reactions start from the rendered angle and carry their result through recovery. The default 1.25× authored recovery and the same-frame camera pipeline stay in use.
+
+An action begins anticipation immediately. Its authored clock stretches only the needed part of the windup when the turn budget exceeds the original window. Root-moving clips use the end of the first authored phase as their alignment deadline, ahead of the main travel. Later animation and effects retain their keyed timing. A legacy swing likewise expands its windup only if needed. Paid thrust reserves and commits its existing receipt, delays an unaligned segment until the turn is ready, and retains the immediate segment when already aligned. A delayed thrust still returns unspent MP when interrupted before release. The existing gesture and effect formats are unchanged. PWA cache 220 includes the turn module.
+
+Direct verification is in [combat rotation Chromium replay](../../../tests/combat-rotation-browser.mjs) and [paid combat runtime](../../../tests/paid-combat-runtime.mjs). The live replay observes the final world root quaternion and write count, camera, local pose via world-space pelvis/torso/weapon quaternions, contact direction, authority, phase and input at 20/30/60/120 Hz. It includes long frames, alternating aim, held movement, hit directions, ±π, view transitions and walls in the lab and Kael. A registered disposable opponent supplies the aim/defeat case. The pass gates use the turn policy for root speed/acceleration, authored startup envelopes for torso and weapon, and one degree at committed melee contact. The staged sample excludes the intentionally fast blade during the active cut from the boundary threshold.
+
+Chromium verified 34 angle/rate/wall scenarios and two mixed-action target-loss replays on the correction. The same test failed on the baseline rotation, extra root writes, action boundaries and melee alignment. Across 20,366 rendered-state samples, the largest quaternion step was 27.00° including stalls. The matched 60 Hz half-turn opened at 0.60° and its ordinary hit peaked at 6.00°, compared with 44.41° and 167.26° on the baseline. The largest authored melee heading error dropped from 24.14° to below the 1° gate. Lab encounter, Kael inventory (all 16 authored actions), PWA offline restart, the turn/paid-runtime contracts and the 35 build/core/world checks passed.
+
+The earlier world boulder wrist-gap fixture and motion-lab incompatible-option assertion failed on both the untouched baseline and the correction. Those failures are tracked separately from presentation rotation. Review the paired Chromium recordings for visual acceptability of the turn, anticipation and view changes, and verify real-device touch feel before closing the visual gate.
 
 ## T9 Combat interaction and spatial consistency
 

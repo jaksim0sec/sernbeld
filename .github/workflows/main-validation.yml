@@ -109,7 +109,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           result=0
-          for name in world-collision-browser world-playability gesture-lab-browser; do
+          for name in world-collision-browser world-playability gesture-lab-browser combat-rotation-browser; do
             state=success
             node "tests/$name.mjs" > /tmp/browser-physics.log 2>&1 || { state=failure; result=1; }
             cat /tmp/browser-physics.log

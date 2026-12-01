@@ -1,3 +1,4 @@
+import {advanceTurn,combatTurn,locomotionTurn,nearestTurn,turnDuration,turnFrameTime,viewTilt} from './presentation-turn.js';
 import {captureGesturePose} from './gesture-retarget.js';
 import {interruptsPlayerCast,poseCombatReaction} from './combat-reaction.js';
 import {applyCombatReaction} from '../../core/combat-resolver.js';
@@ -386,8 +387,8 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
  let third=Save.data.settings.view==='third',open=false,frame=null,first=false;
  let weapons={right:null,left:null},equipped={},carryStates={},boom=3.1,cut=-1,lastMode=null,traversalView=null,cameraHandoff=null;
  let gestureLab=null,traversalAimAge=0;
- let firstCastPitch=null;
- let bodyYaw=player.yaw+Math.PI,bodyCut=null,bodyY=null,bodyRootY=null,bodyGrounded=false,gaitSpeed=0,slideWeight=0,lastSlide=null,bodyVelocity=0,runHeadState=null;
+ const bodyTurn={angle:player.yaw+Math.PI,velocity:0},bodyPitch={angle:0,velocity:0},bodyRoll={angle:0,velocity:0};
+ let bodyYaw=bodyTurn.angle,rotationAuthority=null,turnOwner=null,committedTurn=0,bodyCut=null,bodyY=null,bodyRootY=null,bodyGrounded=false,gaitSpeed=0,slideWeight=0,lastSlide=null,bodyVelocity=0,runHeadState=null;
  const dialog=document.createElement('dialog');dialog.id='character-chooser';
  dialog.style.cssText='position:fixed;inset:0;border:0;padding:0;margin:0;width:100vw;max-width:none;height:100dvh;max-height:none;background:#181818;z-index:1000;';
  dialog.innerHTML='<iframe title="내 캐릭터 만들기" style="display:block;border:0;width:100%;height:100%"></iframe>';
@@ -432,7 +433,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
  function setThird(value, {persist=true}={}){
   const next=Boolean(value);
   player.pitch=transitionViewPitch(player.pitch,third,next,player.mode);
-  third=next;headCut=null;bodyCut=null;lastHeadMode=null;headRoll=0;lastMode=null;
+  third=next;headCut=null;lastHeadMode=null;headRoll=0;lastMode=null;
   cameraHandoff=traversalView=null;
   if(persist){Save.data.settings.view=third?'third':'first';Save.write();}
  }
@@ -442,8 +443,9 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
  let cameraY=null,cameraCut=null,headPitch=0,headYaw=0;
  // Head-follow is a camera offset, never a player-world transform. This keeps
  // the existing step-up, stairs, camera wall avoidance and attack recoil.
- const headMotion=new T.Vector3(),headTarget=new T.Vector3(),headPivot=new T.Vector3(),headEye=new T.Vector3(),neutralEye=new T.Vector3();
+ const headMotion=new T.Vector3(),headTarget=new T.Vector3(),headEye=new T.Vector3(),neutralEye=new T.Vector3();
  const yawQ=new T.Quaternion(),headQ=new T.Quaternion(),localHeadQ=new T.Quaternion(),headViewQ=new T.Quaternion();
+ const inverseRoot=new T.Quaternion(),bodyRotation=new T.Quaternion(),rootEuler=new T.Euler(0,0,0,'YXZ');
  const headViewEuler=new T.Euler(0,0,0,'YXZ');
  const runHeadEuler=new T.Euler(0,0,0,'YXZ'),runHeadLocal=new T.Quaternion(),runHeadParent=new T.Quaternion(),runHeadGroup=new T.Quaternion();
  const eyeBasis=new T.Vector3(0,.065,.038),tmpUp=new T.Vector3();
@@ -472,10 +474,29 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
   const weight=1-phase(0,poseBlend.duration,poseBlend.elapsed);
   if(!weight){poseBlend=null;return;}
   actor.group.position.lerp(blendRoot.copy(root).add(poseBlend.offset),weight);
-  actor.group.quaternion.slerp(poseBlend.rotation,weight);
+  if(poseBlend.rotation)actor.group.quaternion.slerp(poseBlend.rotation,weight);
   actor.B.pelvis.position.lerp(poseBlend.pelvis,weight);
   for(const [bone,rotation] of poseBlend.joints)bone.quaternion.slerp(rotation,weight);
   actor.group.updateWorldMatrix(true,false);
+ }
+ function renderedYaw(){
+  return poseActor===actor&&poseTeleport===player.teleportId?bodyTurn.angle:(player.heading??player.yaw)+Math.PI;
+ }
+ function combatTurnDuration(yaw,pitch){
+  const state=poseActor===actor&&poseTeleport===player.teleportId
+   ?bodyTurn:{angle:renderedYaw(),velocity:0};
+  const yawTime=turnDuration(state,nearestTurn(state.angle,yaw),combatTurn);
+  return !third&&Number.isFinite(pitch)?Math.max(yawTime,turnDuration(bodyPitch,pitch,viewTilt)):yawTime;
+ }
+ function applyBodyRotation(pitch,roll,dt,reset){
+  if(reset){
+   bodyPitch.angle=pitch;bodyPitch.velocity=0;bodyRoll.angle=roll;bodyRoll.velocity=0;
+  }else{
+   advanceTurn(bodyPitch,pitch,dt,viewTilt);
+   advanceTurn(bodyRoll,roll,dt,viewTilt);
+  }
+  rootEuler.set(bodyPitch.angle,bodyYaw-Math.PI,bodyRoll.angle,'YXZ');
+  actor.group.quaternion.copy(bodyRotation.setFromEuler(rootEuler).multiply(flipY));
  }
  function prepareFrame(dt,combat){
   gestureLab?.prepareFrame(dt,combat);
@@ -501,7 +522,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
   if(poseReset){lastTraversal=null;poseBlend=null;}
   else if(Boolean(action)!==Boolean(lastTraversal)){
    poseBlend=firstPerson||wasFirst?null:{
-    offset:actor.group.position.clone().sub(priorPoseRoot),rotation:actor.group.quaternion.clone(),
+    offset:actor.group.position.clone().sub(priorPoseRoot),rotation:action?actor.group.quaternion.clone():null,
     pelvis:actor.B.pelvis.position.clone(),joints:Object.values(actor.B).map(bone=>[bone,bone.quaternion.clone()]),
     duration:action?(action.kind==='mantle'?.19:.20):.26,elapsed:0
    };
@@ -537,6 +558,15 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
     action.hands?.length===2&&action.hands.every(h=>h.lip&&h.normal.y>.995)?floor:null;
    poseTraversal(action,traversal.t,renderPos,dt,tread,guardedFloor);
    blendTraversalBoundary(dt,renderPos);
+   rotationAuthority='traversal';turnOwner=null;
+   // Seed the exit from the blended root actually shown, including its tilt.
+   rootEuler.setFromQuaternion(inverseRoot.copy(actor.group.quaternion).multiply(flipY),'YXZ');
+   const previousYaw=bodyTurn.angle;
+   bodyTurn.angle=poseReset?rootEuler.y+Math.PI:nearestTurn(previousYaw,rootEuler.y+Math.PI);
+   bodyTurn.velocity=poseReset||!dt?0:Math.max(-locomotionTurn.speed,Math.min(locomotionTurn.speed,(bodyTurn.angle-previousYaw)/dt));
+   bodyPitch.angle=rootEuler.x;bodyPitch.velocity=0;
+   bodyRoll.angle=rootEuler.z;bodyRoll.velocity=0;
+   bodyCut=player.teleportId;
    for(const side of ['left','right']){
     limitLegHinge(actor.B['shin_'+side],bodyAnchors().legAxes['shin_'+side]);
     limitLegHinge(actor.B['foot_'+side],bodyAnchors().legAxes['foot_'+side],surfaceMotion[side].leg,dt);
@@ -549,38 +579,38 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
   }
   lastTraversal=null;
   const bodyReset=bodyCut!==player.teleportId;
-  if(bodyReset){firstCastPitch=null;bodyYaw=firstPerson?aimYaw:steeringYaw;bodyCut=player.teleportId;gaitSpeed=0;bodyVelocity=0;runHeadState=null;actor._combatStance=null;turnFeet={};gaitFeet={};treadFeet={};}
+  if(bodyReset){bodyTurn.angle=firstPerson?aimYaw:steeringYaw;bodyTurn.velocity=0;turnOwner=null;bodyCut=player.teleportId;gaitSpeed=0;bodyVelocity=0;runHeadState=null;actor._combatStance=null;turnFeet={};gaitFeet={};treadFeet={};}
   const grounded=!firstPerson&&player.onGround&&!player.swimming;
   const speed=Math.hypot(player.vel.x,player.vel.z);
   const support=grounded?sampleBodySupport(renderPos,player.pos.y,player.vel.x,player.vel.z,groundSurface):{y:renderPos.y,stepped:false};
   const castLocked=combat?.castLocked===true;
   if(castLocked)gaitSpeed=0;
   else gaitSpeed+=(speed-gaitSpeed)*(1-Math.exp(-dt*12));
-  let turnRate=0,turnStep=0;
   const authoredYaw=gestureLab?.castYaw;
-  if(firstPerson){
-   const fixedYaw=authoredYaw??(combat.swing?.customVisual?combat.swing.aimYaw+Math.PI:null);
-   if(fixedYaw!=null||firstCastPitch!=null){
-    const target=fixedYaw??aimYaw,alpha=1-Math.exp(-17*dt);
-    const pitch=gestureLab?.castPitch??(combat.swing?.customVisual?combat.swing.aimPitch:player.pitch);
-    firstCastPitch=(firstCastPitch??player.pitch)+(pitch-(firstCastPitch??player.pitch))*alpha;
-    bodyYaw+=wrap(target-bodyYaw)*alpha;
-    if(fixedYaw==null&&Math.abs(wrap(target-bodyYaw))<.01&&Math.abs(player.pitch-firstCastPitch)<.01)firstCastPitch=null;
-   }else bodyYaw=aimYaw;
-  }else{
-   firstCastPitch=null;
-   const headingYaw=Number.isFinite(player.heading)?player.heading+Math.PI:bodyYaw;
-   const target=combat.swing?(combat.swing.aimYaw??player.yaw)+Math.PI:
-    authoredYaw??(castLocked?headingYaw:player.keyboardSteering&&!player.swimming&&!player.slide?steeringYaw:
-    speed>.12?(player.moveHeading??Math.atan2(player.vel.x,player.vel.z)):headingYaw);
-   const delta=wrap(target-bodyYaw);
-   turnStep=delta*(1-Math.exp(-(pose||authoredYaw!=null?17:11)*dt));
-   bodyYaw+=turnStep;
-   turnRate=turnStep/Math.max(.001,dt);
+  const swingYaw=Number.isFinite(combat.swing?.aimYaw)?combat.swing.aimYaw+Math.PI:null;
+  const useReaction=reaction&&(!castLocked&&!combat.swing||interruptsPlayerCast(reaction.hit));
+  const reactionYaw=useReaction&&!firstPerson&&reaction.record?reaction.yaw:null;
+  const headingYaw=Number.isFinite(player.heading)?player.heading+Math.PI:bodyTurn.angle;
+  const committedYaw=reactionYaw??authoredYaw??swingYaw;
+  const locomotionYaw=player.keyboardSteering&&!player.swimming&&!player.slide?steeringYaw:
+   speed>.12?(player.moveHeading??Math.atan2(player.vel.x,player.vel.z)):headingYaw;
+  const target=committedYaw??(castLocked?bodyTurn.angle:firstPerson?aimYaw:locomotionYaw);
+  rotationAuthority=reactionYaw!=null?'reaction':authoredYaw!=null?'authored':swingYaw!=null?'swing':
+   castLocked?'action-handoff':firstPerson?'first-person':'locomotion';
+  // A committed action owns one arc even at the antipode. New locomotion
+  // requests choose the shortest arc from the exact previous presentation.
+  if(committedYaw==null)turnOwner=null;
+  else if(turnOwner!==rotationAuthority||wrap(committedTurn-committedYaw)**2>1e-12){
+   turnOwner=rotationAuthority;committedTurn=nearestTurn(bodyTurn.angle,committedYaw);
   }
+  const previousYaw=bodyTurn.angle,turnDt=turnFrameTime(dt);
+  advanceTurn(bodyTurn,turnOwner?committedTurn:nearestTurn(previousYaw,target),turnDt,
+   committedYaw!=null||firstPerson?combatTurn:locomotionTurn);
+  bodyYaw=bodyTurn.angle;
+  const turnStep=bodyYaw-previousYaw,turnRate=bodyTurn.velocity;
   if(!firstPerson){
    actor.group.position.copy(renderPos);actor.group.position.y=support.y;
-   actor.group.quaternion.setFromAxisAngle(upAxis,bodyYaw);
+   applyBodyRotation(0,0,turnDt,bodyReset);
   }
   const motion=animatePlayer(actor,dt,t,player,pose,activity?{}:equipped,{
    first:firstPerson,runSpeed,turnRate:castLocked?0:firstPerson?null:turnRate,turnStep:castLocked?0:turnStep,gaitSpeed,
@@ -598,17 +628,16 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
    }
    // First evaluate the skeleton in world/player space, BEFORE camera-locking the
    // first-person arms. Otherwise the head follows the camera and cannot drive it.
-   actor.group.position.copy(renderPos);
    yawQ.setFromAxisAngle(upAxis,aimYaw);
-   actor.group.quaternion.copy(yawQ);
    actor.B.head.getWorldPosition(headTarget);
-   actor.B.head.getWorldQuaternion(headQ);
-   headPivot.copy(headRest).applyMatrix4(actor.group.matrixWorld);
+   actor.group.worldToLocal(headTarget).sub(headRest).multiply(actor.group.scale).applyQuaternion(yawQ);
+   inverseRoot.copy(actor.group.quaternion).invert();
+   actor.B.head.getWorldQuaternion(headQ).premultiply(inverseRoot).premultiply(yawQ);
    // Imported schoolyard eye-frame model: eye is offset from the animated head
    // in head-local coordinates, not glued to the weapon or pelvis.
    headEye.copy(eyeBasis).applyQuaternion(headQ);
    neutralEye.copy(eyeBasis).applyQuaternion(yawQ);
-   headTarget.sub(headPivot).add(headEye).sub(neutralEye);
+   headTarget.add(headEye).sub(neutralEye);
    headTarget.clampLength(0,.08);
    const changed=headCut!==player.teleportId||lastHeadMode!==player.mode;
    lastHeadMode=player.mode;
@@ -649,14 +678,12 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
    );
    // Camera-locked arms: the skinned model follows the final, head-aware view.
    camera.updateMatrixWorld(true);
-   if(firstCastPitch!=null){
-    headViewEuler.set(firstCastPitch,bodyYaw-Math.PI,0,'YXZ');
-    actor.group.quaternion.setFromEuler(headViewEuler).multiply(flipY);
-   }else actor.group.quaternion.copy(camera.quaternion).multiply(flipY);
+   const castPitch=authoredYaw!=null?gestureLab.castPitch:combat.swing?.aimPitch;
+   applyBodyRotation(castPitch??camera.rotation.x,castPitch==null?camera.rotation.z:0,turnDt,bodyReset);
    actor.group.position.copy(camera.position).sub(displacement.copy(eye).applyQuaternion(actor.group.quaternion));
   }else{
    headCut=null;lastHeadMode=null;headRoll=0;
-   actor.group.position.copy(renderPos);actor.group.position.y=support.y;actor.group.quaternion.setFromAxisAngle(upAxis,bodyYaw);
+   actor.group.position.copy(renderPos);actor.group.position.y=support.y;
    let desired=0;
    if(grounded&&!actor._combatStance){
     const errors=[];
@@ -737,8 +764,8 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
   }
   blendTraversalBoundary(dt,renderPos);
   gestureLab?.update(dt,combat,motion);
-  if(reaction&&(!castLocked||interruptsPlayerCast(reaction.hit))&&
-   !poseCombatReaction(T,actor,reaction,solveCombatFoot,{first:firstPerson,groundSurface})){
+  if(useReaction&&
+   !poseCombatReaction(T,actor,reaction,solveCombatFoot,{groundSurface})){
    applyCombatReaction(actor,reaction.hit,reaction.age);
   }
  }
@@ -1266,7 +1293,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
  let gestureInit=null;
  function initGestures(){return gestureInit??=(import('./gesture-lab.js').then(({createGestureLab})=>{
    gestureLab=createGestureLab({T,getActor:()=>actor,getPlayer:()=>player,setThird,getThird:()=>third,getWeapons:()=>weapons,makeWeapon,onLabContact,worldEquipment,initialQuality,worldGripReady:()=>carryStates[worldEquipment?.()?.side??'right']?.ready===true,onExternalComplete,onExternalInterrupt,externalActive,nextExternalAction,groundSurface,
-    moveRoot:(dx,dz)=>player.displaceCombat(dx,dz),
+    combatTurnDuration,moveRoot:(dx,dz)=>player.displaceCombat(dx,dz),
     isFlat:()=>{
      if(!groundSurface)return true;
      const p=player.pos;
@@ -1295,7 +1322,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
    return gestureLab;
   }).catch(error=>{gestureInit=null;throw error;}));}
  if(new URLSearchParams(globalThis.location?.search).get('motionLab')==='1')initGestures().catch(error=>console.error('Gesture lab initialization',error));
- return {prepareFrame,update,updateTrail,applyThirdCamera,setThird,setProfile,openChooser,closeChooser,solveCombatFoot,
+ return {prepareFrame,update,updateTrail,applyThirdCamera,renderedYaw,combatTurnDuration,get rotationAuthority(){return rotationAuthority;},setThird,setProfile,openChooser,closeChooser,solveCombatFoot,
   loadAuthored:()=>initGestures().then(g=>g.load()),authoredContext:()=>gestureLab?.context(),prepareAuthored:intent=>gestureLab?.prepareExternal(intent)===true,playAuthored:(step,index,receipt)=>gestureLab?.playExternal(step,index,receipt)===true,stopAuthored:()=>gestureLab?.stop(),get authoredActive(){return !!gestureLab?.active;},
   get gestureLab(){return gestureLab;},
   get mode(){return third?'third':'first';},get isOpen(){return open;},get profile(){return profile;},

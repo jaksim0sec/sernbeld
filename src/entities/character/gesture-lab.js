@@ -1,3 +1,4 @@
+import {turnFrameTime} from './presentation-turn.js';
 import {loadGestureRegistry,gestureSequences} from './gesture-registry.js';
 import {gestureRigMetrics,applyGestureTargets,captureGesturePose,blendGesturePose} from './gesture-retarget.js';
 import {createGestureProps} from './gesture-props.js';
@@ -24,13 +25,14 @@ const text=(el,value)=>{el.textContent=value;return el;};
 function element(tag,style='',value=''){const e=document.createElement(tag);e.style.cssText=style;if(value)e.textContent=value;return e;}
 const buttonStyle='min-height:var(--seed-touch,2.75rem);border:0;border-radius:.75rem;padding:.65rem .8rem;background:var(--seed-surface-raised,#363636);color:var(--seed-white,#fafafa);font:650 .8rem system-ui;cursor:pointer;text-align:left;';
 const selectStyle=buttonStyle+'width:100%;min-width:0;';
-export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeapons,makeWeapon,solveFoot,moveRoot,groundSurface,isFlat=()=>true,onLabContact,worldEquipment=null,worldGripReady=()=>true,initialQuality=2,onExternalComplete,onExternalInterrupt,externalActive,nextExternalAction}){
+export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeapons,makeWeapon,solveFoot,moveRoot,combatTurnDuration,groundSurface,isFlat=()=>true,onLabContact,worldEquipment=null,worldGripReady=()=>true,initialQuality=2,onExternalComplete,onExternalInterrupt,externalActive,nextExternalAction}){
  let registry=null,active=null,last=null,lastPose=null,button=null,dialog=null,list=null,category=null,field=null,weapon=null,info=null,loading=null,props=null,sequence=null,paused=false,rate=1,repeat=false,controls=null,tail=null,quality=initialQuality,mana=1;
  // The equipment ledger uses the game's actual item/slot contract, with a
  // disposable save. Reference weapons are not granted to the real inventory.
  const definitions=extendItemDefinitions(Object.fromEntries(Object.keys(TYPES).filter(k=>k!=='none').map(k=>['lab_'+k,{name:TYPES[k],kind:'weapon',value:0,dmg:0,rate:1,reach:0}])));
  const inventory=worldEquipment?null:createItemRuntime({data:{},write:()=>true},()=>definitions);
  if(inventory){inventory.initialize();for(const k of Object.keys(TYPES))if(k!=='none')inventory.add('lab_'+k);}
+ let castSerial=0;
  let externalIntent=null,equippedIntent=null,gear=null,gearActor=null,stance=null,carry=null,stanceClock=0,stanceMove=0,fragmentId=null,effectId=null,casts=0,equipSelect=null,quickWeapons=null,quickSkills=null,quickType=null;
  const equipped=()=>worldEquipment?worldEquipment()?.item??null:inventory.equipped('right')??inventory.equipped('left');
  const weaponType=()=>worldEquipment?worldEquipment()?.type??'none':equipped()?.definitionId.slice(4)??'none';
@@ -194,7 +196,7 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
    if(cast){
     if(props&&props!==gear)props.dispose();
     props=gear;gear.setVisible(true);
-    const castToken={};active.castToken=castToken;
+    const castToken={};active.castToken=castToken;active.serial=++castSerial;
     const p=getPlayer(),intent=paid?.external?externalIntent:paid?equippedIntent:createPlayerSkillAim(p);
     const {yaw,forward,assist}=intent.take();
     const accepted=onLabContact?.({kind:'begin',record,castToken,receipt:paid?.receipt,actionId:paid?.step.action??record.id,origin:{x:p.pos.x,y:p.pos.y+.9,z:p.pos.z},forward,assist});
@@ -206,6 +208,14 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
     if(moveRoot&&end&&Math.hypot(end[0],end[1])>1e-5){
      const heading=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),active.yaw);
      active.root={x:end[0],z:end[1],progress:0,start:sampler(0,0).hip,heading};
+    }
+    // Start the wind-up immediately. Stretch only the anticipation when
+    // the bounded turn needs longer. Root displacement shares this clock.
+    const anticipation=active.root?Math.min(firstContact,record.referencePhases[0][1]):firstContact;
+    const turnTime=combatTurnDuration?.(active.yaw,active.pitch)??0;
+    if(anticipation>0&&turnTime>0){
+     const end=Math.min(anticipation,turnTime*active.speed);
+     active.anticipation={end,rate:end/turnTime};
     }
     const mp=paid?.step.mana,neutral=!!paid&&mp===0;
     if(!gear.begin(record,{aim:paid?accepted:null,quality:neutral?0:quality,mana:paid?mp===0?0:Math.min(3,.5+mp/25):mana,neutral,nature:paid?(paid.step.nature??defaultManaNature(record.id)):previewNature,onCombatQuery:query=>onLabContact?.({...query,record,castToken})}))throw Error('Incompatible equipped weapon');
@@ -234,7 +244,11 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
   if((active.paid?.external&&externalActive?.()===false)||(worldEquipment&&gearKey!==worldKey())||active.actor!==actor||active.teleportId!==p.teleportId||!(active.cast?castAllowed():allowed())||(!active.cast&&!getThird())||combat?.swing||actor._schoolyardMotion?.active)stop();
  }
  function motionDelta(action,dt){
-  const delta=dt*action.speed;
+  const windup=action.anticipation;
+  const turnTime=windup?Math.max(0,(windup.end-action.elapsed)/windup.rate):0;
+  const turning=Math.min(turnFrameTime(dt),turnTime);
+  const afterTurn=turning===turnTime?dt-turning:0;
+  const delta=turning*(windup?.rate??0)+afterTurn*action.speed;
   return delta+(PLAYER_RECOVERY_RATE-1)*Math.max(0,delta-Math.max(0,action.recovery-action.elapsed));
  }
  // Preserve a real-time .18 s blend at the end of paid recovery, without
@@ -420,5 +434,10 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
  function prepareExternal(intent){if(!registry||!castAllowed()||active||paidRunner.isActive()||runner.isActive()||(worldEquipment?!worldEquipment()||!getWeapons()[worldEquipment()?.side??'right']||!worldGripReady():!carry?.ready))return false;try{if(!syncGear(true)||!gear)return false;externalIntent=intent??createPlayerSkillAim(getPlayer());return true;}catch(error){console.error('Authored combat preparation',error);return false;}}
  function playExternal(step,index,receipt){const fragment=productionSkillFragment(step.action,context());if(!fragment||fragment.timing.mode!=='motion'||active||!castAllowed()||!gear||!receipt||(worldEquipment&&gearKey!==worldKey()))return false;return play(fragment.motionId,false,false,true,{step,index,receipt,external:true});}
  return {prepareFrame,update,updateTraversal,stop,attach,attack,load,context,prepareExternal,playExternal,equipWeapon,equipSkill,selectEffect,playSequence,get equippedWeapon(){return equipped();},get equippedSkill(){return currentFragment()?.motionId??null;},get selectedEffectId(){return effectId;},get equippedFragmentId(){return fragmentId;},get selectedRecord(){return currentSkill();},get paidActive(){return paidRunner.isActive();},get nextPaidAction(){return paidRunner.nextAction();},get weaponObject(){return gear?.weapon??null;},get castCount(){return casts;},get active(){return active?.id??null;},
-  get castActive(){return active?.cast===true;},get castYaw(){return active?.yaw??null;},get castPitch(){return active?.pitch??null;},get recovering(){return active?.lastContact!=null&&active.elapsed>=active.lastContact;},get paused(){return paused;},get visuals(){return (props??tail??gear)?.stats()??null;},get sequence(){return sequence?{id:sequence.recipe.id,index:sequence.index}:null;}};
+  get castFrame(){
+   if(!active?.cast)return null;
+   const {elapsed,serial,record}=active;
+   const phase=record.referencePhases?.find(([from,to])=>elapsed>=from&&elapsed<to)?.[2];
+   return {serial,elapsed,phase};
+  },get castActive(){return active?.cast===true;},get castYaw(){return active?.yaw??null;},get castPitch(){return active?.pitch??null;},get recovering(){return active?.lastContact!=null&&active.elapsed>=active.lastContact;},get paused(){return paused;},get visuals(){return (props??tail??gear)?.stats()??null;},get sequence(){return sequence?{id:sequence.recipe.id,index:sequence.index}:null;}};
 }
