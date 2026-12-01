@@ -110,3 +110,24 @@ body:has(.speech:not([hidden])) :is(#view,.hud-rail button,.bar button){pointer-
 #motionLabBlocks .lab-block-handle{touch-action:none;cursor:grab;font-size:1rem}
 #motionLabBlocks .is-dragging{outline:2px solid #fafafa;opacity:.7}
 #motionLabBlocks .lab-block-info{font-size:.72rem;color:#bcbcbc;overflow-wrap:anywhere}
+
+/* Integrated lab: persistent cast bar; weapon/skill rows precede the editable sequence. */
+#motionLabPreviews[data-stat-lab="1"]{align-items:stretch;overscroll-behavior:contain;scrollbar-width:thin;color:var(--seed-white,#fafafa)}
+#motionLabCastBar{position:sticky;top:-.55rem;z-index:4;order:-4;display:grid;gap:.25rem;background:#181818;padding:.4rem 0 .35rem;min-width:0}
+#motionLabCastBar .motion-lab-quick-row{display:flex;align-items:center;overflow:visible;gap:.3rem}
+#motionLabSkillSource{min-width:0;flex:1;min-height:2.75rem}
+#motionLabCustomCast{flex:none;white-space:nowrap}
+#motionLabCastBar .lab-block-info{font-size:.74rem;line-height:1.3;color:#d1d1d1;overflow-wrap:anywhere}
+#motionLabCombatStatus{order:-3}
+#motionLabPreviews[data-stat-lab="1"] > .motion-lab-quick-row{order:-2;width:100%}
+#motionLabPreviews .lab-mode-hint{color:#bcbcbc;font-size:.75rem;line-height:1.35}
+#motionLabPreviews.lab-collapsed > :not(#motionLabCastBar),#motionLabPreviews.lab-collapsed #motionLabCastBar .lab-block-info{display:none!important}
+#motionLabBlocks .lab-block-header{gap:.25rem}
+#motionLabBlocks .lab-block-header strong{flex:0;min-width:0;font-variant-numeric:tabular-nums}
+#motionLabBlocks .lab-action-choice{flex:1 1 9rem;min-width:0}
+#motionLabBlocks .lab-action-choice select{width:100%;min-width:0}
+#motionLabBlocks .lab-block-settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(5.5rem,1fr));gap:.3rem;margin-top:.35rem}
+#motionLabBlocks .lab-block-settings label{display:grid;gap:.15rem;min-width:0;color:#d1d1d1}
+#motionLabBlocks .lab-block-settings :is(select,input){width:100%;min-width:0}
+#motionLabBlocks .lab-block-tools{justify-content:space-between}
+#motionLabBlocks .lab-block-handle{flex:none}

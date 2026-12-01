@@ -11,7 +11,8 @@ import {createEntityStats,createPlayerStats,checkpointPlayerStats,skillActorFrom
 import {createResourceSkillRunner} from './src/core/skill-runner.js';
 import {executeThrustStage,labActionPolicy,createAuthoredContactHandler} from './src/core/combat-actions.js';
 import {getManaNature,manaNatureProfiles,tintMagicColor} from './src/core/mana-natures.js';
-import {skillImpactStyle,skillFragments} from './src/core/skill-fragments.js';
+import {skillImpactStyle,skillFragments,productionSkillFragment} from './src/core/skill-fragments.js';
+import {rebalanceShare} from './src/ui/skill-orbit-model.js';
 import {createItemRuntime, extendItemDefinitions, itemDefinitionGrade} from './src/core/shared-items.js';
 import {createRegionLifecycle} from './src/core/region-lifecycle.js';
 import {createNpcStateStore,selectNpcLine,npcLinePool,runNpcAction,createDialogueSession,createTopicSession} from './src/core/npc-dialogue.js';
@@ -7905,14 +7906,14 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   document.querySelector(".hud-world-kicker").textContent="개발자 모드";
   $("goal").textContent="";
   const previewBar=document.createElement("div");previewBar.id="motionLabPreviews";previewBar.dataset.statLab="1";previewBar.setAttribute("role","group");previewBar.setAttribute("aria-label","모션·스킬·실전 수치 통합 테스트");
-  previewBar.style.cssText="position:fixed;top:3.4rem;left:50%;transform:translateX(-50%);z-index:20;width:min(33rem,94vw);max-height:48vh;overflow:auto;background:#17191de8;color:#fff;border-radius:.8rem;padding:.55rem;font-size:.75rem;box-sizing:border-box;pointer-events:auto";
+  previewBar.style.cssText="position:fixed;top:3.4rem;left:50%;transform:translateX(-50%);z-index:20;width:min(33rem,94vw);max-height:min(64dvh,calc(100dvh - 5rem));overflow:auto;background:#181818f5;color:#fff;border-radius:.8rem;padding:.55rem;font-size:.75rem;box-sizing:border-box;pointer-events:auto";
   document.body.append(previewBar);
-  const combatStatus=document.createElement('div');combatStatus.style.cssText='font-size:.75rem;text-align:center;color:var(--seed-white,#fff);pointer-events:none';previewBar.append(combatStatus);
+  const combatStatus=document.createElement('div');combatStatus.id='motionLabCombatStatus';combatStatus.style.cssText='font-size:.75rem;text-align:center;color:var(--seed-white,#fff);pointer-events:none';previewBar.append(combatStatus);
   const skillRow=document.createElement('div');skillRow.className='motion-lab-quick-row';const customButton=document.createElement('button');customButton.type='button';customButton.id='motionLabCustomCast';customButton.textContent='제작 기술 시전';customButton.title='저장한 기술 또는 기본 테스트 기술을 실제 자원으로 시전';
-  skillRow.append(customButton);previewBar.append(skillRow);
-  let statReport=null,statInputs=[],skillSource=null,syncBlocks=()=>{};
+  skillRow.append(customButton);const castBar=document.createElement('div');castBar.id='motionLabCastBar';castBar.append(skillRow);previewBar.prepend(castBar);
+  let statReport=null,statInputs=[],skillSource=null,syncBlocks=()=>{},blockValid=true;
   {
-    const label=document.createElement('div');label.textContent='무기·스킬 장착 → 마나 설정 → 실전 시전 · 시전·피격 FX는 선택한 마력 성질 · 형태 유지';previewBar.prepend(label);
+    const label=document.createElement('div');label.className='lab-mode-hint';previewBar.append(label);
     const controls=document.createElement('div');controls.style.cssText='display:flex;flex-wrap:wrap;gap:.3rem;align-items:center;margin:.35rem 0';
     function pick(id,title,options){const wrap=document.createElement('label');wrap.textContent=title+' ';const select=document.createElement('select');select.id=id;select.style.cssText='font-size:inherit;padding:.3rem;background:#303238;color:white;border:0;border-radius:.35rem';for(const [value,name] of options){const opt=document.createElement('option');opt.value=value;opt.textContent=name;select.append(opt);}wrap.append(select);controls.append(wrap);statInputs.push(select);return select;}
     const mana=pick('statLabMana','마나',[[0,'0 (무마력)'],[5,'5'],[10,'10'],[20,'20'],[50,'50'],[100,'100']]);
@@ -7923,18 +7924,17 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     const distribution=pick('statLabDistribution','배분',[['even','균등'],['last','마지막']]);
     // Developer-only block composer; the production workbench is unchanged.
     const editor=document.createElement('div');editor.id='motionLabBlocks';
-    const start=document.createElement('div');start.className='lab-block-start';start.textContent='시전 시작';editor.append(start);
     const mpBlock=document.createElement('div');mpBlock.className='lab-block';mpBlock.append(mana.parentElement);editor.append(mpBlock);
     const linked=document.createElement('div');linked.className='lab-block';editor.append(linked);
     const linkedTitle=document.createElement('strong');linked.append(linkedTitle);
     const linkedFields=document.createElement('div');linkedFields.className='lab-block-fields';linkedFields.append(...[nature,repeat,speed,power,distribution].map(el=>el.parentElement));linked.append(linkedFields);
     const stack=document.createElement('div');stack.className='lab-block-stack';stack.hidden=true;editor.append(stack);
-    const tools=document.createElement('div');tools.className='lab-block-fields';editor.append(tools);
-    const info=document.createElement('div');info.className='lab-block-info';editor.append(info);
+    const tools=document.createElement('div');tools.className='lab-block-fields lab-block-tools';editor.insertBefore(tools,stack);
+    const info=document.createElement('div');info.className='lab-block-info';info.setAttribute('role','status');castBar.append(info);
     const choices=skillFragments.list().filter(f=>f.availability==='production'&&f.unlock.type==='basic').map(f=>[f.id,f.name]);
     const scales=[[1,'1×'],[.75,'.75×'],[1.25,'1.25×']];
-    let actions=[],dynamicControls=[];
-    const fresh=()=>({action:avatars.gestureLab?.equippedFragmentId??'thrust',repeat:1,speed:1,power:1,share:100,manaNature:nature.value});
+    let actions=[],dynamicControls=[],choiceKey=null;
+    const fresh=()=>{const authority=avatars.authoredContext(),id=avatars.gestureLab?.equippedFragmentId;return {action:productionSkillFragment(id,authority)?id:choices.find(([key])=>key!=='thrust'&&productionSkillFragment(key,authority))?.[0]??'thrust',repeat:1,speed:1,power:1,share:100,manaNature:nature.value};};
     const balance=()=>actions.forEach((a,i)=>{a.share=Math.floor(100/actions.length)+(i<100%actions.length?1:0);});
     const config=()=>({discipline:'physical',manaInjection:+mana.value,actions:actions.map(a=>({...a}))});
     const busy=()=>!!(customRunner?.isActive()||avatars.gestureLab?.active||combat.swing);
@@ -7948,7 +7948,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     const equal=control(tools,'균등 배분','마나 균등 배분',()=>{balance();renderBlocks();},false,false);equal.id='motionLabBalanceBlocks';
     const move=(from,to)=>{if(busy()||from===to||to<0||to>=actions.length)return;actions.splice(to,0,actions.splice(from,1)[0]);renderBlocks();};
     function renderBlocks(){
-      stack.replaceChildren();dynamicControls=[];
+      stack.replaceChildren();dynamicControls=[];choiceKey=null;
       actions.forEach((a,i)=>{
         const card=document.createElement('div');card.className='lab-block';card.dataset.labBlock=String(i);
         const top=document.createElement('div');top.className='lab-block-header';card.append(top);
@@ -7957,20 +7957,22 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
         handle.onpointerdown=e=>{if(handle.disabled||e.button!==0)return;pointer=e.pointerId;handle.setPointerCapture(pointer);card.classList.add('is-dragging');e.preventDefault();};
         const end=e=>{if(pointer!==e.pointerId)return;pointer=null;card.classList.remove('is-dragging');if(e.type==='pointercancel')return;const target=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-lab-block]');if(target&&stack.contains(target))move(i,+target.dataset.labBlock);};
         handle.onpointerup=end;handle.onpointercancel=end;
-        const title=document.createElement('strong');title.textContent=String(i+1).padStart(2,'0')+' · 행동';top.append(title);
+        const title=document.createElement('strong');title.textContent=String(i+1).padStart(2,'0');top.append(title);
         control(top,'↑','블록 '+(i+1)+' 위로',()=>move(i,i-1),i===0);
         control(top,'↓','블록 '+(i+1)+' 아래로',()=>move(i,i+1),i===actions.length-1);
         control(top,'복제','블록 '+(i+1)+' 복제',()=>{if(actions.length<MAX_PHYSICAL_ACTIONS){actions.splice(i+1,0,{...a});balance();renderBlocks();}},actions.length>=MAX_PHYSICAL_ACTIONS);
         control(top,'삭제','블록 '+(i+1)+' 삭제',()=>{actions.splice(i,1);balance();renderBlocks();});
-        const row=document.createElement('div');row.className='lab-block-fields';card.append(row);
+        const row=document.createElement('div');row.className='lab-block-fields lab-block-settings';card.append(row);
         function field(key,name,opts,numeric=false){
           const label=document.createElement('label');label.textContent=name+' ';const el=document.createElement('select');el.dataset.blockField=key;
           for(const [value,text] of opts){const option=document.createElement('option');option.value=value;option.textContent=text;el.append(option);}
-          el.value=String(a[key]);el.onchange=()=>{a[key]=numeric?+el.value:el.value;syncBlocks();};label.append(el);row.append(label);dynamicControls.push(el);
+          el.value=String(a[key]);el.setAttribute('aria-label','블록 '+(i+1)+' '+name);el.onchange=()=>{a[key]=numeric?+el.value:el.value;syncBlocks();};label.append(el);if(key==='action'){label.className='lab-action-choice';top.insertBefore(label,top.children[2]);}else row.append(label);dynamicControls.push(el);
         }
         field('action','행동',choices);field('repeat','반복',[[1,'1'],[2,'2'],[3,'3']],true);field('speed','속도',scales,true);field('power','위력',scales,true);field('manaNature','성질',manaNatureProfiles.map(p=>[p.id,p.name]));
         const label=document.createElement('label');label.textContent='마나 % ';const share=document.createElement('input');share.type='number';share.min='0';share.max='100';share.step='1';share.value=String(a.share);share.dataset.blockField='share';
-        share.oninput=()=>{a.share=share.value===''?NaN:+share.value;syncBlocks();};label.append(share);row.append(label);dynamicControls.push(share);stack.append(card);
+        share.setAttribute('aria-label','블록 '+(i+1)+' 마나 비율');
+        share.oninput=()=>{if(share.value==='')return;const next=rebalanceShare(actions,i,+share.value);next.forEach((item,index)=>{actions[index].share=item.share;const input=stack.querySelector('[data-lab-block="'+index+'"] [data-block-field="share"]');if(input)input.value=String(item.share);});syncBlocks();};
+        share.onchange=()=>{share.value=String(a.share);};label.append(share);row.append(label);dynamicControls.push(share);stack.append(card);
       });
       if(!actions.length){const empty=document.createElement('div');empty.textContent='행동 블록을 추가해 줘';stack.append(empty);}
       syncBlocks();
@@ -7987,17 +7989,21 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
       for(const el of statInputs)el.disabled=saved||blocked;
       for(const el of dynamicControls)el.disabled=saved||blocked||el.dataset.blockUnavailable==='1';
       add.disabled=saved||blocked||(composite&&actions.length>=MAX_PHYSICAL_ACTIONS);equal.disabled=saved||blocked||!actions.length;skillSource.disabled=blocked;
+      const addText=composite?'＋ 행동 추가 ('+actions.length+'/'+MAX_PHYSICAL_ACTIONS+')':'＋ 조합 시작';if(add.textContent!==addText)add.textContent=addText;
+      if(composite){const authority=avatars.authoredContext(),key=String(authority?.equipmentKey??'')+'|'+String(authority?.weaponType??'');if(key!==choiceKey){choiceKey=key;for(const select of stack.querySelectorAll('[data-block-field="action"]'))for(const opt of select.options)opt.disabled=!productionSkillFragment(opt.value,authority);}}
       const name='01 · '+(skillFragments.get(avatars.gestureLab?.equippedFragmentId)?.name??avatars.gestureLab?.selectedRecord?.name??'장착 스킬');
       if(linkedTitle.textContent!==name)linkedTitle.textContent=name;
-      let message='장착 스킬을 1블록으로 시전 · + 행동 블록으로 조합';
+      let message=saved?'저장된 기술의 설정으로 시전':'현재 장착: '+name.slice(5)+' · 단일 행동';blockValid=true;
       if(composite){
-        const v=validateSkill(config(),skillActorFromStats(player.stats,{physicalControl:3}),avatars.authoredContext());
-        message='마나 배분 '+actions.reduce((n,a)=>n+a.share,0)+'% · MP '+v.cost.mana+' / SP '+v.cost.stamina+(v.ok?' · 시전 가능':' · '+v.errors.join(' / '));
+        const v=validateSkill(config(),skillActorFromStats(player.stats,{physicalControl:3}),avatars.authoredContext());blockValid=v.ok;
+        const explain=error=>error==='unsupported baseAction'?'장착 무기에 맞는 행동 선택':error==='invalid action count'?'행동을 추가해 줘':error.startsWith('insufficient mana allocation')?'행동별 마나 부족':error==='insufficient mana'?'현재 MP 부족':error==='insufficient stamina'?'현재 SP 부족':error==='mana exceeds maxMana'?'최대 MP 초과':error;
+        message=actions.length+'행동 · MP '+v.cost.mana+' / SP '+v.cost.stamina+(v.ok?' · 시전 가능':' · '+[...new Set(v.errors.map(explain))].join(' / '));
       }
+      customButton.disabled=!blockValid||blocked||combat.downed||player.mode!=='walk'||player.swimming||!!player.traversal;
       if(info.textContent!==message)info.textContent=message;
     };
     mana.onchange=syncBlocks;
-    previewBar.insertBefore(editor,skillRow);
+    previewBar.append(editor);
     const button=(text,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=text;b.style.cssText='background:#35373c;color:white;border:0;border-radius:.4rem;padding:.4rem .55rem;font-size:inherit';b.onclick=fn;controls.append(b);return b;};
     button('HP·MP·전투 위치 초기화',()=>reset(true));const counter=button('반격 OFF',()=>{statCounter=!statCounter;counter.textContent=statCounter?'반격 ON':'반격 OFF';counterWind=counterCooldown=0;});
     skillSource=document.createElement('select');skillSource.id='motionLabSkillSource';skillSource.setAttribute('aria-label','시전할 기술');
@@ -8006,17 +8012,16 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     skillRow.prepend(skillSource);
     button('참조 재생',()=>{const lab=avatars.gestureLab;if(customRunner?.isActive()||combat.swing||combat.downed||lab?.active)return;const ok=lab?.attack();if(ok){statLog=[];statResult='원본 참조 재생 · 실제 자원 소비·피해 없음';}});
 
-    previewBar.insertBefore(controls,skillRow);
+    previewBar.append(controls);
     const collapse=document.createElement('button');
     collapse.type='button';collapse.textContent='접기';collapse.setAttribute('aria-expanded','true');
-    collapse.style.cssText='display:block;margin:0 0 .25rem auto;min-height:2.75rem;padding:0 .85rem;border:0;border-radius:2rem;background:#363636;color:white;font:inherit;cursor:pointer';
-    previewBar.prepend(collapse);
+    collapse.style.cssText='background:#363636;color:white';
+    skillRow.append(collapse);
     collapse.onclick=()=>{
       const collapsed=collapse.getAttribute('aria-expanded')==='true';
       collapse.setAttribute('aria-expanded',String(!collapsed));
-      collapse.textContent=collapsed?'통합 테스트 펼치기':'접기';
-      for(const child of previewBar.children)if(child!==collapse){if(collapsed){child.dataset.statLabDisplay=child.style.display;child.style.display='none';}else{child.style.display=child.dataset.statLabDisplay??'';delete child.dataset.statLabDisplay;}}
-      previewBar.style.width=collapsed?'max-content':'min(33rem,94vw)';
+      collapse.textContent=collapsed?'펼치기':'접기';
+      previewBar.classList.toggle('lab-collapsed',collapsed);previewBar.scrollTop=0;
     };
     customButton.textContent='실전 시전';customButton.style.cssText='background:#eee;color:#161616;border:0;border-radius:.4rem;padding:.45rem .8rem;font-size:inherit';
     statReport=document.createElement('div');statReport.style.cssText='white-space:pre-line;font-variant-numeric:tabular-nums;line-height:1.45;margin-top:.3rem';previewBar.append(statReport);
@@ -8044,7 +8049,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
       if(ok)statResult=policy?record.id.split('.').at(-1)+' · B '+policy.basePower+' · 소비 MP '+(before-player.stats.current('mana'))+' / SP '+(sp-player.stats.current('stamina')):'효과 참조 · 피해·마나 소비 없음';
       else statResult='시전 거부: 자원, 장착, 이동 상태 확인';
     };
-    const syncSkillSource=()=>{label.textContent=skillSource.value==='saved'?'저장 제작 기술 · 기존 저장 설정으로 시전':'스킬 블록 테스트 · 무기 장착 → 블록 조립 → 실전 시전';syncBlocks();};
+    const syncSkillSource=()=>{label.textContent=skillSource.value==='saved'?'저장 제작 기술은 기존 설정을 사용해':skillSource.value==='blocks'?'위에서 아래 순서로 실행 · 마나 비율은 자동으로 합계 100%':'무기와 행동을 고른 뒤 바로 시전하거나 조합해';syncBlocks();};
     skillSource.onchange=()=>{if(skillSource.value==='blocks'&&!actions.length)enterBlocks();else syncSkillSource();};
     syncSkillSource();
   }
@@ -8092,7 +8097,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     if(player.mode==="walk"&&avatars.mode==="first"&&!player.traversal)maktwoAttackCamera(camera,combat.swing,rig.motion,labRay);
     if(combat.reaction){combat.reaction.age+=dt;if(combat.reaction.age>=.65)combat.reaction=null;}
     avatars.update(dt,t,combat);trainingTarget.update(dt);if(ui.travel.hidden&&statCounter)updateCounter(dt);syncTrainingTarget(dt,t);impacts.update(dt);avatars.applyThirdCamera(dt,rig);avatars.updateTrail(combat);
-    customButton.disabled=!!(customRunner?.isActive()||combat.swing||combat.downed||avatars.gestureLab?.active||player.mode!=='walk'||player.swimming||player.traversal);
+    customButton.disabled=!!(!blockValid||customRunner?.isActive()||combat.swing||combat.downed||avatars.gestureLab?.active||player.mode!=='walk'||player.swimming||player.traversal);
     const status='플레이어 '+Math.ceil(labHealth.health())+'/'+labHealth.max+' · MP '+Math.floor(player.stats.current('mana'))+'/'+player.stats.maximum('mana')+' · 연습 대상 '+Math.ceil(trainingTarget.combat.health())+'/'+trainingTarget.stats.maximum('health')+(combat.downed?' · 초기화 필요':!trainingTarget.combat.alive()?' · 제압됨':'');if(combatStatus.textContent!==status)combatStatus.textContent=status;
     if(statReport){const report=[statResult??'무기 장착 → 블록 조립 → 실전 시전',...statLog.map(s=>s.stage+'타 · MP '+s.mana+' · AP '+(s.ap?.toFixed(2)??'—')+' · 피해 '+s.damage.toFixed(2)+' · '+s.outcome+(s.reaction?' / '+s.reaction:'')+(s.mana===0?' · 무마력':' · 마력 증폭'))].join('\n');if(statReport.textContent!==report)statReport.textContent=report;syncBlocks();}
     if(motionTrace.active){

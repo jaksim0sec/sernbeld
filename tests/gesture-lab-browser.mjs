@@ -359,8 +359,18 @@ try{
  await page.locator('[aria-label="블록 2 삭제"]').click();
  assert.equal(await page.locator('[data-lab-block]').count(),2);
  await page.locator('#statLabMana').selectOption('10');
+ const beforeEdit=await page.evaluate(()=>window.__dev.player.stats.current('mana'));
  await page.locator('[data-lab-block="0"] [data-block-field="share"]').fill('20');
- await page.evaluate(()=>{const d=window.__dev,mp=d.player.stats.current('mana');document.getElementById('motionLabCustomCast').click();if(d.player.stats.current('mana')!==mp)throw Error('Invalid shares spent mana');});
+ assert.equal(await page.locator('[data-lab-block="1"] [data-block-field="share"]').inputValue(),'80','shares auto-balance');
+ assert.equal(await page.evaluate(()=>window.__dev.player.stats.current('mana')),beforeEdit,'editing spent mana');
+ assert(await page.locator('[data-lab-block="0"] [data-block-field="action"] option[value="bow.shot"]').isDisabled(),'incompatible action selectable');
+ for(const viewport of [{width:780,height:360},{width:390,height:844}]){
+  await page.setViewportSize(viewport);
+  await page.locator('[data-lab-block="1"] [data-block-field="manaNature"]').scrollIntoViewIfNeeded();
+  const visible=await page.evaluate(()=>{const panel=document.getElementById('motionLabPreviews').getBoundingClientRect(),b=document.getElementById('motionLabCustomCast').getBoundingClientRect();return b.top>=panel.top-1&&b.bottom<=Math.min(panel.bottom,innerHeight)+1&&b.left>=0&&b.right<=innerWidth;});
+  assert(visible,'cast button scrolled out of the panel');
+ }
+ await page.setViewportSize({width:780,height:360});
  await page.locator('#motionLabBalanceBlocks').click();
  assert.equal(await page.locator('[data-lab-block="0"] [data-block-field="share"]').inputValue(),'50');
  await page.locator('[data-lab-block="0"] [data-block-field="manaNature"]').selectOption('focus');
