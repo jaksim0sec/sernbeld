@@ -26,9 +26,9 @@ Observed issues in recording `16269.mp4`:
 
 The recording establishes visual symptoms, not verified internal causes. Reproduce each relevant symptom and establish its cause from the actual code and runtime before changing behavior.
 
-The four implementation units below group the six sections of the original proposal to comply with the normal TRACE L-size stage limit. Final integrated verification is a gate, not a separate implementation stage. Assign actual TRACE addresses through the existing task owner when implementation starts.
+The four implementation units below group the six sections of the original proposal to comply with the normal TRACE L-size stage limit. Final integrated verification is a gate, not a separate implementation stage. Registered under the existing STAT-001 task as T7–T10. Resume at STAT-001/T7.
 
-## Unit 1. Frame consistency and shared combat execution
+## T7 Frame consistency and shared combat execution
 
 ### Frame pipeline
 
@@ -86,7 +86,7 @@ Preserve these contracts:
 
 Unifying function names or call order alone is insufficient. Under equivalent initial conditions and input, verify that the world and lab follow the same contracts for direction, displacement, damage, resource expenditure and stage completion.
 
-## Unit 2. Animation and action continuity
+## T8 Animation and action continuity
 
 Focus on repeated pose discontinuities observed around 13–18 s, 51–57 s and 64–66 s.
 
@@ -122,7 +122,7 @@ Failure conditions:
 
 Direct acceptance: demonstrate continuous chained poses, predictable re-aiming and coherent transitions back to movement using actual authored skills. Measure frame-to-frame joint rotation, position and weapon orientation around transition boundaries; distinguish intended motion from discontinuities. Verify that changes preserve authored contact timing and existing resource rules.
 
-## Unit 3. Combat interaction and spatial consistency
+## T9 Combat interaction and spatial consistency
 
 Focus on the encounter issues observed around 15–26 s, 38–51 s and 58–63 s.
 
@@ -152,7 +152,7 @@ Do not remove released projectiles or persistent effects solely because the targ
 
 Direct acceptance: verify damage and reaction timing, one- and two-enemy encounters, spacing near walls, elevation differences and clean disengagement. Retain all existing contact, resource and encounter contracts.
 
-## Unit 4. Camera stability and combat readability
+## T10 Camera stability and combat readability
 
 ### Camera
 
