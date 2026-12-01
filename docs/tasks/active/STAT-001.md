@@ -160,3 +160,8 @@ AP·실제 피해·피격 단계·특수 효과 계약, 실제 상호 공격과 
 ### 8d2ec32 대상 직접 검증 보강 (2026-12-01)
 - 사용자 지정 대상은 공용 조각/임시 장비 통합 커밋 8d2ec32이며 전역 TODO 일괄 종결이 아님. [6694136 실제 Chromium](https://github.com/jaksim0sec/sernbeld/actions/runs/46572041487) gesture-lab-browser PASS, 동일 기능을 보존한 [09cf3cc CI](https://github.com/jaksim0sec/sernbeld/actions/runs/46575387132) gesture-lab-browser 및 world-playability PASS. 실제 검 마나 0/10 focus/erosion AP·피해 14/22.189475/22.189475, 피격 1회. [UI SEED](https://github.com/jaksim0sec/sernbeld/actions/runs/46575387040) PASS. 기존 바위 회귀 FAIL 때문에 후속 전체 browser suite는 실행되지 않음.
 - 실제 Kael inventory 4개 무기 유형 × 등록 authored 16조각의 개별 저장·무장/비무장 권한·원본 clip·실제 MP/SP 지출·종료 및 장착 유지·재로드를 기존 custom-skills-browser에 추가. 기존 thrust/저장 검증 유지. 독립 물리 실패 시 해당 브라우저 검증을 별도 실행하도록 기존 workflow에 조건부 단계 추가(전체 실패/배포 차단 조건 불변). V8 테스트 구문 검사 PASS; 새 브라우저 실행은 CI 미확인. 이 검증은 실제 Kael 적 대상 미등록 상태의 시전/장착/저장 검증이며 16종 실제 피격이나 모바일/PWA/시각 승인까지 증명하지 않음. 생산 밸런스, 지원 FX 및 다중 대상 정책 미변경.
+
+
+### 임시 테스트 월드 블록 조립 UI (2026-12-01)
+- 상단 수치 UI만 임시 블록형으로 교체. 장착 연동 단일 블록·원래 수치 및 배분·저장 기술·무기/스킬 장착·참조 재생·J/K/공격 버튼 보존. 직접 조립: 기존 compiler 최대 3개 행동, 등록 조각 선택, 반복/속도/위력/성질/마나 비율, 드래그/↑↓ 순서 변경, 복제/삭제/균등 배분. v2 compiler 및 paid runner 연결, 기존 검증 권한/밸런스/정식 제작 UI 변경 없음. 임시 블록 비저장. PWA 201.
+- 이전 672d238 CI contracts 및 실제 16종 inventory/browser PASS; 별도 바위 손목 오류로 전체 CI FAIL. 새 조립 UI 실제 브라우저 회귀 추가(추가/순서/복제/삭제/배분 오류/2조각 실제 자원·clip). 구문 및 bundle suffix 검증 PASS, 신규 브라우저/시각/실기기 NOT RUN. 기존 T4 게이트 보존.

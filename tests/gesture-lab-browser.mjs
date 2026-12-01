@@ -347,6 +347,38 @@ try{
   return results;
  });
  console.log('STAT AUTHORED CAST '+JSON.stringify(statResults));
+ // Temporary composer must use the real registered fragments and paid runner.
+ await page.evaluate(()=>{const d=window.__dev;d.reset();d.frame();});
+ await page.locator('#motionLabAddBlock').click();
+ await page.locator('[data-lab-block="1"] [data-block-field="action"]').selectOption('sword.backhand');
+ await page.locator('[aria-label="블록 2 위로"]').click();
+ assert.equal(await page.locator('[data-lab-block="0"] [data-block-field="action"]').inputValue(),'sword.backhand');
+ await page.locator('[aria-label="블록 1 복제"]').click();
+ assert.equal(await page.locator('[data-lab-block]').count(),3);
+ assert(await page.locator('#motionLabAddBlock').isDisabled());
+ await page.locator('[aria-label="블록 2 삭제"]').click();
+ assert.equal(await page.locator('[data-lab-block]').count(),2);
+ await page.locator('#statLabMana').selectOption('10');
+ await page.locator('[data-lab-block="0"] [data-block-field="share"]').fill('20');
+ await page.evaluate(()=>{const d=window.__dev,mp=d.player.stats.current('mana');document.getElementById('motionLabCustomCast').click();if(d.player.stats.current('mana')!==mp)throw Error('Invalid shares spent mana');});
+ await page.locator('#motionLabBalanceBlocks').click();
+ assert.equal(await page.locator('[data-lab-block="0"] [data-block-field="share"]').inputValue(),'50');
+ await page.locator('[data-lab-block="0"] [data-block-field="manaNature"]').selectOption('focus');
+ await page.locator('[data-lab-block="1"] [data-block-field="manaNature"]').selectOption('erosion');
+ const blockRun=await page.evaluate(async()=>{
+  const d=window.__dev,l=d.avatars.gestureLab,p=d.player;d.reset();p.teleport(6,-2.7,0,0);p.onGround=true;d.frame();
+  for(let i=0;i<60;i++)d.avatars.update(1/60,i/60,d.combat);
+  const mp=p.stats.current('mana'),sp=p.stats.current('stamina'),weapon=l.weaponObject;
+  document.getElementById('motionLabCustomCast').click();
+  if(p.stats.current('mana')!==mp-10||p.stats.current('stamina')!==sp-16)throw Error('Composite resource debit failed '+JSON.stringify(d.statReport()));
+  const clips=[];
+  for(let i=0;i<300;i++){await new Promise(r=>setTimeout(r,20));d.frame();if(l.active&&clips.at(-1)!==l.active)clips.push(l.active);if(clips.length===2&&!l.active&&!document.getElementById('motionLabCustomCast').disabled)break;}
+  if(clips.join(',')!=='claude.combat.backhand,claude.combat.slash'||l.weaponObject!==weapon||p.stats.current('mana')!==mp-10)throw Error('Block cast order or equipment mismatch '+JSON.stringify({clips,report:d.statReport()}));
+  return {clips,report:d.statReport()};
+ });
+ console.log('LAB BLOCK COMPOSITION '+JSON.stringify(blockRun));
+ await page.locator('#motionLabSkillSource').selectOption('equipped');
+
  await page.goto(home,{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>!!window.__dev?.inventory,{},{timeout:180000});
  await completeCharacterCreation(page);

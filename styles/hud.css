@@ -93,3 +93,20 @@ body:has(.speech:not([hidden])) :is(#view,.hud-rail button,.bar button){pointer-
 #motionLabPreviews button:active{transform:scale(.97);background:var(--seed-raised,#363636)}
 #motionLabPreviews button:disabled{opacity:.38;cursor:default}
 @media(prefers-reduced-motion:reduce){#motionLabPreviews button{transition:none}}
+
+/* Temporary developer-only skill composer. */
+#motionLabBlocks{width:100%;min-width:0;display:grid;gap:.3rem}
+#motionLabBlocks[hidden],#motionLabBlocks [hidden]{display:none!important}
+#motionLabBlocks .lab-block-start{justify-self:start;background:#fafafa;color:#101010;border-radius:.8rem .8rem .25rem .25rem;padding:.45rem .85rem;font-weight:750}
+#motionLabBlocks .lab-block-stack{display:grid;gap:.28rem;min-width:0}
+#motionLabBlocks .lab-block{position:relative;background:#262626;padding:.55rem .65rem;border-radius:.2rem .7rem .7rem .7rem;min-width:0}
+#motionLabBlocks .lab-block::before{content:'';position:absolute;top:-.22rem;left:1.1rem;width:1.15rem;height:.28rem;background:#262626;border-radius:.18rem .18rem 0 0}
+#motionLabBlocks .lab-block-header,#motionLabBlocks .lab-block-fields{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem;min-width:0}
+#motionLabBlocks .lab-block-header strong{flex:1;min-width:3rem}
+#motionLabBlocks .lab-block-header button{padding:.2rem .45rem;min-width:2.75rem}
+#motionLabBlocks label{display:inline-flex;align-items:center;gap:.2rem;max-width:100%;font-size:.75rem}
+#motionLabBlocks select,#motionLabBlocks input{max-width:100%;min-height:2.75rem;border:0;border-radius:.45rem;padding:.2rem .45rem;background:#101010;color:#fafafa;font:inherit;box-sizing:border-box}
+#motionLabBlocks input{width:4.4rem}
+#motionLabBlocks .lab-block-handle{touch-action:none;cursor:grab;font-size:1rem}
+#motionLabBlocks .is-dragging{outline:2px solid #fafafa;opacity:.7}
+#motionLabBlocks .lab-block-info{font-size:.72rem;color:#bcbcbc;overflow-wrap:anywhere}
