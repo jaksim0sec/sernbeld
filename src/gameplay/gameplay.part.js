@@ -23,6 +23,7 @@ import {validateSkill, validateStoredSkill, compileSkill, MAX_PHYSICAL_ACTIONS} 
 import {createSkillLibrary} from './src/core/skill-library.js';
 import {createSkillCycle,cycleActorFromStats,previewLegacyCycle,validateCycle} from './src/core/skill-cycle.js';
 import {createSkillWorkbench} from './src/ui/skill-workbench.js';
+import {createOrientationPreference,mountOrientationSetting} from './src/ui/screen-orientation.js';
 import {createLivingWorldRuntime} from './src/core/living-world-runtime.js';
 import {livingWorldContent} from './src/core/living-world-content.js';
 import {createNavGridRouteAdapter,residentWalkSpeed} from './src/core/npc-movement.js';
@@ -8685,6 +8686,8 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   window.__dev={motionLab:true,statLab,encounterFlow,get opponents(){return opponents;},statReport:()=>({result:statResult,progress:castProgress?{...castProgress}:null,stages:statLog.map(s=>({...s}))}),labEntities,trainingTarget,trainingActor,combatResolver:resolver,playerHealth:labHealth,skills:{start:startCustomSkill,actor:()=>skillActorFromStats(player.stats,{physicalControl:3}),library:labSkills,cycleActor:()=>cycleActorFromStats(player.stats,combat.mastery()),validateCycle:cfg=>validateCycle(cfg,cycleActorFromStats(player.stats,combat.mastery()),avatars.authoredContext()),previewLegacy:cfg=>previewLegacyCycle(cfg,cycleActorFromStats(player.stats,combat.mastery()),avatars.authoredContext()),equipCycle:id=>combat.equipCycle(labSkills,id),cycleState:()=>combat.cycleFor(labSkills).state(),castCycle:()=>combat.castCycle(labSkills),basic:()=>combat.attack()},motionExperiment,collision:{stats:()=>WorldCollision?.debugSnapshot(),probe:(x,z,y)=>{const legacy=playerFloor(x,z,y+PLAYER.step),hit=WorldCollision?.support([x,y,z],{radius:PLAYER.radius,height:PLAYER.body},{maxRise:PLAYER.step});return {legacy,hit,difference:hit?hit.point[1]-legacy:null};}},scene,camera,renderer,renderWaterView,player,input,rig,avatars,fixtures,combat,waterLevel,playerTerrain,playerFloor,playerFootSurface,playerContacts,collidersAt,ui,Save:labSave,reset,frame:(now=performance.now())=>tick(now)};
 }
 async function boot() {
+  const screenDirection = createOrientationPreference();
+  void screenDirection.restore();
   const canvas2 = document.getElementById("view");
   const lab=new URLSearchParams(location.search).get("motionLab")==="1";
   // On mobile the lab's capped draw buffer already limits pixel work. Avoid
@@ -9074,6 +9077,7 @@ async function boot() {
       choice("카메라 시점",[["first","1인칭"],["third","3인칭"]],avatars.mode,v=>avatars.setThird(v==="third"));
       choice("그래픽 품질",[["low","하"],["medium","중"],["high","상"]],graphicsKey(Save.data.settings.graphics),v=>applyGraphics(v));
       choice("화면 흔들림",[[1,"보통"],[.4,"약하게"],[0,"끄기"]],Save.data.settings.motion,v=>{Save.data.settings.motion=rig.motion=v;Save.write();});
+      mountOrientationSetting(body,screenDirection);
       body.append(menuButton("개발자 모드","ui-dev",()=>navigateMenu("dev"),"system-menu-link"));
       return;
     }

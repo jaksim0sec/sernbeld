@@ -41,3 +41,9 @@ CI에서 `node tests/pwa-offline.mjs`를 실행한다.
 ## 설치 앱 방향
 
 설치형 PWA는 매니페스트의 `orientation: landscape-primary`로 지원 브라우저에서 한쪽 가로 방향을 요청한다. 일반 브라우저 탭의 OS 회전을 강제로 제어하지 않는다. 매니페스트 JSON 및 원격 반영 확인; 기존 설치 앱의 매니페스트 갱신과 실제 Android 회전 고정은 별도 확인 대상이다.
+
+### 런타임 방향 전환 (실험적)
+
+메뉴 → 플레이 설정 → 화면 방향: 가로(landscape-primary), 세로(portrait), 자동(any). 설치 매니페스트의 기존 가로 기본값은 유지한다. Screen Orientation API에 직접 요청하며 CSS 회전, 강제 전체화면, 게임 재시작을 하지 않는다. 자동은 unlock()이 아닌 lock('any')로 기본 고정을 덮어쓴다. 성공한 선택은 기기 내 독립 키 sernbeld.screen-orientation.v1에 저장하고 다음 실행에 복원한다. 실패 시 기존 선택을 보존하고 원인을 안내한다. 게임 데이터 초기화와 별개인 기기 설정이다. 일반 탭·미지원 브라우저·OS 제한에서는 실제 회전이 보장되지 않는다. 기존 resize 경로와 반응형 CSS가 실제 뷰포트를 처리한다.
+
+검증: Node 22에서 tests/pwa-orientation.mjs (모의 native API) PASS: 기본값, 저장·복원, 자동, 거부, 미지원, 저장 실패, 중복 요청. Chromium은 실행 환경의 ERR_BLOCKED_BY_ADMINISTRATOR로 실제 페이지 검증 NOT RUN. 전체 게임 빌드/CI, 설치형 Android 실제 회전, 회전 직후 카메라/HUD/터치, 재실행 및 오프라인 전환은 미확인.
