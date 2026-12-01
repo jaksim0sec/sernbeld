@@ -137,3 +137,5 @@ AP·실제 피해·피격 단계·특수 효과 계약, 실제 상호 공격과 
 - 승인된 조각 17종의 24단위 currentColor 개별 SVG를 안정 iconId로 등록하여 제작 슬롯·선택 미니 패널·랩 목록·빠른 장착에 연결. 미지원 조각도 제작 선택 목록에서 비활성으로 확인 가능; 실제 해금/실행 권한 유지.
 - 보호막/회복을 skillFragments에서 제거하고 effectResources의 fx.shield/fx.heal로 분리. 원본 모션 및 기존 ID는 효과 참조의 조회 호환으로만 유지. 랩은 별도 effectId 및 선택 버튼으로 기존 FX 시연을 보존하며 등급/스킬 장착 상태를 부여하지 않음. 독립 대상 기반 FX 실행 API(시전 모션 없이)는 미구현.
 - V8 변경 6개 파일 구문 및 17+2 분리, 19개 개별 SVG, 기존 효과 lookup/정식 실행 거절 직접 검사 PASS. 기존 회귀 수정; native Node/Chromium/CI 미실행. 로컬 GitHub DNS 불가. MOVEMENT-002의 gameplay.part.js/game.js/sw.js 점유 유지; 대검·활·마법봉의 정식 장착 모델/실전 시전/마법 판정·수치 연결은 아직 미완료. 기존 실행 가능한 5개 정식 조각과 7개 물리 lab 권한 유지.
+
+- 후속 직접 검증: 코드 SHA 2740cb2의 원격 실제 소스와 combat.json을 사용한 V8 ESM/Node assert/fs/URL/structuredClone 어댑터 실행에서 lab-action-plan 193, mana-natures 815, skill-engine 40, skill-library 31, 합계 1,079 assertions PASS. Native Node/Chromium 및 시각·실기기 검증과는 구분. 별도 효과 레코드는 생산 스킬로 컴파일/저장되지 않으며 기존 참조 ID 해석 및 마력 표현은 유지.
