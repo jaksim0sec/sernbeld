@@ -231,4 +231,32 @@ console.log('PASS camera comfort:',JSON.stringify(regression(smoothCameraHeight,
  check(p.yaw===first,'manual drag did not cancel an active turn');
  f.update(1/60,p,1,Math.PI,false,true);check(p.yaw===first,'cancelled turn resumed');
  console.log('PASS combat camera: threshold, shortest arc, rate, stalls, manual cancellation and disabled view');
+
+ // Use the real frame integration, not only a fabricated committed target.
+ const pipeline=source.slice(source.indexOf('function updatePlayerPresentation('),source.indexOf('var Combat = class'));
+ const present=new Function('CombatCameraFollow','maktwoWorldRay','reactionLocked','maktwoAttackCamera',pipeline+';return updatePlayerPresentation;')(CombatCameraFollow,()=>0,()=>false,()=>{});
+ const player={yaw:0,pitch:-.4,mode:'walk',teleportId:1};
+ let visibleYaw=0,look=false;
+ const lab={castFrame:{serial:1},castYaw:Math.PI};
+ const avatars={mode:'third',gestureLab:lab,prepareFrame(){},update(){},renderedCombatViewYaw:()=>visibleYaw,applyThirdCamera(){},updateTrail(){}};
+ const rig={update(){}},combat={swing:null},input={hasLookPointer:()=>look,keyboardSteering:false,groundMove:()=>({x:1,y:0,mag:1})};
+ const tick=()=>present(1/60,0,player,combat,avatars,rig,()=>0,input,true);
+ tick();visibleYaw=119*Math.PI/180;tick();tick();check(player.yaw===0,'sub-threshold visual pose moved orbit');
+ visibleYaw=150*Math.PI/180;tick();tick();check(player.yaw>0,'authored pose rotation with unchanged aim did not move orbit');
+ const moving=player.yaw;visibleYaw=-175*Math.PI/180;tick();tick();check(player.yaw>moving,'pose seam reversed orbit');
+ look=true;tick();const stopped=player.yaw;look=false;tick();tick();check(player.yaw===stopped,'manual look did not cancel authored follow');
+ lab.castFrame={serial:2};visibleYaw=0;tick();check(player.yaw===stopped,'new action used stale pose');
+ lab.castFrame=null;tick();check(player.yaw===stopped,'idle orbit moved');
+ console.log('PASS actual frame integration: visual yaw, unchanged aim, wrap, manual priority and action boundary');
+
+}
+
+{
+ const {createPlayerSkillAim}=await import('../src/core/combat-actions.js');
+ const p={yaw:.2,pitch:0};const aim=createPlayerSkillAim(p);aim.take();
+ aim.commit({x:0,y:0,z:-1});
+ p.yaw+=.7;p.combatOrbitYaw=.7;
+ const carried=aim.take();if(Math.abs(carried.yaw)>1e-8||carried.assist)throw Error('Automatic orbit re-aimed next stage');
+ p.yaw+=.3;const manual=aim.take();if(Math.abs(manual.yaw-p.yaw)>1e-8||!manual.assist)throw Error('Manual look lost next-stage re-aim');
+ console.log('PASS automatic orbit is excluded from combo re-aim');
 }

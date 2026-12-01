@@ -64,5 +64,5 @@
     "MOTION-11261538",
     "INFRA-001"
   ],
-  "next": "STAT-001/T10: verify overhead composition and manual-priority skill orbit in Chromium and on device; final CI/deployment remain open."
+  "next": "STAT-001/T10: verify overhead composition and pose-driven manual-priority skill orbit in Chromium and on device; final CI/deployment remain open."
 }

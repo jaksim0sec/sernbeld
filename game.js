@@ -51560,24 +51560,29 @@ var MovementCameraFollow = class {
     p.yaw+=Math.sign(error)*step;
   }
 };
-// A committed skill can recenter a distant orbit without owning manual look.
+// Follow a committed action's visible heading, including authored pelvis yaw.
+// Keep the orbit independent of manual look and the next stage's aim.
 var CombatCameraFollow = class {
   constructor(){this.reset();}
-  reset(){this.teleportId=null;this.token=null;this.blocked=false;this.turning=false;}
+  reset(){this.teleportId=null;this.token=null;this.blocked=false;this.turning=false;this.target=null;this.poseToken=null;this.poseYaw=null;}
   update(dt,p,token,target,manual,enabled){
     if(this.teleportId!==p.teleportId){this.reset();this.teleportId=p.teleportId;}
-    if(token==null||!Number.isFinite(target)){this.token=null;this.blocked=false;this.turning=false;return;}
-    if(this.token!==token){this.token=token;this.blocked=false;this.turning=false;}
-    if(!enabled||manual){this.blocked=true;this.turning=false;return;}
-    if(this.blocked)return;
-    const error=Math.atan2(Math.sin(target-p.yaw),Math.cos(target-p.yaw));
+    if(token==null){this.token=null;this.blocked=false;this.turning=false;this.target=null;return;}
+    if(this.token!==token){this.token=token;this.blocked=false;this.turning=false;this.target=null;}
+    if(!enabled||manual){this.blocked=true;this.turning=false;this.target=null;return;}
+    if(this.blocked||!Number.isFinite(target))return;
+    const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
+    const reference=this.turning&&Number.isFinite(this.target)?this.target:p.yaw;
+    this.target=reference+wrap(target-reference);
+    const error=this.target-p.yaw;
     const gap=Math.abs(error),start=2*Math.PI/3,stop=20*Math.PI/180;
     if(!this.turning&&gap+1e-9>=start)this.turning=true;
     if(!this.turning)return;
-    if(gap<=stop+.005){this.turning=false;return;}
+    if(gap<=stop+.005){this.turning=false;this.target=null;return;}
     const frame=Math.max(0,Math.min(dt,.05));
-    const step=Math.min(gap-stop,(gap-stop)*(1-Math.exp(-4*frame)),2.8*frame);
-    p.yaw+=Math.sign(error)*step;
+    const step=Math.sign(error)*Math.min(gap-stop,(gap-stop)*(1-Math.exp(-4*frame)),2.8*frame);
+    p.yaw+=step;
+    p.combatOrbitYaw=(p.combatOrbitYaw??0)+step;
   }
 };
 var CameraRig = class {
@@ -53888,17 +53893,25 @@ function moveCombatPlayer(player,dx,dz){
 function updatePlayerPresentation(dt,t,player,combat,avatars,rig,worldRay=maktwoWorldRay,input=null,allowCombatFollow=false){
  avatars.prepareFrame(dt,combat);
  const authored=avatars.gestureLab?.castFrame, swing=combat.swing;
- const target=authored?avatars.gestureLab.castYaw-Math.PI:swing?.aimYaw;
+ const committed=authored?avatars.gestureLab.castYaw-Math.PI:swing?.aimYaw;
  const token=authored?'authored:'+authored.serial:swing??null;
+ const follow=rig.combatFollow??=new CombatCameraFollow();
+ const enabled=allowCombatFollow&&avatars.mode==='third'&&player.mode==='walk'&&!player.traversal&&!player.renderTraversal&&!player.swimming&&!player.slide&&!combat.downed&&!reactionLocked(combat.reaction);
+ // The previous completed pose belongs to the same action only. On its first
+ // frame use the committed heading, not stale locomotion or another skill.
+ const visual=follow.teleportId===player.teleportId&&follow.poseToken===token?follow.poseYaw:null;
+ const target=Number.isFinite(visual)?visual:committed;
  const manual=player.manualLookThisFrame||input?.hasLookPointer?.()||
   (input?.keyboardSteering&&Math.abs(input.groundMove().turn)>0);
- (rig.combatFollow??=new CombatCameraFollow()).update(dt,player,token,target,manual,
-  allowCombatFollow&&avatars.mode==='third'&&player.mode==='walk'&&!player.traversal&&!player.swimming&&!player.slide&&!combat.downed&&!reactionLocked(combat.reaction));
+ follow.update(dt,player,token,target,manual,enabled);
  player.manualLookThisFrame=false;
  rig.update(dt,player,worldRay,avatars.mode==='third');
  if(player.mode==='walk'&&avatars.mode==='first'&&!player.traversal)
   maktwoAttackCamera(rig.cam,combat.swing,rig.motion,worldRay);
  avatars.update(dt,t,combat,true);
+ // Sample after animation/pose blending, before any camera visibility fallback.
+ follow.poseToken=enabled?token:null;
+ follow.poseYaw=enabled&&token!=null?avatars.renderedCombatViewYaw():null;
  avatars.applyThirdCamera(dt,rig);
  avatars.updateTrail(combat);
 }

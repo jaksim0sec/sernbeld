@@ -482,6 +482,15 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
  function renderedYaw(){
   return poseActor===actor&&poseTeleport===player.teleportId?bodyTurn.angle:(player.heading??player.yaw)+Math.PI;
  }
+ const orbitPoseQ=new T.Quaternion();
+ function renderedCombatViewYaw(){
+  if(poseActor!==actor||poseTeleport!==player.teleportId||!actor.B.pelvis)return null;
+  // The source rig faces +Z. Project the fully blended pelvis forward in
+  // world space and convert to the orbit's -Z convention.
+  const q=actor.B.pelvis.getWorldQuaternion(orbitPoseQ);
+  const x=2*(q.x*q.z+q.w*q.y),z=1-2*(q.x*q.x+q.y*q.y);
+  return Math.hypot(x,z)>.1?Math.atan2(-x,-z):null;
+ }
  function combatTurnDuration(yaw,pitch){
   const state=poseActor===actor&&poseTeleport===player.teleportId
    ?bodyTurn:{angle:renderedYaw(),velocity:0};
@@ -1347,7 +1356,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
    return gestureLab;
   }).catch(error=>{gestureInit=null;throw error;}));}
  if(new URLSearchParams(globalThis.location?.search).get('motionLab')==='1')initGestures().catch(error=>console.error('Gesture lab initialization',error));
- return {prepareFrame,update,updateTrail,applyThirdCamera,renderedYaw,combatTurnDuration,get rotationAuthority(){return rotationAuthority;},setThird,setProfile,openChooser,closeChooser,solveCombatFoot,
+ return {prepareFrame,update,updateTrail,applyThirdCamera,renderedYaw,renderedCombatViewYaw,combatTurnDuration,get rotationAuthority(){return rotationAuthority;},setThird,setProfile,openChooser,closeChooser,solveCombatFoot,
   loadAuthored:()=>initGestures().then(g=>g.load()),authoredContext:()=>gestureLab?.context(),prepareAuthored:intent=>gestureLab?.prepareExternal(intent)===true,playAuthored:(step,index,receipt)=>gestureLab?.playExternal(step,index,receipt)===true,stopAuthored:()=>gestureLab?.stop(),get authoredActive(){return !!gestureLab?.active;},
   get gestureLab(){return gestureLab;},
   get mode(){return third?'third':'first';},get isOpen(){return open;},get profile(){return profile;},

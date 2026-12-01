@@ -15,16 +15,18 @@ const targetedGround=new Set(['wand.thunder','wand.bloomcast','bow.rain']);
 // A single action owns its direction. Between actions follow fresh input or
 // carry the last resolved heading, without searching for a new target.
 export function createPlayerSkillAim(player){
- let yaw=player.yaw,pitch=player.pitch,viewYaw=yaw,viewPitch=pitch,turn=player.skillAimTurn??0,started=false;
+ // Camera assistance is presentation, not an intentional re-aim.
+ const manualYaw=()=>player.yaw-(player.combatOrbitYaw??0);
+ let yaw=player.yaw,pitch=player.pitch,viewYaw=manualYaw(),viewPitch=pitch,turn=player.skillAimTurn??0,started=false;
  return {
   take(){
    const nextTurn=player.skillAimTurn??0;
-   const looked=started&&(player.yaw!==viewYaw||player.pitch!==viewPitch);
+   const looked=started&&(Math.abs(manualYaw()-viewYaw)>1e-8||player.pitch!==viewPitch);
    const steered=started&&nextTurn!==turn;
    if(looked){yaw=player.yaw;pitch=player.pitch;}
    else if(steered)yaw+=nextTurn-turn;
    const assist=!started||looked;
-   if(started){viewYaw=player.yaw;viewPitch=player.pitch;turn=nextTurn;}
+   if(started){viewYaw=manualYaw();viewPitch=player.pitch;turn=nextTurn;}
    started=true;
    const cp=Math.cos(pitch);
    return {yaw,pitch,assist,forward:{x:-Math.sin(yaw)*cp,y:Math.sin(pitch),z:-Math.cos(yaw)*cp}};
