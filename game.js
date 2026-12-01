@@ -54860,7 +54860,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   scene.add(new HemisphereLight(0xffffff,0x777777,2.0));
   const light=new DirectionalLight(0xffffff,2.0);
   light.castShadow=true;
-  light.shadow.mapSize.set(1024,1024);
+  light.shadow.mapSize.setScalar(1024*graphics.shadowScale);
   Object.assign(light.shadow.camera,{left:-8,right:8,top:8,bottom:-8,near:.1,far:35});
   light.shadow.camera.updateProjectionMatrix();
   light.shadow.bias=-.00015;
@@ -55390,7 +55390,10 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
 }
 async function boot() {
   const canvas2 = document.getElementById("view");
-  const renderer = new WebGLRenderer({ canvas: canvas2, antialias: true, powerPreference: "high-performance" });
+  const lab=new URLSearchParams(location.search).get("motionLab")==="1";
+  // On mobile the lab's capped draw buffer already limits pixel work. Avoid
+  // paying for multisampled color/depth on top of the shadow refresh.
+  const renderer = new WebGLRenderer({ canvas: canvas2, antialias: !lab||!IS_MOBILE, powerPreference: "high-performance" });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.type = PCFSoftShadowMap;
@@ -55398,7 +55401,7 @@ async function boot() {
   const scene = new Scene();
   const camera = new PerspectiveCamera(65, innerWidth / innerHeight, 0.2, 14e3);
   camera.rotation.order = "YXZ";
-  if(new URLSearchParams(location.search).get("motionLab")==="1"){
+  if(lab){
     await bootMotionLab({renderer,scene,camera,canvas2});return;
   }
   hud.progress(0.01, "\uC9C8\uAC10\uC744 \uADF8\uB9AC\uB294 \uC911");
