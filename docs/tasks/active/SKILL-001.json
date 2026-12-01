@@ -32,5 +32,5 @@
   "dependencies": [
     "STAT-001"
   ],
-  "next": "SKILL-001/T2: integrate V3 editor/HUD, preserve legacy and verify actual runtime."
+  "next": "SKILL-001/T2: inspect new UI/browser regression results; adapt existing diagnostic assertions to separated controls; measure actual combat balance and tune; final gate."
 }

@@ -84,6 +84,35 @@ try {
   await page.locator('#skillClose').click();
   console.log('PASS UI SEED '+width+'x'+height+': HUD/menu/spell icon contract, selected contrast, mana orbit, save and reopen');
  }
+ // Real editor, two slots, explicit save/equip and actual HUD casts.
+ await page.locator('#skillsBtn').click();
+ await page.locator('#skillWorkbench').waitFor({state:'visible'});
+ await page.locator('.skill-slot.is-empty:not([disabled])').first().click();
+ await page.getByLabel('회당 마나',{exact:true}).fill('6');
+ await page.getByLabel('회당 마나',{exact:true}).press('Tab');
+ await page.locator('#skillSave').click();
+ await page.locator('#skillEquip').click();
+ await page.locator('#skillWorkbench').waitFor({state:'hidden'});
+ const saved=await page.evaluate(()=>__dev.skills.library.equippedCycle());
+ assert.equal(saved.version,3);assert.deepEqual(saved.config.slots.map(s=>s.manaPerRepeat),[4,6]);
+ await page.reload({waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>!!window.__dev,{}, {timeout:180000});
+ await page.evaluate(()=>{const d=__dev;d.renderer.setAnimationLoop(null);d.renderer.render=()=>{};let now=performance.now();d.frame(now);window.cycleStep=n=>{for(let i=0;i<n;i++)d.frame(now+=1000/60);};d.player.stats.reset();});
+ assert.deepEqual(await page.evaluate(()=>__dev.skills.library.equippedCycle()),saved);
+ const state=()=>page.evaluate(()=>({cursor:__dev.skills.cycleState().cursor,mp:__dev.player.stats.current('mana'),busy:__dev.combat.castLocked||!!__dev.combat.swing}));
+ const initial=await state();assert.equal(initial.cursor,0);
+ await page.locator('#skillSatellite').tap();await page.evaluate(()=>cycleStep(1));
+ const started=await state();assert.equal(initial.mp-started.mp,4,'tap must reserve only current slot');
+ await page.evaluate(()=>cycleStep(90));assert.equal((await state()).cursor,1);
+ await page.locator('#skillSatellite').tap();await page.evaluate(()=>cycleStep(1));
+ const second=await state();assert(second.busy,'second slot did not start');
+ await page.evaluate(()=>cycleStep(90));assert.equal((await state()).cursor,0);
+ await page.evaluate(()=>{const p=__dev.player.stats;p.spend({mana:p.current('mana')});});
+ await page.locator('#skillSatellite').tap();await page.evaluate(()=>cycleStep(1));
+ assert.equal((await state()).cursor,0);assert.equal((await state()).busy,false);
+ await page.keyboard.press('j');await page.evaluate(()=>cycleStep(120));
+ assert.equal((await state()).cursor,0);assert((await state()).mp>0,'mana must recover while basic attack is available');
+ console.log('PASS V3 actual editor, save, equip, reload, one-tap payment, wrap, empty-MP rejection and recovery');
  assert.deepEqual(errors,[],'page errors');
  await context.close();
 } finally {if(browser)await browser.close();server.kill();}
