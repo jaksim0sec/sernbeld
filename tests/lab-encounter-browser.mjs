@@ -100,7 +100,7 @@ try{
   d.camera.position.set(p.x+2.9,p.y+2,p.z+2.2);d.camera.lookAt(p);document.getElementById('motionLabPreviews').hidden=true;window.renderLab();
  });
  await page.screenshot({path:'test-results/lab-defeat-player.png'});
- // A light hit during a paid combo must leave subsequent stages scheduled.
+ // Light and heavy hits deal damage without taking the player pose or stopping the combo.
  const liveCombo=await page.evaluate(async()=>{
   const d=window.__dev,l=d.avatars.gestureLab;
   d.reset(true);await l.load();l.equipWeapon('sword');window.stepLab(45);
@@ -112,16 +112,22 @@ try{
   window.stepLab(10);
   const incoming=d.combatResolver.begin({sourceId:'motion-lab:person',damage:10});
   d.combatResolver.area(incoming,{x:6,y:.85,z:-4},2);
-  window.stepLab(270);
-  const report=d.statReport(),hp=d.playerHealth.health(),mp=d.player.stats.current('mana');
-  d.reset(true);d.skills.start(plan);window.stepLab(2);
+  window.stepLab(4);
   const heavy=d.combatResolver.begin({sourceId:'motion-lab:person',damage:24});
   d.combatResolver.area(heavy,{x:6,y:.85,z:-4},2);
-  const returned=d.player.stats.current('mana');
+  const poseAfterHeavy=d.avatars.gestureLab.active,reactionAfterHeavy=d.combat.reaction;
   window.stepLab(270);
-  return {result,report,hp,mp,returned,interrupted:d.statReport()};
+  const report=d.statReport(),hp=d.playerHealth.health();
+  d.reset(true);d.skills.start(plan);window.stepLab(2);
+  const blast=d.combatResolver.begin({sourceId:'motion-lab:person',damage:40});
+  d.combatResolver.area(blast,{x:6,y:.85,z:-4},2);
+  const returned=d.player.stats.current('mana'),blastReaction=d.combat.reaction?.hit.reaction;
+  window.stepLab(270);
+  return {result,report,hp,poseAfterHeavy,reactionAfterHeavy,returned,blastReaction,interrupted:d.statReport()};
  });
- assert(liveCombo.result.ok&&liveCombo.hp===90,JSON.stringify(liveCombo));
+ assert(liveCombo.result.ok&&liveCombo.hp===66&&liveCombo.poseAfterHeavy,JSON.stringify(liveCombo));
+ assert.equal(liveCombo.reactionAfterHeavy,null);
+ assert.equal(liveCombo.blastReaction,'blast');
  assert.deepEqual(liveCombo.report.stages.map(s=>[s.action,s.mana]),[['sword.slash',3],['thrust',0],['sword.backhand',2],['sword.backhand',1]],JSON.stringify(liveCombo));
  assert.equal(liveCombo.report.progress.state,'finished');
  assert.equal(liveCombo.interrupted.progress.state,'interrupted');
@@ -142,27 +148,55 @@ try{
   window.stepLab(13);
   const clip=lab.active,airborneAtClip=!d.player.onGround;
   window.stepLab(18);
-  const cast=d.combatResolver.begin({sourceId:'motion-lab:person',damage:24});
+  const cast=d.combatResolver.begin({sourceId:'motion-lab:person',damage:40});
   const p=d.player.pos;
   d.combatResolver.area(cast,{x:p.x,y:p.y+.85,z:p.z-.6},1.5);
   const remaining=d.player.stats.current('mana');
-  const run=casting=>{
-   setup();
-   if(casting)d.skills.start({discipline:'physical',baseAction:'thrust',manaInjection:0,repeat:1,speed:1,power:1,energyDistribution:'even'});
-   d.input.keys.add('KeyW');const z=d.player.pos.z;
-   window.stepLab(24);d.input.keys.clear();
-   return Math.abs(d.player.pos.z-z);
-  };
-  const speedRatio=run(true)/run(false);
   setup();d.skills.start(config);window.stepLab(8);d.input.jumpQueued=true;window.stepLab(150);
-  return {inAir,result,clip,airborneAtClip,remaining,speedRatio,throughJump:d.statReport()};
+  return {inAir,result,clip,airborneAtClip,remaining,throughJump:d.statReport()};
 
  });
  assert(airborne.inAir&&airborne.result.ok&&airborne.clip==='claude.combat.bolt'&&airborne.airborneAtClip,JSON.stringify(airborne));
  assert.equal(airborne.remaining,94,'Only the released bolt may consume MP');
  assert.deepEqual(airborne.throughJump.stages.map(s=>s.action),['wand.bolt','wand.nova']);
  assert.equal(airborne.throughJump.progress.state,'finished');
- assert(airborne.speedRatio>.77&&airborne.speedRatio<.83,JSON.stringify(airborne));
+ const castMotion=await page.evaluate(()=>{
+  const d=__dev,p=d.player,lab=d.avatars.gestureLab;
+  const config={discipline:'physical',baseAction:'wand.nova',manaInjection:10,repeat:1,speed:1,power:1,energyDistribution:'even'};
+  function run(heldInput){
+   d.reset();lab.equipWeapon('wand');window.stepLab(50);
+   d.input.keys.add('KeyW');window.stepLab(9);
+   const runIn=Math.hypot(p.vel.x,p.vel.z);
+   if(heldInput)d.input.keys.add('KeyA');
+   else d.input.keys.clear();
+   const result=d.skills.start(config),atStart=p.pos.clone(),heading=d.avatars.actor.group.quaternion.clone();
+   const viewYaw=p.yaw,consumeLook=d.input.consumeLook;
+   d.input.consumeLook=()=>{d.input.consumeLook=consumeLook;return {dx:.23,dy:0};};
+   const path=[];
+   let maxTurn=0,clippedFrames=0;
+   while(d.combat.castLocked&&path.length<240){
+    window.stepLab(1);
+    if(lab.castActive)clippedFrames++;
+    path.push([p.renderPos.x-atStart.x,p.renderPos.z-atStart.z]);
+    maxTurn=Math.max(maxTurn,heading.angleTo(d.avatars.actor.group.quaternion));
+   }
+   const viewTurn=Math.abs(p.yaw-viewYaw),held=d.input.keys.has('KeyW')&&d.input.keys.has('KeyA');
+   window.stepLab(12);d.input.keys.clear();
+   return {result,runIn,path,maxTurn,clippedFrames,viewTurn,held,resumed:p.pos.distanceTo(atStart),
+    resumedTurn:heading.angleTo(d.avatars.actor.group.quaternion),report:d.statReport()};
+  }
+  const idle=run(false),{path,...held}=run(true);
+  return {...held,lockedFrames:path.length,idleFrames:idle.path.length,rootTravel:Math.max(...path.map(v=>Math.hypot(...v))),
+   extraTravel:Math.max(...path.map(([x,z],i)=>{
+    const [idleX,idleZ]=idle.path[Math.min(i,idle.path.length-1)];
+    return Math.hypot(x-idleX,z-idleZ);
+   }))};
+ });
+ assert(castMotion.result.ok&&castMotion.runIn>.5&&castMotion.clippedFrames>20&&castMotion.lockedFrames<240,JSON.stringify(castMotion));
+ assert(Math.abs(castMotion.lockedFrames-castMotion.idleFrames)<=1&&castMotion.rootTravel>.03&&castMotion.extraTravel<.005,JSON.stringify(castMotion));
+ assert(castMotion.maxTurn<.015&&castMotion.viewTurn>.2,JSON.stringify(castMotion));
+ assert(castMotion.held&&castMotion.resumed>.12&&castMotion.resumedTurn>.08,JSON.stringify(castMotion));
+ assert.equal(castMotion.report.progress.state,'finished');
  await page.evaluate(()=>{
   const d=__dev;d.reset();d.player.swimming=true;d.input.attackQueued=true;
   d.player.advance=(()=>{const original=d.player.advance.bind(d.player);return (...args)=>{d.player.advance=original;};})();
@@ -212,12 +246,10 @@ try{
  await combatButton.click();await step(1);
  await cast.tap();
  await step(5);
- const castHud=page.locator('#motionLabCastMeter');
- assert(await castHud.isVisible());
- assert.match(await castHud.textContent(),/마력 개화/);
- assert(await page.evaluate(()=>__dev.scene.getObjectByName('cast-trajectory-preview').visible));
+ assert.equal(await page.locator('#motionLabCastMeter').count(),0);
+ assert(!await page.evaluate(()=>__dev.scene.getObjectByName('cast-trajectory-preview')));
+ assert.equal(await page.locator('#motionLabCastBar > .lab-block-info[hidden]').textContent(),'');
  await step(39);
- assert(!await page.evaluate(()=>__dev.scene.getObjectByName('cast-trajectory-preview').visible));
  let snapshot=await read();
  assert.equal(snapshot.mp,80,JSON.stringify(snapshot));
  assert(snapshot.sp<100,JSON.stringify(snapshot));
@@ -279,5 +311,5 @@ try{
 
  assert.equal(await page.evaluate(()=>localStorage.getItem('sernbeld.save.v1')),normalSave,'Lab altered the normal world save');
  assert.deepEqual(errors,[]);
- console.log('PASS: mixed four-stage combo through light hit, heavy interruption, named two-action UI save and reload, keyboard/mobile casting and encounter');
+ console.log('PASS: mixed four-stage combo through light and heavy hits, blast interruption, independent cast/recovery movement, no cast overlay, named skill save and reload, keyboard/mobile casting');
 }finally{await browser?.close();server.kill();}

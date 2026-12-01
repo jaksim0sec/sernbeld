@@ -66,15 +66,25 @@ try {
     d.player.onGround=true;
     const before=d.player.stats.current('mana');
     const result=d.skills.start(config);
-    let played=false;
-    if(result.ok){for(let i=0;i<240;i++){d.combat.update(1/60);d.avatars.update(1/60,i/60,d.combat);played||=d.avatars.gestureLab?.active==='claude.combat.slash';}}
+    let played=false,protectedHit=null;
+    if(result.ok){for(let i=0;i<240;i++){
+      d.combat.update(1/60);d.avatars.update(1/60,i/60,d.combat);
+      played||=d.avatars.gestureLab?.active==='claude.combat.slash';
+      if(played&&!protectedHit){
+        const p=d.player,damage=d.combat.max*.24,hp=d.combat.hp;
+        d.combat.hurt(damage,{origin:{x:p.pos.x,y:p.pos.y,z:p.pos.z+1},reaction:'heavy'});
+        protectedHit={damageTaken:hp-d.combat.hp,damage,cast:d.combat.castLocked,reaction:d.combat.reaction};
+        p.stats.resetHealth();
+      }
+    }}
     const after=d.player.stats.current('mana'),active=d.combat.skillRunner?.isActive();
     d.combat.unequip(sword.definitionId);d.avatars.update(1/60,5,d.combat);
     const denied=d.skills.start(config),afterDenied=d.player.stats.current('mana');
-    return {validation,result,played,active,before,after,denied,afterDenied,saved:d.skills.library.get('browser-authored')};
+    return {validation,result,played,active,before,after,denied,afterDenied,protectedHit,saved:d.skills.library.get('browser-authored')};
   });
   assert.equal(authored.validation.ok,true);assert.equal(authored.result.ok,true);
   assert.equal(authored.played,true);assert.equal(authored.active,false);
+  assert(authored.protectedHit.cast&&authored.protectedHit.reaction===null&&Math.abs(authored.protectedHit.damageTaken-authored.protectedHit.damage)<1e-6,JSON.stringify(authored.protectedHit));
   assert.equal(authored.before-authored.after,5);assert.equal(authored.denied.ok,false);assert.equal(authored.afterDenied,authored.after);
   assert.equal(authored.saved.config.actions[0].action,'sword.slash');
   // Every registered authored fragment must use actual inventory equipment, not the lab proxy.

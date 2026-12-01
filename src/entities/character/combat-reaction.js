@@ -27,6 +27,7 @@ export function startCombatReaction(hit,position,yaw,weapon='none'){
   shove:launch?1.62:reaction==='heavy'?.32:0,shoveTime:launch?.74:.5,lock:launch?maxAge:reaction==='heavy'?.5:.16};
 }
 
+export const interruptsPlayerCast=hit=>hit?.reaction==='blast'||hit?.reaction==='fatal';
 export const reactionLocked=reaction=>!!reaction&&(reaction.fatal||reaction.age<reaction.lock);
 
 export function advanceCombatReaction(reaction,dt,move,{grounded=true}={}){

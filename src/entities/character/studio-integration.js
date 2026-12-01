@@ -1,4 +1,4 @@
-import {poseCombatReaction} from './combat-reaction.js';
+import {interruptsPlayerCast,poseCombatReaction} from './combat-reaction.js';
 import {applyCombatReaction} from '../../core/combat-resolver.js';
 import {normalizeStudioCharacter} from './appearance.js';
 import {pivotFootTarget} from './schoolyard-motion.js';
@@ -541,12 +541,14 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
   const grounded=!firstPerson&&player.onGround&&!player.swimming;
   const speed=Math.hypot(player.vel.x,player.vel.z);
   const support=grounded?sampleBodySupport(renderPos,player.pos.y,player.vel.x,player.vel.z,groundSurface):{y:renderPos.y,stepped:false};
-  gaitSpeed+=(speed-gaitSpeed)*(1-Math.exp(-dt*12));
+  const castLocked=combat?.castLocked===true;
+  if(castLocked)gaitSpeed=0;
+  else gaitSpeed+=(speed-gaitSpeed)*(1-Math.exp(-dt*12));
   let turnRate=0,turnStep=0;
   if(firstPerson)bodyYaw=aimYaw;
   else{
    const target=combat.swing?(combat.swing.aimYaw??player.yaw)+Math.PI:
-    player.keyboardSteering&&!player.swimming&&!player.slide?steeringYaw:
+    castLocked?bodyYaw:player.keyboardSteering&&!player.swimming&&!player.slide?steeringYaw:
     speed>.12?(player.moveHeading??Math.atan2(player.vel.x,player.vel.z)):bodyYaw;
    const delta=wrap(target-bodyYaw);
    turnStep=delta*(1-Math.exp(-(pose?17:11)*dt));
@@ -558,7 +560,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
    actor.group.quaternion.setFromAxisAngle(upAxis,bodyYaw);
   }
   const motion=animatePlayer(actor,dt,t,player,pose,activity?{}:equipped,{
-   first:firstPerson,runSpeed,turnRate:firstPerson?null:turnRate,turnStep,gaitSpeed,
+   first:firstPerson,runSpeed,turnRate:castLocked?0:firstPerson?null:turnRate,turnStep:castLocked?0:turnStep,gaitSpeed,
    gazeYaw:firstPerson?0:wrap(aimYaw-bodyYaw)
   });
   const {chest,eye,headRest,ankleRest}=bodyAnchors();
@@ -710,9 +712,9 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
   blendTraversalBoundary(dt,renderPos);
   gestureLab?.update(dt,combat,motion);
   const reaction=combat?.reaction;
-  const casting=gestureLab?.paidActive||externalActive?.();
-  if((casting&&reaction?.hit.reaction==='hit')||!poseCombatReaction(T,actor,reaction,solveCombatFoot,{first:firstPerson,groundSurface})){
-   applyCombatReaction(actor,reaction?.hit,reaction?.age);
+  if(reaction&&(!castLocked||interruptsPlayerCast(reaction.hit))&&
+   !poseCombatReaction(T,actor,reaction,solveCombatFoot,{first:firstPerson,groundSurface})){
+   applyCombatReaction(actor,reaction.hit,reaction.age);
   }
  }
  // Ground-adaptive two-segment leg pose. This is presentation only; it
