@@ -12,7 +12,7 @@ import {createResourceSkillRunner} from './src/core/skill-runner.js';
 import {executeThrustStage,labActionPolicy} from './src/core/combat-actions.js';
 import {getManaNature,manaNatureProfiles,tintMagicColor} from './src/core/mana-natures.js';
 import {skillImpactStyle} from './src/core/skill-fragments.js';
-import {createItemRuntime, extendItemDefinitions} from './src/core/shared-items.js';
+import {createItemRuntime, extendItemDefinitions, itemDefinitionGrade} from './src/core/shared-items.js';
 import {createRegionLifecycle} from './src/core/region-lifecycle.js';
 import {createNpcStateStore,selectNpcLine,npcLinePool,runNpcAction,createDialogueSession,createTopicSession} from './src/core/npc-dialogue.js';
 import {validateSkill, compileSkill} from './src/core/skill-engine.js';
@@ -4870,13 +4870,11 @@ var Hud = class {
     this.acc = 0;
   }
 };
-var RARITY = {
-  common: { name: "\uC77C\uBC18", color: "#cfd8d3", order: 0 },
-  uncommon: { name: "\uACE0\uAE09", color: "#86d68f", order: 1 },
-  rare: { name: "\uD76C\uADC0", color: "#74b9ff", order: 2 },
-  epic: { name: "\uC601\uC6C5", color: "#c592ff", order: 3 },
-  legendary: { name: "\uC804\uC124", color: "#ffc664", order: 4 }
-};
+// Catalog rarity aliases resolve to the shared grade palette and labels.
+var RARITY = Object.fromEntries(["low","common","uncommon","rare","epic","legendary","normal","high","heroic"].map(id=>{
+  const grade=itemDefinitionGrade(id);
+  return [id,{name:grade.label,color:grade.color,order:grade.rank,id:grade.id}];
+}));
 var ITEMS = {
   wind_blossom: { name: "\uBC14\uB78C\uAF43", value: 1, kind: "material", rarity: "common", icon: { shape: "flower", color: "#f5a6c9" }, desc: "\uC5D0\uD14C\uB974 \uB4E4\uD310 \uC5B4\uB514\uC11C\uB098 \uD53C\uB294 \uBD84\uD64D \uAF43. \uBC14\uB78C\uC774 \uC9C0\uB098\uAC00\uBA74 \uD5A5\uC774 \uC9D9\uC5B4\uC9C4\uB2E4." },
   mist_star: { name: "\uBCC4\uC548\uAC1C\uAF43", value: 2, kind: "material", rarity: "uncommon", icon: { shape: "flower", color: "#b9a4f4" }, desc: "\uBCF4\uB78F\uBE5B \uAF43\uC78E \uB05D\uC5D0 \uC774\uC2AC\uC774 \uB9FA\uD600 \uBCC4\uCC98\uB7FC \uBC18\uC9DD\uC778\uB2E4." },
@@ -5296,6 +5294,7 @@ var GameUI = class {
       const b = el("button", "slot");
       b.type = "button";
       b.style.setProperty("--rar", RARITY[ITEMS[id].rarity].color);
+      b.dataset.grade=RARITY[ITEMS[id].rarity].id;
       b.setAttribute("aria-pressed", String(id === this.selected));
       b.innerHTML = `<img alt="${ITEMS[id].name}" src="${iconURL(id)}"><span>${n}</span>`;
       b.addEventListener("click", () => {

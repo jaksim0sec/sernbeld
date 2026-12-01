@@ -67,3 +67,9 @@ assert.equal(reusable.get('test.specialized').motionId,sweep.motionId);
 assert.equal(reusable.getByMotion(sweep.motionId).id,sweep.id);
 assert.equal(productionSkillFragment('thrust').proceduralMotionId,'legacy.thrust');
 console.log('skill fragment registration and all authored motion bindings PASS');
+
+// Grade is shared metadata, not execution authority or a cost modifier.
+assert.equal(skillFragments.get('greatsword.gspin').grade,'high');
+assert.throws(()=>createSkillFragmentRegistry([{...sweep,grade:'bogus'}]),/Invalid fragment grade/);
+const oldGradeRecord={...sweep};delete oldGradeRecord.grade;
+assert.equal(createSkillFragmentRegistry([oldGradeRecord]).get(sweep.id).grade,'normal');

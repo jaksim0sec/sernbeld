@@ -17,7 +17,13 @@ const herbs={
  seashell:['조개껍데기','O03','biological',2,['material.shell','purpose.craft','purpose.decoration','property.coastal'],1,3,'pebble','#ded0b9'],
  wave_cap_mushroom:['물결갓버섯','P15','food',4,['material.fungus','purpose.cooking'],1,2,'mushroom','#a98e75']
 };
-export const gradeRegistry=Object.freeze(grades.map((id,rank)=>Object.freeze({id,rank,label:['하급','일반','상급','희귀','영웅','전설'][rank]})));
+// Shared item/skill content palette. IDs and ranks remain storage-compatible.
+const gradeColors=['#777780','#D7D4CA','#80B29B','#7BADD5','#B39AD9','#D6A05B'];
+export const gradeRegistry=Object.freeze(grades.map((id,rank)=>Object.freeze({id,rank,label:['하급','일반','상급','희귀','영웅','전설'][rank],color:gradeColors[rank]})));
+export const getGrade=id=>gradeRegistry.find(g=>g.id===id)??null;
+// Legacy catalog rarity is not the individual equipment record's grade.
+const legacyGradeIds=Object.freeze({common:'normal',uncommon:'high',rare:'rare',epic:'heroic',legendary:'legendary'});
+export const itemDefinitionGrade=rarity=>getGrade(Object.hasOwn(legacyGradeIds,rarity)?legacyGradeIds[rarity]:rarity);
 export const tagRegistry=Object.freeze([...new Set(Object.values(herbs).flatMap(h=>h[4]))]);
 export const statRegistry=Object.freeze(['dmg','rate','reach']);
 export const capabilityRegistry=Object.freeze({ingredient:{implementationState:'planned',effectHandlerId:null},equip:{implementationState:'available',effectHandlerId:'equip'}});

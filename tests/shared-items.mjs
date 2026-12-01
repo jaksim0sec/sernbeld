@@ -1,4 +1,4 @@
-import {createItemRuntime,extendItemDefinitions} from '../src/core/shared-items.js';
+import {createItemRuntime,extendItemDefinitions,gradeRegistry,getGrade,itemDefinitionGrade} from '../src/core/shared-items.js';
 function runTests(createItemRuntime,extendItemDefinitions){
  let n=0;const assert=(c,m)=>{if(!c)throw Error(m)};const eq=(a,b,m)=>assert(JSON.stringify(a)===JSON.stringify(b),m);
  const items=extendItemDefinitions({flower:{kind:'material',rarity:'common',name:'flower',value:2},sword:{kind:'weapon',rarity:'common',name:'sword',value:15,price:15,dmg:14,rate:1.6,reach:2.1}});
@@ -206,3 +206,12 @@ function runGatherOfferTests(){
  return 16;
 }
 console.log('PASS shared item gather and offer operations: '+runGatherOfferTests()+' checks');
+
+const palette=['#777780','#D7D4CA','#80B29B','#7BADD5','#B39AD9','#D6A05B'];
+if(JSON.stringify(gradeRegistry.map(g=>g.color))!==JSON.stringify(palette))throw Error('shared grade palette mismatch');
+if(gradeRegistry.map(g=>g.id).join(',')!=='low,normal,high,rare,heroic,legendary')throw Error('grade IDs changed');
+for(const [legacy,id] of Object.entries({common:'normal',uncommon:'high',rare:'rare',epic:'heroic',legendary:'legendary',low:'low'})){
+ if(itemDefinitionGrade(legacy)!==getGrade(id))throw Error('legacy mapping mismatch '+legacy);
+}
+if(getGrade('unknown')!==null||itemDefinitionGrade('unknown')!==null||!Object.isFrozen(getGrade('high')))throw Error('invalid grade contract');
+console.log('PASS shared grade palette and legacy mapping');

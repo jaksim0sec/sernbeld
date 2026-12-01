@@ -6,7 +6,7 @@ import {createItemRuntime,extendItemDefinitions} from '../../core/shared-items.j
 import {createSkillRunner,createResourceActionRunner} from '../../core/skill-runner.js';
 import {createLabActionPlan,labActionPolicy} from '../../core/combat-actions.js';
 import {validManaNature,defaultManaNature} from '../../core/mana-natures.js';
-import {productionSkillFragment,skillFragments,fragmentMotionMatches} from '../../core/skill-fragments.js';
+import {productionSkillFragment,skillFragments,fragmentMotionMatches,skillFragmentGrade} from '../../core/skill-fragments.js';
 
 const CATS=[['combat','전투'],['stance','기본 자세'],['reaction','상태 반응'],['social','대화'],['carry','운반'],['life','생활'],['emotion','감정'],['food','식사']];
 const TYPES={none:'맨손',sword:'한손검',greatsword:'대검',spear:'장창',wand:'마법봉',bow:'활'};
@@ -52,7 +52,7 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
    quickType=type;quickSkills.replaceChildren();
    const fragments=skillFragments.list().filter(f=>f.legacyMotionAlias&&f.weaponTypes.includes(type)&&fragmentMotionMatches(f,registry?.get(f.motionId)));
    for(const f of fragments){
-    const b=element('button','',f.name);b.type='button';b.dataset.gestureQuickSkill=f.motionId;b.dataset.skillFragmentId=f.id;
+    const b=element('button','',f.name);b.type='button';b.dataset.gestureQuickSkill=f.motionId;b.dataset.skillFragmentId=f.id;const grade=skillFragmentGrade(f.id);b.style.setProperty('--rar',grade.color);b.dataset.grade=grade.id;b.title=grade.label;
     b.onclick=()=>equipSkill(f.id);quickSkills.append(b);
    }
    quickSkills.hidden=!fragments.length;
@@ -293,7 +293,7 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
    const title=element('span','display:block;font-weight:700;',label(r));
    const meta=[...r.fieldTags.map(x=>FIELDS[x]??x),...r.weaponTypes.map(x=>TYPES[x]??x),r.loop?'반복':r.duration.toFixed(1)+'초'];
    b.append(title,element('span','display:block;color:#b8b8b8;font-size:.7rem;margin-top:.2rem;',meta.join(' · ')));
-   if(r.category==='combat'){const f=fragmentForMotion(r);b.disabled=!f;b.dataset.skillFragmentId=f?.id??'';b.setAttribute('aria-pressed',String(!!f&&f.id===fragmentId));title.textContent=(f?.id===fragmentId?'장착됨 · ':'장착 · ')+fragmentLabel(r);}
+   if(r.category==='combat'){const f=fragmentForMotion(r);b.disabled=!f;b.dataset.skillFragmentId=f?.id??'';b.setAttribute('aria-pressed',String(!!f&&f.id===fragmentId));title.textContent=(f?.id===fragmentId?'장착됨 · ':'장착 · ')+fragmentLabel(r);if(f){const grade=skillFragmentGrade(f.id);b.dataset.grade=grade.id;b.style.setProperty('--rar',grade.color);b.style.boxShadow='inset 0 -2px 0 var(--rar)';title.title=grade.label;}}
    b.onclick=()=>play(r.id);list.append(b);
   }
   if(!records.length)list.append(element('p','color:#b8b8b8;','해당 조합의 참조 모션 없음'));

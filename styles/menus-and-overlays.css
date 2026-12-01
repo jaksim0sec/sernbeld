@@ -146,3 +146,9 @@
 /* Temporary NPC development overlay; remove after NPC behavior/conversation work stabilizes. */
 .labels .npc-dev-status{font-size:.7rem;padding:.3rem .55rem;white-space:nowrap;backdrop-filter:none;-webkit-backdrop-filter:none}
 .labels .npc-dev-status[hidden]{display:none}
+
+/* Shared content grade, distinct from neutral control/selection state. */
+.slot[data-grade]{background:linear-gradient(160deg,color-mix(in srgb,var(--rar) 12%,#222226),color-mix(in srgb,var(--rar) 55%,#222226));box-shadow:inset 0 -2px 0 var(--rar)}
+.slot[data-grade][aria-pressed="true"]{border:2px solid var(--ui-menu-light);box-shadow:inset 0 -2px 0 var(--rar),0 0 14px rgba(233,237,236,.09)}
+.info .rar[style*="--rar"]::before{content:"";display:inline-block;width:.6rem;height:.6rem;margin-right:.35rem;border-radius:50%;background:var(--rar);box-shadow:0 0 0 1px #0003;vertical-align:baseline}
+.motion-lab-quick-row [data-skill-fragment-id]{box-shadow:inset 0 -2px 0 var(--rar)}
