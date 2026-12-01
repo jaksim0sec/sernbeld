@@ -296,8 +296,10 @@ export function solveThirdBoom({feet,bodyFeet=feet,aimY,yaw,pitch,near,fov,aspec
  const sy=Math.sin(yaw),cy=Math.cos(yaw),sp=Math.sin(pitch),cp=Math.cos(pitch);
  const direction={x:sy*cp,y:-sp,z:cy*cp};
  const right={x:cy,y:0,z:-sy},up={x:sy*sp,y:cp,z:cy*sp};
- const pivot={x:feet.x,y:feet.y+1.23,z:feet.z};
- const target={x:feet.x,y:aimY+1.23,z:feet.z};
+ // One shared third-person framing height for initial cuts and continuous follow.
+ const pivotHeight=1.43;
+ const pivot={x:feet.x,y:feet.y+pivotHeight,z:feet.z};
+ const target={x:feet.x,y:aimY+pivotHeight,z:feet.z};
  const h=Math.tan(fov*Math.PI/360)*near+.025,w=h*Math.max(.5,aspect);
  const point=(length,x=0,y=0)=>({
   x:target.x+direction.x*length+right.x*(x+shoulder)+up.x*y,

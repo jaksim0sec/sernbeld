@@ -163,3 +163,19 @@ console.log('PASS camera comfort:',JSON.stringify(regression(smoothCameraHeight,
  }
  console.log('PASS traversal fallback hysteresis: 48 cases at 30/60/120fps');
 }
+
+{
+ const free=(_o,_d,limit)=>limit;
+ const base={feet:{x:0,y:0,z:0},aimY:0,yaw:0,pitch:0,near:.2,fov:65,aspect:9/16,
+  height:1.76,previous:3.1,dt:1/60};
+ for(const reset of [true,false])for(const shoulder of [0,.25]){
+  const origins=[];
+  const q=solveThirdBoom({...base,reset,shoulder,worldRay:(o,d,l)=>{origins.push(o.y);return free(o,d,l);}});
+  if(q.fallback||Math.abs(q.position.y-1.43)>1e-8||Math.abs(q.boom-3.1)>1e-8)
+   throw Error('Third-person framing differs between initial and follow camera');
+  if(!origins.length||origins.some(y=>Math.abs(y-1.43)>1e-8))throw Error('Collision pivot differs from framing height');
+ }
+ const raised=solveThirdBoom({...base,reset:false,feet:{x:0,y:2,z:0},aimY:1.8,worldRay:free});
+ if(raised.fallback||Math.abs(raised.position.y-3.23)>1e-8)throw Error('Smoothed terrain follow lost shared height');
+ console.log('PASS raised third-person framing: initial, follow, shoulder, smoothed height, collision origin');
+}
