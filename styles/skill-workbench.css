@@ -208,24 +208,6 @@ body.skill-editing > :is(.hud-rail,.bar,.prompt,.toasts,.banner,.labels,.speech,
 .skill-cycle-order{align-items:center}
 .skill-cycle-order .skill-cycle-text{min-height:var(--seed-touch)}
 .skill-cycle-order .skill-mini-remove{position:static;translate:none;margin-left:auto;width:auto;height:var(--seed-touch);padding:0 .55rem;flex-direction:row;gap:.25rem;border-radius:var(--seed-radius-pill)}
-@media(orientation:portrait){
-  .skill-cycle-library{top:3.5rem;left:.5rem;right:.5rem;translate:none;max-width:none;justify-content:center}
-  .skill-cycle-library .skill-field{width:auto;flex:1;min-width:0}
-  /* The sheet is anchored to the bottom and reserves its own action/footer area.
-     The circle remains accessible above it while dragging a tile. */
-  .skill-stage{--skill-sheet-height:min(49dvh,26rem);--skill-page-space:0rem}
-  .skill-stage.has-pages{--skill-page-space:2.5rem}
-  .skill-stage.is-inspecting .skill-main{left:50%;top:calc((100% - var(--skill-sheet-height) + 6.6rem - var(--skill-page-space))/2);width:min(88vw,max(9rem,calc(100dvh - var(--skill-sheet-height) - 7.25rem - var(--skill-page-space))),26rem);transform:translate(-50%,-50%);transition:left var(--seed-motion-sheet),top var(--seed-motion-sheet),width var(--seed-motion-sheet),transform var(--seed-motion-sheet)}
-  .skill-stage.is-inspecting .skill-mini{left:0;right:0;top:auto;bottom:0;width:auto;height:var(--skill-sheet-height);border-radius:var(--seed-radius-sheet) var(--seed-radius-sheet) 0 0;padding:.1rem 1rem 5.5rem;background:var(--seed-panel);box-shadow:var(--seed-sheet-shadow);animation:skill-sheet-enter var(--seed-motion-sheet) both}
-  .skill-sheet-handle{min-height:2.75rem;padding:0 .05rem}
-  .skill-sheet-grip{display:block;position:absolute;left:50%;top:.65rem;translate:-50% 0;width:2.3rem;height:.25rem;border-radius:2rem;background:var(--seed-gray4)}
-  .skill-sheet-content{gap:.55rem}
-  .skill-stage.is-inspecting .skill-cycle-pages{left:50%;bottom:calc(var(--skill-sheet-height) + .05rem);top:auto;z-index:6}
-  .skill-palette-grid{grid-template-columns:repeat(auto-fill,minmax(3.65rem,1fr))}
-  .skill-stage.is-inspecting .skill-tools{z-index:7;bottom:.65rem}
-  .skill-stage.is-inspecting ~ .skill-status{bottom:4.15rem;z-index:8}
-  .skill-status{bottom:3.5rem}
-}
 @media(prefers-reduced-motion:reduce){.skill-slot{transition:none!important}}
 
 @keyframes skill-sheet-enter{from{transform:translateY(100%);opacity:.65}to{transform:translateY(0);opacity:1}}
@@ -261,13 +243,50 @@ body.skill-editing > :is(.hud-rail,.bar,.prompt,.toasts,.banner,.labels,.speech,
   .skill-workbench{--skill-header:6.6rem}
   .skill-workbench .skill-cycle-library{top:3.55rem;left:.65rem;right:.65rem}
 }
+/* Portrait follows the character editor's viewer + bottom-sheet layout.
+   Grid rows own the available space; no full-height absolute toolbar. */
 @media(orientation:portrait){
-  .skill-workbench{--skill-header:6.6rem}
-  .skill-workbench .skill-cycle-library{top:3.55rem;left:.65rem;right:.65rem}
-  .skill-workbench .skill-stage.is-inspecting .skill-main{left:50%;top:calc((100% - var(--skill-sheet-height) + var(--skill-header) - var(--skill-page-space))/2);width:min(88vw,max(0rem,calc(100dvh - var(--skill-sheet-height) - var(--skill-header) - var(--skill-page-space) - .5rem)),26rem)}
-  .skill-workbench .skill-stage.is-inspecting .skill-mini{top:auto;bottom:0;padding:.1rem .85rem 2.8rem}
-  .skill-workbench .skill-stage.is-inspecting .skill-cycle-pages{bottom:calc(var(--skill-sheet-height) + .05rem)}
-  .skill-workbench .skill-stage.is-inspecting ~ .skill-status{left:50%;width:calc(100% - 1.7rem);bottom:.5rem}
+  .skill-workbench{--skill-header:6.6rem;--skill-view-height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
+  .skill-workbench .skill-stage{
+    --skill-page-space:0rem;--skill-bottom-reserve:2.4rem;
+    --skill-sheet-height:min(42dvh,26rem,max(0rem,calc(var(--skill-view-height) - var(--skill-header) - var(--skill-page-space) - 9rem)));
+    display:grid;grid-template-columns:minmax(0,1fr);
+    grid-template-rows:3.5rem 3.1rem minmax(0,1fr) auto var(--skill-bottom-reserve);
+    min-width:0;min-height:0
+  }
+  .skill-workbench .skill-stage.has-pages{--skill-page-space:2.75rem}
+  .skill-workbench .skill-stage.is-inspecting{--skill-bottom-reserve:var(--skill-sheet-height)}
+  .skill-workbench .skill-stage .skill-tools{
+    position:relative;grid-row:1;grid-column:1;place-self:center end;
+    inset:auto;translate:none;align-items:center;height:max-content;
+    margin-right:.65rem;max-width:calc(100% - 6.85rem)
+  }
+  .skill-workbench .skill-cycle-library{
+    position:relative;grid-row:2;grid-column:1;align-self:center;
+    inset:auto;translate:none;width:auto;min-width:0;margin:0 .65rem
+  }
+  .skill-workbench .skill-stage .skill-main,
+  .skill-workbench .skill-stage.is-inspecting .skill-main{
+    position:relative;grid-row:3;grid-column:1;place-self:center;
+    inset:auto;translate:none;transform:none;
+    width:min(88vw,26rem,max(0rem,calc(var(--skill-view-height) - var(--skill-header) - var(--skill-bottom-reserve) - var(--skill-page-space) - .5rem)));
+    transition:none
+  }
+  .skill-workbench .skill-stage .skill-cycle-pages{
+    position:relative;grid-row:4;grid-column:1;place-self:center;
+    inset:auto;translate:none;min-height:2.75rem
+  }
+  .skill-workbench .skill-stage.is-inspecting .skill-mini{
+    position:relative;grid-row:5;grid-column:1;align-self:stretch;
+    inset:auto;translate:none;transform:none;width:100%;height:100%;min-height:0;
+    border-radius:var(--seed-radius-sheet) var(--seed-radius-sheet) 0 0;
+    padding:.1rem 1rem 2.8rem;background:var(--seed-panel);
+    box-shadow:var(--seed-sheet-shadow);animation:skill-sheet-enter var(--seed-motion-sheet) both
+  }
+  .skill-workbench .skill-sheet-handle{min-height:1.75rem;padding:0 .05rem}
+  .skill-sheet-grip{display:block;position:absolute;left:50%;top:.65rem;translate:-50% 0;width:2.35rem;height:.25rem;border-radius:1rem;background:var(--seed-gray3)}
+  .skill-workbench .skill-sheet-content{gap:.55rem}
+  .skill-workbench .skill-stage.is-inspecting ~ .skill-status{left:50%;width:calc(100% - 2rem);bottom:.5rem}
 }
 @media(orientation:portrait) and (max-width:360px){
   .skill-workbench .skill-tool{padding:0 .4rem}
