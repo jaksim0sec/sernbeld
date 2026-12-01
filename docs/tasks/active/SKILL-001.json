@@ -1,0 +1,42 @@
+{
+  "id": "SKILL-001",
+  "status": "planned",
+  "baseline": "58c60c2cc1fb37834ed6d43fa4b3b13ba42a176d",
+  "detail": "docs/tasks/active/SKILL-001.md",
+  "scope": [
+    "src/core/skill-engine.js",
+    "src/core/skill-fragments.js",
+    "src/core/skill-library.js",
+    "src/core/skill-runner.js",
+    "src/core/entity-stats.js",
+    "src/core/combat-actions.js",
+    "src/ui/skill-workbench.js",
+    "src/entities/character/studio-integration.js",
+    "src/entities/character/gesture-lab.js",
+    "src/gameplay/gameplay.part.js",
+    "index.html",
+    "styles/hud.css",
+    "game.js",
+    "sw.js",
+    "tests/skill-engine.mjs",
+    "tests/skill-library.mjs",
+    "tests/skill-runner.mjs",
+    "tests/entity-stats.mjs",
+    "tests/paid-combat.mjs",
+    "tests/custom-skills-browser.mjs",
+    "tests/mobile-controls-browser.mjs",
+    "tests/skill-orbit.mjs",
+    "docs/tasks/active/SKILL-001.md",
+    "docs/tasks/active/SKILL-001.json"
+  ],
+  "contracts": [
+    "docs/contracts/DELIVERABLES.md",
+    "docs/validation/VALIDATION_POLICY.md",
+    "docs/superpowers/specs/2026-11-30-stat-system-design.md",
+    "docs/UI_UX_DESIGN_GUIDELINES.md"
+  ],
+  "dependencies": [
+    "STAT-001"
+  ],
+  "next": "SKILL-001/T1: coordinate overlapping STAT-001 scope before acquiring ownership; implement one-press paid-slot cycle, zero-mana basics, stat/regen and migration with direct regressions."
+}
