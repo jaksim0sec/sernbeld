@@ -190,21 +190,21 @@ try{
   if(relative(w).angleTo(standing)>.15)throw Error('Armed gait did not settle to stance');
   if(l.weaponObject!==w||!w.visible)throw Error('Movement discarded weapon');
   // Stationary keyboard rotation uses the existing locomotion pivot.
-  const p=d.player,prior={keyboard:p.keyboardSteering,facing:p.facingYaw};
+  const p=d.player,prior={keyboard:p.keyboardSteering,facing:p.facingYaw,heading:p.heading};
   p.keyboardSteering=true;
-  p.facingYaw=p.yaw;
+  p.facingYaw=p.yaw;p.faceToward(p.yaw);
   p.vel.x=p.vel.z=0;
   for(let n=0;n<60;n++)d.avatars.update(1/60,3+n/60,d.combat);
   const start=a.B.shin_left.quaternion.clone(),root=a.group.quaternion.clone();
   let pivotLeg=false;
   for(let n=0;n<60;n++){
-   p.facingYaw+=.045;
+   p.faceToward(p.heading+.045);
    d.avatars.update(1/60,4+n/60,d.combat);
    if(a.B.shin_left.quaternion.angleTo(start)>.10)pivotLeg=true;
    if(relative(w).angleTo(standing)>.55)throw Error('Pivot lost equipped grip orientation');
   }
   if(a.group.quaternion.angleTo(root)<.6||!pivotLeg)throw Error('Armed stationary turn froze the legs');
-  p.keyboardSteering=prior.keyboard;p.facingYaw=prior.facing;
+  p.keyboardSteering=prior.keyboard;p.faceToward(prior.heading);p.facingYaw=prior.facing;
   // Traversal presentation is evaluated even when the avatar traversal branch returns early.
   const oldSwim=p.swimming;p.swimming=true;
   for(let n=0;n<30;n++)d.avatars.update(1/60,6+n/60,d.combat);
@@ -286,6 +286,7 @@ try{
   if(!l.equipWeapon('greatsword')||!l.equipSkill('claude.combat.gsweep'))throw Error('Training weapon setup failed');
   for(let i=0;i<60;i++)d.avatars.update(1/60,i/60,d.combat);
   if(!l.attack({mana:0}))throw Error('Training attack refused');
+  if(!d.combat.castLocked)throw Error('An equipped cast must lock movement before its first pose update');
   for(let i=0;i<100;i++){d.avatars.update(1/60,1+i/60,d.combat);target.update(1/60);}
   if(target.state.hits!==1||target.state.z>=-4.1||target.combat.health()!==76)throw Error('Training target did not take damage exactly once');
   d.reset();if(target.state.hits||target.state.z!==-4||target.combat.health()!==100||d.playerHealth.health()!==100)throw Error('Training reset failed');

@@ -31,7 +31,7 @@ export function createPlayerSkillAim(player){
   },
   commit(direction){
    const length=Math.hypot(direction.x,direction.z);
-   if(length>1e-5)yaw=Math.atan2(-direction.x,-direction.z);
+   if(length>1e-5){yaw=Math.atan2(-direction.x,-direction.z);player.faceToward?.(yaw);}
    pitch=Math.atan2(direction.y,length);
   }
  };

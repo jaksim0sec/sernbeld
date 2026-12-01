@@ -56,6 +56,44 @@ try {
   assert.deepEqual(recovered.saved,result.stored,'custom skill lost after reload');
   assert.equal(recovered.version,1);
   assert.equal(recovered.hasGuild,false);
+  const frameOrder=await page.evaluate(()=>{
+    const d=__dev,p=d.player,settings=d.Save.data.settings,mode=d.avatars.mode;
+    d.renderer.setAnimationLoop(null);
+    const order=[],patches=[];
+    const wrap=(object,method,label,observe)=>{
+      const original=object[method];patches.push([object,method,original]);
+      object[method]=function(...args){
+        order.push(label);const result=original.apply(this,args);observe?.(result,args);return result;
+      };
+    };
+    const previous={view:settings.view,yaw:p.yaw,pitch:p.pitch,heading:p.heading};
+    let looked=null,attack=null,npcCamera=false;
+    d.avatars.setThird(true,{persist:false});
+    settings.view='first'; // The active runtime view is the aim authority.
+    d.input.lookX=.48;d.input.attackQueued=true;
+    wrap(p,'look','look',()=>looked=p.yaw);
+    wrap(d.combat,'attack','attack',()=>attack=d.combat.swing?.aimYaw);
+    wrap(p,'advance','movement');
+    wrap(d.combat,'update','combat');
+    wrap(d.avatars,'prepareFrame','displacement');
+    wrap(d.rig,'update','rig');
+    wrap(d.avatars,'update','pose');
+    wrap(d.avatars,'applyThirdCamera','camera');
+    wrap(d.folk,'update','npc',(_result,args)=>npcCamera=args[4].distanceTo(d.camera.position)<1e-9);
+    wrap(d.terrain,'update','terrain');
+    wrap(d.renderer,'render','render');
+    try{d.frame();}
+    finally{
+      for(const [object,method,original] of patches)object[method]=original;
+      d.combat.swing=null;d.combat.queued=false;
+      d.avatars.setThird(mode==='third',{persist:false});
+      settings.view=previous.view;p.yaw=previous.yaw;p.pitch=previous.pitch;p.faceToward(previous.heading);
+    }
+    return {order,looked,attack,npcCamera};
+  });
+  assert.deepEqual(frameOrder.order,['look','attack','movement','combat','displacement','rig','pose','camera','npc','terrain','render']);
+  assert(frameOrder.npcCamera&&Number.isFinite(frameOrder.attack)&&Math.abs(frameOrder.looked-frameOrder.attack)<.001,JSON.stringify(frameOrder));
+  console.log('WORLD COMBAT FRAME '+JSON.stringify(frameOrder));
   const authored=await page.evaluate(async()=>{
     const d=window.__dev;d.renderer.setAnimationLoop(null);await d.skills.loadAuthored();d.frame();
     const config={discipline:'physical',manaInjection:5,actions:[{action:'sword.slash',share:100,repeat:1,speed:1,power:1,manaNature:'erosion'}]};

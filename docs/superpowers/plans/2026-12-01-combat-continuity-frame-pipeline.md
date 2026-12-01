@@ -2,7 +2,7 @@
 
 **Repository:** `jaksim0sec/sernbeld`  
 **Integration branch:** `main`  
-**Status:** PROPOSED; implementation and runtime verification NOT RUN.  
+**Status:** PARTIAL; see the STAT-001 continuation checkpoint for evidence and remaining gates.\
 **Related active work:** [STAT-001](../../tasks/active/STAT-001.md), [GARMENT-001](../../tasks/active/GARMENT-001.md).
 
 ## 0. Objective and prerequisites

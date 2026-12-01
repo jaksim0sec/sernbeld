@@ -11,8 +11,8 @@ const game=readFileSync(new URL('../src/gameplay/gameplay.part.js',import.meta.u
 const slice=(a,b)=>{const i=game.indexOf(a),j=game.indexOf(b,i);assert(i>=0&&j>i);return game.slice(i,j);};
 const FISTS={dmg:10,rate:1,reach:2.1,model:null};
 const Combat=new Function('createResourceSkillRunner','executeThrustStage','createPlayerSkillAim','Save','Inventory','ITEMS','FISTS','PLAYER','clamp2','maktwoWorldRay','Wallet','interruptsPlayerCast',slice('function maktwoAttackSpec','function maktwoAttackPose')+slice('var Combat = class','var hud = new Hud()')+'return Combat;')(createResourceSkillRunner,executeThrustStage,createPlayerSkillAim,{data:{mastery:{physicalControl:3},settings:{view:'third'}}},{equipped:()=>null},{},FISTS,{height:1.7},(x,a,b)=>Math.max(a,Math.min(b,x)),(_o,_d,n)=>n,{get:()=>0},interruptsPlayerCast);
-function fixture(){const stats=createEntityStats(),registry=createEntityRegistry(),events=[],player={stats,mode:'walk',pos:{x:0,y:0,z:0},yaw:0,pitch:0,stamina:100};
-const combat=new Combat({player,rig:{dipV:0},ui:{hurt(){}},view:{setWeapon(){}}});
+function fixture(options={}){const stats=createEntityStats(),registry=createEntityRegistry(),events=[],player={stats,mode:'walk',pos:{x:0,y:0,z:0},yaw:0,pitch:0,stamina:100};
+const combat=new Combat({player,rig:{dipV:0},ui:{hurt(){}},view:{setWeapon(){}},...options});
 const target=createCombatHealth();
 registry.register({id:'player',kind:'player',region:'lab',ref:player,capabilities:{stats,combat:{alive:()=>true,health:()=>combat.hp,receive:e=>combat.hurt(e.damage,e),body:()=>({x:0,y:0,z:0,height:1.7,radius:.3})}}});
 registry.register({id:'target',kind:'target',region:'lab',ref:target,capabilities:{combat:{...target,body:()=>({x:0,y:0,z:-1.3,height:1.7,radius:.3})}}});
@@ -24,6 +24,21 @@ assert.equal(f.events.length,2);assert.deepEqual(f.events.map(e=>e.mana),[4,3]);
 const f=fixture();assert.equal(f.combat.startSkill(config).ok,true);f.combat.update(.3);f.player.swimming=true;f.combat.update(1);assert.equal(f.events.length,1);assert.equal(f.stats.current('mana'),96);
 const rejected=fixture();assert.equal(rejected.combat.startSkill({...config,manaInjection:101}).ok,false);assert.equal(rejected.stats.current('mana'),100);assert.equal(rejected.events.length,0);
 console.log('PASS: actual Kael Combat class: paid stages, frame partition, no duplicate visual hit, cancellation and insufficient mana');
+
+for(const dt of [1/20,1/30,1/60,1/120,.094]){
+ const attempts=[fixture(),fixture({lab:true,thrustProfile:{basePower:FISTS.dmg,reach:FISTS.reach,height:1.52}})];
+ const results=attempts.map(({combat,stats,target,events,player})=>{
+  const stages=[];
+  assert(combat.startSkill(config,{onStage:(_step,index,result)=>stages.push({index,direction:result.direction})}).ok);
+  combat.update(dt);player.yaw=.62;
+  for(let t=0;t<2;t+=dt)combat.update(dt);
+  return {mana:stats.current('mana'),stamina:stats.current('stamina'),hp:target.health(),stages,
+   completed:!combat.skillRunner.isActive(),hits:events.map(event=>[event.stageId,event.damage,event.mana])};
+ });
+ assert.deepEqual(results[0],results[1]);
+ assert(results[0].completed&&results[0].stages.length===2);
+}
+console.log('PASS: equivalent world/lab cast direction, receipts, damage and completion at four rates and a long frame');
 
 const authoredRecord={id:'claude.combat.slash',category:'combat',weaponTypes:['sword'],fieldTags:['physical'],duration:1.2};
 const authority={weaponType:'sword',motionRegistry:{get:id=>id===authoredRecord.id?authoredRecord:null},canExecute:()=>true};
@@ -53,7 +68,7 @@ for(const record of authoredClips)for(const speed of [.75,1,1.25]){
   assert(Math.abs(fade/(speed*PLAYER_RECOVERY_RATE)-Math.min(.18,(duration-recovery)/(speed*PLAYER_RECOVERY_RATE)))<1e-9);
   assert(expected>=(recovery+(duration-recovery)/2)/speed&&expected<=duration/speed+1e-9);
  }else assert.equal(fade,.18);
- for(const dt of [1/60,1/30,1/20,.12]){
+ for(const dt of [1/120,1/60,1/30,1/20,.12]){
   state.elapsed=0;let seconds=0;
   while(state.elapsed+1e-9<duration){state.elapsed+=motionDelta(state,dt);seconds+=dt;assert(seconds<=duration/speed+dt+1e-9);}
   assert(seconds+1e-9>=expected&&seconds<=expected+dt+1e-9,record.id);

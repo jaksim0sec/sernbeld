@@ -250,7 +250,7 @@ AP·실제 피해·피격 단계·특수 효과 계약, 실제 상호 공격과 
 
 ## T7 Frame consistency and shared combat execution
 
-- Status: PROPOSED; implementation and direct verification NOT RUN.
+- Status: PARTIAL. Implemented in the recovered checkpoint. Node parity and Chromium frame-order checks passed. Heading prerequisite alignment remains open.
 - Plan: [Combat Continuity & Frame Pipeline Integration](../../superpowers/plans/2026-12-01-combat-continuity-frame-pipeline.md#t7-frame-consistency-and-shared-combat-execution).
 - Goal: resolve same-frame look, movement, knockback/root-motion, pose, final camera and camera-dependent updates; consolidate equivalent world/lab combat execution without duplicating resource receipts, stage completion, refunds or contact authority.
 - Acceptance: actual frame-stage traces and equivalent-input combat outputs agree; final position and camera are synchronized; no double advancement; existing heading semantics are preserved. Confirm heading prerequisite against the refreshed main before editing; do not blindly reapply.
@@ -258,7 +258,7 @@ AP·실제 피해·피격 단계·특수 효과 계약, 실제 상호 공격과 
 
 ## T8 Animation and action continuity
 
-- Status: PROPOSED; implementation and direct verification NOT RUN.
+- Status: PARTIAL. Implemented in the recovered checkpoint. Authored chains, aim lock, re-aim, interruption and return to movement passed Chromium. Follow-up input and visual quality still need direct review.
 - Plan: [T8](../../superpowers/plans/2026-12-01-combat-continuity-frame-pipeline.md#t8-animation-and-action-continuity).
 - Goal: remove unintended neutral-pose resets and preserve pose, weapon and action continuity between authored attacks and transitions to movement/reaction; restore appropriate control at eligible phase boundaries without altering committed contacts or refund rules.
 - Acceptance: continuous measured pose handoffs and predictable re-aiming; no duplicate or reset under rapid input; authored timing and foot-plant contracts preserved.
@@ -266,7 +266,7 @@ AP·실제 피해·피격 단계·특수 효과 계약, 실제 상호 공격과 
 
 ## T9 Combat interaction and spatial consistency
 
-- Status: PROPOSED; implementation and direct verification NOT RUN.
+- Status: PARTIAL. Recovered implementation covers melee reachability, spacing and committed release on disengagement. General encounter replay passed. Wall, elevation and target-loss cases need targeted verification.
 - Plan: [T9](../../superpowers/plans/2026-12-01-combat-continuity-frame-pipeline.md#t9-combat-interaction-and-spatial-consistency).
 - Goal: synchronize visible contact, damage and reaction; improve existing pursuit, engagement spacing and obstacle/elevation handling; prevent unintended tracking of defeated targets.
 - Acceptance: readable contact causality, appropriate spacing and clean disengagement in single/multiple enemy scenarios while preserving committed actions, world effects and resource contracts.
@@ -274,7 +274,7 @@ AP·실제 피해·피격 단계·특수 효과 계약, 실제 상호 공격과 
 
 ## T10 Camera stability and combat readability
 
-- Status: PROPOSED; implementation and direct verification NOT RUN.
+- Status: PARTIAL. Recovered implementation covers third-person dip, boom recovery and hazard cue timing. Camera-comfort and same-frame dip passed. Combat replays near walls in both views and physical-device feel remain open.
 - Plan: [T10](../../superpowers/plans/2026-12-01-combat-continuity-frame-pipeline.md#t10-camera-stability-and-combat-readability).
 - Goal: collision-safe third-person hit/landing dip, stable boom response and readable anticipation/active/impact/lingering effects without changing established camera composition or effect identity.
 - Acceptance: camera-comfort and actual encounter replay in both views; final camera collision safety, same-frame response and distinguishable danger timing.
@@ -283,6 +283,7 @@ AP·실제 피해·피격 단계·특수 효과 계약, 실제 상호 공격과 
 ### T7–T10 integrated gate and continuity
 
 - User-requested follow-up L work based on recording 16269.mp4 and the supplied frame-pipeline proposal. Four independently meaningful implementation stages, appended without renumbering existing T1–T6. The detailed English plan is authoritative for preservation, exclusions, exact scenarios and regression requirements.
-- All required Node/browser/build checks and real-device quality gates in the plan remain NOT RUN for this follow-up; previous T1–T6 evidence, pending Kael content, support FX decisions and other existing gates remain intact. Do not treat earlier passes as verification of new stages.
-- Existing shared-runtime ownership remains with STAT-001. No new active task or overlapping runtime ownership is created; coordinate any additional paths with existing owners before implementation.
-- Next: STAT-001/T7, refresh main, confirm heading prerequisite and baseline failures, then implement and directly verify the frame pipeline and shared combat path.
+- Baseline 19c4928 lacks the heading prerequisite. The recovered tree contains its main simulation ownership and pose write-back removal, plus changes to keyboard yaw initialization and third-person locomotion heading selection. Compare these differences with the supplied heading-unification patch before integrating. The r180 skeleton-cache fix remains in the baseline.
+- Checkpoint fixes preserve first-stage aim at cast input and keep equipped paid casts locked before the first pose and across stage boundaries.
+- Node build/core/world 35/35 PASS on the checkpoint. Chromium lab encounter and gesture lab PASS, including frame order, one displacement per frame, same-frame knockback and camera follow, held movement, aim lock, re-aim, refunds and the chain at 20/30/60/120 Hz with a 94 ms frame. The earlier 20 Hz pose-gap failure did not recur in the resumed runs. Custom skills and world-playability Chromium passed before the final equipped-cast lock fix. Emulated mobile reproduced the baseline PARTIAL for touch close immediately after map drag in both orientations.
+- This is a local continuation checkpoint. Resume with heading alignment and targeted T9–T10 scenarios. Final integration, main/CI/deployment, visual approval and physical-device verification remain open. Previous T1–T6 evidence, pending Kael content, support FX decisions and existing ownership remain intact.

@@ -1,3 +1,4 @@
+import {captureGesturePose} from './gesture-retarget.js';
 import {interruptsPlayerCast,poseCombatReaction} from './combat-reaction.js';
 import {applyCombatReaction} from '../../core/combat-resolver.js';
 import {normalizeStudioCharacter} from './appearance.js';
@@ -339,7 +340,10 @@ export function solveThirdBoom({feet,bodyFeet=feet,aimY,yaw,pitch,near,fov,aspec
  // Recovery starts outside the body, not at the compressed (inside-body) boom.
  // A little extra clearance prevents flickering at the mode threshold.
  if((requireRecoveryClearance||!reset&&previous===0)&&room<minimum+.15)return {fallback:true,boom:0};
- let boom=reset?room:Math.min(room,room+(Math.max(minimum,previous)-room)*Math.exp(-Math.max(0,dt)*8));
+ // Keep the last safe distance through tiny changes in sampled clearance.
+ // A loss of clearance still compresses on the same frame.
+ const hold=!reset&&room<desired&&previous>=minimum&&previous<=room&&room-previous<.045;
+ let boom=hold?previous:reset?room:Math.min(room,room+(Math.max(minimum,previous)-room)*Math.exp(-Math.max(0,dt)*8));
  // The room candidate was already world-checked above. In open space this
  // keeps the normal frame at five rays instead of checking it three times.
  if(boom!==room&&(!clearBody(boom)||!clearWorld(boom)))boom=room;
@@ -376,7 +380,7 @@ export function solveTraversalCamera({surface,previousView,...base}){
  return {...eased,yaw:best.yaw,pitch:best.pitch};
 }
 
-export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,makeCharacter,makeWeapon,attackPose,worldRay,groundSurface,view,height,runSpeed=5,initialQuality,onLabContact,worldEquipment=null,onExternalComplete,onExternalInterrupt,externalActive,combatShoulder=()=>0}){
+export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,makeCharacter,makeWeapon,attackPose,worldRay,groundSurface,view,height,runSpeed=5,initialQuality,onLabContact,worldEquipment=null,onExternalComplete,onExternalInterrupt,externalActive,nextExternalAction,combatShoulder=()=>0}){
  let profile=normalizeStudioCharacter(Save.data.character??{body:'male'}),actor=makeCharacter(profile);
  scene.add(actor.group);actor.group.name='SERNBELD Player';
  let third=Save.data.settings.view==='third',open=false,frame=null,first=false;
@@ -473,21 +477,15 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
   for(const [bone,rotation] of poseBlend.joints)bone.quaternion.slerp(rotation,weight);
   actor.group.updateWorldMatrix(true,false);
  }
- function update(dt,t,combat){
+ function prepareFrame(dt,combat){
+  gestureLab?.prepareFrame(dt,combat);
+ }
+ function update(dt,t,combat,prepared=false){
+  if(!prepared)prepareFrame(dt,combat);
   attachWeapons();
-  gestureLab?.guard(combat);
-  const castShift=gestureLab?.prepareRootMotion(dt);
-  // The standard first-person rig was evaluated before the avatar update;
-  // carry its anchor by the accepted root delta, using its normal ray guard.
-  // Third person solves its boom afterwards from the updated renderPos.
-  if(!third&&castShift){
-   const distance=castShift.length();
-   if(distance>1e-6){
-    const dir=castShift.clone().divideScalar(distance);
-    const safe=worldRay?Math.max(0,Math.min(distance,worldRay(camera.position,dir,distance+.075)-.075)):distance;
-    camera.position.addScaledVector(dir,safe);
-   }
-  }
+  const reaction=combat?.reaction;
+  if(reaction&&poseActor===actor&&poseTeleport===player.teleportId&&!reaction.from)
+   reaction.from=captureGesturePose(actor);
   const walking=player.mode==='walk',traversal=player.renderTraversal;
   const firstPerson=!third&&walking&&!combat?.reaction?.launch;
   const activity=carryActivity(player),carryFrames={};
@@ -513,7 +511,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
   cameraY=smoothCameraHeight(cameraReset?null:cameraY,renderPos.y,dt,player.onGround&&!player.swimming);
   cameraCut=player.teleportId;
   const aimYaw=player.yaw+Math.PI;
-  const steeringYaw=player.keyboardSteering&&!player.swimming&&!player.slide&&Number.isFinite(player.facingYaw)?player.facingYaw+Math.PI:aimYaw;
+  const steeringYaw=Number.isFinite(player.heading)?player.heading+Math.PI:aimYaw;
   if(traversal){
    const yaw=Math.atan2(-action.surface.nx,-action.surface.nz);
    if(!lastTraversal){
@@ -571,13 +569,10 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
    }else bodyYaw=aimYaw;
   }else{
    firstCastPitch=null;
-   const target=combat.swing?(combat.swing.aimYaw??player.yaw)+Math.PI:
-    authoredYaw??(castLocked?bodyYaw:player.keyboardSteering&&!player.swimming&&!player.slide?steeringYaw:
-    speed>.12?(player.moveHeading??Math.atan2(player.vel.x,player.vel.z)):bodyYaw);
+   const target=combat.swing?(combat.swing.aimYaw??player.yaw)+Math.PI:authoredYaw??steeringYaw;
    const delta=wrap(target-bodyYaw);
    turnStep=delta*(1-Math.exp(-(pose||authoredYaw!=null?17:11)*dt));
    bodyYaw+=turnStep;
-   if((authoredYaw!=null||combat.swing?.customVisual)&&player.keyboardSteering)player.facingYaw=bodyYaw-Math.PI;
    turnRate=turnStep/Math.max(.001,dt);
   }
   if(!firstPerson){
@@ -739,7 +734,6 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
   }
   blendTraversalBoundary(dt,renderPos);
   gestureLab?.update(dt,combat,motion);
-  const reaction=combat?.reaction;
   if(reaction&&(!castLocked||interruptsPlayerCast(reaction.hit))&&
    !poseCombatReaction(T,actor,reaction,solveCombatFoot,{first:firstPerson,groundSurface})){
    applyCombatReaction(actor,reaction.hit,reaction.age);
@@ -1216,7 +1210,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
   const reset=cut!==player.teleportId||lastMode===null;
   if(reset||traversal)cameraHandoff=null;
   else if(lastMode==='traversal'&&traversalView)cameraHandoff={...traversalView,elapsed:0};
-  const base={feet,aimY:cameraY??feet.y,yaw,pitch,near:camera.near??.2,
+  const base={feet,aimY:(cameraY??feet.y)+(rig.thirdDip??0),yaw,pitch,near:camera.near??.2,
    fov:camera.fov??65,aspect:camera.aspect||1,height,previous:boom,reset,dt,worldRay};
   base.bodyFeet=actor.group.position;
   let result;
@@ -1268,17 +1262,8 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
  // disposable loadout remain exclusive to the motion test world.
  let gestureInit=null;
  function initGestures(){return gestureInit??=(import('./gesture-lab.js').then(({createGestureLab})=>{
-   gestureLab=createGestureLab({T,getActor:()=>actor,getPlayer:()=>player,setThird,getThird:()=>third,getWeapons:()=>weapons,makeWeapon,onLabContact,worldEquipment,initialQuality,worldGripReady:()=>carryStates[worldEquipment?.()?.side??'right']?.ready===true,onExternalComplete,onExternalInterrupt,externalActive,groundSurface,
-    moveRoot:(dx,dz)=>{
-     const p=player,before=p.pos.clone(),distance=Math.hypot(dx,dz),count=Math.max(1,Math.ceil(distance/.09));
-     // Use the same swept candidate/response as ordinary movement. Do not
-     // inject velocity, teleport, or bypass the player's terrain checks.
-     for(let i=0;i<count;i++)p.tryMove(dx/count,dz/count,dx/(distance||1),dz/(distance||1));
-     const accepted=p.pos.clone().sub(before);
-     p.previousPos.add(accepted);p.renderPos.add(accepted);
-     if(Number.isFinite(p.visualY))p.visualY+=accepted.y;
-     return accepted;
-    },
+   gestureLab=createGestureLab({T,getActor:()=>actor,getPlayer:()=>player,setThird,getThird:()=>third,getWeapons:()=>weapons,makeWeapon,onLabContact,worldEquipment,initialQuality,worldGripReady:()=>carryStates[worldEquipment?.()?.side??'right']?.ready===true,onExternalComplete,onExternalInterrupt,externalActive,nextExternalAction,groundSurface,
+    moveRoot:(dx,dz)=>player.displaceCombat(dx,dz),
     isFlat:()=>{
      if(!groundSurface)return true;
      const p=player.pos;
@@ -1307,7 +1292,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
    return gestureLab;
   }).catch(error=>{gestureInit=null;throw error;}));}
  if(new URLSearchParams(globalThis.location?.search).get('motionLab')==='1')initGestures().catch(error=>console.error('Gesture lab initialization',error));
- return {update,updateTrail,applyThirdCamera,setThird,setProfile,openChooser,closeChooser,solveCombatFoot,
+ return {prepareFrame,update,updateTrail,applyThirdCamera,setThird,setProfile,openChooser,closeChooser,solveCombatFoot,
   loadAuthored:()=>initGestures().then(g=>g.load()),authoredContext:()=>gestureLab?.context(),prepareAuthored:intent=>gestureLab?.prepareExternal(intent)===true,playAuthored:(step,index,receipt)=>gestureLab?.playExternal(step,index,receipt)===true,stopAuthored:()=>gestureLab?.stop(),get authoredActive(){return !!gestureLab?.active;},
   get gestureLab(){return gestureLab;},
   get mode(){return third?'third':'first';},get isOpen(){return open;},get profile(){return profile;},

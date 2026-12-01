@@ -1524,8 +1524,8 @@ function mirrorPose(p) {
           addFx({ delay: i * 0.07, update() { lightning(tgt.clone().add(off).add(V(0,4.2,0)), tgt.clone().add(off), { col: VIO, width: 0.06 + 0.03 * m, life: 0.35 + 0.1 * m, branches: 2 + Math.round(m * 2) }); return false; } }); }
         c.shake(0.02 + 0.01 * m); c.stop(0.05); c.flash(0.25, '#e8dcff'); SCREEN.aber = 0.006 * m;
         flashLight(tgt.clone().add(V(0,1.2,0)), VIO, 16 + 10 * m, 0.6, 10); c.rune(0.25 + 0.2 * m, VIO);
-        groundDecal(tgt, 1.6 + 1.2 * m, { kind: 'crack', hot: VIO, cool: '#231c2e', life: 2.2, k: 4 });
-        ring(tgt.clone().add(V(0,.05,0)), { r0: 0.1, r1: radius, life: 0.5, col: VIO, k: 3, thick: 0.2 });
+        groundDecal(tgt, 1.6 + 1.2 * m, { kind: 'crack', hot: VIO, cool: '#231c2e', life: 1.05, k: 2.2 });
+        ring(tgt.clone().add(V(0,.05,0)), { r0: 0.1, r1: radius, life: 0.26, col: VIO, k: 3, thick: 0.2 });
         pillar(tgt, { h: 4.2, r: 0.18 + 0.1 * m, col: VIO, k: 3, life: 0.4 });
         burst(tgt.clone().add(V(0,.1,0)), Math.round(20 + 20 * m), { col: [HDR(VIO, 3), HDR(WHITE, 3)], speed: [2, 4 + 3 * m], life: [0.15, 0.5], size: [0.012, 0.03], type: 1, dir: UP, spread: 1.4, grav: 6, drag: 1, stretch: 0.06 });
         dustRing(tgt, Math.round(10 + 8 * m), 0.4, 2 + m, '#6f6a80', 0.28);
@@ -2211,7 +2211,7 @@ function smoothPts(pts) {
    // Preserve the authored reaction beat and leave the movement time
    // needed to clear the footprint. Only the prep clock is affected.
    const lead=contactAt-cueAt;
-   groundWindup={until:contactAt,rate:lead/(lead+(radius+escape.radius)/escape.speed)};
+   groundWindup={from:cueAt,until:contactAt,rate:lead/(lead+(radius+escape.radius)/escape.speed)};
    return true;
   },
   warnGround({center,radius},color,cueAt,contactAt){
@@ -2356,6 +2356,12 @@ function smoothPts(pts) {
     }
    }
    if(id==='hammer')life.hot.color.lerp(HDR('#ff7a2a',1.6),Math.min(dt*3,1));
+  }
+  if(groundThreat?.visible&&groundWindup){
+   // The line stays at the resolver radius. Brighten only while it is a
+   // warning; the strike replaces it with the authored impact.
+   const progress=clamp((time-groundWindup.from)/(groundWindup.until-groundWindup.from));
+   groundThreat.material.opacity=.62+.36*progress;
   }
   prev=time;frameFx(dt);
  }

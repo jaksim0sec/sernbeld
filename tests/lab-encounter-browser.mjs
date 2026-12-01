@@ -19,7 +19,7 @@ try{
    let now=performance.now();d.frame(now);
    const render=d.renderer.render.bind(d.renderer);
    d.renderer.render=()=>{};
-   window.stepLab=n=>{for(let i=0;i<n;i++)d.frame(now+=1000/60);};
+   window.stepLab=(n,ms=1000/60)=>{for(let i=0;i<n;i++)d.frame(now+=ms);};
    window.renderLab=()=>render(d.scene,d.camera);
    window.measureDefeat=actor=>{
     const mesh=actor.mesh,point=actor.group.position.clone();
@@ -161,6 +161,76 @@ try{
  assert(reaim.result.ok&&reaim.progress.state==='finished'&&reaim.changes.every(n=>n<1e-8),JSON.stringify(reaim));
  assert(reaim.frames.every(n=>n>=38&&n<=42),JSON.stringify(reaim));
  assert(Math.abs(reaim.turns[0]+.62)<.02&&Math.abs(reaim.turns[1]+.44)<.05&&Math.abs(reaim.turns[2])<.01,JSON.stringify(reaim));
+
+ const continuity=await page.evaluate(()=>{
+  const d=__dev,p=d.player,a=d.avatars.actor,lab=d.avatars.gestureLab;
+  const config={discipline:'physical',manaInjection:0,actions:[
+   {action:'sword.dash',share:50,repeat:1,speed:1,power:1},
+   {action:'sword.backhand',share:50,repeat:1,speed:1,power:1}]};
+  const frameOrder=[],originals=[];
+  for(const [object,method] of [[p,'look'],[p,'advance'],[d.combat,'update'],[d.avatars,'prepareFrame'],
+    [d.rig,'update'],[d.avatars,'update'],[d.avatars,'applyThirdCamera']]){
+   const original=object[method];originals.push([object,method,original]);
+   object[method]=function(...args){
+    frameOrder.push(object===p?method:object===d.combat?'combat':object===d.rig?'rig':method);
+    return original.apply(this,args);
+   };
+  }
+  const displacement=p.displaceCombat;
+  let moves=0;
+  p.displaceCombat=function(...args){moves++;return displacement.apply(this,args);};
+  const results=[];
+  try{
+   for(const hz of [20,30,60,120]){
+    d.reset();lab.equipWeapon('sword');window.stepLab(45);
+    p.pitch=0;window.stepLab(8);
+    const start=p.pos.clone(),startCamera=d.camera.position.clone();
+    d.input.keys.add('KeyW');window.stepLab(8);
+    const runIn=Math.hypot(p.vel.x,p.vel.z);
+    const accepted=d.skills.start(config).ok;
+    let maxMoves=0,boundary=null,last=null,maxAnchorError=0,index=-1,poseGap=0,shown=false,trace=[];
+    for(let frame=0;frame<hz*4&&d.combat.castLocked;frame++){
+     moves=0;frameOrder.length=0;
+     window.stepLab(1,frame===4?94:1000/hz);
+     maxMoves=Math.max(maxMoves,moves);
+     if(moves)maxAnchorError=Math.max(maxAnchorError,Math.abs(d.rig.feetY-p.renderPos.y),
+      Math.abs(d.camera.position.x-startCamera.x-(p.renderPos.x-start.x)),
+      Math.abs(d.camera.position.z-startCamera.z-(p.renderPos.z-start.z)));
+     const current=d.statReport().progress.index;
+     if(shown&&current===0&&current===index&&!lab.castActive)poseGap++;
+     if(current!==index||last?.active!==lab.active)trace.push({frame,current,active:lab.active,next:d.combat.skillRunner?.nextAction(),locked:d.combat.castLocked});
+     shown||=lab.castActive;
+     const pose={active:lab.active,shoulder:a.B.upper_arm_right.quaternion.clone(),hip:a.B.pelvis.position.clone(),
+      weapon:lab.weaponObject.getWorldQuaternion(a.group.quaternion.clone())};
+     if(last&&current!==index&&index===0)boundary={arm:pose.shoulder.angleTo(last.shoulder),
+       hip:pose.hip.distanceTo(last.hip)*a.units,weapon:pose.weapon.angleTo(last.weapon)};
+     last=pose;index=current;
+    }
+    d.input.keys.clear();window.stepLab(12);
+    results.push({hz,accepted,maxMoves,maxAnchorError,runIn,boundary,poseGap,trace,
+      travelled:p.pos.distanceTo(start),finished:d.statReport().progress.state,order:[...frameOrder.slice(-7)]});
+   }
+   d.reset();window.stepLab(2);
+   const before=p.renderPos.clone(),view=d.camera.position.clone();
+   d.playerHealth.receive({damage:38,origin:{x:before.x,y:before.y+.9,z:before.z+1.5}});
+   moves=0;window.stepLab(1,1000/30);
+   const knockback=p.renderPos.z-before.z,follow=d.camera.position.z-view.z;
+   const impact={knockback,follow,dip:d.rig.thirdDip,age:d.combat.reaction?.age,moves};
+   return {results,impact};
+  }finally{
+   d.input.keys.clear();p.displaceCombat=displacement;
+   for(const [object,method,original] of originals)object[method]=original;
+  }
+ });
+ for(const sample of continuity.results){
+  assert(sample.accepted&&sample.runIn>.2&&sample.travelled>1&&sample.finished==='finished',JSON.stringify(sample));
+  assert(sample.maxMoves===1&&sample.maxAnchorError<.045,JSON.stringify(sample));
+  assert(sample.poseGap<=1&&sample.boundary?.arm<.95&&sample.boundary?.hip<.16&&sample.boundary?.weapon<1.15,JSON.stringify(sample));
+  assert.deepEqual(sample.order,['look','advance','combat','prepareFrame','rig','update','applyThirdCamera']);
+ }
+ assert(continuity.impact.knockback<0&&Math.abs(continuity.impact.knockback-continuity.impact.follow)<.02&&continuity.impact.dip<-.002
+   &&continuity.impact.moves===1&&Math.abs(continuity.impact.age-1/30)<.001,JSON.stringify(continuity.impact));
+ console.log('COMBAT FRAME CONTINUITY '+JSON.stringify(continuity));
 
  const airborne=await page.evaluate(()=>{
   const d=__dev,lab=d.avatars.gestureLab;

@@ -26,6 +26,7 @@ export function createSkillRunner({spend, onStep, onComplete=()=>{}}) {
   let cast = null;
   return {
     isActive() { return cast !== null; },
+    nextAction() { return cast?.plan.steps[cast.index]?.action??null; },
     start(plan) {
       if (!validPlan(plan)) throw new TypeError('Invalid compiled skill');
       if (cast) return {ok:false, reason:'busy'};

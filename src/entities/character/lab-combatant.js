@@ -20,6 +20,7 @@ export function createLabCombatant({T,profile,actor,registry,motions,resolver,so
  const fragment=skillFragments.get(profile.fragment),weapon=fragment.weaponTypes[0];
  const record=motions.get(fragment.motionId),stance=motions.get('claude.stance.'+weapon);
  const metrics=gestureRigMetrics(T,actor),sample=motions.sample(record.id,metrics),sampleStance=motions.sample(stance.id,metrics);
+ const melee=fragment.contactKinds.includes('melee');
  const activePhases=record.referencePhases.filter(phase=>phase[3]===1);
  const firstThreat=activePhases[0]?.[0]??0,lastThreat=activePhases.at(-1)?.[1]??record.duration;
  const phase=()=>!active?null:active.time<firstThreat?'windup':active.time<lastThreat?'release':'recovery';
@@ -41,7 +42,7 @@ export function createLabCombatant({T,profile,actor,registry,motions,resolver,so
   if(!aim)return;
   gear.begin(record,{aim,hostile:escape,mana:.5+step.mana/25,nature:step.nature,onCombatQuery:query=>contact({...query,record,castToken})});
   active={time:0,from:captureGesturePose(actor)};moveHeading=null;turnSpent=true;cooldown=profile.cooldown;
-  onWindup?.(p,firstThreat,fragment.contactKinds.includes('melee'),profile.standby+profile.attackRange);
+  onWindup?.(p,firstThreat,melee,profile.standby+profile.attackRange);
  }});
  function interrupt(){
   if(active)gear.finish();
@@ -51,9 +52,11 @@ export function createLabCombatant({T,profile,actor,registry,motions,resolver,so
   const x=p.x+dx,z=p.z+dz,y=ground(x,z,p.y);
   if(!Number.isFinite(y)||Math.abs(y-p.y)>.28||!canMove(p,{x,y,z},combat.body()))return false;
   if(blockedByActors&&registry.list({region:'motion-lab',capability:'combat'}).some(entity=>{
-   const cap=registry.getCapability(entity.id,'combat'),body=cap.body();
-   const radius=body.radius+.34;
-   return entity.id!==profile.id&&cap.alive()&&Math.abs(body.y-y)<.8&&
+   if(entity.id===profile.id)return false;
+   const cap=registry.getCapability(entity.id,'combat');
+   if(!cap.alive())return false;
+   const body=cap.body(),radius=body.radius+combat.body().radius+.14;
+   return Math.abs(body.y-y)<.8&&
     Math.hypot(body.x-x,body.z-z)<Math.min(radius,Math.hypot(body.x-p.x,body.z-p.z));
   }))return false;
   p.set(x,y,z);return true;
@@ -78,10 +81,26 @@ export function createLabCombatant({T,profile,actor,registry,motions,resolver,so
   yaw=wrap(yaw+step);actor.group.rotation.y=yaw;
   return step/dt;
  }
+ function canEngage(target){
+  if(Math.abs(target.y-p.y)>=1.2||!canSee(p,target))return false;
+  if(!melee)return true;
+  // Sight across a ledge is possible even when the melee attack cannot reach
+  // the same supporting ground. Ranged opponents can retain that sightline.
+  const distance=Math.hypot(target.x-p.x,target.z-p.z);
+  if(distance>profile.attackRange)return Math.abs(target.y-p.y)<.7;
+  let y=p.y;
+  for(let i=1;i<=3;i++){
+   const x=p.x+(target.x-p.x)*i/3,z=p.z+(target.z-p.z)*i/3;
+   const next=ground(x,z,y);
+   if(!Number.isFinite(next)||Math.abs(next-y)>.34)return false;
+   y=next;
+  }
+  return Math.abs(target.y-y)<.62;
+ }
  function attackReady(target){
   return combat.alive()&&!reaction&&!active&&cooldown<=0&&stats.current('mana')>=plan.cost.mana&&
-   stats.current('stamina')>=plan.cost.stamina&&Math.abs(target.y-p.y)<1.2&&
-   Math.hypot(target.x-p.x,target.z-p.z)<=profile.attackRange+1.15&&canSee(p,target);
+   stats.current('stamina')>=plan.cost.stamina&&
+   Math.hypot(target.x-p.x,target.z-p.z)<=profile.attackRange+1.15&&canEngage(target);
  }
  function update(dt,t,target,hasTurn=false){
   if(!enabled||dt<=0)return;
@@ -91,7 +110,7 @@ export function createLabCombatant({T,profile,actor,registry,motions,resolver,so
   if(reaction)reaction=advanceCombatReaction(reaction,dt,move);
   if(!reaction&&health.alive()){
    if(!target){
-    if(active&&phase()!=='recovery'){interrupt();contact.reset();}
+    if(active&&phase()==='windup')interrupt();
     const dx=home.x-p.x,dz=home.z-p.z,distance=Math.hypot(dx,dz);
     mode=active?'recovering':distance>.12?'returning':'idle';
     if(!active){
@@ -103,17 +122,17 @@ export function createLabCombatant({T,profile,actor,registry,motions,resolver,so
     const dx=target.x-p.x,dz=target.z-p.z,distance=Math.hypot(dx,dz);
     const heading=distance>.03?Math.atan2(dx,dz):yaw;
     turnRate=turn(heading,dt);gazeYaw=wrap(heading-yaw);
-    const clear=canSee(p,target),reach=profile.attackRange,press=hasTurn||target.recovering;
-    if(hasTurn&&distance<=reach&&distance>=.15&&Math.abs(gazeYaw)<.28&&
-       Math.abs(target.y-p.y)<1.2&&clear&&cooldown<=0&&runner.start(plan).ok){
+    const clear=canEngage(target),reach=profile.attackRange,press=hasTurn||target.recovering;
+    if(hasTurn&&distance<=reach&&distance>=combat.body().radius&&Math.abs(gazeYaw)<.28&&
+       clear&&cooldown<=0&&runner.start(plan).ok){
      runner.advance(0);mode='casting';
-    }else if(distance>(press?reach*.9:profile.standby+.2)||!clear){
+    }else if(distance>(press?reach*.9:profile.standby+.2)||!clear&&distance>reach){
      mode='pursuit';speed=steer(dx,dz,dt);
     }else{
      mode='guard';
      const radius=press?reach*.85:profile.standby;
      const radial=Math.max(-.8,Math.min(.65,(distance-radius)*1.3));
-     const tangent=press?0:profile.strafe*.8;
+     const tangent=clear&&press?0:detour*.8;
      speed=steer(Math.sin(heading)*radial+Math.cos(heading)*tangent,
                  Math.cos(heading)*radial-Math.sin(heading)*tangent,dt);
     }

@@ -4057,6 +4057,7 @@ var Player = class {
     this.moveHeading = null;
     this.keyboardSteering = false;
     this.facingYaw = null;
+    this.heading = 0; // Simulation yaw, independent of the third-person orbit.
     this.nearby = [];
     this.renderReady = false;
     this.stepRise = 0;
@@ -4068,7 +4069,7 @@ var Player = class {
     this.pos.set(spawn.x,spawn.y,spawn.z);
     this.vel.set(0, 0, 0);
     this.wish.set(0, 0);
-    this.yaw = yaw;
+    this.yaw = this.heading = yaw;
     this.facingYaw = null;
     this.pitch = pitch;
     this.onGround = y == null || (this.mode==="walk"&&Math.abs(this.pos.y-playerFloor(this.pos.x,this.pos.z,this.pos.y+CONTACT_SKIN))<=CONTACT_SKIN);
@@ -4082,6 +4083,12 @@ var Player = class {
   }
   resetInterpolation(){
     this.accumulator=0;this.previousPos.copy(this.pos);this.renderPos.copy(this.pos);this.visualY=this.pos.y;this.renderReady=true;
+  }
+  displaceCombat(dx,dz){return moveCombatPlayer(this,dx,dz);}
+  faceToward(yaw){
+    if(!Number.isFinite(yaw))return;
+    this.heading=yaw;
+    if(Number.isFinite(this.facingYaw))this.facingYaw=yaw;
   }
   // Fixed physics ticks; interpolate only the presentation, never collision.
   advance(dt,input,nearby=[],castLocked=false){
@@ -4159,12 +4166,12 @@ var Player = class {
     const mv=locked?neutralMove:this.keyboardSteering?input.groundMove():input.move();
     if(locked){
       if(this.keyboardSteering)this.skillAimTurn=(this.skillAimTurn??0)-input.groundMove().turn*2.4*dt;
-      this.facingYaw??=this.yaw;
+      this.facingYaw??=input.independentHeading?this.heading:this.yaw;
     }else if(this.keyboardSteering){
       this.moveBasisYaw=null;
       // Third person owns actor heading independently of orbit; first person stays coupled.
       if(!input.independentHeading)this.facingYaw=this.yaw;
-      this.facingYaw=(this.facingYaw??this.yaw)-mv.turn*2.4*dt;
+      this.facingYaw=(this.facingYaw??this.heading)-mv.turn*2.4*dt;
       if(!input.independentHeading)this.yaw=this.facingYaw;
     }else this.facingYaw=null;
     const movementYaw=this.keyboardSteering?this.facingYaw:this.traversal?this.yaw:(this.moveBasisYaw??this.yaw);
@@ -4329,6 +4336,9 @@ var Player = class {
     const speed=Math.hypot(this.vel.x,this.vel.z);
     if(speed>.12)this.moveHeading=Math.atan2(this.vel.x,this.vel.z);
     else if(mv.mag<.05)this.moveHeading=null;
+    if(input.independentHeading===false)this.heading=this.yaw;
+    else if(!locked&&this.keyboardSteering)this.heading=this.facingYaw;
+    else if(!locked&&speed>.12)this.heading=Math.atan2(-this.vel.x,-this.vel.z);
   }
   beginTraversal(action) {
     this.traversal=action;
@@ -4411,6 +4421,7 @@ var Player = class {
     this.previousPos.copy(this.pos);
     this.visualY=this.pos.y;
     this.moveHeading=Math.atan2(-surface.nx,-surface.nz);
+    this.heading=Math.atan2(surface.nx,surface.nz);
   }
   updateStamina(dt, sprinted, drain = STAMINA.drain) {
     if (sprinted) {
@@ -4648,7 +4659,7 @@ var CameraRig = class {
     this.roll = this.lean = this.strafe = this.dip = this.dipV = 0;
     this.fov = this.baseFov;
   }
-  update(dt, p, worldRay=maktwoWorldRay) {
+  update(dt,p,worldRay=maktwoWorldRay,third=false) {
     const cam = this.cam;
     const cut = this.mode !== p.mode || this.lastTeleport !== p.teleportId;
     if (cut) this.reset(p);
@@ -4672,6 +4683,21 @@ var CameraRig = class {
       this.setFov(dt, this.baseFov);
       return;
     }
+    this.dipV=Math.max(-2.5,this.dipV-p.landImpact*2.1);
+    p.landImpact=0;
+    const spring=11,decay=Math.exp(-spring*dt),term=this.dipV+spring*this.dip;
+    this.dip=(this.dip+term*dt)*decay;
+    this.dipV=(this.dipV-spring*term*dt)*decay;
+    const position=p.renderPos??p.pos;
+    this.feetY=position.y;
+    if(third){
+      // Also the safe eye anchor if the third-person boom has no room.
+      cam.position.set(position.x,position.y+PLAYER.height,position.z);
+      shiftCameraWithinWorld(cam,-sinYaw*.06,this.thirdDip,-cosYaw*.06,worldRay);
+      cam.rotation.set(this.pitch,this.yaw,0,'YXZ');
+      this.setFov(dt,this.baseFov);
+      return;
+    }
     const speed = Math.hypot(p.vel.x, p.vel.z);
     const acceleration = clamp2((speed - this.speed) * 2.2, -1, 1);
     this.speed += (speed - this.speed) * (1 - Math.exp(-dt * 10));
@@ -4693,15 +4719,6 @@ var CameraRig = class {
     const nod = Math.sin(2 * this.phase + 0.6) * (8e-3 + 9e-3 * this.runBlend) * this.gait;
     const rollTarget = turnBank - strafe * 0.024 + side * (0.012 + 9e-3 * this.runBlend) * this.gait;
     this.roll += (rollTarget - this.roll) * (1 - Math.exp(-dt * 10));
-    this.dipV = Math.max(-2.5, this.dipV - p.landImpact * 2.1);
-    p.landImpact = 0;
-    const spring = 11;
-    const springDecay = Math.exp(-spring * dt);
-    const springTerm = this.dipV + spring * this.dip;
-    this.dip = (this.dip + springTerm * dt) * springDecay;
-    this.dipV = (this.dipV - spring * springTerm * dt) * springDecay;
-    const position=p.renderPos??p.pos;
-    this.feetY=position.y;
     cam.position.set(position.x,position.y+PLAYER.height,position.z);
     const forward = 0.06 + this.lean * 0.48 * motion;
     shiftCameraWithinWorld(
@@ -4718,6 +4735,7 @@ var CameraRig = class {
     );
     this.setFov(dt, this.baseFov + this.runBlend * 2.4 * motion);
   }
+  get thirdDip(){return clamp2(this.dip*this.motion*.55,-.065,.024);}
   setFov(dt, target) {
     this.fov += (target - this.fov) * (1 - Math.exp(-dt * 6));
     if (Math.abs(this.cam.fov - this.fov) > 0.015) {
@@ -6915,16 +6933,26 @@ const neutralMove={x:0,y:0,mag:0};
 const combatNeutralInput={move:()=>neutralMove,consumeJump:()=>false,run:()=>false};
 function moveCombatPlayer(player,dx,dz){
  const d=Math.hypot(dx,dz),count=Math.max(1,Math.ceil(d/.09)),before=player.pos.clone();
+ if(d<=1e-8)return before.set(0,0,0);
  for(let i=0;i<count;i++)player.tryMove(dx/count,dz/count,dx/d,dz/d);
  const applied=player.pos.clone().sub(before);
  player.previousPos.add(applied);player.renderPos.add(applied);
  if(Number.isFinite(player.visualY))player.visualY+=applied.y;
  return applied;
 }
+function updatePlayerPresentation(dt,t,player,combat,avatars,rig,worldRay=maktwoWorldRay){
+ avatars.prepareFrame(dt,combat);
+ rig.update(dt,player,worldRay,avatars.mode==='third');
+ if(player.mode==='walk'&&avatars.mode==='first'&&!player.traversal)
+  maktwoAttackCamera(rig.cam,combat.swing,rig.motion,worldRay);
+ avatars.update(dt,t,combat,true);
+ avatars.applyThirdCamera(dt,rig);
+ avatars.updateTrail(combat);
+}
 var Combat = class {
-  constructor({ player, rig, ui, view, onDown }) {
+  constructor({player,rig,ui,view,onDown,lab=false,viewMode,thrustProfile,mastery=()=>Save.data.mastery}) {
     var _a;
-    Object.assign(this, { player, rig, ui, view, onDown });
+    Object.assign(this,{player,rig,ui,view,onDown,lab,viewMode,thrustProfile,mastery});
     this.stats = player.stats;
     this.skillRunner=null;
     this.reaction=null;
@@ -6933,39 +6961,51 @@ var Combat = class {
     this.queued = false;
     this.downed = this.hp<=0;
     this.pendingRespawn=this.downed;
-    this.refresh();
+    if(!lab)this.refresh();
   }
   get hp(){return this.stats.current('health');}
-  get castLocked(){return !!(this.skillRunner?.isActive()||this.swing?.customVisual);}
+  get castLocked(){
+    const lab=this.authoredRuntime?.gestureLab;
+    return !!(this.skillRunner?.isActive()||lab?.paidActive||lab?.castActive||this.swing?.customVisual);
+  }
   get max(){return this.stats.maximum('health');}
-  startSkill(config,onStep){
+  startSkill(config,{onStage,onComplete,onCancel}={}){
     if(!this.canAct()||this.swing||this.skillRunner?.isActive()){
       const reason=this.downed?'쓰러져서 시전할 수 없어':this.reaction?'피격 경직 중':this.player.swimming?'수영 중에는 시전할 수 없어':
         this.player.traversal||this.player.renderTraversal?'등반 중에는 시전할 수 없어':this.player.slide?'미끄러지는 중에는 시전할 수 없어':
         this.player.mode!=='walk'?'이동 모드를 확인해 줘':'이전 동작이 끝나면 시전할 수 있어';
       return {ok:false,reason};
     }
-    if(!this.resolver&&typeof onStep!=='function')return {ok:false,reason:'combat unavailable'};
-    const hand=this.weapon("right")!==FISTS||this.weapon("left")===FISTS?"right":"left",w=this.weapon(hand);
+    if(!this.resolver)return {ok:false,reason:'combat unavailable'};
+    const hand=this.lab||this.weapon("right")!==FISTS||this.weapon("left")===FISTS?"right":"left",w=this.lab?FISTS:this.weapon(hand);
+    const thrust=this.thrustProfile??{basePower:w.dmg,reach:w.reach,height:PLAYER.height-.18};
     const authored=(Array.isArray(config?.actions)?config.actions:[{action:config?.baseAction}]).some(a=>a?.action&&a.action!=='thrust');
     const context=()=>this.authoredRuntime?.authoredContext(),aim=createPlayerSkillAim(this.player);
     if(authored){
-      const validation=validateSkill(config,skillActorFromStats(this.stats,Save.data.mastery),context());
+      const validation=validateSkill(config,skillActorFromStats(this.stats,this.mastery()),context());
       if(!validation.ok)return {ok:false,reason:validation.errors.map(explainSkillError).join(' · ')};
       if(!this.authoredRuntime?.prepareAuthored(aim))return {ok:false,reason:'장착한 무기를 사용할 준비가 아직 안 됐어'};
     }
-    const execute=typeof onStep==='function'?onStep:(step,index,receipt)=>{
-      if(step.action!=='thrust'){if(this.swing?.customVisual)this.swing=null;if(!this.authoredRuntime.playAuthored(step,index,receipt))this.skillRunner?.cancel();return;}
+    const execute=(step,index,receipt)=>{
+      if(step.action!=='thrust'){if(this.swing?.customVisual)this.swing=null;if(!this.authoredRuntime.playAuthored(step,index,receipt))this.cancelSkill('행동을 시작할 수 없어 시전 중단');else onStage?.(step,index);return;}
       const p=this.player,{yaw,pitch,forward,assist}=aim.take();
-      const result=executeThrustStage({resolver:this.resolver,sourceId:'player',receipt,basePower:w.dmg,origin:{x:p.pos.x,y:p.pos.y+PLAYER.height-.18,z:p.pos.z},forward,reach:w.reach,assist});
+      const result=executeThrustStage({resolver:this.resolver,sourceId:'player',receipt,basePower:thrust.basePower,origin:{x:p.pos.x,y:p.pos.y+thrust.height,z:p.pos.z},forward,reach:thrust.reach,assist});
+      onStage?.(step,index,result);
       if(result)aim.commit(result.direction);
       // Reuse the existing pose adapter for contact feedback, without a second damage query.
       const dur=.36/step.speed,spec=maktwoAttackSpec(w.model,dur);
       this.swing={customVisual:true,hand,w,t:spec.windup+spec.swing*.35,dur,spec,contact:null,aimYaw:result?Math.atan2(-result.direction.x,-result.direction.z):yaw,aimPitch:pitch};
     };
     this.authoredCast=authored;this.authoredEquipmentKey=authored?context()?.equipmentKey:null;
-    this.skillRunner=createResourceSkillRunner({stats:this.stats,mastery:()=>Save.data.mastery,context,onStep:execute});
+    this.onSkillCancel=onCancel;
+    this.skillRunner=createResourceSkillRunner({stats:this.stats,mastery:this.mastery,context,onStep:execute,onComplete});
     const result=this.skillRunner.start(config);if(result.ok&&this.player.stamina<=1e-7){this.player.exhausted=true;this.player.running=false;}return result;
+  }
+  cancelSkill(reason){
+    const before=this.stats.current('mana');
+    if(!this.skillRunner?.cancel())return;
+    this.queued=false;
+    this.onSkillCancel?.(reason,this.stats.current('mana')-before);
   }
   weapon(hand) {
     const item = Inventory.equipped(hand);
@@ -6982,10 +7022,14 @@ var Combat = class {
     if(Inventory.unequipDefinition(id).ok)this.refresh();
   }
   canAct() {
-    return !this.downed && !this.reaction && this.player.mode === "walk" && !this.player.swimming && !this.player.traversal && !this.player.renderTraversal && !this.player.slide;
+    return !this.downed && (!this.reaction||!reactionLocked(this.reaction)) && this.player.mode === "walk" && !this.player.swimming && !this.player.traversal && !this.player.renderTraversal && !this.player.slide;
   }
   attack() {
-    if (!this.canAct()||this.skillRunner?.isActive()) return;
+    if(!this.canAct())return;
+    if(this.skillRunner?.isActive()){
+      if(this.authoredRuntime?.gestureLab?.recovering&&!this.skillRunner.nextAction())this.queued=true;
+      return;
+    }
     if (this.swing) {
       this.queued = true;
       return;
@@ -6998,10 +7042,11 @@ var Combat = class {
     const w = this.weapon(hand), dur = 1.15 / w.rate;
     const p=this.player,cp=Math.cos(p.pitch),origin={x:p.pos.x,y:p.pos.y+PLAYER.height-.18,z:p.pos.z};
     const assisted=this.resolver?.aim('player',origin,{x:-Math.sin(p.yaw)*cp,y:Math.sin(p.pitch),z:-Math.cos(p.yaw)*cp},{range:w.reach+.25,angle:17})?.point;
-    const fixed=Save.data.settings.view==="third";
+    const fixed=(this.viewMode?.()??Save.data.settings.view)==="third";
     this.swing = { cast:this.resolver?.begin({sourceId:'player',basePower:w.dmg}), hand, w, t: 0, dur, spec: maktwoAttackSpec(w.model, dur), contact: null, hit: false,
       aimYaw:assisted?Math.atan2(origin.x-assisted.x,origin.z-assisted.z):fixed?p.yaw:null,
       aimPitch:assisted?Math.atan2(assisted.y-origin.y,Math.hypot(assisted.x-origin.x,assisted.z-origin.z)):fixed?p.pitch:null };
+    p.faceToward?.(this.swing.aimYaw);
   }
   strike(a, progress) {
     const p = this.player, spec = a.spec, side = a.hand === "right" ? 1 : -1;
@@ -7022,16 +7067,20 @@ var Combat = class {
     const applied=-this.stats.applyHealth(-dmg);if(applied<=0)return false;
     const protectedCast=this.hp>0&&this.castLocked&&!interruptsPlayerCast(src);
     if(!protectedCast){
-      if(src?.origin){
-        this.reaction=startCombatReaction(src,this.player.pos,(this.player.facingYaw??this.player.yaw)+Math.PI,this.authoredRuntime?.authoredContext()?.weaponType);
-        if(this.reaction?.launch&&this.player.traversal){this.player.finishTraversal();this.player.renderTraversal=null;this.player.onGround=false;}
-        this.swing=null;this.queued=false;this.skillRunner?.cancel();this.authoredRuntime?.stopAuthored();
-      }
+      if(src?.origin)this.react(src);
       this.rig.dipV-=.7;
     }
     this.ui.hurt(this.hp / this.max, applied / this.max);
     if (this.hp <= 0){if(this.reaction?.record)this.downed=true;else this.down();}
     return true;
+  }
+  react(hit,reason){
+    const p=this.player;
+    this.reaction=startCombatReaction(hit,p.pos,(p.heading??p.yaw)+Math.PI,this.authoredRuntime?.authoredContext()?.weaponType);
+    if(this.reaction?.launch&&p.traversal){p.finishTraversal();p.renderTraversal=null;p.onGround=false;}
+    this.swing=null;this.queued=false;
+    this.cancelSkill(reason);
+    this.authoredRuntime?.stopAuthored();
   }
   down({charge=true}={}) {
     this.downed = true;this.pendingRespawn=false;
@@ -7045,13 +7094,16 @@ var Combat = class {
       this.ui.hurt(1, 0);
     }, "\uC4F0\uB7EC\uC84C\uB2E4\u2026");
   }
-  update(dt) {
-    if(this.reaction){
-      this.reaction=advanceCombatReaction(this.reaction,dt,(dx,dz)=>moveCombatPlayer(this.player,dx,dz),{grounded:this.player.onGround||this.player.swimming});
-      if(this.reaction?.fatal&&this.reaction.settled){this.reaction=null;this.down();}
+  update(dt,{paused=false}={}) {
+    if(this.reaction&&!paused){
+      this.reaction=advanceCombatReaction(this.reaction,dt,(dx,dz)=>this.player.displaceCombat(dx,dz),{grounded:this.player.onGround||this.player.swimming});
+      if(!this.lab&&this.reaction?.fatal&&this.reaction.settled){this.reaction=null;this.down();}
     }
     const s = this.swing;
-    if (s) {
+    if(s?.customVisual){
+      s.t+=dt;
+      if(s.t>=s.dur||this.player.traversal||this.player.swimming||this.downed)this.swing=null;
+    }else if (s) {
       const old = s.t;
       s.t += dt;
       const spec = s.spec;
@@ -7076,21 +7128,25 @@ var Combat = class {
         }
       }
     }
-    if(this.pendingRespawn)this.down({charge:false});
+    if(!this.lab&&this.pendingRespawn)this.down({charge:false});
     if(this.skillRunner?.isActive()){
       const context=this.authoredRuntime?.authoredContext();
-      const movementAllowsCast=!this.downed&&this.player.mode==='walk'&&!this.player.swimming&&!this.player.traversal&&!this.player.renderTraversal&&!this.player.slide;
+      const movementAllowsCast=!paused&&!this.downed&&this.player.mode==='walk'&&!this.player.swimming&&!this.player.traversal&&!this.player.renderTraversal&&!this.player.slide;
       const reactionAllowsCast=!interruptsPlayerCast(this.reaction?.hit);
       const equipmentAllowsCast=!this.authoredCast||(context?.equipmentKey===this.authoredEquipmentKey&&context.equipmentKey!==null);
       if(movementAllowsCast&&reactionAllowsCast&&equipmentAllowsCast){
         if(!this.authoredCast||!this.authoredRuntime?.authoredActive)this.skillRunner.advance(dt,this.authoredCast);
       }else{
-        this.skillRunner.cancel();
+        this.cancelSkill(paused?'메뉴를 열어 시전 중단':!equipmentAllowsCast?'무기 변경으로 시전 중단':'자세 변경으로 시전 중단');
         if(this.authoredCast)this.authoredRuntime?.stopAuthored();
       }
     }
+    if(this.queued&&!this.castLocked&&!this.swing){
+      this.queued=false;
+      if(!paused)this.attack();
+    }
     const before=this.hp;
-    if(!this.downed)this.stats.tick(dt,{only:'health'});
+    if(!this.lab&&!this.downed)this.stats.tick(dt,{only:'health'});
     if(this.hp!==before)this.ui.hurt(this.hp/this.max,0);
   }
 };
@@ -7963,8 +8019,8 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   const makeCharacter=(profile,options)=>createStudioModel(characterTypes,studioFactory,profile,options);
   const player=new Player(createEntityStats({profile:{delays:{health:null,stamina:.8,mana:2},rates:{stamina:25,mana:5}}})),rig=new CameraRig(camera),movementCamera=new MovementCameraFollow(),ui=new GameUI();
   const input=new Input(canvas2,{stickEl:hud.el.stick,jumpEl:hud.el.jump,atkEl:$("atk"),sprintEl:$("sprint"),onAnyInput:()=>hud.hideHint()});
-  const view=new ViewModel(camera),combat={swing:null,reaction:null,downed:false,get castLocked(){return skillCasting()||!!(avatars.gestureLab?.castActive||this.swing?.customVisual);}};
-  const impacts=createCombatImpacts(scene,camera);
+  const view=new ViewModel(camera),combat=new Combat({player,rig,ui,view,lab:true,viewMode:()=>avatars.mode,thrustProfile:{basePower:10,reach:2.1,height:.85},mastery:()=>({physicalControl:3})});
+  const impacts=createCombatImpacts(scene,camera),windups=[];
   const ray=new Raycaster(),originV=new Vector3(),directionV=new Vector3();
   const labRay=(origin,dir,limit)=>{
     ray.set(originV.copy(origin),directionV.copy(dir));
@@ -7996,7 +8052,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   };
   let encounter=false,opponents=[],trainingReaction=null;
   const trainingTarget=createLabTrainingTarget({ground:fixtures.height,clear:clearLab});
-  let counterWind=0,counterCooldown=0;
+  let counterWind=0,counterCooldown=0,queuedCast=false;
   let statCounter=false,statLog=[],statResult=null;
   const syncTrainingTarget=(dt,t)=>{
     const s=trainingTarget.state;
@@ -8007,13 +8063,11 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     if(counterWind>0&&trainingTarget.combat.alive()){const w=Math.sin(Math.PI*(1-counterWind/.55));trainingActor.B.upper_arm_right?.rotateX(-.9*w);trainingActor.B.ribcage?.rotateY(-.22*w);trainingActor.group.updateWorldMatrix(true,true);}
   };
   const labHealth=createCombatHealth({stats:player.stats,onChange:(hp,before,hit)=>{ui.hurt(hp/labHealth.max,hit?(before-hp)/labHealth.max:0);combat.downed=hp<=0;if(hit){
-    if(combat.castLocked&&!interruptsPlayerCast(hit))return;
-    combat.reaction=startCombatReaction(hit,player.pos,(player.facingYaw??player.yaw)+Math.PI,avatars.authoredContext()?.weaponType);
-    if(combat.reaction?.launch&&player.traversal){player.finishTraversal();player.renderTraversal=null;player.onGround=false;}
+    if(!combat.downed&&combat.castLocked&&!interruptsPlayerCast(hit))return;
+    queuedCast=false;
     const reason=hit.reaction==='fatal'?'쓰러짐':'피격으로 시전 중단';
     const equippedCast=avatars.gestureLab?.paidActive,mp=player.stats.current('mana');
-    cancelCustomSkill(reason);
-    combat.swing=null;avatars.gestureLab?.stop();
+    combat.react(hit,reason);
     if(equippedCast){
       const refunded=player.stats.current('mana')-mp;
       statResult=reason+(refunded>0?' · MP '+refunded+' 반환':'');
@@ -8036,44 +8090,31 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     if(counterCooldown===0&&d<1.65&&Math.abs(p.y-s.y)<.8&&d>.05){s.yaw=Math.atan2(dx,dz);counterWind=.55;}
   }
   const avatars=createCharacterRuntime({T:three_module_exports,scene,camera,player,Save:labSave,onLabContact,initialQuality:labQuality==='high'?2:1,
-    onExternalComplete:(index,duration)=>customRunner?.completeStage(index,duration),onExternalInterrupt:()=>cancelCustomSkill('자세 또는 무기 변경으로 시전 중단'),externalActive:()=>!!customRunner?.isActive(),
+    onExternalComplete:(index,duration)=>combat.skillRunner?.completeStage(index,duration),onExternalInterrupt:()=>combat.cancelSkill('자세 또는 무기 변경으로 시전 중단'),externalActive:()=>!!combat.skillRunner?.isActive(),nextExternalAction:()=>combat.skillRunner?.nextAction(),
     getEquipped:()=>null,makeCharacter,combatShoulder:()=>encounter?PLAYER.radius+CONTACT_SKIN:0,
     makeWeapon:id=>{const model=ITEMS[id]?.model;if(!model||!MODELS[model])return null;const weapon=new Mesh(MODELS[model](),view.mat);weapon.userData.handleY=-.08;return weapon;},view,height:PLAYER.height,
     attackPose:maktwoAttackPose,worldRay:labRay,groundSurface:playerFootSurface,runSpeed:PLAYER.run});
   rig.motion=labSave.data.settings.motion;
   const motionTrace=createMotionTrace();let traceRig=null,traceActor=null;
   const motionExperiment={manifest:()=>motionManifest(),rig:()=>measureRig(avatars.actor),replay:options=>replayMotion(makeCharacter,avatars.profile,options),start:()=>{traceActor=avatars.actor;traceRig=measureRig(traceActor);motionTrace.start();},stop:()=>motionTrace.stop(),read:()=>motionTrace.read()};
-  let customRunner=null,customAuthored=false,customEquipmentKey=null,castProgress=null;
-  const skillCasting=()=>!!(customRunner?.isActive()||avatars.gestureLab?.paidActive);
-  function cancelCustomSkill(reason){
-    const before=player.stats.current('mana');
-    if(customRunner?.cancel()&&castProgress){
-      const returned=player.stats.current('mana')-before;
-      castProgress.state='interrupted';
-      castProgress.message=reason+(returned>0?' · MP '+returned+' 반환':'');
-    }
-  }
+  Object.assign(combat,{authoredRuntime:avatars,resolver});
+  let castProgress=null;
+  const skillCasting=()=>!!(combat.skillRunner?.isActive()||avatars.gestureLab?.paidActive);
   function startCustomSkill(config){
-    if(combat.downed||reactionLocked(combat.reaction)||combat.swing||player.mode!=='walk'||player.swimming||player.traversal||player.renderTraversal||player.slide||avatars.gestureLab?.active||customRunner?.isActive())return {ok:false,reason:'busy or unavailable'};
-    // The saved composition uses the same compiler and clip executor as Kael.
-    const context=()=>avatars.authoredContext();
-    customAuthored=(Array.isArray(config?.actions)?config.actions:[{action:config?.baseAction}]).some(a=>a?.action&&a.action!=='thrust');
-    const actor=skillActorFromStats(player.stats,{physicalControl:3});
-    const validation=validateSkill(config,actor,context());
-    if(!validation.ok)return {ok:false,reason:validation.errors.map(explainSkillError).join(' · ')};
-    const aim=createPlayerSkillAim(player);
-    if(customAuthored&&!avatars.prepareAuthored(aim))return {ok:false,reason:'무기와 현재 자세를 확인해 줘'};
-    customEquipmentKey=customAuthored?context()?.equipmentKey:null;
-    customRunner=createResourceSkillRunner({stats:player.stats,mastery:()=>({physicalControl:3}),context,onComplete:()=>{castProgress.state='finished';},onStep:(step,_index,receipt)=>{
-      castProgress.index=_index;castProgress.action=step.action;
-      if(step.action!=='thrust'){if(combat.swing?.customVisual)combat.swing=null;if(!avatars.playAuthored(step,_index,receipt))cancelCustomSkill('행동을 시작할 수 없어 시전 중단');return;}
-      const {yaw,pitch,forward,assist}=aim.take();
-      const result=executeThrustStage({resolver,sourceId:'player',receipt,basePower:10,origin:{x:player.pos.x,y:player.pos.y+.85,z:player.pos.z},forward,reach:2.1,assist});
-      if(result)aim.commit(result.direction);
-      if(statLab){const hit=result?.impact?.hit;statLog.push({stage:_index+1,action:step.action,mana:step.mana,ap:result?.cast.attackPower??null,damage:hit?.damage??0,reaction:hit?.reaction??null,outcome:hit?'적중':result?.impact?.blocked?'차단':'빗나감'});}
-      const dur=.36/step.speed,spec=maktwoAttackSpec(null,dur);combat.swing={customVisual:true,hand:'right',w:FISTS,t:spec.windup+spec.swing*.35,dur,spec,contact:null,aimYaw:result?Math.atan2(-result.direction.x,-result.direction.z):yaw,aimPitch:pitch};
-    }});
-    const result=customRunner.start(config);
+    if(avatars.gestureLab?.active)return {ok:false,reason:'이전 동작이 끝나면 시전할 수 있어'};
+    const result=combat.startSkill(config,{
+      onComplete:()=>{castProgress.state='finished';},
+      onCancel:(reason,returned)=>{
+        castProgress.state='interrupted';
+        castProgress.message=reason+(returned>0?' · MP '+returned+' 반환':'');
+      },
+      onStage:(step,index,result)=>{
+        castProgress.index=index;castProgress.action=step.action;
+        if(!statLab||step.action!=='thrust')return;
+        const hit=result?.impact?.hit;
+        statLog.push({stage:index+1,action:step.action,mana:step.mana,ap:result?.cast.attackPower??null,damage:hit?.damage??0,reaction:hit?.reaction??null,outcome:hit?'적중':result?.impact?.blocked?'차단':'빗나감'});
+      }
+    });
     if(result.ok){
       const count=Array.isArray(config.actions)?config.actions.reduce((sum,action)=>sum+action.repeat,0):config.repeat;
       castProgress={state:'casting',count,index:-1,action:null};
@@ -8082,7 +8123,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     return result;
   }
   function reset(combatPosition=false){
-    customRunner?.cancel();castProgress=null;onLabContact.reset();combat.swing=combat.reaction=trainingReaction=null;
+    queuedCast=false;combat.cancelSkill('훈련 초기화');castProgress=null;onLabContact.reset();combat.swing=combat.reaction=trainingReaction=null;
     counterWind=counterCooldown=0;avatars.gestureLab?.stop();impacts.reset();
     player.stats.reset();player.exhausted=false;labHealth.reset();trainingTarget.reset();syncTrainingTarget(0,0);
     for(const enemy of opponents)enemy.leave();
@@ -8094,7 +8135,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
         const actor=makeCharacter(resolveNpcAppearance(profile).character);
         actor.group.name=profile.id;actor.setLOD(labQuality==='high'?1:2);scene.add(actor.group);
         const enemy=createLabCombatant({T:three_module_exports,profile,actor,registry:labEntities,motions:motionRegistry,resolver,
-          solveFoot:avatars.solveCombatFoot,ground:groundForCombatant,canMove:canMoveCombatant,onWindup:impacts.windup,escape:{radius:PLAYER.radius,speed:PLAYER.walk},
+          solveFoot:avatars.solveCombatFoot,ground:groundForCombatant,canMove:canMoveCombatant,onWindup:(p,...cue)=>windups.push([p.clone(),...cue]),escape:{radius:PLAYER.radius,speed:PLAYER.walk},
           canSee:(a,b)=>clearLab({x:a.x,y:a.y+.8,z:a.z},{x:b.x,y:b.y+.8,z:b.z})});
         labEntities.register({id:profile.id,kind:'lab-opponent',region:'motion-lab',ref:actor,capabilities:{combat:enemy.combat,stats:enemy.stats}});
         return enemy;
@@ -8154,7 +8195,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     const fresh=()=>{const authority=avatars.authoredContext(),id=avatars.gestureLab?.equippedFragmentId;return {action:productionSkillFragment(id,authority)?id:choices.find(([key])=>key!=='thrust'&&productionSkillFragment(key,authority))?.[0]??'thrust',repeat:1,speed:1,power:1,share:100,manaNature:nature.value};};
     const balance=()=>actions.forEach((a,i)=>{a.share=Math.floor(100/actions.length)+(i<100%actions.length?1:0);});
     const config=()=>({discipline:'physical',manaInjection:+mana.value,actions:actions.map(a=>({...a}))});
-    const busy=()=>!!(customRunner?.isActive()||avatars.gestureLab?.active||combat.swing);
+    const busy=()=>!!(combat.skillRunner?.isActive()||avatars.gestureLab?.active||combat.swing);
     function control(parent,text,aria,fn,blocked=false,track=true){
       const b=document.createElement('button');b.type='button';b.textContent=text;b.setAttribute('aria-label',aria);b.title=aria;b.onclick=fn;b.disabled=blocked;b.dataset.blockUnavailable=blocked?'1':'0';parent.append(b);if(track)dynamicControls.push(b);return b;
     }
@@ -8306,7 +8347,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     const buildSkill=control(skillRow,'내 스킬 만들기','내 스킬 만들기 또는 편집',enterBlocks,false,false);
     skillSource.style.cssText='font-size:inherit;padding:.3rem;background:#303238;color:white;border:0;border-radius:.35rem';
     skillRow.prepend(skillSource);
-    button('참조 재생',()=>{const lab=avatars.gestureLab;if(customRunner?.isActive()||combat.swing||combat.downed||lab?.active)return;const ok=lab?.attack();if(ok){statLog=[];statResult='원본 참조 재생 · 실제 자원 소비·피해 없음';}});
+    button('참조 재생',()=>{const lab=avatars.gestureLab;if(combat.skillRunner?.isActive()||combat.swing||combat.downed||lab?.active)return;const ok=lab?.attack();if(ok){statLog=[];statResult='원본 참조 재생 · 실제 자원 소비·피해 없음';}});
 
     previewBar.append(controls);
     const collapse=document.createElement('button');
@@ -8329,7 +8370,11 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     customButton.textContent='실전 시전';customButton.style.cssText='background:#eee;color:#161616;border:0;border-radius:.4rem;padding:.45rem .8rem;font-size:inherit';
     statReport=document.createElement('div');statReport.style.cssText='white-space:pre-line;font-variant-numeric:tabular-nums;line-height:1.45;margin-top:.3rem';previewBar.append(statReport);
     attemptCast=customButton.onclick=()=>{
-      if(skillCasting()||combat.swing||avatars.gestureLab?.active)return;
+      const lab=avatars.gestureLab;
+      if(skillCasting()||combat.swing||lab?.active){
+        if(!combat.downed&&skillCasting()&&lab?.recovering&&!(combat.skillRunner?.nextAction()??lab.nextPaidAction))queuedCast=true;
+        return;
+      }
       const denied=combat.downed?'쓰러져서 시전할 수 없어':reactionLocked(combat.reaction)?'피격 경직 중':player.swimming?'수영 중에는 시전할 수 없어':player.traversal||player.renderTraversal?'등반 중에는 시전할 수 없어':player.slide?'미끄러지는 중에는 시전할 수 없어':'';
       if(denied){castProgress=null;statResult=denied;syncBlocks();return;}
       const before=player.stats.current('mana'),sp=player.stats.current('stamina');
@@ -8348,7 +8393,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
         if(result.ok){setPanelExpanded(false);syncBlocks();}
         return;
       }
-      const lab=avatars.gestureLab,record=lab?.selectedRecord;
+      const record=lab?.selectedRecord;
       if(!record){
         const result=startCustomSkill({discipline:'physical',baseAction:'thrust',repeat:1,speed:1,power:1,manaInjection:0,energyDistribution:'even'});
         statLog=[];statResult=result.ok?'기본 찌르기 · 소비 SP '+(sp-player.stats.current('stamina')):'시전 거부: '+result.reason;
@@ -8405,13 +8450,15 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     if(dpr!==dprNow){dprNow=dpr;resize();}
     for(const code of input.consumeToggles())if(code==="Escape")ui.toggleTravel();
     if(!ui.travel.hidden){
-      movementCamera.reset(player);input.setSprint(false);input.keys.clear();input.stick.x=input.stick.y=0;
+      queuedCast=false;movementCamera.reset(player);input.setSprint(false);input.keys.clear();input.stick.x=input.stick.y=0;
       input.consumeLook();input.consumeAttack();input.consumeJump();
     }else{
       input.independentHeading=avatars.mode==="third";
       const manualLook=player.look(input);
-      if(input.consumeAttack()&&
-          (skillSource.value!=='blocks'||previewBar.classList.contains('lab-collapsed')))attemptCast();
+      const attack=input.consumeAttack();
+      const followUp=queuedCast&&!combat.castLocked&&!avatars.gestureLab?.active;
+      if(followUp)queuedCast=false;
+      if((attack||followUp)&&(skillSource.value!=='blocks'||previewBar.classList.contains('lab-collapsed')))attemptCast();
       const castLocked=combat.castLocked;
       const autoCameraAllowed=input.independentHeading&&!castLocked;
       movementCamera.prepare(player,input,manualLook,autoCameraAllowed);
@@ -8422,25 +8469,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
       }else player.advance(dt,input,contacts,castLocked);
       if(autoCameraAllowed)movementCamera.update(dt,player);
     }
-    if(customRunner?.isActive()){
-      const lostEquipment=customAuthored&&avatars.authoredContext()?.equipmentKey!==customEquipmentKey;
-      if(combat.downed||player.mode!=='walk'||player.swimming||player.traversal||!ui.travel.hidden||player.slide||player.renderTraversal||lostEquipment){
-        const reason=!ui.travel.hidden?'메뉴를 열어 시전 중단':lostEquipment?'무기 변경으로 시전 중단':'자세 변경으로 시전 중단';
-        cancelCustomSkill(reason);
-        if(customAuthored)avatars.stopAuthored();
-      }else if(!customAuthored||!avatars.authoredActive)customRunner.advance(dt,customAuthored);
-    }
-    if(combat.swing?.customVisual){combat.swing.t+=dt;if(combat.swing.t>=combat.swing.dur||player.traversal||player.swimming||combat.downed)combat.swing=null;}
     previewBar.hidden=!ui.travel.hidden;
-    rig.update(dt,player,labRay);
-    if(player.mode==="walk"&&avatars.mode==="first"&&!player.traversal)maktwoAttackCamera(camera,combat.swing,rig.motion,labRay);
-    if(ui.travel.hidden){
-      combat.reaction=advanceCombatReaction(combat.reaction,dt,(dx,dz)=>moveCombatPlayer(player,dx,dz),{grounded:player.onGround||player.swimming});
-      const practice=trainingTarget.state;
-      trainingReaction=advanceCombatReaction(trainingReaction,dt,null,{grounded:practice.y<=fixtures.height(practice.x,practice.z)+.015});
-      player.stats.tick(dt,{only:'mana',manaActive:!!(customRunner?.isActive()||avatars.gestureLab?.active)});
-    }
-    avatars.update(dt,t,combat);
     const editingSkill=skillSource.value==='blocks'&&!previewBar.classList.contains('lab-collapsed')&&!skillCasting();
     if(encounter){
       if(ui.travel.hidden&&!editingSkill){
@@ -8450,8 +8479,21 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
         for(const enemy of opponents)enemy.update(dt,t,target,enemy===owner);
       }
     }
-    else{trainingTarget.update(dt);if(ui.travel.hidden&&statCounter&&!trainingReaction)updateCounter(dt);syncTrainingTarget(dt,t);}
-    impacts.update(dt);avatars.applyThirdCamera(dt,rig);avatars.updateTrail(combat);
+    else{
+      trainingTarget.update(dt);
+      if(ui.travel.hidden&&statCounter&&!trainingReaction)updateCounter(dt);
+    }
+    combat.update(dt,{paused:!ui.travel.hidden});
+    if(ui.travel.hidden){
+      const practice=trainingTarget.state;
+      trainingReaction=advanceCombatReaction(trainingReaction,dt,null,{grounded:practice.y<=fixtures.height(practice.x,practice.z)+.015});
+      player.stats.tick(dt,{only:'mana',manaActive:!!(combat.skillRunner?.isActive()||avatars.gestureLab?.active)});
+    }
+    updatePlayerPresentation(dt,t,player,combat,avatars,rig,labRay);
+    for(const cue of windups)impacts.windup(...cue);
+    windups.length=0;
+    if(!encounter)syncTrainingTarget(dt,t);
+    impacts.update(dt);
     const status='HP '+Math.ceil(labHealth.health())+'/'+labHealth.max+' · MP '+Math.floor(player.stats.current('mana'))+' · SP '+Math.floor(player.stamina);
     const fightState=encounter?(combat.downed?'패배 · 재시작':opponents.every(e=>!e.combat.alive())?'승리':(encounterFlow.engaged?'':'전투 구역 밖 · ')+opponents.map(e=>e.profile.name+' '+Math.ceil(e.combat.health())+'/'+e.stats.maximum('health')).join(' · ')):'연습용 인형 '+Math.ceil(trainingTarget.combat.health())+'/'+trainingTarget.stats.maximum('health');
     const display=status+' · '+fightState;if(combatStatus.textContent!==display)combatStatus.textContent=display;
@@ -8711,7 +8753,7 @@ async function boot() {
   }
   folk.restoreActivity(cachedResidentActivity,region.id,clock);
   const view = new ViewModel(camera);
-  const combat = new Combat({ player, rig, ui, view, onDown: (lost) => {
+  const combat = new Combat({player,rig,ui,view,viewMode:()=>avatars.mode,onDown: (lost) => {
     const m = region.places.monastery;
     teleport({ x: m[0], z: m[1], lookAt: [m[0], m[1] - 12] });
     clock.hour += 6;
@@ -8739,7 +8781,7 @@ async function boot() {
     authority:fragment=>{const e=worldEquipment();if(!e||!fragment.weaponTypes.includes(e.type))return null;const w=combat.weapon(e.side);return {key:e.key,basePower:w.dmg,reach:w.reach};}
   });
   const avatars=createCharacterRuntime({T:three_module_exports,scene,camera,player,Save,getEquipped:side=>Inventory.equipped(side),makeCharacter,view,height:PLAYER.height,
-    worldEquipment,onLabContact:onWorldContact,onExternalComplete:(index,duration)=>combat.skillRunner?.completeStage(index,duration),onExternalInterrupt:()=>combat.skillRunner?.cancel(),externalActive:()=>!!combat.skillRunner?.isActive(),
+    worldEquipment,onLabContact:onWorldContact,onExternalComplete:(index,duration)=>combat.skillRunner?.completeStage(index,duration),onExternalInterrupt:()=>combat.skillRunner?.cancel(),externalActive:()=>!!combat.skillRunner?.isActive(),nextExternalAction:()=>combat.skillRunner?.nextAction(),
     makeWeapon:id=>{
       const model=ITEMS[id]?.model;
       if(!model||!MODELS[model])return null;
@@ -9059,28 +9101,23 @@ async function boot() {
     } else {
       const editingSkill = skillWorkbench.isOpen();
       if (editingSkill) clearEditorInput();
-      if (!editingSkill && input.consumeAttack() && ui.bag.hidden && ui.travel.hidden && ui.boardP.hidden) combat.attack();
       input.independentHeading=avatars.mode==="third"&&!editingSkill;
       const manualLook=player.look(input);
+      if(!editingSkill&&input.consumeAttack()&&ui.bag.hidden&&ui.travel.hidden&&ui.boardP.hidden)combat.attack();
       const autoCameraAllowed=avatars.mode==="third"&&!editingSkill&&!combat.castLocked&&!combat.swing&&!combat.downed&&ui.bag.hidden&&ui.boardP.hidden&&$("intro").hidden;
       movementCamera.prepare(player,input,manualLook,autoCameraAllowed);
       player.advance(dt,reactionLocked(combat.reaction)&&!player.traversal&&!player.swimming?combatNeutralInput:input,WorldRegions.isActive(region.id)?folk.playerContacts(player):[],combat.castLocked);
       if(autoCameraAllowed)movementCamera.update(dt,player);
     }
-    cutstoneBridge.update(player.pos.x, player.pos.z, now);
-    miniMap.update(player, now);
-    fullMap.update(now);
-     rig.update(dt, player);
-    if (WorldRegions.isActive(region.id)) {
-      folk.update(dt, t, clock.hour, player, camera.position, camera);
-    }
     if(player.traversal){combat.swing=null;combat.queued=false;}
-    combat.update(dt);impacts.update(dt);
-    if (player.mode === "walk" && avatars.mode === "first" && !player.traversal) maktwoAttackCamera(camera, combat.swing, rig.motion);
-    view.root.visible = player.mode === "walk";
-    avatars.update(dt,t,combat);
-    avatars.applyThirdCamera(dt,rig);
-    avatars.updateTrail(combat);
+    combat.update(dt);
+    view.root.visible=player.mode==='walk';
+    updatePlayerPresentation(dt,t,player,combat,avatars,rig);
+    impacts.update(dt);
+    cutstoneBridge.update(player.pos.x,player.pos.z,now);
+    miniMap.update(player,now);
+    fullMap.update(now);
+    if(WorldRegions.isActive(region.id))folk.update(dt,t,clock.hour,player,camera.position,camera);
     gatherables.update(player.pos);
     explore.update();
     terrain.update(camera.position.x, camera.position.z, camera.position.y);
@@ -9119,7 +9156,7 @@ async function boot() {
     ui.setLabels(regionActive ? folk.labels(camera, player,t,ambientAllowed,groupLines) : [], camera);
   };
   renderer.setAnimationLoop(tick);
-  window.__dev = { collision:{stats:()=>WorldCollision?.debugSnapshot(),probe:(x,z,y)=>{const legacy=playerFloor(x,z,y+PLAYER.step),hit=WorldCollision?.support([x,y,z],{radius:PLAYER.radius,height:PLAYER.body},{maxRise:PLAYER.step});return {legacy,hit,difference:hit?hit.point[1]-legacy:null};}}, playerTerrain, playerFloor, playerFootSurface, playerContacts, maktwoWorldRay, stairs:STAIRS, stairBounds:[STAIR_MIN_V,STAIR_MAX_V], graphics: {set: applyGraphics, get: () => graphicsKey(Save.data.settings.graphics), presets: GRAPHICS}, terrain, grass, rocks, gatherables, avatars,characterTypes,studioFactory, cutstoneBridge, fullMap, miniMap, collidersAt, groundAt, occupiedAt, renderer, scene, camera, player, input, rig, World, teleport, region, entities: WorldEntities, regions: WorldRegions, events: GameEvents, npcState: NpcState, livingWorld: living.ok?{snapshot:living.snapshot}: {status:living}, inventory: Inventory, skills: {validate:(config,actor)=>validateSkill(config,actor,avatars.authoredContext()), compile:(config,actor)=>compileSkill(config,actor,avatars.authoredContext()),loadAuthored:()=>avatars.loadAuthored(), library:SkillLibrary, actor:()=>skillActorFromStats(player.stats,Save.data.mastery),start:(config)=>combat.startSkill(config)},stats:()=>player.stats.snapshot(), forest, veg, nodes, explore, ui, Save, clock, folk, society, Guild, combat, frame: () => tick(performance.now()) };
+  window.__dev = { collision:{stats:()=>WorldCollision?.debugSnapshot(),probe:(x,z,y)=>{const legacy=playerFloor(x,z,y+PLAYER.step),hit=WorldCollision?.support([x,y,z],{radius:PLAYER.radius,height:PLAYER.body},{maxRise:PLAYER.step});return {legacy,hit,difference:hit?hit.point[1]-legacy:null};}}, playerTerrain, playerFloor, playerFootSurface, playerContacts, maktwoWorldRay, stairs:STAIRS, stairBounds:[STAIR_MIN_V,STAIR_MAX_V], graphics: {set: applyGraphics, get: () => graphicsKey(Save.data.settings.graphics), presets: GRAPHICS}, terrain, grass, rocks, gatherables, avatars,characterTypes,studioFactory, cutstoneBridge, fullMap, miniMap, collidersAt, groundAt, occupiedAt, renderer, scene, camera, player, input, rig, World, teleport, region, entities: WorldEntities, regions: WorldRegions, events: GameEvents, npcState: NpcState, livingWorld: living.ok?{snapshot:living.snapshot}: {status:living}, inventory: Inventory, skills: {validate:(config,actor)=>validateSkill(config,actor,avatars.authoredContext()), compile:(config,actor)=>compileSkill(config,actor,avatars.authoredContext()),loadAuthored:()=>avatars.loadAuthored(), library:SkillLibrary, actor:()=>skillActorFromStats(player.stats,Save.data.mastery),start:(config)=>combat.startSkill(config)},stats:()=>player.stats.snapshot(), forest, veg, nodes, explore, ui, Save, clock, folk, society, Guild, combat, frame: (now=performance.now()) => tick(now) };
 }
 boot().catch((e) => {
   console.error(e);

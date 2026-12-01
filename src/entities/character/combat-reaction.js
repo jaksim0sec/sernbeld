@@ -98,7 +98,7 @@ export function poseCombatReaction(T,actor,reaction,solveFoot,{first=false,groun
  if(reaction.actor!==actor){
   reaction.actor=actor;reaction.downPose=null;
   reaction.sample=registry.sample(record.id,gestureRigMetrics(T,actor));
-  reaction.from=captureGesturePose(actor);
+  if(reaction.from?.actor!==actor)reaction.from=captureGesturePose(actor);
  }
  if(!first){
   const angle=Math.atan2(Math.sin(yaw-fromYaw),Math.cos(yaw-fromYaw));
