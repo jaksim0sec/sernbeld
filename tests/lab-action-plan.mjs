@@ -90,7 +90,7 @@ for(const fragment of skillFragments.list().filter(f=>f.timing.mode==='motion'))
  const config={discipline:'physical',manaInjection:10,actions:[{action:fragment.id,share:100,repeat:1,speed:1,power:1}]};
  const save={data:{}};createSkillLibrary(save).put({id:'fixture',name:fragment.name,discipline:'physical',version:2,config});
  const runner=createResourceSkillRunner({stats:st,context:()=>context,onStep(step,i,receipt){const castToken={},base={record:motion,castToken};assert.equal(handler({...base,kind:'begin',actionId:step.action,receipt}),true);assert.equal(handler({...base,kind:'begin',actionId:step.action,receipt}),null);
-  const kind=fragment.contactKinds[0];const query={...base,kind,origin:{x:0,y:kind==='area'?.85:0,z:kind==='area'?1:0},forward:{x:0,y:0,z:1},from:{x:0,y:.85,z:0},to:{x:0,y:.85,z:2},radius:.12};if(kind==='area')query.radius=2;handler(query);handler(query);
+  const kind=['greatsword.gslam','bow.rain'].includes(fragment.id)?'area':fragment.contactKinds[0];const query={...base,kind,origin:{x:0,y:kind==='area'?.85:0,z:kind==='area'?1:0},forward:{x:0,y:0,z:1},from:{x:0,y:.85,z:0},to:{x:0,y:.85,z:2},radius:.12};if(kind==='area')query.radius=2;handler(query);handler(query);
  }});
  assert.equal(runner.start(createSkillLibrary(save).get('fixture').config).ok,true);runner.advance(0);runner.advance(motion.duration);assert.equal(events.length,1);assert.equal(events[0].skillId,fragment.id);assert.equal(st.current('mana'),90);assert(target.current('health')<target.maximum('health'));
 }

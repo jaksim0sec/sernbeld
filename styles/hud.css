@@ -112,13 +112,15 @@ body:has(.speech:not([hidden])) :is(#view,.hud-rail button,.bar button){pointer-
 #motionLabBlocks .lab-block-info{font-size:.72rem;color:#bcbcbc;overflow-wrap:anywhere}
 
 /* Integrated lab: persistent cast bar; weapon/skill rows precede the editable sequence. */
-#motionLabPreviews[data-stat-lab="1"]{align-items:stretch;overscroll-behavior:contain;scrollbar-width:thin;color:var(--seed-white,#fafafa)}
+#motionLabPreviews[data-stat-lab="1"]{align-items:stretch;overscroll-behavior:contain;scroll-padding-top:var(--lab-sticky-height,0px);scrollbar-width:thin;color:var(--seed-white,#fafafa)}
 #motionLabCastBar{position:sticky;top:-.55rem;z-index:4;order:-4;display:grid;gap:.25rem;background:#181818;padding:.4rem 0 .35rem;min-width:0}
-#motionLabCastBar .motion-lab-quick-row{display:flex;align-items:center;overflow:visible;gap:.3rem}
+#motionLabCastBar > .motion-lab-quick-row{display:flex;align-items:center;overflow:visible;gap:.3rem}
 #motionLabSkillSource{min-width:0;flex:1;min-height:2.75rem}
 #motionLabCustomCast{flex:none;white-space:nowrap}
 #motionLabCastBar .lab-block-info{font-size:.74rem;line-height:1.3;color:#d1d1d1;overflow-wrap:anywhere}
-#motionLabCombatStatus{order:-3}
+#motionLabCastBar .motion-lab-fight-row{display:flex;align-items:center;gap:.45rem}
+#motionLabFight{flex:none}
+#motionLabCombatStatus{flex:1;overflow-wrap:anywhere}
 #motionLabPreviews[data-stat-lab="1"] > .motion-lab-quick-row{order:-2;width:100%}
 #motionLabPreviews .lab-mode-hint{color:#bcbcbc;font-size:.75rem;line-height:1.35}
 #motionLabPreviews.lab-collapsed > :not(#motionLabCastBar),#motionLabPreviews.lab-collapsed #motionLabCastBar .lab-block-info{display:none!important}

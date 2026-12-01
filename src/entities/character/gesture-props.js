@@ -15,7 +15,7 @@ const worldEffects=persistent||record.category==='combat'||record.category==='re
  // source recipes use a captured floor offset, including delayed descendants.
  let fxGround=0,castGround=0,onCombatQuery=null;
  // The equipped weapon persists, but each authored stage owns its FX context.
- let castOwner=null,fxOwner=null;
+ let castOwner=null,fxOwner=null,castAim=null;
  const isNeutralEffect=()=>fxOwner?.neutral===true;
  const isCurrentEffect=()=>!fxOwner||fxOwner===castOwner;
  const hideNeutralMesh=f=>{if(f.owner?.neutral&&f.mesh&&f.mesh.name!=='gesture-released-arrow')f.mesh.visible=false;};
@@ -1408,6 +1408,7 @@ const GALE = (function () {
       { t: 0.26, until: 0.46, fn: c => emb(c, Math.max(1, Math.round(3 * c.m)), { speed: 1.4, life: [0.2, 0.45], size: [0.016, 0.034], grav: -1, stretch: 0.06, from: 0.2 }) },
       { t: 0.46, fn: c => {
         const m = c.m, fwd = c.dir(0, 0, 1), side = c.dir(1, 0, 0), p = c.tip().setY(fxGround + 0.02);
+        if(!isNeutralEffect())onCombatQuery?.({kind:'area',origin:p.clone().add(V(0,.8,0)),radius:1.4+.9*m});
         c.trail(false); c.arc(0.3, 0.46, { col: EMB, core: HOT, life: 0.5, ext: 0.4, width: 0.8 + 0.25 * m, k: 3.6 + 0.3 * m });
         c.stop(0.08); c.shake(0.035, fwd.clone().multiplyScalar(-0.05)); c.flash(0.22, '#ffd9a8'); SCREEN.aber = 0.006 * m;
         flashLight(p.clone().setY(fxGround + 0.7), EMB, 14 + 10 * m, 0.9, 10); c.rune(0.3 + 0.25 * m, EMB);
@@ -1475,11 +1476,11 @@ function mirrorPose(p) {
     events: [
       { t: 0.02, until: 0.3, fn: c => gather(c, (mir ? c.palm('left') : c.tip()), ARC, Math.max(1, Math.round(2 * c.m)), 0.25 + 0.1 * c.m) },
       { t: 0.31, fn: c => {
-        const m = c.m, fwd = c.dir(0, 0, 1), hand = (mir ? c.palm('left') : c.tip()), p = hand.clone().addScaledVector(fwd, 0.12);
+        const m = c.m, hand = mir ? c.palm('left') : c.tip(),speed=8+3/m,fwd=c.aimDir(hand,c.dir(0,0,1),speed),p=hand.clone().addScaledVector(fwd,.12);
         c.shake(0.004); c.stop(0.015);
         ring(p, { r0: 0.04, r1: 0.25 + 0.2 * m, life: 0.22, col: WHITE, k: 3, thick: 0.3, normal: fwd });
         burst(p, Math.round(6 + 8 * m), { col: [HDR(ARC, 3), HDR(WHITE, 3)], speed: [1, 3 + m], life: [0.08, 0.2], size: [0.01, 0.02], type: 1, dir: fwd, spread: 0.7, stretch: 0.04 });
-        orb(p, fwd.clone().multiplyScalar(8 + 3 / m), { r: 0.05 + 0.06 * m, col: ARC, life: 0.55 + 0.1 * m, trail: 2 + Math.round(m * 2), wobble: m < 0.8 ? 1.2 : 0,
+        orb(p, fwd.clone().multiplyScalar(speed), { r: 0.05 + 0.06 * m, col: ARC, life: 0.55 + 0.1 * m, trail: 2 + Math.round(m * 2), wobble: !onCombatQuery && m < 0.8 ? 1.2 : 0,
           onHit: q => { arcaneBlast(q, m, ARC); if (m >= 1.6) magicCircle(q.clone().setY(fxGround + 0.03), UP, { size: 1 + 0.4 * m, col: ARC, life: 0.9, hold: 0.4 }); } });
       } },
     ],
@@ -1505,12 +1506,12 @@ function mirrorPose(p) {
     dur: 1.3, hold: 0.3, hit: 0.42, rec: 0.62, chainAt: 0.8, end: [0, 0.12, 0],
     phases: [[0, 0.3, 'Call'], [0.3, 0.6, 'Strike', 1], [0.6, 1.3, 'Recover']],
     events: [
-      { t: 0.04, fn: c => { const m = c.m, tgt = c.at(0, 0.03, 2.6 + 0.3 * m); c.tgt = tgt;
+      { t: 0.04, fn: c => { const m = c.m, tgt = c.groundTarget(c.at(0, 0.03, 2.6 + 0.3 * m)); c.tgt = tgt;
         magicCircle(tgt, UP, { size: 1.0 + 0.6 * m, col: VIO, life: 1.3, hold: 0.7, spin: 1.4 });
         if (m >= 1) magicCircle(tgt.clone().setY(fxGround + 4.2), new THREE.Vector3(0, -1, 0), { size: 1.4 + 0.6 * m, col: VIO, k: 2, life: 1.2, hold: 0.6, spin: -1 }); } },
       { t: 0.06, until: 0.42, fn: c => { gather(c, c.tip(), VIO, Math.max(1, Math.round(2 * c.m)), 0.3); if (Math.random() < 0.15 * c.m) { const h = c.tip(); lightning(h, h.clone().add(new THREE.Vector3(rand(-0.4, 0.4), rand(0.1, 0.5), rand(-0.4, 0.4))), { col: VIO, width: 0.02, life: 0.12, branches: 0, rough: 0.4 }); } } },
       { t: 0.42, fn: c => {
-        const m = c.m, tgt = c.tgt || c.at(0, 0.03, 2.6), n = 1 + Math.floor(m);
+        const m = c.m, tgt = c.tgt || c.groundTarget(c.at(0, 0.03, 2.6)), n = 1 + Math.floor(m);
         onCombatQuery?.({kind:'area',origin:tgt.clone().add(V(0,.8,0)),radius:1.2+1.0*m});
         for (let i = 0; i < n; i++) { const off = i ? new THREE.Vector3(rand(-0.5, 0.5) * m * 0.6, 0, rand(-0.5, 0.5) * m * 0.6) : new THREE.Vector3();
           addFx({ delay: i * 0.07, update() { lightning(tgt.clone().add(off).setY(fxGround + 4.2), tgt.clone().add(off), { col: VIO, width: 0.06 + 0.03 * m, life: 0.35 + 0.1 * m, branches: 2 + Math.round(m * 2) }); return false; } }); }
@@ -1633,7 +1634,7 @@ function mirrorPose(p) {
     const sm = new THREE.MeshBasicMaterial({ color: HDR(o.col, o.glow), transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
     const st = new THREE.Mesh(STREAK, sm); st.scale.set(0.012 * o.s, 0.012 * o.s, 0.001); st.renderOrder = 11;st.visible=!plain; g.add(st); let dist = 0;
     const v = dir.clone().normalize().multiplyScalar(o.speed), q = V(0, 0, 1);
-    let stuck = -1;const query=o.combatQuery??onCombatQuery;
+    let stuck = -1;const query=o.combatQuery===false?null:o.combatQuery??onCombatQuery;
     addFx({ mesh: g, update(t, dt) {
       if (stuck >= 0) { stuck += dt; sm.opacity = Math.max(0.9 - stuck * 4, 0); return stuck < 0.9; }
       const from=g.position.clone();v.y -= o.grav * dt; g.position.addScaledVector(v, dt);
@@ -1657,8 +1658,9 @@ function mirrorPose(p) {
     const dir = fwd.multiplyScalar(Math.cos(pitch)).add(V(0, Math.sin(pitch), 0)).normalize();
     W.nock = false; W.drawT = 0; W.draw = 0; W.twang = 0.22;
     const g = scene.worldToLocal(V(0, 0, 0.05).applyMatrix4(W.group.matrixWorld));
-    fireArrow(g, dir, o);
-    return { p: g, dir };
+    const heading=o.aim===false?dir:c.aimDir(g,dir,o.speed??25,o.grav??0);
+    fireArrow(g, heading, o);
+    return { p: g, dir:heading };
   }
   const nock = (c, d) => { const W = c.W(); if (W && W.kind === 'bow') { W.nock = true; W.drawT = d; } };
   const pull = (c, d) => { const W = c.W(); if (W && W.kind === 'bow') W.drawT = d; };
@@ -1766,15 +1768,16 @@ function mirrorPose(p) {
       { t: 0.0, fn: c => nock(c, 0.4) },
       { t: 0.18, fn: c => { pull(c, 1); dustRing(c.at(0, 0, 0), Math.round(8 + 4 * c.m), 0.3, 1.8, '#8a8790', 0.24); c.glow(1); } },
       { t: 0.39, fn: c => {
-        const m = c.m, r = loose(c, { s: 1.1 + 0.3 * m, glow: 3, trail: 1.8, speed: 30, life: 0.3, ground: false });
-        if (!r||isNeutralEffect()) return; muzzle(c, r, GOLD, 1 + m); c.shake(0.008); flashLight(r.p.clone().addScaledVector(r.dir, 0.8), GOLD, 3, 0.25);
-        const ctr = c.at(0, 0, 3.6 + 0.4 * m), R = 1.0 + 0.4 * m, n = Math.round(10 + 12 * m);
+        const m = c.m, r = loose(c, { s: 1.1 + 0.3 * m, glow: 3, trail: 1.8, speed: 30, life: 0.3, ground: false,aim:false,combatQuery:false });
+        if (!r) return; muzzle(c, r, GOLD, 1 + m); c.shake(0.008); flashLight(r.p.clone().addScaledVector(r.dir, 0.8), GOLD, 3, 0.25);
+        const ctr = c.groundTarget(c.at(0, 0, 3.6 + 0.4 * m)), R = 1.0 + 0.4 * m, n = Math.round(10 + 12 * m);
         // telegraph circle, then the volley falls
         addFx({ delay: 0.25, update(t) { if (t <= 0) return true; magicCircle(ctr.clone().setY(fxGround + 0.03), V(0, 1, 0), { size: R * 2.4, col: GOLD, k: 2.2, life: 1.3, hold: 0.8, spin: 0.6 }); return false; } });
         const sky = c.dir(-0.25, 1, -0.55),combatQuery=onCombatQuery;
+        addFx({delay:.78,update(t){if(t<=0)return true;combatQuery?.({kind:'area',origin:ctr.clone().add(V(0,.8,0)),radius:R});return false;}});
         for (let i = 0; i < n; i++) { const a = rand(0, 6.28), rr = R * Math.sqrt(Math.random()), hit = ctr.clone().add(V(Math.cos(a) * rr, 0, Math.sin(a) * rr));
           const from = hit.clone().addScaledVector(sky, 7), dir = hit.clone().sub(from).normalize();
-          addFx({ delay: 0.45 + rand(0, 0.45), update(t) { if (t <= 0) return true; fireArrow(from, dir, { s: 0.9 + 0.2 * m, glow: 2.6, trail: 1.4, speed: 22, life: 1.2, spark: 0.4, combatQuery }); return false; } }); }
+          addFx({ delay: 0.45 + rand(0, 0.45), update(t) { if (t <= 0) return true; fireArrow(from, dir, { s: 0.9 + 0.2 * m, glow: 2.6, trail: 1.4, speed: 22, life: 1.2, spark: 0.4, combatQuery:false }); return false; } }); }
         addFx({ delay: 1.0, update(t) { if (t <= 0) return true; ring(ctr.clone().setY(fxGround + 0.04), { r0: 0.2, r1: R * 1.8, life: 0.6, col: GOLD, k: 2.6, thick: 0.12 }); flashLight(ctr.clone().setY(fxGround + 0.8), GOLD, 10 + 6 * m, 0.5, 8); addShake(0.01 + 0.006 * m);
           if (m >= 1.6) pillar(ctr, { h: 3, r: R * 0.5, col: GOLD, k: 2.4, life: 0.5 }); return false; } });
       } },
@@ -1918,12 +1921,12 @@ const REACT = {};
       { t: 0.02, fn: c => { c.glow(0.8); for (let i = 0; i < 5; i++) { const off = V(rand(-1, 1), rand(-0.2, 1), rand(-1, 1)).normalize().multiplyScalar(0.5); const tip = c.tip();
         ANI.star(tip.clone().add(off), { size: 0.07, col: '#fff3c4', vel: off.clone().multiplyScalar(-1 / 0.22), drag: 0, life: 0.24, delay: i * 0.03 }); } } },
       { t: 0.42, fn: c => {
-        const m = c.m, a = c.tip(), b = c.at(0, 0, 3.0 + 0.4 * m), ctl = a.clone().lerp(b, 0.5).setY(Math.max(a.y, fxGround + 1.4) + 0.5);
+        const m = c.m, a = c.tip(), b = c.groundTarget(c.at(0, 0, 3.0 + 0.4 * m)), ctl = a.clone().lerp(b, 0.5).setY(Math.max(a.y, fxGround + 1.4) + 0.5);
         const path = u => { const q = 1 - u; return a.clone().multiplyScalar(q * q).addScaledVector(ctl, 2 * q * u).addScaledVector(b.clone().setY(fxGround + 0.45), u * u); };
         ANI.ribbon(path, { width: 0.045, col: GOLD, core: '#ffffff', k: 2.4, draw: 0.22, chase: 0.12, life: 0.36, side: (u, q, tg) => V().crossVectors(tg, camera.position.clone().sub(q).normalize()) });
         const st = ANI.star(a, { size: 0.16, col: '#ffffff', life: 0.24 }); const s0 = performance.now();
         addFx({ update(t) { st.mesh.position.copy(path(Math.min(t / 0.22, 1))); return t < 0.22; } });
-        const combatQuery=onCombatQuery,center=b.clone().setY(fxGround+.8);
+        const combatQuery=onCombatQuery,center=b.clone().add(V(0,.8,0));
         addFx({ delay: 0.22, update(t) { if (t > 0) { combatQuery?.({kind:'area',origin:center,radius:2.3*(.8+.3*m)});bloom(c, b, m); return false; } return true; } });
       } },
     ],
@@ -2168,7 +2171,21 @@ function smoothPts(pts) {
    addFx({update(t){if(!isCurrentEffect())return false;u.copy(initial).add(HDR(col,k*Math.max(1-t/dur,0)**2));return t<dur;}});}
   else flashLight(CHAR.T.pelvisPos.clone().add(V(0,.45,0)),col,2*k,dur,2);
  }
- function makeCtx(){const stageMana=DIR.mod.m;return {
+ function makeCtx(){const stageMana=DIR.mod.m,aim=castAim;return {
+  aimDir(from,fallback,speed,gravity=0){
+   if(!aim?.forward)return fallback;
+   const target=aim.point?local(V(aim.point.x,aim.point.y,aim.point.z)):null;
+   if(!target)return V(aim.forward.x,aim.forward.y,aim.forward.z).normalize();
+   const direction=target.sub(from),flight=direction.length()/speed;
+   direction.y+=.5*gravity*flight*flight;
+   return direction.normalize();
+  },
+  groundTarget(fallback){
+   if(!aim?.place)return fallback;
+   const point=aim.feet?V(aim.feet.x,aim.feet.y+(fallback.y-castGround),aim.feet.z):fallback;
+   const placed=aim.place(point);
+   return V(placed.x,placed.y,placed.z);
+  },
   W:()=>DIR.wpn,
    at:(x,y,z)=>{const p=V(x,y,z);if(worldEffects){p.applyQuaternion(actorHeading).add(actorOrigin);p.y=castGround+y;}return p;},
    dir:(x,y,z)=>{const d=V(x,y,z);if(worldEffects)d.applyQuaternion(actorHeading);return d.normalize();},
@@ -2219,7 +2236,7 @@ function smoothPts(pts) {
  function frameFx(dt){updateFx(dt);updateLights(dt);flashFrame(dt);if(DIR.wpn)DIR.wpn.u.uTime.value=FX.time;if(DIR.trail)DIR.trail.update(FX.time);if(neutralFx&&DIR.wpn)DIR.wpn.u.uWGlow.value=0;}
  function begin(next,options={}){
   if(!persistent||next.category!=='combat'||next.weaponTypes[0]!==DIR.wpn?.kind)return false;
-  onCombatQuery=options.onCombatQuery??null;record=next;id=idOf(next);quality=options.quality??quality;neutralFx=options.neutral===true;DIR.mod.m=options.mana??mana;
+  onCombatQuery=options.onCombatQuery??null;castAim=options.aim??null;record=next;id=idOf(next);quality=options.quality??quality;neutralFx=options.neutral===true;DIR.mod.m=options.mana??mana;
   castOwner=Object.freeze({neutral:neutralFx,query:onCombatQuery});
   castPalette=options.nature===undefined||neutralFx?null:resolveManaNature({natureId:options.nature,mana:DIR.mod.m,motionId:next.id}).visualStyle;
   fxLevel();
@@ -2289,7 +2306,7 @@ function smoothPts(pts) {
  }
  function advance(dt){if(SCREEN.hitstop>0){SCREEN.hitstop=Math.max(0,SCREEN.hitstop-dt);return 0;}return dt;}
  function finish(){
-  DIR.trail?.stop();castPalette=null;castOwner=null;onCombatQuery=null;tail=0;SCREEN.hitstop=0;
+  DIR.trail?.stop();castPalette=null;castOwner=null;castAim=null;onCombatQuery=null;tail=0;SCREEN.hitstop=0;
   if(persistent)for(const [u,value] of glowMaterials)u.copy(value);
   if(!persistent){for(const g of attached)g.visible=false;return;}
   settling=true;const W=DIR.wpn;if(W){W.setDissolve(1);W.u.uWGlow.value=0;W.u.uSweep.value=-9;

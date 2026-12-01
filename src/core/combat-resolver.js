@@ -29,7 +29,7 @@ export function createCombatHealth({max=100,hp=max,onChange=()=>{},stats}={}){
 }
 export function createCombatResolver({registry,worldRay=(_o,_d,d)=>d,onHit=()=>{},onBlock=()=>{},damagePolicy=identityDamage}){
  const issued=new WeakSet();let serial=0;
- function begin({sourceId,damage,basePower=damage,mana=0,skillId='basic',stageId=0,receipt}){
+ function begin({sourceId,damage,basePower=damage,mana=0,skillId='basic',stageId=0,receipt,multiple=false,abilityId=skillId}){
   const e=registry.get(sourceId),a=registry.getCapability(sourceId,'combat');
   if(!e||!a?.alive())return null;
   const authority=registry.getCapability(sourceId,'stats')??a.stats;
@@ -38,21 +38,22 @@ export function createCombatResolver({registry,worldRay=(_o,_d,d)=>d,onHit=()=>{
   const stats=authority?.snapshot();
   let ap;try{ap=attackPower({basePower,mana,intellect:stats?.attributes.intellect??10,momentum:stats?.current.momentum??0});}catch{return null;}
   if(ap<=0)return null;
-  const cast={castId:++serial,paidCastId:paid?.castId??null,stageId,sourceId,region:e.region,attackPower:ap,mana,nature:impactNature(mana,paid?.nature),skillId,seen:new Set(),source:e,singleTarget:!!paid};issued.add(cast);return cast;
+  const cast={castId:++serial,paidCastId:paid?.castId??null,stageId,sourceId,region:e.region,attackPower:ap,mana,nature:impactNature(mana,paid?.nature),skillId,abilityId,seen:new Set(),source:e,team:a.team,singleTarget:!!paid&&!multiple};issued.add(cast);return cast;
  }
  const live=c=>!!c&&issued.has(c)&&registry.get(c.sourceId)===c.source;
- const targets=c=>registry.list({region:c.region,capability:'combat'}).flatMap(e=>{
-  if(e.id===c.sourceId||c.seen.has(e.id)||(c.singleTarget&&c.seen.size))return [];
+ const opponents=c=>registry.list({region:c.region,capability:'combat'}).flatMap(e=>{
+  if(e.id===c.sourceId)return [];
   const a=registry.getCapability(e.id,'combat'),b=a.body();
-  return a.alive()&&valid(b)&&Number.isFinite(b.radius)&&b.radius>0&&Number.isFinite(b.height)&&b.height>0?[{id:e.id,a,b}]:[];
+  return (c.team==null||a.team!==c.team)&&a.alive()&&valid(b)&&Number.isFinite(b.radius)&&b.radius>0&&Number.isFinite(b.height)&&b.height>0?[{id:e.id,a,b}]:[];
  });
+ const targets=c=>c.singleTarget&&c.seen.size?[]:opponents(c).filter(t=>!c.seen.has(t.id));
  function apply(c,t,p,origin){
   if(c.seen.has(t.id)||!t.a.alive()||(c.singleTarget&&c.seen.size))return null;
   const before=t.a.health(),stats=(registry.getCapability(t.id,'stats')??t.a.stats)?.snapshot();
   const hpMax=stats?.max.health??t.a.max??before;
   const resolved=resolveDamage({attackPower:c.attackPower,target:{id:t.id,hp:before,hpMax,stats},damagePolicy});
   const result=damageResult({damage:resolved.damage,hpBefore:before,hpMax});
-  const event={castId:c.castId,paidCastId:c.paidCastId,stageId:c.stageId,sourceId:c.sourceId,targetId:t.id,skillId:c.skillId,attackPower:c.attackPower,mana:c.mana,nature:c.nature,absorbed:resolved.absorbed,critical:resolved.critical,...result,point:{...p},origin:{...origin},effects:[]};
+  const event={castId:c.castId,paidCastId:c.paidCastId,stageId:c.stageId,sourceId:c.sourceId,targetId:t.id,skillId:c.skillId,abilityId:c.abilityId,attackPower:c.attackPower,mana:c.mana,nature:c.nature,absorbed:resolved.absorbed,critical:resolved.critical,...result,point:{...p},origin:{...origin},effects:[]};
   c.seen.add(t.id);
   if(!result.damage){onBlock(event);return event;}
   if(t.a.receive(event)===false){c.seen.delete(t.id);return null;}
@@ -61,16 +62,21 @@ export function createCombatResolver({registry,worldRay=(_o,_d,d)=>d,onHit=()=>{
   onHit(event);return event;
  }
  function wall(a,d,n){return Math.max(0,Math.min(n,worldRay(a,{x:d.x/n,y:d.y/n,z:d.z/n},n)));}
- function segment(c,from,to,radius=0){
+ function segment(c,from,to,radius=0,{pierce=false}={}){
   if(!live(c)||!valid(from)||!valid(to)||!Number.isFinite(radius)||radius<0)return null;
   const d=delta(from,to),n=length(d);if(n<1e-7)return null;
-  const w=wall(from,d,n);let near=null;
+  const w=wall(from,d,n),contacts=[];
   for(const t of targets(c)){
    const b=t.b,low=Math.min(b.radius,b.height*.5),high=b.height-low,count=Math.max(1,Math.ceil((high-low)/Math.max(.1,b.radius)));
+   let first=null;
    for(let i=0;i<=count;i++){const k=sphere(from,d,{x:b.x,y:b.y+low+(high-low)*i/count,z:b.z},b.radius+radius);
-    if(k!==null&&k*n<=w+1e-7&&(!near||k<near.k))near={...t,k};}
+    if(k!==null&&k*n<=w+1e-7&&(first===null||k<first))first=k;}
+   if(first!==null)contacts.push({...t,k:first});
   }
-  if(near){const p=at(from,d,near.k),hit=apply(c,near,p,from);if(hit)return hit.damage?{point:p,hit}:{point:p,blocked:true};}
+  for(const target of contacts.sort((a,b)=>a.k-b.k)){
+   const p=at(from,d,target.k),hit=apply(c,target,p,from);
+   if(hit&&!pierce)return hit.damage?{point:p,hit}:{point:p,blocked:true};
+  }
   return w<n-1e-5?{point:at(from,d,w/n),blocked:true}:null;
  }
  function area(c,origin,radius,{forward=null,minDot=-1,vertical=1.1}={}){
@@ -83,7 +89,28 @@ export function createCombatResolver({registry,worldRay=(_o,_d,d)=>d,onHit=()=>{
    const hit=apply(c,t,p,origin);if(hit?.damage)hits.push(hit);
   }return hits;
  }
- return {begin,segment,area};
+ // A small, three-dimensional cone around the player's view. Geometry still
+ // resolves from the actual muzzle/contact, and never follows a moving target.
+ function aim(sourceId,origin,forward,{range=8,angle=13}={}){
+  const source=registry.get(sourceId),cap=registry.getCapability(sourceId,'combat');
+  if(!source||!cap?.alive()||!valid(origin)||!valid(forward)||length(forward)<1e-6)return null;
+  const threshold=Math.cos(angle*Math.PI/180),f=length(forward);
+  let best=null;
+  for(const {id,b} of opponents({sourceId,region:source.region,team:cap.team})){
+   const point=center(b),d=delta(origin,point),n=length(d);
+   if(n<.05||n>range)continue;
+   const alignment=dot(d,forward)/(n*f);
+   if(alignment<threshold||wall(origin,d,n)<n-.04)continue;
+   const score=(1-alignment)*8+n/range*.15;
+   if(!best||score<best.score)best={id,point,feet:{x:b.x,y:b.y,z:b.z},score};
+  }
+  return best;
+ }
+ function placement(from,to){
+  const d=delta(from,to),n=length(d);
+  return n<1e-6?{...to}:at(from,d,Math.min(1,Math.max(0,wall(from,d,n)-.06)/n));
+ }
+ return {begin,segment,area,aim,placement};
 }
 // Apply after normal pose evaluation; no root or camera writes.
 export function applyCombatReaction(actor,hit,age){

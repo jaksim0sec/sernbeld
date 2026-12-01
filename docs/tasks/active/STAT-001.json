@@ -42,7 +42,10 @@
     "styles/hud.css",
     "src/gameplay/gameplay.part.js",
     "game.js",
-    "sw.js"
+    "sw.js",
+    "src/entities/character/combat-reaction.js",
+    "src/entities/character/lab-combatant.js",
+    "tests/lab-encounter-browser.mjs"
   ],
   "contracts": [
     "docs/contracts/DELIVERABLES.md",
@@ -53,5 +56,5 @@
     "MOTION-11261538",
     "INFRA-001"
   ],
-  "next": "STAT-001/T4: temporary motion-lab block composer user evaluation and browser regression; remaining individual contact/mobile/PWA verification and provisional policy."
+  "next": "STAT-001/T5: motion-lab encounter tuning and physical-device feel; existing Kael content and support FX decisions remain open."
 }

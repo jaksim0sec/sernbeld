@@ -190,7 +190,7 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
   }
   if(!cast&&!transition&&!keepSequence)last={kind:'clip',id};
   try{
-   if(cast){if(props&&props!==gear)props.dispose();props=gear;gear.setVisible(true);const castToken={};active.castToken=castToken;const accepted=onLabContact?.({kind:'begin',record,castToken,receipt:paid?.receipt,actionId:paid?.step.action??record.id});if(paid&&!accepted){stop();return false;}const mp=paid?.step.mana;const neutral=!!paid&&mp===0;if(!gear.begin(record,{quality:neutral?0:quality,mana:paid?mp===0?0:Math.min(3,.5+mp/25):mana,neutral,nature:paid?(paid.step.nature??defaultManaNature(record.id)):previewNature,onCombatQuery:query=>onLabContact?.({...query,record,castToken})}))throw Error('Incompatible equipped weapon');}
+   if(cast){if(props&&props!==gear)props.dispose();props=gear;gear.setVisible(true);const castToken={};active.castToken=castToken;const p=getPlayer(),cp=Math.cos(p.pitch);const accepted=onLabContact?.({kind:'begin',record,castToken,receipt:paid?.receipt,actionId:paid?.step.action??record.id,origin:{x:p.pos.x,y:p.pos.y+.9,z:p.pos.z},forward:{x:-Math.sin(p.yaw)*cp,y:Math.sin(p.pitch),z:-Math.cos(p.yaw)*cp}});if(paid&&!accepted){stop();return false;}const mp=paid?.step.mana;const neutral=!!paid&&mp===0;if(!gear.begin(record,{aim:paid?accepted:null,quality:neutral?0:quality,mana:paid?mp===0?0:Math.min(3,.5+mp/25):mana,neutral,nature:paid?(paid.step.nature??defaultManaNature(record.id)):previewNature,onCombatQuery:query=>onLabContact?.({...query,record,castToken})}))throw Error('Incompatible equipped weapon');}
    else {gear?.setVisible(false);if(!props||!props.change(record)){props?.dispose();props=null;props=createGestureProps(T,actor,record,{quality,mana,getOrigin:()=>getPlayer().renderPos});}}
   }catch(error){console.error('Gesture props',error);stop();if(info)info.textContent='원본 소품/이펙트 생성 실패: '+error.message;return false;}
   if(worldEquipment&&gear?.weapon)gear.weapon.visible=false;
@@ -270,9 +270,9 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
    lastPose=captureGesturePose(actor);props?.update(time,step*(a.cast?1:rate));
    if(worldEquipment&&gear?.weapon)gear.weapon.visible=false;
    // One accepted lab contact per cast, only in an authored active phase.
-   if(a.cast&&onLabContact&&!a.labContact&&a.record.referencePhases?.some(p=>p[3]===1&&time>=p[0]&&time-delta<=p[1])){
+   if(a.cast&&onLabContact&&a.record.referencePhases?.some(p=>p[3]===1&&time>=p[0]&&time-delta<=p[1])){
     const p=getPlayer(),forward=new T.Vector3(0,0,1).applyQuaternion(actor.group.quaternion);
-    if(skillFragments.getByMotion(a.record.id)?.contactKinds?.includes('melee'))a.labContact=!!onLabContact({kind:'melee',record:a.record,origin:p.pos,forward,castToken:a.castToken});
+    if(skillFragments.getByMotion(a.record.id)?.contactKinds?.includes('melee'))onLabContact({kind:'melee',record:a.record,origin:p.pos,forward,castToken:a.castToken});
    }
    if(hold&&a.elapsed>=stageDuration){a.elapsed=stageDuration;return;}
    if(a.elapsed>=stageDuration){
@@ -362,8 +362,7 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
    b.onclick=async()=>{try{registry??=await (loading??=loadGestureRegistry());equipWeapon(type);refreshStatus();}catch(error){loading=null;console.error(error);}};
   }
   // Keep loadout ahead of numeric controls in the unified scrollable lab.
-  const anchor=bar.querySelector('button[aria-expanded]');
-  if(anchor)anchor.after(quickWeapons,quickSkills);else bar.prepend(quickWeapons,quickSkills);
+  bar.prepend(quickWeapons,quickSkills);
   refreshStatus();
   bar.addEventListener('click',e=>{if(e.target.closest('[data-motion-preview]'))stop();},true);
  }

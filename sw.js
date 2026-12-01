@@ -2,7 +2,7 @@
  * Version changes force a clean install; network-first fetches also refresh unchanged-SW deployments.
  * Never serve cached HTML or JS while the network returns a successful newer response.
  */
-const VERSION = 'sernbeld-pwa-203';
+const VERSION = 'sernbeld-pwa-204';
 const PREFIX = 'sernbeld-pwa-';
 const SHELL = VERSION + '-shell';
 const RUNTIME = VERSION + '-runtime';
@@ -29,7 +29,7 @@ const OFFLINE_FILES = [
   './src/entities/character/gesture-retarget.js',
   './src/entities/character/weapon-carry.js',
   './src/entities/character/gesture-lab.js', './src/core/lab-training-target.js', './src/core/combat-resolver.js', './src/core/combat-numbers.js', './src/core/combat-actions.js', './src/core/entity-stats.js',
-  './src/entities/character/gesture-props.js',
+  './src/entities/character/gesture-props.js', './src/entities/character/combat-reaction.js', './src/entities/character/lab-combatant.js',
   './src/entities/character/combat-stance.js',
   './src/entities/character/schoolyard-reference-clips.js',
   './src/entities/character/studio-geometry.js',
@@ -68,6 +68,10 @@ const OFFLINE_FILES = [
   './src/entities/character/studio-ui.css',
   './assets/models/characters/studio-v1.json.gz',
   './assets/models/characters/studio-v1.lod.json.gz',
+  './assets/motions/claude-v1/manifest.json', './assets/motions/claude-v1/combat.json',
+  './assets/motions/claude-v1/stances.json', './assets/motions/claude-v1/social.json',
+  './assets/motions/claude-v1/carry.json', './assets/motions/claude-v1/life.json',
+  './assets/motions/claude-v1/reactions.json', './assets/motions/claude-v1/overlays.json',
   './assets/pwa-icon.svg', './assets/pwa-icon-192.png',
   './assets/pwa-icon-512.png', './assets/ui-icons.svg',
   './styles/seed.css', './styles/tokens.css', './styles/hud.css',

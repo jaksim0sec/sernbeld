@@ -1,3 +1,4 @@
+import {poseCombatReaction} from './combat-reaction.js';
 import {applyCombatReaction} from '../../core/combat-resolver.js';
 import {normalizeStudioCharacter} from './appearance.js';
 import {pivotFootTarget} from './schoolyard-motion.js';
@@ -707,7 +708,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
   }
   blendTraversalBoundary(dt,renderPos);
   gestureLab?.update(dt,combat,motion);
-  applyCombatReaction(actor,combat?.reaction?.hit,combat?.reaction?.age);
+  if(!poseCombatReaction(T,actor,combat?.reaction,solveCombatFoot,{first:firstPerson}))applyCombatReaction(actor,combat?.reaction?.hit,combat?.reaction?.age);
  }
  // Ground-adaptive two-segment leg pose. This is presentation only; it
  // never writes player position/velocity. Preserve the swing phase and lift
@@ -858,6 +859,8 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
   }
   foot.parent.getWorldQuaternion(qParent);foot.quaternion.copy(qParent.invert().multiply(rotation));
  }
+
+ function solveCombatFoot(a,side,target,rotation,pole){solveFoot(a,side,target,rotation,pole,135);}
 
  const SLIDE_POSE={
   waist:[-12,0],ribcage:[-6,10],neck:[-4,0],head:[0,0],
@@ -1265,7 +1268,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
    return gestureLab;
   }).catch(error=>{gestureInit=null;throw error;}));}
  if(new URLSearchParams(globalThis.location?.search).get('motionLab')==='1')initGestures().catch(error=>console.error('Gesture lab initialization',error));
- return {update,updateTrail,applyThirdCamera,setThird,setProfile,openChooser,closeChooser,
+ return {update,updateTrail,applyThirdCamera,setThird,setProfile,openChooser,closeChooser,solveCombatFoot,
   loadAuthored:()=>initGestures().then(g=>g.load()),authoredContext:()=>gestureLab?.context(),prepareAuthored:()=>gestureLab?.prepareExternal()===true,playAuthored:(step,index,receipt)=>gestureLab?.playExternal(step,index,receipt)===true,stopAuthored:()=>gestureLab?.stop(),get authoredActive(){return !!gestureLab?.active;},
   get gestureLab(){return gestureLab;},
   get mode(){return third?'third':'first';},get isOpen(){return open;},get profile(){return profile;},

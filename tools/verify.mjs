@@ -16,6 +16,7 @@ const groups = {
     .map(name => ['tests/' + name + '.mjs']),
   world: [['tests/camera-comfort.mjs'], ['tests/player-physics.mjs'], ['tests/world-performance.mjs'], ['tests/living-world-performance.mjs'], ['tests/world-playability.mjs','--no-browser']],
   browser: [
+    ['tests/lab-encounter-browser.mjs'],
     ['tests/npc-dialogue-browser.mjs'], ['tests/character-assets.mjs'], ['tests/character-webgl.mjs'],
     ['tests/character-runtime-browser.mjs'], ['tests/cold-start-browser.mjs'],
     ['tests/garment-render.mjs'], ['tests/dev-studio.mjs'], ['tests/kael-roads.mjs'],

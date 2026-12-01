@@ -39,3 +39,28 @@ import './paid-combat-runtime.mjs';
 import './lab-action-plan.mjs';
 
 import './mana-natures.mjs';
+
+// The aim cone uses visible enemy bodies. Piercing reaches all targets before
+// the wall and an overlapping secondary area cannot damage a target twice.
+const lanes=createEntityRegistry();
+function laneActor(id,team,x,z,region='arena'){
+ const hp=createCombatHealth();
+ lanes.register({id,kind:'test',region,ref:hp,capabilities:{combat:{...hp,team,body:()=>({x,y:0,z,radius:.3,height:1.65})}}});
+ return hp;
+}
+laneActor('archer','blue',0,0);
+const ally=laneActor('ally','blue',0,1),near=laneActor('near','red',.12,2);
+const far=laneActor('far','red',.12,4),behindWall=laneActor('behind-wall','red',0,6);
+laneActor('side','red',2,0);laneActor('behind','red',0,-2);laneActor('out-of-region','red',0,1,'other');
+const line=createCombatResolver({registry:lanes,worldRay:(o,d,n)=>d.z>0?Math.min(n,(5-o.z)/d.z):n});
+const eye={x:0,y:.85,z:0},forward={x:0,y:0,z:1};
+assert.equal(line.aim('archer',eye,forward).id,'near');
+assert.equal(line.aim('archer',eye,{x:0,y:0,z:.1},{range:1.5}),null);
+assert.equal(line.aim('archer',eye,{x:.42,y:0,z:1}),null);
+const arrow=line.begin({sourceId:'archer',damage:20});
+assert(line.segment(arrow,eye,{x:0,y:.85,z:10},.06,{pierce:true}).blocked);
+assert.equal(near.health(),80);assert.equal(far.health(),80);assert.equal(ally.health(),100);assert.equal(behindWall.health(),100);
+assert.equal(line.area(arrow,{x:0,y:.85,z:3},2).length,0);
+near.receive({damage:100});far.receive({damage:100});
+assert.equal(line.aim('archer',eye,forward),null);
+console.log('PASS: bounded assist, ally and region exclusion, line-of-sight, piercing and stage deduplication');

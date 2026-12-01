@@ -8,27 +8,48 @@ export function labActionPolicy(record){
  return fragment?.handlerId==='authored-combat' && fragmentMotionMatches(fragment,record)
    ? {basePower:fragment.basePower,mana:0} : null;
 }
+// Contact policies describe the move, independently of the mana palette.
+const wideMelee={'greatsword.gsweep':.15,'greatsword.gspin':-1};
+const splash=new Set(['greatsword.gslam','wand.thunder','wand.nova','wand.bloomcast','bow.rain']);
+const targetedGround=new Set(['wand.thunder','wand.bloomcast','bow.rain']);
 // Shared receipt-backed contact adapter: fragments supply data, resolver owns damage.
-export function createAuthoredContactHandler({resolver,sourceId,authority,onBegin=()=>{}}){
+export function createAuthoredContactHandler({resolver,sourceId,authority,abilityId,onBegin=()=>{}}){
  let casts=new WeakMap();
  const handle=({kind,record,origin,forward,castToken,from,to,radius,receipt,actionId})=>{
   if(!castToken||typeof castToken!=='object')return null;
   const active=casts.get(castToken);
   const fragment=skillFragments.get(kind==='begin'?actionId:active?.fragmentId);
   if(!fragmentMotionMatches(fragment,record)||fragment.handlerId!=='authored-combat')return null;
-  const current=authority(fragment,kind);
-  if(!current||current.key==null)return null;
   if(kind==='begin'){
    if(!receipt||active)return null;
-   const cast=resolver.begin({sourceId,basePower:current.basePower,skillId:fragment.id,receipt});
+   const current=authority(fragment,kind);
+   if(!current||current.key==null)return null;
+   const multiple=splash.has(fragment.id)||Object.hasOwn(wideMelee,fragment.id)||fragment.id==='bow.pierce';
+   const cast=resolver.begin({sourceId,basePower:current.basePower,skillId:fragment.id,receipt,multiple,abilityId});
    if(!cast)return null;
-   casts.set(castToken,{cast,key:current.key,fragmentId:fragment.id,reach:current.reach});
-   onBegin(cast);return true;
+   const stage={cast,fragmentId:fragment.id,reach:current.reach};
+   casts.set(castToken,stage);
+   onBegin(cast);
+   if(!origin||!forward)return true;
+   const ranged=fragment.contactKinds.includes('segment')||targetedGround.has(fragment.id);
+   const range=fragment.id==='wand.thunder'?4.2:fragment.id==='wand.bloomcast'?4.8:fragment.id==='bow.rain'?6:ranged?8:current.reach+.35;
+   const assisted=resolver.aim(sourceId,origin,forward,{range,angle:ranged?15:20});
+   stage.aimPoint=assisted?.point;
+   return {point:assisted?.point,feet:assisted?.feet,forward,place:point=>{
+    const lifted={...point,y:point.y+.8};
+    const clipped=resolver.placement({...origin,y:point.y+.8},lifted);
+    return {...clipped,y:point.y};
+   }};
   }
-  if(!active||active.key!==current.key||!fragment.contactKinds.includes(kind))return null;
-  if(kind==='segment')return resolver.segment(active.cast,from,to,radius);
+  if(!active||!fragment.contactKinds.includes(kind))return null;
+  if(kind==='segment')return resolver.segment(active.cast,from,to,radius,{pierce:fragment.id==='bow.pierce'});
   if(kind==='area')return resolver.area(active.cast,origin,radius);
-  if(kind==='melee'&&origin&&forward)return resolver.area(active.cast,{x:origin.x,y:origin.y+.85,z:origin.z},active.reach,{forward,minDot:.4}).length>0;
+  if(kind==='melee'&&origin&&forward){
+   if(fragment.id==='greatsword.gslam'&&active.cast.mana>0)return false;
+   if(active.aimPoint)forward={x:active.aimPoint.x-origin.x,z:active.aimPoint.z-origin.z};
+   const minDot=wideMelee[fragment.id]??.4;
+   return resolver.area(active.cast,{x:origin.x,y:origin.y+.85,z:origin.z},active.reach,{forward,minDot}).length>0;
+  }
   return null;
  };
  handle.reset=()=>{casts=new WeakMap();};
@@ -38,7 +59,10 @@ export function executeThrustStage({resolver,sourceId,receipt,basePower,origin,f
  if(!receipt||!Number.isFinite(reach)||reach<=0||!origin||!forward||![origin.x,origin.y,origin.z,forward.x,forward.y,forward.z].every(Number.isFinite))return null;
  const n=Math.hypot(forward.x,forward.y,forward.z);if(n<1e-9)return null;
  const cast=resolver.begin({sourceId,basePower,receipt,skillId:'custom.thrust'});if(!cast)return null;
- const to={x:origin.x+forward.x/n*reach,y:origin.y+forward.y/n*reach,z:origin.z+forward.z/n*reach};
+ const target=resolver.aim(sourceId,origin,forward,{range:reach+.25,angle:20})?.point;
+ const direction=target?{x:target.x-origin.x,y:target.y-origin.y,z:target.z-origin.z}:forward;
+ const distance=target?Math.hypot(direction.x,direction.y,direction.z):n;
+ const to={x:origin.x+direction.x/distance*reach,y:origin.y+direction.y/distance*reach,z:origin.z+direction.z/distance*reach};
  return {cast,impact:resolver.segment(cast,origin,to,.12)};
 }
 

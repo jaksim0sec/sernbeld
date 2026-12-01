@@ -19,5 +19,49 @@
         "evidence": "tests/world-playability.mjs"
       }
     ]
+  },
+  {
+    "id": "dev.motion-lab-rust-warden",
+    "kind": "npc",
+    "title": "녹슨 파수꾼 · 지반 파쇄",
+    "stage": "INTEGRATED",
+    "source": [
+      "src/entities/character/lab-combatant.js",
+      "assets/motions/claude-v1/combat.json",
+      "assets/motions/claude-v1/reactions.json"
+    ],
+    "runtime": "src/gameplay/gameplay.part.js",
+    "runtimeEntityId": "motion-lab:rust-warden",
+    "runtimeAbilityId": "rust-warden.earthbreak",
+    "approval": "격리된 모션 테스트 월드 콘텐츠. 전투 수치와 조작감은 테스트용 설정.",
+    "checks": [
+      {
+        "criterion": "몹 전용 시전·플레이어 피해·공용 피격·패배/재시작",
+        "result": "PASS",
+        "evidence": "tests/lab-encounter-browser.mjs"
+      }
+    ]
+  },
+  {
+    "id": "dev.motion-lab-storm-weaver",
+    "kind": "npc",
+    "title": "잔뢰술사 · 잔뢰 낙인",
+    "stage": "INTEGRATED",
+    "source": [
+      "src/entities/character/lab-combatant.js",
+      "assets/motions/claude-v1/combat.json",
+      "assets/motions/claude-v1/reactions.json"
+    ],
+    "runtime": "src/gameplay/gameplay.part.js",
+    "runtimeEntityId": "motion-lab:storm-weaver",
+    "runtimeAbilityId": "storm-weaver.thunderbrand",
+    "approval": "격리된 모션 테스트 월드 콘텐츠. 전투 수치와 조작감은 테스트용 설정.",
+    "checks": [
+      {
+        "criterion": "몹 전용 시전·플레이어 피해·공용 피격·패배/재시작",
+        "result": "PASS",
+        "evidence": "tests/lab-encounter-browser.mjs"
+      }
+    ]
   }
 ]
