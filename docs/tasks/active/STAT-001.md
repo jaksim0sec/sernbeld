@@ -170,3 +170,8 @@ AP·실제 피해·피격 단계·특수 효과 계약, 실제 상호 공격과 
 ### 임시 조립 조작 흐름 개선 (2026-12-01)
 - 기존 장착 연동/직접 조립/저장 기술 및 실제 유료 시전을 유지. 무기·조각 장착 줄을 조립보다 먼저 배치, 시전 모드/버튼/비용과 검증 안내를 스크롤 고정 헤더에 통합. 접어도 실전 시전 및 모드 선택 유지. 새 조합은 현 장착에서 실행 가능한 조각을 초기값으로 사용하고 호환 불가 선택은 막되 기존 조합은 유지. 등록 행동/속도/반복/위력/마력 성질/순서/복제/삭제 및 배분 옵션 보존. 공유 rebalanceShare로 마나 비율 자동 합계 100%; 조립 오류 시 시전 차단. 정식 마법진 및 저장/컴파일/전투 정책 변경 없음. PWA 202.
 - V8 변경 JS 구문 및 기존 bundle suffix 일치/재생성 PASS. 기존 브라우저 회귀에 마나 자동 배분, 호환 무기 옵션, 세로/가로 스크롤 시 시전 버튼 접근 검사 추가. 실제 Chromium/실기기/CI 미실행(로컬 GitHub DNS 제한); 기존 T4 검증 및 시각 승인 미완료.
+
+## T4 조합 단계 FX 소유권 격리 (2026-12-01)
+- 사용자 제보: 여러 행동 조립 시 비정상 동작, 동시 시전 여부 불명. compiler는 순차 timestamps를 사용. 재현 영상/정확한 조합은 미확인.
+- 기존 persistent weapon FX가 무마력 단계에서 전체 scene child를 숨기고 이전 callback이 다음 단계의 quality/query/hitstop/weapon shader를 공유하는 경로 확인. `gesture-props.js`에 단계별 owner와 지연 FX context 복원, 무마력 단계의 자체 FX만 숨김, 이전 단계 local shader/hitstop 차단, 기존 world tail/물리 화살 유지. 컴파일·자원 지불·조립 UI·모션 원본은 유지. PWA 203.
+- 검증: 변경된 실제 addFx/updateFx/hitStop 함수 추출 V8 fixture PASS (이전 FX와 지연 자식 유지, neutral mesh 비표시/화살 유지, 단계별 query/palette/floor/quality, 이전 hitstop 차단과 현재 hitstop 유지). 모듈/브라우저 테스트/SW 구문 검사 PASS. 새 bow.rain → zero-mana bow.shot → bow.pierce 실제 composer regression 추가. Chromium/CI/실기기 NOT RUN; 로컬 GitHub DNS 불가. 증상 전체 해소 여부 및 시각 품질 미판정, T4 최종 게이트 유지.

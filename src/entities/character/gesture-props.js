@@ -14,6 +14,11 @@ const worldEffects=persistent||record.category==='combat'||record.category==='re
  // World FX coordinates never inherit the character root. Ground-relative
  // source recipes use a captured floor offset, including delayed descendants.
  let fxGround=0,castGround=0,onCombatQuery=null;
+ // The equipped weapon persists, but each authored stage owns its FX context.
+ let castOwner=null,fxOwner=null;
+ const isNeutralEffect=()=>fxOwner?.neutral===true;
+ const isCurrentEffect=()=>!fxOwner||fxOwner===castOwner;
+ const hideNeutralMesh=f=>{if(f.owner?.neutral&&f.mesh&&f.mesh.name!=='gesture-released-arrow')f.mesh.visible=false;};
  const actorOrigin=new THREE.Vector3(),actorHeading=new THREE.Quaternion();
 const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z), DEG=Math.PI/180, GRIP=.9, Y_AXIS=V(0,1,0);
 const _v1=V(),_v2=V(),_v3=V(),_v4=V(),shared=[];
@@ -442,15 +447,17 @@ class Particles {
 const PFX = new Particles(5000, true), SMOKE = new Particles(1200, false);
 
 // ---------------- generic timed effect objects ----------------
-function addFx(obj) { obj.ground=fxGround; obj.manaPalette=fxPalette; FX.list.push(obj); if (obj.mesh) scene.add(obj.mesh); return obj; }
+function addFx(obj) { obj.ground=fxGround; obj.manaPalette=fxPalette; obj.owner=fxOwner; obj.fxQuality=FXQ.level; FX.list.push(obj); if (obj.mesh) { scene.add(obj.mesh); hideNeutralMesh(obj); } return obj; }
 function updateFx(dt) {
   FX.time += dt;
   for (let i = FX.list.length - 1; i >= 0; i--) {
     const f = FX.list[i]; f.t = (f.t || 0) + dt;
     if (f.delay && f.t < f.delay) continue;
-    const priorGround=fxGround,priorPalette=fxPalette; let alive;
-     fxGround=f.ground;fxPalette=f.manaPalette??null;
-     try { alive=f.update(f.t - (f.delay || 0), dt); } finally { fxGround=priorGround;fxPalette=priorPalette; }
+    const priorGround=fxGround,priorPalette=fxPalette,priorOwner=fxOwner,priorQuery=onCombatQuery,priorQuality=FXQ.level; let alive;
+     fxGround=f.ground;fxPalette=f.manaPalette??null;fxOwner=f.owner??null;
+     onCombatQuery=fxOwner?.query??null;setFxLevel(f.fxQuality);
+     try { alive=f.update(f.t - (f.delay || 0), dt); hideNeutralMesh(f); }
+     finally { fxGround=priorGround;fxPalette=priorPalette;fxOwner=priorOwner;onCombatQuery=priorQuery;setFxLevel(priorQuality); }
     if (!alive) { if (f.mesh) { scene.remove(f.mesh); f.mesh.traverse(o => { if (o.geometry && !o.geometry.userData.keep) o.geometry.dispose(); if (o.material && !o.material.userData.keep) o.material.dispose(); }); } if (f.dispose) f.dispose(); FX.list.splice(i, 1); }
   }
   PFX.update(dt); SMOKE.update(dt);
@@ -579,6 +586,7 @@ function ring(pos, opts) {
 // ---------------- dynamic point lights (pooled) ----------------
 const LIGHTS = [0, 1, 2, 3].map(() => { const l = new THREE.PointLight(0xffffff, 0, 8, 1.6); scene.add(l); return { l, t: 1, life: 1, peak: 0 }; });
 function flashLight(pos, col, peak, life, dist = 7) {
+  if(isNeutralEffect())return {l:{position:pos.clone()}};
   const L = LIGHTS.reduce((a, b) => (a.t / a.life > b.t / b.life ? a : b));
   L.l.position.copy(pos); L.l.color.set(tintMagicColor(col,fxPalette)); L.l.distance = dist; L.t = 0; L.life = life; L.peak = peak;
   return L;
@@ -587,8 +595,8 @@ function updateLights(dt) { for (const L of LIGHTS) { L.t += dt; const k = Math.
 
 // ---------------- screen effects ----------------
 const SCREEN = { flash: 0, flashCol: new THREE.Color(1, 1, 1), aber: 0, hitstop: 0, slow: 0, slowK: 1, tint: 0 };
-function screenFlash(k, col = '#ffffff') { SCREEN.flash = Math.max(SCREEN.flash, k); SCREEN.flashCol.set(tintMagicColor(col,fxPalette)); }
-function hitStop(sec) { SCREEN.hitstop = Math.max(SCREEN.hitstop, sec); }
+function screenFlash(k, col = '#ffffff') { if(isNeutralEffect())return; SCREEN.flash = Math.max(SCREEN.flash, k); SCREEN.flashCol.set(tintMagicColor(col,fxPalette)); }
+function hitStop(sec) { if(!isCurrentEffect())return; SCREEN.hitstop = Math.max(SCREEN.hitstop, sec); }
 function updateScreen(dt) {
   SCREEN.flash *= Math.exp(-dt * 11); SCREEN.aber *= Math.exp(-dt * 6);
   matFinal.uniforms.uFlash.value = SCREEN.flash; matFinal.uniforms.uFlashCol.value.copy(SCREEN.flashCol); matFinal.uniforms.uAber.value = SCREEN.aber;
@@ -904,6 +912,7 @@ function setFxLevel(l) {
   const _c = new THREE.Color();
   const pe = Particles.prototype.emit;
   Particles.prototype.emit = function (o) {
+    if(isNeutralEffect())return;
     if (FXQ.q < 1) { if (Math.random() > FXQ.q * 1.25) return; if (o.c && o.c.isColor) { o = Object.assign({}, o, { c: _c.copy(o.c).multiplyScalar(0.62) }); } }
     return pe.call(this, o);
   };
@@ -1620,7 +1629,7 @@ function mirrorPose(p) {
   function fireArrow(pos, dir, o) {
     o = Object.assign({ speed: 26, col: GOLD, s: 1, life: 0.6, grav: 0, glow: 2.6, trail: 1.2, ground: true, onHit: null, spark: 0.6 }, o);
     const g = new THREE.Group(); g.name='gesture-released-arrow';g.position.copy(pos);
-    const plain=neutralFx;const ar = makeArrowMesh(HEADMAT, null); ar.scale.setScalar(plain?1:o.s); g.add(ar);
+    const plain=isNeutralEffect();const ar = makeArrowMesh(HEADMAT, null); ar.scale.setScalar(plain?1:o.s); g.add(ar);
     const sm = new THREE.MeshBasicMaterial({ color: HDR(o.col, o.glow), transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
     const st = new THREE.Mesh(STREAK, sm); st.scale.set(0.012 * o.s, 0.012 * o.s, 0.001); st.renderOrder = 11;st.visible=!plain; g.add(st); let dist = 0;
     const v = dir.clone().normalize().multiplyScalar(o.speed), q = V(0, 0, 1);
@@ -1758,7 +1767,7 @@ function mirrorPose(p) {
       { t: 0.18, fn: c => { pull(c, 1); dustRing(c.at(0, 0, 0), Math.round(8 + 4 * c.m), 0.3, 1.8, '#8a8790', 0.24); c.glow(1); } },
       { t: 0.39, fn: c => {
         const m = c.m, r = loose(c, { s: 1.1 + 0.3 * m, glow: 3, trail: 1.8, speed: 30, life: 0.3, ground: false });
-        if (!r||neutralFx) return; muzzle(c, r, GOLD, 1 + m); c.shake(0.008); flashLight(r.p.clone().addScaledVector(r.dir, 0.8), GOLD, 3, 0.25);
+        if (!r||isNeutralEffect()) return; muzzle(c, r, GOLD, 1 + m); c.shake(0.008); flashLight(r.p.clone().addScaledVector(r.dir, 0.8), GOLD, 3, 0.25);
         const ctr = c.at(0, 0, 3.6 + 0.4 * m), R = 1.0 + 0.4 * m, n = Math.round(10 + 12 * m);
         // telegraph circle, then the volley falls
         addFx({ delay: 0.25, update(t) { if (t <= 0) return true; magicCircle(ctr.clone().setY(fxGround + 0.03), V(0, 1, 0), { size: R * 2.4, col: GOLD, k: 2.2, life: 1.3, hold: 0.8, spin: 0.6 }); return false; } });
@@ -2069,9 +2078,9 @@ function smoothPts(pts) {
 
  // Studio-v1 adapter. FX use a stable world frame; held life props retain their local frame.
  const attached=[], owned=[], disposed=new Set(), glowMaterials=new Map();
- let neutralFx=false;const hiddenNeutral=new Map();
- const applyNeutralVisibility=()=>{if(!worldEffects)return;if(neutralFx){for(const child of scene.children){if(child.name==='gesture-released-arrow')continue;if(!hiddenNeutral.has(child))hiddenNeutral.set(child,child.visible);child.visible=false;}for(const child of hiddenNeutral.keys())if(child.parent!==scene)hiddenNeutral.delete(child);}else{for(const [child,visible] of hiddenNeutral)if(child.parent===scene)child.visible=visible;hiddenNeutral.clear();}};
- const fxLevel=()=>{setFxLevel(quality);if(worldEffects)scene.visible=quality>0||neutralFx;applyNeutralVisibility();};
+ let neutralFx=false;
+ // A neutral stage suppresses only its own spawned magic; older world FX keep ticking.
+ const fxLevel=()=>{setFxLevel(quality);if(worldEffects)scene.visible=quality>0||neutralFx;};
  const clamp=x=>Math.max(0,Math.min(1,x)), smooth=x=>{x=clamp(x);return x*x*(3-2*x);};
  const idOf=r=>r.id.split('.').at(-1);
  const family=r=>r.category==='carry'&&['walkBox','pick','put','turnBox'].includes(idOf(r))?'crate':r.category==='life'&&['sit','seatIdle','stand','read','doze'].includes(idOf(r))?'seat':r.category==='life'&&['hammer','toHammer','fromHammer'].includes(idOf(r))?'hammer':r.category==='life'&&['mine','toMine','fromMine'].includes(idOf(r))?'mine':r.id;
@@ -2125,6 +2134,7 @@ function smoothPts(pts) {
   slot.copy.removeFromParent();slot.mat.dispose();slot.skeletons.forEach(x=>x.dispose());
  }
  function ghost(col,lifeTime=.45,k=1.6){
+  if(isNeutralEffect())return;
   const model=actor.model,nodes=[];model.traverse(o=>nodes.push(o));
   // Invalidate idle snapshots if outfit, geometry or skeleton identity changes.
   const matches=slot=>slot.model===model&&slot.a.length===nodes.length&&slot.a.every((o,i)=>o===nodes[i]&&(!o.isMesh||o.geometry===slot.b[i].geometry)&&o.skeleton===slot.sourceSkeletons[i]);
@@ -2149,26 +2159,27 @@ function smoothPts(pts) {
     dispose(){copy.removeFromParent();slot.busy=false;}});
  }
  function setGlow(col,k,dur){
+  if(isNeutralEffect()||!isCurrentEffect())return;
   const m=actor.mesh?.material;
   if(!m)return;
   // Standard studio skin may expose emissive or its own tint uniform.
   const u=m.userData?.u?.uGlow?.value;
-  if(u?.isColor){const initial=u.clone();if(!glowMaterials.has(u))glowMaterials.set(u,initial);
-   addFx({update(t){u.copy(initial).add(HDR(col,k*Math.max(1-t/dur,0)**2));return t<dur;}});}
+  if(u?.isColor){const initial=glowMaterials.get(u)??u.clone();if(!glowMaterials.has(u))glowMaterials.set(u,initial);
+   addFx({update(t){if(!isCurrentEffect())return false;u.copy(initial).add(HDR(col,k*Math.max(1-t/dur,0)**2));return t<dur;}});}
   else flashLight(CHAR.T.pelvisPos.clone().add(V(0,.45,0)),col,2*k,dur,2);
  }
- function makeCtx(){return {
+ function makeCtx(){const stageMana=DIR.mod.m;return {
   W:()=>DIR.wpn,
    at:(x,y,z)=>{const p=V(x,y,z);if(worldEffects){p.applyQuaternion(actorHeading).add(actorOrigin);p.y=castGround+y;}return p;},
    dir:(x,y,z)=>{const d=V(x,y,z);if(worldEffects)d.applyQuaternion(actorHeading);return d.normalize();},
   palm:(s,out=V())=>out.copy(palm(s)),tip:(out=V())=>DIR.wpn?DIR.wpn.tipWorld(out):out,
   wat:(y,out=V())=>DIR.wpn?DIR.wpn.atWorld(y,out):out,
-  trail(on,o){if(DIR.trail)on?DIR.trail.start(o):DIR.trail.stop();},
+  trail(on,o){if(DIR.trail&&isCurrentEffect())on?(isNeutralEffect()?DIR.trail.stop():DIR.trail.start(o)):DIR.trail.stop();},
   arc(a,b,o){const pts=DIR.swing.filter(s=>s.time>=a-1e-4&&s.time<=b+1e-4);if(pts.length>2)slashArc(smoothPts(pts),o);},
-  ghost,glow(v){if(DIR.wpn)DIR.wpn.u.uWGlow.value=v*(FXQ.q<1?.6:1);},
-  sweep(t0,dur){const W=DIR.wpn;if(W)addFx({update(t){const k=t/dur;W.u.uSweep.value=k>=1?-9:-.2+k*(W.tip+.4);return k<1;}});},
-  get m(){return DIR.mod.m;},flash:(k,col)=>screenFlash(k*Math.min(.5+.5*DIR.mod.m,1.8),col),shake:(a,k)=>addShake(a,k),
-  stop:s=>hitStop(s*Math.min(.35+.65*DIR.mod.m,2.4)),
+  ghost,glow(v){if(DIR.wpn&&!isNeutralEffect()&&isCurrentEffect())DIR.wpn.u.uWGlow.value=v*(FXQ.q<1?.6:1);},
+  sweep(t0,dur){const W=DIR.wpn;if(W&&!isNeutralEffect()&&isCurrentEffect())addFx({update(t){if(!isCurrentEffect())return false;const k=t/dur;W.u.uSweep.value=k>=1?-9:-.2+k*(W.tip+.4);return k<1;}});},
+  get m(){return stageMana;},flash:(k,col)=>screenFlash(k*Math.min(.5+.5*stageMana,1.8),col),shake:(a,k)=>addShake(a,k),
+  stop:s=>hitStop(s*Math.min(.35+.65*stageMana,2.4)),
   charGlow:setGlow,
   rune(k,col){ring(this.at(0,.025,0),{r0:.35,r1:1.15,life:.45,col:col??'#fff',k:2*k,thick:.3});},
  };}
@@ -2204,11 +2215,12 @@ function smoothPts(pts) {
   overlay=document.createElement('div');overlay.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:8;opacity:0;mix-blend-mode:screen';document.body.append(overlay);
  }
  }catch(error){dispose();throw error;}
- function flashFrame(dt){updateScreen(dt);if(overlay){overlay.style.background='#'+SCREEN.flashCol.getHexString();overlay.style.opacity=String(quality>0?Math.min(.75,SCREEN.flash):0);}shake*=Math.exp(-dt*12);}
- function frameFx(dt){updateFx(dt);updateLights(dt);flashFrame(dt);if(DIR.wpn)DIR.wpn.u.uTime.value=FX.time;if(DIR.trail)DIR.trail.update(FX.time);if(neutralFx){if(DIR.wpn)DIR.wpn.u.uWGlow.value=0;applyNeutralVisibility();}}
+ function flashFrame(dt){updateScreen(dt);if(overlay){overlay.style.background='#'+SCREEN.flashCol.getHexString();overlay.style.opacity=String(quality>0||neutralFx?Math.min(.75,SCREEN.flash):0);}shake*=Math.exp(-dt*12);}
+ function frameFx(dt){updateFx(dt);updateLights(dt);flashFrame(dt);if(DIR.wpn)DIR.wpn.u.uTime.value=FX.time;if(DIR.trail)DIR.trail.update(FX.time);if(neutralFx&&DIR.wpn)DIR.wpn.u.uWGlow.value=0;}
  function begin(next,options={}){
   if(!persistent||next.category!=='combat'||next.weaponTypes[0]!==DIR.wpn?.kind)return false;
   onCombatQuery=options.onCombatQuery??null;record=next;id=idOf(next);quality=options.quality??quality;neutralFx=options.neutral===true;DIR.mod.m=options.mana??mana;
+  castOwner=Object.freeze({neutral:neutralFx,query:onCombatQuery});
   castPalette=options.nature===undefined||neutralFx?null:resolveManaNature({natureId:options.nature,mana:DIR.mod.m,motionId:next.id}).visualStyle;
   fxLevel();
   SCREEN.hitstop=0;settling=false;DIR.wpn.setDissolve(1);setupEvents();syncEffectAnchors();castGround=actorOrigin.y;return true;
@@ -2239,9 +2251,9 @@ function smoothPts(pts) {
    DIR.swing.push({b:W.baseWorld(V()),t:W.tipWorld(V()),time});if(DIR.swing.length>400)DIR.swing.shift();
   }
   if(time<prev){prev=-1;fired.clear();}
-  const priorPalette=fxPalette;fxPalette=castPalette;
+  const priorPalette=fxPalette,priorOwner=fxOwner;fxPalette=castPalette;fxOwner=castOwner;
   try{for(const ev of events){if(!DIR.fxOn&&!ev.core&&!onCombatQuery)continue;if(ev.until!=null){if(time>=ev.t&&prev<=ev.until)ev.fn(ctx,Math.min((time-ev.t)/(ev.until-ev.t),1),dt);}
-   else if(!fired.has(ev)&&ev.t<=time&&ev.t>=prev-1e-6){fired.add(ev);ev.fn(ctx);}}}finally{fxPalette=priorPalette;}
+   else if(!fired.has(ev)&&ev.t<=time&&ev.t>=prev-1e-6){fired.add(ev);ev.fn(ctx);}}}finally{fxPalette=priorPalette;fxOwner=priorOwner;}
   if(DIR.trail)DIR.trail.record(FX.time);
   if(held){
    if(id==='pick')held.position.copy(grabFrom??placed).lerp(mid,smooth((time-.8)/.15));
@@ -2277,7 +2289,8 @@ function smoothPts(pts) {
  }
  function advance(dt){if(SCREEN.hitstop>0){SCREEN.hitstop=Math.max(0,SCREEN.hitstop-dt);return 0;}return dt;}
  function finish(){
-  DIR.trail?.stop();castPalette=null;tail=0;SCREEN.hitstop=0;
+  DIR.trail?.stop();castPalette=null;castOwner=null;onCombatQuery=null;tail=0;SCREEN.hitstop=0;
+  if(persistent)for(const [u,value] of glowMaterials)u.copy(value);
   if(!persistent){for(const g of attached)g.visible=false;return;}
   settling=true;const W=DIR.wpn;if(W){W.setDissolve(1);W.u.uWGlow.value=0;W.u.uSweep.value=-9;
    if(W.kind==='bow'){W.nock=false;W.drawT=0;W.draw=0;W.twang=0;W.str.mid.copy(W.str.rest);W.layString();}}

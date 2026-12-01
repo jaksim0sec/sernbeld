@@ -387,6 +387,36 @@ try{
   return {clips,report:d.statReport()};
  });
  console.log('LAB BLOCK COMPOSITION '+JSON.stringify(blockRun));
+
+ // A paid rain can outlive its clip. A following zero-mana action must not
+ // hide that earlier world FX, and each action must retain its own receipt.
+ const mixedRun=await page.evaluate(async()=>{
+  const d=window.__dev,l=d.avatars.gestureLab,p=d.player;
+  d.reset();if(!l.equipWeapon('bow'))throw Error('Bow setup failed');
+  p.teleport(6,-2.7,0,0);p.onGround=true;d.frame();
+  for(let i=0;i<60;i++)d.avatars.update(1/60,i/60,d.combat);
+  const group=d.scene.getObjectByName('gesture-world-effects');
+  if(!group)throw Error('Missing world FX group');
+  const initial=new Set(group.children),config={discipline:'physical',manaInjection:10,actions:[
+   {action:'bow.rain',share:50,repeat:1,speed:1,power:1,manaNature:'focus'},
+   {action:'bow.shot',share:0,repeat:1,speed:1,power:1},
+   {action:'bow.pierce',share:50,repeat:1,speed:1,power:1,manaNature:'erosion'}]};
+  const mp=p.stats.current('mana'),sp=p.stats.current('stamina'),res=d.skills.start(config);
+  if(!res.ok||mp-p.stats.current('mana')!==10||sp-p.stats.current('stamina')!==24)throw Error('Mixed stage payment failed '+JSON.stringify(res));
+  const clips=[];let oldMeshes=[],oldVisible=false;
+  for(let i=0;i<400;i++){
+   await new Promise(r=>setTimeout(r,20));d.frame();
+   if(l.active&&clips.at(-1)!==l.active)clips.push(l.active);
+   if(clips.length===1)oldMeshes=group.children.filter(o=>!initial.has(o)&&o.isMesh&&o.visible);
+   if(l.active==='claude.combat.shot'&&oldMeshes.some(o=>o.parent===group&&o.visible))oldVisible=true;
+   if(clips.length===3&&!l.active&&d.statReport().stages.length===3)break;
+  }
+  const stages=d.statReport().stages;
+  if(clips.join(',')!=='claude.combat.rain,claude.combat.shot,claude.combat.pierce'||stages.map(s=>s.mana).join(',')!=='5,0,5'||p.stats.current('mana')!==mp-10)throw Error('Mixed cast order or ownership failed '+JSON.stringify({clips,stages}));
+  if(!oldVisible)throw Error('Earlier world FX hidden by neutral stage');
+  return {clips,stages,oldVisible};
+ });
+ console.log('LAB MIXED STAGE FX '+JSON.stringify(mixedRun));
  await page.locator('#motionLabSkillSource').selectOption('equipped');
 
  await page.goto(home,{waitUntil:'domcontentloaded'});
