@@ -50,6 +50,8 @@ try {
   if(await existing.count()){await existing.click();await page.locator('.skill-mini-remove').click();}
   await page.locator('.skill-slot.is-empty').first().click();
   await page.locator('#skillOptions').waitFor({state:'visible'});
+  assert.equal(await page.locator('.skill-slot:not(.is-empty)').count(),0,'opening picker must not insert automatically');
+  await page.locator('.skill-palette-tile[data-fragment-id="thrust"]').click();
   await checkIcons(['.skill-mini-remove']);
   // Filled slots represent registered game content, not the shared UI control symbol.
   const fragmentIcon=await page.evaluate(async()=>{
@@ -88,8 +90,19 @@ try {
  await page.locator('#skillsBtn').click();
  await page.locator('#skillWorkbench').waitFor({state:'visible'});
  await page.locator('.skill-slot.is-empty:not([disabled])').first().click();
+ const tile=page.locator('.skill-palette-tile[data-fragment-id="thrust"]');
+ await tile.waitFor({state:'visible'});
+ const empty=page.locator('.skill-slot.is-empty:not([disabled])').first();
+ await empty.scrollIntoViewIfNeeded();
+ const bounds=await tile.boundingBox(),drop=await empty.boundingBox();
+ await page.mouse.move(bounds.x+bounds.width/2,bounds.y+bounds.height/2);
+ await page.mouse.down();await page.mouse.move(drop.x+drop.width/2,drop.y+drop.height/2,{steps:12});await page.mouse.up();
+ assert.equal(await page.locator('.skill-slot:not(.is-empty)').count(),2,'drag insert did not add one slot');
  await page.getByLabel('회당 마나',{exact:true}).fill('6');
  await page.getByLabel('회당 마나',{exact:true}).press('Tab');
+ const dragSlot=async(from,to)=>{const a=await page.locator('[data-slot="'+from+'"]').boundingBox(),b=await page.locator('[data-slot="'+to+'"]').boundingBox();await page.mouse.move(a.x+a.width/2,a.y+a.height/2);await page.mouse.down();await page.mouse.move(b.x+b.width/2,b.y+b.height/2,{steps:12});await page.mouse.up();};
+ await dragSlot(1,0);assert.match(await page.locator('[data-slot="0"]').getAttribute('aria-label'),/6 MP/);
+ await dragSlot(0,1);assert.match(await page.locator('[data-slot="1"]').getAttribute('aria-label'),/6 MP/);
  await page.locator('#skillSave').click();
  await page.locator('#skillEquip').click();
  await page.locator('#skillWorkbench').waitFor({state:'hidden'});

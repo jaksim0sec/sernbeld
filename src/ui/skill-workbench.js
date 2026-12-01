@@ -29,6 +29,11 @@ function buildGeometry(svg) {
 }
 function rune(id) {return skillFragmentIcon(id)||icon("ui-thrust");}
 const actionName=id=>skillFragments.get(id)?.name??id;
+// Pure insertion/reorder preview; slot objects retain their identity.
+export function arrangeCycleSlots(items,slot,from,to){
+  const order=items.slice();if(from!==null)order.splice(from,1);
+  order.splice(Math.max(0,Math.min(to,order.length)),0,slot);return order;
+}
 
 export function createSkillWorkbench({library,canOpen,enter,leave,equipCycle,castCycle,cycleState,canCast=canOpen,canBuffer=()=>false,isBusy=()=>false,inputStamp=()=>'',actor,context=()=>undefined,loadActions}) {
   const byId=id=>document.getElementById(id),panel=byId('skillWorkbench'),toolbar=byId('skillsBtn'),satellite=byId('skillSatellite'),stage=byId('skillStage'),core=byId('skillCore'),diagram=byId('skillDiagram'),ring=byId('skillManaRing'),slots=byId('skillSlots'),mini=byId('skillOptions'),preview=byId('skillPreview'),save=byId('skillSave'),status=byId('skillStatus'),close=byId('skillClose'),tools=save.parentElement;
@@ -38,19 +43,21 @@ export function createSkillWorkbench({library,canOpen,enter,leave,equipCycle,cas
   const option=(target,value,label,disabled=false)=>{const o=el('option','',label);o.value=value;o.disabled=disabled;target.append(o);};
   const top=el('div','skill-cycle-library'),records=field('select','저장된 기술'),name=field('input','기술 이름','text');name.maxLength=64;name.placeholder='기술 이름';top.append(records,name);stage.append(top);
   const pages=el('div','skill-cycle-pages'),pageLabel=el('span');
-  const prev=button(pages,'skill-cycle-text','‹',()=>{page--;selected=-1;render();});prev.setAttribute('aria-label','이전 슬롯 페이지');pages.append(pageLabel);
-  const nextPage=button(pages,'skill-cycle-text','›',()=>{page++;selected=-1;render();});nextPage.setAttribute('aria-label','다음 슬롯 페이지');stage.append(pages);
+  const prev=button(pages,'skill-cycle-text','‹',()=>{clearHold();page--;selected=-1;picker=-1;render();});prev.setAttribute('aria-label','이전 슬롯 페이지');pages.append(pageLabel);
+  const nextPage=button(pages,'skill-cycle-text','›',()=>{clearHold();page++;selected=-1;picker=-1;render();});nextPage.setAttribute('aria-label','다음 슬롯 페이지');stage.append(pages);
   const equip=button(tools,'skill-tool','장착',()=>{if(!savedMatches()||!validate().ok)return;const result=equipCycle(id);if(result.ok)dismiss();else status.value=result.reason;});equip.id='skillEquip';
   const remove=button(tools,'skill-tool','삭제',()=>{if(!id||!confirm('저장한 기술을 삭제할까?'))return;if(library.equippedCycle()?.id===id){const result=equipCycle(null);if(!result.ok){status.value=result.reason;return;}}library.remove(id);openRecord(null);refreshHud();});
   const unequip=button(top,'skill-cycle-text','장착 해제',()=>{const result=equipCycle(null);render();status.value=result.ok?'장착 해제 완료':result.reason;refreshHud();});
-  let config={discipline:'physical',slots:[]},id=null,legacy=null,warnings=[],selected=-1,page=0,frame=0,opener=null,hold=null,drag=null,dragFinishedAt=-Infinity,queued=null,hudSignature='',feedback='',feedbackUntil=0;
+  let config={discipline:'physical',slots:[]},id=null,legacy=null,warnings=[],selected=-1,page=0,picker=-1,replaceIndex=-1,frame=0,opener=null,hold=null,drag=null,dragFinishedAt=-Infinity,queued=null,hudSignature='',feedback='',feedbackUntil=0;
+  const slotNodes=new WeakMap(),emptyNodes=new Map();
   const PAGE_SIZE=MAX_SKILL_ACTIONS, pageCount=()=>Math.max(1,Math.ceil((config.slots.length+1)/PAGE_SIZE));
   const clone=x=>JSON.parse(JSON.stringify(x)),validate=()=>validateCycle(config,actor(),context());
   const savedMatches=()=>{const e=id&&library.get(id);return e?.version===3&&e.name===name.value.trim()&&JSON.stringify(e.config)===JSON.stringify(config);};
-  const defaultSlot=()=>{const f=skillFragments.list().find(f=>cycleFragmentProfile(f.id)&&productionSkillFragment(f.id,context()));return f?{fragmentId:f.id,manaPerRepeat:cycleFragmentProfile(f.id).minMana,repeat:1}:null;};
+  const availableFragments=()=>skillFragments.list().filter(f=>cycleFragmentProfile(f.id)&&productionSkillFragment(f.id,context()));
+  const newSlot=fragmentId=>({fragmentId,manaPerRepeat:cycleFragmentProfile(fragmentId).minMana,repeat:1});
   const readOptions=()=>{records.replaceChildren();option(records,'','새 기술');for(const e of library.list())if([1,2,3].includes(e.version))option(records,e.id,e.name+(e.version===3?'':' (구형)'));records.value=legacy?.id??id??'';};
   function openRecord(record){
-    cancelPreview();id=null;legacy=null;warnings=[];selected=-1;page=0;
+    clearHold();cancelPreview();id=null;legacy=null;warnings=[];selected=-1;page=0;picker=replaceIndex=-1;
     if(record?.version===3){id=record.id;config=clone(record.config);name.value=record.name;}
     else if(record&&[1,2].includes(record.version)){legacy=record;const v=previewLegacyCycle(record.config,actor(),context());config=v.config??{discipline:'physical',slots:[]};warnings=v.errors;name.value=(record.name+' (순환)').slice(0,64);}
     else{config={discipline:'physical',slots:[]};name.value='';}
@@ -60,43 +67,194 @@ export function createSkillWorkbench({library,canOpen,enter,leave,equipCycle,cas
   buildGeometry(diagram);
   const runner=createSkillRunner({spend:()=>true,onStep:(_,index)=>{status.value='선택 슬롯 시험 · '+(index+1)+'회';slots.querySelector('[data-slot="'+selected+'"]')?.classList.add('is-firing');},onComplete:()=>{preview.classList.remove('playing');slots.querySelectorAll('.is-firing').forEach(n=>n.classList.remove('is-firing'));preview.disabled=false;status.value='시험 완료 · 실제 MP 소비 없음';}});
   function cancelPreview(){runner.cancel();cancelAnimationFrame(frame);preview.classList.remove('playing');slots.querySelectorAll('.is-firing').forEach(n=>n.classList.remove('is-firing'));}
-  function clearHold(){if(hold)clearTimeout(hold.timer);hold=null;if(drag){drag.ghost.remove();drag=null;}slots.querySelectorAll('.is-drag-source,.is-drop-target').forEach(n=>n.classList.remove('is-drag-source','is-drop-target'));}
-  function move(from,to){if(from<0||to<0||from>=config.slots.length||to>=config.slots.length)return;const [slot]=config.slots.splice(from,1);config.slots.splice(to,0,slot);selected=to;page=Math.floor(to/PAGE_SIZE);render();}
+  function clearHold(){
+    const previous=drag,pointer=hold?.pointerId;
+    if(previous?.pageTimer)clearTimeout(previous.pageTimer);
+    hold=null;drag=null;previous?.ghost.remove();
+    if(pointer!==undefined&&stage.hasPointerCapture?.(pointer))stage.releasePointerCapture(pointer);
+  }
+  function openPicker(index,replacing=false){
+    clearHold();picker=Math.max(0,Math.min(index,config.slots.length));
+    replaceIndex=replacing?picker:-1;selected=-1;page=Math.floor(picker/PAGE_SIZE);render();
+  }
+  function proposedOrder(d,to){
+    if(d.from===null&&replaceIndex>=0){
+      const order=config.slots.slice();order[to]=d.slot;return order;
+    }
+    return arrangeCycleSlots(config.slots,d.slot,d.from,to);
+  }
+  function commitOrder(slot,from,to){
+    if(from===null&&!availableFragments().some(f=>f.id===slot.fragmentId))return;
+    config.slots=proposedOrder({slot,from},to);
+    selected=config.slots.indexOf(slot);page=Math.floor(selected/PAGE_SIZE);
+    picker=replaceIndex=-1;render();
+  }
+  function insert(fragmentId,to){commitOrder(newSlot(fragmentId),null,to);}
+  function move(from,to){
+    if(!config.slots[from]||to<0||to>=config.slots.length)return;
+    replaceIndex=-1;commitOrder(config.slots[from],from,to);
+  }
+  function beginPointer(e,slot,from){
+    if(e.button!==0||hold||panel.hidden)return;
+    hold={pointerId:e.pointerId,x:e.clientX,y:e.clientY,slot,from};
+  }
+  function position(node,local){
+    const [x,y]=point(110,-Math.PI/2+local*Math.PI*2/PAGE_SIZE);
+    node.style.left=x/360*100+'%';node.style.top=y/360*100+'%';
+  }
+  function targetAt(x,y){
+    const rect=slots.getBoundingClientRect();
+    let best=null,distance=Infinity;
+    const last=drag?.from===null?config.slots.length:config.slots.length-1;
+    for(let local=0;local<PAGE_SIZE;local++){
+      const index=page*PAGE_SIZE+local;
+      if(index>last||(drag?.from===null&&replaceIndex>=0&&index!==replaceIndex))continue;
+      const [sx,sy]=point(110,-Math.PI/2+local*Math.PI*2/PAGE_SIZE);
+      const d=Math.hypot(x-rect.left-sx/360*rect.width,y-rect.top-sy/360*rect.height);
+      if(d<distance){distance=d;best=index;}
+    }
+    return distance<=Math.max(29,rect.width*.125)?best:null;
+  }
+  function renderPage(){
+    pageLabel.textContent=(page+1)+' / '+pageCount();prev.disabled=page===0;nextPage.disabled=page===pageCount()-1;pages.hidden=pageCount()===1;
+  }
+  function dragPage(x,y){
+    const inside=b=>{const r=b.getBoundingClientRect();return !b.disabled&&x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom;};
+    const direction=replaceIndex>=0&&drag.from===null?0:inside(prev)?-1:inside(nextPage)?1:0;
+    if(direction===drag.pageDirection)return;
+    clearTimeout(drag.pageTimer);drag.pageDirection=direction;
+    if(direction)drag.pageTimer=setTimeout(()=>{
+      if(!drag||drag.pageDirection!==direction)return;
+      page=Math.max(0,Math.min(page+direction,pageCount()-1));
+      drag.target=null;drag.pageDirection=0;renderPage();renderSlots();
+    },420);
+  }
+  function pointerMove(e){
+    if(hold?.pointerId!==e.pointerId)return;
+    if(!drag){
+      if(Math.hypot(e.clientX-hold.x,e.clientY-hold.y)<7)return;
+      cancelPreview();
+      const ghost=el('div','skill-cycle-ghost');ghost.innerHTML=rune(hold.slot.fragmentId);
+      document.body.append(ghost);drag={...hold,ghost,target:null,pageDirection:0};
+      stage.setPointerCapture?.(e.pointerId);
+    }
+    if(e.cancelable)e.preventDefault();
+    drag.ghost.style.left=e.clientX+'px';drag.ghost.style.top=e.clientY+'px';
+    dragPage(e.clientX,e.clientY);
+    const target=targetAt(e.clientX,e.clientY);
+    if(target!==drag.target){drag.target=target;renderSlots();}
+  }
+  function pointerEnd(e){
+    if(hold?.pointerId!==e.pointerId)return;
+    if(!drag){hold=null;return;}
+    const d=drag,target=e.type==='pointerup'?targetAt(e.clientX,e.clientY):null;
+    dragFinishedAt=performance.now();clearHold();
+    if(target!==null&&(d.from!==null||availableFragments().some(f=>f.id===d.slot.fragmentId)))commitOrder(d.slot,d.from,target);
+    else render();
+  }
+  function cancelDrag(){
+    if(!hold&&!drag)return;
+    if(drag)dragFinishedAt=performance.now();
+    clearHold();if(!panel.hidden)render();
+  }
+  addEventListener('pointermove',pointerMove,{passive:false});
+  addEventListener('pointerup',pointerEnd);
+  addEventListener('pointercancel',pointerEnd);
+  stage.addEventListener('lostpointercapture',e=>{if(e.target===stage&&hold?.pointerId===e.pointerId)cancelDrag();});
+  addEventListener('blur',cancelDrag);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelDrag();});
   function renderSlots(){
+    const order=drag&&drag.target!==null?proposedOrder(drag,drag.target):config.slots;
     const children=[];
     for(let local=0;local<PAGE_SIZE;local++){
-      const index=page*PAGE_SIZE+local,slot=config.slots[index],empty=!slot,b=el('button','skill-slot'+(empty?' is-empty':'')+(selected===index?' is-selected':''));b.type='button';b.dataset.slot=String(index);
-      const [x,y]=point(110,-Math.PI/2+local*Math.PI*2/PAGE_SIZE);b.style.left=x/360*100+'%';b.style.top=y/360*100+'%';
+      const index=page*PAGE_SIZE+local,slot=order[index],empty=!slot,cache=slot?slotNodes:emptyNodes,key=slot??index;
+      let b=cache.get(key);
+      if(!b){b=el('button','skill-slot');b.type='button';cache.set(key,b);}
+      const isProposal=!!drag&&slot===drag.slot;
+      const isSelected=!drag&&!empty&&selected===index;
+      b.className='skill-slot'+(empty?' is-empty':'')+(isSelected?' is-selected':'')+(isProposal?' is-insertion-preview':'')+(picker===index?' is-picker-target':'');
+      b.dataset.slot=String(index);position(b,local);
       if(slot){const grade=skillFragmentGrade(slot.fragmentId);if(grade){b.dataset.grade=grade.id;b.style.setProperty('--rar',grade.color);}}
-      b.setAttribute('aria-label',empty?(index+1)+'번 행동 추가':(index+1)+'번 행동: '+actionName(slot.fragmentId)+', '+slotMana(slot)+' MP');b.setAttribute('aria-pressed',String(selected===index&&!empty));
-      b.innerHTML='<span class="skill-slot-face">'+(empty?icon('ui-plus'):rune(slot.fragmentId))+'</span>'+(empty?'':'<span class="skill-slot-share">'+slotMana(slot)+' MP</span>');b.disabled=empty&&index!==config.slots.length;
-      b.onclick=()=>{if(performance.now()-dragFinishedAt<450)return;if(empty){const s=defaultSlot();if(!s){status.value='먼저 사용할 무기를 장착해 줘';return;}config.slots.push(s);selected=index;}else selected=selected===index?-1:index;render();};
+      b.setAttribute('aria-label',empty?(index+1)+'번 행동 추가':(index+1)+'번 행동: '+actionName(slot.fragmentId)+', '+slotMana(slot)+' MP');
+      b.setAttribute('aria-pressed',String(isSelected||(!drag&&picker===index)));
+      const face=empty?icon('ui-plus'):rune(slot.fragmentId);
+      const html='<span class="skill-slot-face">'+face+'</span>'+(empty?'':'<span class="skill-slot-share">'+slotMana(slot)+' MP</span>');
+      if(b._slotHtml!==html){b.innerHTML=html;b._slotHtml=html;}
+      b.disabled=empty&&index!==config.slots.length;
+      b.onclick=()=>{
+        if(performance.now()-dragFinishedAt<350)return;
+        if(empty){openPicker(index);return;}
+        picker=replaceIndex=-1;selected=selected===index?-1:index;render();
+      };
       b.onkeydown=e=>{if(!empty&&e.altKey&&['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();move(index,index+(e.key==='ArrowRight'?1:-1));}};
-      b.onpointerdown=e=>{if(empty||e.button>0)return;clearHold();const {pointerId,clientX,clientY}=e;hold={pointerId,index,x:clientX,y:clientY,timer:setTimeout(()=>{if(hold?.pointerId!==pointerId)return;const ghost=b.cloneNode(true);ghost.className='skill-slot skill-drag-ghost';stage.append(ghost);drag={index,target:index,ghost};b.classList.add('is-drag-source');place(clientX,clientY);},380)};b.setPointerCapture?.(pointerId);};
-      function place(x,y){if(!drag)return;const rect=stage.getBoundingClientRect();drag.ghost.style.left=x-rect.left+'px';drag.ghost.style.top=y-rect.top+'px';}
-      b.onpointermove=e=>{if(hold?.pointerId!==e.pointerId)return;if(!drag&&Math.hypot(e.clientX-hold.x,e.clientY-hold.y)>12){clearHold();return;}if(!drag)return;place(e.clientX,e.clientY);let distance=Infinity;for(const n of slots.querySelectorAll('.skill-slot:not(.is-empty)')){const rect=n.getBoundingClientRect(),d=Math.hypot(e.clientX-rect.left-rect.width/2,e.clientY-rect.top-rect.height/2);if(d<distance){distance=d;drag.target=Number(n.dataset.slot);}}slots.querySelectorAll('.is-drop-target').forEach(n=>n.classList.remove('is-drop-target'));slots.querySelector('[data-slot="'+drag.target+'"]')?.classList.add('is-drop-target');};
-      b.onpointerup=e=>{if(hold?.pointerId!==e.pointerId)return;const d=drag;clearHold();if(d){dragFinishedAt=performance.now();move(d.index,d.target);}};b.onpointercancel=clearHold;b.onlostpointercapture=clearHold;children.push(b);
+      b.onpointerdown=e=>{if(!empty)beginPointer(e,slot,index);};
+      children.push(b);
     }
-    slots.replaceChildren(...children);
+    // Keep surviving DOM nodes attached so left/top transitions animate the shift.
+    for(const node of [...slots.children])if(!children.includes(node))node.remove();
+    for(const node of children)if(node.parentNode!==slots)slots.append(node);
+    if(!drag)children.forEach((node,i)=>{if(slots.children[i]!==node)slots.insertBefore(node,slots.children[i]??null);});
   }
   function renderMini(){
-    const s=config.slots[selected];mini.hidden=!s;stage.classList.toggle('is-inspecting',!!s);mini.replaceChildren();if(!s)return;
-    const policy=cycleFragmentProfile(s.fragmentId),center=el('div','skill-mini-center skill-cycle-detail');center.innerHTML=rune(s.fragmentId);center.append(el('strong','',actionName(s.fragmentId)));
-    const action=field('select','행동 종류');for(const f of skillFragments.list())if(cycleFragmentProfile(f.id))option(action,f.id,f.name,!productionSkillFragment(f.id,context()));action.value=s.fragmentId;
-    action.onchange=()=>{const p=cycleFragmentProfile(action.value);if(!p||!productionSkillFragment(action.value,context()))return;config.slots[selected]={fragmentId:action.value,manaPerRepeat:p.minMana,repeat:1,...(s.manaNature?{manaNature:s.manaNature}:{})};render();};center.append(action);
-    const mana=field('input','회당 마나','number');mana.min=String(policy?.minMana??1);mana.max=String(policy?.maxMana??100);mana.step='1';mana.value=String(s.manaPerRepeat);mana.onchange=()=>{if(Number.isFinite(mana.valueAsNumber))s.manaPerRepeat=mana.valueAsNumber;render();};const m=el('label','','회당 MP');m.append(mana);center.append(m);
-    const repeats=field('select','반복 횟수'),limit=Math.min(policy?.maxRepeat??1,1+actor().physicalControl);for(let i=1;i<=Math.max(s.repeat,limit);i++)option(repeats,String(i),i+'회',i>limit);repeats.value=String(s.repeat);repeats.onchange=()=>{s.repeat=Number(repeats.value);render();};const label=el('label','','반복');label.append(repeats);center.append(label);
-    const nature=field('select','마력 성질');option(nature,'','기본 성질');for(const p of manaNatureProfiles)option(nature,p.id,p.name);nature.value=s.manaNature??'';nature.onchange=()=>{if(nature.value)s.manaNature=nature.value;else delete s.manaNature;render();};center.append(nature,el('small','','슬롯 '+slotMana(s)+' MP'));
-    const order=el('div','skill-cycle-order'),left=button(order,'skill-cycle-text','‹',()=>move(selected,selected-1)),right=button(order,'skill-cycle-text','›',()=>move(selected,selected+1));left.disabled=selected===0;right.disabled=selected===config.slots.length-1;left.setAttribute('aria-label','이전 순서로 이동');right.setAttribute('aria-label','다음 순서로 이동');center.append(order);mini.append(center);
-    const del=button(mini,'skill-mini-remove','',()=>{config.slots.splice(selected,1);selected=-1;render();});del.innerHTML=icon('ui-trash')+'<span>삭제</span>';del.setAttribute('aria-label','선택한 행동 삭제');
+    const s=config.slots[selected],choosing=picker>=0;
+    mini.hidden=!s&&!choosing;stage.classList.toggle('is-inspecting',!!s||choosing);
+    mini.replaceChildren();if(!s&&!choosing)return;
+    if(choosing){
+      const heading=el('header','skill-palette-heading');
+      heading.append(el('strong','',replaceIndex>=0?'기술 교체':'스킬 선택'),el('small','',replaceIndex>=0?'선택한 슬롯의 기술만 교체':'마법진에 끌어 넣거나 기술을 탭'));
+      mini.append(heading);
+      const grid=el('div','skill-palette-grid');grid.setAttribute('role','group');grid.setAttribute('aria-label','사용 가능한 기술');
+      const available=availableFragments();
+      for(const f of available){
+        const tile=el('button','skill-palette-tile');tile.type='button';tile.dataset.fragmentId=f.id;
+        const face=el('span','skill-palette-face');face.innerHTML=rune(f.id);
+        const grade=skillFragmentGrade(f.id);if(grade){tile.dataset.grade=grade.id;tile.style.setProperty('--rar',grade.color);}
+        tile.append(face,el('span','skill-palette-name',f.name));
+        tile.setAttribute('aria-label',f.name+' 추가');tile.title=f.name+' · 최소 '+cycleFragmentProfile(f.id).minMana+' MP';
+        tile.onpointerdown=e=>beginPointer(e,newSlot(f.id),null);
+        tile.onclick=()=>{if(performance.now()-dragFinishedAt>=350)insert(f.id,picker);};
+        grid.append(tile);
+      }
+      if(!available.length)grid.append(el('p','skill-palette-empty','호환되는 기술이 없어. 장착한 무기 또는 기술 준비 상태를 확인해 줘.'));
+      mini.append(grid);
+      return;
+    }
+    const policy=cycleFragmentProfile(s.fragmentId),center=el('div','skill-mini-center skill-cycle-detail');
+    const title=el('div','skill-detail-title'),glyph=el('span','skill-detail-glyph');glyph.innerHTML=rune(s.fragmentId);
+    title.append(glyph,el('strong','',actionName(s.fragmentId)));
+    const change=button(title,'skill-cycle-text','교체',()=>openPicker(selected,true));change.setAttribute('aria-label','선택한 행동 교체');center.append(title);
+    const mana=field('input','회당 마나','number'),range=field('input','회당 마나 슬라이더','range');
+    for(const control of [mana,range]){control.min=String(policy?.minMana??1);control.max=String(policy?.maxMana??100);control.step='1';control.value=String(s.manaPerRepeat);}
+    const m=el('label','skill-detail-mana','회당 MP');m.append(mana);center.append(m,range);
+    const repeats=field('select','반복 횟수'),limit=Math.min(policy?.maxRepeat??1,1+actor().physicalControl);
+    for(let i=1;i<=Math.max(s.repeat,limit);i++)option(repeats,String(i),i+'회',i>limit);
+    repeats.value=String(s.repeat);const label=el('label','','반복');label.append(repeats);center.append(label);
+    const nature=field('select','마력 성질');option(nature,'','기본 성질');
+    for(const p of manaNatureProfiles)option(nature,p.id,p.name);
+    nature.value=s.manaNature??'';const natureLabel=el('label','','마력 성질');natureLabel.append(nature);center.append(natureLabel);
+    const total=el('small','skill-detail-total','슬롯 '+slotMana(s)+' MP');center.append(total);
+    function updateDetail(){
+      cancelPreview();total.textContent='슬롯 '+slotMana(s)+' MP';renderSlots();renderSummary();
+    }
+    range.oninput=()=>{s.manaPerRepeat=range.valueAsNumber;mana.value=range.value;updateDetail();};
+    mana.onchange=()=>{if(Number.isFinite(mana.valueAsNumber)){s.manaPerRepeat=Math.max(Number(mana.min),Math.min(Number(mana.max),Math.round(mana.valueAsNumber)));}mana.value=range.value=String(s.manaPerRepeat);updateDetail();};
+    repeats.onchange=()=>{s.repeat=Number(repeats.value);updateDetail();};
+    nature.onchange=()=>{if(nature.value)s.manaNature=nature.value;else delete s.manaNature;updateDetail();};
+    const order=el('div','skill-cycle-order'),left=button(order,'skill-cycle-text','‹',()=>move(selected,selected-1)),right=button(order,'skill-cycle-text','›',()=>move(selected,selected+1));
+    left.disabled=selected===0;right.disabled=selected===config.slots.length-1;left.setAttribute('aria-label','이전 순서로 이동');right.setAttribute('aria-label','다음 순서로 이동');
+    const del=button(order,'skill-mini-remove','',()=>{config.slots.splice(selected,1);selected=picker=replaceIndex=-1;render();});
+    del.innerHTML=icon('ui-trash')+'<span>삭제</span>';del.setAttribute('aria-label','선택한 행동 삭제');
+    center.append(order);mini.append(center);
   }
   function render(){
     cancelPreview();page=Math.max(0,Math.min(page,pageCount()-1));if(!config.slots[selected])selected=-1;
+    renderPage();renderSlots();renderMini();renderSummary();
+  }
+  function renderSummary(){
     const v=validate(),used=v.used,cap=v.capacity??0;
     core.querySelector('.skill-core-name').textContent=config.slots.length?config.slots.length+'개 슬롯':'새 기술';core.querySelector('.skill-core-total').textContent=used+' / '+cap+' 용량';core.querySelector('.skill-core-signature').innerHTML='<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="22" fill="none" stroke="currentColor" opacity=".45"/></svg>';
     ring.style.setProperty('--skill-mana-gradient',makeOrbitGradient(config.slots.slice(page*PAGE_SIZE,(page+1)*PAGE_SIZE).map((s,i)=>({slot:i,share:cap?Math.min(100,slotMana(s)/cap*100):0}))));
-    pageLabel.textContent=(page+1)+' / '+pageCount();prev.disabled=page===0;nextPage.disabled=page===pageCount()-1;pages.hidden=pageCount()===1;
-    renderSlots();renderMini();preview.disabled=!v.ok||selected<0;save.disabled=!v.ok;equip.disabled=!savedMatches()||!v.ok;remove.disabled=!id;unequip.disabled=!library.equippedCycle();save.classList.remove('saved','save-error');
+    preview.disabled=!v.ok||selected<0;save.disabled=!v.ok;equip.disabled=!savedMatches()||!v.ok;remove.disabled=!id;unequip.disabled=!library.equippedCycle();save.classList.remove('saved','save-error');
     status.value=legacy?'구형 원본 유지 · 새 회로로 저장 '+(v.ok?warnings.join(' · '):v.errors.join(' · ')):!config.slots.length?'＋ 슬롯 추가':v.ok?'구성 '+used+'/'+cap+' MP · 탭마다 다음 슬롯':v.errors.join(' · ');
   }
   save.onclick=()=>{if(!validate().ok)return;const label=name.value.trim()||actionName(config.slots[0].fragmentId)+' 회로';try{const nextId=(library.equippedCycle()?.id===id&&!savedMatches()?null:id)??('cycle-'+(globalThis.crypto?.randomUUID?.()??Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)));library.put({id:nextId,name:label,discipline:'physical',version:3,config});id=nextId;legacy=null;warnings=[];name.value=label;readOptions();render();save.classList.add('saved');status.value='저장 완료 · 장착 버튼으로 적용';refreshHud();}catch(error){status.value='저장 실패 · '+error.message;}};
@@ -104,7 +262,7 @@ export function createSkillWorkbench({library,canOpen,enter,leave,equipCycle,cas
   function refreshHud(){const s=cycleState(),slot=s.current,next=s.next,required=slot?slotMana(slot):0,budget=actor(),invalid=s.validation&&!s.validation.ok,insufficient=slot&&budget.mana<required,reason=performance.now()<feedbackUntil?feedback:'';const availableMana=Math.floor(budget.mana);const signature=JSON.stringify([slot,next,s.cursor,invalid,insufficient,reason,availableMana,budget.maxMana]);if(signature===hudSignature)return;hudSignature=signature;
     satellite.innerHTML=slot?rune(slot.fragmentId)+'<span class="skill-cycle-mp">'+required+' MP</span><span class="skill-cycle-next"></span>':icon('ui-plus');if(slot){satellite.querySelector('.skill-cycle-next').textContent=reason||(invalid?'편집 필요':insufficient?'MP 부족':'다음 '+actionName(next.fragmentId));satellite.querySelector('.skill-cycle-mp').textContent=required+' MP · '+availableMana+'/'+budget.maxMana;}
     satellite.dataset.mana=availableMana+'/'+budget.maxMana; satellite.classList.toggle('has-skill',!!slot);satellite.classList.toggle('is-unavailable',!!(invalid||insufficient));satellite.setAttribute('aria-label',slot?actionName(slot.fragmentId)+' '+required+' MP 시전 · 현재 MP '+availableMana+'/'+budget.maxMana:'기술 만들기 · 현재 MP '+availableMana+'/'+budget.maxMana);satellite.title=(slot?actionName(slot.fragmentId)+' · 다음 '+actionName(next.fragmentId):'기술 만들기')+' · MP '+availableMana+'/'+budget.maxMana;}
-  function open(event){if(!panel.hidden||!canOpen()||isBusy())return;opener=event?.currentTarget??toolbar;queued=null;enter();panel.hidden=false;document.body.classList.add('skill-editing');openRecord(library.equippedCycle()??library.list().find(e=>e.version===3)??library.get('workbench-thrust')??library.list().find(e=>[1,2].includes(e.version)));if(loadActions)Promise.resolve().then(loadActions).then(()=>{if(!panel.hidden)render();}).catch(()=>{status.value='행동을 불러오지 못했어';});close.focus({preventScroll:true});}
+  function open(event){if(!panel.hidden||!canOpen()||isBusy())return;opener=event?.currentTarget??toolbar;queued=null;enter();panel.hidden=false;document.body.classList.add('skill-editing');openRecord(library.equippedCycle()??library.list().find(e=>e.version===3)??library.get('workbench-thrust')??library.list().find(e=>[1,2].includes(e.version)));if(loadActions)Promise.resolve().then(loadActions).then(()=>{if(!panel.hidden&&!hold)render();}).catch(()=>{status.value='행동을 불러오지 못했어';});close.focus({preventScroll:true});}
   function dismiss(){if(panel.hidden)return;clearHold();cancelPreview();panel.hidden=true;document.body.classList.remove('skill-editing');queued=null;leave();refreshHud();opener?.focus({preventScroll:true});}
   function stamp(){const s=cycleState();return JSON.stringify([inputStamp(),context()?.equipmentKey,s.cursor,s.config]);}
   function requestCast(){

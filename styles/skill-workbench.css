@@ -149,3 +149,44 @@ body.skill-editing > :is(.hud-rail,.bar,.prompt,.toasts,.banner,.labels,.speech,
 /* Current MP is a separate resource gauge, not the circuit construction budget. */
 .skill-cycle-mp{top:50%;bottom:auto;right:calc(100% + .35rem);translate:0 -50%}
 .skill-satellite:not(.has-skill)::after{content:attr(data-mana);position:absolute;top:50%;right:calc(100% + .35rem);translate:0 -50%;white-space:nowrap;color:var(--seed-white);font-size:.64rem;text-shadow:0 1px 3px #000;pointer-events:none}
+
+/* Direct manipulation editor: unordered framed skill palette, one shared inspector. */
+.skill-stage.is-inspecting .skill-main{left:29%;top:47%;width:min(54vw,calc(100dvh - 6.8rem),34rem);transform:translate(-50%,-50%)}
+.skill-stage.is-inspecting::after{display:none}
+.skill-stage.is-inspecting .skill-mini{left:auto;right:clamp(.5rem,2vw,1.5rem);top:3.45rem;bottom:4.65rem;width:min(43vw,24rem);height:auto;aspect-ratio:auto;transform:none;animation:none;display:flex;flex-direction:column;gap:.4rem;padding:.65rem;box-sizing:border-box;background:var(--seed-panel);border-radius:var(--seed-radius-card);overflow:auto;overscroll-behavior:contain;color:var(--seed-white);font-family:var(--seed-font)}
+.skill-stage.is-inspecting .skill-mini::before{display:none}
+.skill-palette-heading{display:flex;flex-direction:column;gap:.15rem;flex:none;padding:.15rem .2rem}
+.skill-palette-heading strong{font-size:.9rem;font-weight:var(--seed-title-weight)}
+.skill-palette-heading small{font-size:var(--seed-caption-size);color:var(--seed-gray2)}
+.skill-palette-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem;align-content:start}
+.skill-palette-tile{display:flex;flex-direction:column;align-items:center;gap:.28rem;min-width:0;min-height:var(--seed-touch);padding:.3rem .12rem;border:0;background:none;color:var(--seed-white);touch-action:none;cursor:grab;font:inherit;text-align:center;user-select:none;-webkit-user-select:none}
+.skill-palette-face{width:min(100%,3.6rem);aspect-ratio:1;display:grid;place-items:center;border-radius:.65rem;background:linear-gradient(155deg,color-mix(in srgb,var(--rar,#777780) 16%,var(--seed-surface)),color-mix(in srgb,var(--rar,#777780) 45%,var(--seed-surface)));box-shadow:inset 0 -2px 0 var(--rar,#777780);transition:transform var(--seed-motion-press)}
+.skill-palette-face svg,.skill-detail-glyph svg,.skill-cycle-ghost svg{width:60%;height:60%;fill:none;stroke:currentColor;stroke-width:var(--seed-icon-stroke);stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.skill-palette-tile:active .skill-palette-face{transform:scale(.95)}
+.skill-palette-name{font-size:.7rem;line-height:1.2;overflow-wrap:anywhere}
+.skill-palette-empty{grid-column:1/-1;color:var(--seed-gray2);font-size:.8rem}
+.skill-slot{transition:left 210ms cubic-bezier(.22,.8,.24,1),top 210ms cubic-bezier(.22,.8,.24,1)}
+.skill-slot.is-picker-target .skill-slot-face{outline:2px solid var(--skill-cyan);outline-offset:3px}
+.skill-slot.is-insertion-preview .skill-slot-face{opacity:.38;outline:2px dashed var(--skill-cyan)}
+.skill-cycle-ghost{position:fixed;z-index:10000;pointer-events:none;translate:-50% -50%;width:3.3rem;height:3.3rem;border-radius:50%;display:grid;place-items:center;color:var(--seed-white);background:var(--seed-raised);box-shadow:0 .35rem 1rem #0006;outline:1px solid var(--skill-cyan)}
+.skill-stage.is-inspecting .skill-cycle-pages{left:29%;bottom:4.4rem}
+.skill-mini .skill-cycle-detail{position:static;translate:none;transform:none;width:100%;height:auto;max-height:none;overflow:visible;padding:.1rem;gap:.3rem;display:flex;align-items:stretch;justify-content:flex-start;border-radius:0;background:none;text-shadow:none;text-align:left;box-sizing:border-box}
+.skill-detail-title{display:flex;align-items:center;gap:.5rem;min-width:0}
+.skill-detail-title strong{flex:1;font-size:.92rem}
+.skill-detail-glyph{display:grid;place-items:center;width:2.3rem;height:2.3rem;background:var(--seed-surface);border-radius:.5rem;flex:none}
+.skill-mini .skill-cycle-detail .skill-field{min-height:var(--seed-touch);padding:.25rem .4rem}
+.skill-cycle-detail input[type=range]{width:100%;min-height:1.8rem!important;accent-color:var(--seed-white);touch-action:pan-y;padding:0!important;background:transparent}
+.skill-detail-total{color:var(--seed-gray2);font-size:.72rem}
+.skill-cycle-order{align-items:center}
+.skill-cycle-order .skill-cycle-text{min-height:var(--seed-touch)}
+.skill-cycle-order .skill-mini-remove{position:static;translate:none;margin-left:auto;width:auto;height:var(--seed-touch);padding:0 .55rem;flex-direction:row;gap:.25rem;border-radius:var(--seed-radius-pill)}
+@media(orientation:portrait){
+  .skill-cycle-library{top:3.5rem;left:.5rem;right:.5rem;translate:none;max-width:none;justify-content:center}
+  .skill-cycle-library .skill-field{width:auto;flex:1;min-width:0}
+  .skill-stage.is-inspecting .skill-main{left:50%;top:32%;width:min(88vw,37dvh,24rem);transform:translate(-50%,-50%)}
+  .skill-stage.is-inspecting .skill-mini{left:.6rem;right:.6rem;top:54%;bottom:5.7rem;width:auto}
+  .skill-stage.is-inspecting .skill-cycle-pages{left:50%;bottom:auto;top:47.8%}
+  .skill-palette-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .skill-status{bottom:3.5rem}
+}
+@media(prefers-reduced-motion:reduce){.skill-slot{transition:none!important}}
