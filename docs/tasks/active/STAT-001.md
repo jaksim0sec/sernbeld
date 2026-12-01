@@ -155,3 +155,8 @@ AP·실제 피해·피격 단계·특수 효과 계약, 실제 상호 공격과 
 - 카탈로그의 ID만 규격에 맞는 item.trial-greatsword/bow/wand로 수정, runtimeItemId에 기존 trial_* ID를 그대로 명시. 저장·등록·게임 코드는 변경하지 않음. 실제 원격 7개 카탈로그 전체 및 infra-contract checkCatalog의 ID/필드 검사에서 RED 3건 → GREEN 0건(V8; 파일 존재 검사는 이전 CI에 의존). 전체 check-infra 재실행은 CI 대기.
 - [UI CI 46571803983](https://github.com/jaksim0sec/sernbeld/actions/runs/46571803983)의 .skill-slot.is-selected 실패는 기존 공용 use 심볼 검사와 신규 inline 콘텐츠 glyph 계약 불일치. 공용 조작 버튼 및 빈 슬롯의 기존 엄격한 검사 유지; 선택된 채운 슬롯은 실제 thrust 등록 glyph의 경로, 24 viewBox, 크기, stroke/fill 및 상세창 일치 검사로 분리. 기존 선택 대비/저장/복귀 assertions 보존. 변경 테스트 V8 구문 PASS, 실제 Chromium NOT RUN.
 - 여성 바위 wristGap 최신 실브라우저 0.05006666m(기존 0.1092567m 대비 개선, 기준 0.03m 미충족)는 MOVEMENT-002 잔여 범위로 유지. 기술 실행/실기기/오프라인 및 최종 승인 미완료. 기존 임시 장비·미합의 효과 정책 보존.
+
+
+### 8d2ec32 대상 직접 검증 보강 (2026-12-01)
+- 사용자 지정 대상은 공용 조각/임시 장비 통합 커밋 8d2ec32이며 전역 TODO 일괄 종결이 아님. [6694136 실제 Chromium](https://github.com/jaksim0sec/sernbeld/actions/runs/46572041487) gesture-lab-browser PASS, 동일 기능을 보존한 [09cf3cc CI](https://github.com/jaksim0sec/sernbeld/actions/runs/46575387132) gesture-lab-browser 및 world-playability PASS. 실제 검 마나 0/10 focus/erosion AP·피해 14/22.189475/22.189475, 피격 1회. [UI SEED](https://github.com/jaksim0sec/sernbeld/actions/runs/46575387040) PASS. 기존 바위 회귀 FAIL 때문에 후속 전체 browser suite는 실행되지 않음.
+- 실제 Kael inventory 4개 무기 유형 × 등록 authored 16조각의 개별 저장·무장/비무장 권한·원본 clip·실제 MP/SP 지출·종료 및 장착 유지·재로드를 기존 custom-skills-browser에 추가. 기존 thrust/저장 검증 유지. 독립 물리 실패 시 해당 브라우저 검증을 별도 실행하도록 기존 workflow에 조건부 단계 추가(전체 실패/배포 차단 조건 불변). V8 테스트 구문 검사 PASS; 새 브라우저 실행은 CI 미확인. 이 검증은 실제 Kael 적 대상 미등록 상태의 시전/장착/저장 검증이며 16종 실제 피격이나 모바일/PWA/시각 승인까지 증명하지 않음. 생산 밸런스, 지원 FX 및 다중 대상 정책 미변경.

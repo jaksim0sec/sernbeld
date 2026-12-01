@@ -77,6 +77,56 @@ try {
   assert.equal(authored.played,true);assert.equal(authored.active,false);
   assert.equal(authored.before-authored.after,5);assert.equal(authored.denied.ok,false);assert.equal(authored.afterDenied,authored.after);
   assert.equal(authored.saved.config.actions[0].action,'sword.slash');
+  // Every registered authored fragment must use actual inventory equipment, not the lab proxy.
+  const allAuthored=await page.evaluate(async()=>{
+    const d=window.__dev,{skillFragments}=await import('./src/core/skill-fragments.js');
+    const equipment={sword:['apprentice_sword','right'],greatsword:['trial_greatsword','right'],bow:['trial_bow','left'],wand:['trial_wand','right']};
+    const records=skillFragments.list().filter(f=>f.handlerId==='authored-combat');
+    const report=[];
+    d.avatars.setThird(true,{persist:false});
+    const p=d.player;
+    const places=Object.values(d.region.places).filter(v=>Array.isArray(v)&&v.length>=2).map(([x,z])=>[x+8,z+8]);
+    for(let x=-800;x<=800;x+=80)for(let z=-800;z<=800;z+=80)places.push([x,z]);
+    const clear=places.find(([x,z])=>{const ground=d.groundAt(x,z,400);return ground>2&&!d.collidersAt(x,z,5).some(o=>o.top>ground+.15&&o.bot<ground+2.5);});
+    if(!clear)throw Error('No clear authored-cast fixture');
+    const advance=(n)=>{for(let i=0;i<n;i++){d.combat.update(1/60);d.avatars.update(1/60,i/60,d.combat);}};
+    for(const f of records){
+      for(const side of ['left','right']){const e=d.inventory.equipped(side);if(e)d.combat.unequip(e.definitionId);}
+      const [id,side]=equipment[f.weaponTypes[0]];
+      if(!d.inventory.count(id))d.inventory.add(id,1);
+      p.teleport(...clear,0,0);p.onGround=true;p.vel.set(0,0,0);
+      d.rig.reset(p);d.rig.update(0,p);
+      p.stats.reset();
+      const config={discipline:'physical',manaInjection:5,actions:[{action:f.id,share:100,repeat:1,speed:1,power:1}]};
+      const saved=d.skills.library.put({id:'browser-fragment-'+f.id,name:f.name,discipline:'physical',version:2,config});
+      const before=p.stats.current('mana');
+      if(d.skills.start(config).ok||p.stats.current('mana')!==before)throw Error('Unequipped cast accepted '+f.id);
+      d.combat.equip(id,side);
+      advance(60);
+      const weapon=d.avatars.handWeapons[side];
+      if(d.inventory.equipped(side)?.definitionId!==id||!weapon?.visible||weapon.parent!==d.avatars.actor.B['hand_'+side])throw Error('Real equipment mount failed '+f.id);
+      const validation=d.skills.validate(config,d.skills.actor());
+      if(!validation.ok)throw Error('Actual equipment validation failed '+f.id+' '+JSON.stringify(validation));
+      const plan=d.skills.compile(config,d.skills.actor());
+      const sp=p.stats.current('stamina'),mp=p.stats.current('mana');
+      const result=d.skills.start(saved.config);
+      if(!result.ok||mp-p.stats.current('mana')!==5||sp-p.stats.current('stamina')!==plan.cost.stamina)throw Error('Paid cast start failed '+f.id+' '+JSON.stringify(result));
+      let played=d.avatars.gestureLab?.active===f.motionId;
+      for(let i=0;i<Math.ceil(plan.duration*60)+120;i++){
+        advance(1);played||=d.avatars.gestureLab?.active===f.motionId;
+      }
+      if(!played||d.combat.skillRunner?.isActive()||d.avatars.gestureLab?.active||mp-p.stats.current('mana')!==5||d.avatars.handWeapons[side]!==weapon)throw Error('Paid clip/cleanup/ownership failed '+f.id);
+      report.push({id:f.id,weapon:id,mana:5,stamina:plan.cost.stamina,played});
+    }
+    return report;
+  });
+  assert.equal(allAuthored.length,16,'all authored fragments must be covered');
+  assert.equal(new Set(allAuthored.map(f=>f.id)).size,16);
+  console.log('AUTHORED INVENTORY CASTS '+JSON.stringify(allAuthored));
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.waitForFunction(()=>!!window.__dev,{timeout:180000});
+  const savedFragments=await page.evaluate(()=>window.__dev.skills.library.list().filter(e=>e.id.startsWith('browser-fragment-')).map(e=>e.config.actions[0].action).sort());
+  assert.deepEqual(savedFragments,allAuthored.map(e=>e.id).sort(),'registered authored skills lost after reload');
   assert.deepEqual(errors,[],'browser runtime errors');
   await context.close();
   console.log('PASS browser: free start, v1 save, compiled skill and reload persistence');
