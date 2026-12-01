@@ -6,9 +6,6 @@
   "scope": [
     "tests/studio-model.mjs",
     "tests/world-collision-browser.mjs",
-    "src/gameplay/gameplay.part.js",
-    "game.js",
-    "sw.js",
     "tests/player-physics.mjs"
   ],
   "contracts": [
@@ -16,5 +13,5 @@
     "docs/validation/VALIDATION_POLICY.md"
   ],
   "dependencies": [],
-  "next": "Verify real boulder regression and all traversal routes at fix SHA; evaluate remaining angle-specific contact gaps separately before closure."
+  "next": "Deferred to global TODO: real boulder/ramp/swim/landing regression, both rigs and angle-specific hand/lip gaps, camera and mobile visual validation. No shared runtime edit ownership."
 }

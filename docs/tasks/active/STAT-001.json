@@ -39,7 +39,10 @@
     "tests/custom-skills-browser.mjs",
     "docs/tasks/INDEX.md",
     "docs/core/TODO.md",
-    "styles/hud.css"
+    "styles/hud.css",
+    "src/gameplay/gameplay.part.js",
+    "game.js",
+    "sw.js"
   ],
   "contracts": [
     "docs/contracts/DELIVERABLES.md",
@@ -50,5 +53,5 @@
     "MOTION-11261538",
     "INFRA-001"
   ],
-  "next": "STAT-001 follow-up: canonical skill fragment foundation; verify integrated gesture browser, then define player-facing names, actual fragment progression and supported magic policies. Retain T4 balance/mobile/offline and MOVEMENT-002 ownership."
+  "next": "Complete approved skill fragments execution and independent FX; retain T4 regression and balance gates."
 }

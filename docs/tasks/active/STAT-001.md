@@ -139,3 +139,5 @@ AP·실제 피해·피격 단계·특수 효과 계약, 실제 상호 공격과 
 - V8 변경 6개 파일 구문 및 17+2 분리, 19개 개별 SVG, 기존 효과 lookup/정식 실행 거절 직접 검사 PASS. 기존 회귀 수정; native Node/Chromium/CI 미실행. 로컬 GitHub DNS 불가. MOVEMENT-002의 gameplay.part.js/game.js/sw.js 점유 유지; 대검·활·마법봉의 정식 장착 모델/실전 시전/마법 판정·수치 연결은 아직 미완료. 기존 실행 가능한 5개 정식 조각과 7개 물리 lab 권한 유지.
 
 - 후속 직접 검증: 코드 SHA 2740cb2의 원격 실제 소스와 combat.json을 사용한 V8 ESM/Node assert/fs/URL/structuredClone 어댑터 실행에서 lab-action-plan 193, mana-natures 815, skill-engine 40, skill-library 31, 합계 1,079 assertions PASS. Native Node/Chromium 및 시각·실기기 검증과는 구분. 별도 효과 레코드는 생산 스킬로 컴파일/저장되지 않으며 기존 참조 ID 해석 및 마력 표현은 유지.
+
+- 사용자 지시로 MOVEMENT-002 공유 런타임 점유 3개 경로 인계. 이동 잔여 검증은 TODO로 이관하고 기존 기능/회귀 기준 보존.
