@@ -7014,6 +7014,7 @@ var Combat = class {
     this.swing = null;
     this.next = "right";
     this.queued = false;
+    this.inputEpoch=0;
     this.downed = this.hp<=0;
     this.pendingRespawn=this.downed;
     if(!lab)this.refresh();
@@ -7027,7 +7028,7 @@ var Combat = class {
   get manaCasting(){return !!(this.skillRunner?.hasManaCost?.()||this.authoredRuntime?.gestureLab?.paidManaActive);}
   advanceMana(dt,wasActive=false){this.stats.tick(dt,{only:'mana',manaActive:wasActive||this.manaCasting});}
   startSkill(config,{onStage,onComplete,onCancel,onRelease,basic=false}={}){
-    if(!this.canAct()||this.swing||this.skillRunner?.isActive()){
+    if(!this.canAct()||this.swing||this.castLocked||this.authoredRuntime?.gestureLab?.active){
       const reason=this.downed?'쓰러져서 시전할 수 없어':this.reaction?'피격 경직 중':this.player.swimming?'수영 중에는 시전할 수 없어':
         this.player.traversal||this.player.renderTraversal?'등반 중에는 시전할 수 없어':this.player.slide?'미끄러지는 중에는 시전할 수 없어':
         this.player.mode!=='walk'?'이동 모드를 확인해 줘':'이전 동작이 끝나면 시전할 수 있어';
@@ -7102,6 +7103,7 @@ var Combat = class {
   cancelSkill(reason){
     const before=this.stats.current('mana');
     if(!this.skillRunner?.cancel())return;
+    this.inputEpoch++;
     if(this.swing?.thrust)this.swing=null;
     this.queued=false;
     this.onSkillCancel?.(reason,this.stats.current('mana')-before);
@@ -7134,6 +7136,7 @@ var Combat = class {
       this.queued = true;
       return;
     }
+    if(this.castLocked||this.authoredRuntime?.gestureLab?.active)return {ok:false,reason:'이전 동작이 끝나면 공격할 수 있어'};
     const R = this.weapon("right"), L = this.weapon("left");
     const runtime=this.authoredRuntime,context=runtime?.authoredContext();
     const type=this.lab?context?.weaponType:R===FISTS?L.model:L===FISTS?R.model:null;
@@ -7185,6 +7188,7 @@ var Combat = class {
     return true;
   }
   react(hit,reason){
+    this.inputEpoch++;
     const p=this.player;
     const renderedYaw=this.authoredRuntime?.renderedYaw?.()??((p.heading??p.facingYaw??p.yaw)+Math.PI);
     this.reaction=startCombatReaction(hit,p.pos,renderedYaw,this.authoredRuntime?.authoredContext()?.weaponType);
@@ -7194,6 +7198,7 @@ var Combat = class {
     this.authoredRuntime?.stopAuthored();
   }
   down({charge=true}={}) {
+    this.inputEpoch++;
     this.downed = true;this.pendingRespawn=false;
     this.swing = null;this.queued=false;this.skillRunner?.cancel();
     const lost = charge?Math.floor(Wallet.get() * 0.2):0;
@@ -8120,7 +8125,19 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   delete labSave.data.regionEntities;delete labSave.data.stats;
   const labCycleKey='sernbeld.motionLab.cycles.v3';
   const labSkills=createSkillLibrary(labSave),labSkillKey='sernbeld.motionLab.skill.v2',labSkillId='motion-lab-custom';
-  try{const data=JSON.parse(localStorage.getItem(labCycleKey));if(data&&Array.isArray(data.entries)){for(const entry of data.entries)if(entry?.version===3)labSkills.put(entry);if(data.equipped===null||typeof data.equipped==='string')labSkills.equipCycle(data.equipped);}}catch{}
+  try{
+    const data=JSON.parse(localStorage.getItem(labCycleKey));
+    if(data&&Array.isArray(data.entries)){
+      // Once the independent lab snapshot exists, a deleted world-imported cycle
+      // must not be merged back into it on reload.
+      const nextSave={data:{customSkills:(labSave.data.customSkills??[]).filter(e=>e?.version!==3)}};
+      const nextLibrary=createSkillLibrary(nextSave);
+      for(const entry of data.entries)if(entry?.version===3)nextLibrary.put(entry);
+      if(!nextLibrary.equipCycle(data.equipped??null))nextLibrary.equipCycle(null);
+      labSave.data.customSkills=nextSave.data.customSkills;
+      labSave.data.equippedSkillCycle=nextSave.data.equippedSkillCycle;
+    }
+  }catch{}
   labSave.write=()=>{try{localStorage.setItem(labCycleKey,JSON.stringify({entries:labSkills.list().filter(e=>e.version===3),equipped:labSkills.equippedCycle()?.id??null}));}catch{}return true;};
   try{const saved=JSON.parse(localStorage.getItem(labSkillKey));if(saved?.id===labSkillId)labSkills.put(saved);}catch{}
   let ownSkill=labSkills.get(labSkillId);
@@ -8256,7 +8273,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     return result;
   }
   function reset(combatPosition=false){
-    queuedCast=false;combat.cancelSkill('훈련 초기화');castProgress=null;onLabContact.reset();combat.swing=combat.reaction=trainingReaction=null;
+    queuedCast=false;combat.inputEpoch++;combat.cancelSkill('훈련 초기화');castProgress=null;onLabContact.reset();combat.swing=combat.reaction=trainingReaction=null;
     counterWind=counterCooldown=0;avatars.gestureLab?.stop();impacts.reset();
     combat.cycle?.reset();player.stats.reset();player.exhausted=false;labHealth.reset();trainingTarget.reset();trainingTurn.angle=trainingTarget.state.yaw;trainingTurn.velocity=0;syncTrainingTarget(0,0);
     for(const enemy of opponents)enemy.leave();
@@ -8303,6 +8320,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     library:labSkills,actor:()=>cycleActorFromStats(player.stats,combat.mastery()),context:()=>avatars.authoredContext(),loadActions:()=>avatars.loadAuthored(),
     equipCycle:id=>combat.equipCycle(labSkills,id),castCycle:()=>combat.castCycle(labSkills),cycleState:()=>combat.cycleFor(labSkills).state(),
     isBusy:()=>combat.castLocked||!!combat.swing||!!avatars.gestureLab?.active,
+    inputStamp:()=>combat.inputEpoch+':'+player.teleportId,
     canBuffer:()=>!!(combat.skillRunner?.isActive()&&avatars.gestureLab?.recovering&&!combat.skillRunner.nextAction()),
     canOpen:()=>ui.travel.hidden&&combat.canAct(),canCast:()=>ui.travel.hidden&&combat.canAct(),
     enter:()=>{labPreviousView={third:avatars.mode==='third',yaw:player.yaw,pitch:player.pitch};input.releaseInput();input.lookOnly=true;avatars.setThird(false,{persist:false});previewBar.hidden=true;},
@@ -8600,7 +8618,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
       const attack=input.consumeAttack();
       const followUp=queuedCast&&!combat.castLocked&&!avatars.gestureLab?.active;
       if(followUp)queuedCast=false;
-      if(attack)combat.attack();
+      if(attack){labWorkbench.clearInput();combat.attack();}
       if(followUp)attemptCast();
       labWorkbench.update();
       const castLocked=combat.castLocked;
@@ -8949,6 +8967,7 @@ async function boot() {
   const skillWorkbench = createSkillWorkbench({
     library: SkillLibrary,equipCycle:id=>combat.equipCycle(SkillLibrary,id),castCycle:()=>combat.castCycle(SkillLibrary),cycleState:()=>combat.cycleFor(SkillLibrary).state(),
     isBusy:()=>combat.castLocked||!!combat.swing||!!avatars.gestureLab?.active,
+    inputStamp:()=>combat.inputEpoch+':'+player.teleportId,
     canBuffer:()=>!!(combat.skillRunner?.isActive()&&avatars.gestureLab?.recovering&&!combat.skillRunner.nextAction()),
     canCast:()=>!avatars.isOpen&&combat.canAct()&&ui.bag.hidden&&ui.travel.hidden&&ui.boardP.hidden&&$("intro").hidden&&$("speech").hidden&&!fullMap.isOpen(),
     context:()=>avatars.authoredContext(),loadActions:()=>avatars.loadAuthored(),actor:()=>cycleActorFromStats(player.stats,combat.mastery()),
@@ -9200,6 +9219,7 @@ async function boot() {
     last = now;
     const t = now / 1e3;
     if (avatars.isOpen) {
+      skillWorkbench.clearInput();
       movementCamera.reset(player);
       ui.setStamina(player, camera, false, false);
       input.setSprint(false);
@@ -9249,7 +9269,7 @@ async function boot() {
       if (editingSkill) clearEditorInput();
       input.independentHeading=avatars.mode==="third"&&!editingSkill;
       const manualLook=player.look(input);
-      if(!editingSkill&&input.consumeAttack()&&ui.bag.hidden&&ui.travel.hidden&&ui.boardP.hidden)combat.attack();
+      if(!editingSkill&&input.consumeAttack()&&ui.bag.hidden&&ui.travel.hidden&&ui.boardP.hidden){skillWorkbench.clearInput();combat.attack();}
       skillWorkbench.update();
       const autoCameraAllowed=avatars.mode==="third"&&!editingSkill&&!combat.castLocked&&!combat.swing&&!combat.downed&&ui.bag.hidden&&ui.boardP.hidden&&$("intro").hidden;
       movementCamera.prepare(player,input,manualLook,autoCameraAllowed);

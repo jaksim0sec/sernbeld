@@ -120,6 +120,10 @@ console.log('PASS: cycle capacity, per-action profile, migration, storage, one-s
   combat.advanceMana(1);near(stats.current('mana'),5);
   assert.equal(combat.cycleFor(library).state().cursor,0);finish();
   type='wand';assert.equal(combat.castCycle(library).ok,false);
+  combat.authoredRuntime.gestureLab={active:'diagnostic',paidActive:true};
+  assert.equal(combat.attack().ok,false);assert.equal(combat.swing,null);
+  assert.equal(combat.startSkill({discipline:'physical',baseAction:'thrust',repeat:1,speed:1,power:1,manaInjection:4,energyDistribution:'even'}).ok,false);near(stats.current('mana'),5);
+  combat.authoredRuntime.gestureLab=null;
   combat.attack();assert.equal(combat.swing.w.model,'wand');near(stats.current('mana'),5);
  }
  console.log('PASS: actual shared Combat cycle, receipt-backed hits and misses, refund, wrap, zero-mana authored basic, regen, weapon incompatibility');
