@@ -74,7 +74,7 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
   if(active)stop();gear?.dispose();gear=null;stance=null;carry=null;gearActor=actor;gearKey=key;stanceClock=0;stanceMove=0;
   if(type==='none')return true;
   const record=registry.get('claude.stance.'+type);if(!record)throw Error('Missing equipped stance '+type);
-  gear=createGestureProps(T,actor,record,{quality,mana,persistent:true,getOrigin:()=>getPlayer().renderPos,...(worldEquipment?{actualWeapon:()=>getWeapons().right}: {})});
+  gear=createGestureProps(T,actor,record,{quality,mana,persistent:true,getOrigin:()=>getPlayer().renderPos,...(worldEquipment?{actualWeapon:()=>getWeapons()[worldEquipment()?.side??'right']}: {})});
   if(worldEquipment){gear.weapon.visible=false;return true;}
   stance={record,sampler:registry.sample(record.id,{...gestureRigMetrics(T,actor),seatHeight:.53})};
   carry=createCarryPresentation();
@@ -272,7 +272,7 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
    // One accepted lab contact per cast, only in an authored active phase.
    if(a.cast&&onLabContact&&!a.labContact&&a.record.referencePhases?.some(p=>p[3]===1&&time>=p[0]&&time-delta<=p[1])){
     const p=getPlayer(),forward=new T.Vector3(0,0,1).applyQuaternion(actor.group.quaternion);
-    if(a.record.fieldTags?.includes('physical')&&!a.record.weaponTypes.includes('bow'))a.labContact=!!onLabContact({kind:'melee',record:a.record,origin:p.pos,forward,castToken:a.castToken});
+    if(skillFragments.getByMotion(a.record.id)?.contactKinds?.includes('melee'))a.labContact=!!onLabContact({kind:'melee',record:a.record,origin:p.pos,forward,castToken:a.castToken});
    }
    if(hold&&a.elapsed>=stageDuration){a.elapsed=stageDuration;return;}
    if(a.elapsed>=stageDuration){
@@ -368,8 +368,8 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
   bar.addEventListener('click',e=>{if(e.target.closest('[data-motion-preview]'))stop();},true);
  }
  async function load(){registry??=await (loading??=loadGestureRegistry()).catch(error=>{loading=null;throw error;});return registry;}
- function context(){return {weaponType:weaponType(),equipmentKey:worldEquipment?worldKey():equipped()?.definitionId??null,motionRegistry:registry,canExecute:fragment=>!!registry&&(!worldEquipment||!!worldEquipment()&&!!getWeapons().right)&&fragment.weaponTypes.includes(weaponType())};}
- function prepareExternal(){if(!registry||!castAllowed()||active||paidRunner.isActive()||runner.isActive()||(worldEquipment?!worldEquipment()||!getWeapons().right||!worldGripReady():!carry?.ready))return false;try{return syncGear(true)&&!!gear;}catch(error){console.error('Authored combat preparation',error);return false;}}
+ function context(){return {weaponType:weaponType(),equipmentKey:worldEquipment?worldKey():equipped()?.definitionId??null,motionRegistry:registry,canExecute:fragment=>!!registry&&(!worldEquipment||!!worldEquipment()&&!!getWeapons()[worldEquipment()?.side??'right'])&&fragment.weaponTypes.includes(weaponType())};}
+ function prepareExternal(){if(!registry||!castAllowed()||active||paidRunner.isActive()||runner.isActive()||(worldEquipment?!worldEquipment()||!getWeapons()[worldEquipment()?.side??'right']||!worldGripReady():!carry?.ready))return false;try{return syncGear(true)&&!!gear;}catch(error){console.error('Authored combat preparation',error);return false;}}
  function playExternal(step,index,receipt){const fragment=productionSkillFragment(step.action,context());if(!fragment||fragment.timing.mode!=='motion'||active||!castAllowed()||!gear||!receipt||(worldEquipment&&gearKey!==worldKey()))return false;return play(fragment.motionId,false,false,true,{step,index,receipt,external:true});}
  return {guard,prepareRootMotion,update,updateTraversal,stop,attach,attack,load,context,prepareExternal,playExternal,equipWeapon,equipSkill,selectEffect,playSequence,get equippedWeapon(){return equipped();},get equippedSkill(){return currentFragment()?.motionId??null;},get selectedEffectId(){return effectId;},get equippedFragmentId(){return fragmentId;},get selectedRecord(){return currentSkill();},get paidActive(){return paidRunner.isActive();},get weaponObject(){return gear?.weapon??null;},get castCount(){return casts;},get active(){return active?.id??null;},get paused(){return paused;},get visuals(){return (props??tail??gear)?.stats()??null;},get sequence(){return sequence?{id:sequence.recipe.id,index:sequence.index}:null;}};
 }

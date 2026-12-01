@@ -53,6 +53,8 @@ export function createSkillWorkbench({library,canOpen,enter,leave,cast,actor=()=
   const diagram=byId('skillDiagram'), ring=byId('skillManaRing'), slots=byId('skillSlots');
   const mini=byId('skillOptions'), preview=byId('skillPreview'), save=byId('skillSave');
   const status=byId('skillStatus'),close=byId('skillClose');
+  const manaLabel=document.createElement('label');manaLabel.textContent='마나 주입 ';manaLabel.style.cssText='display:flex;align-items:center;justify-content:center;gap:.35rem;font-size:.75rem';const manaInput=document.createElement('input');manaInput.type='number';manaInput.min='0';manaInput.step='1';manaInput.setAttribute('aria-label','마나 주입량');manaInput.style.cssText='width:4rem;font:inherit;color:inherit;background:var(--seed-panel,#242424);border:0;border-radius:.35rem;padding:.3rem';manaLabel.append(manaInput);status.before(manaLabel);
+  manaInput.addEventListener('change',()=>{const n=Number(manaInput.value);if(Number.isSafeInteger(n)&&n>=0)config.manaInjection=Math.min(n,Math.floor(actor().maxMana));render();});
   const live=document.createElement('button');live.type='button';live.className='skill-tool';live.id='skillCast';live.textContent='시전';live.setAttribute('aria-label','실전 시전');live.title='실제 마나와 스태미나를 소비해 시전';live.hidden=typeof cast!=='function';save.after(live);
   let config=fresh(), selected=-1, opener=null, frame=0, hold=null, drag=null, dragFinishedAt=-Infinity;
   let plan=null;
@@ -200,7 +202,7 @@ export function createSkillWorkbench({library,canOpen,enter,leave,cast,actor=()=
     ring.style.setProperty('--skill-mana-gradient',manaGradient);
     const count=config.actions.length;
     core.querySelector('.skill-core-name').textContent=count?`${actionName(config.actions[0].action)} · ${count}동작`:'새 기술';
-    const budget=actor();
+    const budget=actor();manaInput.max=String(Math.floor(budget.maxMana));manaInput.value=String(config.manaInjection);
     core.querySelector('.skill-core-total').textContent=`마나 ${config.manaInjection} · ${Math.floor(budget.mana)}/${budget.maxMana}`;
     core.querySelector('.skill-core-total').title=`현재 마나 ${Math.floor(budget.mana)}/${budget.maxMana} · 시험 재생은 실제 자원을 소모하지 않음`;
     core.querySelector('.skill-core-signature').innerHTML=count?
@@ -210,7 +212,7 @@ export function createSkillWorkbench({library,canOpen,enter,leave,cast,actor=()=
     renderSlots();renderMini();
     preview.disabled=live.disabled=!plan;save.disabled=!count;
     save.classList.remove('saved','save-error');
-    status.value=count?(plan?`${count}개 행동 · 총 마나 ${config.manaInjection}`:'현재 장착·해금 또는 모션 상태에서 사용할 수 없는 행동이 있어'):'행동을 추가할 수 있어';
+    status.value=count?(plan?`${count}개 행동 · 총 마나 ${config.manaInjection}`:validation?.errors?.join(' · ')||'현재 장착·해금 또는 모션 상태에서 사용할 수 없는 행동이 있어'):'행동을 추가할 수 있어';
   }
   function updateSatellite(){
     const record=library.get(DRAFT_ID);

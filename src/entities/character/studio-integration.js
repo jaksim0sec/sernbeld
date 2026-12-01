@@ -1226,7 +1226,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
  // disposable loadout remain exclusive to the motion test world.
  let gestureInit=null;
  function initGestures(){return gestureInit??=(import('./gesture-lab.js').then(({createGestureLab})=>{
-   gestureLab=createGestureLab({T,getActor:()=>actor,getPlayer:()=>player,setThird,getThird:()=>third,getWeapons:()=>weapons,makeWeapon,onLabContact,worldEquipment,worldGripReady:()=>carryStates.right?.ready===true,onExternalComplete,onExternalInterrupt,externalActive,
+   gestureLab=createGestureLab({T,getActor:()=>actor,getPlayer:()=>player,setThird,getThird:()=>third,getWeapons:()=>weapons,makeWeapon,onLabContact,worldEquipment,worldGripReady:()=>carryStates[worldEquipment?.()?.side??'right']?.ready===true,onExternalComplete,onExternalInterrupt,externalActive,
     moveRoot:(dx,dz)=>{
      const p=player,before=p.pos.clone(),distance=Math.hypot(dx,dz),count=Math.max(1,Math.ceil(distance/.09));
      // Use the same swept candidate/response as ordinary movement. Do not

@@ -8,6 +8,32 @@ export function labActionPolicy(record){
  return fragment?.handlerId==='authored-combat' && fragmentMotionMatches(fragment,record)
    ? {basePower:fragment.basePower,mana:0} : null;
 }
+// Shared receipt-backed contact adapter: fragments supply data, resolver owns damage.
+export function createAuthoredContactHandler({resolver,sourceId,authority,onBegin=()=>{}}){
+ let casts=new WeakMap();
+ const handle=({kind,record,origin,forward,castToken,from,to,radius,receipt,actionId})=>{
+  if(!castToken||typeof castToken!=='object')return null;
+  const active=casts.get(castToken);
+  const fragment=skillFragments.get(kind==='begin'?actionId:active?.fragmentId);
+  if(!fragmentMotionMatches(fragment,record)||fragment.handlerId!=='authored-combat')return null;
+  const current=authority(fragment,kind);
+  if(!current||current.key==null)return null;
+  if(kind==='begin'){
+   if(!receipt||active)return null;
+   const cast=resolver.begin({sourceId,basePower:current.basePower,skillId:fragment.id,receipt});
+   if(!cast)return null;
+   casts.set(castToken,{cast,key:current.key,fragmentId:fragment.id,reach:current.reach});
+   onBegin(cast);return true;
+  }
+  if(!active||active.key!==current.key||!fragment.contactKinds.includes(kind))return null;
+  if(kind==='segment')return resolver.segment(active.cast,from,to,radius);
+  if(kind==='area')return resolver.area(active.cast,origin,radius);
+  if(kind==='melee'&&origin&&forward)return resolver.area(active.cast,{x:origin.x,y:origin.y+.85,z:origin.z},active.reach,{forward,minDot:.4}).length>0;
+  return null;
+ };
+ handle.reset=()=>{casts=new WeakMap();};
+ return handle;
+}
 export function executeThrustStage({resolver,sourceId,receipt,basePower,origin,forward,reach}){
  if(!receipt||!Number.isFinite(reach)||reach<=0||!origin||!forward||![origin.x,origin.y,origin.z,forward.x,forward.y,forward.z].every(Number.isFinite))return null;
  const n=Math.hypot(forward.x,forward.y,forward.z);if(n<1e-9)return null;
@@ -51,5 +77,6 @@ export function createLabActionPlan(record,{mana=0,repeat=1,speed=1,power=1,dist
  !Number.isSafeInteger(mana)||mana<0||!Number.isInteger(repeat)||repeat<1||repeat>3||
  ![.75,1,1.25].includes(speed)||![.75,1,1.25].includes(power)||!['even','last'].includes(distribution)||(nature!==undefined&&!MANA_NATURES.includes(nature)))return null;
  const duration=record.duration/speed,steps=Array.from({length:repeat},(_,i)=>({at:i*duration,action:fragment.id,power,speed,nature:nature??defaultManaNature(record.id),mana:distribution==='last'?(i===repeat-1?mana:0):Math.floor(mana/repeat)+(i<mana%repeat?1:0)}));
+ if(steps.some(s=>s.mana<(fragment.minManaPerStep??0)))return null;
  return {duration:duration*repeat,steps,cost:{mana,stamina:fragmentStaminaCost(fragment,repeat,speed,power)}};
 }

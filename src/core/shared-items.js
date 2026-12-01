@@ -149,7 +149,7 @@ export function createItemRuntime(save,getDefinitions,events){
    if(s.owners.some(a=>a.id===actor))return true;
    ensureActor(s,actor,'npc',100);
    for(const d of Object.values(defs())){
-    if(role==='smith'&&d.kind==='weapon'){const r=addTo(s,actor,d.id,1)[0];s.offers.push({merchantId:actor,definitionId:d.id,customerBuyPrice:d.price,customerSellPrice:null,stockRecordIds:[r.id]})}
+    if(role==='smith'&&d.kind==='weapon'&&!d.provisional){const r=addTo(s,actor,d.id,1)[0];s.offers.push({merchantId:actor,definitionId:d.id,customerBuyPrice:d.price,customerSellPrice:null,stockRecordIds:[r.id]})}
     else if(role==='vendor'&&d.kind==='material'&&d.rarity==='common')s.offers.push({merchantId:actor,definitionId:d.id,customerBuyPrice:d.value*2,customerSellPrice:d.value,stockRecordIds:[]});
    }return true;
   });

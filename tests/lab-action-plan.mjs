@@ -22,7 +22,7 @@ console.log('lab authored action plan PASS');
 
 import {readFileSync} from 'node:fs';
 import {skillFragments,createSkillFragmentRegistry,validateSkillFragmentMotionBindings,productionSkillFragment,effectResources,skillFragmentIcon} from '../src/core/skill-fragments.js';
-import {labActionPolicy} from '../src/core/combat-actions.js';
+import {labActionPolicy,createAuthoredContactHandler} from '../src/core/combat-actions.js';
 
 const authored=JSON.parse(readFileSync(new URL('../assets/motions/claude-v1/combat.json',import.meta.url),'utf8'));
 const motionLookup=new Map(authored.map(m=>[m.id,m]));
@@ -31,9 +31,9 @@ assert.equal(effectResources.list().length,2);
 assert.equal(new Set([...skillFragments.list(),...effectResources.list()].map(f=>skillFragmentIcon(f.id))).size,19);
 for(const f of skillFragments.list())assert(skillFragmentIcon(f.id).includes('data-skill-icon="'+f.id+'"'));
 assert.equal(validateSkillFragmentMotionBindings(skillFragments,motionLookup),true);
-assert.equal(skillFragments.list().filter(f=>f.handlerId==='authored-combat').length,11);
-assert.equal(skillFragments.list().filter(f=>f.availability==='production'&&f.timing.mode==='motion').length,4);
-assert.equal(skillFragments.list().filter(f=>f.availability==='preview').length,5);
+assert.equal(skillFragments.list().filter(f=>f.handlerId==='authored-combat').length,16);
+assert.equal(skillFragments.list().filter(f=>f.availability==='production'&&f.timing.mode==='motion').length,16);
+assert.equal(skillFragments.list().filter(f=>f.availability==='preview').length,0);
 for(const clip of authored){
  const fragment=skillFragments.getByMotion(clip.id);
  if(!fragment){const effect=effectResources.getByMotion(clip.id);assert(effect);assert.equal(skillFragments.get(effect.legacyId),null);assert.equal(productionSkillFragment(effect.id),null);assert.equal(createLabActionPlan(clip),null);assert.equal(effectResources.resolve(effect.legacyId),effect);continue;}
@@ -77,3 +77,20 @@ assert.equal(skillFragments.get('greatsword.gspin').grade,'high');
 assert.throws(()=>createSkillFragmentRegistry([{...sweep,grade:'bogus'}]),/Invalid fragment grade/);
 const oldGradeRecord={...sweep};delete oldGradeRecord.grade;
 assert.equal(createSkillFragmentRegistry([oldGradeRecord]).get(sweep.id).grade,'normal');
+
+// Exercise every authored fragment through the same saved composition, paid runner and contact adapter.
+import {createResourceSkillRunner} from '../src/core/skill-runner.js';
+import {createSkillLibrary} from '../src/core/skill-library.js';
+for(const fragment of skillFragments.list().filter(f=>f.timing.mode==='motion')){
+ const motion=motionLookup.get(fragment.motionId),st=createEntityStats(),target=createEntityStats(),entities=createEntityRegistry(),events=[];
+ for(const [id,z,s] of [['player',0,st],['target',1,target]]){const h=createCombatHealth({stats:s});entities.register({id,kind:'test',region:'test',ref:{},capabilities:{stats:s,combat:{...h,body:()=>({x:0,y:0,z,radius:.3,height:1.7})}}});}
+ const resolver=createCombatResolver({registry:entities,onHit:e=>events.push(e)});
+ const handler=createAuthoredContactHandler({resolver,sourceId:'player',authority:()=>({key:'equipment',basePower:fragment.basePower,reach:2})});
+ const context={weaponType:fragment.weaponTypes[0],motionRegistry:motionLookup,canExecute:()=>true};
+ const config={discipline:'physical',manaInjection:10,actions:[{action:fragment.id,share:100,repeat:1,speed:1,power:1}]};
+ const save={data:{}};createSkillLibrary(save).put({id:'fixture',name:fragment.name,discipline:'physical',version:2,config});
+ const runner=createResourceSkillRunner({stats:st,context:()=>context,onStep(step,i,receipt){const castToken={},base={record:motion,castToken};assert.equal(handler({...base,kind:'begin',actionId:step.action,receipt}),true);assert.equal(handler({...base,kind:'begin',actionId:step.action,receipt}),null);
+  const kind=fragment.contactKinds[0];const query={...base,kind,origin:{x:0,y:kind==='area'?.85:0,z:kind==='area'?1:0},forward:{x:0,y:0,z:1},from:{x:0,y:.85,z:0},to:{x:0,y:.85,z:2},radius:.12};if(kind==='area')query.radius=2;handler(query);handler(query);
+ }});
+ assert.equal(runner.start(createSkillLibrary(save).get('fixture').config).ok,true);runner.advance(0);runner.advance(motion.duration);assert.equal(events.length,1);assert.equal(events[0].skillId,fragment.id);assert.equal(st.current('mana'),90);assert(target.current('health')<target.maximum('health'));
+}

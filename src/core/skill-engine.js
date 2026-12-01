@@ -49,6 +49,10 @@ function validateComposite(config, actor, resolveFragment) {
       }
     }
     if (totalShare !== 100) errors.push('shares must total 100');
+    else if(Number.isSafeInteger(config.manaInjection)&&config.manaInjection>=0&&config.actions.every(a=>a&&Number.isSafeInteger(a.share)&&a.share>=0&&a.share<=100)){
+      const allocations=weightedMana(config.actions,config.manaInjection);
+      config.actions.forEach((a,i)=>{const min=resolveFragment(a.action)?.minManaPerStep??0;if(Number.isSafeInteger(a.repeat)&&a.repeat>0&&allocations[i]<min*a.repeat)errors.push('insufficient mana allocation for '+a.action);});
+    }
   }
   if (!validActor(actor)) errors.push('invalid actor');
   if (Number.isSafeInteger(config.manaInjection) && config.manaInjection >= 0) cost.mana = config.manaInjection;
@@ -94,6 +98,8 @@ function validateWith(config, actor, resolveFragment) {
   if (numbersValid) {
     if (fragment) cost.stamina = fragmentStaminaCost(fragment, config.repeat, config.speed, config.power);
     cost.mana = config.manaInjection;
+    const min=fragment?.minManaPerStep??0;
+    if(min&&(config.manaInjection<min*config.repeat||(config.repeat>1&&config.energyDistribution==='last')))errors.push('insufficient mana allocation for '+config.baseAction);
   }
   if (validActor(actor)) {
     const maxRepeat = actor.physicalControl < 1 ? 1 : actor.physicalControl < 2 ? 2 : 3;

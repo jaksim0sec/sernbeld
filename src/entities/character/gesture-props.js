@@ -1914,7 +1914,8 @@ const REACT = {};
         ANI.ribbon(path, { width: 0.045, col: GOLD, core: '#ffffff', k: 2.4, draw: 0.22, chase: 0.12, life: 0.36, side: (u, q, tg) => V().crossVectors(tg, camera.position.clone().sub(q).normalize()) });
         const st = ANI.star(a, { size: 0.16, col: '#ffffff', life: 0.24 }); const s0 = performance.now();
         addFx({ update(t) { st.mesh.position.copy(path(Math.min(t / 0.22, 1))); return t < 0.22; } });
-        addFx({ delay: 0.22, update(t) { if (t > 0) { bloom(c, b, m); return false; } return true; } });
+        const combatQuery=onCombatQuery,center=b.clone().setY(fxGround+.8);
+        addFx({ delay: 0.22, update(t) { if (t > 0) { combatQuery?.({kind:'area',origin:center,radius:2.3*(.8+.3*m)});bloom(c, b, m); return false; } return true; } });
       } },
     ],
   });

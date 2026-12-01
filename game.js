@@ -46919,7 +46919,7 @@ import {createEntityRegistry} from './src/core/entity-registry.js';
 import {createCombatResolver,createCombatHealth,applyCombatReaction} from './src/core/combat-resolver.js';
 import {createEntityStats,createPlayerStats,checkpointPlayerStats,skillActorFromStats} from './src/core/entity-stats.js';
 import {createResourceSkillRunner} from './src/core/skill-runner.js';
-import {executeThrustStage,labActionPolicy} from './src/core/combat-actions.js';
+import {executeThrustStage,labActionPolicy,createAuthoredContactHandler} from './src/core/combat-actions.js';
 import {getManaNature,manaNatureProfiles,tintMagicColor} from './src/core/mana-natures.js';
 import {skillImpactStyle} from './src/core/skill-fragments.js';
 import {createItemRuntime, extendItemDefinitions, itemDefinitionGrade} from './src/core/shared-items.js';
@@ -51799,6 +51799,9 @@ var ITEMS = {
   dog_hide: { name: "\uAC08\uAE30 \uAC00\uC8FD", value: 3, kind: "material", rarity: "uncommon", icon: { shape: "hide", color: "#b39470" }, desc: "\uAC08\uAE30\uB4E4\uAC1C\uC758 \uAC70\uCE5C \uAC00\uC8FD. \uB300\uC7A5\uAC04\uC5D0\uC11C \uC190\uC7A1\uC774\uB97C \uAC10\uB294 \uB370 \uC4F4\uB2E4." },
   dog_fang: { name: "\uB4E4\uAC1C \uC1A1\uACF3\uB2C8", value: 4, kind: "material", rarity: "rare", icon: { shape: "fang", color: "#f2ead8" }, desc: "\uBB34\uB9AC\uC758 \uC6B0\uB450\uBA38\uB9AC\uC77C\uC218\uB85D \uAE38\uB2E4. \uBD80\uC801\uC73C\uB85C \uC4F0\uB294 \uC0AC\uB78C\uB3C4 \uC788\uB2E4." },
   // weapons: dmg per hit, rate = swings per second, reach in metres
+  trial_greatsword: {"name":"임시 대검","kind":"weapon","model":"greatsword","rarity":"common","value":0,"price":0,"dmg":24,"rate":1,"reach":2.2,"provisional":true,"preferredSlot":"right","icon":{"svgPath":"M6 19 17 3l4 1-2 4L9 21M4 16l6 5"},"desc":"개발 검증용 임시 장비. 게임 진행·획득·성능 정책 미확정."},
+  trial_bow: {"name":"임시 활","kind":"weapon","model":"bow","rarity":"common","value":0,"price":0,"dmg":12,"rate":1.4,"reach":2.1,"provisional":true,"preferredSlot":"left","icon":{"svgPath":"M6 3Q22 12 6 21l4-9Z M3 12h18m-4-3 4 3-4 3"},"desc":"개발 검증용 임시 장비. 게임 진행·획득·성능 정책 미확정."},
+  trial_wand: {"name":"임시 마법봉","kind":"weapon","model":"wand","rarity":"common","value":0,"price":0,"dmg":14,"rate":1.4,"reach":1.7,"provisional":true,"preferredSlot":"right","icon":{"svgPath":"M5 21 17 9M17 2l2 5 3 2-5 2-2 5-2-5-5-2 5-2Z"},"desc":"개발 검증용 임시 장비. 게임 진행·획득·성능 정책 미확정."},
   apprentice_dagger: { name: "\uACAC\uC2B5 \uB2E8\uAC80", value: 8, price: 8, kind: "weapon", model: "dagger", rarity: "common", dmg: 9, rate: 2.4, reach: 1.7, icon: { shape: "dagger", color: "#cfd6dc" }, desc: "\uAC00\uBCCD\uACE0 \uBE60\uB974\uB2E4. \uC591\uC190\uC5D0 \uD558\uB098\uC529 \uC950\uBA74 \uC274 \uD2C8\uC774 \uC5C6\uB2E4." },
   apprentice_sword: { name: "\uACAC\uC2B5 \uAC80", value: 15, price: 15, kind: "weapon", model: "sword", rarity: "common", dmg: 14, rate: 1.6, reach: 2.1, icon: { shape: "sword", color: "#d8dee4" }, desc: "\uC870\uD569 \uACAC\uC2B5\uB4E4\uC774 \uCC98\uC74C \uB4DC\uB294 \uAC80. \uACE0\uB78C\uC758 \uB9DD\uCE58 \uC790\uAD6D\uC774 \uB0A8\uC544 \uC788\uB2E4." },
   woodcutter_axe: { name: "\uB098\uBB34\uAFBC \uC190\uB3C4\uB07C", value: 12, price: 12, kind: "weapon", model: "axe", rarity: "common", dmg: 18, rate: 1.1, reach: 1.9, icon: { shape: "axe", color: "#c9b08a" }, desc: "\uBB34\uAC81\uACE0 \uB290\uB9AC\uC9C0\uB9CC \uD55C \uBC88 \uB4E4\uC5B4\uAC00\uBA74 \uAE4A\uB2E4." }
@@ -52040,7 +52043,9 @@ Object.assign(DRAW, {
 });
 function iconURL(id) {
   if (cache.has(id)) return cache.get(id);
-  const it = ITEMS[id], cv = document.createElement("canvas");
+  const it = ITEMS[id];
+  if(it.icon.svgPath){const url='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="'+it.icon.svgPath+'" fill="none" stroke="#d8dee4" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>');cache.set(id,url);return url;}
+  const cv = document.createElement("canvas");
   cv.width = cv.height = 64;
   const g = cv.getContext("2d");
   (DRAW[it.icon.shape] || DRAW.pebble)(g, it.icon.color);
@@ -53432,6 +53437,9 @@ var MODELS = {
     const [b, t] = blade(0.62, 0.026, 7e-3);
     return merge([[b, COL.steel], [t, COL.steel], [new BoxGeometry(0.16, 0.02, 0.03), COL.brass], [new CylinderGeometry(0.015, 0.017, 0.15, 6), COL.dark, T(0, -0.08, 0)], [new SphereGeometry(0.024, 6, 4), COL.brass, T(0, -0.16, 0)]]);
   },
+  greatsword: () => {const [b,t]=blade(1.04,.055,.012);return merge([[b,COL.steel],[t,COL.steel],[new BoxGeometry(.24,.03,.05),COL.brass],[new CylinderGeometry(.022,.024,.28,8),COL.dark,T(0,-.14,0)],[new SphereGeometry(.03,8,6),COL.brass,T(0,-.29,0)]]);},
+  wand: () => merge([[new CylinderGeometry(.025,.018,.85,8),COL.wood,T(0,.35,0)],[new SphereGeometry(.075,10,8),COL.brass,T(0,.82,0)],[new CylinderGeometry(.024,.024,.13,8),COL.dark,T(0,-.065,0)]]),
+  bow: () => {const pts=[[0,-.62],[.13,-.42],[.20,-.20],[.22,0],[.20,.20],[.13,.42],[0,.62]],parts=[];for(let i=1;i<pts.length;i++){const [ax,ay]=pts[i-1],[bx,by]=pts[i];parts.push([new CylinderGeometry(.025,.025,Math.hypot(bx-ax,by-ay),6),COL.wood,T((ax+bx)/2-.22,(ay+by)/2,0,0,0,-Math.atan2(bx-ax,by-ay))]);}parts.push([new CylinderGeometry(.004,.004,1.24,5),COL.steel,T(-.22,0,0)]);return merge(parts);},
   axe: () => merge([
     [new CylinderGeometry(0.017, 0.02, 0.5, 6), COL.wood, T(0, 0.12, 0)],
     [new BoxGeometry(0.03, 0.09, 0.05), COL.dark, T(0, 0.33, 0.01)],
@@ -54762,17 +54770,10 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   const playerCapability={body:()=>({x:player.pos.x,y:player.pos.y,z:player.pos.z,radius:PLAYER.radius,height:PLAYER.body}),alive:()=>labHealth.alive()&&player.mode==='walk',health:labHealth.health,receive:labHealth.receive};
   labRegions.mount('motion-lab',[{id:'player',kind:'player',ref:player,capabilities:{combat:playerCapability,stats:player.stats},getState:()=>player.stats.exportState(),setState:state=>player.stats.restore(state)},{id:'motion-lab:person',kind:'training-target',ref:trainingActor,capabilities:{reaction:trainingTarget,combat:trainingTarget.combat,stats:trainingTarget.stats},getState:()=>trainingTarget.stats.exportState(),setState:state=>trainingTarget.stats.restore(state),setActive:flag=>{trainingActor.group.visible=flag;}}]);
   const resolver=createCombatResolver({registry:labEntities,worldRay:labRay,onHit:event=>{impacts.hit(event);if(statLab){const line=statLog.find(x=>x.castId===event.castId);if(line){line.damage=event.damage;line.reaction=event.reaction;line.outcome='적중';}}if(event.targetId==='motion-lab:person'){counterWind=0;counterCooldown=.65;}}});
-  let casts=new WeakMap();
-  const onLabContact=({kind,record,origin,forward,castToken,from,to,radius,receipt,actionId})=>{
-    const policy=labActionPolicy(record);if(!castToken||!policy)return null;
-    if(kind==='begin'){if(!receipt)return null;const cast=resolver.begin({sourceId:'player',...policy,skillId:actionId??record.id,receipt});if(!cast)return null;casts.set(castToken,cast);if(statLab)statLog.push({castId:cast.castId,stage:cast.stageId+1,mana:cast.mana,nature:cast.nature,ap:cast.attackPower,damage:0,reaction:null,outcome:'미적중'});return true;}
-    const cast=casts.get(castToken);if(!cast)return null;
-    if(record.weaponTypes[0]!=='bow'&&kind!=='melee')return null; // No free magical reach from reference sword FX.
-    if(kind==='segment')return resolver.segment(cast,from,to,radius);
-    if(kind==='area')return resolver.area(cast,origin,radius);
-    if(kind==='melee'){const type=record.weaponTypes[0];return resolver.area(cast,{x:origin.x,y:origin.y+.85,z:origin.z},type==='greatsword'?2.2:type==='spear'?2.4:1.65,{forward,minDot:.4}).length>0;}
-    return null;
-  };
+  const onLabContact=createAuthoredContactHandler({resolver,sourceId:'player',
+    authority:fragment=>({key:fragment.weaponTypes[0],basePower:fragment.basePower,reach:({sword:1.65,greatsword:2.2})[fragment.weaponTypes[0]]??1.7}),
+    onBegin:cast=>{if(statLab)statLog.push({castId:cast.castId,stage:cast.stageId+1,mana:cast.mana,nature:cast.nature,ap:cast.attackPower,damage:0,reaction:null,outcome:'미적중'});}
+  });
   function updateCounter(dt){
     counterCooldown=Math.max(0,counterCooldown-dt);if(!trainingTarget.combat.alive()||!playerCapability.alive()){counterWind=0;return;}
     const s=trainingTarget.state,p=player.pos,dx=p.x-s.x,dz=p.z-s.z,d=Math.hypot(dx,dz);
@@ -54804,7 +54805,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
       const dur=.36/step.speed,spec=maktwoAttackSpec(null,dur);combat.swing={customVisual:true,hand:'right',w:FISTS,t:spec.windup+spec.swing*.35,dur,spec,contact:null,aimYaw:player.yaw,aimPitch:player.pitch};
     }});return customRunner.start(config);
   }
-  const reset=(combatPosition=false)=>{customRunner?.cancel();casts=new WeakMap();combat.swing=null;combat.reaction=null;counterWind=counterCooldown=0;avatars.gestureLab?.stop();impacts.reset();player.stats.reset();player.exhausted=false;labHealth.reset();trainingTarget.reset();syncTrainingTarget(0,0);statLog=[];statResult=null;if(combatPosition===true)player.teleport(6,-2.7,0,0);else player.teleport(0,0,0,-.10);movementCamera.reset(player);};
+  const reset=(combatPosition=false)=>{customRunner?.cancel();onLabContact.reset();combat.swing=null;combat.reaction=null;counterWind=counterCooldown=0;avatars.gestureLab?.stop();impacts.reset();player.stats.reset();player.exhausted=false;labHealth.reset();trainingTarget.reset();syncTrainingTarget(0,0);statLog=[];statResult=null;if(combatPosition===true)player.teleport(6,-2.7,0,0);else player.teleport(0,0,0,-.10);movementCamera.reset(player);};
   reset();
   $("hudMapOpen").style.display="none";
   $("bagBtn").style.display="none";
@@ -54866,7 +54867,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
       if(!record){statResult='무기와 스킬을 먼저 장착해 줘';return;}
       statLog=[];const policy=labActionPolicy(record);
       const ok=lab.attack(policy?{mana:+mana.value,repeat:+repeat.value,speed:+speed.value,power:+power.value,distribution:distribution.value,nature:nature.value}:{nature:nature.value});
-      if(ok)statResult=policy?record.id.split('.').at(-1)+' · B '+policy.basePower+' · 소비 MP '+(before-player.stats.current('mana'))+' / SP '+(sp-player.stats.current('stamina')):'참조 재생 · 순수 마법/지원은 정책 미승인 (피해·마나 소비 없음)';
+      if(ok)statResult=policy?record.id.split('.').at(-1)+' · B '+policy.basePower+' · 소비 MP '+(before-player.stats.current('mana'))+' / SP '+(sp-player.stats.current('stamina')):'효과 참조 · 피해·마나 소비 없음';
       else statResult='시전 거부: 자원, 장착, 이동 상태 확인';
     };
     const syncSkillSource=()=>{const saved=skillSource.value==='saved';for(const control of statInputs)control.disabled=saved;label.textContent=saved?'저장 제작 기술은 편집기에서 저장한 조합·마나·성질을 그대로 사용합니다.':'무기·스킬 장착 → 마나 설정 → 실전 시전 · 시전·피격 FX는 선택한 마력 성질 · 형태 유지';};
@@ -55181,23 +55182,24 @@ async function boot() {
   } });
   const impacts=createCombatImpacts(scene);
   combat.resolver=createCombatResolver({registry:WorldEntities,worldRay:maktwoWorldRay,onHit:hit=>{impacts.hit(hit);GameEvents.emit('combat.hit',hit);}});
-  // An authored sword clip is available only for the actual supported
-  // single right-hand sword grip, not a disposable developer loadout.
-  const worldEquipment=()=>{const item=Inventory.equipped('right'),left=Inventory.equipped('left');return item&&item.wear<100&&ITEMS[item.definitionId]?.model==='sword'&&(!left||left.wear>=100)?{item,type:'sword',key:item.id??item.instanceId??item.definitionId}:null;};
-  const worldCasts=new WeakMap();
-  const onWorldContact=({kind,record,origin,forward,castToken,receipt,actionId})=>{
-    const equipment=worldEquipment();if(!castToken||!equipment||!combat.canAct()||!record.weaponTypes.includes('sword'))return null;
-    if(kind==='begin'){if(!receipt)return null;const w=combat.weapon('right'),cast=combat.resolver.begin({sourceId:'player',basePower:w.dmg,skillId:actionId,receipt});if(!cast)return null;worldCasts.set(castToken,{cast,key:equipment.key,reach:w.reach});return true;}
-    const active=worldCasts.get(castToken);if(!active||active.key!==equipment.key||kind!=='melee')return null;
-    return combat.resolver.area(active.cast,{x:origin.x,y:origin.y+.85,z:origin.z},active.reach,{forward,minDot:.4}).length>0;
+  // Temporary gear only establishes compatible grip; progression and stats remain provisional.
+  const worldEquipment=()=>{
+    const hands=['right','left'].flatMap(side=>{const item=Inventory.equipped(side);return item&&item.wear<100?[{side,item,type:ITEMS[item.definitionId]?.model}]:[];});
+    if(hands.length!==1)return null;
+    const e=hands[0],def=ITEMS[e.item.definitionId];
+    if(!['sword','greatsword','bow','wand'].includes(e.type)||e.side!==(def.preferredSlot??'right'))return null;
+    return {...e,key:e.item.id??e.item.instanceId??e.item.definitionId};
   };
+  const onWorldContact=createAuthoredContactHandler({resolver:combat.resolver,sourceId:'player',
+    authority:fragment=>{const e=worldEquipment();if(!e||!combat.canAct()||!fragment.weaponTypes.includes(e.type))return null;const w=combat.weapon(e.side);return {key:e.key,basePower:w.dmg,reach:w.reach};}
+  });
   const avatars=createCharacterRuntime({T:three_module_exports,scene,camera,player,Save,getEquipped:side=>Inventory.equipped(side),makeCharacter,view,height:PLAYER.height,
     worldEquipment,onLabContact:onWorldContact,onExternalComplete:duration=>combat.skillRunner?.advance(duration,true),onExternalInterrupt:()=>combat.skillRunner?.cancel(),externalActive:()=>!!combat.skillRunner?.isActive(),
     makeWeapon:id=>{
       const model=ITEMS[id]?.model;
       if(!model||!MODELS[model])return null;
       const weapon=new Mesh(MODELS[model](),view.mat);
-      weapon.userData.handleY=model==='sword'?-.08:model==='dagger'?-.055:.06;
+      weapon.userData.handleY=({sword:-.08,dagger:-.055,greatsword:-.14,bow:0,wand:-.065})[model]??.06;
       return weapon;
     },
     attackPose:maktwoAttackPose,worldRay:maktwoWorldRay,groundSurface:playerFootSurface,runSpeed:PLAYER.run});
@@ -55336,6 +55338,7 @@ async function boot() {
       const fly=menuButton(player.mode==="fly"?"걷기로 돌아가기":"자유 비행",null,()=>{toggleFly();ui.close(ui.travel);},"system-menu-link");
       heading("독립 테스트 공간");
       body.append(menuButton("모션 테스트 공간",null,()=>{if(player.mode==="walk")persist();location.assign(motionLabURL(true));},"system-menu-link"));
+       body.append(menuButton("임시 전투 장비 받기",null,()=>{for(const id of ['trial_greatsword','trial_bow','trial_wand'])if(Inventory.count(id)===0)Inventory.add(id,1);Save.write();},"system-menu-link"));
       body.append(fly);heading("검수용 이동");
       for(const t of region.teleports)body.append(menuButton(t.name,null,()=>{teleport(t);ui.close(ui.travel);},"system-menu-link"));
       return;
