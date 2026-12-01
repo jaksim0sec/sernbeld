@@ -46913,7 +46913,7 @@ import {createStudioGeometry} from './src/entities/character/studio-geometry.js'
 import {createStudioModel} from './src/entities/character/studio-model.js';
 import {resolveNpcAppearance} from './src/entities/character/appearance.js';
 import {loadCombatReactions,startCombatReaction,advanceCombatReaction,reactionLocked,interruptsPlayerCast,poseCombatReaction} from './src/entities/character/combat-reaction.js';
-import {createCharacterRuntime} from './src/entities/character/studio-integration.js';
+import {createCharacterRuntime,initialViewPitch} from './src/entities/character/studio-integration.js';
 import {motionManifest,readMotionState,measureRig,capturePose,createMotionTrace,sampleLabGround,replayMotion} from './src/entities/character/motion-experiment.js';
 import {createGameEvents} from './src/core/game-events.js';
 import {createCombatEncounter} from './src/core/combat-encounter.js';
@@ -55010,9 +55010,9 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
         return enemy;
       });
       for(const enemy of opponents)enemy.start();
-      player.teleport(9,8,-Math.PI/2,0);
-    }else if(combatPosition===true)player.teleport(6,-2.7,0,0);
-    else player.teleport(0,0,0,-.10);
+      player.teleport(9,8,-Math.PI/2,initialViewPitch(avatars.mode==='third',player.mode));
+    }else if(combatPosition===true)player.teleport(6,-2.7,0,initialViewPitch(avatars.mode==='third',player.mode));
+    else player.teleport(0,0,0,initialViewPitch(avatars.mode==='third',player.mode,-.10));
     movementCamera.reset(player);
   }
   reset();
@@ -55491,7 +55491,7 @@ async function boot() {
     const px2 = portraitView ? t.lookAt[0] + (t.x - t.lookAt[0]) * 1.35 : t.x;
     const pz2 = portraitView ? t.lookAt[1] + (t.z - t.lookAt[1]) * 1.35 : t.z;
     const py2 = portraitView ? t.y + 45 : t.y;
-    player.teleport(px2, pz2, yawTo(px2, pz2, t.lookAt[0], t.lookAt[1]), t.pitch ?? 0, t.fly ? py2 : null);
+    player.teleport(px2, pz2, yawTo(px2, pz2, t.lookAt[0], t.lookAt[1]), t.pitch ?? initialViewPitch(avatars.mode==='third',player.mode), t.fly ? py2 : null);
     gatherables.refresh();
   };
   const explore = new Explore({ region, player, gatherables, waypoints, ui, teleport });
@@ -55813,7 +55813,7 @@ async function boot() {
   rig.motion = Save.data.settings.motion;
   const sp = Save.data.pos, firstLaunch = !Save.data.intro;
   if (firstLaunch) teleport({ ...region.arrival });
-  else if (sp) player.teleport(sp[0], sp[2], Save.data.yaw,0,Number.isFinite(sp[1])?sp[1]:null);
+  else if (sp) player.teleport(sp[0], sp[2], Save.data.yaw,initialViewPitch(avatars.mode==='third',player.mode),Number.isFinite(sp[1])?sp[1]:null);
   else teleport({ ...region.spawn });
   miniMap.update(player, performance.now());
   const persist = () => {

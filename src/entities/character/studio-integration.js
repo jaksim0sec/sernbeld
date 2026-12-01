@@ -291,6 +291,15 @@ export function smoothCameraHeight(previous,target,dt,grounded){
  const next=target+(previous-target)*Math.exp(-Math.max(0,dt)*(grounded?8:14));
  return Math.max(target-.42,Math.min(target+.42,next));
 }
+// Neutral third-person view shared by world and lab spawns.
+export const THIRD_PERSON_DEFAULT_PITCH=-.30;
+export function initialViewPitch(third,mode,firstPitch=0){
+ return third&&mode==='walk'?THIRD_PERSON_DEFAULT_PITCH:firstPitch;
+}
+export function transitionViewPitch(pitch,third,next,mode){
+ if(third===next||mode!=='walk')return pitch;
+ return Math.max(-1.53,Math.min(1.53,pitch+(next?THIRD_PERSON_DEFAULT_PITCH:-THIRD_PERSON_DEFAULT_PITCH)));
+}
 export function solveThirdBoom({feet,bodyFeet=feet,aimY,yaw,pitch,near,fov,aspect,height,previous,reset,dt,worldRay,shoulder=0,requireRecoveryClearance=false}){
  const desired=3.1, margin=.075, minBoom=.85;
  const sy=Math.sin(yaw),cy=Math.cos(yaw),sp=Math.sin(pitch),cp=Math.cos(pitch);
@@ -417,7 +426,9 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
   anchors=null;headCut=null;bodyCut=null;lastHeadMode=null;headRoll=0;headMotion.set(0,0,0);weapons={right:null,left:null};equipped={};carryStates={};attachWeapons();Save.data.character=profile;Save.write();
  }
  function setThird(value, {persist=true}={}){
-  third=Boolean(value);headCut=null;bodyCut=null;lastHeadMode=null;headRoll=0;lastMode=null;
+  const next=Boolean(value);
+  player.pitch=transitionViewPitch(player.pitch,third,next,player.mode);
+  third=next;headCut=null;bodyCut=null;lastHeadMode=null;headRoll=0;lastMode=null;
   cameraHandoff=traversalView=null;
   if(persist){Save.data.settings.view=third?'third':'first';Save.write();}
  }

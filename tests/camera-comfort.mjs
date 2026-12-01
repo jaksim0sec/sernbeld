@@ -1,4 +1,4 @@
-import {smoothCameraHeight,solveThirdBoom,solveTraversalCamera,sampleBodySupport,bodySupportCorrection,smoothBodyHeight} from '../src/entities/character/studio-integration.js';
+import {initialViewPitch,transitionViewPitch,smoothCameraHeight,solveThirdBoom,solveTraversalCamera,sampleBodySupport,bodySupportCorrection,smoothBodyHeight} from '../src/entities/character/studio-integration.js';
 function regression(smoothCameraHeight,solveThirdBoom){
  const check=(ok,msg)=>{if(!ok)throw Error(msg)};
  let y=0,max=0,raw=0;
@@ -178,4 +178,27 @@ console.log('PASS camera comfort:',JSON.stringify(regression(smoothCameraHeight,
  const raised=solveThirdBoom({...base,reset:false,feet:{x:0,y:2,z:0},aimY:1.8,worldRay:free});
  if(raised.fallback||Math.abs(raised.position.y-3.23)>1e-8)throw Error('Smoothed terrain follow lost shared height');
  console.log('PASS raised third-person framing: initial, follow, shoulder, smoothed height, collision origin');
+}
+
+
+{
+ const check=(ok,msg)=>{if(!ok)throw Error(msg)};
+ const p=initialViewPitch(true,'walk',-.10);
+ check(p===-.30&&initialViewPitch(true,'walk')===p,'Third-person initial and combat-reset views disagree');
+ check(initialViewPitch(false,'walk',-.10)===-.10&&initialViewPitch(true,'fly',-.22)===-.22,'First-person or fly pitch changed');
+ check(Math.abs(transitionViewPitch(.12,false,true,'walk')+.18)<1e-10,'Third-person transition does not retain relative look');
+ check(Math.abs(transitionViewPitch(transitionViewPitch(.12,false,true,'walk'),true,false,'walk')-.12)<1e-10,'View switch is not reversible');
+ check(transitionViewPitch(-.4,true,true,'walk')===-.4&&transitionViewPitch(.4,false,true,'fly')===.4,'Repeated mode or fly switch moved aim');
+ check(transitionViewPitch(-1.5,false,true,'walk')===-1.53,'View transition exceeded pitch limit');
+ const base={feet:{x:0,y:0,z:0},aimY:0,yaw:0,near:.2,fov:65,aspect:709/1454,height:1.76,previous:3.1,reset:true,dt:1/60,worldRay:(_o,_d,l)=>l};
+ // Perspective proxy for the supplied portrait reference: head position stays
+ // nearly stable, feet move upward, actual camera rises, distance stays fixed.
+ const project=(y,pitch)=>.5-(y-1.43)*Math.cos(pitch)/(2*Math.tan(65*Math.PI/360)*(3.1+(y-1.43)*Math.sin(pitch)));
+ const old=solveThirdBoom({...base,pitch:-.10}),next=solveThirdBoom({...base,pitch:p});
+ check(!next.fallback&&next.boom===old.boom&&next.position.y>old.position.y+.55,'Camera did not rise along the existing orbit');
+ check(Math.abs(project(1.76,p)-project(1.76,-.10))<.02,'Head framing drifted');
+ check(project(0,-.10)-project(0,p)>.025,'Feet did not rise toward reference');
+ const follow=solveThirdBoom({...base,pitch:p,reset:false,yaw:1.2});
+ check(!follow.fallback&&Math.abs(follow.position.y-next.position.y)<1e-9,'Automatic yaw follow changed framing');
+ console.log('PASS third-person default view: initial, combat reset, reversible switch, first/fly preservation and portrait projection');
 }
