@@ -91,11 +91,19 @@ try {
   });
   assert.equal(glass.mana,'4');assert(glass.background.includes('radial-gradient'));
   assert.equal(glass.ink,'rgb(228, 252, 255)');assert(glass.weight>=750&&glass.contained&&!glass.oldPill);
+  const toolbarBounds=await page.evaluate(()=>{
+    const r=s=>document.querySelector(s).getBoundingClientRect();
+    const tools=r('.skill-tools'),stage=r('#skillStage'),library=r('.skill-cycle-library'),close=r('#skillClose');
+    const intersects=(a,b)=>a.left<b.right-1&&a.right>b.left+1&&a.top<b.bottom-1&&a.bottom>b.top+1;
+    return {inside:tools.top>=stage.top&&tools.right<=stage.right+1,overlap:intersects(tools,library)||intersects(tools,close),glass:getComputedStyle(document.querySelector('.skill-tools')).backgroundImage};
+  });
+  assert(toolbarBounds.inside&&!toolbarBounds.overlap,'top actions overlap library or exit');
+  assert(toolbarBounds.glass.includes('gradient'),'toolbar glass missing');
   if(height>width){
     const rects=await page.evaluate(()=>{const rect=s=>{const r=document.querySelector(s).getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right};};return {sheet:rect('#skillOptions'),circle:rect('#skillMain'),stage:rect('#skillStage'),tools:rect('.skill-tools')};});
     assert(Math.abs(rects.sheet.bottom-rects.stage.bottom)<2,'portrait inspector must be bottom anchored');
     assert(rects.circle.bottom<=rects.sheet.top+2,'sheet covers the orbit');
-    assert(rects.tools.top>=rects.sheet.top&&rects.tools.bottom<=rects.sheet.bottom,'footer outside sheet');
+    assert(rects.tools.bottom<=rects.circle.top+2,'top toolbar overlaps orbit');
   }
   await page.getByLabel('상세 패널 접기',{exact:true}).click();
   await page.locator('#skillOptions').waitFor({state:'hidden'});
