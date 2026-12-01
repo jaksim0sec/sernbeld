@@ -1,4 +1,5 @@
 import {validateStoredSkill} from './skill-engine.js';
+import {validateStoredCycle} from './skill-cycle.js';
 
 // V1 physical configurations stay editable; v2 stores ordered action compositions.
 // Unknown saved versions survive intact.
@@ -18,15 +19,15 @@ export function createSkillLibrary(save, events) {
     get(id) { const match = read().find(entry => entry?.id === id); return match ? clone(match) : null; },
     put(entry) {
       if (!entry || !idValid(entry.id) || typeof entry.name !== 'string' ||
-          !entry.name.trim() || entry.name.length > 64 || ![1,2].includes(entry.version) ||
+          !entry.name.trim() || entry.name.length > 64 || ![1,2,3].includes(entry.version) ||
           entry.discipline !== 'physical' || entry.config?.discipline !== entry.discipline ||
-          !validateStoredSkill(entry.config, FREE_ACTOR).ok ||
+          !(entry.version===3?validateStoredCycle(entry.config):validateStoredSkill(entry.config, FREE_ACTOR)).ok ||
           (entry.version === 1 && Object.hasOwn(entry.config,'actions')) ||
           (entry.version === 2 && !Object.hasOwn(entry.config,'actions'))) {
         throw new TypeError('Invalid skill entry');
       }
       const index = entryAt(entry.id);
-      if (index !== -1 && ![1,2].includes(read()[index].version)) throw new TypeError('Invalid skill version');
+      if (index !== -1 && (![1,2,3].includes(read()[index].version)||(read()[index].version===3)!==(entry.version===3))) throw new TypeError('Invalid skill version');
       const record = clone({id: entry.id, name: entry.name, discipline: entry.discipline, version: entry.version, config: entry.config});
       const entries = read().slice();
       if (index === -1) entries.push(record);
@@ -36,12 +37,15 @@ export function createSkillLibrary(save, events) {
       events?.emit('skill.saved', {id:record.id, discipline:record.discipline});
       return clone(record);
     },
+    equippedCycle(){const id=save.data.equippedSkillCycle;const e=read().find(e=>e?.id===id&&e.version===3);return e&&validateStoredCycle(e.config).ok?clone(e):null;},
+    equipCycle(id){if(id!==null&&!read().some(e=>e?.id===id&&e.version===3&&validateStoredCycle(e.config).ok))return false;save.data.equippedSkillCycle=id;save.write?.();events?.emit('skill.equipped',{id});return true;},
     remove(id) {
       const index = entryAt(id);
       if (index < 0) return false;
       const record = read()[index];
-      if (![1,2].includes(record.version)) throw new TypeError('Cannot remove unsupported skill version');
+      if (![1,2,3].includes(record.version)) throw new TypeError('Cannot remove unsupported skill version');
       save.data.customSkills = read().filter((_,i)=>i !== index);
+      if(save.data.equippedSkillCycle===id)save.data.equippedSkillCycle=null;
       save.write?.();
       events?.emit('skill.removed',{id:record.id,discipline:record.discipline});
       return true;

@@ -152,3 +152,28 @@ export function skillImpactStyle(id){
   const fragment=skillFragments.get(id==='custom.thrust'?'thrust':id)??skillFragments.getByMotion(id)??effectResources.resolve(id);
   return fragment?.impactStyle??'focus';
 }
+
+// Provisional paid-cycle profile; separate from legacy and ordinary attacks.
+const cycleProfiles=new Map([
+ ['thrust',Object.freeze({minMana:4,maxMana:12,maxRepeat:3})],
+ ['sword.slash',Object.freeze({minMana:4,maxMana:16,maxRepeat:3})],
+ ['sword.backhand',Object.freeze({minMana:6,maxMana:20,maxRepeat:2})],
+ ['sword.cleave',Object.freeze({minMana:12,maxMana:30,maxRepeat:1})],
+ ['sword.dash',Object.freeze({minMana:14,maxMana:32,maxRepeat:1})],
+ ['greatsword.gsweep',Object.freeze({minMana:6,maxMana:20,maxRepeat:2})],
+ ['greatsword.gspin',Object.freeze({minMana:15,maxMana:35,maxRepeat:1})],
+ ['greatsword.gslam',Object.freeze({minMana:38,maxMana:65,maxRepeat:1})],
+ ['bow.shot',Object.freeze({minMana:4,maxMana:16,maxRepeat:3})],
+ ['bow.pierce',Object.freeze({minMana:10,maxMana:28,maxRepeat:2})],
+ ['bow.backstep',Object.freeze({minMana:10,maxMana:24,maxRepeat:1})],
+ ['bow.rain',Object.freeze({minMana:38,maxMana:65,maxRepeat:1})],
+ ['wand.bolt',Object.freeze({minMana:6,maxMana:20,maxRepeat:3})],
+ ['wand.boltL',Object.freeze({minMana:14,maxMana:32,maxRepeat:1})],
+ ['wand.thunder',Object.freeze({minMana:28,maxMana:55,maxRepeat:1})],
+ ['wand.nova',Object.freeze({minMana:38,maxMana:65,maxRepeat:1})],
+ ['wand.bloomcast',Object.freeze({minMana:48,maxMana:80,maxRepeat:1})]
+]);
+export const cycleFragmentProfile=id=>cycleProfiles.get(id)??null;
+const basicFragments=Object.freeze({sword:'sword.slash',greatsword:'greatsword.gsweep',bow:'bow.shot'});
+export const basicFragmentForWeapon=type=>Object.hasOwn(basicFragments,type)?basicFragments[type]:null;
+if(cycleProfiles.size!==skillFragments.list().length||skillFragments.list().some(f=>!cycleProfiles.has(f.id)))throw Error('Incomplete cycle profile');

@@ -74,3 +74,9 @@
 ## 현재 상태
 
 계획 등록만 완료. 코드 및 게임 밸런스 적용, Node/Chromium/실기기 검증은 아직 미착수. 단계는 T1/T2 두 개만 사용한다. 기존 STAT-001 점유 조정 전에는 planned 유지. 다음: SKILL-001/T1.
+
+### T1 core checkpoint
+
+- Implemented V3 ordered cycle configuration, 17 per-fragment paid policies, capacity and mastery validation independent of current MP, legacy conversion preview, saved equipped ID, one-slot execution adapter and receipt-release cursor. Added opt-in shared player mana profile (1.2s delay and recovery-scaled 5 MP/s, legacy 30 override ratio migration). Generic and existing live profiles remain unchanged until both adapters are integrated. Existing v1/v2 and unknown records are preserved.
+- Direct V8 execution of the exact new test and modified core module bodies: 72 assertions PASS (strict assertion adapter; not Node/Chromium). Added test to verify core and offline cache 224. Full Node/CI/infra NOT RUN.
+- Scope handoff: moved only changed core paths from STAT-001, kept its shared gameplay/pose/runtime ownership and all prior acceptance evidence. Remaining planned paths: src/gameplay/gameplay.part.js, game.js, src/entities/character/gesture-lab.js, src/entities/character/studio-integration.js, src/core/combat-actions.js, src/ui/skill-workbench.js, index.html, styles/hud.css, existing runtime/browser tests. Acquire shared paths before edits. T1 PARTIAL; no live cycle button or default player mana change yet. Next: connect Combat to this adapter in world and lab, wire shared MP tick and basic attack, verify source/bundle and runtime. T2 UI remains separate.

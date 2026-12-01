@@ -20,6 +20,7 @@ export function createEntityStats({attributes,current,profile={},saved,onChange=
  let a=normalizedAttributes(saved?.attributes??attributes),max;
  // Corrupt persisted attributes can overflow a derived maximum; recover to defaults.
  try{max=maxima(a,maxOverrides);}catch(error){if(!saved)throw error;a=normalizedAttributes();max=maxima(a,maxOverrides);}
+ const manaBaseRate=profile.manaBaseRate??3;check(manaBaseRate,'mana base rate');
  const ratesOverride=profile.rates??{};for(const [k,v] of Object.entries(ratesOverride)){if(!STAT.includes(k)||!Number.isFinite(v)||(k==='momentum'?v>0:v<0))throw new TypeError('Invalid resource rate');}
  const delays=fields(STAT,k=>{const value=profile.delays?.[k]===undefined?defaults[k]:profile.delays[k];return value===null?null:check(value,k+' delay');});
  const raw=saved?.current??current;
@@ -45,7 +46,7 @@ export function createEntityStats({attributes,current,profile={},saved,onChange=
   applyHealth(delta){if(!Number.isFinite(delta))throw new TypeError('Invalid health delta');if(values.health===0)return 0;const before=values.health;values.health=clamp(before+delta,max.health);if(delta<0)wait.health=delays.health??0;if(before!==values.health)notify();return values.health-before;},
   addMomentum(amount){check(amount,'momentum gain');if(values.health===0)return 0;const before=values.momentum;values.momentum=clamp(before+amount,max.momentum);if(amount>0)wait.momentum=delays.momentum??0;if(before!==values.momentum)notify();return values.momentum-before;},
   setAttributes(patch){if(!object(patch))throw new TypeError('Invalid attributes');const next={...a};for(const [k,v] of Object.entries(patch)){if(!ATTR.includes(k))throw new TypeError('Unknown attribute '+k);next[k]=check(v,k);}const m=maxima(next,maxOverrides);a=next;max=m;values=fields(STAT,k=>clamp(values[k],max[k]));notify();},
-  tick(dt,context={}){check(dt,'dt');if(values.health===0||dt===0)return;const fr=.5+a.recovery/20;const rates={health:2*fr,mana:3*fr,stamina:10*fr,momentum:-160/(10+a.willpower),...ratesOverride};let changed=false;
+  tick(dt,context={}){check(dt,'dt');if(values.health===0||dt===0)return;const fr=.5+a.recovery/20;const rates={health:2*fr,mana:manaBaseRate*fr,stamina:10*fr,momentum:-160/(10+a.willpower),...ratesOverride};let changed=false;
    for(const k of STAT){if(context.only!==undefined&&context.only!==k)continue;if(delays[k]===null)continue;if(context[k+'Active']===true){wait[k]=delays[k];continue;}const active=Math.max(0,dt-wait[k]);wait[k]=Math.max(0,wait[k]-dt);if(active===0)continue;const before=values[k];values[k]=clamp(before+rates[k]*active,max[k]);changed||=before!==values[k];}if(changed)notify();},
   resetHealth(){values.health=max.health;wait.health=0;notify();},
   reset(){values=fields(STAT,k=>k==='momentum'?0:max[k]);wait=fields(STAT,()=>0);notify();}
@@ -75,4 +76,20 @@ export function checkpointPlayerStats(save,stats){
 }
 export function skillActorFromStats(stats,mastery={}){
  return {stamina:stats.current('stamina'),mana:stats.current('mana'),maxMana:stats.maximum('mana'),physicalControl:Number.isSafeInteger(mastery?.physicalControl)&&mastery.physicalControl>=0?mastery.physicalControl:0,magicControl:Number.isSafeInteger(mastery?.magicControl)&&mastery.magicControl>=0?mastery.magicControl:0};
+}
+
+// Shared cycle profile, opt-in until both live adapters use it.
+export function createCyclePlayerStats(save,{lab=false}={}){
+ const legacy=save?.vitals??{};
+ const saved=!lab&&save?.stats?.v===1&&object(save.stats)?JSON.parse(JSON.stringify(save.stats)):undefined;
+ const oldMaximum=saved?saved.maxOverrides?.mana:!lab?legacy.maxMana:undefined;
+ const removeLegacy=oldMaximum===30;
+ const profile={maxOverrides:positive(oldMaximum)&&!removeLegacy?{mana:oldMaximum}:{},delays:{health:lab?null:6,stamina:.8,mana:1.2},rates:{health:4,stamina:25},manaBaseRate:5};
+ if(removeLegacy&&saved?.maxOverrides)delete saved.maxOverrides.mana;
+ const oldMana=saved?.current?.mana??(!lab?legacy.mana:undefined);
+ const current={health:lab?100:Number.isFinite(save?.hp)?save.hp:100,stamina:100,momentum:0};
+ if(Number.isFinite(oldMana))current.mana=oldMana;
+ const result=createEntityStats({profile,current,saved:saved?{...saved,current:{...current,...saved.current}}:undefined});
+ if(removeLegacy&&Number.isFinite(oldMana)){const state=result.exportState();state.current.mana=clamp(oldMana,30)/30*result.maximum('mana');result.restore(state);}
+ return result;
 }

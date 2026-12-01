@@ -2,7 +2,7 @@
  * Version changes force a clean install; network-first fetches also refresh unchanged-SW deployments.
  * Never serve cached HTML or JS while the network returns a successful newer response.
  */
-const VERSION = 'sernbeld-pwa-223';
+const VERSION = 'sernbeld-pwa-224';
 const PREFIX = 'sernbeld-pwa-';
 const SHELL = VERSION + '-shell';
 const RUNTIME = VERSION + '-runtime';
@@ -16,7 +16,7 @@ const OFFLINE_FILES = [
   './src/core/world-collision.js', './src/core/world-collision-legacy.js', './src/core/world-collision-runtime.js',
   './src/core/npc-requests.js',
   './src/core/npc-participation.js',
-  './src/core/skill-library.js', './src/core/skill-runner.js', './src/ui/skill-workbench.js',
+  './src/core/skill-library.js', './src/core/skill-cycle.js', './src/core/skill-runner.js', './src/ui/skill-workbench.js',
   './src/ui/skill-orbit-model.js',
   './src/entities/character/appearance.js',
   './src/entities/character/reference-eyes.js',

@@ -64,7 +64,7 @@ function validateComposite(config, actor, resolveFragment) {
   return {ok:errors.length===0, errors, cost};
 }
 
-function weightedMana(actions, total) {
+export function weightedMana(actions, total) {
   const exact=actions.map(action=>total*action.share/100);
   const result=exact.map(Math.floor);
   const priority=exact.map((n,index)=>({index,remain:n-result[index]}))

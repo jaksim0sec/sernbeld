@@ -26,6 +26,7 @@ export function createSkillRunner({spend, onStep, onComplete=()=>{}}) {
   let cast = null;
   return {
     isActive() { return cast !== null; },
+    hasManaCost() { return (cast?.plan.cost.mana??0)>0; },
     nextAction() { return cast?.plan.steps[cast.index]?.action??null; },
     start(plan) {
       if (!validPlan(plan)) throw new TypeError('Invalid compiled skill');
@@ -73,7 +74,7 @@ export function createSkillRunner({spend, onStep, onComplete=()=>{}}) {
   };
 }
 
-function createPaidRunner({stats,onStep,onComplete}){
+function createPaidRunner({stats,onStep,onComplete,onRelease}){
  let payment;
  const runner=createSkillRunner({spend(cost){
   if(!stats.spend(cost))return false;
@@ -85,7 +86,7 @@ function createPaidRunner({stats,onStep,onComplete}){
   function release(){
    if(released)return true;
    if(reserved.cancelled)return false;
-   reserved.unreleasedMana-=step.mana;released=true;
+   reserved.unreleasedMana-=step.mana;released=true;onRelease?.({...step},index);
    return true;
   }
   paidStages.set(receipt,{stats,castId:reserved.id,stageId:index,action:step.action,mana:step.mana,power:step.power,speed:step.speed,nature:step.nature,release});
@@ -99,9 +100,9 @@ function createPaidRunner({stats,onStep,onComplete}){
  }};
 }
 
-export function createResourceSkillRunner({stats,mastery=()=>({}),context=()=>undefined,onStep,onComplete}){
+export function createResourceSkillRunner({stats,mastery=()=>({}),context=()=>undefined,onStep,onComplete,onRelease}){
  if(typeof onStep!=='function')throw new TypeError('Live action executor required');
- const runner=createPaidRunner({stats,onStep,onComplete});
+ const runner=createPaidRunner({stats,onStep,onComplete,onRelease});
  return {...runner,start(config){
   if(runner.isActive())return {ok:false,reason:'busy'};
   const actor=skillActorFromStats(stats,mastery()),authority=context(),validation=validateSkill(config,actor,authority);
