@@ -92,7 +92,12 @@ function createPaidRunner({stats,onStep,onComplete,onRelease}){
   }
   paidStages.set(receipt,{stats,castId:reserved.id,stageId:index,action:step.action,mana:step.mana,power:step.power,speed:step.speed,nature:step.nature,release});
   try{onStep(step,index,receipt);}finally{paidStages.delete(receipt);}
- },onComplete});
+ },onComplete(){
+  // Refund a cycle slot that never reached a committed release.
+  // Already-released world effects keep their receipt authority.
+  if(onRelease&&payment.unreleasedMana>0){payment.cancelled=true;stats.restoreMana(payment.unreleasedMana);}
+  onComplete?.();
+ }});
  return {...runner,cancel(){
   if(!runner.cancel())return false;
   payment.cancelled=true;
