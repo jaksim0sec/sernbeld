@@ -386,7 +386,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
  scene.add(actor.group);actor.group.name='SERNBELD Player';
  let third=Save.data.settings.view==='third',open=false,frame=null,first=false;
  let weapons={right:null,left:null},equipped={},carryStates={},boom=3.1,cut=-1,lastMode=null,traversalView=null,cameraHandoff=null;
- let gestureLab=null,traversalAimAge=0;
+ let gestureLab=null,traversalAimAge=0,eyeExitAge=null,boomRecovery=null;
  const bodyTurn={angle:player.yaw+Math.PI,velocity:0},bodyPitch={angle:0,velocity:0},bodyRoll={angle:0,velocity:0};
  let bodyYaw=bodyTurn.angle,rotationAuthority=null,turnOwner=null,committedTurn=0,bodyCut=null,bodyY=null,bodyRootY=null,bodyGrounded=false,gaitSpeed=0,slideWeight=0,lastSlide=null,bodyVelocity=0,runHeadState=null;
  const dialog=document.createElement('dialog');dialog.id='character-chooser';
@@ -519,7 +519,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
   if(!walking){gestureLab?.updateTraversal(dt,combat);poseActor=null;poseBlend=null;lastTraversal=null;bodyCut=null;bodyY=null;bodyGrounded=false;bodyVelocity=0;runHeadState=null;cameraCut=null;turnFeet={};gaitFeet={};treadFeet={};return;}
   const pose=attackPose(combat.swing),renderPos=player.renderPos??player.pos;
   const action=traversal?.action??null,poseReset=poseActor!==actor||poseTeleport!==player.teleportId;
-  if(poseReset){lastTraversal=null;poseBlend=null;}
+  if(poseReset){lastTraversal=null;poseBlend=null;eyeExitAge=null;}
   else if(Boolean(action)!==Boolean(lastTraversal)){
    poseBlend=firstPerson||wasFirst?null:{
     offset:actor.group.position.clone().sub(priorPoseRoot),rotation:action?actor.group.quaternion.clone():null,
@@ -577,6 +577,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
    gestureLab?.updateTraversal(dt,combat);
    return;
   }
+  if(lastTraversal)eyeExitAge=0;
   lastTraversal=null;
   const bodyReset=bodyCut!==player.teleportId;
   if(bodyReset){bodyTurn.angle=firstPerson?aimYaw:steeringYaw;bodyTurn.velocity=0;turnOwner=null;bodyCut=player.teleportId;gaitSpeed=0;bodyVelocity=0;runHeadState=null;actor._combatStance=null;turnFeet={};gaitFeet={};treadFeet={};}
@@ -620,7 +621,10 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
   if(firstPerson){
    bodyY=null;bodyGrounded=false;bodyVelocity=0;runHeadState=null;turnFeet={};gaitFeet={};treadFeet={};
    // Keep the eye anchor independent of the actor's floor-clamped render Y.
-   const yOffset=cameraY-renderPos.y;
+   if(eyeExitAge!==null)eyeExitAge+=dt;
+   const eyeWeight=eyeExitAge===null?1:phase(0,.22,eyeExitAge);
+   if(eyeWeight===1)eyeExitAge=null;
+   const yOffset=(cameraY-renderPos.y)*eyeWeight;
    if(Math.abs(yOffset)>1e-6){
     const dir=new T.Vector3(0,Math.sign(yOffset),0),distance=Math.abs(yOffset);
     const safe=worldRay?Math.max(0,Math.min(distance,worldRay(camera.position,dir,distance+.075)-.075)):distance;
@@ -1238,6 +1242,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
   const yaw=rig.yaw,pitch=rig.pitch,feet=player.renderPos??player.pos;
   const traversal=player.renderTraversal,mode=traversal?'traversal':player.mode;
   const reset=cut!==player.teleportId||lastMode===null;
+  if(reset)boomRecovery=null;
   if(reset||traversal)cameraHandoff=null;
   else if(lastMode==='traversal'&&traversalView)cameraHandoff={...traversalView,elapsed:0};
   const base={feet,aimY:(cameraY??feet.y)+(rig.thirdDip??0),yaw,pitch,near:camera.near??.2,
@@ -1256,24 +1261,26 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
    base.yaw=from.yaw+wrap(yaw-from.yaw)*t;
    base.pitch=from.pitch+(pitch-from.pitch)*t;
    base.aimY=from.aimY+(base.aimY-from.aimY)*t;
-   result={...solveThirdBoom(base),yaw:base.yaw,pitch:base.pitch};
+   result={...solveThirdBoom({...base,shoulder:combatShoulder()*t}),yaw:base.yaw,pitch:base.pitch};
    if(result.fallback){
     const alternate=solveThirdBoom({...base,yaw:from.yaw,pitch:from.pitch});
     if(!alternate.fallback)result={...alternate,yaw:from.yaw,pitch:from.pitch};
    }
-   if(t===1)cameraHandoff=null;
+   if(t===1&&(result.fallback||result.yaw===base.yaw))cameraHandoff=null;
   }else{
    const shoulder=combatShoulder();
    result=solveThirdBoom({...base,shoulder});
    if(result.fallback&&shoulder)result=solveThirdBoom(base);
   }
   traversalView=traversal&&!result.fallback?{yaw:result.yaw,pitch:result.pitch,aimY:base.aimY}:null;
+  if(!reset&&boom===0&&!result.fallback)boomRecovery=0;
   boom=result.boom;cut=player.teleportId;lastMode=mode;
+  let recoveryWeight=1;
   if(result.fallback){
    // No collision-free third-person view outside the body. Keep the base
    // eye camera from CameraRig for this frame and suppress the world avatar.
    // Never force the boom through the wall or persist a view-mode change.
-   actor.group.visible=false;
+   actor.group.visible=false;boomRecovery=null;
    const offset=(cameraY??feet.y)-feet.y;
    if(Math.abs(offset)>1e-6){
     const dir=new T.Vector3(0,Math.sign(offset),0),distance=Math.abs(offset);
@@ -1281,10 +1288,28 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
     camera.position.addScaledVector(dir,safe);
    }
   }else{
-   actor.group.visible=true;
-   camera.position.set(result.position.x,result.position.y,result.position.z);
+   if(boomRecovery!==null){
+    boomRecovery+=Math.min(dt,.05);
+    recoveryWeight=phase(0,.32,boomRecovery);
+    if(recoveryWeight===1)boomRecovery=null;
+   }
+   if(recoveryWeight===1)camera.position.set(result.position.x,result.position.y,result.position.z);
+   else {
+    // The eye anchor and full boom are collision-checked. Check the actual
+    // path between those anchors too, since the view pivot can be offset.
+    displacement.set(result.position.x,result.position.y,result.position.z).sub(camera.position);
+    const distance=displacement.length();
+    if(distance>1e-6){
+     displacement.divideScalar(distance);
+     const clear=worldRay?Math.max(0,worldRay(camera.position,displacement,distance+.075)-.075):distance;
+     camera.position.addScaledVector(displacement,Math.min(clear,distance*recoveryWeight));
+    }
+   }
+   actor.group.visible=recoveryWeight===1||Math.hypot(camera.position.x-base.bodyFeet.x,camera.position.z-base.bodyFeet.z)>=.65;
   }
-  camera.rotation.set(result.fallback?pitch:result.pitch??pitch,result.fallback?yaw:result.yaw??yaw,0,'YXZ');
+  const viewYaw=result.fallback?yaw:result.yaw??yaw;
+  const viewPitch=result.fallback?pitch:result.pitch??pitch;
+  camera.rotation.set(pitch+(viewPitch-pitch)*recoveryWeight,yaw+wrap(viewYaw-yaw)*recoveryWeight,0,'YXZ');
  }
 
  attachWeapons();

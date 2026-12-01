@@ -53,7 +53,7 @@
 .bar button.hud-btn[aria-pressed="true"],.bar button.hud-btn:active,.atk:active,.jump:active{background:var(--ui-control-press);transform:scale(var(--seed-press-scale))}
 .hud-icon{display:block;width:56%;height:56%;flex:none;pointer-events:none;fill:none;stroke:currentColor;stroke-width:var(--seed-icon-stroke);stroke-linecap:var(--seed-icon-cap);stroke-linejoin:round}
 .bar .hud-icon{width:var(--seed-icon-size);height:var(--seed-icon-size)}
-.atk,.jump,.sprint{position:fixed;z-index:3;width:var(--ui-action-size);height:var(--ui-action-size);min-width:50px;min-height:50px}
+.atk,.jump,.sprint{position:fixed;z-index:3;width:var(--ui-action-size);height:var(--ui-action-size);min-width:50px;min-height:50px;touch-action:none}
 .atk{right:calc(env(safe-area-inset-right,0px) + 91px);bottom:calc(env(safe-area-inset-bottom,0px) + 74px)}
 .jump{right:calc(env(safe-area-inset-right,0px) + 17px);bottom:calc(env(safe-area-inset-bottom,0px) + 20px)}
 .atk .hud-icon,.jump .hud-icon,.sprint .hud-icon{width:56%;height:56%}

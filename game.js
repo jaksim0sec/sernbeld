@@ -49831,6 +49831,7 @@ var Input = class {
     this.keyboardSteering = true;
     this.sprintEl = sprintEl;
     this.sprintEnabled = false;
+    this.sprintPointer = null;
     const touches = /* @__PURE__ */ new Map();
     this.isLooking=()=>[...touches.values()].some(t=>t.kind==="look"&&t.travel>2);
     addEventListener("keydown", (e) => {
@@ -49850,6 +49851,7 @@ var Input = class {
       this.stick.x = this.stick.y = 0;
       this.setSprint(false);
     };
+    this.releaseInput=releaseInput;
     addEventListener('blur',releaseInput);
     document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseInput();});
     canvas2.addEventListener("pointerdown", (e) => {
@@ -49877,13 +49879,14 @@ var Input = class {
         this.lookY=clamp2(this.lookY+(e.clientY-t.y)*gain*LOOK_SENSITIVITY,-3*LOOK_FRAME_LIMIT,3*LOOK_FRAME_LIMIT);
       } else {
         let dx = e.clientX - t.x0, dy = e.clientY - t.y0;
-        const l = Math.hypot(dx, dy), R = 52;
+        const l = Math.hypot(dx, dy), R = 44, deadZone = 5;
         if (l > R) {
           dx *= R / l;
           dy *= R / l;
         }
-        this.stick.x = dx / R;
-        this.stick.y = -dy / R;
+        const gain=l>deadZone?clamp2((l-deadZone)/(R-deadZone),0,1)/Math.min(l,R):0;
+        this.stick.x = dx * gain;
+        this.stick.y = -dy * gain;
         if (stickEl) stickEl.firstElementChild.style.transform = `translate(${dx}px,${dy}px)`;
       }
       t.x = e.clientX;
@@ -49910,11 +49913,16 @@ var Input = class {
       e.preventDefault();
       this.attackQueued = true;
     });
-    sprintEl?.addEventListener("click", () => {
-      if (this.lookOnly || sprintEl.hidden) return;
-      this.setSprint(!this.sprintEnabled);
+    sprintEl?.addEventListener("pointerdown", e => {
+      if (this.lookOnly || sprintEl.hidden || e.button!==0 || this.sprintPointer!==null) return;
+      e.preventDefault();
+      sprintEl.setPointerCapture(e.pointerId);
+      this.sprintPointer=e.pointerId;
+      this.setSprint(true);
       onAnyInput?.();
     });
+    for(const event of ["pointerup","pointercancel","lostpointercapture"])
+      sprintEl?.addEventListener(event,e=>{if(e.pointerId===this.sprintPointer)this.setSprint(false);});
   }
   // forward (y) / strafe (x), magnitude <= 1
   move() {
@@ -49938,6 +49946,7 @@ var Input = class {
   }
   setSprint(enabled) {
     this.sprintEnabled = Boolean(enabled);
+    if(!this.sprintEnabled)this.sprintPointer=null;
     this.sprintEl?.setAttribute("aria-pressed", String(this.sprintEnabled));
   }
   run() {
@@ -51490,7 +51499,8 @@ var MovementCameraFollow = class {
     this.keyboard=false;this.keyTurn=false;this.keyFollow=false;
   }
   prepare(p,input,manualLook,enabled){
-    if(!enabled||p.mode!=="walk"||p.traversal||p.swimming||p.slide){this.reset(p);return;}
+    // Touch direction stays camera-relative, with orbit controlled by the look finger.
+    if(!enabled||input.touchActive&&!input.keyboardSteering||p.mode!=="walk"||p.traversal||p.swimming||p.slide){this.reset(p);return;}
     if(this.teleportId!==p.teleportId){this.reset(p);this.teleportId=p.teleportId;}
     const keyboard=Boolean(input.keyboardSteering&&input.independentHeading);
     if(keyboard!==this.keyboard){this.reset(p);this.teleportId=p.teleportId;this.keyboard=keyboard;}
@@ -55396,8 +55406,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     if(dpr!==dprNow){dprNow=dpr;resize();}
     for(const code of input.consumeToggles())if(code==="Escape")ui.toggleTravel();
     if(!ui.travel.hidden){
-      queuedCast=false;movementCamera.reset(player);input.setSprint(false);input.keys.clear();input.stick.x=input.stick.y=0;
-      input.consumeLook();input.consumeAttack();input.consumeJump();
+      queuedCast=false;movementCamera.reset(player);input.releaseInput();
     }else{
       input.independentHeading=avatars.mode==="third";
       const manualLook=player.look(input);
@@ -56038,12 +56047,7 @@ async function boot() {
     folk.hour = clock.hour;
     if (fullMap.isOpen() || !ui.travel.hidden || ui.dialogueOpen()) {
       movementCamera.reset(player);
-      input.setSprint(false);
-      input.keys.clear();
-      input.stick.x = input.stick.y = 0;
-      input.consumeLook();
-      input.consumeAttack();
-      input.jumpQueued = false;
+      input.releaseInput();
     } else {
       const editingSkill = skillWorkbench.isOpen();
       if (editingSkill) clearEditorInput();

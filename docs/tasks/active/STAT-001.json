@@ -51,7 +51,8 @@
     "docs/superpowers/plans/2026-12-01-combat-continuity-frame-pipeline.md",
     "src/entities/character/presentation-turn.js",
     "tests/combat-rotation-browser.mjs",
-    ".github/workflows/main-validation.yml"
+    ".github/workflows/main-validation.yml",
+    "tests/mobile-controls-browser.mjs"
   ],
   "contracts": [
     "docs/contracts/DELIVERABLES.md",
