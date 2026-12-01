@@ -4,7 +4,7 @@ import {createEntityStats} from '../../core/entity-stats.js';
 import {skillFragments} from '../../core/skill-fragments.js';
 import {createResourceActionRunner} from '../../core/skill-runner.js';
 import {createGestureProps} from './gesture-props.js';
-import {applyGestureTargets,gestureRigMetrics} from './gesture-retarget.js';
+import {applyGestureTargets,gestureRigMetrics,captureGesturePose,blendGesturePose} from './gesture-retarget.js';
 import {advanceCombatReaction,poseCombatReaction,startCombatReaction} from './combat-reaction.js';
 
 export const labOpponents=Object.freeze([
@@ -31,13 +31,13 @@ export function createLabCombatant({T,profile,actor,registry,motions,resolver,so
  const combat={...health,team:'opponents',body:()=>({x:p.x,y:p.y,z:p.z,radius:.33,height:1.65}),alive:()=>enabled&&health.alive()};
  const contact=createAuthoredContactHandler({resolver,sourceId:profile.id,abilityId:profile.abilityId,authority:()=>({key:profile.fragment,basePower:profile.basePower,reach:profile.reach})});
  let gear,enabled=false,cooldown=0,age=0,active=null,reaction=null,turnSpent=false;
- let yaw=home.yaw,visibleSpeed=0,mode='idle',detour=profile.strafe,sideStep=0;
+ let yaw=home.yaw,visibleSpeed=0,mode='idle',detour=profile.strafe,sideStep=0,moveHeading=null;
  const runner=createResourceActionRunner({stats,onStep(step,_i,receipt){
   const castToken={},forward={x:Math.sin(yaw),y:0,z:Math.cos(yaw)};
   const aim=contact({kind:'begin',record,castToken,receipt,actionId:step.action,origin:{x:p.x,y:p.y+.85,z:p.z},forward});
   if(!aim)return;
   gear.begin(record,{aim,mana:.5+step.mana/25,nature:step.nature,onCombatQuery:query=>contact({...query,record,castToken})});
-  active={time:0};turnSpent=true;cooldown=profile.cooldown;
+  active={time:0,from:captureGesturePose(actor)};moveHeading=null;turnSpent=true;cooldown=profile.cooldown;
  }});
  function interrupt(){
   if(active)gear.finish();
@@ -57,12 +57,13 @@ export function createLabCombatant({T,profile,actor,registry,motions,resolver,so
  function steer(dx,dz,dt){
   const distance=Math.hypot(dx,dz);
   if(distance<.035)return 0;
-  const heading=Math.atan2(dx,dz),step=Math.min(distance,profile.speed*dt);
+  const desired=Math.atan2(dx,dz),step=Math.min(distance,profile.speed*dt);
+  const heading=moveHeading===null?desired:moveHeading+wrap(desired-moveHeading)*(1-Math.exp(-11*dt));
   // Keep the last successful detour side so a blocked straight path does not oscillate.
   for(const offset of [0,detour*.58,-detour*.58,detour*1.18,-detour*1.18,detour*1.64]){
    if(!move(Math.sin(heading+offset)*step,Math.cos(heading+offset)*step,true))continue;
    if(offset)detour=Math.sign(offset);
-   sideStep=Math.sin(heading+offset-yaw);
+   moveHeading=wrap(heading+offset);sideStep=Math.sin(moveHeading-yaw);
    return step/dt;
   }
   return 0;
@@ -112,6 +113,7 @@ export function createLabCombatant({T,profile,actor,registry,motions,resolver,so
     }
    }
   }else if(reaction)mode=health.alive()?'staggered':reaction.settled?'down':'falling';
+  if(speed===0)moveHeading=null;
   visibleSpeed+=(speed-visibleSpeed)*(1-Math.exp(-12*dt));
   actor.speed=visibleSpeed;
   if(reaction?.settled){gear.setVisible(false);gear.idle(dt);return;}
@@ -125,7 +127,10 @@ export function createLabCombatant({T,profile,actor,registry,motions,resolver,so
   }
   const delta=gear.advance(dt),time=Math.min(record.duration,active.time+delta);
   active.time=time;
+  const gait=captureGesturePose(actor);
   applyGestureTargets(T,actor,sample(time),record,solveFoot);
+  blendGesturePose(actor,active.from,Math.max(0,1-time/.16));
+  blendGesturePose(actor,gait,Math.max(0,1-(record.duration-time)/.18));
   actor.group.updateWorldMatrix(true,true);gear.update(time,dt);
   if(time>=record.duration){gear.finish();runner.advance(record.duration);active=null;}
  }
@@ -137,7 +142,7 @@ export function createLabCombatant({T,profile,actor,registry,motions,resolver,so
   start(){
    if(enabled)this.leave();
    p.set(home.x,ground(home.x,home.z),home.z);
-   actor.group.rotation.y=yaw=home.yaw;actor.group.visible=enabled=true;age=visibleSpeed=0;mode='idle';reaction=null;turnSpent=false;stats.reset();cooldown=profile.opening;
+   actor.group.rotation.y=yaw=home.yaw;actor.group.visible=enabled=true;age=visibleSpeed=0;moveHeading=null;mode='idle';reaction=null;turnSpent=false;stats.reset();cooldown=profile.opening;
    gear=createGestureProps(T,actor,stance,{persistent:true,quality:1});gear.setVisible(true);
   },
   leave(){interrupt();contact.reset();gear?.dispose();gear=null;enabled=actor.group.visible=false;reaction=null;}

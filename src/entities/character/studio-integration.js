@@ -365,7 +365,7 @@ export function solveTraversalCamera({surface,previousView,...base}){
  return {...eased,yaw:best.yaw,pitch:best.pitch};
 }
 
-export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,makeCharacter,makeWeapon,attackPose,worldRay,groundSurface,view,height,runSpeed=5,onLabContact,worldEquipment=null,onExternalComplete,onExternalInterrupt,externalActive}){
+export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,makeCharacter,makeWeapon,attackPose,worldRay,groundSurface,view,height,runSpeed=5,initialQuality,onLabContact,worldEquipment=null,onExternalComplete,onExternalInterrupt,externalActive}){
  let profile=normalizeStudioCharacter(Save.data.character??{body:'male'}),actor=makeCharacter(profile);
  scene.add(actor.group);actor.group.name='SERNBELD Player';
  let third=Save.data.settings.view==='third',open=false,frame=null,first=false;
@@ -1234,7 +1234,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
  // disposable loadout remain exclusive to the motion test world.
  let gestureInit=null;
  function initGestures(){return gestureInit??=(import('./gesture-lab.js').then(({createGestureLab})=>{
-   gestureLab=createGestureLab({T,getActor:()=>actor,getPlayer:()=>player,setThird,getThird:()=>third,getWeapons:()=>weapons,makeWeapon,onLabContact,worldEquipment,worldGripReady:()=>carryStates[worldEquipment?.()?.side??'right']?.ready===true,onExternalComplete,onExternalInterrupt,externalActive,groundSurface,
+   gestureLab=createGestureLab({T,getActor:()=>actor,getPlayer:()=>player,setThird,getThird:()=>third,getWeapons:()=>weapons,makeWeapon,onLabContact,worldEquipment,initialQuality,worldGripReady:()=>carryStates[worldEquipment?.()?.side??'right']?.ready===true,onExternalComplete,onExternalInterrupt,externalActive,groundSurface,
     moveRoot:(dx,dz)=>{
      const p=player,before=p.pos.clone(),distance=Math.hypot(dx,dz),count=Math.max(1,Math.ceil(distance/.09));
      // Use the same swept candidate/response as ordinary movement. Do not

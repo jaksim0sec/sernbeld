@@ -13,7 +13,7 @@ const wideMelee={'greatsword.gsweep':.15,'greatsword.gspin':-1};
 const splash=new Set(['greatsword.gslam','wand.thunder','wand.nova','wand.bloomcast','bow.rain']);
 const targetedGround=new Set(['wand.thunder','wand.bloomcast','bow.rain']);
 // Shared receipt-backed contact adapter: fragments supply data, resolver owns damage.
-export function createAuthoredContactHandler({resolver,sourceId,authority,abilityId,onBegin=()=>{}}){
+export function createAuthoredContactHandler({resolver,sourceId,authority,abilityId,onBegin=()=>{},onAim}){
  let casts=new WeakMap();
  const handle=({kind,record,origin,forward,castToken,from,to,radius,receipt,actionId})=>{
   if(!castToken||typeof castToken!=='object')return null;
@@ -35,11 +35,33 @@ export function createAuthoredContactHandler({resolver,sourceId,authority,abilit
    const range=fragment.id==='wand.thunder'?4.2:fragment.id==='wand.bloomcast'?4.8:fragment.id==='bow.rain'?6:ranged?8:current.reach+.35;
    const assisted=resolver.aim(sourceId,origin,forward,{range,angle:ranged?15:20});
    stage.aimPoint=assisted?.point;
-   return {point:assisted?.point,feet:assisted?.feet,forward,place:point=>{
+   const aim={point:assisted?.point,feet:assisted?.feet,forward,place:point=>{
     const lifted={...point,y:point.y+.8};
     const clipped=resolver.placement({...origin,y:point.y+.8},lifted);
     return {...clipped,y:point.y};
    }};
+   if(onAim){
+    const {id}=fragment,m=cast.mana>0?Math.min(3,.5+cast.mana/25):0;
+    const direction=assisted?{x:assisted.point.x-origin.x,z:assisted.point.z-origin.z}:forward;
+    const areas={
+     'wand.nova':[.1,1.6+1.4*m],
+     'wand.thunder':[2.6+.3*m,1.2+m],
+     'wand.bloomcast':[3+.4*m,2.3*(.8+.3*m)],
+     'bow.rain':[3.6+.4*m,1+.4*m],
+     'greatsword.gslam':[current.reach,1.4+.9*m]
+    };
+    const area=areas[id];
+    if(area&&(m>0||id==='bow.rain')){
+     const feet={x:origin.x,y:origin.y-.9,z:origin.z};
+     const target=targetedGround.has(id)&&assisted?.feet;
+     const end=aim.place(target||{x:feet.x+forward.x*area[0],y:feet.y,z:feet.z+forward.z*area[0]});
+     onAim({shape:'area',end,radius:area[1],direction});
+    }else if(fragment.contactKinds.includes('segment')){
+     const end=resolver.placement(origin,assisted?.point??{x:origin.x+forward.x*range,y:origin.y+forward.y*range,z:origin.z+forward.z*range});
+     onAim({shape:'line',origin,end});
+    }else onAim({shape:'arc',direction,radius:current.reach,angle:Math.acos(wideMelee[id]??.4)});
+   }
+   return aim;
   }
   if(!active)return null;
   if(kind==='release')return resolver.release(active.cast);

@@ -163,6 +163,13 @@ try{
  assert.deepEqual(airborne.throughJump.stages.map(s=>s.action),['wand.bolt','wand.nova']);
  assert.equal(airborne.throughJump.progress.state,'finished');
  assert(airborne.speedRatio>.77&&airborne.speedRatio<.83,JSON.stringify(airborne));
+ await page.evaluate(()=>{
+  const d=__dev;d.reset();d.player.swimming=true;d.input.attackQueued=true;
+  d.player.advance=(()=>{const original=d.player.advance.bind(d.player);return (...args)=>{d.player.advance=original;};})();
+  window.stepLab(1);
+ });
+ assert.match(await page.locator('#motionLabCastBar').textContent(),/수영 중에는 시전할 수 없어/);
+ await page.evaluate(()=>{__dev.reset();window.stepLab(1);});
  const normalSave=await page.evaluate(()=>localStorage.getItem('sernbeld.save.v1'));
  await page.locator('[data-gesture-quick="wand"]').click();
  await page.locator('[data-skill-fragment-id="wand.bloomcast"]').click();
@@ -204,7 +211,13 @@ try{
  assert.deepEqual(saved.config.actions.map(action=>[action.action,action.share]),[['wand.bloomcast',95],['wand.bolt',5]]);
  await combatButton.click();await step(1);
  await cast.tap();
- await step(44);
+ await step(5);
+ const castHud=page.locator('#motionLabCastMeter');
+ assert(await castHud.isVisible());
+ assert.match(await castHud.textContent(),/마력 개화/);
+ assert(await page.evaluate(()=>__dev.scene.getObjectByName('cast-trajectory-preview').visible));
+ await step(39);
+ assert(!await page.evaluate(()=>__dev.scene.getObjectByName('cast-trajectory-preview').visible));
  let snapshot=await read();
  assert.equal(snapshot.mp,80,JSON.stringify(snapshot));
  assert(snapshot.sp<100,JSON.stringify(snapshot));

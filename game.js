@@ -46921,7 +46921,7 @@ import {createEntityRegistry} from './src/core/entity-registry.js';
 import {createCombatResolver,createCombatHealth,applyCombatReaction} from './src/core/combat-resolver.js';
 import {createEntityStats,createPlayerStats,checkpointPlayerStats,skillActorFromStats} from './src/core/entity-stats.js';
 import {createResourceSkillRunner} from './src/core/skill-runner.js';
-import {executeThrustStage,labActionPolicy,createAuthoredContactHandler} from './src/core/combat-actions.js';
+import {executeThrustStage,labActionPolicy,createLabActionPlan,createAuthoredContactHandler} from './src/core/combat-actions.js';
 import {getManaNature,manaNatureProfiles,tintMagicColor} from './src/core/mana-natures.js';
 import {skillImpactStyle,skillFragments,productionSkillFragment} from './src/core/skill-fragments.js';
 import {rebalanceShare} from './src/ui/skill-orbit-model.js';
@@ -49818,18 +49818,22 @@ var Input = class {
     addEventListener("keydown", (e) => {
       if (e.repeat || e.target?.closest?.("input, select, textarea, [contenteditable]") || (document.getElementById("speech")?.hidden === false && e.code !== "Escape")) return;
       this.keys.add(e.code);
-      if (/^(Key[WASD]|Arrow(Up|Down|Left|Right))$/.test(e.code)) this.keyboardSteering = true;
+      if (/^(Key[WASD]|Arrow(Up|Down|Left|Right))$/.test(e.code)&&![...touches.values()].some(t=>t.kind==='move')) this.keyboardSteering = true;
       if (e.code === "Space") this.jumpQueued = true;
       if (e.code === "KeyJ" || e.code === "KeyK") this.attackQueued = true;
       this.toggles.push(e.code);
       onAnyInput?.();
     });
     addEventListener("keyup", (e) => this.keys.delete(e.code));
-    addEventListener("blur", () => {
-      this.keys.clear();
+    const releaseInput=()=>{
+      this.keys.clear();touches.clear();this.lookX=this.lookY=0;
+      this.attackQueued=this.jumpQueued=false;
+      if(stickEl)stickEl.style.display="none";
       this.stick.x = this.stick.y = 0;
       this.setSprint(false);
-    });
+    };
+    addEventListener('blur',releaseInput);
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseInput();});
     canvas2.addEventListener("pointerdown", (e) => {
       canvas2.setPointerCapture(e.pointerId);
       const touch = e.pointerType === "touch";
@@ -49851,8 +49855,8 @@ var Input = class {
       t.travel += Math.abs(e.clientX - t.x) + Math.abs(e.clientY - t.y);
       if (t.kind === "look") {
         const gain = t.touch ? clamp2(1750 / Math.max(240, innerWidth), 2.8, 5.6) : 1;
-        this.lookX += clamp2(e.clientX - t.x, -48, 48) * gain * LOOK_SENSITIVITY;
-        this.lookY += clamp2(e.clientY - t.y, -48, 48) * gain * LOOK_SENSITIVITY;
+        this.lookX=clamp2(this.lookX+(e.clientX-t.x)*gain*LOOK_SENSITIVITY,-3*LOOK_FRAME_LIMIT,3*LOOK_FRAME_LIMIT);
+        this.lookY=clamp2(this.lookY+(e.clientY-t.y)*gain*LOOK_SENSITIVITY,-3*LOOK_FRAME_LIMIT,3*LOOK_FRAME_LIMIT);
       } else {
         let dx = e.clientX - t.x0, dy = e.clientY - t.y0;
         const l = Math.hypot(dx, dy), R = 52;
@@ -49926,10 +49930,8 @@ var Input = class {
     return (k.has("Space") || k.has("KeyE") ? 1 : 0) - (k.has("KeyC") || k.has("KeyQ") ? 1 : 0);
   }
   consumeLook() {
-    this.lookX = clamp2(this.lookX, -LOOK_FRAME_LIMIT, LOOK_FRAME_LIMIT);
-    this.lookY = clamp2(this.lookY, -LOOK_FRAME_LIMIT, LOOK_FRAME_LIMIT);
-    const r = { dx: this.lookX, dy: this.lookY };
-    this.lookX = this.lookY = 0;
+    const r={dx:clamp2(this.lookX,-LOOK_FRAME_LIMIT,LOOK_FRAME_LIMIT),dy:clamp2(this.lookY,-LOOK_FRAME_LIMIT,LOOK_FRAME_LIMIT)};
+    this.lookX-=r.dx;this.lookY-=r.dy;
     return r;
   }
   consumeAttack() {
@@ -50974,7 +50976,7 @@ var Player = class {
     this.teleportId++;
   }
   resetInterpolation(){
-    this.accumulator=0;this.previousPos.copy(this.pos);this.renderPos.copy(this.pos);this.visualY=this.pos.y;this.renderReady=true;
+    this.accumulator=0;this.moveScale=1;this.previousPos.copy(this.pos);this.renderPos.copy(this.pos);this.visualY=this.pos.y;this.renderReady=true;
   }
   // Fixed physics ticks; interpolate only the presentation, never collision.
   advance(dt,input,nearby=[],moveScale=1){
@@ -51088,7 +51090,8 @@ var Player = class {
     const runRequested = input.run() && mv.mag > .1 && (!this.keyboardSteering || mv.y>0);
     this.running = runRequested && (this.swimming || !this.exhausted);
     const sp=this.swimming?(this.running?3.6:2.6):this.running?PLAYER.run:PLAYER.walk;
-    const tx=dx*sp*moveScale,tz=dz*sp*moveScale;
+    this.moveScale=(this.moveScale??1)+(moveScale-(this.moveScale??1))*(1-Math.exp(-dt*20));
+    const tx=dx*sp*this.moveScale,tz=dz*sp*this.moveScale;
     const blend=1-Math.exp(-dt*(this.swimming?4:this.onGround?12:2.5));
     if(this.slide&&!this.swimming){
       // Steep ground: input steers only across the fall line; the downhill
@@ -54752,6 +54755,35 @@ function explainLabSkillError(error){
     'shares must total 100':'마나 배분 합계는 100%여야 해'
   })[error]??error;
 }
+// One reusable line buffer. The preview is a readout of cast geometry.
+function createLabTelegraph(scene,ground){
+  const geometry=new BufferGeometry(),points=new Float32Array(128*3);
+  const attribute=new BufferAttribute(points,3).setUsage(DynamicDrawUsage);
+  geometry.setAttribute('position',attribute);
+  const line=new LineSegments(geometry,new LineBasicMaterial({color:0xbcecff,transparent:true,opacity:.85,depthWrite:false}));
+  line.name='cast-trajectory-preview';line.frustumCulled=false;line.visible=false;scene.add(line);
+  let guide=null;
+  return {start(value){guide=value;},clear(){guide=null;line.visible=false;},
+    update(clip,feet,visible){
+      line.visible=!!(visible&&guide&&clip?.windup);
+      if(!line.visible)return;
+      const {shape,radius,angle,origin,direction,end}=guide;
+      let count=0;
+      const add=(x,y,z)=>{const i=3*count++;points[i]=x;points[i+1]=y;points[i+2]=z;};
+      if(shape==='line'){
+        add(origin.x,origin.y,origin.z);add(end.x,end.y,end.z);
+      }else{
+        const center=shape==='area'?end:feet,heading=Math.atan2(direction.x,direction.z);
+        const floor=ground(center.x,center.z,center.y)??center.y;
+        const span=shape==='area'?Math.PI:angle;
+        const point=a=>add(center.x+Math.sin(a)*radius,floor+.04,center.z+Math.cos(a)*radius);
+        for(let i=0;i<28;i++){point(heading-span+2*span*i/28);point(heading-span+2*span*(i+1)/28);}
+        if(span<Math.PI){add(center.x,floor+.04,center.z);point(heading-span);add(center.x,floor+.04,center.z);point(heading+span);}
+      }
+      line.material.opacity=.45+.45*clip.windup;
+      geometry.setDrawRange(0,count);attribute.needsUpdate=true;
+    }};
+}
 async function bootMotionLab({renderer,scene,camera,canvas2}){
   const statLab=true; // One isolated lab; the old statLab URL is an alias.
   // The page is disposable. Normal-world collision registrations are never built.
@@ -54796,6 +54828,8 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   const input=new Input(canvas2,{stickEl:hud.el.stick,jumpEl:hud.el.jump,atkEl:$("atk"),sprintEl:$("sprint"),onAnyInput:()=>hud.hideHint()});
   const view=new ViewModel(camera),combat={swing:null,reaction:null,downed:false};
   const impacts=createCombatImpacts(scene);
+  const labQuality=graphicsKey(labSave.data.settings.graphics);
+  const telegraph=createLabTelegraph(scene,playerFootSurface);
   const ray=new Raycaster(),originV=new Vector3(),directionV=new Vector3();
   const labRay=(origin,dir,limit)=>{
     ray.set(originV.copy(origin),directionV.copy(dir));
@@ -54809,7 +54843,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   const labEntities=createEntityRegistry();
   const labRegions=createRegionLifecycle({registry:labEntities,save:labSave});
   const trainingActor=makeCharacter(resolveNpcAppearance({id:'motion-lab:person',name:'연습용 인형',gender:'male'}).character);
-  trainingActor.group.name='motion-lab-human-target';scene.add(trainingActor.group);
+  trainingActor.group.name='motion-lab-human-target';trainingActor.setLOD(labQuality==='high'?1:2);scene.add(trainingActor.group);
   const clearLab=(a,b)=>{
     const dir=new Vector3(b.x-a.x,b.y-a.y,b.z-a.z),d=dir.length();
     return d<.001||labRay(a,dir.divideScalar(d),d)>=d-.025;
@@ -54851,6 +54885,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   const resolver=createCombatResolver({registry:labEntities,worldRay:labRay,onHit:event=>{impacts.hit(event);if(statLab){const line=statLog.find(x=>x.castId===event.castId);if(line){line.damage+=event.damage;line.targets=(line.targets??0)+1;line.reaction=event.reaction;line.outcome='적중';}}if(event.targetId==='motion-lab:person'){trainingReaction=startCombatReaction(event,trainingTarget.state,trainingTarget.state.yaw);counterWind=0;counterCooldown=.65;}}});
   const onLabContact=createAuthoredContactHandler({resolver,sourceId:'player',
     authority:fragment=>({key:fragment.weaponTypes[0],basePower:fragment.basePower,reach:({sword:1.65,greatsword:2.2})[fragment.weaponTypes[0]]??1.7}),
+    onAim:guide=>telegraph.start(guide),
     onBegin:cast=>{if(statLab)statLog.push({castId:cast.castId,stage:cast.stageId+1,action:cast.skillId,mana:cast.mana,nature:cast.nature,ap:cast.attackPower,damage:0,reaction:null,outcome:'미적중'});}
   });
   function updateCounter(dt){
@@ -54859,7 +54894,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     if(counterWind>0){counterWind-=dt;if(counterWind<=0){counterWind=0;counterCooldown=1.35;const cast=resolver.begin({sourceId:'motion-lab:person',damage:10,skillId:'training.counter'});resolver.area(cast,{x:s.x,y:s.y+.85,z:s.z},1.55,{forward:{x:Math.sin(s.yaw),z:Math.cos(s.yaw)},minDot:.55});}return;}
     if(counterCooldown===0&&d<1.65&&Math.abs(p.y-s.y)<.8&&d>.05){s.yaw=Math.atan2(dx,dz);counterWind=.55;}
   }
-  const avatars=createCharacterRuntime({T:three_module_exports,scene,camera,player,Save:labSave,onLabContact,
+  const avatars=createCharacterRuntime({T:three_module_exports,scene,camera,player,Save:labSave,onLabContact,initialQuality:labQuality==='high'?2:1,
     onExternalComplete:(index,duration)=>customRunner?.completeStage(index,duration),onExternalInterrupt:()=>cancelCustomSkill('자세 또는 무기 변경으로 시전 중단'),externalActive:()=>!!customRunner?.isActive(),
     getEquipped:()=>null,makeCharacter,
     makeWeapon:id=>{const model=ITEMS[id]?.model;if(!model||!MODELS[model])return null;const weapon=new Mesh(MODELS[model](),view.mat);weapon.userData.handleY=-.08;return weapon;},view,height:PLAYER.height,
@@ -54904,7 +54939,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     return result;
   }
   function reset(combatPosition=false){
-    customRunner?.cancel();castProgress=null;onLabContact.reset();combat.swing=combat.reaction=trainingReaction=null;
+    customRunner?.cancel();castProgress=null;telegraph.clear();onLabContact.reset();combat.swing=combat.reaction=trainingReaction=null;
     counterWind=counterCooldown=0;avatars.gestureLab?.stop();impacts.reset();
     player.stats.reset();player.exhausted=false;labHealth.reset();trainingTarget.reset();syncTrainingTarget(0,0);
     for(const enemy of opponents)enemy.leave();
@@ -54914,7 +54949,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     if(encounter){
       if(!opponents.length)opponents=labOpponents.map(profile=>{
         const actor=makeCharacter(resolveNpcAppearance(profile).character);
-        actor.group.name=profile.id;scene.add(actor.group);
+        actor.group.name=profile.id;actor.setLOD(labQuality==='high'?1:2);scene.add(actor.group);
         const enemy=createLabCombatant({T:three_module_exports,profile,actor,registry:labEntities,motions:motionRegistry,resolver,
           solveFoot:avatars.solveCombatFoot,ground:groundForCombatant,canMove:canMoveCombatant,
           canSee:(a,b)=>clearLab({x:a.x,y:a.y+.8,z:a.z},{x:b.x,y:b.y+.8,z:b.z})});
@@ -54945,7 +54980,10 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   const skillRow=document.createElement('div');skillRow.className='motion-lab-quick-row';const customButton=document.createElement('button');customButton.type='button';customButton.id='motionLabCustomCast';customButton.textContent='제작 기술 시전';customButton.title='저장한 기술 또는 기본 테스트 기술을 실제 자원으로 시전';
   skillRow.append(customButton);const castBar=document.createElement('div');castBar.id='motionLabCastBar';castBar.append(skillRow);const fightRow=document.createElement('div');fightRow.className='motion-lab-fight-row';fightRow.append(fightButton,combatStatus);castBar.append(fightRow);previewBar.prepend(castBar);
   new ResizeObserver(()=>previewBar.style.setProperty('--lab-sticky-height',castBar.offsetHeight+'px')).observe(castBar);
-  let statReport=null,statInputs=[],skillSource=null,syncBlocks=()=>{};
+  let statReport=null,statInputs=[],skillSource=null,syncBlocks=()=>{},attemptCast=()=>{};
+  const castMeter=document.createElement('div');castMeter.id='motionLabCastMeter';castMeter.hidden=true;
+  castMeter.setAttribute('role','status');castBar.append(castMeter);
+  const castLabel=document.createElement('span'),castFill=document.createElement('i');castMeter.append(castLabel,castFill);
   {
     const label=document.createElement('p');label.className='lab-mode-hint';previewBar.append(label);
     const controls=document.createElement('div');controls.style.cssText='display:flex;flex-wrap:wrap;gap:.3rem;align-items:center;margin:.35rem 0';
@@ -55151,8 +55189,10 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     };
     customButton.textContent='실전 시전';customButton.style.cssText='background:#eee;color:#161616;border:0;border-radius:.4rem;padding:.45rem .8rem;font-size:inherit';
     statReport=document.createElement('div');statReport.style.cssText='white-space:pre-line;font-variant-numeric:tabular-nums;line-height:1.45;margin-top:.3rem';previewBar.append(statReport);
-    customButton.onclick=()=>{
-      if(customRunner?.isActive()||combat.swing||combat.downed||reactionLocked(combat.reaction)||avatars.gestureLab?.active)return;
+    attemptCast=customButton.onclick=()=>{
+      if(skillCasting()||combat.swing||avatars.gestureLab?.active)return;
+      const denied=combat.downed?'쓰러져서 시전할 수 없어':reactionLocked(combat.reaction)?'피격 경직 중':player.swimming?'수영 중에는 시전할 수 없어':player.traversal||player.renderTraversal?'등반 중에는 시전할 수 없어':player.slide?'미끄러지는 중에는 시전할 수 없어':'';
+      if(denied){castProgress=null;statResult=denied;syncBlocks();return;}
       const before=player.stats.current('mana'),sp=player.stats.current('stamina');
       if(skillSource.value==='saved'){
         const saved=savedLabSkill();
@@ -55176,6 +55216,11 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
         return;
       }
       castProgress=null;statLog=[];const policy=labActionPolicy(record);
+      const plan=policy?createLabActionPlan(record,{mana:+mana.value,repeat:+repeat.value,speed:+speed.value,power:+power.value,distribution:distribution.value,nature:nature.value}):null;
+      if(policy&&(!plan||plan.cost.mana>before||plan.cost.stamina>sp)){
+        statResult=!plan?'각 마법 행동에 MP를 배분해 줘':plan.cost.mana>before?'현재 MP 부족':'현재 SP 부족';
+        syncBlocks();return;
+      }
       const ok=lab.attack(policy?{mana:+mana.value,repeat:+repeat.value,speed:+speed.value,power:+power.value,distribution:distribution.value,nature:nature.value}:{nature:nature.value});
       if(ok)statResult=policy?record.id.split('.').at(-1)+' · B '+policy.basePower+' · 소비 MP '+(before-player.stats.current('mana'))+' / SP '+(sp-player.stats.current('stamina')):'효과 참조 · 피해·마나 소비 없음';
       else statResult='시전 거부: 자원, 장착, 이동 상태 확인';
@@ -55205,13 +55250,13 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   };
   const resize=()=>{
     const quality=GRAPHICS[graphicsKey(labSave.data.settings.graphics)];
-    renderer.setPixelRatio(Math.min(devicePixelRatio||1,quality.dpr));
+    renderer.setPixelRatio(Math.min(devicePixelRatio||1,quality.dpr,labQuality==='high'?1.25:1));
     renderer.setSize(innerWidth,innerHeight,false);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
   };
   addEventListener("resize",resize);resize();
   hud.ready({name:"모션·전투 통합 테스트",subtitle:"개발자 모드 · 저장되지 않는 독립 공간"});
   hud.el.hint.textContent=IS_MOBILE?"왼쪽 드래그로 이동 · 오른쪽 드래그로 시점 조작":"W/S 전후진 · A/D 회전 · Shift 달리기 · Space 점프 · J/K 공격 · Esc 메뉴";
-  let last=performance.now();
+  let last=performance.now(),panelAt=-Infinity,panelState='',shadowAt=-Infinity;
   const tick=now=>{
     const dt=Math.max(0,Math.min(.1,(now-last)/1000));last=now;const t=now/1000;
     for(const code of input.consumeToggles())if(code==="Escape")ui.toggleTravel();
@@ -55227,8 +55272,8 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
         player.vel.x=player.vel.z=0;input.consumeJump();
         if(!combat.reaction.settled)player.advance(dt,combatNeutralInput,contacts);
       }else player.advance(dt,input,contacts,skillCasting()?CAST_MOVE_SCALE:1);
-      if(input.consumeAttack()&&!combat.downed&&!customRunner?.isActive()&&
-          (skillSource.value!=='blocks'||previewBar.classList.contains('lab-collapsed')))customButton.click();
+      if(input.consumeAttack()&&
+          (skillSource.value!=='blocks'||previewBar.classList.contains('lab-collapsed')))attemptCast();
       if(input.independentHeading)movementCamera.update(dt,player);
     }
     if(customRunner?.isActive()){
@@ -55250,6 +55295,12 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
       player.stats.tick(dt,{only:'mana',manaActive:!!(customRunner?.isActive()||avatars.gestureLab?.active)});
     }
     avatars.update(dt,t,combat);
+    const clip=avatars.gestureLab?.castStatus;
+    telegraph.update(clip,player.pos,ui.travel.hidden);
+    const name=clip?skillFragments.getByMotion(clip.id)?.name:combat.swing?.customVisual?'찌르기':castProgress?.state==='casting'?'시전 준비':null;
+    castMeter.hidden=!name;
+    if(name&&castLabel.textContent!==name)castLabel.textContent=name;
+    if(name)castFill.style.transform='scaleX('+(clip?.progress??(combat.swing?Math.min(1,combat.swing.t/combat.swing.dur):0))+')';
     const editingSkill=skillSource.value==='blocks'&&!previewBar.classList.contains('lab-collapsed')&&!skillCasting();
     if(encounter){
       if(ui.travel.hidden&&!editingSkill){
@@ -55263,7 +55314,10 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     const fightState=encounter?(combat.downed?'패배 · 재시작':opponents.every(e=>!e.combat.alive())?'승리':(encounterFlow.engaged?'':'전투 구역 밖 · ')+opponents.map(e=>e.profile.name+' '+Math.ceil(e.combat.health())+'/'+e.stats.maximum('health')+(e.casting?' ['+e.casting+']':'')).join(' · ')):'연습용 인형 '+Math.ceil(trainingTarget.combat.health())+'/'+trainingTarget.stats.maximum('health');
     const display=status+' · '+fightState;if(combatStatus.textContent!==display)combatStatus.textContent=display;
     const fightLabel=encounter?'실전 전투 재시작':'실전 전투 시작';if(fightButton.textContent!==fightLabel)fightButton.textContent=fightLabel;
-    if(statReport){const report=[statResult??'무기 장착 → 블록 조립 → 실전 시전',...statLog.map(s=>s.stage+' · '+(skillFragments.get(s.action)?.name??'행동')+' · MP '+s.mana+' · AP '+(s.ap?.toFixed(2)??'—')+' · 피해 '+s.damage.toFixed(2)+(s.targets>1?' ('+s.targets+'대상)':'')+' · '+s.outcome+(s.reaction?' / '+s.reaction:'')+(s.mana===0?' · 무마력':' · 마력 증폭'))].join('\n');if(statReport.textContent!==report)statReport.textContent=report;syncBlocks();}
+    if(statReport){const report=[statResult??'무기 장착 → 블록 조립 → 실전 시전',...statLog.map(s=>s.stage+' · '+(skillFragments.get(s.action)?.name??'행동')+' · MP '+s.mana+' · AP '+(s.ap?.toFixed(2)??'—')+' · 피해 '+s.damage.toFixed(2)+(s.targets>1?' ('+s.targets+'대상)':'')+' · '+s.outcome+(s.reaction?' / '+s.reaction:'')+(s.mana===0?' · 무마력':' · 마력 증폭'))].join('\n');if(!statReport.parentElement.classList.contains('lab-collapsed')&&statReport.textContent!==report)statReport.textContent=report;
+      const state=[skillCasting(),Boolean(combat.swing),Boolean(clip),combat.downed,player.mode,player.swimming,Boolean(player.slide),Boolean(player.traversal),Boolean(reactionLocked(combat.reaction)),Math.floor(player.stats.current('mana')),Math.floor(player.stamina),statResult,castProgress?.index,castProgress?.state].join('|');
+      if(state!==panelState||now-panelAt>=100){panelState=state;panelAt=now;syncBlocks();}
+    }
     if(motionTrace.active){
       try{
         const actor=avatars.actor,root=player.pos;
@@ -55274,7 +55328,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     }
     light.target.position.set(player.pos.x,0,player.pos.z);
     light.position.copy(light.target.position).add(new Vector3(5,10,6));
-    renderer.shadowMap.needsUpdate=true;
+    if(now-shadowAt>=50){shadowAt=now;renderer.shadowMap.needsUpdate=true;}
     hud.tick(dt,renderWaterView(camera),player.pos);
     ui.setStamina(player,camera,avatars.mode==="third"&&avatars.bodyRoot.visible,ui.travel.hidden);
   };
