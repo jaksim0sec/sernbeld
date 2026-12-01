@@ -1,6 +1,6 @@
 [
   {
-    "id": "trial_greatsword",
+    "id": "item.trial-greatsword",
     "kind": "item",
     "title": "임시 대검",
     "stage": "REGISTERED",
@@ -20,10 +20,11 @@
         "result": "NOT RUN",
         "evidence": "docs/tasks/active/STAT-001.md"
       }
-    ]
+    ],
+    "runtimeItemId": "trial_greatsword"
   },
   {
-    "id": "trial_bow",
+    "id": "item.trial-bow",
     "kind": "item",
     "title": "임시 활",
     "stage": "REGISTERED",
@@ -43,10 +44,11 @@
         "result": "NOT RUN",
         "evidence": "docs/tasks/active/STAT-001.md"
       }
-    ]
+    ],
+    "runtimeItemId": "trial_bow"
   },
   {
-    "id": "trial_wand",
+    "id": "item.trial-wand",
     "kind": "item",
     "title": "임시 마법봉",
     "stage": "REGISTERED",
@@ -66,6 +68,7 @@
         "result": "NOT RUN",
         "evidence": "docs/tasks/active/STAT-001.md"
       }
-    ]
+    ],
+    "runtimeItemId": "trial_wand"
   }
 ]

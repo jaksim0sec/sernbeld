@@ -148,3 +148,10 @@ AP·실제 피해·피격 단계·특수 효과 계약, 실제 상호 공격과 
 - 임시 장비 trial_greatsword, trial_bow, trial_wand: 기존 아이템/인벤토리의 실제 장착 모델 및 SVG 아이콘 등록; 개발자 메뉴 '임시 전투 장비 받기'에서 지급, 상인 초기 상품에는 포함하지 않음. 활 왼손, 대검/마법봉/한손검 오른손 단일 장착 권한. 가격·가치 0, 임시 dmg/rate/reach 및 마법 최소 1MP/단계·SP8·B14는 기술 검증용 구현 판단이지 정식 무기/경제/밸런스 정책 승인 아님. 정식 아트 별도 P2. 원본 활의 동적 시위와 실제 장착 임시 모델 간 시각 정합성은 미검증. 별도 마나 주입 숫자 입력 추가.
 - ITEM-001의 shared-items.js는 그 작업의 기존 점유를 유지하며 상인 초기 stock에서 provisional 아이템을 제외하는 국소 호환 수정만 적용(기존 공급/거래/예약 계약 변경 없음). NPC 작업의 CURRENT_STATE.md는 기존 점유 유지, 전투 항목만 순차 갱신. 별도 독점 범위 추가 없음.
 - PASS: 13개 변경 모듈/테스트 V8 구문 검사, 원본 game.js의 gameplay suffix 일치 확인 후 해당 suffix만 재생성, PWA 200. 실제 원격 코드 기반 V8 ESM/Node assert/fs/URL/structuredClone adapter: lab-action-plan 315(16 authored 조각별 저장→유료 runner→공통 contact adapter→실제 대상 HP/중복 방지 합성 fixture 포함), mana-natures 840, skill-engine 40, skill-library 31, paid-combat 36, 합계 1262 assertion PASS. 브라우저 모션 이벤트·실제 장비/시각·모바일/PWA/전체 CI NOT RUN; 사용자 진척 지시에 따라 별도 TODO로 추적하며 다른 개발을 막지 않는다. 카엘 전투 대상 추가는 이번 범위 아님.
+
+
+### 최신 CI 회귀 정비 (2026-12-01)
+- 기준 main 6694136: [통합 CI 46572041487](https://github.com/jaksim0sec/sernbeld/actions/runs/46572041487) contracts 43/45 PASS, 기존 의상 PARTIAL, check-infra FAIL(임시 3종 catalog ID의 underscore). 별도 Pages success는 gated 배포 PASS가 아님.
+- 카탈로그의 ID만 규격에 맞는 item.trial-greatsword/bow/wand로 수정, runtimeItemId에 기존 trial_* ID를 그대로 명시. 저장·등록·게임 코드는 변경하지 않음. 실제 원격 7개 카탈로그 전체 및 infra-contract checkCatalog의 ID/필드 검사에서 RED 3건 → GREEN 0건(V8; 파일 존재 검사는 이전 CI에 의존). 전체 check-infra 재실행은 CI 대기.
+- [UI CI 46571803983](https://github.com/jaksim0sec/sernbeld/actions/runs/46571803983)의 .skill-slot.is-selected 실패는 기존 공용 use 심볼 검사와 신규 inline 콘텐츠 glyph 계약 불일치. 공용 조작 버튼 및 빈 슬롯의 기존 엄격한 검사 유지; 선택된 채운 슬롯은 실제 thrust 등록 glyph의 경로, 24 viewBox, 크기, stroke/fill 및 상세창 일치 검사로 분리. 기존 선택 대비/저장/복귀 assertions 보존. 변경 테스트 V8 구문 PASS, 실제 Chromium NOT RUN.
+- 여성 바위 wristGap 최신 실브라우저 0.05006666m(기존 0.1092567m 대비 개선, 기준 0.03m 미충족)는 MOVEMENT-002 잔여 범위로 유지. 기술 실행/실기기/오프라인 및 최종 승인 미완료. 기존 임시 장비·미합의 효과 정책 보존.

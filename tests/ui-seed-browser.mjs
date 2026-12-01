@@ -45,12 +45,31 @@ try {
   await page.locator('#travel').waitFor({state:'hidden'});
   await page.locator('#skillsBtn').click();
   await page.locator('#skillWorkbench').waitFor({state:'visible'});
-  await checkIcons(['#skillClose','#skillPreview','#skillSave','.skill-slot']);
+  await checkIcons(['#skillClose','#skillPreview','#skillSave','.skill-slot.is-empty']);
   const existing=page.locator('.skill-slot:not(.is-empty)').first();
   if(await existing.count()){await existing.click();await page.locator('.skill-mini-remove').click();}
   await page.locator('.skill-slot.is-empty').first().click();
   await page.locator('#skillOptions').waitFor({state:'visible'});
-  await checkIcons(['.skill-slot.is-selected','.skill-mini-remove']);
+  await checkIcons(['.skill-mini-remove']);
+  // Filled slots represent registered game content, not the shared UI control symbol.
+  const fragmentIcon=await page.evaluate(async()=>{
+    const {skillFragmentIcon}=await import('./src/core/skill-fragments.js');
+    const selected=document.querySelector('.skill-slot.is-selected:not(.is-empty)');
+    const svg=selected?.querySelector('svg[data-skill-icon]');
+    const id=svg?.dataset.skillIcon, path=svg?.querySelector('path');
+    const expected=new DOMParser().parseFromString(skillFragmentIcon('thrust'),'image/svg+xml').documentElement;
+    const b=svg?.getBoundingClientRect(), style=path&&getComputedStyle(path);
+    return {id,view:svg?.getAttribute('viewBox'),d:path?.getAttribute('d'),expectedD:expected.querySelector('path')?.getAttribute('d'),
+      width:b?.width,height:b?.height,cap:style?.strokeLinecap,join:style?.strokeLinejoin,fill:style?.fill,stroke:style?.stroke,
+      center:document.querySelector('.skill-mini-center svg[data-skill-icon]')?.dataset.skillIcon};
+  });
+  assert.equal(fragmentIcon.id,'thrust','new action should use the registered thrust icon');
+  assert.equal(fragmentIcon.center,fragmentIcon.id,'slot and inspector icon mismatch');
+  assert.equal(fragmentIcon.view,'0 0 24 24');
+  assert(fragmentIcon.d&&fragmentIcon.d===fragmentIcon.expectedD,'registered glyph mismatch');
+  assert(fragmentIcon.width>0&&fragmentIcon.height>0,'fragment icon not rendered');
+  assert.equal(fragmentIcon.cap,'round');assert.equal(fragmentIcon.join,'round');
+  assert.equal(fragmentIcon.fill,'none');assert(fragmentIcon.stroke&&fragmentIcon.stroke!=='none','fragment stroke missing');
   assert.equal(await page.locator('.skill-slot.is-selected .skill-slot-face').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(250, 250, 250)');
   assert.equal(await page.locator('.skill-slot.is-selected .skill-slot-face').evaluate(el=>getComputedStyle(el).color),'rgb(16, 16, 16)');
   assert((await page.locator('#skillManaRing').evaluate(el=>el.style.getPropertyValue('--skill-mana-gradient'))).includes('conic-gradient'));
