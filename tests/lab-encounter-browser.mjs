@@ -232,6 +232,51 @@ try{
    &&continuity.impact.moves===1&&Math.abs(continuity.impact.age-1/30)<.001,JSON.stringify(continuity.impact));
  console.log('COMBAT FRAME CONTINUITY '+JSON.stringify(continuity));
 
+ const terrainCombat=await page.evaluate(()=>{
+  const d=__dev,p=d.player,{wall,ledges}=d.fixtures;
+  const face=wall.z+wall.depth/2,views=[];
+  for(const third of [true,false]){
+   d.reset();d.avatars.setThird(third,{persist:false});
+   p.teleport(wall.x,face+1.5,Math.PI,0);
+   window.stepLab(8);
+   const start=p.pos.z,eye=d.camera.position.clone();
+   d.playerHealth.receive({damage:38,origin:{x:p.pos.x,y:p.pos.y+.9,z:start+1.5}});
+   window.stepLab(1);
+   const hit={shift:p.pos.z-start,eye:d.camera.position.distanceTo(eye),dip:d.rig.thirdDip};
+   let minCamera=d.camera.position.z,minPlayer=p.pos.z;
+   for(let n=0;n<45;n++){
+    window.stepLab(1);
+    minCamera=Math.min(minCamera,d.camera.position.z);
+    minPlayer=Math.min(minPlayer,p.pos.z);
+   }
+   views.push({third,hit,minCamera,minPlayer});
+  }
+  d.avatars.setThird(true,{persist:false});
+  d.reset('encounter');
+  const [warden,weaver]=d.opponents;
+  for(let n=0;n<120;n++){
+   warden.update(1/60,n/60,null);
+   weaver.update(1/60,n/60,null);
+  }
+  const ledge=ledges.find(item=>item.id==='waist');
+  const edge=ledge.z-ledge.depth/2;
+  const low={x:ledge.x,y:0,z:edge-1.8},high={x:ledge.x,y:ledge.height,z:edge+.2};
+  for(const enemy of d.opponents)enemy.actor.group.position.set(ledge.x,0,edge-1);
+  const elevation={wardenLow:warden.attackReady(low),wardenHigh:warden.attackReady(high),weaverHigh:weaver.attackReady(high)};
+  warden.actor.group.position.set(wall.x,0,face+1);
+  const throughWall=warden.attackReady({x:wall.x,y:0,z:face-.4});
+  d.reset();
+  return {face,views,elevation,throughWall};
+ });
+ for(const view of terrainCombat.views){
+  assert(view.hit.shift<0&&view.hit.eye>.001,JSON.stringify(view));
+  assert(view.minPlayer>terrainCombat.face+.25&&view.minCamera>terrainCombat.face+.05,JSON.stringify(terrainCombat));
+ }
+ assert(terrainCombat.views[0].hit.dip<-.002,JSON.stringify(terrainCombat.views));
+ assert.deepEqual(terrainCombat.elevation,{wardenLow:true,wardenHigh:false,weaverHigh:true});
+ assert.equal(terrainCombat.throughWall,false);
+ console.log('COMBAT TERRAIN AND WALL CAMERA '+JSON.stringify(terrainCombat));
+
  const airborne=await page.evaluate(()=>{
   const d=__dev,lab=d.avatars.gestureLab;
   const config={discipline:'physical',manaInjection:10,actions:[
@@ -366,22 +411,25 @@ try{
   const enemy=d.opponents[1],getCue=()=>d.scene.getObjectByName('combat-ground-windup');
   for(let n=0;n<300&&!getCue()?.visible;n++)window.stepLab(1);
   const cue=getCue(),start=d.player.pos.clone(),center=cue.position.clone(),radius=cue.scale.x,heading=enemy.actor.group.quaternion.clone();
-  const lead=enemy.phase,enemyStart=enemy.actor.group.position.clone();
+  const lead=enemy.phase,enemyStart=enemy.actor.group.position.clone(),firstOpacity=cue.material.opacity;
   d.input.keys.add('KeyS');
-  let frames=0,drift=0,turn=0;
+  let frames=0,drift=0,turn=0,peakOpacity=firstOpacity;
   while(cue.visible&&frames<120){
    window.stepLab(1);frames++;
    drift=Math.max(drift,cue.position.distanceTo(center));
+   peakOpacity=Math.max(peakOpacity,cue.material.opacity);
    turn=Math.max(turn,heading.angleTo(enemy.actor.group.quaternion));
   }
   d.input.keys.clear();
   while(enemy.phase==='release')window.stepLab(1);
   return {radius,lead,frames,drift,turn,phase:enemy.phase,hp:d.playerHealth.health(),startDistance:start.distanceTo(center),
-   escaped:d.player.pos.distanceTo(center),enemyTravel:enemy.actor.group.position.distanceTo(enemyStart),y:center.y};
+   escaped:d.player.pos.distanceTo(center),enemyTravel:enemy.actor.group.position.distanceTo(enemyStart),y:center.y,
+   firstOpacity,peakOpacity,warningLit:cue.visible};
  });
  assert(escape.lead==='windup'&&escape.startDistance<.15&&escape.y<.06,JSON.stringify(escape));
  assert(escape.frames>42&&escape.frames<120&&escape.drift<1e-6&&escape.turn<1e-5&&escape.enemyTravel<1e-5,JSON.stringify(escape));
  assert(escape.escaped>escape.radius+.28&&escape.hp===100&&escape.phase==='recovery',JSON.stringify(escape));
+ assert(escape.peakOpacity>escape.firstOpacity+.15&&!escape.warningLit,JSON.stringify(escape));
  // Leave the distinct opponents enough time to telegraph and land their own skills.
  await combatButton.click();await step(1);
  await page.evaluate(()=>window.__dev.player.teleport(11,7.8,-Math.PI/2,0));

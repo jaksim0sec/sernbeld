@@ -250,7 +250,7 @@ AP·실제 피해·피격 단계·특수 효과 계약, 실제 상호 공격과 
 
 ## T7 Frame consistency and shared combat execution
 
-- Status: PARTIAL. Implemented in the recovered checkpoint. Node parity and Chromium frame-order checks passed. Heading prerequisite alignment remains open.
+- Status: PARTIAL. Implemented in the recovered checkpoint. Node parity and Chromium frame-order checks passed. The supplied heading regression and Chromium movement/cast regression passed after alignment.
 - Plan: [Combat Continuity & Frame Pipeline Integration](../../superpowers/plans/2026-12-01-combat-continuity-frame-pipeline.md#t7-frame-consistency-and-shared-combat-execution).
 - Goal: resolve same-frame look, movement, knockback/root-motion, pose, final camera and camera-dependent updates; consolidate equivalent world/lab combat execution without duplicating resource receipts, stage completion, refunds or contact authority.
 - Acceptance: actual frame-stage traces and equivalent-input combat outputs agree; final position and camera are synchronized; no double advancement; existing heading semantics are preserved. Confirm heading prerequisite against the refreshed main before editing; do not blindly reapply.
@@ -266,7 +266,7 @@ AP·실제 피해·피격 단계·특수 효과 계약, 실제 상호 공격과 
 
 ## T9 Combat interaction and spatial consistency
 
-- Status: PARTIAL. Recovered implementation covers melee reachability, spacing and committed release on disengagement. General encounter replay passed. Wall, elevation and target-loss cases need targeted verification.
+- Status: PARTIAL. Recovered implementation covers melee reachability, spacing and committed release on disengagement. Chromium encounter replay passed pursuit, wall rejection, melee/ranged ledge handling, disengagement and victory.
 - Plan: [T9](../../superpowers/plans/2026-12-01-combat-continuity-frame-pipeline.md#t9-combat-interaction-and-spatial-consistency).
 - Goal: synchronize visible contact, damage and reaction; improve existing pursuit, engagement spacing and obstacle/elevation handling; prevent unintended tracking of defeated targets.
 - Acceptance: readable contact causality, appropriate spacing and clean disengagement in single/multiple enemy scenarios while preserving committed actions, world effects and resource contracts.
@@ -274,7 +274,7 @@ AP·실제 피해·피격 단계·특수 효과 계약, 실제 상호 공격과 
 
 ## T10 Camera stability and combat readability
 
-- Status: PARTIAL. Recovered implementation covers third-person dip, boom recovery and hazard cue timing. Camera-comfort and same-frame dip passed. Combat replays near walls in both views and physical-device feel remain open.
+- Status: PARTIAL. Recovered implementation covers third-person dip, boom recovery and hazard cue timing. Camera-comfort and same-frame dip passed. Chromium confirmed camera clearance during near-wall knockback in both views and the lightning warning progression. Physical-device feel remains open.
 - Plan: [T10](../../superpowers/plans/2026-12-01-combat-continuity-frame-pipeline.md#t10-camera-stability-and-combat-readability).
 - Goal: collision-safe third-person hit/landing dip, stable boom response and readable anticipation/active/impact/lingering effects without changing established camera composition or effect identity.
 - Acceptance: camera-comfort and actual encounter replay in both views; final camera collision safety, same-frame response and distinguishable danger timing.
@@ -287,3 +287,9 @@ AP·실제 피해·피격 단계·특수 효과 계약, 실제 상호 공격과 
 - Checkpoint fixes preserve first-stage aim at cast input and keep equipped paid casts locked before the first pose and across stage boundaries.
 - Node build/core/world 35/35 PASS on the checkpoint. Chromium lab encounter and gesture lab PASS, including frame order, one displacement per frame, same-frame knockback and camera follow, held movement, aim lock, re-aim, refunds and the chain at 20/30/60/120 Hz with a 94 ms frame. The earlier 20 Hz pose-gap failure did not recur in the resumed runs. Custom skills and world-playability Chromium passed before the final equipped-cast lock fix. Emulated mobile reproduced the baseline PARTIAL for touch close immediately after map drag in both orientations.
 - This is a local continuation checkpoint. Resume with heading alignment and targeted T9–T10 scenarios. Final integration, main/CI/deployment, visual approval and physical-device verification remain open. Previous T1–T6 evidence, pending Kael content, support FX decisions and existing ownership remain intact.
+
+### T7–T10 heading and terrain follow-up
+
+- Main checkpoint [4b9d418](https://github.com/jaksim0sec/sernbeld/commit/4b9d4184ebbd19885c9ad3f07347768ded39fb17) has the same Git tree as local recovery commit 1b5d2a6. Matched the supplied heading patch's presentation selection and finite steering guard, restored its reaction fallback, and applied its original player-physics regression. Retained the recovered keyboard fallback to simulation heading when orbit and actor angles differ.
+- Player physics, camera comfort, paid combat parity, generated bundle comparison and infra checks passed. In Chromium the player remained at least .348 m outside the wall face during knockback. Camera distance from the wall stayed at or above .089 m in third person and .408 m in first person. The melee enemy rejected targets through a wall and on the .85 m ledge, while the ranged enemy retained the ledge sightline. The lightning warning brightened within its fixed footprint and cleared before recovery. Existing encounter, re-aim, resource and ordinary world skill replays passed.
+- Emulated mobile retained the pre-existing map drag/touch-close PARTIAL. Real-device combat feel, visual approval, final CI/deployment and any remaining final matrix checks are open. PWA cache version 219.

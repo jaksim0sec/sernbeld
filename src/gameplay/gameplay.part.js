@@ -4337,7 +4337,7 @@ var Player = class {
     if(speed>.12)this.moveHeading=Math.atan2(this.vel.x,this.vel.z);
     else if(mv.mag<.05)this.moveHeading=null;
     if(input.independentHeading===false)this.heading=this.yaw;
-    else if(!locked&&this.keyboardSteering)this.heading=this.facingYaw;
+    else if(!locked&&this.keyboardSteering&&Number.isFinite(this.facingYaw))this.heading=this.facingYaw;
     else if(!locked&&speed>.12)this.heading=Math.atan2(-this.vel.x,-this.vel.z);
   }
   beginTraversal(action) {
@@ -7076,7 +7076,7 @@ var Combat = class {
   }
   react(hit,reason){
     const p=this.player;
-    this.reaction=startCombatReaction(hit,p.pos,(p.heading??p.yaw)+Math.PI,this.authoredRuntime?.authoredContext()?.weaponType);
+    this.reaction=startCombatReaction(hit,p.pos,(p.heading??p.facingYaw??p.yaw)+Math.PI,this.authoredRuntime?.authoredContext()?.weaponType);
     if(this.reaction?.launch&&p.traversal){p.finishTraversal();p.renderTraversal=null;p.onGround=false;}
     this.swing=null;this.queued=false;
     this.cancelSkill(reason);

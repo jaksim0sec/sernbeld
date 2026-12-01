@@ -511,7 +511,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
   cameraY=smoothCameraHeight(cameraReset?null:cameraY,renderPos.y,dt,player.onGround&&!player.swimming);
   cameraCut=player.teleportId;
   const aimYaw=player.yaw+Math.PI;
-  const steeringYaw=Number.isFinite(player.heading)?player.heading+Math.PI:aimYaw;
+  const steeringYaw=player.keyboardSteering&&!player.swimming&&!player.slide&&Number.isFinite(player.facingYaw)?player.facingYaw+Math.PI:aimYaw;
   if(traversal){
    const yaw=Math.atan2(-action.surface.nx,-action.surface.nz);
    if(!lastTraversal){
@@ -569,7 +569,10 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
    }else bodyYaw=aimYaw;
   }else{
    firstCastPitch=null;
-   const target=combat.swing?(combat.swing.aimYaw??player.yaw)+Math.PI:authoredYaw??steeringYaw;
+   const headingYaw=Number.isFinite(player.heading)?player.heading+Math.PI:bodyYaw;
+   const target=combat.swing?(combat.swing.aimYaw??player.yaw)+Math.PI:
+    authoredYaw??(castLocked?headingYaw:player.keyboardSteering&&!player.swimming&&!player.slide?steeringYaw:
+    speed>.12?(player.moveHeading??Math.atan2(player.vel.x,player.vel.z)):headingYaw);
    const delta=wrap(target-bodyYaw);
    turnStep=delta*(1-Math.exp(-(pose||authoredYaw!=null?17:11)*dt));
    bodyYaw+=turnStep;

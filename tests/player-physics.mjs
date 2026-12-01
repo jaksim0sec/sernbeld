@@ -777,3 +777,23 @@ for(const a of [3.04,4.64,6.24,1.44]){
   }
   console.log('PASS inclined hand selection: 108 planar stances, low-only rejection');
 }
+{
+  // One authoritative actor heading: motion, attack commitment, first-person coupling.
+  clear();
+  const wrapped=a=>Math.atan2(Math.sin(a),Math.cos(a));
+  const third=(x=0,y=0)=>Object.assign(input(x,y),{independentHeading:true});
+  const actor=player();
+  tick(actor,third(1,0),30);
+  assert(Math.abs(wrapped(actor.heading+Math.PI/2))<1e-6,'heading did not follow motion');
+  tick(actor,third(),60);
+  assert(Math.abs(wrapped(actor.heading+Math.PI/2))<1e-6,'idle heading drifted');
+  actor.faceToward(1.2);tick(actor,third(),60);
+  assert.equal(actor.heading,1.2,'committed attack heading swung back');
+  actor.facingYaw=0;actor.faceToward(.7);
+  assert(actor.facingYaw===.7&&actor.heading===.7,'keyboard steering did not resume from committed heading');
+  tick(actor,Object.assign(input(),{independentHeading:false}),1);
+  assert.equal(actor.heading,actor.yaw,'first-person heading not coupled to view');
+  actor.teleport(0,0,2.5);
+  assert.equal(actor.heading,2.5,'teleport did not reset heading');
+  console.log('PASS authoritative heading: motion, attack commit, keyboard resume, first-person coupling, teleport');
+}
