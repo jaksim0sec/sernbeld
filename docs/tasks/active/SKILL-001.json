@@ -14,7 +14,11 @@
     "sw.js",
     "tools/verify.mjs",
     "docs/tasks/active/SKILL-001.json",
-    "docs/tasks/active/SKILL-001.md"
+    "docs/tasks/active/SKILL-001.md",
+    "src/entities/character/gesture-lab.js",
+    "src/gameplay/gameplay.part.js",
+    "game.js",
+    "tests/stat-runtime.mjs"
   ],
   "contracts": [
     "docs/contracts/DELIVERABLES.md",
@@ -25,5 +29,5 @@
   "dependencies": [
     "STAT-001"
   ],
-  "next": "SKILL-001/T1: integrate cycle and player profile into shared world/lab Combat, basic attacks, generated bundle; run full direct regressions."
+  "next": "SKILL-001/T1: run full Node/Chromium direct regressions, add actual runtime cycle regression, verify shared runtime and basic motion; then T2."
 }

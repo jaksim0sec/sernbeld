@@ -60,14 +60,8 @@ export function migrateStatsSave(save,{profile={}}={}){
  return {...save,stats:createEntityStats({profile,saved}).exportState()};
 }
 
-// Preserve effective runtime balance. Legacy SP 30 was an unused skill placeholder.
-export function createPlayerStats(save, {lab=false}={}){
- const legacy=save?.vitals??{};
- const profile={maxOverrides:{mana:positive(legacy.maxMana)?legacy.maxMana:30},delays:{health:lab?null:6,stamina:.8},rates:{health:4,stamina:25}};
- const current={health:lab?100:Number.isFinite(save?.hp)?save.hp:100,mana:lab?20:Number.isFinite(legacy.mana)?legacy.mana:20,stamina:100,momentum:0};
- const saved=!lab&&save?.stats?.v===1&&object(save.stats)?save.stats:undefined;
- return createEntityStats({profile,current,saved:saved?{...saved,current:{...current,...saved.current}}:undefined});
-}
+// Both player adapters use the same cycle mana profile.
+export function createPlayerStats(save,options){return createCyclePlayerStats(save,options);}
 export function checkpointPlayerStats(save,stats){
  const state=stats.exportState(),snap=stats.snapshot();
  save.stats=state;save.hp=Math.round(snap.current.health);
@@ -78,7 +72,7 @@ export function skillActorFromStats(stats,mastery={}){
  return {stamina:stats.current('stamina'),mana:stats.current('mana'),maxMana:stats.maximum('mana'),physicalControl:Number.isSafeInteger(mastery?.physicalControl)&&mastery.physicalControl>=0?mastery.physicalControl:0,magicControl:Number.isSafeInteger(mastery?.magicControl)&&mastery.magicControl>=0?mastery.magicControl:0};
 }
 
-// Shared cycle profile, opt-in until both live adapters use it.
+// Shared player mana profile; NPC/generic profiles retain their own rules.
 export function createCyclePlayerStats(save,{lab=false}={}){
  const legacy=save?.vitals??{};
  const saved=!lab&&save?.stats?.v===1&&object(save.stats)?JSON.parse(JSON.stringify(save.stats)):undefined;

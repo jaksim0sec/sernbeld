@@ -1,6 +1,7 @@
 import {compileSkill,validateSkill} from './skill-engine.js';
 import {skillActorFromStats} from './entity-stats.js';
 import {validManaNature} from './mana-natures.js';
+import {basicFragmentForWeapon,productionSkillFragment} from './skill-fragments.js';
 // Paid stage receipts are issued only after atomic resource payment.
 const paidStages=new WeakMap();let paidCastSerial=0;
 export function claimPaidStage(receipt,stats){const stage=receipt&&paidStages.get(receipt);if(!stage||stage.stats!==stats)return null;paidStages.delete(receipt);return stage;}
@@ -110,6 +111,13 @@ export function createResourceSkillRunner({stats,mastery=()=>({}),context=()=>un
   const plan=compileSkill(config,actor,authority);
   for(const step of plan.steps)step.speed=config.actions?.[step.actionIndex]?.speed??config.speed;
   return runner.start(plan);
+ },startBasic(id){
+  if(runner.isActive())return {ok:false,reason:'busy'};
+  const authority=context();
+  if(!id||basicFragmentForWeapon(authority?.weaponType)!==id)return {ok:false,reason:'unsupported basic attack'};
+  const fragment=productionSkillFragment(id,authority);
+  if(!fragment||fragment.timing.mode!=='motion')return {ok:false,reason:'unsupported basic attack'};
+  return runner.start({duration:fragment.timing.recovery,steps:[{at:fragment.timing.start,action:id,power:1,speed:1,mana:0}],cost:{mana:0,stamina:0}});
  }};
 }
 

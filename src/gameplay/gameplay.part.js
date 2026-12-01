@@ -14,13 +14,14 @@ import {createEntityStats,createPlayerStats,checkpointPlayerStats,skillActorFrom
 import {createResourceSkillRunner} from './src/core/skill-runner.js';
 import {prepareThrustStage,createPlayerSkillAim,labActionPolicy,createLabActionPlan,createAuthoredContactHandler} from './src/core/combat-actions.js';
 import {getManaNature,manaNatureProfiles,tintMagicColor} from './src/core/mana-natures.js';
-import {skillImpactStyle,skillFragments,productionSkillFragment} from './src/core/skill-fragments.js';
+import {skillImpactStyle,skillFragments,productionSkillFragment,basicFragmentForWeapon} from './src/core/skill-fragments.js';
 import {rebalanceShare} from './src/ui/skill-orbit-model.js';
 import {createItemRuntime, extendItemDefinitions, itemDefinitionGrade} from './src/core/shared-items.js';
 import {createRegionLifecycle} from './src/core/region-lifecycle.js';
 import {createNpcStateStore,selectNpcLine,npcLinePool,runNpcAction,createDialogueSession,createTopicSession} from './src/core/npc-dialogue.js';
 import {validateSkill, validateStoredSkill, compileSkill, MAX_PHYSICAL_ACTIONS} from './src/core/skill-engine.js';
 import {createSkillLibrary} from './src/core/skill-library.js';
+import {createSkillCycle,cycleActorFromStats,previewLegacyCycle,validateCycle} from './src/core/skill-cycle.js';
 import {createSkillWorkbench} from './src/ui/skill-workbench.js';
 import {createLivingWorldRuntime} from './src/core/living-world-runtime.js';
 import {livingWorldContent} from './src/core/living-world-content.js';
@@ -4792,7 +4793,7 @@ var fresh = () => ({
   nextItemSerial: 1,
   customSkills: [],
   mastery: {physicalControl: 0, magicControl: 0},
-  vitals: {stamina: 30, mana: 20, maxMana: 30},
+  vitals: {stamina: 30},
   waypoints: [],
   picked: {},
   playtime: 0,
@@ -7023,7 +7024,9 @@ var Combat = class {
     return !!(this.skillRunner?.isActive()||lab?.paidActive||lab?.castActive||this.swing?.customVisual);
   }
   get max(){return this.stats.maximum('health');}
-  startSkill(config,{onStage,onComplete,onCancel}={}){
+  get manaCasting(){return !!(this.skillRunner?.hasManaCost?.()||this.authoredRuntime?.gestureLab?.paidManaActive);}
+  advanceMana(dt,wasActive=false){this.stats.tick(dt,{only:'mana',manaActive:wasActive||this.manaCasting});}
+  startSkill(config,{onStage,onComplete,onCancel,onRelease,basic=false}={}){
     if(!this.canAct()||this.swing||this.skillRunner?.isActive()){
       const reason=this.downed?'쓰러져서 시전할 수 없어':this.reaction?'피격 경직 중':this.player.swimming?'수영 중에는 시전할 수 없어':
         this.player.traversal||this.player.renderTraversal?'등반 중에는 시전할 수 없어':this.player.slide?'미끄러지는 중에는 시전할 수 없어':
@@ -7036,8 +7039,13 @@ var Combat = class {
     const authored=(Array.isArray(config?.actions)?config.actions:[{action:config?.baseAction}]).some(a=>a?.action&&a.action!=='thrust');
     const context=()=>this.authoredRuntime?.authoredContext(),aim=createPlayerSkillAim(this.player);
     if(authored){
-      const validation=validateSkill(config,skillActorFromStats(this.stats,this.mastery()),context());
-      if(!validation.ok)return {ok:false,reason:validation.errors.map(explainSkillError).join(' · ')};
+      if(basic){
+        const id=basicFragmentForWeapon(context()?.weaponType);
+        if(!id||id!==config.baseAction||!productionSkillFragment(id,context()))return {ok:false,reason:'기본 공격 준비 중'};
+      }else{
+        const validation=validateSkill(config,skillActorFromStats(this.stats,this.mastery()),context());
+        if(!validation.ok)return {ok:false,reason:validation.errors.map(explainSkillError).join(' · ')};
+      }
       if(!this.authoredRuntime?.prepareAuthored(aim))return {ok:false,reason:'장착한 무기를 사용할 준비가 아직 안 됐어'};
     }
     const execute=(step,index,receipt)=>{
@@ -7061,8 +7069,35 @@ var Combat = class {
     };
     this.authoredCast=authored;this.authoredEquipmentKey=authored?context()?.equipmentKey:null;
     this.onSkillCancel=onCancel;
-    this.skillRunner=createResourceSkillRunner({stats:this.stats,mastery:this.mastery,context,onStep:execute,onComplete});
-    const result=this.skillRunner.start(config);if(result.ok&&this.player.stamina<=1e-7){this.player.exhausted=true;this.player.running=false;}return result;
+    this.skillRunner=createResourceSkillRunner({stats:this.stats,mastery:this.mastery,context,onStep:execute,onComplete,onRelease});
+    const result=basic?this.skillRunner.startBasic(config.baseAction):this.skillRunner.start(config);if(result.ok&&this.player.stamina<=1e-7){this.player.exhausted=true;this.player.running=false;}return result;
+  }
+  cycleFor(library){
+    if(!this.cycle||this.cycleLibrary!==library){
+      this.cycleLibrary=library;
+      this.cycle=createSkillCycle({stats:this.stats,mastery:this.mastery,context:()=>this.authoredRuntime?.authoredContext(),start:(config,options)=>this.startSkill(config,options),isBusy:()=>this.castLocked||!!this.swing||!!this.authoredRuntime?.gestureLab?.active});
+      this.cycleEntry=null;
+    }
+    const entry=library.equippedCycle(),signature=entry?JSON.stringify(entry):null;
+    if(signature!==this.cycleEntry&&this.cycle.load(entry?.config??null).ok)this.cycleEntry=signature;
+    return this.cycle;
+  }
+  equipCycle(library,id){
+    const cycle=this.cycleFor(library),entry=id===null?null:library.get(id);
+    if(id!==null&&entry?.version!==3)return {ok:false,reason:'invalid cycle'};
+    const result=cycle.equip(entry?.config??null);
+    if(!result.ok)return result;
+    if(!library.equipCycle(id))return {ok:false,reason:'invalid cycle'};
+    this.cycleEntry=entry?JSON.stringify(entry):null;return result;
+  }
+  castCycle(library,options){return this.cycleFor(library).cast(options);}
+  prepareBasicMotion(){
+    const runtime=this.authoredRuntime;
+    if(!runtime||this.lab||this.basicLoading)return;
+    const R=this.weapon('right'),L=this.weapon('left');
+    const type=R===FISTS?L.model:L===FISTS?R.model:null;
+    if(!basicFragmentForWeapon(type)||runtime.authoredContext()?.motionRegistry)return;
+    this.basicLoading=Promise.resolve(runtime.loadAuthored()).catch(error=>console.error('Basic attack motion',error)).finally(()=>{this.basicLoading=null;});
   }
   cancelSkill(reason){
     const before=this.stats.current('mana');
@@ -7078,6 +7113,7 @@ var Combat = class {
   refresh() {
     this.view.setWeapon("right", this.weapon("right"));
     this.view.setWeapon("left", this.weapon("left"));
+    this.prepareBasicMotion();
   }
   equip(id, hand) {
     if(Inventory.equipDefinition(id, hand).ok)this.refresh();
@@ -7099,11 +7135,18 @@ var Combat = class {
       return;
     }
     const R = this.weapon("right"), L = this.weapon("left");
+    const runtime=this.authoredRuntime,context=runtime?.authoredContext();
+    const type=this.lab?context?.weaponType:R===FISTS?L.model:L===FISTS?R.model:null;
+    const basicId=runtime?basicFragmentForWeapon(type):null;
+    if(basicId){
+      if(!context?.motionRegistry){this.prepareBasicMotion();return {ok:false,reason:'기본 공격 준비 중'};}
+      return this.startSkill({discipline:'physical',baseAction:basicId,repeat:1,speed:1,power:1,manaInjection:0,energyDistribution:'even'},{basic:true});
+    }
     let hand = this.next;
     if (R !== FISTS && L === FISTS) hand = "right";
     else if (L !== FISTS && R === FISTS) hand = "left";
     this.next = hand === "right" ? "left" : "right";
-    const w = this.weapon(hand), dur = 1.15 / w.rate;
+    const w = this.lab?{...FISTS,...(ITEMS['trial_'+type]??{}),model:type==='none'?null:type}:this.weapon(hand), dur = 1.15 / w.rate;
     const p=this.player,cp=Math.cos(p.pitch),origin={x:p.pos.x,y:p.pos.y+PLAYER.height-.18,z:p.pos.z};
     const assisted=this.resolver?.aim('player',origin,{x:-Math.sin(p.yaw)*cp,y:Math.sin(p.pitch),z:-Math.cos(p.yaw)*cp},{range:w.reach+.25,angle:17})?.point;
     const aimYaw=assisted?Math.atan2(origin.x-assisted.x,origin.z-assisted.z):p.yaw;
@@ -7156,7 +7199,7 @@ var Combat = class {
     const lost = charge?Math.floor(Wallet.get() * 0.2):0;
     if(lost>0)Wallet.spend(lost);
     this.ui.fade(() => {
-      this.stats.resetHealth();this.reaction=null;
+      this.stats.resetHealth();this.reaction=null;this.cycle?.reset();
       this.onDown?.(lost);
       this.downed = false;
       this.ui.hurt(1, 0);
@@ -8101,7 +8144,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   studioSource.lod=studioLod;
   const studioFactory=createStudioGeometry(studioSource);
   const makeCharacter=(profile,options)=>createStudioModel(characterTypes,studioFactory,profile,options);
-  const player=new Player(createEntityStats({profile:{delays:{health:null,stamina:.8,mana:2},rates:{stamina:25,mana:5}}})),rig=new CameraRig(camera),movementCamera=new MovementCameraFollow(),ui=new GameUI();
+  const player=new Player(createPlayerStats(undefined,{lab:true})),rig=new CameraRig(camera),movementCamera=new MovementCameraFollow(),ui=new GameUI();
   const input=new Input(canvas2,{stickEl:hud.el.stick,jumpEl:hud.el.jump,atkEl:$("atk"),sprintEl:$("sprint"),onAnyInput:()=>hud.hideHint()});
   const view=new ViewModel(camera),combat=new Combat({player,rig,ui,view,lab:true,thrustProfile:{basePower:10,reach:2.1,height:.85},mastery:()=>({physicalControl:3})});
   const impacts=createCombatImpacts(scene,camera),windups=[];
@@ -8212,7 +8255,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   function reset(combatPosition=false){
     queuedCast=false;combat.cancelSkill('훈련 초기화');castProgress=null;onLabContact.reset();combat.swing=combat.reaction=trainingReaction=null;
     counterWind=counterCooldown=0;avatars.gestureLab?.stop();impacts.reset();
-    player.stats.reset();player.exhausted=false;labHealth.reset();trainingTarget.reset();trainingTurn.angle=trainingTarget.state.yaw;trainingTurn.velocity=0;syncTrainingTarget(0,0);
+    combat.cycle?.reset();player.stats.reset();player.exhausted=false;labHealth.reset();trainingTarget.reset();trainingTurn.angle=trainingTarget.state.yaw;trainingTurn.velocity=0;syncTrainingTarget(0,0);
     for(const enemy of opponents)enemy.leave();
     encounterFlow.reset();
     encounter=combatPosition==='encounter';document.body.classList.toggle('lab-combat-active',encounter);trainingActor.group.visible=!encounter;arenaLine.visible=encounter;
@@ -8569,11 +8612,12 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
       trainingTarget.update(dt);
       if(ui.travel.hidden&&statCounter&&!trainingReaction)updateCounter(dt);
     }
+    const manaWasActive=combat.manaCasting;
     combat.update(dt,{paused:!ui.travel.hidden});
     if(ui.travel.hidden){
       const practice=trainingTarget.state;
       trainingReaction=advanceCombatReaction(trainingReaction,dt,null,{grounded:practice.y<=fixtures.height(practice.x,practice.z)+.015});
-      player.stats.tick(dt,{only:'mana',manaActive:!!(combat.skillRunner?.isActive()||avatars.gestureLab?.active)});
+      combat.advanceMana(dt,manaWasActive);
     }
     updatePlayerPresentation(dt,t,player,combat,avatars,rig,labRay,input,ui.travel.hidden&&!editingSkill);
     for(const cue of windups)impacts.windup(...cue);
@@ -8604,7 +8648,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   };
   await avatars.loadAuthored();
   renderer.setAnimationLoop(tick);
-  window.__dev={motionLab:true,statLab,encounterFlow,get opponents(){return opponents;},statReport:()=>({result:statResult,progress:castProgress?{...castProgress}:null,stages:statLog.map(s=>({...s}))}),labEntities,trainingTarget,trainingActor,combatResolver:resolver,playerHealth:labHealth,skills:{start:startCustomSkill,actor:()=>skillActorFromStats(player.stats,{physicalControl:3})},motionExperiment,collision:{stats:()=>WorldCollision?.debugSnapshot(),probe:(x,z,y)=>{const legacy=playerFloor(x,z,y+PLAYER.step),hit=WorldCollision?.support([x,y,z],{radius:PLAYER.radius,height:PLAYER.body},{maxRise:PLAYER.step});return {legacy,hit,difference:hit?hit.point[1]-legacy:null};}},scene,camera,renderer,renderWaterView,player,input,rig,avatars,fixtures,combat,waterLevel,playerTerrain,playerFloor,playerFootSurface,playerContacts,collidersAt,ui,Save:labSave,reset,frame:(now=performance.now())=>tick(now)};
+  window.__dev={motionLab:true,statLab,encounterFlow,get opponents(){return opponents;},statReport:()=>({result:statResult,progress:castProgress?{...castProgress}:null,stages:statLog.map(s=>({...s}))}),labEntities,trainingTarget,trainingActor,combatResolver:resolver,playerHealth:labHealth,skills:{start:startCustomSkill,actor:()=>skillActorFromStats(player.stats,{physicalControl:3}),library:labSkills,cycleActor:()=>cycleActorFromStats(player.stats,combat.mastery()),validateCycle:cfg=>validateCycle(cfg,cycleActorFromStats(player.stats,combat.mastery()),avatars.authoredContext()),previewLegacy:cfg=>previewLegacyCycle(cfg,cycleActorFromStats(player.stats,combat.mastery()),avatars.authoredContext()),equipCycle:id=>combat.equipCycle(labSkills,id),cycleState:()=>combat.cycleFor(labSkills).state(),castCycle:()=>combat.castCycle(labSkills),basic:()=>combat.attack()},motionExperiment,collision:{stats:()=>WorldCollision?.debugSnapshot(),probe:(x,z,y)=>{const legacy=playerFloor(x,z,y+PLAYER.step),hit=WorldCollision?.support([x,y,z],{radius:PLAYER.radius,height:PLAYER.body},{maxRise:PLAYER.step});return {legacy,hit,difference:hit?hit.point[1]-legacy:null};}},scene,camera,renderer,renderWaterView,player,input,rig,avatars,fixtures,combat,waterLevel,playerTerrain,playerFloor,playerFootSurface,playerContacts,collidersAt,ui,Save:labSave,reset,frame:(now=performance.now())=>tick(now)};
 }
 async function boot() {
   const canvas2 = document.getElementById("view");
@@ -8867,7 +8911,7 @@ async function boot() {
     authority:fragment=>{const e=worldEquipment();if(!e||!fragment.weaponTypes.includes(e.type))return null;const w=combat.weapon(e.side);return {key:e.key,basePower:w.dmg,reach:w.reach};}
   });
   const avatars=createCharacterRuntime({T:three_module_exports,scene,camera,player,Save,getEquipped:side=>Inventory.equipped(side),makeCharacter,view,height:PLAYER.height,
-    worldEquipment,onLabContact:onWorldContact,onExternalComplete:(index,duration)=>combat.skillRunner?.completeStage(index,duration),onExternalInterrupt:()=>combat.skillRunner?.cancel(),externalActive:()=>!!combat.skillRunner?.isActive(),nextExternalAction:()=>combat.skillRunner?.nextAction(),
+    worldEquipment,onLabContact:onWorldContact,onExternalComplete:(index,duration)=>combat.skillRunner?.completeStage(index,duration),onExternalInterrupt:()=>combat.cancelSkill('자세 또는 무기 변경으로 시전 중단'),externalActive:()=>!!combat.skillRunner?.isActive(),nextExternalAction:()=>combat.skillRunner?.nextAction(),
     makeWeapon:id=>{
       const model=ITEMS[id]?.model;
       if(!model||!MODELS[model])return null;
@@ -8877,6 +8921,7 @@ async function boot() {
     },
     attackPose:maktwoAttackPose,worldRay:maktwoWorldRay,groundSurface:playerFootSurface,runSpeed:PLAYER.run});
   combat.authoredRuntime=avatars;
+  combat.prepareBasicMotion();
   let previousView;
   const clearEditorInput = () => {
     input.setSprint(false);
@@ -9191,7 +9236,9 @@ async function boot() {
       if(autoCameraAllowed)movementCamera.update(dt,player);
     }
     if(player.traversal){combat.swing=null;combat.queued=false;}
+    const manaWasActive=combat.manaCasting;
     combat.update(dt);
+    combat.advanceMana(dt,manaWasActive);
     view.root.visible=player.mode==='walk';
     updatePlayerPresentation(dt,t,player,combat,avatars,rig,maktwoWorldRay,input,!fullMap.isOpen()&&ui.travel.hidden&&!ui.dialogueOpen()&&!skillWorkbench.isOpen()&&ui.bag.hidden&&ui.boardP.hidden&&$("intro").hidden);
     impacts.update(dt);
@@ -9237,7 +9284,7 @@ async function boot() {
     ui.setLabels(regionActive ? folk.labels(camera, player,t,ambientAllowed,groupLines) : [], camera);
   };
   renderer.setAnimationLoop(tick);
-  window.__dev = { collision:{stats:()=>WorldCollision?.debugSnapshot(),probe:(x,z,y)=>{const legacy=playerFloor(x,z,y+PLAYER.step),hit=WorldCollision?.support([x,y,z],{radius:PLAYER.radius,height:PLAYER.body},{maxRise:PLAYER.step});return {legacy,hit,difference:hit?hit.point[1]-legacy:null};}}, playerTerrain, playerFloor, playerFootSurface, playerContacts, maktwoWorldRay, stairs:STAIRS, stairBounds:[STAIR_MIN_V,STAIR_MAX_V], graphics: {set: applyGraphics, get: () => graphicsKey(Save.data.settings.graphics), presets: GRAPHICS}, terrain, grass, rocks, gatherables, avatars,characterTypes,studioFactory, cutstoneBridge, fullMap, miniMap, collidersAt, groundAt, occupiedAt, renderer, scene, camera, player, input, rig, World, teleport, region, entities: WorldEntities, regions: WorldRegions, events: GameEvents, npcState: NpcState, livingWorld: living.ok?{snapshot:living.snapshot}: {status:living}, inventory: Inventory, skills: {validate:(config,actor)=>validateSkill(config,actor,avatars.authoredContext()), compile:(config,actor)=>compileSkill(config,actor,avatars.authoredContext()),loadAuthored:()=>avatars.loadAuthored(), library:SkillLibrary, actor:()=>skillActorFromStats(player.stats,Save.data.mastery),start:(config)=>combat.startSkill(config)},stats:()=>player.stats.snapshot(), forest, veg, nodes, explore, ui, Save, clock, folk, society, Guild, combat, frame: (now=performance.now()) => tick(now) };
+  window.__dev = { collision:{stats:()=>WorldCollision?.debugSnapshot(),probe:(x,z,y)=>{const legacy=playerFloor(x,z,y+PLAYER.step),hit=WorldCollision?.support([x,y,z],{radius:PLAYER.radius,height:PLAYER.body},{maxRise:PLAYER.step});return {legacy,hit,difference:hit?hit.point[1]-legacy:null};}}, playerTerrain, playerFloor, playerFootSurface, playerContacts, maktwoWorldRay, stairs:STAIRS, stairBounds:[STAIR_MIN_V,STAIR_MAX_V], graphics: {set: applyGraphics, get: () => graphicsKey(Save.data.settings.graphics), presets: GRAPHICS}, terrain, grass, rocks, gatherables, avatars,characterTypes,studioFactory, cutstoneBridge, fullMap, miniMap, collidersAt, groundAt, occupiedAt, renderer, scene, camera, player, input, rig, World, teleport, region, entities: WorldEntities, regions: WorldRegions, events: GameEvents, npcState: NpcState, livingWorld: living.ok?{snapshot:living.snapshot}: {status:living}, inventory: Inventory, skills: {validate:(config,actor)=>validateSkill(config,actor,avatars.authoredContext()), compile:(config,actor)=>compileSkill(config,actor,avatars.authoredContext()),loadAuthored:()=>avatars.loadAuthored(), library:SkillLibrary, actor:()=>skillActorFromStats(player.stats,Save.data.mastery),start:(config)=>combat.startSkill(config),cycleActor:()=>cycleActorFromStats(player.stats,combat.mastery()),validateCycle:cfg=>validateCycle(cfg,cycleActorFromStats(player.stats,combat.mastery()),avatars.authoredContext()),previewLegacy:cfg=>previewLegacyCycle(cfg,cycleActorFromStats(player.stats,combat.mastery()),avatars.authoredContext()),equipCycle:id=>combat.equipCycle(SkillLibrary,id),cycleState:()=>combat.cycleFor(SkillLibrary).state(),castCycle:()=>combat.castCycle(SkillLibrary),basic:()=>combat.attack()},stats:()=>player.stats.snapshot(), forest, veg, nodes, explore, ui, Save, clock, folk, society, Guild, combat, frame: (now=performance.now()) => tick(now) };
 }
 boot().catch((e) => {
   console.error(e);
