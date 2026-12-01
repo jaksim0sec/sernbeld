@@ -49841,7 +49841,7 @@ var Input = class {
       this.keys.add(e.code);
       if (/^(Key[WASD]|Arrow(Up|Down|Left|Right))$/.test(e.code)&&![...touches.values()].some(t=>t.kind==='move')) this.keyboardSteering = true;
       if (e.code === "Space") this.jumpQueued = true;
-      if (e.code === "KeyJ" || e.code === "KeyK") this.attackQueued = true;
+      if (e.code === "KeyJ") this.attackQueued = true;
       this.toggles.push(e.code);
       onAnyInput?.();
     });
@@ -55030,7 +55030,10 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   Save.load();
   const labSave={data:JSON.parse(JSON.stringify(Save.data)),write:()=>true};
   delete labSave.data.regionEntities;delete labSave.data.stats;
+  const labCycleKey='sernbeld.motionLab.cycles.v3';
   const labSkills=createSkillLibrary(labSave),labSkillKey='sernbeld.motionLab.skill.v2',labSkillId='motion-lab-custom';
+  try{const data=JSON.parse(localStorage.getItem(labCycleKey));if(data&&Array.isArray(data.entries)){for(const entry of data.entries)if(entry?.version===3)labSkills.put(entry);if(data.equipped===null||typeof data.equipped==='string')labSkills.equipCycle(data.equipped);}}catch{}
+  labSave.write=()=>{try{localStorage.setItem(labCycleKey,JSON.stringify({entries:labSkills.list().filter(e=>e.version===3),equipped:labSkills.equippedCycle()?.id??null}));}catch{}return true;};
   try{const saved=JSON.parse(localStorage.getItem(labSkillKey));if(saved?.id===labSkillId)labSkills.put(saved);}catch{}
   let ownSkill=labSkills.get(labSkillId);
   const worldSkill=labSkills.get('workbench-thrust');
@@ -55207,6 +55210,16 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   skillRow.append(customButton);const castBar=document.createElement('div');castBar.id='motionLabCastBar';castBar.append(skillRow);const fightRow=document.createElement('div');fightRow.className='motion-lab-fight-row';fightRow.append(fightButton,combatStatus);castBar.append(fightRow);previewBar.prepend(castBar);
   new ResizeObserver(()=>previewBar.style.setProperty('--lab-sticky-height',castBar.offsetHeight+'px')).observe(castBar);
   let statReport=null,statInputs=[],skillSource=null,syncBlocks=()=>{},attemptCast=()=>{};
+  let labPreviousView=null;
+  const labWorkbench=createSkillWorkbench({
+    library:labSkills,actor:()=>cycleActorFromStats(player.stats,combat.mastery()),context:()=>avatars.authoredContext(),loadActions:()=>avatars.loadAuthored(),
+    equipCycle:id=>combat.equipCycle(labSkills,id),castCycle:()=>combat.castCycle(labSkills),cycleState:()=>combat.cycleFor(labSkills).state(),
+    isBusy:()=>combat.castLocked||!!combat.swing||!!avatars.gestureLab?.active,
+    canBuffer:()=>!!(combat.skillRunner?.isActive()&&avatars.gestureLab?.recovering&&!combat.skillRunner.nextAction()),
+    canOpen:()=>ui.travel.hidden&&combat.canAct(),canCast:()=>ui.travel.hidden&&combat.canAct(),
+    enter:()=>{labPreviousView={third:avatars.mode==='third',yaw:player.yaw,pitch:player.pitch};input.releaseInput();input.lookOnly=true;avatars.setThird(false,{persist:false});previewBar.hidden=true;},
+    leave:()=>{avatars.setThird(labPreviousView.third,{persist:false});player.yaw=labPreviousView.yaw;player.pitch=labPreviousView.pitch;input.releaseInput();input.lookOnly=false;previewBar.hidden=!ui.travel.hidden;}
+  });
   {
     const label=document.createElement('p');label.className='lab-mode-hint';previewBar.append(label);
     const controls=document.createElement('div');controls.style.cssText='display:flex;flex-wrap:wrap;gap:.3rem;align-items:center;margin:.35rem 0';
@@ -55472,7 +55485,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     add(avatars.mode==="third"?"1인칭으로 전환":"3인칭으로 전환",()=>{avatars.setThird(avatars.mode!=="third",{persist:false});ui.close(ui.travel);});
     add("카엘 항구로 돌아가기",()=>location.replace(motionLabURL(false)));
     const note=document.createElement("p");note.className="system-menu-note";
-    note.textContent="북쪽: 30°·45°·60° 경사와 90° 벽 / 서쪽: 수영 연못 / 남쪽: 계단과 높이별 턱 / 동쪽: 더미·불규칙 바위·연속 경사. 실전 전투 시작으로 녹슨 파수꾼과 잔뢰술사에게 도전할 수 있습니다. 상단에서 무기와 기술을 선택하거나 내 기술을 조합해 저장한 뒤 J/K 또는 공격 버튼으로 시전합니다. 조합 저장은 모션 테스트 공간에서만 사용합니다.";body.append(note);
+    note.textContent="북쪽: 30°·45°·60° 경사와 90° 벽 / 서쪽: 수영 연못 / 남쪽: 계단과 높이별 턱 / 동쪽: 더미·불규칙 바위·연속 경사. 실전 전투 시작으로 녹슨 파수꾼과 잔뢰술사에게 도전할 수 있습니다. 상단에서 무기를 선택하고 마법진에서 순환 기술을 저장·장착합니다. J는 기본 공격, K는 순환 기술입니다. 기존 블록 조합은 개발자 참조 시험용입니다.";body.append(note);
   };
   const measureResolution=createAdaptiveDpr();
   const maxDpr=()=>Math.min(devicePixelRatio||1,graphics.dpr,labQuality==='high'?1.25:1);
@@ -55484,22 +55497,24 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   };
   addEventListener("resize",resize);resize();
   hud.ready({name:"모션·전투 통합 테스트",subtitle:"개발자 모드 · 저장되지 않는 독립 공간"});
-  hud.el.hint.textContent=IS_MOBILE?"왼쪽 드래그로 이동 · 오른쪽 드래그로 시점 조작":"W/S 전후진 · A/D 회전 · Shift 달리기 · Space 점프 · J/K 공격 · Esc 메뉴";
+  hud.el.hint.textContent=IS_MOBILE?"왼쪽 드래그로 이동 · 오른쪽 드래그로 시점 조작":"W/S 전후진 · A/D 회전 · Shift 달리기 · Space 점프 · J 기본 공격 · K 순환 기술 · Esc 메뉴";
   let last=performance.now(),panelAt=-Infinity,panelState='',shadowAt=-Infinity;
   const tick=now=>{
     const dt=Math.max(0,Math.min(.1,(now-last)/1000));last=now;const t=now/1000;
     const dpr=measureResolution.update(dt,dprNow,graphics.floor,dprCap);
     if(dpr!==dprNow){dprNow=dpr;resize();}
-    for(const code of input.consumeToggles())if(code==="Escape")ui.toggleTravel();
-    if(!ui.travel.hidden){
-      queuedCast=false;movementCamera.reset(player);input.releaseInput();
+    for(const code of input.consumeToggles()){if(code==="Escape"){if(labWorkbench.isOpen())labWorkbench.dismiss();else ui.toggleTravel();}else if(code==="KeyK"&&!labWorkbench.isOpen())labWorkbench.requestCast();}
+    if(!ui.travel.hidden||labWorkbench.isOpen()){
+      labWorkbench.clearInput();queuedCast=false;movementCamera.reset(player);input.releaseInput();
     }else{
       input.independentHeading=avatars.mode==="third";
       const manualLook=player.look(input);
       const attack=input.consumeAttack();
       const followUp=queuedCast&&!combat.castLocked&&!avatars.gestureLab?.active;
       if(followUp)queuedCast=false;
-      if((attack||followUp)&&(skillSource.value!=='blocks'||previewBar.classList.contains('lab-collapsed')))attemptCast();
+      if(attack)combat.attack();
+      if(followUp)attemptCast();
+      labWorkbench.update();
       const castLocked=combat.castLocked;
       const autoCameraAllowed=input.independentHeading&&!castLocked;
       movementCamera.prepare(player,input,manualLook,autoCameraAllowed);
@@ -55510,8 +55525,8 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
       }else player.advance(dt,input,contacts,castLocked);
       if(autoCameraAllowed)movementCamera.update(dt,player);
     }
-    previewBar.hidden=!ui.travel.hidden;
-    const editingSkill=skillSource.value==='blocks'&&!previewBar.classList.contains('lab-collapsed')&&!skillCasting();
+    previewBar.hidden=!ui.travel.hidden||labWorkbench.isOpen();
+    const editingSkill=labWorkbench.isOpen()||skillSource.value==='blocks'&&!previewBar.classList.contains('lab-collapsed')&&!skillCasting();
     if(encounter){
       if(ui.travel.hidden&&!editingSkill){
         const {x,y,z}=player.pos;
@@ -55525,7 +55540,8 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
       if(ui.travel.hidden&&statCounter&&!trainingReaction)updateCounter(dt);
     }
     const manaWasActive=combat.manaCasting;
-    combat.update(dt,{paused:!ui.travel.hidden});
+    combat.update(dt,{paused:!ui.travel.hidden||labWorkbench.isOpen()});
+    labWorkbench.refreshHud();
     if(ui.travel.hidden){
       const practice=trainingTarget.state;
       trainingReaction=advanceCombatReaction(trainingReaction,dt,null,{grounded:practice.y<=fixtures.height(practice.x,practice.z)+.015});
@@ -55843,9 +55859,11 @@ async function boot() {
     input.consumeAttack();
   };
   const skillWorkbench = createSkillWorkbench({
-    library: SkillLibrary,
-    cast:config=>{const result=combat.startSkill(config);return result.ok?result:{...result,reason:result.reason.split(', ').map(explainSkillError).join(' · ')};},context:()=>avatars.authoredContext(),loadActions:()=>avatars.loadAuthored(),
-    actor:()=>skillActorFromStats(player.stats,Save.data.mastery),
+    library: SkillLibrary,equipCycle:id=>combat.equipCycle(SkillLibrary,id),castCycle:()=>combat.castCycle(SkillLibrary),cycleState:()=>combat.cycleFor(SkillLibrary).state(),
+    isBusy:()=>combat.castLocked||!!combat.swing||!!avatars.gestureLab?.active,
+    canBuffer:()=>!!(combat.skillRunner?.isActive()&&avatars.gestureLab?.recovering&&!combat.skillRunner.nextAction()),
+    canCast:()=>!avatars.isOpen&&combat.canAct()&&ui.bag.hidden&&ui.travel.hidden&&ui.boardP.hidden&&$("intro").hidden&&$("speech").hidden&&!fullMap.isOpen(),
+    context:()=>avatars.authoredContext(),loadActions:()=>avatars.loadAuthored(),actor:()=>cycleActorFromStats(player.stats,combat.mastery()),
     canOpen: () => !avatars.isOpen && !combat.downed && player.mode === "walk" &&
       ui.bag.hidden && ui.travel.hidden && ui.boardP.hidden && $("intro").hidden &&
       $("speech").hidden && !fullMap.isOpen(),
@@ -56115,7 +56133,8 @@ async function boot() {
         continue;
       }
       if (fullMap.isOpen() && code !== "Escape" && code !== "KeyM") continue;
-      if (code === "KeyF") toggleFly();
+      if (code === "KeyK") skillWorkbench.requestCast();
+      else if (code === "KeyF") toggleFly();
       else if (code === "KeyE" && player.mode === "walk") explore.interact();
       else if (code === "KeyM") {
         if (fullMap.isOpen()) fullMap.close();
@@ -56134,6 +56153,7 @@ async function boot() {
     if(living.ok)living.update(ui.activeSpeaker);
     folk.hour = clock.hour;
     if (fullMap.isOpen() || !ui.travel.hidden || ui.dialogueOpen()) {
+      skillWorkbench.clearInput();
       movementCamera.reset(player);
       input.releaseInput();
     } else {
@@ -56142,6 +56162,7 @@ async function boot() {
       input.independentHeading=avatars.mode==="third"&&!editingSkill;
       const manualLook=player.look(input);
       if(!editingSkill&&input.consumeAttack()&&ui.bag.hidden&&ui.travel.hidden&&ui.boardP.hidden)combat.attack();
+      skillWorkbench.update();
       const autoCameraAllowed=avatars.mode==="third"&&!editingSkill&&!combat.castLocked&&!combat.swing&&!combat.downed&&ui.bag.hidden&&ui.boardP.hidden&&$("intro").hidden;
       movementCamera.prepare(player,input,manualLook,autoCameraAllowed);
       player.advance(dt,reactionLocked(combat.reaction)&&!player.traversal&&!player.swimming?combatNeutralInput:input,WorldRegions.isActive(region.id)?folk.playerContacts(player):[],combat.castLocked);
@@ -56151,6 +56172,7 @@ async function boot() {
     const manaWasActive=combat.manaCasting;
     combat.update(dt);
     combat.advanceMana(dt,manaWasActive);
+    skillWorkbench.refreshHud();
     view.root.visible=player.mode==='walk';
     updatePlayerPresentation(dt,t,player,combat,avatars,rig,maktwoWorldRay,input,!fullMap.isOpen()&&ui.travel.hidden&&!ui.dialogueOpen()&&!skillWorkbench.isOpen()&&ui.bag.hidden&&ui.boardP.hidden&&$("intro").hidden);
     impacts.update(dt);
