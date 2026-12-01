@@ -1,5 +1,5 @@
 import {compileSkill,validateSkill} from '../core/skill-engine.js';
-import {skillFragments,productionSkillFragment,storableSkillFragment,skillFragmentGrade} from '../core/skill-fragments.js';
+import {skillFragments,productionSkillFragment,storableSkillFragment,skillFragmentGrade,skillFragmentIcon} from '../core/skill-fragments.js';
 import {manaNatureProfiles,getManaNature} from '../core/mana-natures.js';
 import {createSkillRunner} from '../core/skill-runner.js';
 import {MAX_SKILL_ACTIONS, distributeEvenly, normalizeShares, moveSlot, orbitSlots, makeOrbitGradient} from './skill-orbit-model.js';
@@ -43,7 +43,7 @@ function buildGeometry(svg) {
       return `<path d="M${x-3} ${y-3}l6 3-6 3" transform="rotate(${a*180/Math.PI+90} ${x} ${y})"/>`;
     }).join('')}</g>`;
 }
-function rune() {return icon("ui-thrust");}
+function rune(id) {return skillFragmentIcon(id)||icon("ui-thrust");}
 const actionName=id=>skillFragments.get(id)?.name??id;
 
 export function createSkillWorkbench({library,canOpen,enter,leave,cast,actor=()=>PREVIEW_ACTOR,context=()=>undefined,loadActions}) {
@@ -88,7 +88,7 @@ export function createSkillWorkbench({library,canOpen,enter,leave,cast,actor=()=
       button.style.left=`${x/360*100}%`;button.style.top=`${y/360*100}%`;
       button.setAttribute('aria-label',empty?`${index+1}번 행동 추가`:`${index+1}번 행동: ${actionName(action.action)}, ${action.share}%`);
       button.setAttribute('aria-pressed',String(selected===index && !empty));
-      button.innerHTML=`<span class="skill-slot-face">${empty?icon("ui-plus"):rune()}</span>${empty?'':`<span class="skill-slot-share" aria-hidden="true">${action.share}%</span>`}`;
+      button.innerHTML=`<span class="skill-slot-face">${empty?icon("ui-plus"):rune(action.action)}</span>${empty?'':`<span class="skill-slot-share" aria-hidden="true">${action.share}%</span>`}`;
       button.addEventListener('click',()=>{
         if(performance.now()-dragFinishedAt<450)return;
         if(empty){config.actions=distributeEvenly([...config.actions,defaultAction(index)]).sort((a,b)=>a.slot-b.slot);selected=index;render();}
@@ -159,12 +159,12 @@ export function createSkillWorkbench({library,canOpen,enter,leave,cast,actor=()=
     if(!action)return;
     mini.innerHTML=`<svg class="skill-mini-lines" viewBox="0 0 240 240" aria-hidden="true"><circle class="skill-mini-guide" cx="120" cy="120" r="104"/><circle class="skill-mini-center-ring" cx="120" cy="120" r="53"/><path class="skill-mini-speed-track" d="M30 68 A104 104 0 0 1 210 68"/><path class="skill-mini-repeat-track" d="M210 172 A104 104 0 0 1 30 172"/></svg>
       <span class="skill-mini-group-label skill-mini-group-label-speed">속도</span><span class="skill-mini-group-label skill-mini-group-label-repeat">반복</span>
-      <div class="skill-mini-center">${rune()}<strong></strong><small>마력 ${action.share}%</small><small class="skill-mini-summary">×${action.speed} · ${action.repeat}회</small></div>
+      <div class="skill-mini-center">${rune(action.action)}<strong></strong><small>마력 ${action.share}%</small><small class="skill-mini-summary">×${action.speed} · ${action.repeat}회</small></div>
       <button type="button" class="skill-mini-remove" aria-label="선택한 행동 삭제" title="선택한 행동 삭제">${icon("ui-trash")}<span>삭제</span></button>`;
     const center=mini.querySelector('.skill-mini-center');center.querySelector('strong').textContent=actionName(action.action);
     const grade=skillFragmentGrade(action.action);if(grade){center.dataset.grade=grade.id;center.style.setProperty('--rar',grade.color);center.title=grade.label;}
     const actionChoice=document.createElement('select');actionChoice.setAttribute('aria-label','행동 종류');actionChoice.style.cssText='max-width:6rem;font:inherit;font-size:.7rem;color:inherit;background:var(--seed-panel,#242424);border:0;border-radius:.35rem';
-    for(const fragment of skillFragments.list()){const allowed=!!productionSkillFragment(fragment.id,context());if(!allowed&&fragment.id!==action.action)continue;const opt=document.createElement('option');opt.value=fragment.id;opt.textContent=fragment.name+' · '+skillFragmentGrade(fragment.id).label+(allowed?'':' (사용 불가)');opt.disabled=!allowed;actionChoice.append(opt);}
+    for(const fragment of skillFragments.list()){const allowed=!!productionSkillFragment(fragment.id,context());const opt=document.createElement('option');opt.value=fragment.id;opt.textContent=fragment.name+' · '+skillFragmentGrade(fragment.id).label+(allowed?'':' (사용 불가)');opt.disabled=!allowed;actionChoice.append(opt);}
     actionChoice.value=action.action;actionChoice.onchange=()=>{if(!productionSkillFragment(actionChoice.value,context()))return;config.actions=config.actions.map(item=>item.slot===selected?{...item,action:actionChoice.value}:item);render();};center.append(actionChoice);
     const choice=document.createElement('select');choice.setAttribute('aria-label','마력 성질');choice.title='마나가 주입된 행동의 마력 성질';
     choice.style.cssText='max-width:5rem;font:inherit;font-size:.7rem;color:inherit;background:var(--seed-panel,#242424);border:0;border-radius:.35rem;padding:.15rem .2rem';

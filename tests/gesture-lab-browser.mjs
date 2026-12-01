@@ -70,7 +70,7 @@ try{
   const type={'claude.combat.slash':'sword','claude.combat.gsweep':'greatsword','claude.combat.bolt':'wand','claude.combat.shot':'bow','claude.combat.thunder':'wand','claude.combat.mend':'wand','claude.combat.aegis':'wand'}[id];
   if(type)await page.locator('#gestureLabPicker select[aria-label="실제 무기 장착"]').selectOption(type);
   await page.locator('[data-gesture-id="'+id+'"]').click();
-  if(type)await page.evaluate(({id,type})=>{const d=window.__dev,l=d.avatars.gestureLab,p=d.player;if(l.active||l.equippedSkill!==id)throw Error('Selection cast or did not equip '+id);const w=l.weaponObject;if(!w?.visible)throw Error('Equipment not visible before cast '+id);d.frame();const b=document.getElementById('motionLabCustomCast'),mp=p.stats.current('mana');if(b.disabled)throw Error('Cast control unexpectedly disabled '+id);d.input.attackQueued=true;d.frame();if(l.active!==id||w!==l.weaponObject)throw Error('Attack input failed or replaced equipment '+JSON.stringify({id,active:l.active,disabled:b.disabled,ground:p.onGround,mode:p.mode,mp:p.stats.current('mana'),report:d.statReport()}));if(p.stats.current('mana')!==mp-(type==='wand'?0:10))throw Error('Incorrect visual fixture mana cost '+id);},{id,type});
+  if(type)await page.evaluate(({id,type})=>{const d=window.__dev,l=d.avatars.gestureLab,p=d.player;const effectId=id.endsWith('.aegis')?'fx.shield':id.endsWith('.mend')?'fx.heal':null;if(l.active||(effectId?l.selectedEffectId!==effectId||l.equippedSkill!==null:l.equippedSkill!==id))throw Error('Selection cast or did not select '+id);const w=l.weaponObject;if(!w?.visible)throw Error('Equipment not visible before cast '+id);d.frame();const b=document.getElementById('motionLabCustomCast'),mp=p.stats.current('mana');if(b.disabled)throw Error('Cast control unexpectedly disabled '+id);d.input.attackQueued=true;d.frame();if(l.active!==id||w!==l.weaponObject)throw Error('Attack input failed or replaced equipment '+JSON.stringify({id,active:l.active,disabled:b.disabled,ground:p.onGround,mode:p.mode,mp:p.stats.current('mana'),report:d.statReport()}));if(p.stats.current('mana')!==mp-(type==='wand'?0:10))throw Error('Incorrect visual fixture mana cost '+id);},{id,type});
   const state=await page.evaluate(({id,frames})=>{
    const d=window.__dev,a=d.avatars.actor,lab=d.avatars.gestureLab,root=d.player.pos.clone();
    const pose=()=>a.bones.flatMap(b=>b.quaternion.toArray());
@@ -136,15 +136,16 @@ try{
  // Quick loadout must use the same persistent equipment and real attack path
  // without opening the modal; switching weapons changes compatible buttons.
  await page.locator('[data-gesture-quick="wand"]').click();
- await page.locator('[data-gesture-quick-skill="claude.combat.aegis"]').click();
+ await page.locator('[data-gesture-quick-effect="fx.shield"]').click();
  assert.equal(await page.locator('#gestureLabPicker[open]').count(),0);
- assert.equal(await page.locator('[data-gesture-quick-skill="claude.combat.aegis"]').getAttribute('aria-pressed'),'true');
- await page.locator('[data-gesture-quick-skill="claude.combat.mend"]').click();
- assert.equal(await page.locator('[data-gesture-quick-skill="claude.combat.mend"]').getAttribute('aria-pressed'),'true');
- await page.evaluate(()=>{const l=window.__dev.avatars.gestureLab;if(l.active||l.equippedSkill!=='claude.combat.mend')throw Error('Quick selection did not equip or autoplayed');});
+ assert.equal(await page.locator('[data-gesture-quick-effect="fx.shield"]').getAttribute('aria-pressed'),'true');
+ await page.locator('[data-gesture-quick-effect="fx.heal"]').click();
+ assert.equal(await page.locator('[data-gesture-quick-effect="fx.heal"]').getAttribute('aria-pressed'),'true');
+ await page.evaluate(()=>{const l=window.__dev.avatars.gestureLab;if(l.active||l.equippedSkill!==null||l.selectedEffectId!=='fx.heal')throw Error('Quick selection did not equip or autoplayed');});
  await page.locator('[data-gesture-quick="sword"]').click();
- assert.equal(await page.locator('[data-gesture-quick-skill="claude.combat.mend"]').count(),0);
+ assert.equal(await page.locator('[data-gesture-quick-effect="fx.heal"]').count(),0);
  await page.locator('[data-gesture-quick-skill="claude.combat.slash"][data-skill-fragment-id="sword.slash"]').click();
+ assert.equal(await page.locator('[data-gesture-quick-skill="claude.combat.slash"] svg[data-skill-icon="sword.slash"]').count(),1);
  assert.equal(await page.locator('#gestureLabPicker[open]').count(),0);
  const loadout=await page.evaluate(()=>{
   const d=window.__dev,l=d.avatars.gestureLab,w=l.weaponObject,record=l.equippedWeapon,initial=l.castCount;

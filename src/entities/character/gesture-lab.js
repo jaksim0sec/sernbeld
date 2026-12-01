@@ -6,7 +6,7 @@ import {createItemRuntime,extendItemDefinitions} from '../../core/shared-items.j
 import {createSkillRunner,createResourceActionRunner} from '../../core/skill-runner.js';
 import {createLabActionPlan,labActionPolicy} from '../../core/combat-actions.js';
 import {validManaNature,defaultManaNature} from '../../core/mana-natures.js';
-import {productionSkillFragment,skillFragments,fragmentMotionMatches,skillFragmentGrade} from '../../core/skill-fragments.js';
+import {productionSkillFragment,skillFragments,fragmentMotionMatches,skillFragmentGrade,skillFragmentIcon,effectResources} from '../../core/skill-fragments.js';
 
 const CATS=[['combat','전투'],['stance','기본 자세'],['reaction','상태 반응'],['social','대화'],['carry','운반'],['life','생활'],['emotion','감정'],['food','식사']];
 const TYPES={none:'맨손',sword:'한손검',greatsword:'대검',spear:'장창',wand:'마법봉',bow:'활'};
@@ -31,17 +31,19 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
  const definitions=extendItemDefinitions(Object.fromEntries(Object.keys(TYPES).filter(k=>k!=='none').map(k=>['lab_'+k,{name:TYPES[k],kind:'weapon',value:0,dmg:0,rate:1,reach:0}])));
  const inventory=worldEquipment?null:createItemRuntime({data:{},write:()=>true},()=>definitions);
  if(inventory){inventory.initialize();for(const k of Object.keys(TYPES))if(k!=='none')inventory.add('lab_'+k);}
- let gear=null,gearActor=null,stance=null,carry=null,stanceClock=0,stanceMove=0,fragmentId=null,casts=0,equipSelect=null,quickWeapons=null,quickSkills=null,quickType=null;
+ let gear=null,gearActor=null,stance=null,carry=null,stanceClock=0,stanceMove=0,fragmentId=null,effectId=null,casts=0,equipSelect=null,quickWeapons=null,quickSkills=null,quickType=null;
  const equipped=()=>worldEquipment?worldEquipment()?.item??null:inventory.equipped('right')??inventory.equipped('left');
  const weaponType=()=>worldEquipment?worldEquipment()?.type??'none':equipped()?.definitionId.slice(4)??'none';
  const worldKey=()=>worldEquipment?.()?.key??null;let gearKey=null;
  const currentFragment=()=>skillFragments.get(fragmentId);
- const currentSkill=()=>registry?.get(currentFragment()?.motionId)??null;
+ const currentEffect=()=>effectResources.get(effectId);
+ const currentSkill=()=>registry?.get((currentFragment()??currentEffect())?.motionId)??null;
  const fragmentForMotion=r=>{const f=skillFragments.getByMotion(r?.id);return fragmentMotionMatches(f,r)?f:null;};
- const fragmentLabel=r=>fragmentForMotion(r)?.name??label(r);
+ const effectForMotion=r=>effectResources.getByMotion(r?.id);
+ const fragmentLabel=r=>fragmentForMotion(r)?.name??effectForMotion(r)?.name??label(r);
  const compatible=(r,k=weaponType())=>r?.category==='combat'&&r.weaponTypes.includes(k);
  const castAllowed=()=>{const p=getPlayer();return p.mode==='walk'&&p.onGround&&!p.renderTraversal&&!p.traversal&&!p.swimming&&!p.slide;};
- function status(){return TYPES[weaponType()]+' · '+(currentFragment()?.name??'스킬 미장착');}
+ function status(){return TYPES[weaponType()]+' · '+(currentFragment()?.name??(currentEffect()?'효과 참조 · '+currentEffect().name:'스킬 미장착'));}
  function refreshStatus(){
   if(button){button.textContent='라이브러리';button.title=status();}
   if(equipSelect)equipSelect.value=weaponType();
@@ -52,12 +54,15 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
    quickType=type;quickSkills.replaceChildren();
    const fragments=skillFragments.list().filter(f=>f.legacyMotionAlias&&f.weaponTypes.includes(type)&&fragmentMotionMatches(f,registry?.get(f.motionId)));
    for(const f of fragments){
-    const b=element('button','',f.name);b.type='button';b.dataset.gestureQuickSkill=f.motionId;b.dataset.skillFragmentId=f.id;const grade=skillFragmentGrade(f.id);b.style.setProperty('--rar',grade.color);b.dataset.grade=grade.id;b.title=grade.label;
+    const b=element('button');b.innerHTML=skillFragmentIcon(f.id);b.append(document.createTextNode(f.name));b.type='button';b.dataset.gestureQuickSkill=f.motionId;b.dataset.skillFragmentId=f.id;const grade=skillFragmentGrade(f.id);b.style.setProperty('--rar',grade.color);b.dataset.grade=grade.id;b.title=grade.label;
     b.onclick=()=>equipSkill(f.id);quickSkills.append(b);
    }
-   quickSkills.hidden=!fragments.length;
+   const effects=effectResources.list().filter(e=>e.weaponTypes.includes(type)&&registry?.get(e.motionId));
+   for(const e of effects){const b=element('button');b.type='button';b.dataset.gestureQuickEffect=e.id;b.innerHTML=skillFragmentIcon(e.id);b.append(document.createTextNode(e.name+' · 효과'));b.title='효과 참조 · 자원 소비 없음';b.onclick=()=>selectEffect(e.id);quickSkills.append(b);}
+   quickSkills.hidden=!fragments.length&&!effects.length;
   }
   for(const b of quickSkills.querySelectorAll('[data-gesture-quick-skill]'))b.setAttribute('aria-pressed',String(b.dataset.skillFragmentId===fragmentId));
+  for(const b of quickSkills.querySelectorAll('[data-gesture-quick-effect]'))b.setAttribute('aria-pressed',String(b.dataset.gestureQuickEffect===effectId));
  }
  function syncGear(force=false){
   const actor=getActor(),type=weaponType(),key=worldKey();if(!actor||!registry)return false;
@@ -81,15 +86,21 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
   stop();const old=equipped();
   if(old&&!inventory.unequipDefinition(old.definitionId).ok)return false;
   if(type!=='none'&&!inventory.equipDefinition('lab_'+type,type==='bow'?'left':'right').ok)return false;
-  if(!compatible(currentSkill(),type))fragmentId=null;
-  try{syncGear();}catch(e){const item=equipped();if(item)inventory.unequipDefinition(item.definitionId);gear?.dispose();gear=null;stance=null;gearActor=null;fragmentId=null;refreshStatus();console.error('Gesture equipment',e);if(info)info.textContent='장착 실패: '+e.message;return false;}
+  if(!compatible(currentSkill(),type)){fragmentId=null;effectId=null;}
+  try{syncGear();}catch(e){const item=equipped();if(item)inventory.unequipDefinition(item.definitionId);gear?.dispose();gear=null;stance=null;gearActor=null;fragmentId=null;effectId=null;refreshStatus();console.error('Gesture equipment',e);if(info)info.textContent='장착 실패: '+e.message;return false;}
   refreshStatus();return true;
  }
  function equipSkill(id){
   if(worldEquipment)return false;
   const f=skillFragments.resolve(id,{allowLegacyMotion:true}),r=registry?.get(f?.motionId);
   if(!f||fragmentForMotion(r)!==f||!compatible(r)||!f.weaponTypes.includes(weaponType())){if(info)info.textContent='먼저 호환 무기를 장착해 줘: '+(r?.weaponTypes.map(x=>TYPES[x]).join(', ')??'');return false;}
-  if(active)stop();fragmentId=f.id;refreshStatus();if(dialog?.open)dialog.close();return true;
+  if(active)stop();effectId=null;fragmentId=f.id;refreshStatus();if(dialog?.open)dialog.close();return true;
+ }
+ function selectEffect(id){
+  if(worldEquipment)return false;
+  const effect=effectResources.resolve(id),record=registry?.get(effect?.motionId);
+  if(!effect||!compatible(record)||!effect.weaponTypes.includes(weaponType()))return false;
+  if(active)stop();fragmentId=null;effectId=effect.id;refreshStatus();if(dialog?.open)dialog.close();return true;
  }
  const runner=createSkillRunner({spend:()=>true,onStep:step=>{if(!play(step.action,false,false,true,null,step.nature))runner.cancel();}});
  const paidRunner=createResourceActionRunner({stats:getPlayer().stats,onStep:(step,index,receipt)=>{const f=skillFragments.get(step.action);if(!f||f.id!==fragmentId||!play(f.motionId,false,false,true,{step,index,receipt}))paidRunner.cancel();}});
@@ -158,7 +169,7 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
   refreshStatus();syncControls();
  }
  function play(id,transition=false,keepSequence=false,cast=false,paid=null,previewNature){
-  const record=registry?.get(id),actor=getActor();if(record?.category==='combat'&&!cast)return equipSkill(id);
+  const record=registry?.get(id),actor=getActor();if(record?.category==='combat'&&!cast)return effectForMotion(record)?selectEffect(id):equipSkill(id);
   if(!record||!actor||!(cast?castAllowed():allowed())){if(info)info.textContent='평지에 멈춘 뒤 다시 선택해 줘.';return false;}
   if(!keepSequence)sequence=null;
   tail?.dispose();tail=null;
@@ -293,7 +304,7 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
    const title=element('span','display:block;font-weight:700;',label(r));
    const meta=[...r.fieldTags.map(x=>FIELDS[x]??x),...r.weaponTypes.map(x=>TYPES[x]??x),r.loop?'반복':r.duration.toFixed(1)+'초'];
    b.append(title,element('span','display:block;color:#b8b8b8;font-size:.7rem;margin-top:.2rem;',meta.join(' · ')));
-   if(r.category==='combat'){const f=fragmentForMotion(r);b.disabled=!f;b.dataset.skillFragmentId=f?.id??'';b.setAttribute('aria-pressed',String(!!f&&f.id===fragmentId));title.textContent=(f?.id===fragmentId?'장착됨 · ':'장착 · ')+fragmentLabel(r);if(f){const grade=skillFragmentGrade(f.id);b.dataset.grade=grade.id;b.style.setProperty('--rar',grade.color);b.style.boxShadow='inset 0 -2px 0 var(--rar)';title.title=grade.label;}}
+   if(r.category==='combat'){const effect=effectForMotion(r);if(effect){b.dataset.effectResourceId=effect.id;b.setAttribute('aria-pressed',String(effectId===effect.id));title.textContent='효과 참조 · '+effect.name;b.insertAdjacentHTML('afterbegin',skillFragmentIcon(effect.id));}else{const f=fragmentForMotion(r);b.disabled=!f;b.dataset.skillFragmentId=f?.id??'';b.setAttribute('aria-pressed',String(!!f&&f.id===fragmentId));title.textContent=(f?.id===fragmentId?'장착됨 · ':'장착 · ')+fragmentLabel(r);if(f){const grade=skillFragmentGrade(f.id);b.dataset.grade=grade.id;b.style.setProperty('--rar',grade.color);b.style.boxShadow='inset 0 -2px 0 var(--rar)';title.title=grade.label;b.insertAdjacentHTML('afterbegin',skillFragmentIcon(f.id));}}}
    b.onclick=()=>play(r.id);list.append(b);
   }
   if(!records.length)list.append(element('p','color:#b8b8b8;','해당 조합의 참조 모션 없음'));
@@ -313,7 +324,7 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
   const loadout=element('div','display:grid;grid-template-columns:1fr 1fr;gap:.4rem;margin:.4rem 0;');
   equipSelect=element('select',selectStyle);equipSelect.setAttribute('aria-label','실제 무기 장착');for(const [k,v] of Object.entries(TYPES))option(equipSelect,k,v+' 장착');equipSelect.value=weaponType();
   equipSelect.onchange=()=>{equipWeapon(equipSelect.value);render();};
-  const clearSkill=element('button',buttonStyle,'스킬 해제');clearSkill.onclick=()=>{stop();fragmentId=null;refreshStatus();render();};loadout.append(equipSelect,clearSkill);
+  const clearSkill=element('button',buttonStyle,'스킬 해제');clearSkill.onclick=()=>{stop();fragmentId=null;effectId=null;refreshStatus();render();};loadout.append(equipSelect,clearSkill);
   const actions=element('div','display:flex;gap:.4rem;');
   const replay=element('button',buttonStyle,'다시 재생'),end=element('button',buttonStyle,'재생 중지');
   replay.onclick=replayLast;end.onclick=()=>{stop(false);dialog.close();};actions.append(replay,end);
@@ -360,5 +371,5 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
  function context(){return {weaponType:weaponType(),equipmentKey:worldEquipment?worldKey():equipped()?.definitionId??null,motionRegistry:registry,canExecute:fragment=>!!registry&&(!worldEquipment||!!worldEquipment()&&!!getWeapons().right)&&fragment.weaponTypes.includes(weaponType())};}
  function prepareExternal(){if(!registry||!castAllowed()||active||paidRunner.isActive()||runner.isActive()||(worldEquipment?!worldEquipment()||!getWeapons().right||!worldGripReady():!carry?.ready))return false;try{return syncGear(true)&&!!gear;}catch(error){console.error('Authored combat preparation',error);return false;}}
  function playExternal(step,index,receipt){const fragment=productionSkillFragment(step.action,context());if(!fragment||fragment.timing.mode!=='motion'||active||!castAllowed()||!gear||!receipt||(worldEquipment&&gearKey!==worldKey()))return false;return play(fragment.motionId,false,false,true,{step,index,receipt,external:true});}
- return {guard,prepareRootMotion,update,updateTraversal,stop,attach,attack,load,context,prepareExternal,playExternal,equipWeapon,equipSkill,playSequence,get equippedWeapon(){return equipped();},get equippedSkill(){return currentSkill()?.id??null;},get equippedFragmentId(){return fragmentId;},get selectedRecord(){return currentSkill();},get paidActive(){return paidRunner.isActive();},get weaponObject(){return gear?.weapon??null;},get castCount(){return casts;},get active(){return active?.id??null;},get paused(){return paused;},get visuals(){return (props??tail??gear)?.stats()??null;},get sequence(){return sequence?{id:sequence.recipe.id,index:sequence.index}:null;}};
+ return {guard,prepareRootMotion,update,updateTraversal,stop,attach,attack,load,context,prepareExternal,playExternal,equipWeapon,equipSkill,selectEffect,playSequence,get equippedWeapon(){return equipped();},get equippedSkill(){return currentFragment()?.motionId??null;},get selectedEffectId(){return effectId;},get equippedFragmentId(){return fragmentId;},get selectedRecord(){return currentSkill();},get paidActive(){return paidRunner.isActive();},get weaponObject(){return gear?.weapon??null;},get castCount(){return casts;},get active(){return active?.id??null;},get paused(){return paused;},get visuals(){return (props??tail??gear)?.stats()??null;},get sequence(){return sequence?{id:sequence.recipe.id,index:sequence.index}:null;}};
 }

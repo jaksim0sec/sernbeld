@@ -21,18 +21,22 @@ assert.equal(runner.start(plan).ok,true);assert.equal(stats.current('mana'),90);
 console.log('lab authored action plan PASS');
 
 import {readFileSync} from 'node:fs';
-import {skillFragments,createSkillFragmentRegistry,validateSkillFragmentMotionBindings,productionSkillFragment} from '../src/core/skill-fragments.js';
+import {skillFragments,createSkillFragmentRegistry,validateSkillFragmentMotionBindings,productionSkillFragment,effectResources,skillFragmentIcon} from '../src/core/skill-fragments.js';
 import {labActionPolicy} from '../src/core/combat-actions.js';
 
 const authored=JSON.parse(readFileSync(new URL('../assets/motions/claude-v1/combat.json',import.meta.url),'utf8'));
 const motionLookup=new Map(authored.map(m=>[m.id,m]));
-assert.equal(skillFragments.list().length,authored.length+1);
+assert.equal(skillFragments.list().length,authored.length-1);
+assert.equal(effectResources.list().length,2);
+assert.equal(new Set([...skillFragments.list(),...effectResources.list()].map(f=>skillFragmentIcon(f.id))).size,19);
+for(const f of skillFragments.list())assert(skillFragmentIcon(f.id).includes('data-skill-icon="'+f.id+'"'));
 assert.equal(validateSkillFragmentMotionBindings(skillFragments,motionLookup),true);
 assert.equal(skillFragments.list().filter(f=>f.handlerId==='authored-combat').length,11);
 assert.equal(skillFragments.list().filter(f=>f.availability==='production'&&f.timing.mode==='motion').length,4);
-assert.equal(skillFragments.list().filter(f=>f.availability==='preview').length,7);
+assert.equal(skillFragments.list().filter(f=>f.availability==='preview').length,5);
 for(const clip of authored){
  const fragment=skillFragments.getByMotion(clip.id);
+ if(!fragment){const effect=effectResources.getByMotion(clip.id);assert(effect);assert.equal(skillFragments.get(effect.legacyId),null);assert.equal(productionSkillFragment(effect.id),null);assert.equal(createLabActionPlan(clip),null);assert.equal(effectResources.resolve(effect.legacyId),effect);continue;}
  assert.equal(fragment.motionId,clip.id);
  assert.equal(fragment.fxId,clip.id);
  assert.deepEqual(fragment.weaponTypes,clip.weaponTypes);
