@@ -159,7 +159,7 @@ try{
    turns:stages.slice(1).map((s,i)=>angle(s.heading,stages[i].heading)),progress:d.statReport().progress};
  });
  assert(reaim.result.ok&&reaim.progress.state==='finished'&&reaim.changes.every(n=>n<1e-8),JSON.stringify(reaim));
- assert(reaim.frames.every(n=>n>=30&&n<=35),JSON.stringify(reaim));
+ assert(reaim.frames.every(n=>n>=38&&n<=42),JSON.stringify(reaim));
  assert(Math.abs(reaim.turns[0]+.62)<.02&&Math.abs(reaim.turns[1]+.44)<.05&&Math.abs(reaim.turns[2])<.01,JSON.stringify(reaim));
 
  const airborne=await page.evaluate(()=>{

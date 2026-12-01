@@ -6,7 +6,7 @@ import {createItemRuntime,extendItemDefinitions} from '../../core/shared-items.j
 import {createSkillRunner,createResourceActionRunner} from '../../core/skill-runner.js';
 import {createLabActionPlan,createPlayerSkillAim,labActionPolicy} from '../../core/combat-actions.js';
 import {validManaNature,defaultManaNature} from '../../core/mana-natures.js';
-import {productionSkillFragment,skillFragments,fragmentMotionMatches,motionRecoveryStart,playerMotionDuration,skillFragmentGrade,skillFragmentIcon,effectResources} from '../../core/skill-fragments.js';
+import {productionSkillFragment,skillFragments,fragmentMotionMatches,PLAYER_RECOVERY_RATE,motionRecoveryStart,playerMotionDuration,skillFragmentGrade,skillFragmentIcon,effectResources} from '../../core/skill-fragments.js';
 
 const CATS=[['combat','전투'],['stance','기본 자세'],['reaction','상태 반응'],['social','대화'],['carry','운반'],['life','생활'],['emotion','감정'],['food','식사']];
 const TYPES={none:'맨손',sword:'한손검',greatsword:'대검',spear:'장창',wand:'마법봉',bow:'활'};
@@ -233,7 +233,12 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
  }
  function motionDelta(action,dt){
   const delta=dt*action.speed;
-  return delta+Math.max(0,delta-Math.max(0,action.recovery-action.elapsed));
+  return delta+(PLAYER_RECOVERY_RATE-1)*Math.max(0,delta-Math.max(0,action.recovery-action.elapsed));
+ }
+ // Preserve a real-time .18 s blend at the end of paid recovery, without
+ // fading into idle before the authored recovery starts. Other clips are unchanged.
+ function motionExitFade(action,duration){
+  return action.paid&&action.recovery<duration?Math.min(duration-action.recovery,.18*action.speed*PLAYER_RECOVERY_RATE):.18;
  }
  function prepareRootMotion(dt){
   const a=active,r=a?.root;if(!r||!castAllowed())return null;
@@ -289,7 +294,7 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
    const next=sequence?sequence.recipe.steps[sequence.index+1]?.id:NEXT[a.id];
    const hold=!sequence&&HOLD_END.has(a.id);
    const repeatEnd=!a.cast&&repeat&&!next;
-   if(Number.isFinite(stageDuration)&&!next&&!hold&&!repeatEnd)blendGesturePose(actor,base,smooth((a.elapsed-(stageDuration-.18))/.18));
+   if(Number.isFinite(stageDuration)&&!next&&!hold&&!repeatEnd){const fade=motionExitFade(a,stageDuration);blendGesturePose(actor,base,smooth((a.elapsed-(stageDuration-fade))/fade));}
    actor.group.updateWorldMatrix(true,true);
    lastPose=captureGesturePose(actor);props?.update(time,step*(a.cast?1:rate));
    if(worldEquipment&&gear?.weapon)gear.weapon.visible=false;

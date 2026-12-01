@@ -122,13 +122,15 @@ export function storableSkillFragment(id) {
   const fragment=skillFragments.get(id);
   return fragment?.availability==='production'&&fragment.unlock.type==='basic'?fragment:null;
 }
+// Keep the authored recovery recognizable without restoring the old inter-stage wait.
+export const PLAYER_RECOVERY_RATE=1.25;
 export function motionRecoveryStart(motion){
   const tail=motion.referencePhases?.at(-1);
   return tail?.[2]==='Recover'&&tail[3]!==1?tail[0]:motion.duration;
 }
 export function playerMotionDuration(motion){
   const start=motionRecoveryStart(motion);
-  return start+(motion.duration-start)/2;
+  return start+(motion.duration-start)/PLAYER_RECOVERY_RATE;
 }
 
 export function productionSkillFragment(id,context) {
