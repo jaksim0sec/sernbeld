@@ -13,7 +13,7 @@ const wideMelee={'greatsword.gsweep':.15,'greatsword.gspin':-1};
 const splash=new Set(['greatsword.gslam','wand.thunder','wand.nova','wand.bloomcast','bow.rain']);
 const targetedGround=new Set(['wand.thunder','wand.bloomcast','bow.rain']);
 // Shared receipt-backed contact adapter: fragments supply data, resolver owns damage.
-export function createAuthoredContactHandler({resolver,sourceId,authority,abilityId,onBegin=()=>{}}){
+export function createAuthoredContactHandler({resolver,sourceId,authority,abilityId,groundAt,onBegin=()=>{}}){
  let casts=new WeakMap();
  const handle=({kind,record,origin,forward,castToken,from,to,radius,receipt,actionId})=>{
   if(!castToken||typeof castToken!=='object')return null;
@@ -34,11 +34,16 @@ export function createAuthoredContactHandler({resolver,sourceId,authority,abilit
    const ranged=fragment.contactKinds.includes('segment')||targetedGround.has(fragment.id);
    const range=fragment.id==='wand.thunder'?4.2:fragment.id==='wand.bloomcast'?4.8:fragment.id==='bow.rain'?6:ranged?8:current.reach+.35;
    const assisted=resolver.aim(sourceId,origin,forward,{range,angle:ranged?15:20});
-   stage.aimPoint=assisted?.point;
-   const aim={point:assisted?.point,feet:assisted?.feet,forward,place:point=>{
-    const lifted={...point,y:point.y+.8};
-    const clipped=resolver.placement({...origin,y:point.y+.8},lifted);
-    return {...clipped,y:point.y};
+   // Both the pose and hit geometry use the heading chosen at commitment.
+   const direction=assisted?{x:assisted.point.x-origin.x,y:assisted.point.y-origin.y,z:assisted.point.z-origin.z}:forward;
+   stage.forward=direction;
+   const aim={point:assisted?.point,feet:assisted?.feet,forward:direction,place:point=>{
+    const feet=origin.y-.85;
+    const intendedFloor=groundAt?.(point.x,point.z,feet);
+    const height=(Number.isFinite(intendedFloor)?intendedFloor:point.y)+.8;
+    const clipped=resolver.placement({...origin,y:height},{...point,y:height});
+    const floor=groundAt?.(clipped.x,clipped.z,feet);
+    return {...clipped,y:Number.isFinite(floor)?floor+.025:point.y};
    }};
    return aim;
   }
@@ -49,7 +54,7 @@ export function createAuthoredContactHandler({resolver,sourceId,authority,abilit
   if(kind==='area')return resolver.area(active.cast,origin,radius);
   if(kind==='melee'&&origin&&forward){
    if(fragment.id==='greatsword.gslam'&&active.cast.mana>0)return false;
-   if(active.aimPoint)forward={x:active.aimPoint.x-origin.x,z:active.aimPoint.z-origin.z};
+   forward=active.forward??forward;
    const minDot=wideMelee[fragment.id]??.4;
    return resolver.area(active.cast,{x:origin.x,y:origin.y+.85,z:origin.z},active.reach,{forward,minDot}).length>0;
   }
@@ -66,7 +71,7 @@ export function executeThrustStage({resolver,sourceId,receipt,basePower,origin,f
  const direction=target?{x:target.x-origin.x,y:target.y-origin.y,z:target.z-origin.z}:forward;
  const distance=target?Math.hypot(direction.x,direction.y,direction.z):n;
  const to={x:origin.x+direction.x/distance*reach,y:origin.y+direction.y/distance*reach,z:origin.z+direction.z/distance*reach};
- return {cast,impact:resolver.segment(cast,origin,to,.12)};
+ return {cast,direction,impact:resolver.segment(cast,origin,to,.12)};
 }
 
 // Approval-gated policies. No live defaults for gain, status or non-attack mana.

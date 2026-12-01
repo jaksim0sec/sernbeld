@@ -31,7 +31,7 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
  const definitions=extendItemDefinitions(Object.fromEntries(Object.keys(TYPES).filter(k=>k!=='none').map(k=>['lab_'+k,{name:TYPES[k],kind:'weapon',value:0,dmg:0,rate:1,reach:0}])));
  const inventory=worldEquipment?null:createItemRuntime({data:{},write:()=>true},()=>definitions);
  if(inventory){inventory.initialize();for(const k of Object.keys(TYPES))if(k!=='none')inventory.add('lab_'+k);}
- let gear=null,gearActor=null,stance=null,carry=null,stanceClock=0,stanceMove=0,fragmentId=null,effectId=null,casts=0,equipSelect=null,quickWeapons=null,quickSkills=null,quickType=null;
+ let externalIntent=null,gear=null,gearActor=null,stance=null,carry=null,stanceClock=0,stanceMove=0,fragmentId=null,effectId=null,casts=0,equipSelect=null,quickWeapons=null,quickSkills=null,quickType=null;
  const equipped=()=>worldEquipment?worldEquipment()?.item??null:inventory.equipped('right')??inventory.equipped('left');
  const weaponType=()=>worldEquipment?worldEquipment()?.type??'none':equipped()?.definitionId.slice(4)??'none';
  const worldKey=()=>worldEquipment?.()?.key??null;let gearKey=null;
@@ -181,16 +181,32 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
   const sampler=registry.sample(id,{...gestureRigMetrics(T,actor),seatHeight:.53});
   actor._schoolyardMotion?.cancel();
   if(!cast&&!getThird())setThird(true,{persist:false});
-  active={id,record,actor,sampler,elapsed:0,from,cast,paid,speed:paid?.step.speed??1,teleportId:getPlayer().teleportId,fade:transition?.18:.22};
+  const lastContact=cast?record.referencePhases?.findLast(phase=>phase[3]===1)?.[1]:null;
+  active={id,record,actor,sampler,elapsed:0,from,cast,paid,lastContact,speed:paid?.step.speed??1,teleportId:getPlayer().teleportId,fade:transition?.18:.22};
   // Only explicitly authored combat translation belongs to the world root.
   // Keep anticipation, vertical motion and ordinary stationary previews local.
   const end=record.referenceEnd;
-  if(cast&&moveRoot&&end&&Math.hypot(end[0],end[1])>1e-5){
-   active.root={x:end[0],z:end[1],progress:0,start:sampler(0,0).hip,heading:actor.group.quaternion.clone()};
-  }
   if(!cast&&!transition&&!keepSequence)last={kind:'clip',id};
   try{
-   if(cast){if(props&&props!==gear)props.dispose();props=gear;gear.setVisible(true);const castToken={};active.castToken=castToken;const p=getPlayer(),cp=Math.cos(p.pitch);const accepted=onLabContact?.({kind:'begin',record,castToken,receipt:paid?.receipt,actionId:paid?.step.action??record.id,origin:{x:p.pos.x,y:p.pos.y+.9,z:p.pos.z},forward:{x:-Math.sin(p.yaw)*cp,y:Math.sin(p.pitch),z:-Math.cos(p.yaw)*cp}});if(paid&&!accepted){stop();return false;}const mp=paid?.step.mana;const neutral=!!paid&&mp===0;if(!gear.begin(record,{aim:paid?accepted:null,quality:neutral?0:quality,mana:paid?mp===0?0:Math.min(3,.5+mp/25):mana,neutral,nature:paid?(paid.step.nature??defaultManaNature(record.id)):previewNature,onCombatQuery:query=>onLabContact?.({...query,record,castToken})}))throw Error('Incompatible equipped weapon');}
+   if(cast){
+    if(props&&props!==gear)props.dispose();
+    props=gear;gear.setVisible(true);
+    const castToken={};active.castToken=castToken;
+    const p=getPlayer(),intent=paid?.external?externalIntent:p;
+    const {yaw,pitch}=intent,cp=Math.cos(pitch);
+    const forward={x:-Math.sin(yaw)*cp,y:Math.sin(pitch),z:-Math.cos(yaw)*cp};
+    const accepted=onLabContact?.({kind:'begin',record,castToken,receipt:paid?.receipt,actionId:paid?.step.action??record.id,origin:{x:p.pos.x,y:p.pos.y+.9,z:p.pos.z},forward});
+    if(paid&&!accepted){stop();return false;}
+    const direction=accepted?.forward;
+    active.yaw=direction&&Math.hypot(direction.x,direction.z)>1e-5?Math.atan2(direction.x,direction.z):yaw+Math.PI;
+    active.pitch=direction?Math.atan2(direction.y,Math.hypot(direction.x,direction.z)):pitch;
+    if(moveRoot&&end&&Math.hypot(end[0],end[1])>1e-5){
+     const heading=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),active.yaw);
+     active.root={x:end[0],z:end[1],progress:0,start:sampler(0,0).hip,heading};
+    }
+    const mp=paid?.step.mana,neutral=!!paid&&mp===0;
+    if(!gear.begin(record,{aim:paid?accepted:null,quality:neutral?0:quality,mana:paid?mp===0?0:Math.min(3,.5+mp/25):mana,neutral,nature:paid?(paid.step.nature??defaultManaNature(record.id)):previewNature,onCombatQuery:query=>onLabContact?.({...query,record,castToken})}))throw Error('Incompatible equipped weapon');
+   }
    else {gear?.setVisible(false);if(!props||!props.change(record)){props?.dispose();props=null;props=createGestureProps(T,actor,record,{quality,mana,getOrigin:()=>getPlayer().renderPos});}}
   }catch(error){console.error('Gesture props',error);stop();if(info)info.textContent='원본 소품/이펙트 생성 실패: '+error.message;return false;}
   if(worldEquipment&&gear?.weapon)gear.weapon.visible=false;
@@ -370,8 +386,8 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
  }
  async function load(){registry??=await (loading??=loadGestureRegistry()).catch(error=>{loading=null;throw error;});return registry;}
  function context(){return {weaponType:weaponType(),equipmentKey:worldEquipment?worldKey():equipped()?.definitionId??null,motionRegistry:registry,canExecute:fragment=>!!registry&&(!worldEquipment||!!worldEquipment()&&!!getWeapons()[worldEquipment()?.side??'right'])&&fragment.weaponTypes.includes(weaponType())};}
- function prepareExternal(){if(!registry||!castAllowed()||active||paidRunner.isActive()||runner.isActive()||(worldEquipment?!worldEquipment()||!getWeapons()[worldEquipment()?.side??'right']||!worldGripReady():!carry?.ready))return false;try{return syncGear(true)&&!!gear;}catch(error){console.error('Authored combat preparation',error);return false;}}
+ function prepareExternal(){if(!registry||!castAllowed()||active||paidRunner.isActive()||runner.isActive()||(worldEquipment?!worldEquipment()||!getWeapons()[worldEquipment()?.side??'right']||!worldGripReady():!carry?.ready))return false;try{if(!syncGear(true)||!gear)return false;const {yaw,pitch}=getPlayer();externalIntent={yaw,pitch};return true;}catch(error){console.error('Authored combat preparation',error);return false;}}
  function playExternal(step,index,receipt){const fragment=productionSkillFragment(step.action,context());if(!fragment||fragment.timing.mode!=='motion'||active||!castAllowed()||!gear||!receipt||(worldEquipment&&gearKey!==worldKey()))return false;return play(fragment.motionId,false,false,true,{step,index,receipt,external:true});}
  return {guard,prepareRootMotion,update,updateTraversal,stop,attach,attack,load,context,prepareExternal,playExternal,equipWeapon,equipSkill,selectEffect,playSequence,get equippedWeapon(){return equipped();},get equippedSkill(){return currentFragment()?.motionId??null;},get selectedEffectId(){return effectId;},get equippedFragmentId(){return fragmentId;},get selectedRecord(){return currentSkill();},get paidActive(){return paidRunner.isActive();},get weaponObject(){return gear?.weapon??null;},get castCount(){return casts;},get active(){return active?.id??null;},
-  get castActive(){return active?.cast===true;},get paused(){return paused;},get visuals(){return (props??tail??gear)?.stats()??null;},get sequence(){return sequence?{id:sequence.recipe.id,index:sequence.index}:null;}};
+  get castActive(){return active?.cast===true;},get castYaw(){return active?.yaw??null;},get castPitch(){return active?.pitch??null;},get recovering(){return active?.lastContact!=null&&active.elapsed>=active.lastContact;},get paused(){return paused;},get visuals(){return (props??tail??gear)?.stats()??null;},get sequence(){return sequence?{id:sequence.recipe.id,index:sequence.index}:null;}};
 }

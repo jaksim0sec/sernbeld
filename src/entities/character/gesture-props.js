@@ -7,7 +7,7 @@ import {resolveManaNature,tintMagicColor} from '../../core/mana-natures.js';
 
 export function createGestureProps(THREE,actor,record,{getCamera,quality=2,mana=1,persistent=false,getOrigin,getGround,actualWeapon}={}){
 // Validate capabilities before allocating a scene or touching the actor.
-const missing=["BoxGeometry","BufferAttribute","BufferGeometry","CanvasTexture","CatmullRomCurve3","CircleGeometry","Color","ConeGeometry","CylinderGeometry","DataTexture","Euler","ExtrudeGeometry","Float32BufferAttribute","Group","IcosahedronGeometry","InstancedBufferAttribute","InstancedBufferGeometry","InstancedMesh","LatheGeometry","Matrix4","Mesh","MeshBasicMaterial","MeshLambertMaterial","MeshToonMaterial","OctahedronGeometry","PlaneGeometry","PointLight","Quaternion","ShaderMaterial","Shape","Skeleton","SphereGeometry","TorusGeometry","TubeGeometry","Vector2","Vector3","Vector4"].filter(k=>typeof THREE[k]!=='function');
+const missing=["BoxGeometry","BufferAttribute","BufferGeometry","CanvasTexture","CatmullRomCurve3","CircleGeometry","Color","ConeGeometry","CylinderGeometry","DataTexture","Euler","ExtrudeGeometry","Float32BufferAttribute","Group","IcosahedronGeometry","InstancedBufferAttribute","InstancedBufferGeometry","InstancedMesh","LatheGeometry","Matrix4","Mesh","MeshBasicMaterial","MeshLambertMaterial","MeshToonMaterial","OctahedronGeometry","PlaneGeometry","PointLight","Quaternion","RingGeometry","ShaderMaterial","Shape","Skeleton","SphereGeometry","TorusGeometry","TubeGeometry","Vector2","Vector3","Vector4"].filter(k=>typeof THREE[k]!=='function');
 if(missing.length)throw Error('Incomplete gesture visual Three.js namespace: '+missing.join(', '));
 const worldEffects=persistent||record.category==='combat'||record.category==='reaction';
  const scene=new THREE.Group();scene.name=worldEffects?'gesture-world-effects':'gesture-preview-props';
@@ -15,7 +15,7 @@ const worldEffects=persistent||record.category==='combat'||record.category==='re
  // source recipes use a captured floor offset, including delayed descendants.
  let fxGround=0,castGround=0,onCombatQuery=null;
  // The equipped weapon persists, but each authored stage owns its FX context.
- let castOwner=null,fxOwner=null,castAim=null;
+ let castOwner=null,fxOwner=null,castAim=null,groundThreat=null,groundWindup=null;
  const isNeutralEffect=()=>fxOwner?.neutral===true;
  const isCurrentEffect=()=>!fxOwner||fxOwner===castOwner;
  const hideNeutralMesh=f=>{if(f.owner?.neutral&&f.mesh&&f.mesh.name!=='gesture-released-arrow')f.mesh.visible=false;};
@@ -584,9 +584,12 @@ function ring(pos, opts) {
 }
 
 // ---------------- dynamic point lights (pooled) ----------------
-const LIGHTS = [0, 1, 2, 3].map(() => { const l = new THREE.PointLight(0xffffff, 0, 8, 1.6); scene.add(l); return { l, t: 1, life: 1, peak: 0 }; });
+const LIGHTS = Array.from({length:persistent?1:4}, () => { const l = new THREE.PointLight(0xffffff, 0, 8, 1.6); scene.add(l); return { l, t: 1, life: 1, peak: 0 }; });
 function flashLight(pos, col, peak, life, dist = 7) {
   if(isNeutralEffect())return {l:{position:pos.clone()}};
+  // Brief local light remains at the source, while large flashes cannot
+  // flatten other actors' silhouettes across the whole fight.
+  if(fxOwner?.live){peak*=.5;life*=.55;dist*=.7;}
   const L = LIGHTS.reduce((a, b) => (a.t / a.life > b.t / b.life ? a : b));
   L.l.position.copy(pos); L.l.color.set(tintMagicColor(col,fxPalette)); L.l.distance = dist; L.t = 0; L.life = life; L.peak = peak;
   return L;
@@ -595,8 +598,8 @@ function updateLights(dt) { for (const L of LIGHTS) { L.t += dt; const k = Math.
 
 // ---------------- screen effects ----------------
 const SCREEN = { flash: 0, flashCol: new THREE.Color(1, 1, 1), aber: 0, hitstop: 0, slow: 0, slowK: 1, tint: 0 };
-function screenFlash(k, col = '#ffffff') { if(isNeutralEffect())return; SCREEN.flash = Math.max(SCREEN.flash, k); SCREEN.flashCol.set(tintMagicColor(col,fxPalette)); }
-function hitStop(sec) { if(!isCurrentEffect())return; SCREEN.hitstop = Math.max(SCREEN.hitstop, sec); }
+function screenFlash(k, col = '#ffffff') { if(isNeutralEffect()||fxOwner?.live)return; SCREEN.flash = Math.max(SCREEN.flash, k); SCREEN.flashCol.set(tintMagicColor(col,fxPalette)); }
+function hitStop(sec) { if(!isCurrentEffect()||fxOwner?.live)return; SCREEN.hitstop = Math.max(SCREEN.hitstop, sec); }
 function updateScreen(dt) {
   SCREEN.flash *= Math.exp(-dt * 11); SCREEN.aber *= Math.exp(-dt * 6);
   matFinal.uniforms.uFlash.value = SCREEN.flash; matFinal.uniforms.uFlashCol.value.copy(SCREEN.flashCol); matFinal.uniforms.uAber.value = SCREEN.aber;
@@ -617,7 +620,7 @@ function dustRing(pos, n, radius, speed, col = '#8a8790', size = 0.25) {
   for (let i = 0; i < n; i++) {
     const a = rand(0, Math.PI * 2), d = new THREE.Vector3(Math.cos(a), rand(0.05, 0.3), Math.sin(a));
     SMOKE.emit({ p: pos.clone().addScaledVector(d, radius * rand(0.3, 1)).setY(fxGround + 0.08), v: d.multiplyScalar(speed * rand(0.5, 1.2)), c: new THREE.Color(col).multiplyScalar(rand(0.7, 1.1)),
-      life: rand(0.7, 1.4), size: size * rand(0.6, 1.3), grow: 2.4, type: 3, drag: 2.6, grav: -0.3 });
+      life: fxOwner?.live?rand(.24,.52):rand(.7,1.4), size: size * rand(0.6, 1.3), grow: fxOwner?.live?1.45:2.4, type: 3, drag: 2.6, grav: -0.3 });
   }
 }
 
@@ -645,6 +648,7 @@ function crackTexture(seed, kind) {
 const CRACK_TEX = {}; function getCrackTex(kind) { return CRACK_TEX[kind] || (CRACK_TEX[kind] = crackTexture(kind === 'frost' ? 77 : 1234, kind)); }
 function groundDecal(pos, size, opts) {
   const o = Object.assign({ kind: 'crack', hot: '#ff7a2e', cool: '#2b2228', life: 3.2, k: 4, yaw: rand(0, 6.28) }, opts);
+  if(fxOwner?.live){o.life=Math.min(o.life,.85);o.k*=.55;}
   const u = { tMap: { value: getCrackTex(o.kind) }, uT: { value: 0 }, uHot: { value: HDR(o.hot, o.k) }, uCool: { value: new THREE.Color(o.cool) }, uKind: { value: o.kind === 'frost' ? 1 : 0 } };
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4,
     vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
@@ -656,7 +660,7 @@ function groundDecal(pos, size, opts) {
           float a=m.r*grow*fade; gl_FragColor=vec4(c + uHot*heat*m.r*0.6, a*0.95); }
         else { vec3 c=mix(vec3(0.75,0.92,1.0), vec3(1.6,2.2,2.6), m.r*0.5); float a=m.r*grow*fade*0.8; gl_FragColor=vec4(c, a); } }`
   }));
-  mesh.rotation.set(-Math.PI / 2, 0, o.yaw); mesh.position.copy(pos).setY(fxGround + 0.012); mesh.renderOrder = 2;
+  mesh.rotation.set(-Math.PI / 2, 0, o.yaw); mesh.position.copy(pos);mesh.position.y+=.012;mesh.renderOrder = 2;
   addFx({ mesh, update(t) { u.uT.value = Math.min(t / o.life, 1); return t < o.life; } });
 }
 
@@ -665,7 +669,8 @@ const ROCK_GEO = (() => { const g = new THREE.IcosahedronGeometry(1, 0); const p
 const ROCK_MAT = toonMat('#5a6072', { rim: '#ffb27a', rimK: 0.5 }); ROCK_MAT.userData.keep = true;
 function rocks(pos, n, opts) {
   const o = Object.assign({ speed: [2, 5], up: [3, 6], size: [0.04, 0.12], life: 1.6, spread: 1 }, opts);
-  const im = new THREE.InstancedMesh(ROCK_GEO, ROCK_MAT, n); im.castShadow = true; im.frustumCulled = false;
+  if(fxOwner?.live)o.life=Math.min(o.life,.64);
+  const im = new THREE.InstancedMesh(ROCK_GEO, ROCK_MAT, n); im.castShadow = !fxOwner?.live; im.frustumCulled = false;
   const st = []; for (let i = 0; i < n; i++) { const a = rand(0, 6.28); const sp = rand(...o.speed);
     st.push({ p: pos.clone().add(new THREE.Vector3(Math.cos(a) * 0.3, 0.05, Math.sin(a) * 0.3)), v: new THREE.Vector3(Math.cos(a) * sp * o.spread, rand(...o.up), Math.sin(a) * sp * o.spread), s: rand(...o.size), r: new THREE.Euler(rand(0, 6), rand(0, 6), 0), w: new THREE.Vector3(rand(-9, 9), rand(-9, 9), rand(-9, 9)) }); }
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
@@ -1398,22 +1403,23 @@ const GALE = (function () {
   });
 
   // ---- Meteor Smash ----
+  const slamCharge=.2,slamContact=.46;
   block('gslam', {
     name: 'Meteor Smash', tag: 'overhead · fire fissure', cls: 'greatsword', color: EMB, weapon: 'greatsword',
     keys: [C[0], sl(9, 0.34), sl(10, 0.46), sl(11, 0.66), sl(12, 1.1), sl(13, 1.5), K(2.0, 'io', place(I, 0, 0.22, 0))],
     dur: 2.0, hold: 0.34, hit: 0.44, rec: 0.7, chainAt: 1.2, end: [0, 0.22, 0],
     phases: [[0, 0.34, 'Heave'], [0.34, 0.66, 'Smash', 1], [0.66, 2.0, 'Recover']],
     events: [
-      { t: 0.2, fn: c => { c.trail(true, { col: EMB, core: HOT, life: 0.22, from: 0.1, k: 3.4 + 0.4 * c.m }); c.glow(1 + 0.5 * c.m); c.charGlow(EMB, 0.2 + 0.15 * c.m, 0.8); c.sweep(0, 0.22); } },
+      { t: slamCharge, fn: c => { c.areaRadius=1.4+.9*c.m;c.allowGroundEscape(c.areaRadius,slamCharge,slamContact);c.trail(true, { col: EMB, core: HOT, life: 0.22, from: 0.1, k: 3.4 + 0.4 * c.m }); c.glow(1 + 0.5 * c.m); c.charGlow(EMB, 0.2 + 0.15 * c.m, 0.8); c.sweep(0, 0.22); } },
       { t: 0.26, until: 0.46, fn: c => emb(c, Math.max(1, Math.round(3 * c.m)), { speed: 1.4, life: [0.2, 0.45], size: [0.016, 0.034], grav: -1, stretch: 0.06, from: 0.2 }) },
-      { t: 0.46, fn: c => {
+      { t: slamContact, fn: c => {
         const m = c.m, fwd = c.dir(0, 0, 1), side = c.dir(1, 0, 0), p = c.tip().setY(fxGround + 0.02);
-        if(!isNeutralEffect())onCombatQuery?.({kind:'area',origin:p.clone().add(V(0,.8,0)),radius:1.4+.9*m});
+        if(!isNeutralEffect())onCombatQuery?.({kind:'area',origin:p.clone().add(V(0,.8,0)),radius:c.areaRadius});
         c.trail(false); c.arc(0.3, 0.46, { col: EMB, core: HOT, life: 0.5, ext: 0.4, width: 0.8 + 0.25 * m, k: 3.6 + 0.3 * m });
         c.stop(0.08); c.shake(0.035, fwd.clone().multiplyScalar(-0.05)); c.flash(0.22, '#ffd9a8'); SCREEN.aber = 0.006 * m;
         flashLight(p.clone().setY(fxGround + 0.7), EMB, 14 + 10 * m, 0.9, 10); c.rune(0.3 + 0.25 * m, EMB);
         groundDecal(p, 2.2 + 1.6 * m, { kind: 'crack', hot: EMB, life: 2.4 + 0.6 * m, k: 4 + m, yaw: Math.atan2(fwd.x, fwd.z) });
-        ring(p.clone().setY(fxGround + 0.04), { r0: 0.1, r1: 1.4 + 0.9 * m, life: 0.5, col: GOLD, k: 3.2, thick: 0.2 });
+        ring(p.clone().setY(fxGround + 0.04), { r0: 0.1, r1: c.areaRadius, life: 0.5, col: GOLD, k: 3.2, thick: 0.2 });
         if (m > 0.8) ring(p.clone().setY(fxGround + 0.05), { r0: 0.3, r1: 2.2 + 1.4 * m, life: 0.9, col: EMB, k: 1.6, thick: 0.08, delay: 0.05 });
         pillar(p, { h: 1.2 + 1.2 * m, r: 0.3 + 0.08 * m, col: EMB, k: 3.4, life: 0.6 });
         rocks(p, Math.round(8 + 8 * m), { speed: [1.5, 2 + 1.5 * m], up: [3, 4 + 2 * m], size: [0.04, 0.13], life: 1.8 });
@@ -1488,6 +1494,7 @@ function mirrorPose(p) {
   boltBlock('bolt', false); boltBlock('boltL', true);
 
   // ---- Thunder Call ----
+  const thunderCue=.04,thunderStrike=.42;
   block('thunder', {
     name: 'Thunder Call', tag: 'sky circle · lightning', cls: 'mage', color: VIO, weapon: 'wand',
     keys: [
@@ -1506,21 +1513,21 @@ function mirrorPose(p) {
     dur: 1.3, hold: 0.3, hit: 0.42, rec: 0.62, chainAt: 0.8, end: [0, 0.12, 0],
     phases: [[0, 0.3, 'Call'], [0.3, 0.6, 'Strike', 1], [0.6, 1.3, 'Recover']],
     events: [
-      { t: 0.04, fn: c => { const m = c.m, tgt = c.groundTarget(c.at(0, 0.03, 2.6 + 0.3 * m)); c.tgt = tgt;
-        magicCircle(tgt, UP, { size: 1.0 + 0.6 * m, col: VIO, life: 1.3, hold: 0.7, spin: 1.4 });
-        if (m >= 1) magicCircle(tgt.clone().setY(fxGround + 4.2), new THREE.Vector3(0, -1, 0), { size: 1.4 + 0.6 * m, col: VIO, k: 2, life: 1.2, hold: 0.6, spin: -1 }); } },
-      { t: 0.06, until: 0.42, fn: c => { gather(c, c.tip(), VIO, Math.max(1, Math.round(2 * c.m)), 0.3); if (Math.random() < 0.15 * c.m) { const h = c.tip(); lightning(h, h.clone().add(new THREE.Vector3(rand(-0.4, 0.4), rand(0.1, 0.5), rand(-0.4, 0.4))), { col: VIO, width: 0.02, life: 0.12, branches: 0, rough: 0.4 }); } } },
-      { t: 0.42, fn: c => {
-        const m = c.m, tgt = c.tgt || c.groundTarget(c.at(0, 0.03, 2.6)), n = 1 + Math.floor(m);
-        onCombatQuery?.({kind:'area',origin:tgt.clone().add(V(0,.8,0)),radius:1.2+1.0*m});
+      { t: thunderCue, fn: c => { const m=c.m,tgt=c.groundTarget(c.at(0,.03,2.6+.3*m));
+        c.tgt=tgt;c.area={center:tgt,radius:1.2+m};
+        if(!c.warnGround(c.area,VIO,thunderCue,thunderStrike))magicCircle(tgt,UP,{size:1+.6*m,col:VIO,life:.48,hold:.24,spin:1.4}); } },
+      { t: 0.06, until: thunderStrike, fn: c => { gather(c, c.tip(), VIO, Math.max(1, Math.round(2 * c.m)), 0.3); if (Math.random() < 0.15 * c.m) { const h = c.tip(); lightning(h, h.clone().add(new THREE.Vector3(rand(-0.4, 0.4), rand(0.1, 0.5), rand(-0.4, 0.4))), { col: VIO, width: 0.02, life: 0.12, branches: 0, rough: 0.4 }); } } },
+      { t: thunderStrike, fn: c => {
+        const m=c.m,{center:tgt,radius}=c.area,n=1+Math.floor(m);
+        c.strikeGround(c.area);
         for (let i = 0; i < n; i++) { const off = i ? new THREE.Vector3(rand(-0.5, 0.5) * m * 0.6, 0, rand(-0.5, 0.5) * m * 0.6) : new THREE.Vector3();
-          addFx({ delay: i * 0.07, update() { lightning(tgt.clone().add(off).setY(fxGround + 4.2), tgt.clone().add(off), { col: VIO, width: 0.06 + 0.03 * m, life: 0.35 + 0.1 * m, branches: 2 + Math.round(m * 2) }); return false; } }); }
+          addFx({ delay: i * 0.07, update() { lightning(tgt.clone().add(off).add(V(0,4.2,0)), tgt.clone().add(off), { col: VIO, width: 0.06 + 0.03 * m, life: 0.35 + 0.1 * m, branches: 2 + Math.round(m * 2) }); return false; } }); }
         c.shake(0.02 + 0.01 * m); c.stop(0.05); c.flash(0.25, '#e8dcff'); SCREEN.aber = 0.006 * m;
-        flashLight(tgt.clone().setY(fxGround + 1.2), VIO, 16 + 10 * m, 0.6, 10); c.rune(0.25 + 0.2 * m, VIO);
+        flashLight(tgt.clone().add(V(0,1.2,0)), VIO, 16 + 10 * m, 0.6, 10); c.rune(0.25 + 0.2 * m, VIO);
         groundDecal(tgt, 1.6 + 1.2 * m, { kind: 'crack', hot: VIO, cool: '#231c2e', life: 2.2, k: 4 });
-        ring(tgt.clone().setY(fxGround + 0.05), { r0: 0.1, r1: 1.2 + 1.0 * m, life: 0.5, col: VIO, k: 3, thick: 0.2 });
+        ring(tgt.clone().add(V(0,.05,0)), { r0: 0.1, r1: radius, life: 0.5, col: VIO, k: 3, thick: 0.2 });
         pillar(tgt, { h: 4.2, r: 0.18 + 0.1 * m, col: VIO, k: 3, life: 0.4 });
-        burst(tgt.clone().setY(fxGround + 0.1), Math.round(20 + 20 * m), { col: [HDR(VIO, 3), HDR(WHITE, 3)], speed: [2, 4 + 3 * m], life: [0.15, 0.5], size: [0.012, 0.03], type: 1, dir: UP, spread: 1.4, grav: 6, drag: 1, stretch: 0.06 });
+        burst(tgt.clone().add(V(0,.1,0)), Math.round(20 + 20 * m), { col: [HDR(VIO, 3), HDR(WHITE, 3)], speed: [2, 4 + 3 * m], life: [0.15, 0.5], size: [0.012, 0.03], type: 1, dir: UP, spread: 1.4, grav: 6, drag: 1, stretch: 0.06 });
         dustRing(tgt, Math.round(10 + 8 * m), 0.4, 2 + m, '#6f6a80', 0.28);
       } },
       { t: 0.5, until: 1.0, fn: c => { if (Math.random() < 0.12 * c.m && c.tgt) { const a = c.tgt.clone().add(new THREE.Vector3(rand(-0.6, 0.6), 0.05, rand(-0.6, 0.6))); lightning(a, a.clone().add(new THREE.Vector3(rand(-0.4, 0.4), rand(0.1, 0.4), rand(-0.4, 0.4))), { col: VIO, width: 0.02, life: 0.1, branches: 0 }); } } },
@@ -1640,10 +1647,11 @@ function mirrorPose(p) {
       const from=g.position.clone();v.y -= o.grav * dt; g.position.addScaledVector(v, dt);
       const impact=query?.({kind:'segment',from,to:g.position.clone(),radius:.06});if(impact){g.position.copy(impact.point);o.onHit?.(g.position.clone());return false;} dist += v.length() * dt; st.scale.z = Math.max(Math.min(o.trail * o.s, dist * 0.8), 0.001); g.quaternion.setFromUnitVectors(q, v.clone().normalize());
       if (!plain&&Math.random() < o.spark) PFX.emit({ p: g.position.clone(), v: v.clone().multiplyScalar(-0.04).add(V(rand(-0.3, 0.3), rand(-0.3, 0.3), rand(-0.3, 0.3))), c: HDR(Math.random() < 0.3 ? WHITE : o.col, 2.4), life: rand(0.15, 0.35), size: rand(0.008, 0.016) * o.s, type: 1, drag: 2, stretch: 0.03 });
-      if (o.ground && g.position.y < fxGround + 0.03 && v.y < 0) {
-        const p = g.position.clone().setY(fxGround + 0.02); stuck = 0; g.position.y = fxGround + 0.03 + 0.25 * o.s * Math.max(-v.clone().normalize().y, 0) * 0.2;
-        ring(p.clone().setY(fxGround + 0.03), { r0: 0.04, r1: 0.45 * o.s, life: 0.35, col: o.col, k: 2.4, thick: 0.25 });
-        burst(p.clone().setY(fxGround + 0.05), Math.round(8 * o.s), { col: [HDR(o.col, 2.6), HDR(WHITE, 2.6)], speed: [1, 3], life: [0.15, 0.35], size: [0.01, 0.02], type: 1, dir: V(0, 1, 0), spread: 0.9, grav: 4, stretch: 0.04 });
+      const floor=o.floorY??fxGround;
+      if (o.ground && g.position.y < floor + 0.03 && v.y < 0) {
+        const p = g.position.clone().setY(floor + 0.02); stuck = 0; g.position.y = floor + 0.03 + 0.25 * o.s * Math.max(-v.clone().normalize().y, 0) * 0.2;
+        ring(p.clone().setY(floor + 0.03), { r0: 0.04, r1: 0.45 * o.s, life: 0.35, col: o.col, k: 2.4, thick: 0.25 });
+        burst(p.clone().setY(floor + 0.05), Math.round(8 * o.s), { col: [HDR(o.col, 2.6), HDR(WHITE, 2.6)], speed: [1, 3], life: [0.15, 0.35], size: [0.01, 0.02], type: 1, dir: V(0, 1, 0), spread: 0.9, grav: 4, stretch: 0.04 });
         dustRing(p, 3, 0.1, 0.8, '#8a8790', 0.12);
         if (o.onHit) o.onHit(p); return true;
       }
@@ -1770,17 +1778,32 @@ function mirrorPose(p) {
       { t: 0.39, fn: c => {
         const m = c.m, r = loose(c, { s: 1.1 + 0.3 * m, glow: 3, trail: 1.8, speed: 30, life: 0.3, ground: false,aim:false,combatQuery:false });
         if (!r) return; muzzle(c, r, GOLD, 1 + m); c.shake(0.008); flashLight(r.p.clone().addScaledVector(r.dir, 0.8), GOLD, 3, 0.25);
-        const ctr = c.groundTarget(c.at(0, 0, 3.6 + 0.4 * m)), R = 1.0 + 0.4 * m, n = Math.round(10 + 12 * m);
-        // telegraph circle, then the volley falls
-        addFx({ delay: 0.25, update(t) { if (t <= 0) return true; magicCircle(ctr.clone().setY(fxGround + 0.03), V(0, 1, 0), { size: R * 2.4, col: GOLD, k: 2.2, life: 1.3, hold: 0.8, spin: 0.6 }); return false; } });
-        const sky = c.dir(-0.25, 1, -0.55),combatQuery=onCombatQuery;
+        const ctr=c.groundTarget(c.at(0,0,3.6+.4*m)),R=1+.4*m,n=Math.round((10+12*m)*FXQ.q);
+        const sky=c.dir(-.25,1,-.55),combatQuery=onCombatQuery;
+        const impactDelay=.78,fallSpeed=22;
         combatQuery?.({kind:'release'});
-        addFx({delay:.78,update(t){if(t<=0)return true;combatQuery?.({kind:'area',origin:ctr.clone().add(V(0,.8,0)),radius:R});return false;}});
-        for (let i = 0; i < n; i++) { const a = rand(0, 6.28), rr = R * Math.sqrt(Math.random()), hit = ctr.clone().add(V(Math.cos(a) * rr, 0, Math.sin(a) * rr));
-          const from = hit.clone().addScaledVector(sky, 7), dir = hit.clone().sub(from).normalize();
-          addFx({ delay: 0.45 + rand(0, 0.45), update(t) { if (t <= 0) return true; fireArrow(from, dir, { s: 0.9 + 0.2 * m, glow: 2.6, trail: 1.4, speed: 22, life: 1.2, spark: 0.4, combatQuery:false }); return false; } }); }
-        addFx({ delay: 1.0, update(t) { if (t <= 0) return true; ring(ctr.clone().setY(fxGround + 0.04), { r0: 0.2, r1: R * 1.8, life: 0.6, col: GOLD, k: 2.6, thick: 0.12 }); flashLight(ctr.clone().setY(fxGround + 0.8), GOLD, 10 + 6 * m, 0.5, 8); addShake(0.01 + 0.006 * m);
-          if (m >= 1.6) pillar(ctr, { h: 3, r: R * 0.5, col: GOLD, k: 2.4, life: 0.5 }); return false; } });
+        addFx({delay:.25,update(){
+          magicCircle(ctr,Y_AXIS,{size:2*R,col:GOLD,k:2.2,life:impactDelay-.25,hold:.25,spin:.6});
+          return false;
+        }});
+        // The descending arrows arrive with the shared area contact. Embedded
+        // arrows can remain as impact feedback after the danger has passed.
+        for(let i=0;i<n;i++){
+          const a=rand(0,6.28),rr=R*Math.sqrt(Math.random()),hit=ctr.clone().add(V(Math.cos(a)*rr,0,Math.sin(a)*rr));
+          const distance=7-rr,fallTime=distance/fallSpeed;
+          const from=hit.clone().addScaledVector(sky,distance),dir=hit.clone().sub(from).normalize();
+          addFx({delay:impactDelay-fallTime,update(){
+            fireArrow(from,dir,{s:.9+.2*m,glow:2.6,trail:1.4,speed:fallSpeed,life:fallTime,floorY:ctr.y,spark:.4,combatQuery:false});
+            return false;
+          }});
+        }
+        addFx({delay:impactDelay,update(){
+          combatQuery?.({kind:'area',origin:ctr.clone().add(V(0,.8,0)),radius:R});
+          ring(ctr.clone().add(V(0,.04,0)),{r0:.2,r1:R,life:.6,col:GOLD,k:2.4,thick:.12});
+          flashLight(ctr.clone().add(V(0,.8,0)),GOLD,10+6*m,.5,8);addShake(.01+.006*m);
+          if(m>=1.6)pillar(ctr,{h:3,r:R*.5,col:GOLD,k:2.4,life:.5});
+          return false;
+        }});
       } },
       { t: 0.66, fn: c => { dustRing(c.at(0, 0, 0.12), Math.round(8 + 4 * c.m), 0.3, 2, '#8a8790', 0.26); c.shake(0.008); } },
     ],
@@ -1923,7 +1946,7 @@ const REACT = {};
         ANI.star(tip.clone().add(off), { size: 0.07, col: '#fff3c4', vel: off.clone().multiplyScalar(-1 / 0.22), drag: 0, life: 0.24, delay: i * 0.03 }); } } },
       { t: 0.42, fn: c => {
         const m = c.m, a = c.tip(), b = c.groundTarget(c.at(0, 0, 3.0 + 0.4 * m)), ctl = a.clone().lerp(b, 0.5).setY(Math.max(a.y, fxGround + 1.4) + 0.5);
-        const path = u => { const q = 1 - u; return a.clone().multiplyScalar(q * q).addScaledVector(ctl, 2 * q * u).addScaledVector(b.clone().setY(fxGround + 0.45), u * u); };
+        const path = u => { const q = 1 - u; return a.clone().multiplyScalar(q * q).addScaledVector(ctl, 2 * q * u).addScaledVector(b.clone().add(V(0,.45,0)), u * u); };
         ANI.ribbon(path, { width: 0.045, col: GOLD, core: '#ffffff', k: 2.4, draw: 0.22, chase: 0.12, life: 0.36, side: (u, q, tg) => V().crossVectors(tg, camera.position.clone().sub(q).normalize()) });
         const st = ANI.star(a, { size: 0.16, col: '#ffffff', life: 0.24 }); const s0 = performance.now();
         addFx({ update(t) { st.mesh.position.copy(path(Math.min(t / 0.22, 1))); return t < 0.22; } });
@@ -2182,6 +2205,36 @@ function smoothPts(pts) {
    direction.y+=.5*gravity*flight*flight;
    return direction.normalize();
   },
+  allowGroundEscape(radius,cueAt,contactAt){
+   const escape=fxOwner?.hostile;
+   if(!escape)return false;
+   // Preserve the authored reaction beat and leave the movement time
+   // needed to clear the footprint. Only the prep clock is affected.
+   const lead=contactAt-cueAt;
+   groundWindup={until:contactAt,rate:lead/(lead+(radius+escape.radius)/escape.speed)};
+   return true;
+  },
+  warnGround({center,radius},color,cueAt,contactAt){
+   if(!this.allowGroundEscape(radius,cueAt,contactAt))return false;
+   if(!groundThreat){
+    const geom=new THREE.RingGeometry(.961,1,56);
+    geom.rotateX(-Math.PI/2);
+    const material=new THREE.MeshBasicMaterial({transparent:true,opacity:.83,depthWrite:false,side:THREE.DoubleSide});
+    groundThreat=new THREE.Mesh(geom,material);
+    groundThreat.name='combat-ground-windup';
+    groundThreat.renderOrder=14;
+    scene.add(groundThreat);
+   }
+   groundThreat.material.color.set(tintMagicColor(color,fxPalette));
+   groundThreat.position.copy(center);
+   groundThreat.scale.set(radius,1,radius);
+   groundThreat.visible=true;
+   return true;
+  },
+  strikeGround({center,radius}){
+   if(groundThreat)groundThreat.visible=false;
+   return onCombatQuery?.({kind:'area',origin:center.clone().add(V(0,.8,0)),radius});
+  },
   groundTarget(fallback){
    if(!aim?.place)return fallback;
    const point=aim.feet?V(aim.feet.x,aim.feet.y+(fallback.y-castGround),aim.feet.z):fallback;
@@ -2239,10 +2292,10 @@ function smoothPts(pts) {
  function begin(next,options={}){
   if(!persistent||next.category!=='combat'||next.weaponTypes[0]!==DIR.wpn?.kind)return false;
   onCombatQuery=options.onCombatQuery??null;castAim=options.aim??null;record=next;id=idOf(next);quality=options.quality??quality;neutralFx=options.neutral===true;DIR.mod.m=options.mana??mana;
-  castOwner=Object.freeze({neutral:neutralFx,query:onCombatQuery});
+  castOwner=Object.freeze({neutral:neutralFx,query:onCombatQuery,live:!!castAim,hostile:options.hostile??null});
   castPalette=options.nature===undefined||neutralFx?null:resolveManaNature({natureId:options.nature,mana:DIR.mod.m,motionId:next.id}).visualStyle;
   fxLevel();
-  SCREEN.hitstop=0;settling=false;DIR.wpn.setDissolve(1);setupEvents();syncEffectAnchors();castGround=actorOrigin.y;return true;
+  SCREEN.hitstop=0;groundWindup=null;settling=false;DIR.wpn.setDissolve(1);setupEvents();syncEffectAnchors();castGround=actorOrigin.y;return true;
  }
  function change(next){
   if(family(next)!==propFamily||next.category==='combat'||next.category==='reaction')return false;
@@ -2306,8 +2359,10 @@ function smoothPts(pts) {
   }
   prev=time;frameFx(dt);
  }
- function advance(dt){if(SCREEN.hitstop>0){SCREEN.hitstop=Math.max(0,SCREEN.hitstop-dt);return 0;}return dt;}
+ function advance(dt){if(SCREEN.hitstop>0){SCREEN.hitstop=Math.max(0,SCREEN.hitstop-dt);return 0;}return groundWindup&&prev<groundWindup.until?dt*groundWindup.rate:dt;}
  function finish(){
+  if(groundThreat)groundThreat.visible=false;
+  groundWindup=null;
   DIR.trail?.stop();castPalette=null;castOwner=null;castAim=null;onCombatQuery=null;tail=0;SCREEN.hitstop=0;
   if(persistent)for(const [u,value] of glowMaterials)u.copy(value);
   if(!persistent){for(const g of attached)g.visible=false;return;}

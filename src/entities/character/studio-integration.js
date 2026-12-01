@@ -291,7 +291,7 @@ export function smoothCameraHeight(previous,target,dt,grounded){
  const next=target+(previous-target)*Math.exp(-Math.max(0,dt)*(grounded?8:14));
  return Math.max(target-.42,Math.min(target+.42,next));
 }
-export function solveThirdBoom({feet,bodyFeet=feet,aimY,yaw,pitch,near,fov,aspect,height,previous,reset,dt,worldRay,requireRecoveryClearance=false}){
+export function solveThirdBoom({feet,bodyFeet=feet,aimY,yaw,pitch,near,fov,aspect,height,previous,reset,dt,worldRay,shoulder=0,requireRecoveryClearance=false}){
  const desired=3.1, margin=.075, minBoom=.85;
  const sy=Math.sin(yaw),cy=Math.cos(yaw),sp=Math.sin(pitch),cp=Math.cos(pitch);
  const direction={x:sy*cp,y:-sp,z:cy*cp};
@@ -300,9 +300,9 @@ export function solveThirdBoom({feet,bodyFeet=feet,aimY,yaw,pitch,near,fov,aspec
  const target={x:feet.x,y:aimY+1.23,z:feet.z};
  const h=Math.tan(fov*Math.PI/360)*near+.025,w=h*Math.max(.5,aspect);
  const point=(length,x=0,y=0)=>({
-  x:target.x+direction.x*length+right.x*x+up.x*y,
+  x:target.x+direction.x*length+right.x*(x+shoulder)+up.x*y,
   y:target.y+direction.y*length+up.y*y,
-  z:target.z+direction.z*length+right.z*x+up.z*y
+  z:target.z+direction.z*length+right.z*(x+shoulder)+up.z*y
  });
  const corners=[[-w,-h],[-w,h],[w,-h],[w,h]];
  const clearRay=end=>{
@@ -365,7 +365,7 @@ export function solveTraversalCamera({surface,previousView,...base}){
  return {...eased,yaw:best.yaw,pitch:best.pitch};
 }
 
-export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,makeCharacter,makeWeapon,attackPose,worldRay,groundSurface,view,height,runSpeed=5,initialQuality,onLabContact,worldEquipment=null,onExternalComplete,onExternalInterrupt,externalActive}){
+export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,makeCharacter,makeWeapon,attackPose,worldRay,groundSurface,view,height,runSpeed=5,initialQuality,onLabContact,worldEquipment=null,onExternalComplete,onExternalInterrupt,externalActive,combatShoulder=()=>0}){
  let profile=normalizeStudioCharacter(Save.data.character??{body:'male'}),actor=makeCharacter(profile);
  scene.add(actor.group);actor.group.name='SERNBELD Player';
  let third=Save.data.settings.view==='third',open=false,frame=null,first=false;
@@ -545,14 +545,16 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
   if(castLocked)gaitSpeed=0;
   else gaitSpeed+=(speed-gaitSpeed)*(1-Math.exp(-dt*12));
   let turnRate=0,turnStep=0;
-  if(firstPerson)bodyYaw=aimYaw;
+  const authoredYaw=gestureLab?.castYaw;
+  if(firstPerson)bodyYaw=authoredYaw??aimYaw;
   else{
    const target=combat.swing?(combat.swing.aimYaw??player.yaw)+Math.PI:
-    castLocked?bodyYaw:player.keyboardSteering&&!player.swimming&&!player.slide?steeringYaw:
-    speed>.12?(player.moveHeading??Math.atan2(player.vel.x,player.vel.z)):bodyYaw;
+    authoredYaw??(castLocked?bodyYaw:player.keyboardSteering&&!player.swimming&&!player.slide?steeringYaw:
+    speed>.12?(player.moveHeading??Math.atan2(player.vel.x,player.vel.z)):bodyYaw);
    const delta=wrap(target-bodyYaw);
-   turnStep=delta*(1-Math.exp(-(pose?17:11)*dt));
+   turnStep=delta*(1-Math.exp(-(pose||authoredYaw!=null?17:11)*dt));
    bodyYaw+=turnStep;
+   if(authoredYaw!=null&&player.keyboardSteering)player.facingYaw=bodyYaw-Math.PI;
    turnRate=turnStep/Math.max(.001,dt);
   }
   if(!firstPerson){
@@ -626,7 +628,10 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
    );
    // Camera-locked arms: the skinned model follows the final, head-aware view.
    camera.updateMatrixWorld(true);
-   actor.group.quaternion.copy(camera.quaternion).multiply(flipY);
+   if(authoredYaw!=null){
+    headViewEuler.set(gestureLab.castPitch,authoredYaw-Math.PI,0,'YXZ');
+    actor.group.quaternion.setFromEuler(headViewEuler).multiply(flipY);
+   }else actor.group.quaternion.copy(camera.quaternion).multiply(flipY);
    actor.group.position.copy(camera.position).sub(displacement.copy(eye).applyQuaternion(actor.group.quaternion));
   }else{
    headCut=null;lastHeadMode=null;headRoll=0;
@@ -1210,7 +1215,11 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
     if(!alternate.fallback)result={...alternate,yaw:from.yaw,pitch:from.pitch};
    }
    if(t===1)cameraHandoff=null;
-  }else result=solveThirdBoom(base);
+  }else{
+   const shoulder=combatShoulder();
+   result=solveThirdBoom({...base,shoulder});
+   if(result.fallback&&shoulder)result=solveThirdBoom(base);
+  }
   traversalView=traversal&&!result.fallback?{yaw:result.yaw,pitch:result.pitch,aimY:base.aimY}:null;
   boom=result.boom;cut=player.teleportId;lastMode=mode;
   if(result.fallback){

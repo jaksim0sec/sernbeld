@@ -48993,6 +48993,21 @@ var GRAPHICS = Object.freeze({
 function graphicsKey(value) {
   return Object.hasOwn(GRAPHICS, value) ? value : IS_MOBILE ? "medium" : "high";
 }
+function createAdaptiveDpr(){
+  let average=1/60,elapsed=0;
+  return {
+    reset(){average=1/60;elapsed=0;},
+    update(dt,current,floor,cap){
+      average+=(dt-average)*.05;
+      elapsed+=dt;
+      if(elapsed<=2)return current;
+      elapsed=0;
+      if(average>1/40)return Math.max(Math.min(floor,cap),current-.125);
+      if(average<1/56)return Math.min(cap,current+.125);
+      return current;
+    }
+  };
+}
 var WIND_HEAD = (
   /* glsl */
   `
@@ -53693,7 +53708,7 @@ var ViewModel = class {
   }
 };
 // Confirmed impact feedback stays fixed in world space.
-function createCombatImpacts(scene){
+function createCombatImpacts(scene,camera){
  const T=three_module_exports, effects=[];
  const profiles={
   physical:{life:.23},focus:{life:.36},burst:{life:.48},
@@ -53701,6 +53716,33 @@ function createCombatImpacts(scene){
  };
  const shard=new T.OctahedronGeometry(1,0), ring=new T.RingGeometry(.84,1,48), hex=new T.RingGeometry(.91,1,6), orb=new T.SphereGeometry(1,12,8);
  const Z=new T.Vector3(0,0,1),Y=new T.Vector3(0,1,0);
+ let audio;
+ function enableSound(){
+  const Context=globalThis.AudioContext;
+  if(!Context)return;
+  try{audio??=new Context();}catch{return;}
+  if(audio.state==='suspended')audio.resume().catch(()=>{});
+ }
+ function windup(position,duration,melee,range){
+  if(audio?.state!=='running'||typeof audio.createStereoPanner!=='function'||duration<=0)return;
+  const offset=new T.Vector3().subVectors(position,camera.position);
+  const distance=offset.length();
+  if(distance>range+3)return;
+  const right=new T.Vector3(1,0,0).applyQuaternion(camera.quaternion);
+  const pan=audio.createStereoPanner(),tone=audio.createOscillator(),gain=audio.createGain(),filter=audio.createBiquadFilter();
+  const now=audio.currentTime,span=duration;
+  pan.pan.value=distance>1e-6?clamp2(offset.dot(right)/distance,-1,1):0;
+  tone.type=melee?'triangle':'sine';
+  tone.frequency.setValueAtTime(melee?330:490,now);
+  tone.frequency.exponentialRampToValueAtTime(melee?155:740,now+span);
+  filter.type='lowpass';filter.frequency.value=melee?680:1150;
+  gain.gain.setValueAtTime(.001,now);
+  gain.gain.exponentialRampToValueAtTime(.05/(1+distance/Math.max(1,range)),now+span*.22);
+  gain.gain.exponentialRampToValueAtTime(.001,now+span);
+  tone.connect(filter).connect(gain).connect(pan).connect(audio.destination);
+  tone.onended=()=>{tone.disconnect();filter.disconnect();gain.disconnect();pan.disconnect();};
+  tone.start(now);tone.stop(now+span);
+ }
  function dispose(e){e.group.removeFromParent();e.number?.removeFromParent();e.number?.material.map.dispose();e.number?.material.dispose();for(const m of e.materials)m.dispose();for(const geo of e.dynamic)geo.dispose();}
  function damageSprite(event, color){
    const canvas=document.createElement('canvas');canvas.width=256;canvas.height=128;
@@ -53760,12 +53802,21 @@ function createCombatImpacts(scene){
    const effect={group,number,materials,dynamic,parts,age:0,life:p.life,key,flash,pointY:event.point.y};effects.push(effect);
    if(effects.length>24)dispose(effects.shift());
  }
- return {hit,update(dt){for(let i=effects.length-1;i>=0;i--){const e=effects[i];e.age+=dt;const u=Math.min(1,e.age/e.life),fade=(1-u)**1.4;
-   if(e.age>=Math.max(e.life,.78)){dispose(e);effects.splice(i,1);continue;}
+ function block(event){
+   const group=new T.Group();group.name='blocked-combat-impact';group.position.copy(event.point);
+   const normal=new T.Vector3().subVectors(event.point,event.origin).normalize();
+   if(normal.lengthSq()>0)group.quaternion.setFromUnitVectors(Z,normal);
+   const material=new T.MeshBasicMaterial({color:0xc9e4ff,transparent:true,opacity:.8,side:T.DoubleSide,depthWrite:false});
+   const mesh=new T.Mesh(hex,material);mesh.scale.setScalar(.19);group.add(mesh);scene.add(group);
+   effects.push({group,number:null,materials:[material],dynamic:[],parts:[{mesh,pos:mesh.position.clone(),scale:mesh.scale.clone(),velocity:new T.Vector3(),grow:1}],age:0,life:.26,key:'block',flash:mesh});
+   if(effects.length>24)dispose(effects.shift());
+ }
+ return {hit,block,enableSound,windup,update(dt){for(let i=effects.length-1;i>=0;i--){const e=effects[i];e.age+=dt;const u=Math.min(1,e.age/e.life),fade=(1-u)**1.4;
+   if(e.age>=(e.number?Math.max(e.life,.78):e.life)){dispose(e);effects.splice(i,1);continue;}
    e.group.visible=u<1;
    for(const part of e.parts){part.mesh.position.copy(part.pos).addScaledVector(part.velocity,e.age);part.mesh.scale.copy(part.scale).multiplyScalar(Math.max(.05,1+part.grow*u));if(part.spin)part.mesh.rotateZ(part.spin*dt);}
    for(const m of e.materials){m.userData.initialOpacity??=m.opacity;m.opacity=m.userData.initialOpacity*fade*(e.key==='conduction'?.62+.38*Math.cos(u*21)**2:1);}
-   e.flash.visible=u<.34;
+   e.flash.visible=e.key==='block'||u<.34;
    if(e.number){const t=Math.min(1,e.age/.78);e.number.position.y=e.pointY+.32+.47*(1-(1-t)**2);e.number.material.opacity=Math.min(1,(1-t)*3);const scale=.78*(1+.13*Math.exp(-t*9));e.number.scale.set(scale,scale*.5,1);}
  }},reset(){for(const e of effects)dispose(e);effects.length=0;}};
 }
@@ -53797,19 +53848,29 @@ var Combat = class {
   get castLocked(){return !!(this.skillRunner?.isActive()||this.swing?.customVisual);}
   get max(){return this.stats.maximum('health');}
   startSkill(config,onStep){
-    if(!this.canAct()||this.swing||this.skillRunner?.isActive())return {ok:false,reason:'busy or unavailable'};
+    if(!this.canAct()||this.swing||this.skillRunner?.isActive()){
+      const reason=this.downed?'쓰러져서 시전할 수 없어':this.reaction?'피격 경직 중':this.player.swimming?'수영 중에는 시전할 수 없어':
+        this.player.traversal||this.player.renderTraversal?'등반 중에는 시전할 수 없어':this.player.slide?'미끄러지는 중에는 시전할 수 없어':
+        this.player.mode!=='walk'?'이동 모드를 확인해 줘':'이전 동작이 끝나면 시전할 수 있어';
+      return {ok:false,reason};
+    }
     if(!this.resolver&&typeof onStep!=='function')return {ok:false,reason:'combat unavailable'};
     const hand=this.weapon("right")!==FISTS||this.weapon("left")===FISTS?"right":"left",w=this.weapon(hand);
     const authored=(Array.isArray(config?.actions)?config.actions:[{action:config?.baseAction}]).some(a=>a?.action&&a.action!=='thrust');
     const context=()=>this.authoredRuntime?.authoredContext();
-    if(authored&&(!this.authoredRuntime||!validateSkill(config,skillActorFromStats(this.stats,Save.data.mastery),context()).ok||!this.authoredRuntime.prepareAuthored()))return {ok:false,reason:'authored action, equipment or movement unavailable'};
+    if(authored){
+      const validation=validateSkill(config,skillActorFromStats(this.stats,Save.data.mastery),context());
+      if(!validation.ok)return {ok:false,reason:validation.errors.map(explainSkillError).join(' · ')};
+      if(!this.authoredRuntime?.prepareAuthored())return {ok:false,reason:'장착한 무기를 사용할 준비가 아직 안 됐어'};
+    }
+    const {yaw,pitch}=this.player;
     const execute=typeof onStep==='function'?onStep:(step,index,receipt)=>{
       if(step.action!=='thrust'){if(this.swing?.customVisual)this.swing=null;if(!this.authoredRuntime.playAuthored(step,index,receipt))this.skillRunner?.cancel();return;}
-      const p=this.player,cp=Math.cos(p.pitch),forward={x:-Math.sin(p.yaw)*cp,y:Math.sin(p.pitch),z:-Math.cos(p.yaw)*cp};
-      executeThrustStage({resolver:this.resolver,sourceId:'player',receipt,basePower:w.dmg,origin:{x:p.pos.x,y:p.pos.y+PLAYER.height-.18,z:p.pos.z},forward,reach:w.reach});
+      const p=this.player,cp=Math.cos(pitch),forward={x:-Math.sin(yaw)*cp,y:Math.sin(pitch),z:-Math.cos(yaw)*cp};
+      const result=executeThrustStage({resolver:this.resolver,sourceId:'player',receipt,basePower:w.dmg,origin:{x:p.pos.x,y:p.pos.y+PLAYER.height-.18,z:p.pos.z},forward,reach:w.reach});
       // Reuse the existing pose adapter for contact feedback, without a second damage query.
       const dur=.36/step.speed,spec=maktwoAttackSpec(w.model,dur);
-      this.swing={customVisual:true,hand,w,t:spec.windup+spec.swing*.35,dur,spec,contact:null,aimYaw:p.yaw,aimPitch:p.pitch};
+      this.swing={customVisual:true,hand,w,t:spec.windup+spec.swing*.35,dur,spec,contact:null,aimYaw:result?Math.atan2(-result.direction.x,-result.direction.z):yaw,aimPitch:pitch};
     };
     this.authoredCast=authored;this.authoredEquipmentKey=authored?context()?.equipmentKey:null;
     this.skillRunner=createResourceSkillRunner({stats:this.stats,mastery:()=>Save.data.mastery,context,onStep:execute});
@@ -54752,7 +54813,7 @@ function createMotionLabFixtures(scene){
   };
   return {root,pool,poolClimbs,water,stairs,ramps,rampMeshes,wall,ledges,dummy,rock,curve,mantle,height,stairHeight,waterLevel:(x,z)=>inPool(x,z)?pool.surface:-1e6};
 }
-function explainLabSkillError(error){
+function explainSkillError(error){
   if(error.startsWith('insufficient mana allocation')){
     const action=skillFragments.get(error.split(' ').at(-1))?.name;
     return action? action+'에 마나를 더 배분해 줘':'행동별 마나 부족';
@@ -54760,6 +54821,8 @@ function explainLabSkillError(error){
   return ({
     'unsupported baseAction':'장착 무기에 맞는 행동을 골라 줘',
     'invalid action count':'행동을 추가해 줘',
+    'busy':'이전 동작이 끝나면 시전할 수 있어',
+    'insufficient energy':'현재 MP 또는 SP 부족',
     'insufficient mana':'현재 MP 부족',
     'insufficient stamina':'현재 SP 부족',
     'mana exceeds maxMana':'최대 MP 초과',
@@ -54787,6 +54850,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   const worldSkill=labSkills.get('workbench-thrust');
   const savedLabSkill=()=>ownSkill??worldSkill;
   labSave.data.settings.view="third";
+  const labQuality=graphicsKey(labSave.data.settings.graphics),graphics=GRAPHICS[labQuality];
   scene.background=new Color(0xa7acb1);
   scene.fog=new Fog(0xa7acb1,55,150);
   const renderWaterView=createLabWaterView(scene,renderer,pool,fixtures.water);
@@ -54809,8 +54873,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   const player=new Player(createEntityStats({profile:{delays:{health:null,stamina:.8,mana:2},rates:{stamina:25,mana:5}}})),rig=new CameraRig(camera),movementCamera=new MovementCameraFollow(),ui=new GameUI();
   const input=new Input(canvas2,{stickEl:hud.el.stick,jumpEl:hud.el.jump,atkEl:$("atk"),sprintEl:$("sprint"),onAnyInput:()=>hud.hideHint()});
   const view=new ViewModel(camera),combat={swing:null,reaction:null,downed:false,get castLocked(){return skillCasting()||!!(avatars.gestureLab?.castActive||this.swing?.customVisual);}};
-  const impacts=createCombatImpacts(scene);
-  const labQuality=graphicsKey(labSave.data.settings.graphics);
+  const impacts=createCombatImpacts(scene,camera);
   const ray=new Raycaster(),originV=new Vector3(),directionV=new Vector3();
   const labRay=(origin,dir,limit)=>{
     ray.set(originV.copy(origin),directionV.copy(dir));
@@ -54856,14 +54919,22 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     if(combat.castLocked&&!interruptsPlayerCast(hit))return;
     combat.reaction=startCombatReaction(hit,player.pos,(player.facingYaw??player.yaw)+Math.PI,avatars.authoredContext()?.weaponType);
     if(combat.reaction?.launch&&player.traversal){player.finishTraversal();player.renderTraversal=null;player.onGround=false;}
-    cancelCustomSkill(hit.reaction==='fatal'?'쓰러짐':'피격으로 시전 중단');
+    const reason=hit.reaction==='fatal'?'쓰러짐':'피격으로 시전 중단';
+    const equippedCast=avatars.gestureLab?.paidActive,mp=player.stats.current('mana');
+    cancelCustomSkill(reason);
     combat.swing=null;avatars.gestureLab?.stop();
+    if(equippedCast){
+      const refunded=player.stats.current('mana')-mp;
+      statResult=reason+(refunded>0?' · MP '+refunded+' 반환':'');
+    }
     rig.dipV-=.5;
   }}});
   const playerCapability={team:'player',body:()=>({x:player.pos.x,y:player.pos.y,z:player.pos.z,radius:PLAYER.radius,height:PLAYER.body}),alive:()=>labHealth.alive()&&player.mode==='walk',health:labHealth.health,receive:labHealth.receive};
   labRegions.mount('motion-lab',[{id:'player',kind:'player',ref:player,capabilities:{combat:playerCapability,stats:player.stats},getState:()=>player.stats.exportState(),setState:state=>player.stats.restore(state)},{id:'motion-lab:person',kind:'training-target',ref:trainingActor,capabilities:{reaction:trainingTarget,combat:{...trainingTarget.combat,alive:()=>!encounter&&trainingTarget.combat.alive()},stats:trainingTarget.stats},getState:()=>trainingTarget.stats.exportState(),setState:state=>trainingTarget.stats.restore(state),setActive:flag=>{trainingActor.group.visible=flag;}}]);
-  const resolver=createCombatResolver({registry:labEntities,worldRay:labRay,onHit:event=>{impacts.hit(event);if(statLab){const line=statLog.find(x=>x.castId===event.castId);if(line){line.damage+=event.damage;line.targets=(line.targets??0)+1;line.reaction=event.reaction;line.outcome='적중';}}if(event.targetId==='motion-lab:person'){trainingReaction=startCombatReaction(event,trainingTarget.state,trainingTarget.state.yaw);counterWind=0;counterCooldown=.65;}}});
-  const onLabContact=createAuthoredContactHandler({resolver,sourceId:'player',
+  const resolver=createCombatResolver({registry:labEntities,worldRay:labRay,onBlock:event=>{
+    impacts.block(event);const line=statLog.find(x=>x.castId===event.castId);if(line)line.outcome='방어됨';
+  },onHit:event=>{impacts.hit(event);if(statLab){const line=statLog.find(x=>x.castId===event.castId);if(line){line.damage+=event.damage;line.targets=(line.targets??0)+1;line.reaction=event.reaction;line.outcome='적중';}}if(event.targetId==='motion-lab:person'){trainingReaction=startCombatReaction(event,trainingTarget.state,trainingTarget.state.yaw);counterWind=0;counterCooldown=.65;}}});
+  const onLabContact=createAuthoredContactHandler({resolver,sourceId:'player',groundAt:playerFootSurface,
     authority:fragment=>({key:fragment.weaponTypes[0],basePower:fragment.basePower,reach:({sword:1.65,greatsword:2.2})[fragment.weaponTypes[0]]??1.7}),
     onBegin:cast=>{if(statLab)statLog.push({castId:cast.castId,stage:cast.stageId+1,action:cast.skillId,mana:cast.mana,nature:cast.nature,ap:cast.attackPower,damage:0,reaction:null,outcome:'미적중'});}
   });
@@ -54875,7 +54946,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   }
   const avatars=createCharacterRuntime({T:three_module_exports,scene,camera,player,Save:labSave,onLabContact,initialQuality:labQuality==='high'?2:1,
     onExternalComplete:(index,duration)=>customRunner?.completeStage(index,duration),onExternalInterrupt:()=>cancelCustomSkill('자세 또는 무기 변경으로 시전 중단'),externalActive:()=>!!customRunner?.isActive(),
-    getEquipped:()=>null,makeCharacter,
+    getEquipped:()=>null,makeCharacter,combatShoulder:()=>encounter?PLAYER.radius+CONTACT_SKIN:0,
     makeWeapon:id=>{const model=ITEMS[id]?.model;if(!model||!MODELS[model])return null;const weapon=new Mesh(MODELS[model](),view.mat);weapon.userData.handleY=-.08;return weapon;},view,height:PLAYER.height,
     attackPose:maktwoAttackPose,worldRay:labRay,groundSurface:playerFootSurface,runSpeed:PLAYER.run});
   rig.motion=labSave.data.settings.motion;
@@ -54898,16 +54969,17 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     customAuthored=(Array.isArray(config?.actions)?config.actions:[{action:config?.baseAction}]).some(a=>a?.action&&a.action!=='thrust');
     const actor=skillActorFromStats(player.stats,{physicalControl:3});
     const validation=validateSkill(config,actor,context());
-    if(!validation.ok)return {ok:false,reason:validation.errors.map(explainLabSkillError).join(' · ')};
+    if(!validation.ok)return {ok:false,reason:validation.errors.map(explainSkillError).join(' · ')};
     if(customAuthored&&!avatars.prepareAuthored())return {ok:false,reason:'무기와 현재 자세를 확인해 줘'};
     customEquipmentKey=customAuthored?context()?.equipmentKey:null;
+    const {yaw,pitch}=player;
     customRunner=createResourceSkillRunner({stats:player.stats,mastery:()=>({physicalControl:3}),context,onComplete:()=>{castProgress.state='finished';},onStep:(step,_index,receipt)=>{
       castProgress.index=_index;castProgress.action=step.action;
       if(step.action!=='thrust'){if(combat.swing?.customVisual)combat.swing=null;if(!avatars.playAuthored(step,_index,receipt))cancelCustomSkill('행동을 시작할 수 없어 시전 중단');return;}
-      const cp=Math.cos(player.pitch),forward={x:-Math.sin(player.yaw)*cp,y:Math.sin(player.pitch),z:-Math.cos(player.yaw)*cp};
+      const cp=Math.cos(pitch),forward={x:-Math.sin(yaw)*cp,y:Math.sin(pitch),z:-Math.cos(yaw)*cp};
       const result=executeThrustStage({resolver,sourceId:'player',receipt,basePower:10,origin:{x:player.pos.x,y:player.pos.y+.85,z:player.pos.z},forward,reach:2.1});
       if(statLab){const hit=result?.impact?.hit;statLog.push({stage:_index+1,action:step.action,mana:step.mana,ap:result?.cast.attackPower??null,damage:hit?.damage??0,reaction:hit?.reaction??null,outcome:hit?'적중':result?.impact?.blocked?'차단':'빗나감'});}
-      const dur=.36/step.speed,spec=maktwoAttackSpec(null,dur);combat.swing={customVisual:true,hand:'right',w:FISTS,t:spec.windup+spec.swing*.35,dur,spec,contact:null,aimYaw:player.yaw,aimPitch:player.pitch};
+      const dur=.36/step.speed,spec=maktwoAttackSpec(null,dur);combat.swing={customVisual:true,hand:'right',w:FISTS,t:spec.windup+spec.swing*.35,dur,spec,contact:null,aimYaw:result?Math.atan2(-result.direction.x,-result.direction.z):yaw,aimPitch:pitch};
     }});
     const result=customRunner.start(config);
     if(result.ok){
@@ -54923,14 +54995,14 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     player.stats.reset();player.exhausted=false;labHealth.reset();trainingTarget.reset();syncTrainingTarget(0,0);
     for(const enemy of opponents)enemy.leave();
     encounterFlow.reset();
-    encounter=combatPosition==='encounter';trainingActor.group.visible=!encounter;arenaLine.visible=encounter;
+    encounter=combatPosition==='encounter';document.body.classList.toggle('lab-combat-active',encounter);trainingActor.group.visible=!encounter;arenaLine.visible=encounter;
     statLog=[];statResult=null;
     if(encounter){
       if(!opponents.length)opponents=labOpponents.map(profile=>{
         const actor=makeCharacter(resolveNpcAppearance(profile).character);
         actor.group.name=profile.id;actor.setLOD(labQuality==='high'?1:2);scene.add(actor.group);
         const enemy=createLabCombatant({T:three_module_exports,profile,actor,registry:labEntities,motions:motionRegistry,resolver,
-          solveFoot:avatars.solveCombatFoot,ground:groundForCombatant,canMove:canMoveCombatant,
+          solveFoot:avatars.solveCombatFoot,ground:groundForCombatant,canMove:canMoveCombatant,onWindup:impacts.windup,escape:{radius:PLAYER.radius,speed:PLAYER.walk},
           canSee:(a,b)=>clearLab({x:a.x,y:a.y+.8,z:a.z},{x:b.x,y:b.y+.8,z:b.z})});
         labEntities.register({id:profile.id,kind:'lab-opponent',region:'motion-lab',ref:actor,capabilities:{combat:enemy.combat,stats:enemy.stats}});
         return enemy;
@@ -54950,12 +55022,12 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   document.querySelector(".hud-world-kicker").textContent="개발자 모드";
   $("goal").textContent="";
   const previewBar=document.createElement("div");previewBar.id="motionLabPreviews";previewBar.dataset.statLab="1";previewBar.setAttribute("role","group");previewBar.setAttribute("aria-label","모션·스킬·실전 수치 통합 테스트");
-  previewBar.style.cssText="position:fixed;top:3.4rem;left:50%;transform:translateX(-50%);z-index:20;width:min(33rem,94vw);max-height:min(64dvh,calc(100dvh - 5rem));overflow:auto;background:#181818f5;color:#fff;border-radius:.8rem;padding:.55rem;font-size:.75rem;box-sizing:border-box;pointer-events:auto";
+  previewBar.style.cssText="position:fixed;top:var(--lab-panel-top,3.4rem);left:var(--lab-panel-left,50%);transform:translateX(var(--lab-panel-shift,-50%));z-index:20;width:var(--lab-panel-width,min(33rem,94vw));max-height:min(64dvh,calc(100dvh - 5rem));overflow:auto;background:#181818f5;color:#fff;border-radius:.8rem;padding:.55rem;font-size:.75rem;box-sizing:border-box;pointer-events:auto";
   document.body.append(previewBar);
   const combatStatus=document.createElement('div');combatStatus.id='motionLabCombatStatus';combatStatus.style.cssText='font-size:.75rem;text-align:center;color:var(--seed-white,#fff);pointer-events:none';previewBar.append(combatStatus);
   let setPanelExpanded=()=>{};
   const fightButton=document.createElement('button');fightButton.type='button';fightButton.id='motionLabFight';fightButton.textContent='실전 전투 시작';
-  fightButton.onclick=()=>{reset('encounter');setPanelExpanded(false);};
+  fightButton.onclick=()=>{impacts.enableSound();reset('encounter');setPanelExpanded(false);};
   const skillRow=document.createElement('div');skillRow.className='motion-lab-quick-row';const customButton=document.createElement('button');customButton.type='button';customButton.id='motionLabCustomCast';customButton.textContent='제작 기술 시전';customButton.title='저장한 기술 또는 기본 테스트 기술을 실제 자원으로 시전';
   skillRow.append(customButton);const castBar=document.createElement('div');castBar.id='motionLabCastBar';castBar.append(skillRow);const fightRow=document.createElement('div');fightRow.className='motion-lab-fight-row';fightRow.append(fightButton,combatStatus);castBar.append(fightRow);previewBar.prepend(castBar);
   new ResizeObserver(()=>previewBar.style.setProperty('--lab-sticky-height',castBar.offsetHeight+'px')).observe(castBar);
@@ -55091,7 +55163,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
       let blockValid=!saved||!!entry;
       if(cfg){
         const validation=validateSkill(cfg,actor,authority);blockValid=validation.ok;
-        let errors=validation.errors.map(explainLabSkillError);
+        let errors=validation.errors.map(explainSkillError);
         if(mixed)errors=['한 스킬에는 같은 무기로 쓸 수 있는 행동을 골라 줘'];
         else if(weaponTypes?.length&&!weaponTypes.includes(authority?.weaponType))errors=[weaponName(weaponTypes[0])+' 장착 필요'];
         const title=composite?actions.length+'개 행동':entry.name;
@@ -55197,7 +55269,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
         syncBlocks();return;
       }
       const ok=lab.attack(policy?{mana:+mana.value,repeat:+repeat.value,speed:+speed.value,power:+power.value,distribution:distribution.value,nature:nature.value}:{nature:nature.value});
-      if(ok)statResult=policy?record.id.split('.').at(-1)+' · B '+policy.basePower+' · 소비 MP '+(before-player.stats.current('mana'))+' / SP '+(sp-player.stats.current('stamina')):'효과 참조 · 피해·마나 소비 없음';
+      if(ok)statResult=policy?skillFragments.getByMotion(record.id).name+' · MP '+(before-player.stats.current('mana'))+' / SP '+(sp-player.stats.current('stamina'))+' 사용':'효과 참조 · 피해·마나 소비 없음';
       else statResult='시전 거부: 자원, 장착, 이동 상태 확인';
     };
     const syncSkillSource=()=>{
@@ -55223,9 +55295,12 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     const note=document.createElement("p");note.className="system-menu-note";
     note.textContent="북쪽: 30°·45°·60° 경사와 90° 벽 / 서쪽: 수영 연못 / 남쪽: 계단과 높이별 턱 / 동쪽: 더미·불규칙 바위·연속 경사. 실전 전투 시작으로 녹슨 파수꾼과 잔뢰술사에게 도전할 수 있습니다. 상단에서 무기와 기술을 선택하거나 내 기술을 조합해 저장한 뒤 J/K 또는 공격 버튼으로 시전합니다. 조합 저장은 모션 테스트 공간에서만 사용합니다.";body.append(note);
   };
+  const measureResolution=createAdaptiveDpr();
+  const maxDpr=()=>Math.min(devicePixelRatio||1,graphics.dpr,labQuality==='high'?1.25:1);
+  let dprCap=maxDpr(),dprNow=dprCap;
   const resize=()=>{
-    const quality=GRAPHICS[graphicsKey(labSave.data.settings.graphics)];
-    renderer.setPixelRatio(Math.min(devicePixelRatio||1,quality.dpr,labQuality==='high'?1.25:1));
+    dprCap=maxDpr();dprNow=Math.min(dprNow,dprCap);
+    renderer.setPixelRatio(dprNow);
     renderer.setSize(innerWidth,innerHeight,false);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
   };
   addEventListener("resize",resize);resize();
@@ -55234,6 +55309,8 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   let last=performance.now(),panelAt=-Infinity,panelState='',shadowAt=-Infinity;
   const tick=now=>{
     const dt=Math.max(0,Math.min(.1,(now-last)/1000));last=now;const t=now/1000;
+    const dpr=measureResolution.update(dt,dprNow,graphics.floor,dprCap);
+    if(dpr!==dprNow){dprNow=dpr;resize();}
     for(const code of input.consumeToggles())if(code==="Escape")ui.toggleTravel();
     if(!ui.travel.hidden){
       movementCamera.reset(player);input.setSprint(false);input.keys.clear();input.stick.x=input.stick.y=0;
@@ -55275,7 +55352,9 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     const editingSkill=skillSource.value==='blocks'&&!previewBar.classList.contains('lab-collapsed')&&!skillCasting();
     if(encounter){
       if(ui.travel.hidden&&!editingSkill){
-        const {target,owner}=encounterFlow.step(dt,playerCapability.alive()?player.pos:null,opponents);
+        const {x,y,z}=player.pos;
+        const recovering=avatars.gestureLab?.recovering||!!(combat.swing&&combat.swing.t>=combat.swing.spec.windup+combat.swing.spec.swing);
+        const {target,owner}=encounterFlow.step(dt,playerCapability.alive()?{x,y,z,recovering}:null,opponents);
         for(const enemy of opponents)enemy.update(dt,t,target,enemy===owner);
       }
     }
@@ -55550,9 +55629,9 @@ async function boot() {
     ui.say({ name: "\uC5D0\uB2E4 \uC218\uB140", title: "\uC218\uB3C4\uC6D0 \uC57D\uCD08\uD559\uC790" }, lost ? `\uB4E4\uD310\uC5D0\uC11C \uC2E4\uB824 \uC654\uC5B4\uC694. \uCE58\uB8CC\uBE44\uB85C \uC740\uD654 ${lost}\uB2E2 \uBC1B\uC558\uC5B4\uC694. \uBB34\uB9AC\uD558\uC9C0 \uB9C8\uC138\uC694.` : "\uB4E4\uD310\uC5D0\uC11C \uC2E4\uB824 \uC654\uC5B4\uC694. \uBB34\uB9AC\uD558\uC9C0 \uB9C8\uC138\uC694.");
     Save.write();
   } });
-  const impacts=createCombatImpacts(scene);
+  const impacts=createCombatImpacts(scene,camera);
   loadCombatReactions().catch(error=>console.error('Combat reaction assets',error));
-  combat.resolver=createCombatResolver({registry:WorldEntities,worldRay:maktwoWorldRay,onHit:hit=>{impacts.hit(hit);GameEvents.emit('combat.hit',hit);}});
+  combat.resolver=createCombatResolver({registry:WorldEntities,worldRay:maktwoWorldRay,onBlock:hit=>{impacts.block(hit);GameEvents.emit('combat.block',hit);},onHit:hit=>{impacts.hit(hit);GameEvents.emit('combat.hit',hit);}});
   // Temporary gear only establishes compatible grip; progression and stats remain provisional.
   const worldEquipment=()=>{
     const hands=['right','left'].flatMap(side=>{const item=Inventory.equipped(side);return item&&item.wear<100?[{side,item,type:ITEMS[item.definitionId]?.model}]:[];});
@@ -55561,7 +55640,7 @@ async function boot() {
     if(!['sword','greatsword','bow','wand'].includes(e.type)||e.side!==(def.preferredSlot??'right'))return null;
     return {...e,key:e.item.id??e.item.instanceId??e.item.definitionId};
   };
-  const onWorldContact=createAuthoredContactHandler({resolver:combat.resolver,sourceId:'player',
+  const onWorldContact=createAuthoredContactHandler({resolver:combat.resolver,sourceId:'player',groundAt:playerFootSurface,
     authority:fragment=>{const e=worldEquipment();if(!e||!fragment.weaponTypes.includes(e.type))return null;const w=combat.weapon(e.side);return {key:e.key,basePower:w.dmg,reach:w.reach};}
   });
   const avatars=createCharacterRuntime({T:three_module_exports,scene,camera,player,Save,getEquipped:side=>Inventory.equipped(side),makeCharacter,view,height:PLAYER.height,
@@ -55585,7 +55664,7 @@ async function boot() {
   };
   const skillWorkbench = createSkillWorkbench({
     library: SkillLibrary,
-    cast:config=>combat.startSkill(config),context:()=>avatars.authoredContext(),loadActions:()=>avatars.loadAuthored(),
+    cast:config=>{const result=combat.startSkill(config);return result.ok?result:{...result,reason:result.reason.split(', ').map(explainSkillError).join(' · ')};},context:()=>avatars.authoredContext(),loadActions:()=>avatars.loadAuthored(),
     actor:()=>skillActorFromStats(player.stats,Save.data.mastery),
     canOpen: () => !avatars.isOpen && !combat.downed && player.mode === "walk" &&
       ui.bag.hidden && ui.travel.hidden && ui.boardP.hidden && $("intro").hidden &&
@@ -55752,7 +55831,8 @@ async function boot() {
   addEventListener('pagehide',()=>{if(!hiddenCheckpoint){if(player.mode==='walk')persist();checkpointResidents(true);}});
   // Adaptive resolution: drop pixel ratio in steps when frames run long, recover when fast.
   let quality = GRAPHICS[graphicsKey(Save.data.settings.graphics)];
-  let dprCap = Math.min(devicePixelRatio || 1, quality.dpr), dprNow = dprCap, frameAvg = 1 / 60, dprClock = 0;
+  const measureResolution=createAdaptiveDpr();
+  let dprCap = Math.min(devicePixelRatio || 1, quality.dpr), dprNow = dprCap;
   function applyGraphics(key, persist = true) {
     key = graphicsKey(key);
     quality = GRAPHICS[key];
@@ -55764,7 +55844,7 @@ async function boot() {
     folk.quality = quality;
     sun.setResolution(CFG.shadowSize * quality.shadowScale);
     dprNow = Math.min(devicePixelRatio || 1, quality.dpr);
-    frameAvg = 1 / 60; dprClock = 0;
+    measureResolution.reset();
     resize();
     renderer.shadowMap.needsUpdate = true;
     if (persist) Save.write();
@@ -55841,15 +55921,8 @@ async function boot() {
       input.consumeLook(); input.consumeAttack(); input.consumeToggles(); input.jumpQueued = false;
       return;
     }
-    frameAvg += (dt - frameAvg) * 0.05;
-    if ((dprClock += dt) > 2) {
-      dprClock = 0;
-      const next = frameAvg > 1 / 40 ? Math.max(Math.min(quality.floor, dprCap), dprNow - 0.125) : frameAvg < 1 / 56 ? Math.min(dprCap, dprNow + 0.125) : dprNow;
-      if (next !== dprNow) {
-        dprNow = next;
-        resize();
-      }
-    }
+    const dpr=measureResolution.update(dt,dprNow,quality.floor,dprCap);
+    if(dpr!==dprNow){dprNow=dpr;resize();}
     shared.uTime.value = t;
     for (const code of input.consumeToggles()) {
       if (ui.dialogueOpen()) { if(code==="Escape")ui.closeSpeech(); break; }

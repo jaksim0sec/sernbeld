@@ -261,6 +261,29 @@ try{
  await page.evaluate(()=>window.renderLab());
  await page.screenshot({path:'test-results/lab-encounter-splash.png'});
 
+ // An independently timed enemy warns on the exact area it will resolve.
+ const escape=await page.evaluate(()=>{
+  const d=__dev;
+  d.reset('encounter');d.opponents[0].leave();
+  const enemy=d.opponents[1],getCue=()=>d.scene.getObjectByName('combat-ground-windup');
+  for(let n=0;n<300&&!getCue()?.visible;n++)window.stepLab(1);
+  const cue=getCue(),start=d.player.pos.clone(),center=cue.position.clone(),radius=cue.scale.x,heading=enemy.actor.group.quaternion.clone();
+  const lead=enemy.phase,enemyStart=enemy.actor.group.position.clone();
+  d.input.keys.add('KeyS');
+  let frames=0,drift=0,turn=0;
+  while(cue.visible&&frames<120){
+   window.stepLab(1);frames++;
+   drift=Math.max(drift,cue.position.distanceTo(center));
+   turn=Math.max(turn,heading.angleTo(enemy.actor.group.quaternion));
+  }
+  d.input.keys.clear();
+  while(enemy.phase==='release')window.stepLab(1);
+  return {radius,lead,frames,drift,turn,phase:enemy.phase,hp:d.playerHealth.health(),startDistance:start.distanceTo(center),
+   escaped:d.player.pos.distanceTo(center),enemyTravel:enemy.actor.group.position.distanceTo(enemyStart),y:center.y};
+ });
+ assert(escape.lead==='windup'&&escape.startDistance<.15&&escape.y<.06,JSON.stringify(escape));
+ assert(escape.frames>42&&escape.frames<120&&escape.drift<1e-6&&escape.turn<1e-5&&escape.enemyTravel<1e-5,JSON.stringify(escape));
+ assert(escape.escaped>escape.radius+.28&&escape.hp===100&&escape.phase==='recovery',JSON.stringify(escape));
  // Leave the distinct opponents enough time to telegraph and land their own skills.
  await combatButton.click();await step(1);
  await page.evaluate(()=>window.__dev.player.teleport(11,7.8,-Math.PI/2,0));

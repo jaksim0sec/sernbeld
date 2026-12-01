@@ -54,7 +54,7 @@
 
 - [ ] **공통 스탯·AP·피격·마력 성질** ([STAT-001](../tasks/active/STAT-001.md) / T1, T2, T2.5, T3, T4): T1 공통 스탯 및 T2 AP·실제 피격·유료 스킬 단계 구현 종결. Node world/코어 및 Chromium 유료 시전 직접 게이트 PASS(a6df021); 전체 CI의 기존 바위 등반 손목 간격 실패(.109m), 의상 진단 PARTIAL, 주민 assertion/신규 테스트 CI 재확인, 실기기·오프라인/시각 승인 최종 게이트 유지. T2.5 데이터 등록 계약·모션 ID 연결 종결(직접 V8 검증 PASS, 브라우저 사용자 제외). T3 PARTIAL: 마력 성질 6종 공용 색상·유료 lab 발현/피격·저장 연결 구현(직접 V8 1,103 assertion PASS), 정식 한손검 authored 편집/저장/유료 실행·실제 무기/해금 검사 연결 구현; 직접 Chromium/시각/실기기 확인 및 미승인 특수 효과 정책 남음. 기존 lab/preview 게이트 보존. T4 착수: 최신 67c753d CI의 통합 lab 클릭 차단 및 TRACE 중복 확인; flex shrink 수정·격리 Chromium 2 viewport 클릭 PASS, 실제 게임 재검증/DPS/저장/모바일/오프라인 및 기존 실패 유지.
 
-- [ ] **모션 테스트 공간 전투 조작감 및 정식 콘텐츠**: [브라우저 회귀](../../tests/lab-encounter-browser.mjs)에서 두 상대 추격·시전, 피격과 승패, 조합 저장 및 격리 확인. 실기기 조작감·수치 검토와 정식 카엘 전투 대상 등록은 [STAT-001/T5](../tasks/active/STAT-001.md#t5-실전-전투-테스트-월드)에 기록. 이동 테스트 잔여 범위는 MOVEMENT-002 항목 참조.
+- [ ] **모션 테스트 공간 전투 조작감 및 정식 콘텐츠**: [브라우저 회귀](../../tests/lab-encounter-browser.mjs)에서 두 상대 추격·시전, 피격과 승패, 조합 저장 및 격리 확인. 실기기 터치 응답·성능, 장기전 및 시야 밖 소리 구분의 체감 검증은 [STAT-001/T6](../tasks/active/STAT-001.md#t6-읽히는-실전-전투)에 기록. 정식 카엘 전투 대상 등록은 [STAT-001/T5](../tasks/active/STAT-001.md#t5-실전-전투-테스트-월드) 범위다. 이동 테스트 잔여 범위는 MOVEMENT-002 항목 참조.
 
 - [ ] **TRACE 생산 파이프라인 실증** ([INFRA-001](../tasks/active/INFRA-001.md)): 신규 전체 의상·생태 에셋의 실제 품질/LOD, 독립 세션 UI 및 병렬 통합을 검증하고 재사용 효과를 기록한다.
 - [ ] **Pages 게시 소스 확인** ([검증 정책](../validation/VALIDATION_POLICY.md)): 실제 배포 경로와 검증 SHA를 확인하여 검증 실패 산출물 차단 여부를 입증한다. 설정 변경이 필요하면 승인 범위를 확인한다.

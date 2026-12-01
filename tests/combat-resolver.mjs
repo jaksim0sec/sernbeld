@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {createEntityRegistry} from '../src/core/entity-registry.js';
 import {createCombatHealth,createCombatResolver,applyCombatReaction} from '../src/core/combat-resolver.js';
+import {createAuthoredContactHandler} from '../src/core/combat-actions.js';
 const registry=createEntityRegistry(),hits=[];
 function actor(id,x,region='lab'){const hp=createCombatHealth();registry.register({id,kind:'test',region,ref:hp,capabilities:{combat:{...hp,body:()=>({x,y:0,z:0,radius:.3,height:1.65})}}});return hp;}
 const a=actor('player',0),b=actor('target',2),c=actor('other',1,'other');
@@ -64,5 +65,23 @@ assert.equal(line.area(arrow,{x:0,y:.85,z:3},2).length,0);
 near.receive({damage:100});far.receive({damage:100});
 assert.equal(line.aim('archer',eye,forward),null);
 console.log('PASS: bounded assist, ally and region exclusion, line-of-sight, piercing and stage deduplication');
+
+// Crossing the originally assisted point must never flip the hit behind the
+// player. A ground cast can acquire an airborne actor but resolves to terrain.
+const areas=[],placements=[];
+const binding=createAuthoredContactHandler({sourceId:'player',groundAt:()=>0,
+ authority:()=>({key:'equipped',basePower:14,reach:2}),
+ resolver:{begin:()=>({mana:5}),aim:()=>({point:{x:.1,y:1.85,z:2},feet:{x:.1,y:1,z:2}}),
+  placement:(start,end)=>{placements.push({start,end});return end;},
+  area:(_cast,origin,radius,opts)=>{areas.push({origin,radius,opts});return [];}}});
+const castToken={},slash={id:'claude.combat.slash',category:'combat',duration:1,weaponTypes:['sword'],fieldTags:['physical']};
+const accepted=binding({kind:'begin',record:slash,castToken,receipt:{},actionId:'sword.slash',origin:eye,forward});
+assert.deepEqual(accepted.forward,{x:.1,y:1,z:2});
+binding({kind:'melee',record:slash,castToken,origin:{x:0,y:0,z:2.2},forward:{x:0,y:0,z:-1}});
+assert.deepEqual(areas[0].opts.forward,accepted.forward);
+const placed=accepted.place({x:.1,y:1.03,z:2});
+assert.equal(placed.y,.025);
+assert.equal(placements[0].end.y,.8);
+console.log('PASS: a committed melee heading survives a lunge beyond its assist point; targeted placement uses the ground');
 
 import './combat-encounter.mjs';
