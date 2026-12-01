@@ -708,7 +708,11 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
   }
   blendTraversalBoundary(dt,renderPos);
   gestureLab?.update(dt,combat,motion);
-  if(!poseCombatReaction(T,actor,combat?.reaction,solveCombatFoot,{first:firstPerson}))applyCombatReaction(actor,combat?.reaction?.hit,combat?.reaction?.age);
+  const reaction=combat?.reaction;
+  const casting=gestureLab?.paidActive||externalActive?.();
+  if((casting&&reaction?.hit.reaction==='hit')||!poseCombatReaction(T,actor,reaction,solveCombatFoot,{first:firstPerson})){
+   applyCombatReaction(actor,reaction?.hit,reaction?.age);
+  }
  }
  // Ground-adaptive two-segment leg pose. This is presentation only; it
  // never writes player position/velocity. Preserve the swing phase and lift

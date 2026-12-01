@@ -47,3 +47,18 @@ test('corrupt_compiled_plan_rejected_without_spend',()=>{
  assert.throws(()=>f.runner.start({duration:0.5,steps:[{at:0.7,action:'thrust'}],cost:{stamina:4,mana:0}}),/Invalid/);
  assert.equal(f.attempts,0);
 });
+
+test('completed_clip_releases_the_next_stage_on_the_next_update',()=>{
+ const f=fixture();
+ const plan={duration:1.42,cost:{stamina:4,mana:0},steps:[
+  {at:0,action:'sword.slash',power:1,mana:0},
+  {at:.82,action:'thrust',power:1,mana:0}
+ ]};
+ f.runner.start(plan);
+ assert.equal(f.runner.advance(.062,true),1);
+ assert.equal(f.runner.completeStage(0,.7),true);
+ assert.equal(f.runner.completeStage(0,.7),false);
+ assert.equal(f.runner.advance(.1,true),0);
+ assert.equal(f.runner.advance(.02,true),1);
+ assert.deepEqual(f.contacts.map(c=>c.action),['sword.slash','thrust']);
+});

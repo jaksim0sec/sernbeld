@@ -409,7 +409,7 @@ try{
    if(l.active&&clips.at(-1)!==l.active)clips.push(l.active);
    if(clips.length===1)oldMeshes=group.children.filter(o=>!initial.has(o)&&o.isMesh&&o.visible);
    if(l.active==='claude.combat.shot'&&oldMeshes.some(o=>o.parent===group&&o.visible))oldVisible=true;
-   if(clips.length===3&&!l.active&&d.statReport().stages.length===3)break;
+   if(clips.length===3&&!l.active&&d.statReport().progress?.state==='finished')break;
   }
   const stages=d.statReport().stages;
   if(clips.join(',')!=='claude.combat.rain,claude.combat.shot,claude.combat.pierce'||stages.map(s=>s.mana).join(',')!=='5,0,5'||p.stats.current('mana')!==mp-10)throw Error('Mixed cast order or ownership failed '+JSON.stringify({clips,stages}));

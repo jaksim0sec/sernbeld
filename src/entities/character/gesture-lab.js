@@ -228,7 +228,9 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
  }
  function update(dt,combat,motion){
   if(!worldEquipment)attach();guard(combat);if(registry)syncGear();const step=Math.max(0,Math.min(.12,dt));
-  if(!active){if(tail&&(tail.actor!==getActor()||!allowed()||!tail.tickTail(step))){tail.dispose();tail=null;}
+  if(!active){
+   if(paidRunner.isActive())paidRunner.advance(step,true);
+   if(tail&&(tail.actor!==getActor()||!allowed()||!tail.tickTail(step))){tail.dispose();tail=null;}
    idleStance(step,combat,motion);gear?.idle(step);if(worldEquipment&&gear?.weapon)gear.weapon.visible=false;return;}
   if(!active.cast)gear?.idle(step);
   const a=active,actor=a.actor;
@@ -276,7 +278,7 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
    }
    if(hold&&a.elapsed>=stageDuration){a.elapsed=stageDuration;return;}
    if(a.elapsed>=stageDuration){
-    if(a.cast){gear.finish();if(worldEquipment&&gear.weapon)gear.weapon.visible=false;props=null;active=null;sequence=null;lastPose=null;runner.cancel();refreshStatus();syncControls();if(a.paid?.external)onExternalComplete?.(a.record.duration/a.speed);else if(a.paid&&paidRunner.isActive())paidRunner.advance(a.record.duration/a.speed);}
+    if(a.cast){gear.finish();if(worldEquipment&&gear.weapon)gear.weapon.visible=false;props=null;active=null;sequence=null;lastPose=null;runner.cancel();refreshStatus();syncControls();if(a.paid?.external)onExternalComplete?.(a.paid.index,a.record.duration/a.speed);else if(a.paid&&paidRunner.isActive())paidRunner.completeStage(a.paid.index,a.record.duration/a.speed);}
     else if(next){if(sequence)sequence.index++;if(!play(next,true,!!sequence))stop();}
     else if(repeat){if(!replayLast())stop();}
     else if(props&&a.record.category==='reaction'){props.finish();tail=props;props=null;active=null;sequence=null;lastPose=null;gear?.setVisible(true);refreshStatus();syncControls();}

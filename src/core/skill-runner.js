@@ -31,7 +31,7 @@ export function createSkillRunner({spend, onStep, onComplete=()=>{}}) {
       if (cast) return {ok:false, reason:'busy'};
       const snap=JSON.parse(JSON.stringify(plan));
       if (spend({...snap.cost}) !== true) return {ok:false, reason:'insufficient energy'};
-      cast={plan:snap,time:0,index:0};
+      cast={plan:snap,time:0,index:0,completedStage:-1};
       return {ok:true};
     },
     advance(dt, singleStep=false) {
@@ -54,6 +54,16 @@ export function createSkillRunner({spend, onStep, onComplete=()=>{}}) {
       }
       return fired;
     },
+    completeStage(index,duration) {
+      if(!cast||index!==cast.index-1||index<=cast.completedStage||!Number.isFinite(duration)||duration<=0)return false;
+      const next=cast.plan.steps[cast.index]?.at??cast.plan.duration;
+      const end=cast.plan.steps[index].at+duration;
+      // Resume the scheduler on the next frame. Finish callbacks can run
+      // inside the avatar update, where starting another stage mutates its pose.
+      cast.time=Math.max(cast.time,Math.min(end,next));
+      cast.completedStage=index;
+      return true;
+    },
     cancel() {
       if (!cast) return false;
       cast=null;
@@ -70,7 +80,7 @@ export function createResourceSkillRunner({stats,mastery=()=>({}),context=()=>un
   paidStages.set(receipt,{stats,castId,stageId:index,action:step.action,mana:step.mana,power:step.power,speed,nature:step.nature});
   try{onStep({...step,speed},index,receipt);}finally{paidStages.delete(receipt);}
  },onComplete});
- return {isActive:runner.isActive,advance:runner.advance,cancel:runner.cancel,
+ return {isActive:runner.isActive,advance:runner.advance,completeStage:runner.completeStage,cancel:runner.cancel,
   start(config){if(runner.isActive())return {ok:false,reason:'busy'};const actor=skillActorFromStats(stats,mastery()),authority=context(),validation=validateSkill(config,actor,authority);if(!validation.ok)return {ok:false,reason:validation.errors.join(', ')};const snapshot=JSON.parse(JSON.stringify(config)),result=runner.start(compileSkill(snapshot,actor,authority));if(result.ok){castId=++paidCastSerial;castConfig=snapshot;}return result;}
  };
 }
@@ -84,7 +94,7 @@ export function createResourceActionRunner({stats,onStep,onComplete}){
   paidStages.set(receipt,{stats,castId,stageId:index,action:step.action,mana:step.mana,power:step.power,speed:step.speed,nature:step.nature});
   try{onStep(step,index,receipt);}finally{paidStages.delete(receipt);}
  },onComplete});
- return {isActive:runner.isActive,advance:runner.advance,cancel:runner.cancel,start(plan){
+ return {isActive:runner.isActive,advance:runner.advance,completeStage:runner.completeStage,cancel:runner.cancel,start(plan){
   if(runner.isActive())return {ok:false,reason:'busy'};
   if(!plan?.steps?.every(s=>Number.isFinite(s.speed)&&s.speed>0))return {ok:false,reason:'invalid speed'};
   const result=runner.start(plan);if(result.ok)castId=++paidCastSerial;return result;
