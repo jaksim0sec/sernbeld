@@ -13,7 +13,7 @@ try{
  const page=await context.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(String(e)));page.on('console',m=>{if(m.type()==='error')console.log('RENDER ERROR '+m.text().slice(0,1200));});
  await page.goto(home,{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>!!window.__dev,{},{timeout:180000});
- const result=await page.evaluate(async()=>{
+ const result=await page.evaluate(async temporal=>{
   const d=window.__dev,T=d.characterTypes,r=d.renderer,gl=r.getContext();
   r.setAnimationLoop(null);
   const origin=new T.Vector3(400,25,-400),out=[],stats=a=>{a.sort((a,b)=>a-b);return {n:a.length,p95:a[Math.floor((a.length-1)*.95)],max:a.at(-1)};};
@@ -43,14 +43,20 @@ try{
    hide.forEach(x=>x.visible=false);
    const shadow=r.shadowMap.enabled;r.shadowMap.enabled=false;
    try{
-    r.setRenderTarget(null);r.clear();r.render(scene,d.camera);
-    const error=[],pixels=new Uint8Array(4);
-    for(let i=0;i<count;i++){
-     gl.readPixels(8+i*10,12,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
-     const v=new T.Vector3(...Array.from(pixels.slice(0,3),v=>(v/255-.5)*4)).add(origin);
-     error.push(v.distanceTo(expected[i]));
-    }
-    return stats(error);
+    const draw=expectedForDraw=>{
+     r.setRenderTarget(null);r.clear();r.render(scene,d.camera);
+     // In the temporal probe, update expected CPU values only after drawing.
+     // Refreshing the shared palette before drawing would mask stale uniforms.
+     const points=typeof expectedForDraw==='function'?expectedForDraw():expectedForDraw;
+     const error=[],pixels=new Uint8Array(4);
+     for(let i=0;i<count;i++){
+      gl.readPixels(8+i*10,12,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+      const v=new T.Vector3(...Array.from(pixels.slice(0,3),v=>(v/255-.5)*4)).add(origin);
+      error.push(v.distanceTo(points[i]));
+     }
+     return stats(error);
+    };
+    return typeof expected==='function'?expected(draw):draw(expected);
    }finally{
     r.shadowMap.enabled=shadow;hide.forEach((x,i)=>x.visible=vis[i]);obj.geometry=old;mat.vertexShader=vs;mat.fragmentShader=fs;delete mat.uniforms.uProbeOrigin;mat.needsUpdate=true;pg.dispose();
    }
@@ -78,11 +84,41 @@ try{
     const body=probe(a,a.mesh,bi,be,'transformed'),cloth=probe(a,shirt,ci,ce,'transformed');
     out.push({sex,name,body,cloth});
    }
+   // Opt-in diagnostic: preserve the material/program across consecutive draws.
+   // Do not force a new production CI gate before the fixture has been run.
+   if(temporal)for(const [id,object] of [['shirt',shirt],['pants',a.clothing.equip('pants.basic-trousers')]]){
+    const binding=object.userData.garmentBinding,pattern=id==='shirt'?/forearm/:/shin|thigh/;
+    const candidates=[];
+    for(let i=0;i<binding.rest.length/3;i++){
+     const bone=a.bones[binding.boneIds[binding.joints[i*binding.slots]]];
+     if(pattern.test(bone?.name??'')&&binding.skinWeight[i*binding.slots]>.85)candidates.push(i);
+    }
+    if(candidates.length<36)throw Error('Insufficient moving probes: '+id);
+    const ids=sample(candidates);
+    const frames=probe(a,object,ids,draw=>{
+     const results=[];let previous=null;
+     for(let i=0;i<8;i++){
+      const bend=i%2?70:15;
+      a.pose({upper_arm_right:[30,10],upper_arm_left:[30,10],forearm_right:[bend,0],forearm_left:[bend,0],thigh_right:[bend*.65,0],thigh_left:[bend*.65,0],shin_right:[bend],shin_left:[bend]});
+      let points;
+      const error=draw(()=>{
+       object.userData.updateGarmentPose();
+       points=ids.map(j=>object.userData.deformGarmentVertex(j));
+       return points;
+      });
+      const movement=previous?Math.max(...points.map((p,j)=>p.distanceTo(previous[j]))):null;
+      if(previous&&movement<.04)throw Error('Insufficient frame-to-frame pose change: '+id);
+      previous=points;results.push({frame:i,...error,movement});
+     }
+     return results;
+    },id==='shirt'?'transformed':'p');
+    out.push({sex,name:id+' consecutive frames',frames});
+   }
    parent.add(a.group);
   }
   return out;
- });
+ },process.env.GARMENT_TEMPORAL==='1');
  console.log('ACTUAL GPU VERTICES '+JSON.stringify(result));
- assert(result.every(x=>x.body.max<.025&&x.cloth.max<.025),'GPU vertex output diverges from CPU pose');
+ assert(result.every(x=>x.frames?x.frames.every(f=>f.max<.025):x.body.max<.025&&x.cloth.max<.025),'GPU vertex output diverges from CPU pose or holds an older garment frame');
  assert.deepEqual(errors,[]);await context.close();
 }finally{await browser?.close();server.kill();}
