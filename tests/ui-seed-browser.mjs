@@ -114,9 +114,10 @@ try {
  assert.equal((await state()).cursor,0);assert((await state()).mp>0,'mana must recover while basic attack is available');
  console.log('PASS V3 actual editor, save, equip, reload, one-tap payment, wrap, empty-MP rejection and recovery');
  // Open the real lab with the actual world record; attack input and persistence.
- const worldSave=await page.evaluate(()=>localStorage.getItem('sernbeld.save.v1'));
  await page.goto(url+'/?motionLab=1',{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>!!window.__dev?.avatars?.gestureLab,{}, {timeout:180000});
+ // Normal-world pagehide legitimately checkpoints state before the lab starts.
+ const worldSave=await page.evaluate(()=>localStorage.getItem('sernbeld.save.v1'));
  await page.evaluate(()=>{const d=__dev;d.renderer.setAnimationLoop(null);d.renderer.render=()=>{};let now=performance.now();d.frame(now);window.cycleStep=n=>{for(let i=0;i<n;i++)d.frame(now+=1000/60);};});
  assert.deepEqual(await page.evaluate(()=>__dev.skills.library.equippedCycle()),saved,'world circuit not imported into lab');
  await page.locator('#skillsBtn').click();

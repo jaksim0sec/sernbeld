@@ -34,5 +34,5 @@
   "dependencies": [
     "STAT-001"
   ],
-  "next": "SKILL-001/T2: verify adversarial UI/core and separated diagnostic browser regressions on exact main; logical balance review; device handoff."
+  "next": "SKILL-001/T2: verify exact-main adversarial Chromium results and authored basic/contact regressions, then device handoff; balance reviewed logically per user."
 }
