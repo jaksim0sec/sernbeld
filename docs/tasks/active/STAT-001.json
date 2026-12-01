@@ -52,7 +52,8 @@
     "src/entities/character/presentation-turn.js",
     "tests/combat-rotation-browser.mjs",
     ".github/workflows/main-validation.yml",
-    "tests/mobile-controls-browser.mjs"
+    "tests/mobile-controls-browser.mjs",
+    "tests/camera-comfort.mjs"
   ],
   "contracts": [
     "docs/contracts/DELIVERABLES.md",
@@ -63,5 +64,5 @@
     "MOTION-11261538",
     "INFRA-001"
   ],
-  "next": "STAT-001/T7–T8: review the matched Chromium recordings and mobile touch/turn feel after the presentation correction. Keep the final CI and deployment gates open."
+  "next": "STAT-001/T10: verify overhead composition and manual-priority skill orbit in Chromium and on device; final CI/deployment remain open."
 }

@@ -42,7 +42,7 @@ console.log('PASS camera comfort:',JSON.stringify(regression(smoothCameraHeight,
 {
  const {readFileSync}=await import('node:fs');
  const source=readFileSync(new URL('../src/gameplay/gameplay.part.js',import.meta.url),'utf8');
- const followSource=source.slice(source.indexOf('var MovementCameraFollow ='),source.indexOf('var CameraRig ='));
+ const followSource=source.slice(source.indexOf('var MovementCameraFollow ='),source.indexOf('var CombatCameraFollow ='));
  const MovementCameraFollow=new Function(followSource+';return MovementCameraFollow;')();
  (function(MovementCameraFollow){
  const check=(ok,msg)=>{if(!ok)throw Error(msg);};
@@ -184,9 +184,9 @@ console.log('PASS camera comfort:',JSON.stringify(regression(smoothCameraHeight,
 {
  const check=(ok,msg)=>{if(!ok)throw Error(msg)};
  const p=initialViewPitch(true,'walk',-.10);
- check(p===-.30&&initialViewPitch(true,'walk')===p,'Third-person initial and combat-reset views disagree');
+ check(p===-.40&&initialViewPitch(true,'walk')===p,'Third-person initial and combat-reset views disagree');
  check(initialViewPitch(false,'walk',-.10)===-.10&&initialViewPitch(true,'fly',-.22)===-.22,'First-person or fly pitch changed');
- check(Math.abs(transitionViewPitch(.12,false,true,'walk')+.18)<1e-10,'Third-person transition does not retain relative look');
+ check(Math.abs(transitionViewPitch(.12,false,true,'walk')+.28)<1e-10,'Third-person transition does not retain relative look');
  check(Math.abs(transitionViewPitch(transitionViewPitch(.12,false,true,'walk'),true,false,'walk')-.12)<1e-10,'View switch is not reversible');
  check(transitionViewPitch(-.4,true,true,'walk')===-.4&&transitionViewPitch(.4,false,true,'fly')===.4,'Repeated mode or fly switch moved aim');
  check(transitionViewPitch(-1.5,false,true,'walk')===-1.53,'View transition exceeded pitch limit');
@@ -201,4 +201,34 @@ console.log('PASS camera comfort:',JSON.stringify(regression(smoothCameraHeight,
  const follow=solveThirdBoom({...base,pitch:p,reset:false,yaw:1.2});
  check(!follow.fallback&&Math.abs(follow.position.y-next.position.y)<1e-9,'Automatic yaw follow changed framing');
  console.log('PASS third-person default view: initial, combat reset, reversible switch, first/fly preservation and portrait projection');
+}
+
+{
+ const {readFileSync}=await import('node:fs');
+ const source=readFileSync(new URL('../src/gameplay/gameplay.part.js',import.meta.url),'utf8');
+ const CombatCameraFollow=new Function(source.slice(source.indexOf('var CombatCameraFollow ='),source.indexOf('var CameraRig ='))+';return CombatCameraFollow;')();
+ const check=(ok,msg)=>{if(!ok)throw Error(msg);};
+ for(const fps of [20,30,60,120])for(const sign of [-1,1]){
+  const f=new CombatCameraFollow(),p={yaw:0,teleportId:1};
+  const step=(target,token=1,manual=false,enabled=true,dt=1/fps)=>f.update(dt,p,token,target,manual,enabled);
+  step(sign*119*Math.PI/180);check(p.yaw===0,'119 degree skill moved camera');
+  step(sign*120*Math.PI/180);check(sign*p.yaw>0,'120 degree skill did not start');
+  for(let i=0;i<fps*2;i++){const previous=p.yaw;step(sign*120*Math.PI/180);check(Math.abs(p.yaw-previous)<=2.8/fps+1e-9,'camera snapped');}
+  check(Math.abs(p.yaw-sign*100*Math.PI/180)<.02,'camera did not settle');
+  const before=p.yaw;step(-sign*Math.PI/2,2,true);
+  for(let i=0;i<fps;i++)step(-sign*Math.PI/2,2);
+  check(p.yaw===before,'camera fought manual look after release');
+  step(-sign*Math.PI/2,3,false,false);check(p.yaw===before,'disabled view rotated');
+  p.yaw=sign*170*Math.PI/180;step(-sign*50*Math.PI/180,4);
+  check(sign*p.yaw>170*Math.PI/180,'wrap took the long arc');
+  const prior=p.yaw;step(-sign*50*Math.PI/180,4,false,true,.2);
+  check(Math.abs(p.yaw-prior)<=.14+1e-9,'stall snapped camera');
+  const cut=p.yaw;step(null,null);check(p.yaw===cut,'idle moved camera');
+ }
+ const f=new CombatCameraFollow(),p={yaw:0,teleportId:1};
+ f.update(1/60,p,1,Math.PI,false,true);
+ const first=p.yaw;f.update(1/60,p,1,Math.PI,true,true);
+ check(p.yaw===first,'manual drag did not cancel an active turn');
+ f.update(1/60,p,1,Math.PI,false,true);check(p.yaw===first,'cancelled turn resumed');
+ console.log('PASS combat camera: threshold, shortest arc, rate, stalls, manual cancellation and disabled view');
 }

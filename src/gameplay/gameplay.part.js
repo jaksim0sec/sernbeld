@@ -2922,6 +2922,7 @@ var Input = class {
     this.sprintPointer = null;
     const touches = /* @__PURE__ */ new Map();
     this.isLooking=()=>[...touches.values()].some(t=>t.kind==="look"&&t.travel>2);
+    this.hasLookPointer=()=>[...touches.values()].some(t=>t.kind==="look");
     addEventListener("keydown", (e) => {
       if (e.repeat || e.target?.closest?.("input, select, textarea, [contenteditable]") || (document.getElementById("speech")?.hidden === false && e.code !== "Escape")) return;
       this.keys.add(e.code);
@@ -4152,7 +4153,8 @@ var Player = class {
     const { dx, dy } = input.consumeLook();
     this.yaw -= dx;
     this.pitch = clamp2(this.pitch - dy, -1.53, 1.53);
-    return Math.abs(dx)+Math.abs(dy)>1e-6;
+    this.manualLookThisFrame=Math.abs(dx)+Math.abs(dy)>1e-6;
+    return this.manualLookThisFrame;
   }
   update(dt,input,castLocked=false){
     if (this.mode === "fly") this.fly(dt, input);
@@ -4643,6 +4645,26 @@ var MovementCameraFollow = class {
     if(!this.turning)return;
     if(Math.abs(error)<.02){this.turning=false;return;}
     const step=Math.min(Math.abs(error)*(1-Math.exp(-6*dt)),3.2*dt);
+    p.yaw+=Math.sign(error)*step;
+  }
+};
+// A committed skill can recenter a distant orbit without owning manual look.
+var CombatCameraFollow = class {
+  constructor(){this.reset();}
+  reset(){this.teleportId=null;this.token=null;this.blocked=false;this.turning=false;}
+  update(dt,p,token,target,manual,enabled){
+    if(this.teleportId!==p.teleportId){this.reset();this.teleportId=p.teleportId;}
+    if(token==null||!Number.isFinite(target)){this.token=null;this.blocked=false;this.turning=false;return;}
+    if(this.token!==token){this.token=token;this.blocked=false;this.turning=false;}
+    if(!enabled||manual){this.blocked=true;this.turning=false;return;}
+    if(this.blocked)return;
+    const error=Math.atan2(Math.sin(target-p.yaw),Math.cos(target-p.yaw));
+    const gap=Math.abs(error),start=2*Math.PI/3,stop=20*Math.PI/180;
+    if(!this.turning&&gap+1e-9>=start)this.turning=true;
+    if(!this.turning)return;
+    if(gap<=stop+.005){this.turning=false;return;}
+    const frame=Math.max(0,Math.min(dt,.05));
+    const step=Math.min(gap-stop,(gap-stop)*(1-Math.exp(-4*frame)),2.8*frame);
     p.yaw+=Math.sign(error)*step;
   }
 };
@@ -6951,8 +6973,16 @@ function moveCombatPlayer(player,dx,dz){
  if(Number.isFinite(player.visualY))player.visualY+=applied.y;
  return applied;
 }
-function updatePlayerPresentation(dt,t,player,combat,avatars,rig,worldRay=maktwoWorldRay){
+function updatePlayerPresentation(dt,t,player,combat,avatars,rig,worldRay=maktwoWorldRay,input=null,allowCombatFollow=false){
  avatars.prepareFrame(dt,combat);
+ const authored=avatars.gestureLab?.castFrame, swing=combat.swing;
+ const target=authored?avatars.gestureLab.castYaw-Math.PI:swing?.aimYaw;
+ const token=authored?'authored:'+authored.serial:swing??null;
+ const manual=player.manualLookThisFrame||input?.hasLookPointer?.()||
+  (input?.keyboardSteering&&Math.abs(input.groundMove().turn)>0);
+ (rig.combatFollow??=new CombatCameraFollow()).update(dt,player,token,target,manual,
+  allowCombatFollow&&avatars.mode==='third'&&player.mode==='walk'&&!player.traversal&&!player.swimming&&!player.slide&&!combat.downed&&!reactionLocked(combat.reaction));
+ player.manualLookThisFrame=false;
  rig.update(dt,player,worldRay,avatars.mode==='third');
  if(player.mode==='walk'&&avatars.mode==='first'&&!player.traversal)
   maktwoAttackCamera(rig.cam,combat.swing,rig.motion,worldRay);
@@ -8532,7 +8562,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
       trainingReaction=advanceCombatReaction(trainingReaction,dt,null,{grounded:practice.y<=fixtures.height(practice.x,practice.z)+.015});
       player.stats.tick(dt,{only:'mana',manaActive:!!(combat.skillRunner?.isActive()||avatars.gestureLab?.active)});
     }
-    updatePlayerPresentation(dt,t,player,combat,avatars,rig,labRay);
+    updatePlayerPresentation(dt,t,player,combat,avatars,rig,labRay,input,ui.travel.hidden&&!editingSkill);
     for(const cue of windups)impacts.windup(...cue);
     windups.length=0;
     if(!encounter)syncTrainingTarget(dt,t);
@@ -9150,7 +9180,7 @@ async function boot() {
     if(player.traversal){combat.swing=null;combat.queued=false;}
     combat.update(dt);
     view.root.visible=player.mode==='walk';
-    updatePlayerPresentation(dt,t,player,combat,avatars,rig);
+    updatePlayerPresentation(dt,t,player,combat,avatars,rig,maktwoWorldRay,input,!fullMap.isOpen()&&ui.travel.hidden&&!ui.dialogueOpen()&&!skillWorkbench.isOpen()&&ui.bag.hidden&&ui.boardP.hidden&&$("intro").hidden);
     impacts.update(dt);
     cutstoneBridge.update(player.pos.x,player.pos.z,now);
     miniMap.update(player,now);

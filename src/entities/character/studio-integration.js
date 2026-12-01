@@ -294,7 +294,7 @@ export function smoothCameraHeight(previous,target,dt,grounded){
  return Math.max(target-.42,Math.min(target+.42,next));
 }
 // Neutral third-person view shared by world and lab spawns.
-export const THIRD_PERSON_DEFAULT_PITCH=-.30;
+export const THIRD_PERSON_DEFAULT_PITCH=-.40;
 export function initialViewPitch(third,mode,firstPitch=0){
  return third&&mode==='walk'?THIRD_PERSON_DEFAULT_PITCH:firstPitch;
 }
@@ -1305,7 +1305,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
      camera.position.addScaledVector(displacement,Math.min(clear,distance*recoveryWeight));
     }
    }
-   actor.group.visible=recoveryWeight===1||Math.hypot(camera.position.x-base.bodyFeet.x,camera.position.z-base.bodyFeet.z)>=.65;
+   actor.group.visible=recoveryWeight===1||camera.position.y>base.bodyFeet.y+height+.22||camera.position.y<base.bodyFeet.y-.18||Math.hypot(camera.position.x-base.bodyFeet.x,camera.position.z-base.bodyFeet.z)>=.65;
   }
   const viewYaw=result.fallback?yaw:result.yaw??yaw;
   const viewPitch=result.fallback?pitch:result.pitch??pitch;
