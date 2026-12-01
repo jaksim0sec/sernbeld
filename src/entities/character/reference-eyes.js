@@ -82,6 +82,62 @@ function makeMesh(eyeStyle,eyeLayer,depth){
  };
 }
 
+// Reconstruct the reference at subpixel precision. A raw integer silhouette
+// creates visible steps when the small sheet is enlarged in the editor.
+// Limit smoothing to shallow changes: the steep iris sides are intentional.
+function continuousEdge(values){
+ const last=values.length-1;
+ const v=values.map((y,i)=>{
+  if(!i||i===last)return y;
+  const a=values[i-1],b=values[i+1];
+  return Math.max(Math.min(a,y,b),Math.min(Math.max(a,y,b),
+   Math.max(y-.65,Math.min(y+.65,(a+2*y+b)/4))));
+ });
+ const delta=v.slice(1).map((y,i)=>y-v[i]);
+ const slope=v.map((_,i)=>{
+  if(!i)return delta[0];
+  if(i===last)return delta[last-1];
+  const a=delta[i-1],b=delta[i];
+  return a*b>0?2*a*b/(a+b):0;
+ });
+ return x=>{
+  const i=Math.min(last-1,Math.max(0,Math.floor(x))),t=x-i;
+  const t2=t*t,t3=t2*t;
+  // Monotone cubic interpolation prevents an overshoot beyond the eye.
+  return Math.max(Math.min(v[i],v[i+1]),Math.min(Math.max(v[i],v[i+1]),
+   (2*t3-3*t2+1)*v[i]+(t3-2*t2+t)*slope[i]+
+   (-2*t3+3*t2)*v[i+1]+(t3-t2)*slope[i+1]));
+ };
+}
+
+function reconstructReference(measured,linearRGB,closed){
+ const last=measured.width-1,rows=measured.rows;
+ const [top,ink,whiteEdge]=[0,1,2].map(k=>continuousEdge(measured.columns.map(c=>c[k])));
+ const samples=measured.columns.map(c=>Array.from({length:rows+1},(_,j)=>{
+  const color=c.slice(3+j*3,6+j*3),[r,g,b]=color;
+  const tint=!closed&&r<190&&g<150&&(b-g)/Math.max(1,r-g)>.55?1:0;
+  return [...linearRGB(color),tint];
+ }));
+ const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+ const pixelX=t=>(1-t)*last;
+ function column(t){
+  const x=pixelX(t),a=top(x),b=Math.max(a,ink(x));
+  return [a,b,Math.max(b,whiteEdge(x))];
+ }
+ function sample(t,y){
+  const x=pixelX(t),i=Math.min(last-1,Math.floor(x));
+  const at=k=>{
+   const c=measured.columns[k];
+   const row=Math.max(0,Math.min(rows,(y-c[0])/Math.max(1e-6,c[1]-c[0])*rows));
+   const j=Math.min(rows-1,Math.floor(row));
+   return mix(samples[k][j],samples[k][j+1],row-j);
+  };
+  const [r,g,b,tint]=mix(at(i),at(i+1),x-i);
+  return [[r,g,b],tint<1e-6?0:tint>1-1e-6?1:tint];
+ }
+ return {column,sample};
+}
+
 export function makeReferenceEyes(surface,triangles,legacyFeatures=[]){
  const depth=depthSampler(surface,triangles);
  const linearRGB=rgb=>rgb.map(value=>{
@@ -91,17 +147,15 @@ export function makeReferenceEyes(surface,triangles,legacyFeatures=[]){
  const eyes=REFERENCE_EYE_CONTOURS.flatMap(measured=>{
   const style='reference-'+measured.id,closed=measured.id==='smile';
   const sclera=makeMesh(style,'sclera',depth),lid=makeMesh(style,'lid',depth);
-  const count=measured.width-1;
+  const sourceWidth=measured.width-1;
+  // Redistribute the existing mesh budget toward the horizontal contour.
+  const count=Math.ceil(sourceWidth*1.5),rows=Math.ceil(measured.rows*2/3);
   const crease=makeMesh(style,'crease',depth);
-  // The left eye in the sheet runs outer corner -> inner corner.
-  // The model's positive-X contour runs inner corner -> outer corner.
-  function column(t){
-   return measured.columns[Math.round((1-t)*count)];
-  }
+  const {column,sample}=reconstructReference(measured,linearRGB,closed);
   // A short upper-lid fold on the inner half, separate from the eyebrow.
   // Interpolate the endpoints instead of following the pixel stair-steps.
   const t0=.10,t1=.48;
-  const topAt=t=>(measured.topOffset-column(t)[0])/count;
+  const topAt=t=>(measured.topOffset-column(t)[0])/sourceWidth;
   const y0=topAt(t0)+.18,y1=topAt(t1)+.13;
   for(const side of [-1,1]){
    if(!closed)crease.strip(side,24,2,.006,(u,q)=>{
@@ -110,19 +164,15 @@ export function makeReferenceEyes(surface,triangles,legacyFeatures=[]){
     const thickness=.018*Math.pow(Math.max(0,Math.sin(Math.PI*u)),.7);
     return [t,y+(.5-q)*thickness,white];
    });
-   if(!closed)sclera.strip(side,count,4,.006,(t,q)=>{
+   if(!closed)sclera.strip(side,count,3,.006,(t,q)=>{
     const [top,,bottom]=column(t);
     const y=top+(bottom-top)*q;
-    return [t,(measured.topOffset-y)/count,white];
+    return [t,(measured.topOffset-y)/sourceWidth,white];
    });
-   lid.strip(side,count,measured.rows,.012,(t,q)=>{
-    const c=column(t),y=c[0]+(c[1]-c[0])*q;
-    const row=Math.round(q*measured.rows);
-    const color=c.slice(3+row*3,6+row*3),[r,g,b]=color;
-    // Reference iris is cooler than the wine-coloured lid. Keep highlights,
-    // lid ink and sclera fixed when the player selects another iris colour.
-    const tint=!closed&&r<190&&g<150&&(b-g)/Math.max(1,r-g)>.55?1:0;
-    return [t,(measured.topOffset-y)/count,linearRGB(color),tint];
+   lid.strip(side,count,rows,.012,(t,q)=>{
+    const [top,bottom]=column(t),y=top+(bottom-top)*q;
+    const [color,tint]=sample(t,y);
+    return [t,(measured.topOffset-y)/sourceWidth,color,tint];
    });
   }
   return (closed?[lid]:[sclera,lid,crease]).map(mesh=>mesh.finish());
