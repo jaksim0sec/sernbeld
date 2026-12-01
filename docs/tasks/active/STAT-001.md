@@ -247,3 +247,42 @@ AP·실제 피해·피격 단계·특수 효과 계약, 실제 상호 공격과 
 ### T6 3인칭 참조 구도 수정 (2026-12-01)
 - 사용자 제공 1번(현재)과 2번(목표)에서 머리 위치는 거의 같고 발·지면 경계가 위로 올라가는 구도를 확인했다. 앞선 높이만 조정한 구현은 불충분했다. 기존 1.43m pivot과 3.1m boom을 유지하고 평시·실전 초기화 및 카엘 보행 기본 pitch를 -0.30rad(약 17.2° 하향, 모션랩 이전 -0.10rad 대비 약 11.5° 추가)로 통일했다. 시점 전환은 실제 player.pitch에 상대 오프셋을 적용하며 조준과 수동 회전·자동 yaw 추적은 같은 상태를 공유한다. 1인칭 진입 기본·비행/명시 지정 pitch 보존. PWA 215.
 - 검증: 실제 solver V8의 기존 붐·충돌·등반 회귀, 신규 초기·전환·portrait projection 및 기존 이동 자동 yaw 테스트 PASS. 기존 source concat 일치 확인 후 동일 방식 game.js 재생성. 스크린샷 기반 각도 추정이며 실제 Chromium/모바일 화면 일치·배포 NOT RUN. 기존 시각 검증 유지.
+
+## T7 Frame consistency and shared combat execution
+
+- Status: PROPOSED; implementation and direct verification NOT RUN.
+- Plan: [Combat Continuity & Frame Pipeline Integration](../../superpowers/plans/2026-12-01-combat-continuity-frame-pipeline.md#t7-frame-consistency-and-shared-combat-execution).
+- Goal: resolve same-frame look, movement, knockback/root-motion, pose, final camera and camera-dependent updates; consolidate equivalent world/lab combat execution without duplicating resource receipts, stage completion, refunds or contact authority.
+- Acceptance: actual frame-stage traces and equivalent-input combat outputs agree; final position and camera are synchronized; no double advancement; existing heading semantics are preserved. Confirm heading prerequisite against the refreshed main before editing; do not blindly reapply.
+- Direct verification: relevant player-physics, paid-combat-runtime, gesture-lab-browser, custom-skills-browser and lab-encounter-browser regressions plus new same-frame and parity assertions.
+
+## T8 Animation and action continuity
+
+- Status: PROPOSED; implementation and direct verification NOT RUN.
+- Plan: [T8](../../superpowers/plans/2026-12-01-combat-continuity-frame-pipeline.md#t8-animation-and-action-continuity).
+- Goal: remove unintended neutral-pose resets and preserve pose, weapon and action continuity between authored attacks and transitions to movement/reaction; restore appropriate control at eligible phase boundaries without altering committed contacts or refund rules.
+- Acceptance: continuous measured pose handoffs and predictable re-aiming; no duplicate or reset under rapid input; authored timing and foot-plant contracts preserved.
+- Direct verification: chained-skill and transition regressions at variable frame rates, pose/weapon traces, actual authored skill browser replay.
+
+## T9 Combat interaction and spatial consistency
+
+- Status: PROPOSED; implementation and direct verification NOT RUN.
+- Plan: [T9](../../superpowers/plans/2026-12-01-combat-continuity-frame-pipeline.md#t9-combat-interaction-and-spatial-consistency).
+- Goal: synchronize visible contact, damage and reaction; improve existing pursuit, engagement spacing and obstacle/elevation handling; prevent unintended tracking of defeated targets.
+- Acceptance: readable contact causality, appropriate spacing and clean disengagement in single/multiple enemy scenarios while preserving committed actions, world effects and resource contracts.
+- Direct verification: combat resolver/encounter regressions and browser scenarios around walls and height changes.
+
+## T10 Camera stability and combat readability
+
+- Status: PROPOSED; implementation and direct verification NOT RUN.
+- Plan: [T10](../../superpowers/plans/2026-12-01-combat-continuity-frame-pipeline.md#t10-camera-stability-and-combat-readability).
+- Goal: collision-safe third-person hit/landing dip, stable boom response and readable anticipation/active/impact/lingering effects without changing established camera composition or effect identity.
+- Acceptance: camera-comfort and actual encounter replay in both views; final camera collision safety, same-frame response and distinguishable danger timing.
+- Direct verification: camera-comfort, mobile-regression and targeted combat browser recordings.
+
+### T7–T10 integrated gate and continuity
+
+- User-requested follow-up L work based on recording 16269.mp4 and the supplied frame-pipeline proposal. Four independently meaningful implementation stages, appended without renumbering existing T1–T6. The detailed English plan is authoritative for preservation, exclusions, exact scenarios and regression requirements.
+- All required Node/browser/build checks and real-device quality gates in the plan remain NOT RUN for this follow-up; previous T1–T6 evidence, pending Kael content, support FX decisions and other existing gates remain intact. Do not treat earlier passes as verification of new stages.
+- Existing shared-runtime ownership remains with STAT-001. No new active task or overlapping runtime ownership is created; coordinate any additional paths with existing owners before implementation.
+- Next: STAT-001/T7, refresh main, confirm heading prerequisite and baseline failures, then implement and directly verify the frame pipeline and shared combat path.
