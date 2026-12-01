@@ -1,4 +1,5 @@
 :root {
+  --skill-number-font:system-ui,-apple-system,BlinkMacSystemFont,"Roboto","Arial",sans-serif;
   --skill-cyan:#b7f7f5;
   --skill-ink:rgba(16,53,67,.74);
   --skill-orbit:#71eeee;
@@ -51,12 +52,16 @@ body.skill-editing > :is(.hud-rail,.bar,.prompt,.toasts,.banner,.labels,.speech,
 
 .skill-slots{position:absolute;inset:0;pointer-events:none}
 .skill-slot{position:absolute;display:grid;place-items:center;width:clamp(3rem,15.8cqw,4.3rem);height:clamp(3rem,15.8cqw,4.3rem);padding:0;translate:-50% -50%;background:none;border:0;border-radius:50%;color:var(--seed-white);pointer-events:auto;touch-action:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
-.skill-slot-face{display:grid;place-items:center;width:100%;height:100%;border:0;border-radius:50%;background:var(--seed-surface);color:var(--seed-white);transition:transform var(--seed-motion-press),background var(--seed-motion-color),color var(--seed-motion-color),opacity var(--seed-motion-color)}
-.skill-slot svg{width:56%;height:56%;fill:none;stroke:currentColor;stroke-width:var(--seed-icon-stroke);stroke-linecap:var(--seed-icon-cap);stroke-linejoin:round;pointer-events:none}
-/* Individual action shares remain readable over scenery. */
-.skill-slot-share{position:absolute;left:50%;top:calc(100% + .32rem);translate:-50% 0;min-width:2.8rem;padding:.12rem .28rem;border-radius:var(--seed-radius-pill);background:var(--seed-panel);color:var(--seed-white);font:var(--seed-button-weight) clamp(.65rem,2.7cqw,.81rem)/1.35 var(--seed-font);text-align:center;white-space:nowrap;letter-spacing:var(--seed-button-tracking);pointer-events:none}
-.skill-slot.is-empty .skill-slot-face{background:var(--ui-control-wash);color:var(--seed-gray1);opacity:.85;border:1px solid var(--ui-stroke-control)}
-.skill-slot.is-selected .skill-slot-face,.skill-slot.is-drop-target .skill-slot-face{background:var(--seed-white);color:var(--seed-black);transform:scale(1.05)}
+/* The orbit is diegetic glass, unlike the opaque inventory display frame. */
+.skill-slot-face{position:relative;display:grid;place-items:center;box-sizing:border-box;width:100%;height:100%;isolation:isolate;overflow:hidden;border:1px solid #a4e8ed83;border-radius:50%;background:radial-gradient(ellipse at 32% 18%,#98e6ed30,transparent 62%),radial-gradient(circle at 50% 85%,#61b5c138,#0b303bd9 74%);color:#e4fcff;box-shadow:inset 0 0 0 2px #6bd5df13,inset 0 -4px 12px #7be1ed24,0 0 8px #75dce522;transition:transform var(--seed-motion-press),border-color var(--seed-motion-color),box-shadow var(--seed-motion-color),opacity var(--seed-motion-color)}
+.skill-slot-face::before{content:"";position:absolute;inset:3px;border-radius:50%;border-top:1px solid #d2fbff36;pointer-events:none}
+.skill-slot svg{position:relative;z-index:1;width:52%;height:52%;fill:none;stroke:currentColor;stroke-width:var(--seed-icon-stroke);stroke-linecap:var(--seed-icon-cap);stroke-linejoin:round;pointer-events:none;filter:drop-shadow(0 1px 2px #092d37) drop-shadow(0 0 4px #7fdae98c)}
+.skill-slot:not(.is-empty) svg{transform:translateY(-12%)}
+.skill-slot-mana{position:absolute;z-index:0;inset:0;display:grid;place-items:center;transform:translateY(13%);font:850 clamp(1.7rem,10cqw,3.05rem)/1 var(--skill-number-font);font-variant-numeric:tabular-nums lining-nums;letter-spacing:-.095em;color:#c1eff4b3;text-shadow:0 0 8px #a4faff33,0 1px 0 #061f2c88;opacity:.78;pointer-events:none}
+.skill-slot.is-empty .skill-slot-face{background:radial-gradient(circle,#143f4838,#153b487a);color:#b2e9ed;border:1px dashed #9de3e780;box-shadow:inset 0 0 12px #6bd5df12}
+.skill-slot.is-empty:disabled .skill-slot-face{opacity:.36}
+.skill-slot.is-selected .skill-slot-face,.skill-slot.is-drop-target .skill-slot-face{border-color:#baf8ff;box-shadow:inset 0 0 0 2px #a5edf24a,inset 0 0 16px #7be1ed40,0 0 12px #75dce587;transform:scale(1.04)}
+.skill-slot.is-selected .skill-slot-mana{color:#d1f8fbc4}
 .skill-slot.is-firing .skill-slot-face{animation:skill-pulse .3s ease-in-out alternate 2}
 .skill-slot.is-drag-source{opacity:.2}
 .skill-drag-ghost{z-index:10;pointer-events:none;opacity:.95}
@@ -66,8 +71,11 @@ body.skill-editing > :is(.hud-rail,.bar,.prompt,.toasts,.banner,.labels,.speech,
 .skill-core{position:absolute;left:50%;top:50%;translate:-50% -50%;width:27%;height:27%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0.15rem;text-align:center;pointer-events:none;color:var(--seed-white);text-shadow:var(--ui-hud-text-shadow);border-radius:50%;background:radial-gradient(circle,#113e5173,transparent 75%)}
 .skill-core-signature{display:grid;place-items:center;width:37%;aspect-ratio:1;margin-bottom:.17rem;opacity:.87}
 .skill-core-signature svg{display:block;width:100%;height:100%;stroke-width:1.3}
-.skill-core-name{max-width:96%;font:600 clamp(.64rem,3.6cqw,.9rem)/1.25 var(--ui-font,sans-serif);white-space:nowrap}
-.skill-core-total{font:400 clamp(.55rem,2.6cqw,.72rem)/1.25 var(--ui-font,sans-serif);opacity:.74}
+.skill-core-name{max-width:100%;font:550 clamp(.55rem,2.7cqw,.76rem)/1.2 var(--seed-font);letter-spacing:.025em;color:#c5e9ed;white-space:nowrap}
+.skill-core-total{display:flex;align-items:baseline;gap:.12em;font:650 clamp(.7rem,4.3cqw,1.1rem)/1.12 var(--skill-number-font);font-variant-numeric:tabular-nums lining-nums;letter-spacing:-.045em;white-space:nowrap}
+.skill-core-total strong{font-weight:800;color:#e6fbff}
+.skill-core-total span{font-size:.68em;color:#b2d5db}
+.skill-core-signature{width:27%;margin-bottom:0}
 
 /* Detail controls inherit the same orbital vocabulary, no rectangular settings panel. */
 .skill-mini{position:absolute;left:76%;top:50%;width:min(32vw,62dvh,23rem);aspect-ratio:1;pointer-events:auto;touch-action:manipulation;transform:translate(-50%,-50%);animation:skill-mini-enter .38s cubic-bezier(.2,.75,.25,1) both}
@@ -123,8 +131,7 @@ body.skill-editing > :is(.hud-rail,.bar,.prompt,.toasts,.banner,.labels,.speech,
 @media(prefers-reduced-motion:reduce){.skill-satellite,.skill-workbench *,.skill-workbench *::before{animation:none!important;transition:none!important}}
 
 /* Grade accents do not replace selected, firing or mana-nature semantics. */
-.skill-slot[data-grade]:not(.is-selected):not(.is-drop-target) .skill-slot-face{background:linear-gradient(160deg,color-mix(in srgb,var(--rar) 12%,#222226),color-mix(in srgb,var(--rar) 55%,#222226))}
-.skill-slot[data-grade] .skill-slot-face{box-shadow:inset 0 -2px 0 var(--rar)}
+.skill-slot[data-grade]:not(.is-selected):not(.is-drop-target) .skill-slot-face{border-color:color-mix(in srgb,#9de3e780 78%,var(--rar));}
 .skill-mini-center[data-grade] strong{color:var(--rar)}
 
 /* V3 circuit: retain the orbit and rune artwork, show absolute costs and explicit equipment. */
@@ -153,17 +160,23 @@ body.skill-editing > :is(.hud-rail,.bar,.prompt,.toasts,.banner,.labels,.speech,
 /* Direct manipulation editor: unordered framed skill palette, one shared inspector. */
 .skill-stage.is-inspecting .skill-main{left:29%;top:47%;width:min(54vw,calc(100dvh - 6.8rem),34rem);transform:translate(-50%,-50%)}
 .skill-stage.is-inspecting::after{display:none}
-.skill-stage.is-inspecting .skill-mini{left:auto;right:clamp(.5rem,2vw,1.5rem);top:3.45rem;bottom:4.65rem;width:min(43vw,24rem);height:auto;aspect-ratio:auto;transform:none;animation:none;display:flex;flex-direction:column;gap:.4rem;padding:.65rem;box-sizing:border-box;background:var(--seed-panel);border-radius:var(--seed-radius-card);overflow:auto;overscroll-behavior:contain;color:var(--seed-white);font-family:var(--seed-font)}
+.skill-stage.is-inspecting .skill-mini{left:auto;right:clamp(.5rem,2vw,1.5rem);top:3.45rem;bottom:4.65rem;width:min(43vw,24rem);height:auto;aspect-ratio:auto;transform:none;animation:none;display:flex;flex-direction:column;gap:0;padding:.55rem .65rem;box-sizing:border-box;background:var(--seed-panel);border-radius:var(--seed-radius-card);overflow:hidden;color:var(--seed-white);font-family:var(--seed-font);z-index:5}
+.skill-sheet-bar{flex:none;display:flex;justify-content:flex-end}
+.skill-sheet-handle{position:relative;display:flex;justify-content:flex-end;align-items:center;width:100%;min-height:var(--seed-touch);padding:0 .35rem;border:0;background:none;color:var(--seed-gray2);font:650 .75rem var(--seed-font);cursor:pointer;touch-action:none}
+.skill-sheet-grip{display:none}
+.skill-sheet-content{display:flex;flex:1;flex-direction:column;gap:.55rem;min-height:0;overflow:auto;overscroll-behavior:contain;padding:.1rem .15rem .45rem;scrollbar-width:thin;touch-action:pan-y}
+.skill-sheet-content .skill-palette-tile{touch-action:none}
+.skill-sheet-content .skill-palette-tile:disabled{touch-action:pan-y}
 .skill-stage.is-inspecting .skill-mini::before{display:none}
 .skill-palette-heading{display:flex;flex-direction:column;gap:.15rem;flex:none;padding:.15rem .2rem}
-.skill-palette-heading strong{font-size:.9rem;font-weight:var(--seed-title-weight)}
+.skill-palette-heading strong{font-size:1.15rem;font-weight:var(--seed-title-weight);letter-spacing:-.045em;line-height:1.25}
 .skill-palette-heading small{font-size:var(--seed-caption-size);color:var(--seed-gray2)}
 .skill-palette-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(3.65rem,1fr));gap:.5rem;align-content:start;padding:.15rem;min-width:0}
 .skill-palette-tile{display:flex;flex-direction:column;align-items:center;gap:.25rem;min-width:0;min-height:var(--seed-touch);padding:0;border:0;border-radius:.65rem;background:none;color:var(--seed-white);touch-action:none;cursor:grab;font:inherit;text-align:center;user-select:none;-webkit-user-select:none}
 .skill-palette-face{width:100%;display:grid;place-items:center;flex:none}
 .skill-palette-face svg,.skill-detail-glyph svg,.skill-cycle-ghost svg{width:60%;height:60%;fill:none;stroke:currentColor;stroke-width:var(--seed-icon-stroke);stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 
-.skill-palette-name{font-size:.7rem;line-height:1.25;overflow-wrap:anywhere;min-height:1.8em;color:var(--seed-gray1)}
+.skill-palette-name{font-size:.76rem;font-weight:600;letter-spacing:-.025em;line-height:1.35;overflow-wrap:anywhere;min-height:1.8em;color:var(--seed-gray1)}
 .skill-palette-tile:disabled{cursor:default;touch-action:pan-y}
 .skill-palette-tile:disabled .skill-palette-face{opacity:.48}
 .skill-palette-filter{display:flex;align-items:center;gap:.4rem;justify-content:space-between}
@@ -177,21 +190,42 @@ body.skill-editing > :is(.hud-rail,.bar,.prompt,.toasts,.banner,.labels,.speech,
 .skill-stage.is-inspecting .skill-cycle-pages{left:29%;bottom:4.4rem}
 .skill-mini .skill-cycle-detail{position:static;translate:none;transform:none;width:100%;height:auto;max-height:none;overflow:visible;padding:.1rem;gap:.3rem;display:flex;align-items:stretch;justify-content:flex-start;border-radius:0;background:none;text-shadow:none;text-align:left;box-sizing:border-box}
 .skill-detail-title{display:flex;align-items:center;gap:.5rem;min-width:0}
-.skill-detail-title strong{flex:1;font-size:.92rem}
+.skill-detail-heading{display:flex;flex:1;min-width:0;flex-direction:column;gap:.12rem}
+.skill-detail-heading strong{font-size:1.08rem;font-weight:780;letter-spacing:-.045em;line-height:1.2}
+.skill-detail-heading small{color:var(--seed-gray2);font-size:.7rem;line-height:1.25}
+.skill-detail-settings{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
+.skill-cycle-detail .skill-detail-settings label{display:flex;flex-direction:column;align-items:stretch;gap:.2rem;min-width:0}
+.skill-cycle-detail label{font-size:.78rem;font-weight:550;letter-spacing:-.025em}
+.skill-detail-mana input{font:750 1.1rem var(--skill-number-font);font-variant-numeric:tabular-nums;text-align:right}
+.skill-range-limits{display:flex;justify-content:space-between;font:500 .66rem var(--skill-number-font);font-variant-numeric:tabular-nums;color:var(--seed-gray2)}
 .skill-detail-glyph{display:grid;place-items:center;width:2.3rem;height:2.3rem;background:var(--seed-surface);border-radius:.5rem;flex:none}
 .skill-mini .skill-cycle-detail .skill-field{min-height:var(--seed-touch);padding:.25rem .4rem}
 .skill-cycle-detail input[type=range]{width:100%;min-height:1.8rem!important;accent-color:var(--seed-white);touch-action:pan-y;padding:0!important;background:transparent}
-.skill-detail-total{color:var(--seed-gray2);font-size:.72rem}
+.skill-detail-total{display:flex;align-items:baseline;gap:.25rem;color:var(--seed-gray2);font-size:.73rem}
+.skill-detail-total span{margin-right:auto}
+.skill-detail-total strong{font:800 1.25rem/1.2 var(--skill-number-font);font-variant-numeric:tabular-nums;letter-spacing:-.035em;color:var(--seed-white)}
+.skill-detail-total small{font:600 .7rem var(--skill-number-font)}
 .skill-cycle-order{align-items:center}
 .skill-cycle-order .skill-cycle-text{min-height:var(--seed-touch)}
 .skill-cycle-order .skill-mini-remove{position:static;translate:none;margin-left:auto;width:auto;height:var(--seed-touch);padding:0 .55rem;flex-direction:row;gap:.25rem;border-radius:var(--seed-radius-pill)}
 @media(orientation:portrait){
   .skill-cycle-library{top:3.5rem;left:.5rem;right:.5rem;translate:none;max-width:none;justify-content:center}
   .skill-cycle-library .skill-field{width:auto;flex:1;min-width:0}
-  .skill-stage.is-inspecting .skill-main{left:50%;top:32%;width:min(88vw,37dvh,24rem);transform:translate(-50%,-50%)}
-  .skill-stage.is-inspecting .skill-mini{left:.6rem;right:.6rem;top:54%;bottom:5.7rem;width:auto}
-  .skill-stage.is-inspecting .skill-cycle-pages{left:50%;bottom:auto;top:47.8%}
+  /* The sheet is anchored to the bottom and reserves its own action/footer area.
+     The circle remains accessible above it while dragging a tile. */
+  .skill-stage{--skill-sheet-height:min(49dvh,26rem);--skill-page-space:0rem}
+  .skill-stage.has-pages{--skill-page-space:2.5rem}
+  .skill-stage.is-inspecting .skill-main{left:50%;top:calc((100% - var(--skill-sheet-height) + 6.6rem - var(--skill-page-space))/2);width:min(88vw,max(9rem,calc(100dvh - var(--skill-sheet-height) - 7.25rem - var(--skill-page-space))),26rem);transform:translate(-50%,-50%);transition:left var(--seed-motion-sheet),top var(--seed-motion-sheet),width var(--seed-motion-sheet),transform var(--seed-motion-sheet)}
+  .skill-stage.is-inspecting .skill-mini{left:0;right:0;top:auto;bottom:0;width:auto;height:var(--skill-sheet-height);border-radius:var(--seed-radius-sheet) var(--seed-radius-sheet) 0 0;padding:.1rem 1rem 5.5rem;background:var(--seed-panel);box-shadow:var(--seed-sheet-shadow);animation:skill-sheet-enter var(--seed-motion-sheet) both}
+  .skill-sheet-handle{min-height:2.75rem;padding:0 .05rem}
+  .skill-sheet-grip{display:block;position:absolute;left:50%;top:.65rem;translate:-50% 0;width:2.3rem;height:.25rem;border-radius:2rem;background:var(--seed-gray4)}
+  .skill-sheet-content{gap:.55rem}
+  .skill-stage.is-inspecting .skill-cycle-pages{left:50%;bottom:calc(var(--skill-sheet-height) + .05rem);top:auto;z-index:6}
   .skill-palette-grid{grid-template-columns:repeat(auto-fill,minmax(3.65rem,1fr))}
+  .skill-stage.is-inspecting .skill-tools{z-index:7;bottom:.65rem}
+  .skill-stage.is-inspecting ~ .skill-status{bottom:4.15rem;z-index:8}
   .skill-status{bottom:3.5rem}
 }
 @media(prefers-reduced-motion:reduce){.skill-slot{transition:none!important}}
+
+@keyframes skill-sheet-enter{from{transform:translateY(100%);opacity:.65}to{transform:translateY(0);opacity:1}}

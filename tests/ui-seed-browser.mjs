@@ -85,8 +85,23 @@ try {
   assert(fragmentIcon.width>0&&fragmentIcon.height>0,'fragment icon not rendered');
   assert.equal(fragmentIcon.cap,'round');assert.equal(fragmentIcon.join,'round');
   assert.equal(fragmentIcon.fill,'none');assert(fragmentIcon.stroke&&fragmentIcon.stroke!=='none','fragment stroke missing');
-  assert.equal(await page.locator('.skill-slot.is-selected .skill-slot-face').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(250, 250, 250)');
-  assert.equal(await page.locator('.skill-slot.is-selected .skill-slot-face').evaluate(el=>getComputedStyle(el).color),'rgb(16, 16, 16)');
+  const glass=await page.locator('.skill-slot.is-selected .skill-slot-face').evaluate(el=>{
+    const m=el.querySelector('.skill-slot-mana'),s=getComputedStyle(el),n=getComputedStyle(m),r=el.getBoundingClientRect(),mr=m.getBoundingClientRect();
+    return {mana:m.textContent,background:s.backgroundImage,ink:s.color,weight:Number(n.fontWeight),contained:mr.left>=r.left-1&&mr.right<=r.right+1,oldPill:!!el.parentElement.querySelector('.skill-slot-share')};
+  });
+  assert.equal(glass.mana,'4');assert(glass.background.includes('radial-gradient'));
+  assert.equal(glass.ink,'rgb(228, 252, 255)');assert(glass.weight>=750&&glass.contained&&!glass.oldPill);
+  if(height>width){
+    const rects=await page.evaluate(()=>{const rect=s=>{const r=document.querySelector(s).getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right};};return {sheet:rect('#skillOptions'),circle:rect('#skillMain'),stage:rect('#skillStage'),tools:rect('.skill-tools')};});
+    assert(Math.abs(rects.sheet.bottom-rects.stage.bottom)<2,'portrait inspector must be bottom anchored');
+    assert(rects.circle.bottom<=rects.sheet.top+2,'sheet covers the orbit');
+    assert(rects.tools.top>=rects.sheet.top&&rects.tools.bottom<=rects.sheet.bottom,'footer outside sheet');
+  }
+  await page.getByLabel('상세 패널 접기',{exact:true}).click();
+  await page.locator('#skillOptions').waitFor({state:'hidden'});
+  assert.equal(await page.locator('.skill-slot:not(.is-empty)').count(),1,'closing panel changed the draft');
+  await page.locator('.skill-slot:not(.is-empty)').first().click();
+  await page.locator('#skillOptions').waitFor({state:'visible'});
   assert((await page.locator('#skillManaRing').evaluate(el=>el.style.getPropertyValue('--skill-mana-gradient'))).includes('conic-gradient'));
   await page.screenshot({path:'test-results/ui-seed/spell-'+width+'.png'});
   await page.locator('#skillSave').click();
