@@ -17,7 +17,11 @@
     "src/entities/character/gesture-lab.js",
     "src/gameplay/gameplay.part.js",
     "game.js",
-    "tests/stat-runtime.mjs"
+    "tests/stat-runtime.mjs",
+    "src/ui/skill-workbench.js",
+    "styles/skill-workbench.css",
+    "tests/ui-seed-browser.mjs",
+    "tests/custom-skills-browser.mjs"
   ],
   "contracts": [
     "docs/contracts/DELIVERABLES.md",
@@ -28,5 +32,5 @@
   "dependencies": [
     "STAT-001"
   ],
-  "next": "SKILL-001/T1: confirm direct Node CI and remaining browser/basic-input gates; proceed to T2 UI after core gate."
+  "next": "SKILL-001/T2: integrate V3 editor/HUD, preserve legacy and verify actual runtime."
 }
