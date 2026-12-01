@@ -70,7 +70,7 @@ try{
   const type={'claude.combat.slash':'sword','claude.combat.gsweep':'greatsword','claude.combat.bolt':'wand','claude.combat.shot':'bow','claude.combat.thunder':'wand','claude.combat.mend':'wand','claude.combat.aegis':'wand'}[id];
   if(type)await page.locator('#gestureLabPicker select[aria-label="실제 무기 장착"]').selectOption(type);
   await page.locator('[data-gesture-id="'+id+'"]').click();
-  if(type)await page.evaluate(({id,type})=>{const d=window.__dev,l=d.avatars.gestureLab,p=d.player;const effectId=id.endsWith('.aegis')?'fx.shield':id.endsWith('.mend')?'fx.heal':null;if(l.active||(effectId?l.selectedEffectId!==effectId||l.equippedSkill!==null:l.equippedSkill!==id))throw Error('Selection cast or did not select '+id);const w=l.weaponObject;if(!w?.visible)throw Error('Equipment not visible before cast '+id);d.frame();const b=document.getElementById('motionLabCustomCast'),mp=p.stats.current('mana');if(b.disabled)throw Error('Cast control unexpectedly disabled '+id);d.input.attackQueued=true;d.frame();if(l.active!==id||w!==l.weaponObject)throw Error('Attack input failed or replaced equipment '+JSON.stringify({id,active:l.active,disabled:b.disabled,ground:p.onGround,mode:p.mode,mp:p.stats.current('mana'),report:d.statReport()}));if(p.stats.current('mana')!==mp-(effectId?0:10))throw Error('Incorrect visual fixture mana cost '+id);},{id,type});
+  if(type)await page.evaluate(({id,type})=>{const d=window.__dev,l=d.avatars.gestureLab,p=d.player;const effectId=id.endsWith('.aegis')?'fx.shield':id.endsWith('.mend')?'fx.heal':null;if(l.active||(effectId?l.selectedEffectId!==effectId||l.equippedSkill!==null:l.equippedSkill!==id))throw Error('Selection cast or did not select '+id);const w=l.weaponObject;if(!w?.visible)throw Error('Equipment not visible before cast '+id);d.frame();const b=document.getElementById('motionLabCustomCast'),mp=p.stats.current('mana');if(b.disabled)throw Error('Cast control unexpectedly disabled '+id);document.getElementById('motionLabCustomCast').click();d.frame();if(l.active!==id||w!==l.weaponObject)throw Error('Attack input failed or replaced equipment '+JSON.stringify({id,active:l.active,disabled:b.disabled,ground:p.onGround,mode:p.mode,mp:p.stats.current('mana'),report:d.statReport()}));if(p.stats.current('mana')!==mp-(effectId?0:10))throw Error('Incorrect visual fixture mana cost '+id);},{id,type});
   const state=await page.evaluate(({id,frames})=>{
    const d=window.__dev,a=d.avatars.actor,lab=d.avatars.gestureLab,root=d.player.pos.clone();
    const pose=()=>a.bones.flatMap(b=>b.quaternion.toArray());
@@ -152,7 +152,7 @@ try{
   if(l.active||!w?.visible||!record||l.equippedSkill!=='claude.combat.slash'||l.equippedFragmentId!=='sword.slash')throw Error('Canonical fragment equip is not persistent or autoplayed');
   d.reset();d.frame();document.getElementById('statLabMana').value='0';
   for(let k=0;k<2;k++){
-   d.frame();d.input.attackQueued=true;d.frame();if(l.active!=='claude.combat.slash')throw Error('Attack input not routed to equipped skill');
+   d.frame();document.getElementById('motionLabCustomCast').click();d.frame();if(l.active!=='claude.combat.slash')throw Error('Diagnostic cast input not routed to equipped skill');
    for(let n=0;n<180;n++)d.avatars.update(1/60,n/60,d.combat);
    if(l.active||l.weaponObject!==w||!w.visible||l.equippedWeapon.id!==record.id)throw Error('Weapon disappeared or was replaced after cast');
   }
@@ -161,7 +161,7 @@ try{
   d.reset();d.frame();
   if(!l.equipSkill('claude.combat.dash'))throw Error('Dash unavailable');
   const startRoot=d.player.pos.clone();
-  d.input.attackQueued=true;d.frame();
+  document.getElementById('motionLabCustomCast').click();d.frame();
   for(let n=0;n<150;n++)d.avatars.update(1/60,n/60,d.combat);
   const endRoot=d.player.pos.clone();
   if(l.active||Math.abs(endRoot.distanceTo(startRoot)-1.24)>.08)throw Error('Dash displacement was lost');

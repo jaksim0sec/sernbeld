@@ -345,7 +345,8 @@ try{
   d.player.advance=(()=>{const original=d.player.advance.bind(d.player);return (...args)=>{d.player.advance=original;};})();
   window.stepLab(1);
  });
- assert.match(await page.locator('#motionLabCastBar').textContent(),/수영 중에는 시전할 수 없어/);
+ assert.equal(await page.evaluate(()=>!!(__dev.combat.swing||__dev.combat.castLocked)),false,'basic attack accepted while swimming');
+ assert.equal(await page.evaluate(()=>__dev.player.stats.current('mana')),100,'swimming attack consumed mana');
  await page.evaluate(()=>{__dev.reset();window.stepLab(1);});
  const normalSave=await page.evaluate(()=>localStorage.getItem('sernbeld.save.v1'));
  await page.locator('[data-gesture-quick="wand"]').click();
@@ -456,7 +457,7 @@ try{
  assert.equal(await page.locator('[data-lab-block]').count(),2);
  await page.getByRole('button',{name:'제작 기술 저장'}).tap();
  await combatButton.click();await step(1);
- await page.keyboard.press('j');await step(130);
+ await cast.tap();await step(130);
  const reloaded=await read();
  assert.equal(reloaded.stages[0]?.targets,2,'Saved skill failed after reloading the lab');
  assert.deepEqual(reloaded.stages.map(s=>[s.action,s.mana]),[['wand.bloomcast',19],['wand.bolt',1]]);

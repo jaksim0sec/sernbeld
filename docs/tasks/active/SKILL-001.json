@@ -21,7 +21,9 @@
     "src/ui/skill-workbench.js",
     "styles/skill-workbench.css",
     "tests/ui-seed-browser.mjs",
-    "tests/custom-skills-browser.mjs"
+    "tests/custom-skills-browser.mjs",
+    "tests/gesture-lab-browser.mjs",
+    "tests/lab-encounter-browser.mjs"
   ],
   "contracts": [
     "docs/contracts/DELIVERABLES.md",
@@ -32,5 +34,5 @@
   "dependencies": [
     "STAT-001"
   ],
-  "next": "SKILL-001/T2: inspect new UI/browser regression results; adapt existing diagnostic assertions to separated controls; measure actual combat balance and tune; final gate."
+  "next": "SKILL-001/T2: verify adversarial UI/core and separated diagnostic browser regressions on exact main; logical balance review; device handoff."
 }

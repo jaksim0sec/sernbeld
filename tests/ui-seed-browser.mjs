@@ -113,6 +113,40 @@ try {
  await page.keyboard.press('j');await page.evaluate(()=>cycleStep(120));
  assert.equal((await state()).cursor,0);assert((await state()).mp>0,'mana must recover while basic attack is available');
  console.log('PASS V3 actual editor, save, equip, reload, one-tap payment, wrap, empty-MP rejection and recovery');
+ // Open the real lab with the actual world record; attack input and persistence.
+ const worldSave=await page.evaluate(()=>localStorage.getItem('sernbeld.save.v1'));
+ await page.goto(url+'/?motionLab=1',{waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>!!window.__dev?.avatars?.gestureLab,{}, {timeout:180000});
+ await page.evaluate(()=>{const d=__dev;d.renderer.setAnimationLoop(null);d.renderer.render=()=>{};let now=performance.now();d.frame(now);window.cycleStep=n=>{for(let i=0;i<n;i++)d.frame(now+=1000/60);};});
+ assert.deepEqual(await page.evaluate(()=>__dev.skills.library.equippedCycle()),saved,'world circuit not imported into lab');
+ await page.locator('#skillsBtn').click();
+ await page.locator('#skillWorkbench').waitFor({state:'visible'});
+ await page.locator('#skillClose').click();
+ await page.locator('#skillWorkbench').waitFor({state:'hidden'});
+ await page.evaluate(()=>{__dev.reset(true);cycleStep(1);});
+ const baseline=await state();
+ await page.locator('#skillSatellite').tap();
+ await page.evaluate(()=>{__dev.reset(true);cycleStep(1);});
+ assert.deepEqual(await state(),baseline,'pending tap survived lab reset');
+ await page.locator('#skillSatellite').tap();await page.evaluate(()=>cycleStep(1));
+ assert.equal(baseline.mp-(await state()).mp,4,'lab did not debit the same first slot');
+ for(let i=0;i<4;i++)await page.locator('#skillSatellite').tap();
+ assert.equal((await state()).cursor,0);
+ await page.evaluate(()=>cycleStep(90));
+ assert.equal((await state()).cursor,1,'extra taps advanced the circuit again');
+ // Delete through the real UI, then reload: world import must not resurrect it.
+ await page.locator('#skillsBtn').click();
+ await page.locator('#skillWorkbench').waitFor({state:'visible'});
+ page.once('dialog',d=>d.accept());
+ await page.locator('.skill-tools button',{hasText:'삭제'}).click();
+ assert.equal(await page.evaluate(id=>__dev.skills.library.get(id),saved.id),null);
+ await page.locator('#skillClose').click();
+ await page.reload({waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>!!window.__dev?.avatars?.gestureLab,{}, {timeout:180000});
+ assert.equal(await page.evaluate(id=>__dev.skills.library.get(id),saved.id),null,'deleted imported cycle resurrected');
+ assert.equal(await page.evaluate(()=>__dev.skills.library.equippedCycle()),null);
+ assert.equal(await page.evaluate(()=>localStorage.getItem('sernbeld.save.v1')),worldSave,'lab wrote into world storage');
+ console.log('PASS V3 lab: actual UI, stale input cancellation, rapid-tap rejection, independent deletion/reload');
  assert.deepEqual(errors,[],'page errors');
  await context.close();
 } finally {if(browser)await browser.close();server.kill();}

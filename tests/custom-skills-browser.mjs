@@ -56,9 +56,10 @@ try {
   assert.deepEqual(recovered.saved,result.stored,'custom skill lost after reload');
   assert.equal(recovered.version,1);
   assert.equal(recovered.hasGuild,false);
-  const frameOrder=await page.evaluate(()=>{
+  const frameOrder=await page.evaluate(async()=>{
     const d=__dev,p=d.player,settings=d.Save.data.settings,mode=d.avatars.mode;
-    d.renderer.setAnimationLoop(null);
+    d.renderer.setAnimationLoop(null);await d.skills.loadAuthored();
+    for(let i=0;i<60;i++)d.avatars.update(1/60,i/60,d.combat);
     const order=[],patches=[];
     const wrap=(object,method,label,observe)=>{
       const original=object[method];patches.push([object,method,original]);
@@ -72,7 +73,9 @@ try {
     settings.view='first'; // The active runtime view is the aim authority.
     d.input.lookX=.48;d.input.attackQueued=true;
     wrap(p,'look','look',()=>looked=p.yaw);
-    wrap(d.combat,'attack','attack',()=>attack=d.combat.swing?.aimYaw);
+    wrap(d.combat,'attack','attack',()=>{if(d.combat.swing)attack=d.combat.swing.aimYaw;});
+    const originalPrepare=d.avatars.prepareAuthored;patches.push([d.avatars,'prepareAuthored',originalPrepare]);
+    d.avatars.prepareAuthored=function(intent){const take=intent.take;intent.take=function(){const value=take.call(this);attack=value.yaw;return value;};return originalPrepare.call(this,intent);};
     wrap(p,'advance','movement');
     wrap(d.combat,'update','combat');
     wrap(d.avatars,'prepareFrame','displacement');
@@ -85,7 +88,7 @@ try {
     try{d.frame();}
     finally{
       for(const [object,method,original] of patches)object[method]=original;
-      d.combat.swing=null;d.combat.queued=false;
+      d.combat.cancelSkill('frame fixture cleanup');d.avatars.stopAuthored();d.combat.swing=null;d.combat.queued=false;
       d.avatars.setThird(mode==='third',{persist:false});
       settings.view=previous.view;p.yaw=previous.yaw;p.pitch=previous.pitch;p.faceToward(previous.heading);
     }
