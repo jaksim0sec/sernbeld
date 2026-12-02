@@ -55203,7 +55203,12 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   };
   let encounter=false,opponents=[],trainingReaction=null,opponentConfigKey='';
   const encounterSettings={count:2,difficulty:'normal',health:null};
-  const encounterDifficulties={easy:{power:.65,speed:.85,cooldown:1.4},normal:{power:1,speed:1,cooldown:1},hard:{power:1.4,speed:1.15,cooldown:.75}};
+  const encounterDifficulties={
+    easy:{power:.65,speed:.85,cooldown:1.4,maxConcurrent:1,startGap:.45,pursuit:0,escapeSpeed:PLAYER.walk},
+    normal:{power:1,speed:1,cooldown:1,maxConcurrent:2,startGap:.45,pursuit:3.35,escapeSpeed:5.4},
+    hard:{power:1.4,speed:1.15,cooldown:.75,maxConcurrent:3,startGap:.36,pursuit:4.05,escapeSpeed:6.3}
+  };
+  let encounterPolicy=encounterDifficulties.normal;
   function configuredOpponents(){
     const difficulty=encounterDifficulties[encounterSettings.difficulty];
     return Array.from({length:encounterSettings.count},(_,i)=>{
@@ -55211,7 +55216,8 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
       return {...base,id:row?base.id+'-'+(row+1):base.id,name:row?base.name+' '+(row+1):base.name,
         x:base.x+row*2.5,z:base.z-row*1.25,
         health:encounterSettings.health??base.health,basePower:base.basePower*difficulty.power,
-        speed:base.speed*difficulty.speed,cooldown:base.cooldown*difficulty.cooldown,opening:base.opening*difficulty.cooldown};
+        speed:base.speed*difficulty.speed,pursuitSpeed:difficulty.pursuit?difficulty.pursuit*(i%labOpponents.length===0?1:.9):base.speed*difficulty.speed,
+        escapeSpeed:difficulty.escapeSpeed,cooldown:base.cooldown*difficulty.cooldown,opening:base.opening*difficulty.cooldown};
     });
   }
   const trainingTarget=createLabTrainingTarget({ground:fixtures.height,clear:clearLab});
@@ -55297,6 +55303,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     encounter=combatPosition==='encounter';document.body.classList.toggle('lab-combat-active',encounter);trainingActor.group.visible=!encounter;arenaLine.visible=encounter;
     statLog=[];statResult=null;
     if(encounter){
+      encounterPolicy=encounterDifficulties[encounterSettings.difficulty];
       const key=JSON.stringify(encounterSettings);
       if(key!==opponentConfigKey){
         for(const enemy of opponents){labEntities.remove(enemy.profile.id);enemy.actor.dispose();}
@@ -55306,7 +55313,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
         const actor=makeCharacter(resolveNpcAppearance(profile).character);
         actor.group.name=profile.id;actor.setLOD(labQuality==='high'?1:2);scene.add(actor.group);
         const enemy=createLabCombatant({T:three_module_exports,profile,actor,registry:labEntities,motions:motionRegistry,resolver,
-          solveFoot:avatars.solveCombatFoot,ground:groundForCombatant,canMove:canMoveCombatant,onWindup:(p,...cue)=>windups.push([p.clone(),...cue]),escape:{radius:PLAYER.radius,speed:PLAYER.walk},
+          solveFoot:avatars.solveCombatFoot,ground:groundForCombatant,canMove:canMoveCombatant,onWindup:(p,...cue)=>windups.push([p.clone(),...cue]),escape:{radius:PLAYER.radius,speed:profile.escapeSpeed},
           canSee:(a,b)=>clearLab({x:a.x,y:a.y+.8,z:a.z},{x:b.x,y:b.y+.8,z:b.z})});
         labEntities.register({id:profile.id,kind:'lab-opponent',region:'motion-lab',ref:actor,capabilities:{combat:enemy.combat,stats:enemy.stats}});
         return enemy;
@@ -55449,8 +55456,8 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
       if(ui.travel.hidden&&!editingSkill){
         const {x,y,z}=player.pos;
         const recovering=avatars.gestureLab?.recovering||!!(combat.swing&&combat.swing.t>=combat.swing.spec.windup+combat.swing.spec.swing);
-        const {target,owner}=encounterFlow.step(dt,playerCapability.alive()?{x,y,z,recovering}:null,opponents);
-        for(const enemy of opponents)enemy.update(dt,t,target,enemy===owner);
+        const {target,owners,starter}=encounterFlow.step(dt,playerCapability.alive()?{x,y,z,recovering}:null,opponents,encounterPolicy);
+        for(const enemy of opponents)enemy.update(dt,t,target,owners.has(enemy),enemy===starter);
       }
     }
     else{

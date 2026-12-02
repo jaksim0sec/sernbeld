@@ -68,10 +68,10 @@ export function createLabCombatant({T,profile,actor,registry,motions,resolver,so
   }))return false;
   p.set(x,y,z);return true;
  }
- function steer(dx,dz,dt){
+ function steer(dx,dz,dt,maxSpeed=profile.speed){
   const distance=Math.hypot(dx,dz);
   if(distance<.035)return 0;
-  const desired=Math.atan2(dx,dz),step=Math.min(distance,profile.speed*dt);
+  const desired=Math.atan2(dx,dz),step=Math.min(distance,maxSpeed*dt);
   const heading=moveHeading===null?desired:moveHeading+wrap(desired-moveHeading)*(1-Math.exp(-11*dt));
   // Keep the last successful detour side so a blocked straight path does not oscillate.
   for(const offset of [0,detour*.58,-detour*.58,detour*1.18,-detour*1.18,detour*1.64]){
@@ -109,7 +109,12 @@ export function createLabCombatant({T,profile,actor,registry,motions,resolver,so
    stats.current('stamina')>=plan.cost.stamina&&
    Math.hypot(target.x-p.x,target.z-p.z)<=profile.attackRange+1.15&&canEngage(target);
  }
- function update(dt,t,target,hasTurn=false){
+ function canStartAttack(target){
+  const dx=target.x-p.x,dz=target.z-p.z,distance=Math.hypot(dx,dz);
+  return distance<=profile.attackRange&&distance>=combat.body().radius&&
+   Math.abs(wrap(Math.atan2(dx,dz)-yaw))<.28&&attackReady(target);
+ }
+ function update(dt,t,target,hasTurn=false,mayStart=hasTurn){
   if(!enabled||dt<=0)return;
   cooldown=Math.max(0,cooldown-dt);age+=dt;
   stats.tick(dt,{manaActive:!!active,staminaActive:!!active});
@@ -130,11 +135,11 @@ export function createLabCombatant({T,profile,actor,registry,motions,resolver,so
     const heading=distance>.03?Math.atan2(dx,dz):yaw;
     turnRate=turn(heading,dt);gazeYaw=wrap(heading-yaw);
     const clear=canEngage(target),reach=profile.attackRange,press=hasTurn||target.recovering;
-    if(hasTurn&&distance<=reach&&distance>=combat.body().radius&&Math.abs(gazeYaw)<.28&&
+    if(mayStart&&hasTurn&&distance<=reach&&distance>=combat.body().radius&&Math.abs(gazeYaw)<.28&&
        clear&&cooldown<=0&&runner.start(plan).ok){
      runner.advance(0);mode='casting';
     }else if(distance>(press?reach*.9:profile.standby+.2)||!clear&&distance>reach){
-     mode='pursuit';speed=steer(dx,dz,dt);
+     mode='pursuit';speed=steer(dx,dz,dt,profile.pursuitSpeed??profile.speed);
     }else{
      mode='guard';
      const radius=press?reach*.85:profile.standby;
@@ -171,7 +176,7 @@ export function createLabCombatant({T,profile,actor,registry,motions,resolver,so
   if(time>=record.duration){gear.finish();runner.advance(record.duration);active=null;}
  }
  return {
-  profile,actor,combat,stats,update,attackReady,
+  profile,actor,combat,stats,update,attackReady,canStartAttack,
   beginTurn(){turnSpent=false;},
   get turnSpent(){return turnSpent;},get mode(){return mode;},
   get reaction(){return reaction;},get phase(){return phase();},get casting(){return active&&phase()!=='recovery'?profile.title:null;},

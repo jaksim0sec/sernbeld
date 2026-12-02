@@ -12,7 +12,7 @@
 
 ## P1 · 안정화와 필수 검증
 
-- [ ] **Test-world encounter settings** (S): legacy block composer removed; loadout and production workbench preserved; configurable enemy count, difficulty, max HP and roster cleanup. Browser regression and deployment NOT RUN in connector-only environment; verify both mobile orientations and encounter restart before closure.
+- [ ] **Test-world encounter settings** (S): legacy block composer removed; loadout and production workbench preserved; configurable enemy count, difficulty, max HP and roster cleanup. Browser regression and deployment NOT RUN in connector-only environment; verify both mobile orientations, encounter restart, 1/2/3-slot encounter pressure and walk-versus-sprint response before closure (STAT-001 encounter-pressure follow-up).
 
 - [ ] **Eye preset visual approval (S)**. The [eye reference fidelity comparison](../CHARACTERS.md#eye-reference-fidelity) records the two Chromium iterations, both bodies and all ten presets at three angles. Portrait switching, custom controls and persistence passed. Await physical-device visual evaluation. The reference head silhouette and painted shading still differ. The studio currently has static eye presets, so live blinking has no browser coverage.
 

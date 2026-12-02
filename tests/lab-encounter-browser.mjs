@@ -401,7 +401,8 @@ try{
  assert(repeated.age>0,JSON.stringify(repeated));
  console.log('PASS: follow-up damage during knockdown, reaction continuity and lethal override',JSON.stringify(repeated));
 
- // An independently timed enemy warns on the exact area it will resolve.
+ // Easy retains the original walk-escape contract and fixed ground cue.
+ await page.evaluate(()=>{const el=document.getElementById('motionLabDifficulty');el.value='easy';el.onchange();});
  const escape=await page.evaluate(()=>{
   const d=__dev;
   d.reset('encounter');d.opponents[0].leave();
@@ -427,17 +428,38 @@ try{
  assert(escape.frames>42&&escape.frames<120&&escape.drift<1e-6&&escape.turn<1e-5&&escape.enemyTravel<1e-5,JSON.stringify(escape));
  assert(escape.escaped>escape.radius+.28&&escape.hp===100&&escape.phase==='recovery',JSON.stringify(escape));
  assert(escape.peakOpacity>escape.firstOpacity+.15&&!escape.warningLit,JSON.stringify(escape));
+ // On normal, compare the same committed cue under walk and sprint input.
+ const pressure=await page.evaluate(()=>{
+  const d=__dev,el=document.getElementById('motionLabDifficulty');
+  el.value='normal';el.onchange();
+  function attempt(sprint){
+   d.reset('encounter');d.opponents[0].leave();
+   const cue=()=>d.scene.getObjectByName('combat-ground-windup');
+   for(let n=0;n<360&&!cue()?.visible;n++)window.stepLab(1);
+   const ring=cue(),visible=!!ring?.visible;
+   if(!visible)return {visible};
+   const start=d.player.pos.clone(),center=ring.position.clone(),radius=ring.scale.x;
+   d.input.keys.add('KeyS');if(sprint)d.input.keys.add('ShiftLeft');
+   let frames=0;while(ring.visible&&frames<120){window.stepLab(1);frames++;}
+   d.input.keys.clear();
+   return {visible,frames,hp:d.playerHealth.health(),distance:d.player.pos.distanceTo(center),radius,startDistance:start.distanceTo(center)};
+  }
+  return {walk:attempt(false),sprint:attempt(true)};
+ });
+ assert(pressure.walk.visible&&pressure.sprint.visible&&pressure.walk.startDistance<.15&&pressure.sprint.startDistance<.15,JSON.stringify(pressure));
+ assert(pressure.walk.hp<100&&pressure.sprint.hp===100&&pressure.sprint.distance>pressure.sprint.radius,JSON.stringify(pressure));
+ assert(pressure.walk.frames<escape.frames,JSON.stringify({pressure,escape}));
  // Leave the distinct opponents enough time to telegraph and land their own skills.
  await combatButton.click();await step(1);
  await page.evaluate(()=>window.__dev.player.teleport(11,7.8,-Math.PI/2,0));
- let seen=new Set(),playerClips=new Set(),lost=false,overlap=false;
+ let seen=new Set(),playerClips=new Set(),lost=false,peak=0;
  for(let i=0;i<24;i++){
-  for(let frame=0;frame<30;frame+=5){await step(5);snapshot=await read();overlap||=snapshot.opponents.filter(e=>e.casting).length>1;}
+  for(let frame=0;frame<30;frame+=5){await step(5);snapshot=await read();peak=Math.max(peak,snapshot.opponents.filter(e=>e.casting).length);}
   for(const e of snapshot.opponents)if(e.casting)seen.add(e.casting);
   if(snapshot.reaction)playerClips.add(snapshot.reaction);
   if(snapshot.hp===0){lost=true;break;}
  }
- assert.equal(overlap,false,'Opponents cast at the same time');
+ assert(peak>=1&&peak<=2,'Normal encounter exceeded its threat budget');
  assert(seen.has('지반 파쇄')&&seen.has('잔뢰 낙인'),JSON.stringify([...seen]));
  assert(playerClips.size>0&&lost,JSON.stringify({snapshot,playerClips:[...playerClips]}));
  await step(120);
