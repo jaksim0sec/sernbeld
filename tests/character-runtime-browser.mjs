@@ -53,6 +53,17 @@ try{
    await iframe.getByRole('button',{name:'마지막 수정 되돌리기'}).click();
    assert.equal((await snapshot()).values[9],original.values[9]);
    assert.equal((await snapshot()).values[0],.237);
+   const browWidth=iframe.locator('[data-feature-control="brow:scaleX"] input[type=number]');
+   await browWidth.fill('0.75');await browWidth.press('Tab');
+   assert.equal((await snapshot()).featureAdjustments['brow:thin'].scaleX,.75);
+   const browSelect=iframe.getByLabel('눈썹 프리셋',{exact:true});
+   await browSelect.selectOption('soft');
+   assert.equal(await browWidth.inputValue(),'1');
+   await browSelect.selectOption('thin');
+   assert.equal(await browWidth.inputValue(),'0.75');
+   const eyeHeight=iframe.locator('[data-feature-control="eye:offsetY"] input[type=number]');
+   await eyeHeight.fill('0.012');await eyeHeight.press('Tab');
+   assert.equal((await snapshot()).featureAdjustments['eye:reference-basic'].offsetY,.012);
    const expected=await snapshot();
    const downloading=page.waitForEvent('download');
    await iframe.getByRole('button',{name:'JSON 내보내기',exact:true}).click();

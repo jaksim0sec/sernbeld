@@ -1,4 +1,5 @@
 import { makeReferenceEyes, depthSampler } from './reference-eyes.js';
+import {featureAdjustmentKey,normalizeFeatureAdjustments} from './appearance.js';
 
 // Extracted from the supplied neck-seam-fixed Character Studio. Geometry and morph limits are unchanged.
 const groups = {
@@ -371,6 +372,51 @@ export function faceFeatureColors(object,iris,skinLight){
  return colors;
 }
 
+// Apply after the shared facial morph, using a common pivot for every layer
+// of each selected part. Paired parts scale about each individual side.
+export function applyFeatureAdjustments(objects,raw,makeDepth){
+ const adjustments=normalizeFeatureAdjustments(raw);
+ if(!Object.keys(adjustments).length)return;
+ const groups=new Map();
+ for(const object of objects){
+  const e=object.extra,key=featureAdjustmentKey(e.eyeStyle?'eye':e.feature,e.eyeStyle??e.variant);
+  if(!key||!Object.hasOwn(adjustments,key))continue;
+  if(!groups.has(key))groups.set(key,[]);
+  groups.get(key).push(object);
+ }
+ if(!groups.size)return;
+ const depth=makeDepth();
+ for(const [key,parts] of groups){
+  const {scaleX=1,scaleY=1,offsetX=0,offsetY=0,offsetZ=0}=adjustments[key];
+  const paired=key.startsWith('eye:')||key.startsWith('brow:');
+  const bounds=new Map();
+  const sideAt=(object,i)=>paired?(object.base[i]<0?-1:1):0;
+  for(const object of parts)for(let i=0;i<object.edited.length;i+=3){
+   const side=sideAt(object,i),x=object.edited[i],y=object.edited[i+1];
+   const b=bounds.get(side)??[Infinity,-Infinity,Infinity,-Infinity];
+   b[0]=Math.min(b[0],x);b[1]=Math.max(b[1],x);b[2]=Math.min(b[2],y);b[3]=Math.max(b[3],y);bounds.set(side,b);
+  }
+  // Keep the original surface-relative depth, including the separation
+  // between iris, highlights, ink and sclera. Do not flatten to one plane.
+  for(const object of parts)for(let i=0;i<object.edited.length;i+=3){
+   const side=sideAt(object,i),b=bounds.get(side),cx=(b[0]+b[1])/2,cy=(b[2]+b[3])/2;
+   const x=object.edited[i],y=object.edited[i+1];
+   const nx=cx+(x-cx)*scaleX+offsetX*(side||1),ny=cy+(y-cy)*scaleY+offsetY;
+   const from=depth(x,y),to=depth(nx,ny);
+   object.edited[i]=nx;object.edited[i+1]=ny;
+   object.edited[i+2]+=offsetZ+(Number.isFinite(from)&&Number.isFinite(to)?to-from:0);
+  }
+ }
+}
+export function prepareFeatureGeometry(objects,profile,editor,face,anchors){
+ for(const object of objects)displace(object.base,object.edited,object.fields??=buildFields(object.base,anchors),profile.values,editor.strength);
+ applyFeatureAdjustments(objects,profile.featureAdjustments,()=>depthSampler(editor.edited,unpack(face.triangles,Uint16Array),-1,1,false));
+ for(const object of objects){
+  if(profile.values.some(Boolean)||Object.keys(profile.featureAdjustments??{}).length)normalsFor(object.edited,object.indices,object.localNormals);
+  else object.localNormals.set(object.baseNormals);
+ }
+}
+
 export function createStudioGeometry(source) {
 let state; const bodyCache=new Map();
 function palette(){return source.palettes.find(p=>p.id===state.skin);}
@@ -415,10 +461,9 @@ function updateGeometry(){
  editor.values=state.values.slice();editor.dirty=true;editor.update();
  for(let i=0;i<body.position.length;i++){body.worldPositions[i]=body.position[i]/UNIT;body.normals[i]=body.packedNormals[i]/127;}
  const scale=faceScale(body.data),offset=faceOffset(body.data);
- for(const object of featureObjects.filter(visible)){
-  displace(object.base,object.edited,object.fields??=buildFields(object.base,anchors),state.values,editor.strength);
-  if(state.values.some(Boolean))normalsFor(object.edited,object.indices,object.localNormals);
-  else object.localNormals.set(object.baseNormals);
+ const selected=featureObjects.filter(visible);
+ prepareFeatureGeometry(selected,state,editor,body.data.face,anchors);
+ for(const object of selected){
   // Keep the large circular lenses truly round for both body presets.
   const objectScale=object.extra.feature==='glasses'&&object.extra.variant==='biground'?[scale[0],scale[0],scale[2]]:scale;
   for(let i=0;i<object.edited.length;i+=3){

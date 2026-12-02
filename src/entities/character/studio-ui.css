@@ -144,3 +144,8 @@ body[data-mode=developer] .tabs{display:none}
 .developer-row label{font-size:.78rem;color:var(--gray1)}
 .developer-row input[type=number]{width:100%;min-width:0;min-height:2.75rem;padding:.35rem .4rem;border:0;border-radius:.65rem;background:var(--surface);color:var(--white);font-size:.8rem;font-variant-numeric:tabular-nums}
 .developer-row input[type=range]{grid-column:1/-1;width:100%;min-height:2.75rem;margin:0;accent-color:var(--white)}
+
+.developer-feature{margin:.5rem 0;padding:.4rem .65rem .65rem;border-radius:.7rem;background:var(--surface)}
+.developer-feature summary{min-height:2.75rem;padding:.65rem 0;font-size:.84rem;font-weight:650;cursor:pointer;color:var(--white)}
+.developer-feature input[type=number],.developer-select{background:var(--panel)}
+.developer-select{width:100%;min-height:2.75rem;color:var(--white);border:0;border-radius:.6rem;padding:.4rem .5rem;font-size:.8rem}

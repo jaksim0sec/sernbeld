@@ -47,6 +47,38 @@ export function normalizeEyeStyle(eye,fallback='reference-basic'){
 const NPC_EYES=Object.freeze(['neutral','wide','narrow','round','almond','sleepy','sharp','droop'].map(eye=>LEGACY_EYES[eye]));
 const BROWS=['soft','straight','angled','thick','thin','worried','raised','short'];
 const MOUTHS=['closed','smile','parted','frown','smirk','cat','small','surprised','grin'];
+// Optional per-variant adjustments; missing/identity entries preserve legacy geometry.
+export const FEATURE_ADJUSTMENT_CONTROLS=Object.freeze([
+ Object.freeze({key:'scaleX',label:'가로 크기',min:.6,max:1.4,initial:1}),
+ Object.freeze({key:'scaleY',label:'세로 크기',min:.6,max:1.4,initial:1}),
+ Object.freeze({key:'offsetX',label:'가로 위치 / 좌우 간격',min:-.06,max:.06,initial:0}),
+ Object.freeze({key:'offsetY',label:'세로 위치',min:-.07,max:.07,initial:0}),
+ Object.freeze({key:'offsetZ',label:'앞뒤 위치',min:-.012,max:.025,initial:0})
+]);
+export function featureAdjustmentKey(kind,variant){
+ if(kind==='nose')return 'nose';
+ if(kind==='eye'&&Object.hasOwn(REFERENCE_EYES,variant))return 'eye:'+variant;
+ if(kind==='brow'&&BROWS.includes(variant))return 'brow:'+variant;
+ if(kind==='mouth'&&MOUTHS.includes(variant))return 'mouth:'+variant;
+ return null;
+}
+export function normalizeFeatureAdjustments(raw){
+ const result={};
+ if(!raw||typeof raw!=='object'||Array.isArray(raw))return result;
+ for(const key of Object.keys(raw).sort()){
+  const [kind,variant]=key.split(':');
+  if(featureAdjustmentKey(kind,variant)!==key)continue;
+  const input=raw[key];if(!input||typeof input!=='object')continue;
+  const entry={};
+  for(const {key:k,min,max,initial} of FEATURE_ADJUSTMENT_CONTROLS){
+   const v=Object.hasOwn(input,k)&&Number.isFinite(input[k])?Math.min(max,Math.max(min,input[k])):initial;
+   if(v!==initial)entry[k]=v;
+  }
+  if(Object.keys(entry).length)result[key]=entry;
+ }
+ return result;
+}
+
 const GLASSES=['none','round','square','biground'];
 const MUSTACHES=['none','classic','box','pencil'];
 const BLUSHES=['none','natural','peach','rose'];
@@ -73,13 +105,15 @@ export function normalizeStudioCharacter(data={}) {
   source.values.map(v=>Number.isFinite(v)?Math.max(-1,Math.min(1,v)):0):
   facePresetValues();
  const pick=(key,allowed,defaultValue)=>allowed.includes(source[key])?source[key]:defaultValue;
+ const featureAdjustments=normalizeFeatureAdjustments(source.featureAdjustments);
  return {
   body,eye:normalizeEyeStyle(source.eye),brow:pick('brow',BROWS,'thin'),
   mouth:pick('mouth',MOUTHS,'cat'),skin:pick('skin',Object.keys(PALETTES),'porcelain'),
   iris:/^#[0-9a-f]{6}$/i.test(source.iris||'')?source.iris:'#775e64',
   glasses:pick('glasses',GLASSES,'none'),
   moustache:pick('moustache',MUSTACHES,'none'),blush:pick('blush',BLUSHES,'rose'),
-  values,pose:source.pose&&typeof source.pose==='object'?source.pose:{}
+  values,pose:source.pose&&typeof source.pose==='object'?source.pose:{},
+  ...(Object.keys(featureAdjustments).length?{featureAdjustments}:{})
  };
 }
 export function resolveNpcAppearance(def) {

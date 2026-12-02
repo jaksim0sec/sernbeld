@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import {attentionRotations} from '../src/entities/character/attention-pose.js';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
-import {createStudioGeometry,controls} from '../src/entities/character/studio-geometry.js';
+import {createStudioGeometry,controls,applyFeatureAdjustments} from '../src/entities/character/studio-geometry.js';
 import {createStudioModel} from '../src/entities/character/studio-model.js';
-import {normalizeStudioCharacter,resolveNpcAppearance,facePresetValues,FACE_KEYS} from '../src/entities/character/appearance.js';
+import {normalizeStudioCharacter,resolveNpcAppearance,facePresetValues,FACE_KEYS,normalizeFeatureAdjustments} from '../src/entities/character/appearance.js';
 import {calculateFemalePose} from '../src/entities/character/female-base.js';
 import {animatePlayer,armTargets,solveArm,gripFrame,fitSurfaceReachOffset} from '../src/entities/character/avatar-motion.js';
 import {createCharacterRuntime} from '../src/entities/character/studio-integration.js';
@@ -35,6 +35,27 @@ console.log('PASS uploaded canonical profile, relative presets and saved profile
 const T=new Function(readFileSync('src/vendor/three-gltf.part.js','utf8')+';return three_module_exports;')();
 const source=JSON.parse(gunzipSync(readFileSync('assets/models/characters/studio-v1.json.gz')));
 const factory=createStudioGeometry(source);
+assert.deepEqual(normalizeFeatureAdjustments({'brow:thin':{scaleX:.73,scaleY:1},'eye:fake':{scaleX:.8},nose:{offsetY:99}}),{'brow:thin':{scaleX:.73},nose:{offsetY:.07}});
+const adjustedProfile=normalizeStudioCharacter({...uploadedDefault,featureAdjustments:{'brow:thin':{scaleX:.75},'eye:reference-round':{offsetY:.02},nose:{offsetY:.005},'mouth:cat':{scaleX:.9}}});
+assert.deepEqual(normalizeStudioCharacter(adjustedProfile),adjustedProfile);
+for(const body of ['male','female']){
+ const baseline={...uploadedDefault,body};
+ const before=factory.build(baseline);
+ const bodyBefore=before.body.worldPositions.slice();
+ const parts=new Map(before.features.map(f=>[f.key,f.positions.slice()]));
+ const result=factory.build({...adjustedProfile,body});
+ assert.deepEqual(result.body.worldPositions,bodyBefore,'Part corrections must not alter facial mesh');
+ for(const f of result.features){
+  const old=parts.get(f.key),changed=['brow','mouth','nose'].includes(f.extra.feature);
+  if(changed)assert(f.positions.some((v,i)=>Math.abs(v-old[i])>1e-7),'Correction did not affect '+f.key);
+  else assert.deepEqual(f.positions,old,'Unexpected change to '+f.key);
+  assert(f.positions.every(Number.isFinite)&&f.normals.every(Number.isFinite));
+ }
+ const reverted=factory.build(baseline);
+ for(const f of reverted.features)assert.deepEqual(f.positions,parts.get(f.key),'Correction leaked to an unadjusted profile');
+}
+console.log('PASS per-variant feature correction isolation and legacy geometry restoration');
+
 // Check the actual male and female arm rigs against the fixed editor stance.
 for(const body of ['male','female']){
  const bones=source.bodies[body].bones,rotations=attentionRotations(bones);
