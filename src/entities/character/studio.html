@@ -49,7 +49,7 @@
 import {loadStudioBody} from "./studio-source.js";
 import {attentionRotations} from "./attention-pose.js";
 import {REFERENCE_EYES} from "./reference-eyes.js";
-import {DEFAULT_FACE_WEIGHTS,facePresetValues,normalizeEyeStyle,normalizeStudioCharacter,FEATURE_ADJUSTMENT_CONTROLS,featureAdjustmentKey,normalizeFeatureAdjustments} from "./appearance.js";
+import {DEFAULT_FACE_WEIGHTS,facePresetValues,normalizeEyeStyle,normalizeStudioCharacter,FEATURE_ADJUSTMENT_CONTROLS,featureAdjustmentKey,normalizeFeatureAdjustments,DEFAULT_FEATURE_ADJUSTMENTS} from "./appearance.js";
 import {createFaceFeatures,faceFeatureColors,studioSkinTone,STUDIO_SKIN_TONE_GLSL,prepareFeatureGeometry} from "./studio-geometry.js";
 const studioSource=await loadStudioBody();
 "use strict";
@@ -792,7 +792,7 @@ function renderFeatureAdjustments(panel){
    const row=document.createElement('div');row.className='developer-row';row.dataset.featureControl=kind+':'+field;
    const name=document.createElement('label');name.htmlFor='feature-'+kind+'-'+field;name.textContent=fieldLabel;
    const range=document.createElement('input'),number=document.createElement('input');range.type='range';number.type='number';number.inputMode='decimal';
-   const read=()=>state.featureAdjustments?.[key]?.[field]??initial;
+   const read=()=>state.featureAdjustments?.[key]?.[field]??DEFAULT_FEATURE_ADJUSTMENTS[key]?.[field]??initial;
    for(const input of [range,number]){input.min=String(min);input.max=String(max);input.step='0.001';input.value=String(read());}
    range.id=name.htmlFor;number.setAttribute('aria-label',label+' '+fieldLabel+' 수치');
    const apply=value=>{

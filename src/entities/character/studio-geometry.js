@@ -1,5 +1,5 @@
 import { makeReferenceEyes, depthSampler } from './reference-eyes.js';
-import {featureAdjustmentKey,normalizeFeatureAdjustments} from './appearance.js';
+import {featureAdjustmentKey,resolveFeatureAdjustments} from './appearance.js';
 
 // Extracted from the supplied neck-seam-fixed Character Studio. Geometry and morph limits are unchanged.
 const groups = {
@@ -375,8 +375,9 @@ export function faceFeatureColors(object,iris,skinLight){
 // Apply after the shared facial morph, using a common pivot for every layer
 // of each selected part. Paired parts scale about each individual side.
 export function applyFeatureAdjustments(objects,raw,makeDepth){
- const adjustments=normalizeFeatureAdjustments(raw);
- if(!Object.keys(adjustments).length)return;
+ const adjustments=resolveFeatureAdjustments(raw);
+ const changed=new Set();
+ if(!Object.keys(adjustments).length)return changed;
  const groups=new Map();
  for(const object of objects){
   const e=object.extra,key=featureAdjustmentKey(e.eyeStyle?'eye':e.feature,e.eyeStyle??e.variant);
@@ -384,10 +385,12 @@ export function applyFeatureAdjustments(objects,raw,makeDepth){
   if(!groups.has(key))groups.set(key,[]);
   groups.get(key).push(object);
  }
- if(!groups.size)return;
+ if(!groups.size)return changed;
  const depth=makeDepth();
  for(const [key,parts] of groups){
   const {scaleX=1,scaleY=1,offsetX=0,offsetY=0,offsetZ=0}=adjustments[key];
+  if(scaleX===1&&scaleY===1&&offsetX===0&&offsetY===0&&offsetZ===0)continue;
+  for(const part of parts)changed.add(part);
   const paired=key.startsWith('eye:')||key.startsWith('brow:');
   const bounds=new Map();
   const sideAt=(object,i)=>paired?(object.base[i]<0?-1:1):0;
@@ -407,12 +410,14 @@ export function applyFeatureAdjustments(objects,raw,makeDepth){
    object.edited[i+2]+=offsetZ+(Number.isFinite(from)&&Number.isFinite(to)?to-from:0);
   }
  }
+ return changed;
 }
 export function prepareFeatureGeometry(objects,profile,editor,face,anchors){
  for(const object of objects)displace(object.base,object.edited,object.fields??=buildFields(object.base,anchors),profile.values,editor.strength);
- applyFeatureAdjustments(objects,profile.featureAdjustments,()=>depthSampler(editor.edited,unpack(face.triangles,Uint16Array),-1,1,false));
+ const adjusted=applyFeatureAdjustments(objects,profile.featureAdjustments,()=>depthSampler(editor.edited,unpack(face.triangles,Uint16Array),-1,1,false));
+ const morphed=profile.values.some(Boolean);
  for(const object of objects){
-  if(profile.values.some(Boolean)||Object.keys(profile.featureAdjustments??{}).length)normalsFor(object.edited,object.indices,object.localNormals);
+  if(morphed||adjusted.has(object))normalsFor(object.edited,object.indices,object.localNormals);
   else object.localNormals.set(object.baseNormals);
  }
 }

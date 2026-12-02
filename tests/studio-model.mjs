@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {createStudioGeometry,controls,applyFeatureAdjustments} from '../src/entities/character/studio-geometry.js';
 import {createStudioModel} from '../src/entities/character/studio-model.js';
-import {normalizeStudioCharacter,resolveNpcAppearance,facePresetValues,FACE_KEYS,normalizeFeatureAdjustments} from '../src/entities/character/appearance.js';
+import {normalizeStudioCharacter,resolveNpcAppearance,facePresetValues,FACE_KEYS,normalizeFeatureAdjustments,resolveFeatureAdjustments,DEFAULT_FEATURE_ADJUSTMENTS} from '../src/entities/character/appearance.js';
 import {calculateFemalePose} from '../src/entities/character/female-base.js';
 import {animatePlayer,armTargets,solveArm,gripFrame,fitSurfaceReachOffset} from '../src/entities/character/avatar-motion.js';
 import {createCharacterRuntime} from '../src/entities/character/studio-integration.js';
@@ -36,6 +36,15 @@ const T=new Function(readFileSync('src/vendor/three-gltf.part.js','utf8')+';retu
 const source=JSON.parse(gunzipSync(readFileSync('assets/models/characters/studio-v1.json.gz')));
 const factory=createStudioGeometry(source);
 assert.deepEqual(normalizeFeatureAdjustments({'brow:thin':{scaleX:.73,scaleY:1},'eye:fake':{scaleX:.8},nose:{offsetY:99}}),{'brow:thin':{scaleX:.73},nose:{offsetY:.07}});
+const registeredCorrections={"eye:reference-closed":{"scaleX":0.884,"offsetX":-0.018,"offsetY":-0.014},"eye:reference-round":{"scaleY":0.827,"offsetY":-0.025},"eye:reference-slit":{"scaleX":0.999},"eye:reference-squint":{"scaleX":0.923,"offsetX":-0.012,"offsetY":-0.02},"mouth:cat":{"offsetY":-0.008},"mouth:frown":{"scaleY":0.968,"offsetY":-0.012},"mouth:grin":{"scaleX":1.12,"scaleY":0.781,"offsetY":-0.014},"mouth:parted":{"offsetY":-0.027},"mouth:small":{"offsetY":-0.018},"mouth:smirk":{"scaleX":0.97,"offsetY":-0.012},"mouth:surprised":{"scaleY":0.72,"offsetY":-0.018}};
+assert.deepEqual(DEFAULT_FEATURE_ADJUSTMENTS,registeredCorrections);
+assert.deepEqual(resolveFeatureAdjustments(),registeredCorrections);
+assert.deepEqual(normalizeFeatureAdjustments(registeredCorrections),{});
+assert.deepEqual(resolveFeatureAdjustments(registeredCorrections),registeredCorrections);
+assert.deepEqual(normalizeFeatureAdjustments({'mouth:cat':{offsetY:0}}),{'mouth:cat':{offsetY:0}});
+assert.deepEqual(resolveFeatureAdjustments({'mouth:cat':{offsetY:0}})['mouth:cat'],{offsetY:0});
+assert.deepEqual(resolveFeatureAdjustments({'eye:reference-round':{offsetY:.02}})['eye:reference-round'],{scaleY:.827,offsetY:.02});
+assert.deepEqual(normalizeStudioCharacter({...uploadedDefault,featureAdjustments:registeredCorrections}),uploadedDefault);
 const adjustedProfile=normalizeStudioCharacter({...uploadedDefault,featureAdjustments:{'brow:thin':{scaleX:.75},'eye:reference-round':{offsetY:.02},nose:{offsetY:.005},'mouth:cat':{scaleX:.9}}});
 assert.deepEqual(normalizeStudioCharacter(adjustedProfile),adjustedProfile);
 for(const body of ['male','female']){

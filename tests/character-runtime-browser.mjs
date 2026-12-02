@@ -53,6 +53,16 @@ try{
    await iframe.getByRole('button',{name:'마지막 수정 되돌리기'}).click();
    assert.equal((await snapshot()).values[9],original.values[9]);
    assert.equal((await snapshot()).values[0],.237);
+   const eyeSelect=iframe.getByLabel('눈 프리셋',{exact:true});
+   const roundHeight=iframe.locator('[data-feature-control="eye:scaleY"] input[type=number]');
+   await eyeSelect.selectOption('reference-round');
+   assert.equal(await roundHeight.inputValue(),'0.827');
+   await roundHeight.fill('1');await roundHeight.press('Tab');
+   assert.equal((await snapshot()).featureAdjustments['eye:reference-round'].scaleY,1);
+   await iframe.getByRole('button',{name:'눈 보정 초기화',exact:true}).click();
+   assert.equal(await roundHeight.inputValue(),'0.827');
+   await eyeSelect.selectOption('reference-basic');
+   assert.equal(await roundHeight.inputValue(),'1');
    const browWidth=iframe.locator('[data-feature-control="brow:scaleX"] input[type=number]');
    await browWidth.fill('0.75');await browWidth.press('Tab');
    assert.equal((await snapshot()).featureAdjustments['brow:thin'].scaleX,.75);

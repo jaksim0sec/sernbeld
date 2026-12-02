@@ -47,7 +47,22 @@ export function normalizeEyeStyle(eye,fallback='reference-basic'){
 const NPC_EYES=Object.freeze(['neutral','wide','narrow','round','almond','sleepy','sharp','droop'].map(eye=>LEGACY_EYES[eye]));
 const BROWS=['soft','straight','angled','thick','thin','worried','raised','short'];
 const MOUTHS=['closed','smile','parted','frown','smirk','cat','small','surprised','grin'];
-// Optional per-variant adjustments; missing/identity entries preserve legacy geometry.
+// Shared authored preset corrections from SERNBELD_character-3.json.
+// No body, face morph, colour or selection data is registered here.
+export const DEFAULT_FEATURE_ADJUSTMENTS=Object.freeze({
+ "eye:reference-closed":Object.freeze({"scaleX":0.884,"offsetX":-0.018,"offsetY":-0.014}),
+ "eye:reference-round":Object.freeze({"scaleY":0.827,"offsetY":-0.025}),
+ "eye:reference-slit":Object.freeze({"scaleX":0.999}),
+ "eye:reference-squint":Object.freeze({"scaleX":0.923,"offsetX":-0.012,"offsetY":-0.02}),
+ "mouth:cat":Object.freeze({"offsetY":-0.008}),
+ "mouth:frown":Object.freeze({"scaleY":0.968,"offsetY":-0.012}),
+ "mouth:grin":Object.freeze({"scaleX":1.12,"scaleY":0.781,"offsetY":-0.014}),
+ "mouth:parted":Object.freeze({"offsetY":-0.027}),
+ "mouth:small":Object.freeze({"offsetY":-0.018}),
+ "mouth:smirk":Object.freeze({"scaleX":0.97,"offsetY":-0.012}),
+ "mouth:surprised":Object.freeze({"scaleY":0.72,"offsetY":-0.018})
+});
+// Profiles store only absolute overrides that differ from the registered defaults.
 export const FEATURE_ADJUSTMENT_CONTROLS=Object.freeze([
  Object.freeze({key:'scaleX',label:'가로 크기',min:.6,max:1.4,initial:1}),
  Object.freeze({key:'scaleY',label:'세로 크기',min:.6,max:1.4,initial:1}),
@@ -71,14 +86,23 @@ export function normalizeFeatureAdjustments(raw){
   const input=raw[key];if(!input||typeof input!=='object')continue;
   const entry={};
   for(const {key:k,min,max,initial} of FEATURE_ADJUSTMENT_CONTROLS){
-   const v=Object.hasOwn(input,k)&&Number.isFinite(input[k])?Math.min(max,Math.max(min,input[k])):initial;
-   if(v!==initial)entry[k]=v;
+   const baseline=DEFAULT_FEATURE_ADJUSTMENTS[key]?.[k]??initial;
+   const v=Object.hasOwn(input,k)&&Number.isFinite(input[k])?Math.min(max,Math.max(min,input[k])):baseline;
+   if(v!==baseline)entry[k]=v;
   }
   if(Object.keys(entry).length)result[key]=entry;
  }
  return result;
 }
 
+// Resolve once at rendering boundaries. Imported corrections equal to the
+// registered baseline are not applied twice. Explicit identity values can
+// still override a nonidentity baseline.
+export function resolveFeatureAdjustments(raw){
+ const result=Object.fromEntries(Object.entries(DEFAULT_FEATURE_ADJUSTMENTS).map(([key,value])=>[key,{...value}]));
+ for(const [key,value] of Object.entries(normalizeFeatureAdjustments(raw)))result[key]={...result[key],...value};
+ return result;
+}
 const GLASSES=['none','round','square','biground'];
 const MUSTACHES=['none','classic','box','pencil'];
 const BLUSHES=['none','natural','peach','rose'];
