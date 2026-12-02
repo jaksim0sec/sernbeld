@@ -56,10 +56,10 @@ export function createSkillWorkbench({library,canOpen,enter,leave,equipCycle,cas
   const pages=el('div','skill-cycle-pages'),pageLabel=el('span');
   const prev=button(pages,'skill-cycle-text','‹',()=>{clearHold();page--;selected=-1;picker=-1;replaceIndex=-1;centerOpen=false;render();});prev.setAttribute('aria-label','이전 슬롯 페이지');pages.append(pageLabel);
   const nextPage=button(pages,'skill-cycle-text','›',()=>{clearHold();page++;selected=-1;picker=-1;replaceIndex=-1;centerOpen=false;render();});nextPage.setAttribute('aria-label','다음 슬롯 페이지');stage.append(pages);
-  const equip=button(tools,'skill-tool skill-primary','각인하기',()=>{if(!validate().ok)return;if(!savedMatches()&&!persistDraft())return;const result=equipCycle(id);if(result.ok)dismiss();else{status.hidden=false;status.value=result.reason;}});equip.id='skillEquip';
+  const equip=button(tools,'skill-tool skill-primary','각인하기',()=>{if(!validate().ok||!context()?.equipmentKey)return;if(!savedMatches()&&!persistDraft())return;const result=equipCycle(id);if(result.ok)dismiss();else{status.hidden=false;status.value=result.reason;}});equip.id='skillEquip';
   const done=button(tools,'skill-tool skill-primary','완료하기',()=>closeInspector());done.id='skillSlotDone';
   const del=button(tools,'skill-tool skill-mini-remove','제거하기',()=>{if(!config.slots[selected])return;config.slots.splice(selected,1);closeInspector();});del.setAttribute('aria-label','선택한 행동 삭제');
-  const remove=button(recordMenu,'skill-cycle-text','저장한 마법진 삭제',()=>{if(!id||!confirm('저장한 기술을 삭제할까?'))return;if(library.equippedCycle()?.id===id){const result=equipCycle(null);if(!result.ok){hideMenu();selected=picker=replaceIndex=-1;centerOpen=true;render();status.hidden=false;status.value=result.reason;return;}}library.remove(id);openRecord(null);refreshHud();});
+  const remove=button(recordMenu,'skill-cycle-text','저장한 마법진 삭제',()=>{if(!id||!confirm('저장한 마법진을 삭제할까? 각인된 모든 무기에서도 해제돼.'))return;if(library.equippedCycle()?.id===id){const result=equipCycle(null);if(!result.ok){hideMenu();selected=picker=replaceIndex=-1;centerOpen=true;render();status.hidden=false;status.value=result.reason;return;}}library.remove(id);openRecord(null);refreshHud();});
   const unequip=button(recordMenu,'skill-cycle-text','각인 해제',()=>{const result=equipCycle(null);hideMenu();selected=picker=replaceIndex=-1;centerOpen=true;render();status.hidden=false;status.value=result.ok?'각인 해제 완료':result.reason;refreshHud();});
   let centerOpen=false,previewIndex=-1,previewPlans=[];
   let config={discipline:'physical',slots:[]},id=null,legacy=null,warnings=[],selected=-1,page=0,picker=-1,replaceIndex=-1,frame=0,opener=null,hold=null,drag=null,dragFinishedAt=-Infinity,queued=null,hudSignature='',feedback='',feedbackUntil=0;
@@ -72,7 +72,7 @@ export function createSkillWorkbench({library,canOpen,enter,leave,equipCycle,cas
   const newSlot=fragmentId=>({fragmentId,manaPerRepeat:cycleFragmentProfile(fragmentId).minMana,repeat:1});
   const readOptions=()=>{records.replaceChildren();option(records,'','마법진 선택',true);const ctx=context();for(const e of library.list())if([1,2,3].includes(e.version)){
     const draft=e.version===3?e.config:previewLegacyCycle(e.config,actor(),ctx).config;
-    const compatible=draft?.slots?.length&&draft.slots.every(s=>productionSkillFragment(s.fragmentId,ctx));
+    const compatible=(!e.weaponType||e.weaponType===ctx?.weaponType)&&draft?.slots?.length&&draft.slots.every(s=>productionSkillFragment(s.fragmentId,ctx));
     option(records,e.id,e.name+(e.version===3?'':' (구형)'),!compatible&&e.id!==(legacy?.id??id));
   }records.value=legacy?.id??id??'';};
   function openRecord(record){
@@ -309,7 +309,7 @@ export function createSkillWorkbench({library,canOpen,enter,leave,equipCycle,cas
     core.querySelector('.skill-core-signature').innerHTML='<svg viewBox="0 0 120 120" aria-hidden="true"><circle class="skill-core-guide" cx="60" cy="60" r="49"/><circle class="skill-core-guide" cx="60" cy="60" r="43"/>'+Array.from({length:30},(_,i)=>'<path class="skill-core-rune'+(i<Math.floor(progress)?' is-lit':'')+'" d="M60 4 63.2 11 60 16 56.8 11Z" transform="rotate('+(i*12)+' 60 60)"/>').join('')+'</svg>';
     core.setAttribute('aria-label','마법진 전체 설정 · '+used+' / '+cap+' MP');core.classList.toggle('is-over-capacity',used>cap);
     ring.style.setProperty('--skill-mana-gradient',makeOrbitGradient(config.slots.slice(page*PAGE_SIZE,(page+1)*PAGE_SIZE).map((s,i)=>({slot:i,share:cap?Math.min(100,slotMana(s)/cap*100):0}))));
-    preview.disabled=!v.ok||runner.isActive();save.disabled=!v.ok;equip.disabled=!v.ok;remove.disabled=!id;unequip.disabled=!library.equippedCycle();save.classList.remove('saved','save-error');
+    preview.disabled=!v.ok||runner.isActive();save.disabled=!v.ok;equip.disabled=!v.ok||!context()?.equipmentKey;remove.disabled=!id;unequip.disabled=!library.equippedCycle();save.classList.remove('saved','save-error');
     const errorText=e=>e.replace(/^slot (\d+): /,'$1번 슬롯: ').replace('unsupported action','현재 무기와 호환되지 않는 기술').replace('invalid mana','마나 범위를 확인해 줘').replace('invalid repeat','반복 횟수를 확인해 줘').replace('cycle capacity exceeded','구성 용량 초과').replace('mana exceeds maxMana','최대 MP 초과').replace('insufficient physicalControl for repeat','반복 조건 미충족');
     status.value=!config.slots.length?'':!v.ok?v.errors.map(errorText).join(' · '):legacy&&warnings.length?'구형 원본은 유지돼.':'';
     status.hidden=!status.value;
