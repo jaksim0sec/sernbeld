@@ -10,10 +10,50 @@ const length=v=>Math.hypot(v.x,v.y,v.z);
 const at=(a,d,t)=>({x:a.x+d.x*t,y:a.y+d.y*t,z:a.z+d.z*t});
 const center=b=>({x:b.x,y:b.y+b.height*.52,z:b.z});
 const dot=(a,b)=>a.x*b.x+a.y*b.y+a.z*b.z;
-function sphere(from,d,c,r){
- const o=delta(c,from),A=dot(d,d),B=dot(o,d),C=dot(o,o)-r*r;
- if(C<=0)return 0;if(A<1e-12)return null;
- const q=B*B-A*C;if(q<0)return null;const t=(-B-Math.sqrt(q))/A;return t>=0&&t<=1?t:null;
+function radialEntry(offset,d,radius){
+ const a=dot(d,d),b=dot(offset,d),c=dot(offset,offset)-radius*radius;
+ if(c<=0)return 0;
+ if(a<1e-12)return null;
+ const discriminant=b*b-a*c;
+ if(discriminant<0)return null;
+ const t=(-b-Math.sqrt(discriminant))/a;
+ return t>=0&&t<=1?t:null;
+}
+const validBody=b=>valid(b)&&Number.isFinite(b.radius)&&b.radius>0&&Number.isFinite(b.height)&&b.height>0;
+const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
+function capsule(body){
+ const {x,y,z,height}=body,radius=Math.min(body.radius,height*.5);
+ return {x,z,radius,low:y+radius,high:y+height-radius};
+}
+function capsuleEntry(from,d,box,padding){
+ const {x,z,low,high}=box,radius=box.radius+padding;
+ const side=radialEntry({x:from.x-x,y:0,z:from.z-z},{x:d.x,y:0,z:d.z},radius);
+ let first=null;
+ if(side!==null){
+  const y=from.y+d.y*side;
+  if(y>=low&&y<=high)first=side;
+ }
+ for(const y of low===high?[low]:[low,high]){
+  const t=radialEntry(delta({x,y,z},from),d,radius);
+  if(t!==null&&(first===null||t<first))first=t;
+ }
+ return first;
+}
+// Use the widest slice of the capsule inside the attack's vertical bounds.
+function areaContact(origin,radius,vertical,box,forward,minDot){
+ const dx=box.x-origin.x,dz=box.z-origin.z,distance=Math.hypot(dx,dz);
+ if(distance>radius+box.radius)return null;
+ if(forward&&distance>1e-6){
+  const f=Math.hypot(forward.x,forward.z);
+  if(f<1e-6||(dx*forward.x+dz*forward.z)/(distance*f)<minDot)return null;
+ }
+ const axisY=clamp(origin.y,box.low,box.high);
+ const y=clamp(axisY,origin.y-vertical,origin.y+vertical);
+ const gap=axisY-y,radialGap=Math.max(0,distance-radius);
+ if(gap*gap+radialGap*radialGap>box.radius*box.radius+1e-10)return null;
+ const slice=Math.sqrt(Math.max(0,box.radius*box.radius-gap*gap));
+ const t=distance>slice?(distance-slice)/distance:0;
+ return {x:origin.x+dx*t,y,z:origin.z+dz*t};
 }
 // Compatibility adapter: all HP reads and mutations use the shared entity authority.
 export function createCombatHealth({max=100,hp=max,onChange=()=>{},stats}={}){
@@ -42,12 +82,29 @@ export function createCombatResolver({registry,worldRay=(_o,_d,d)=>d,onHit=()=>{
   const cast={castId:++serial,paidCastId:paid?.castId??null,stageId,sourceId,region:e.region,attackPower:ap,mana,nature:impactNature(mana,paid?.nature),skillId,abilityId,seen:new Set(),source:e,team:a.team,release:paid?.release,singleTarget:!!paid&&!multiple};issued.add(cast);return cast;
  }
  const live=c=>!!c&&issued.has(c)&&registry.get(c.sourceId)===c.source;
- const opponents=c=>registry.list({region:c.region,capability:'combat'}).flatMap(e=>{
-  if(e.id===c.sourceId)return [];
-  const a=registry.getCapability(e.id,'combat'),b=a.body();
-  return (c.team==null||a.team!==c.team)&&a.alive()&&valid(b)&&Number.isFinite(b.radius)&&b.radius>0&&Number.isFinite(b.height)&&b.height>0?[{id:e.id,a,b}]:[];
- });
- const targets=c=>c.singleTarget&&c.seen.size?[]:opponents(c).filter(t=>!c.seen.has(t.id));
+ function* hostiles({sourceId,region,team}){
+  for(const entity of registry.list({region,capability:'combat'})){
+   if(entity.id===sourceId)continue;
+   const a=registry.getCapability(entity.id,'combat');
+   if((team==null||a.team!==team)&&a.alive())yield {id:entity.id,a};
+  }
+ }
+ function* opponents(c){
+  for(const target of hostiles(c)){
+   const b=target.a.body?.();
+   if(validBody(b))yield {...target,b};
+  }
+ }
+ function* targets(c){
+  if(c.singleTarget&&c.seen.size)return;
+  for(const target of hostiles(c)){
+   if(c.seen.has(target.id))continue;
+   // Movement and aim keep their own bounds. A combat adapter may supply
+   // one or more world-space capsules for contact instead.
+   const bodies=target.a.hurtboxes?target.a.hurtboxes():[target.a.body?.()];
+   if(Array.isArray(bodies))yield {...target,bodies};
+  }
+ }
  function apply(c,t,p,origin){
   if(c.seen.has(t.id)||!t.a.alive()||(c.singleTarget&&c.seen.size))return null;
   // A target inside its dodge window is not marked as seen: the same contact
@@ -72,10 +129,12 @@ export function createCombatResolver({registry,worldRay=(_o,_d,d)=>d,onHit=()=>{
   const d=delta(from,to),n=length(d);if(n<1e-7||!release(c))return null;
   const w=wall(from,d,n),contacts=[];
   for(const t of targets(c)){
-   const b=t.b,low=Math.min(b.radius,b.height*.5),high=b.height-low,count=Math.max(1,Math.ceil((high-low)/Math.max(.1,b.radius)));
    let first=null;
-   for(let i=0;i<=count;i++){const k=sphere(from,d,{x:b.x,y:b.y+low+(high-low)*i/count,z:b.z},b.radius+radius);
-    if(k!==null&&k*n<=w+1e-7&&(first===null||k<first))first=k;}
+   for(const b of t.bodies){
+    if(!validBody(b))continue;
+    const k=capsuleEntry(from,d,capsule(b),radius);
+    if(k!==null&&k*n<=w+1e-7&&(first===null||k<first))first=k;
+   }
    if(first!==null)contacts.push({...t,k:first});
   }
   for(const target of contacts.sort((a,b)=>a.k-b.k)){
@@ -85,15 +144,22 @@ export function createCombatResolver({registry,worldRay=(_o,_d,d)=>d,onHit=()=>{
   return w<n-1e-5?{point:at(from,d,w/n),blocked:true}:null;
  }
  function area(c,origin,radius,{forward=null,minDot=-1,vertical=1.1}={}){
-  if(!live(c)||!valid(origin)||!Number.isFinite(radius)||radius<=0)return [];
+  if(!live(c)||!valid(origin)||!Number.isFinite(radius)||radius<=0||
+     !Number.isFinite(vertical)||vertical<0||!release(c))return [];
   const hits=[];
-  if(!release(c))return hits;
-  for(const t of targets(c)){const p=center(t.b),d=delta(origin,p),h=Math.hypot(d.x,d.z),n=length(d);
-   if(h>radius+t.b.radius||Math.abs(d.y)>vertical)continue;
-   if(forward&&h>1e-6){const f=Math.hypot(forward.x,forward.z);if(f<1e-6||(d.x*forward.x+d.z*forward.z)/(h*f)<minDot)continue;}
-   if(n>1e-6&&wall(origin,d,n)<n-.04)continue;
-   const hit=apply(c,t,p,origin);if(hit?.damage)hits.push(hit);
-  }return hits;
+  for(const t of targets(c)){
+   for(const b of t.bodies){
+    if(!validBody(b))continue;
+    const p=areaContact(origin,radius,vertical,capsule(b),forward,minDot);
+    if(!p)continue;
+    const d=delta(origin,p),n=length(d);
+    if(n>1e-6&&wall(origin,d,n)<n-.04)continue;
+    const hit=apply(c,t,p,origin);
+    if(hit?.damage)hits.push(hit);
+    break;
+   }
+  }
+  return hits;
  }
  // A small, three-dimensional cone around the player's view. Geometry still
  // resolves from the actual muzzle/contact, and never follows a moving target.
@@ -133,7 +199,7 @@ export function createCombatResolver({registry,worldRay=(_o,_d,d)=>d,onHit=()=>{
  function nearby(sourceId,origin,radius=14){
   const source=registry.get(sourceId),cap=registry.getCapability(sourceId,'combat');
   if(!source||!cap||!valid(origin))return [];
-  return opponents({sourceId,region:source.region,team:cap.team}).flatMap(({id,b})=>{
+  return [...opponents({sourceId,region:source.region,team:cap.team})].flatMap(({id,b})=>{
    const dx=b.x-origin.x,dz=b.z-origin.z,d=Math.hypot(dx,dz);
    return d<=radius&&Math.abs(b.y-origin.y)<4?[{id,x:b.x,y:b.y,z:b.z,distance:d,height:b.height}]:[];
   }).sort((a,b)=>a.distance-b.distance);

@@ -85,3 +85,49 @@ assert.equal(placements[0].end.y,.8);
 console.log('PASS: a committed melee heading survives a lunge beyond its assist point; targeted placement uses the ground');
 
 import './combat-encounter.mjs';
+
+// Shot grazing the side of a capsule midway between the old sample spheres.
+const volumes = createEntityRegistry();
+function volumeActor(id, team, body, hurtboxes) {
+ const hp = createCombatHealth();
+ volumes.register({id, kind:'test', region:'arena', ref:hp, capabilities:{
+  combat:{...hp, team, body:()=>body, hurtboxes}
+ }});
+ return hp;
+}
+const shooter = volumeActor('shooter', 'blue', {x:0,y:0,z:0,radius:.3,height:1.65});
+const capsule = volumeActor('capsule', 'red', {x:2,y:0,z:0,radius:.3,height:1.6});
+const volumeResolver = createCombatResolver({registry:volumes});
+const graze = volumeResolver.begin({sourceId:'shooter',damage:10});
+assert.equal(volumeResolver.segment(graze,{x:0,y:.425,z:.29},{x:4,y:.425,z:.29})?.hit?.targetId,'capsule');
+assert.equal(capsule.health(),90);
+
+// The cylinder overlaps the tall target below its center. The compound
+// target has two overlapping lobes at the edge and no rig or aiming body.
+const large = volumeActor('large','red',{x:.7,y:.65,z:0,radius:.4,height:3});
+const compound = volumeActor('compound','red',undefined,()=>[
+ {x:1.18,y:.1,z:0,radius:.3,height:.6},
+ {x:1.2,y:.1,z:.08,radius:.3,height:.6}
+]);
+const low = volumeActor('low','red',{x:.4,y:0,z:-.4,radius:.2,height:.4});
+const above = volumeActor('above','red',{x:.4,y:.9,z:-.4,radius:.2,height:.4});
+const tangentMiss = volumeActor('tangent-miss','red',{x:1.18,y:.76,z:0,radius:.3,height:.6});
+const blast = volumeResolver.begin({sourceId:'shooter',damage:20});
+const ground = {x:0,y:.4,z:0};
+assert.deepEqual(volumeResolver.area(blast,ground,1,{vertical:.4}).map(hit=>hit.targetId),['large','compound','low']);
+assert.equal(large.health(),80);
+assert.equal(compound.health(),80);
+assert.equal(low.health(),80);
+assert.equal(above.health(),100);
+assert.equal(tangentMiss.health(),100);
+assert.equal(volumeResolver.area(blast,ground,1,{vertical:.4}).length,0);
+const otherBlast = volumeResolver.begin({sourceId:'compound',damage:10});
+assert.deepEqual(volumeResolver.area(otherBlast,ground,1,{vertical:.4}).map(hit=>hit.targetId),['shooter']);
+assert.equal(shooter.health(),90);
+const occluded = createCombatResolver({registry:volumes,worldRay:(origin,direction,distance)=>
+ direction.x>0?Math.min(distance,(.8-origin.x)/direction.x):distance
+});
+const behindCover = occluded.begin({sourceId:'shooter',damage:10});
+assert.deepEqual(occluded.area(behindCover,ground,1,{vertical:.4}).map(hit=>hit.targetId),['large','low']);
+assert.equal(compound.health(),80);
+console.log('PASS: swept capsule grazing, vertical overlap, compound edge contacts and deduplication, wall rejection, independent casts and rig-free opponents');

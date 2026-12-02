@@ -294,6 +294,14 @@ The earlier world boulder wrist-gap fixture and motion-lab incompatible-option a
 - Acceptance: readable contact causality, appropriate spacing and clean disengagement in single/multiple enemy scenarios while preserving committed actions, world effects and resource contracts.
 - Direct verification: combat resolver/encounter regressions and browser scenarios around walls and height changes.
 
+### T9 hit-validation follow-up
+
+- Reproduced a projectile missing between the sampled spheres on a standing body and an area attack rejecting an elevated body with a valid vertical overlap. Contact uses a swept segment against the continuous capsule and an area cylinder against the capsule slice. Directional attacks preserve their authored bearing test. The world ray checks the contact point.
+- A combat capability may provide `hurtboxes()` returning world-space upright capsules as `{x,y,z,radius,height}`, where `y` is the base and radius is capped at half the full height. Combat falls back to `body()` when the provider is absent. Multiple volumes share the target's existing stage deduplication, and movement and aim can still use `body()` independently.
+- During an active lab opponent reaction, equal or weaker hits still apply HP loss and let the current reaction advance. A stronger hit or defeat can replace it.
+- Verification: the resolver regression covers vertical overlap, compound and rig-free contacts, three simultaneous targets, per-stage deduplication, walls and entity-to-entity damage. Chromium motion-lab encounter passed at default and low graphics, including repeat damage at 30 FPS (48 to 38 HP while the knockdown continued) and lethal override. The same fixture on `0de21392` reset the knockdown. Lab and Kael contact replays passed at 20/30/60/120 FPS. The local build/core/world check passed 37 of 38 checks. The stale garment bindings check also failed on untouched `0de21392`.
+- Pending checklist coverage includes pose-driven bounds for live actors, complete authored impact and periodic-hit policies, and developer volume overlays. The existing STAT-001 final gates still apply.
+
 ## T10 Camera stability and combat readability
 
 - Status: PARTIAL. Recovered implementation covers third-person dip, boom recovery and hazard cue timing. Camera-comfort and same-frame dip passed. Chromium confirmed camera clearance during near-wall knockback in both views and the lightning warning progression. Physical-device feel remains open.

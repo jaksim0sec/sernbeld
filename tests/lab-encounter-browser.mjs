@@ -408,6 +408,29 @@ try{
  await page.evaluate(()=>window.renderLab());
  await page.screenshot({path:'test-results/lab-encounter-splash.png'});
 
+ // Consecutive hits still reduce HP while the stronger reaction progresses.
+ const repeated=await page.evaluate(()=>{
+  const d=__dev;
+  d.reset('encounter');
+  const enemy=d.opponents[0],resolver=d.combatResolver;
+  const hit=damage=>{
+   const {x,y,z}=enemy.actor.group.position;
+   const cast=resolver.begin({sourceId:'player',damage});
+   resolver.area(cast,{x,y:y+.85,z},.5);
+  };
+  hit(30);
+  window.stepLab(12,1000/30);
+  const hpBefore=enemy.combat.health(),reaction=enemy.reaction,age=reaction.age;
+  hit(10);
+  const hpAfter=enemy.combat.health(),continued=enemy.reaction===reaction&&enemy.reaction.age===age;
+  hit(100);
+  return {hpBefore,hpAfter,continued,age,defeated:enemy.combat.health()===0&&enemy.reaction.fatal};
+ });
+ assert.deepEqual({hpBefore:repeated.hpBefore,hpAfter:repeated.hpAfter,continued:repeated.continued,defeated:repeated.defeated},
+  {hpBefore:48,hpAfter:38,continued:true,defeated:true});
+ assert(repeated.age>0,JSON.stringify(repeated));
+ console.log('PASS: follow-up damage during knockdown, reaction continuity and lethal override',JSON.stringify(repeated));
+
  // An independently timed enemy warns on the exact area it will resolve.
  const escape=await page.evaluate(()=>{
   const d=__dev;

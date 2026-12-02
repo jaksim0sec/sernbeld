@@ -15,6 +15,7 @@ export const labOpponents=Object.freeze([
   fragment:'wand.thunder',mana:10,nature:'conduction',basePower:10,reach:1.5,attackRange:4.1,standby:3.6,strafe:-1,speed:1.4,health:62,cooldown:1.65,opening:1.7})
 ]);
 
+const reactionStrength={hit:1,heavy:2,blast:3,fatal:4};
 const wrap=angle=>Math.atan2(Math.sin(angle),Math.cos(angle));
 export function createLabCombatant({T,profile,actor,registry,motions,resolver,solveFoot,ground,canMove,canSee,onWindup,escape}){
  const home={x:profile.x,z:profile.z,yaw:-Math.PI/2};
@@ -30,6 +31,9 @@ export function createLabCombatant({T,profile,actor,registry,motions,resolver,so
  const stats=createEntityStats({profile:{maxOverrides:{health:profile.health,mana:40},delays:{mana:.4,stamina:.6,health:null},rates:{mana:12,stamina:18}}});
  const health=createCombatHealth({stats,onChange:(_hp,_before,hit)=>{
   if(!hit)return;
+  // HP has already changed. Keep an equal or stronger reaction progressing
+  // so a stream of hits cannot repeatedly reset its recovery or displacement.
+  if(reaction&&reactionStrength[hit.reaction]<=reactionStrength[reaction.hit.reaction])return;
   turnSpent=true;
   reactionTurn.angle=yaw;reactionTurn.velocity=0;
   reaction=startCombatReaction(hit,p,yaw,weapon);interrupt();
