@@ -7080,7 +7080,7 @@ var Combat = class {
       this.cycle=createSkillCycle({stats:this.stats,mastery:this.mastery,context:()=>this.authoredRuntime?.authoredContext(),start:(config,options)=>this.startSkill(config,options),isBusy:()=>this.castLocked||!!this.swing||!!this.authoredRuntime?.gestureLab?.active});
       this.cycleEntry=null;
     }
-    const entry=library.equippedCycle(),signature=entry?JSON.stringify(entry):null;
+    const entry=library.equippedCycle(),signature=entry?JSON.stringify([library.equipmentKey?.()??null,entry]):null;
     if(signature!==this.cycleEntry&&this.cycle.load(entry?.config??null).ok)this.cycleEntry=signature;
     return this.cycle;
   }
@@ -7090,7 +7090,7 @@ var Combat = class {
     const result=cycle.equip(entry?.config??null);
     if(!result.ok)return result;
     if(!library.equipCycle(id))return {ok:false,reason:'invalid cycle'};
-    this.cycleEntry=entry?JSON.stringify(entry):null;return result;
+    this.cycleEntry=entry?JSON.stringify([library.equipmentKey?.()??null,entry]):null;return result;
   }
   castCycle(library,options){return this.cycleFor(library).cast(options);}
   prepareBasicMotion(){
@@ -8123,7 +8123,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   waterLevel=fixtures.waterLevel;
   Save.load();
   const labSave={data:JSON.parse(JSON.stringify(Save.data)),write:()=>true};
-  delete labSave.data.regionEntities;delete labSave.data.stats;
+  delete labSave.data.regionEntities;delete labSave.data.stats;delete labSave.data.equippedSkillCycles;
   const labCycleKey='sernbeld.motionLab.cycles.v3';
   const labSkills=createSkillLibrary(labSave),labSkillKey='sernbeld.motionLab.skill.v2',labSkillId='motion-lab-custom';
   try{
@@ -8137,9 +8137,10 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
       if(!nextLibrary.equipCycle(data.equipped??null))nextLibrary.equipCycle(null);
       labSave.data.customSkills=nextSave.data.customSkills;
       labSave.data.equippedSkillCycle=nextSave.data.equippedSkillCycle;
+       if(data.bindings&&typeof data.bindings==='object'&&!Array.isArray(data.bindings))labSave.data.equippedSkillCycles=data.bindings;
     }
   }catch{}
-  labSave.write=()=>{try{localStorage.setItem(labCycleKey,JSON.stringify({entries:labSkills.list().filter(e=>e.version===3),equipped:labSkills.equippedCycle()?.id??null}));}catch{}return true;};
+  labSave.write=()=>{try{localStorage.setItem(labCycleKey,JSON.stringify({entries:labSkills.list().filter(e=>e.version===3),equipped:labSave.data.equippedSkillCycle??null,bindings:labSave.data.equippedSkillCycles??null}));}catch{}return true;};
   try{const saved=JSON.parse(localStorage.getItem(labSkillKey));if(saved?.id===labSkillId)labSkills.put(saved);}catch{}
   let ownSkill=labSkills.get(labSkillId);
   const worldSkill=labSkills.get('workbench-thrust');
@@ -8317,6 +8318,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   new ResizeObserver(()=>previewBar.style.setProperty('--lab-sticky-height',castBar.offsetHeight+'px')).observe(castBar);
   let statReport=null,statInputs=[],skillSource=null,syncBlocks=()=>{},attemptCast=()=>{};
   let labPreviousView=null;
+  labSkills.bindEquipmentContext(()=>avatars.authoredContext());
   const labWorkbench=createSkillWorkbench({
     library:labSkills,actor:()=>cycleActorFromStats(player.stats,combat.mastery()),context:()=>avatars.authoredContext(),loadActions:()=>avatars.loadAuthored(),
     equipCycle:id=>combat.equipCycle(labSkills,id),castCycle:()=>combat.castCycle(labSkills),cycleState:()=>combat.cycleFor(labSkills).state(),
@@ -8944,6 +8946,7 @@ async function boot() {
     if(!['sword','greatsword','bow','wand'].includes(e.type)||e.side!==(def.preferredSlot??'right'))return null;
     return {...e,name:def.name,key:e.item.id??e.item.instanceId??e.item.definitionId};
   };
+  SkillLibrary.bindEquipmentContext(()=>{const e=worldEquipment();return e?{weaponType:e.type,equipmentKey:e.key}:null;});
   const onWorldContact=createAuthoredContactHandler({resolver:combat.resolver,sourceId:'player',groundAt:playerFootSurface,
     authority:fragment=>{const e=worldEquipment();if(!e||!fragment.weaponTypes.includes(e.type))return null;const w=combat.weapon(e.side);return {key:e.key,basePower:w.dmg,reach:w.reach};}
   });
