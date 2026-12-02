@@ -20,15 +20,10 @@ const rgb=hex=>[0,2,4].map(i=>{
 });
 const white=rgb('fff8f7'),scleraShadow=rgb('e9dadd');
 const lash=rgb('482d3b'),irisShadow=rgb('4c3044'),irisLight=rgb('734962'),glint=rgb('fffafa');
-// Iris centre and radii, then catchlight height and radius in source pixels.
-// Allow a strip of sclera on the nose side so the iris stays clear of the
-// tapering corner. The slit opening can still cover the lower iris.
-const irises={
- basic:[38,21,16.5,18.6,14,2.7],slit:[39,10,16.5,16,9.5,1.6],
- half:[40,12,16.3,14.8,11.8,2.3],round:[35.5,26,17.2,25,18,2.8],
- droop:[39.5,16.5,16.2,18.5,11.8,2.6],sharp:[39.5,21,16.1,18.4,15.2,2.7],
- flat:[39,19.7,16.3,18.8,12.2,2.7]
-};
+// All regular open presets expose the same underlying iris profile. Only
+// the upright iris of the round preset has its own silhouette.
+const regularIris={centerY:176.5,rx:17.4,ry:23.3,power:2.65};
+const roundIris={centerY:174.2,rx:17.4,ry:25.7,power:2.15};
 const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
 const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
 
@@ -116,29 +111,37 @@ function eyeCurve(values){
  };
 }
 
-function eyeOpening(design,closed){
+function eyeOpening(design){
  const upper=eyeCurve(design.upper);
- const lower=closed?null:eyeCurve(design.lower);
+ const lower=design.lower&&eyeCurve(design.lower);
+ const weight=eyeCurve(design.lash);
  const width=design.width-1;
- const maxThickness=design.id==='slit'?4.6:closed?5.6:6.1;
  return x=>{
   const t=x/width;
-  // Use one stroke centreline. The narrow, rounded ends don't follow the
-  // aperture thickness, which previously made pointed wedges and hooks.
-  const thickness=maxThickness*(closed?1-.18*(2*t-1)**2:1-.24*t);
-  const cap=clamp(Math.min(x,width-x)/3.2,0,1);
+  const thickness=design.ink*weight(t);
+  const cap=clamp(Math.min(x,width-x)/3.9,0,1);
   const radius=thickness*.5*Math.sqrt(cap*(2-cap));
-  const center=upper(t)+thickness*.5*cap;
-  const top=center-radius,bottom=center+radius;
-  if(closed)return [top,bottom,bottom];
-  const corner=clamp(Math.min(t/.12,(1-t)/.14),0,1);
-  return [top,bottom,bottom+Math.max(0,lower(t)-bottom)*corner*corner*(3-2*corner)];
+  const center=upper(t)+thickness*.5*(.72+.28*cap);
+  const top=center-radius,line=center+radius;
+  if(!lower)return [top,line,line];
+  const open=clamp(Math.min(x,width-x)/4.2,0,1);
+  const bottom=line+Math.max(0,lower(t)-line)*open*open*(3-2*open);
+  return [top,line,bottom];
  };
 }
 
-function ellipseSpan(x,cx,cy,rx,ry){
- const h=ry*Math.sqrt(Math.max(0,1-((x-cx)/rx)**2));
+function ovalSpan(x,cx,cy,rx,ry,power=2){
+ const remaining=Math.max(0,1-Math.abs((x-cx)/rx)**power);
+ const h=ry*remaining**(1/power);
  return [cy-h,cy+h];
+}
+
+// Intersect the authored shape with the aperture in eye-local coordinates.
+// A covered strip has no area. The iris centre, radius and colour gradient
+// all stay in the original coordinates as the aperture changes.
+function intersectSpan([top,bottom],[start,end]){
+ const a=clamp(top,start,end);
+ return [a,clamp(bottom,a,end)];
 }
 
 export function makeReferenceEyes(surface,triangles,legacyFeatures=[]){
@@ -148,51 +151,51 @@ export function makeReferenceEyes(surface,triangles,legacyFeatures=[]){
   const sclera=makeMesh(style,'sclera',depth),lid=makeMesh(style,'lid',depth);
   const iris=makeMesh(style,'iris',depth),highlight=makeMesh(style,'highlight',depth);
   const sourceWidth=measured.width-1;
-  const eyePixelX=pixelX*(measured.widthScale??1);
-  const inner=measured.gap*pixelX*(measured.gapScale??1)/2;
+  const inner=measured.gap*pixelX/2;
   const crease=makeMesh(style,'crease',depth);
-  const opening=eyeOpening(measured,closed);
-  const point=(x,y,color,tint)=>[inner+(sourceWidth-x)*eyePixelX,crownY-(measured.fromCrown+y)*pixelY,color,tint];
+  const opening=eyeOpening(measured);
+  const point=(x,y,color,tint)=>[inner+(sourceWidth-x)*pixelX,crownY-(measured.fromCrown+y)*pixelY,color,tint];
   const edgeX=t=>sourceWidth*.5*(1+Math.cos(Math.PI*t));
-  // A short upper-lid fold on the inner half, separate from the eyebrow.
-  const x0=sourceWidth*.90,x1=sourceWidth*.54;
-  const y0=opening(x0)[0]-9,y1=opening(x1)[0]-8;
+  function aperture(x){
+   const [top,line,bottom]=opening(x);
+   // The pigment layers meet beneath the lash at a common boundary.
+   return [Math.max(top,line-1.6),bottom];
+  }
+  const {centerY,rx,ry,power}=measured.id==='round'?roundIris:regularIris;
+  const cx=measured.irisX,cy=centerY-measured.fromCrown;
+  const hy=measured.glintY-measured.fromCrown,hr=measured.glintSize??2.65;
+  const irisSpan=x=>intersectSpan(ovalSpan(x,cx,cy,rx,ry,power),aperture(x));
   for(const side of [-1,1]){
-   lid.strip(side,sourceWidth,2,.015,(t,q)=>{
+   lid.strip(side,sourceWidth,3,.015,(t,q)=>{
     const x=edgeX(t),[top,line]=opening(x);
     return point(x,top+(line-top)*q,lash);
    });
-   if(closed)continue;
-   crease.strip(side,24,2,.006,(u,q)=>{
-    const x=x0+(x1-x0)*u;
-    const y=y0*(1-u)+y1*u-2.4*4*u*(1-u);
-    const thickness=1.1*Math.pow(Math.max(0,Math.sin(Math.PI*u)),.7);
+   crease.strip(side,36,2,.006,(u,q)=>{
+    const x=sourceWidth*(.88-.76*u);
+    const distance=closed?7.4:8.8;
+    const y=opening(x)[0]-distance+(u-.5)*2.8;
+    const thickness=(closed?.95:1.24)*Math.pow(Math.max(0,Math.sin(Math.PI*u)),.85);
     return point(x,y+(q-.5)*thickness,white);
    });
-   sclera.strip(side,sourceWidth,6,.006,(t,q)=>{
-    const x=edgeX(t),[top,line,bottom]=opening(x);
-    const start=Math.max(top,line-1.5);
-    return point(x,start+(bottom-start)*q,mix(scleraShadow,white,Math.min(1,q*1.6)));
+   if(closed)continue;
+   sclera.strip(side,sourceWidth,7,.006,(t,q)=>{
+    const x=edgeX(t),[start,bottom]=aperture(x);
+    return point(x,start+(bottom-start)*q,mix(scleraShadow,white,Math.min(1,q*2.2)));
    });
-   const [cx,cy,rx,ry,hy,hr]=irises[measured.id];
-   function irisSpan(x){
-    const [top,line,bottom]=opening(x),[a,b]=ellipseSpan(x,cx,cy,rx,ry);
-    const start=clamp(a,Math.max(top,line-1.5),bottom);
-    return [start,clamp(b,start,bottom)];
-   }
-   iris.strip(side,48,10,.010,(t,q)=>{
+   iris.strip(side,64,12,.010,(t,q)=>{
     const x=cx+rx*Math.cos(Math.PI*t),[a,b]=irisSpan(x),y=a+(b-a)*q;
-    const light=clamp((y-cy+ry*.22)/(ry*.9),0,1);
+    const light=clamp((y-cy+ry*.10)/(ry*.95),0,1);
     return point(x,y,mix(irisShadow,irisLight,light),1);
    });
-   // Both reflections are on screen-right of the iris in a front view.
-   const hx=cx-side*rx*.42;
-   highlight.strip(side,20,2,.0125,(t,q)=>{
-    const x=hx+hr*Math.cos(Math.PI*t),[a,b]=irisSpan(x),[u,v]=ellipseSpan(x,hx,hy,hr,hr);
-    return point(x,clamp(u+(v-u)*q,a,b),glint);
+   // Both reflections are on screen-right, and share the iris/aperture mask.
+   const hx=cx-side*rx*.43;
+   highlight.strip(side,24,3,.0125,(t,q)=>{
+    const x=hx+hr*Math.cos(Math.PI*t);
+    const [a,b]=intersectSpan(ovalSpan(x,hx,hy,hr,hr),irisSpan(x));
+    return point(x,a+(b-a)*q,glint);
    });
   }
-  return (closed?[lid]:[sclera,iris,highlight,lid,crease]).map(mesh=>mesh.finish());
+  return (closed?[lid,crease]:[sclera,iris,highlight,lid,crease]).map(mesh=>mesh.finish());
  });
  // Recover only the centre curve from the old closed-eye parts. Build a new
  // stroke with the width, depth and ink of the reference set.

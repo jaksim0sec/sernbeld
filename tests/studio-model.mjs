@@ -68,7 +68,7 @@ for(const body of ['male','female']){
  const originalFace=Buffer.from(factory.build(baseProfile).body.worldPositions.buffer).slice();
  const heights={};
  const layouts={};
- const browLayouts={};
+ const originalBrows=factory.build(baseProfile).features.filter(f=>f.extra.feature==='brow').map(f=>f.positions.slice());
  for(const name of ['basic','slit','half','round','droop','sharp','flat','smile']){
   const eye='reference-'+name,profile=normalizeStudioCharacter({...baseProfile,eye});
   assert.equal(profile.eye,eye,'Reference eye ID must survive profile normalization');
@@ -78,17 +78,12 @@ for(const body of ['male','female']){
   const lid=eyes.find(f=>f.extra.eyeLayer==='lid');
   const lidX=lid.base.filter((x,i)=>i%3===0&&x>0),lidY=lid.base.filter((_,i)=>i%3===1);
   layouts[name]={width:Math.max(...lidX)-Math.min(...lidX),gap:2*Math.min(...lidX),top:Math.max(...lidY)};
-  if(name==='basic'||name==='smile'){
-   const brows=features.filter(f=>f.extra.feature==='brow');
-   assert.equal(brows.length,2,'Only one eyebrow pair should be visible');
-   assert(brows.every(f=>Boolean(f.extra.smilingBrow)===(name==='smile')));
-   const xs=brows[1].base.filter((_,i)=>i%3===0),ys=brows[1].base.filter((_,i)=>i%3===1);
-   browLayouts[name]={width:Math.max(...xs)-Math.min(...xs),top:Math.max(...ys)};
-  }
+  const brows=features.filter(f=>f.extra.feature==='brow').map(f=>f.positions);
+  assert.deepEqual(brows,originalBrows,'Changing an eye preset moved the selected eyebrows');
   const {start,columns,rows}=lid.previewStrips[1];
   const lidThickness=i=>lid.base[(start+i*rows+rows-1)*3+1]-lid.base[(start+i*rows)*3+1];
   const inkWidth=Math.max(...Array.from({length:columns},(_,i)=>lidThickness(i)));
-  assert(inkWidth<layouts[name].width*.105,'The lid stroke is too heavy for the eye width');
+  assert(inkWidth<layouts[name].width*.16,'The lid stroke is too heavy for the eye width');
   for(const end of [0,columns-1]){
    assert(Math.abs(lidThickness(end))<1e-6,'The lash should taper to a point at the corner');
   }
@@ -96,7 +91,8 @@ for(const body of ['male','female']){
   const crease=eyes.find(f=>f.extra.eyeLayer==='crease');
   if(name==='smile'){
    assert(!iris,'Smiling closed eyes have no iris');
-   assert(!crease,'Closed smiling eyes must not have an open-eye fold');
+   assert(crease?.extra.softInk,'Smiling eyes retain the faint fold above the closed stroke');
+   assert(!eyes.some(f=>['sclera','highlight'].includes(f.extra.eyeLayer)),'Closed eyes exposed the aperture');
   }
   else {
    assert(iris?.indices.length>0,'Open eyes must have an iris');
@@ -112,7 +108,7 @@ for(const body of ['male','female']){
    const foldX=crease.base.filter((_,i)=>i%3===0);
    assert(foldX.some(x=>x<0)&&foldX.some(x=>x>0),'Eyelid folds must be bilateral');
    const positive=foldX.filter(x=>x>0);
-   assert(Math.max(...positive)-Math.min(...positive)<.10,'Eyelid fold must stay short');
+   assert(Math.max(...positive)-Math.min(...positive)<layouts[name].width*.8,'Eyelid fold extends beyond its lid');
    const creaseColor=crease.colors.slice();
    factory.build({...profile,iris:'#f04040'});
    assert.deepEqual(highlight.colors,highlightColor,'Iris selection recoloured catchlight');
@@ -124,22 +120,21 @@ for(const body of ['male','female']){
    const eyeXs=sclera.base.filter((x,i)=>i%3===0&&x>0);
    const eyeSpan=Math.max(...eyeXs)-Math.min(...eyeXs);
    const irisXs=iris.base.filter((x,i)=>i%3===0&&x>0);
-   assert(Math.min(...irisXs)-Math.min(...eyeXs)>eyeSpan*.10,'The iris reaches the inner corner');
-   if(name!=='slit'&&name!=='half'){
-    const {start,columns,rows}=iris.previewStrips[1];
-    // The lower ellipse should be symmetric. A clipped inner edge can
-    // still have the correct outer eye silhouette.
-    for(let i=1;i<columns/2;i++){
-     const inner=(start+i*rows)*3+1,outer=(start+(columns-1-i)*rows)*3+1;
-     assert(Math.abs(iris.base[inner]-iris.base[outer])<.0008,'The lower lid cuts into the iris arc');
-    }
+   assert(Math.min(...irisXs)-Math.min(...eyeXs)>eyeSpan*.04,'The iris reaches the inner corner');
+   const {start:scleraStart,columns:scleraColumns,rows:scleraRows}=sclera.previewStrips[1];
+   for(const end of [0,scleraColumns-1]){
+    const k=(scleraStart+end*scleraRows)*3+1;
+    assert(Math.abs(sclera.base[k]-sclera.base[k+(scleraRows-1)*3])<1e-6,'Exposed sclera at the corner');
    }
-   for(const end of [0,columns-1]){
-    const start=end*21;
-    assert(Math.abs(sclera.base[start+1]-sclera.base[start+19])<1e-6,'Exposed sclera at the corner');
+   const irisRight=iris.previewStrips[1],irisLeft=iris.previewStrips[0];
+   for(let column=0;column<irisRight.columns;column++)for(let row=0;row<irisRight.rows;row++){
+    const right=(irisRight.start+column*irisRight.rows+row)*3;
+    const left=(irisLeft.start+column*irisLeft.rows+row)*3;
+    assert(Math.abs(iris.base[right]+iris.base[left])<1e-6);
+    assert(Math.abs(iris.base[right+1]-iris.base[left+1])<1e-6,'Iris occlusion differs across eyes');
    }
    if(name!=='slit')for(let i=Math.ceil(columns*.25);i<columns*.75;i++){
-    assert(Math.abs(lidThickness(i)-lidThickness(i-1))<.0014,'The iris boundary broke the lash contour');
+    assert(Math.abs(lidThickness(i)-lidThickness(i-1))<.0022,'The iris boundary broke the lash contour');
    }
   }
   assert(eyes.some(f=>f.extra.eyeLayer==='lid'),'Every reference eye needs an upper lid');
@@ -162,13 +157,11 @@ for(const body of ['male','female']){
  }
  assert(heights.slit<heights.half&&heights.half<heights.basic&&heights.basic<heights.round);
  assert(layouts.round.width<layouts.basic.width&&layouts.basic.width<layouts.sharp.width,'Eye widths drifted from the sheet');
- assert(layouts.round.gap>layouts.sharp.gap&&layouts.sharp.gap>layouts.basic.gap,'The basic eye pair lost its narrower fit');
+ assert(layouts.round.gap>layouts.basic.gap&&layouts.basic.gap>layouts.slit.gap,'Eye spacing drifted from the sheet');
  assert(layouts.round.top>layouts.basic.top&&layouts.basic.top>layouts.slit.top,'Eye heights drifted from the sheet');
- assert(browLayouts.smile.width>browLayouts.basic.width*1.25&&browLayouts.smile.top>browLayouts.basic.top+.025,
-  'Smiling eyes should lift and lengthen the soft eyebrows');
  const custom=factory.build({...baseProfile,eye:'reference-smile',brow:'straight'}).features.filter(f=>f.extra.feature==='brow');
  assert.equal(custom.length,2);
- assert(custom.every(f=>f.extra.variant==='straight'&&!f.extra.smilingBrow),'A custom eyebrow selection was overridden');
+ assert(custom.every(f=>f.extra.variant==='straight'),'A custom eyebrow selection was overridden');
 }
 {
  const player={mode:'walk',pos:new T.Vector3(),vel:new T.Vector3(),yaw:0,pitch:0,onGround:true,teleportId:1};

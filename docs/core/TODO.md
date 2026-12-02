@@ -12,7 +12,7 @@
 
 ## P1 · 안정화와 필수 검증
 
-- [ ] **눈 원본 디자인 재현 품질 검증 (S)**: [공용 눈 생성기](../../src/entities/character/reference-eyes.js) 수정 `71685ae`: 원본 정수 경계의 제한적 평활화 및 단조 3차 보간, RGB/iris tint 연속 샘플링, 메시 분할 재배치. 실제 8종 원본 데이터와 합성 평면에서 유한 값·삼각형 winding·기존 ID·tint 영역 PASS(전체 측정형 삼각형 75,216→78,404); 실제 두상 및 기존 `tests/studio-model.mjs`, Chromium 렌더·배포 NOT RUN. 정면/사선 양 체형 및 전체 프리셋(기존 감은 눈 2종 포함), 홍채·하이라이트·속눈썹·눈썹 원본 비교 후 사용자 평가 및 잔여 조형 보정. 의도적 형태·저장 색상 기본값은 보존.
+- [ ] **Eye preset visual approval (S)**. The [eye reference fidelity comparison](../CHARACTERS.md#eye-reference-fidelity) records the two Chromium iterations, both bodies and all ten presets at three angles. Portrait switching, custom controls and persistence passed. Await physical-device visual evaluation. The reference head silhouette and painted shading still differ. The studio currently has static eye presets, so live blinking has no browser coverage.
 
 - [ ] **PWA 화면 방향 실기기 검증 (S)**: [방향 전환](../PWA.md#런타임-방향-전환-실험적) — 설정 선택/복원 모의 API Node PASS. Chromium 페이지 접근 차단으로 실제 게임 검증 NOT RUN. Android 설치 앱 가로·세로·자동, 재실행 복원, HUD·카메라·터치 및 오프라인 전환 확인 후 종결.
 

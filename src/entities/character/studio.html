@@ -49,7 +49,7 @@ import {loadStudioBody} from "./studio-source.js";
 import {attentionRotations} from "./attention-pose.js";
 import {REFERENCE_EYES} from "./reference-eyes.js";
 import {DEFAULT_FACE_WEIGHTS,normalizeEyeStyle,normalizeStudioCharacter} from "./appearance.js";
-import {createFaceFeatures,faceFeatureColors,isFaceBrowVisible,studioSkinTone,STUDIO_SKIN_TONE_GLSL} from "./studio-geometry.js";
+import {createFaceFeatures,faceFeatureColors,studioSkinTone,STUDIO_SKIN_TONE_GLSL} from "./studio-geometry.js";
 const studioSource=await loadStudioBody();
 "use strict";
 const groups = {
@@ -380,7 +380,7 @@ function visible(object){
  if(e.feature==='nose'||e.feature==='ear')return true;
  if(e.feature==='glasses')return e.variant===state.glasses;
  if(e.feature==='moustache')return e.variant===state.moustache;
- if(e.feature==='brow')return isFaceBrowVisible(e,state.brow,state.eye);
+ if(e.feature==='brow')return e.variant===state.brow;
  if(e.feature==='mouth')return e.variant===state.mouth;
  return e.eyeStyle===state.eye;
 }
@@ -679,7 +679,7 @@ function thumb(canvas,kind,value){
  const objects=featureObjects.filter(({extra})=>{
   if(kind==='eye')return extra.eyeStyle===value;
   if(extra.feature!==kind)return false;
-  return kind==='brow'?isFaceBrowVisible(extra,value,state.eye):extra.variant===value;
+  return extra.variant===value;
  });
  if(kind==='eye'){eyeThumb(context,objects);return;}
  const visiblePoints=objects.flatMap(o=>Array.from({length:o.base.length/3},(_,i)=>[o.base[i*3],o.base[i*3+1]]));

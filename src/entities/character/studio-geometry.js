@@ -265,8 +265,16 @@ export const STUDIO_SKIN_TONE_GLSL=`
   return mix(key,1.,${FACE_TONE.fill}*face);
  }`;
 
-const browStroke={width:.86,arc:.76,thickness:.48,rise:.020,color:[...linear('#654e4f'),1]};
-const smilingBrowStroke={...browStroke,width:1.15,arc:.99,rise:.052};
+const browColor=[...linear('#624b4b'),1];
+// Independent brow variants, fitted at the same face scale as the eyes.
+const browStrokes={
+ soft:    {width:1.01,shift:.018,arc:.90,thickness:.65,rise:.030,color:browColor},
+ straight:{width:.96,shift:.020,arch:[-.049,.038],thickness:.49,rise:0,color:browColor},
+ angled:  {width:.97,shift:.010,arc:.63,thickness:.57,rise:.043,color:browColor},
+ worried: {width:.90,shift:.019,arc:.83,thickness:.49,rise:.058,color:browColor},
+ raised:  {width:1.01,shift:.023,arch:[.029,.19],thickness:.57,rise:0,color:browColor},
+ thin:    {width:1.05,shift:.021,arch:[-.036,.16],thickness:.97,rise:0,color:browColor}
+};
 const smileStroke={width:.80,arc:.78,thickness:.63,rise:0,color:[...linear('#704744'),1]};
 
 // These meshes are vertical strips. Keep their sampled face offsets while
@@ -275,12 +283,16 @@ function refineStroke(base,depth,stroke){
  const minX=base[0],maxX=base[base.length-3],centreX=(minX+maxX)/2;
  const anchorY=(base[1]+base[base.length-2])/2;
  for(let start=0;start<base.length;){
-  const x=base[start],t=(x-minX)/(maxX-minX),nx=centreX+(x-centreX)*stroke.width;
+  const x=base[start],t=(x-minX)/(maxX-minX),side=Math.sign(centreX);
+  const nx=centreX+(x-centreX)*stroke.width+side*(stroke.shift??0);
   let end=start+3,lo=base[start+1],hi=lo;
   for(;end<base.length&&base[end]===x;end+=3){
    lo=Math.min(lo,base[end+1]);hi=Math.max(hi,base[end+1]);
   }
-  const mid=(lo+hi)/2,arc=anchorY+(mid-anchorY)*stroke.arc+stroke.rise;
+  const mid=(lo+hi)/2;
+  const outward=side<0?1-t:t;
+  const arc=stroke.arch?stroke.arch[0]-stroke.arch[1]*(outward-.44)**2:
+   anchorY+(mid-anchorY)*stroke.arc+stroke.rise;
   const thickness=stroke.thickness*Math.sqrt(.04+.96*Math.sin(Math.PI*t));
   for(let i=start;i<end;i+=3){
    const y=base[i+1],ny=arc+(y-mid)*thickness;
@@ -306,9 +318,9 @@ const referenceFace=source.bodies.female.face;
 const referencePositions=unpack(referenceFace.positions,Float32Array);
 const referenceTriangles=unpack(referenceFace.triangles,Uint16Array);
 const faceDepth=depthSampler(referencePositions,referenceTriangles,-.9,.1,false);
-function makeFeature(mesh,primitive,key,stroke,smilingBrow=false){
+function makeFeature(mesh,primitive,key,stroke){
  const base=accessor(primitive.attributes.POSITION),normals=accessor(primitive.attributes.NORMAL),indices=accessor(primitive.indices);
- const extra=smilingBrow?{...mesh.extras,smilingBrow}:mesh.extras;
+ const extra=mesh.extras;
  let material=faceDocument.materials[primitive.material];
  if(stroke){
   refineStroke(base,faceDepth,stroke);
@@ -324,11 +336,7 @@ function makeFeature(mesh,primitive,key,stroke,smilingBrow=false){
 const featureObjects=faceDocument.meshes.flatMap((mesh,meshIndex)=>mesh.extras.eyeStyle==='common'?[]:mesh.primitives.flatMap((primitive,primitiveIndex)=>{
  const key=meshIndex+':'+primitiveIndex;
  const {feature,variant}=mesh.extras;
- if(feature==='brow'&&variant==='soft')return [
-  makeFeature(mesh,primitive,key,browStroke),
-  makeFeature(mesh,primitive,key,smilingBrowStroke,true)
- ];
- const stroke=feature==='mouth'&&variant==='smile'?smileStroke:null;
+ const stroke=feature==='brow'?browStrokes[variant]:feature==='mouth'&&variant==='smile'?smileStroke:null;
  return makeFeature(mesh,primitive,key,stroke);
 }));
 featureObjects.push(...makeReferenceEyes(referencePositions,referenceTriangles,featureObjects));
@@ -363,10 +371,6 @@ export function faceFeatureColors(object,iris,skinLight){
  return colors;
 }
 
-export function isFaceBrowVisible(extra,brow,eye){
- return extra.variant===brow&&(brow!=='soft'||Boolean(extra.smilingBrow)===(eye==='reference-smile'));
-}
-
 export function createStudioGeometry(source) {
 let state; const bodyCache=new Map();
 function palette(){return source.palettes.find(p=>p.id===state.skin);}
@@ -390,7 +394,7 @@ function visible(object){
  if(e.feature==='nose'||e.feature==='ear')return true;
  if(e.feature==='glasses')return e.variant===state.glasses;
  if(e.feature==='moustache')return e.variant===state.moustache;
- if(e.feature==='brow')return isFaceBrowVisible(e,state.brow,state.eye);
+ if(e.feature==='brow')return e.variant===state.brow;
  if(e.feature==='mouth')return e.variant===state.mouth;
  return e.eyeStyle===state.eye;
 }
