@@ -17,18 +17,26 @@ function createHairKit(){
   return b.map((x,k)=>.5*((2*x)+(-a[k]+c[k])*f+(2*a[k]-5*x+4*c[k]-d[k])*f*f+(-a[k]+3*x-3*c[k]+d[k])*f*f*f));
  }
  function profile(values,t){const u=t*(values.length-1),i=Math.min(values.length-2,Math.floor(u));return lerp(values[i],values[i+1],u-i);}
- function loft({controlPoints,widthProfile,depthProfile,twistProfile=[0,0],crossSection='lens',rootNormal,segments=24,sides=10}){
+ function loft({controlPoints,widthProfile,depthProfile,twistProfile=[0,0],crossSection='lens',smoothProfile=false,rootNormal,segments=24,sides=10}){
   if(!Array.isArray(controlPoints)||controlPoints.length<2||!controlPoints.every(validVec)||!validVec(rootNormal)||!Number.isInteger(segments)||segments<2||segments>128||!Number.isInteger(sides)||sides<6||sides>32||!['lens','ellipse'].includes(crossSection))throw Error('invalid loft');
   for(const vals of [widthProfile,depthProfile,twistProfile])if(!Array.isArray(vals)||vals.length<2||!vals.every(Number.isFinite))throw Error('invalid profile');
   if([...widthProfile,...depthProfile].some(x=>x<=0))throw Error('non-positive profile');
   const p=[],uv=[],ix=[],seams=[],root=[],stride=sides+1;let prev;
+  function curve(values){
+   if(!smoothProfile)return t=>profile(values,t);
+   const points=values.map(value=>[value]);
+   return t=>cat(points,t)[0];
+  }
+  const [widthCurve,depthCurve,twistCurve]=[widthProfile,depthProfile,twistProfile].map(curve);
   for(let i=0;i<=segments;i++){
    const t=i/segments,c=cat(controlPoints,t),tangent=norm(sub(cat(controlPoints,Math.min(1,t+.0001)),cat(controlPoints,Math.max(0,t-.0001))));
    let w=prev?sub(prev,mul(tangent,dot(prev,tangent))):cross(tangent,rootNormal);
    if(length(w)<1e-8)w=cross(tangent,Math.abs(tangent[0])<.8?[1,0,0]:[0,1,0]);
-   w=norm(w);prev=w;const d=cross(w,tangent),angle=rad(profile(twistProfile,t)),ww=add(mul(w,Math.cos(angle)),mul(d,Math.sin(angle))),dd=add(mul(d,Math.cos(angle)),mul(w,-Math.sin(angle)));
+   w=norm(w);prev=w;const d=cross(w,tangent),angle=rad(twistCurve(t)),ww=add(mul(w,Math.cos(angle)),mul(d,Math.sin(angle))),dd=add(mul(d,Math.cos(angle)),mul(w,-Math.sin(angle)));
+   const minimum=smoothProfile?1e-6:0;
+   const width=Math.max(minimum,widthCurve(t))/2,depth=Math.max(minimum,depthCurve(t))/2;
    for(let j=0;j<=sides;j++){const a=2*Math.PI*(j%sides)/sides,cs=Math.cos(a),sn=Math.sin(a),shape=crossSection==='lens'?Math.sign(sn)*Math.abs(sn)**1.6:sn;
-    p.push(...add(c,add(mul(ww,cs*profile(widthProfile,t)/2),mul(dd,shape*profile(depthProfile,t)/2))));uv.push(j/sides,t);root.push(i===0?1:0);
+    p.push(...add(c,add(mul(ww,cs*width),mul(dd,shape*depth))));uv.push(j/sides,t);root.push(i===0?1:0);
    }seams.push([i*stride,i*stride+sides]);
    if(i)for(let j=0;j<sides;j++){const a=(i-1)*stride+j,b=i*stride+j;ix.push(a,b,a+1,a+1,b,b+1);}
   }
@@ -77,7 +85,7 @@ function createHairKit(){
  function hairline(phi){const c=Math.cos(rad(phi));return c>=0?lerp(83,60,c*c):lerp(83,112,c*c);}
  function scalpCap(fit,{rings=18,sides=48,clearance=.002,hem=hairline,offset=()=>clearance,shape=point=>point,rim=null}={}){
   if(!Number.isInteger(rings)||rings<2||!Number.isInteger(sides)||sides<8||!Number.isFinite(clearance)||clearance<=0)throw Error('invalid cap resolution');
-  const p=[...fit.anchor(0,0,offset(0,0,0)).position],uv=[.5,0],ix=[],seams=[],root=[];
+  const p=shape(fit.anchor(0,0,offset(0,0,0)).position,0,0),uv=[.5,0],ix=[],seams=[],root=[];
   for(let i=1;i<=rings;i++){const start=p.length/3;for(let j=0;j<=sides;j++){const phi=360*(j%sides)/sides;const t=i/rings,theta=hem(phi)*t;p.push(...shape(fit.anchor(theta,phi,offset(theta,phi,t)).position,phi,t));uv.push(j/sides,i/rings);}seams.push([start,start+sides]);for(let j=0;j<sides;j++){const a=start+j;if(i===1)ix.push(0,a,a+1);else{const b=a-sides-1;ix.push(b,a,b+1,b+1,a,a+1);}}}
   if(rim){
    const start=p.length/3,last=start-sides-1;

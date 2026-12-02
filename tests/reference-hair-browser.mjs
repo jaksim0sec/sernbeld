@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
+import {PNG} from 'pngjs';
 
 const origin='http://127.0.0.1:8806';
 const server=spawn('python3',['-m','http.server','8806','--bind','127.0.0.1'],{stdio:'ignore'});
@@ -28,6 +29,22 @@ try{
  for(const [name,style] of [['01 레이어드 단발','bob-01'],['07 번헤어','bun-07'],['08 트윈테일','twins-08']]){
   await frame.getByRole('button',{name,exact:true}).click();
   assert.equal((await snapshot()).hair.style,style);
+ }
+ // Render a distinctive hair dye to isolate the silhouette from skin and UI.
+ const dye=frame.getByLabel('머리색',{exact:true});
+ await dye.fill('#cf4077');
+ for(const angle of ['front','side']){
+  await page.evaluate(angle=>document.querySelector('#character-chooser iframe').contentWindow.CharacterStudio.setAngle(angle),angle);
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  const {data,width,height}=PNG.sync.read(await frame.locator('#viewport').screenshot());
+  let minX=width,minY=height,maxX=0,maxY=0;
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+   const i=(y*width+x)*4,[r,g,b]=[data[i],data[i+1],data[i+2]];
+   if(r<120||g>100||b<70||r-g<60||b-g<22)continue;
+   minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);
+  }
+  assert(maxY-minY>100,`Missing ${angle} hairstyle preview`);
+  assert(minX>5&&maxX<width-6&&minY>5&&maxY<height-9,`Cropped ${angle} hairstyle preview`);
  }
  await frame.getByRole('button',{name:'반대 가르마',exact:true}).click();
  await frame.getByRole('button',{name:'정수리 잔머리',exact:true}).click();

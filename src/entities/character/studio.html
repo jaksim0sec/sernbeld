@@ -554,14 +554,38 @@ function creatorHair(body){
  if(!hair)return hairObject=null;
  const data=buildHair(body,hair);
  const positions=data.positions.map((p,i)=>p/data.units+data.pivot[i%3]);
+ const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
+ for(let i=0;i<positions.length;i++){
+  const axis=i%3;
+  min[axis]=Math.min(min[axis],positions[i]);max[axis]=Math.max(max[axis],positions[i]);
+ }
  const weights=new Uint8Array(positions.length/3*4);
  for(let i=0;i<weights.length;i+=4)weights[i]=255;
  return hairObject={
-  name:'Hair · '+HAIR_STYLES[hair.style],skin:false,hair:true,skins:['head'],positions,
+  name:'Hair · '+HAIR_STYLES[hair.style],skin:false,hair:true,skins:['head'],positions,min,max,
   normals:data.normals,indices:Uint32Array.from(data.indices),colors:data.surface,
   jointIds:new Uint8Array(weights.length),weights,
   material:{name:'Hair • two tone',extensions:{KHR_materials_unlit:{}}}
  };
+}
+function frameHair(hair,head,u,v,width,height,fallback){
+ const controls=stage.previousElementSibling;
+ const top=controls.offsetTop+controls.offsetHeight+14;
+ const bottom=height-20;
+ const available=bottom-top;
+ if(available<60)return {target:fallback,scale:Math.min(width/.23,height/.29)};
+ const center=hair.min.map((lo,i)=>(lo+hair.max[i])*.5);
+ const extent=hair.max.map((hi,i)=>(hi-hair.min[i])*.5);
+ const projectExtent=axis=>[0,1,2].reduce((sum,i)=>{
+  const basis=head.rotation.slice(i*3,i*3+3);
+  const projection=basis.reduce((dot,value,j)=>dot+value*axis[j],0);
+  return sum+Math.abs(projection)*extent[i];
+ },0);
+ const halfWidth=projectExtent(u),halfHeight=projectExtent(v);
+ const scale=Math.min(width/(.030+2*halfWidth),available/(.015+2*halfHeight));
+ const target=transformPoint(center,head);
+ const lower=(top+bottom-height)*.5/scale;
+ return {target:target.map((p,i)=>p+v[i]*lower),scale};
 }
 function draw(){
  pending=false;if(!gl)return;
@@ -589,11 +613,12 @@ function draw(){
  focusMix=reducedMotion.matches?goal:focusMix+(goal-focusMix)*(1-Math.exp(-delta/95));
  if(Math.abs(focusMix-goal)<.002)focusMix=goal;
  const t=focusMix*focusMix*(3-2*focusMix);
- const inspected=body.data.face.focus.map((x,i)=>(x+(i===1&&tab==='hair'?14:0))/HEIGHT);
- const fullTarget=[0,.015,.015],faceTarget=transformPoint(inspected,head);
- const target=fullTarget.map((v,i)=>v+(faceTarget[i]-v)*t);
+ const fullTarget=[0,.015,.015],faceTarget=transformPoint(body.data.face.focus.map(x=>x/HEIGHT),head);
+ const inspected=tab==='hair'&&hair?frameHair(hair,head,u,v,width,height,faceTarget):
+  {target:faceTarget,scale:Math.min(width/.20,height/.245)};
+ const target=fullTarget.map((v,i)=>v+(inspected.target[i]-v)*t);
  const fullScale=Math.min(width/.76,height/1.12)*zoom;
- const detailScale=(tab==='hair'?Math.min(width/.245,height/.279):Math.min(width/.20,height/.245))*zoom;
+ const detailScale=inspected.scale*zoom;
  const scale=fullScale+(detailScale-fullScale)*t;
  lastView={u,v,d,center:target,scale,width,height};
  gl.viewport(0,0,canvas.width,canvas.height);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);

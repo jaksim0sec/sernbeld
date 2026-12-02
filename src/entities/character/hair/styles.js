@@ -1,7 +1,9 @@
 import {loft,scalpCap,studioHead} from './geometry.js';
 
 const RAD=Math.PI/180;
-const materials={hair:0,ribbon:1,bob:2,bun:3,twins:4};
+const materials={hair:0,ribbon:1,bob:2,bun:3,twins:4,coil:5};
+const clamp=(x,min=0,max=1)=>Math.max(min,Math.min(max,x));
+const smooth=x=>{const t=clamp(x);return t*t*(3-2*t);};
 function interpolate(keys,x){
  const end=keys.findIndex(([at])=>at>=x);
  if(end<=0)return keys[end===0?0:keys.length-1][1];
@@ -11,57 +13,55 @@ function interpolate(keys,x){
 
 // Authored in head-local millimetres. The loose lengths are measured from
 // the crown, so changing the head frame leaves the facial mesh untouched.
-const centerFringe=[
- [[-8,229,46],[-15,219,85],[-18,190,116],[-16,155,134],[-7,120,139],[18,91,130]],
- [8,42,53,51,30,.40],[5,12,15,14,9,.42],[0,-4,-7,-10,-17,-24]
+// Signed azimuth at the hairline. The fronts share one fitted surface,
+// with three different lengths and a narrow curl at the central fringe.
+const fringe=[
+ [-84,94],[-71,111],[-58,113],[-45,108],[-33,98],[-24,86],[-16,90],
+ [-8,99],[1,104],[10,106],[15,101],[20,88],[27,87],[37,94],[51,105],
+ [62,108],[73,102],[84,91]
 ];
-const leftSweep=[
- [[-10,228,47],[-35,218,83],[-60,184,108],[-79,150,118],[-95,113,112],[-111,83,100],[-143,79,82]],
- [8,48,66,63,48,25,.42],[5,11,14,16,14,7,.43],[10,10,9,14,21,27,20]
+const featherLeft=[
+ [[-69,169,73],[-89,140,81],[-101,114,77],[-112,88,61],[-133,83,48]],
+ [12,26,23,10,.5],[7,12,10,5,.44],[6,14,22,28,39]
 ];
-const rightSweep=[
- [[-3,228,49],[22,220,85],[48,191,111],[72,154,125],[96,122,121],[115,105,101],[145,111,87]],
- [8,48,68,66,51,27,.42],[5,12,15,15,12,7,.43],[0,2,5,8,13,16,22]
+const featherRight=[
+ [[68,170,78],[89,143,84],[103,120,82],[119,108,67],[139,116,47]],
+ [13,31,29,15,.5],[8,14,12,7,.44],[1,11,22,29,39]
 ];
-const tiedLeft=[
- [[-10,228,46],[-37,216,84],[-61,185,108],[-78,148,116],[-92,113,110],[-95,78,83],[-84,55,77]],
- [8,44,65,61,48,25,.42],[5,11,14,15,14,9,.43],[10,10,9,14,19,24,20]
-];
-const tiedSweep=[
- [[-3,228,50],[21,220,86],[44,191,113],[65,153,124],[85,121,123],[99,101,106],[105,106,89]],
- [8,48,67,62,46,24,.42],[5,12,15,15,12,7,.43],[0,2,4,7,12,16,21]
+const fringeTip=[
+ [[-6,229,49],[-12,216,85],[-16,191,119],[-15,165,139],[-14,136,147],[-9,111,146],[6,92,136],[21,83,125]],
+ [5,23,43,48,43,35,18,.41],[2.9,4.7,6.2,7.5,7.8,6,4,.34],[0,-4,-7,-9,-11,-13,-19,-24]
 ];
 const flyaway=[
- [[1,234,47],[-5,252,54],[-24,270,72],[-51,271,94],[-77,257,114],[-89,239,125]],
- [6,11,13,11,6,.45],[4,7,7,6,3.5,.45],[12,-2,-11,-17,-22,-24]
+ [[1,234,47],[-5,252,54],[-24,267,72],[-51,269,94],[-77,257,114],[-89,239,125]],
+ [4,12,16,13,6,.36],[3,4.1,4,3.4,2.3,.32],[12,-2,-11,-17,-22,-24]
 ];
-const behindEar=[
- [[86,172,-18],[98,125,-12],[112,76,-12],[117,28,-9],[112,-12,20],[87,-42,42]],
- [14,39,50,46,26,.6],[10,21,25,20,12,.55],[0,9,13,13,17,21]
+const bobSide=[
+ [[81,158,-4],[101,112,-2],[110,68,5],[109,25,13],[93,-10,37],[78,-23,47]],
+ [13,40,54,50,28,.55],[10,19,23,16,8,.45],[0,8,14,18,24,29]
 ];
 const looseLock=[
- [[82,177,73],[95,151,85],[99,112,83],[96,69,73],[89,21,68],[75,-19,71],[61,-42,73]],
- [9,24,32,28,20,9,.55],[6,12,15,13,9,5,.55],[8,7,6,2,-5,-8,-10]
+ [[72,176,57],[85,150,65],[93,111,69],[96,66,72],[91,24,76],[77,-12,82],[66,-32,85]],
+ [12,30,39,36,27,15,.45],[6,12,14,12,9,5,.42],[4,7,6,2,-5,-8,-10]
 ];
-const bobHem=[
- [[43,153,-81],[64,104,-87],[79,62,-87],[84,27,-76],[80,-12,-58],[65,-41,-45]],
- [15,48,50,43,25,.6],[10,20,27,23,12,.55],[15,15,10,4,-5,-15]
-];
-const napeLayer=[
- [[6,152,-85],[15,118,-105],[20,78,-113],[22,30,-100],[17,-13,-73],[5,-43,-50]],
- [19,45,51,46,34,.75],[10,19,24,23,19,.6],[0,4,9,13,18]
+const bobLayers=[
+ {points:[[92,123,-28],[108,77,-21],[116,37,-13],[112,1,7],[94,-17,16]],w:[17,34,36,24,.5],n:[.94,0,-.34],shade:.92},
+ {points:[[75,144,-60],[94,97,-63],[104,52,-56],[102,11,-39],[86,-19,-18]],w:[17,41,42,29,.5],n:[.65,0,-.75],shade:.96},
+ {points:[[51,148,-81],[68,100,-92],[80,53,-87],[77,9,-67],[62,-28,-46]],w:[15,43,44,28,.46],n:[.44,0,-.9],shade:.985},
+ {points:[[32,151,-91],[42,99,-106],[50,51,-103],[48,1,-82],[33,-37,-55]],w:[14,44,44,29,.46],n:[.26,0,-1],shade:.97},
+ {points:[[11,150,-95],[19,99,-115],[22,50,-111],[23,-6,-87],[13,-40,-60]],w:[16,38,38,27,.46],n:[0,0,-1],shade:.94}
 ];
 const tail=[
- [[98,167,-40],[121,157,-58],[145,126,-78],[151,80,-87],[149,35,-79],[143,-18,-71],[160,-69,-80],[161,-111,-96],[144,-143,-91],[128,-154,-77]],
- [19,30,48,56,53,49,59,52,26,.65],[18,30,47,51,51,49,56,45,22,.6],[4,9,17,21,26,33,42,52,65,72]
+ [[98,167,-40],[119,153,-60],[138,126,-81],[143,80,-89],[138,34,-82],[134,-11,-72],[153,-54,-79],[164,-95,-91],[168,-126,-91],[149,-149,-76]],
+ [17,29,51,62,54,35,51,66,38,.5],[15,24,38,42,32,23,29,40,23,.46],[4,9,18,23,27,35,43,48,55,65]
 ];
 const tailOuter=[
- [[108,162,-45],[135,141,-65],[163,107,-88],[174,60,-91],[162,20,-87],[167,-34,-86],[184,-83,-98],[178,-122,-104],[154,-140,-102]],
- [7,13,12,7,9,12,10,8,.42],[6,9,9,6,6,9,8,6,.42],[0,6,13,17,22,29,36,43,50]
+ [[106,160,-44],[133,146,-62],[157,118,-88],[169,79,-99],[160,32,-99],[149,-14,-90],[165,-57,-93],[188,-94,-102],[182,-123,-106],[160,-140,-91]],
+ [6,11,8,4,4,7,11,9,5,.4],[5,7,6,4,3.5,5,8,6,4,.34],[0,6,13,17,22,29,36,43,49,54]
 ];
 const tailInner=[
- [[104,163,-27],[118,142,-44],[125,99,-55],[125,59,-53],[122,16,-50],[125,-34,-51],[138,-82,-63],[130,-115,-70],[134,-132,-77]],
- [10,21,24,22,18,19,20,13,.55],[7,15,17,15,12,13,12,8,.55],[0,-7,-15,-19,-8,6,19,30,37]
+ [[101,159,-26],[115,141,-38],[129,108,-54],[128,69,-58],[122,19,-55],[118,-20,-60],[130,-68,-68],[139,-109,-77],[151,-136,-81]],
+ [8,25,28,22,11,7,9,6,.4],[7,15,18,13,7,5,6,4,.35],[0,-7,-15,-19,-8,6,19,30,37]
 ];
 
 function buildParts(fit,hair,detail='full',lod=0){
@@ -71,121 +71,111 @@ function buildParts(fit,hair,detail='full',lod=0){
  const depth=(fit.anchor(85,0).position[2]-fit.anchor(85,180).position[2])/.2143;
  const bob=hair.style==='bob-01',bun=hair.style==='bun-07',twins=hair.style==='twins-08';
  const parts=[];
- const add=(slot,g,material='hair',tint=1)=>parts.push({slot,g,material:materials[material],tint});
+ const add=(slot,g,material='hair',tint=1,mirrored=false)=>parts.push({slot,g,material:materials[material],tint,mirrored});
  const full=detail==='full';
- const [rings,sides,segments,section]=lod===0?[18,48,15,8]:lod===1?[10,32,9,6]:[6,24,5,6];
- const hem=phi=>{
-  const azimuth=Math.min(phi,360-phi);
-  const lower=interpolate(bob?
-   [[0,71],[13,73],[28,70],[47,76],[62,85],[84,95],[100,110],[124,131],[149,144],[180,149]]:
-   [[0,71],[13,73],[28,70],[47,76],[62,84],[77,91],[88,88],[101,109],[124,134],[156,144],[180,148]],azimuth);
-  const scallop=bob?2.8*Math.cos(phi*RAD*12)+1.9*Math.sin(phi*RAD*19):.8*Math.cos(phi*RAD*18);
-  return lower+scallop*Math.max(0,(azimuth-112)/68);
- };
- function furrows(phi,t){
-  const azimuth=Math.min(phi,360-phi);
-  const mask=Math.max(0,Math.min(1,(azimuth-58)/43))*Math.sin(Math.PI*t*.84)**1.2;
-  // Grazing relief follows the long fall of the bob. The tied crowns fan
-  // toward the tie locations. The twin part meets at the rear centerline.
-  const field=bob?phi*RAD*5+.95*t*Math.sin(phi*RAD):
-   phi*RAD*3.5+(twins?-3.7:2.2)*t*Math.sin(phi*RAD);
-  const crease=Math.exp(-((Math.abs(Math.sin(field))/.22)**2));
-  const part=twins?Math.exp(-(((azimuth-180)/2.6)**2))*Math.sin(Math.PI*t*.86):0;
-  return mask*crease+part*.55;
- }
- const smoothFit={...fit,anchor(theta,phi,offset){
-  const anchor=fit.anchor(theta,phi,offset);
-  if(!theta||lod>0)return anchor;
-  // Average the surface area around each scalp sample without clipping
-  // through the original head's small temple and crown irregularities.
-  const shift=[
-   fit.anchor(theta,phi-4,offset),fit.anchor(theta,phi+4,offset)
-  ].reduce((sum,p)=>sum+Math.hypot(...p.position.map((v,i)=>v-fit.center[i])),0)/2;
-  const radius=Math.hypot(...anchor.position.map((v,i)=>v-fit.center[i]));
-  const delta=Math.max(-.002,(shift-radius)*.64);
-  anchor.position=anchor.position.map((v,i)=>v+anchor.normal[i]*delta);
-  return anchor;
- }};
- const cap=scalpCap(smoothFit,{rings,sides,hem,rim:(theta,phi)=>fit.anchor(theta,phi,-.004).position,offset(theta,phi,t){
-  const rear=(1-Math.cos(phi*RAD))*.5;
-  const crown=1-t*t*(.36-.13*rear);
-  const spread=Math.sin(theta*RAD)**2;
-  const offset=.010+crown*.008+spread*rear*(bob?.024:.011)-(full?.0028*furrows(phi,t):0);
-  const rim=Math.max(0,(t-.78)/.22);
-  const rimFade=bob?.33:.91;
-  return offset*(1-rimFade*rim*rim);
- },shape([x,y,z],phi,t){
-  const edge=Math.max(0,(t-.64)/.36)**2;
-  const rear=Math.max(0,-Math.cos(phi*RAD));
-  // Keep the extended nape outside the shaft of the neck.
-  return [x,y-(bob?.055:.004)*edge*rear,z-(bob?.022:0)*edge*rear];
- }});
- add('scalp',cap,full?(bob?'bob':bun?'bun':'twins'):'hair');
+ const [rings,sides,segments,section]=lod===0?(twins?[13,82,14,8]:[16,88,16,8]):lod===1?[10,44,10,6]:[6,30,7,6];
  const frontSign=hair.front==='mirrored'?-1:1;
- function lock(slot,def,{sign=1,normal=[0,0,1],tint=1,material='hair',samples=segments}={}){
+ const signed=phi=>(phi>180?phi-360:phi)*frontSign;
+ const hem=phi=>{
+  const azimuth=Math.abs(signed(phi));
+  const front=interpolate(fringe,signed(phi));
+  const ear=interpolate(bob?
+   [[78,95],[95,106],[124,135],[149,145],[180,148]]:
+   [[78,95],[90,96],[111,111],[132,134],[156,142],[180,148]],azimuth);
+  const blend=smooth((azimuth-73)/18);
+  const scallop=bob?1.25*Math.cos(phi*RAD*12)+.95*Math.sin(phi*RAD*19):1.0*Math.cos(phi*RAD*16);
+  return front*(1-blend)+ear*blend+scallop*smooth((azimuth-124)/54);
+ };
+ function relief(phi,t){
+  const a=signed(phi),azimuth=Math.abs(a);
+  const angular=a*RAD;
+  const grooves=[angular+(.38+.09*(1-t))*t,angular-(.29+.1*(1-t))*t,Math.abs(angular)-(.72+.42*t)];
+  const front=Math.exp(-((Math.min(...grooves.map(Math.abs))/.055)**2));
+  const backField=(a*RAD*(bob?4:3)+(twins?-3:1.85)*t*Math.sin(a*RAD));
+  const back=Math.exp(-((Math.sin(backField)/.24)**2));
+  const mix=smooth((azimuth-70)/45);
+  return Math.sin(Math.PI*t*.85)**1.3*(front*(1-mix)+back*mix);
+ }
+ const cap=scalpCap(fit,{rings,sides,hem,
+  rim:(theta,phi)=>fit.anchor(theta,phi,-.004).position,
+  offset(theta,phi,t){
+   const rear=smooth((Math.abs(signed(phi))-85)/88);
+   const wedge=Math.sin(Math.PI*t*.88);
+   return .007+.011*(1-t)+wedge*(.009+rear*(bob?.019:.009))-(full?.0022*relief(phi,t):0);
+  },
+  shape([x,y,z],phi,t){
+   const azimuth=Math.abs(signed(phi));
+   const rear=smooth((azimuth-106)/64),front=1-smooth((azimuth-35)/57);
+   const edge=smooth((t-.64)/.36),part=(1-smooth(t/.72));
+   // The crown part leans forward. Lower rows still use their original
+   // anchors so the ear and lower hairline follow the fitted skull.
+   return [x+.003*part*frontSign,y-(bob?.032:.006)*edge*rear,
+    z+.019*part+.008*Math.sin(Math.PI*t)*front-(bob?.022:.004)*edge*rear];
+  }
+ });
+ add('scalp',cap,full?(bob?'bob':bun?'bun':'twins'):'hair',1,frontSign<0);
+ function lock(slot,def,{sign=1,normal=[0,0,1],tint=1,material='hair',samples=segments,crossSection='lens'}={}){
   const [points,w,d,twist=[0,0]]=def;
   const controlPoints=points.map(([x,y,z])=>[x*width*sign,y+yShift,z*depth].map(v=>v*.001));
   // A twist has opposite handedness across the mirror; its normal is a
   // direction, so the head frame's translation is irrelevant here.
   const g=loft({controlPoints,widthProfile:w.map(v=>v*.001*width),depthProfile:d.map(v=>v*.001*depth),
-   rootNormal:[normal[0]*sign,normal[1],normal[2]],twistProfile:twist.map(v=>v*sign),segments:samples,sides:section});
+   rootNormal:[normal[0]*sign,normal[1],normal[2]],twistProfile:twist.map(v=>v*sign),smoothProfile:true,crossSection,segments:samples,sides:section});
   add(slot,g,material,tint);
  }
- if(full&&lod<2){
-  lock('front',[
-   [[-9,228,56],[-25,215,92],[-39,184,117],[-52,155,128],[-67,125,122],[-78,102,108]],
-   [6,27,39,31,16,.45],[5,10,10,8,5,.43],[0,4,10,13,15,19]
-  ],{sign:frontSign,tint:.995,samples:segments-2});
-  lock('front',[
-   [[1,228,56],[19,215,95],[33,183,122],[46,155,133],[56,135,131],[63,120,118]],
-   [6,31,41,35,17,.45],[5,9,10,10,6,.43],[0,-5,-7,-5,0,5]
-  ],{sign:frontSign,tint:1.005,samples:segments-2});
+ if(full&&lod<2)lock('front',fringeTip,{sign:frontSign,tint:1.015,samples:lod===0?15:8});
+ if(bob){
+  lock('front',featherLeft,{sign:frontSign,tint:.985,samples:segments-3});
+  lock('front',featherRight,{sign:frontSign,tint:.995,samples:segments-3});
  }
- lock('front',bob?leftSweep:tiedLeft,{sign:frontSign,tint:.99});
- lock('front',bob?rightSweep:tiedSweep,{sign:frontSign});
- lock('front',centerFringe,{sign:frontSign,tint:1.018});
  for(const sign of [-1,1]){
   if(bob){
-   lock('middle',behindEar,{sign,normal:[.82,0,-.22],tint:.94});
-   lock('back',bobHem,{sign,normal:[.46,0,-1],tint:.94});
-   if(lod<2)lock('back',napeLayer,{sign,normal:[0,0,-1],tint:.97});
-   if(full&&lod<2)lock('back',[
-    [[77,144,-41],[94,107,-56],[98,72,-54],[101,56,-45],[113,49,-34]],
-    [11,33,40,26,.45],[7,15,17,13,.45],[0,8,14,20,26]
-   ],{sign,normal:[.8,0,-.5],tint:.985,samples:segments-2});
+   lock('middle',bobSide,{sign,normal:[.83,0,-.25],tint:.96,samples:segments-2});
+   for(const {points,w,n,shade} of bobLayers.slice(0,lod===2?2:lod===1?4:5)){
+    lock('back',[points,w,[9,19,19,12,.46],[0,4,10,15,21]],
+     {sign,normal:n,tint:shade,samples:Math.max(3,segments-7)});
+   }
+   if(full&&lod===0&&sign===1)lock('back',[
+    [[0,123,-101],[1,78,-111],[2,35,-105],[-1,-3,-80],[0,-39,-61]],
+    [12,32,36,28,.56],[8,14,15,12,.44],[7,11,16,19,24]
+   ],{sign,normal:[0,0,-1],tint:.96,samples:13});
+   if(full&&lod===0)lock('extra',[
+    [[91,143,-8],[113,102,4],[127,63,12],[126,28,21],[111,5,34],[101,3,42]],
+    [3.4,6,5.5,4,2.2,.34],[3,4.8,4.3,3.7,2.1,.31]
+   ],{sign,normal:[1,0,0],tint:.96,samples:13});
   }else{
-   lock('middle',looseLock,{sign,normal:[.33,0,1],tint:.96});
+   lock('middle',looseLock,{sign,normal:[.6,0,1],tint:.98,samples:segments-1});
+   if(full&&lod===0)lock('extra',[
+    [[86,132,57],[103,97,61],[107,64,61],[98,40,69],[91,35,76]],
+    [3.3,6.8,5.8,3.9,.4],[3,5,4,3,.36],[4,8,10,16,21]
+   ],{sign,normal:[.5,0,1],tint:.97,samples:11});
   }
  }
  if(bun){
-  const bunOffset=27;
-  lock('tied',[
-   [[bunOffset,181,-90],[bunOffset-4,159,-113],[bunOffset,126,-123],[bunOffset+5,92,-116],[bunOffset+5,66,-97]],
-   [12,103,153,114,9],[13,62,83,68,8],[2,9,15,23,30]
-  ],{normal:[0,0,-1],tint:.98,samples:segments+4});
-  if(full){
-   const count=lod===2?3:lod===1?5:6;
-   for(let i=0;i<count;i++){
-    const a=i*2*Math.PI/count;
-    const curl=(r,delta,z)=>[bunOffset+Math.cos(a+delta)*r,123+Math.sin(a+delta)*r,z];
-    lock('tied',[[curl(42,-.54,-109),curl(53,-.29,-117),curl(59,.08,-128),curl(55,.49,-138),curl(39,.78,-147)],
-     [8,28,36,30,3],[6,14,17,13,2.2],[11,16,22,28,35]],
-     {normal:[0,0,-1],tint:i%2===0?1:.98,samples:Math.max(4,segments-5)});
-   }
-   lock('tied',[
-    [[70,162,-96],[100,153,-107],[122,126,-116],[113,103,-121],[80,87,-128]],
-    [8,32,46,33,.6],[6,22,28,22,.6],[22,25,21,9,0]
-   ],{normal:[.5,0,-1],tint:1.01,samples:segments});
-   lock('tied',[
-    [[36,164,-124],[55,143,-142],[54,114,-152],[30,96,-148],[4,99,-138],[-12,116,-126]],
-    [8,44,66,55,34,1],[6,20,24,23,14,1],[1,11,27,31,17,0]
-   ],{normal:[0,0,-1],tint:1.025,samples:segments+2});
-  }
-  if(full)for(const sign of [-1,1]){
-   if(lod<2)lock('ribbon',[[[5,73,-127],[13,57,-133],[16,38,-129],[5,46,-124]].map(([x,y,z])=>[x+bunOffset*sign,y,z]),
-    [7,23,20,4],[5,7,6,3],[0,16,31,39]],{sign,normal:[0,0,-1],material:'ribbon',samples:Math.max(4,segments-4)});
-   lock('ribbon',[[[3,69,-125],[8,40,-128],[5,9,-125],[9,-30,-117]].map(([x,y,z])=>[x+bunOffset*sign,y,z]),
-    [8,11,12,8],[2.8,3.5,3.8,2.5],[9,17,21,13]],{sign,normal:[0,0,-1],material:'ribbon'});
+  // The exposed half of the coil is one sculpted surface. Its roots
+  // tuck into the back of the crown, and the recessed channels curl around it.
+  const coilFit={anchor(theta,phi){
+   const a=phi*RAD,r=theta*RAD;
+   const around=a-.82*Math.sin(r),fold=(.5+.5*Math.cos(around*6))**1.4;
+   const outer=smooth((theta-25)/42)*(1-smooth((theta-91)/43));
+   const cross=Math.sin(r)*(1+(.042*fold-.026)*outer);
+   const protrusion=Math.cos(r)+.12*(1-smooth((theta-21)/35))-.115*outer*(1-fold);
+   const side=Math.sin(a),spread=side>0?98:67;
+   return {position:[(15+spread*cross*side)*width*.001,(124+61*cross*Math.cos(a)+yShift)*.001,(-118-43*protrusion)*depth*.001]};
+  }};
+  const coil=scalpCap(coilFit,{rings:lod===0?13:lod===1?9:6,sides:lod===0?40:lod===1?28:20,hem:()=>161});
+  // Angular cap starts on +Y. Here its pole points towards -Z.
+  add('tied',coil,'coil');
+  for(const sign of [-1,1]){
+   const ribbonX=x=>(19+4*(1-sign))*sign+x;
+   if(full&&lod<2)lock('ribbon',[
+    [[ribbonX(3),72,-145],[ribbonX(11),63,-149],[ribbonX(18),47,-144],[ribbonX(8),44,-138]],
+    [6,18,21,8],[3.8,6.8,6.2,3.6],[0,11,18,29]
+   ],{sign,normal:[0,0,-1],material:'ribbon',samples:Math.max(4,segments-7)});
+   lock('ribbon',[
+    [[ribbonX(2),73,-145],[ribbonX(5),42,-143],[ribbonX(8),9,-137],[ribbonX(sign>0?9:12),sign>0?-36:-29,sign>0?-136:-121]],
+    [6,10,10,9],[2.8,3.2,3,2.1],[0,sign>0?21:-29,4,13]
+   ],{sign,normal:[0,0,-1],material:'ribbon',samples:Math.max(5,segments-7)});
   }
  }
  if(twins)for(const sign of [-1,1]){
@@ -195,10 +185,14 @@ function buildParts(fit,hair,detail='full',lod=0){
    if(lod<2)lock('tied',tailInner,{sign,normal:[.18,0,1],tint:1.012,samples:segments+1});
    lock('tied',[[[93,161,-35],[104,177,-38],[114,181,-44],[124,168,-49],[118,153,-52]],
     [10,29,32,27,5],[8,23,25,21,4],[0,6,13,21,28]],{sign,normal:[0,0,1]});
-   lock('ribbon',[[[108,163,-37],[120,161,-31],[134,168,-39],[133,179,-48]],
-    [8,18,26,17],[5,8,11,6],[9,14,22,28]],{sign,normal:[.4,0,1],material:'ribbon',samples:Math.max(4,segments-9)});
-   lock('ribbon',[[[109,162,-38],[121,151,-34],[130,139,-34],[128,133,-41]],
-    [7,25,29,15],[5,7,6,3],[4,13,17,27]],{sign,normal:[.5,0,1],material:'ribbon',samples:Math.max(4,segments-9)});
+   lock('ribbon',[[[109,162,-34],[119,166,-34],[129,174,-39],[128,177,-45],[116,168,-41]],
+    [6,16,21,14,4],[4,9,11,8,3],[9,16,29,47,67]],
+    {sign,normal:[.4,0,1],material:'ribbon',samples:Math.max(5,segments-8)});
+   if(lod<2)lock('ribbon',[[[108,168,-37],[112,163,-32],[114,155,-32],[116,152,-38]],
+    [4,11,12,5],[3,8,7,4],[3,7,11,16]],
+    {sign,normal:[.3,0,1],material:'ribbon',crossSection:'ellipse',samples:5});
+   lock('ribbon',[[[111,163,-38],[122,156,-29],[131,147,-34],[127,136,-43],[115,153,-41]],
+    [7,19,24,17,5],[5,8,10,7,3],[4,13,17,27]],{sign,normal:[.5,0,1],material:'ribbon',samples:Math.max(4,segments-9)});
    if(lod<2)lock('ribbon',[[[109,157,-35],[107,137,-35],[108,119,-39],[112,112,-42]],
     [9,8,7,3],[4,3,3,2],[0,8,15,19]],{sign,normal:[.5,0,1],material:'ribbon',samples:Math.max(4,segments-9)});
   }
@@ -213,11 +207,15 @@ function assembleHair(fit,hair,detail,lod){
  const positions=new Float32Array(count*3),normals=new Float32Array(count*3),surface=new Float32Array(count*3);
  const indices=new Uint16Array(parts.reduce((n,{g})=>n+g.indices.length,0));
  let vertex=0,index=0;
- for(const {g,material,tint} of parts){
+ for(const {g,material,tint,mirrored} of parts){
   positions.set(g.positions,vertex*3);
   normals.set(g.normals,vertex*3);
   for(let i=0;i<g.positions.length/3;i++){
-   surface.set([g.uv[i*2+1],material>=2?g.uv[i*2]:tint,material],(vertex+i)*3);
+   const u=g.uv[i*2],t=g.uv[i*2+1];
+   const folds=Math.sin(2*Math.PI*u);
+   const edge=.035*(1-Math.abs(folds))**4;
+   const gloss=.055*smooth((folds-.58)/.22)*Math.exp(-(((t-.34)/.20)**2));
+   surface.set([t,material>=2?(mirrored?1-u:u):tint*(1-edge+gloss),material],(vertex+i)*3);
   }
   for(const id of g.indices)indices[index++]=vertex+id;
   vertex+=g.positions.length/3;
