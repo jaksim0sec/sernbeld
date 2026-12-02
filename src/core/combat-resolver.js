@@ -3,6 +3,7 @@ import {createEntityStats} from './entity-stats.js';
 import {attackPower,damageResult,resolveDamage,identityDamage} from './combat-numbers.js';
 import {claimPaidStage} from './skill-runner.js';
 import {impactNature} from './combat-actions.js';
+import {selectCombatTarget} from './combat-control.js';
 const valid=p=>p&&[p.x,p.y,p.z].every(Number.isFinite);
 const delta=(a,b)=>({x:b.x-a.x,y:b.y-a.y,z:b.z-a.z});
 const length=v=>Math.hypot(v.x,v.y,v.z);
@@ -49,6 +50,9 @@ export function createCombatResolver({registry,worldRay=(_o,_d,d)=>d,onHit=()=>{
  const targets=c=>c.singleTarget&&c.seen.size?[]:opponents(c).filter(t=>!c.seen.has(t.id));
  function apply(c,t,p,origin){
   if(c.seen.has(t.id)||!t.a.alive()||(c.singleTarget&&c.seen.size))return null;
+  // A target inside its dodge window is not marked as seen: the same contact
+  // may still land if it lasts beyond the window.
+  if(t.a.evading?.()===true)return null;
   const before=t.a.health(),stats=(registry.getCapability(t.id,'stats')??t.a.stats)?.snapshot();
   const hpMax=stats?.max.health??t.a.max??before;
   const resolved=resolveDamage({attackPower:c.attackPower,target:{id:t.id,hp:before,hpMax,stats},damagePolicy});
@@ -108,11 +112,38 @@ export function createCombatResolver({registry,worldRay=(_o,_d,d)=>d,onHit=()=>{
   }
   return best;
  }
+ // Player-facing target choice: horizontal intent cone, distance and the
+ // previous target. Line of sight still uses the world ray.
+ const lastTarget=new Map();
+ function acquire(sourceId,origin,{intent,range=8,halfAngle=60,closeRange,prefer=true}={}){
+  const source=registry.get(sourceId),cap=registry.getCapability(sourceId,'combat');
+  if(!source||!cap?.alive()||!valid(origin))return null;
+  const candidates=[];
+  for(const {id,b} of opponents({sourceId,region:source.region,team:cap.team})){
+   const point=center(b),d=delta(origin,point),n=length(d);
+   if(n>range+b.radius+3)continue;
+   if(n>.05&&wall(origin,d,n)<n-.04-b.radius)continue;
+   candidates.push({id,x:b.x,y:b.y,z:b.z,height:b.height,radius:b.radius});
+  }
+  const best=selectCombatTarget({candidates,origin,intent,range,halfAngle,closeRange,preferId:prefer?lastTarget.get(sourceId)??null:null});
+  if(best)lastTarget.set(sourceId,best.id);
+  return best;
+ }
+ // Living hostile bodies near a point, for camera framing and engagement.
+ function nearby(sourceId,origin,radius=14){
+  const source=registry.get(sourceId),cap=registry.getCapability(sourceId,'combat');
+  if(!source||!cap||!valid(origin))return [];
+  return opponents({sourceId,region:source.region,team:cap.team}).flatMap(({id,b})=>{
+   const dx=b.x-origin.x,dz=b.z-origin.z,d=Math.hypot(dx,dz);
+   return d<=radius&&Math.abs(b.y-origin.y)<4?[{id,x:b.x,y:b.y,z:b.z,distance:d,height:b.height}]:[];
+  }).sort((a,b)=>a.distance-b.distance);
+ }
+ const preferred=sourceId=>lastTarget.get(sourceId)??null;
  function placement(from,to){
   const d=delta(from,to),n=length(d);
   return n<1e-6?{...to}:at(from,d,Math.min(1,Math.max(0,wall(from,d,n)-.06)/n));
  }
- return {begin,release,segment,area,aim,placement};
+ return {begin,release,segment,area,aim,acquire,nearby,preferred,placement};
 }
 // Apply after normal pose evaluation; no root or camera writes.
 export function applyCombatReaction(actor,hit,age){

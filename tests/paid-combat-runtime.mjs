@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {DODGE,dodgeSpeed,followYawRate,framingYawRate,yawToward,TARGETING,approachDistance} from '../src/core/combat-control.js';
 import {readFileSync} from 'node:fs';
 import {createEntityStats} from '../src/core/entity-stats.js';
 import {createEntityRegistry} from '../src/core/entity-registry.js';
@@ -11,7 +12,7 @@ import {PLAYER_RECOVERY_RATE,motionRecoveryStart,playerMotionDuration} from '../
 const game=readFileSync(new URL('../src/gameplay/gameplay.part.js',import.meta.url),'utf8');
 const slice=(a,b)=>{const i=game.indexOf(a),j=game.indexOf(b,i);assert(i>=0&&j>i);return game.slice(i,j);};
 const FISTS={dmg:10,rate:1,reach:2.1,model:null};
-const Combat=new Function('createResourceSkillRunner','prepareThrustStage','createPlayerSkillAim','Save','Inventory','ITEMS','FISTS','PLAYER','clamp2','maktwoWorldRay','Wallet','interruptsPlayerCast','turnFrameTime',slice('function maktwoAttackSpec','function maktwoAttackPose')+slice('var Combat = class','var hud = new Hud()')+'return Combat;')(createResourceSkillRunner,prepareThrustStage,createPlayerSkillAim,{data:{mastery:{physicalControl:3},settings:{view:'third'}}},{equipped:()=>null},{},FISTS,{height:1.7},(x,a,b)=>Math.max(a,Math.min(b,x)),(_o,_d,n)=>n,{get:()=>0},interruptsPlayerCast,turnFrameTime);
+const Combat=new Function('TARGETING','approachDistance','createResourceSkillRunner','prepareThrustStage','createPlayerSkillAim','Save','Inventory','ITEMS','FISTS','PLAYER','clamp2','maktwoWorldRay','Wallet','interruptsPlayerCast','turnFrameTime',slice('function maktwoAttackSpec','function maktwoAttackPose')+slice('var Combat = class','var hud = new Hud()')+'return Combat;')(TARGETING,approachDistance,createResourceSkillRunner,prepareThrustStage,createPlayerSkillAim,{data:{mastery:{physicalControl:3},settings:{view:'third'}}},{equipped:()=>null},{},FISTS,{height:1.7},(x,a,b)=>Math.max(a,Math.min(b,x)),(_o,_d,n)=>n,{get:()=>0},interruptsPlayerCast,turnFrameTime);
 function fixture(options={}){const stats=createEntityStats(),registry=createEntityRegistry(),events=[],player={stats,mode:'walk',pos:{x:0,y:0,z:0},yaw:0,pitch:0,stamina:100};
 const combat=new Combat({player,rig:{dipV:0},ui:{hurt(){}},view:{setWeapon(){}},...options});
 const target=createCombatHealth();

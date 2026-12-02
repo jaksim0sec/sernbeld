@@ -46916,10 +46916,11 @@ import {createStudioModel} from './src/entities/character/studio-model.js';
 import {resolveNpcAppearance} from './src/entities/character/appearance.js';
 import {advanceTurn,combatTurn,locomotionTurn,nearestTurn,turnFrameTime} from './src/entities/character/presentation-turn.js';
 import {loadCombatReactions,startCombatReaction,advanceCombatReaction,reactionLocked,interruptsPlayerCast,poseCombatReaction} from './src/entities/character/combat-reaction.js';
-import {createCharacterRuntime,initialViewPitch} from './src/entities/character/studio-integration.js';
+import {createCharacterRuntime,initialViewPitch,THIRD_PERSON_DEFAULT_PITCH} from './src/entities/character/studio-integration.js';
 import {motionManifest,readMotionState,measureRig,capturePose,createMotionTrace,sampleLabGround,replayMotion} from './src/entities/character/motion-experiment.js';
 import {createGameEvents} from './src/core/game-events.js';
 import {createCombatEncounter} from './src/core/combat-encounter.js';
+import {TARGETING,DODGE,approachDistance,followYawRate,framingYawRate,dodgeSpeed,yawToward,blendView} from './src/core/combat-control.js';
 import {createEntityRegistry} from './src/core/entity-registry.js';
 import {createCombatResolver,createCombatHealth,applyCombatReaction} from './src/core/combat-resolver.js';
 import {createEntityStats,createPlayerStats,checkpointPlayerStats,skillActorFromStats} from './src/core/entity-stats.js';
@@ -49830,7 +49831,10 @@ var Input = class {
     this.jumpQueued = false;
     this.toggles = [];
     this.touchActive = false;
-    this.keyboardSteering = true;
+    // Keys move relative to the camera, like the touch stick: A/D strafe.
+    // The same rule holds on land and in water.
+    this.keyboardSteering = false;
+    this.dodgeQueued = false;
     this.sprintEl = sprintEl;
     this.sprintEnabled = false;
     this.sprintPointer = null;
@@ -49840,8 +49844,8 @@ var Input = class {
     addEventListener("keydown", (e) => {
       if (e.repeat || e.target?.closest?.("input, select, textarea, [contenteditable]") || (document.getElementById("speech")?.hidden === false && e.code !== "Escape")) return;
       this.keys.add(e.code);
-      if (/^(Key[WASD]|Arrow(Up|Down|Left|Right))$/.test(e.code)&&![...touches.values()].some(t=>t.kind==='move')) this.keyboardSteering = true;
       if (e.code === "Space") this.jumpQueued = true;
+      if (e.code === "ShiftLeft" || e.code === "ShiftRight") this.dodgeQueued = performance.now();
       if (e.code === "KeyJ") this.attackQueued = true;
       this.toggles.push(e.code);
       onAnyInput?.();
@@ -49849,7 +49853,7 @@ var Input = class {
     addEventListener("keyup", (e) => this.keys.delete(e.code));
     const releaseInput=()=>{
       this.keys.clear();touches.clear();this.lookX=this.lookY=0;
-      this.attackQueued=this.jumpQueued=false;
+      this.attackQueued=this.jumpQueued=this.dodgeQueued=false;
       if(stickEl)stickEl.style.display="none";
       this.stick.x = this.stick.y = 0;
       this.setSprint(false);
@@ -49921,6 +49925,8 @@ var Input = class {
       e.preventDefault();
       sprintEl.setPointerCapture(e.pointerId);
       this.sprintPointer=e.pointerId;
+      // Tap: dodge. Keep holding: run after the dodge.
+      this.dodgeQueued=performance.now();
       this.setSprint(true);
       onAnyInput?.();
     });
@@ -49974,6 +49980,13 @@ var Input = class {
     this.jumpQueued = false;
     return j;
   }
+  // Returns the press time (or true), so a press older than a teleport can be ignored.
+  consumeDodge() {
+    const d = this.dodgeQueued;
+    this.dodgeQueued = false;
+    return d;
+  }
+  peekDodge(){return !!this.dodgeQueued;}
   consumeToggles() {
     const t = this.toggles;
     this.toggles = [];
@@ -51001,7 +51014,7 @@ var Player = class {
     this.swimming = false;
     this.running = false;
     this.landImpact = 0;
-    this.moveHeading=null;this.moveBasisYaw=null;this.keyboardSteering=false;this.stepRise=0;
+    this.moveHeading=null;this.moveBasisYaw=null;this.keyboardSteering=false;this.stepRise=0;this.dodge=null;this.dodgeRequest=0;this.intentDir=null;this.teleportAt=performance.now();
     this.traversalSearch=null;this.traversalBudget=null;this.traversal=this.renderTraversal=this.slide=null;this.grabIntentUntil=0;this.climbBoostUntil=0;this.climbSide=null;this.autoTraverseRetry=0;this.autoTraverseSuppressed=false;
     this.resetInterpolation();
     this.teleportId++;
@@ -51014,6 +51027,20 @@ var Player = class {
     if(!Number.isFinite(yaw))return;
     this.heading=yaw;
     if(Number.isFinite(this.facingYaw))this.facingYaw=yaw;
+  }
+  // World-horizontal direction the player is pushing the stick/keys, or null.
+  combatIntent(){return this.intentDir?{x:this.intentDir.x,z:this.intentDir.z}:null;}
+  // Inside the early part of a dodge, incoming contacts pass through.
+  evading(){return !!this.dodge&&this.dodge.t<DODGE.evade;}
+  canDodge(){
+    return this.mode==="walk"&&this.onGround&&!this.swimming&&!this.traversal&&!this.renderTraversal&&!this.slide&&
+      !this.dodge&&(this.dodgeReadyAt??0)<=this.simTime&&this.stamina>=DODGE.stamina;
+  }
+  startDodge(){
+    const intent=this.intentDir,ux=intent?intent.x:Math.sin(this.yaw),uz=intent?intent.z:Math.cos(this.yaw);
+    this.stamina=Math.max(0,this.stamina-DODGE.stamina);
+    this.dodge={ux,uz,t:0};this.dodgeRequest=0;
+    this.moveHeading=Math.atan2(ux,uz);
   }
   // Fixed physics ticks; interpolate only the presentation, never collision.
   advance(dt,input,nearby=[],castLocked=false){
@@ -51103,6 +51130,20 @@ var Player = class {
     const movementYaw=this.keyboardSteering?this.facingYaw:this.traversal?this.yaw:(this.moveBasisYaw??this.yaw);
     const sy=Math.sin(movementYaw),cy=Math.cos(movementYaw);
     const dx=-sy*mv.y+cy*mv.x,dz=-cy*mv.y-sy*mv.x;
+    {
+      // Intent survives an action lock: the next attack or dodge reads it.
+      const raw=locked?input.move():mv;
+      if(raw.mag>.3){const ix=-sy*raw.y+cy*raw.x,iz=-cy*raw.y-sy*raw.x,il=Math.hypot(ix,iz)||1;this.intentDir={x:ix/il,z:iz/il};}
+      else this.intentDir=null;
+    }
+    // A dodge pressed before a teleport or reset belongs to the old situation.
+    const dodgePress=input.consumeDodge?.();
+    if(dodgePress&&!(typeof dodgePress==="number"&&dodgePress<(this.teleportAt??-Infinity)))this.dodgeRequest=this.simTime+DODGE.buffer;
+    if(this.dodge){
+      this.dodge.t+=dt;
+      if(this.dodge.t>=DODGE.duration||this.traversal||this.swimming){this.dodge=null;this.dodgeReadyAt=this.simTime+DODGE.cooldown;}
+    }
+    if(!locked&&(this.dodgeRequest??0)>this.simTime&&this.canDodge())this.startDodge();
     const jump=input.consumeJump();
     if(jump||mv.mag<=.24&&!this.traversal)this.traversalSearch=null;
     if(mv.mag<=.24){this.autoTraverseSuppressed=false;this.autoTraverseRetry=0;}
@@ -51149,10 +51190,13 @@ var Player = class {
       across+=(tx*cx+tz*cz-across)*blend;
       down=clamp2(down+PLAYER.gravity*SLIDE.accel*k/(1+k*k)*dt,0,SLIDE.max);
       this.vel.x=cx*across-ux*down;this.vel.z=cz*across-uz*down;
+    }else if(this.dodge){
+      const v=dodgeSpeed(this.dodge.t+dt/2);
+      this.vel.x=this.dodge.ux*v;this.vel.z=this.dodge.uz*v;
     }else{
       this.vel.x+=(tx-this.vel.x)*blend;this.vel.z+=(tz-this.vel.z)*blend;
     }
-    if(mv.mag<.02&&Math.hypot(this.vel.x,this.vel.z)<.025){this.vel.x=0;this.vel.z=0;}
+    if(!this.dodge&&mv.mag<.02&&Math.hypot(this.vel.x,this.vel.z)<.025){this.vel.x=0;this.vel.z=0;}
     if(jump&&this.onGround&&!this.swimming){this.vel.y=PLAYER.jump;this.onGround=false;}
     const groundedSprint = this.running && this.onGround && !this.swimming;
     const oldX = this.pos.x, oldZ = this.pos.z, oldY = this.pos.y;
@@ -51173,7 +51217,7 @@ var Player = class {
       if(action?.kind==="mantle"){this.beginTraversal(action);return;}
     }
     // Ordinary step/slope locomotion has priority over automatic traversal.
-    if(!jump&&!this.swimming&&!this.autoTraverseSuppressed&&mv.mag>.24&&
+    if(!jump&&!this.swimming&&!this.dodge&&!this.autoTraverseSuppressed&&mv.mag>.24&&
        this.simTime>=this.autoTraverseRetry&&
        (directedBlock||this.slide&&ux*this.slide.ux+uz*this.slide.uz>=TRAVERSE_ENTRY.alignment)){
       this.autoTraverseRetry=this.simTime+.12;
@@ -51490,78 +51534,83 @@ var Player = class {
       this.swimming = false;
     } else {this.pos.y += PLAYER.height;this.onGround=false;}
     this.traversalSearch=null;this.traversalBudget=null;this.traversal=this.renderTraversal=this.slide=null;this.grabIntentUntil=0;this.climbBoostUntil=0;this.climbSide=null;this.autoTraverseRetry=0;this.autoTraverseSuppressed=false;
-    this.moveHeading=null;this.moveBasisYaw=null;this.facingYaw=null;this.keyboardSteering=false;this.resetInterpolation();this.teleportId++;
+    this.moveHeading=null;this.moveBasisYaw=null;this.facingYaw=null;this.keyboardSteering=false;this.resetInterpolation();this.teleportId++;this.dodge=null;this.dodgeRequest=0;this.intentDir=null;this.teleportAt=performance.now();
   }
 };
 // Third-person recentering is an input-segment operation. Freeze the movement
 // basis while auto-turning so holding back/side does not steer in a circle.
+// Assisted orbit for the third-person camera. Movement is always relative to
+// the camera (stick and keys alike, on land and in water). While moving, the
+// orbit eases behind the direction of travel; in combat it instead keeps the
+// current target in view. Any manual look suspends both for a short while.
 var MovementCameraFollow = class {
-  constructor(){this.reset();}
+  constructor(){this.lookHold=0;this.swimPitch=false;this.reset();}
   reset(p){
     if(p)p.moveBasisYaw=null;
-    this.teleportId=null;this.inputAngle=null;this.manual=false;this.turning=false;
-    this.keyboard=false;this.keyTurn=false;this.keyFollow=false;
+    this.teleportId=p?.teleportId??null;this.inputAngle=null;
   }
   prepare(p,input,manualLook,enabled){
-    // Touch direction stays camera-relative, with orbit controlled by the look finger.
-    if(!enabled||input.touchActive&&!input.keyboardSteering||p.mode!=="walk"||p.traversal||p.swimming||p.slide){this.reset(p);return;}
-    if(this.teleportId!==p.teleportId){this.reset(p);this.teleportId=p.teleportId;}
-    const keyboard=Boolean(input.keyboardSteering&&input.independentHeading);
-    if(keyboard!==this.keyboard){this.reset(p);this.teleportId=p.teleportId;this.keyboard=keyboard;}
-    if(input.keyboardSteering){
-      if(!keyboard){this.reset(p);return;}
-      p.moveBasisYaw=null;
-      const turn=Math.abs(input.groundMove().turn)>0;
-      const looking=manualLook||input.isLooking?.();
-      if(looking){this.manual=true;this.keyFollow=false;}
-      else if(turn&&!this.keyTurn)this.manual=false;
-      this.keyTurn=turn;
-      return;
-    }
+    if(this.teleportId!==p.teleportId){this.reset(p);this.lookHold=0;}
+    const looking=Boolean(manualLook||input.isLooking?.());
+    if(looking){this.lookHold=CAMERA_ASSIST.lookHold;this.swimPitch=false;}
+    if(!enabled||p.mode!=="walk"||p.traversal||p.slide){this.reset(p);return;}
     const mv=input.move();
     if(mv.mag<.18){this.reset(p);return;}
     const angle=Math.atan2(mv.x,mv.y);
     const difference=this.inputAngle===null?Infinity:Math.abs(Math.atan2(Math.sin(angle-this.inputAngle),Math.cos(angle-this.inputAngle)));
-    if(difference>Math.PI/6){
-      this.inputAngle=angle;this.manual=false;this.turning=false;p.moveBasisYaw=p.yaw;
-    }
-    if(manualLook||input.isLooking?.()){
-      // Respect intentional drag for the rest of this movement segment,
-      // not for all future movement. Manual look remains camera-relative.
-      this.manual=true;this.turning=false;p.moveBasisYaw=p.yaw;
-    }
+    // A held direction keeps one world basis while the orbit turns, so the
+    // character does not curve; a new direction or a manual look re-bases it.
+    if(difference>Math.PI/6||looking){this.inputAngle=angle;p.moveBasisYaw=p.yaw;}
     p.moveBasisYaw??=p.yaw;
-    this.desiredX=-Math.sin(p.moveBasisYaw)*mv.y+Math.cos(p.moveBasisYaw)*mv.x;
-    this.desiredZ=-Math.cos(p.moveBasisYaw)*mv.y-Math.sin(p.moveBasisYaw)*mv.x;
   }
-  update(dt,p){
-    if(p.traversal||p.swimming||p.slide||p.mode!=="walk"){this.reset(p);return;}
-    if(this.keyboard){
-      if(this.manual||!p.onGround||!Number.isFinite(p.facingYaw))return;
-      const error=Math.atan2(Math.sin(p.facingYaw-p.yaw),Math.cos(p.facingYaw-p.yaw));
-      const gap=Math.abs(error),start=55*Math.PI/180,stop=30*Math.PI/180;
-      // Hysteresis: small turns leave the camera alone; large turns ease toward an offset.
-      if(!this.keyFollow&&this.keyTurn&&gap>start)this.keyFollow=true;
-      if(!this.keyFollow)return;
-      if(gap<=stop+.005){this.keyFollow=false;return;}
-      const step=Math.min(gap-stop,(gap-stop)*(1-Math.exp(-2.4*dt)),2.6*dt);
-      p.yaw+=Math.sign(error)*step;
-      return;
+  update(dt,p,{target=null,locked=false,enabled=true}={}){
+    const frame=Math.max(0,Math.min(dt,.05));
+    this.lookHold=Math.max(0,this.lookHold-frame);
+    if(!enabled||p.mode!=="walk"||p.traversal||p.slide||this.lookHold>0)return;
+    const speed=Math.hypot(p.vel.x,p.vel.z);
+    let rate=0;
+    if(target){
+      const dx=target.x-p.pos.x,dz=target.z-p.pos.z;
+      if(!locked&&Math.hypot(dx,dz)>CAMERA_ASSIST.framingMin)rate=framingYawRate(p.yaw,yawToward(dx,dz));
+    }else if(this.inputAngle!==null&&(p.onGround||p.swimming)&&!p.dodge){
+      // A brief step back keeps the view; only a sustained retreat recenters.
+      const moveYaw=yawToward(p.vel.x,p.vel.z),away=Math.cos(moveYaw-p.yaw)<-.2&&speed>.35;
+      this.backTime=away?(this.backTime??0)+frame:0;
+      rate=followYawRate(p.yaw,moveYaw,speed,{backRate:this.backTime>CAMERA_ASSIST.retreatDelay?1:0});
+    }else this.backTime=0;
+    if(rate)p.yaw+=rate*frame;
+    // Water: a flatter view shows where the swimmer is heading. The previous
+    // land framing returns after leaving the water.
+    if(p.swimming&&speed>.35){this.swimPitch=true;p.pitch+=(CAMERA_ASSIST.swimPitch-p.pitch)*(1-Math.exp(-2.4*frame));}
+    else if(!p.swimming&&this.swimPitch){
+      p.pitch+=(CAMERA_ASSIST.landPitch-p.pitch)*(1-Math.exp(-3*frame));
+      if(Math.abs(p.pitch-CAMERA_ASSIST.landPitch)<.01)this.swimPitch=false;
     }
-    if(this.inputAngle===null||this.manual||!p.onGround)return;
-    const speed=Math.hypot(p.vel.x,p.vel.z),wish=Math.hypot(this.desiredX,this.desiredZ);
-    if(speed<.35||wish<.18)return;
-    // Do not chase the old velocity during a reversal or a wall slide.
-    if((p.vel.x*this.desiredX+p.vel.z*this.desiredZ)/(speed*wish)<.75)return;
-    const target=Math.atan2(-p.vel.x,-p.vel.z);
-    const error=Math.atan2(Math.sin(target-p.yaw),Math.cos(target-p.yaw));
-    if(!this.turning&&Math.abs(error)>100*Math.PI/180)this.turning=true;
-    if(!this.turning)return;
-    if(Math.abs(error)<.02){this.turning=false;return;}
-    const step=Math.min(Math.abs(error)*(1-Math.exp(-6*dt)),3.2*dt);
-    p.yaw+=Math.sign(error)*step;
   }
 };
+var CAMERA_ASSIST=Object.freeze({lookHold:1.4,retreatDelay:.7,framingMin:1.4,framingRange:13,engageRange:16,memory:6,swimPitch:-.20,landPitch:-.40});
+// Combat framing starts when the player has fought recently (attacked, cast
+// or was hit) with a hostile still around. Walking past a hostile or a
+// practice dummy does not pull the camera.
+function createCombatCameraTarget(){
+  let quiet=Infinity,health=null,teleportId=null;
+  return (resolver,player,combat,dt)=>{
+    // A teleport or reset starts a new situation, not a continuing fight.
+    if(player.teleportId!==teleportId){teleportId=player.teleportId;quiet=Infinity;health=null;}
+    const hp=player.stats?.current?.('health');
+    const hit=Number.isFinite(hp)&&Number.isFinite(health)&&hp<health-1e-6;health=hp;
+    const acting=!!(combat?.castLocked||combat?.swing||combat?.reaction);
+    quiet=acting||hit?0:quiet+Math.max(0,dt);
+    if(!resolver?.nearby||player.mode!=="walk")return {engaged:false,target:null};
+    const near=resolver.nearby('player',player.pos,CAMERA_ASSIST.engageRange);
+    if(!near.length)return {engaged:false,target:null};
+    const engaged=quiet<=CAMERA_ASSIST.memory;
+    if(!engaged)return {engaged:false,target:null};
+    const preferred=resolver.preferred?.('player');
+    const target=near.find(e=>e.id===preferred&&e.distance<=CAMERA_ASSIST.framingRange)??(near[0].distance<=CAMERA_ASSIST.framingRange?near[0]:null);
+    return {engaged:true,target};
+  };
+}
 // Follow a committed action's visible heading, including authored pelvis yaw.
 // Keep the orbit independent of manual look and the next stage's aim.
 var CombatCameraFollow = class {
@@ -51598,6 +51647,16 @@ var CameraRig = class {
   }
   setBaseFov(fov2) {
     this.baseFov = fov2;
+  }
+  // Third-person framing state: wider and higher in combat, flatter in water.
+  updateView(dt,engaged,swimming,hold=false){
+    // A committed action keeps its framing; the change happens between actions.
+    if(hold&&this.view)return this.view;
+    const k=x=>1-Math.exp(-Math.max(0,dt)*x);
+    this.combatView=(this.combatView??0)+((engaged?1:0)-(this.combatView??0))*k(engaged?2.6:1.2);
+    this.swimView=(this.swimView??0)+((swimming?1:0)-(this.swimView??0))*k(3);
+    this.view=blendView(this.combatView,this.swimView);
+    return this.view;
   }
   reset(p) {
     this.mode = p.mode;
@@ -51647,7 +51706,7 @@ var CameraRig = class {
       cam.position.set(position.x,position.y+PLAYER.height,position.z);
       shiftCameraWithinWorld(cam,-sinYaw*.06,this.thirdDip,-cosYaw*.06,worldRay);
       cam.rotation.set(this.pitch,this.yaw,0,'YXZ');
-      this.setFov(dt,this.baseFov);
+      this.setFov(dt,this.baseFov+(this.view?.fov??0));
       return;
     }
     const speed = Math.hypot(p.vel.x, p.vel.z);
@@ -51847,7 +51906,7 @@ var Hud = class {
     const t = $("toast");
     t.classList.add("show");
     setTimeout(() => t.classList.remove("show"), 3800);
-    this.el.hint.textContent = IS_MOBILE ? "\uC67C\uCABD\uC744 \uB04C\uC5B4 \uAC77\uAE30, \uC624\uB978\uCABD\uC744 \uB04C\uC5B4 \uB458\uB7EC\uBCF4\uAE30. \uBC18\uC9DD\uC774\uB294 \uAC83\uC740 \uC8FC\uC6B8 \uC218 \uC788\uC5B4\uC694" : "\uB4DC\uB798\uADF8\uB85C \uB458\uB7EC\uBCF4\uAE30 \xB7 \uD074\uB9AD \uACF5\uACA9 \xB7 WASD \uAC77\uAE30 \xB7 Shift \uB2EC\uB9AC\uAE30 \xB7 Space \uC810\uD504 \xB7 E \uC0C1\uD638\uC791\uC6A9 \xB7 I \uAC00\uBC29 \xB7 M \uC774\uB3D9";
+    this.el.hint.textContent = IS_MOBILE ? "\uC67C\uCABD\uC744 \uB04C\uC5B4 \uAC77\uAE30, \uC624\uB978\uCABD\uC744 \uB04C\uC5B4 \uB458\uB7EC\uBCF4\uAE30. \uBC18\uC9DD\uC774\uB294 \uAC83\uC740 \uC8FC\uC6B8 \uC218 \uC788\uC5B4\uC694" : "\uB4DC\uB798\uADF8\uB85C \uB458\uB7EC\uBCF4\uAE30 \xB7 \uD074\uB9AD \uACF5\uACA9 \xB7 WASD \uAC77\uAE30 \xB7 Shift \uD68C\uD53C\xB7\uB2EC\uB9AC\uAE30 \xB7 Space \uC810\uD504 \xB7 E \uC0C1\uD638\uC791\uC6A9 \xB7 I \uAC00\uBC29 \xB7 M \uC774\uB3D9";
     this.hintTimer = setTimeout(() => this.hideHint(), 8e3);
   }
   hideHint() {
@@ -53964,9 +54023,9 @@ var Combat = class {
     }
     const execute=(step,index,receipt)=>{
       if(step.action!=='thrust'){if(this.swing?.customVisual)this.swing=null;if(!this.authoredRuntime.playAuthored(step,index,receipt))this.cancelSkill('행동을 시작할 수 없어 시전 중단');else onStage?.(step,index);return;}
-      const p=this.player,{yaw,pitch,forward,assist}=aim.take();
+      const p=this.player,{yaw,pitch,forward,assist,intent}=aim.take();
       const origin=()=>({x:p.pos.x,y:p.pos.y+thrust.height,z:p.pos.z});
-      const contact=prepareThrustStage({resolver:this.resolver,sourceId:'player',receipt,basePower:thrust.basePower,origin:origin(),forward,reach:thrust.reach,assist});
+      const contact=prepareThrustStage({resolver:this.resolver,sourceId:'player',receipt,basePower:thrust.basePower,origin:origin(),forward,reach:thrust.reach,assist,intent,onApproach:v=>this.queueApproach(v)});
       const direction=contact?.direction;
       if(direction)aim.commit(direction);
       const aimYaw=direction?Math.atan2(-direction.x,-direction.z):yaw;
@@ -54012,6 +54071,33 @@ var Combat = class {
     const type=R===FISTS?L.model:L===FISTS?R.model:null;
     if(!basicFragmentForWeapon(type)||runtime.authoredContext()?.motionRegistry)return;
     this.basicLoading=Promise.resolve(runtime.loadAuthored()).catch(error=>console.error('Basic attack motion',error)).finally(()=>{this.basicLoading=null;});
+  }
+  // Short glide that closes the gap to a chosen melee target during wind-up.
+  // Uses the same swept player movement as combat reactions.
+  queueApproach(v){
+    if(!v||![v.x,v.z].every(Number.isFinite))return;
+    const distance=Math.hypot(v.x,v.z);
+    if(distance<.05)return;
+    this.approach={x:v.x,z:v.z,elapsed:0,duration:clamp2(.1+distance*.045,.12,.24),done:0,teleportId:this.player.teleportId};
+  }
+  advanceApproach(dt){
+    const a=this.approach;if(!a)return;
+    const p=this.player;
+    if(a.teleportId!==p.teleportId||p.traversal||p.swimming||p.slide||this.downed||this.reaction){this.approach=null;return;}
+    a.elapsed=Math.min(a.duration,a.elapsed+Math.max(0,dt));
+    const u=a.elapsed/a.duration,eased=1-(1-u)*(1-u)*(1-u),step=eased-a.done;a.done=eased;
+    if(step>0)p.displaceCombat(a.x*step,a.z*step);
+    if(a.elapsed>=a.duration)this.approach=null;
+  }
+  // Moving or dodging during the final recovery shortens it instead of being ignored.
+  hurryRecovery(){
+    const lab=this.authoredRuntime?.gestureLab;
+    if(!lab?.castActive||!lab.recovering||this.skillRunner?.nextAction?.())return false;
+    return lab.hurryRecovery?.()===true;
+  }
+  get recoveryCancelable(){
+    const lab=this.authoredRuntime?.gestureLab;
+    return !!(lab?.castActive&&lab.recovering&&!this.skillRunner?.nextAction?.());
   }
   cancelSkill(reason){
     const before=this.stats.current('mana');
@@ -54064,7 +54150,14 @@ var Combat = class {
     this.next = hand === "right" ? "left" : "right";
     const w = this.lab?{...FISTS,...(ITEMS['trial_'+type]??{}),model:type==='none'?null:type}:this.weapon(hand), dur = 1.15 / w.rate;
     const p=this.player,cp=Math.cos(p.pitch),origin={x:p.pos.x,y:p.pos.y+PLAYER.height-.18,z:p.pos.z};
-    const assisted=this.resolver?.aim('player',origin,{x:-Math.sin(p.yaw)*cp,y:Math.sin(p.pitch),z:-Math.cos(p.yaw)*cp},{range:w.reach+.25,angle:17})?.point;
+    const intent=p.combatIntent?.()??{x:-Math.sin(p.yaw),z:-Math.cos(p.yaw)};
+    const target=this.resolver?.acquire?this.resolver.acquire('player',origin,{intent,range:w.reach+TARGETING.meleeMagnet,halfAngle:TARGETING.meleeHalfAngle}):
+      this.resolver?.aim('player',origin,{x:-Math.sin(p.yaw)*cp,y:Math.sin(p.pitch),z:-Math.cos(p.yaw)*cp},{range:w.reach+.25,angle:17});
+    const assisted=target?.point;
+    if(assisted&&Number.isFinite(target.distance)){
+      const glide=approachDistance(target.distance,w.reach),dx=assisted.x-origin.x,dz=assisted.z-origin.z,flat=Math.hypot(dx,dz);
+      if(glide>0&&flat>1e-6)this.queueApproach({x:dx/flat*glide,z:dz/flat*glide,targetId:target.id});
+    }
     const aimYaw=assisted?Math.atan2(origin.x-assisted.x,origin.z-assisted.z):p.yaw;
     const aimPitch=assisted?Math.atan2(assisted.y-origin.y,Math.hypot(assisted.x-origin.x,assisted.z-origin.z)):p.pitch;
     const spec=maktwoAttackSpec(w.model,dur);
@@ -54124,6 +54217,7 @@ var Combat = class {
     }, "\uC4F0\uB7EC\uC84C\uB2E4\u2026");
   }
   update(dt,{paused=false}={}) {
+    if(!paused)this.advanceApproach(dt);else if(this.approach)this.approach.teleportId=null;
     if(this.reaction&&!paused){
       this.reaction=advanceCombatReaction(this.reaction,dt,(dx,dz)=>this.player.displaceCombat(dx,dz),{grounded:this.player.onGround||this.player.swimming});
       if(!this.lab&&this.reaction?.fatal&&this.reaction.settled){this.reaction=null;this.down();}
@@ -55138,12 +55232,12 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     }
     rig.dipV-=.5;
   }}});
-  const playerCapability={team:'player',body:()=>({x:player.pos.x,y:player.pos.y,z:player.pos.z,radius:PLAYER.radius,height:PLAYER.body}),alive:()=>labHealth.alive()&&player.mode==='walk',health:labHealth.health,receive:labHealth.receive};
+  const playerCapability={team:'player',body:()=>({x:player.pos.x,y:player.pos.y,z:player.pos.z,radius:PLAYER.radius,height:PLAYER.body}),alive:()=>labHealth.alive()&&player.mode==='walk',evading:()=>player.evading(),health:labHealth.health,receive:labHealth.receive};
   labRegions.mount('motion-lab',[{id:'player',kind:'player',ref:player,capabilities:{combat:playerCapability,stats:player.stats},getState:()=>player.stats.exportState(),setState:state=>player.stats.restore(state)},{id:'motion-lab:person',kind:'training-target',ref:trainingActor,capabilities:{reaction:trainingTarget,combat:{...trainingTarget.combat,alive:()=>!encounter&&trainingTarget.combat.alive()},stats:trainingTarget.stats},getState:()=>trainingTarget.stats.exportState(),setState:state=>trainingTarget.stats.restore(state),setActive:flag=>{trainingActor.group.visible=flag;}}]);
   const resolver=createCombatResolver({registry:labEntities,worldRay:labRay,onBlock:event=>{
     impacts.block(event);const line=statLog.find(x=>x.castId===event.castId);if(line)line.outcome='방어됨';
   },onHit:event=>{impacts.hit(event);if(statLab){const line=statLog.find(x=>x.castId===event.castId);if(line){line.damage+=event.damage;line.targets=(line.targets??0)+1;line.reaction=event.reaction;line.outcome='적중';}}if(event.targetId==='motion-lab:person'){trainingReaction=startCombatReaction(event,trainingTarget.state,trainingTurn.angle);counterWind=0;counterCooldown=.65;}}});
-  const onLabContact=createAuthoredContactHandler({resolver,sourceId:'player',groundAt:playerFootSurface,
+  const onLabContact=createAuthoredContactHandler({resolver,sourceId:'player',groundAt:playerFootSurface,onApproach:v=>combat.queueApproach(v),
     authority:fragment=>({key:fragment.weaponTypes[0],basePower:fragment.basePower,reach:({sword:1.65,greatsword:2.2})[fragment.weaponTypes[0]]??1.7}),
     onBegin:cast=>{if(statLab)statLog.push({castId:cast.castId,stage:cast.stageId+1,action:cast.skillId,mana:cast.mana,nature:cast.nature,ap:cast.attackPower,damage:0,reaction:null,outcome:'미적중'});}
   });
@@ -55518,8 +55612,9 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   };
   addEventListener("resize",resize);resize();
   hud.ready({name:"모션·전투 통합 테스트",subtitle:"개발자 모드 · 저장되지 않는 독립 공간"});
-  hud.el.hint.textContent=IS_MOBILE?"왼쪽 드래그로 이동 · 오른쪽 드래그로 시점 조작":"W/S 전후진 · A/D 회전 · Shift 달리기 · Space 점프 · J 기본 공격 · K 순환 기술 · Esc 메뉴";
-  let last=performance.now(),panelAt=-Infinity,panelState='',shadowAt=-Infinity;
+  hud.el.hint.textContent=IS_MOBILE?"왼쪽 드래그로 이동 · 오른쪽 드래그로 시점 · 달리기 버튼 탭은 회피, 누르고 있으면 달리기":"WASD 이동 · 드래그로 시점 · Shift 회피(누르고 있으면 달리기) · Space 점프 · J 기본 공격 · K 순환 기술 · Esc 메뉴";
+  let last=performance.now(),panelAt=-Infinity,panelState='',shadowAt=-Infinity,cameraTarget={engaged:false,target:null};
+  const combatCameraTarget=createCombatCameraTarget();
   const tick=now=>{
     const dt=Math.max(0,Math.min(.1,(now-last)/1000));last=now;const t=now/1000;
     const dpr=measureResolution.update(dt,dprNow,graphics.floor,dprCap);
@@ -55529,6 +55624,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
       labWorkbench.clearInput();queuedCast=false;movementCamera.reset(player);input.releaseInput();
     }else{
       input.independentHeading=avatars.mode==="third";
+      player.viewPitchBias=input.independentHeading?-THIRD_PERSON_DEFAULT_PITCH:0;
       const manualLook=player.look(input);
       const attack=input.consumeAttack();
       const followUp=queuedCast&&!combat.castLocked&&!avatars.gestureLab?.active;
@@ -55536,6 +55632,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
       if(attack){labWorkbench.clearInput();combat.attack();}
       if(followUp)attemptCast();
       labWorkbench.update();
+      if(combat.recoveryCancelable&&(input.move().mag>.5||input.peekDodge()))combat.hurryRecovery();
       const castLocked=combat.castLocked;
       const autoCameraAllowed=input.independentHeading&&!castLocked;
       movementCamera.prepare(player,input,manualLook,autoCameraAllowed);
@@ -55544,8 +55641,10 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
         player.vel.x=player.vel.z=0;input.consumeJump();
         if(!combat.reaction.settled)player.advance(dt,combatNeutralInput,contacts);
       }else player.advance(dt,input,contacts,castLocked);
-      if(autoCameraAllowed)movementCamera.update(dt,player);
+      cameraTarget=combatCameraTarget(combat.resolver,player,combat,dt);
+      movementCamera.update(dt,player,{target:cameraTarget.target,locked:castLocked,enabled:input.independentHeading&&!combat.downed});
     }
+    rig.updateView(dt,cameraTarget.engaged&&avatars.mode==="third",player.swimming,combat.castLocked||!!combat.swing?.customVisual||!!combat.approach);
     previewBar.hidden=!ui.travel.hidden||labWorkbench.isOpen();
     const editingSkill=labWorkbench.isOpen()||skillSource.value==='blocks'&&!previewBar.classList.contains('lab-collapsed')&&!skillCasting();
     if(encounter){
@@ -55774,7 +55873,7 @@ async function boot() {
     setState:state=>{if(Number.isSafeInteger(state.lineI)&&state.lineI>=0)n.lineI=state.lineI;if(state.stats?.v===1)n.stats.restore(state.stats);},
     setActive:active=>{if(!active)observeNpc(n);if(n.ch)n.ch.group.visible=active&&!n.hidden;}};
   });
-  regionEntries.push({id:'player',kind:'player',ref:player,capabilities:{stats:player.stats,combat:{body:()=>({x:player.pos.x,y:player.pos.y,z:player.pos.z,radius:PLAYER.radius,height:PLAYER.body}),alive:()=>!combat.downed&&combat.hp>0&&player.mode==='walk',health:()=>combat.hp,receive:hit=>combat.hurt(hit.damage,hit)}}});
+  regionEntries.push({id:'player',kind:'player',ref:player,capabilities:{stats:player.stats,combat:{body:()=>({x:player.pos.x,y:player.pos.y,z:player.pos.z,radius:PLAYER.radius,height:PLAYER.body}),evading:()=>player.evading(),alive:()=>!combat.downed&&combat.hp>0&&player.mode==='walk',health:()=>combat.hp,receive:hit=>combat.hurt(hit.damage,hit)}}});
   WorldRegions.mount(region.id, regionEntries);
   for(const n of folk.list)n.lineI=NpcState.ensure(n.def.id,region.id,n.lineI).lineI;
   const checkpointRegions=Save.beforeWrite;
@@ -55859,7 +55958,7 @@ async function boot() {
     return {...e,name:def.name,key:e.item.id??e.item.instanceId??e.item.definitionId};
   };
   SkillLibrary.bindEquipmentContext(()=>{const e=worldEquipment();return e?{weaponType:e.type,equipmentKey:e.key}:null;});
-  const onWorldContact=createAuthoredContactHandler({resolver:combat.resolver,sourceId:'player',groundAt:playerFootSurface,
+  const onWorldContact=createAuthoredContactHandler({resolver:combat.resolver,sourceId:'player',groundAt:playerFootSurface,onApproach:v=>combat.queueApproach(v),
     authority:fragment=>{const e=worldEquipment();if(!e||!fragment.weaponTypes.includes(e.type))return null;const w=combat.weapon(e.side);return {key:e.key,basePower:w.dmg,reach:w.reach};}
   });
   const avatars=createCharacterRuntime({T:three_module_exports,scene,camera,player,Save,getEquipped:side=>Inventory.equipped(side),makeCharacter,view,height:PLAYER.height,
@@ -56132,6 +56231,17 @@ async function boot() {
   addEventListener("pagehide",()=>onScreenMutations(screenObserver.takeRecords()));
   rememberScreen();
   let last = performance.now(), lastShadow = -Infinity, shadowCut = -1, nextGoal = -Infinity;
+  // Combat is always framed from behind the character. A first-person player
+  // returns to first person a moment after the fight; the saved choice is untouched.
+  let cameraTarget={engaged:false,target:null},combatThird=false,calmTime=0;
+  const combatCameraTarget=createCombatCameraTarget();
+  const combatViewMode=(engaged,dt)=>{
+    if(engaged){calmTime=0;if(avatars.mode!=="third"&&player.mode==="walk"&&!player.traversal){avatars.setThird(true,{persist:false});combatThird=true;}return;}
+    if(!combatThird)return;
+    calmTime+=dt;
+    if(Save.data.settings.view==="third"){combatThird=false;return;}
+    if(calmTime>2.5&&!combat.castLocked&&!combat.swing&&!player.traversal){avatars.setThird(false,{persist:false});combatThird=false;}
+  };
   GameEvents.on("inventory.changed", () => { nextGoal = -Infinity; });
   const tick = (now) => {
     const dt = Math.max(0,Math.min(0.1, (now - last) / 1e3));
@@ -56187,14 +56297,20 @@ async function boot() {
       const editingSkill = skillWorkbench.isOpen();
       if (editingSkill) clearEditorInput();
       input.independentHeading=avatars.mode==="third"&&!editingSkill;
+      player.viewPitchBias=avatars.mode==="third"?-THIRD_PERSON_DEFAULT_PITCH:0;
       const manualLook=player.look(input);
       if(!editingSkill&&input.consumeAttack()&&ui.bag.hidden&&ui.travel.hidden&&ui.boardP.hidden){skillWorkbench.clearInput();combat.attack();}
       skillWorkbench.update();
-      const autoCameraAllowed=avatars.mode==="third"&&!editingSkill&&!combat.castLocked&&!combat.swing&&!combat.downed&&ui.bag.hidden&&ui.boardP.hidden&&$("intro").hidden;
+      if(!editingSkill&&combat.recoveryCancelable&&(input.move().mag>.5||input.peekDodge()))combat.hurryRecovery();
+      const assistOpen=avatars.mode==="third"&&!editingSkill&&!combat.downed&&ui.bag.hidden&&ui.boardP.hidden&&$("intro").hidden;
+      const autoCameraAllowed=assistOpen&&!combat.castLocked&&!combat.swing;
       movementCamera.prepare(player,input,manualLook,autoCameraAllowed);
       player.advance(dt,reactionLocked(combat.reaction)&&!player.traversal&&!player.swimming?combatNeutralInput:input,WorldRegions.isActive(region.id)?folk.playerContacts(player):[],combat.castLocked);
-      if(autoCameraAllowed)movementCamera.update(dt,player);
+      cameraTarget=combatCameraTarget(combat.resolver,player,combat,dt);
+      combatViewMode(cameraTarget.engaged,dt);
+      movementCamera.update(dt,player,{target:cameraTarget.target,locked:combat.castLocked||!!combat.swing,enabled:assistOpen});
     }
+    rig.updateView(dt,cameraTarget.engaged&&avatars.mode==="third",player.swimming,combat.castLocked||!!combat.swing?.customVisual||!!combat.approach);
     if(player.traversal){combat.swing=null;combat.queued=false;}
     const manaWasActive=combat.manaCasting;
     combat.update(dt);

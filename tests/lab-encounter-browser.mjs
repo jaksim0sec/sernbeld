@@ -150,17 +150,19 @@ try{
    if(index!==lastIndex){stages.push({frame,heading});lastIndex=index;}
    changes[index]=Math.max(changes[index]??0,Math.abs(heading-stages[index].heading));
    if(frame===8)d.input.lookX=.62;
+   // A direction held across a stage boundary redirects the next stage.
    if(index===1&&frame===stages[1].frame+4)d.input.keys.add('KeyD');
-   if(d.input.keys.has('KeyD')&&frame===stages[1].frame+15)d.input.keys.delete('KeyD');
+   if(index===2&&d.input.keys.has('KeyD')){d.input.keys.delete('KeyD');stages[2].held=Math.atan2(Math.cos(d.player.yaw),-Math.sin(d.player.yaw));}
   }
   d.input.keys.clear();
   const angle=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
   return {result,changes,frames:stages.slice(1).map((s,i)=>s.frame-stages[i].frame),
-   turns:stages.slice(1).map((s,i)=>angle(s.heading,stages[i].heading)),progress:d.statReport().progress};
+   turns:stages.slice(1).map((s,i)=>angle(s.heading,stages[i].heading)),held:stages[2]?angle(stages[2].heading,stages[2].held):null,progress:d.statReport().progress};
  });
  assert(reaim.result.ok&&reaim.progress.state==='finished'&&reaim.changes.every(n=>n<1e-8),JSON.stringify(reaim));
- assert(reaim.frames.every(n=>n>=38&&n<=42),JSON.stringify(reaim));
- assert(Math.abs(reaim.turns[0]+.62)<.02&&Math.abs(reaim.turns[1]+.44)<.05&&Math.abs(reaim.turns[2])<.01,JSON.stringify(reaim));
+ // The redirected stage may stretch its wind-up for the larger turn.
+ assert(reaim.frames[0]>=38&&reaim.frames[0]<=42&&reaim.frames[1]>=38&&reaim.frames[1]<=42&&reaim.frames[2]>=38&&reaim.frames[2]<=52,JSON.stringify(reaim));
+ assert(Math.abs(reaim.turns[0]+.62)<.02&&Math.abs(reaim.held)<.05&&Math.abs(reaim.turns[2])<.01,JSON.stringify(reaim));
 
  const continuity=await page.evaluate(()=>{
   const d=__dev,p=d.player,a=d.avatars.actor,lab=d.avatars.gestureLab;
@@ -336,7 +338,8 @@ try{
    }))};
  });
  assert(castMotion.result.ok&&castMotion.runIn>.5&&castMotion.clippedFrames>20&&castMotion.lockedFrames<240,JSON.stringify(castMotion));
- assert(Math.abs(castMotion.lockedFrames-castMotion.idleFrames)<=1&&castMotion.rootTravel>.03&&castMotion.extraTravel<.005,JSON.stringify(castMotion));
+ // Held movement shortens only the final recovery; it never adds travel while locked.
+ assert(castMotion.lockedFrames<castMotion.idleFrames&&castMotion.lockedFrames>=castMotion.clippedFrames&&castMotion.rootTravel>.03&&castMotion.extraTravel<.005,JSON.stringify(castMotion));
  assert(castMotion.maxTurn<.015&&castMotion.viewTurn>.2,JSON.stringify(castMotion));
  assert(castMotion.held&&castMotion.resumed>.12&&castMotion.resumedTurn>.08,JSON.stringify(castMotion));
  assert.equal(castMotion.report.progress.state,'finished');

@@ -1,4 +1,5 @@
 import {initialViewPitch,transitionViewPitch,smoothCameraHeight,solveThirdBoom,solveTraversalCamera,sampleBodySupport,bodySupportCorrection,smoothBodyHeight} from '../src/entities/character/studio-integration.js';
+import {DODGE,dodgeSpeed,followYawRate,framingYawRate,yawToward,TARGETING,approachDistance} from '../src/core/combat-control.js';
 function regression(smoothCameraHeight,solveThirdBoom){
  const check=(ok,msg)=>{if(!ok)throw Error(msg)};
  let y=0,max=0,raw=0;
@@ -43,7 +44,7 @@ console.log('PASS camera comfort:',JSON.stringify(regression(smoothCameraHeight,
  const {readFileSync}=await import('node:fs');
  const source=readFileSync(new URL('../src/gameplay/gameplay.part.js',import.meta.url),'utf8');
  const followSource=source.slice(source.indexOf('var MovementCameraFollow ='),source.indexOf('var CombatCameraFollow ='));
- const MovementCameraFollow=new Function(followSource+';return MovementCameraFollow;')();
+ const MovementCameraFollow=new Function('followYawRate','framingYawRate','yawToward',followSource+';return MovementCameraFollow;')(followYawRate,framingYawRate,yawToward);
  (function(MovementCameraFollow){
  const check=(ok,msg)=>{if(!ok)throw Error(msg);};
  const angle=(x)=>Math.atan2(Math.sin(x),Math.cos(x));
@@ -55,8 +56,9 @@ console.log('PASS camera comfort:',JSON.stringify(regression(smoothCameraHeight,
   const step=(dt=1/60,manual=false,enabled=true)=>{
    follow.prepare(p,input,manual,enabled);
    const basis=p.moveBasisYaw??p.yaw;
-   p.vel.x=-Math.sin(basis)*y+Math.cos(basis)*x;
-   p.vel.z=-Math.cos(basis)*y-Math.sin(basis)*x;
+   // Real walking speed (PLAYER.walk); the follow rate scales with speed.
+   p.vel.x=(-Math.sin(basis)*y+Math.cos(basis)*x)*2.6;
+   p.vel.z=(-Math.cos(basis)*y-Math.sin(basis)*x)*2.6;
    if(enabled)follow.update(dt,p);
   };
   return {p,follow,step,move:(a,b)=>{x=a;y=b;},look:v=>looking=v};
@@ -64,33 +66,46 @@ console.log('PASS camera comfort:',JSON.stringify(regression(smoothCameraHeight,
  for(const fps of [30,60,120]){
   const f=fixture();f.step(1/fps);f.move(0,-1);
   let max=0;
-  for(let i=0;i<fps*2;i++){
+  for(let i=0;i<fps*6;i++){
    const before=f.p.yaw;f.step(1/fps);max=Math.max(max,Math.abs(f.p.yaw-before));
-   check(Math.abs(f.p.vel.x)<1e-8&&f.p.vel.z>.999,"Auto camera bent the held movement vector");
+   check(Math.abs(f.p.vel.x)<1e-8&&f.p.vel.z>2.599,"Auto camera bent the held movement vector");
   }
-  check(Math.abs(angle(f.p.yaw-Math.PI))<.04,"180 degree reversal did not recenter at "+fps+" fps");
-  check(max<=3.2/fps+1e-8,"Camera snapped during reversal");
+  check(Math.abs(angle(f.p.yaw-Math.PI))<.2,"Sustained retreat did not recenter at "+fps+" fps: "+f.p.yaw);
+  check(max<=1.2/fps+1e-8,"Camera snapped during reversal");
   f.move(0,0);f.step();check(f.p.moveBasisYaw===null,"Movement basis not released at idle");
-  f.move(0,1);f.step();check(f.p.vel.z>.99,"New forward input does not follow recentered camera");
+  f.move(0,1);f.step();check(f.p.vel.z>2.5,"New forward input does not follow recentered camera");
+  const side=fixture();side.move(1,0);
+  for(let i=0;i<fps*4;i++){const before=side.p.yaw;side.step(1/fps);check(Math.abs(side.p.yaw-before)<=1.2/fps+1e-8,"Strafe follow snapped");}
+  check(side.p.yaw< -1.2&&side.p.yaw> -Math.PI/2-.05,"Strafe did not ease the orbit behind the travel direction: "+side.p.yaw);
+  check(Math.abs(side.p.vel.x-2.6)<1e-8,"Strafe follow bent the held movement vector");
  }
- const manual=fixture();manual.move(0,-1);manual.look(true);
+ const quick=fixture();quick.move(0,-1);for(let i=0;i<24;i++)quick.step();
+ check(quick.p.yaw===0,"A short step back spun the camera");
+ const forward=fixture();forward.move(0,1);for(let i=0;i<120;i++)forward.step();
+ check(forward.p.yaw===0,"Straight movement turned the camera");
+ const manual=fixture();manual.move(1,0);manual.look(true);
  for(let i=0;i<90;i++)manual.step();
  check(manual.p.yaw===0,"Automatic rotation fought the held look gesture");
  manual.look(false);
- for(let i=0;i<90;i++)manual.step();
- check(manual.p.yaw===0,"Automatic rotation undid deliberate look in same segment");
- manual.move(0,1);manual.step();manual.move(0,-1);
+ for(let i=0;i<70;i++)manual.step();
+ check(manual.p.yaw===0,"Automatic rotation resumed immediately after a deliberate look");
  for(let i=0;i<120;i++)manual.step();
- check(Math.abs(angle(manual.p.yaw-Math.PI))<.04,"New direction failed to release manual suppression");
- const side=fixture();side.move(1,0);
- for(let i=0;i<90;i++)side.step();
- check(side.p.yaw===0,"Ordinary strafe unexpectedly rotated camera");
+ check(manual.p.yaw<0,"Automatic rotation never resumed after the look hold");
  const disabled=fixture();disabled.move(0,-1);
  for(let i=0;i<90;i++)disabled.step(1/60,false,false);
  check(disabled.p.yaw===0&&disabled.p.moveBasisYaw===null,"First person or disabled mode modified camera");
  const cut=fixture();cut.move(0,-1);for(let i=0;i<20;i++)cut.step();
  cut.p.traversal={};cut.step();check(cut.p.moveBasisYaw===null,"Traversal retained walking basis");
- console.log('PASS movement camera: reversal 30/60/120fps, straight movement, manual drag, direction change, strafe, disabled and traversal');
+ // Combat framing keeps a target in view without hard lock.
+ const framed=fixture();framed.p.pos={x:0,z:0};framed.move(0,0);
+ const target={x:6,z:0};
+ for(let i=0;i<120;i++){framed.follow.prepare(framed.p,{move:()=>({x:0,y:0,mag:0}),isLooking:()=>false},false,true);framed.follow.update(1/60,framed.p,{target});}
+ check(Math.abs(angle(framed.p.yaw-(-Math.PI/2)))<=28*Math.PI/180+.02,"Framing did not bring the target into view: "+framed.p.yaw);
+ const inView=fixture();inView.p.pos={x:0,z:0};
+ inView.follow.update(1/60,inView.p,{target:{x:1,z:-6}});check(inView.p.yaw===0,"Framing moved a target already in view");
+ const lockedFrame=fixture();lockedFrame.p.pos={x:0,z:0};
+ lockedFrame.follow.update(1/60,lockedFrame.p,{target,locked:true});check(lockedFrame.p.yaw===0,"Framing turned during a committed action");
+ console.log('PASS movement camera: retreat recenter and strafe follow 30/60/120fps, held vector, short backstep, straight hold, manual drag and hold, disabled, traversal, combat framing');
  })(MovementCameraFollow);
 }
 

@@ -1,0 +1,18 @@
+{
+  "id": "CONTROL-001",
+  "status": "in_progress",
+  "baseline": "d8e3e56c74f551132386a33fa96ed0cd5bfb33af",
+  "detail": "docs/tasks/active/CONTROL-001.md",
+  "scope": [
+    "src/core/combat-control.js",
+    "tests/combat-control.mjs",
+    "docs/tasks/active/CONTROL-001.json",
+    "docs/tasks/active/CONTROL-001.md"
+  ],
+  "contracts": [
+    "docs/validation/VALIDATION_POLICY.md",
+    "docs/workflows/DEBUGGING.md"
+  ],
+  "dependencies": [],
+  "next": "사용자 실기기 체감 평가(개입필요). 조작·카메라·조준·수영 피드백에 따라 수치(combat-control.js의 TARGETING/DODGE/VIEW, CAMERA_ASSIST)만 조정. 공용 경로 편집 내역은 상세 기록의 '공용 경로' 절 참조."
+}

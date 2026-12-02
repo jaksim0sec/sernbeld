@@ -1,5 +1,6 @@
 // Run the same generated-world scenarios in Chromium or with Node alone.
 import assert from 'node:assert/strict';
+import {DODGE,dodgeSpeed,followYawRate,framingYawRate,yawToward,TARGETING,approachDistance} from '../src/core/combat-control.js';
 import {readFileSync} from 'node:fs';
 import {createPlayerStats} from '../src/core/entity-stats.js';
 import {spawn} from 'node:child_process';
@@ -102,23 +103,27 @@ function checkWorld(d=window.__dev) {
     const origin=p.pos.clone();
     try{
      for(const code of codes)event('keydown',code);
-     if(!live.keyboardSteering||!codes.every(code=>live.keys.has(code)))throw Error('Actual keyboard event did not reach Input');
+     if(live.keyboardSteering||!codes.every(code=>live.keys.has(code)))throw Error('Actual keyboard event did not reach Input');
      for(let i=0;i<frames;i++){p.advance(1/60,live);verify('actual keyboard '+codes.join('+'));}
-     return {x:p.pos.x-origin.x,z:p.pos.z-origin.z,yaw:p.facingYaw-heading,cameraYaw:p.yaw-heading,running:p.running};
+     return {x:p.pos.x-origin.x,z:p.pos.z-origin.z,cameraYaw:p.yaw-heading,running:p.running,dodged:!!p.dodge||p.stamina<p.maxStamina-1};
     }finally{
      for(const code of codes)event('keyup',code);
      if(codes.some(code=>live.keys.has(code)))throw Error('Actual keyup did not clear Input');
      live.consumeToggles();live.independentHeading=previousIndependent;
     }
    };
-   const forward=trial(['KeyW'],18),back=trial(['KeyS','ShiftLeft'],18);
+   // Keys move relative to the camera like the stick (camera faces +x here):
+   // A/D strafe, never turn in place. Shift taps a dodge.
+   const forward=trial(['KeyW'],18),back=trial(['KeyS'],18);
    const left=trial(['KeyA'],30),right=trial(['KeyD'],30);
    const arcL=trial(['KeyW','KeyA'],18),arcR=trial(['KeyW','KeyD'],18);
    const reverseL=trial(['KeyS','KeyA'],18),reverseR=trial(['KeyS','KeyD'],18);
-   if(!(forward.x>.4&&back.x<-.4&&!back.running&&Math.abs(forward.z)+Math.abs(back.z)<.02&&Math.abs(forward.yaw)+Math.abs(back.yaw)<1e-6))throw Error('Keyboard forward/back failed '+JSON.stringify({forward,back}));
-   if(!(left.yaw>1.19&&right.yaw< -1.19&&Math.hypot(left.x,left.z,right.x,right.z)<.01))throw Error('Keyboard turn in place failed '+JSON.stringify({left,right}));
-   if(!(arcL.x>.3&&arcR.x>.3&&arcL.z<-.05&&arcR.z>.05&&arcL.yaw>.7&&arcR.yaw<-.7&&reverseL.x<-.3&&reverseR.x<-.3&&reverseL.z>.05&&reverseR.z<-.05))throw Error('Keyboard simultaneous forward/reverse turn failed '+JSON.stringify({arcL,arcR,reverseL,reverseR}));
-   keyboard={forward,back,left,right,arcL,arcR,reverseL,reverseR};
+   const dodge=trial(['ShiftLeft'],30);
+   if(!(forward.x>.4&&back.x<-.4&&Math.abs(forward.z)+Math.abs(back.z)<.02))throw Error('Keyboard forward/back failed '+JSON.stringify({forward,back}));
+   if(!(left.z<-.4&&right.z>.4&&Math.abs(left.x)+Math.abs(right.x)<.02))throw Error('Keyboard strafe failed '+JSON.stringify({left,right}));
+   if(!(arcL.x>.3&&arcR.x>.3&&arcL.z<-.2&&arcR.z>.2&&reverseL.x<-.3&&reverseR.x<-.3&&reverseL.z<-.2&&reverseR.z>.2))throw Error('Keyboard diagonal failed '+JSON.stringify({arcL,arcR,reverseL,reverseR}));
+   if(!(dodge.dodged&&dodge.x<-2.5&&Math.abs(dodge.z)<.05))throw Error('Keyboard dodge failed '+JSON.stringify(dodge));
+   keyboard={forward,back,left,right,arcL,arcR,reverseL,reverseR,dodge};
    if(Object.values(keyboard).some(v=>Math.abs(v.cameraYaw)>1e-8))throw Error('Physical keyboard steering directly rotated the camera');
   }
   const traversals=[];
@@ -151,7 +156,7 @@ async function loadWorld() {
   return source.slice(i,j);
  };
  const game=read('src/gameplay/gameplay.part.js');
- const load=new Function('requestAnimationFrame','createPlayerStats',[
+ const load=new Function('requestAnimationFrame','createPlayerStats','DODGE','dodgeSpeed','followYawRate','framingYawRate','yawToward',[
   read('src/vendor/three-gltf.part.js'),
   read('src/world/region.part.js'),
   read('src/world/terrain-patch.part.js'),
@@ -170,7 +175,7 @@ async function loadWorld() {
       stairBounds: [STAIR_MIN_V, STAIR_MAX_V]};
   };`
  ].join('\n'));
- return load(queueMicrotask,createPlayerStats)();
+ return load(queueMicrotask,createPlayerStats,DODGE,dodgeSpeed,followYawRate,framingYawRate,yawToward)();
 }
 
 async function checkBrowser() {

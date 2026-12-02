@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {DODGE,dodgeSpeed,followYawRate,framingYawRate,yawToward,TARGETING,approachDistance} from '../src/core/combat-control.js';
 import {readFileSync} from 'node:fs';
 import {createPlayerStats} from '../src/core/entity-stats.js';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
@@ -6,9 +7,9 @@ const game=read('src/gameplay/gameplay.part.js'),render=read('src/render/world-r
 const part=(s,a,b)=>{const i=s.indexOf(a),j=s.indexOf(b,i);assert(i>=0&&j>i);return s.slice(i,j);};
 const T=new Function(read('src/vendor/three-gltf.part.js')+';return three_module_exports;')();
 let terrain=()=>0,stairs=()=>null,water=()=>-100;
-const env=new Function('Vector3','Vector2','sample','stairSurface','waterLevel','normalAt','World','HALF','GRID_N','CFG','clamp2','createPlayerStats',
+const env=new Function('Vector3','Vector2','sample','stairSurface','waterLevel','normalAt','World','HALF','GRID_N','CFG','clamp2','createPlayerStats','DODGE','dodgeSpeed','followYawRate','framingYawRate','yawToward','neutralMove',
  part(region,'var PLAYER =','var ring =')+part(render,'var CELL =','function occupiedAt')+part(game,'var _n =','var CameraRig =')+part(game,'function maktwoWorldRay','function shiftCameraWithinWorld')+'return {Player,PLAYER,addBox,addCyl,addRoof,playerFloor,playerContacts,playerTerrain,maktwoWorldRay,grid,all,roofGrid,roofSlabHit};'
-)(T.Vector3,T.Vector2,(x,z)=>terrain(x,z),(x,z,m,e)=>stairs(x,z,m,e),(x,z)=>water(x,z),(x,z,v)=>v.set(0,1,0),{},0,0,{cell:2.5,seaLevel:0},(x,a,b)=>Math.max(a,Math.min(b,x)),createPlayerStats);
+)(T.Vector3,T.Vector2,(x,z)=>terrain(x,z),(x,z,m,e)=>stairs(x,z,m,e),(x,z)=>water(x,z),(x,z,v)=>v.set(0,1,0),{},0,0,{cell:2.5,seaLevel:0},(x,a,b)=>Math.max(a,Math.min(b,x)),createPlayerStats,DODGE,dodgeSpeed,followYawRate,framingYawRate,yawToward,{x:0,y:0,mag:0});
 const {Player,PLAYER,addBox,addCyl,addRoof,playerContacts,grid,all,roofGrid,roofSlabHit}=env;
 const clear=()=>{grid.clear();roofGrid.clear();all.length=0;terrain=()=>0;stairs=()=>null;water=()=>-100;};
 function player(x=0,z=0,y=null){const p=new Player();p.teleport(x,z,0,0,y);return p;}
@@ -513,66 +514,74 @@ for(const a of [3.04,4.64,6.24,1.44]){
 
 {
  const Input=new Function(game.slice(game.indexOf('var LOOK_SENSITIVITY ='),game.indexOf('var _n ='))+';return Input;')();
- const Follow=new Function(game.slice(game.indexOf('var MovementCameraFollow ='),game.indexOf('var CameraRig ='))+';return MovementCameraFollow;')();
- const keyboard=(...codes)=>Object.assign(Object.create(Input.prototype),{keys:new Set(codes),stick:{x:0,y:0},keyboardSteering:true,jumpQueued:false});
+ const Follow=new Function('followYawRate','framingYawRate','yawToward',game.slice(game.indexOf('var MovementCameraFollow ='),game.indexOf('var CameraRig ='))+';return MovementCameraFollow;')(followYawRate,framingYawRate,yawToward);
+ // The real Input default: keys move relative to the camera exactly like the stick.
+ const keyboard=(...codes)=>Object.assign(Object.create(Input.prototype),{keys:new Set(codes),stick:{x:0,y:0},keyboardSteering:false,jumpQueued:false,dodgeQueued:false});
  clear();
  const forward=player(),back=player(),left=player(),right=player();
- tick(forward,keyboard('KeyW'),60);tick(back,keyboard('KeyS','ShiftLeft'),60);
- tick(left,keyboard('KeyA'),30);tick(right,keyboard('KeyD'),30);
+ tick(forward,keyboard('KeyW'),60);tick(back,keyboard('KeyS'),60);tick(left,keyboard('KeyA'),60);tick(right,keyboard('KeyD'),60);
  assert(forward.pos.z<-2&&Math.abs(forward.pos.x)<1e-8&&forward.yaw===0);
- assert(back.pos.z>2&&Math.abs(back.pos.x)<1e-8&&back.yaw===0&&!back.running);
- assert(Math.hypot(left.pos.x,left.pos.z)<1e-8&&left.yaw>1.19);
- assert(Math.hypot(right.pos.x,right.pos.z)<1e-8&&right.yaw< -1.19);
- const arcL=player(),arcR=player(),arc120=player();
- tick(arcL,keyboard('KeyW','KeyA'),30);tick(arcR,keyboard('KeyW','KeyD'),30);
- tick(arc120,keyboard('KeyW','KeyA'),60,1/120);
- assert(arcL.pos.x<-.2&&arcL.pos.z<-.5&&arcR.pos.x>.2&&arcR.pos.z<-.5);
- assert(Math.abs(arcL.pos.x+arcR.pos.x)<1e-8&&arcL.pos.distanceTo(arc120.pos)<1e-8);
- assert(Math.abs(arcL.yaw-arc120.yaw)<1e-8);
- const before=arcL.yaw;tick(arcL,keyboard('KeyW'),60);assert.equal(arcL.yaw,before);
+ assert(back.pos.z>2&&Math.abs(back.pos.x)<1e-8&&back.yaw===0);
+ assert(left.pos.x<-2&&Math.abs(left.pos.z)<1e-8&&left.yaw===0,'A must strafe, not turn');
+ assert(right.pos.x>2&&Math.abs(right.pos.z)<1e-8&&right.yaw===0,'D must strafe, not turn');
+ const stick=keyboard();stick.stick.x=1;const mobile=player();tick(mobile,stick,60);
+ assert(mobile.pos.distanceTo(right.pos)<1e-8,'keys and stick must share one movement rule');
  const cancelled=player();tick(cancelled,keyboard('KeyW','KeyS','KeyA','KeyD'),60);
  assert.equal(cancelled.yaw,0);assert.equal(cancelled.pos.length(),0);
- const follow=new Follow(),reverse=keyboard('KeyS');
- for(let k=0;k<120;k++){follow.prepare(back,reverse,false,true);tick(back,reverse);follow.update(1/60,back);}
- assert.equal(back.yaw,0);assert.equal(back.moveBasisYaw,null);
- const touch=keyboard();touch.keyboardSteering=false;touch.stick.x=1;
- const mobile=player();tick(mobile,touch,60);assert(mobile.pos.x>2&&mobile.yaw===0);
- const third=(...codes)=>Object.assign(keyboard(...codes),{independentHeading:true});
- const f=new Follow(),actor=player(),turn=third('KeyA');
- const step=(p,i,follow=f,dt=1/60,manual=false)=>{
-  follow.prepare(p,i,manual,true);tick(p,i,1,dt);follow.update(dt,p);
- };
- for(let k=0;k<20;k++)step(actor,turn);
- assert(actor.facingYaw>.79&&actor.yaw===0,'small actor rotation dragged camera');
- for(let k=0;k<40;k++){
-  const old=actor.yaw;step(actor,turn);
-  assert(actor.yaw-old>=-1e-9&&actor.yaw-old<=2.6/60+1e-9,'camera snapped or reversed');
+ // Water keeps the land rule.
+ clear();terrain=()=>-3;water=()=>0;
+ const swimmer=player(0,0,-3);tick(swimmer,keyboard(),120);assert(swimmer.swimming,'deep water must swim');
+ const swimX=swimmer.pos.x;tick(swimmer,keyboard('KeyD'),60);
+ assert(swimmer.swimming&&swimmer.pos.x>swimX+1&&Math.abs(swimmer.pos.z)<1e-6&&swimmer.yaw===0,'D must strafe in water too');
+ clear();
+ const step=(p,i,f,dt=1/60,manual=false)=>{f.prepare(p,i,manual,true);tick(p,i,1,dt);f.update(dt,p);};
+ // Strafing: the orbit eases behind the travel direction without bending the held path.
+ for(const fps of [30,60,120]){
+  const strafer=player(),sf=new Follow(),strafe=keyboard('KeyD');let maxStep=0;
+  for(let k=0;k<fps*4;k++){const old=strafer.yaw;step(strafer,strafe,sf,1/fps);maxStep=Math.max(maxStep,Math.abs(strafer.yaw-old));}
+  assert(strafer.yaw< -1.2&&strafer.yaw> -Math.PI/2-.05,'orbit did not settle behind the strafe at '+fps+' fps: '+strafer.yaw);
+  assert(maxStep<=1.2/fps+1e-9,'orbit snapped');
+  assert(Math.abs(strafer.pos.z)<1e-6,'orbit bent the held movement');
  }
- assert(actor.facingYaw>2.39&&actor.yaw>.1&&actor.yaw<actor.facingYaw-.5,'large rotation did not ease independently');
- const heading=actor.facingYaw,still=third();
- for(let k=0;k<240;k++)step(actor,still);
- assert.equal(actor.facingYaw,heading);
- assert(Math.abs(actor.facingYaw-actor.yaw-30*Math.PI/180)<.015,'camera did not settle with offset');
- const reverseActor=player(),rf=new Follow(),reverseThird=third('KeyS');
- for(let k=0;k<120;k++)step(reverseActor,reverseThird,rf);
- assert(reverseActor.pos.z>4&&reverseActor.yaw===0,'camera reversed during backpedal');
- const manualActor=player(),mf=new Follow(),manualTurn=third('KeyD');
- for(let k=0;k<90;k++)step(manualActor,manualTurn,mf,1/60,true);
- assert(manualActor.yaw===0&&manualActor.facingYaw< -3.5,'manual look was overridden');
- step(manualActor,third(),mf);
- for(let k=0;k<30;k++)step(manualActor,manualTurn,mf);
- assert(manualActor.yaw!==0,'new turn did not restore assist');
- const orbit=player(),of=new Follow(),orbitTurn=third('KeyW','KeyA');
- for(let k=0;k<360;k++){
-  const old=orbit.yaw;step(orbit,orbitTurn,of);
-  assert(orbit.yaw>=old-1e-8,'continuous turn reversed camera at angle wrap');
- }
- assert(orbit.facingYaw-orbit.yaw<Math.PI,'camera fell more than half a turn behind');
- const free=player(),ff=new Follow(),forwardThird=third('KeyW');
- free.facingYaw=Math.PI/2;free.yaw=0;
- for(let k=0;k<60;k++)step(free,forwardThird,ff);
- assert(free.pos.x< -2&&Math.abs(free.pos.z)<1e-8&&free.yaw===0,'camera orbit changed actor movement');
- console.log('PASS: keyboard forward/backpedal, turn in place, combined steering, cancellation, fixed ticks, independent camera dead zone and easing, manual orbit, continuous rotation, touch vector retained');
+ const straight=player(),stf=new Follow();for(let k=0;k<120;k++)step(straight,keyboard('KeyW'),stf);
+ assert.equal(straight.yaw,0,'straight running must not turn the orbit');
+ // A sustained retreat recenters slowly; a short one keeps the view.
+ const retreat=player(),rf=new Follow();for(let k=0;k<20;k++)step(retreat,keyboard('KeyS'),rf);
+ assert(Math.abs(retreat.yaw)<.15,'short backstep spun the camera');
+ for(let k=0;k<360;k++)step(retreat,keyboard('KeyS'),rf);
+ assert(Math.abs(Math.atan2(Math.sin(retreat.yaw-Math.PI),Math.cos(retreat.yaw-Math.PI)))<.35,'sustained retreat did not recenter '+retreat.yaw+' '+JSON.stringify(retreat.pos)+' '+retreat.moveBasisYaw);
+ // Manual look suspends assistance during the drag and briefly after it.
+ const manual=player(),mf=new Follow(),strafe=keyboard('KeyD');
+ for(let k=0;k<90;k++)step(manual,strafe,mf,1/60,true);
+ assert.equal(manual.yaw,0,'manual look was overridden');
+ for(let k=0;k<60;k++)step(manual,strafe,mf);
+ assert.equal(manual.yaw,0,'assistance resumed immediately after a manual look');
+ for(let k=0;k<120;k++)step(manual,strafe,mf);
+ assert(manual.yaw<0,'assistance did not resume after the look hold');
+ const off=player(),of=new Follow();for(let k=0;k<90;k++){of.prepare(off,strafe,false,false);tick(off,strafe);}
+ assert(off.yaw===0&&off.moveBasisYaw===null,'disabled assistance changed the camera');
+ // Dodge: one tap moves a fixed distance (backward without input), spends stamina, has an early evade window.
+ // A fresh teleport discards earlier input, so settle one tick first.
+ const fresh=()=>{const p=player();tick(p,keyboard(),1);return p;};
+ const dodger=fresh(),tap=keyboard();tap.dodgeQueued=true;
+ const before=dodger.stamina;tick(dodger,tap,1);
+ assert(dodger.dodge&&dodger.evading(),'dodge did not start');
+ assert(Math.abs(before-dodger.stamina-DODGE.stamina)<.5,'dodge stamina cost '+(before-dodger.stamina));
+ tick(dodger,keyboard(),60);
+ assert(!dodger.dodge&&!dodger.evading(),'dodge did not end');
+ assert(Math.abs(dodger.pos.z-DODGE.distance)<.12&&Math.abs(dodger.pos.x)<1e-6,'backward dodge distance '+JSON.stringify(dodger.pos));
+ const sideDodge=fresh(),sideTap=keyboard('KeyA');sideTap.dodgeQueued=true;tick(sideDodge,sideTap,1);tick(sideDodge,keyboard(),40);
+ assert(sideDodge.pos.x< -DODGE.distance+.12&&Math.abs(sideDodge.pos.z)<1e-6,'dodge ignored the held direction');
+ const tired=fresh();tired.stamina=2;const tiredTap=keyboard();tiredTap.dodgeQueued=true;tick(tired,tiredTap,1);
+ assert(!tired.dodge&&tired.pos.length()===0,'dodge without stamina');
+ const locked=fresh(),lockedTap=keyboard();lockedTap.dodgeQueued=true;locked.advance(1/60,lockedTap,[],true);
+ assert(!locked.dodge,'dodge started during an action lock');
+ const stale=fresh(),staleTap=keyboard();staleTap.dodgeQueued=performance.now()-50;stale.teleport(0,0,0,0);tick(stale,staleTap,5);assert(!stale.dodge&&stale.pos.length()===0,'a dodge pressed before a teleport ran after it');
+ const after=fresh(),afterTap=keyboard();after.teleport(0,0,0,0);afterTap.dodgeQueued=performance.now()+1;tick(after,afterTap,1);assert(after.dodge,'a dodge pressed after a teleport was dropped');
+ tick(locked,keyboard(),5);assert(locked.dodge,'buffered dodge did not run after the lock');
+ clear();box(1,0,2,.3,4);const walled=fresh(),wallTap=keyboard('KeyD');wallTap.dodgeQueued=true;tick(walled,wallTap,1);tick(walled,keyboard(),40);
+ assert(!playerContacts(walled.pos.x,walled.pos.z,walled.pos.y).length&&walled.pos.x<.86,'dodge passed through a wall');
+ console.log('PASS: camera-relative keys on land and water, stick parity, cancellation, strafe follow 30/60/120fps, straight hold, retreat recenter, manual hold, disabled, dodge distance, direction, stamina, lock buffer and wall');
 }
 
 {

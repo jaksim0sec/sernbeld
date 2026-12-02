@@ -302,13 +302,13 @@ export function transitionViewPitch(pitch,third,next,mode){
  if(third===next||mode!=='walk')return pitch;
  return Math.max(-1.53,Math.min(1.53,pitch+(next?THIRD_PERSON_DEFAULT_PITCH:-THIRD_PERSON_DEFAULT_PITCH)));
 }
-export function solveThirdBoom({feet,bodyFeet=feet,aimY,yaw,pitch,near,fov,aspect,height,previous,reset,dt,worldRay,shoulder=0,requireRecoveryClearance=false}){
- const desired=3.1, margin=.075, minBoom=.85;
+export function solveThirdBoom({feet,bodyFeet=feet,aimY,yaw,pitch,near,fov,aspect,height,previous,reset,dt,worldRay,shoulder=0,requireRecoveryClearance=false,desiredBoom=3.1,pivotHeight=1.43}){
+ const desired=Number.isFinite(desiredBoom)&&desiredBoom>1?desiredBoom:3.1, margin=.075, minBoom=.85;
  const sy=Math.sin(yaw),cy=Math.cos(yaw),sp=Math.sin(pitch),cp=Math.cos(pitch);
  const direction={x:sy*cp,y:-sp,z:cy*cp};
  const right={x:cy,y:0,z:-sy},up={x:sy*sp,y:cp,z:cy*sp};
- // One shared third-person framing height for initial cuts and continuous follow.
- const pivotHeight=1.43;
+ // One shared third-person framing height for initial cuts and continuous follow;
+ // the caller may raise it (combat, water).
  const pivot={x:feet.x,y:feet.y+pivotHeight,z:feet.z};
  const target={x:feet.x,y:aimY+pivotHeight,z:feet.z};
  const h=Math.tan(fov*Math.PI/360)*near+.025,w=h*Math.max(.5,aspect);
@@ -1255,7 +1255,8 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
   if(reset||traversal)cameraHandoff=null;
   else if(lastMode==='traversal'&&traversalView)cameraHandoff={...traversalView,elapsed:0};
   const base={feet,aimY:(cameraY??feet.y)+(rig.thirdDip??0),yaw,pitch,near:camera.near??.2,
-   fov:camera.fov??65,aspect:camera.aspect||1,height,previous:boom,reset,dt,worldRay};
+   fov:camera.fov??65,aspect:camera.aspect||1,height,previous:boom,reset,dt,worldRay,
+   desiredBoom:rig.view?.boom??3.1,pivotHeight:rig.view?.pivot??1.43};
   base.bodyFeet=actor.group.position;
   let result;
   if(traversal){

@@ -1,6 +1,7 @@
 import {skillFragments, fragmentMotionMatches, fragmentStaminaCost, playerMotionDuration} from './skill-fragments.js';
 // Provisional lab action fixtures. Visual reference mana is not gameplay mana.
 import {MANA_NATURES as NATURE_IDS,defaultManaNature} from './mana-natures.js';
+import {TARGETING,approachDistance} from './combat-control.js';
 export const MANA_NATURES=NATURE_IDS;
 export function impactNature(mana,nature){return mana>0?(MANA_NATURES.includes(nature)?nature:'focus'):null;}
 export function labActionPolicy(record){
@@ -23,13 +24,21 @@ export function createPlayerSkillAim(player){
    const nextTurn=player.skillAimTurn??0;
    const looked=started&&(Math.abs(manualYaw()-viewYaw)>1e-8||player.pitch!==viewPitch);
    const steered=started&&nextTurn!==turn;
+   // Between stages a held direction redirects the next stage (and may pick
+   // a new target there); otherwise the previous heading carries over.
+   const held=started&&!looked?player.combatIntent?.()??null:null;
    if(looked){yaw=player.yaw;pitch=player.pitch;}
+   else if(held)yaw=Math.atan2(-held.x,-held.z);
    else if(steered)yaw+=nextTurn-turn;
-   const assist=!started||looked;
+   const assist=!started||looked||!!held;
    if(started){viewYaw=manualYaw();viewPitch=player.pitch;turn=nextTurn;}
    started=true;
-   const cp=Math.cos(pitch);
-   return {yaw,pitch,assist,forward:{x:-Math.sin(yaw)*cp,y:Math.sin(pitch),z:-Math.cos(yaw)*cp}};
+   // A third-person orbit looks down at the character; the neutral orbit
+   // pitch is a level aim, not a downward one.
+   const aimPitch=Math.max(-1.2,Math.min(1.2,pitch+(player.viewPitchBias??0)));
+   const cp=Math.cos(aimPitch);
+   const intent=assist?player.combatIntent?.()??null:null;
+   return {yaw,pitch:aimPitch,assist,intent,forward:{x:-Math.sin(yaw)*cp,y:Math.sin(aimPitch),z:-Math.cos(yaw)*cp}};
   },
   commit(direction){
    const length=Math.hypot(direction.x,direction.z);
@@ -39,9 +48,9 @@ export function createPlayerSkillAim(player){
  };
 }
 // Shared receipt-backed contact adapter: fragments supply data, resolver owns damage.
-export function createAuthoredContactHandler({resolver,sourceId,authority,abilityId,groundAt,onBegin=()=>{}}){
+export function createAuthoredContactHandler({resolver,sourceId,authority,abilityId,groundAt,onBegin=()=>{},onApproach=()=>{}}){
  let casts=new WeakMap();
- const handle=({kind,record,origin,forward,castToken,from,to,radius,receipt,actionId,assist=true})=>{
+ const handle=({kind,record,origin,forward,castToken,from,to,radius,receipt,actionId,assist=true,intent=null})=>{
   if(!castToken||typeof castToken!=='object')return null;
   const active=casts.get(castToken);
   const fragment=skillFragments.get(kind==='begin'?actionId:active?.fragmentId);
@@ -59,9 +68,18 @@ export function createAuthoredContactHandler({resolver,sourceId,authority,abilit
    if(!origin||!forward)return true;
    const ranged=fragment.contactKinds.includes('segment')||targetedGround.has(fragment.id);
    const range=fragment.id==='wand.thunder'?4.2:fragment.id==='wand.bloomcast'?4.8:fragment.id==='bow.rain'?6:ranged?8:current.reach+.35;
-   const assisted=assist?resolver.aim(sourceId,origin,forward,{range,angle:ranged?15:20}):null;
+   const melee=!ranged;
+   const want=intent??{x:forward.x,z:forward.z};
+   const assisted=!assist?null:resolver.acquire?
+    resolver.acquire(sourceId,origin,{intent:want,range:melee?current.reach+TARGETING.meleeMagnet:Math.max(range,TARGETING.rangedRange),halfAngle:melee?TARGETING.meleeHalfAngle:TARGETING.rangedHalfAngle}):
+    resolver.aim(sourceId,origin,forward,{range,angle:ranged?15:20});
    // Both the pose and hit geometry use the heading chosen at commitment.
    const direction=assisted?{x:assisted.point.x-origin.x,y:assisted.point.y-origin.y,z:assisted.point.z-origin.z}:forward;
+   if(assisted&&melee&&Number.isFinite(assisted.distance)){
+    const glide=approachDistance(assisted.distance,current.reach);
+    const flat=Math.hypot(direction.x,direction.z);
+    if(glide>0&&flat>1e-6)onApproach({x:direction.x/flat*glide,z:direction.z/flat*glide,targetId:assisted.id});
+   }
    stage.forward=direction;
    const aim={point:assisted?.point,feet:assisted?.feet,forward:direction,place:point=>{
     const feet=origin.y-.85;
@@ -89,11 +107,18 @@ export function createAuthoredContactHandler({resolver,sourceId,authority,abilit
  handle.reset=()=>{casts=new WeakMap();};
  return handle;
 }
-export function prepareThrustStage({resolver,sourceId,receipt,basePower,origin,forward,reach,assist=true}){
+export function prepareThrustStage({resolver,sourceId,receipt,basePower,origin,forward,reach,assist=true,intent=null,onApproach=()=>{}}){
  if(!receipt||!Number.isFinite(reach)||reach<=0||!origin||!forward||![origin.x,origin.y,origin.z,forward.x,forward.y,forward.z].every(Number.isFinite))return null;
  const n=Math.hypot(forward.x,forward.y,forward.z);if(n<1e-9)return null;
  const cast=resolver.begin({sourceId,basePower,receipt,skillId:'custom.thrust'});if(!cast)return null;
- const target=assist?resolver.aim(sourceId,origin,forward,{range:reach+.25,angle:20})?.point:null;
+ const acquired=!assist?null:resolver.acquire?
+  resolver.acquire(sourceId,origin,{intent:intent??{x:forward.x,z:forward.z},range:reach+TARGETING.meleeMagnet,halfAngle:TARGETING.meleeHalfAngle}):
+  resolver.aim(sourceId,origin,forward,{range:reach+.25,angle:20});
+ const target=acquired?.point??null;
+ if(acquired&&Number.isFinite(acquired.distance)){
+  const glide=approachDistance(acquired.distance,reach),dx=target.x-origin.x,dz=target.z-origin.z,flat=Math.hypot(dx,dz);
+  if(glide>0&&flat>1e-6)onApproach({x:dx/flat*glide,z:dz/flat*glide,targetId:acquired.id});
+ }
  const direction=target?{x:target.x-origin.x,y:target.y-origin.y,z:target.z-origin.z}:forward;
  const distance=target?Math.hypot(direction.x,direction.y,direction.z):n;
  const offset={x:direction.x/distance*reach,y:direction.y/distance*reach,z:direction.z/distance*reach};

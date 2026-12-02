@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {DODGE,dodgeSpeed,followYawRate,framingYawRate,yawToward,TARGETING,approachDistance} from '../src/core/combat-control.js';
 import {readFileSync} from 'node:fs';
 import {createCombatResolver,createCombatHealth} from '../src/core/combat-resolver.js';
 import {createEntityRegistry} from '../src/core/entity-registry.js';
@@ -107,7 +108,7 @@ console.log('PASS: cycle capacity, per-action profile, migration, storage, one-s
   let type='sword',pending=null,offset=1,events=[];
   const bindings={createResourceSkillRunner,createSkillCycle,skillActorFromStats,validateSkill,productionSkillFragment,basicFragmentForWeapon,prepareThrustStage,createPlayerSkillAim,
    Save:{data:{mastery:{physicalControl:3}}},Inventory:{equipped:hand=>hand==='right'?{definitionId:type,wear:0}:null},ITEMS,FISTS,PLAYER:{height:1.7},
-   clamp2:(x,a,b)=>Math.max(a,Math.min(b,x)),maktwoWorldRay:(_o,_d,n)=>n,Wallet:{get:()=>0},interruptsPlayerCast:()=>false,turnFrameTime:dt=>dt,explainSkillError:x=>x};
+   clamp2:(x,a,b)=>Math.max(a,Math.min(b,x)),maktwoWorldRay:(_o,_d,n)=>n,Wallet:{get:()=>0},interruptsPlayerCast:()=>false,turnFrameTime:dt=>dt,explainSkillError:x=>x,TARGETING,approachDistance};
   const Combat=new Function(...Object.keys(bindings),slice('function maktwoAttackSpec','function maktwoAttackPose')+slice('var Combat = class','var hud = new Hud()')+'return Combat;')(...Object.values(bindings));
   const stats=createPlayerStats(undefined,{lab}),player={stats,mode:'walk',pos:{x:0,y:0,z:0},yaw:0,pitch:0,stamina:100};
   const combat=new Combat({player,rig:{dipV:0},ui:{hurt(){}},view:{setWeapon(){}},lab,mastery});

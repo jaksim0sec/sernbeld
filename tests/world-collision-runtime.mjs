@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {DODGE,dodgeSpeed,followYawRate,framingYawRate,yawToward,TARGETING,approachDistance} from '../src/core/combat-control.js';
 import {readFileSync} from 'node:fs';
 import {createPlayerStats} from '../src/core/entity-stats.js';
 import {createRuntimeCollisionBridge} from '../src/core/world-collision-runtime.js';
@@ -264,12 +265,12 @@ console.log('PASS T3 vertically stacked stair support, real candidate step, head
 const readPart=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const slicePart=(s,a,b)=>{const i=s.indexOf(a),j=s.indexOf(b,i);assert(i>=0&&j>i);return s.slice(i,j);};
 const three=new Function(readPart('src/vendor/three-gltf.part.js')+';return three_module_exports;')();
-const playerEnv=Function('Vector3','Vector2','sample','stairSurface','waterLevel','normalAt','World','HALF','GRID_N','CFG','clamp2','createPlayerStats',
+const playerEnv=Function('Vector3','Vector2','sample','stairSurface','waterLevel','normalAt','World','HALF','GRID_N','CFG','clamp2','createPlayerStats','DODGE','dodgeSpeed','followYawRate','framingYawRate','yawToward',
  slicePart(readPart('src/world/region.part.js'),'var PLAYER =','var ring =')+
  slicePart(src,'var CELL = 32;','function occupiedAt')+
  slicePart(gameplay,'var _n =','var CameraRig =')+
  'return {Player,addBox,query,inside,local,playerContact,playerContacts,traversalStart,traversalSide,traversalBody,traversalPathClear,traversalAttempt,traversalMemo,TRAVERSE_QUERY_LIMIT,roofInFoot,roofInOuter,roofSurfaceLocal,playerTerrain,playerSafeSpawn,addCyl,install(v){WorldCollision=v;},lab(f){playerTerrain=f.height;sample=f.height;stairSurface=f.stairHeight;waterLevel=f.waterLevel;}};'
-)(three.Vector3,three.Vector2,()=>0,()=>null,()=>-100,(x,z,v)=>v.set(0,1,0),{},0,0,{cell:2.5,seaLevel:0},(x,a,b)=>Math.max(a,Math.min(b,x)),createPlayerStats);
+)(three.Vector3,three.Vector2,()=>0,()=>null,()=>-100,(x,z,v)=>v.set(0,1,0),{},0,0,{cell:2.5,seaLevel:0},(x,a,b)=>Math.max(a,Math.min(b,x)),createPlayerStats,DODGE,dodgeSpeed,followYawRate,framingYawRate,yawToward);
 const liveStack=createRuntimeCollisionBridge({...playerEnv,stairUV:(s,x,z)=>[x-s.a[0],z-s.a[1],s.b[0]-s.a[0]],stairMinV:-1,stairMaxV:1});
 liveStack.setRegion('stacked-player');liveStack.stair({...upper});liveStack.stair({...lower});
 playerEnv.install(liveStack);
