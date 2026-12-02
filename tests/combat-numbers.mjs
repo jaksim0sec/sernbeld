@@ -6,6 +6,8 @@ assert.equal(attackPower({basePower:0,mana:20,momentum:100}),0);
 assert.throws(()=>attackPower({basePower:NaN}));assert.throws(()=>attackPower({basePower:10,mana:-1}));assert.throws(()=>attackPower({basePower:Number.MAX_VALUE,mana:100}));
 for(const [damage,want] of [[0,null],[14.999,'hit'],[15,'heavy'],[34.999,'heavy'],[35,'blast']])assert.equal(classifyReaction({damage,hpBefore:100,hpMax:100}),want);
 assert.equal(classifyReaction({damage:35,hpBefore:500,hpMax:500}),'hit');
+for(const [damage,hpBefore,hpMax,want] of [[12,100,100,'hit'],[12,50,100,'heavy'],[25,100,100,'heavy'],[25,30,100,'blast'],[25,30,500,'hit'],[0,20,100,null],[10,0,100,null],[1,2,100,'hit'],[25,25,100,'fatal'],[11.249,50,100,'hit'],[11.25,50,100,'heavy'],[26.249,50,100,'heavy'],[26.25,50,100,'blast']])assert.equal(classifyReaction({damage,hpBefore,hpMax}),want,`${damage}/${hpBefore}/${hpMax}`);
+assert.deepEqual(damageResult({damage:25,hpBefore:30,hpMax:100}),{damageBeforeHpClamp:25,damage:25,hpBefore:30,hpAfter:5,hpMax:100,hp:5,reaction:'blast',defeated:false});
 assert.equal(classifyReaction({damage:10,hpBefore:8,hpMax:100}),'fatal');
 assert.equal(damageResult({damage:10,hpBefore:8,hpMax:100}).damage,8);
 assert.equal(resolveDamage({attackPower:10,damagePolicy:()=>({damage:0,absorbed:10})}).absorbed,10);

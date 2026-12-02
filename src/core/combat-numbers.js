@@ -11,7 +11,8 @@ export function classifyReaction({damage,hpBefore,hpMax}){
  if(max===0||hp>max)throw new RangeError('Invalid HP range');
  if(d===0||hp===0)return null;
  if(d>=hp)return 'fatal';
- const ratio=d/max;return ratio>=.35?'blast':ratio>=.15?'heavy':'hit';
+ // Average current and maximum HP: preserve full-HP thresholds and bound fatigue amplification.
+ const ratio=(d/max)/(.5+.5*(hp/max));return ratio>=.35?'blast':ratio>=.15?'heavy':'hit';
 }
 export const identityDamage=({attackPower})=>({damage:attackPower,absorbed:0});
 export function resolveDamage({attackPower:ap,target,modifiers={},damagePolicy=identityDamage}){
