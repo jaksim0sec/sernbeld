@@ -12,8 +12,8 @@
 <section class="viewer" aria-label="캐릭터 미리보기">
   <div class="viewer-top">
     <div class="segmented" role="group" aria-label="체형 선택">
-      <button type="button" data-body="male" aria-pressed="true">남성</button>
-      <button type="button" data-body="female" aria-pressed="false">여성</button>
+      <button type="button" data-body="male" aria-pressed="false">남성</button>
+      <button type="button" data-body="female" aria-pressed="true">여성</button>
     </div>
     <button type="button" class="detail-toggle" id="detail-toggle" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10" cy="17" r="2"/></svg><span>세부 조정</span></button>
   </div>
@@ -49,7 +49,7 @@
 import {loadStudioBody} from "./studio-source.js";
 import {attentionRotations} from "./attention-pose.js";
 import {REFERENCE_EYES} from "./reference-eyes.js";
-import {DEFAULT_FACE_WEIGHTS,normalizeEyeStyle,normalizeStudioCharacter} from "./appearance.js";
+import {DEFAULT_FACE_WEIGHTS,facePresetValues,normalizeEyeStyle,normalizeStudioCharacter} from "./appearance.js";
 import {createFaceFeatures,faceFeatureColors,studioSkinTone,STUDIO_SKIN_TONE_GLSL} from "./studio-geometry.js";
 const studioSource=await loadStudioBody();
 "use strict";
@@ -298,12 +298,7 @@ names.glasses={none:'없음',round:'얇은 동그란 테',square:'네모난 안�
 names.moustache={none:'없음',classic:'클래식 수염',box:'네모 수염',pencil:'가는 일자 수염'};
 names.blush=Object.fromEntries(source.blushes.map(b=>[b.id,b.name]));
 const titles={decoration:'안경과 얼굴 장식',face:'얼굴형',eye:'눈매',brow:'눈썹',mouth:'입',color:'피부와 눈동자'};
-const presetFaces={
- slim:{label:'기본',values:DEFAULT_FACE_WEIGHTS},
- base:{label:'둥그런',values:{}},
- round:{label:'부드러운',values:{headWidth:.18,cheek:.24,jawWidth:.18,chinY:-.22}},
- angular:{label:'각진',values:{jawWidth:.32,chinWidth:.27,cheek:-.12,chinY:.05}}
-};
+const presetFaces={slim:'기본',base:'둥그런',round:'부드러운',angular:'각진'};
 const defaults=()=>normalizeStudioCharacter();
 let state=defaults();
 let tab='face',mode='basic',focus=true,part='outline',plane='shape';
@@ -749,7 +744,7 @@ function editPad(){
  steps.append(button('←',()=>{remember();adjust(-.04,0);}),button('↑',()=>{remember();adjust(0,.04);}));
  const reset=button('부위 초기화',()=>{
   remember();const info=parts[part];
-  for(const key of [info.x,info.y,info.z])state.values[controlIndex.get(key)]=0;
+  for(const key of [info.x,info.y,info.z])state.values[controlIndex.get(key)]=DEFAULT_FACE_WEIGHTS[key];
   markDirty();
  });reset.className='reset-part';steps.append(reset,button('↓',()=>{remember();adjust(0,-.04);}),button('→',()=>{remember();adjust(.04,0);}));
  wrap.append(title,pad,steps);$('panel').append(wrap);
@@ -845,10 +840,11 @@ function renderPanelContents(){
   }
   if(tab==='face'){
     const presets=document.createElement('div');presets.className='face-presets';
-    for(const [id,preset] of Object.entries(presetFaces)){
-      const selected=controls.every((c,i)=>Math.abs(state.values[i]-(preset.values[c.key]??0))<.0001);
-      const card=button(preset.label,()=>{
-        remember();state.values=controls.map(c=>preset.values[c.key]??0);markDirty();renderPanel();
+    for(const [id,label] of Object.entries(presetFaces)){
+      const values=facePresetValues(id);
+      const selected=values.every((value,i)=>Math.abs(state.values[i]-value)<.0001);
+      const card=button(label,()=>{
+        remember();state.values=facePresetValues(id);markDirty();renderPanel();
       },selected);card.dataset.facePreset=id;presets.append(card);
     }
     panel.append(presets);

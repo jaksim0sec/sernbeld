@@ -21,6 +21,18 @@ try{
    await page.waitForFunction(()=>!!document.querySelector('iframe')?.contentWindow?.CharacterStudio,{timeout:120000});
    assert(await page.locator('#character-chooser').evaluate(e=>e.open),'First launch did not open character creator');
    const iframe=page.frameLocator('#character-chooser iframe');
+   const initial=await page.evaluate(()=>document.querySelector('iframe').contentWindow.CharacterStudio.snapshot());
+   assert.deepEqual(initial,{"glasses":"none","moustache":"none","blush":"rose","body":"female","eye":"reference-basic","brow":"thin","mouth":"cat","skin":"porcelain","iris":"#775e64","values":[-0.153,0,0,-0.248,-0.575,0.012,-0.437,0.355,-0.456,-0.43,-0.411,0.164,-0.73,0,-0.184,0.418,-0.141,-0.334,-0.396,0.356,-0.987,-0.227,-0.554,-0.592,-0.698,-0.16,0.001,-0.116,-0.3,-0.511],"pose":{}},'New game must start from the uploaded profile');
+   for(const id of ['base','round','angular']){
+    await iframe.locator('[data-face-preset="'+id+'"]').click();
+    const changed=await page.evaluate(()=>document.querySelector('iframe').contentWindow.CharacterStudio.snapshot());
+    assert.notDeepEqual(changed.values,initial.values);
+    assert.deepEqual({...changed,values:initial.values},initial,'Face preset must preserve other appearance choices');
+    assert.equal(changed.values[20],initial.values[20],'Unaffected morph must stay anchored to the new baseline');
+   }
+   await iframe.locator('[data-face-preset="slim"]').click();
+   assert.deepEqual(await page.evaluate(()=>document.querySelector('iframe').contentWindow.CharacterStudio.snapshot()),initial);
+
    await iframe.getByRole('button',{name:'여성',exact:true}).click();
    await iframe.getByRole('button',{name:'세부 조정',exact:true}).click();
    assert.equal(await iframe.getByRole('button',{name:'기본 설정',exact:true}).getAttribute('aria-pressed'),'true');

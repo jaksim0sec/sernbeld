@@ -382,7 +382,7 @@ export function solveTraversalCamera({surface,previousView,...base}){
 }
 
 export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,makeCharacter,makeWeapon,attackPose,worldRay,groundSurface,view,height,runSpeed=5,initialQuality,onLabContact,worldEquipment=null,onExternalComplete,onExternalInterrupt,externalActive,nextExternalAction,combatShoulder=()=>0}){
- let profile=normalizeStudioCharacter(Save.data.character??{body:'male'}),actor=makeCharacter(profile);
+ let profile=normalizeStudioCharacter(Save.data.character??{}),actor=makeCharacter(profile);
  scene.add(actor.group);actor.group.name='SERNBELD Player';
  let third=Save.data.settings.view==='third',open=false,frame=null,first=false;
  let weapons={right:null,left:null},equipped={},carryStates={},boom=3.1,cut=-1,lastMode=null,traversalView=null,cameraHandoff=null;

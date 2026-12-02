@@ -4,12 +4,34 @@ import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {createStudioGeometry,controls} from '../src/entities/character/studio-geometry.js';
 import {createStudioModel} from '../src/entities/character/studio-model.js';
-import {normalizeStudioCharacter,resolveNpcAppearance} from '../src/entities/character/appearance.js';
+import {normalizeStudioCharacter,resolveNpcAppearance,facePresetValues,FACE_KEYS} from '../src/entities/character/appearance.js';
 import {calculateFemalePose} from '../src/entities/character/female-base.js';
 import {animatePlayer,armTargets,solveArm,gripFrame,fitSurfaceReachOffset} from '../src/entities/character/avatar-motion.js';
 import {createCharacterRuntime} from '../src/entities/character/studio-integration.js';
 import {createItemRuntime,extendItemDefinitions} from '../src/core/shared-items.js';
 import {createSchoolyardMotion} from '../src/entities/character/schoolyard-motion.js';
+
+const uploadedDefault={"glasses":"none","moustache":"none","blush":"rose","body":"female","eye":"reference-basic","brow":"thin","mouth":"cat","skin":"porcelain","iris":"#775e64","values":[-0.153,0,0,-0.248,-0.575,0.012,-0.437,0.355,-0.456,-0.43,-0.411,0.164,-0.73,0,-0.184,0.418,-0.141,-0.334,-0.396,0.356,-0.987,-0.227,-0.554,-0.592,-0.698,-0.16,0.001,-0.116,-0.3,-0.511],"pose":{}};
+assert.deepEqual(normalizeStudioCharacter(),uploadedDefault,'Default must match the exported artist profile');
+assert.deepEqual(normalizeStudioCharacter({format:'SERNBELD-Character/1',character:uploadedDefault}),uploadedDefault);
+assert.deepEqual(normalizeStudioCharacter({body:'male'}),{...uploadedDefault,body:'male'});
+const originalSaved={...uploadedDefault,body:'male',brow:'soft',mouth:'smile',blush:'natural',iris:'#9e71a4',values:FACE_KEYS.map((_,i)=>i===0?-.16:0)};
+assert.deepEqual(normalizeStudioCharacter(originalSaved),originalSaved,'Existing explicit profiles must not be rebased');
+assert.deepEqual(facePresetValues('slim'),uploadedDefault.values);
+const expectedOffsets={
+ base:{headWidth:.16,eyeHeight:-.18,jawWidth:.28,chinWidth:.24,chinY:-.16},
+ round:{headWidth:.34,eyeHeight:-.18,jawWidth:.46,chinWidth:.24,chinY:-.38,cheek:.24},
+ angular:{headWidth:.16,eyeHeight:-.18,jawWidth:.60,chinWidth:.51,chinY:-.11,cheek:-.12}
+};
+for(const [id,offsets] of Object.entries(expectedOffsets)){
+ const expected=FACE_KEYS.map((key,i)=>Math.round((uploadedDefault.values[i]+(offsets[key]??0))*1000)/1000);
+ assert.deepEqual(facePresetValues(id),expected);
+ assert.notDeepEqual(expected,uploadedDefault.values);
+ assert(expected.every(v=>Math.abs(v)<=1));
+}
+const editable=facePresetValues();editable[0]=1;assert.deepEqual(facePresetValues(),uploadedDefault.values);
+console.log('PASS uploaded canonical profile, relative presets and saved profile preservation');
+
 const T=new Function(readFileSync('src/vendor/three-gltf.part.js','utf8')+';return three_module_exports;')();
 const source=JSON.parse(gunzipSync(readFileSync('assets/models/characters/studio-v1.json.gz')));
 const factory=createStudioGeometry(source);

@@ -8,9 +8,25 @@ export const FACE_KEYS = Object.freeze([
  'zygoma','cheek','cheekLift','bridge','bridgeW','tip','noseY','wing',
  'mouthY','mouthZ','mouthW','philtrum','jawWidth','jawY','chinY','chinZ','chinWidth'
 ]);
+// Canonical artist-approved starting shape from SERNBELD_character-2.json.
 export const DEFAULT_FACE_WEIGHTS=Object.freeze({
- headWidth:-.16,eyeHeight:.18,jawWidth:-.28,chinWidth:-.24,chinY:.16
+ headWidth:-.153,headHeight:0,skull:0,forehead:-.248,foreheadHeight:-.575,temple:.012,
+ brow:-.437,socket:.355,eyeHeight:-.456,eyeGap:-.43,eyeSpan:-.411,eyeTilt:.164,under:-.73,
+ zygoma:0,cheek:-.184,cheekLift:.418,bridge:-.141,bridgeW:-.334,tip:-.396,noseY:.356,wing:-.987,
+ mouthY:-.227,mouthZ:-.554,mouthW:-.592,philtrum:-.698,jawWidth:-.16,jawY:.001,chinY:-.116,chinZ:-.3,chinWidth:-.511
 });
+// Preserve the former presets' differences from their former default, but
+// apply those differences to the new canonical shape instead of zeroing it.
+const FACE_PRESET_OFFSETS=Object.freeze({
+ slim:{},
+ base:{headWidth:.16,eyeHeight:-.18,jawWidth:.28,chinWidth:.24,chinY:-.16},
+ round:{headWidth:.34,eyeHeight:-.18,jawWidth:.46,chinWidth:.24,chinY:-.38,cheek:.24},
+ angular:{headWidth:.16,eyeHeight:-.18,jawWidth:.60,chinWidth:.51,chinY:-.11,cheek:-.12}
+});
+export function facePresetValues(id='slim'){
+ const offsets=Object.hasOwn(FACE_PRESET_OFFSETS,id)?FACE_PRESET_OFFSETS[id]:FACE_PRESET_OFFSETS.slim;
+ return FACE_KEYS.map(key=>Math.max(-1,Math.min(1,Math.round((DEFAULT_FACE_WEIGHTS[key]+(offsets[key]??0))*1000)/1000)));
+}
 export const PALETTES = Object.freeze({
  porcelain:[0.988,0.888,0.838],peach:[0.988,0.847,0.769],
  ivory:[0.969,0.856,0.762],warm:[0.944,0.774,0.641],
@@ -52,17 +68,17 @@ function random32(seed){let n=seed>>>0;return ()=>{n=(n+0x6D2B79F5)|0;let t=Math
 export function normalizeStudioCharacter(data={}) {
  const source=data?.character ?? data;
  if(!source || typeof source!=='object') throw new Error('Invalid character settings');
- const body=source.body==='female'?'female':'male';
+ const body=source.body==='male'?'male':'female';
  const values=Array.isArray(source.values)&&source.values.length===FACE_KEYS.length?
   source.values.map(v=>Number.isFinite(v)?Math.max(-1,Math.min(1,v)):0):
-  FACE_KEYS.map(key=>DEFAULT_FACE_WEIGHTS[key]??0);
+  facePresetValues();
  const pick=(key,allowed,defaultValue)=>allowed.includes(source[key])?source[key]:defaultValue;
  return {
-  body,eye:normalizeEyeStyle(source.eye),brow:pick('brow',BROWS,'soft'),
-  mouth:pick('mouth',MOUTHS,'smile'),skin:pick('skin',Object.keys(PALETTES),'porcelain'),
-  iris:/^#[0-9a-f]{6}$/i.test(source.iris||'')?source.iris:'#9e71a4',
+  body,eye:normalizeEyeStyle(source.eye),brow:pick('brow',BROWS,'thin'),
+  mouth:pick('mouth',MOUTHS,'cat'),skin:pick('skin',Object.keys(PALETTES),'porcelain'),
+  iris:/^#[0-9a-f]{6}$/i.test(source.iris||'')?source.iris:'#775e64',
   glasses:pick('glasses',GLASSES,'none'),
-  moustache:pick('moustache',MUSTACHES,'none'),blush:pick('blush',BLUSHES,'natural'),
+  moustache:pick('moustache',MUSTACHES,'none'),blush:pick('blush',BLUSHES,'rose'),
   values,pose:source.pose&&typeof source.pose==='object'?source.pose:{}
  };
 }
