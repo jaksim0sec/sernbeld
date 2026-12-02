@@ -68,6 +68,7 @@ for(const body of ['male','female']){
  const originalFace=Buffer.from(factory.build(baseProfile).body.worldPositions.buffer).slice();
  const heights={};
  const layouts={};
+ const browLayouts={};
  for(const name of ['basic','slit','half','round','droop','sharp','flat','smile']){
   const eye='reference-'+name,profile=normalizeStudioCharacter({...baseProfile,eye});
   assert.equal(profile.eye,eye,'Reference eye ID must survive profile normalization');
@@ -77,6 +78,13 @@ for(const body of ['male','female']){
   const lid=eyes.find(f=>f.extra.eyeLayer==='lid');
   const lidX=lid.base.filter((x,i)=>i%3===0&&x>0),lidY=lid.base.filter((_,i)=>i%3===1);
   layouts[name]={width:Math.max(...lidX)-Math.min(...lidX),gap:2*Math.min(...lidX),top:Math.max(...lidY)};
+  if(name==='basic'||name==='smile'){
+   const brows=features.filter(f=>f.extra.feature==='brow');
+   assert.equal(brows.length,2,'Only one eyebrow pair should be visible');
+   assert(brows.every(f=>Boolean(f.extra.smilingBrow)===(name==='smile')));
+   const xs=brows[1].base.filter((_,i)=>i%3===0),ys=brows[1].base.filter((_,i)=>i%3===1);
+   browLayouts[name]={width:Math.max(...xs)-Math.min(...xs),top:Math.max(...ys)};
+  }
   const {start,columns,rows}=lid.previewStrips[1];
   const lidThickness=i=>lid.base[(start+i*rows+rows-1)*3+1]-lid.base[(start+i*rows)*3+1];
   const inkWidth=Math.max(...Array.from({length:columns},(_,i)=>lidThickness(i)));
@@ -154,8 +162,13 @@ for(const body of ['male','female']){
  }
  assert(heights.slit<heights.half&&heights.half<heights.basic&&heights.basic<heights.round);
  assert(layouts.round.width<layouts.basic.width&&layouts.basic.width<layouts.sharp.width,'Eye widths drifted from the sheet');
- assert(layouts.round.gap>layouts.basic.gap&&layouts.basic.gap>layouts.sharp.gap,'Eye corner spacing drifted from the sheet');
+ assert(layouts.round.gap>layouts.sharp.gap&&layouts.sharp.gap>layouts.basic.gap,'The basic eye pair lost its narrower fit');
  assert(layouts.round.top>layouts.basic.top&&layouts.basic.top>layouts.slit.top,'Eye heights drifted from the sheet');
+ assert(browLayouts.smile.width>browLayouts.basic.width*1.25&&browLayouts.smile.top>browLayouts.basic.top+.025,
+  'Smiling eyes should lift and lengthen the soft eyebrows');
+ const custom=factory.build({...baseProfile,eye:'reference-smile',brow:'straight'}).features.filter(f=>f.extra.feature==='brow');
+ assert.equal(custom.length,2);
+ assert(custom.every(f=>f.extra.variant==='straight'&&!f.extra.smilingBrow),'A custom eyebrow selection was overridden');
 }
 {
  const player={mode:'walk',pos:new T.Vector3(),vel:new T.Vector3(),yaw:0,pitch:0,onGround:true,teleportId:1};

@@ -147,10 +147,12 @@ export function makeReferenceEyes(surface,triangles,legacyFeatures=[]){
   const style='reference-'+measured.id,closed=measured.id==='smile';
   const sclera=makeMesh(style,'sclera',depth),lid=makeMesh(style,'lid',depth);
   const iris=makeMesh(style,'iris',depth),highlight=makeMesh(style,'highlight',depth);
-  const sourceWidth=measured.width-1,inner=measured.gap*pixelX/2;
+  const sourceWidth=measured.width-1;
+  const eyePixelX=pixelX*(measured.widthScale??1);
+  const inner=measured.gap*pixelX*(measured.gapScale??1)/2;
   const crease=makeMesh(style,'crease',depth);
   const opening=eyeOpening(measured,closed);
-  const point=(x,y,color,tint)=>[inner+(sourceWidth-x)*pixelX,crownY-(measured.fromCrown+y)*pixelY,color,tint];
+  const point=(x,y,color,tint)=>[inner+(sourceWidth-x)*eyePixelX,crownY-(measured.fromCrown+y)*pixelY,color,tint];
   const edgeX=t=>sourceWidth*.5*(1+Math.cos(Math.PI*t));
   // A short upper-lid fold on the inner half, separate from the eyebrow.
   const x0=sourceWidth*.90,x1=sourceWidth*.54;

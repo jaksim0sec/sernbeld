@@ -63,6 +63,8 @@ The creator and gameplay use the same facial feature meshes and colors. The defa
 
 The eight eye styles shown in the reference sheet have separate widths, corner spacing and vertical placement. The curved eyelid control points are in reference pixels fitted using the crown, chin and facial midline. The lash stroke has its own width and rounded ends. This keeps the smiling lids from forming wedges and keeps the open lids from inheriting the changing thickness of the white opening. The studio cards use one scale. Check proportions with the front-view overlay, then judge the eyelid weight and expression on the full face at phone size. Use the quarter and side views to check layer clipping.
 
+The basic eye pair fits the narrower stock head by scaling the eye layers together and tightening their gap. Smiling eyes lift and lengthen the soft eyebrow pair. An explicitly selected alternative eyebrow style keeps its authored geometry.
+
 The travel menu contains **시점 전환** and **내 캐릭터**. First-person uses the original attack timing, wall retraction and camera recoil to drive the real arms; the old floating props stay hidden. Third-person animates the whole body and uses a collision-constrained camera boom without attack recoil. Movement camera motion remains controlled by the existing motion setting. First-person targets are adjusted to anatomical reach and viewport aspect ratio.
 
 The service worker caches the creator, its modules and the compressed source so saved characters and character editing remain available offline after a complete online installation.

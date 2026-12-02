@@ -3,7 +3,7 @@
 // and placement use the crown-to-chin scale of the complete reference.
 export const EYE_CONTOUR_KNOTS=[0,.08,.18,.32,.50,.68,.82,.92,1];
 export const REFERENCE_EYE_CONTOURS=[
- {id:'basic',width:65,gap:50,fromCrown:156,upper:[13,9,5,2,0,2,5,9,13],lower:[13,23,34,39,41,41,38,28,13]},
+ {id:'basic',width:65,gap:50,widthScale:.96,gapScale:.90,fromCrown:156,upper:[13,9,5,2,0,2,5,9,13],lower:[13,23,34,39,41,41,38,28,13]},
  {id:'slit',width:66,gap:47,fromCrown:177,upper:[8,4,2,0,0,1,2,4,8],lower:[8,10,11,12,12,12,11,10,8]},
  {id:'half',width:68,gap:49,fromCrown:171,upper:[6,3,1,0,0,1,2,4,8],lower:[6,12,20,26,27,27,25,18,8]},
  {id:'round',width:62,gap:54,fromCrown:146,upper:[17,9,5,1,0,1,4,9,16],lower:[17,33,45,52,54,54,49,36,16]},
