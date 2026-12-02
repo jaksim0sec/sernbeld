@@ -8942,7 +8942,7 @@ async function boot() {
     if(hands.length!==1)return null;
     const e=hands[0],def=ITEMS[e.item.definitionId];
     if(!['sword','greatsword','bow','wand'].includes(e.type)||e.side!==(def.preferredSlot??'right'))return null;
-    return {...e,key:e.item.id??e.item.instanceId??e.item.definitionId};
+    return {...e,name:def.name,key:e.item.id??e.item.instanceId??e.item.definitionId};
   };
   const onWorldContact=createAuthoredContactHandler({resolver:combat.resolver,sourceId:'player',groundAt:playerFootSurface,
     authority:fragment=>{const e=worldEquipment();if(!e||!fragment.weaponTypes.includes(e.type))return null;const w=combat.weapon(e.side);return {key:e.key,basePower:w.dmg,reach:w.reach};}
