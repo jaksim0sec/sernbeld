@@ -32,6 +32,37 @@ const entry={id:'cycle',name:'cycle',discipline:'physical',version:3,config:low}
 lib.put(entry);assert.equal(lib.equipCycle('cycle'),true);assert.equal(lib.equipCycle('legacy'),false);
 assert.throws(()=>lib.put({...entry,id:'legacy'}),/Invalid/);
 assert.deepEqual(createSkillLibrary({data:JSON.parse(JSON.stringify(save.data))}).equippedCycle(),entry);assert.equal(lib.get('legacy').version,1);
+// Instance bindings migrate a legacy global cycle once, then stay isolated.
+{
+ const source={data:{customSkills:[entry],equippedSkillCycle:entry.id},write(){return true;}};
+ const scoped=createSkillLibrary(source);
+ let gear={weaponType:'sword',equipmentKey:'sword-A'};
+ scoped.bindEquipmentContext(()=>gear);
+ assert.equal(scoped.equippedCycle(),null);assert.equal(scoped.canEquipCycle(entry.id),false);
+ gear={weaponType:'wand',equipmentKey:'wand-A'};
+ assert.equal(scoped.equippedCycle()?.id,entry.id);
+ assert.deepEqual(source.data.equippedSkillCycles,{'wand-A':entry.id});
+ gear={weaponType:'wand',equipmentKey:'wand-B'};
+ assert.equal(scoped.equippedCycle(),null);
+ assert.equal(scoped.equipCycle(entry.id),true);
+ const modified=scoped.put({...entry,id:'modified',config:circuit(slot('wand.bolt',8))});
+ assert.equal(modified.weaponType,'wand');assert.equal(scoped.equipCycle(modified.id),true);
+ gear={weaponType:'wand',equipmentKey:'wand-A'};
+ assert.deepEqual(scoped.equippedCycle(),entry);
+ const reopened=createSkillLibrary({data:JSON.parse(JSON.stringify(source.data))});
+ reopened.bindEquipmentContext(()=>gear);
+ assert.equal(reopened.equippedCycle()?.id,entry.id);
+ gear={weaponType:'wand',equipmentKey:'wand-B'};
+ assert.equal(reopened.equippedCycle()?.id,modified.id);
+ assert.equal(reopened.equipCycle(null),true);assert.equal(reopened.equippedCycle(),null);
+ gear={weaponType:'wand',equipmentKey:'wand-A'};
+ assert.equal(reopened.equippedCycle()?.id,entry.id);
+ gear={weaponType:'wand',equipmentKey:'wand-B'};
+ assert.equal(reopened.equipCycle(entry.id),true);assert.equal(reopened.remove(entry.id),true);
+ assert.equal(reopened.equippedCycle(),null);
+ gear={weaponType:'wand',equipmentKey:'wand-A'};assert.equal(reopened.equippedCycle(),null);
+ gear=null;assert.equal(reopened.canEquipCycle(modified.id),false);assert.equal(reopened.equippedCycle(),null);
+}
 let live,stages=[],releases=[];
 const cycle=createSkillCycle({stats,mastery,context:()=>context,isBusy:()=>!!live?.isActive(),start:(config,options)=>{
  live=createResourceSkillRunner({stats,mastery,context:()=>context,...options,onStep:(step,index,receipt)=>{stages.push(claimPaidStage(receipt,stats));}});
