@@ -36,6 +36,7 @@ export function createSkillLibrary(save, events) {
   return {
     bindEquipmentContext(provider){if(typeof provider!=='function')throw new TypeError('Equipment context required');equipmentContext=provider;},
     equipmentKey,
+    canEquipCycle(id){if(id===null)return true;const entry=cycleEntry(id);return !!entry&&(!equipmentContext||(!!equipmentKey()&&compatible(entry,authority()?.weaponType)));},
     list() { return clone(read()); },
     get(id) { const match = read().find(entry => entry?.id === id); return match ? clone(match) : null; },
     put(entry) {
@@ -74,7 +75,7 @@ export function createSkillLibrary(save, events) {
       }
       // Keep the last explicit selection for legacy saves/lab import; the
       // instance mapping is authoritative whenever an equipment context exists.
-      save.data.equippedSkillCycle=id;save.write?.();events?.emit('skill.equipped',{id,equipmentKey:equipmentKey()});return true;
+      save.data.equippedSkillCycle=id;save.write?.();events?.emit('skill.equipped',equipmentContext?{id,equipmentKey:equipmentKey()}:{id});return true;
     },
     remove(id) {
       const index = entryAt(id);
