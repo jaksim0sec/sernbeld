@@ -7086,7 +7086,7 @@ var Combat = class {
   }
   equipCycle(library,id){
     const cycle=this.cycleFor(library),entry=id===null?null:library.get(id);
-    if(id!==null&&entry?.version!==3)return {ok:false,reason:'invalid cycle'};
+    if(id!==null&&(entry?.version!==3||library.canEquipCycle?.(id)===false))return {ok:false,reason:'invalid cycle'};
     const result=cycle.equip(entry?.config??null);
     if(!result.ok)return result;
     if(!library.equipCycle(id))return {ok:false,reason:'invalid cycle'};
