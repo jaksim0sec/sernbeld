@@ -78,7 +78,7 @@ for(const body of ['male','female']){
   const lidX=lid.base.filter((x,i)=>i%3===0&&x>0),lidY=lid.base.filter((_,i)=>i%3===1);
   layouts[name]={width:Math.max(...lidX)-Math.min(...lidX),gap:2*Math.min(...lidX),top:Math.max(...lidY)};
   const {start,columns,rows}=lid.previewStrips[1];
-  const lidThickness=i=>lid.base[(start+i*rows)*3+1]-lid.base[(start+i*rows+rows-1)*3+1];
+  const lidThickness=i=>lid.base[(start+i*rows+rows-1)*3+1]-lid.base[(start+i*rows)*3+1];
   const inkWidth=Math.max(...Array.from({length:columns},(_,i)=>lidThickness(i)));
   assert(inkWidth<layouts[name].width*.105,'The lid stroke is too heavy for the eye width');
   for(const end of [0,columns-1]){
