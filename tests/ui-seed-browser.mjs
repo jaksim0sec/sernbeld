@@ -51,9 +51,12 @@ try {
   await page.locator('#bag').waitFor({state:'hidden'});
   await page.locator('#skillsBtn').click();
   await page.locator('#skillWorkbench').waitFor({state:'visible'});
-  await checkIcons(['#skillClose','#skillPreview','#skillSave','.skill-slot.is-empty']);
+  assert.equal(await page.locator('#skillStage').getAttribute('data-editor-mode'),'idle');
+  assert(await page.locator('#skillOptions').isHidden(),'editor must start with only the orbit');
+  assert(await page.locator('#skillClose svg path').count(),'back chevron missing');
+  assert.equal(await page.locator('.skill-slot.is-empty svg').count(),0,'empty slots should have no plus icon');
   const existing=page.locator('.skill-slot:not(.is-empty)').first();
-  if(await existing.count()){await existing.click();await page.locator('.skill-mini-remove').click();}
+  while(await existing.count()){await existing.click();await page.locator('.skill-mini-remove').click();}
   await page.locator('.skill-slot.is-empty').first().click();
   await page.locator('#skillOptions').waitFor({state:'visible'});
   assert.equal(await page.locator('.skill-slot:not(.is-empty)').count(),0,'opening picker must not insert automatically');
@@ -65,7 +68,9 @@ try {
   assert.equal(await page.locator('.skill-palette-tile:disabled').count(),0);
   await page.screenshot({path:'test-results/ui-seed/palette-'+width+'.png'});
   await page.locator('.skill-palette-tile[data-fragment-id="thrust"]').click();
-  await checkIcons(['.skill-mini-remove']);
+  assert.equal(await page.locator('#skillStage').getAttribute('data-editor-mode'),'slot');
+  assert(await page.locator('#skillSlotDone').isVisible()&&await page.locator('.skill-mini-remove').isVisible(),'slot footer missing');
+  assert(await page.locator('#skillEquip').isHidden()&&await page.locator('#skillPreview').isHidden(),'core actions leaked into slot editor');
   // Filled slots represent registered game content, not the shared UI control symbol.
   const fragmentIcon=await page.evaluate(async()=>{
     const {skillFragmentIcon}=await import('./src/core/skill-fragments.js');
@@ -87,41 +92,45 @@ try {
   assert.equal(fragmentIcon.fill,'none');assert(fragmentIcon.stroke&&fragmentIcon.stroke!=='none','fragment stroke missing');
   const glass=await page.locator('.skill-slot.is-selected .skill-slot-face').evaluate(el=>{
     const m=el.querySelector('.skill-slot-mana'),s=getComputedStyle(el),n=getComputedStyle(m),r=el.getBoundingClientRect(),mr=m.getBoundingClientRect();
-    return {mana:m.textContent,background:s.backgroundImage,ink:s.color,weight:Number(n.fontWeight),contained:mr.left>=r.left-1&&mr.right<=r.right+1,oldPill:!!el.parentElement.querySelector('.skill-slot-share')};
+    return {mana:m.textContent,background:s.backgroundImage,ink:s.color,weight:Number(n.fontWeight),opacity:Number(n.opacity),glow:n.textShadow,contained:mr.left>=r.left-1&&mr.right<=r.right+1,oldPill:!!el.parentElement.querySelector('.skill-slot-share')};
   });
   assert.equal(glass.mana,'4');assert(glass.background.includes('radial-gradient'));
-  assert.equal(glass.ink,'rgb(228, 252, 255)');assert(glass.weight>=750&&glass.contained&&!glass.oldPill);
+  assert.equal(glass.ink,'rgb(228, 252, 255)');assert(glass.weight>=850&&glass.opacity>0&&glass.opacity<.5&&glass.glow!=='none'&&glass.contained&&!glass.oldPill);
   const toolbarBounds=await page.evaluate(()=>{
     const r=s=>document.querySelector(s).getBoundingClientRect();
     const tools=r('.skill-tools'),stage=r('#skillStage'),library=r('.skill-cycle-library'),close=r('#skillClose'),circle=r('#skillMain'),sheet=r('#skillOptions');
     const intersects=(a,b)=>a.left<b.right-1&&a.right>b.left+1&&a.top<b.bottom-1&&a.bottom>b.top+1;
-    const controls=[...document.querySelectorAll('.skill-tools .skill-tool')].map(n=>n.getBoundingClientRect());
+    const controls=[...document.querySelectorAll('.skill-tools .skill-tool:not([hidden])')].map(n=>n.getBoundingClientRect());
     const slot=document.querySelector('.skill-slot.is-selected'),slotRect=slot.getBoundingClientRect();
     const hit=document.elementFromPoint(slotRect.x+slotRect.width/2,slotRect.y+slotRect.height/2);
-    return {inside:tools.top>=stage.top&&tools.right<=stage.right+1&&tools.bottom<=stage.bottom+1,overlap:intersects(tools,library)||intersects(tools,close)||intersects(tools,circle)||intersects(tools,sheet),compact:tools.height<=Math.max(...controls.map(c=>c.height))+12,controlsInside:controls.every(c=>c.left>=tools.left-1&&c.right<=tools.right+1),slotReachable:slot.contains(hit),glass:getComputedStyle(document.querySelector('.skill-tools')).backgroundImage};
+    return {inside:tools.top>=stage.top&&tools.right<=stage.right+1&&tools.bottom<=stage.bottom+1,overlap:intersects(tools,library)||intersects(tools,close)||intersects(tools,circle),withinSheet:tools.top>=sheet.top&&tools.bottom<=sheet.bottom+1&&tools.left>=sheet.left&&tools.right<=sheet.right+1,compact:tools.height<=Math.max(...controls.map(c=>c.height))+12,controlsInside:controls.every(c=>c.left>=tools.left-1&&c.right<=tools.right+1),slotReachable:slot.contains(hit),glass:getComputedStyle(document.querySelector('.skill-tools')).backgroundImage};
   });
   assert(toolbarBounds.inside&&!toolbarBounds.overlap,'toolbar overlaps exit, library, orbit or sheet');
-  assert(toolbarBounds.compact&&toolbarBounds.controlsInside,'toolbar must stay a compact single row');
+  assert(toolbarBounds.compact&&toolbarBounds.controlsInside&&toolbarBounds.withinSheet,'context actions must stay inside the editor footer');
   assert(toolbarBounds.slotReachable,'selected slot is obscured by another UI layer');
-  assert(toolbarBounds.glass.includes('gradient'),'toolbar glass missing');
+  assert.equal(toolbarBounds.glass,'none','context actions must not use a redundant glass toolbar');
   if(height>width){
     const rects=await page.evaluate(()=>{const rect=s=>{const r=document.querySelector(s).getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right};};return {sheet:rect('#skillOptions'),circle:rect('#skillMain'),stage:rect('#skillStage'),tools:rect('.skill-tools')};});
     assert(Math.abs(rects.sheet.bottom-rects.stage.bottom)<2,'portrait inspector must be bottom anchored');
     assert(rects.circle.bottom<=rects.sheet.top+2,'sheet covers the orbit');
-    assert(rects.tools.bottom<=rects.circle.top+2,'top toolbar overlaps orbit');
+    assert(rects.tools.top>=rects.sheet.top,'footer outside sheet');
   }
-  await page.getByLabel('상세 패널 접기',{exact:true}).click();
+  await page.locator('#skillSlotDone').click();
   await page.locator('#skillOptions').waitFor({state:'hidden'});
   assert.equal(await page.locator('.skill-slot:not(.is-empty)').count(),1,'closing panel changed the draft');
   await page.locator('.skill-slot:not(.is-empty)').first().click();
   await page.locator('#skillOptions').waitFor({state:'visible'});
   assert((await page.locator('#skillManaRing').evaluate(el=>el.style.getPropertyValue('--skill-mana-gradient'))).includes('conic-gradient'));
   await page.screenshot({path:'test-results/ui-seed/spell-'+width+'.png'});
-  await page.locator('#skillSave').click();
-  assert(await page.locator('#skillSave').evaluate(el=>el.classList.contains('saved')),'save did not succeed');
-  await page.locator('#skillClose').click();
+  await page.locator('#skillCore').click();
+  assert.equal(await page.locator('#skillStage').getAttribute('data-editor-mode'),'core');
+  await checkIcons(['#skillPreview']);
+  assert(await page.locator('#skillEquip').isVisible()&&await page.locator('#skillSlotDone').isHidden(),'wrong core footer');
+  assert.equal(await page.locator('.skill-core-rune').count(),30,'capacity ring missing');
+  assert(await page.locator('.skill-core-rune.is-lit').count()>0,'capacity runes not lit');
+  await page.locator('#skillEquip').click();
   await page.locator('#skillWorkbench').waitFor({state:'hidden'});
-  await page.locator('#skillSatellite').click();
+  await page.locator('#skillsBtn').click();
   await page.locator('#skillWorkbench').waitFor({state:'visible'});
   assert(await page.locator('.skill-slot:not(.is-empty)').count()>0,'saved action missing');
   await page.locator('#skillClose').click();
@@ -144,7 +153,7 @@ try {
  const dragSlot=async(from,to)=>{const a=await page.locator('[data-slot="'+from+'"]').boundingBox(),b=await page.locator('[data-slot="'+to+'"]').boundingBox();await page.mouse.move(a.x+a.width/2,a.y+a.height/2);await page.mouse.down();await page.mouse.move(b.x+b.width/2,b.y+b.height/2,{steps:12});await page.mouse.up();};
  await dragSlot(1,0);assert.match(await page.locator('[data-slot="0"]').getAttribute('aria-label'),/6 MP/);
  await dragSlot(0,1);assert.match(await page.locator('[data-slot="1"]').getAttribute('aria-label'),/6 MP/);
- await page.locator('#skillSave').click();
+ await page.locator('#skillCore').click();
  await page.locator('#skillEquip').click();
  await page.locator('#skillWorkbench').waitFor({state:'hidden'});
  const saved=await page.evaluate(()=>__dev.skills.library.equippedCycle());
@@ -192,8 +201,9 @@ try {
  // Delete through the real UI, then reload: world import must not resurrect it.
  await page.locator('#skillsBtn').click();
  await page.locator('#skillWorkbench').waitFor({state:'visible'});
+ await page.locator('.skill-weapon-pill').click();
  page.once('dialog',d=>d.accept());
- await page.locator('.skill-tools button',{hasText:'삭제'}).click();
+ await page.locator('.skill-record-menu button',{hasText:'저장한 마법진 삭제'}).click();
  assert.equal(await page.evaluate(id=>__dev.skills.library.get(id),saved.id),null);
  await page.locator('#skillClose').click();
  await page.reload({waitUntil:'domcontentloaded'});
