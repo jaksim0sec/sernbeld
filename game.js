@@ -55131,7 +55131,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   const labSave={data:JSON.parse(JSON.stringify(Save.data)),write:()=>true};
   delete labSave.data.regionEntities;delete labSave.data.stats;delete labSave.data.equippedSkillCycles;
   const labCycleKey='sernbeld.motionLab.cycles.v3';
-  const labSkills=createSkillLibrary(labSave),labSkillKey='sernbeld.motionLab.skill.v2',labSkillId='motion-lab-custom';
+  const labSkills=createSkillLibrary(labSave);
   try{
     const data=JSON.parse(localStorage.getItem(labCycleKey));
     if(data&&Array.isArray(data.entries)){
@@ -55147,10 +55147,6 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     }
   }catch{}
   labSave.write=()=>{try{localStorage.setItem(labCycleKey,JSON.stringify({entries:labSkills.list().filter(e=>e.version===3),equipped:labSave.data.equippedSkillCycle??null,bindings:labSave.data.equippedSkillCycles??null}));}catch{}return true;};
-  try{const saved=JSON.parse(localStorage.getItem(labSkillKey));if(saved?.id===labSkillId)labSkills.put(saved);}catch{}
-  let ownSkill=labSkills.get(labSkillId);
-  const worldSkill=labSkills.get('workbench-thrust');
-  const savedLabSkill=()=>ownSkill??worldSkill;
   labSave.data.settings.view="third";
   const labQuality=graphicsKey(labSave.data.settings.graphics),graphics=GRAPHICS[labQuality];
   scene.background=new Color(0xa7acb1);
@@ -55205,7 +55201,19 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     if(colliding.length)return false;
     return !(WorldCollision?.staticSweep(from.x,from.z,from.y,to.x-from.x,to.z-from.z,null,body.radius,body.height)?.length);
   };
-  let encounter=false,opponents=[],trainingReaction=null;
+  let encounter=false,opponents=[],trainingReaction=null,opponentConfigKey='';
+  const encounterSettings={count:2,difficulty:'normal',health:null};
+  const encounterDifficulties={easy:{power:.65,speed:.85,cooldown:1.4},normal:{power:1,speed:1,cooldown:1},hard:{power:1.4,speed:1.15,cooldown:.75}};
+  function configuredOpponents(){
+    const difficulty=encounterDifficulties[encounterSettings.difficulty];
+    return Array.from({length:encounterSettings.count},(_,i)=>{
+      const base=labOpponents[i%labOpponents.length],row=Math.floor(i/2);
+      return {...base,id:row?base.id+'-'+(row+1):base.id,name:row?base.name+' '+(row+1):base.name,
+        x:base.x+row*2.5,z:base.z-row*1.25,
+        health:encounterSettings.health??base.health,basePower:base.basePower*difficulty.power,
+        speed:base.speed*difficulty.speed,cooldown:base.cooldown*difficulty.cooldown,opening:base.opening*difficulty.cooldown};
+    });
+  }
   const trainingTarget=createLabTrainingTarget({ground:fixtures.height,clear:clearLab});
   let counterWind=0,counterCooldown=0,queuedCast=false;
   let statCounter=false,statLog=[],statResult=null;
@@ -55289,7 +55297,12 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     encounter=combatPosition==='encounter';document.body.classList.toggle('lab-combat-active',encounter);trainingActor.group.visible=!encounter;arenaLine.visible=encounter;
     statLog=[];statResult=null;
     if(encounter){
-      if(!opponents.length)opponents=labOpponents.map(profile=>{
+      const key=JSON.stringify(encounterSettings);
+      if(key!==opponentConfigKey){
+        for(const enemy of opponents){labEntities.remove(enemy.profile.id);enemy.actor.dispose();}
+        opponents=[];opponentConfigKey=key;
+      }
+      if(!opponents.length)opponents=configuredOpponents().map(profile=>{
         const actor=makeCharacter(resolveNpcAppearance(profile).character);
         actor.group.name=profile.id;actor.setLOD(labQuality==='high'?1:2);scene.add(actor.group);
         const enemy=createLabCombatant({T:three_module_exports,profile,actor,registry:labEntities,motions:motionRegistry,resolver,
@@ -55322,7 +55335,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   const skillRow=document.createElement('div');skillRow.className='motion-lab-quick-row';const customButton=document.createElement('button');customButton.type='button';customButton.id='motionLabCustomCast';customButton.textContent='제작 기술 시전';customButton.title='저장한 기술 또는 기본 테스트 기술을 실제 자원으로 시전';
   skillRow.append(customButton);const castBar=document.createElement('div');castBar.id='motionLabCastBar';castBar.append(skillRow);const fightRow=document.createElement('div');fightRow.className='motion-lab-fight-row';fightRow.append(fightButton,combatStatus);castBar.append(fightRow);previewBar.prepend(castBar);
   new ResizeObserver(()=>previewBar.style.setProperty('--lab-sticky-height',castBar.offsetHeight+'px')).observe(castBar);
-  let statReport=null,statInputs=[],skillSource=null,syncBlocks=()=>{},attemptCast=()=>{};
+  let attemptCast=()=>{};
   let labPreviousView=null;
   labSkills.bindEquipmentContext(()=>avatars.authoredContext());
   const labWorkbench=createSkillWorkbench({
@@ -55336,256 +55349,41 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     leave:()=>{avatars.setThird(labPreviousView.third,{persist:false});player.yaw=labPreviousView.yaw;player.pitch=labPreviousView.pitch;input.releaseInput();input.lookOnly=false;previewBar.hidden=!ui.travel.hidden;}
   });
   {
-    const label=document.createElement('p');label.className='lab-mode-hint';previewBar.append(label);
-    const controls=document.createElement('div');controls.style.cssText='display:flex;flex-wrap:wrap;gap:.3rem;align-items:center;margin:.35rem 0';
-    function pick(id,title,options){const wrap=document.createElement('label');wrap.textContent=title+' ';const select=document.createElement('select');select.id=id;select.style.cssText='font-size:inherit;padding:.3rem;background:#303238;color:white;border:0;border-radius:.35rem';for(const [value,name] of options){const opt=document.createElement('option');opt.value=value;opt.textContent=name;select.append(opt);}wrap.append(select);controls.append(wrap);statInputs.push(select);return select;}
-    const mana=pick('statLabMana','마나',[[0,'0 (무마력)'],[5,'5'],[10,'10'],[20,'20'],[50,'50'],[100,'100']]);
-    const nature=pick('statLabNature','마력 성질',manaNatureProfiles.map(p=>[p.id,p.name]));
-    const repeat=pick('statLabRepeat','반복',[[1,'1'],[2,'2'],[3,'3']]);
-    const speed=pick('statLabSpeed','속도',[[1,'1×'],[.75,'.75×'],[1.25,'1.25×']]);
-    const power=pick('statLabPower','위력',[[1,'1×'],[.75,'.75×'],[1.25,'1.25×']]);
-    const distribution=pick('statLabDistribution','배분',[['even','균등'],['last','마지막']]);
-    // Developer-only block composer; the production workbench is unchanged.
-    const editor=document.createElement('div');editor.id='motionLabBlocks';
-    const mpBlock=document.createElement('div');mpBlock.className='lab-block lab-skill-settings';
-    const nameLabel=document.createElement('label');nameLabel.textContent='스킬 이름';
-    const skillName=document.createElement('input');skillName.type='text';skillName.maxLength=32;skillName.value=ownSkill?.name??'내 스킬';
-    nameLabel.append(skillName);mpBlock.append(nameLabel,mana.parentElement);editor.append(mpBlock);
-    const linked=document.createElement('div');linked.className='lab-block';editor.append(linked);
-    const linkedTitle=document.createElement('strong');linked.append(linkedTitle);
-    const linkedFields=document.createElement('div');linkedFields.className='lab-block-fields';linkedFields.append(...[nature,repeat,speed,power,distribution].map(el=>el.parentElement));linked.append(linkedFields);
-    const stack=document.createElement('div');stack.className='lab-block-stack';stack.hidden=true;editor.append(stack);
-    const tools=document.createElement('div');tools.className='lab-block-fields lab-block-tools';editor.insertBefore(tools,stack);
-    const info=document.createElement('div');info.className='lab-block-info';info.setAttribute('role','status');castBar.append(info);
-    const notice=document.createElement('div');notice.className='lab-block-info';notice.setAttribute('role','status');castBar.append(notice);
-    const actionBudget=document.createElement('div');actionBudget.className='lab-block-info';editor.append(actionBudget);
-    const choices=skillFragments.list().filter(f=>f.availability==='production'&&f.unlock.type==='basic').map(f=>[f.id,f.name]);
-    const scales=[[1,'1×'],[.75,'.75×'],[1.25,'1.25×']];
-    let actions=[],dynamicControls=[],choiceKey=null,draftInitialized=false;
-    const fresh=()=>{const authority=avatars.authoredContext(),id=avatars.gestureLab?.equippedFragmentId;return {action:productionSkillFragment(id,authority)?id:choices.find(([key])=>key!=='thrust'&&productionSkillFragment(key,authority))?.[0]??'thrust',repeat:1,speed:1,power:1,share:100,manaNature:nature.value};};
-    const balance=()=>actions.forEach((a,i)=>{a.share=Math.floor(100/actions.length)+(i<100%actions.length?1:0);});
-    const config=()=>({discipline:'physical',manaInjection:+mana.value,actions:actions.map(a=>({...a}))});
-    const busy=()=>!!(combat.skillRunner?.isActive()||avatars.gestureLab?.active||combat.swing);
-    function control(parent,text,aria,fn,blocked=false,track=true){
-      const b=document.createElement('button');b.type='button';b.textContent=text;b.setAttribute('aria-label',aria);b.title=aria;b.onclick=fn;b.disabled=blocked;b.dataset.blockUnavailable=blocked?'1':'0';parent.append(b);if(track)dynamicControls.push(b);return b;
-    }
-    const add=control(tools,'+ 행동 추가','행동 블록 추가',()=>{
-      if(skillSource.value!=='blocks')enterBlocks();
-      if(actions.length<MAX_PHYSICAL_ACTIONS){actions.push(fresh());balance();renderBlocks();}
-    },false,false);add.id='motionLabAddBlock';
-    const equal=control(tools,'균등 배분','마나 균등 배분',()=>{balance();renderBlocks();},false,false);equal.id='motionLabBalanceBlocks';
-    const saveBlock=control(tools,'저장하고 장착','제작 기술 저장',()=>{
-      try{
-        ownSkill=labSkills.put({id:labSkillId,name:skillName.value.trim(),discipline:'physical',version:2,config:config()});
-        try{localStorage.setItem(labSkillKey,JSON.stringify(ownSkill));statResult=ownSkill.name+' 저장·장착 완료';}
-        catch{statResult=ownSkill.name+' 장착 완료 · 이 세션에서 사용 가능';}
-        castProgress=null;skillSource.value='saved';setPanelExpanded(false);syncSkillSource();
-      }catch{statResult='이 조합을 저장할 수 없어';}
-    },false,false);
-    const move=(from,to)=>{if(busy()||from===to||to<0||to>=actions.length)return;actions.splice(to,0,actions.splice(from,1)[0]);renderBlocks();};
-    function renderBlocks(){
-      stack.replaceChildren();dynamicControls=[];choiceKey=null;
-      actions.forEach((a,i)=>{
-        const card=document.createElement('div');card.className='lab-block';card.dataset.labBlock=String(i);
-        const top=document.createElement('div');top.className='lab-block-header';card.append(top);
-        const handle=control(top,'⠿','블록 '+(i+1)+' 드래그',()=>{});handle.className='lab-block-handle';
-        let pointer=null;
-        handle.onpointerdown=e=>{if(handle.disabled||e.button!==0)return;pointer=e.pointerId;handle.setPointerCapture(pointer);card.classList.add('is-dragging');e.preventDefault();};
-        const end=e=>{if(pointer!==e.pointerId)return;pointer=null;card.classList.remove('is-dragging');if(e.type==='pointercancel')return;const target=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-lab-block]');if(target&&stack.contains(target))move(i,+target.dataset.labBlock);};
-        handle.onpointerup=end;handle.onpointercancel=end;
-        const title=document.createElement('strong');title.textContent=String(i+1).padStart(2,'0');top.append(title);
-        control(top,'↑','블록 '+(i+1)+' 위로',()=>move(i,i-1),i===0);
-        control(top,'↓','블록 '+(i+1)+' 아래로',()=>move(i,i+1),i===actions.length-1);
-        control(top,'복제','블록 '+(i+1)+' 복제',()=>{if(actions.length<MAX_PHYSICAL_ACTIONS){actions.splice(i+1,0,{...a});balance();renderBlocks();}},actions.length>=MAX_PHYSICAL_ACTIONS);
-        control(top,'삭제','블록 '+(i+1)+' 삭제',()=>{actions.splice(i,1);balance();renderBlocks();});
-        const row=document.createElement('div');row.className='lab-block-fields lab-block-settings';card.append(row);
-        function field(key,name,opts,numeric=false){
-          const label=document.createElement('label');if(key!=='action')label.textContent=name+' ';const el=document.createElement('select');el.dataset.blockField=key;
-          for(const [value,text] of opts){const option=document.createElement('option');option.value=value;option.textContent=text;el.append(option);}
-          el.value=String(a[key]);el.setAttribute('aria-label','블록 '+(i+1)+' '+name);el.onchange=()=>{a[key]=numeric?+el.value:el.value;syncBlocks();};label.append(el);if(key==='action'){label.className='lab-action-choice';top.insertBefore(label,top.children[2]);}else row.append(label);dynamicControls.push(el);
-        }
-        field('action','행동',choices);field('repeat','반복',[[1,'1'],[2,'2'],[3,'3']],true);field('speed','속도',scales,true);field('power','위력',scales,true);field('manaNature','성질',manaNatureProfiles.map(p=>[p.id,p.name]));
-        const label=document.createElement('label');label.textContent='마나 % ';const share=document.createElement('input');share.type='number';share.min='0';share.max='100';share.step='1';share.value=String(a.share);share.dataset.blockField='share';
-        share.setAttribute('aria-label','블록 '+(i+1)+' 마나 비율');
-        share.oninput=()=>{if(share.value==='')return;const next=rebalanceShare(actions,i,+share.value);next.forEach((item,index)=>{actions[index].share=item.share;const input=stack.querySelector('[data-lab-block="'+index+'"] [data-block-field="share"]');if(input)input.value=String(item.share);});syncBlocks();};
-        share.onchange=()=>{share.value=String(a.share);};label.append(share);row.append(label);dynamicControls.push(share);stack.append(card);
-      });
-      if(!actions.length){const empty=document.createElement('div');empty.textContent='행동 블록을 추가해 줘';stack.append(empty);}
-      syncBlocks();
-    }
-    function enterBlocks(){
-      skillSource.value='blocks';setPanelExpanded(true);
-      if(!busy()){castProgress=null;statResult=null;}
-      if(!draftInitialized){
-        if(ownSkill){
-          actions=ownSkill.config.actions.map(action=>({...action,manaNature:action.manaNature??nature.value}));
-          mana.value=String(ownSkill.config.manaInjection);
-        }else{
-          actions=[fresh()];
-          if(skillFragments.get(actions[0].action)?.minManaPerStep&&+mana.value===0)mana.value='5';
-        }
-        draftInitialized=true;
-      }
-      renderBlocks();syncSkillSource();
-    }
-    syncBlocks=()=>{
-      if(!skillSource)return;
-      const blocked=busy(),saved=skillSource.value==='saved',composite=skillSource.value==='blocks';
-      const entry=savedLabSkill(),authority=avatars.authoredContext(),actor=skillActorFromStats(player.stats,{physicalControl:3});
-      const cfg=composite?config():saved?entry?.config:null;
-      const weaponTypes=cfg?skillWeaponTypes(cfg):null;
-      const mixed=weaponTypes?.length===0;
-      const fullActor={...actor,mana:actor.maxMana,stamina:player.stats.maximum('stamina')};
-      const draft=composite?validateStoredSkill(cfg,fullActor):null;
-      editor.hidden=saved;linked.hidden=composite;stack.hidden=!composite;equal.hidden=saveBlock.hidden=nameLabel.hidden=!composite;
-      for(const el of statInputs)el.disabled=saved||blocked;
-      skillName.disabled=blocked;
-      for(const el of dynamicControls)el.disabled=saved||blocked||el.dataset.blockUnavailable==='1';
-      add.disabled=saved||blocked||(composite&&actions.length>=MAX_PHYSICAL_ACTIONS);equal.disabled=saved||blocked||!actions.length;skillSource.disabled=blocked;
-      const addText=composite?'＋ 행동 추가 ('+actions.length+'/'+MAX_PHYSICAL_ACTIONS+')':'＋ 조합 시작';if(add.textContent!==addText)add.textContent=addText;
-      if(composite){
-        const key=String(authority?.equipmentKey??'')+'|'+String(authority?.weaponType??'');
-        if(key!==choiceKey){
-          choiceKey=key;
-          for(const select of stack.querySelectorAll('[data-block-field="action"]')){
-            for(const opt of select.options)opt.disabled=!productionSkillFragment(opt.value,authority);
-          }
-        }
-      }
-      const selected=skillFragments.get(avatars.gestureLab?.equippedFragmentId);
-      const currentName=selected?.name??avatars.gestureLab?.selectedRecord?.label??'기본 찌르기';
-      if(linkedTitle.textContent!==currentName)linkedTitle.textContent=currentName;
-      const savedName=entry?.name??'저장된 스킬 없음';
-      if(savedOption.textContent!==savedName)savedOption.textContent=savedName;
-      const canEquip=!!(saved&&weaponTypes?.length&&!weaponTypes.includes(authority?.weaponType));
-      equipSaved.hidden=!canEquip;equipSaved.disabled=blocked;
-      buildSkill.disabled=blocked;buildSkill.hidden=composite&&!previewBar.classList.contains('lab-collapsed');
-      const createLabel=composite?'조합으로 돌아가기':ownSkill?'내 스킬 편집':'내 스킬 만들기';
-      if(buildSkill.textContent!==createLabel)buildSkill.textContent=createLabel;
-      let message='선택한 행동 · '+currentName;
-      let blockValid=!saved||!!entry;
-      if(cfg){
-        const validation=validateSkill(cfg,actor,authority);blockValid=validation.ok;
-        let errors=validation.errors.map(explainSkillError);
-        if(mixed)errors=['한 스킬에는 같은 무기로 쓸 수 있는 행동을 골라 줘'];
-        else if(weaponTypes?.length&&!weaponTypes.includes(authority?.weaponType))errors=[weaponName(weaponTypes[0])+' 장착 필요'];
-        const title=composite?actions.length+'개 행동':entry.name;
-        const cost=draft?.cost??validation.cost;
-        message=title+' · MP '+cost.mana+' / SP '+cost.stamina+(blockValid?'':' · '+[...new Set(errors)].join(' / '));
-      }else if(saved)message='내 스킬 만들기에서 조합을 먼저 저장해 줘';
-      saveBlock.disabled=blocked||mixed||!draft?.ok||!skillName.value.trim();
-      if(composite&&draft?.ok&&!previewBar.classList.contains('lab-collapsed')&&validateSkill(cfg,fullActor,authority).ok){
-        const plan=compileSkill(cfg,fullActor,authority);
-        const allocation=actions.map((action,index)=>{
-          const mana=plan.steps.filter(step=>step.actionIndex===index).reduce((sum,step)=>sum+step.mana,0);
-          return skillFragments.get(action.action).name+' '+mana+' MP';
-        }).join(' → ');
-        if(actionBudget.textContent!==allocation)actionBudget.textContent=allocation;
-      }else if(actionBudget.textContent)actionBudget.textContent='';
-      const castText=composite?'조합 시험':saved?'내 스킬 시전':'실전 시전';
-      if(customButton.textContent!==castText)customButton.textContent=castText;
-      customButton.disabled=!blockValid||blocked||combat.downed||reactionLocked(combat.reaction)||player.mode!=='walk'||player.swimming||!!player.traversal;
-      if(info.textContent!==message)info.textContent=message;
-      const detail=combat.castLocked?''
-        : castProgress?.state==='interrupted'?castProgress.message
-        : castProgress?.state==='finished'?castProgress.count+'단계 시전 완료 · 피해 '+Math.round(statLog.reduce((sum,stage)=>sum+stage.damage,0))
-        : statResult??'';
-      if(notice.textContent!==detail)notice.textContent=detail;
-      notice.hidden=!detail;
-    };
-    mana.onchange=syncBlocks;skillName.oninput=syncBlocks;
-    previewBar.append(editor);
-    const button=(text,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=text;b.style.cssText='background:#35373c;color:white;border:0;border-radius:.4rem;padding:.4rem .55rem;font-size:inherit';b.onclick=fn;controls.append(b);return b;};
-    button('인형 앞에서 연습',()=>{reset(true);setPanelExpanded(false);});const counter=button('반격 OFF',()=>{statCounter=!statCounter;counter.textContent=statCounter?'반격 ON':'반격 OFF';counterWind=counterCooldown=0;});
-    skillSource=document.createElement('select');skillSource.id='motionLabSkillSource';skillSource.setAttribute('aria-label','시전할 기술');
-    for(const [value,name] of [['equipped','장착한 행동'],['blocks','조합 편집'],['saved','내 스킬']]){
-      const opt=document.createElement('option');opt.value=value;opt.textContent=name;skillSource.append(opt);
-    }
-    const savedOption=skillSource.options[2];
-    if(ownSkill)skillSource.value='saved';
-    const weaponName=type=>({sword:'한손검',greatsword:'대검',bow:'활',wand:'마법봉',spear:'장창'})[type]??type;
-    function skillWeaponTypes(cfg){
-      const actions=cfg.actions?.map(action=>action.action)??[cfg.baseAction];
-      const requirements=actions.map(id=>skillFragments.get(id)?.weaponTypes).filter(types=>types?.length);
-      return requirements.length?requirements[0].filter(type=>requirements.every(types=>types.includes(type))):null;
-    }
-    const equipSaved=control(skillRow,'맞는 무기 장착','저장 스킬 무기 장착',()=>{
-      const entry=savedLabSkill(),type=entry&&skillWeaponTypes(entry.config)?.[0];
-      if(type)avatars.gestureLab?.equipWeapon(type);
-      syncBlocks();
-    },false,false);
-    const buildSkill=control(skillRow,'내 스킬 만들기','내 스킬 만들기 또는 편집',enterBlocks,false,false);
-    skillSource.style.cssText='font-size:inherit;padding:.3rem;background:#303238;color:white;border:0;border-radius:.35rem';
-    skillRow.prepend(skillSource);
-    button('참조 재생',()=>{const lab=avatars.gestureLab;if(combat.skillRunner?.isActive()||combat.swing||combat.downed||lab?.active)return;const ok=lab?.attack();if(ok){statLog=[];statResult='원본 참조 재생 · 실제 자원 소비·피해 없음';}});
-
+    const controls=document.createElement('div');controls.id='motionLabEncounterSettings';
+    controls.style.cssText='display:flex;flex-wrap:wrap;gap:.4rem;align-items:center';
+    const field=(title,el)=>{const label=document.createElement('label');label.style.cssText='display:flex;align-items:center;gap:.25rem';label.textContent=title;el.style.cssText='min-height:2.75rem;max-width:8rem;background:#303238;color:white;border:0;border-radius:.4rem;padding:.3rem;font:inherit';label.append(el);controls.append(label);return el;};
+    const pick=(id,title,options)=>{const el=document.createElement('select');el.id=id;for(const [value,name] of options){const opt=document.createElement('option');opt.value=value;opt.textContent=name;el.append(opt);}return field(title,el);};
+    const count=pick('motionLabEnemyCount','적 수',Array.from({length:6},(_,i)=>[i+1,(i+1)+'명']));count.value='2';
+    const difficulty=pick('motionLabDifficulty','난이도',[['easy','쉬움'],['normal','보통'],['hard','어려움']]);difficulty.value='normal';
+    const health=document.createElement('input');health.id='motionLabEnemyHealth';health.type='number';health.min='1';health.max='5000';health.step='1';health.placeholder='기본';health.style.width='5rem';field('적 체력',health);
+    count.onchange=()=>{encounterSettings.count=+count.value;};
+    difficulty.onchange=()=>{encounterSettings.difficulty=difficulty.value;};
+    health.onchange=()=>{encounterSettings.health=health.value===''?null:Math.min(5000,Math.max(1,Math.round(Number(health.value)||1)));health.value=encounterSettings.health??'';};
+    const note=document.createElement('div');note.textContent='전투 시작·재시작 시 적용 · 체력 공란은 적 종류별 기본값';note.style.cssText='width:100%;color:#bcbcbc';controls.append(note);
+    const button=(label,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;controls.append(b);return b;};
+    button('인형 앞에서 연습',()=>{reset(true);setPanelExpanded(false);});
+    const counter=button('반격 OFF',()=>{statCounter=!statCounter;counter.textContent=statCounter?'반격 ON':'반격 OFF';counterWind=counterCooldown=0;});
     previewBar.append(controls);
-    const collapse=document.createElement('button');
-    collapse.type='button';collapse.textContent='접기';collapse.setAttribute('aria-expanded','true');
-    collapse.style.cssText='background:#363636;color:white';
+    const collapse=document.createElement('button');collapse.type='button';collapse.id='motionLabToggleSettings';collapse.textContent='접기';collapse.setAttribute('aria-expanded','true');
     skillRow.append(collapse);
-    setPanelExpanded=expanded=>{
-      collapse.setAttribute('aria-expanded',String(expanded));
-      collapse.textContent=expanded?'접기':'장비';
-      previewBar.classList.toggle('lab-collapsed',!expanded);previewBar.scrollTop=0;
-    };
-    collapse.onclick=()=>{
-      const expanded=collapse.getAttribute('aria-expanded')==='false';
-      if(!expanded&&skillSource.value==='blocks'){
-        skillSource.value=savedLabSkill()?'saved':'equipped';
-        syncSkillSource();
-      }
-      setPanelExpanded(expanded);syncBlocks();
-    };
-    customButton.textContent='실전 시전';customButton.style.cssText='background:#eee;color:#161616;border:0;border-radius:.4rem;padding:.45rem .8rem;font-size:inherit';
-    statReport=document.createElement('div');statReport.style.cssText='white-space:pre-line;font-variant-numeric:tabular-nums;line-height:1.45;margin-top:.3rem';previewBar.append(statReport);
+    setPanelExpanded=expanded=>{collapse.setAttribute('aria-expanded',String(expanded));collapse.textContent=expanded?'접기':'장비·전투 설정';previewBar.classList.toggle('lab-collapsed',!expanded);previewBar.scrollTop=0;};
+    collapse.onclick=()=>setPanelExpanded(collapse.getAttribute('aria-expanded')==='false');
+    customButton.textContent='장착 기술 사용';customButton.title='장착한 기술 실행';
     attemptCast=customButton.onclick=()=>{
       const lab=avatars.gestureLab;
       if(skillCasting()||combat.swing||lab?.active){
         if(!combat.downed&&skillCasting()&&lab?.recovering&&!(combat.skillRunner?.nextAction()??lab.nextPaidAction))queuedCast=true;
         return;
       }
-      const denied=combat.downed?'쓰러져서 시전할 수 없어':reactionLocked(combat.reaction)?'피격 경직 중':player.swimming?'수영 중에는 시전할 수 없어':player.traversal||player.renderTraversal?'등반 중에는 시전할 수 없어':player.slide?'미끄러지는 중에는 시전할 수 없어':'';
-      if(denied){castProgress=null;statResult=denied;syncBlocks();return;}
-      const before=player.stats.current('mana'),sp=player.stats.current('stamina');
-      if(skillSource.value==='saved'){
-        const saved=savedLabSkill();
-        if(!saved?.config){statResult='내 스킬을 먼저 저장해 줘';return;}
-        statLog=[];const result=startCustomSkill(saved.config);
-        statResult=result.ok?saved.name+' · 소비 MP '+(before-player.stats.current('mana'))+' / SP '+(sp-player.stats.current('stamina')):'시전 거부: '+result.reason;
-        return;
-      }
-      if(skillSource.value==='blocks'){
-        statLog=[];const cfg=config(),v=validateSkill(cfg,skillActorFromStats(player.stats,{physicalControl:3}),avatars.authoredContext());
-        if(!v.ok){statResult='조립 오류: '+v.errors.join(' / ');return;}
-        const result=startCustomSkill(cfg);
-        statResult=result.ok?'조합 시험 · 소비 MP '+(before-player.stats.current('mana'))+' / SP '+(sp-player.stats.current('stamina')):'시전 거부: '+result.reason;
-        if(result.ok){setPanelExpanded(false);syncBlocks();}
-        return;
-      }
+      if(!combat.canAct())return;
       const record=lab?.selectedRecord;
-      if(!record){
-        const result=startCustomSkill({discipline:'physical',baseAction:'thrust',repeat:1,speed:1,power:1,manaInjection:0,energyDistribution:'even'});
-        statLog=[];statResult=result.ok?'기본 찌르기 · 소비 SP '+(sp-player.stats.current('stamina')):'시전 거부: '+result.reason;
-        return;
-      }
-      castProgress=null;statLog=[];const policy=labActionPolicy(record);
-      const plan=policy?createLabActionPlan(record,{mana:+mana.value,repeat:+repeat.value,speed:+speed.value,power:+power.value,distribution:distribution.value,nature:nature.value}):null;
-      if(policy&&(!plan||plan.cost.mana>before||plan.cost.stamina>sp)){
-        statResult=!plan?'각 마법 행동에 MP를 배분해 줘':plan.cost.mana>before?'현재 MP 부족':'현재 SP 부족';
-        syncBlocks();return;
-      }
-      const ok=lab.attack(policy?{mana:+mana.value,repeat:+repeat.value,speed:+speed.value,power:+power.value,distribution:distribution.value,nature:nature.value}:{nature:nature.value});
-      if(ok)statResult=policy?skillFragments.getByMotion(record.id).name+' · MP '+(before-player.stats.current('mana'))+' / SP '+(sp-player.stats.current('stamina'))+' 사용':'효과 참조 · 피해·마나 소비 없음';
-      else statResult='시전 거부: 자원, 장착, 이동 상태 확인';
+      if(!record){combat.attack();return;}
+      const policy=labActionPolicy(record);
+      const plan=policy?createLabActionPlan(record,{mana:10,repeat:1,speed:1,power:1,distribution:'even',nature:'focus'}):null;
+      if(policy&&!plan)return;
+      castProgress=null;statLog=[];
+      lab.attack(policy?{mana:10,repeat:1,speed:1,power:1,distribution:'even',nature:'focus'}:{nature:'focus'});
     };
-    const syncSkillSource=()=>{
-      label.hidden=skillSource.value!=='blocks';
-      label.textContent='위에서 아래 순서로 시전해. 조합 시험은 현재 MP·SP를 사용해.';
-      syncBlocks();
-    };
-    skillSource.onchange=()=>{if(skillSource.value==='blocks')enterBlocks();else syncSkillSource();};
-    syncSkillSource();
   }
   ui.renderTravel=()=>{
     $("systemMenuTitle").textContent="모션·전투 통합 테스트";
@@ -55600,7 +55398,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     add(avatars.mode==="third"?"1인칭으로 전환":"3인칭으로 전환",()=>{avatars.setThird(avatars.mode!=="third",{persist:false});ui.close(ui.travel);});
     add("카엘 항구로 돌아가기",()=>location.replace(motionLabURL(false)));
     const note=document.createElement("p");note.className="system-menu-note";
-    note.textContent="북쪽: 30°·45°·60° 경사와 90° 벽 / 서쪽: 수영 연못 / 남쪽: 계단과 높이별 턱 / 동쪽: 더미·불규칙 바위·연속 경사. 실전 전투 시작으로 녹슨 파수꾼과 잔뢰술사에게 도전할 수 있습니다. 상단에서 무기를 선택하고 마법진에서 순환 기술을 저장·장착합니다. J는 기본 공격, K는 순환 기술입니다. 기존 블록 조합은 개발자 참조 시험용입니다.";body.append(note);
+    note.textContent="북쪽: 30°·45°·60° 경사와 90° 벽 / 서쪽: 수영 연못 / 남쪽: 계단과 높이별 턱 / 동쪽: 더미·불규칙 바위·연속 경사. 실전 전투 시작으로 녹슨 파수꾼과 잔뢰술사에게 도전할 수 있습니다. 상단에서 장비와 적 수·난이도·체력을 설정하고 전투를 시작합니다. 마법진에서 순환 기술을 저장·장착할 수 있습니다. J는 기본 공격, K는 순환 기술입니다.";body.append(note);
   };
   const measureResolution=createAdaptiveDpr();
   const maxDpr=()=>Math.min(devicePixelRatio||1,graphics.dpr,labQuality==='high'?1.25:1);
@@ -55613,7 +55411,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   addEventListener("resize",resize);resize();
   hud.ready({name:"모션·전투 통합 테스트",subtitle:"개발자 모드 · 저장되지 않는 독립 공간"});
   hud.el.hint.textContent=IS_MOBILE?"왼쪽 드래그로 이동 · 오른쪽 드래그로 시점 · 달리기 버튼 탭은 회피, 누르고 있으면 달리기":"WASD 이동 · 드래그로 시점 · Shift 회피(누르고 있으면 달리기) · Space 점프 · J 기본 공격 · K 순환 기술 · Esc 메뉴";
-  let last=performance.now(),panelAt=-Infinity,panelState='',shadowAt=-Infinity,cameraTarget={engaged:false,target:null};
+  let last=performance.now(),shadowAt=-Infinity,cameraTarget={engaged:false,target:null};
   const combatCameraTarget=createCombatCameraTarget();
   const tick=now=>{
     const dt=Math.max(0,Math.min(.1,(now-last)/1000));last=now;const t=now/1000;
@@ -55646,7 +55444,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     }
     rig.updateView(dt,cameraTarget.engaged&&avatars.mode==="third",player.swimming,combat.castLocked||!!combat.swing?.customVisual||!!combat.approach);
     previewBar.hidden=!ui.travel.hidden||labWorkbench.isOpen();
-    const editingSkill=labWorkbench.isOpen()||skillSource.value==='blocks'&&!previewBar.classList.contains('lab-collapsed')&&!skillCasting();
+    const editingSkill=labWorkbench.isOpen();
     if(encounter){
       if(ui.travel.hidden&&!editingSkill){
         const {x,y,z}=player.pos;
@@ -55673,13 +55471,10 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     if(!encounter)syncTrainingTarget(dt,t);
     impacts.update(dt);
     const status='HP '+Math.ceil(labHealth.health())+'/'+labHealth.max+' · MP '+Math.floor(player.stats.current('mana'))+' · SP '+Math.floor(player.stamina);
-    const fightState=encounter?(combat.downed?'패배 · 재시작':opponents.every(e=>!e.combat.alive())?'승리':(encounterFlow.engaged?'':'전투 구역 밖 · ')+opponents.map(e=>e.profile.name+' '+Math.ceil(e.combat.health())+'/'+e.stats.maximum('health')).join(' · ')):'연습용 인형 '+Math.ceil(trainingTarget.combat.health())+'/'+trainingTarget.stats.maximum('health');
+    const fightState=encounter?(combat.downed?'패배 · 재시작':opponents.every(e=>!e.combat.alive())?'승리':(encounterFlow.engaged?'':'전투 구역 밖 · ')+(opponents.length>2?opponents.filter(e=>e.combat.alive()).length+'/'+opponents.length+'명 생존':opponents.map(e=>e.profile.name+' '+Math.ceil(e.combat.health())+'/'+e.stats.maximum('health')).join(' · '))):'연습용 인형 '+Math.ceil(trainingTarget.combat.health())+'/'+trainingTarget.stats.maximum('health');
     const display=status+' · '+fightState;if(combatStatus.textContent!==display)combatStatus.textContent=display;
     const fightLabel=encounter?'실전 전투 재시작':'실전 전투 시작';if(fightButton.textContent!==fightLabel)fightButton.textContent=fightLabel;
-    if(statReport){const report=[statResult??'무기 장착 → 블록 조립 → 실전 시전',...statLog.map(s=>s.stage+' · '+(skillFragments.get(s.action)?.name??'행동')+' · MP '+s.mana+' · AP '+(s.ap?.toFixed(2)??'—')+' · 피해 '+s.damage.toFixed(2)+(s.targets>1?' ('+s.targets+'대상)':'')+' · '+s.outcome+(s.reaction?' / '+s.reaction:'')+(s.mana===0?' · 무마력':' · 마력 증폭'))].join('\n');if(!statReport.parentElement.classList.contains('lab-collapsed')&&statReport.textContent!==report)statReport.textContent=report;
-      const state=[combat.castLocked,Boolean(combat.swing),Boolean(avatars.gestureLab?.active),combat.downed,player.mode,player.swimming,Boolean(player.slide),Boolean(player.traversal),Boolean(reactionLocked(combat.reaction)),Math.floor(player.stats.current('mana')),Math.floor(player.stamina),statResult,castProgress?.index,castProgress?.state].join('|');
-      if(state!==panelState||now-panelAt>=100){panelState=state;panelAt=now;syncBlocks();}
-    }
+    customButton.disabled=combat.downed||!combat.canAct();
     if(motionTrace.active){
       try{
         const actor=avatars.actor,root=player.pos;
@@ -55696,7 +55491,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   };
   await avatars.loadAuthored();
   renderer.setAnimationLoop(tick);
-  window.__dev={motionLab:true,statLab,encounterFlow,get opponents(){return opponents;},statReport:()=>({result:statResult,progress:castProgress?{...castProgress}:null,stages:statLog.map(s=>({...s}))}),labEntities,trainingTarget,trainingActor,combatResolver:resolver,playerHealth:labHealth,skills:{start:startCustomSkill,actor:()=>skillActorFromStats(player.stats,{physicalControl:3}),library:labSkills,cycleActor:()=>cycleActorFromStats(player.stats,combat.mastery()),validateCycle:cfg=>validateCycle(cfg,cycleActorFromStats(player.stats,combat.mastery()),avatars.authoredContext()),previewLegacy:cfg=>previewLegacyCycle(cfg,cycleActorFromStats(player.stats,combat.mastery()),avatars.authoredContext()),equipCycle:id=>combat.equipCycle(labSkills,id),cycleState:()=>combat.cycleFor(labSkills).state(),castCycle:()=>combat.castCycle(labSkills),basic:()=>combat.attack()},motionExperiment,collision:{stats:()=>WorldCollision?.debugSnapshot(),probe:(x,z,y)=>{const legacy=playerFloor(x,z,y+PLAYER.step),hit=WorldCollision?.support([x,y,z],{radius:PLAYER.radius,height:PLAYER.body},{maxRise:PLAYER.step});return {legacy,hit,difference:hit?hit.point[1]-legacy:null};}},scene,camera,renderer,renderWaterView,player,input,rig,avatars,fixtures,combat,waterLevel,playerTerrain,playerFloor,playerFootSurface,playerContacts,collidersAt,ui,Save:labSave,reset,frame:(now=performance.now())=>tick(now)};
+  window.__dev={motionLab:true,statLab,encounterFlow,get opponents(){return opponents;},get encounterSettings(){return {...encounterSettings};},statReport:()=>({result:statResult,progress:castProgress?{...castProgress}:null,stages:statLog.map(s=>({...s}))}),labEntities,trainingTarget,trainingActor,combatResolver:resolver,playerHealth:labHealth,skills:{start:startCustomSkill,actor:()=>skillActorFromStats(player.stats,{physicalControl:3}),library:labSkills,cycleActor:()=>cycleActorFromStats(player.stats,combat.mastery()),validateCycle:cfg=>validateCycle(cfg,cycleActorFromStats(player.stats,combat.mastery()),avatars.authoredContext()),previewLegacy:cfg=>previewLegacyCycle(cfg,cycleActorFromStats(player.stats,combat.mastery()),avatars.authoredContext()),equipCycle:id=>combat.equipCycle(labSkills,id),cycleState:()=>combat.cycleFor(labSkills).state(),castCycle:()=>combat.castCycle(labSkills),basic:()=>combat.attack()},motionExperiment,collision:{stats:()=>WorldCollision?.debugSnapshot(),probe:(x,z,y)=>{const legacy=playerFloor(x,z,y+PLAYER.step),hit=WorldCollision?.support([x,y,z],{radius:PLAYER.radius,height:PLAYER.body},{maxRise:PLAYER.step});return {legacy,hit,difference:hit?hit.point[1]-legacy:null};}},scene,camera,renderer,renderWaterView,player,input,rig,avatars,fixtures,combat,waterLevel,playerTerrain,playerFloor,playerFootSurface,playerContacts,collidersAt,ui,Save:labSave,reset,frame:(now=performance.now())=>tick(now)};
 }
 async function boot() {
   const screenDirection = createOrientationPreference();

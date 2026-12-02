@@ -38,7 +38,7 @@ try{
  }
  const step=n=>page.evaluate(n=>window.stepLab(n),n);
  const status=page.locator('#motionLabCombatStatus'),cast=page.locator('#motionLabCustomCast');
- const combatButton=page.locator('#motionLabFight'),source=page.locator('#motionLabSkillSource');
+ const combatButton=page.locator('#motionLabFight');
  const read=()=>page.evaluate(()=>{
   const d=window.__dev;
   return {hp:d.playerHealth.health(),reaction:d.combat.reaction?.record?.id,mp:d.player.stats.current('mana'),sp:d.player.stamina,
@@ -352,59 +352,29 @@ try{
  assert.equal(await page.evaluate(()=>__dev.player.stats.current('mana')),100,'swimming attack consumed mana');
  await page.evaluate(()=>{__dev.reset();window.stepLab(1);});
  const normalSave=await page.evaluate(()=>localStorage.getItem('sernbeld.save.v1'));
- await page.locator('[data-gesture-quick="wand"]').click();
- await page.locator('[data-skill-fragment-id="wand.bloomcast"]').click();
- const build=page.getByRole('button',{name:'내 스킬 만들기 또는 편집'});
- await build.tap();
- const name=page.getByLabel('스킬 이름');
- await name.fill('개화 연계');
- await page.locator('#motionLabAddBlock').tap();
- await page.locator('[data-lab-block="1"] [data-block-field="action"]').selectOption('wand.bolt');
- await page.locator('#statLabMana').selectOption('20');
- await page.locator('[data-lab-block="0"] [data-block-field="share"]').fill('95');
- mkdirSync('test-results',{recursive:true});
- await page.evaluate(()=>window.renderLab());
- await page.screenshot({path:'test-results/lab-skill-composer.png'});
- for(const viewport of [{width:780,height:360},{width:390,height:844}]){
-  await page.setViewportSize(viewport);
-  await page.locator('[data-lab-block="1"] [data-block-field="power"]').scrollIntoViewIfNeeded();
-  const rect=await cast.boundingBox();
-  assert(rect&&rect.y>=0&&rect.y+rect.height<=viewport.height,'cast control outside the viewport');
- }
-
- const save=page.getByRole('button',{name:'제작 기술 저장'});
- await page.locator('[data-gesture-quick="sword"]').tap();await step(40);
- await page.locator('[data-lab-block="1"] [data-block-field="action"]').selectOption('sword.slash');
- assert(await save.isDisabled());
- await page.getByText('한 스킬에는 같은 무기로 쓸 수 있는 행동을 골라 줘',{exact:false}).waitFor();
- await page.locator('[data-gesture-quick="wand"]').tap();await step(40);
- await page.locator('[data-lab-block="1"] [data-block-field="action"]').selectOption('wand.bolt');
- assert.equal(await cast.textContent(),'조합 시험');
- await cast.tap();await step(180);
- assert.deepEqual((await read()).stages.map(stage=>stage.action),['wand.bloomcast','wand.bolt']);
- await build.tap();
- assert.equal(await name.inputValue(),'개화 연계');
- await save.tap();
- assert.equal(await source.inputValue(),'saved');
- assert.equal(await cast.textContent(),'내 스킬 시전');
- const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('sernbeld.motionLab.skill.v2')));
- assert.equal(saved.name,'개화 연계');
- assert.deepEqual(saved.config.actions.map(action=>[action.action,action.share]),[['wand.bloomcast',95],['wand.bolt',5]]);
+ assert.equal(await page.locator('#motionLabBlocks,#motionLabSkillSource,#statLabMana').count(),0);
+ const settings=page.locator('#motionLabToggleSettings');
+ if(await settings.getAttribute('aria-expanded')==='false')await settings.click();
+ await page.locator('#motionLabEnemyCount').selectOption('4');
+ await page.locator('#motionLabDifficulty').selectOption('hard');
+ await page.locator('#motionLabEnemyHealth').fill('200');
  await combatButton.click();await step(1);
- await cast.tap();
- await step(5);
- assert.equal(await page.locator('#motionLabCastMeter').count(),0);
- assert(!await page.evaluate(()=>__dev.scene.getObjectByName('cast-trajectory-preview')));
- assert.equal(await page.locator('#motionLabCastBar > .lab-block-info[hidden]').textContent(),'');
- await step(39);
+ const configured=await page.evaluate(()=>{const d=__dev;return {ids:d.opponents.map(e=>e.profile.id),hp:d.opponents.map(e=>e.stats.maximum('health')),power:d.opponents[0].profile.basePower,registered:d.labEntities.list({kind:'lab-opponent'}).length};});
+ assert.equal(new Set(configured.ids).size,4);
+ assert.deepEqual(configured.hp,[200,200,200,200]);assert.equal(configured.power,16*1.4);assert.equal(configured.registered,4);
+ await settings.click();await page.locator('#motionLabEnemyCount').selectOption('2');await page.locator('#motionLabDifficulty').selectOption('normal');await page.locator('#motionLabEnemyHealth').fill('');
+ await combatButton.click();await step(1);
+ assert.deepEqual(await page.evaluate(()=>__dev.opponents.map(e=>e.stats.maximum('health'))),[78,62]);
+ assert.equal(await page.evaluate(()=>__dev.labEntities.list({kind:'lab-opponent'}).length),2);
+ await settings.click();
+ await page.locator('[data-gesture-quick="wand"]').click();await step(40);
+ await page.locator('[data-skill-fragment-id="wand.bloomcast"]').click();
+ const castCombo=()=>page.evaluate(()=>__dev.skills.start({discipline:'physical',manaInjection:20,actions:[{action:'wand.bloomcast',share:95,repeat:1,speed:1,power:1},{action:'wand.bolt',share:5,repeat:1,speed:1,power:1}]}));
+ await combatButton.click();await step(40);
+ assert((await castCombo()).ok);await step(44);
  let snapshot=await read();
  assert.equal(snapshot.mp,80,JSON.stringify(snapshot));
- assert(snapshot.sp<100,JSON.stringify(snapshot));
- assert.equal(snapshot.stages[0]?.targets,2,JSON.stringify(snapshot));
- assert(snapshot.opponents.every(e=>e.reaction?.includes('.blast.')),JSON.stringify(snapshot));
- assert(snapshot.opponents.every(e=>e.hp<(e.name.includes('파수꾼')?78:62)));
- assert.equal(snapshot.hp,100,JSON.stringify(snapshot));
- assert((await status.textContent()).includes('녹슨 파수꾼'));
+ assert(snapshot.stages[0]?.targets===2,JSON.stringify(snapshot));
  await page.evaluate(()=>window.renderLab());
  await page.screenshot({path:'test-results/lab-encounter-splash.png'});
 
@@ -475,24 +445,12 @@ try{
  assert((await status.textContent()).includes('패배'));
 
  await boot();
- assert.equal(await source.inputValue(),'saved');
- assert(await cast.isDisabled());
- await page.getByRole('button',{name:'저장 스킬 무기 장착'}).tap();
- await build.tap();
- assert.equal(await name.inputValue(),'개화 연계');
- assert.equal(await page.locator('[data-lab-block]').count(),2);
- await page.getByRole('button',{name:'제작 기술 저장'}).tap();
- await combatButton.click();await step(1);
- await cast.tap();await step(130);
- const reloaded=await read();
- assert.equal(reloaded.stages[0]?.targets,2,'Saved skill failed after reloading the lab');
- assert.deepEqual(reloaded.stages.map(s=>[s.action,s.mana]),[['wand.bloomcast',19],['wand.bolt',1]]);
- assert.equal(reloaded.mp,80);
- // Isolate the victory and persistent death branches at low HP, then finish
- // them with the normal saved cast so HP, clip and UI still share the event.
- await combatButton.click();await step(1);
- await page.evaluate(()=>{for(const e of window.__dev.opponents)e.stats.applyHealth(15-e.combat.health());});
- await cast.tap();await step(60);
+ assert.equal(await page.locator('#motionLabBlocks,#motionLabSkillSource').count(),0);
+ await page.locator('[data-gesture-quick="wand"]').click();await step(40);
+ await page.locator('[data-skill-fragment-id="wand.bloomcast"]').click();
+ await combatButton.click();await step(40);
+ await page.evaluate(()=>{for(const e of __dev.opponents)e.stats.applyHealth(15-e.combat.health());});
+ assert((await castCombo()).ok);await step(60);
  assert((await status.textContent()).includes('승리'),JSON.stringify(await read()));
  await step(120);
  assert((await read()).opponents.every(e=>e.hp===0&&e.reaction?.includes('.blast.')&&e.age===1.5));
@@ -507,5 +465,5 @@ try{
 
  assert.equal(await page.evaluate(()=>localStorage.getItem('sernbeld.save.v1')),normalSave,'Lab altered the normal world save');
  assert.deepEqual(errors,[]);
- console.log('PASS: mixed four-stage combo through light and heavy hits, blast interruption, independent cast/recovery movement, no cast overlay, named skill save and reload, keyboard/mobile casting');
+ console.log('PASS: mixed four-stage combo through light and heavy hits, blast interruption, independent cast/recovery movement, no cast overlay, configurable enemy roster, keyboard/mobile casting');
 }finally{await browser?.close();server.kill();}

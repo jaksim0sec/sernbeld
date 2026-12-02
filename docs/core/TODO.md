@@ -12,6 +12,8 @@
 
 ## P1 · 안정화와 필수 검증
 
+- [ ] **Test-world encounter settings** (S): legacy block composer removed; loadout and production workbench preserved; configurable enemy count, difficulty, max HP and roster cleanup. Browser regression and deployment NOT RUN in connector-only environment; verify both mobile orientations and encounter restart before closure.
+
 - [ ] **Eye preset visual approval (S)**. The [eye reference fidelity comparison](../CHARACTERS.md#eye-reference-fidelity) records the two Chromium iterations, both bodies and all ten presets at three angles. Portrait switching, custom controls and persistence passed. Await physical-device visual evaluation. The reference head silhouette and painted shading still differ. The studio currently has static eye presets, so live blinking has no browser coverage.
 
 - [ ] **PWA 화면 방향 실기기 검증 (S)**: [방향 전환](../PWA.md#런타임-방향-전환-실험적) — 설정 선택/복원 모의 API Node PASS. Chromium 페이지 접근 차단으로 실제 게임 검증 NOT RUN. Android 설치 앱 가로·세로·자동, 재실행 복원, HUD·카메라·터치 및 오프라인 전환 확인 후 종결.

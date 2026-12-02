@@ -65,12 +65,12 @@ try{
  ]){
   // The animation loop is deliberately stopped: reset resources and refresh
   // the actual HUD frame before every independent visual fixture.
-  await page.evaluate(()=>{const d=window.__dev;d.reset();d.frame();document.getElementById('statLabMana').value='10';});
+  await page.evaluate(()=>{const d=window.__dev;d.reset();d.frame();});
   if(!(await page.locator('#gestureLabPicker[open]').count()))await open();
   const type={'claude.combat.slash':'sword','claude.combat.gsweep':'greatsword','claude.combat.bolt':'wand','claude.combat.shot':'bow','claude.combat.thunder':'wand','claude.combat.mend':'wand','claude.combat.aegis':'wand'}[id];
   if(type)await page.locator('#gestureLabPicker select[aria-label="실제 무기 장착"]').selectOption(type);
   await page.locator('[data-gesture-id="'+id+'"]').click();
-  if(type)await page.evaluate(({id,type})=>{const d=window.__dev,l=d.avatars.gestureLab,p=d.player;const effectId=id.endsWith('.aegis')?'fx.shield':id.endsWith('.mend')?'fx.heal':null;if(l.active||(effectId?l.selectedEffectId!==effectId||l.equippedSkill!==null:l.equippedSkill!==id))throw Error('Selection cast or did not select '+id);const w=l.weaponObject;if(!w?.visible)throw Error('Equipment not visible before cast '+id);d.frame();const b=document.getElementById('motionLabCustomCast'),mp=p.stats.current('mana');if(b.disabled)throw Error('Cast control unexpectedly disabled '+id);document.getElementById('motionLabCustomCast').click();d.frame();if(l.active!==id||w!==l.weaponObject)throw Error('Attack input failed or replaced equipment '+JSON.stringify({id,active:l.active,disabled:b.disabled,ground:p.onGround,mode:p.mode,mp:p.stats.current('mana'),report:d.statReport()}));if(p.stats.current('mana')!==mp-(effectId?0:10))throw Error('Incorrect visual fixture mana cost '+id);},{id,type});
+  if(type)await page.evaluate(({id,type})=>{const d=window.__dev,l=d.avatars.gestureLab,p=d.player;const effectId=id.endsWith('.aegis')?'fx.shield':id.endsWith('.mend')?'fx.heal':null;if(l.active||(effectId?l.selectedEffectId!==effectId||l.equippedSkill!==null:l.equippedSkill!==id))throw Error('Selection cast or did not select '+id);const w=l.weaponObject;if(!w?.visible)throw Error('Equipment not visible before cast '+id);d.frame();const mp=p.stats.current('mana');if(!l.attack({mana:10,nature:'focus'}))throw Error('Cast failed '+id);d.frame();if(l.active!==id||w!==l.weaponObject)throw Error('Attack input failed or replaced equipment '+JSON.stringify({id,active:l.active,ground:p.onGround,mode:p.mode,mp:p.stats.current('mana'),report:d.statReport()}));if(p.stats.current('mana')!==mp-(effectId?0:10))throw Error('Incorrect visual fixture mana cost '+id);},{id,type});
   const state=await page.evaluate(({id,frames})=>{
    const d=window.__dev,a=d.avatars.actor,lab=d.avatars.gestureLab,root=d.player.pos.clone();
    const pose=()=>a.bones.flatMap(b=>b.quaternion.toArray());
@@ -150,9 +150,9 @@ try{
  const loadout=await page.evaluate(()=>{
   const d=window.__dev,l=d.avatars.gestureLab,w=l.weaponObject,record=l.equippedWeapon,initial=l.castCount;
   if(l.active||!w?.visible||!record||l.equippedSkill!=='claude.combat.slash'||l.equippedFragmentId!=='sword.slash')throw Error('Canonical fragment equip is not persistent or autoplayed');
-  d.reset();d.frame();document.getElementById('statLabMana').value='0';
+  d.reset();d.frame();
   for(let k=0;k<2;k++){
-   d.frame();document.getElementById('motionLabCustomCast').click();d.frame();if(l.active!=='claude.combat.slash')throw Error('Diagnostic cast input not routed to equipped skill');
+   d.frame();l.attack({mana:0,nature:'focus'});d.frame();if(l.active!=='claude.combat.slash')throw Error('Diagnostic cast input not routed to equipped skill');
    for(let n=0;n<180;n++)d.avatars.update(1/60,n/60,d.combat);
    if(l.active||l.weaponObject!==w||!w.visible||l.equippedWeapon.id!==record.id)throw Error('Weapon disappeared or was replaced after cast');
   }
@@ -161,7 +161,7 @@ try{
   d.reset();d.frame();
   if(!l.equipSkill('claude.combat.dash'))throw Error('Dash unavailable');
   const startRoot=d.player.pos.clone();
-  document.getElementById('motionLabCustomCast').click();d.frame();
+  l.attack({mana:0,nature:'focus'});d.frame();
   for(let n=0;n<150;n++)d.avatars.update(1/60,n/60,d.combat);
   const endRoot=d.player.pos.clone();
   if(l.active||Math.abs(endRoot.distanceTo(startRoot)-1.24)>.08)throw Error('Dash displacement was lost');
@@ -314,7 +314,7 @@ try{
   d.reset();
  });
  // Numerical settings must work in the same lab instance, without reload or statLab URL.
- await page.evaluate(()=>{if(new URL(location.href).searchParams.has('statLab')||!window.__dev?.statLab||!document.getElementById('statLabMana')||!document.getElementById('motionLabSkillSource'))throw Error('Skill/stat test still split');});
+ await page.evaluate(()=>{if(new URL(location.href).searchParams.has('statLab')||!window.__dev?.statLab||!document.getElementById('motionLabEnemyCount')||document.getElementById('motionLabBlocks'))throw Error('Skill/stat test still split');});
  await page.evaluate(()=>{const d=window.__dev;d.renderer.setAnimationLoop(null);d.reset();d.frame();});
  await page.locator('[data-gesture-quick="sword"]').click();
  await page.locator('[data-gesture-quick-skill="claude.combat.slash"]').click();
@@ -325,9 +325,7 @@ try{
    d.reset();p.teleport(6,-2.7,0,0);p.onGround=true;d.frame();
    for(let i=0;i<60;i++)d.avatars.update(1/60,i/60,d.combat);
    const before=p.stats.current('mana'),weapon=l.weaponObject;
-   document.getElementById('statLabMana').value=String(mana);
-   document.getElementById('statLabNature').value=nature;
-   document.getElementById('motionLabCustomCast').click();
+   l.attack({mana,nature});
    if(l.active!=='claude.combat.slash'||!weapon||l.weaponObject!==weapon||d.combat.swing)throw Error('Stat fixture replaced original weapon or clip');
    let trailColor=false;
    for(let i=0;i<110;i++){d.avatars.update(1/60,1+i/60,d.combat);t.update(1/60);
@@ -348,46 +346,19 @@ try{
   return results;
  });
  console.log('STAT AUTHORED CAST '+JSON.stringify(statResults));
- // Temporary composer must use the real registered fragments and paid runner.
- await page.evaluate(()=>{const d=window.__dev;d.reset();d.frame();});
- await page.locator('#motionLabAddBlock').click();
- await page.locator('[data-lab-block="1"] [data-block-field="action"]').selectOption('sword.backhand');
- await page.locator('[aria-label="블록 2 위로"]').click();
- assert.equal(await page.locator('[data-lab-block="0"] [data-block-field="action"]').inputValue(),'sword.backhand');
- await page.locator('[aria-label="블록 1 복제"]').click();
- assert.equal(await page.locator('[data-lab-block]').count(),3);
- assert(await page.locator('#motionLabAddBlock').isDisabled());
- await page.locator('[aria-label="블록 2 삭제"]').click();
- assert.equal(await page.locator('[data-lab-block]').count(),2);
- await page.locator('#statLabMana').selectOption('10');
- const beforeEdit=await page.evaluate(()=>window.__dev.player.stats.current('mana'));
- await page.locator('[data-lab-block="0"] [data-block-field="share"]').fill('20');
- assert.equal(await page.locator('[data-lab-block="1"] [data-block-field="share"]').inputValue(),'80','shares auto-balance');
- assert.equal(await page.evaluate(()=>window.__dev.player.stats.current('mana')),beforeEdit,'editing spent mana');
- assert(await page.locator('[data-lab-block="0"] [data-block-field="action"] option[value="bow.shot"]').isDisabled(),'incompatible action selectable');
- for(const viewport of [{width:780,height:360},{width:390,height:844}]){
-  await page.setViewportSize(viewport);
-  await page.locator('[data-lab-block="1"] [data-block-field="manaNature"]').scrollIntoViewIfNeeded();
-  const visible=await page.evaluate(()=>{const panel=document.getElementById('motionLabPreviews').getBoundingClientRect(),b=document.getElementById('motionLabCustomCast').getBoundingClientRect();return b.top>=panel.top-1&&b.bottom<=Math.min(panel.bottom,innerHeight)+1&&b.left>=0&&b.right<=innerWidth;});
-  assert(visible,'cast button scrolled out of the panel');
- }
- await page.setViewportSize({width:780,height:360});
- await page.locator('#motionLabBalanceBlocks').click();
- assert.equal(await page.locator('[data-lab-block="0"] [data-block-field="share"]').inputValue(),'50');
- await page.locator('[data-lab-block="0"] [data-block-field="manaNature"]').selectOption('focus');
- await page.locator('[data-lab-block="1"] [data-block-field="manaNature"]').selectOption('erosion');
+ // The removed editor must not remove the underlying paid multi-action runner.
  const blockRun=await page.evaluate(async()=>{
-  const d=window.__dev,l=d.avatars.gestureLab,p=d.player;d.reset();p.teleport(6,-2.7,0,0);p.onGround=true;d.frame();
+  const d=__dev,l=d.avatars.gestureLab,p=d.player;d.reset();p.teleport(6,-2.7,0,0);p.onGround=true;d.frame();
   for(let i=0;i<60;i++)d.avatars.update(1/60,i/60,d.combat);
   const mp=p.stats.current('mana'),sp=p.stats.current('stamina'),weapon=l.weaponObject;
-  document.getElementById('motionLabCustomCast').click();
-  if(p.stats.current('mana')!==mp-10||p.stats.current('stamina')!==sp-16)throw Error('Composite resource debit failed '+JSON.stringify(d.statReport()));
+  const result=d.skills.start({discipline:'physical',manaInjection:10,actions:[{action:'sword.backhand',share:50,repeat:1,speed:1,power:1,manaNature:'focus'},{action:'sword.slash',share:50,repeat:1,speed:1,power:1,manaNature:'erosion'}]});
+  if(!result.ok||p.stats.current('mana')!==mp-10||p.stats.current('stamina')!==sp-16)throw Error('Composite resource debit failed');
   const clips=[];
-  for(let i=0;i<300;i++){await new Promise(r=>setTimeout(r,20));d.frame();if(l.active&&clips.at(-1)!==l.active)clips.push(l.active);if(clips.length===2&&!l.active&&!document.getElementById('motionLabCustomCast').disabled)break;}
-  if(clips.join(',')!=='claude.combat.backhand,claude.combat.slash'||l.weaponObject!==weapon||p.stats.current('mana')!==mp-10)throw Error('Block cast order or equipment mismatch '+JSON.stringify({clips,report:d.statReport()}));
+  for(let i=0;i<300;i++){await new Promise(r=>setTimeout(r,20));d.frame();if(l.active&&clips.at(-1)!==l.active)clips.push(l.active);if(clips.length===2&&!l.active&&d.statReport().progress?.state==='finished')break;}
+  if(clips.join(',')!=='claude.combat.backhand,claude.combat.slash'||l.weaponObject!==weapon||p.stats.current('mana')!==mp-10)throw Error('Multi-action cast order or equipment mismatch');
   return {clips,report:d.statReport()};
  });
- console.log('LAB BLOCK COMPOSITION '+JSON.stringify(blockRun));
+ console.log('LAB MULTI-ACTION RUNNER '+JSON.stringify(blockRun));
 
  // A paid rain can outlive its clip. A following zero-mana action must not
  // hide that earlier world FX, and each action must retain its own receipt.
@@ -418,7 +389,6 @@ try{
   return {clips,stages,oldVisible};
  });
  console.log('LAB MIXED STAGE FX '+JSON.stringify(mixedRun));
- await page.locator('#motionLabSkillSource').selectOption('equipped');
 
  await page.goto(home,{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>!!window.__dev?.inventory,{},{timeout:180000});
