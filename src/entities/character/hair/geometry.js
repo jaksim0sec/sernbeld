@@ -75,10 +75,20 @@ function createHairKit(){
  }
  // Front +Z, left/right +/-X, Y up; cap and parts use the same angular anchor convention.
  function hairline(phi){const c=Math.cos(rad(phi));return c>=0?lerp(83,60,c*c):lerp(83,112,c*c);}
- function scalpCap(fit,{rings=18,sides=48,clearance=.002}={}){
+ function scalpCap(fit,{rings=18,sides=48,clearance=.002,hem=hairline,offset=()=>clearance,shape=point=>point,rim=null}={}){
   if(!Number.isInteger(rings)||rings<2||!Number.isInteger(sides)||sides<8||!Number.isFinite(clearance)||clearance<=0)throw Error('invalid cap resolution');
-  const p=[...fit.anchor(0,0,clearance).position],uv=[.5,0],ix=[],seams=[],root=[];
-  for(let i=1;i<=rings;i++){const start=p.length/3;for(let j=0;j<=sides;j++){const phi=360*(j%sides)/sides;p.push(...fit.anchor(hairline(phi)*i/rings,phi,clearance).position);uv.push(j/sides,i/rings);}seams.push([start,start+sides]);for(let j=0;j<sides;j++){const a=start+j;if(i===1)ix.push(0,a,a+1);else{const b=a-sides-1;ix.push(b,a,b+1,b+1,a,a+1);}}}
+  const p=[...fit.anchor(0,0,offset(0,0,0)).position],uv=[.5,0],ix=[],seams=[],root=[];
+  for(let i=1;i<=rings;i++){const start=p.length/3;for(let j=0;j<=sides;j++){const phi=360*(j%sides)/sides;const t=i/rings,theta=hem(phi)*t;p.push(...shape(fit.anchor(theta,phi,offset(theta,phi,t)).position,phi,t));uv.push(j/sides,i/rings);}seams.push([start,start+sides]);for(let j=0;j<sides;j++){const a=start+j;if(i===1)ix.push(0,a,a+1);else{const b=a-sides-1;ix.push(b,a,b+1,b+1,a,a+1);}}}
+  if(rim){
+   const start=p.length/3,last=start-sides-1;
+   for(let j=0;j<=sides;j++){
+    const phi=360*(j%sides)/sides;
+    p.push(...rim(hem(phi),phi));
+    uv.push(j/sides,1);
+    if(j<sides){const a=last+j,b=start+j;ix.push(a,b,a+1,a+1,b,b+1);}
+   }
+   seams.push([start,start+sides]);
+  }
   return mesh(p,uv,ix,seams,root);
  }
  // Continuous front root panel, not the full scalp cap. It ends at the

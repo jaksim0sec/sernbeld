@@ -46,6 +46,7 @@ try {
       'src/entities/character/studio-model.js','src/entities/character/studio-integration.js',
       'src/entities/character/avatar-motion.js','src/entities/character/appearance.js',
       'src/entities/character/studio.html','assets/models/characters/studio-v1.json.gz',
+      ...['catalog','geometry','styles','material','runtime'].map(file=>'src/entities/character/hair/'+file+'.js'),
       'assets/pwa-icon-192.png','assets/pwa-icon-512.png',
       'assets/kael-cutstone-v7.glb.gz','assets/models/characters/studio-v1.lod.json.gz',
       'styles/tokens.css','styles/hud.css','styles/menus-and-overlays.css',

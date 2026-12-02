@@ -1,6 +1,7 @@
 import {gaitPhaseStep,gripFrame} from './avatar-motion.js';
 import {createSchoolyardMotion} from './schoolyard-motion.js';
 import {createClothingController} from './clothing/registry.js';
+import {attachStudioHair} from './hair/runtime.js';
 import {STUDIO_SKIN_TONE_GLSL} from './studio-geometry.js';
 // Immutable geometry attributes can be shared by identical character profiles.
 const geometryPools=new WeakMap();
@@ -22,7 +23,7 @@ export function createStudioModel(T, factory, profile, {scale=1,clothing=true}={
  const pool=geometryPools.get(factory)??new Map();
  geometryPools.set(factory,pool);
  // Pose is animation state, not geometry. Identical faces still share buffers.
- const geometryKey=JSON.stringify({...profile,pose:undefined});
+ const geometryKey=JSON.stringify({...profile,pose:undefined,hair:undefined});
  let shared=pool.get(geometryKey),geometry,lodIndex,firstIndex,bodyVertexCount;
  // Full appearance equality is required: never share a modified face with another NPC.
  if(shared){
@@ -212,17 +213,18 @@ export function createStudioModel(T, factory, profile, {scale=1,clothing=true}={
  // Coverage is mutable per actor; never share it through the immutable body pool.
  const coverAttribute=new T.BufferAttribute(new Uint8Array(geometry.attributes.position.count),1,true);
  geometry.setAttribute('aClothCover',coverAttribute);
- const api={group,model,mesh,B,bones,skeleton,data,rest,units,profile,bodyVertexCount,garmentBakes:factory.source.garmentBakes?.[profile.body],garmentLayers:factory.source.garmentLayers?.[profile.body],shirtAsset:factory.source.defaultShirts?.[profile.body],pantsAsset:factory.source.defaultPants?.[profile.body],speed:0,talk:0,phase:0,pose,grip,
-  setLOD(i){distanceLOD=Math.max(0,Math.min(2,i|0));applyIndex();api.clothing.setLOD(distanceLOD);},
+ const hair=attachStudioHair(T,factory,body,profile,B.head);
+ const api={hair,group,model,mesh,B,bones,skeleton,data,rest,units,profile,bodyVertexCount,garmentBakes:factory.source.garmentBakes?.[profile.body],garmentLayers:factory.source.garmentLayers?.[profile.body],shirtAsset:factory.source.defaultShirts?.[profile.body],pantsAsset:factory.source.defaultPants?.[profile.body],speed:0,talk:0,phase:0,pose,grip,
+  setLOD(i){distanceLOD=Math.max(0,Math.min(2,i|0));applyIndex();api.clothing.setLOD(distanceLOD);hair?.setLOD(distanceLOD);},
   get lodLevels(){return lodIndex.map(i=>i.count/3);},
-  setShadow(on){mesh.castShadow=on;},
+  setShadow(on){mesh.castShadow=on;if(hair)hair.mesh.castShadow=on;},
   setClothingCoverage(mask){
    const a=coverAttribute.array;let changed=false,active=false;
    for(let i=0;i<a.length;i++){const value=mask?.[i]??0;if(value)active=true;if(a[i]!==value){a[i]=value;changed=true;}}
    if(changed)coverAttribute.needsUpdate=true;
    uniforms.uClothCover.value=active?1:0;
   },
-  setFirst(first){firstPerson=Boolean(first);uniforms.uFirst.value=firstPerson?1:0;applyIndex();api.clothing.setFirstPerson(firstPerson);},
+  setFirst(first){firstPerson=Boolean(first);uniforms.uFirst.value=firstPerson?1:0;applyIndex();api.clothing.setFirstPerson(firstPerson);if(hair)hair.mesh.visible=!firstPerson;},
   animate(dt,t,{turnRate=null,gazeYaw=0,sideStep=0}={}){
    // NPCs use the same joint-limit/spring pipeline as the player.
    // Their existing simulation and navigation keep authority over position.
@@ -236,7 +238,7 @@ export function createStudioModel(T, factory, profile, {scale=1,clothing=true}={
    this.talk=Math.max(0,this.talk-dt);
   },
   dispose(){
-   api.clothing.dispose();group.removeFromParent();material.dispose();skeleton.dispose();
+   hair?.dispose();api.clothing.dispose();group.removeFromParent();material.dispose();skeleton.dispose();
    // WebGL deletes shared VBOs during geometry.dispose(). Defer disposal until
    // every instance referencing these attributes has been removed.
    if(--shared.users===0){

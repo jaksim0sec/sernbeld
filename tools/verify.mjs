@@ -11,14 +11,14 @@ const groups = {
   core: ['foundation', 'durable-items', 'shared-items', 'region-lifecycle', 'lab-training-target', 'combat-resolver', 'combat-control', 'wildlife-removal',
     'skill-engine', 'skill-library', 'skill-runner', 'skill-cycle', 'skill-orbit',
     'startup-runtime', 'pwa-startup', 'pwa-orientation', 'npc-dialogue', 'npc-participation', 'living-world-state', 'npc-scheduler', 'npc-movement', 'resident-activity', 'world-society', 'npc-conversation', 'living-world-runtime', 'living-world-integration'].map(name => ['tests/' + name + '.mjs']),
-  clothing: ['studio-model', 'character-assembly', 'schoolyard-ik', 'schoolyard-motion',
+  clothing: ['studio-model', 'reference-hair', 'character-assembly', 'schoolyard-ik', 'schoolyard-motion',
     'shirt-reference', 'shirt-recovery', 'shirt-runtime', 'pants-runtime', 'garment-alignment', 'dev-validation']
     .map(name => ['tests/' + name + '.mjs']),
   world: [['tests/camera-comfort.mjs'], ['tests/player-physics.mjs'], ['tests/world-performance.mjs'], ['tests/living-world-performance.mjs'], ['tests/world-playability.mjs','--no-browser']],
   browser: [
     ['tests/lab-encounter-browser.mjs'],
     ['tests/npc-dialogue-browser.mjs'], ['tests/character-assets.mjs'], ['tests/character-webgl.mjs'],
-    ['tests/character-runtime-browser.mjs'], ['tests/cold-start-browser.mjs'],
+    ['tests/character-runtime-browser.mjs'], ['tests/reference-hair-browser.mjs'], ['tests/cold-start-browser.mjs'],
     ['tests/garment-render.mjs'], ['tests/dev-studio.mjs'], ['tests/kael-roads.mjs'],
     ['tests/world-playability.mjs'], ['tests/custom-skills-browser.mjs'],
     ['tests/mobile-regression.mjs','--current'], ['tests/pwa-offline.mjs']

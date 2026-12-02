@@ -1,4 +1,5 @@
 import { REFERENCE_EYES } from './reference-eyes.js';
+import {normalizeHair} from './hair/catalog.js';
 
 // Stable character appearance contracts shared by the studio import and NPC runtime.
 // Do not infer a character's gender from their occupation: assigned cast metadata wins.
@@ -129,7 +130,7 @@ export function normalizeStudioCharacter(data={}) {
   source.values.map(v=>Number.isFinite(v)?Math.max(-1,Math.min(1,v)):0):
   facePresetValues();
  const pick=(key,allowed,defaultValue)=>allowed.includes(source[key])?source[key]:defaultValue;
- const featureAdjustments=normalizeFeatureAdjustments(source.featureAdjustments);
+ const featureAdjustments=normalizeFeatureAdjustments(source.featureAdjustments),hair=normalizeHair(source.hair);
  return {
   body,eye:normalizeEyeStyle(source.eye),brow:pick('brow',BROWS,'thin'),
   mouth:pick('mouth',MOUTHS,'cat'),skin:pick('skin',Object.keys(PALETTES),'porcelain'),
@@ -137,6 +138,7 @@ export function normalizeStudioCharacter(data={}) {
   glasses:pick('glasses',GLASSES,'none'),
   moustache:pick('moustache',MUSTACHES,'none'),blush:pick('blush',BLUSHES,'rose'),
   values,pose:source.pose&&typeof source.pose==='object'?source.pose:{},
+  ...(hair?{hair}:{}),
   ...(Object.keys(featureAdjustments).length?{featureAdjustments}:{})
  };
 }
@@ -157,7 +159,7 @@ export function resolveNpcAppearance(def) {
    iris:['#69554d','#9e71a4','#5d8571','#645f75'][Math.floor(rnd()*4)],
    glasses:rnd()<.13?GLASSES[1+Math.floor(rnd()*3)]:'none',
    moustache:gender==='male'&&rnd()<.08?'pencil':'none',
-   blush:rnd()<.25?'natural':'none',values,pose:{}
+   blush:rnd()<.25?'natural':'none',values,pose:{},hair:def.hair
   })
  };
 }

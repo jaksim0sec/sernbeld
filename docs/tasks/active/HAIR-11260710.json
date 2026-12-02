@@ -5,10 +5,10 @@
   "detail": "docs/tasks/active/HAIR-11260710.md",
   "scope": [
     "src/entities/character/hair",
-    "tools/dev/hair.html",
-    "tools/dev/hair.js",
-    "tests/hair-geometry.mjs",
-    "tools/dev/viewport.js"
+    "src/entities/character/appearance.js",
+    "src/entities/character/studio.html",
+    "tests/reference-hair.mjs",
+    "tests/reference-hair-browser.mjs"
   ],
   "contracts": [
     "docs/contracts/CHARACTER_RIG.md",
@@ -19,5 +19,5 @@
     "docs/PWA.md"
   ],
   "dependencies": [],
-  "next": "HAIR-11260710: Flow Bob v3 옆/뒤 층과 귀 주변 연결 사용자 검수, 실두상 확인 및 외형 확정 후 최적화."
+  "next": "HAIR-11260710/T4–T6: 후속 독립 물리·충돌, 거리 품질 및 S22급 실기기 검증. 01/07/08 인게임 구현 범위는 상세 기록 참조."
 }

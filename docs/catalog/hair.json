@@ -1,0 +1,98 @@
+[
+  {
+    "id": "hair.bob-01",
+    "kind": "asset",
+    "title": "01 레이어드 단발",
+    "stage": "INTEGRATED",
+    "source": [
+      "src/entities/character/hair/styles.js",
+      "docs/tasks/active/HAIR-11260710.md"
+    ],
+    "runtime": "src/entities/character/studio-model.js",
+    "approval": "첨부 3면도 기준 구현 요청 승인. 사용자 최종 시각 평가는 별도로 기록.",
+    "collision": "decorative",
+    "units": "metres, Y up, +Z forward",
+    "pivot": "studio-v1 head bone",
+    "checks": [
+      {
+        "criterion": "두 체형 피팅, 원본 형상 보존, 머리 본 장착, 1인칭 가림 및 LOD",
+        "result": "PASS",
+        "evidence": "tests/reference-hair.mjs"
+      },
+      {
+        "criterion": "커마 선택·염색·호환 파츠, GLB, 저장 복원",
+        "result": "PASS",
+        "evidence": "tests/reference-hair-browser.mjs"
+      },
+      {
+        "criterion": "장시간 실기기 프레임과 전체 의상·포즈 조합",
+        "result": "NOT RUN",
+        "evidence": "docs/tasks/active/HAIR-11260710.md"
+      }
+    ]
+  },
+  {
+    "id": "hair.bun-07",
+    "kind": "asset",
+    "title": "07 번헤어",
+    "stage": "INTEGRATED",
+    "source": [
+      "src/entities/character/hair/styles.js",
+      "docs/tasks/active/HAIR-11260710.md"
+    ],
+    "runtime": "src/entities/character/studio-model.js",
+    "approval": "첨부 3면도 기준 구현 요청 승인. 사용자 최종 시각 평가는 별도로 기록.",
+    "collision": "decorative",
+    "units": "metres, Y up, +Z forward",
+    "pivot": "studio-v1 head bone",
+    "checks": [
+      {
+        "criterion": "두 체형 피팅, 원본 형상 보존, 머리 본 장착, 1인칭 가림 및 LOD",
+        "result": "PASS",
+        "evidence": "tests/reference-hair.mjs"
+      },
+      {
+        "criterion": "커마 선택·염색·호환 파츠, GLB, 저장 복원",
+        "result": "PASS",
+        "evidence": "tests/reference-hair-browser.mjs"
+      },
+      {
+        "criterion": "장시간 실기기 프레임과 전체 의상·포즈 조합",
+        "result": "NOT RUN",
+        "evidence": "docs/tasks/active/HAIR-11260710.md"
+      }
+    ]
+  },
+  {
+    "id": "hair.twins-08",
+    "kind": "asset",
+    "title": "08 트윈테일",
+    "stage": "INTEGRATED",
+    "source": [
+      "src/entities/character/hair/styles.js",
+      "docs/tasks/active/HAIR-11260710.md"
+    ],
+    "runtime": "src/entities/character/studio-model.js",
+    "approval": "첨부 3면도 기준 구현 요청 승인. 사용자 최종 시각 평가는 별도로 기록.",
+    "collision": "decorative",
+    "units": "metres, Y up, +Z forward",
+    "pivot": "studio-v1 head bone",
+    "checks": [
+      {
+        "criterion": "두 체형 피팅, 원본 형상 보존, 머리 본 장착, 1인칭 가림 및 LOD",
+        "result": "PASS",
+        "evidence": "tests/reference-hair.mjs"
+      },
+      {
+        "criterion": "커마 선택·염색·호환 파츠, GLB, 저장 복원",
+        "result": "PASS",
+        "evidence": "tests/reference-hair-browser.mjs"
+      },
+      {
+        "criterion": "장시간 실기기 프레임과 전체 의상·포즈 조합",
+        "result": "NOT RUN",
+        "evidence": "docs/tasks/active/HAIR-11260710.md"
+      }
+    ]
+  }
+]

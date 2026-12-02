@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {gunzipSync} from 'node:zlib';
+import {HAIR_COLOR,HAIR_STYLES,normalizeHair} from '../src/entities/character/hair/catalog.js';
+import {buildHairLevels} from '../src/entities/character/hair/styles.js';
+import {FACE_KEYS,normalizeStudioCharacter,resolveNpcAppearance} from '../src/entities/character/appearance.js';
+import {createStudioGeometry} from '../src/entities/character/studio-geometry.js';
+import {createStudioModel} from '../src/entities/character/studio-model.js';
+
+const T=new Function(readFileSync('src/vendor/three-gltf.part.js','utf8')+';return three_module_exports;')();
+const factory=createStudioGeometry(JSON.parse(gunzipSync(readFileSync('assets/models/characters/studio-v1.json.gz'))));
+assert.equal(normalizeStudioCharacter({}).hair,undefined);
+assert.equal(normalizeHair({version:1,style:'toString'}),undefined);
+assert.equal(normalizeHair({version:2,style:'bob-01'}),undefined);
+assert.deepEqual(normalizeHair({version:1,style:'bob-01',front:'unsupported',color:['#000000']}),
+ {version:1,style:'bob-01',front:'swept',color:HAIR_COLOR,flyaway:true});
+assert.equal(resolveNpcAppearance({id:'existing'}).character.hair,undefined);
+assert.equal(resolveNpcAppearance({id:'authored',hair:{version:1,style:'bun-07'}}).character.hair.style,'bun-07');
+
+for(const body of ['female','male']){
+ const legacy=normalizeStudioCharacter({body});
+ const plain=createStudioModel(T,factory,legacy,{clothing:false});
+ const modified=new Set(['headHeight','headWidth','foreheadHeight','skull','temple']);
+ const testValues=[legacy.values,...[-1,1].map(amount=>FACE_KEYS.map((k,i)=>modified.has(k)?amount:legacy.values[i]))];
+ for(const style of Object.keys(HAIR_STYLES)){
+  const hair=normalizeHair({version:1,style});
+  for(const values of testValues){
+   const profile={...legacy,values};
+   const fitted=factory.build(profile).body;
+   const original=fitted.worldPositions.slice();
+   const levels=buildHairLevels(fitted,hair);
+   assert.deepEqual(fitted.worldPositions,original,'Hair cannot mutate the fitted head');
+   for(const [lod,g] of levels.entries()){
+    assert(g.positions.every(Number.isFinite));
+    assert(g.normals.every(Number.isFinite));
+    assert.equal(g.normals.length,g.positions.length);
+    assert.equal(g.surface.length,g.positions.length);
+    assert(g.indices.every(v=>v<g.positions.length/3));
+    assert(g.indices.length/3<=[6800,3400,1450][lod]);
+    if(style!=='bob-01')assert(g.surface.some((v,i)=>i%3===2&&v===1),'Ribbon dye must remain independent');
+   }
+  }
+  const profile={...legacy,hair};
+  const actor=createStudioModel(T,factory,profile,{clothing:false});
+  const dyed=createStudioModel(T,factory,{...profile,hair:{...hair,color:'#703c57'}},{clothing:false});
+  const hairMesh=actor.hair.mesh;
+  assert.equal(hairMesh.parent,actor.B.head);
+  assert.equal(actor.mesh.geometry.attributes.position,plain.mesh.geometry.attributes.position);
+  assert.equal(actor.mesh.geometry.attributes.normal,plain.mesh.geometry.attributes.normal);
+  assert.deepEqual(actor.skeleton.bones.map(b=>b.name),plain.skeleton.bones.map(b=>b.name));
+  assert.equal(hairMesh.geometry,dyed.hair.mesh.geometry);
+  assert.notEqual(hairMesh.material,dyed.hair.mesh.material);
+  const near=hairMesh.geometry.index.count;
+  actor.setLOD(2);
+  assert(hairMesh.geometry.index.count<near);
+  actor.setFirst(true);
+  assert.equal(hairMesh.visible,false);
+  actor.setFirst(false);
+  assert.equal(hairMesh.visible,true);
+  actor.group.rotation.y=1.3;
+  actor.B.head.rotation.x=.31;
+  actor.group.updateMatrixWorld(true);
+  assert(hairMesh.getWorldPosition(new T.Vector3()).distanceTo(actor.B.head.getWorldPosition(new T.Vector3()))<1e-7);
+  assert(hairMesh.getWorldQuaternion(new T.Quaternion()).angleTo(actor.B.head.getWorldQuaternion(new T.Quaternion()))<1e-7);
+  actor.dispose();
+  assert.equal(hairMesh.parent,null);
+  assert(dyed.hair.mesh.geometry.index.count>0);
+  dyed.dispose();
+ }
+ plain.dispose();
+}
+console.log('PASS three reference hairstyles, both bodies and extreme head fits, preserved body, shared LOD, dye, attachment and legacy appearance');

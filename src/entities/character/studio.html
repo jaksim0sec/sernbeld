@@ -28,6 +28,7 @@
   <nav class="tabs" role="tablist" aria-label="캐릭터 편집 항목">
     <button type="button" role="tab" data-tab="face" data-level="both" aria-controls="panel" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3.2c5.2 0 8.1 3.6 8.1 8.5 0 5.2-3.8 9.1-8.1 9.1S3.9 16.9 3.9 11.7c0-4.9 2.9-8.5 8.1-8.5Z"/><path d="M9.1 12.5h.01M14.9 12.5h.01M9.7 16.1c1.3.9 3.2.9 4.6 0"/></svg><span>얼굴형</span></button><button type="button" role="tab" data-tab="eye" data-level="both" aria-controls="panel" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2.4 12c2.8-3.8 6-5.7 9.6-5.7s6.8 1.9 9.6 5.7c-2.8 3.8-6 5.7-9.6 5.7S5.2 15.8 2.4 12Z"/><circle cx="12" cy="12" r="2.7"/></svg><span>눈</span></button><button type="button" role="tab" data-tab="brow" data-level="basic" aria-controls="panel" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 11.2c2.3-3.7 4.8-4.5 8-3.7 3.2.8 5.5 1.8 8 3.7M5 15.5h.01M19 15.5h.01"/></svg><span>눈썹</span></button>
     <button type="button" role="tab" data-tab="mouth" data-level="both" aria-controls="panel" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4.7 10.5c2.7 1.2 5.2 1.7 7.3 1.7s4.6-.5 7.3-1.7M6.4 14.3c1.7 2.2 3.7 3.3 5.6 3.3s3.9-1.1 5.6-3.3"/></svg><span>입</span></button><button type="button" role="tab" data-tab="color" data-level="basic" aria-controls="panel" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3C7 7.4 5.1 10.7 5.1 14a6.9 6.9 0 0 0 13.8 0C18.9 10.7 17 7.4 12 3Z"/><path d="M9.2 16a3.1 3.1 0 0 0 2.8 2.4"/></svg><span>색상</span></button><button type="button" role="tab" data-tab="decoration" data-level="basic" aria-controls="panel" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2.7 9.5h3.1l.7-1h3.2l.5 1h3.6l.5-1h3.2l.7 1h3.1M3.2 9.5v3.3c0 2.6 1.3 3.9 3.7 3.9s3.8-1.3 3.8-3.9v-3.3m2.6 0v3.3c0 2.6 1.4 3.9 3.8 3.9s3.7-1.3 3.7-3.9V9.5"/></svg><span>장식</span></button>
+    <button type="button" role="tab" data-tab="hair" data-level="both" aria-controls="panel" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 18V10a7 7 0 0 1 14 0v8m-14-5c4 0 7-3 8-6 1 4 4 6 6 6M8 17l-1 4m9-4 1 4"/></svg><span>헤어</span></button>
     <button type="button" role="tab" data-tab="tools" data-level="advanced" aria-controls="panel" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="1.8" fill="#121318"/><circle cx="15" cy="12" r="1.8" fill="#121318"/><circle cx="10.5" cy="17" r="1.8" fill="#121318"/></svg><span>관리</span></button>
   </nav>
   <div class="panel" id="panel" role="tabpanel" aria-label="선택한 설정"></div>
@@ -51,6 +52,9 @@ import {attentionRotations} from "./attention-pose.js";
 import {REFERENCE_EYES} from "./reference-eyes.js";
 import {DEFAULT_FACE_WEIGHTS,facePresetValues,normalizeEyeStyle,normalizeStudioCharacter,FEATURE_ADJUSTMENT_CONTROLS,featureAdjustmentKey,normalizeFeatureAdjustments,DEFAULT_FEATURE_ADJUSTMENTS} from "./appearance.js";
 import {createFaceFeatures,faceFeatureColors,studioSkinTone,STUDIO_SKIN_TONE_GLSL,prepareFeatureGeometry} from "./studio-geometry.js";
+import {HAIR_STYLES,HAIR_COLOR,normalizeHair} from "./hair/catalog.js";
+import {buildHair} from "./hair/styles.js";
+import {HAIR_TONE_GLSL,RIBBON_COLOR,bakedHairTone} from "./hair/material.js";
 const studioSource=await loadStudioBody();
 "use strict";
 const groups = {
@@ -297,7 +301,7 @@ const names={
 names.glasses={none:'없음',round:'얇은 동그란 테',square:'네모난 안경',biground:'큰 완전 원형 안경'};
 names.moustache={none:'없음',classic:'클래식 수염',box:'네모 수염',pencil:'가는 일자 수염'};
 names.blush=Object.fromEntries(source.blushes.map(b=>[b.id,b.name]));
-const titles={decoration:'안경과 얼굴 장식',face:'얼굴형',eye:'눈매',brow:'눈썹',mouth:'입',color:'피부와 눈동자'};
+const titles={hair:'헤어 스타일',decoration:'안경과 얼굴 장식',face:'얼굴형',eye:'눈매',brow:'눈썹',mouth:'입',color:'피부와 눈동자'};
 const presetFaces={slim:'기본',base:'둥그런',round:'부드러운',angular:'각진'};
 const defaults=()=>normalizeStudioCharacter();
 let state=defaults();
@@ -341,6 +345,8 @@ function validate(value){
  if(!Array.isArray(value.values)||value.values.length!==controls.length||value.values.some(v=>!Number.isFinite(v)||Math.abs(v)>1))throw Error('얼굴형 정보를 확인해 줘.');
  // Legacy joint settings must not override the fixed preview stance.
  const result=clone(value);result.pose={};
+ const hair=normalizeHair(result.hair);
+ if(hair)result.hair=hair;else delete result.hair;
  const corrections=normalizeFeatureAdjustments(result.featureAdjustments);
  if(Object.keys(corrections).length)result.featureAdjustments=corrections;else delete result.featureAdjustments;
  return result;
@@ -446,11 +452,18 @@ void main(){
 const FRAGMENT_SOURCE=`precision highp float;
 varying mediump vec3 vNormal,vWorldNormal,vColor,vLocal;
 uniform vec3 uRight,uUp,uToward,uBase,uSkinLight,uSkinShadow,uHeadForward;
-uniform float uSkin,uUnlit,uBlushStrength;
+uniform float uSkin,uUnlit,uBlushStrength,uHairMode;
+uniform vec3 uRibbon;
 uniform vec3 uBlushColor,uCheekCenter;
 ${STUDIO_SKIN_TONE_GLSL}
+${HAIR_TONE_GLSL}
 vec3 toSrgb(vec3 c){return mix(c*12.92,1.055*pow(max(c,0.),vec3(1./2.4))-.055,step(vec3(.0031308),c));}
 void main(){
+ if(uHairMode>.5){
+  float facing=dot(normalize(vNormal),normalize(vec3(-.42,.68,.61)));
+  gl_FragColor=vec4(toSrgb(mix(uBase,uRibbon,hairRibbon(vColor.z))*hairTone(facing,vColor)),1.);
+  return;
+ }
  vec3 normal=normalize(vWorldNormal);
  float neckMask=smoothstep(.22,.31,vLocal.z)*(1.-smoothstep(.24,.36,abs(vLocal.x)))*smoothstep(-.66,-.58,vLocal.y)*(1.-smoothstep(.02,.14,vLocal.y));
  // Gently align only the upper neck / lower face so head and neck shading connect without a hard seam.
@@ -481,7 +494,8 @@ function initGL(){
  gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
  gl.useProgram(program);gl.enable(gl.DEPTH_TEST);
  for(const name of ['aPosition','aNormal','aColor','aJoints','aWeights'])attributes[name]=gl.getAttribLocation(program,name);
- for(const name of ['uBones[0]','uRight','uUp','uToward','uCenter','uHeadScale','uHeadOffset','uScale','uBase','uSkinLight','uSkinShadow','uSkin','uUnlit','uHeadForward','uBlushStrength','uBlushColor','uCheekCenter'])uniforms[name]=gl.getUniformLocation(program,name);
+ for(const name of ['uBones[0]','uRight','uUp','uToward','uCenter','uHeadScale','uHeadOffset','uScale','uBase','uSkinLight','uSkinShadow','uSkin','uUnlit','uHairMode','uRibbon','uHeadForward','uBlushStrength','uBlushColor','uCheekCenter'])uniforms[name]=gl.getUniformLocation(program,name);
+ if(hairObject)hairObject.gpu=null;
  for(const body of bodyCache.values())body.gpu=null;
  for(const object of featureObjects)object.gpu=null;
  geometryDirty=true;colorDirty=true;schedule();
@@ -531,12 +545,32 @@ function project(world){
   lastView.height/2-q.reduce((sum,v,i)=>sum+v*lastView.v[i],0)*lastView.scale];
 }
 function transformPoint(p,transform){return rotate(transform.rotation,p).map((v,i)=>v+transform.offset[i]);}
+let hairObject=null,hairKey=null;
+function creatorHair(body){
+ const hair=state.hair,key=hair&&JSON.stringify([state.body,state.values,hair.style,hair.front,hair.flyaway]);
+ if(key===hairKey)return hairObject;
+ if(hairObject?.gpu)for(const buffer of Object.values(hairObject.gpu))if(buffer)gl.deleteBuffer(buffer);
+ hairKey=key;
+ if(!hair)return hairObject=null;
+ const data=buildHair(body,hair);
+ const positions=data.positions.map((p,i)=>p/data.units+data.pivot[i%3]);
+ const weights=new Uint8Array(positions.length/3*4);
+ for(let i=0;i<weights.length;i+=4)weights[i]=255;
+ return hairObject={
+  name:'Hair · '+HAIR_STYLES[hair.style],skin:false,hair:true,skins:['head'],positions,
+  normals:data.normals,indices:Uint32Array.from(data.indices),colors:data.surface,
+  jointIds:new Uint8Array(weights.length),weights,
+  material:{name:'Hair • two tone',extensions:{KHR_materials_unlit:{}}}
+ };
+}
 function draw(){
  pending=false;if(!gl)return;
  const needGeometry=geometryDirty,needColor=colorDirty,body=needGeometry?updateGeometry():getBody();
  if(needColor)updateColors();
  if(!body.gpu||needGeometry)uploadObject(body,true);
  for(const object of featureObjects)if(!object.gpu||needGeometry||needColor)uploadObject(object);
+ const hair=creatorHair(body);
+ if(hair&&!hair.gpu)uploadObject(hair);
  const width=stage.clientWidth,height=stage.clientHeight;
  if(!width||!height)return;
  const ratio=Math.min(devicePixelRatio||1,2);
@@ -555,16 +589,18 @@ function draw(){
  focusMix=reducedMotion.matches?goal:focusMix+(goal-focusMix)*(1-Math.exp(-delta/95));
  if(Math.abs(focusMix-goal)<.002)focusMix=goal;
  const t=focusMix*focusMix*(3-2*focusMix);
- const fullTarget=[0,.015,.015],faceTarget=transformPoint(body.data.face.focus.map(x=>x/HEIGHT),head);
+ const inspected=body.data.face.focus.map((x,i)=>(x+(i===1&&tab==='hair'?14:0))/HEIGHT);
+ const fullTarget=[0,.015,.015],faceTarget=transformPoint(inspected,head);
  const target=fullTarget.map((v,i)=>v+(faceTarget[i]-v)*t);
  const fullScale=Math.min(width/.76,height/1.12)*zoom;
- const detailScale=Math.min(width/.20,height/.245)*zoom;
+ const detailScale=(tab==='hair'?Math.min(width/.245,height/.279):Math.min(width/.20,height/.245))*zoom;
  const scale=fullScale+(detailScale-fullScale)*t;
  lastView={u,v,d,center:target,scale,width,height};
  gl.viewport(0,0,canvas.width,canvas.height);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  for(const [name,value] of Object.entries({uRight:u,uUp:v,uToward:d,uCenter:target,uHeadScale:faceScale(body.data),uHeadOffset:faceOffset(body.data),uSkinLight:linear(palette().light),uSkinShadow:linear(palette().shadow),uHeadForward:rotate(head.rotation,[0,0,1]),uBlushColor:linear(blush().color),uCheekCenter:cheekCenter()}))gl.uniform3fv(uniforms[name],value);
  gl.uniform1f(uniforms.uBlushStrength,blush().strength);
  gl.uniform2f(uniforms.uScale,2*scale/width,2*scale/height);
+ gl.uniform1f(uniforms.uHairMode,0);
  bindAttributes(body);gl.uniform1f(uniforms.uSkin,1);gl.uniform1f(uniforms.uUnlit,0);gl.uniform3fv(uniforms.uBase,[1,1,1]);
  for(const part of body.data.parts){setBones(part.skin,transforms);gl.drawElements(gl.TRIANGLES,part.count,gl.UNSIGNED_INT,part.start*4);}
  for(const object of featureObjects){
@@ -573,6 +609,13 @@ function draw(){
   gl.uniform1f(uniforms.uSkin,Number(object.skin));gl.uniform1f(uniforms.uUnlit,Number(!!object.material.extensions?.KHR_materials_unlit));
   gl.uniform3fv(uniforms.uBase,(object.material.pbrMetallicRoughness?.baseColorFactor??[1,1,1,1]).slice(0,3));
   gl.drawElements(gl.TRIANGLES,object.indices.length,gl.UNSIGNED_INT,0);
+ }
+ if(hair){
+  bindAttributes(hair);setBones(hair.skins,transforms);
+  gl.uniform1f(uniforms.uHairMode,1);gl.uniform3fv(uniforms.uBase,linear(state.hair.color));
+  gl.uniform3fv(uniforms.uRibbon,linear(RIBBON_COLOR));
+  gl.drawElements(gl.TRIANGLES,hair.indices.length,gl.UNSIGNED_INT,0);
+  gl.uniform1f(uniforms.uHairMode,0);
  }
  placeHandles();
  if(focusMix!==(focus?1:0)||angleTarget||zoomTarget!==null)schedule();
@@ -749,6 +792,34 @@ function editPad(){
  });reset.className='reset-part';steps.append(reset,button('↓',()=>{remember();adjust(0,-.04);}),button('→',()=>{remember();adjust(.04,0);}));
  wrap.append(title,pad,steps);$('panel').append(wrap);
 }
+function renderHair(){
+ const panel=$('panel');
+ const row=document.createElement('div');row.className='face-presets';
+ for(const [id,label] of [['none','없음'],...Object.entries(HAIR_STYLES)]){
+  row.append(button(label,()=>{
+   remember();
+   if(id==='none')delete state.hair;
+   else state.hair=normalizeHair({version:1,...state.hair,style:id});
+   markDirty(false);renderPanel();
+  },(state.hair?.style??'none')===id));
+ }
+ panel.append(row);
+ if(!state.hair)return;
+ const options=document.createElement('div');options.className='part-list';
+ const edit=(key,value)=>{remember();state.hair[key]=value;markDirty(false);renderPanel();};
+ options.append(
+  button('기본 가르마',()=>edit('front','swept'),state.hair.front==='swept'),
+  button('반대 가르마',()=>edit('front','mirrored'),state.hair.front==='mirrored'),
+  button('정수리 잔머리',()=>edit('flyaway',!state.hair.flyaway),state.hair.flyaway)
+ );
+ panel.append(options);
+ const label=document.createElement('label');label.className='color-input';label.htmlFor='hair-color';label.textContent='머리색';
+ const input=document.createElement('input');input.type='color';input.id='hair-color';input.value=state.hair.color??HAIR_COLOR;
+ let editing=false;
+ input.oninput=()=>{if(!editing){remember();editing=true;}state.hair.color=input.value;markDirty(false);};
+ input.onchange=()=>{if(!editing)remember();state.hair.color=input.value;editing=false;markDirty(false);};
+ label.append(input);panel.append(label);
+}
 function renderColors(){
  const grid=document.createElement('div');grid.className='palette-grid';
  for(const p of source.palettes){
@@ -868,6 +939,7 @@ function renderPanelContents(){
   if(mode==='advanced'&&tab==='tools'){utilityPanel.hidden=false;panel.append(utilityPanel);return;}
   if(mode==='basic')panel.setAttribute('aria-label',titles[tab]??'외형 설정');
   else panel.setAttribute('aria-label','세부 조정');
+  if(tab==='hair'){renderHair();return;}
   if(mode==='advanced'){
     if(['face','eye','mouth'].includes(tab)){partButtons();editPad();}
     return;
@@ -969,7 +1041,7 @@ sheetMedia.addEventListener('change',syncSheet);
 window.addEventListener('resize',syncSheet);
 requestAnimationFrame(syncSheet);
 function chooseTab(key){
-  const basic=['face','eye','brow','mouth','color','decoration'],advanced=['face','eye','mouth','tools'];
+  const basic=['face','eye','brow','mouth','color','decoration','hair'],advanced=['face','eye','mouth','hair','tools'];
   const allowed=mode==='advanced'?advanced:basic;
   if(!allowed.includes(key)){
     const other=mode==='basic'?advanced:basic;
@@ -1009,7 +1081,7 @@ function chooseMode(next){
   if(next===mode||!['basic','advanced'].includes(next))return;
   mode=next;updateMode();
   if(sheetMedia.matches)setSheetSnap(sheetSnap==='collapsed'?'middle':sheetSnap);
-  chooseTab(['face','eye','mouth'].includes(tab)?tab:'face');
+  chooseTab(['face','eye','mouth','hair'].includes(tab)?tab:'face');
 }
 $('detail-toggle').onclick=()=>chooseMode(mode==='basic'?'advanced':'basic');
 document.querySelectorAll('[data-body]').forEach(b=>b.onclick=()=>setBody(b.dataset.body));
@@ -1149,6 +1221,12 @@ function exportGLB(){
   const key=[-.42,.68,.61],keyLength=Math.hypot(...key),headScale=faceScale(data),headOffset=faceOffset(data);
   for(const index of used){
    const i=index*3;
+   if(object.hair){
+    const n=rotate(transforms.get('head').rotation,Array.from(normals.subarray(i,i+3)));
+    const facing=[lastView.u,lastView.v,lastView.d].reduce((d,axis,j)=>d+key[j]*axis.reduce((p,x,k)=>p+x*n[k],0),0)/keyLength;
+    const surface=object.colors.subarray(i,i+3),tone=bakedHairTone(facing,surface);
+    colors.set(linear(surface[2]===1?RIBBON_COLOR:state.hair.color).map(v=>v*tone),i);continue;
+   }
    if(!object.skin){
     colors.set(object.colors?.subarray(i,i+3)??[1,1,1],i);continue;
    }
@@ -1198,6 +1276,8 @@ function exportGLB(){
   mesh(part.name,{skin:true},body.indices.subarray(part.start,part.start+part.count),body.worldPositions,body.normals,body.joints,body.weights,part.skin);
  }
  for(const object of featureObjects.filter(visible))mesh(object.name,object,object.indices,object.positions,object.normals,object.jointIds,object.weights,object.skins);
+ const hair=creatorHair(body);
+ if(hair)mesh(hair.name,hair,hair.indices,hair.positions,hair.normals,hair.jointIds,hair.weights,hair.skins);
  while(byteLength%4){chunks.push(new Uint8Array(1));byteLength++;}
  document.buffers=[{byteLength}];
  const json=new TextEncoder().encode(JSON.stringify(document)),length=Math.ceil(json.length/4)*4;
