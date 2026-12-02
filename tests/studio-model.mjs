@@ -106,6 +106,19 @@ for(const body of ['male','female']){
    const sclera=eyes.find(f=>f.extra.eyeLayer==='sclera');
    const ys=sclera.base.filter((_,i)=>i%3===1);
    heights[name]=Math.max(...ys)-Math.min(...ys);
+   const eyeXs=sclera.base.filter((x,i)=>i%3===0&&x>0);
+   const eyeSpan=Math.max(...eyeXs)-Math.min(...eyeXs);
+   const irisXs=iris.base.filter((x,i)=>i%3===0&&x>0);
+   assert(Math.min(...irisXs)-Math.min(...eyeXs)>eyeSpan*.10,'The iris reaches the inner corner');
+   if(name!=='slit'&&name!=='half'){
+    const {start,columns,rows}=iris.previewStrips[1];
+    // The lower ellipse should be symmetric. A clipped inner edge can
+    // still have the correct outer eye silhouette.
+    for(let i=1;i<columns/2;i++){
+     const inner=(start+i*rows)*3+1,outer=(start+(columns-1-i)*rows)*3+1;
+     assert(Math.abs(iris.base[inner]-iris.base[outer])<.0008,'The lower lid cuts into the iris arc');
+    }
+   }
    const columns=lid.base.length/(2*3*3);
    const lidThickness=i=>lid.base[i*9+1]-lid.base[i*9+7];
    for(const end of [0,columns-1]){

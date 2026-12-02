@@ -21,12 +21,13 @@ const rgb=hex=>[0,2,4].map(i=>{
 const white=rgb('fff8f7'),scleraShadow=rgb('e9dadd');
 const lash=rgb('482d3b'),irisShadow=rgb('4c3044'),irisLight=rgb('734962'),glint=rgb('fffafa');
 // Iris centre and radii, then catchlight height and radius in source pixels.
-// The iris sits behind the upper lash and inside the eye opening.
+// Allow a strip of sclera on the nose side so the iris stays clear of the
+// tapering corner. The slit opening can still cover the lower iris.
 const irises={
- basic:[42.5,22,17,19,14.2,2.8],slit:[42.5,10,17.5,16,8.1,2.5],
- half:[45.5,11.5,17.2,17,10,2.6],round:[39.5,27.3,17.6,26,19.5,2.9],
- droop:[45,16,17.3,19.8,11.5,2.7],sharp:[45,22.1,17,18.6,16,2.8],
- flat:[43.5,19.2,17,19.4,11.7,2.8]
+ basic:[38,21,16.5,18.6,14,2.7],slit:[39,10,16.5,16,9.5,1.6],
+ half:[40,12,16.3,14.8,11.8,2.3],round:[35.5,26,17.2,25,18,2.8],
+ droop:[39.5,16.5,16.2,18.5,11.8,2.6],sharp:[39.5,21,16.1,18.4,15.2,2.7],
+ flat:[39,19.7,16.3,18.8,12.2,2.7]
 };
 const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
 const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
@@ -117,8 +118,9 @@ function eyeCurve(values){
 
 function eyeOpening(design,closed){
  const upper=eyeCurve(design.upper),lower=eyeCurve(design.lower);
- return x=>{
-  const t=x/(design.width-1),top=upper(t),edge=Math.max(top,lower(t));
+ const width=design.width-1,capWidth=4;
+ function edges(x){
+  const t=x/width,top=upper(t),edge=Math.max(top,lower(t));
   if(closed)return [top,edge,edge];
   // The dark stroke and the opening share their exact endpoints. The
   // visible white starts just beneath the lash and tapers near the corners.
@@ -126,8 +128,25 @@ function eyeOpening(design,closed){
   const rim=edge-top;
   const shoulder=Math.max(0,1-Math.abs(rim-thickness)/2);
   const line=top+Math.min(rim,thickness)-.5*shoulder*shoulder;
+  return [top,line,edge];
+ }
+ const capThickness=[capWidth,width-capWidth].map(x=>{
+  const [top,line]=edges(x);
+  return (line-top)*.5;
+ });
+ return x=>{
+  const [top,line,edge]=edges(x);
+  if(closed)return [top,line,edge];
+  const t=x/width;
   const corner=clamp(Math.min(t/.12,(1-t)/.14),0,1);
-  return [top,line,line+(edge-line)*corner*corner*(3-2*corner)];
+  const cap=clamp(Math.min(x,width-x)/capWidth,0,1);
+  const round=Math.sqrt(cap*(2-cap));
+  const center=(top+line)*.5;
+  const half=(line-top)*.5;
+  const capHalf=capThickness[x>width/2?1:0];
+  const radius=round*(capHalf+(half-capHalf)*cap);
+  const bottom=center+radius;
+  return [center-radius,bottom,bottom+(edge-line)*corner*corner*(3-2*corner)];
  };
 }
 
@@ -146,12 +165,13 @@ export function makeReferenceEyes(surface,triangles,legacyFeatures=[]){
   const crease=makeMesh(style,'crease',depth);
   const opening=eyeOpening(measured,closed);
   const point=(x,y,color,tint)=>[inner+(sourceWidth-x)*pixelX,crownY-(measured.fromCrown+y)*pixelY,color,tint];
+  const edgeX=t=>sourceWidth*.5*(1+Math.cos(Math.PI*t));
   // A short upper-lid fold on the inner half, separate from the eyebrow.
   const x0=sourceWidth*.90,x1=sourceWidth*.54;
   const y0=opening(x0)[0]-9,y1=opening(x1)[0]-8;
   for(const side of [-1,1]){
    lid.strip(side,sourceWidth,2,.015,(t,q)=>{
-    const x=(1-t)*sourceWidth,[top,line]=opening(x);
+    const x=edgeX(t),[top,line]=opening(x);
     return point(x,top+(line-top)*q,lash);
    });
    if(closed)continue;
@@ -162,7 +182,7 @@ export function makeReferenceEyes(surface,triangles,legacyFeatures=[]){
     return point(x,y+(q-.5)*thickness,white);
    });
    sclera.strip(side,sourceWidth,6,.006,(t,q)=>{
-    const x=(1-t)*sourceWidth,[top,line,bottom]=opening(x);
+    const x=edgeX(t),[top,line,bottom]=opening(x);
     const start=Math.max(top,line-1.5);
     return point(x,start+(bottom-start)*q,mix(scleraShadow,white,Math.min(1,q*1.6)));
    });
