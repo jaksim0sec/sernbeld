@@ -19,7 +19,7 @@ export function createSkillLibrary(save, events) {
   const authority=()=>equipmentContext?.()??null;
   const equipmentKey=()=>{const key=authority()?.equipmentKey;return typeof key==='string'&&key.length&&key!=='__proto__'?key:null;};
   const cycleEntry=id=>read().find(e=>e?.id===id&&e.version===3&&validateStoredCycle(e.config).ok)??null;
-  const compatible=(entry,type)=>!!entry&&typeof type==='string'&&(!entry.weaponType||entry.weaponType===type)&&entry.config.slots.every(s=>skillFragments.get(s.fragmentId)?.weaponTypes.includes(type));
+  const compatible=(entry,type)=>!!entry&&typeof type==='string'&&(!entry.weaponType||entry.weaponType===type)&&entry.config.slots.every(s=>{const f=skillFragments.get(s.fragmentId);return !!f&&(!f.weaponTypes.length||f.weaponTypes.includes(type));});
   const bindings=()=>{const value=save.data.equippedSkillCycles;return value&&typeof value==='object'&&!Array.isArray(value)?value:null;};
   function equippedEntry(){
     if(!equipmentContext)return cycleEntry(save.data.equippedSkillCycle);
