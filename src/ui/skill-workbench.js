@@ -48,21 +48,21 @@ export function createSkillWorkbench({library,canOpen,enter,leave,equipCycle,cas
   recordMenu.append(el('strong','','마법진 불러오기'),records,name);button(recordMenu,'skill-cycle-text','새로 구성하기',()=>openRecord(null));top.append(recordMenu);stage.append(top);top.prepend(close);
   close.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   core.setAttribute('role','button');core.tabIndex=0;
-  core.onclick=()=>{clearHold();selected=picker=replaceIndex=-1;centerOpen=!centerOpen;hideMenu();render();};
+  core.onclick=()=>{clearHold();selected=picker=-1;centerOpen=!centerOpen;hideMenu();render();};
   core.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();core.click();}};
   const hideMenu=()=>{recordMenu.hidden=true;weapon.setAttribute('aria-expanded','false');};
   const footer=el('div','skill-editor-footer');footer.append(status,tools);
   save.hidden=true;preview.innerHTML=icon('ui-play');preview.setAttribute('aria-label','마법진 실행 시험');preview.title='마법진 실행 시험';
   const pages=el('div','skill-cycle-pages'),pageLabel=el('span');
-  const prev=button(pages,'skill-cycle-text','‹',()=>{clearHold();page--;selected=-1;picker=-1;replaceIndex=-1;centerOpen=false;render();});prev.setAttribute('aria-label','이전 슬롯 페이지');pages.append(pageLabel);
-  const nextPage=button(pages,'skill-cycle-text','›',()=>{clearHold();page++;selected=-1;picker=-1;replaceIndex=-1;centerOpen=false;render();});nextPage.setAttribute('aria-label','다음 슬롯 페이지');stage.append(pages);
+  const prev=button(pages,'skill-cycle-text','‹',()=>{clearHold();page--;selected=-1;picker=-1;centerOpen=false;render();});prev.setAttribute('aria-label','이전 슬롯 페이지');pages.append(pageLabel);
+  const nextPage=button(pages,'skill-cycle-text','›',()=>{clearHold();page++;selected=-1;picker=-1;centerOpen=false;render();});nextPage.setAttribute('aria-label','다음 슬롯 페이지');stage.append(pages);
   const equip=button(tools,'skill-tool skill-primary','각인하기',()=>{if(!validate().ok||!context()?.equipmentKey)return;if(!savedMatches()&&!persistDraft())return;const result=equipCycle(id);if(result.ok)dismiss();else{status.hidden=false;status.value=result.reason;}});equip.id='skillEquip';
   const done=button(tools,'skill-tool skill-primary','완료하기',()=>closeInspector());done.id='skillSlotDone';
   const del=button(tools,'skill-tool skill-mini-remove','제거하기',()=>{if(!config.slots[selected])return;config.slots.splice(selected,1);closeInspector();});del.setAttribute('aria-label','선택한 행동 삭제');
-  const remove=button(recordMenu,'skill-cycle-text','저장한 마법진 삭제',()=>{if(!id||!confirm('저장한 마법진을 삭제할까? 각인된 모든 무기에서도 해제돼.'))return;if(library.equippedCycle()?.id===id){const result=equipCycle(null);if(!result.ok){hideMenu();selected=picker=replaceIndex=-1;centerOpen=true;render();status.hidden=false;status.value=result.reason;return;}}library.remove(id);openRecord(null);refreshHud();});
-  const unequip=button(recordMenu,'skill-cycle-text','각인 해제',()=>{const result=equipCycle(null);hideMenu();selected=picker=replaceIndex=-1;centerOpen=true;render();status.hidden=false;status.value=result.ok?'각인 해제 완료':result.reason;refreshHud();});
+  const remove=button(recordMenu,'skill-cycle-text','저장한 마법진 삭제',()=>{if(!id||!confirm('저장한 마법진을 삭제할까? 각인된 모든 무기에서도 해제돼.'))return;if(library.equippedCycle()?.id===id){const result=equipCycle(null);if(!result.ok){hideMenu();selected=picker=-1;centerOpen=true;render();status.hidden=false;status.value=result.reason;return;}}library.remove(id);openRecord(null);refreshHud();});
+  const unequip=button(recordMenu,'skill-cycle-text','각인 해제',()=>{const result=equipCycle(null);hideMenu();selected=picker=-1;centerOpen=true;render();status.hidden=false;status.value=result.ok?'각인 해제 완료':result.reason;refreshHud();});
   let centerOpen=false,previewIndex=-1,previewPlans=[];
-  let config={discipline:'physical',slots:[]},id=null,legacy=null,warnings=[],selected=-1,page=0,picker=-1,replaceIndex=-1,frame=0,opener=null,hold=null,drag=null,dragFinishedAt=-Infinity,queued=null,hudSignature='',feedback='',feedbackUntil=0;
+  let config={discipline:'physical',slots:[]},id=null,legacy=null,warnings=[],selected=-1,page=0,picker=-1,frame=0,opener=null,hold=null,drag=null,dragFinishedAt=-Infinity,queued=null,hudSignature='',feedback='',feedbackUntil=0;
   const slotNodes=new WeakMap(),emptyNodes=new Map();
   const PAGE_SIZE=MAX_SKILL_ACTIONS, pageCount=()=>Math.max(1,Math.ceil((config.slots.length+1)/PAGE_SIZE));
   const clone=x=>JSON.parse(JSON.stringify(x)),validate=()=>validateCycle(config,actor(),context());
@@ -76,7 +76,7 @@ export function createSkillWorkbench({library,canOpen,enter,leave,equipCycle,cas
     option(records,e.id,e.name+(e.version===3?'':' (구형)'),!compatible&&e.id!==(legacy?.id??id));
   }records.value=legacy?.id??id??'';};
   function openRecord(record){
-    clearHold();cancelPreview();id=null;legacy=null;warnings=[];selected=-1;page=0;picker=replaceIndex=-1;centerOpen=false;hideMenu();
+    clearHold();cancelPreview();id=null;legacy=null;warnings=[];selected=-1;page=0;picker=-1;centerOpen=false;hideMenu();
     if(record?.version===3){id=record.id;config=clone(record.config);name.value=record.name;}
     else if(record&&[1,2].includes(record.version)){legacy=record;const v=previewLegacyCycle(record.config,actor(),context());config=v.config??{discipline:'physical',slots:[]};warnings=v.errors;name.value=(record.name+' (순환)').slice(0,64);}
     else{config={discipline:'physical',slots:[]};name.value='';}
@@ -97,26 +97,23 @@ export function createSkillWorkbench({library,canOpen,enter,leave,equipCycle,cas
     hold=null;drag=null;previous?.ghost.remove();
     if(pointer!==undefined&&stage.hasPointerCapture?.(pointer))stage.releasePointerCapture(pointer);
   }
-  function openPicker(index,replacing=false){
+  function openPicker(index){
     clearHold();centerOpen=false;hideMenu();picker=Math.max(0,Math.min(index,config.slots.length));
-    replaceIndex=replacing?picker:-1;selected=-1;page=Math.floor(picker/PAGE_SIZE);render();
+    selected=-1;page=Math.floor(picker/PAGE_SIZE);render();
   }
   function proposedOrder(d,to){
-    if(d.from===null&&replaceIndex>=0){
-      const order=config.slots.slice();order[to]=d.slot;return order;
-    }
     return arrangeCycleSlots(config.slots,d.slot,d.from,to);
   }
   function commitOrder(slot,from,to){
     if(from===null&&!availableFragments().some(f=>f.id===slot.fragmentId))return;
     config.slots=proposedOrder({slot,from},to);
     centerOpen=false;hideMenu();selected=config.slots.indexOf(slot);page=Math.floor(selected/PAGE_SIZE);
-    picker=replaceIndex=-1;render();
+    picker=-1;render();
   }
   function insert(fragmentId,to){commitOrder(newSlot(fragmentId),null,to);}
   function move(from,to){
     if(!config.slots[from]||to<0||to>=config.slots.length)return;
-    replaceIndex=-1;commitOrder(config.slots[from],from,to);
+    commitOrder(config.slots[from],from,to);
   }
   function beginPointer(e,slot,from){
     if(e.button!==0||hold||panel.hidden)return;
@@ -132,7 +129,7 @@ export function createSkillWorkbench({library,canOpen,enter,leave,equipCycle,cas
     const last=drag?.from===null?config.slots.length:config.slots.length-1;
     for(let local=0;local<PAGE_SIZE;local++){
       const index=page*PAGE_SIZE+local;
-      if(index>last||(drag?.from===null&&replaceIndex>=0&&index!==replaceIndex))continue;
+      if(index>last)continue;
       const [sx,sy]=point(110,-Math.PI/2+local*Math.PI*2/PAGE_SIZE);
       const d=Math.hypot(x-rect.left-sx/360*rect.width,y-rect.top-sy/360*rect.height);
       if(d<distance){distance=d;best=index;}
@@ -144,7 +141,7 @@ export function createSkillWorkbench({library,canOpen,enter,leave,equipCycle,cas
   }
   function dragPage(x,y){
     const inside=b=>{const r=b.getBoundingClientRect();return !b.disabled&&x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom;};
-    const direction=replaceIndex>=0&&drag.from===null?0:inside(prev)?-1:inside(nextPage)?1:0;
+    const direction=inside(prev)?-1:inside(nextPage)?1:0;
     if(direction===drag.pageDirection)return;
     clearTimeout(drag.pageTimer);drag.pageDirection=direction;
     if(direction)drag.pageTimer=setTimeout(()=>{
@@ -208,7 +205,7 @@ export function createSkillWorkbench({library,canOpen,enter,leave,equipCycle,cas
       b.onclick=()=>{
         if(performance.now()-dragFinishedAt<350)return;
         if(empty){openPicker(index);return;}
-        centerOpen=false;hideMenu();picker=replaceIndex=-1;selected=selected===index?-1:index;render();
+        centerOpen=false;hideMenu();picker=-1;selected=selected===index?-1:index;render();
       };
       b.onkeydown=e=>{if(!empty&&e.altKey&&['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();move(index,index+(e.key==='ArrowRight'?1:-1));}};
       b.onpointerdown=e=>{if(!empty)beginPointer(e,slot,index);};
@@ -221,7 +218,7 @@ export function createSkillWorkbench({library,canOpen,enter,leave,equipCycle,cas
   }
   function closeInspector(){
     clearHold();const index=selected>=0?selected:picker;
-    selected=picker=replaceIndex=-1;centerOpen=false;render();
+    selected=picker=-1;centerOpen=false;render();
     slots.querySelector('[data-slot="'+index+'"]')?.focus({preventScroll:true});
   }
   function renderMini(){
@@ -243,7 +240,7 @@ export function createSkillWorkbench({library,canOpen,enter,leave,equipCycle,cas
     if(mode==='core'){body.append(el('header','skill-palette-heading','마법진'),el('p','skill-core-description',config.slots.length?'기술 '+config.slots.length+'개 · 시계 방향으로 순환 실행':'빈 슬롯을 눌러 기술을 추가해 줘.'));return;}
     if(choosing){
       const heading=el('header','skill-palette-heading');
-      heading.append(el('strong','',replaceIndex>=0?'기술 교체':'스킬 선택'));
+      heading.append(el('strong','','스킬 선택'));
       body.append(heading);
       const grid=el('div','skill-palette-grid');grid.setAttribute('role','group');grid.setAttribute('aria-label','사용 가능한 기술');
       const all=skillFragments.list().filter(f=>cycleFragmentProfile(f.id));
@@ -274,7 +271,7 @@ export function createSkillWorkbench({library,canOpen,enter,leave,equipCycle,cas
     const title=el('div','skill-detail-title'),glyph=el('span','skill-detail-glyph');glyph.innerHTML=rune(s.fragmentId);
     const titleText=el('div','skill-detail-heading');titleText.append(el('strong','',actionName(s.fragmentId)));
     title.append(glyph,titleText);
-    const change=button(title,'skill-cycle-text','교체',()=>openPicker(selected,true));change.setAttribute('aria-label','선택한 행동 교체');center.append(title);
+    center.append(title);
     const mana=field('input','회당 마나','number'),range=field('input','회당 마나 슬라이더','range');
     for(const control of [mana,range]){control.min=String(policy?.minMana??1);control.max=String(policy?.maxMana??100);control.step='1';control.value=String(s.manaPerRepeat);}
     const m=el('label','skill-detail-mana','회당 MP');m.append(mana);const limits=el('div','skill-range-limits');limits.append(el('span','',mana.min),el('span','',mana.max+' MP'));center.append(m,range,limits);
