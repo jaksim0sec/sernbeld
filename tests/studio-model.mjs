@@ -67,12 +67,16 @@ for(const body of ['male','female']){
  const baseProfile=normalizeStudioCharacter({body,iris:'#9e71a4'});
  const originalFace=Buffer.from(factory.build(baseProfile).body.worldPositions.buffer).slice();
  const heights={};
+ const layouts={};
  for(const name of ['basic','slit','half','round','droop','sharp','flat','smile']){
   const eye='reference-'+name,profile=normalizeStudioCharacter({...baseProfile,eye});
   assert.equal(profile.eye,eye,'Reference eye ID must survive profile normalization');
   const {body:mesh,features}=factory.build(profile);
   assert.deepEqual(Buffer.from(mesh.worldPositions.buffer),originalFace,'An eye preset changed the base face');
   const eyes=features.filter(f=>f.extra.eyeStyle===eye);
+  const lid=eyes.find(f=>f.extra.eyeLayer==='lid');
+  const lidX=lid.base.filter((x,i)=>i%3===0&&x>0),lidY=lid.base.filter((_,i)=>i%3===1);
+  layouts[name]={width:Math.max(...lidX)-Math.min(...lidX),gap:2*Math.min(...lidX),top:Math.max(...lidY)};
   const iris=eyes.find(f=>f.extra.iris);
   const crease=eyes.find(f=>f.extra.eyeLayer==='crease');
   if(name==='smile'){
@@ -102,7 +106,6 @@ for(const body of ['male','female']){
    const sclera=eyes.find(f=>f.extra.eyeLayer==='sclera');
    const ys=sclera.base.filter((_,i)=>i%3===1);
    heights[name]=Math.max(...ys)-Math.min(...ys);
-   const lid=eyes.find(f=>f.extra.eyeLayer==='lid');
    const columns=lid.base.length/(2*3*3);
    const lidThickness=i=>lid.base[i*9+1]-lid.base[i*9+7];
    for(const end of [0,columns-1]){
@@ -133,6 +136,9 @@ for(const body of ['male','female']){
   }
  }
  assert(heights.slit<heights.half&&heights.half<heights.basic&&heights.basic<heights.round);
+ assert(layouts.round.width<layouts.basic.width&&layouts.basic.width<layouts.sharp.width,'Eye widths drifted from the sheet');
+ assert(layouts.round.gap>layouts.basic.gap&&layouts.basic.gap>layouts.sharp.gap,'Eye corner spacing drifted from the sheet');
+ assert(layouts.round.top>layouts.basic.top&&layouts.basic.top>layouts.slit.top,'Eye heights drifted from the sheet');
 }
 {
  const player={mode:'walk',pos:new T.Vector3(),vel:new T.Vector3(),yaw:0,pitch:0,onGround:true,teleportId:1};

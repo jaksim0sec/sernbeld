@@ -61,6 +61,8 @@ The selected profile is stored in `Save.data.character`; `characterCreated` reco
 
 The creator and gameplay use the same facial feature meshes and colors. The default face raises the eye area slightly with the existing eye-height control and uses the cool skin palette with subtle cheek color. The reference-style eyes render the lash, iris and catchlight independently so iris tint and mirrored eye placement preserve the catchlight. Existing profiles keep their saved controls and selections.
 
+The eight eye styles shown in the reference sheet have separate widths, corner spacing and vertical placement. The curved eyelid control points are in reference pixels fitted using the crown, chin and facial midline. The studio cards use one scale so those differences remain visible. Check proportions with the front-view overlay and inspect the quarter and side views for layer clipping.
+
 The travel menu contains **시점 전환** and **내 캐릭터**. First-person uses the original attack timing, wall retraction and camera recoil to drive the real arms; the old floating props stay hidden. Third-person animates the whole body and uses a collision-constrained camera boom without attack recoil. Movement camera motion remains controlled by the existing motion setting. First-person targets are adjusted to anatomical reach and viewport aspect ratio.
 
 The service worker caches the creator, its modules and the compressed source so saved characters and character editing remain available offline after a complete online installation.
@@ -72,5 +74,7 @@ The service worker caches the creator, its modules and the compressed source so 
 `tests/character-fixture.html` and `tests/character-webgl.mjs` cover rendering in real Chromium WebGL when the development dependencies are installed. Desktop/mobile world regression remains in the existing workflow.
 
 `node tests/studio-model.mjs` checks both original bodies, face deformation, bone skinning, grip and arm solving. `node tests/character-runtime-browser.mjs` exercises actual creation and reload, all 25 NPCs, hand-held weapon motion, first-person visible arm geometry, third-person framing and recoil isolation in landscape and portrait. The general UI regression tests complete the same creation flow before checking existing controls.
+
+The eye overlay check compared eight reference styles against the front render of both body presets. With the crown, chin and midline aligned, the average width error fell from 2.31 to 0.36 percentage points of head height, gap error from 1.00 to 0.22 and vertical-center error from 1.13 to 0.49. The landmarks were marked by hand and the eye regions were measured from the Chromium frames. All ten styles were also captured from the front, quarter and side on both bodies.
 
 Do not change the original mesh, reinterpret the skin colors, or silently apply the new material to terrain/architecture.

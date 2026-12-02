@@ -1,7 +1,6 @@
-import { REFERENCE_EYE_CONTOURS } from './reference-eye-contours.js';
+import { EYE_CONTOUR_KNOTS, REFERENCE_EYE_CONTOURS } from './reference-eye-contours.js';
 
-// Contours in the existing face editor's coordinates. Heights use one eye
-// width as the unit. Each pair is mirrored about the existing face centre.
+// Keep the preset IDs stable for the studio, saved characters and NPCs.
 const shapes = [
  ['basic','기본형'],['slit','실눈'],['half','반실눈'],['round','둥근눈'],
  ['droop','처진눈'],['sharp','날카로운눈'],['flat','무표정형'],['smile','웃는눈'],
@@ -11,8 +10,9 @@ export const REFERENCE_EYES = Object.freeze(Object.fromEntries(
  shapes.map(([id,label])=>['reference-'+id,label])
 ));
 
-const eyeRise=.016;
-const width=.236, inner=.094, centreY=-.253+eyeRise;
+// Front-view fit from the reference crown and chin to the two stock rigs.
+const crownY=.431,pixelX=.004,pixelY=.00386;
+const legacyInner=.094,legacyWidth=.236;
 const material={name:'Reference eye ink',extensions:{KHR_materials_unlit:{}}};
 const rgb=hex=>[0,2,4].map(i=>{
  const n=parseInt(hex.slice(i,i+2),16)/255;
@@ -23,10 +23,10 @@ const lash=rgb('482d3b'),irisShadow=rgb('4c3044'),irisLight=rgb('734962'),glint=
 // Iris centre and radii, then catchlight height and radius in source pixels.
 // The iris sits behind the upper lash and inside the eye opening.
 const irises={
- basic:[42.5,22,17.2,20,14.2,2.8],slit:[42.5,10,17.5,16,8.1,2.5],
+ basic:[42.5,22,17,19,14.2,2.8],slit:[42.5,10,17.5,16,8.1,2.5],
  half:[45.5,11.5,17.2,17,10,2.6],round:[39.5,27.3,17.6,26,19.5,2.9],
- droop:[45,16,17.5,21,11.5,2.7],sharp:[45,22.1,17.4,20,16,2.8],
- flat:[43.5,19.2,17.5,21,11.7,2.8]
+ droop:[45,16,17.3,19.8,11.5,2.7],sharp:[45,22.1,17,18.6,16,2.8],
+ flat:[43.5,19.2,17,19.4,11.7,2.8]
 };
 const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
 const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
@@ -62,14 +62,14 @@ export function depthSampler(positions,indices,minY=-.38,maxY=-.09,strict=true){
 }
 
 function makeMesh(eyeStyle,eyeLayer,depth){
- const points=[],normals=[],colours=[],index=[],tints=[];
+ const points=[],normals=[],colours=[],index=[],tints=[],previewStrips=[];
  return {
   strip(side,count,rows,offset,sample){
    const start=points.length/3;
+   previewStrips.push({start,columns:count+1,rows:rows+1});
    for(let i=0;i<=count;i++)for(let j=0;j<=rows;j++){
-    const [t,y,color,tint=0]=sample(i/count,1-j/rows);
-    const x=side*(inner+width*t),v=centreY+width*y;
-    points.push(x,v,depth(x,v)+offset);
+    const [x,y,color,tint=0]=sample(i/count,1-j/rows);
+    points.push(side*x,y,depth(side*x,y)+offset);
     normals.push(0,0,1);
     colours.push(...color);
     tints.push(tint);
@@ -86,7 +86,7 @@ function makeMesh(eyeStyle,eyeLayer,depth){
    const iris=eyeLayer==='iris';
    const extra={eyeStyle,eyeLayer,iris,referenceIris:iris,softInk:eyeLayer==='crease'};
    return {name:eyeStyle+' / '+eyeLayer,key:eyeStyle+':'+eyeLayer,extra,material,
-    base,baseNormals,baseColors,colors:baseColors.slice(),fields:null,
+    base,baseNormals,baseColors,colors:baseColors.slice(),previewStrips,fields:null,
     edited:base.slice(),localNormals:baseNormals.slice(),positions:new Float32Array(base.length),normals:new Float32Array(base.length),
     irisTint:Float32Array.from(tints),indices:Uint32Array.from(index),skin:false,jointIds:new Uint8Array(count*4),
     weights:Uint8Array.from({length:count*4},(_,i)=>i%4===0?255:0),skins:['head'],gpu:null};
@@ -94,48 +94,40 @@ function makeMesh(eyeStyle,eyeLayer,depth){
  };
 }
 
-// Smooth the sampled aperture before tracing its continuous silhouette.
-function continuousEdge(values){
- const last=values.length-1;
- const weights=[1,8,28,56,70,56,28,8,1];
- const v=values.map((y,i)=>{
-  if(!i||i===last)return y;
-  return weights.reduce((sum,weight,k)=>sum+weight*values[clamp(i+k-4,0,last)],0)/256;
- });
- const delta=v.slice(1).map((y,i)=>y-v[i]);
- const slope=v.map((_,i)=>{
-  if(!i)return delta[0];
+// Monotone cubic spans give the silhouette continuous tangents and keep
+// the redrawn anchors from overshooting at the corners and the arch.
+function eyeCurve(values){
+ const x=EYE_CONTOUR_KNOTS,last=x.length-1;
+ const delta=x.slice(1).map((k,i)=>(values[i+1]-values[i])/(k-x[i]));
+ const slope=values.map((_,i)=>{
+  if(i===0)return delta[0];
   if(i===last)return delta[last-1];
   const a=delta[i-1],b=delta[i];
   return a*b>0?2*a*b/(a+b):0;
  });
- return x=>{
-  const i=Math.min(last-1,Math.max(0,Math.floor(x))),t=x-i;
-  const t2=t*t,t3=t2*t;
-  // Monotone cubic interpolation prevents an overshoot beyond the eye.
-  return Math.max(Math.min(v[i],v[i+1]),Math.min(Math.max(v[i],v[i+1]),
-   (2*t3-3*t2+1)*v[i]+(t3-2*t2+t)*slope[i]+
-   (-2*t3+3*t2)*v[i+1]+(t3-t2)*slope[i+1]));
+ return t=>{
+  let i=0;
+  while(i<last-1&&t>x[i+1])i++;
+  const span=x[i+1]-x[i],u=clamp((t-x[i])/span,0,1);
+  const u2=u*u,u3=u2*u;
+  return (2*u3-3*u2+1)*values[i]+(u3-2*u2+u)*span*slope[i]+
+   (-2*u3+3*u2)*values[i+1]+(u3-u2)*span*slope[i+1];
  };
 }
 
-function eyeOpening(measured,closed){
- const [top,whiteEdge]=[0,2].map(k=>continuousEdge(measured.columns.map(c=>c[k])));
- const width=measured.width-1;
+function eyeOpening(design,closed){
+ const upper=eyeCurve(design.upper),lower=eyeCurve(design.lower);
  return x=>{
-  const upper=top(x),openingHeight=Math.max(0,whiteEdge(x)-upper);
-  if(closed)return [upper,upper+openingHeight,upper+openingHeight];
-  const t=x/width;
-  const cap=clamp(Math.min(t,1-t)/.055,0,1);
-  const edge=upper+openingHeight*Math.sqrt(cap*(2-cap));
-  // The source ink includes the iris, so it jumps at both edges of the
-  // iris. Trace a separate lash with a continuous thickness.
-  const thickness=measured.id==='slit'?6.4:7.4+3.3*(1-t)**2;
-  const line=Math.min(edge,upper+thickness);
-  // The sclera and iris taper into the lash at both corners.
-  const corner=clamp(Math.min(t/.15,(1-t)/.19),0,1);
-  const lower=line+(edge-line)*corner*corner*(3-2*corner);
-  return [upper,line,lower];
+  const t=x/(design.width-1),top=upper(t),edge=Math.max(top,lower(t));
+  if(closed)return [top,edge,edge];
+  // The dark stroke and the opening share their exact endpoints. The
+  // visible white starts just beneath the lash and tapers near the corners.
+  const thickness=design.id==='slit'?5.6:7+2.6*(1-t)**2;
+  const rim=edge-top;
+  const shoulder=Math.max(0,1-Math.abs(rim-thickness)/2);
+  const line=top+Math.min(rim,thickness)-.5*shoulder*shoulder;
+  const corner=clamp(Math.min(t/.12,(1-t)/.14),0,1);
+  return [top,line,line+(edge-line)*corner*corner*(3-2*corner)];
  };
 }
 
@@ -145,18 +137,18 @@ function ellipseSpan(x,cx,cy,rx,ry){
 }
 
 export function makeReferenceEyes(surface,triangles,legacyFeatures=[]){
- const depth=depthSampler(surface,triangles);
+ const depth=depthSampler(surface,triangles,-.40,-.06);
  const eyes=REFERENCE_EYE_CONTOURS.flatMap(measured=>{
   const style='reference-'+measured.id,closed=measured.id==='smile';
   const sclera=makeMesh(style,'sclera',depth),lid=makeMesh(style,'lid',depth);
   const iris=makeMesh(style,'iris',depth),highlight=makeMesh(style,'highlight',depth);
-  const sourceWidth=measured.width-1;
+  const sourceWidth=measured.width-1,inner=measured.gap*pixelX/2;
   const crease=makeMesh(style,'crease',depth);
-  const opening=eyeOpening(measured,closed),point=(x,y,color,tint)=>[1-x/sourceWidth,(measured.topOffset-y)/sourceWidth,color,tint];
+  const opening=eyeOpening(measured,closed);
+  const point=(x,y,color,tint)=>[inner+(sourceWidth-x)*pixelX,crownY-(measured.fromCrown+y)*pixelY,color,tint];
   // A short upper-lid fold on the inner half, separate from the eyebrow.
-  const t0=.10,t1=.48;
-  const topAt=t=>(measured.topOffset-opening((1-t)*sourceWidth)[0])/sourceWidth;
-  const y0=topAt(t0)+.18,y1=topAt(t1)+.13;
+  const x0=sourceWidth*.90,x1=sourceWidth*.54;
+  const y0=opening(x0)[0]-9,y1=opening(x1)[0]-8;
   for(const side of [-1,1]){
    lid.strip(side,sourceWidth,2,.015,(t,q)=>{
     const x=(1-t)*sourceWidth,[top,line]=opening(x);
@@ -164,10 +156,10 @@ export function makeReferenceEyes(surface,triangles,legacyFeatures=[]){
    });
    if(closed)continue;
    crease.strip(side,24,2,.006,(u,q)=>{
-    const t=t0+(t1-t0)*u;
-    const y=y0*(1-u)+y1*u+.038*4*u*(1-u);
-    const thickness=.018*Math.pow(Math.max(0,Math.sin(Math.PI*u)),.7);
-    return [t,y+(.5-q)*thickness,white];
+    const x=x0+(x1-x0)*u;
+    const y=y0*(1-u)+y1*u-2.4*4*u*(1-u);
+    const thickness=1.1*Math.pow(Math.max(0,Math.sin(Math.PI*u)),.7);
+    return point(x,y+(q-.5)*thickness,white);
    });
    sclera.strip(side,sourceWidth,6,.006,(t,q)=>{
     const x=(1-t)*sourceWidth,[top,line,bottom]=opening(x);
@@ -201,7 +193,7 @@ export function makeReferenceEyes(surface,triangles,legacyFeatures=[]){
   if(!source)continue;
   const centres=[];
   for(let i=0;i<=48;i++){
-   const x=inner+width*i/48,ys=[];
+   const x=legacyInner+legacyWidth*i/48,ys=[];
    for(let j=0;j<source.base.length;j+=3)if(Math.abs(source.base[j]-x)<.0045)ys.push(source.base[j+1]);
    centres.push(ys.length?(Math.min(...ys)+Math.max(...ys))/2:NaN);
   }
@@ -213,8 +205,8 @@ export function makeReferenceEyes(surface,triangles,legacyFeatures=[]){
    const centre=curve[i]*(1-u)+curve[i+1]*u;
    const edge=Math.min(1,t/.055,(1-t)/.055);
    const rounded=Math.sqrt(Math.max(0,1-(1-edge)**2));
-   const thickness=.13*rounded;
-   return [t,(centre+eyeRise-centreY)/width+(.5-q)*thickness,ink];
+   const thickness=.13*legacyWidth*rounded;
+   return [.10+.256*t,centre+.016+(.5-q)*thickness,ink];
   });
   eyes.push(mesh.finish());
  }

@@ -646,12 +646,38 @@ function setStyle(kind,value){
 function button(text,fn,selected=false){
  const b=document.createElement('button');b.type='button';b.textContent=text;b.onclick=fn;b.setAttribute('aria-pressed',String(selected));return b;
 }
+function eyeThumb(context,objects){
+ // Every eye card uses the same scale and face anchor. Draw the outline of
+ // each layer at once so per-triangle antialiasing cannot leave seams.
+ const scale=245,cx=120,cy=55,anchorY=-.24;
+ const screenY=y=>cy-(y-anchorY)*scale;
+ const skin=palette().light;
+ for(const object of objects){
+  const colors=faceFeatureColors(object,state.iris,skin);
+  const point=i=>[cx+object.base[i*3]*scale,screenY(object.base[i*3+1])];
+  const ink=i=>'rgb('+Array.from(colors.subarray(i*3,i*3+3),srgb).join(',')+')';
+  for(const {start,columns,rows} of object.previewStrips??[]){
+   const middle=start+Math.floor(columns/2)*rows;
+   const top=point(middle)[1],bottom=point(middle+rows-1)[1];
+   const gradient=context.createLinearGradient(0,top,0,bottom);
+   for(let i=0;i<rows;i++)gradient.addColorStop(i/(rows-1),ink(middle+i));
+   context.fillStyle=Math.abs(bottom-top)<.01?ink(middle):gradient;
+   context.beginPath();
+   context.moveTo(...point(start));
+   for(let i=1;i<columns;i++)context.lineTo(...point(start+i*rows));
+   for(let i=columns-1;i>=0;i--)context.lineTo(...point(start+i*rows+rows-1));
+   context.closePath();
+   context.fill();
+  }
+ }
+}
 function thumb(canvas,kind,value){
  canvas.width=240;canvas.height=110;
  const context=canvas.getContext('2d');
  if(!context)return;
  context.fillStyle='#a8a8a8';context.fillRect(0,0,240,110);
  const objects=featureObjects.filter(o=>kind==='eye'?o.extra.eyeStyle===value:o.extra.feature===kind&&o.extra.variant===value);
+ if(kind==='eye'){eyeThumb(context,objects);return;}
  const visiblePoints=objects.flatMap(o=>Array.from({length:o.base.length/3},(_,i)=>[o.base[i*3],o.base[i*3+1]]));
  if(!visiblePoints.length)return;
  const xmin=Math.min(...visiblePoints.map(p=>p[0])),xmax=Math.max(...visiblePoints.map(p=>p[0]));
@@ -666,7 +692,6 @@ function thumb(canvas,kind,value){
    context.beginPath();
    ids.forEach((id,j)=>{const x=120+(o.base[id*3]-(xmin+xmax)/2)*scale,y=55-(o.base[id*3+1]-(ymin+ymax)/2)*scale;if(j)context.lineTo(x,y);else context.moveTo(x,y);});
    context.closePath();context.fill();
-   if(kind==='eye'){context.strokeStyle=context.fillStyle;context.lineWidth=.6;context.stroke();}
   }
  }
 }
