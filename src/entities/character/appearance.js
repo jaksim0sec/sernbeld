@@ -8,6 +8,9 @@ export const FACE_KEYS = Object.freeze([
  'zygoma','cheek','cheekLift','bridge','bridgeW','tip','noseY','wing',
  'mouthY','mouthZ','mouthW','philtrum','jawWidth','jawY','chinY','chinZ','chinWidth'
 ]);
+export const DEFAULT_FACE_WEIGHTS=Object.freeze({
+ headWidth:-.16,eyeHeight:.18,jawWidth:-.28,chinWidth:-.24,chinY:.16
+});
 export const PALETTES = Object.freeze({
  porcelain:[0.988,0.888,0.838],peach:[0.988,0.847,0.769],
  ivory:[0.969,0.856,0.762],warm:[0.944,0.774,0.641],
@@ -50,17 +53,16 @@ export function normalizeStudioCharacter(data={}) {
  const source=data?.character ?? data;
  if(!source || typeof source!=='object') throw new Error('Invalid character settings');
  const body=source.body==='female'?'female':'male';
- const defaultFace={headWidth:-.16,jawWidth:-.28,chinWidth:-.24,chinY:.16};
  const values=Array.isArray(source.values)&&source.values.length===FACE_KEYS.length?
   source.values.map(v=>Number.isFinite(v)?Math.max(-1,Math.min(1,v)):0):
-  FACE_KEYS.map(key=>defaultFace[key]??0);
+  FACE_KEYS.map(key=>DEFAULT_FACE_WEIGHTS[key]??0);
  const pick=(key,allowed,defaultValue)=>allowed.includes(source[key])?source[key]:defaultValue;
  return {
   body,eye:normalizeEyeStyle(source.eye),brow:pick('brow',BROWS,'soft'),
-  mouth:pick('mouth',MOUTHS,'smile'),skin:pick('skin',Object.keys(PALETTES),'peach'),
-  iris:/^#[0-9a-f]{6}$/i.test(source.iris||'')?source.iris:'#775e64',
+  mouth:pick('mouth',MOUTHS,'smile'),skin:pick('skin',Object.keys(PALETTES),'porcelain'),
+  iris:/^#[0-9a-f]{6}$/i.test(source.iris||'')?source.iris:'#9e71a4',
   glasses:pick('glasses',GLASSES,'none'),
-  moustache:pick('moustache',MUSTACHES,'none'),blush:pick('blush',BLUSHES,'none'),
+  moustache:pick('moustache',MUSTACHES,'none'),blush:pick('blush',BLUSHES,'natural'),
   values,pose:source.pose&&typeof source.pose==='object'?source.pose:{}
  };
 }

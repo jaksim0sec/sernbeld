@@ -59,6 +59,8 @@ The game imports the supplied neck-seam-fixed Character Studio through `studio-s
 
 The selected profile is stored in `Save.data.character`; `characterCreated` records completion, including for existing v1 saves that have not created a character yet. The player uses the actual 47-bone skinned body at the physics actor position. NPC gender is assigned through explicit cast/name metadata (with a stable fallback), and the name, ID and title seed a repeatable face profile. Equipment is parented to each real hand bone and the fingers close around the grip.
 
+The creator and gameplay use the same facial feature meshes and colors. The default face raises the eye area slightly with the existing eye-height control and uses the cool skin palette with subtle cheek color. The reference-style eyes render the lash, iris and catchlight independently so iris tint and mirrored eye placement preserve the catchlight. Existing profiles keep their saved controls and selections.
+
 The travel menu contains **시점 전환** and **내 캐릭터**. First-person uses the original attack timing, wall retraction and camera recoil to drive the real arms; the old floating props stay hidden. Third-person animates the whole body and uses a collision-constrained camera boom without attack recoil. Movement camera motion remains controlled by the existing motion setting. First-person targets are adjusted to anatomical reach and viewport aspect ratio.
 
 The service worker caches the creator, its modules and the compressed source so saved characters and character editing remain available offline after a complete online installation.

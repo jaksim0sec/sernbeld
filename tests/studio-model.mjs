@@ -81,6 +81,14 @@ for(const body of ['male','female']){
   }
   else {
    assert(iris?.indices.length>0,'Open eyes must have an iris');
+   const highlight=eyes.find(f=>f.extra.eyeLayer==='highlight');
+   assert(highlight?.indices.length>0&&!highlight.extra.iris,'Open eyes need an independent catchlight');
+   const centreX=(mesh,sign)=>{
+    const xs=mesh.base.filter((x,i)=>i%3===0&&Math.sign(x)===sign);
+    return (Math.min(...xs)+Math.max(...xs))/2;
+   };
+   for(const sign of [-1,1])assert(centreX(highlight,sign)>centreX(iris,sign),'Both catchlights must face the same light');
+   const highlightColor=highlight.colors.slice();
    assert(crease?.indices.length>0&&crease.extra.softInk&&!crease.extra.iris,'Open eyes need a separate skin-toned eyelid fold');
    const foldX=crease.base.filter((_,i)=>i%3===0);
    assert(foldX.some(x=>x<0)&&foldX.some(x=>x>0),'Eyelid folds must be bilateral');
@@ -88,6 +96,7 @@ for(const body of ['male','female']){
    assert(Math.max(...positive)-Math.min(...positive)<.10,'Eyelid fold must stay short');
    const creaseColor=crease.colors.slice();
    factory.build({...profile,iris:'#f04040'});
+   assert.deepEqual(highlight.colors,highlightColor,'Iris selection recoloured catchlight');
    assert.deepEqual(crease.colors,creaseColor,'Iris selection recoloured eyelid fold');
    factory.build(profile);
    const sclera=eyes.find(f=>f.extra.eyeLayer==='sclera');

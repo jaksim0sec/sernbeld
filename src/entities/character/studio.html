@@ -47,8 +47,9 @@
 <script type="module">
 import {loadStudioBody} from "./studio-source.js";
 import {attentionRotations} from "./attention-pose.js";
-import {REFERENCE_EYES,makeReferenceEyes} from "./reference-eyes.js";
-import {normalizeEyeStyle} from "./appearance.js";
+import {REFERENCE_EYES} from "./reference-eyes.js";
+import {DEFAULT_FACE_WEIGHTS,normalizeEyeStyle,normalizeStudioCharacter} from "./appearance.js";
+import {createFaceFeatures,faceFeatureColors,studioSkinTone,STUDIO_SKIN_TONE_GLSL} from "./studio-geometry.js";
 const studioSource=await loadStudioBody();
 "use strict";
 const groups = {
@@ -297,12 +298,12 @@ names.moustache={none:'없음',classic:'클래식 수염',box:'네모 수염',pe
 names.blush=Object.fromEntries(source.blushes.map(b=>[b.id,b.name]));
 const titles={decoration:'안경과 얼굴 장식',face:'얼굴형',eye:'눈매',brow:'눈썹',mouth:'입',color:'피부와 눈동자'};
 const presetFaces={
- slim:{label:'기본',values:{headWidth:-.16,jawWidth:-.28,chinWidth:-.24,chinY:.16}},
+ slim:{label:'기본',values:DEFAULT_FACE_WEIGHTS},
  base:{label:'둥그런',values:{}},
  round:{label:'부드러운',values:{headWidth:.18,cheek:.24,jawWidth:.18,chinY:-.22}},
  angular:{label:'각진',values:{jawWidth:.32,chinWidth:.27,cheek:-.12,chinY:.05}}
 };
-const defaults=()=>({body:'male',eye:normalizeEyeStyle(),brow:'soft',mouth:'smile',skin:'peach',iris:'#9e71a4',glasses:'none',moustache:'none',blush:'none',values:controls.map(c=>presetFaces.slim.values[c.key]??0),pose:{}});
+const defaults=()=>normalizeStudioCharacter();
 let state=defaults();
 let tab='face',mode='basic',focus=true,part='outline',plane='shape';
 let yaw=0,pitch=0,zoom=1,view='front',pending=false,geometryDirty=true,colorDirty=true;
@@ -372,30 +373,8 @@ function blushWeight(point,center=cheekCenter()){
 function faceScale(data){return data.face.scale.map(v=>v/UNIT);}
 function faceOffset(data){return data.headOffset.map(v=>v/HEIGHT);}
 
-const bytes=unpack(source.faceGlb,Uint8Array),header=new DataView(bytes.buffer);
-const jsonLength=header.getUint32(12,true),binOffset=28+jsonLength;
-const faceDocument=JSON.parse(new TextDecoder().decode(bytes.subarray(20,20+jsonLength)));
-function accessor(id){
- const a=faceDocument.accessors[id],v=faceDocument.bufferViews[a.bufferView];
- const columns={SCALAR:1,VEC3:3,VEC4:4}[a.type],Type={5126:Float32Array,5123:Uint16Array,5125:Uint32Array}[a.componentType];
- if(v.byteStride)throw Error('압축된 정점 배열을 읽을 수 없어.');
- return new Type(bytes.buffer,binOffset+(v.byteOffset||0)+(a.byteOffset||0),a.count*columns).slice();
-}
 const anchors=source.bodies.female.face.anchors;
-const featureObjects=faceDocument.meshes.filter(m=>m.extras.eyeStyle!=='common').flatMap(mesh=>mesh.primitives.map(primitive=>{
- const base=accessor(primitive.attributes.POSITION),normals=accessor(primitive.attributes.NORMAL),indices=accessor(primitive.indices);
- const material=faceDocument.materials[primitive.material],extra=mesh.extras;
- // Nose accent: adjust transverse stroke width only. Keep its Y/Z endpoints unchanged.
- if(extra.feature==='nose')for(let k=0;k<base.length;k+=3)base[k]*=1.12;
- const colors=primitive.attributes.COLOR_0===undefined?null:accessor(primitive.attributes.COLOR_0);
- return {name:mesh.name,extra,material,base,baseNormals:normals,fields:buildFields(base,anchors),
-  edited:base.slice(),localNormals:normals.slice(),positions:new Float32Array(base.length),normals:new Float32Array(base.length),
-  indices:Uint32Array.from(indices),baseColors:colors,colors:colors?.slice()??null,skin:!!material.extras?.sernbeldSkin,
-  jointIds:new Uint8Array(base.length/3*4),weights:Uint8Array.from({length:base.length/3*4},(_,i)=>i%4===0?255:0),
-  skins:['head'],gpu:null};
-}));
-const referenceFace=source.bodies.female.face;
-featureObjects.push(...makeReferenceEyes(unpack(referenceFace.positions,Float32Array),unpack(referenceFace.triangles,Uint16Array),featureObjects));
+const featureObjects=createFaceFeatures(source);
 function visible(object){
  const e=object.extra;
  if(e.feature==='nose'||e.feature==='ear')return true;
@@ -424,23 +403,6 @@ function poseFor(data){
  return attentionPoseCache.get(data);
 }
 function matrices(){const body=getBody();return worldTransforms(body.data,poseFor(body.data));}
-function tintIris(object){
- if(!object.baseColors)return null;
- const colors=object.baseColors.slice(),target=linear(state.iris);
- if(object.extra.referenceIris){
-  const reference=linear('#9e71a4');
-  for(let i=0;i<colors.length;i++){
-   const tint=object.irisTint[i/3|0]??0;
-   colors[i]=Math.min(1,colors[i]*(1-tint+tint*target[i%3]/reference[i%3]));
-  }
-  return colors;
- }
- for(let i=0;i<colors.length;i+=3){
-  const r=colors[i],g=colors[i+1],b=colors[i+2],mask=ramp(.019,.11,r-g)*ramp(.028,.13,b-g),value=Math.max(r,g,b);
-  for(let axis=0;axis<3;axis++)colors[i+axis]=colors[i+axis]*(1-mask)+Math.min(1,target[axis]*value/.37)*mask;
- }
- return colors;
-}
 function updateGeometry(){
  const body=getBody(),editor=body.editor;
  editor.values=state.values.slice();editor.dirty=true;editor.update();
@@ -465,14 +427,8 @@ function updateGeometry(){
  return body;
 }
 function updateColors(){
- for(const object of featureObjects){
-  if(object.extra.iris)object.colors=tintIris(object);
-  if(object.extra.softInk){
-   const skin=linear(palette().light),ink=linear('#8C6D64'),strength=object.extra.feature==='nose'?.23:.23,color=skin.map((v,i)=>v*(1-strength)+ink[i]*strength);
-   object.colors=new Float32Array(object.base.length);
-   for(let i=0;i<object.colors.length;i+=3)object.colors.set(color,i);
-  }
- }
+ const skin=palette().light;
+ for(const object of featureObjects)object.colors=faceFeatureColors(object,state.iris,skin);
  colorDirty=false;
 }
 let gl=null,program=null;
@@ -495,6 +451,7 @@ varying mediump vec3 vNormal,vWorldNormal,vColor,vLocal;
 uniform vec3 uRight,uUp,uToward,uBase,uSkinLight,uSkinShadow,uHeadForward;
 uniform float uSkin,uUnlit,uBlushStrength;
 uniform vec3 uBlushColor,uCheekCenter;
+${STUDIO_SKIN_TONE_GLSL}
 vec3 toSrgb(vec3 c){return mix(c*12.92,1.055*pow(max(c,0.),vec3(1./2.4))-.055,step(vec3(.0031308),c));}
 void main(){
  vec3 normal=normalize(vWorldNormal);
@@ -502,7 +459,7 @@ void main(){
  // Gently align only the upper neck / lower face so head and neck shading connect without a hard seam.
  normal=normalize(mix(normal,uHeadForward,neckMask*.38));
  vec3 shaped=vec3(dot(normal,uRight),dot(normal,uUp),dot(normal,uToward));
- float tone=smoothstep(.158,.205,dot(shaped,normalize(vec3(-.42,.68,.61))));
+ float tone=studioSkinTone(dot(shaped,normalize(vec3(-.42,.68,.61))),vLocal.y);
  vec3 skin=mix(uSkinShadow,uSkinLight,tone);
  float underChin=smoothstep(.14,.30,vLocal.z)*(1.-smoothstep(.16,.34,abs(vLocal.x)))*smoothstep(.14,.26,-vLocal.y)*(1.-smoothstep(.30,.46,-vLocal.y));
  float neckBridge=smoothstep(.18,.30,vLocal.z)*(1.-smoothstep(.24,.42,abs(vLocal.x)))*smoothstep(.34,.46,-vLocal.y)*(1.-smoothstep(.52,.66,-vLocal.y));
@@ -701,7 +658,7 @@ function thumb(canvas,kind,value){
  const ymin=Math.min(...visiblePoints.map(p=>p[1])),ymax=Math.max(...visiblePoints.map(p=>p[1]));
  const scale=Math.min(208/(xmax-xmin),78/Math.max(.045,ymax-ymin));
  for(const o of objects){
-  const color=o.material.pbrMetallicRoughness?.baseColorFactor??[1,1,1,1],c=o.extra.iris?tintIris(o):o.baseColors;
+  const color=o.material.pbrMetallicRoughness?.baseColorFactor??[1,1,1,1],c=faceFeatureColors(o,state.iris,palette().light);
   for(let i=0;i<o.indices.length;i+=3){
    const ids=Array.from(o.indices.subarray(i,i+3));
    const rgb=color.slice(0,3).map((base,k)=>base*(c?ids.reduce((sum,id)=>sum+c[id*3+k],0)/3:1));
@@ -709,6 +666,7 @@ function thumb(canvas,kind,value){
    context.beginPath();
    ids.forEach((id,j)=>{const x=120+(o.base[id*3]-(xmin+xmax)/2)*scale,y=55-(o.base[id*3+1]-(ymin+ymax)/2)*scale;if(j)context.lineTo(x,y);else context.moveTo(x,y);});
    context.closePath();context.fill();
+   if(kind==='eye'){context.strokeStyle=context.fillStyle;context.lineWidth=.6;context.stroke();}
   }
  }
 }
@@ -1077,7 +1035,8 @@ function exportGLB(){
    const dot=normal.reduce((sum,v,j)=>sum+v*key[j]/keyLength,0);
    const underChin=ramp(.14,.30,local[2])*(1-ramp(.16,.34,Math.abs(local[0])))*ramp(.14,.26,-local[1])*(1-ramp(.30,.46,-local[1]));
    const neckBridge=ramp(.18,.30,local[2])*(1-ramp(.24,.42,Math.abs(local[0])))*ramp(.34,.46,-local[1])*(1-ramp(.52,.66,-local[1]));
-   const base=(underChin>.18||neckBridge>.24||dot<=.182)?shadow:light,weight=blushWeight(local,cheek);
+   const tone=studioSkinTone(dot,local[1])*(1-.18*underChin-.10*neckBridge);
+   const base=shadow.map((v,k)=>v+(light[k]-v)*tone),weight=blushWeight(local,cheek);
    colors.set(base.map((v,k)=>v*(1-weight)+tint[k]*weight),i);
   }
   return colors;

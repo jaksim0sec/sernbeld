@@ -251,6 +251,109 @@ function linear(hex){
 function srgb(v){return Math.round(255*(v<=.0031308?v*12.92:1.055*Math.pow(v,1/2.4)-.055));}
 function ramp(a,b,value){const t=Math.max(0,Math.min(1,(value-a)/(b-a)));return t*t*(3-2*t);}
 
+// Feather the two-tone boundary and lift the shadow on the head only.
+const FACE_TONE={start:-1.02,end:-.72,lower:.09,upper:.025,fill:.20};
+export function studioSkinTone(facing,faceY){
+ const face=ramp(FACE_TONE.start,FACE_TONE.end,faceY);
+ const key=ramp(.158-FACE_TONE.lower*face,.205+FACE_TONE.upper*face,facing);
+ return key+(1-key)*FACE_TONE.fill*face;
+}
+export const STUDIO_SKIN_TONE_GLSL=`
+ float studioSkinTone(float facing,float faceY){
+  float face=smoothstep(${FACE_TONE.start},${FACE_TONE.end},faceY);
+  float key=smoothstep(.158-${FACE_TONE.lower}*face,.205+${FACE_TONE.upper}*face,facing);
+  return mix(key,1.,${FACE_TONE.fill}*face);
+ }`;
+
+const browStroke={width:.86,arc:.76,thickness:.48,rise:.020,color:[...linear('#654e4f'),1]};
+const smileStroke={width:.80,arc:.78,thickness:.63,rise:0,color:[...linear('#704744'),1]};
+
+// These meshes are vertical strips. Keep their sampled face offsets while
+// narrowing the stroke and tapering both tips independently of its arc.
+function refineStroke(base,depth,stroke){
+ const minX=base[0],maxX=base[base.length-3],centreX=(minX+maxX)/2;
+ const anchorY=(base[1]+base[base.length-2])/2;
+ for(let start=0;start<base.length;){
+  const x=base[start],t=(x-minX)/(maxX-minX),nx=centreX+(x-centreX)*stroke.width;
+  let end=start+3,lo=base[start+1],hi=lo;
+  for(;end<base.length&&base[end]===x;end+=3){
+   lo=Math.min(lo,base[end+1]);hi=Math.max(hi,base[end+1]);
+  }
+  const mid=(lo+hi)/2,arc=anchorY+(mid-anchorY)*stroke.arc+stroke.rise;
+  const thickness=stroke.thickness*Math.sqrt(.04+.96*Math.sin(Math.PI*t));
+  for(let i=start;i<end;i+=3){
+   const y=base[i+1],ny=arc+(y-mid)*thickness;
+   const before=depth(x,y),after=depth(nx,ny);
+   base[i]=nx;base[i+1]=ny;
+   if(Number.isFinite(before)&&Number.isFinite(after))base[i+2]+=after-before;
+  }
+  start=end;
+ }
+}
+
+export function createFaceFeatures(source){
+const bytes=unpack(source.faceGlb,Uint8Array),header=new DataView(bytes.buffer);
+const jsonLength=header.getUint32(12,true),binOffset=28+jsonLength;
+const faceDocument=JSON.parse(new TextDecoder().decode(bytes.subarray(20,20+jsonLength)));
+function accessor(id){
+ const a=faceDocument.accessors[id],v=faceDocument.bufferViews[a.bufferView];
+ const columns={SCALAR:1,VEC3:3,VEC4:4}[a.type],Type={5126:Float32Array,5123:Uint16Array,5125:Uint32Array}[a.componentType];
+ if(v.byteStride)throw Error('압축된 정점 배열을 읽을 수 없어.');
+ return new Type(bytes.buffer,binOffset+(v.byteOffset||0)+(a.byteOffset||0),a.count*columns).slice();
+}
+const referenceFace=source.bodies.female.face;
+const referencePositions=unpack(referenceFace.positions,Float32Array);
+const referenceTriangles=unpack(referenceFace.triangles,Uint16Array);
+const faceDepth=depthSampler(referencePositions,referenceTriangles,-.9,.1,false);
+const featureObjects=faceDocument.meshes.flatMap((mesh,meshIndex)=>mesh.extras.eyeStyle==='common'?[]:mesh.primitives.map((primitive,primitiveIndex)=>{
+ const base=accessor(primitive.attributes.POSITION),normals=accessor(primitive.attributes.NORMAL),indices=accessor(primitive.indices);
+ const extra=mesh.extras;
+ let material=faceDocument.materials[primitive.material];
+ const stroke=extra.feature==='brow'&&extra.variant==='soft'?browStroke:
+  extra.feature==='mouth'&&extra.variant==='smile'?smileStroke:null;
+ if(stroke){
+  refineStroke(base,faceDepth,stroke);
+  material={...material,pbrMetallicRoughness:{...material.pbrMetallicRoughness,baseColorFactor:stroke.color}};
+ }
+ const colors=primitive.attributes.COLOR_0===undefined?null:accessor(primitive.attributes.COLOR_0);
+ return {name:mesh.name,key:meshIndex+':'+primitiveIndex,extra,material,base,baseNormals:normals,fields:null,
+  edited:base.slice(),localNormals:normals.slice(),positions:new Float32Array(base.length),normals:new Float32Array(base.length),
+  indices:Uint32Array.from(indices),baseColors:colors,colors:colors?.slice()??null,skin:!!material.extras?.sernbeldSkin,
+  jointIds:new Uint8Array(base.length/3*4),weights:Uint8Array.from({length:base.length/3*4},(_,i)=>i%4===0?255:0),
+  skins:['head'],gpu:null};
+}));
+featureObjects.push(...makeReferenceEyes(referencePositions,referenceTriangles,featureObjects));
+return featureObjects;
+}
+
+function tintIris(object,iris){
+ if(!object.baseColors)return null;
+ const colors=object.baseColors.slice(),target=linear(iris);
+ if(object.extra.referenceIris){
+  const reference=linear('#9e71a4');
+  for(let i=0;i<colors.length;i++){
+   const tint=object.irisTint[i/3|0]??0;
+   colors[i]=Math.min(1,colors[i]*(1-tint+tint*target[i%3]/reference[i%3]));
+  }
+  return colors;
+ }
+ for(let i=0;i<colors.length;i+=3){
+  const r=colors[i],g=colors[i+1],b=colors[i+2],mask=ramp(.019,.11,r-g)*ramp(.028,.13,b-g),value=Math.max(r,g,b);
+  for(let axis=0;axis<3;axis++)colors[i+axis]=colors[i+axis]*(1-mask)+Math.min(1,target[axis]*value/.37)*mask;
+ }
+ return colors;
+}
+export function faceFeatureColors(object,iris,skinLight){
+ if(object.extra.iris)return tintIris(object,iris);
+ if(!object.extra.softInk)return object.baseColors;
+ const skin=linear(skinLight),ink=linear('#8C6D64');
+ const strength=object.extra.feature==='nose'?.13:object.extra.eyeLayer==='crease'?.22:.23;
+ const color=skin.map((v,i)=>v*(1-strength)+ink[i]*strength);
+ const colors=new Float32Array(object.base.length);
+ for(let i=0;i<colors.length;i+=3)colors.set(color,i);
+ return colors;
+}
+
 export function createStudioGeometry(source) {
 let state; const bodyCache=new Map();
 function palette(){return source.palettes.find(p=>p.id===state.skin);}
@@ -267,44 +370,8 @@ function blushWeight(point,center=cheekCenter()){
 function faceScale(data){return data.face.scale.map(v=>v/UNIT);}
 function faceOffset(data){return data.headOffset.map(v=>v/HEIGHT);}
 
-const bytes=unpack(source.faceGlb,Uint8Array),header=new DataView(bytes.buffer);
-const jsonLength=header.getUint32(12,true),binOffset=28+jsonLength;
-const faceDocument=JSON.parse(new TextDecoder().decode(bytes.subarray(20,20+jsonLength)));
-function accessor(id){
- const a=faceDocument.accessors[id],v=faceDocument.bufferViews[a.bufferView];
- const columns={SCALAR:1,VEC3:3,VEC4:4}[a.type],Type={5126:Float32Array,5123:Uint16Array,5125:Uint32Array}[a.componentType];
- if(v.byteStride)throw Error('압축된 정점 배열을 읽을 수 없어.');
- return new Type(bytes.buffer,binOffset+(v.byteOffset||0)+(a.byteOffset||0),a.count*columns).slice();
-}
-const referenceFace=source.bodies.female.face;
-const anchors=referenceFace.anchors;
-const referencePositions=unpack(referenceFace.positions,Float32Array);
-const referenceTriangles=unpack(referenceFace.triangles,Uint16Array);
-const noseDepth=depthSampler(referencePositions,referenceTriangles,-.9,.1,false);
-const featureObjects=faceDocument.meshes.flatMap((mesh,meshIndex)=>mesh.extras.eyeStyle==='common'?[]:mesh.primitives.map((primitive,primitiveIndex)=>{
- const base=accessor(primitive.attributes.POSITION),normals=accessor(primitive.attributes.NORMAL),indices=accessor(primitive.indices);
- const material=faceDocument.materials[primitive.material],extra=mesh.extras;
- // Shorten the nose ink about its own centre, retaining its existing width.
- // Preserve the original offset from the face while moving the vertices.
- if(extra.feature==='nose'){
-  let low=Infinity,high=-Infinity;
-  for(let k=1;k<base.length;k+=3){low=Math.min(low,base[k]);high=Math.max(high,base[k]);}
-  const centre=(low+high)*.5;
-  for(let k=0;k<base.length;k+=3){
-   const x=base[k],y=base[k+1],nx=x*1.12,ny=centre+(y-centre)*.65;
-   const before=noseDepth(x,y),after=noseDepth(nx,ny);
-   base[k]=nx;base[k+1]=ny;
-   if(Number.isFinite(before)&&Number.isFinite(after))base[k+2]+=after-before;
-  }
- }
- const colors=primitive.attributes.COLOR_0===undefined?null:accessor(primitive.attributes.COLOR_0);
- return {name:mesh.name,key:meshIndex+':'+primitiveIndex,extra,material,base,baseNormals:normals,fields:null,
-  edited:base.slice(),localNormals:normals.slice(),positions:new Float32Array(base.length),normals:new Float32Array(base.length),
-  indices:Uint32Array.from(indices),baseColors:colors,colors:colors?.slice()??null,skin:!!material.extras?.sernbeldSkin,
-  jointIds:new Uint8Array(base.length/3*4),weights:Uint8Array.from({length:base.length/3*4},(_,i)=>i%4===0?255:0),
-  skins:['head'],gpu:null};
-}));
-featureObjects.push(...makeReferenceEyes(referencePositions,referenceTriangles,featureObjects));
+const anchors=source.bodies.female.face.anchors;
+const featureObjects=createFaceFeatures(source);
 function visible(object){
  const e=object.extra;
  if(e.feature==='nose'||e.feature==='ear')return true;
@@ -325,23 +392,6 @@ function getBody(){
  const worldPositions=new Float32Array(position.length),normals=new Float32Array(position.length);
  const result={data,position,packedNormals,indices:Uint32Array.from(indices),editor,worldPositions,normals,joints,weights,gpu:null};
  bodyCache.set(state.body,result);return result;
-}
-function tintIris(object){
- if(!object.baseColors)return null;
- const colors=object.baseColors.slice(),target=linear(state.iris);
- if(object.extra.referenceIris){
-  const reference=linear('#9e71a4');
-  for(let i=0;i<colors.length;i++){
-   const tint=object.irisTint[i/3|0]??0;
-   colors[i]=Math.min(1,colors[i]*(1-tint+tint*target[i%3]/reference[i%3]));
-  }
-  return colors;
- }
- for(let i=0;i<colors.length;i+=3){
-  const r=colors[i],g=colors[i+1],b=colors[i+2],mask=ramp(.019,.11,r-g)*ramp(.028,.13,b-g),value=Math.max(r,g,b);
-  for(let axis=0;axis<3;axis++)colors[i+axis]=colors[i+axis]*(1-mask)+Math.min(1,target[axis]*value/.37)*mask;
- }
- return colors;
 }
 function updateGeometry(){
  const body=getBody(),editor=body.editor;
@@ -367,15 +417,8 @@ function updateGeometry(){
  return body;
 }
 function updateColors(){
- for(const object of featureObjects.filter(visible)){
-  if(object.extra.iris)object.colors=tintIris(object);
-  if(object.extra.softInk||object.extra.feature==='nose'){
-   const skin=linear(palette().light),ink=linear('#8C6D64'),strength=object.extra.feature==='nose'?.45:object.extra.eyeLayer==='crease'?.32:.23,color=skin.map((v,i)=>v*(1-strength)+ink[i]*strength);
-   object.colors=new Float32Array(object.base.length);
-   for(let i=0;i<object.colors.length;i+=3)object.colors.set(color,i);
-  }
- }
-
+ const skin=palette().light;
+ for(const object of featureObjects.filter(visible))object.colors=faceFeatureColors(object,state.iris,skin);
 }
 
 return {source,build(profile){state=profile;const body=updateGeometry();updateColors();return {body,features:featureObjects.filter(visible),palette:palette(),blush:blush(),cheek:cheekCenter()};}};

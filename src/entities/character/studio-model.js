@@ -1,6 +1,7 @@
 import {gaitPhaseStep,gripFrame} from './avatar-motion.js';
 import {createSchoolyardMotion} from './schoolyard-motion.js';
 import {createClothingController} from './clothing/registry.js';
+import {STUDIO_SKIN_TONE_GLSL} from './studio-geometry.js';
 // Immutable geometry attributes can be shared by identical character profiles.
 const geometryPools=new WeakMap();
 // Native Three.js skinning of the supplied studio geometry. One material/draw per character.
@@ -145,6 +146,7 @@ export function createStudioModel(T, factory, profile, {scale=1,clothing=true}={
  varying float vSkin,vArm,vCovered;
  uniform vec3 uSkinLight,uSkinShadow,uHeadForward,uCheekCenter,uBlushColor;
  uniform float uBlushStrength,uFirst,uClothCover;
+ ${STUDIO_SKIN_TONE_GLSL}
  void main(){
   if(uFirst>.5&&vArm<.5)discard;
   if(uClothCover>.5&&vCovered>.999)discard;
@@ -152,7 +154,7 @@ export function createStudioModel(T, factory, profile, {scale=1,clothing=true}={
   float neckMask=smoothstep(.22,.31,vLocal.z)*(1.-smoothstep(.24,.36,abs(vLocal.x)))*smoothstep(-.66,-.58,vLocal.y)*(1.-smoothstep(.02,.14,vLocal.y));
   wn=normalize(mix(wn,uHeadForward,neckMask*.38));
   vec3 vn=normalize(mat3(viewMatrix)*wn);
-  float tone=smoothstep(.158,.205,dot(vn,normalize(vec3(-.42,.68,.61))));
+  float tone=studioSkinTone(dot(vn,normalize(vec3(-.42,.68,.61))),vLocal.y);
   vec3 skin=mix(uSkinShadow,uSkinLight,tone);
   float chin=smoothstep(.14,.30,vLocal.z)*(1.-smoothstep(.16,.34,abs(vLocal.x)))*smoothstep(.14,.26,-vLocal.y)*(1.-smoothstep(.30,.46,-vLocal.y));
   float bridge=smoothstep(.18,.30,vLocal.z)*(1.-smoothstep(.24,.42,abs(vLocal.x)))*smoothstep(.34,.46,-vLocal.y)*(1.-smoothstep(.52,.66,-vLocal.y));
