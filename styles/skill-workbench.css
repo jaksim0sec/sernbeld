@@ -212,83 +212,75 @@ body.skill-editing > :is(.hud-rail,.bar,.prompt,.toasts,.banner,.labels,.speech,
 
 @keyframes skill-sheet-enter{from{transform:translateY(100%);opacity:.65}to{transform:translateY(0);opacity:1}}
 
-/* Persistent circuit actions use one restrained glass toolbar. */
-.skill-workbench{--skill-header:3.6rem;--skill-glass:linear-gradient(150deg,rgba(70,79,86,.78),rgba(22,29,35,.78) 60%);--skill-footer:2.4rem}
-.skill-workbench .skill-tools{top:.4rem;right:.65rem;bottom:auto;left:auto;translate:none;z-index:7;gap:.2rem;padding:.18rem;border:1px solid #ffffff30;border-radius:var(--seed-radius-pill);background:var(--skill-glass);box-shadow:inset 0 1px 0 #ffffff35,0 .2rem .8rem #0003;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
-.skill-workbench .skill-tool{display:flex;align-items:center;justify-content:center;gap:.2rem;width:auto;height:var(--seed-touch);padding:0 .55rem;border-radius:var(--seed-radius-pill);background:transparent;color:var(--seed-white);font:650 .86rem var(--seed-font);white-space:nowrap}
-.skill-workbench .skill-tool .skill-control-icon{width:1.1rem;height:1.1rem;flex:none}
-.skill-workbench .skill-tool:disabled{opacity:.44}
-.skill-workbench .skill-tool.saved{background:#f2f6f8;color:var(--seed-black)}
-.skill-workbench .skill-tool:not(:disabled):active{background:#ffffff24}
-.skill-workbench .skill-close{top:.55rem;left:.65rem;height:var(--seed-touch);background:var(--skill-glass);border:1px solid #ffffff28;font-size:.88rem}
-.skill-workbench .skill-cycle-library{top:.55rem;left:6.2rem;right:16.5rem;translate:none;max-width:none;gap:.35rem;justify-content:center}
-.skill-workbench .skill-cycle-library .skill-field{width:0;flex:1;min-width:0}
-.skill-workbench .skill-field,.skill-workbench .skill-cycle-text{font-size:.86rem}
-.skill-workbench .skill-cycle-library .skill-field,.skill-workbench .skill-cycle-library .skill-cycle-text{background:#222a32c9;border-radius:.75rem;padding:.35rem .5rem}
-.skill-workbench .skill-cycle-library .skill-cycle-text{font-size:.8rem}
-.skill-workbench .skill-main{top:calc((100% + var(--skill-header) - var(--skill-footer))/2);width:min(82vw,calc(100dvh - var(--skill-header) - var(--skill-footer)),45rem)}
-.skill-workbench .skill-stage.has-pages{--skill-footer:4.5rem}
-.skill-workbench .skill-stage.is-inspecting .skill-main{top:calc((100% + var(--skill-header) - var(--skill-footer))/2);width:min(54vw,calc(100dvh - var(--skill-header) - var(--skill-footer)),34rem)}
-.skill-workbench .skill-stage.is-inspecting .skill-mini{top:var(--skill-header);bottom:.65rem;background:rgba(20,25,30,.94);padding:.25rem .65rem .5rem}
-.skill-workbench .skill-sheet-content{gap:.35rem}
-.skill-workbench .skill-palette-heading{padding:0 .2rem}
-.skill-workbench .skill-palette-grid{grid-template-columns:repeat(auto-fill,minmax(3.4rem,1fr));gap:.4rem}
-.skill-workbench .skill-palette-face{max-width:4rem}
+/* One viewer and one contextual editor. Header and footer belong to their own flow. */
+.skill-workbench{--skill-header:3.5rem;--skill-glass:rgba(26,32,36,.9)}
+.skill-workbench .skill-stage{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:var(--skill-header) minmax(0,1fr) auto;min-width:0;min-height:0;transform-style:flat}
+.skill-workbench .skill-stage.is-inspecting{grid-template-columns:minmax(0,1fr) minmax(15rem,38%);}
+.skill-workbench .skill-stage.is-inspecting::after{display:none}
+.skill-workbench .skill-cycle-library{grid-area:1/1/2/2;position:relative;top:auto;left:auto;right:auto;translate:none;max-width:none;width:100%;padding:.4rem .65rem;box-sizing:border-box;justify-content:flex-start;align-self:stretch;z-index:10;pointer-events:none}
+.skill-workbench .skill-close,.skill-weapon-pill{position:static;flex:none;display:flex;align-items:center;justify-content:center;gap:.5rem;min-width:0;width:auto;height:var(--seed-touch);min-height:var(--seed-touch);border:0;padding:0 .9rem;border-radius:var(--seed-radius-pill);background:var(--skill-glass);color:var(--seed-white);font:650 .86rem var(--seed-font);pointer-events:auto;cursor:pointer}
+.skill-workbench .skill-close{width:var(--seed-touch);padding:0}
+.skill-workbench .skill-close svg{width:1.3rem;height:1.3rem}
+.skill-weapon-pill small{font-size:.75rem;color:var(--seed-gray1);font-weight:500}
+.skill-record-menu{position:absolute;top:100%;left:3.85rem;display:flex;flex-direction:column;gap:.5rem;width:min(18rem,calc(100% - 4rem));box-sizing:border-box;padding:.85rem;border-radius:var(--seed-radius-card);background:var(--seed-panel);color:var(--seed-white);pointer-events:auto;box-shadow:0 .4rem 2rem #0005}
+.skill-workbench .skill-record-menu .skill-field{width:100%;background:var(--seed-surface);font-size:.9rem}
+.skill-record-menu .skill-cycle-text{background:transparent;text-align:left}
+.skill-record-menu strong{font-size:1rem;font-weight:750}
+.skill-workbench .skill-stage .skill-main{grid-area:2/1/3/2;position:relative;left:auto;top:auto;align-self:center;justify-self:center;transform:none;translate:none;width:min(90%,calc(100dvh - var(--skill-header) - 1rem),45rem);max-height:100%;height:auto;aspect-ratio:1;animation:none;transition:none}
+.skill-workbench .skill-stage.has-pages .skill-main{width:min(90%,calc(100dvh - var(--skill-header) - 3.5rem),45rem)}
+.skill-workbench .skill-stage.is-inspecting .skill-main{width:min(90%,calc(100dvh - var(--skill-header) - 1rem),34rem)}
+.skill-workbench .skill-stage.is-inspecting.has-pages .skill-main{width:min(90%,calc(100dvh - var(--skill-header) - 3.5rem),34rem)}
+.skill-workbench .skill-cycle-pages{position:static;grid-area:3/1/4/2;justify-self:center;translate:none;align-self:center;padding:.1rem 0;max-width:100%;z-index:5}
+.skill-workbench .skill-stage.is-inspecting .skill-mini{grid-area:1/2/4/3;position:relative;left:auto;right:auto;top:auto;bottom:auto;transform:none;translate:none;min-width:0;width:auto;min-height:0;height:100%;border-radius:0;box-sizing:border-box;aspect-ratio:auto;background:var(--seed-panel);padding:1rem 1.15rem .85rem;gap:.4rem;animation:none}
+.skill-workbench .skill-sheet-bar{display:none}
+.skill-workbench .skill-sheet-content{padding:0;gap:.6rem}
+.skill-workbench .skill-palette-heading{padding:0;gap:.1rem;font:780 1.35rem/1.2 var(--seed-font);letter-spacing:-.045em}
+.skill-workbench .skill-palette-heading small{font-weight:500;letter-spacing:0}
+.skill-workbench .skill-palette-grid{grid-template-columns:repeat(auto-fill,minmax(3.4rem,1fr));gap:.5rem}
+.skill-workbench .skill-palette-face{max-width:4.6rem}
 .skill-workbench .skill-palette-tile[data-grade] .skill-palette-face{background:linear-gradient(160deg,color-mix(in srgb,var(--rar) 9%,#222226),color-mix(in srgb,var(--rar) 24%,#222226));box-shadow:inset 0 -1px 0 color-mix(in srgb,var(--rar) 60%,transparent)}
 .skill-workbench .skill-palette-face svg{width:52%;height:52%}
-.skill-workbench .skill-cycle-pages{bottom:2.2rem}
-.skill-workbench .skill-status{bottom:.55rem;font-size:.84rem;line-height:1.3;max-height:2.4rem;overflow:auto;pointer-events:auto;overscroll-behavior:contain}
-.skill-workbench .skill-stage.is-inspecting ~ .skill-status{left:29%;width:54%}
-@media(orientation:landscape) and (max-width:43rem){
-  .skill-workbench{--skill-header:6.6rem}
-  .skill-workbench .skill-cycle-library{top:3.55rem;left:.65rem;right:.65rem}
-}
-/* Portrait follows the character editor's viewer + bottom-sheet layout.
-   Grid rows own the available space; no full-height absolute toolbar. */
+.skill-workbench .skill-detail-title{margin-bottom:.5rem}
+.skill-workbench .skill-detail-heading strong{font-size:1.35rem}
+.skill-workbench .skill-field,.skill-workbench .skill-cycle-text{font-size:.86rem}
+.skill-core-description{margin:.25rem 0;color:var(--seed-gray1);font-size:.88rem;line-height:1.5}
+.skill-editor-footer{flex:none;display:flex;flex-direction:column;gap:.35rem;min-width:0}
+.skill-workbench .skill-status{position:static;translate:none;width:auto;max-height:3.2rem;overflow:auto;clip-path:none;text-align:left;text-shadow:none;white-space:normal;line-height:1.35;font-size:.78rem;color:var(--seed-gray1);pointer-events:auto}
+.skill-workbench .skill-tools{position:static;translate:none;display:flex;flex-direction:row;align-items:center;gap:.6rem;min-width:0;pointer-events:auto}
+.skill-workbench .skill-tool{position:static;translate:none;margin:0;display:flex;align-items:center;justify-content:center;gap:.3rem;min-width:var(--seed-touch);width:auto;height:var(--seed-round-control);min-height:var(--seed-touch);padding:0 .85rem;border-radius:var(--seed-radius-pill);background:var(--seed-surface);color:var(--seed-white);font:650 .86rem var(--seed-font);white-space:nowrap}
+.skill-workbench .skill-tool.skill-primary{flex:1;order:2;background:var(--seed-white);color:var(--seed-black);font-weight:780}
+.skill-workbench .skill-tool:disabled{opacity:.38}
+.skill-workbench #skillPreview{width:var(--seed-round-control);padding:0}
+.skill-workbench #skillPreview svg{width:1.35rem;height:1.35rem;fill:none;stroke:currentColor;stroke-width:var(--seed-icon-stroke);stroke-linecap:round;stroke-linejoin:round}
+.skill-workbench .skill-mini-remove{order:1;color:var(--seed-gray1);background:transparent}
+.skill-workbench .skill-slot:not(.is-empty) svg{transform:none;width:52%;height:52%}
+.skill-workbench .skill-slot-mana,.skill-workbench .skill-slot.is-selected .skill-slot-mana{inset:0;transform:none;font:900 clamp(1.9rem,13cqw,3.9rem)/1 var(--skill-number-font);letter-spacing:-.09em;color:#a8e7ef;opacity:.26;text-shadow:0 0 .22em #79eefa;place-items:center}
+.skill-workbench .skill-core{width:36%;height:36%;padding:0;gap:0;pointer-events:auto;cursor:pointer;touch-action:manipulation;isolation:isolate;background:radial-gradient(circle,#163946f2,#102a36f0 70%,#102d3ad9);border:1px solid #8abdc477}
+.skill-workbench .skill-core:focus-visible{outline:var(--seed-focus);outline-offset:var(--seed-focus-offset)}
+.skill-workbench .skill-core[aria-pressed=true]{box-shadow:0 0 10px #8df4f869,inset 0 0 8px #8df4f829}
+.skill-workbench .skill-core-signature{display:block;position:absolute;inset:0;width:100%;height:100%;aspect-ratio:1;opacity:1;margin:0;pointer-events:none;z-index:0}
+.skill-workbench .skill-core-signature svg{width:100%;height:100%;overflow:visible}
+.skill-core-guide{fill:none;stroke:#79aeb9;stroke-width:.6;opacity:.6}
+.skill-core-rune{fill:#365661;stroke:#648a94;stroke-width:.5}
+.skill-core-rune.is-lit{fill:#b8faff;stroke:#d1ffff;filter:drop-shadow(0 0 2px #89f4fa)}
+.skill-workbench .skill-core-total{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:0;line-height:1;font-size:clamp(1.15rem,10.5cqw,3.5rem);letter-spacing:-.08em;text-shadow:0 0 .2em #7bdcf33a}
+.skill-workbench .skill-core-total strong{font-weight:850}
+.skill-workbench .skill-core-total span{font-size:.36em;letter-spacing:0;color:#a5c9d0}
+.skill-core.is-over-capacity .skill-core-rune.is-lit{fill:#f7a491;stroke:#ffd3be}
 @media(orientation:portrait){
-  .skill-workbench{--skill-header:6.6rem;--skill-view-height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
-  .skill-workbench .skill-stage{
-    --skill-page-space:0rem;--skill-bottom-reserve:2.4rem;
-    --skill-sheet-height:min(42dvh,26rem,max(0rem,calc(var(--skill-view-height) - var(--skill-header) - var(--skill-page-space) - 9rem)));
-    display:grid;grid-template-columns:minmax(0,1fr);
-    grid-template-rows:3.5rem 3.1rem minmax(0,1fr) auto var(--skill-bottom-reserve);
-    min-width:0;min-height:0
-  }
-  .skill-workbench .skill-stage.has-pages{--skill-page-space:2.75rem}
-  .skill-workbench .skill-stage.is-inspecting{--skill-bottom-reserve:var(--skill-sheet-height)}
-  .skill-workbench .skill-stage .skill-tools{
-    position:relative;grid-row:1;grid-column:1;place-self:center end;
-    inset:auto;translate:none;align-items:center;height:max-content;
-    margin-right:.65rem;max-width:calc(100% - 6.85rem)
-  }
-  .skill-workbench .skill-cycle-library{
-    position:relative;grid-row:2;grid-column:1;align-self:center;
-    inset:auto;translate:none;width:auto;min-width:0;margin:0 .65rem
-  }
-  .skill-workbench .skill-stage .skill-main,
-  .skill-workbench .skill-stage.is-inspecting .skill-main{
-    position:relative;grid-row:3;grid-column:1;place-self:center;
-    inset:auto;translate:none;transform:none;
-    width:min(88vw,26rem,max(0rem,calc(var(--skill-view-height) - var(--skill-header) - var(--skill-bottom-reserve) - var(--skill-page-space) - .5rem)));
-    transition:none
-  }
-  .skill-workbench .skill-stage .skill-cycle-pages{
-    position:relative;grid-row:4;grid-column:1;place-self:center;
-    inset:auto;translate:none;min-height:2.75rem
-  }
-  .skill-workbench .skill-stage.is-inspecting .skill-mini{
-    position:relative;grid-row:5;grid-column:1;align-self:stretch;
-    inset:auto;translate:none;transform:none;width:100%;height:100%;min-height:0;
-    border-radius:var(--seed-radius-sheet) var(--seed-radius-sheet) 0 0;
-    padding:.1rem 1rem 2.8rem;background:var(--seed-panel);
-    box-shadow:var(--seed-sheet-shadow);animation:skill-sheet-enter var(--seed-motion-sheet) both
-  }
-  .skill-workbench .skill-sheet-handle{min-height:1.75rem;padding:0 .05rem}
-  .skill-sheet-grip{display:block;position:absolute;left:50%;top:.65rem;translate:-50% 0;width:2.35rem;height:.25rem;border-radius:1rem;background:var(--seed-gray3)}
-  .skill-workbench .skill-sheet-content{gap:.55rem}
-  .skill-workbench .skill-stage.is-inspecting ~ .skill-status{left:50%;width:calc(100% - 2rem);bottom:.5rem}
+ .skill-workbench .skill-stage{--skill-sheet-height:min(46dvh,28rem,max(0rem,calc(100dvh - var(--skill-header) - 10rem)));grid-template-columns:minmax(0,1fr);grid-template-rows:var(--skill-header) minmax(0,1fr) auto}
+ .skill-workbench .skill-stage.is-inspecting{grid-template-columns:minmax(0,1fr);grid-template-rows:var(--skill-header) minmax(0,1fr) auto var(--skill-sheet-height)}
+ .skill-workbench .skill-stage.is-inspecting .skill-mini{grid-area:4/1/5/2;border-radius:var(--seed-radius-sheet) var(--seed-radius-sheet) 0 0;padding:.2rem 1rem .8rem;box-shadow:var(--seed-sheet-shadow)}
+ .skill-workbench .skill-sheet-bar{display:flex;flex:none}
+ .skill-workbench .skill-sheet-handle{min-height:1.25rem;padding:0}
+ .skill-workbench .skill-sheet-grip{display:block;position:absolute;left:50%;top:.5rem;translate:-50% 0;width:2.35rem;height:.25rem;border-radius:1rem;background:var(--seed-gray3)}
+ .skill-workbench .skill-stage .skill-main{width:min(90vw,calc(100dvh - var(--skill-header) - 1rem),36rem)}
+ .skill-workbench .skill-stage.has-pages .skill-main{width:min(90vw,calc(100dvh - var(--skill-header) - 3.5rem),36rem)}
+ .skill-workbench .skill-stage.is-inspecting .skill-main{width:min(90vw,calc(100dvh - var(--skill-header) - var(--skill-sheet-height) - 1rem),28rem)}
+ .skill-workbench .skill-stage.is-inspecting.has-pages .skill-main{width:min(90vw,calc(100dvh - var(--skill-header) - var(--skill-sheet-height) - 3.5rem),28rem)}
 }
-@media(orientation:portrait) and (max-width:360px){
-  .skill-workbench .skill-tool{padding:0 .4rem}
-  .skill-workbench .skill-tool .skill-control-icon+span{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+@media(orientation:landscape) and (max-height:27rem){
+ .skill-workbench .skill-stage.is-inspecting .skill-mini{padding:.65rem .8rem .5rem}
+ .skill-workbench .skill-tool{height:var(--seed-touch)}
+ .skill-workbench #skillPreview{width:var(--seed-touch)}
 }
