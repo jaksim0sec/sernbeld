@@ -57,7 +57,7 @@ for(const [eye,legacy] of [['reference-squint','smiling'],['reference-closed','c
  assert(!mesh.extra.iris,'Closed eyes must not respond to iris tint');
  const row=7,centre=48*row*3;
  const thickness=Math.abs(mesh.base[centre+1]-mesh.base[centre+6*3+1]);
- assert(thickness>.028&&thickness<.034,'Closed-eye stroke must use the new set thickness');
+ assert(thickness>.018&&thickness<.022,'The closed-eye stroke should match the weight of the other lids');
  assert.equal(normalizeStudioCharacter({eye:legacy}).eye,eye,'Legacy closed-eye ID must migrate');
  // Bypass normalization only for the original mesh comparison.
  const old=factory.build({...profile,eye:legacy}).features.find(f=>f.extra.eyeStyle===legacy);
@@ -77,6 +77,13 @@ for(const body of ['male','female']){
   const lid=eyes.find(f=>f.extra.eyeLayer==='lid');
   const lidX=lid.base.filter((x,i)=>i%3===0&&x>0),lidY=lid.base.filter((_,i)=>i%3===1);
   layouts[name]={width:Math.max(...lidX)-Math.min(...lidX),gap:2*Math.min(...lidX),top:Math.max(...lidY)};
+  const {start,columns,rows}=lid.previewStrips[1];
+  const lidThickness=i=>lid.base[(start+i*rows)*3+1]-lid.base[(start+i*rows+rows-1)*3+1];
+  const inkWidth=Math.max(...Array.from({length:columns},(_,i)=>lidThickness(i)));
+  assert(inkWidth<layouts[name].width*.105,'The lid stroke is too heavy for the eye width');
+  for(const end of [0,columns-1]){
+   assert(Math.abs(lidThickness(end))<1e-6,'The lash should taper to a point at the corner');
+  }
   const iris=eyes.find(f=>f.extra.iris);
   const crease=eyes.find(f=>f.extra.eyeLayer==='crease');
   if(name==='smile'){
@@ -119,10 +126,7 @@ for(const body of ['male','female']){
      assert(Math.abs(iris.base[inner]-iris.base[outer])<.0008,'The lower lid cuts into the iris arc');
     }
    }
-   const columns=lid.base.length/(2*3*3);
-   const lidThickness=i=>lid.base[i*9+1]-lid.base[i*9+7];
    for(const end of [0,columns-1]){
-    assert(Math.abs(lidThickness(end))<1e-6,'The lash should taper to a point at the corner');
     const start=end*21;
     assert(Math.abs(sclera.base[start+1]-sclera.base[start+19])<1e-6,'Exposed sclera at the corner');
    }

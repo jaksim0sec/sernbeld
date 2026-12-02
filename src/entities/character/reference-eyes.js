@@ -57,7 +57,7 @@ export function depthSampler(positions,indices,minY=-.38,maxY=-.09,strict=true){
    const u=(px*t.ey-py*t.ex)/t.det,v=(t.dx*py-t.dy*px)/t.det;
    if(u>=-1e-5&&v>=-1e-5&&u+v<=1.00001)z=Math.max(z,t.z+u*t.dz+v*t.ez);
   }
-  if(strict&&!Number.isFinite(z))throw new Error('Eye contour lies outside the fitted face');
+  if(strict&&!Number.isFinite(z))throw new Error('Eye contour lies outside the fitted face: '+x+', '+y);
   return z;
  };
 }
@@ -117,36 +117,22 @@ function eyeCurve(values){
 }
 
 function eyeOpening(design,closed){
- const upper=eyeCurve(design.upper),lower=eyeCurve(design.lower);
- const width=design.width-1,capWidth=4;
- function edges(x){
-  const t=x/width,top=upper(t),edge=Math.max(top,lower(t));
-  if(closed)return [top,edge,edge];
-  // The dark stroke and the opening share their exact endpoints. The
-  // visible white starts just beneath the lash and tapers near the corners.
-  const thickness=design.id==='slit'?5.6:7+2.6*(1-t)**2;
-  const rim=edge-top;
-  const shoulder=Math.max(0,1-Math.abs(rim-thickness)/2);
-  const line=top+Math.min(rim,thickness)-.5*shoulder*shoulder;
-  return [top,line,edge];
- }
- const capThickness=[capWidth,width-capWidth].map(x=>{
-  const [top,line]=edges(x);
-  return (line-top)*.5;
- });
+ const upper=eyeCurve(design.upper);
+ const lower=closed?null:eyeCurve(design.lower);
+ const width=design.width-1;
+ const maxThickness=design.id==='slit'?4.6:closed?5.6:6.1;
  return x=>{
-  const [top,line,edge]=edges(x);
-  if(closed)return [top,line,edge];
   const t=x/width;
+  // Use one stroke centreline. The narrow, rounded ends don't follow the
+  // aperture thickness, which previously made pointed wedges and hooks.
+  const thickness=maxThickness*(closed?1-.18*(2*t-1)**2:1-.24*t);
+  const cap=clamp(Math.min(x,width-x)/3.2,0,1);
+  const radius=thickness*.5*Math.sqrt(cap*(2-cap));
+  const center=upper(t)+thickness*.5*cap;
+  const top=center-radius,bottom=center+radius;
+  if(closed)return [top,bottom,bottom];
   const corner=clamp(Math.min(t/.12,(1-t)/.14),0,1);
-  const cap=clamp(Math.min(x,width-x)/capWidth,0,1);
-  const round=Math.sqrt(cap*(2-cap));
-  const center=(top+line)*.5;
-  const half=(line-top)*.5;
-  const capHalf=capThickness[x>width/2?1:0];
-  const radius=round*(capHalf+(half-capHalf)*cap);
-  const bottom=center+radius;
-  return [center-radius,bottom,bottom+(edge-line)*corner*corner*(3-2*corner)];
+  return [top,bottom,bottom+Math.max(0,lower(t)-bottom)*corner*corner*(3-2*corner)];
  };
 }
 
@@ -225,7 +211,7 @@ export function makeReferenceEyes(surface,triangles,legacyFeatures=[]){
    const centre=curve[i]*(1-u)+curve[i+1]*u;
    const edge=Math.min(1,t/.055,(1-t)/.055);
    const rounded=Math.sqrt(Math.max(0,1-(1-edge)**2));
-   const thickness=.13*legacyWidth*rounded;
+   const thickness=.084*legacyWidth*rounded;
    return [.10+.256*t,centre+.016+(.5-q)*thickness,ink];
   });
   eyes.push(mesh.finish());
