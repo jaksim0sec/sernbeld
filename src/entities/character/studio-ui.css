@@ -133,3 +133,14 @@ body[data-mode=basic] .tabs [data-level=advanced],body[data-mode=advanced] .tabs
 }
 @media(max-width:23rem){.tabs button{min-width:2.5rem;font-size:.63rem}.card span,.swatch span{font-size:.65rem}.detail-toggle{font-size:.74rem}.panel{padding-left:.8rem;padding-right:.8rem}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* Developer controls use the existing SEED surfaces and touch targets. */
+body[data-mode=developer] .tabs{display:none}
+#developer-toggle{flex:0 0 auto;white-space:nowrap;min-height:2.75rem;padding:.4rem .7rem;font-size:.72rem;border-radius:2rem}
+.developer-heading{margin:.85rem 0 .4rem;font-size:.88rem;font-weight:650;color:var(--white)}
+.developer-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;margin:.7rem 0 1rem}
+.developer-group{margin:0 0 1rem}
+.developer-row{display:grid;grid-template-columns:minmax(0,1fr) 5.2rem;gap:.15rem .5rem;align-items:center;padding:.35rem 0;border-bottom:1px solid var(--surface)}
+.developer-row label{font-size:.78rem;color:var(--gray1)}
+.developer-row input[type=number]{width:100%;min-width:0;min-height:2.75rem;padding:.35rem .4rem;border:0;border-radius:.65rem;background:var(--surface);color:var(--white);font-size:.8rem;font-variant-numeric:tabular-nums}
+.developer-row input[type=range]{grid-column:1/-1;width:100%;min-height:2.75rem;margin:0;accent-color:var(--white)}

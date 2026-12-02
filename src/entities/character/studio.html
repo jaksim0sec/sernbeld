@@ -37,6 +37,7 @@
     <button type="button" id="export">GLB 내보내기</button><button type="button" id="reset-all">전체 초기화</button>
   </div>
   <div class="footer-actions">
+    <button type="button" id="developer-toggle" aria-pressed="false" aria-controls="panel">개발자 모드</button>
     <button type="button" id="undo" disabled aria-label="마지막 수정 되돌리기" title="되돌리기"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 11a8 8 0 1 1 1.7 5M4 5v6h6"/></svg></button>
     <button type="button" class="primary" id="play" disabled>적용하기</button>
   </div>
@@ -306,6 +307,7 @@ const presetFaces={
 const defaults=()=>normalizeStudioCharacter();
 let state=defaults();
 let tab='face',mode='basic',focus=true,part='outline',plane='shape';
+let developerReturnMode='basic';
 let yaw=0,pitch=0,zoom=1,view='front',pending=false,geometryDirty=true,colorDirty=true;
 let focusMix=1,focusFrameTime=0,angleTarget=null,zoomTarget=null;
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
@@ -774,12 +776,52 @@ function renderColors(){
  label.append(input);$('panel').append(label);
 }
 const utilityPanel=$('studio-utilities');
+// Expose the existing morph contract without changing the rig or profile schema.
+function renderDeveloperPanel(panel){
+ const title=document.createElement('h3');title.className='developer-heading';title.textContent='개발자 모드 · 정밀 조정';
+ const hint=document.createElement('p');hint.className='studio-tools-hint';hint.textContent='-1 ~ 1 범위에서 0.001 단위로 조정해. 기존 메시 보호 한계는 유지돼.';
+ const actions=document.createElement('div');actions.className='developer-actions';
+ const exportButton=button('JSON 내보내기',exportCharacterJSON);exportButton.id='developer-export';
+ actions.append(exportButton,button('JSON 불러오기',()=>$('file-input').click()));panel.append(title,hint,actions);
+ for(const [group,label] of Object.entries(groups)){
+  const section=document.createElement('section');section.className='developer-group';
+  const heading=document.createElement('h3');heading.className='developer-heading';heading.textContent=label;section.append(heading);
+  controls.forEach((control,index)=>{
+   if(control.group!==group)return;
+   const row=document.createElement('div');row.className='developer-row';row.dataset.morph=control.key;
+   const name=document.createElement('label');name.htmlFor='morph-range-'+control.key;name.textContent=control.label;
+   const range=document.createElement('input'),number=document.createElement('input');
+   range.type='range';number.type='number';number.inputMode='decimal';
+   for(const input of [range,number]){
+    input.min='-1';input.max='1';input.step='0.001';input.value=String(state.values[index]);
+   }
+   range.id=name.htmlFor;number.setAttribute('aria-label',control.label+' 수치');range.title=control.note;
+   let rangeEditing=false;
+   const apply=value=>{
+    if(!Number.isFinite(value))return;
+    state.values[index]=Math.max(-1,Math.min(1,Math.round(value*1000)/1000));
+    range.value=number.value=String(state.values[index]);markDirty();
+   };
+   range.oninput=()=>{if(!rangeEditing){remember();rangeEditing=true;}apply(range.valueAsNumber);};
+   range.onchange=range.onblur=()=>{rangeEditing=false;};
+   number.onchange=()=>{
+    const value=number.valueAsNumber;
+    if(Number.isFinite(value)&&value!==state.values[index]){remember();apply(value);}
+    else number.value=String(state.values[index]);
+   };
+   number.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();number.blur();}};
+   row.append(name,number,range);section.append(row);
+  });
+  panel.append(section);
+ }
+}
 function renderPanel(){
   const panel=$('panel'),scroll=panel.scrollTop;
   renderPanelContents();panel.scrollTop=scroll;
 }
 function renderPanelContents(){
   const panel=$('panel');utilityPanel.hidden=true;panel.replaceChildren();
+  if(mode==='developer'){panel.setAttribute('aria-label','개발자 모드 정밀 조정');renderDeveloperPanel(panel);return;}
   if(mode==='advanced'&&tab==='tools'){utilityPanel.hidden=false;panel.append(utilityPanel);return;}
   if(mode==='basic')panel.setAttribute('aria-label',titles[tab]??'외형 설정');
   else panel.setAttribute('aria-label','세부 조정');
@@ -905,7 +947,20 @@ function chooseTab(key){
   }
   schedule();
 }
-function updateMode(){document.body.dataset.mode=mode;$('detail-toggle').setAttribute('aria-pressed',String(mode==='advanced'));$('detail-toggle').querySelector('span').textContent=mode==='advanced'?'기본 설정':'세부 조정';}
+function updateMode(){
+ document.body.dataset.mode=mode;
+ $('detail-toggle').hidden=mode==='developer';
+ $('detail-toggle').setAttribute('aria-pressed',String(mode==='advanced'));
+ $('detail-toggle').querySelector('span').textContent=mode==='advanced'?'기본 설정':'세부 조정';
+ $('developer-toggle').setAttribute('aria-pressed',String(mode==='developer'));
+}
+function toggleDeveloperMode(){
+ if(mode==='developer'){mode=developerReturnMode;updateMode();chooseTab(tab);return;}
+ developerReturnMode=mode;mode='developer';updateMode();
+ if(sheetMedia.matches&&sheetSnap==='collapsed')setSheetSnap('middle');
+ setFocus(true);renderPanel();$('panel').scrollTop=0;schedule();
+}
+$('developer-toggle').onclick=toggleDeveloperMode;
 function chooseMode(next){
   if(next===mode||!['basic','advanced'].includes(next))return;
   mode=next;updateMode();
@@ -959,7 +1014,11 @@ stage.onkeydown=e=>{
 function download(bytes,name,type){
  const url=URL.createObjectURL(new Blob([bytes],{type})),link=document.createElement('a');link.href=url;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
 }
-$('save-project').onclick=()=>download(JSON.stringify({format:'SERNBELD-Character/1',character:state},null,2),'SERNBELD_character.json','application/json');
+function exportCharacterJSON(){
+ const payload={format:'SERNBELD-Character/1',character:snapshot()};
+ download(JSON.stringify(payload,null,2),'SERNBELD_character.json','application/json');
+}
+$('save-project').onclick=exportCharacterJSON;
 $('load-project').onclick=()=>$('file-input').click();
 $('file-input').onchange=async e=>{
  const file=e.target.files?.[0];if(!file)return;
@@ -1113,7 +1172,7 @@ $('export').onclick=()=>{
 window.CharacterStudio={
  snapshot,validate,exportGLB,setBody,setStyle,setFocus,setAngle,chooseTab,adjust,
  getPreviewRotations:()=>clone(poseFor(getBody().data)),
- setWeights(values){const candidate=snapshot();candidate.values=values;state=validate(candidate);markDirty();},
+ setWeights(values){const candidate=snapshot();candidate.values=values;state=validate(candidate);markDirty();if(mode==='developer')renderPanel();},
  selectPart,keyIndex:key=>controlIndex.get(key),
  getGeometry(){if(geometryDirty)updateGeometry();if(colorDirty)updateColors();return {body:getBody(),features:featureObjects.filter(visible)};},
  shader:{vertex:VERTEX_SOURCE,fragment:FRAGMENT_SOURCE}

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {spawn} from 'node:child_process';
-import {mkdir,writeFile} from 'node:fs/promises';
+import {mkdir,readFile,writeFile} from 'node:fs/promises';
 const srv=spawn('python3',['-m','http.server','8797','--bind','127.0.0.1'],{stdio:'ignore'});
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let browser;
@@ -25,6 +25,38 @@ try{
    await iframe.getByRole('button',{name:'세부 조정',exact:true}).click();
    assert.equal(await iframe.getByRole('button',{name:'기본 설정',exact:true}).getAttribute('aria-pressed'),'true');
    await page.screenshot({path:`${root}/${label}-creator.png`});
+   const developer=iframe.getByRole('button',{name:'개발자 모드',exact:true});
+   assert.equal(await iframe.locator('[data-morph]').count(),0);
+   await developer.click();
+   assert.equal(await developer.getAttribute('aria-pressed'),'true');
+   assert.equal(await iframe.locator('[data-morph]').count(),30);
+   const snapshot=()=>page.evaluate(()=>document.querySelector('iframe').contentWindow.CharacterStudio.snapshot());
+   const original=await snapshot();
+   const head=iframe.locator('[data-morph="headWidth"] input[type=number]');
+   await head.fill('0.237');await head.press('Tab');
+   assert.equal((await snapshot()).values[0],.237);
+   const gap=iframe.locator('[data-morph="eyeGap"] input[type=range]');
+   await gap.press('ArrowRight');
+   assert.notEqual((await snapshot()).values[9],original.values[9]);
+   await iframe.getByRole('button',{name:'마지막 수정 되돌리기'}).click();
+   assert.equal((await snapshot()).values[9],original.values[9]);
+   assert.equal((await snapshot()).values[0],.237);
+   const expected=await snapshot();
+   const downloading=page.waitForEvent('download');
+   await iframe.getByRole('button',{name:'JSON 내보내기',exact:true}).click();
+   const downloaded=await downloading;
+   assert.equal(downloaded.suggestedFilename(),'SERNBELD_character.json');
+   const bytes=await readFile(await downloaded.path());
+   assert.deepEqual(JSON.parse(bytes.toString()),{format:'SERNBELD-Character/1',character:expected});
+   await head.fill('-0.113');await head.press('Tab');
+   assert.equal((await snapshot()).values[0],-.113);
+   await iframe.locator('#file-input').setInputFiles({name:'SERNBELD_character.json',mimeType:'application/json',buffer:bytes});
+   await page.waitForFunction(()=>document.querySelector('iframe').contentWindow.CharacterStudio.snapshot().values[0]===.237);
+   assert.deepEqual(await snapshot(),expected);
+   await developer.click();
+   assert.equal(await developer.getAttribute('aria-pressed'),'false');
+   assert.equal(await iframe.getByRole('button',{name:'기본 설정',exact:true}).getAttribute('aria-pressed'),'true');
+   assert.equal(await iframe.locator('[data-morph]').count(),0);
    // Verify the geometry pipeline agrees with the actual original editor, not just profile metadata.
    const comparison=await page.evaluate(()=>{
     const s=document.querySelector('iframe').contentWindow.CharacterStudio,d=__dev;
