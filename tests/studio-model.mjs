@@ -102,6 +102,17 @@ for(const body of ['male','female']){
    const sclera=eyes.find(f=>f.extra.eyeLayer==='sclera');
    const ys=sclera.base.filter((_,i)=>i%3===1);
    heights[name]=Math.max(...ys)-Math.min(...ys);
+   const lid=eyes.find(f=>f.extra.eyeLayer==='lid');
+   const columns=lid.base.length/(2*3*3);
+   const lidThickness=i=>lid.base[i*9+1]-lid.base[i*9+7];
+   for(const end of [0,columns-1]){
+    assert(Math.abs(lidThickness(end))<1e-6,'The lash should taper to a point at the corner');
+    const start=end*21;
+    assert(Math.abs(sclera.base[start+1]-sclera.base[start+19])<1e-6,'Exposed sclera at the corner');
+   }
+   if(name!=='slit')for(let i=Math.ceil(columns*.25);i<columns*.75;i++){
+    assert(Math.abs(lidThickness(i)-lidThickness(i-1))<.0014,'The iris boundary broke the lash contour');
+   }
   }
   assert(eyes.some(f=>f.extra.eyeLayer==='lid'),'Every reference eye needs an upper lid');
   assert(eyes.every(f=>f.positions.every(Number.isFinite)),'Eye surface projection must be finite');

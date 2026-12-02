@@ -119,15 +119,22 @@ function continuousEdge(values){
  };
 }
 
-function eyeOpening(measured){
- const [top,ink,whiteEdge]=[0,1,2].map(k=>continuousEdge(measured.columns.map(c=>c[k])));
+function eyeOpening(measured,closed){
+ const [top,whiteEdge]=[0,2].map(k=>continuousEdge(measured.columns.map(c=>c[k])));
  const width=measured.width-1;
  return x=>{
-  const upper=top(x),lower=Math.max(upper,whiteEdge(x)),t=x/width;
-  // The sampled ink boundary includes the iris. Recover the lash width
-  // across the iris and let it taper into the tear duct.
-  const thickness=measured.id==='slit'?6.4:8.5-3.4*t+4*Math.sin(Math.PI*t)**4*(1-t);
-  const line=clamp(ink(x),upper,Math.min(lower,upper+thickness));
+  const upper=top(x),openingHeight=Math.max(0,whiteEdge(x)-upper);
+  if(closed)return [upper,upper+openingHeight,upper+openingHeight];
+  const t=x/width;
+  const cap=clamp(Math.min(t,1-t)/.055,0,1);
+  const edge=upper+openingHeight*Math.sqrt(cap*(2-cap));
+  // The source ink includes the iris, so it jumps at both edges of the
+  // iris. Trace a separate lash with a continuous thickness.
+  const thickness=measured.id==='slit'?6.4:7.4+3.3*(1-t)**2;
+  const line=Math.min(edge,upper+thickness);
+  // The sclera and iris taper into the lash at both corners.
+  const corner=clamp(Math.min(t/.15,(1-t)/.19),0,1);
+  const lower=line+(edge-line)*corner*corner*(3-2*corner);
   return [upper,line,lower];
  };
 }
@@ -145,15 +152,15 @@ export function makeReferenceEyes(surface,triangles,legacyFeatures=[]){
   const iris=makeMesh(style,'iris',depth),highlight=makeMesh(style,'highlight',depth);
   const sourceWidth=measured.width-1;
   const crease=makeMesh(style,'crease',depth);
-  const opening=eyeOpening(measured),point=(x,y,color,tint)=>[1-x/sourceWidth,(measured.topOffset-y)/sourceWidth,color,tint];
+  const opening=eyeOpening(measured,closed),point=(x,y,color,tint)=>[1-x/sourceWidth,(measured.topOffset-y)/sourceWidth,color,tint];
   // A short upper-lid fold on the inner half, separate from the eyebrow.
   const t0=.10,t1=.48;
   const topAt=t=>(measured.topOffset-opening((1-t)*sourceWidth)[0])/sourceWidth;
   const y0=topAt(t0)+.18,y1=topAt(t1)+.13;
   for(const side of [-1,1]){
    lid.strip(side,sourceWidth,2,.015,(t,q)=>{
-    const x=(1-t)*sourceWidth,[top,line,bottom]=opening(x);
-    return point(x,top+((closed?bottom:line)-top)*q,lash);
+    const x=(1-t)*sourceWidth,[top,line]=opening(x);
+    return point(x,top+(line-top)*q,lash);
    });
    if(closed)continue;
    crease.strip(side,24,2,.006,(u,q)=>{
@@ -163,13 +170,14 @@ export function makeReferenceEyes(surface,triangles,legacyFeatures=[]){
     return [t,y+(.5-q)*thickness,white];
    });
    sclera.strip(side,sourceWidth,6,.006,(t,q)=>{
-    const x=(1-t)*sourceWidth,[top,,bottom]=opening(x);
-    return point(x,top+(bottom-top)*q,mix(scleraShadow,white,Math.min(1,q*1.6)));
+    const x=(1-t)*sourceWidth,[top,line,bottom]=opening(x);
+    const start=Math.max(top,line-1.5);
+    return point(x,start+(bottom-start)*q,mix(scleraShadow,white,Math.min(1,q*1.6)));
    });
    const [cx,cy,rx,ry,hy,hr]=irises[measured.id];
    function irisSpan(x){
-    const [top,,bottom]=opening(x),[a,b]=ellipseSpan(x,cx,cy,rx,ry);
-    const start=clamp(a,top,bottom);
+    const [top,line,bottom]=opening(x),[a,b]=ellipseSpan(x,cx,cy,rx,ry);
+    const start=clamp(a,Math.max(top,line-1.5),bottom);
     return [start,clamp(b,start,bottom)];
    }
    iris.strip(side,48,10,.010,(t,q)=>{
