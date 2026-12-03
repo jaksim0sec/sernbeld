@@ -28,18 +28,20 @@ function starterResidents(){
   ];
 }
 export const STARTER_LAYOUT_ID = 'starter-v1';
-export function createStarterRegion() {
+export function createStarterRegion(terrain) {
+  // The continent survives retirement of the Kael scene and its authored structures.
+  const {sun,baseHeight,coast,tiers,beaches,rivers,flowers,islets,farIslands}=terrain;
+  const roads=terrain.roads.filter(road=>!['field_windmill','north_gazebo','ne_shrine'].includes(road.id));
+  const landmarks=terrain.landmarks.filter(landmark=>landmark.kind==='great_tree');
+  const retainedWaypoints=terrain.waypoints.filter(waypoint=>waypoint.name!=='카엘 항구'&&waypoint.name!=='공중 회랑'&&waypoint.name!=='침묵의 수도원');
+  const retainedTeleports=terrain.teleports.filter(point=>point.name==='에테르 들판'||point.name==='남쪽 해변'||point.name==='섬 전경');
+
   const spawn={x:0,z:0,lookAt:[0,-20]};
   return {
     id:'sernbeld-starter', layoutId:STARTER_LAYOUT_ID,
     name:'세른벨드', subtitle:'새로운 시작',
-    sun:[-.4,.56,.56], baseHeight:12,
-    coast:[[-380,-280],[-160,-400],[140,-380],[340,-260],[410,20],[280,280],[20,370],[-280,290],[-410,40]],
-    tiers:[{id:'north_ridge',h:32,cliff:38,poly:[[-220,-340],[180,-340],[160,-180],[-170,-160]]}],
+    sun,baseHeight,coast,tiers,beaches,rivers,roads,flowers,islets,farIslands,landmarks,
     pads:[{id:'starter_clearing',h:12,surface:'natural',poly:[[-45,-45],[45,-45],[45,45],[-45,45]]},...serneldPads],
-    beaches:[[[-280,290],[20,370],[280,280]]],
-    rivers:[],roads:[],flowers:[[[65,15],[130,15],[145,85],[65,90]]],
-    islets:[],farIslands:[],landmarks:[],
     // The clearing excludes trees/rocks and bounds the temporary navigation grid.
     navigationBounds:{x0:-50,z0:-50,x1:50,z1:50},
     terraces:[],stairs:[],buildings:[],skylineBuildings:[],piers:[],
@@ -47,9 +49,9 @@ export function createStarterRegion() {
     gatherables:[[-12,22],[-10,24],[-8,22]].map(([x,z],i)=>({id:'starter-mugwort-'+i,type:'roadside_mugwort',x,z})),
     encounter:{bounds:{x0:-14,x1:14,z0:-29,z1:-14},opponents:[{archetype:0,id:'starter:rust-warden',x:-4,z:-23},{archetype:1,id:'starter:storm-weaver',x:4,z:-24}]},
     places:{start:[0,0],plaza:[0,0],clearing:[18,12],rest:[-18,12],market:[-23,16],workshop:[25,16],northTrade:[12,7]},
-    waypoints:[{name:'시작 지점',x:0,z:-15}],
+    waypoints:[{name:'시작 지점',x:0,z:-15},...retainedWaypoints],
     spawn,arrival:{...spawn,lookAt:[...spawn.lookAt]},
-    teleports:[{name:'시작 지점',...spawn,lookAt:[...spawn.lookAt]}]
+    teleports:[{name:'시작 지점',...spawn,lookAt:[...spawn.lookAt]},...retainedTeleports]
   };
 }
 
@@ -58,7 +60,10 @@ export function createStarterRegion() {
 // commits this returned value to the existing save object after validation.
 export function stageWorldLocation(data,region,player,waterLevel,contacts) {
   const migrated=migrateKaelLocation(data,region.layoutId);
-  if(migrated===data)return data;
+  const available=new Set(region.waypoints.map(waypoint=>waypoint.name));
+  const previous=Array.isArray(migrated.retiredKaelLocation?.waypoints)?migrated.retiredKaelLocation.waypoints:[];
+  const recovered=[...new Set([...(migrated.waypoints??[]),...previous.filter(name=>available.has(name))])];
+  if(migrated===data)return recovered.length===(data.waypoints??[]).length?data:{...data,waypoints:recovered};
   const {x,z,lookAt}=region.spawn;
   const yaw=Math.atan2(-(lookAt[0]-x),-(lookAt[1]-z));
   player.teleport(x,z,yaw,0);
@@ -68,7 +73,7 @@ export function stageWorldLocation(data,region,player,waterLevel,contacts) {
      Math.abs(p.x-x)>.001||Math.abs(p.z-z)>.001||
      !player.onGround||surface>=p.y||contacts(p.x,p.z,p.y).length)
     throw new Error('Replacement world spawn is not safe; legacy save was not migrated');
-  return {...migrated,pos:[p.x,p.y,p.z],yaw};
+  return {...migrated,pos:[p.x,p.y,p.z],yaw,waypoints:recovered};
 }
 
 // Preserve retired scheduler data and the serial high-water mark shared with the item ledger.

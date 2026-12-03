@@ -19,7 +19,7 @@ const load=new Function('requestAnimationFrame','createPlayerStats','DODGE','dod
  `return async (lab)=>{
  const scene=new Scene();
  WorldCollision=createRuntimeCollisionBridge({query,inside,local,playerContact,roofInFoot,roofInOuter,roofSurfaceLocal,stairUV,stairMinV:STAIR_MIN_V,stairMaxV:STAIR_MAX_V,removePrimitive:eraseStaticRecord});
- const region=lab?{id:'motion-lab'}:createStarterRegion();
+ const region=lab?{id:'motion-lab'}:createStarterRegion(SERNBELD);
  WorldCollision.setRegion(region.id);
  if(lab){const fixtures=createMotionLabFixtures(scene);installMotionLabGround(fixtures);}
  else{await generateWorld(region,()=>{});installGeneratedWorldGround(region);}

@@ -8707,7 +8707,7 @@ async function boot() {
   const anisotropy = Math.min(IS_MOBILE ? 2 : 8, renderer.capabilities.getMaxAnisotropy());
   shared.uNoise.value.anisotropy = anisotropy;
   shared.uStroke.value.anisotropy = anisotropy;
-  const region = createStarterRegion();
+  const region = createStarterRegion(SERNBELD);
   const legacyFixture=region===SERNBELD;
   Save.load();
   const cachedResidentActivity=residentActivityCache.read();

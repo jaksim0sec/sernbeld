@@ -25,7 +25,7 @@ const load=new Function('requestAnimationFrame','createPlayerStats','DODGE','dod
   slice(game,'var NavGrid = class','var NAMED ='),
   slice(game,'function maktwoWorldRay','function shiftCameraWithinWorld'),
   `return async () => {
-    const region=createStarterRegion();
+    const region=createStarterRegion(SERNBELD);
     WorldCollision=createRuntimeCollisionBridge({query,inside,local,playerContact,roofInFoot,roofInOuter,roofSurfaceLocal,stairUV,stairMinV:STAIR_MIN_V,stairMaxV:STAIR_MAX_V});
     WorldCollision.setRegion(region.id);
     await generateWorld(region,()=>{});
@@ -33,20 +33,26 @@ const load=new Function('requestAnimationFrame','createPlayerStats','DODGE','dod
     const bounds={center:[0,0,0],half:[BOUND,1000,BOUND]};
     WorldCollision.water({collisionId:region.id+":sea",bounds,contains:(x,z)=>sample(x,z)<CFG.seaLevel,surfaceAt:()=>CFG.seaLevel,bottomAt:sample});
     const player=new Player();
-    return {region,player,World,WorldCollision,playerTerrain,playerContacts,waterLevel,STAIRS,TERRACES,BUILDINGS,PIERS,stageWorldLocation};
+    return {region,legacyRegion:SERNBELD,player,World,WorldCollision,playerTerrain,playerContacts,waterLevel,STAIRS,TERRACES,BUILDINGS,PIERS,stageWorldLocation};
   };`
 ].join('\n'));
 const d=await load(queueMicrotask,createPlayerStats,DODGE,dodgeSpeed,followYawRate,framingYawRate,yawToward,createRuntimeCollisionBridge,createStarterRegion,stageWorldLocation)();
 assert.equal(d.region.id,'sernbeld-starter');
+for(const field of ['coast','tiers','rivers','islets','farIslands','beaches','flowers'])assert.deepEqual(d.region[field],d.legacyRegion[field],field);
+assert(d.World.roads.length>0&&d.World.rivers.length>0);
+assert.deepEqual(d.region.landmarks.map(l=>l.kind),['great_tree']);
+assert(!d.region.pads.some(p=>['kael_town','monastery','bridge_n','bridge_ne'].includes(p.id)));
 assert(!d.World.kaelNav&&!d.World.kaelPaths);
 assert.equal(d.STAIRS.length+d.TERRACES.length+d.BUILDINGS.length+d.PIERS.length,0);
 assert(d.WorldCollision.hasSurfaceKind('terrain'));
 assert.equal(d.WorldCollision.debugSnapshot().counts.terrain,1);
-const legacy={v:1,pos:[455,78,-480],yaw:1,waypoints:['카엘 항구'],picked:{'herb:1':12},money:17,inv:{wind_blossom:3},guild:{registered:true,done:4},requests:[{id:'old'}],regionEntities:{sernbeld:{'resident:sernbeld:0':{lineI:2}}}};
+const legacy={v:1,pos:[455,78,-480],yaw:1,waypoints:['카엘 항구','북쪽 고원'],picked:{'herb:1':12},money:17,inv:{wind_blossom:3},guild:{registered:true,done:4},requests:[{id:'old'}],regionEntities:{sernbeld:{'resident:sernbeld:0':{lineI:2}}}};
 const migrated=stageWorldLocation(legacy,d.region,d.player,d.waterLevel,d.playerContacts);
 assert.equal(migrated.worldLayoutId,d.region.layoutId);
 assert.deepEqual(migrated.pos,[0,12,0]);
 assert.deepEqual(migrated.retiredKaelLocation.pos,legacy.pos);
+assert.deepEqual(migrated.waypoints,['북쪽 고원']);
+assert.deepEqual(stageWorldLocation({...migrated,waypoints:['시작 지점']},d.region,d.player,d.waterLevel,d.playerContacts).waypoints,['시작 지점','북쪽 고원']);
 assert.deepEqual(migrated.requests,legacy.requests);
 assert.deepEqual(migrated.regionEntities,legacy.regionEntities);
 assert.equal(migrated.money,17);

@@ -11,13 +11,13 @@ try{
   let ready=false;
   for(let i=0;i<100;i++){try{if((await fetch(home)).ok){ready=true;break;}}catch{}await new Promise(r=>setTimeout(r,100));}
   assert(ready,'HTTP server did not start');
-  browser=await chromium.launch({headless:true,args:['--no-sandbox','--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+  browser=await chromium.launch({headless:true,executablePath:process.env.SERNELD_CHROMIUM,args:['--no-sandbox','--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
   for(const legacy of [false,true]){
     const context=await browser.newContext({viewport:{width:780,height:360},isMobile:true,hasTouch:true,serviceWorkers:'block'});
     const page=await context.newPage(),errors=[],retiredRequests=[];
     page.on('pageerror',e=>errors.push(String(e)));
     page.on('request',r=>{if(/kael-cutstone|living-world-content\.js/.test(r.url()))retiredRequests.push(r.url());});
-    const old={v:1,pos:[455,78,-480],yaw:1,waypoints:['카엘 항구'],picked:{'herb:1':12},money:17,inv:{wind_blossom:3},guild:{registered:true,merit:2,done:4},requests:[{id:'old',tpl:'herb_monastery',title:'old quest',item:'field_herb',qty:3,reward:2,risk:1}],regionEntities:{sernbeld:{'resident:sernbeld:0':{lineI:2}}},intro:true,livingWorld:{version:1,worldTick:1,nextSerial:40,seed:2,scheduler:[],events:[],requests:[{id:'request:39',npcId:'vendor0',policyId:'kael_mugwort_supply_delivery'}],operationReceipts:[],regionSignals:{}}};
+    const old={v:1,pos:[455,78,-480],yaw:1,waypoints:['카엘 항구','북쪽 고원'],picked:{'herb:1':12},money:17,inv:{wind_blossom:3},guild:{registered:true,merit:2,done:4},requests:[{id:'old',tpl:'herb_monastery',title:'old quest',item:'field_herb',qty:3,reward:2,risk:1}],regionEntities:{sernbeld:{'resident:sernbeld:0':{lineI:2}}},intro:true,livingWorld:{version:1,worldTick:1,nextSerial:40,seed:2,scheduler:[],events:[],requests:[{id:'request:39',npcId:'vendor0',policyId:'kael_mugwort_supply_delivery'}],operationReceipts:[],regionSignals:{}}};
     if(legacy)await page.addInitScript(({key,old})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(old));},{key,old});
     await page.goto(home,{waitUntil:'domcontentloaded'});
     await page.waitForFunction(()=>!!window.__dev,undefined,{timeout:180000});
@@ -26,7 +26,7 @@ try{
       d.renderer.setAnimationLoop(null);
       return {id:d.region.id,layout:s.worldLayoutId,pos:d.player.pos.toArray(),saved:s,
         terrain:d.collision.stats().counts.terrain,stairs:d.stairs.length,residents:d.folk.list.length,
-        kael:!!d.scene.getObjectByName('kael'),regionActive:d.regions.isActive(d.region.id),
+        kael:!!d.scene.getObjectByName('kael'),coast:d.region.coast.length,river:d.World.rivers.length,roads:d.World.roads.length,mapWaypoints:d.fullMap.region.waypoints.map(w=>w.name),regionActive:d.regions.isActive(d.region.id),
         floor:d.playerTerrain(d.player.pos.x,d.player.pos.z),contacts:d.playerContacts(d.player.pos.x,d.player.pos.z,d.player.pos.y).length,
         money:d.inventory.balance(),flowers:d.inventory.count('wind_blossom'),living:d.livingWorld.snapshot?.()?.state??null,opponents:d.worldOpponents.map(e=>({id:e.profile.id,alive:e.combat.alive(),registered:d.entities.get(e.profile.id)?.region===d.region.id})),
         placements:d.region.placements.map(p=>({id:p.id,active:d.placements.get(p.id)?.effectiveActive===true})),
@@ -43,6 +43,8 @@ try{
     assert.deepEqual(start.merchants.map(m=>m.id),['starter-vendor-01','starter-smith-01']);
     assert(start.merchants.every(m=>m.offers>0&&m.finite&&m.clear));
     assert(!start.kael&&start.regionActive);
+    assert(start.coast>40&&start.river===1&&start.roads>0);
+    assert(start.mapWaypoints.includes('북쪽 고원')&&!start.mapWaypoints.includes('카엘 항구'));
     assert.equal(start.floor,12);
     assert(start.living&&start.living.version===1);
     assert.equal(start.saved.livingWorldRegionId,'sernbeld-starter');
@@ -61,6 +63,23 @@ try{
     }
     await completeCharacterCreation(page);
     for(let i=0;i<6&&await page.locator('#intro').isVisible();i++)await page.locator('#intro').click();
+    const map=await page.evaluate(()=>{
+      const {fullMap,player}=window.__dev;
+      fullMap.open();
+      const hasTerrain=!!fullMap.raster;
+      const discovered=fullMap.discovered().map(w=>w.name);
+      if(discovered.includes('북쪽 고원')){
+        fullMap.selectWaypoint(fullMap.discovered().find(w=>w.name==='북쪽 고원'));
+        document.getElementById('mapTravelBtn').click();
+      }
+      fullMap.close();
+      return {hasTerrain,discovered,x:player.pos.x,z:player.pos.z};
+    });
+    assert(map.hasTerrain);
+    if(legacy){
+      assert.deepEqual(map.discovered,['북쪽 고원']);
+      assert(map.x===203&&map.z===-777,JSON.stringify(map));
+    }
     const services=await page.evaluate(()=>{
       const d=window.__dev,n=d.folk.list.find(n=>n.def.role==='vendor'),choices=()=>d.society.choices(n.def);
       d.player.teleport(n.x+1.5,n.z,Math.PI/2);d.frame(performance.now()+50);

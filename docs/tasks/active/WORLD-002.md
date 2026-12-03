@@ -81,3 +81,8 @@
 - 직접 실행 증거: 격리 V8에서 배치/주민/장소 참조/채집/전투 배치 bounds 및 신규 scheduler state 이관·원본 보존·멱등/serial 10 checks PASS, 실제 living-world registry의 신규 정의 등록 PASS, 정규화한 번들 및 combatant 구문 검사 PASS. 원본 gameplay suffix 일치 확인 후 bundle 재생성. Node 전체 검증이나 Chromium을 실행한 결과가 아니다.
 - 실제 Chromium 회귀에 신규 시설 collider, 주민 위치·offer, 상대 registry, 퇴역 scheduler 이관, 의뢰 수락/제출·상점 매매 및 랩 왕복 저장 보존을 추가; cold-start/PWA 기대 주민 수 변경, 캐시 v251. 테스트는 작성했으나 이 세션에서 실행하지 못했다. 기존 바위 traversal/posed contact 및 combat rotation 실패 유지, 최신 실제 부팅·이동·등반·수영·전투 입력/피격/시각·30분 soak·모바일·성능·PWA·check-infra/CI 미검증. 기술 게이트와 사용자 시각 승인은 미완료.
 - 점유: STAT-001에서 공유 combatant 파일만 WORLD-002에 인계. STAT 기존 검증 및 나머지 점유 유지. 신규 실월드 재구조화 완료 판정은 실제 검증 이후. T3 INTEGRATED / PARTIAL; next WORLD-002/T3 최종 직접 검증 및 통합 게이트.
+
+### 후속 수정 — 세른벨드 본래 월드맵 복구
+
+- `55be23b`의 변경 범위를 바로잡아 세른벨드의 섬 윤곽, 고원, 해변, 하천, 야외 도로, 꽃밭, 소도·원경 섬과 에테르 대수를 기존 지도 정의에서 다시 읽는다. 카엘 항구·수도원·회랑의 구조물과 전용 평탄화, 도로 배치, 주민·의뢰는 역사적 fixture에 남는다.
+- 시작 구역과 세르넬드 전투·성소, 공용 물리, 현재 지역/저장 ID를 유지한다. 이전 저장 기록에서 복구 가능한 야외 웨이포인트만 지도에 되돌린다. 해체된 구조물에 의존했던 좌표는 보관 기록에 남긴다.
