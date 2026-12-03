@@ -51,7 +51,7 @@ export function createItemRuntime(save,getDefinitions,events){
  const locked=(s,rid,except=null)=>locks(s).reduce((n,l)=>n+(l.id===except?0:l.allocations.filter(a=>a.recordId===rid).reduce((sum,a)=>sum+a.quantity,0)),0);
  const free=(s,r)=>qty(r)-locked(s,r.id);
  const allocate=s=>{let id;do{check(safe(s.nextSerial,1,Number.MAX_SAFE_INTEGER-1),'item serial exhausted');id='item:'+s.nextSerial++;}while(record(s,id));return id};
- const durable=(d,id,quality=50)=>({id,definitionId:d.id,recordType:'unique',usageType:'long_use',quality,level:1,grade:'normal',wear:0,stats:clone(d.baseStats),traits:[]});
+ const durable=(d,id,quality=50)=>({id,definitionId:d.id,recordType:'unique',usageType:'long_use',quality,level:1,grade:getGrade(d.initialGrade)?.id??'normal',wear:0,stats:clone(d.baseStats),traits:[]});
  const location=actor=>({kind:'inventory',holderId:actor});
  function put(s,actor,r){s.records.push(r);s.holdings.push({itemRecordId:r.id,ownerId:actor,location:location(actor)});return r}
  function erase(s,id){s.records=s.records.filter(r=>r.id!==id);s.holdings=s.holdings.filter(h=>h.itemRecordId!==id);for(const o of s.offers)o.stockRecordIds=o.stockRecordIds.filter(x=>x!==id)}
@@ -146,9 +146,10 @@ export function createItemRuntime(save,getDefinitions,events){
  }
  function seedMerchant(actor,role){
   return change(s=>{
-   if(s.owners.some(a=>a.id===actor))return true;
-   ensureActor(s,actor,'npc',100);
+   const existing=s.owners.some(a=>a.id===actor);
+   if(!existing)ensureActor(s,actor,'npc',100);
    for(const d of Object.values(defs())){
+    if(existing&&(!(role==='smith'&&d.seedOnExistingSmith)||s.offers.some(o=>o.merchantId===actor&&o.definitionId===d.id)))continue;
     if(role==='smith'&&d.kind==='weapon'&&!d.provisional){const r=addTo(s,actor,d.id,1)[0];s.offers.push({merchantId:actor,definitionId:d.id,customerBuyPrice:d.price,customerSellPrice:null,stockRecordIds:[r.id]})}
     else if(role==='vendor'&&d.kind==='material'&&d.rarity==='common')s.offers.push({merchantId:actor,definitionId:d.id,customerBuyPrice:d.value*2,customerSellPrice:d.value,stockRecordIds:[]});
    }return true;

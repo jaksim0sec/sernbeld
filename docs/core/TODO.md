@@ -41,7 +41,11 @@
 
 ## P2 · 콘텐츠와 플레이 품질
 
-- [ ] **승인 훈련용 장비 4종 실제 등록**: [제작 선례와 원본 해시](../references/TRAINING_WEAPON_ART.md). 한손검 V2·대검/활/마법봉 V3 원본 전달, 신규 아이템 SVG·카탈로그·실제 장착/저장·모션/브라우저 검증. 창 제외, 기존 모델 및 임시 ID 보존. 현재 바이너리 전송 제한으로 등록 미완료.
+- [ ] **훈련용 장비 4종 장착·경제 검증**: [카탈로그](../catalog/training-weapons.json), [제작 선례](../references/TRAINING_WEAPON_ART.md). 승인 GLB 전달 완료(6d2b74f), 원본 보존·신규 하급 아이템 정의·임시 SVG·장착 로더 연결. 실제 브라우저 시각·그립/수납·PWA·기존 저장 상점 및 임시 밸런스 검증 대기. 창 및 기존 임시 무기 변경 없음.
+- [ ] **정식 아이템 에셋 제작: 훈련용 목검 (training_sword)** — 임시 SVG `icon.svgPath` in `src/entities/character/training-weapons.js`; 승인 GLB 등록, 정식 아이콘 교체 및 장착/표시 검증; [카탈로그](../catalog/training-weapons.json).
+- [ ] **정식 아이템 에셋 제작: 훈련용 대검 (training_greatsword)** — 임시 SVG `icon.svgPath` in `src/entities/character/training-weapons.js`; 승인 GLB 등록, 정식 아이콘 교체 및 장착/표시 검증; [카탈로그](../catalog/training-weapons.json).
+- [ ] **정식 아이템 에셋 제작: 훈련용 활 (training_bow)** — 임시 SVG `icon.svgPath` in `src/entities/character/training-weapons.js`; 승인 GLB 등록, 정식 아이콘 교체 및 장착/표시 검증; [카탈로그](../catalog/training-weapons.json).
+- [ ] **정식 아이템 에셋 제작: 훈련용 마법봉 (training_wand)** — 임시 SVG `icon.svgPath` in `src/entities/character/training-weapons.js`; 승인 GLB 등록, 정식 아이콘 교체 및 장착/표시 검증; [카탈로그](../catalog/training-weapons.json).
 
 - [ ] **모듈형 3D 헤어 제작·물리·통합** ([HAIR-11260710](../tasks/active/HAIR-11260710.md) / T1~T6). 레퍼런스 01/07/08이 남녀 기본 두상·생성창·플레이어에 연결됐다. 독립 스프링/충돌, 나머지 스타일, S22급 실기기 프레임 및 전체 이동·의상 조합은 같은 작업에서 추적한다.
 

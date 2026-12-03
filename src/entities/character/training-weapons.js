@@ -1,0 +1,72 @@
+// Approved GLBs are immutable. Only their presentation transform belongs here.
+const ASSETS=Object.freeze({
+  training_sword:{file:'training_sword_v2.glb',grip:[0,.2495],tip:1.46},
+  training_greatsword:{file:'training_greatsword_v3.glb',grip:[0,.336],tip:1.635},
+  training_bow:{file:'training_bow_v3.glb',grip:[-.070,.801],tip:1.6081475,flip:true},
+  training_wand:{file:'training_staff_v3.glb',grip:[-.005,.3735],tip:1.627987}
+});
+export const trainingWeaponIds=Object.freeze(Object.keys(ASSETS));
+export const trainingWeaponAssets=ASSETS;
+export function createTrainingDefinitions(){
+ const specs={
+  training_sword:['훈련용 목검','sword','right',3,6,1.6,2.1,'M5 21l5-5m-6-2 6 6m-2-6L18 3l3 1-1 4L11 17','목재와 천으로 만든 기초 검술 훈련용 장비.'],
+  training_greatsword:['훈련용 대검','greatsword','right',5,10,1,2.2,'M4 21l5-5m-5-1 6 6m-2-7L16 3h5v5L11 18','넓은 목재 몸체와 천 손잡이를 가진 기초 훈련 장비.'],
+  training_bow:['훈련용 활','bow','left',4,5,1.4,2.1,'M7 3Q20 8 13 12Q20 16 7 21M13 10v4','굽은 나무와 천으로 만든 입문용 훈련 장비.'],
+  training_wand:['훈련용 마법봉','wand','right',4,5,1.4,1.7,'M6 21l9-14q-2-6 4-5 4 2 0 5-2 1-2-2M10 14l4 2','나뭇가지를 다듬고 천을 감은 기초 마력 훈련 장비.']
+ };
+ return Object.fromEntries(trainingWeaponIds.map(id=>{
+  const [name,model,preferredSlot,price,dmg,rate,reach,svgPath,desc]=specs[id];
+  return [id,{name,kind:'weapon',model,preferredSlot,price,value:price,rarity:'low',initialGrade:'low',seedOnExistingSmith:true,dmg,rate,reach,icon:{svgPath},desc,asset:ASSETS[id].file}];
+ }));
+}
+// Root remains the legacy Mesh/geometry/handleY contract for grip and motion.
+// The approved GLB is a separate visual child; shared GPU resources belong to
+// the template cache, not to an individual equipped instance.
+export function createTrainingPresentation(T,loadAsset){
+ const cache=new Map();
+ const hidden=new T.MeshBasicMaterial({visible:false});
+ function template(id,spec){
+  if(!cache.has(id)){
+   const p=Promise.resolve().then(()=>loadAsset(new URL('../../../assets/models/weapons/'+spec.file,import.meta.url).href)).then(gltf=>{
+    if(!gltf?.scene)throw Error('Missing GLB scene: '+spec.file);
+    let meshes=0;
+    gltf.scene.traverse(o=>{if(o.isMesh)meshes++});
+    if(!meshes)throw Error('Empty GLB scene: '+spec.file);
+    return gltf.scene;
+   });
+   cache.set(id,p);
+   p.catch(()=>{if(cache.get(id)===p)cache.delete(id)});
+  }
+  return cache.get(id);
+ }
+ return function attach(root,def){
+  const spec=ASSETS[def?.id];
+  if(!spec||def.asset!==spec.file)return root;
+  root.geometry.computeBoundingBox();
+  const handleY=root.userData.handleY;
+  const scale=(root.geometry.boundingBox.max.y-handleY)/(spec.tip-spec.grip[1]);
+  if(!Number.isFinite(scale)||scale<=0)throw Error('Invalid training presentation scale');
+  let disposed=false,visual=null;
+  root.userData.assetState='loading';
+  const onDispose=()=>{disposed=true;if(visual)visual.removeFromParent();root.geometry.removeEventListener('dispose',onDispose)};
+  root.geometry.addEventListener('dispose',onDispose);
+  root.userData.assetReady=template(def.id,spec).then(source=>{
+   if(disposed)return false;
+   visual=source.clone(true);
+   visual.name='approved-training-visual:'+def.id;
+   visual.scale.setScalar(scale);
+   visual.rotation.y=spec.flip?Math.PI:0;
+   visual.position.set(-spec.grip[0]*scale*(spec.flip?-1:1),handleY-spec.grip[1]*scale,0);
+   visual.traverse(o=>{if(o.isMesh){o.castShadow=root.castShadow;o.receiveShadow=true}});
+   root.add(visual);
+   root.material=hidden;
+   root.castShadow=false;
+   root.userData.assetState='ready';
+   return true;
+  }).catch(error=>{
+   if(!disposed){root.userData.assetState='failed';console.error('Approved training asset load failed',spec.file,error)}
+   return false;
+  });
+  return root;
+ };
+}

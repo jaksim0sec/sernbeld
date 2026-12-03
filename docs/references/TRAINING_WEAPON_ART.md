@@ -43,3 +43,7 @@
 - 번들 재생성, 기존 저장/인벤토리/장비 회귀, 인프라 카탈로그 검사, 브라우저 장착 및 실제 렌더, PWA 자산 갱신을 검증한다. 실패한 항목을 PASS로 표시하지 않는다.
 
 이번 기록은 승인 선례 등록이며 GLB/런타임 등록 완료가 아니다. 실행 환경에서 github.com 직접 git 접속이 DNS 오류로 실패했고 GitHub 연결의 blob 생성은 문자열 입력만 받아 로컬 바이너리 직접 전달 경로가 없다. 실제 네 파일이 들어오기 전에는 누락 자산을 참조하는 런타임 변경을 커밋하지 않는다.
+
+## 2026-12-03 원본 전달 및 런타임 연결 후속
+
+사용자 ZIP 업로드 후 자동 추출 커밋 [6d2b74f](https://github.com/jaksim0sec/sernbeld/commit/6d2b74f0b76ccb0038dc5d75dfb5aab5a5aac953) 확인. 원본과 렌더 자료는 [training-weapons/](training-weapons/)에, 원본 GLB 4종은 `assets/models/weapons/`에 있다. 위의 전달 장애는 해소되었다. 신규 안정 ID는 training_sword, training_greatsword, training_bow, training_wand. 기존 견습검/임시 장비와 원본 GLB는 변경하지 않는다. 하급 등급/낮은 가격 및 피해량은 잠정값이며 최종 진행 밸런스가 아니다. 기존 Mesh/geometry/handleY 계약을 유지한 GLB 자식 외형 로더와 원본 재질, 별도 그립·스케일 변환을 연결하고, 실패 시 기존 대체 메시를 유지한다. 독립 모션랩의 자체 참조 소품은 변경하지 않았다. 실제 브라우저/인게임 시각 검증은 아직 미실행이며 [카탈로그](../catalog/training-weapons.json)와 TODO에서 추적한다.

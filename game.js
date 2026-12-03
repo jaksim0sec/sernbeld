@@ -46911,6 +46911,7 @@ function collidersAt(x, z, margin = 0) {
   return query(x, z, margin + 1).filter((o) => inside(o, x, z, margin)).map((o) => ({ type: o.type, top: +o.top.toFixed(2), bot: +o.bot.toFixed(2), walk: o.walk, c: [o.cx ?? o.x, o.cz ?? o.z].map((v) => +v.toFixed(1)) }));
 }
 import {loadStudioSource,loadStudioLod} from './src/entities/character/studio-source.js';
+import {createTrainingDefinitions,createTrainingPresentation,trainingWeaponIds} from './src/entities/character/training-weapons.js';
 import {createStudioGeometry} from './src/entities/character/studio-geometry.js';
 import {createStudioModel} from './src/entities/character/studio-model.js';
 import {resolveNpcAppearance} from './src/entities/character/appearance.js';
@@ -51949,6 +51950,7 @@ var ITEMS = {
   dog_hide: { name: "\uAC08\uAE30 \uAC00\uC8FD", value: 3, kind: "material", rarity: "uncommon", icon: { shape: "hide", color: "#b39470" }, desc: "\uAC08\uAE30\uB4E4\uAC1C\uC758 \uAC70\uCE5C \uAC00\uC8FD. \uB300\uC7A5\uAC04\uC5D0\uC11C \uC190\uC7A1\uC774\uB97C \uAC10\uB294 \uB370 \uC4F4\uB2E4." },
   dog_fang: { name: "\uB4E4\uAC1C \uC1A1\uACF3\uB2C8", value: 4, kind: "material", rarity: "rare", icon: { shape: "fang", color: "#f2ead8" }, desc: "\uBB34\uB9AC\uC758 \uC6B0\uB450\uBA38\uB9AC\uC77C\uC218\uB85D \uAE38\uB2E4. \uBD80\uC801\uC73C\uB85C \uC4F0\uB294 \uC0AC\uB78C\uB3C4 \uC788\uB2E4." },
   // weapons: dmg per hit, rate = swings per second, reach in metres
+  ...createTrainingDefinitions(),
   trial_greatsword: {"name":"임시 대검","kind":"weapon","model":"greatsword","rarity":"common","value":0,"price":0,"dmg":24,"rate":1,"reach":2.2,"provisional":true,"preferredSlot":"right","icon":{"svgPath":"M6 19 17 3l4 1-2 4L9 21M4 16l6 5"},"desc":"개발 검증용 임시 장비. 게임 진행·획득·성능 정책 미확정."},
   trial_bow: {"name":"임시 활","kind":"weapon","model":"bow","rarity":"common","value":0,"price":0,"dmg":12,"rate":1.4,"reach":2.1,"provisional":true,"preferredSlot":"left","icon":{"svgPath":"M6 3Q22 12 6 21l4-9Z M3 12h18m-4-3 4 3-4 3"},"desc":"개발 검증용 임시 장비. 게임 진행·획득·성능 정책 미확정."},
   trial_wand: {"name":"임시 마법봉","kind":"weapon","model":"wand","rarity":"common","value":0,"price":0,"dmg":14,"rate":1.4,"reach":1.7,"provisional":true,"preferredSlot":"right","icon":{"svgPath":"M5 21 17 9M17 2l2 5 3 2-5 2-2 5-2-5-5-2 5-2Z"},"desc":"개발 검증용 임시 장비. 게임 진행·획득·성능 정책 미확정."},
@@ -53596,6 +53598,14 @@ var MODELS = {
     [new CylinderGeometry(0.075, 0.075, 0.016, 12, 1, false, 0, Math.PI), COL.steel, T(0, 0.33, 0.04, Math.PI / 2, 0, 0, [1.1, 1, 1])]
   ])
 };
+const attachTrainingVisual=createTrainingPresentation(three_module_exports,url=>new GLTFLoader().loadAsync(url));
+function makeEquipmentMesh(def,mat,handleOverride){
+  const model=def?.model;
+  if(!model||!MODELS[model])return null;
+  const weapon=new Mesh(MODELS[model](),mat);
+  weapon.userData.handleY=handleOverride??(({sword:-.08,dagger:-.055,greatsword:-.14,bow:0,wand:-.065})[model]??.06);
+  return attachTrainingVisual(weapon,def);
+}
 function maktwoAttackSpec(model, dur = 0.7) {
   const ratio = model === "axe" ? [0.36, 0.34, 2.16, 1.24] : model === "sword" ? [0.31, 0.36, 2.16, 1.24] : [0.27, 0.25, 1.73, 1.08];
   const [wind, swing, back, follow] = ratio;
@@ -53759,7 +53769,7 @@ var ViewModel = class {
       h.weapon = null;
     }
     if (def?.model) {
-      h.weapon = new Mesh(MODELS[def.model](), this.mat);
+      h.weapon = makeEquipmentMesh(def,this.mat);
       h.weapon.frustumCulled = false;
       h.weapon.position.set(0, 0.03, 0);
       h.g.add(h.weapon);
@@ -55264,7 +55274,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   const avatars=createCharacterRuntime({T:three_module_exports,scene,camera,player,Save:labSave,onLabContact,initialQuality:labQuality==='high'?2:1,
     onExternalComplete:(index,duration)=>combat.skillRunner?.completeStage(index,duration),onExternalInterrupt:()=>combat.cancelSkill('자세 또는 무기 변경으로 시전 중단'),externalActive:()=>!!combat.skillRunner?.isActive(),nextExternalAction:()=>combat.skillRunner?.nextAction(),
     getEquipped:()=>null,makeCharacter,combatShoulder:()=>encounter?PLAYER.radius+CONTACT_SKIN:0,
-    makeWeapon:id=>{const model=ITEMS[id]?.model;if(!model||!MODELS[model])return null;const weapon=new Mesh(MODELS[model](),view.mat);weapon.userData.handleY=-.08;return weapon;},view,height:PLAYER.height,
+    makeWeapon:id=>makeEquipmentMesh(ITEMS[id],view.mat,-.08),view,height:PLAYER.height,
     attackPose:maktwoAttackPose,worldRay:labRay,groundSurface:playerFootSurface,runSpeed:PLAYER.run});
   rig.motion=labSave.data.settings.motion;
   const motionTrace=createMotionTrace();let traceRig=null,traceActor=null;
@@ -55765,13 +55775,7 @@ async function boot() {
   });
   const avatars=createCharacterRuntime({T:three_module_exports,scene,camera,player,Save,getEquipped:side=>Inventory.equipped(side),makeCharacter,view,height:PLAYER.height,
     worldEquipment,onLabContact:onWorldContact,onExternalComplete:(index,duration)=>combat.skillRunner?.completeStage(index,duration),onExternalInterrupt:()=>combat.cancelSkill('자세 또는 무기 변경으로 시전 중단'),externalActive:()=>!!combat.skillRunner?.isActive(),nextExternalAction:()=>combat.skillRunner?.nextAction(),
-    makeWeapon:id=>{
-      const model=ITEMS[id]?.model;
-      if(!model||!MODELS[model])return null;
-      const weapon=new Mesh(MODELS[model](),view.mat);
-      weapon.userData.handleY=({sword:-.08,dagger:-.055,greatsword:-.14,bow:0,wand:-.065})[model]??.06;
-      return weapon;
-    },
+    makeWeapon:id=>makeEquipmentMesh(ITEMS[id],view.mat),
     attackPose:maktwoAttackPose,worldRay:maktwoWorldRay,groundSurface:playerFootSurface,runSpeed:PLAYER.run});
   combat.authoredRuntime=avatars;
   combat.prepareBasicMotion();
@@ -55914,6 +55918,7 @@ async function boot() {
       heading("독립 테스트 공간");
       body.append(menuButton("모션 테스트 공간",null,()=>{if(player.mode==="walk")persist();location.assign(motionLabURL(true));},"system-menu-link"));
        body.append(menuButton("임시 전투 장비 받기",null,()=>{for(const id of ['trial_greatsword','trial_bow','trial_wand'])if(Inventory.count(id)===0)Inventory.add(id,1);Save.write();},"system-menu-link"));
+       body.append(menuButton("훈련용 장비 4종 받기",null,()=>{for(const id of trainingWeaponIds)if(Inventory.count(id)===0)Inventory.add(id,1);Save.write();},"system-menu-link"));
       body.append(fly);heading("검수용 이동");
       for(const t of region.teleports)body.append(menuButton(t.name,null,()=>{teleport(t);ui.close(ui.travel);},"system-menu-link"));
       return;

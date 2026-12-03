@@ -1,0 +1,106 @@
+[
+  {
+    "id": "item.training-sword",
+    "kind": "item",
+    "title": "훈련용 목검",
+    "stage": "REGISTERED",
+    "source": [
+      "assets/models/weapons/training_sword_v2.glb",
+      "docs/references/TRAINING_WEAPON_ART.md",
+      "docs/references/training-weapons/manifest.json"
+    ],
+    "runtime": "src/entities/character/training-weapons.js",
+    "runtimeItemId": "training_sword",
+    "approval": "승인 GLB 외형; 하급 임시 밸런스 및 게임 장착 시각은 별도 확인",
+    "checks": [
+      {
+        "criterion": "승인 바이너리 자동 등록",
+        "result": "PASS",
+        "evidence": "6d2b74f0b76ccb0038dc5d75dfb5aab5a5aac953; ZIP SHA-256 검증 및 GLB 파일 크기 일치"
+      },
+      {
+        "criterion": "실제 장착/브라우저/저장/경제",
+        "result": "NOT RUN",
+        "evidence": "tests/training-weapons.mjs 및 실제 인게임 검증 필요"
+      }
+    ]
+  },
+  {
+    "id": "item.training-greatsword",
+    "kind": "item",
+    "title": "훈련용 대검",
+    "stage": "REGISTERED",
+    "source": [
+      "assets/models/weapons/training_greatsword_v3.glb",
+      "docs/references/TRAINING_WEAPON_ART.md",
+      "docs/references/training-weapons/manifest.json"
+    ],
+    "runtime": "src/entities/character/training-weapons.js",
+    "runtimeItemId": "training_greatsword",
+    "approval": "승인 GLB 외형; 하급 임시 밸런스 및 게임 장착 시각은 별도 확인",
+    "checks": [
+      {
+        "criterion": "승인 바이너리 자동 등록",
+        "result": "PASS",
+        "evidence": "6d2b74f0b76ccb0038dc5d75dfb5aab5a5aac953; ZIP SHA-256 검증 및 GLB 파일 크기 일치"
+      },
+      {
+        "criterion": "실제 장착/브라우저/저장/경제",
+        "result": "NOT RUN",
+        "evidence": "tests/training-weapons.mjs 및 실제 인게임 검증 필요"
+      }
+    ]
+  },
+  {
+    "id": "item.training-bow",
+    "kind": "item",
+    "title": "훈련용 활",
+    "stage": "REGISTERED",
+    "source": [
+      "assets/models/weapons/training_bow_v3.glb",
+      "docs/references/TRAINING_WEAPON_ART.md",
+      "docs/references/training-weapons/manifest.json"
+    ],
+    "runtime": "src/entities/character/training-weapons.js",
+    "runtimeItemId": "training_bow",
+    "approval": "승인 GLB 외형; 하급 임시 밸런스 및 게임 장착 시각은 별도 확인",
+    "checks": [
+      {
+        "criterion": "승인 바이너리 자동 등록",
+        "result": "PASS",
+        "evidence": "6d2b74f0b76ccb0038dc5d75dfb5aab5a5aac953; ZIP SHA-256 검증 및 GLB 파일 크기 일치"
+      },
+      {
+        "criterion": "실제 장착/브라우저/저장/경제",
+        "result": "NOT RUN",
+        "evidence": "tests/training-weapons.mjs 및 실제 인게임 검증 필요"
+      }
+    ]
+  },
+  {
+    "id": "item.training-wand",
+    "kind": "item",
+    "title": "훈련용 마법봉",
+    "stage": "REGISTERED",
+    "source": [
+      "assets/models/weapons/training_staff_v3.glb",
+      "docs/references/TRAINING_WEAPON_ART.md",
+      "docs/references/training-weapons/manifest.json"
+    ],
+    "runtime": "src/entities/character/training-weapons.js",
+    "runtimeItemId": "training_wand",
+    "approval": "승인 GLB 외형; 하급 임시 밸런스 및 게임 장착 시각은 별도 확인",
+    "checks": [
+      {
+        "criterion": "승인 바이너리 자동 등록",
+        "result": "PASS",
+        "evidence": "6d2b74f0b76ccb0038dc5d75dfb5aab5a5aac953; ZIP SHA-256 검증 및 GLB 파일 크기 일치"
+      },
+      {
+        "criterion": "실제 장착/브라우저/저장/경제",
+        "result": "NOT RUN",
+        "evidence": "tests/training-weapons.mjs 및 실제 인게임 검증 필요"
+      }
+    ]
+  }
+]
