@@ -1,0 +1,44 @@
+{
+  "id": "WORLD-002",
+  "status": "planned",
+  "baseline": "26146c856cc64813b9ff52fd2f1f9fd69262316c",
+  "detail": "docs/tasks/active/WORLD-002.md",
+  "scope": [
+    "docs/tasks/active/WORLD-002.md",
+    "docs/tasks/active/WORLD-002.json",
+    "src/world",
+    "src/render/world-render.part.js",
+    "src/gameplay/gameplay.part.js",
+    "src/core/world-collision.js",
+    "src/core/world-collision-runtime.js",
+    "src/core/world-collision-legacy.js",
+    "game.js",
+    "sw.js",
+    "tests/world-playability.mjs",
+    "tests/world-collision-runtime.mjs",
+    "tests/world-collision-browser.mjs",
+    "tests/player-physics.mjs",
+    "tests/gesture-lab-browser.mjs",
+    "tests/lab-encounter-browser.mjs"
+  ],
+  "contracts": [
+    "docs/contracts/DELIVERABLES.md",
+    "docs/contracts/LIVING_WORLD.md",
+    "docs/contracts/SHARED_ITEMS.md",
+    "docs/validation/VALIDATION_POLICY.md",
+    "docs/knowledge/WORLD_SURFACE_REFACTOR_PLAN.md"
+  ],
+  "dependencies": [
+    "WORLD-001",
+    "MOTION-11261538",
+    "MOVEMENT-002",
+    "STAT-001",
+    "SKILL-001",
+    "CONTROL-001",
+    "NPC-11252115",
+    "NPC-11252342",
+    "ITEM-001",
+    "INFRA-001"
+  ],
+  "next": "WORLD-002/T1: coordinate active scope ownership, remove Kael-specific dependencies and establish a bootable replacement world with save compatibility."
+}
