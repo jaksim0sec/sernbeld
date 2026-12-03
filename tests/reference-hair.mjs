@@ -35,6 +35,11 @@ for(const body of ['female','male']){
     assert(g.normals.every(Number.isFinite));
     assert.equal(g.normals.length,g.positions.length);
     assert.equal(g.surface.length,g.positions.length);
+    assert.equal(g.flow.length,g.positions.length/3*4);
+    for(let i=0;i<g.flow.length;i+=4){
+     assert(Math.abs(Math.hypot(g.flow[i],g.flow[i+1],g.flow[i+2])-1)<1e-5,'Unit fiber tangent');
+     assert(g.flow[i+3]>.65&&g.flow[i+3]<1.1,'Valid contact shading');
+    }
     assert(g.indices.every(v=>v<g.positions.length/3));
     assert(g.indices.length/3<=[6800,3400,1450][lod]);
     if(style!=='bob-01')assert(g.surface.some((v,i)=>i%3===2&&v===1),'Ribbon dye must remain independent');

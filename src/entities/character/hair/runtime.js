@@ -17,6 +17,7 @@ export function attachStudioHair(T,factory,body,profile,bone){
    geometry.setAttribute('position',new T.BufferAttribute(mesh.positions,3));
    geometry.setAttribute('normal',new T.BufferAttribute(mesh.normals,3));
    geometry.setAttribute('aHairSurface',new T.BufferAttribute(mesh.surface,3));
+   geometry.setAttribute('aHairFlow',new T.BufferAttribute(mesh.flow,4));
    geometry.setIndex(new T.BufferAttribute(mesh.indices,1));
    return geometry;
   });
@@ -29,19 +30,24 @@ export function attachStudioHair(T,factory,body,profile,bone){
   uniforms:{uHair:{value:new T.Color(hair.color)},uRibbon:{value:new T.Color(RIBBON_COLOR)}},
   vertexShader:`
    attribute vec3 aHairSurface;
+   attribute vec4 aHairFlow;
+   varying vec4 vHairFlow;
    varying vec3 vHairNormal,vHairSurface;
    void main(){
     vHairNormal=normalMatrix*normal;
     vHairSurface=aHairSurface;
+    vHairFlow=vec4(normalMatrix*aHairFlow.xyz,aHairFlow.w);
     gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
    }`,
   fragmentShader:`
+   #define HAIR_SCREEN_DERIVATIVES
+   varying vec4 vHairFlow;
    varying vec3 vHairNormal,vHairSurface;
    uniform vec3 uHair,uRibbon;
    ${HAIR_TONE_GLSL}
    void main(){
-    float facing=dot(normalize(vHairNormal),normalize(vec3(-.42,.68,.61)));
-    gl_FragColor=vec4(mix(uHair,uRibbon,hairRibbon(vHairSurface.z))*hairTone(facing,vHairSurface),1.);
+    vec3 dye=mix(uHair,uRibbon,hairRibbon(vHairSurface.z));
+    gl_FragColor=vec4(hairColor(dye,normalize(vHairNormal),vHairFlow.xyz,vHairSurface,vHairFlow.w),1.);
     #include <colorspace_fragment>
    }`
  });

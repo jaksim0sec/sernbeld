@@ -96,7 +96,7 @@ function buildParts(fit,hair,detail='full',lod=0){
   const mix=smooth((azimuth-70)/45);
   return Math.sin(Math.PI*t*.85)**1.3*(front*(1-mix)+back*mix);
  }
- const cap=scalpCap(fit,{rings,sides,hem,
+ const cap=scalpCap(fit,{rings,sides,hem,tangentFlow:true,
   rim:(theta,phi)=>fit.anchor(theta,phi,-.004).position,
   offset(theta,phi,t){
    const rear=smooth((Math.abs(signed(phi))-85)/88);
@@ -120,7 +120,7 @@ function buildParts(fit,hair,detail='full',lod=0){
   // A twist has opposite handedness across the mirror; its normal is a
   // direction, so the head frame's translation is irrelevant here.
   const g=loft({controlPoints,widthProfile:w.map(v=>v*.001*width),depthProfile:d.map(v=>v*.001*depth),
-   rootNormal:[normal[0]*sign,normal[1],normal[2]],twistProfile:twist.map(v=>v*sign),smoothProfile:true,crossSection,segments:samples,sides:section});
+   rootNormal:[normal[0]*sign,normal[1],normal[2]],twistProfile:twist.map(v=>v*sign),smoothProfile:true,tangentFlow:true,crossSection,segments:samples,sides:section});
   add(slot,g,material,tint);
  }
  if(full&&lod<2)lock('front',fringeTip,{sign:frontSign,tint:1.015,samples:lod===0?15:8});
@@ -163,7 +163,7 @@ function buildParts(fit,hair,detail='full',lod=0){
    const side=Math.sin(a),spread=side>0?98:67;
    return {position:[(15+spread*cross*side)*width*.001,(124+61*cross*Math.cos(a)+yShift)*.001,(-118-43*protrusion)*depth*.001]};
   }};
-  const coil=scalpCap(coilFit,{rings:lod===0?13:lod===1?9:6,sides:lod===0?40:lod===1?28:20,hem:()=>161});
+  const coil=scalpCap(coilFit,{tangentFlow:true,rings:lod===0?13:lod===1?9:6,sides:lod===0?40:lod===1?28:20,hem:()=>161});
   // Angular cap starts on +Y. Here its pole points towards -Z.
   add('tied',coil,'coil');
   for(const sign of [-1,1]){
@@ -205,22 +205,25 @@ function assembleHair(fit,hair,detail,lod){
  const parts=buildParts(fit,hair,detail,lod);
  const count=parts.reduce((n,{g})=>n+g.positions.length/3,0);
  const positions=new Float32Array(count*3),normals=new Float32Array(count*3),surface=new Float32Array(count*3);
+ const flow=new Float32Array(count*4);
  const indices=new Uint16Array(parts.reduce((n,{g})=>n+g.indices.length,0));
  let vertex=0,index=0;
- for(const {g,material,tint,mirrored} of parts){
+ for(const {slot,g,material,tint,mirrored} of parts){
   positions.set(g.positions,vertex*3);
   normals.set(g.normals,vertex*3);
+  const rootStrength=slot==='tied'?.16:slot==='middle'||slot==='back'?.12:.075;
   for(let i=0;i<g.positions.length/3;i++){
    const u=g.uv[i*2],t=g.uv[i*2+1];
-   const folds=Math.sin(2*Math.PI*u);
-   const edge=.035*(1-Math.abs(folds))**4;
-   const gloss=.055*smooth((folds-.58)/.22)*Math.exp(-(((t-.34)/.20)**2));
-   surface.set([t,material>=2?(mirrored?1-u:u):tint*(1-edge+gloss),material],(vertex+i)*3);
+   const rootShade=material>=2?1:1-rootStrength*(1-smooth(t/.36));
+   const clumpEdge=material===0?.05*(1-Math.abs(Math.sin(2*Math.PI*u)))**2:0;
+   const at=vertex+i,fiber=g.flow.subarray(i*3,i*3+3);
+   surface.set([t,mirrored?1-u:u,material],at*3);
+   flow.set([fiber[0],fiber[1],fiber[2],tint*rootShade*(1-clumpEdge)],at*4);
   }
   for(const id of g.indices)indices[index++]=vertex+id;
   vertex+=g.positions.length/3;
  }
- return {positions,normals,surface,indices,pivot:fit.pivot,units:fit.units};
+ return {positions,normals,surface,flow,indices,pivot:fit.pivot,units:fit.units};
 }
 
 

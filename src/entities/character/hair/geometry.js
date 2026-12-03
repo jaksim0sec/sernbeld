@@ -12,12 +12,35 @@ function createHairKit(){
   for(let i=0;i<n.length;i+=3)n.set(norm(Array.from(n.subarray(i,i+3))),i);
   return {positions:Float32Array.from(p),normals:n,uv:Float32Array.from(uv),indices:Uint32Array.from(ix),rootMask:Uint8Array.from(root.length?root:Array(p.length/3).fill(0))};
  }
+ // A flow vector follows the same column between neighbouring rings,
+ // including the twist and changing width of the actual outer surface.
+ function withRowFlow(g,start,rows,stride){
+  const flow=new Float32Array(g.positions.length);
+  function write(index,a,b){
+   const delta=sub(g.positions.subarray(b*3,b*3+3),g.positions.subarray(a*3,a*3+3));
+   const magnitude=length(delta);
+   flow.set(magnitude>1e-8?mul(delta,1/magnitude):[0,-1,0],index*3);
+  }
+  const last=start+(rows-1)*stride;
+  for(let row=0;row<rows;row++){
+   const ring=start+row*stride,previous=Math.max(start,ring-stride),next=Math.min(last,ring+stride);
+   for(let column=0;column<stride;column++)write(ring+column,previous+column,next+column);
+  }
+  const center=Math.floor(stride/4);
+  for(let i=0;i<start;i++)flow.set(flow.subarray((start+center)*3,(start+center+1)*3),i*3);
+  for(let i=last+stride;i<flow.length/3;i++){
+   const source=last+(i-last-stride)%stride;
+   flow.set(flow.subarray(source*3,source*3+3),i*3);
+  }
+  g.flow=flow;
+  return g;
+ }
  function cat(points,t){
   const u=t*(points.length-1),i=Math.min(points.length-2,Math.floor(u)),f=u-i,a=points[Math.max(0,i-1)],b=points[i],c=points[i+1],d=points[Math.min(points.length-1,i+2)];
   return b.map((x,k)=>.5*((2*x)+(-a[k]+c[k])*f+(2*a[k]-5*x+4*c[k]-d[k])*f*f+(-a[k]+3*x-3*c[k]+d[k])*f*f*f));
  }
  function profile(values,t){const u=t*(values.length-1),i=Math.min(values.length-2,Math.floor(u));return lerp(values[i],values[i+1],u-i);}
- function loft({controlPoints,widthProfile,depthProfile,twistProfile=[0,0],crossSection='lens',smoothProfile=false,rootNormal,segments=24,sides=10}){
+ function loft({controlPoints,widthProfile,depthProfile,twistProfile=[0,0],crossSection='lens',smoothProfile=false,tangentFlow=false,rootNormal,segments=24,sides=10}){
   if(!Array.isArray(controlPoints)||controlPoints.length<2||!controlPoints.every(validVec)||!validVec(rootNormal)||!Number.isInteger(segments)||segments<2||segments>128||!Number.isInteger(sides)||sides<6||sides>32||!['lens','ellipse'].includes(crossSection))throw Error('invalid loft');
   for(const vals of [widthProfile,depthProfile,twistProfile])if(!Array.isArray(vals)||vals.length<2||!vals.every(Number.isFinite))throw Error('invalid profile');
   if([...widthProfile,...depthProfile].some(x=>x<=0))throw Error('non-positive profile');
@@ -42,7 +65,8 @@ function createHairKit(){
   }
   for(const end of [0,1]){const center=p.length/3; p.push(...controlPoints[end?controlPoints.length-1:0]);uv.push(.5,end);root.push(end?0:1);const start=end?segments*stride:0;
    for(let j=0;j<sides;j++)if(end)ix.push(center,start+j+1,start+j);else ix.push(center,start+j,start+j+1);}
-  return mesh(p,uv,ix,seams,root);
+  const g=mesh(p,uv,ix,seams,root);
+  return tangentFlow?withRowFlow(g,0,segments+1,stride):g;
  }
  function surface(positions,indices,center){
   if(!validVec(center))throw Error('invalid center');
@@ -83,7 +107,7 @@ function createHairKit(){
  }
  // Front +Z, left/right +/-X, Y up; cap and parts use the same angular anchor convention.
  function hairline(phi){const c=Math.cos(rad(phi));return c>=0?lerp(83,60,c*c):lerp(83,112,c*c);}
- function scalpCap(fit,{rings=18,sides=48,clearance=.002,hem=hairline,offset=()=>clearance,shape=point=>point,rim=null}={}){
+ function scalpCap(fit,{rings=18,sides=48,clearance=.002,hem=hairline,offset=()=>clearance,shape=point=>point,rim=null,tangentFlow=false}={}){
   if(!Number.isInteger(rings)||rings<2||!Number.isInteger(sides)||sides<8||!Number.isFinite(clearance)||clearance<=0)throw Error('invalid cap resolution');
   const p=shape(fit.anchor(0,0,offset(0,0,0)).position,0,0),uv=[.5,0],ix=[],seams=[],root=[];
   for(let i=1;i<=rings;i++){const start=p.length/3;for(let j=0;j<=sides;j++){const phi=360*(j%sides)/sides;const t=i/rings,theta=hem(phi)*t;p.push(...shape(fit.anchor(theta,phi,offset(theta,phi,t)).position,phi,t));uv.push(j/sides,i/rings);}seams.push([start,start+sides]);for(let j=0;j<sides;j++){const a=start+j;if(i===1)ix.push(0,a,a+1);else{const b=a-sides-1;ix.push(b,a,b+1,b+1,a,a+1);}}}
@@ -97,7 +121,8 @@ function createHairKit(){
    }
    seams.push([start,start+sides]);
   }
-  return mesh(p,uv,ix,seams,root);
+  const g=mesh(p,uv,ix,seams,root);
+  return tangentFlow?withRowFlow(g,1,rings,sides+1):g;
  }
  // Continuous front root panel, not the full scalp cap. It ends at the
  // frontal hairline, leaving the unbuilt side/back deliberately bare.

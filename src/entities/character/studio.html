@@ -54,7 +54,7 @@ import {DEFAULT_FACE_WEIGHTS,facePresetValues,normalizeEyeStyle,normalizeStudioC
 import {createFaceFeatures,faceFeatureColors,studioSkinTone,STUDIO_SKIN_TONE_GLSL,prepareFeatureGeometry} from "./studio-geometry.js";
 import {HAIR_STYLES,HAIR_COLOR,normalizeHair} from "./hair/catalog.js";
 import {buildHair} from "./hair/styles.js";
-import {HAIR_TONE_GLSL,RIBBON_COLOR,bakedHairTone} from "./hair/material.js";
+import {HAIR_TONE_GLSL,RIBBON_COLOR,bakedHairColor} from "./hair/material.js";
 const studioSource=await loadStudioBody();
 "use strict";
 const groups = {
@@ -437,20 +437,26 @@ function updateColors(){
 let gl=null,program=null;
 const uniforms={},attributes={};
 const VERTEX_SOURCE=`attribute vec3 aPosition,aNormal,aColor;
-attribute vec4 aJoints,aWeights;
+attribute vec4 aJoints,aWeights,aHairFlow;
+varying mediump vec4 vHairFlow;
 uniform mat4 uBones[16];
 uniform vec3 uRight,uUp,uToward,uCenter,uHeadScale,uHeadOffset;
 uniform vec2 uScale;
-varying mediump vec3 vNormal,vWorldNormal,vColor,vLocal;
+varying mediump vec3 vNormal,vWorldNormal,vLocal;
+varying highp vec3 vColor;
 void main(){
  mat4 bone=aWeights.x*uBones[int(aJoints.x)]+aWeights.y*uBones[int(aJoints.y)]+aWeights.z*uBones[int(aJoints.z)]+aWeights.w*uBones[int(aJoints.w)];
  vec3 p=(bone*vec4(aPosition,1.)).xyz,n=normalize(mat3(bone)*aNormal),q=p-uCenter;
  vNormal=vec3(dot(n,uRight),dot(n,uUp),dot(n,uToward));vWorldNormal=n;
+ vec3 t=mat3(bone)*aHairFlow.xyz;
+ vHairFlow=vec4(dot(t,uRight),dot(t,uUp),dot(t,uToward),aHairFlow.w);
  vColor=aColor;vLocal=(aPosition-uHeadOffset)/uHeadScale;
  gl_Position=vec4(dot(q,uRight)*uScale.x,dot(q,uUp)*uScale.y,-dot(q,uToward)*.6,1.);
 }`;
 const FRAGMENT_SOURCE=`precision highp float;
-varying mediump vec3 vNormal,vWorldNormal,vColor,vLocal;
+varying mediump vec4 vHairFlow;
+varying mediump vec3 vNormal,vWorldNormal,vLocal;
+varying highp vec3 vColor;
 uniform vec3 uRight,uUp,uToward,uBase,uSkinLight,uSkinShadow,uHeadForward;
 uniform float uSkin,uUnlit,uBlushStrength,uHairMode;
 uniform vec3 uRibbon;
@@ -460,8 +466,9 @@ ${HAIR_TONE_GLSL}
 vec3 toSrgb(vec3 c){return mix(c*12.92,1.055*pow(max(c,0.),vec3(1./2.4))-.055,step(vec3(.0031308),c));}
 void main(){
  if(uHairMode>.5){
-  float facing=dot(normalize(vNormal),normalize(vec3(-.42,.68,.61)));
-  gl_FragColor=vec4(toSrgb(mix(uBase,uRibbon,hairRibbon(vColor.z))*hairTone(facing,vColor)),1.);
+  vec3 dye=mix(uBase,uRibbon,hairRibbon(vColor.z));
+  vec3 hair=hairColor(dye,normalize(vNormal),vHairFlow.xyz,vColor,vHairFlow.w);
+  gl_FragColor=vec4(toSrgb(hair),1.);
   return;
  }
  vec3 normal=normalize(vWorldNormal);
@@ -490,10 +497,12 @@ function initGL(){
  gl=canvas.getContext('webgl',{antialias:true,alpha:true});
  if(!gl)throw Error('이 브라우저에서 WebGL을 켜야 캐릭터를 볼 수 있어.');
  if(!gl.getExtension('OES_element_index_uint'))throw Error('32비트 메시를 지원하는 브라우저가 필요해.');
- program=gl.createProgram();attachShader(gl.VERTEX_SHADER,VERTEX_SOURCE);attachShader(gl.FRAGMENT_SHADER,FRAGMENT_SOURCE);
+ const derivatives=gl.getExtension('OES_standard_derivatives');
+ const derivativeSource=derivatives?'#extension GL_OES_standard_derivatives : enable\n#define HAIR_SCREEN_DERIVATIVES\n':'';
+ program=gl.createProgram();attachShader(gl.VERTEX_SHADER,VERTEX_SOURCE);attachShader(gl.FRAGMENT_SHADER,derivativeSource+FRAGMENT_SOURCE);
  gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
  gl.useProgram(program);gl.enable(gl.DEPTH_TEST);
- for(const name of ['aPosition','aNormal','aColor','aJoints','aWeights'])attributes[name]=gl.getAttribLocation(program,name);
+ for(const name of ['aPosition','aNormal','aColor','aJoints','aWeights','aHairFlow'])attributes[name]=gl.getAttribLocation(program,name);
  for(const name of ['uBones[0]','uRight','uUp','uToward','uCenter','uHeadScale','uHeadOffset','uScale','uBase','uSkinLight','uSkinShadow','uSkin','uUnlit','uHairMode','uRibbon','uHeadForward','uBlushStrength','uBlushColor','uCheekCenter'])uniforms[name]=gl.getUniformLocation(program,name);
  if(hairObject)hairObject.gpu=null;
  for(const body of bodyCache.values())body.gpu=null;
@@ -511,6 +520,7 @@ function uploadObject(object,body=false){
    joints:gpuBuffer(body?object.joints:object.jointIds,gl.ARRAY_BUFFER),
    weights:gpuBuffer(object.weights,gl.ARRAY_BUFFER),
    color:!body&&object.colors?gpuBuffer(object.colors,gl.ARRAY_BUFFER):null,
+   hairFlow:object.hairFlow?gpuBuffer(object.hairFlow,gl.ARRAY_BUFFER):null,
    indices:gpuBuffer(object.indices,gl.ELEMENT_ARRAY_BUFFER)
   };
   return;
@@ -527,6 +537,7 @@ function bindAttributes(object){
  }
  const g=object.gpu;
  attribute('aPosition',g.position,gl.FLOAT,3);attribute('aNormal',g.normal,gl.FLOAT,3);
+ attribute('aHairFlow',g.hairFlow,gl.FLOAT,4);
  attribute('aColor',g.color,gl.FLOAT,3);attribute('aJoints',g.joints,gl.UNSIGNED_BYTE,4);attribute('aWeights',g.weights,gl.UNSIGNED_BYTE,4,true);
  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,g.indices);
 }
@@ -563,7 +574,7 @@ function creatorHair(body){
  for(let i=0;i<weights.length;i+=4)weights[i]=255;
  return hairObject={
   name:'Hair · '+HAIR_STYLES[hair.style],skin:false,hair:true,skins:['head'],positions,min,max,
-  normals:data.normals,indices:Uint32Array.from(data.indices),colors:data.surface,
+  normals:data.normals,indices:Uint32Array.from(data.indices),colors:data.surface,hairFlow:data.flow,
   jointIds:new Uint8Array(weights.length),weights,
   material:{name:'Hair • two tone',extensions:{KHR_materials_unlit:{}}}
  };
@@ -1243,14 +1254,20 @@ function exportGLB(){
  function exportColors(object,positions,normals,joints,weights,localSkin,used){
   const colors=new Float32Array(positions.length),light=linear(palette().light),shadow=linear(palette().shadow);
   const cheek=cheekCenter(),tint=linear(blush().color);
+  const hairDyes=object.hair?[linear(state.hair.color),linear(RIBBON_COLOR)]:null;
+  const headRotation=transforms.get('head').rotation;
+  const toView=vector=>{
+   const world=rotate(headRotation,Array.from(vector));
+   return [lastView.u,lastView.v,lastView.d].map(axis=>axis.reduce((sum,x,k)=>sum+x*world[k],0));
+  };
   const key=[-.42,.68,.61],keyLength=Math.hypot(...key),headScale=faceScale(data),headOffset=faceOffset(data);
   for(const index of used){
    const i=index*3;
    if(object.hair){
-    const n=rotate(transforms.get('head').rotation,Array.from(normals.subarray(i,i+3)));
-    const facing=[lastView.u,lastView.v,lastView.d].reduce((d,axis,j)=>d+key[j]*axis.reduce((p,x,k)=>p+x*n[k],0),0)/keyLength;
-    const surface=object.colors.subarray(i,i+3),tone=bakedHairTone(facing,surface);
-    colors.set(linear(surface[2]===1?RIBBON_COLOR:state.hair.color).map(v=>v*tone),i);continue;
+    const surface=object.colors.subarray(i,i+3),flow=object.hairFlow.subarray(index*4,index*4+4);
+    const dye=hairDyes[surface[2]===1?1:0];
+    colors.set(bakedHairColor(dye,toView(normals.subarray(i,i+3)),toView(flow.subarray(0,3)),surface,flow[3]),i);
+    continue;
    }
    if(!object.skin){
     colors.set(object.colors?.subarray(i,i+3)??[1,1,1],i);continue;
