@@ -15,7 +15,7 @@ try{
  await page.goto(home,{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>!!window.__dev&&document.getElementById('loading').classList.contains('done'),{},{timeout:180000});
  const before=await page.evaluate(()=>({layout:__dev.region.layoutId,active:__dev.regions.isActive(__dev.region.id),total:__dev.folk.list.length,models:__dev.folk.list.filter(n=>n.ch).length,open:__dev.avatars.isOpen}));
- assert(before.layout==='starter-v1'&&before.active&&before.total===0&&before.models===0&&before.open,JSON.stringify(before));
+ assert(before.layout==='starter-v1'&&before.active&&before.total===2&&before.models===0&&before.open,JSON.stringify(before));
  await page.waitForFunction(()=>!!document.querySelector('#character-chooser iframe')?.contentWindow?.CharacterStudio,{},{timeout:120000});
  const studio=page.frameLocator('#character-chooser iframe');
  await studio.getByRole('button',{name:'적용하기',exact:true}).click({timeout:120000});

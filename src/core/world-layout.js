@@ -1,8 +1,26 @@
 import {migrateKaelLocation} from './world-location-migration.js';
 
-// Temporary real-world layout. No Kael region ID, settlement, NPC schedule,
-// road graph, terrain delta or landmark is authoritative here.
-// T2 will unify placement/physics; T3 will populate the actual world.
+// Provisional starter fixtures; not approved town art.
+import {surfacePolicy} from './world-placement.js';
+const solid=(id,shape,position,rotation=[0,0,0],scale=[1,1,1],material='stone',policy=surfacePolicy())=>({id,shape,physics:'solid',transform:{position,rotation,scale},material,policy});
+const box=(id,size,position,material='stone',rotation=[0,0,0])=>solid(id,{type:'box',size},position,rotation,[1,1,1],material);
+function starterPlacements(){
+  return [
+    box('starter-trading-counter',[4,1.1,1.2],[-23,12.55,22],'wood'),
+    box('starter-workbench',[3,1.0,1.3],[25,12.5,22],'wood',[0,.18,0]),
+    box('starter-shelter-back',[7,2.8,.35],[-23,13.4,26],'wood'),
+    ...[-26,-20].map((x,i)=>solid('starter-shelter-post-'+i,{type:'cylinder',radius:.18,height:2.8},[x,13.4,20],[0,0,0],[1,1,1],'wood')),
+    box('starter-shelter-roof',[7.4,.25,7],[-23,14.925,23],'wood'),
+    solid('starter-boulder',{type:'rock',seed:101},[32,12.65,-18],[.13,.65,.078],[3.68,3.2,3.2]),
+    box('starter-ledge',[4,1.4,3],[27,12.7,-18])
+  ];
+}
+function starterResidents(){
+  return [
+    {id:'starter-vendor-01',name:'상인',title:'상인',role:'vendor',dialogueRole:'vendor',day:[[0,'market','stand'],[8,'market','work'],[19,'market','stand']],lines:{first:'주변에서 찾은 재료를 가져오면 살펴볼게요.',day:['가져온 물건의 값을 확인해 보세요.'],night:['오늘도 필요한 물건을 살펴보세요.']}},
+    {id:'starter-smith-01',name:'대장장이',title:'대장장이',role:'smith',dialogueRole:'smith',day:[[0,'workshop','stand'],[7,'workshop','work'],[20,'workshop','stand']],lines:{first:'장비가 필요하면 살펴보고 가세요.',day:['손에 맞는 장비가 중요하지.'],night:['필요한 장비가 있으면 말해요.']}}
+  ];
+}
 export const STARTER_LAYOUT_ID = 'starter-v1';
 export function createStarterRegion() {
   const spawn={x:0,z:0,lookAt:[0,-20]};
@@ -19,7 +37,10 @@ export function createStarterRegion() {
     // The clearing excludes trees/rocks and bounds the temporary navigation grid.
     navigationBounds:{x0:-50,z0:-50,x1:50,z1:50},
     terraces:[],stairs:[],buildings:[],skylineBuildings:[],piers:[],
-    placements:[],residents:[],places:{start:[0,0],clearing:[18,12],rest:[-18,12]},
+    placements:starterPlacements(),residents:starterResidents(),
+    gatherables:[[-12,22],[-10,24],[-8,22]].map(([x,z],i)=>({id:'starter-mugwort-'+i,type:'roadside_mugwort',x,z})),
+    encounter:{bounds:{x0:-14,x1:14,z0:-29,z1:-14},opponents:[{archetype:0,id:'starter:rust-warden',x:-4,z:-23},{archetype:1,id:'starter:storm-weaver',x:4,z:-24}]},
+    places:{start:[0,0],plaza:[0,0],clearing:[18,12],rest:[-18,12],market:[-23,16],workshop:[25,16]},
     waypoints:[{name:'시작 지점',x:0,z:-15}],
     spawn,arrival:{...spawn,lookAt:[...spawn.lookAt]},
     teleports:[{name:'시작 지점',...spawn,lookAt:[...spawn.lookAt]}]
@@ -42,4 +63,26 @@ export function stageWorldLocation(data,region,player,waterLevel,contacts) {
      !player.onGround||surface>=p.y||contacts(p.x,p.z,p.y).length)
     throw new Error('Replacement world spawn is not safe; legacy save was not migrated');
   return {...migrated,pos:[p.x,p.y,p.z],yaw};
+}
+
+// Preserve retired scheduler data and the serial high-water mark shared with the item ledger.
+export function stageStarterLivingState(data,worldTick){
+  const regionId='sernbeld-starter';
+  if(data.livingWorldRegionId===regionId)return data;
+  if(data.livingWorldRegionId!==undefined||Object.hasOwn(data,'retiredKaelLivingWorld'))throw Error('Unexpected living-world region/archive');
+  const old=data.livingWorld;
+  if(!Number.isSafeInteger(worldTick)||worldTick<0)throw Error('Invalid starter clock');
+  if(old!==undefined&&(!old||old.version!==1||!Number.isSafeInteger(old.nextSerial)||old.nextSerial<1||!Number.isSafeInteger(old.seed)||old.seed<0||!Number.isSafeInteger(old.worldTick)||old.worldTick<0||!['scheduler','events','requests','operationReceipts'].every(k=>Array.isArray(old[k]))||!old.regionSignals||typeof old.regionSignals!=='object'||Array.isArray(old.regionSignals)))throw Error('Invalid retired living-world state');
+  return {...data,livingWorldRegionId:regionId,...(old===undefined?{}:{retiredKaelLivingWorld:JSON.parse(JSON.stringify(old))}),livingWorld:{version:1,worldTick,nextSerial:old?.nextSerial??1,seed:old?.seed??0,scheduler:[],events:[],requests:[],operationReceipts:[],regionSignals:{}}};
+}
+
+// Reuse the existing one-time delivery policy, not a new economy mechanic.
+export function createStarterLivingContent(regionId){
+  const need='starter_mugwort_supply';
+  return {definitions:{
+    needs:[{id:need,min:0,max:100,initial:80,perTick:0,threshold:60}],
+    profiles:[{id:'starter-vendor-01',regionId,roleId:null,tags:['vendor',need],needWeights:{[need]:1}}],
+    relationPolicies:[{id:'starter_delivery_trust',min:-20,max:20,delta:2,cooldownTicks:60}],
+    requestPolicies:[{id:need+'_delivery',needKey:need,tags:[need],selector:{definitionId:'roadside_mugwort'},quantity:2,minimumQuality:40,reward:6,ttlTicks:10080,needDelta:-100,label:'길뚝쑥 납품',relationPolicyId:'starter_delivery_trust'}]
+  }};
 }

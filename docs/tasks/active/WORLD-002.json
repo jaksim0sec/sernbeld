@@ -35,7 +35,8 @@
     "src/core/world-placement.js",
     "tests/world-collision-runtime.mjs",
     "tests/fixtures/world-placement-parity.mjs",
-    "tests/world-placement-parity.mjs"
+    "tests/world-placement-parity.mjs",
+    "src/entities/character/lab-combatant.js"
   ],
   "contracts": [
     "docs/contracts/DELIVERABLES.md",
@@ -56,5 +57,5 @@
     "ITEM-001",
     "INFRA-001"
   ],
-  "next": "WORLD-002/T3: populate minimal actual world through authored placements and reconnect reusable resident/combat/economy content without resetting preserved data. T2 direct source parity PASS; actual Chromium parity, PWA and remaining browser failures stay open for final integration."
+  "next": "WORLD-002/T3: implementation integrated (starter facilities/residents, delivery, ledger, shared opponents, archived Kael scheduler); run actual Chromium gameplay/physics/combat/trade/save and PWA, verify outstanding boulder and combat rotation failures, device/visual/performance/30-minute soak and final gates; do not mark done before evidence."
 }

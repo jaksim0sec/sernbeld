@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import {createPlayerStats} from '../src/core/entity-stats.js';
 import {DODGE,dodgeSpeed,followYawRate,framingYawRate,yawToward} from '../src/core/combat-control.js';
 import {createRuntimeCollisionBridge} from '../src/core/world-collision-runtime.js';
-import {createStarterRegion,stageWorldLocation} from '../src/core/world-layout.js';
+import {createStarterRegion,stageWorldLocation,stageStarterLivingState,createStarterLivingContent} from '../src/core/world-layout.js';
 
 const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
 const slice=(source,start,end)=>{
@@ -68,3 +68,18 @@ const blocked={v:1,pos:[1,2,3]};
 assert.throws(()=>stageWorldLocation(blocked,d.region,d.player,()=>100,d.playerContacts),/not safe/);
 assert.deepEqual(blocked.pos,[1,2,3]);
 console.log('PASS starter world generated from production source, real collision registration, fresh/legacy spawn, save preservation and walking');
+
+const retired={version:1,worldTick:10,nextSerial:42,seed:5,scheduler:[],events:[],requests:[{id:'request:41',npcId:'vendor0'}],operationReceipts:[],regionSignals:{}};
+const original={...legacy,livingWorld:retired};
+const active=stageStarterLivingState(original,20);
+assert.deepEqual(active.retiredKaelLivingWorld,retired);
+assert.equal(active.livingWorld.nextSerial,42);
+assert.deepEqual(active.livingWorld.requests,[]);
+assert.equal(active.money,original.money);
+assert.equal(stageStarterLivingState(active,21),active);
+assert.deepEqual(original.livingWorld,retired);
+assert.equal(d.region.placements.length,8);
+assert.equal(d.region.residents.length,2);
+assert(d.region.residents.every(n=>n.day.every(e=>d.region.places[e[1]])));
+assert.equal(createStarterLivingContent(d.region.id).definitions.profiles[0].id,d.region.residents[0].id);
+console.log('PASS starter authored layout and retired scheduler preservation');

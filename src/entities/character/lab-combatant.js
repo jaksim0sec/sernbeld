@@ -17,7 +17,7 @@ export const labOpponents=Object.freeze([
 
 const reactionStrength={hit:1,heavy:2,blast:3,fatal:4};
 const wrap=angle=>Math.atan2(Math.sin(angle),Math.cos(angle));
-export function createLabCombatant({T,profile,actor,registry,motions,resolver,solveFoot,ground,canMove,canSee,onWindup,escape}){
+export function createLabCombatant({T,regionId='motion-lab',profile,actor,registry,motions,resolver,solveFoot,ground,canMove,canSee,onWindup,escape}){
  const home={x:profile.x,z:profile.z,yaw:-Math.PI/2};
  const fragment=skillFragments.get(profile.fragment),weapon=fragment.weaponTypes[0];
  const record=motions.get(fragment.motionId),stance=motions.get('claude.stance.'+weapon);
@@ -58,7 +58,7 @@ export function createLabCombatant({T,profile,actor,registry,motions,resolver,so
  function move(dx,dz,blockedByActors=false){
   const x=p.x+dx,z=p.z+dz,y=ground(x,z,p.y);
   if(!Number.isFinite(y)||Math.abs(y-p.y)>.28||!canMove(p,{x,y,z},combat.body()))return false;
-  if(blockedByActors&&registry.list({region:'motion-lab',capability:'combat'}).some(entity=>{
+  if(blockedByActors&&registry.list({region:regionId,capability:'combat'}).some(entity=>{
    if(entity.id===profile.id)return false;
    const cap=registry.getCapability(entity.id,'combat');
    if(!cap.alive())return false;

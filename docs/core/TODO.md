@@ -12,7 +12,7 @@
 
 ## P1 · 안정화와 필수 검증
 
-- [ ] **실월드 재구조화 및 공용 물리 통합 (WORLD-002)** ([T1~T3](../tasks/active/WORLD-002.md)): T1 실월드 전환/저장/랩 복귀 Chromium PASS(이전 SHA), T2 공용 표면·배치·질의 직접 V8 parity PASS(9 cases). T3 신규 실월드 구성 및 실제 NPC/경제/전투/저장 E2E, 최신 Chromium parity/PWA, 기존 바위/전투 회전 브라우저 실패, 시각/실기기/성능/soak 및 통합 게이트 유지. 카엘 전용 배치는 역사적 fixture로 보존; 신규 카엘 제작 보류.
+- [ ] **실월드 재구조화 및 공용 물리 통합 (WORLD-002)** ([T1~T3](../tasks/active/WORLD-002.md)): T1 실월드 전환/저장/랩 복귀 Chromium PASS(이전 SHA), T2 공용 표면·배치·질의 직접 V8 parity PASS(9 cases). T3 신규 실월드 최소 구성·주민/거래/납품/전투 연결(직접 데이터 및 registry PASS), 실제 NPC/경제/전투/저장 E2E, 최신 Chromium parity/PWA, 기존 바위/전투 회전 브라우저 실패, 시각/실기기/성능/soak 및 통합 게이트 유지. 카엘 전용 배치는 역사적 fixture로 보존; 신규 카엘 제작 보류.
 
 - [ ] **Test-world encounter settings** (S): legacy block composer removed; loadout and production workbench preserved; configurable enemy count, difficulty, max HP and roster cleanup. Browser regression and deployment NOT RUN in connector-only environment; verify both mobile orientations, encounter restart, 1/2/3-slot encounter pressure and walk-versus-sprint response before closure (STAT-001 encounter-pressure follow-up).
 

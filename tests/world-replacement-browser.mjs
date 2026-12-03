@@ -17,7 +17,7 @@ try{
     const page=await context.newPage(),errors=[],retiredRequests=[];
     page.on('pageerror',e=>errors.push(String(e)));
     page.on('request',r=>{if(/kael-cutstone|living-world-content\.js/.test(r.url()))retiredRequests.push(r.url());});
-    const old={v:1,pos:[455,78,-480],yaw:1,waypoints:['카엘 항구'],picked:{'herb:1':12},money:17,inv:{wind_blossom:3},guild:{registered:true,merit:2,done:4},requests:[{id:'old',tpl:'herb_monastery',title:'old quest',item:'field_herb',qty:3,reward:2,risk:1}],regionEntities:{sernbeld:{'resident:sernbeld:0':{lineI:2}}},intro:true};
+    const old={v:1,pos:[455,78,-480],yaw:1,waypoints:['카엘 항구'],picked:{'herb:1':12},money:17,inv:{wind_blossom:3},guild:{registered:true,merit:2,done:4},requests:[{id:'old',tpl:'herb_monastery',title:'old quest',item:'field_herb',qty:3,reward:2,risk:1}],regionEntities:{sernbeld:{'resident:sernbeld:0':{lineI:2}}},intro:true,livingWorld:{version:1,worldTick:1,nextSerial:40,seed:2,scheduler:[],events:[],requests:[{id:'request:39',npcId:'vendor0',policyId:'kael_mugwort_supply_delivery'}],operationReceipts:[],regionSignals:{}}};
     if(legacy)await page.addInitScript(({key,old})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(old));},{key,old});
     await page.goto(home,{waitUntil:'domcontentloaded'});
     await page.waitForFunction(()=>!!window.__dev,undefined,{timeout:180000});
@@ -28,17 +28,25 @@ try{
         terrain:d.collision.stats().counts.terrain,stairs:d.stairs.length,residents:d.folk.list.length,
         kael:!!d.scene.getObjectByName('kael'),regionActive:d.regions.isActive(d.region.id),
         floor:d.playerTerrain(d.player.pos.x,d.player.pos.z),contacts:d.playerContacts(d.player.pos.x,d.player.pos.z,d.player.pos.y).length,
-        money:d.inventory.balance(),flowers:d.inventory.count('wind_blossom'),living:d.livingWorld.status?.reason};
+        money:d.inventory.balance(),flowers:d.inventory.count('wind_blossom'),living:d.livingWorld.snapshot?.()?.state??null,opponents:d.worldOpponents.map(e=>({id:e.profile.id,alive:e.combat.alive(),registered:d.entities.get(e.profile.id)?.region===d.region.id})),
+        placements:d.region.placements.map(p=>({id:p.id,active:d.placements.get(p.id)?.effectiveActive===true})),
+        merchants:d.folk.list.map(n=>({id:n.def.id,offers:d.inventory.merchantOffers('npc:'+n.def.id).length,finite:[n.x,n.y,n.z].every(Number.isFinite),clear:!d.playerContacts(n.x,n.z,n.y).length}))};
     },key);
     assert.equal(start.id,'sernbeld-starter');
     assert.equal(start.layout,'starter-v1');
     assert.deepEqual(start.pos,[0,12,0]);
     assert.deepEqual(start.saved.pos,[0,12,0]);
     assert.equal(start.terrain,1);
-    assert.equal(start.stairs+start.residents+start.contacts,0);
+    assert.equal(start.stairs+start.contacts,0);
+    assert.equal(start.residents,2);
+    assert.equal(start.placements.length,8);assert(start.placements.every(p=>p.active));
+    assert.deepEqual(start.merchants.map(m=>m.id),['starter-vendor-01','starter-smith-01']);
+    assert(start.merchants.every(m=>m.offers>0&&m.finite&&m.clear));
     assert(!start.kael&&start.regionActive);
     assert.equal(start.floor,12);
-    assert.equal(start.living,'retired_region_content_dormant');
+    assert(start.living&&start.living.version===1);
+    assert.equal(start.saved.livingWorldRegionId,'sernbeld-starter');
+    assert.equal(start.opponents.length,2);assert(start.opponents.every(e=>e.alive&&e.registered));
     if(legacy){
       assert.equal(start.money,17);
       assert.equal(start.flowers,3);
@@ -48,9 +56,30 @@ try{
       assert.deepEqual(start.saved.requests,old.requests);
       assert.deepEqual(start.saved.guild,old.guild);
       assert.deepEqual(start.saved.regionEntities.sernbeld,old.regionEntities.sernbeld);
+      assert.deepEqual(start.saved.retiredKaelLivingWorld,old.livingWorld);
+      assert(start.living.nextSerial>=old.livingWorld.nextSerial);
     }
     await completeCharacterCreation(page);
     for(let i=0;i<6&&await page.locator('#intro').isVisible();i++)await page.locator('#intro').click();
+    const services=await page.evaluate(()=>{
+      const d=window.__dev,n=d.folk.list.find(n=>n.def.role==='vendor'),choices=()=>d.society.choices(n.def);
+      d.player.teleport(n.x+1.5,n.z,Math.PI/2);d.frame(performance.now()+50);
+      const accept=choices().find(c=>c.id==='living.request.accept');
+      if(!accept)throw Error('Missing starter delivery');
+      const balance=d.inventory.balance();
+      if(!d.society.executeChoice(n.def,accept).ok)throw Error('Starter delivery acceptance failed');
+      d.ui.closeSpeech();
+      d.inventory.add('roadside_mugwort',2,60);
+      const submit=choices().find(c=>c.id==='living.request.submit');
+      if(!submit||!d.society.executeChoice(n.def,submit).ok)throw Error('Starter delivery submission failed');
+      d.ui.closeSpeech();
+      d.inventory.add('roadside_mugwort',1,60);
+      const sell=choices().find(c=>c.id==='shop.sell'&&c.itemId==='roadside_mugwort');
+      if(!sell||!d.society.executeChoice(n.def,sell).ok)throw Error('Starter merchant sale failed');
+      d.ui.closeSpeech();
+      return {delta:d.inventory.balance()-balance,count:d.inventory.count('roadside_mugwort'),request:d.livingWorld.snapshot().state.requests.find(q=>q.npcId===n.def.id)};
+    });
+    assert(services.delta>6&&services.count===0&&services.request?.state==='fulfilled');
     const worldParity=!legacy?await page.evaluate(({source})=>Function('return ('+source+')')()(window.__dev,[0,12,-37]),{source:runPlacementParity.toString()}):null;
     await page.evaluate(()=>{
       const d=window.__dev;
@@ -80,6 +109,8 @@ try{
     const after=await page.evaluate(key=>({pos:window.__dev.player.pos.toArray(),saved:JSON.parse(localStorage.getItem(key))}),key);
     assert.deepEqual(after.pos,lab.pos);
     assert.deepEqual(after.saved.retiredKaelLocation,start.saved.retiredKaelLocation);
+    assert.deepEqual(after.saved.retiredKaelLivingWorld,start.saved.retiredKaelLivingWorld);
+    assert(after.saved.livingWorld.requests.some(q=>q.id===services.request.id&&q.state==='fulfilled'));
     assert.deepEqual(retiredRequests,[],'Production boot requested retired content');
     assert.deepEqual(errors,[]);
     await context.close();

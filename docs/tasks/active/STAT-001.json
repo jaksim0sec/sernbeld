@@ -28,7 +28,6 @@
     "docs/tasks/INDEX.md",
     "styles/hud.css",
     "src/entities/character/combat-reaction.js",
-    "src/entities/character/lab-combatant.js",
     "src/core/combat-encounter.js",
     "tests/combat-encounter.mjs",
     "docs/superpowers/plans/2026-12-01-combat-continuity-frame-pipeline.md",
@@ -47,5 +46,5 @@
     "MOTION-11261538",
     "INFRA-001"
   ],
-  "next": "STAT-001/T10: verify overhead composition and pose-driven manual-priority skill orbit in Chromium and on device; final CI/deployment remain open. Shared paths tests/world-playability.mjs, docs/core/TODO.md transferred to WORLD-002/T1; existing verification gates remain open and unchanged. Shared tests/world-collision-runtime.mjs transferred to WORLD-002/T2; existing STAT verification gates remain open."
+  "next": "STAT-001/T10: verify overhead composition and pose-driven manual-priority skill orbit in Chromium and on device; final CI/deployment remain open. Shared paths tests/world-playability.mjs, docs/core/TODO.md transferred to WORLD-002/T1; existing verification gates remain open and unchanged. Shared tests/world-collision-runtime.mjs transferred to WORLD-002/T2; existing STAT verification gates remain open. Shared src/entities/character/lab-combatant.js transferred to WORLD-002/T3 for explicit region parameter only; existing verification gates unchanged."
 }

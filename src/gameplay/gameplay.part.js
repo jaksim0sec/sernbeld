@@ -27,9 +27,9 @@ import {createSkillCycle,cycleActorFromStats,previewLegacyCycle,validateCycle} f
 import {createSkillWorkbench} from './src/ui/skill-workbench.js';
 import {createOrientationPreference,mountOrientationSetting} from './src/ui/screen-orientation.js';
 import {createLivingWorldRuntime} from './src/core/living-world-runtime.js';
-import {createStarterRegion,stageWorldLocation} from './src/core/world-layout.js';
+import {createStarterRegion,stageWorldLocation,stageStarterLivingState,createStarterLivingContent} from './src/core/world-layout.js';
 import {normalizeWorldPlacements,surfacePolicy} from './src/core/world-placement.js';
-import {createNavGridRouteAdapter,residentWalkSpeed} from './src/core/npc-movement.js';
+import {createNavGridRouteAdapter,residentWalkSpeed,gameClockTick} from './src/core/npc-movement.js';
 import {createRuntimeCollisionBridge} from './src/core/world-collision-runtime.js';
 import {createResidentActivityCache,residentActivityStamp,captureResidentActivity,restoreResidentActivity,seedResidentActivity,distributedResidentDay,residentDestinationClear,pickResidentWanderPoint} from './src/core/resident-activity.js';
 // The renderer's existing geometry remains the authoritative solver; this
@@ -1681,6 +1681,11 @@ function scatterGatherables(R, trees, noiseTex) {
     }
   }
   nodes.push(...added);
+  for(const n of R.gatherables??[]){
+    const y=sample(n.x,n.z);
+    if(!okGround(n.x,n.z)||!GATHER[n.type]||nodes.some(q=>q.id===n.id))throw Error('Invalid authored gatherable '+n.id);
+    nodes.push({...n,y,rot:r()*Math.PI*2,s:1});
+  }
   return nodes;
 }
 function isAvailable(node, picked, now = Date.now()) {
@@ -6028,7 +6033,7 @@ var Townsfolk = class {
       def.character = appearance.character;
       // Resident data/schedules are cheap and stay live regardless of mesh residency.
       const ch = null;
-      const home = houses[i % Math.max(1, houses.length)]?.door ?? this.places.plaza;
+      const home = region===SERNBELD?(houses[i % Math.max(1, houses.length)]?.door ?? this.places.plaza):(this.places[def.homePlace??'rest']??this.places.plaza);
       const a = r() * Math.PI * 2, rad = 1.2 + r() * 2.2;
       return {
         def,
@@ -8848,8 +8853,8 @@ async function boot() {
     setState:state=>{if(Number.isSafeInteger(state.lineI)&&state.lineI>=0)n.lineI=state.lineI;if(state.stats?.v===1)n.stats.restore(state.stats);},
     setActive:active=>{if(!active)observeNpc(n);if(n.ch)n.ch.group.visible=active&&!n.hidden;}};
   });
-  regionEntries.push({id:'player',kind:'player',ref:player,capabilities:{stats:player.stats,combat:{body:()=>({x:player.pos.x,y:player.pos.y,z:player.pos.z,radius:PLAYER.radius,height:PLAYER.body}),evading:()=>player.evading(),alive:()=>!combat.downed&&combat.hp>0&&player.mode==='walk',health:()=>combat.hp,receive:hit=>combat.hurt(hit.damage,hit)}}});
-  WorldRegions.mount(region.id, regionEntries);
+  regionEntries.push({id:'player',kind:'player',ref:player,capabilities:{stats:player.stats,combat:{team:'player',body:()=>({x:player.pos.x,y:player.pos.y,z:player.pos.z,radius:PLAYER.radius,height:PLAYER.body}),evading:()=>player.evading(),alive:()=>!combat.downed&&combat.hp>0&&player.mode==='walk',health:()=>combat.hp,receive:hit=>combat.hurt(hit.damage,hit)}}});
+  if(legacyFixture)WorldRegions.mount(region.id, regionEntries);
   for(const n of folk.list)n.lineI=NpcState.ensure(n.def.id,region.id,n.lineI).lineI;
   const checkpointRegions=Save.beforeWrite;
   Save.beforeWrite=()=>{checkpointRegions();checkpointPlayerStats(Save.data,player.stats);Save.data.clock={day:clock.day,hour:clock.hour};if(WorldRegions.isActive(region.id))for(const n of folk.list)observeNpc(n);};
@@ -8872,10 +8877,12 @@ async function boot() {
       const from={x:a.x,y:a.y+1.25,z:a.z},dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,d=Math.hypot(dx,dy,dz);
       return d<.05||maktwoWorldRay(from,{x:dx/d,y:dy/d,z:dz/d},d)>=d-.04;
   };
-  // Retired NPC jobs, requests and merchant state remain in the save; do not
-  // initialize a new scheduler with the old content or advance its jobs.
-  const {livingWorldContent}=legacyFixture?await import('./src/core/living-world-content.js'):{livingWorldContent:null};
-  const living=legacyFixture?createLivingWorldRuntime({save:Save,getDefinitions:()=>ITEMS,regionId:region.id,clock,
+  // Stage a new region-local scheduler without advancing retired Kael jobs.
+  const beforeLiving=Save.data;
+  const stagedLiving=legacyFixture?beforeLiving:stageStarterLivingState(beforeLiving,gameClockTick(clock));
+  const {livingWorldContent}=legacyFixture?await import('./src/core/living-world-content.js'):{livingWorldContent:createStarterLivingContent(region.id)};
+  Save.data=stagedLiving;
+  const living=createLivingWorldRuntime({save:Save,getDefinitions:()=>ITEMS,regionId:region.id,clock,
     residents:folk.list.map(n=>({id:n.def.id,role:n.def.role,dialogueRole:n.def.dialogueRole,position:{x:n.x,y:n.y,z:n.z}})),
     places:[...new Set(['home',...Object.keys(region.places)])],content:livingWorldContent,
     routeFor({npcId,from,placeId,metersPerTick}){
@@ -8895,7 +8902,7 @@ async function boot() {
       return members.every(n=>n&&!n.hidden&&!n.path&&n.speed<.12&&!queued.has(n.def.id))&&members.every((a,i)=>members.slice(i+1).every(b=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)<=4&&conversationPair(a,b)));
     },
     configureItems(items){
-      items.registerGatherSource('kael:gather',(q,data)=>{
+      items.registerGatherSource(region.id===SERNBELD.id?'kael:gather':region.id+':gather',(q,data)=>{
         const node=nodeById.get(q.payload.nodeId),npc=data.npcStates?.[q.actorId.slice(4)],p=npc?.logicalPosition;
         if(!node||npc?.region!==region.id||!p||Math.hypot(p.x-node.x,p.z-node.z)>REACH||Math.abs(p.y-node.y)>1.8||!validateResidentSegment(p,{x:node.x,y:node.y,z:node.z}))return null;
         const def=GATHER[node.type],item=ITEMS[def.item],rng=mulberry32(q.payload.seed);
@@ -8904,10 +8911,14 @@ async function boot() {
       });
     },
     onCommit(notices){if(notices.some(n=>n.detail?.action==='gather'))gatherables.refresh();for(const n of notices)GameEvents.emit(n.type,n.detail);}
-  }):{ok:false,reason:'retired_region_content_dormant'};
-  if(living.ok){folk.living=living;}else if(legacyFixture){
+  });
+  if(living.ok){folk.living=living;if(stagedLiving!==beforeLiving)Save.write();}else{
+    if(stagedLiving!==beforeLiving)Save.data=beforeLiving;
     console.warn('Living world unavailable',living);
+    // Starter merchants reuse the existing ledger; retired jobs remain dormant.
+    const before=JSON.stringify(Save.data.itemEconomy);
     for(const n of folk.list)if(n.def.role==='smith'||n.def.role==='vendor')Inventory.seedMerchant('npc:'+n.def.id,n.def.role);
+    if(JSON.stringify(Save.data.itemEconomy)!==before)Save.write();
   }
   folk.restoreActivity(cachedResidentActivity,region.id,clock);
   const view = new ViewModel(camera);
@@ -8926,7 +8937,7 @@ async function boot() {
     Save.write();
   } });
   const impacts=createCombatImpacts(scene,camera);
-  loadCombatReactions().catch(error=>console.error('Combat reaction assets',error));
+  const worldMotions=loadCombatReactions();
   combat.resolver=createCombatResolver({registry:WorldEntities,worldRay:maktwoWorldRay,onBlock:hit=>{impacts.block(hit);GameEvents.emit('combat.block',hit);},onHit:hit=>{impacts.hit(hit);GameEvents.emit('combat.hit',hit);}});
   // Temporary gear only establishes compatible grip; progression and stats remain provisional.
   const worldEquipment=()=>{
@@ -8946,6 +8957,26 @@ async function boot() {
     attackPose:maktwoAttackPose,worldRay:maktwoWorldRay,groundSurface:playerFootSurface,runSpeed:PLAYER.run});
   combat.authoredRuntime=avatars;
   combat.prepareBasicMotion();
+  const worldOpponents=[];
+  const encounterBounds=region.encounter?.bounds;
+  const worldEncounter=createCombatEncounter({contains:({x,z},margin=0)=>!!encounterBounds&&x>=encounterBounds.x0-margin&&x<=encounterBounds.x1+margin&&z>=encounterBounds.z0-margin&&z<=encounterBounds.z1+margin});
+  if(region.encounter){
+    const [motions,{createLabCombatant,labOpponents}]=await Promise.all([worldMotions,import('./src/entities/character/lab-combatant.js')]);
+    const ground=(x,z,y)=>playerFootSurface(x,z,Number.isFinite(y)?y:groundAt(x,z,400));
+    const canSee=(a,b)=>{const from={x:a.x,y:a.y+.8,z:a.z},dir=new Vector3(b.x-a.x,b.y-a.y,b.z-a.z),d=dir.length();return d<.001||maktwoWorldRay(from,dir.divideScalar(d),d)>=d-.025;};
+    for(const spec of region.encounter.opponents){
+      const profile={...labOpponents[spec.archetype],...spec};
+      const actor=makeCharacter(resolveNpcAppearance(profile).character);actor.group.name=profile.id;actor.setLOD(1);scene.add(actor.group);
+      const enemy=createLabCombatant({T:three_module_exports,regionId:region.id,profile,actor,registry:WorldEntities,motions,resolver:combat.resolver,solveFoot:avatars.solveCombatFoot,ground,
+        canMove:(from,to,body)=>!playerContacts(to.x,to.z,to.y,[],body.radius,null,from).length&&!(WorldCollision?.staticSweep(from.x,from.z,from.y,to.x-from.x,to.z-from.z,null,body.radius,body.height)?.length),
+        canSee,onWindup:(p,...cue)=>impacts.windup(p,...cue),escape:{radius:PLAYER.radius,speed:PLAYER.walk}});
+      enemy.start();worldOpponents.push(enemy);
+      // Encounters are provisional and reset on boot; player state remains persistent.
+      regionEntries.push({id:profile.id,kind:'opponent',ref:actor,capabilities:{combat:enemy.combat,stats:enemy.stats},setActive:active=>active?enemy.start():enemy.leave()});
+    }
+  }else worldMotions.catch(error=>console.error('Combat reaction assets',error));
+  if(!legacyFixture){WorldRegions.mount(region.id,regionEntries);for(const n of folk.list)n.lineI=NpcState.ensure(n.def.id,region.id,n.lineI).lineI;}
+  const worldActorContacts=()=>worldOpponents.filter(e=>e.combat.alive()).map(e=>{const b=e.combat.body();return {type:'cyl',x:b.x,z:b.z,r:b.radius,bot:b.y,top:b.y+b.height,walk:false};});
   let previousView;
   const clearEditorInput = () => {
     input.setSprint(false);
@@ -9105,7 +9136,10 @@ async function boot() {
   rig.motion = Save.data.settings.motion;
   const sp = Save.data.pos, firstLaunch = !Save.data.intro;
   if (firstLaunch) teleport({ ...region.arrival });
-  else if (sp) player.teleport(sp[0], sp[2], Save.data.yaw,initialViewPitch(avatars.mode==='third',player.mode),Number.isFinite(sp[1])?sp[1]:null);
+  else if (sp) {
+    player.teleport(sp[0], sp[2], Save.data.yaw,initialViewPitch(avatars.mode==='third',player.mode),Number.isFinite(sp[1])?sp[1]:null);
+    if(!legacyFixture&&playerContacts(player.pos.x,player.pos.z,player.pos.y).length)teleport({...region.spawn});
+  }
   else teleport({ ...region.spawn });
   miniMap.update(player, performance.now());
   const persist = () => {
@@ -9279,13 +9313,19 @@ async function boot() {
       const assistOpen=avatars.mode==="third"&&!editingSkill&&!combat.downed&&ui.bag.hidden&&ui.boardP.hidden&&$("intro").hidden;
       const autoCameraAllowed=assistOpen&&!combat.castLocked&&!combat.swing;
       movementCamera.prepare(player,input,manualLook,autoCameraAllowed);
-      player.advance(dt,reactionLocked(combat.reaction)&&!player.traversal&&!player.swimming?combatNeutralInput:input,WorldRegions.isActive(region.id)?folk.playerContacts(player):[],combat.castLocked);
+      player.advance(dt,reactionLocked(combat.reaction)&&!player.traversal&&!player.swimming?combatNeutralInput:input,WorldRegions.isActive(region.id)?[...folk.playerContacts(player),...worldActorContacts()]:[],combat.castLocked);
       cameraTarget=combatCameraTarget(combat.resolver,player,combat,dt);
       combatViewMode(cameraTarget.engaged,dt);
       movementCamera.update(dt,player,{target:cameraTarget.target,locked:combat.castLocked||!!combat.swing,enabled:assistOpen});
     }
     rig.updateView(dt,cameraTarget.engaged&&avatars.mode==="third",player.swimming,combat.castLocked||!!combat.swing?.customVisual||!!combat.approach);
     if(player.traversal){combat.swing=null;combat.queued=false;}
+    if(worldOpponents.length&&WorldRegions.isActive(region.id)&&!ui.dialogueOpen()&&ui.travel.hidden&&ui.bag.hidden&&ui.boardP.hidden&&!fullMap.isOpen()&&!skillWorkbench.isOpen()&&$('intro').hidden){
+      const {x,y,z}=player.pos;
+      const recovering=avatars.gestureLab?.recovering||!!(combat.swing&&combat.swing.t>=combat.swing.spec.windup+combat.swing.spec.swing);
+      const {target,owners,starter}=worldEncounter.step(dt,!combat.downed&&combat.hp>0&&player.mode==='walk'?{x,y,z,recovering}:null,worldOpponents);
+      for(const enemy of worldOpponents)enemy.update(dt,t,target,owners.has(enemy),enemy===starter);
+    }
     const manaWasActive=combat.manaCasting;
     combat.update(dt);
     combat.advanceMana(dt,manaWasActive);
@@ -9335,7 +9375,7 @@ async function boot() {
     ui.setLabels(regionActive ? folk.labels(camera, player,t,ambientAllowed,groupLines) : [], camera);
   };
   renderer.setAnimationLoop(tick);
-  window.__dev = { placements:worldPlacementAccess(scene,region.id),collision:{stats:()=>WorldCollision?.debugSnapshot(),probe:(x,z,y)=>{const legacy=playerFloor(x,z,y+PLAYER.step),hit=WorldCollision?.support([x,y,z],{radius:PLAYER.radius,height:PLAYER.body},{maxRise:PLAYER.step});return {legacy,hit,difference:hit?hit.point[1]-legacy:null};}}, playerTerrain, playerFloor, playerFootSurface, playerContacts, maktwoWorldRay, stairs:STAIRS, stairBounds:[STAIR_MIN_V,STAIR_MAX_V], graphics: {set: applyGraphics, get: () => graphicsKey(Save.data.settings.graphics), presets: GRAPHICS}, terrain, grass, rocks, gatherables, avatars,characterTypes,studioFactory, cutstoneBridge, fullMap, miniMap, collidersAt, groundAt, occupiedAt, renderer, scene, camera, player, input, rig, World, teleport, region, entities: WorldEntities, regions: WorldRegions, events: GameEvents, npcState: NpcState, livingWorld: living.ok?{snapshot:living.snapshot}: {status:living}, inventory: Inventory, skills: {validate:(config,actor)=>validateSkill(config,actor,avatars.authoredContext()), compile:(config,actor)=>compileSkill(config,actor,avatars.authoredContext()),loadAuthored:()=>avatars.loadAuthored(), library:SkillLibrary, actor:()=>skillActorFromStats(player.stats,Save.data.mastery),start:(config)=>combat.startSkill(config),cycleActor:()=>cycleActorFromStats(player.stats,combat.mastery()),validateCycle:cfg=>validateCycle(cfg,cycleActorFromStats(player.stats,combat.mastery()),avatars.authoredContext()),previewLegacy:cfg=>previewLegacyCycle(cfg,cycleActorFromStats(player.stats,combat.mastery()),avatars.authoredContext()),equipCycle:id=>combat.equipCycle(SkillLibrary,id),cycleState:()=>combat.cycleFor(SkillLibrary).state(),castCycle:()=>combat.castCycle(SkillLibrary),basic:()=>combat.attack()},stats:()=>player.stats.snapshot(), forest, veg, nodes, explore, ui, Save, clock, folk, society, Guild, combat, frame: (now=performance.now()) => tick(now) };
+  window.__dev = { placements:worldPlacementAccess(scene,region.id),collision:{stats:()=>WorldCollision?.debugSnapshot(),probe:(x,z,y)=>{const legacy=playerFloor(x,z,y+PLAYER.step),hit=WorldCollision?.support([x,y,z],{radius:PLAYER.radius,height:PLAYER.body},{maxRise:PLAYER.step});return {legacy,hit,difference:hit?hit.point[1]-legacy:null};}}, playerTerrain, playerFloor, playerFootSurface, playerContacts, maktwoWorldRay, stairs:STAIRS, stairBounds:[STAIR_MIN_V,STAIR_MAX_V], graphics: {set: applyGraphics, get: () => graphicsKey(Save.data.settings.graphics), presets: GRAPHICS}, terrain, grass, rocks, gatherables, avatars,characterTypes,studioFactory, cutstoneBridge, fullMap, miniMap, collidersAt, groundAt, occupiedAt, renderer, scene, camera, player, input, rig, World, teleport, region, worldOpponents, entities: WorldEntities, regions: WorldRegions, events: GameEvents, npcState: NpcState, livingWorld: living.ok?{snapshot:living.snapshot}: {status:living}, inventory: Inventory, skills: {validate:(config,actor)=>validateSkill(config,actor,avatars.authoredContext()), compile:(config,actor)=>compileSkill(config,actor,avatars.authoredContext()),loadAuthored:()=>avatars.loadAuthored(), library:SkillLibrary, actor:()=>skillActorFromStats(player.stats,Save.data.mastery),start:(config)=>combat.startSkill(config),cycleActor:()=>cycleActorFromStats(player.stats,combat.mastery()),validateCycle:cfg=>validateCycle(cfg,cycleActorFromStats(player.stats,combat.mastery()),avatars.authoredContext()),previewLegacy:cfg=>previewLegacyCycle(cfg,cycleActorFromStats(player.stats,combat.mastery()),avatars.authoredContext()),equipCycle:id=>combat.equipCycle(SkillLibrary,id),cycleState:()=>combat.cycleFor(SkillLibrary).state(),castCycle:()=>combat.castCycle(SkillLibrary),basic:()=>combat.attack()},stats:()=>player.stats.snapshot(), forest, veg, nodes, explore, ui, Save, clock, folk, society, Guild, combat, frame: (now=performance.now()) => tick(now) };
 }
 boot().catch((e) => {
   console.error(e);
