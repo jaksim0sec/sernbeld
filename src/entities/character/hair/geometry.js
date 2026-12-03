@@ -164,19 +164,26 @@ function createHairKit(){
   return part;
  }
  function compatible(parts,body){try{if(!['male','female'].includes(body)||!parts.length)return false;parts.forEach(validatePart);return new Set(parts.map(p=>p.slot)).size===parts.length&&parts.every(p=>p.bodies.includes(body)&&p.join===parts[0].join)&&parts[0].compatibility.some(t=>parts.every(p=>p.compatibility.includes(t)));}catch{return false;}}
- function ribbon(fit,c,{segments=22,sides=8,tangentFlow=false}={}){
+ function ribbon(fit,c,{segments=22,sides=8,tangentFlow=false,outerDetail=false}={}){
   const p=[],uv=[],ix=[],seams=[],root=[],stride=sides+1;
+  // Allocate one more column to the exposed arc of a six-sided fringe lock.
+  const arcs=outerDetail&&sides===6?[0,.125,.25,.375,.5,.75,1]:null;
+  const widthKeys=outerDetail?c.angularWidth.map(value=>[value]):null;
+  const depthKeys=outerDetail?c.depthProfile.map(value=>[value]):null;
   for(let i=0;i<=segments;i++){
-   const t=i/segments, [theta,phi,clearance]=cat(c.controlPoints,t),width=profile(c.angularWidth,t),depth=profile(c.depthProfile,t);
+   const t=i/segments,[theta,phi,clearance]=cat(c.controlPoints,t);
+   const width=outerDetail?Math.max(.25,cat(widthKeys,t)[0]):profile(c.angularWidth,t);
+   const depth=outerDetail?Math.max(.00025,cat(depthKeys,t)[0]):profile(c.depthProfile,t);
    for(let k=0;k<=sides;k++){
-    const a=2*Math.PI*(k%sides)/sides,side=Math.cos(a),outer=Math.sin(a);
+    const u=arcs?arcs[k]:k/sides;
+    const a=k===sides?0:2*Math.PI*u,side=Math.cos(a),outer=Math.sin(a);
     const angle=phi+side*width/2, polar=Math.max(1,theta+side*c.sweep*Math.sin(Math.PI*t)-(c.tipCut??0)*Math.abs(side)*Math.max(0,(t-.7)/.3)**2);
     // Follow the actual skull through the crown; below the ear line extend the lock
     // from a measured surface anchor instead of projecting it onto the cheek/neck.
     const limit=c.surfaceLimit??112, at=Math.min(polar,limit), anchor=fit.anchor(at,angle,0);
     const extension=Math.max(0,polar-limit)*Math.PI/180*fit.radius(direction(at,angle));
     const point=add(anchor.position,mul(anchor.normal,clearance+outer*depth/2));
-    point[1]-=extension;p.push(...point);uv.push(k/sides,t);root.push(i===0?1:0);
+    point[1]-=extension;p.push(...point);uv.push(u,t);root.push(i===0?1:0);
    }
    seams.push([i*stride,i*stride+sides]);
    if(i)for(let k=0;k<sides;k++){const a=(i-1)*stride+k,b=i*stride+k;ix.push(a,b,a+1,a+1,b,b+1);}

@@ -2,7 +2,7 @@
  * Version changes force a clean install; network-first fetches also refresh unchanged-SW deployments.
  * Never serve cached HTML or JS while the network returns a successful newer response.
  */
-const VERSION = 'sernbeld-pwa-245';
+const VERSION = 'sernbeld-pwa-246';
 const PREFIX = 'sernbeld-pwa-';
 const SHELL = VERSION + '-shell';
 const RUNTIME = VERSION + '-runtime';
@@ -22,6 +22,7 @@ const OFFLINE_FILES = [
   './src/entities/character/hair/catalog.js',
   './src/entities/character/hair/geometry.js',
   './src/entities/character/hair/styles.js',
+  './src/entities/character/hair/fringe.js',
   './src/entities/character/hair/material.js',
   './src/entities/character/hair/runtime.js',
   './src/entities/character/reference-eyes.js',

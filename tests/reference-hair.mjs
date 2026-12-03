@@ -20,6 +20,7 @@ assert.equal(resolveNpcAppearance({id:'authored',hair:{version:1,style:'bun-07'}
 for(const body of ['female','male']){
  const legacy=normalizeStudioCharacter({body});
  const plain=createStudioModel(T,factory,legacy,{clothing:false});
+ const fringeProfiles=new Set();
  const modified=new Set(['headHeight','headWidth','foreheadHeight','skull','temple']);
  const testValues=[legacy.values,...[-1,1].map(amount=>FACE_KEYS.map((k,i)=>modified.has(k)?amount:legacy.values[i]))];
  for(const style of Object.keys(HAIR_STYLES)){
@@ -43,6 +44,15 @@ for(const body of ['female','male']){
     assert(g.indices.every(v=>v<g.positions.length/3));
     assert(g.indices.length/3<=[6800,3400,1450][lod]);
     if(style!=='bob-01')assert(g.surface.some((v,i)=>i%3===2&&v===1),'Ribbon dye must remain independent');
+    // The cap center is emitted after its ring and shares the lock phase.
+    const fringeTips=new Map();
+    for(let i=0;i<g.surface.length;i+=3){
+     if(g.surface[i]===1&&g.surface[i+1]===.5&&g.surface[i+2]>=5.5){
+      fringeTips.set(g.surface[i+2],[g.positions[i],g.positions[i+1],g.positions[i+2]]);
+     }
+    }
+    assert.equal(fringeTips.size,lod===0?8:6,'Two temple and four center locks, with two wisps up close');
+    if(lod===0&&values===legacy.values)fringeProfiles.add(JSON.stringify([...fringeTips.values()]));
    }
   }
   const profile={...legacy,hair};
@@ -72,6 +82,7 @@ for(const body of ['female','male']){
   assert(dyed.hair.mesh.geometry.index.count>0);
   dyed.dispose();
  }
+ assert.equal(fringeProfiles.size,Object.keys(HAIR_STYLES).length,'Every style has its own fringe ends');
  plain.dispose();
 }
 console.log('PASS three reference hairstyles, both bodies and extreme head fits, preserved body, shared LOD, dye, attachment and legacy appearance');

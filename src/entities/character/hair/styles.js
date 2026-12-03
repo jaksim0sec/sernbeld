@@ -1,4 +1,5 @@
 import {loft,ribbon,scalpCap,studioHead} from './geometry.js';
+import {FRINGES} from './fringe.js';
 
 const RAD=Math.PI/180;
 const materials={hair:0,ribbon:1,bob:2,bun:3,twins:4,coil:5,fringe:6};
@@ -13,24 +14,10 @@ function interpolate(keys,x){
 
 // Authored in head-local millimetres. The loose lengths are measured from
 // the crown, so changing the head frame leaves the facial mesh untouched.
-// The fitted cap backs the overlaps. The exposed bangs drape from
-// a common part as three leaves with individual curves and tapered ends.
+// The lower forehead arches are cut into the overlaps between the loose locks.
+// Keep the cap above them so it can back the roots without filling those gaps.
 const fringeBacking=[
- [0,73],[17,73],[33,76],[50,84],[65,93],[84,94]
-];
-const fringeLeaves=[
- {
-  path:[[12,-8,13],[23,-17,19],[38,-29,22],[58,-38,23],[77,-43,22],[92,-48,19],[106,-62,16],[121,-72,15]],
-  width:[2,35,59,64,57,43,25,.65],depth:[2,6,9,12,10,7,4,.48],sweep:8,tipCut:5,tint:.98
- },
- {
-  path:[[11,-7,14],[23,-4,21],[40,-2,25],[58,-3,27],[76,-6,26],[91,-5,23],[104,2,21],[120,13,19]],
-  width:[2,29,40,43,39,31,17,.62],depth:[2,6,9,12,11,8,5,.48],sweep:-5,tipCut:8,tint:1.025
- },
- {
-  path:[[12,-5,12],[23,13,18],[39,26,22],[57,33,22],[74,40,21],[89,48,19],[102,58,16],[115,76,14]],
-  width:[2,30,55,60,55,43,22,.65],depth:[2,6,9,12,10,7,5,.48],sweep:-9,tipCut:5,tint:1.005
- }
+ [0,69],[17,68],[33,72],[50,82],[65,92],[84,94]
 ];
 const featherLeft=[
  [[-69,169,73],[-89,140,81],[-101,114,77],[-112,88,61],[-133,83,48]],
@@ -79,9 +66,9 @@ function buildParts(fit,hair,detail='full',lod=0){
  const depth=(fit.anchor(85,0).position[2]-fit.anchor(85,180).position[2])/.2143;
  const bob=hair.style==='bob-01',bun=hair.style==='bun-07',twins=hair.style==='twins-08';
  const parts=[];
- const add=(slot,g,material='hair',tint=1,mirrored=false)=>parts.push({slot,g,material:materials[material],tint,mirrored});
+ const add=(slot,g,material='hair',tint=1,mirrored=false,contact=0,glint=0)=>parts.push({slot,g,material:materials[material],tint,mirrored,contact,glint});
  const full=detail==='full';
- const [rings,sides,segments,section]=lod===0?(twins?[12,76,14,8]:[15,80,16,8]):lod===1?[10,44,10,6]:twins?[5,22,7,6]:[6,30,7,6];
+ const [rings,sides,segments,section]=lod===0?(twins?[11,76,14,8]:[14,80,16,8]):lod===1?[10,44,10,6]:twins?[5,22,7,6]:[6,30,7,6];
  const frontSign=hair.front==='mirrored'?-1:1;
  const signed=phi=>(phi>180?phi-360:phi)*frontSign;
  const hem=phi=>{
@@ -101,22 +88,24 @@ function buildParts(fit,hair,detail='full',lod=0){
   const mix=smooth((azimuth-70)/45);
   return Math.sin(Math.PI*t*.85)**1.3*back*mix;
  }
+ function crownShape([x,y,z],phi,t){
+  const azimuth=Math.abs(signed(phi));
+  const rear=smooth((azimuth-106)/64),front=1-smooth((azimuth-35)/57);
+  const edge=smooth((t-.64)/.36),part=(1-smooth(t/.72));
+  // The crown part leans forward. The lower rows follow the fitted skull.
+  return [x+.003*part*frontSign,y-(bob?.032:.006)*edge*rear,
+   z+.019*part+.008*Math.sin(Math.PI*t)*front-(bob?.022:.004)*edge*rear];
+ }
  const cap=scalpCap(fit,{rings,sides,hem,tangentFlow:true,
   rim:(theta,phi)=>fit.anchor(theta,phi,-.004).position,
   offset(theta,phi,t){
    const rear=smooth((Math.abs(signed(phi))-85)/88);
    const wedge=Math.sin(Math.PI*t*.88);
-   return .007+.011*(1-t)+wedge*(.009+rear*(bob?.019:.009))-(full?.0022*relief(phi,t):0);
+   const underFringe=(1-smooth((Math.abs(signed(phi))-48)/36))*smooth((theta-20)/24);
+   return .007+.011*(1-t)+wedge*(.009+rear*(bob?.019:.009))
+    -(full?.0022*relief(phi,t)+.004*underFringe:0);
   },
-  shape([x,y,z],phi,t){
-   const azimuth=Math.abs(signed(phi));
-   const rear=smooth((azimuth-106)/64),front=1-smooth((azimuth-35)/57);
-   const edge=smooth((t-.64)/.36),part=(1-smooth(t/.72));
-   // The crown part leans forward. Lower rows still use their original
-   // anchors so the ear and lower hairline follow the fitted skull.
-   return [x+.003*part*frontSign,y-(bob?.032:.006)*edge*rear,
-    z+.019*part+.008*Math.sin(Math.PI*t)*front-(bob?.022:.004)*edge*rear];
-  }
+  shape:crownShape
  });
  add('scalp',cap,full?(bob?'bob':bun?'bun':'twins'):'hair',1,frontSign<0);
  function lock(slot,def,{sign=1,normal=[0,0,1],tint=1,material='hair',samples=segments,crossSection='lens'}={}){
@@ -128,13 +117,28 @@ function buildParts(fit,hair,detail='full',lod=0){
    rootNormal:[normal[0]*sign,normal[1],normal[2]],twistProfile:twist.map(v=>v*sign),smoothProfile:true,tangentFlow:true,crossSection,segments:samples,sides:section});
   add(slot,g,material,tint);
  }
- if(full)for(const leaf of fringeLeaves){
-  const g=ribbon(fit,{
-   controlPoints:leaf.path.map(([theta,phi,offset])=>[theta,phi*frontSign,offset*.001]),
-   angularWidth:leaf.width,depthProfile:leaf.depth.map(value=>value*.001),
-   sweep:leaf.sweep*frontSign,tipCut:leaf.tipCut,surfaceLimit:114
-  },{segments:[16,9,4][lod],sides:lod===0?8:6,tangentFlow:true});
-  add('front',g,'fringe',leaf.tint,frontSign<0);
+ if(full){
+  const fringe=FRINGES[hair.style];
+  // The bang roots follow the same forward bow as the scalp cap.
+  const fringeFit={...fit,anchor(theta,phi,clearance){
+   const {position,normal}=fit.anchor(theta,phi,clearance);
+   return {position:crownShape(position,phi,clamp(theta/hem(phi))),normal};
+  }};
+  for(const [i,{curve,sweep=0,contact=0}] of fringe.entries()){
+   const temple=i<2,tip=i>=6;
+   if(tip&&lod>0)continue;
+   const g=ribbon(fringeFit,{
+    controlPoints:curve.map(([theta,phi,offset])=>[theta,phi*frontSign,offset*.001]),
+    angularWidth:curve.map(row=>row[3]),depthProfile:curve.map(row=>row[4]*.001),
+    sweep:sweep*frontSign,surfaceLimit:114
+   },{
+    segments:temple?[12,7,3][lod]:tip?5:[9,4,3][lod],
+    sides:temple?[8,6,4][lod]:tip?4:[6,4,4][lod],
+    tangentFlow:true,outerDetail:true
+   });
+   const tint=temple?.994:tip?.975:1.008;
+   add('front',g,'fringe',tint,frontSign<0,contact,.14*Math.sin(i*2.4));
+  }
  }
  if(bob){
   lock('front',featherLeft,{sign:frontSign,tint:.985,samples:segments-3});
@@ -220,7 +224,7 @@ function assembleHair(fit,hair,detail,lod){
  const flow=new Float32Array(count*4);
  const indices=new Uint16Array(parts.reduce((n,{g})=>n+g.indices.length,0));
  let vertex=0,index=0;
- for(const {slot,g,material,tint,mirrored} of parts){
+ for(const {slot,g,material,tint,mirrored,contact,glint} of parts){
   positions.set(g.positions,vertex*3);
   normals.set(g.normals,vertex*3);
   const rootStrength=slot==='tied'?.16:slot==='middle'||slot==='back'?.12:.075;
@@ -228,9 +232,12 @@ function assembleHair(fit,hair,detail,lod){
    const u=g.uv[i*2],t=g.uv[i*2+1];
    const rootShade=material>=2&&material!==materials.fringe?1:1-rootStrength*(1-smooth(t/.36));
    const clumpEdge=material===0?.05*(1-Math.abs(Math.sin(2*Math.PI*u)))**2:0;
+   // Darken the tucked shoulder of each overlap, fading out before the tips.
+   const tuck=Math.max(0,Math.cos(2*Math.PI*u)*contact*(mirrored?-1:1))
+    *smooth((t-.23)/.24)*(1-smooth((t-.79)/.21));
    const at=vertex+i,fiber=g.flow.subarray(i*3,i*3+3);
-   surface.set([t,mirrored?1-u:u,material],at*3);
-   flow.set([fiber[0],fiber[1],fiber[2],tint*rootShade*(1-clumpEdge)],at*4);
+   surface.set([t,mirrored?1-u:u,material+glint],at*3);
+   flow.set([fiber[0],fiber[1],fiber[2],tint*rootShade*(1-clumpEdge-tuck)],at*4);
   }
   for(const id of g.indices)indices[index++]=vertex+id;
   vertex+=g.positions.length/3;
