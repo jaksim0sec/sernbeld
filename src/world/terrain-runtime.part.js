@@ -1,4 +1,4 @@
-var TerrainEdit = (() => {
+function createLegacyTerrainEdit() {
   const patch = SERNBELD_TERRAIN_PATCH, G = patch.grid, T2 = patch.tiles.size;
   if (patch.format !== "sernbeld-height-delta-v1" || G.half !== CFG.half || G.size !== Math.round(G.half * 2 / G.cell) + 1 || patch.tiles.encoding !== "int16_le_centimeter_base64")
     throw new Error("\uC9C0\uD615 \uC218\uC815 \uB370\uC774\uD130\uAC00 \uD604\uC7AC \uAC8C\uC784 \uC5D4\uC9C4\uACFC \uD638\uD658\uB418\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.");
@@ -28,7 +28,10 @@ var TerrainEdit = (() => {
     return (a + (b - a) * fz) * (outside ? 1 - outside / 25 : 1);
   }
   return { at };
-})();
+}
+// Historical fixture data is injected only by the isolated regression harness.
+var legacyTerrainEditCache;
+var TerrainEdit={at(x,z){return (legacyTerrainEditCache??=createLegacyTerrainEdit()).at(x,z);}};
 var TERRACES = [
   { id: "upper", name: "\uC0C1\uBD80 \uAD6C\uC5ED", y: 78, poly: [
     [317, -520],
@@ -225,6 +228,12 @@ var FOUNTAIN = { x: 397, z: -428 };
 var BOARD = { x: 438, z: -419, yaw: -P / 2 };
 var VIEWPOINT = { x: 343, z: -496 };
 var BOUNDS = { x0: 188, z0: -533, x1: 545, z1: -322 };
+var LEGACY_KAEL_LAYOUT={terraces:TERRACES,stairs:STAIRS,buildings:BUILDINGS,skylineBuildings:SKYLINE_BUILDINGS,piers:PIERS,navigationBounds:BOUNDS};
+function configureTerrainLayout(region){
+  const layout=region===SERNBELD?LEGACY_KAEL_LAYOUT:region;
+  TERRACES=layout.terraces;STAIRS=layout.stairs;BUILDINGS=layout.buildings;
+  SKYLINE_BUILDINGS=layout.skylineBuildings;PIERS=layout.piers;BOUNDS=layout.navigationBounds;
+}
 var World = {
   region: null,
   sun: new Vector3(),
@@ -297,7 +306,7 @@ function heightBase(x, z) {
       if (s < -30) continue;
       const k = sstep(-14, 4, s);
       land = mix(land, p.h, k);
-      if (k > HQ.pad) HQ.pad = k;
+      if (p.surface !== 'natural' && k > HQ.pad) HQ.pad = k;
     }
     let beachK = 0;
     if (F.beach.near(x, z)) beachK = 1 - sstep(50, 110, F.beach.sample(x, z));
@@ -344,7 +353,7 @@ function heightFn(x, z) {
       h = mix(h, rh, 1 - sstep(w * 0.5, w * 0.5 + bank, d));
     }
   }
-  h += TerrainEdit.at(x, z);
+  if (World.region===SERNBELD) h += TerrainEdit.at(x, z);
   const t = townHeight(x, z);
   if (t !== null) {
     HQ.pad = 1;
@@ -456,7 +465,10 @@ function solveRoads(R) {
   F.road.build();
 }
 async function generateWorld(R, progress) {
+  configureTerrainLayout(R);
   World.region = R;
+  World.F={};World.roads=[];World.rivers=[];
+  delete World.kaelNav;delete World.kaelPaths;
   World.sun.set(...R.sun).normalize();
   progress(0.02, "\uC9C0\uD615 \uC124\uACC4\uB3C4\uB97C \uC77D\uB294 \uC911");
   await nextFrame();

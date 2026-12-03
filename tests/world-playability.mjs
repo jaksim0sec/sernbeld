@@ -4,6 +4,7 @@ import {DODGE,dodgeSpeed,followYawRate,framingYawRate,yawToward,TARGETING,approa
 import {readFileSync} from 'node:fs';
 import {createPlayerStats} from '../src/core/entity-stats.js';
 import {spawn} from 'node:child_process';
+import {installKaelFixture} from './fixtures/kael-world.mjs';
 
 function checkWorld(d=window.__dev) {
   const p=d.player,T=d.characterTypes;
@@ -190,6 +191,7 @@ async function checkBrowser() {
   const page=await context.newPage(),errors=[];
   page.on('pageerror',e=>errors.push(String(e)));
   page.on('console',m=>{if(m.type()==='error')console.log('BROWSER ERROR '+m.text().slice(0,500));});
+  await installKaelFixture(page);
   await page.goto(home,{waitUntil:'domcontentloaded'});
   await page.waitForFunction(()=>!!window.__dev,{},{timeout:180000});
   const result=await page.evaluate(checkWorld);
@@ -235,11 +237,11 @@ async function checkBrowser() {
    if(document.querySelector('[data-motion-preview]'))throw Error("Legacy autoplay controls still present");
    if(localStorage.getItem(key)!==saved)throw Error("Lab wrote main save");
    d.ui.toggleTravel();
-   if(![...d.ui.travel.querySelectorAll("button")].some(b=>b.textContent.trim()==="카엘 항구로 돌아가기"))throw Error("Lab return missing");
+   if(![...d.ui.travel.querySelectorAll("button")].some(b=>b.textContent.trim()==="실제 월드로 돌아가기"))throw Error("Lab return missing");
    return {flat:true,isolated:true,avatar:!!d.avatars.actor,savePreserved:true};
   });
   assert(lab.avatar&&lab.savePreserved);
-  await page.evaluate(()=>[...window.__dev.ui.travel.querySelectorAll("button")].find(b=>b.textContent.trim()==="카엘 항구로 돌아가기").click());
+  await page.evaluate(()=>[...window.__dev.ui.travel.querySelectorAll("button")].find(b=>b.textContent.trim()==="실제 월드로 돌아가기").click());
   await page.waitForURL(url=>!url.searchParams.has("motionLab"));
   await page.waitForFunction(()=>window.__dev&&!window.__dev.motionLab,{},{timeout:180000});
   result.motionLab=lab;
@@ -252,6 +254,7 @@ async function checkBrowser() {
 }
 
 const noBrowser=process.argv.includes('--no-browser');
+await import(noBrowser?'./world-replacement.mjs':'./world-replacement-browser.mjs');
 const result=noBrowser?checkWorld(await loadWorld()):await checkBrowser();
 console.log('ACTUAL WORLD '+(noBrowser?'(Node) ':'(Chromium) ')+JSON.stringify(result));
 assert(result.places.length>=5);

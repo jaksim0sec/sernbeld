@@ -2,7 +2,7 @@
  * Version changes force a clean install; network-first fetches also refresh unchanged-SW deployments.
  * Never serve cached HTML or JS while the network returns a successful newer response.
  */
-const VERSION = 'sernbeld-pwa-248';
+const VERSION = 'sernbeld-pwa-249';
 const PREFIX = 'sernbeld-pwa-';
 const SHELL = VERSION + '-shell';
 const RUNTIME = VERSION + '-runtime';
@@ -12,7 +12,8 @@ const OFFLINE_FILES = [
   './src/core/game-events.js', './src/core/entity-registry.js', './src/core/inventory.js', './src/core/shared-items.js',
   './src/core/region-lifecycle.js', './src/core/npc-dialogue.js', './src/core/npc-topic.js', './src/core/skill-engine.js', './src/core/skill-fragments.js', './src/core/mana-natures.js',
   './src/core/living-world-registry.js', './src/core/living-world-state.js', './src/core/npc-behavior.js',
-  './src/core/npc-scheduler.js', './src/core/npc-movement.js', './src/core/resident-activity.js', './src/core/living-world-runtime.js', './src/core/living-world-content.js', './src/core/world-society.js', './src/core/npc-conversation.js',
+  './src/core/npc-scheduler.js', './src/core/npc-movement.js', './src/core/resident-activity.js', './src/core/living-world-runtime.js', './src/core/world-society.js', './src/core/npc-conversation.js',
+  './src/core/world-layout.js', './src/core/world-location-migration.js',
   './src/core/world-collision.js', './src/core/world-collision-legacy.js', './src/core/world-collision-runtime.js',
   './src/core/npc-requests.js',
   './src/core/npc-participation.js',
@@ -85,8 +86,7 @@ const OFFLINE_FILES = [
   './assets/pwa-icon-512.png', './assets/ui-icons.svg',
   './styles/seed.css', './styles/tokens.css', './styles/hud.css',
   './styles/menus-and-overlays.css', './styles/responsive.css',
-  './styles/world-map.css', './styles/skill-workbench.css', './styles/main-menu.css', './styles.css',
-  './assets/kael-cutstone-v7.glb.gz'
+  './styles/world-map.css', './styles/skill-workbench.css', './styles/main-menu.css', './styles.css'
 ];
 const absolute = path => new URL(path, BASE).href;
 self.addEventListener('install', event => {

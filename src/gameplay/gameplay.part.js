@@ -27,7 +27,7 @@ import {createSkillCycle,cycleActorFromStats,previewLegacyCycle,validateCycle} f
 import {createSkillWorkbench} from './src/ui/skill-workbench.js';
 import {createOrientationPreference,mountOrientationSetting} from './src/ui/screen-orientation.js';
 import {createLivingWorldRuntime} from './src/core/living-world-runtime.js';
-import {livingWorldContent} from './src/core/living-world-content.js';
+import {createStarterRegion,stageWorldLocation} from './src/core/world-layout.js';
 import {createNavGridRouteAdapter,residentWalkSpeed} from './src/core/npc-movement.js';
 import {createRuntimeCollisionBridge} from './src/core/world-collision-runtime.js';
 import {createResidentActivityCache,residentActivityStamp,captureResidentActivity,restoreResidentActivity,seedResidentActivity,distributedResidentDay,residentDestinationClear,pickResidentWanderPoint} from './src/core/resident-activity.js';
@@ -1659,7 +1659,7 @@ function scatterGatherables(R, trees, noiseTex) {
     if (okGround(x, z)) push("mushroom", x, z);
   }
   const gt = R.landmarks.find((l) => l.kind === "great_tree");
-  for (let k = 0; k < 7; k++) {
+  for (let k = 0; gt && k < 7; k++) {
     const a = k / 7 * Math.PI * 2 + r() * 0.5, d = 9 + r() * 18, x = gt.x + Math.cos(a) * d, z = gt.z + Math.sin(a) * d;
     if (okGround(x, z)) push("petal", x, z);
   }
@@ -6021,7 +6021,7 @@ var Townsfolk = class {
     const B2 = BOUNDS;
     this.nav = World.kaelNav || new NavGrid(B2.x0, B2.z0, B2.x1, B2.z1, 2);
     const r = mulberry32(5), houses = [...TOWN.houses].sort(() => r() - 0.5);
-    this.list = [...NAMED, ...townsfolk()].map((def, i) => {
+    this.list = (region===SERNBELD?[...NAMED,...townsfolk()]:(region.residents??[])).map((def, i) => {
       const appearance = resolveNpcAppearance(def.appearanceTitle?{...def,title:def.appearanceTitle}:def);
       def.gender = appearance.gender;
       def.character = appearance.character;
@@ -6616,6 +6616,7 @@ var Society = class {
     return true;
   }
   openBoard() {
+    if(!this.boardPos)return false;
     const list = Guild.board(this.clock.day);
     this.ui.openBoard(list, (q) => {
       Guild.accept(q);
@@ -6624,11 +6625,13 @@ var Society = class {
     return true;
   }
   boardCandidate(p) {
+    if(!this.boardPos)return null;
     const d = Math.hypot(p.pos.x - this.boardPos[0], p.pos.z - this.boardPos[1]);
     if (d > 2.8 || !Guild.state.registered) return null;
     return { dist: d, kind: "board", verb: "\uBCF4\uAE30", label: "\uC758\uB8B0\uD310", act: () => this.openBoard() };
   }
   goal() {
+    if(!this.boardPos)return Save.data.requests.length?'자유 탐험 · 기존 지역 의뢰 보존 중':'자유 탐험 · 주변을 둘러보자';
     const G = Guild.state;
     const ready = Guild.readyList();
     if (ready.length) return `의뢰 보고하기 (${ready.length}건)`;
@@ -8501,7 +8504,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     add(encounter?'실전 전투 재시작':'실전 전투 시작',()=>{fightButton.click();ui.close(ui.travel);});
     add("원래 위치로 초기화",()=>{reset();ui.close(ui.travel);});
     add(avatars.mode==="third"?"1인칭으로 전환":"3인칭으로 전환",()=>{avatars.setThird(avatars.mode!=="third",{persist:false});ui.close(ui.travel);});
-    add("카엘 항구로 돌아가기",()=>location.replace(motionLabURL(false)));
+    add("실제 월드로 돌아가기",()=>location.replace(motionLabURL(false)));
     const note=document.createElement("p");note.className="system-menu-note";
     note.textContent="북쪽: 30°·45°·60° 경사와 90° 벽 / 서쪽: 수영 연못 / 남쪽: 계단과 높이별 턱 / 동쪽: 더미·불규칙 바위·연속 경사. 실전 전투 시작으로 녹슨 파수꾼과 잔뢰술사에게 도전할 수 있습니다. 상단에서 장비와 적 수·난이도·체력을 설정하고 전투를 시작합니다. 마법진에서 순환 기술을 저장·장착할 수 있습니다. J는 기본 공격, K는 순환 기술입니다.";body.append(note);
   };
@@ -8623,7 +8626,8 @@ async function boot() {
   const anisotropy = Math.min(IS_MOBILE ? 2 : 8, renderer.capabilities.getMaxAnisotropy());
   shared.uNoise.value.anisotropy = anisotropy;
   shared.uStroke.value.anisotropy = anisotropy;
-  const region = SERNBELD;
+  const region = createStarterRegion();
+  const legacyFixture=region===SERNBELD;
   Save.load();
   const cachedResidentActivity=residentActivityCache.read();
   Inventory.initialize();
@@ -8662,15 +8666,14 @@ async function boot() {
   scene.add(ocean);
   const rivers = makeRivers();
   const riverSurfaceAt=rivers.userData.waterSurfaceAt;
-  WorldCollision?.water({collisionId:region.id+":river",bounds:waterBounds,priority:1,
+  if(region.rivers.length)WorldCollision?.water({collisionId:region.id+":river",bounds:waterBounds,priority:1,
     contains:(x,z)=>{const surface=riverSurfaceAt(x,z);return surface!==null&&surface>CFG.seaLevel;},
     surfaceAt:riverSurfaceAt,bottomAt:sample});
   scene.add(rivers);
   const blockout = buildBlockout(region);
   scene.add(blockout);
-  const kael = buildKael(region);
-  scene.add(kael);
-  const cutstoneBridge = createCutstoneBridge(scene, region.landmarks.find((l) => l.kind === "arcade"));
+  if(legacyFixture)scene.add(buildKael(region));
+  const cutstoneBridge = legacyFixture?createCutstoneBridge(scene, region.landmarks.find((l) => l.kind === "arcade")):null;
   const waypoints = buildWaypoints(region);
   scene.add(waypoints);
   const sun = new SunShadow(scene, World.sun);
@@ -8679,8 +8682,9 @@ async function boot() {
   const veg = scatterVegetation(region);
   const leafTex = makeLeafAtlas();
   const forest = new Forest(scene, renderer, veg.trees, leafTex);
-  const greatTree = buildGreatTree(region.landmarks.find((l) => l.kind === "great_tree"), leafTex);
-  scene.add(greatTree);
+  const greatTreeSpec=region.landmarks.find(l=>l.kind==="great_tree");
+  const greatTree=greatTreeSpec?buildGreatTree(greatTreeSpec,leafTex):null;
+  if(greatTree)scene.add(greatTree);
   const rocks = new Rocks(scene, veg.rocks);
   const grass = new Grass(scene, makeGrassAtlas());
   const nodes = scatterGatherables(region, veg.trees, shared.uNoise.value);
@@ -8691,6 +8695,10 @@ async function boot() {
     document.getElementById("sprint").hidden = false;
   }
   const player = new Player(createPlayerStats(Save.data));
+  if(!legacyFixture){
+    const staged=stageWorldLocation(Save.data,region,player,waterLevel,playerContacts);
+    if(staged!==Save.data){Object.assign(Save.data,staged);Save.write();}
+  }
   const miniMap = new Minimap(document.getElementById("miniMap"), region);
   const rig = new CameraRig(camera);
   const movementCamera = new MovementCameraFollow();
@@ -8735,7 +8743,7 @@ async function boot() {
   const folk = new Townsfolk(scene, region, makeCharacter);
   folk.settle(clock.hour);
   const society = new Society({ ui, clock, folk, region });
-  Guild.advanceRival(clock.day);
+  if(legacyFixture)Guild.advanceRival(clock.day);
   folk.activeSpeaker = () => ui.activeSpeaker;
   ui.dialogueSpeaker=id=>folk.list.find(n=>n.def.id===id)?.def;
   folk.canTalk = (n,p) => {
@@ -8797,7 +8805,10 @@ async function boot() {
       const from={x:a.x,y:a.y+1.25,z:a.z},dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,d=Math.hypot(dx,dy,dz);
       return d<.05||maktwoWorldRay(from,{x:dx/d,y:dy/d,z:dz/d},d)>=d-.04;
   };
-  const living=createLivingWorldRuntime({save:Save,getDefinitions:()=>ITEMS,regionId:region.id,clock,
+  // Retired NPC jobs, requests and merchant state remain in the save; do not
+  // initialize a new scheduler with the old content or advance its jobs.
+  const {livingWorldContent}=legacyFixture?await import('./src/core/living-world-content.js'):{livingWorldContent:null};
+  const living=legacyFixture?createLivingWorldRuntime({save:Save,getDefinitions:()=>ITEMS,regionId:region.id,clock,
     residents:folk.list.map(n=>({id:n.def.id,role:n.def.role,dialogueRole:n.def.dialogueRole,position:{x:n.x,y:n.y,z:n.z}})),
     places:[...new Set(['home',...Object.keys(region.places)])],content:livingWorldContent,
     routeFor({npcId,from,placeId,metersPerTick}){
@@ -8826,16 +8837,16 @@ async function boot() {
       });
     },
     onCommit(notices){if(notices.some(n=>n.detail?.action==='gather'))gatherables.refresh();for(const n of notices)GameEvents.emit(n.type,n.detail);}
-  });
-  if(living.ok){folk.living=living;}else{
+  }):{ok:false,reason:'retired_region_content_dormant'};
+  if(living.ok){folk.living=living;}else if(legacyFixture){
     console.warn('Living world unavailable',living);
     for(const n of folk.list)if(n.def.role==='smith'||n.def.role==='vendor')Inventory.seedMerchant('npc:'+n.def.id,n.def.role);
   }
   folk.restoreActivity(cachedResidentActivity,region.id,clock);
   const view = new ViewModel(camera);
   const combat = new Combat({player,rig,ui,view,onDown: (lost) => {
-    const m = region.places.monastery;
-    teleport({ x: m[0], z: m[1], lookAt: [m[0], m[1] - 12] });
+    const m=legacyFixture?region.places.monastery:null;
+    teleport(m?{x:m[0],z:m[1],lookAt:[m[0],m[1]-12]}:region.spawn);
     clock.hour += 6;
     if (clock.hour >= 24) {
       clock.hour -= 24;
@@ -8843,7 +8854,8 @@ async function boot() {
     }
     clock.apply();
     folk.settle(clock.hour);
-    ui.say({ name: "\uC5D0\uB2E4 \uC218\uB140", title: "\uC218\uB3C4\uC6D0 \uC57D\uCD08\uD559\uC790" }, lost ? `\uB4E4\uD310\uC5D0\uC11C \uC2E4\uB824 \uC654\uC5B4\uC694. \uCE58\uB8CC\uBE44\uB85C \uC740\uD654 ${lost}\uB2E2 \uBC1B\uC558\uC5B4\uC694. \uBB34\uB9AC\uD558\uC9C0 \uB9C8\uC138\uC694.` : "\uB4E4\uD310\uC5D0\uC11C \uC2E4\uB824 \uC654\uC5B4\uC694. \uBB34\uB9AC\uD558\uC9C0 \uB9C8\uC138\uC694.");
+    if(legacyFixture)ui.say({ name: "\uC5D0\uB2E4 \uC218\uB140", title: "\uC218\uB3C4\uC6D0 \uC57D\uCD08\uD559\uC790" }, lost ? `\uB4E4\uD310\uC5D0\uC11C \uC2E4\uB824 \uC654\uC5B4\uC694. \uCE58\uB8CC\uBE44\uB85C \uC740\uD654 ${lost}\uB2E2 \uBC1B\uC558\uC5B4\uC694. \uBB34\uB9AC\uD558\uC9C0 \uB9C8\uC138\uC694.` : "\uB4E4\uD310\uC5D0\uC11C \uC2E4\uB824 \uC654\uC5B4\uC694. \uBB34\uB9AC\uD558\uC9C0 \uB9C8\uC138\uC694.");
+    else ui.say({name:'세른벨드',title:'복귀'},lost?`시작 지점으로 돌아왔습니다. 은화 ${lost}닢을 잃었습니다.`:'시작 지점으로 돌아왔습니다.');
     Save.write();
   } });
   const impacts=createCombatImpacts(scene,camera);
@@ -9035,7 +9047,7 @@ async function boot() {
     Save.data.clock = { day: clock.day, hour: clock.hour };
     Save.write();
   };
-  const checkpointResidents=force=>{if(WorldRegions.isActive(region.id))folk.checkpointActivity(region.id,clock,force);};
+  const checkpointResidents=force=>{if(folk.list.length&&WorldRegions.isActive(region.id))folk.checkpointActivity(region.id,clock,force);};
   let hiddenCheckpoint=false;
   setInterval(() => {
     if (document.hidden)return;
@@ -9076,18 +9088,18 @@ async function boot() {
     rig.setBaseFov(65);
     camera.updateProjectionMatrix();
     const h = innerHeight * renderer.getPixelRatio(), p11 = camera.projectionMatrix.elements[5];
-    greatTree.userData.setViewport(h, p11);
+    greatTree?.userData.setViewport(h, p11);
     gatherables.setViewport(h, p11);
   };
   addEventListener("resize", resize);
   applyGraphics(Save.data.settings.graphics, false);
   terrain.update(player.pos.x, player.pos.z, player.pos.y);
   hud.ready(region);
-  if (firstLaunch) ui.intro([
+  if (firstLaunch) ui.intro(legacyFixture?[
     "바닷바람을 따라 도착한 카엘 항구.",
     "이곳 사람들은 저마다 만들고, 거래하고, 자신의 길을 찾아 나선다.",
     "어떤 삶을 살지는 정해져 있지 않다. 먼저 주변을 둘러봐도 좋다."
-  ], () => {
+  ]:["세른벨드에 오신 것을 환영합니다.","어떤 삶을 살지는 정해져 있지 않습니다. 먼저 주변을 둘러봐도 좋습니다."], () => {
     Save.data.intro = true;
     Save.write();
   });
@@ -9214,7 +9226,7 @@ async function boot() {
     view.root.visible=player.mode==='walk';
     updatePlayerPresentation(dt,t,player,combat,avatars,rig,maktwoWorldRay,input,!fullMap.isOpen()&&ui.travel.hidden&&!ui.dialogueOpen()&&!skillWorkbench.isOpen()&&ui.bag.hidden&&ui.boardP.hidden&&$("intro").hidden);
     impacts.update(dt);
-    cutstoneBridge.update(player.pos.x,player.pos.z,now);
+    cutstoneBridge?.update(player.pos.x,player.pos.z,now);
     miniMap.update(player,now);
     fullMap.update(now);
     if(WorldRegions.isActive(region.id))folk.update(dt,t,clock.hour,player,camera.position,camera);

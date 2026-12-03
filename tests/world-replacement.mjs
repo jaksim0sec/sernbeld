@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createPlayerStats} from '../src/core/entity-stats.js';
+import {DODGE,dodgeSpeed,followYawRate,framingYawRate,yawToward} from '../src/core/combat-control.js';
+import {createRuntimeCollisionBridge} from '../src/core/world-collision-runtime.js';
+import {createStarterRegion,stageWorldLocation} from '../src/core/world-layout.js';
+
+const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
+const slice=(source,start,end)=>{
+  const i=source.indexOf(start),j=source.indexOf(end,i);
+  assert(i>=0&&j>i,'Missing runtime section '+start);
+  return source.slice(i,j);
+};
+const game=read('src/gameplay/gameplay.part.js');
+// Same generated terrain, triangle support and Player code used by the actual
+// boot path. No terrain-patch fragment, legacy scene or mock heightfield.
+const load=new Function('requestAnimationFrame','createPlayerStats','DODGE','dodgeSpeed','followYawRate','framingYawRate','yawToward','createRuntimeCollisionBridge','createStarterRegion','stageWorldLocation',[
+  read('src/vendor/three-gltf.part.js'),
+  read('src/world/region.part.js'),
+  read('src/world/terrain-runtime.part.js'),
+  read('src/render/world-render.part.js'),
+  slice(game,'var TOWN =','function mat'),
+  slice(game,'var C =','function createCutstoneBridge'),
+  slice(game,'var _n =','var CameraRig ='),
+  slice(game,'var NavGrid = class','var NAMED ='),
+  slice(game,'function maktwoWorldRay','function shiftCameraWithinWorld'),
+  `return async () => {
+    const region=createStarterRegion();
+    WorldCollision=createRuntimeCollisionBridge({query,inside,local,playerContact,roofInFoot,roofInOuter,roofSurfaceLocal,stairUV,stairMinV:STAIR_MIN_V,stairMaxV:STAIR_MAX_V});
+    WorldCollision.setRegion(region.id);
+    await generateWorld(region,()=>{});
+    WorldCollision.terrain({heights:World.H,gridN:GRID_N,cell:CFG.cell,half:CFG.half});
+    const bounds={center:[0,0,0],half:[BOUND,1000,BOUND]};
+    WorldCollision.water({collisionId:region.id+":sea",bounds,contains:(x,z)=>sample(x,z)<CFG.seaLevel,surfaceAt:()=>CFG.seaLevel,bottomAt:sample});
+    const player=new Player();
+    return {region,player,World,WorldCollision,playerTerrain,playerContacts,waterLevel,STAIRS,TERRACES,BUILDINGS,PIERS,stageWorldLocation};
+  };`
+].join('\n'));
+const d=await load(queueMicrotask,createPlayerStats,DODGE,dodgeSpeed,followYawRate,framingYawRate,yawToward,createRuntimeCollisionBridge,createStarterRegion,stageWorldLocation)();
+assert.equal(d.region.id,'sernbeld-starter');
+assert(!d.World.kaelNav&&!d.World.kaelPaths);
+assert.equal(d.STAIRS.length+d.TERRACES.length+d.BUILDINGS.length+d.PIERS.length,0);
+assert(d.WorldCollision.hasSurfaceKind('terrain'));
+assert.equal(d.WorldCollision.debugSnapshot().counts.terrain,1);
+const legacy={v:1,pos:[455,78,-480],yaw:1,waypoints:['카엘 항구'],picked:{'herb:1':12},money:17,inv:{wind_blossom:3},guild:{registered:true,done:4},requests:[{id:'old'}],regionEntities:{sernbeld:{'resident:sernbeld:0':{lineI:2}}}};
+const migrated=stageWorldLocation(legacy,d.region,d.player,d.waterLevel,d.playerContacts);
+assert.equal(migrated.worldLayoutId,d.region.layoutId);
+assert.deepEqual(migrated.pos,[0,12,0]);
+assert.deepEqual(migrated.retiredKaelLocation.pos,legacy.pos);
+assert.deepEqual(migrated.requests,legacy.requests);
+assert.deepEqual(migrated.regionEntities,legacy.regionEntities);
+assert.equal(migrated.money,17);
+assert.deepEqual(migrated.inv,legacy.inv);
+assert.deepEqual(legacy.pos,[455,78,-480]);
+assert.equal(stageWorldLocation(migrated,d.region,d.player,d.waterLevel,d.playerContacts),migrated);
+const fresh=stageWorldLocation({v:1,pos:null,waypoints:[],picked:{}},d.region,d.player,d.waterLevel,d.playerContacts);
+assert.deepEqual(fresh.pos,[0,12,0]);
+const start=d.player.pos.clone();
+const input={move:()=>({x:1,y:0,mag:1}),run:()=>false,consumeJump:()=>false};
+for(let i=0;i<120;i++){
+  d.player.advance(1/60,input);
+  assert(Number.isFinite(d.player.pos.y));
+  assert(d.player.pos.y>=d.playerTerrain(d.player.pos.x,d.player.pos.z)-.004);
+  assert.equal(d.playerContacts(d.player.pos.x,d.player.pos.z,d.player.pos.y).length,0);
+}
+assert(d.player.onGround&&d.player.pos.distanceTo(start)>3);
+const blocked={v:1,pos:[1,2,3]};
+assert.throws(()=>stageWorldLocation(blocked,d.region,d.player,()=>100,d.playerContacts),/not safe/);
+assert.deepEqual(blocked.pos,[1,2,3]);
+console.log('PASS starter world generated from production source, real collision registration, fresh/legacy spawn, save preservation and walking');
