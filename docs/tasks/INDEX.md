@@ -69,3 +69,5 @@ TRACE의 작업 주소는 `AREA-NNN` 또는 `AREA-NNN/Tn`이다. 작업 ID는 �
 [실월드 재구조화 및 공용 물리 통합 (WORLD-002)](active/WORLD-002.md) — T1~T3 계획 등록. 카엘 폐기, 양쪽 월드 공용 물리·배치 규격, 신규 실월드 기반. T1 착수 시 공유 경로 점유 조정; 기존 검증 기록 보존.
 
 [세르넬드 유골 군대 (BONE-001)](active/BONE-001.md) — 원본 리그와 아이템, 외곽 초원·동굴·지하 성소, 해방 후 상태 및 검증.
+
+[Painterly Anime 표준 렌더링 (RENDER-001)](active/RENDER-001.md) — T1 공용 셰이더 기반 등록, 원본 연구실 GLSL WebGL2 parity PASS; 실제 월드·캐릭터 통합 및 시각/기기 검증 미완료.

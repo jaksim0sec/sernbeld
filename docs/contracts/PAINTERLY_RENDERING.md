@@ -1,0 +1,20 @@
+# Painterly Anime v1 — 세른벨드 표준 셰이더
+
+사용자가 선택한 `sernbeld-shader-lab.html`의 실험 모드(SERN_PAINT)를 자연 환경의 시각 기준으로 삼는다. 플레이어의 기존 얼굴·헤어 등 표현과 해골의 회화적 명암을 모두 보존하면서 공통 조명과 색채 언어를 공유한다. 표준의 원본은 [painterly-standard.js](../../src/render/materials/painterly-standard.js)이며, 현 게임 적용은 별도 통합 작업이다.
+
+## 공용 계약
+
+- 공용 조명: `paintLight(wp,bp,alb,N,sh,ao,eN,p)`. 월드 위치 wp, 표면에 고정된 좌표 bp, display-space RGB 기본색 alb, 월드 단위 법선 N, 그림자 sh, AO ao, 경계 보정 eN, 재질 가중치 p(붓질, 청보라 암부, 따뜻한 경계띠, 상하 반사광). 정적 월드는 bp=wp, 움직이는 모델은 bind/rest-local 좌표를 사용한다.
+- 공용 대기/색보정: `paintAtmos(col,wp,p)`, p=(회화적 안개, 색보정). 공통 태양 방향·시간대·하늘색·안개·최대 4개 근접 조명과 기존 수중 흡수를 공유한다. 하늘/지면 반사와 거리감을 포함한다.
+- 물 표면 전용 `PAINTERLY_WATER_GLSL`은 계단형 반사·반짝임·수심 색띠를 제공한다. 물의 지형 마스크, 거품, 투명도 및 수중 처리 등은 기존 표면 구현에 남긴다.
+- 기존 게임의 shared uniform 객체를 `createPainterlyEnvironment(T,shared,options)`에 연결하여 동일한 값과 갱신 경로를 공유한다. 별도 시간/조명 엔진을 만들지 않는다. uNoise는 기존 노이즈 텍스처를 연결해야 한다. 실험실 거리 배율 5는 스케일 검증 전 운영 월드 강제값이 아니다. 램프 위치/강도 선택은 기존 장면의 책임이다.
+- 모든 조명 계산은 연구실과 동일한 display-space RGB 계약을 따른다. linear glTF/Three 기본색과 텍스처는 최종 조명 입력 직전에 한 번만 display RGB로 변환한다. 이미 display-space인 월드 표면색은 다시 변환하지 않는다. 별도의 톤매핑이나 색변환을 이중 적용하지 않는다.
+- `createPainterlyMaterial`은 일반 불투명 diffuse 재질의 출발점이다. 피부의 얼굴 마스크·볼터치, 헤어의 이방성 반사·결, 금속의 고유 반사, 의상 마스크, 투명·발광 및 기존 rig/shadow/LOD 기능은 전용 표면 계층에 유지하고 공용 함수를 호출하도록 통합한다. generic factory가 모든 기존 재질의 대체품이라는 의미는 아니다. sRGB UV0 기본색 텍스처와 vertex color의 linear 입력만 지원 대상으로 한다. 각 캐릭터/장비에 재질을 매 프레임 생성하지 않는다.
+
+## 재질 프로파일
+
+world는 실험 모드 100% 강도를 보존한다. skin, hair, bone, cloth, leather, metal, creature의 강도는 회화적 색온도 대비와 기존 조형을 공존시키기 위한 초기 시안이며 사용자 승인 전 확정하지 않는다. 피부/헤어의 붓질은 0, 뼈와 천 등은 낮은 강도, 자연은 full-strength이다. 원본 모델의 색상·형상·UV를 임의 변경하지 않는다. 환경 공통값과 표면별 특성의 경계를 유지한다.
+
+## 통합과 승인
+
+[RENDER-001](../tasks/active/RENDER-001.md)을 따라 실제 지형/풀/수면 및 원본 캐릭터/해골을 한 장면에서 비교한다. world profile의 기준 화풍 보존, 원본 얼굴/머리/뼈 색채, 시간·공간에 맞는 조명, 색공간 중복/붓질 미끄러짐 여부, 장착·스키닝·수중·bake·LOD·그림자 회귀와 모바일 실측을 검증한다. 전체 런타임 교체 전에 시각 평가를 받는다.

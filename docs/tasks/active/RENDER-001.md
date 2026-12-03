@@ -1,0 +1,20 @@
+# RENDER-001 — Painterly Anime 표준 렌더링
+
+규모 XL. 사용자 승인 기준: 제공한 셰이더 연구실의 실험 자연 화풍. 플레이어와 해골의 회화적 절충은 별도 시각 승인 필요. [표준 계약](../../contracts/PAINTERLY_RENDERING.md).
+
+## T1 공통 셰이더 기반
+- **PROTOTYPED / PARTIAL**: 공통 조명, 대기, 색보정, 물 표면 함수, 8개 프로파일, 공유 uniform 바인딩 및 generic opaque material factory를 등록. 운영 world/render/actor 경로는 수정하지 않았다.
+- Node 22 구문 검사 PASS, mock Three API 계약 PASS (8개 프로파일, uniform 객체 공유, skinned shader 선언, sRGB 맵 검증).
+- Chromium WebGL2 가상 디스플레이에서 원본 연구실의 GLSL_TOON/ATMOS/WATER와 신규 GLSL을 컴파일하고 32×32 픽셀로 비교. 낮/밤 × 실험 ON/OFF × 일반 표면/물 8개 조건, 모든 채널 차이 0, GL error 0. 실제 Three material 조합, 실게임 모델, 성능, 기기 검증 NOT RUN. 수중 분기는 기존 게임 방식에서 유지했지만 비교 테스트 범위 밖이다.
+- 실행 환경에 Git clone/CDN 접근 제한이 있어 전체 게임 build/CI 및 infra 검사 NOT RUN. 별도 렌더링 통합을 통과하기 전 전체 표준 적용 완료로 판정하지 않는다.
+
+## T2 자연 환경 연결
+WORLD-002의 월드 렌더 경로 점유를 조정한 뒤 기존 shared/clock, terrain/vegetation/props/sky/water에 공용 함수를 연결. 기존 수중·bake/impostor·LOD·텍스처·그림자·시간대 보존. 실제 원본과 동일 장면 비교, 모바일 성능 기준 측정. 원본 연구실의 실험 화풍이 기준.
+
+## T3 캐릭터 계열 연결
+BONE-001, HAIR-11260710, GARMENT-001 및 기타 관련 점유 조정 후, 실제 플레이어/NPC/해골/장비와 신규 엔티티에 같은 공용 조명·대기 계약을 연결. 얼굴·헤어의 전용 표현, 해골 회화색, 모델 고유 재질 보존. 중간 프로파일 비교용 시각 환경을 제공하고 사용자 평가 시점에 인계. 고정된 월드 조명과 카메라 회전에 따른 얼굴 보정을 분리.
+
+## T4 통합 검증과 기본값 확정
+시각 승인 후에만 전역 기본값으로 승격. 낮·노을·밤/실내·그늘/수면·수중, 다수 개체, 모바일 프레임시간·draw calls·shader compile, PWA/build 및 실제 플레이 검증. 별도 셰이더 중복을 줄이되 기존 특수 표면은 보존.
+
+다음: RENDER-001/T2 착수 전 WORLD-002 경로 점유 조정. T1 generic Three shader compile/visual 검증 및 실제 연구실 장면 A/B를 함께 확인. 기존 승인 범위를 넘어서는 캐릭터 프로파일·전역 교체는 미승인.
