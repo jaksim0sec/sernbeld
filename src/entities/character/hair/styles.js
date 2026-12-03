@@ -1,7 +1,7 @@
-import {loft,scalpCap,studioHead} from './geometry.js';
+import {loft,ribbon,scalpCap,studioHead} from './geometry.js';
 
 const RAD=Math.PI/180;
-const materials={hair:0,ribbon:1,bob:2,bun:3,twins:4,coil:5};
+const materials={hair:0,ribbon:1,bob:2,bun:3,twins:4,coil:5,fringe:6};
 const clamp=(x,min=0,max=1)=>Math.max(min,Math.min(max,x));
 const smooth=x=>{const t=clamp(x);return t*t*(3-2*t);};
 function interpolate(keys,x){
@@ -13,12 +13,24 @@ function interpolate(keys,x){
 
 // Authored in head-local millimetres. The loose lengths are measured from
 // the crown, so changing the head frame leaves the facial mesh untouched.
-// Signed azimuth at the hairline. The fronts share one fitted surface,
-// with three different lengths and a narrow curl at the central fringe.
-const fringe=[
- [-84,94],[-71,111],[-58,113],[-45,108],[-33,98],[-24,86],[-16,90],
- [-8,99],[1,104],[10,106],[15,101],[20,88],[27,87],[37,94],[51,105],
- [62,108],[73,102],[84,91]
+// The fitted cap backs the overlaps. The exposed bangs drape from
+// a common part as three leaves with individual curves and tapered ends.
+const fringeBacking=[
+ [0,73],[17,73],[33,76],[50,84],[65,93],[84,94]
+];
+const fringeLeaves=[
+ {
+  path:[[12,-8,13],[23,-17,19],[38,-29,22],[58,-38,23],[77,-43,22],[92,-48,19],[106,-62,16],[121,-72,15]],
+  width:[2,35,59,64,57,43,25,.65],depth:[2,6,9,12,10,7,4,.48],sweep:8,tipCut:5,tint:.98
+ },
+ {
+  path:[[11,-7,14],[23,-4,21],[40,-2,25],[58,-3,27],[76,-6,26],[91,-5,23],[104,2,21],[120,13,19]],
+  width:[2,29,40,43,39,31,17,.62],depth:[2,6,9,12,11,8,5,.48],sweep:-5,tipCut:8,tint:1.025
+ },
+ {
+  path:[[12,-5,12],[23,13,18],[39,26,22],[57,33,22],[74,40,21],[89,48,19],[102,58,16],[115,76,14]],
+  width:[2,30,55,60,55,43,22,.65],depth:[2,6,9,12,10,7,5,.48],sweep:-9,tipCut:5,tint:1.005
+ }
 ];
 const featherLeft=[
  [[-69,169,73],[-89,140,81],[-101,114,77],[-112,88,61],[-133,83,48]],
@@ -27,10 +39,6 @@ const featherLeft=[
 const featherRight=[
  [[68,170,78],[89,143,84],[103,120,82],[119,108,67],[139,116,47]],
  [13,31,29,15,.5],[8,14,12,7,.44],[1,11,22,29,39]
-];
-const fringeTip=[
- [[-6,229,49],[-12,216,85],[-16,191,119],[-15,165,139],[-14,136,147],[-9,111,146],[6,92,136],[21,83,125]],
- [5,23,43,48,43,35,18,.41],[2.9,4.7,6.2,7.5,7.8,6,4,.34],[0,-4,-7,-9,-11,-13,-19,-24]
 ];
 const flyaway=[
  [[1,234,47],[-5,252,54],[-24,267,72],[-51,269,94],[-77,257,114],[-89,239,125]],
@@ -73,12 +81,12 @@ function buildParts(fit,hair,detail='full',lod=0){
  const parts=[];
  const add=(slot,g,material='hair',tint=1,mirrored=false)=>parts.push({slot,g,material:materials[material],tint,mirrored});
  const full=detail==='full';
- const [rings,sides,segments,section]=lod===0?(twins?[13,82,14,8]:[16,88,16,8]):lod===1?[10,44,10,6]:[6,30,7,6];
+ const [rings,sides,segments,section]=lod===0?(twins?[12,76,14,8]:[15,80,16,8]):lod===1?[10,44,10,6]:twins?[5,22,7,6]:[6,30,7,6];
  const frontSign=hair.front==='mirrored'?-1:1;
  const signed=phi=>(phi>180?phi-360:phi)*frontSign;
  const hem=phi=>{
   const azimuth=Math.abs(signed(phi));
-  const front=interpolate(fringe,signed(phi));
+  const front=interpolate(fringeBacking,azimuth);
   const ear=interpolate(bob?
    [[78,95],[95,106],[124,135],[149,145],[180,148]]:
    [[78,95],[90,96],[111,111],[132,134],[156,142],[180,148]],azimuth);
@@ -88,13 +96,10 @@ function buildParts(fit,hair,detail='full',lod=0){
  };
  function relief(phi,t){
   const a=signed(phi),azimuth=Math.abs(a);
-  const angular=a*RAD;
-  const grooves=[angular+(.38+.09*(1-t))*t,angular-(.29+.1*(1-t))*t,Math.abs(angular)-(.72+.42*t)];
-  const front=Math.exp(-((Math.min(...grooves.map(Math.abs))/.055)**2));
   const backField=(a*RAD*(bob?4:3)+(twins?-3:1.85)*t*Math.sin(a*RAD));
   const back=Math.exp(-((Math.sin(backField)/.24)**2));
   const mix=smooth((azimuth-70)/45);
-  return Math.sin(Math.PI*t*.85)**1.3*(front*(1-mix)+back*mix);
+  return Math.sin(Math.PI*t*.85)**1.3*back*mix;
  }
  const cap=scalpCap(fit,{rings,sides,hem,tangentFlow:true,
   rim:(theta,phi)=>fit.anchor(theta,phi,-.004).position,
@@ -123,7 +128,14 @@ function buildParts(fit,hair,detail='full',lod=0){
    rootNormal:[normal[0]*sign,normal[1],normal[2]],twistProfile:twist.map(v=>v*sign),smoothProfile:true,tangentFlow:true,crossSection,segments:samples,sides:section});
   add(slot,g,material,tint);
  }
- if(full&&lod<2)lock('front',fringeTip,{sign:frontSign,tint:1.015,samples:lod===0?15:8});
+ if(full)for(const leaf of fringeLeaves){
+  const g=ribbon(fit,{
+   controlPoints:leaf.path.map(([theta,phi,offset])=>[theta,phi*frontSign,offset*.001]),
+   angularWidth:leaf.width,depthProfile:leaf.depth.map(value=>value*.001),
+   sweep:leaf.sweep*frontSign,tipCut:leaf.tipCut,surfaceLimit:114
+  },{segments:[16,9,4][lod],sides:lod===0?8:6,tangentFlow:true});
+  add('front',g,'fringe',leaf.tint,frontSign<0);
+ }
  if(bob){
   lock('front',featherLeft,{sign:frontSign,tint:.985,samples:segments-3});
   lock('front',featherRight,{sign:frontSign,tint:.995,samples:segments-3});
@@ -214,7 +226,7 @@ function assembleHair(fit,hair,detail,lod){
   const rootStrength=slot==='tied'?.16:slot==='middle'||slot==='back'?.12:.075;
   for(let i=0;i<g.positions.length/3;i++){
    const u=g.uv[i*2],t=g.uv[i*2+1];
-   const rootShade=material>=2?1:1-rootStrength*(1-smooth(t/.36));
+   const rootShade=material>=2&&material!==materials.fringe?1:1-rootStrength*(1-smooth(t/.36));
    const clumpEdge=material===0?.05*(1-Math.abs(Math.sin(2*Math.PI*u)))**2:0;
    const at=vertex+i,fiber=g.flow.subarray(i*3,i*3+3);
    surface.set([t,mirrored?1-u:u,material],at*3);

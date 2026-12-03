@@ -164,8 +164,8 @@ function createHairKit(){
   return part;
  }
  function compatible(parts,body){try{if(!['male','female'].includes(body)||!parts.length)return false;parts.forEach(validatePart);return new Set(parts.map(p=>p.slot)).size===parts.length&&parts.every(p=>p.bodies.includes(body)&&p.join===parts[0].join)&&parts[0].compatibility.some(t=>parts.every(p=>p.compatibility.includes(t)));}catch{return false;}}
- function ribbon(fit,c){
-  const p=[],uv=[],ix=[],seams=[],root=[],segments=22,sides=8,stride=sides+1;
+ function ribbon(fit,c,{segments=22,sides=8,tangentFlow=false}={}){
+  const p=[],uv=[],ix=[],seams=[],root=[],stride=sides+1;
   for(let i=0;i<=segments;i++){
    const t=i/segments, [theta,phi,clearance]=cat(c.controlPoints,t),width=profile(c.angularWidth,t),depth=profile(c.depthProfile,t);
    for(let k=0;k<=sides;k++){
@@ -182,7 +182,8 @@ function createHairKit(){
    if(i)for(let k=0;k<sides;k++){const a=(i-1)*stride+k,b=i*stride+k;ix.push(a,b,a+1,a+1,b,b+1);}
   }
   for(const end of [0,1]){const start=end?segments*stride:0,center=p.length/3,avg=[0,0,0];for(let k=0;k<sides;k++)for(let a=0;a<3;a++)avg[a]+=p[(start+k)*3+a]/sides;p.push(...avg);uv.push(.5,end);root.push(end?0:1);for(let k=0;k<sides;k++)if(end)ix.push(center,start+k+1,start+k);else ix.push(center,start+k,start+k+1);}
-  let result=mesh(p,uv,ix,seams,root);if(signedVolume(result)<0){for(let i=0;i<ix.length;i+=3)[ix[i+1],ix[i+2]]=[ix[i+2],ix[i+1]];result=mesh(p,uv,ix,seams,root);}return result;
+  let result=mesh(p,uv,ix,seams,root);if(signedVolume(result)<0){for(let i=0;i<ix.length;i+=3)[ix[i+1],ix[i+2]]=[ix[i+2],ix[i+1]];result=mesh(p,uv,ix,seams,root);}
+  return tangentFlow?withRowFlow(result,0,segments+1,stride):result;
  }
  // Detail pass on the existing parent lock: carve its terminal envelope and
  // longitudinal relief in its own surface coordinates; do not add leaf meshes.
@@ -280,6 +281,6 @@ function createHairKit(){
  function makePart(fit,part){validatePart(part);const built=[];for(const c of part.clumps){if(c.edgeCompanion){const parent=built[part.clumps.findIndex(x=>x.role===c.edgeCompanion.parent)],neighbor=built[part.clumps.findIndex(x=>x.role===c.edgeCompanion.neighbor)];if(!parent||!neighbor)throw Error('missing edge references');built.push(edgeCompanion(fit,c,parent,neighbor));continue;}built.push((()=>{if(c.detail)return detailedRibbon(fit,c);if(c.angularWidth)return ribbon(fit,c);const a=fit.anchor(...c.controlPoints[0]);const points=c.controlPoints.map(v=>fit.anchor(...v).position);return loft({...c,controlPoints:points,rootNormal:a.normal});})());}return built;}
  function penetration(fit,g){let max=0,count=0,miss=0,eligible=0;for(let i=0;i<g.positions.length;i+=3){if(g.rootMask[i/3])continue;eligible++;const v=sub(Array.from(g.positions.slice(i,i+3)),fit.center),l=length(v),r=fit.radius(v);if(r===null){miss++;continue;}const depth=Math.max(0,r-l);if(depth>1e-6){count++;max=Math.max(max,depth);}}return {maxMetres:max,count,eligible,miss};}
  function signedVolume(g){let sum=0;for(let i=0;i<g.indices.length;i+=3){const a=Array.from(g.positions.slice(g.indices[i]*3,g.indices[i]*3+3)),b=Array.from(g.positions.slice(g.indices[i+1]*3,g.indices[i+1]*3+3)),c=Array.from(g.positions.slice(g.indices[i+2]*3,g.indices[i+2]*3+3));sum+=dot(a,cross(b,c))/6;}return sum;}
- return {loft,surface,studioHead,scalpCap,frontFoundation,regionFoundations,hairline,validatePart,compatible,makePart,penetration,signedVolume,direction};
+ return {loft,ribbon,surface,studioHead,scalpCap,frontFoundation,regionFoundations,hairline,validatePart,compatible,makePart,penetration,signedVolume,direction};
 }
-export const {loft,surface,studioHead,scalpCap,frontFoundation,regionFoundations,hairline,validatePart,compatible,makePart,penetration,signedVolume,direction}=createHairKit();
+export const {loft,ribbon,surface,studioHead,scalpCap,frontFoundation,regionFoundations,hairline,validatePart,compatible,makePart,penetration,signedVolume,direction}=createHairKit();
