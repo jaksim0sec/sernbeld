@@ -13,6 +13,8 @@ export function createNpcRequests(registry){
  const policy=r=>registry.get('requestPolicies',r.policyId);
  function needed(data,npcId,p,at){
   const npc=data.npcStates?.[npcId],profile=registry.get('profiles',npcId),rule=registry.get('needs',p.needKey);
+  const gate=p.requiredSignal;
+  if(gate&&!(data.livingWorld?.regionSignals[profile?.regionId]?.[gate.id]>=gate.minimum))return false;
   return !!npc&&!!profile&&!!rule&&p.tags.every(t=>profile.tags.includes(t))&&Object.hasOwn(npc.needs??{},p.needKey)&&projectNeeds(npc,registry,at)[p.needKey]>=rule.threshold;
  }
  function valid(data){

@@ -9,7 +9,9 @@ const equal=(a,b)=>JSON.stringify(canonical(a))===JSON.stringify(canonical(b));
 const qty=r=>r.recordType==='lot'?r.quantity:1;
 const owns=(h,a)=>h?.ownerId===a&&h.location.holderId===a;
 const available=(h,a)=>owns(h,a)&&['inventory','storage'].includes(h.location.kind);
-const player='player:local',slots=['right','left'];
+const player='player:local',slots=['right','left'],worldOwner='world:loose';
+const point=p=>p&&[p.x,p.y,p.z].every(Number.isFinite);
+const near=(a,b,reach)=>point(a)&&point(b)&&Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)<=reach;
 const herbs={
  roadside_mugwort:['길뚝쑥','P09','medicinal',2,['material.plant','purpose.medicine','purpose.dye','profession.herbalism'],1,3,'leaf','#769a62'],
  round_clover:['둥근토끼풀','P10','biological',1,['material.plant','purpose.feed','purpose.gardening'],2,4,'leaf','#86b96b'],
@@ -76,7 +78,8 @@ export function createItemRuntime(save,getDefinitions,events){
   const recordsById=new Map(s.records.map(r=>[r.id,r])),holdingsById=new Map(s.holdings.map(h=>[h.itemRecordId,h]));
   for(const r of s.records){
    const d=def(r.definitionId),h=holdingsById.get(r.id);check(validId(r.id)&&d&&h&&owner(h.ownerId)&&h.location.holderId===h.ownerId&&safe(r.quality,0,100),'invalid record reference or quality');
-   check(['inventory','storage','equipped'].includes(h.location.kind),'invalid holding location');
+   check(['inventory','storage','equipped','world'].includes(h.location.kind),'invalid holding location');
+   if(h.location.kind==='world')check(h.ownerId===worldOwner&&validId(h.location.regionId)&&point(h.location.point),'invalid world holding');
    const keepsake=r.usageType==='permanent'&&r.legacyState!==undefined;
    check(r.recordType===d.ownershipMode||(keepsake&&r.recordType==='unique'),'wrong record type');
    if(r.recordType==='lot')check(safe(r.quantity,1)&&['level','grade','wear','stats'].every(k=>!Object.hasOwn(r,k)),'invalid lot');
@@ -485,6 +488,54 @@ export function createItemRuntime(save,getDefinitions,events){
    const old=save.data.picked??{},last=Object.hasOwn(old,nodeId)?old[nodeId]:undefined;
    if(!safe(now,1)||!safe(respawnMs,1)||!safe(n,1)||!safe(quality,0,100)||!validId(nodeId)||(last!==undefined&&(!safe(last,1)||now-last<=respawnMs)))return fail('unavailable');
    return change(s=>{addTo(s,player,id,n,quality);return {ok:true,total:s.records.filter(r=>r.definitionId===id&&owns(holding(s,r.id),player)&&r.usageType!=='permanent').reduce((n,r)=>n+qty(r),0)}},{persist:true,updateRoot:root=>{root.picked={...old,[nodeId]:now}},event:{action:'added',itemId:id,quantity:n}});
+  },
+  // Creation is idempotent by actor. Resurrection and regional resume do not
+  // create another record once the initial loadout has entered the economy.
+  seedEquipment(actorId,definitionId,slot){
+   if(!validId(actorId)||actorId===worldOwner||actorId===player||
+      definitionId!==null&&(def(definitionId)?.ownershipMode!=='unique'||!slots.includes(slot)))return fail('invalid_equipment');
+   if(wallet(state(),actorId))return {ok:true,record:equipped(slot,actorId)};
+   return change(s=>{
+    ensureActor(s,actorId,'creature');
+    if(definitionId===null)return {ok:true,record:null};
+    const [r]=addTo(s,actorId,definitionId,1);
+    holding(s,r.id).location={kind:'equipped',holderId:actorId,slotId:slot};
+    return {ok:true,record:r};
+   },{persist:true,event:{action:'equipment-seeded',actorId}});
+  },
+  dropEquipped({actorId,slot,regionId,point:position}){
+   if(!slots.includes(slot)||!validId(regionId)||!point(position))return fail('invalid_drop');
+   return change(s=>{
+    const h=s.holdings.find(h=>owns(h,actorId)&&h.location.kind==='equipped'&&h.location.slotId===slot);
+    if(!h||locked(s,h.itemRecordId)>0)return fail('unavailable');
+    ensureActor(s,worldOwner,'world');
+    const {x,y,z}=position;
+    h.ownerId=worldOwner;h.location={kind:'world',holderId:worldOwner,regionId,point:{x,y,z}};
+    return {ok:true,recordId:h.itemRecordId};
+   },{persist:true,event:{action:'equipment-dropped',actorId}});
+  },
+  nearbyDrops(regionId,position,reach,accept=()=>true){
+   if(!point(position)||!Number.isFinite(reach)||reach<0)return [];
+   const s=state();
+   return s.holdings.flatMap(h=>{
+    const l=h.location;
+    if(l.kind!=='world'||l.regionId!==regionId||!near(position,l.point,reach))return [];
+    const r=record(s,h.itemRecordId);
+    return accept(def(r.definitionId),r)?[{recordId:r.id,definitionId:r.definitionId,point:{...l.point}}]:[];
+   }).sort((a,b)=>Math.hypot(a.point.x-position.x,a.point.y-position.y,a.point.z-position.z)-
+    Math.hypot(b.point.x-position.x,b.point.y-position.y,b.point.z-position.z)||a.recordId.localeCompare(b.recordId));
+  },
+  collectDrop({actorId=player,recordId,regionId,point:position,reach=1.6,slot,accept=()=>true}){
+   if(!point(position)||!Number.isFinite(reach)||reach<0||slot!==undefined&&!slots.includes(slot))return fail('invalid_pickup');
+   return change(s=>{
+    const h=holding(s,recordId),r=record(s,recordId),l=h?.location;
+    if(!r||!wallet(s,actorId)||actorId===worldOwner||l?.kind!=='world'||l.regionId!==regionId||
+       !near(position,l.point,reach)||locked(s,recordId)>0||!accept(def(r.definitionId),r))return fail('unavailable');
+    if(slot!==undefined&&(r.usageType!=='long_use'||r.wear===100||
+       s.holdings.some(h=>owns(h,actorId)&&h.location.kind==='equipped'&&h.location.slotId===slot)))return fail('invalid_equipment');
+    h.ownerId=actorId;h.location=slot===undefined?location(actorId):{kind:'equipped',holderId:actorId,slotId:slot};
+    return {ok:true,record:merge(s,r,actorId)};
+   },{persist:true,event:{action:'world-item-collected',actorId}});
   },
   claimWorldReward(receipt,items){
    if(!validId(receipt)||!Array.isArray(items)||!items.length||items.some(([id,n])=>!def(id)||!safe(n,1)))return fail('invalid_reward');

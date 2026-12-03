@@ -22,3 +22,12 @@ vm.runInNewContext(sw,{self:worker,URL,caches:{open:async()=>({put:async()=>{put
 install({waitUntil:p=>wait=p});await wait;
 assert(fetches>40&&fetches===puts);assert(maxActive<=3);
 console.log('PASS PWA starts after required creator closes; maximum '+maxActive+' precache downloads');
+
+// A missing encounter model cannot reject the new application shell.
+const written=new Set();
+vm.runInNewContext(sw,{self:worker,URL,caches:{open:async()=>({put:async url=>written.add(url)})},
+ fetch:async url=>url.endsWith('skeleton_guard.glb')?{ok:false,status:404}:{ok:true,type:'basic'}});
+install({waitUntil:p=>wait=p});await wait;
+assert([...written].some(url=>url.endsWith('/game.js')));
+assert(![...written].some(url=>url.endsWith('skeleton_guard.glb')));
+console.log('PASS PWA shell installs without optional encounter model');

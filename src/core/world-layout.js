@@ -1,3 +1,4 @@
+import {serneldRaidHours} from './serneld-content.js';
 import {serneldPads} from './serneld-layout.js';
 import {migrateKaelLocation} from './world-location-migration.js';
 
@@ -18,7 +19,11 @@ function starterPlacements(){
 }
 function starterResidents(){
   return [
-    {id:'starter-vendor-01',name:'상인',title:'상인',role:'vendor',dialogueRole:'vendor',day:[[0,'market','stand'],[8,'market','work'],[19,'market','stand']],lines:{first:'주변에서 찾은 재료를 가져오면 살펴볼게요.',day:['가져온 물건의 값을 확인해 보세요.'],night:['오늘도 필요한 물건을 살펴보세요.']}},
+    {id:'starter-vendor-01',name:'상인',title:'상인',role:'vendor',dialogueRole:'vendor',day:[[0,'market','stand'],[8,'market','work'],[19,'market','stand']],
+     dayVariants:[
+      {signal:'serneld_raid',minimum:1,day:[[0,'home','hide']]},
+      {signal:'serneld_road_safe',minimum:1,day:[[0,'market','stand'],[8,'market','work'],[11,'northTrade','work'],[18,'market','work'],[21,'market','stand']]}
+     ],lines:{first:'주변에서 찾은 재료를 가져오면 살펴볼게요.',day:['가져온 물건의 값을 확인해 보세요.'],night:['오늘도 필요한 물건을 살펴보세요.']}},
     {id:'starter-smith-01',name:'대장장이',title:'대장장이',role:'smith',dialogueRole:'smith',day:[[0,'workshop','stand'],[7,'workshop','work'],[20,'workshop','stand']],lines:{first:'장비가 필요하면 살펴보고 가세요.',day:['손에 맞는 장비가 중요하지.'],night:['필요한 장비가 있으면 말해요.']}}
   ];
 }
@@ -69,7 +74,11 @@ export function stageWorldLocation(data,region,player,waterLevel,contacts) {
 // Preserve retired scheduler data and the serial high-water mark shared with the item ledger.
 export function stageStarterLivingState(data,worldTick){
   const regionId='sernbeld-starter';
-  if(data.livingWorldRegionId===regionId)return data;
+  if(data.livingWorldRegionId===regionId){
+   const vendor=data.npcStates?.['starter-vendor-01'];
+   if(vendor?.needs?.serneld_memorial!==0||data.livingWorld?.requests?.some(q=>q.policyId==='serneld_memorial_delivery'))return data;
+   return {...data,npcStates:{...data.npcStates,'starter-vendor-01':{...vendor,needs:{...vendor.needs,serneld_memorial:100}}}};
+  }
   if(data.livingWorldRegionId!==undefined||Object.hasOwn(data,'retiredKaelLivingWorld'))throw Error('Unexpected living-world region/archive');
   const old=data.livingWorld;
   if(!Number.isSafeInteger(worldTick)||worldTick<0)throw Error('Invalid starter clock');
@@ -80,11 +89,21 @@ export function stageStarterLivingState(data,worldTick){
 // Reuse the existing one-time delivery policy, not a new economy mechanic.
 export function createStarterLivingContent(regionId){
   const need='starter_mugwort_supply',memorial='serneld_memorial';
-  return {definitions:{
-    needs:[{id:need,min:0,max:100,initial:80,perTick:0,threshold:60},{id:memorial,min:0,max:100,initial:0,perTick:0,threshold:60}],
+  return {societyHandlers:{
+    roadSafe:({data})=>Number(data.serneld?.isKingDefeated===true),
+    nightRaid:({at,data})=>{
+     const hour=(at%1440)/60,[start,end]=serneldRaidHours;
+     return Number(!data.serneld?.isKingDefeated&&hour>=start&&hour<end);
+    }
+   },definitions:{
+    regionSignalTypes:[
+     {id:'serneld_road_safe',handlerId:'roadSafe',regionIds:[regionId],min:0,max:1},
+     {id:'serneld_raid',handlerId:'nightRaid',regionIds:[regionId],min:0,max:1}
+    ],
+    needs:[{id:need,min:0,max:100,initial:80,perTick:0,threshold:60},{id:memorial,min:0,max:100,initial:100,perTick:0,threshold:60}],
     profiles:[{id:'starter-vendor-01',regionId,roleId:null,tags:['vendor',need,memorial],needWeights:{[need]:1,[memorial]:1}}],
     relationPolicies:[{id:'starter_delivery_trust',min:-20,max:20,delta:2,cooldownTicks:60}],
     requestPolicies:[{id:need+'_delivery',needKey:need,tags:[need],selector:{definitionId:'roadside_mugwort'},quantity:2,minimumQuality:40,reward:6,ttlTicks:10080,needDelta:-100,label:'길뚝쑥 납품',relationPolicyId:'starter_delivery_trust'},
-     {id:memorial+'_delivery',needKey:memorial,tags:[memorial],selector:{definitionId:'serneld_banner'},quantity:1,minimumQuality:0,reward:20,ttlTicks:10080,needDelta:-100,label:'옛 문장 기록 기증',relationPolicyId:'starter_delivery_trust'}]
+     {id:memorial+'_delivery',needKey:memorial,requiredSignal:{id:'serneld_road_safe',minimum:1},tags:[memorial],selector:{definitionId:'serneld_banner'},quantity:1,minimumQuality:0,reward:20,ttlTicks:10080,needDelta:-100,label:'옛 문장 기록 기증',relationPolicyId:'starter_delivery_trust'}]
   }};
 }

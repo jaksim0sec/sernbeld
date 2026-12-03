@@ -11,9 +11,8 @@ export function createRegionLifecycle({registry, save, events} = {}) {
     return root && typeof root === 'object' && !Array.isArray(root) &&
       Object.hasOwn(root, id) && root[id] && typeof root[id] === 'object' ? root[id] : null;
   };
-  function mount(id, descriptions) {
+  function registerEntries(id, descriptions) {
     if (!valid(id) || !Array.isArray(descriptions)) throw new TypeError('Invalid region or entries');
-    if (regions.has(id)) throw new Error('Region already mounted: ' + id);
     const ids = new Set();
     const entries = descriptions.map(entry => {
       if (!entry || !valid(entry.id) || !valid(entry.kind) || entry.ref == null || ids.has(entry.id) ||
@@ -38,8 +37,20 @@ export function createRegionLifecycle({registry, save, events} = {}) {
       for (const eid of registered) registry.remove(eid);
       throw error;
     }
+    return entries;
+  }
+  function mount(id, descriptions) {
+    if (regions.has(id)) throw new Error('Region already mounted: ' + id);
+    const entries = registerEntries(id, descriptions);
     regions.set(id,{entries,active:true});
     events?.emit('region.activated',{region:id,count:entries.length});
+    return entries.length;
+  }
+  function attach(id, descriptions) {
+    const region = regions.get(id);
+    if (!region?.active) throw new Error('Region is not active: ' + id);
+    const entries = registerEntries(id, descriptions);
+    region.entries.push(...entries);
     return entries.length;
   }
   function checkpoint(id) {
@@ -65,7 +76,7 @@ export function createRegionLifecycle({registry, save, events} = {}) {
   function checkpointActive() {
     for (const [id,region] of regions) if (region.active) checkpoint(id);
   }
-  function suspend(id) {
+  function suspend(id, {persist=true}={}) {
     const region = regions.get(id);
     if (!region || !region.active) return false;
     checkpoint(id);
@@ -74,7 +85,7 @@ export function createRegionLifecycle({registry, save, events} = {}) {
       registry.remove(e.id);
       e.setActive?.(false);
     }
-    save.write?.();
+    if (persist) save.write?.();
     events?.emit('region.suspended',{region:id,count:region.entries.length});
     return true;
   }
@@ -108,9 +119,23 @@ export function createRegionLifecycle({registry, save, events} = {}) {
     const current=registry.get(entityId);
     if(current?.region!==fromId)return false;
     registry.remove(entityId);
-    registry.register({...current,region:toId});
+    try {registry.register({...current,region:toId});}
+    catch (error) {registry.register(current);throw error;}
     to.entries.push(...from.entries.splice(index,1));
     return true;
+  }
+  function travel(entityId,fromId,toId) {
+    if (registry.get(entityId)?.region!==fromId||!regions.has(toId)||fromId===toId) return false;
+    const destinationWasActive=regions.get(toId).active;
+    if (!destinationWasActive) resume(toId);
+    try {
+      if (transfer(entityId,fromId,toId)) return true;
+    } catch (error) {
+      if (!destinationWasActive) suspend(toId,{persist:false});
+      throw error;
+    }
+    if (!destinationWasActive) suspend(toId,{persist:false});
+    return false;
   }
   function unmount(id) {
     const region = regions.get(id);
@@ -121,7 +146,7 @@ export function createRegionLifecycle({registry, save, events} = {}) {
     return true;
   }
   return {
-    mount, checkpoint, checkpointActive, suspend, resume, unmount, transfer,
+    mount, attach, checkpoint, checkpointActive, suspend, resume, unmount, transfer, travel,
     isActive(id) {return regions.get(id)?.active === true;},
     isMounted(id) {return regions.has(id);}
   };

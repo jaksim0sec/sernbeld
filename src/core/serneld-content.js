@@ -41,10 +41,11 @@ export const serneldProfiles=Object.freeze({
  ROYAL_GUARD:{tier:4,name:'잊혀진 왕좌의 파수꾼',equipment:'skeleton_soldier_sword',fragment:'sword.cleave',health:135,attackRange:1.75,standby:2.3,speed:1.5,cooldown:.95,opening:.5,armor:'royal',scale:1.32},
  SKELETON_KING:{tier:4,name:'세르넬드의 마지막 왕',equipment:'skeleton_king_open_grimoire',health:16,passive:true,scale:1.12}
 });
+export const serneldRaidHours=Object.freeze([21,24]);
 const unit=(roleTag,id,x,z)=>({roleTag,id:'serneld:'+id,x,z});
 export const serneldEncounters=[
- {bounds:{x0:4,x1:21,z0:-45,z1:-29},roles:[unit('SWORDSMAN','scout-a',11,-35),unit('SWORDSMAN','scout-b',14,-36.3),unit('ARCHER','scout-c',17,-39.8)]},
- {bounds:{x0:20,x1:46,z0:-45,z1:-24},roles:[unit('SWORDSMAN','camp-a',31.8,-33.2),unit('HEAVY_INFANTRY','camp-b',28.7,-32.6),unit('MAGE_COMMANDER','camp-c',32,-37)]},
- {bounds:{x0:42,x1:63,z0:-39,z1:-27},roles:[unit('TOMB_WARDEN','warden',52,-33)]},
- {bounds:{x0:-167,x1:-137,z0:-45,z1:-24},roles:[unit('ROYAL_GUARD','guard',-148,-34),unit('SKELETON_KING','king',-157,-34)],sanctum:true}
+ {id:'scouts',ambush:[6,19],raid:{hours:serneldRaidHours,destination:{x:10,z:-12}},bounds:{x0:4,x1:21,z0:-45,z1:-29},roles:[unit('SWORDSMAN','scout-a',11,-35),unit('SWORDSMAN','scout-b',14,-36.3),unit('ARCHER','scout-c',17,-39.8)]},
+ {id:'camp',support:true,postLiberationBounds:{x0:25,x1:40,z0:-41,z1:-28},bounds:{x0:20,x1:46,z0:-45,z1:-24},roles:[{...unit('SWORDSMAN','camp-a',31.8,-33.2),postLiberationRecovery:true},unit('HEAVY_INFANTRY','camp-b',28.7,-32.6),unit('MAGE_COMMANDER','camp-c',32,-37)]},
+ {id:'scouts',ambush:[6,19],raid:{hours:serneldRaidHours,destination:{x:10,z:-12}},bounds:{x0:42,x1:63,z0:-39,z1:-27},roles:[unit('TOMB_WARDEN','warden',52,-33)]},
+ {id:'sanctuary',yaw:Math.PI/2,bounds:{x0:-167,x1:-137,z0:-45,z1:-24},roles:[unit('ROYAL_GUARD','guard',-148,-34),unit('SKELETON_KING','king',-157,-34)],sanctum:true}
 ];

@@ -64,7 +64,7 @@
 - [ ] **정식 아이템 에셋 제작: 임시 활 (trial_bow)** — 임시 SVG `icon.svgPath` 및 3D `MODELS`는 [gameplay.part.js](../../src/gameplay/gameplay.part.js), [카탈로그](../catalog/trial-combat-items.json). 무기 진행 정책 합의 후 정식 아이콘/장착 3D 모델 교체 및 실제 장착·시각 확인. 임시 등록만 승인.
 - [ ] **정식 아이템 에셋 제작: 임시 마법봉 (trial_wand)** — 임시 SVG `icon.svgPath` 및 3D `MODELS`는 [gameplay.part.js](../../src/gameplay/gameplay.part.js), [카탈로그](../catalog/trial-combat-items.json). 무기 진행 정책 합의 후 정식 아이콘/장착 3D 모델 교체 및 실제 장착·시각 확인. 임시 등록만 승인.
 
-- [ ] **세르넬드 시각·실기기 검증** ([BONE-001](../tasks/active/BONE-001.md)): 유골 자세, 손잡이 및 두 페이즈 가독성을 검토하고 게임 플레이 중 S22급에서 동시 1/3/6기 프레임과 입력을 확인한다.
+- [ ] **세르넬드 시각·실기기 검증** ([BONE-001](../tasks/active/BONE-001.md)): 목재 서식지의 생활 흔적과 계층별 실루엣·소품, 실제로 떨어진 무기의 표현, 두 페이즈의 전투 신호를 검토한다. S22급에서 동시 1/3/6기 프레임과 입력, 신규 캐릭터의 무보조 진행을 확인한다.
 
 - [ ] **정식 아이템 에셋 제작: 세르넬드 보수검 (skeleton_soldier_sword)** — [임시 SVG 정의](../../src/core/serneld-content.js), [카탈로그](../catalog/serneld.json). 첨부 장착 GLB의 그립·재질·정식 아이콘 최종 검수, 교체 후 실제 동선·장착 또는 회수 확인.
 - [ ] **정식 아이템 에셋 제작: 세르넬드 감은 활 (skeleton_archer_bow)** — [임시 SVG 정의](../../src/core/serneld-content.js), [카탈로그](../catalog/serneld.json). 첨부 장착 GLB의 그립·재질·정식 아이콘 최종 검수, 교체 후 실제 동선·장착 또는 회수 확인.

@@ -99,6 +99,7 @@ export function createLivingWorldRuntime({save,getDefinitions,regionId,residents
   return {...context,npcId:id,regionId,role:n.dialogueRole??n.role??profile.roleId,tags:[...new Set([...(profile.tags??[]),...(n.dialogueRole?[n.dialogueRole]:[])])],met:!!save.data.met?.[id],affinity:state?.relationships?.player?.affinity??0,knownEvents:lastResult.ok&&!pending?society.knownEvents(save.data,id):[],now:gameClockTick(clock)??0};
  }
  return {ok:true,managed:id=>managed.has(id),update,canTalk,beginTalk,topicContext,
+  regionSignal:id=>save.data.livingWorld.regionSignals[regionId]?.[id],
   resolveTopics:(id,context={},options={})=>{const x=topicContext(id,context);if(!x)return {topics:[],services:[]};
    const result=topics.resolve(x,options),group=participationContext(id),graph=graphGroupTopic(registry,group,npcId=>society.knownEvents(save.data,npcId),x);
    if(graph&&(!options.onlyTemplateId||options.onlyTemplateId===graph.template.id)&&(options.ignoreCooldown||!graph.template.cooldown||!Object.hasOwn(x.lastTopicTicks??{},graph.template.id)||x.now-x.lastTopicTicks[graph.template.id]>=graph.template.cooldown))result.topics.push(graph);

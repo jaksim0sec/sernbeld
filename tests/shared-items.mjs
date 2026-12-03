@@ -215,3 +215,33 @@ for(const [legacy,id] of Object.entries({common:'normal',uncommon:'high',rare:'r
 }
 if(getGrade('unknown')!==null||itemDefinitionGrade('unknown')!==null||!Object.isFrozen(getGrade('high')))throw Error('invalid grade contract');
 console.log('PASS shared grade palette and legacy mapping');
+
+function looseEquipmentTest(){
+ const assert=(condition,message)=>{if(!condition)throw Error(message)};
+ const defs=extendItemDefinitions({sword:{kind:'weapon',name:'Sword',rarity:'common',value:15,dmg:14,rate:1.6,reach:2}});
+ const save={data:{},write:()=>true};
+ const items=createItemRuntime(save,()=>defs);
+ const owner='creature:first',second='creature:second',regionId='test-region',point={x:3,y:12,z:-4};
+ const input={actorId:owner,slot:'right',regionId,point};
+ const {record}=items.seedEquipment(owner,'sword','right');
+ assert(items.seedEquipment(owner,'sword','right').record.id===record.id,'repeat initial seed');
+ assert(items.seedEquipment(second,null,'right').ok,'legacy owner marked without weapon');
+ assert(!items.seedEquipment(second,'sword','right').record,'legacy claim never recreates equipment');
+ save.write=()=>false;
+ assert(!items.dropEquipped(input).ok&&items.equipped('right',owner).id===record.id,'drop rollback');
+ save.write=()=>true;
+ assert(items.dropEquipped(input).recordId===record.id,'same record dropped');
+ assert(!items.dropEquipped(input).ok&&!items.seedEquipment(owner,'sword','right').record,'no duplication during revival');
+ const reload=createItemRuntime({data:JSON.parse(JSON.stringify(save.data)),write:()=>true},()=>defs);
+ assert(reload.nearbyDrops(regionId,point,1)[0]?.recordId===record.id,'drop survives reload');
+ assert(!reload.collectDrop({recordId:record.id,point,regionId:'other-region'}).ok,'wrong region denied');
+ assert(!reload.collectDrop({recordId:record.id,regionId,point:{...point,y:point.y+3}}).ok,'distance checked in all axes');
+ assert(!reload.collectDrop({recordId:record.id,regionId,point,accept:()=>false}).ok,'incompatible pickup denied');
+ assert(reload.collectDrop({actorId:second,recordId:record.id,regionId,point,slot:'right'}).record.id===record.id,'scavenger claims the same instance');
+ assert(!reload.collectDrop({recordId:record.id,regionId,point}).ok,'competing claimant cannot duplicate item');
+ assert(reload.equipped('right',second).id===record.id&&reload.snapshot().records.length===1,'single persistent owner and record');
+ assert(reload.dropEquipped({...input,actorId:second}).ok,'second actor drops the same record');
+ assert(reload.collectDrop({recordId:record.id,regionId,point}).record.id===record.id,'player claims actual dropped instance');
+}
+looseEquipmentTest();
+console.log('PASS shared loose equipment: seed, migration, region, distance, rollback, contention and reload');

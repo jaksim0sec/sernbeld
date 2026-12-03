@@ -59,6 +59,10 @@ export function createLivingWorldRegistry({handlers=[],regions=[],places=[],soci
   }
   for(const p of next.requestPolicies.values()){
    ref('requestPolicies',p.id,'needs',p.needKey);
+   if(p.requiredSignal!==undefined){
+    const gate=p.requiredSignal,signal=object(gate)&&next.regionSignalTypes.get(gate.id);
+    if(!signal||!number(gate.minimum)||gate.minimum<signal.min||gate.minimum>signal.max)fail('requestPolicies',p.id,'invalid required signal');
+   }
    if(p.relationPolicyId!==undefined)ref('requestPolicies',p.id,'relationPolicies',p.relationPolicyId);
    if(!ids(p.tags)||!object(p.selector)||!id(p.selector.definitionId)||!tick(p.quantity)||p.quantity<1||!tick(p.minimumQuality)||p.minimumQuality>100||!tick(p.reward)||!tick(p.ttlTicks)||p.ttlTicks<1||!number(p.needDelta)||p.needDelta>=0||typeof p.label!=='string'||!p.label.trim())fail('requestPolicies',p.id,'invalid request policy');
   }

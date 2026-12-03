@@ -1,5 +1,5 @@
 import {createSerneldItems,serneldArchive,serneldWeaponAssets} from './src/core/serneld-content.js';
-import {createSerneldPlacements,sanctuaryArrival,sanctuaryId,storySites} from './src/core/serneld-layout.js';
+import {caveReturn,createSerneldPlacements,sanctuaryArrival,sanctuaryId,storySites} from './src/core/serneld-layout.js';
 import {createSerneldRuntime} from './src/core/serneld-runtime.js';
 import {loadStudioSource,loadStudioLod} from './src/entities/character/studio-source.js';
 import {createTrainingDefinitions,createTrainingPresentation,trainingWeaponIds} from './src/entities/character/training-weapons.js';
@@ -6075,8 +6075,9 @@ var Townsfolk = class {
     }
   }
   entry(def, h) {
-    let e = def.day[0];
-    for (const d of def.day) if (d[0] <= h) e = d;
+    const schedule=def.dayVariants?.find(v=>this.living?.regionSignal?.(v.signal)>=v.minimum)?.day??def.day;
+    let e = schedule[0];
+    for (const d of schedule) if (d[0] <= h) e = d;
     return e;
   }
   spot(n, e) {
@@ -8752,8 +8753,7 @@ async function boot() {
   const serneldPlacements=createSerneldPlacements();
   const stone=(color,options={})=>new MeshStandardMaterial({color,roughness:.88,...options});
   const ruinMaterials={wall:stone(0x505956,{emissive:0x3a433d,emissiveIntensity:.23}),trim:stone(0x777f70,{emissive:0x69706a,emissiveIntensity:.14}),floor:stone(0x6f7967),rock:stone(0x657067,{emissive:0x43483f,emissiveIntensity:.12}),cloth:stone(0x4a586f,{side:DoubleSide}),wood:stone(0x635443)};
-  mountWorldPlacements(scene,region.id,serneldPlacements.field,ruinMaterials);
-  let sanctuaryBatch=null;
+
   if(legacyFixture)scene.add(buildKael(region));
   const cutstoneBridge = legacyFixture?createCutstoneBridge(scene, region.landmarks.find((l) => l.kind === "arcade")):null;
   const waypoints = buildWaypoints(region);
@@ -8933,7 +8933,7 @@ async function boot() {
   }
   folk.restoreActivity(cachedResidentActivity,region.id,clock);
   const view = new ViewModel(camera);
-  let serneld;
+  let serneld,serneldLoad='loading';
   const combat = new Combat({player,rig,ui,view,onDown: (lost) => {
     serneld?.setInside(false);
     const m=legacyFixture?region.places.monastery:null;
@@ -8991,64 +8991,74 @@ async function boot() {
       regionEntries.push({id:profile.id,kind:'opponent',ref:actor,capabilities:{combat:enemy.combat,stats:enemy.stats},setActive:active=>active?enemy.start():enemy.leave()});
     }
   }else worldMotions.catch(error=>console.error('Combat reaction assets',error));
-  const [motions,{createLabCombatant},{loadSkeletonRig,createSkeletonRig},{createSerneldVisuals,addSerneldArmor}]=await Promise.all([
-   worldMotions,import('./src/entities/character/lab-combatant.js'),import('./src/entities/character/skeleton-rig.js'),import('./src/entities/character/serneld-visuals.js')
-  ]);
-  const skeleton=await loadSkeletonRig(url=>new GLTFLoader().loadAsync(url));
-  const scenery=createSerneldVisuals(three_module_exports,scene,storySites);
-  const scopedGate=event=>{
-   clearTimeout(hud.hintTimer);hud.el.hint.textContent=event;hud.el.hint.classList.remove('gone');
-   hud.hintTimer=setTimeout(()=>hud.hideHint(),3400);
-  };
-  let gate;
-  const vendor=folk.list.find(n=>n.def.id==='starter-vendor-01');
-  const liberateTrade=()=>{
-   if(vendor)vendor.def.day=[[0,'market','stand'],[8,'market','work'],[11,'northTrade','work'],[18,'market','work'],[21,'market','stand']];
-   const need=Save.data.npcStates?.['starter-vendor-01']?.needs;
-   if(need&&need.serneld_memorial===0&&!Save.data.livingWorld?.requests.some(q=>q.policyId==='serneld_memorial_delivery'))need.serneld_memorial=100;
-  };
-  serneld=createSerneldRuntime({save:Save,regionId:region.id,registry:WorldEntities,regions:WorldRegions,resolver:combat.resolver,inventory:Inventory,
-   item:id=>ITEMS[id],clock,player,teleport:t=>teleport({...t,y:12}),ray:maktwoWorldRay,
-   spawn(profile,scope,combatPolicy){
-    const actor=createSkeletonRig(three_module_exports,skeleton);actor.group.name=profile.id;actor.squad=profile.squad;
-    if(profile.squad===1)actor.campActivity=()=>clock.hour>=19||clock.hour<5?profile.roleTag==='SWORDSMAN'?'mending':'rest':null;
-    const allegiance=new Mesh(new TorusGeometry(.105,.012,5,15),new MeshBasicMaterial({color:0x77efda}));
-    allegiance.position.set(0,.03,.085);allegiance.visible=false;actor.B.ribcage.add(allegiance);
-    actor.setAllegiance=team=>{allegiance.visible=team==='player';};
-    actor.group.scale.setScalar(profile.scale??1);addSerneldArmor(three_module_exports,actor,profile);scene.add(actor.group);
-    const ground=(x,z,y)=>playerFootSurface(x,z,Number.isFinite(y)?y:12);
-    const canSee=(a,b)=>{
-     const from={x:a.x,y:a.y+profile.contactHeight,z:a.z},dir=new Vector3(b.x-from.x,b.y+.65-from.y,b.z-from.z),d=dir.length();
-     return d<.05||maktwoWorldRay(from,dir.divideScalar(d),d)>=d-.06;
-    };
-    return createLabCombatant({T:three_module_exports,profile,actor,regionId:scope,registry:WorldEntities,motions,resolver:combat.resolver,
-     ground,canSee,combatPolicy,solveFoot:avatars.solveCombatFoot,
-     canMove:(from,to,body)=>!playerContacts(to.x,to.z,to.y,[],body.radius,null,from).length&&
-      !(WorldCollision?.staticSweep(from.x,from.z,from.y,to.x-from.x,to.z-from.z,null,body.radius,body.height)?.length),
-     makeEquipment:id=>makeEquipmentMesh(ITEMS[id],view.mat),resolveEquipment:id=>ITEMS[id],
-     onWindup:(p,...cue)=>impacts.windup(p,...cue),escape:{radius:PLAYER.radius,speed:PLAYER.walk}});
-   },
-   read:book=>ui.say({id:'serneld-record',name:book.title,title:'기록'},book.text),notify:scopedGate,onLiberated:liberateTrade,
-   onGate(open){if(open){gate?.dispose();gate=null;}else if(!gate)gate=mountWorldPlacements(scene,region.id,serneldPlacements.gate,ruinMaterials);},
-   draw:(...args)=>scenery.draw(...args)
-  });
-  const skeletonEntries=serneld.ready();
-  regionEntries.push(...skeletonEntries.field);
-  if(!legacyFixture){WorldRegions.mount(region.id,regionEntries);for(const n of folk.list)n.lineI=NpcState.ensure(n.def.id,region.id,n.lineI).lineI;}
-  WorldRegions.mount(sanctuaryId,skeletonEntries.sanctuary);
-  WorldRegions.suspend(sanctuaryId);
-  GameEvents.on('region.activated',({region:id})=>{
-   if(id===sanctuaryId&&!sanctuaryBatch)sanctuaryBatch=mountWorldPlacements(scene,region.id,serneldPlacements.sanctuary,ruinMaterials);
-  });
-  GameEvents.on('region.suspended',({region:id})=>{
-   if(id===sanctuaryId){sanctuaryBatch?.dispose();sanctuaryBatch=null;}
-  });
-  const saveBeforeSerneld=Save.beforeWrite;
-  Save.beforeWrite=()=>{Save.data.serneld=serneld.state;saveBeforeSerneld();};
-  serneld.syncPost();
-  explore.providers.push(p=>serneld.candidate(p));
+  if(!legacyFixture)WorldRegions.mount(region.id,regionEntries);
+  async function loadSerneld(){
+   const [motions,{createLabCombatant},{loadSkeletonRig,createSkeletonRig},{createSerneldVisuals,addSerneldArmor}]=await Promise.all([
+    worldMotions,import('./src/entities/character/lab-combatant.js'),import('./src/entities/character/skeleton-rig.js'),import('./src/entities/character/serneld-visuals.js')
+   ]);
+   const skeleton=await loadSkeletonRig(url=>new GLTFLoader().loadAsync(url));
+   mountWorldPlacements(scene,region.id,serneldPlacements.field,ruinMaterials);
+   const scenery=createSerneldVisuals(three_module_exports,scene,storySites);
+   let chamberMounted=false;
+   function scope(id){
+    WorldCollision?.setRegion(id);
+    if(id!==sanctuaryId||chamberMounted)return;
+    const collisionId=sanctuaryId+':floor';
+    try{
+     WorldCollision?.analyticalGround({collisionId,bounds:{min:[-166,11.95,-42],max:[-137,12.05,-26]},
+      sample:(x,z)=>({point:[x,12,z],featureId:'sanctuary-floor',geometricNormal:[0,1,0]})});
+     mountWorldPlacements(scene,id,serneldPlacements.sanctuary,ruinMaterials);
+     chamberMounted=true;
+    }catch(error){WorldCollision?.remove(collisionId);throw error;}
+   }
+   const scopedGate=event=>{
+    clearTimeout(hud.hintTimer);hud.el.hint.textContent=event;hud.el.hint.classList.remove('gone');
+    hud.hintTimer=setTimeout(()=>hud.hideHint(),3400);
+   };
+   let gate;
+   const runtime=createSerneldRuntime({save:Save,regionId:region.id,regions:WorldRegions,resolver:combat.resolver,inventory:Inventory,
+    item:id=>ITEMS[id],clock,player,onScope:scope,teleport:t=>teleport({...t,y:12}),ray:maktwoWorldRay,
+    spawn(profile,scope,combatPolicy){
+     const actor=createSkeletonRig(three_module_exports,skeleton);actor.group.name=profile.id;actor.squad=profile.squad;
+     if(profile.squad==='camp')actor.campActivity=()=>clock.hour>=19||clock.hour<5?profile.roleTag==='SWORDSMAN'?'mending':'rest':null;
+     const allegiance=new Mesh(new TorusGeometry(.105,.012,5,15),new MeshBasicMaterial({color:0x77efda}));
+     allegiance.position.set(0,.03,.085);allegiance.visible=false;actor.B.ribcage.add(allegiance);
+     actor.setAllegiance=team=>{allegiance.visible=team==='player';};
+     actor.group.scale.setScalar(profile.scale??1);addSerneldArmor(three_module_exports,actor,profile);scene.add(actor.group);
+     const ground=(x,z,y)=>playerFootSurface(x,z,Number.isFinite(y)?y:12);
+     const canSee=(a,b)=>{
+      const from={x:a.x,y:a.y+profile.contactHeight,z:a.z},dir=new Vector3(b.x-from.x,b.y+.65-from.y,b.z-from.z),d=dir.length();
+      return d<.05||maktwoWorldRay(from,dir.divideScalar(d),d)>=d-.06;
+     };
+     return createLabCombatant({T:three_module_exports,profile,actor,regionId:scope,registry:WorldEntities,motions,resolver:combat.resolver,
+      ground,canSee,combatPolicy,tracksEquipment:true,solveFoot:avatars.solveCombatFoot,
+      canMove:(from,to,body)=>!playerContacts(to.x,to.z,to.y,[],body.radius,null,from).length&&
+       !(WorldCollision?.staticSweep(from.x,from.z,from.y,to.x-from.x,to.z-from.z,null,body.radius,body.height)?.length),
+      makeEquipment:id=>makeEquipmentMesh(ITEMS[id],view.mat),resolveEquipment:id=>ITEMS[id],
+      onWindup:(p,...cue)=>impacts.windup(p,...cue),escape:{radius:PLAYER.radius,speed:PLAYER.walk}});
+    },
+    read:book=>ui.say({id:'serneld-record',name:book.title,title:'기록'},book.text),notify:scopedGate,
+    onGate(open){if(open){gate?.dispose();gate=null;}else if(!gate)gate=mountWorldPlacements(scene,region.id,serneldPlacements.gate,ruinMaterials);},
+    draw:(...args)=>scenery.draw(...args)
+   });
+   const skeletonEntries=runtime.ready();
+   WorldRegions.attach(region.id,skeletonEntries.field);
+   WorldRegions.mount(sanctuaryId,skeletonEntries.sanctuary);
+   WorldRegions.suspend(sanctuaryId,{persist:false});
+   runtime.syncPost();
+   serneld=runtime;
+   explore.providers.push(p=>serneld.candidate(p));
+   if(savedChamber){
+    if(player.teleportId===recoveryTeleport&&player.pos.distanceToSquared(recoveryPosition)<.09&&runtime.setInside(true)){
+     player.teleport(sp[0],sp[2],roomYaw,initialViewPitch(avatars.mode==='third',player.mode),sp[1]);
+     if(playerContacts(player.pos.x,player.pos.z,player.pos.y).length)teleport({...sanctuaryArrival,y:12});
+    }else runtime.state.inSanctuary=false;
+    persist();
+   }
+   serneldLoad='ready';
+  }
   const worldActorContacts=()=>{
-   const bodies=serneld.inside?serneld.contacts():[...worldOpponents.filter(e=>e.combat.alive()).map(e=>e.combat.body()),...serneld.contacts()];
+   const bodies=serneld?.inside?serneld.contacts():[...worldOpponents.filter(e=>e.combat.alive()).map(e=>e.combat.body()),...serneld?.contacts()??[]];
    return bodies.map(b=>({type:'cyl',x:b.x,z:b.z,r:b.radius,bot:b.y,top:b.y+b.height,walk:false}));
   };
   let previousView;
@@ -9181,10 +9191,11 @@ async function boot() {
       return;
     }
     if(page==="info"){
-      if(serneld.state.books.length){
+      const discovered=serneld?.state.books??Save.data.serneld?.books??[];
+      if(discovered.some(id=>Object.hasOwn(serneldArchive,id))){
        heading('발견한 기록');
-       for(const id of serneld.state.books){
-        const book=serneldArchive[id];
+       for(const id of discovered){
+        const book=serneldArchive[id];if(!book)continue;
         body.append(menuButton(book.title,'ui-info',()=>{ui.close(ui.travel);ui.say({id:'serneld-record:'+id,name:book.title,title:'기록'},book.text);},'system-menu-link'));
        }
       }
@@ -9216,13 +9227,17 @@ async function boot() {
   });
   rig.motion = Save.data.settings.motion;
   const sp = Save.data.pos, firstLaunch = !Save.data.intro;
-  if(sp&&serneld.state.wardenDefeated&&serneld.state.inSanctuary&&sp[0]>-166&&sp[0]<-137&&sp[2]>-42&&sp[2]<-26)serneld.setInside(true);
+  const savedChamber=!firstLaunch&&sp?.every(Number.isFinite)&&Save.data.serneld?.wardenDefeated===true&&
+   Save.data.serneld.inSanctuary===true&&sp[0]>-166&&sp[0]<-137&&sp[2]>-42&&sp[2]<-26;
+  const roomYaw=Save.data.yaw;
   if (firstLaunch) teleport({ ...region.arrival });
+  else if (savedChamber)teleport({...caveReturn,y:12});
   else if (sp) {
     player.teleport(sp[0], sp[2], Save.data.yaw,initialViewPitch(avatars.mode==='third',player.mode),Number.isFinite(sp[1])?sp[1]:null);
     if(!legacyFixture&&playerContacts(player.pos.x,player.pos.z,player.pos.y).length)teleport({...region.spawn});
   }
   else teleport({ ...region.spawn });
+  const recoveryTeleport=player.teleportId,recoveryPosition=player.pos.clone();
   miniMap.update(player, performance.now());
   const persist = () => {
     Save.data.pos = [player.pos.x, player.pos.y, player.pos.z];
@@ -9402,12 +9417,12 @@ async function boot() {
     }
     rig.updateView(dt,cameraTarget.engaged&&avatars.mode==="third",player.swimming,combat.castLocked||!!combat.swing?.customVisual||!!combat.approach);
     if(player.traversal){combat.swing=null;combat.queued=false;}
-    if(worldOpponents.length&&WorldRegions.isActive(region.id)&&!ui.dialogueOpen()&&ui.travel.hidden&&ui.bag.hidden&&ui.boardP.hidden&&!fullMap.isOpen()&&!skillWorkbench.isOpen()&&$('intro').hidden){
+    if((worldOpponents.length||serneld)&&WorldRegions.isActive(region.id)&&!ui.dialogueOpen()&&ui.travel.hidden&&ui.bag.hidden&&ui.boardP.hidden&&!fullMap.isOpen()&&!skillWorkbench.isOpen()&&$('intro').hidden){
       const {x,y,z}=player.pos;
       const recovering=avatars.gestureLab?.recovering||!!(combat.swing&&combat.swing.t>=combat.swing.spec.windup+combat.swing.spec.swing);
       const {target,owners,starter}=worldEncounter.step(dt,!combat.downed&&combat.hp>0&&player.mode==='walk'?{x,y,z,recovering}:null,worldOpponents);
-      for(const enemy of worldOpponents)enemy.update(dt,t,serneld.inside?null:target,owners.has(enemy),enemy===starter);
-      serneld.update(dt,t,!combat.downed&&combat.hp>0&&player.mode==='walk'?{id:'player',x,y,z,recovering}:null);
+      for(const enemy of worldOpponents)enemy.update(dt,t,serneld?.inside?null:target,owners.has(enemy),enemy===starter);
+      serneld?.update(dt,t,!combat.downed&&combat.hp>0&&player.mode==='walk'?{id:'player',x,y,z,recovering}:null);
     }
     const manaWasActive=combat.manaCasting;
     combat.update(dt);
@@ -9432,7 +9447,7 @@ async function boot() {
     forest.update(camera.position);
     rocks.update(camera.position);
     grass.update(camera.position);
-    for(const ring of grass.rings)ring.m.visible=!serneld.inside;
+    for(const ring of grass.rings)ring.m.visible=!serneld?.inside;
     // Ocean is world-anchored; no 64m position discontinuity on camera movement.
     rivers.userData.update(t);
     blockout.userData.update(t);
@@ -9459,7 +9474,14 @@ async function boot() {
     ui.setLabels(regionActive ? folk.labels(camera, player,t,ambientAllowed,groupLines) : [], camera);
   };
   renderer.setAnimationLoop(tick);
-  window.__dev = { placements:worldPlacementAccess(scene,region.id),collision:{stats:()=>WorldCollision?.debugSnapshot(),probe:(x,z,y)=>{const legacy=playerFloor(x,z,y+PLAYER.step),hit=WorldCollision?.support([x,y,z],{radius:PLAYER.radius,height:PLAYER.body},{maxRise:PLAYER.step});return {legacy,hit,difference:hit?hit.point[1]-legacy:null};}}, playerTerrain, playerFloor, playerFootSurface, playerContacts, maktwoWorldRay, stairs:STAIRS, stairBounds:[STAIR_MIN_V,STAIR_MAX_V], graphics: {set: applyGraphics, get: () => graphicsKey(Save.data.settings.graphics), presets: GRAPHICS}, terrain, grass, rocks, gatherables, avatars,characterTypes,studioFactory, cutstoneBridge, fullMap, miniMap, collidersAt, groundAt, occupiedAt, renderer, scene, camera, player, input, rig, World, teleport, region, worldOpponents, serneld, entities: WorldEntities, regions: WorldRegions, events: GameEvents, npcState: NpcState, livingWorld: living.ok?{snapshot:living.snapshot}: {status:living}, inventory: Inventory, skills: {validate:(config,actor)=>validateSkill(config,actor,avatars.authoredContext()), compile:(config,actor)=>compileSkill(config,actor,avatars.authoredContext()),loadAuthored:()=>avatars.loadAuthored(), library:SkillLibrary, actor:()=>skillActorFromStats(player.stats,Save.data.mastery),start:(config)=>combat.startSkill(config),cycleActor:()=>cycleActorFromStats(player.stats,combat.mastery()),validateCycle:cfg=>validateCycle(cfg,cycleActorFromStats(player.stats,combat.mastery()),avatars.authoredContext()),previewLegacy:cfg=>previewLegacyCycle(cfg,cycleActorFromStats(player.stats,combat.mastery()),avatars.authoredContext()),equipCycle:id=>combat.equipCycle(SkillLibrary,id),cycleState:()=>combat.cycleFor(SkillLibrary).state(),castCycle:()=>combat.castCycle(SkillLibrary),basic:()=>combat.attack()},stats:()=>player.stats.snapshot(), forest, veg, nodes, explore, ui, Save, clock, folk, society, Guild, combat, frame: (now=performance.now()) => tick(now) };
+  window.__dev = { placements:worldPlacementAccess(scene,region.id),collision:{stats:()=>WorldCollision?.debugSnapshot(),probe:(x,z,y)=>{const legacy=playerFloor(x,z,y+PLAYER.step),hit=WorldCollision?.support([x,y,z],{radius:PLAYER.radius,height:PLAYER.body},{maxRise:PLAYER.step});return {legacy,hit,difference:hit?hit.point[1]-legacy:null};}}, playerTerrain, playerFloor, playerFootSurface, playerContacts, maktwoWorldRay, stairs:STAIRS, stairBounds:[STAIR_MIN_V,STAIR_MAX_V], graphics: {set: applyGraphics, get: () => graphicsKey(Save.data.settings.graphics), presets: GRAPHICS}, terrain, grass, rocks, gatherables, avatars,characterTypes,studioFactory, cutstoneBridge, fullMap, miniMap, collidersAt, groundAt, occupiedAt, renderer, scene, camera, player, input, rig, World, teleport, region, worldOpponents, get serneld(){return serneld;}, get serneldLoad(){return serneldLoad;}, entities: WorldEntities, regions: WorldRegions, events: GameEvents, npcState: NpcState, livingWorld: living.ok?{snapshot:living.snapshot}: {status:living}, inventory: Inventory, skills: {validate:(config,actor)=>validateSkill(config,actor,avatars.authoredContext()), compile:(config,actor)=>compileSkill(config,actor,avatars.authoredContext()),loadAuthored:()=>avatars.loadAuthored(), library:SkillLibrary, actor:()=>skillActorFromStats(player.stats,Save.data.mastery),start:(config)=>combat.startSkill(config),cycleActor:()=>cycleActorFromStats(player.stats,combat.mastery()),validateCycle:cfg=>validateCycle(cfg,cycleActorFromStats(player.stats,combat.mastery()),avatars.authoredContext()),previewLegacy:cfg=>previewLegacyCycle(cfg,cycleActorFromStats(player.stats,combat.mastery()),avatars.authoredContext()),equipCycle:id=>combat.equipCycle(SkillLibrary,id),cycleState:()=>combat.cycleFor(SkillLibrary).state(),castCycle:()=>combat.castCycle(SkillLibrary),basic:()=>combat.attack()},stats:()=>player.stats.snapshot(), forest, veg, nodes, explore, ui, Save, clock, folk, society, Guild, combat, frame: (now=performance.now()) => tick(now) };
+  if(legacyFixture)serneldLoad='disabled';
+  else loadSerneld().catch(error=>{
+   serneldLoad='failed';
+   console.error('[Serneld encounter]',error);
+   if(savedChamber&&!serneld?.inside){Save.data.serneld.inSanctuary=false;persist();}
+  });
+
 }
 boot().catch((e) => {
   console.error(e);

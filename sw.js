@@ -2,7 +2,7 @@
  * Version changes force a clean install; network-first fetches also refresh unchanged-SW deployments.
  * Never serve cached HTML or JS while the network returns a successful newer response.
  */
-const VERSION = 'sernbeld-pwa-252';
+const VERSION = 'sernbeld-pwa-253';
 const PREFIX = 'sernbeld-pwa-';
 const SHELL = VERSION + '-shell';
 const RUNTIME = VERSION + '-runtime';
@@ -15,8 +15,6 @@ const OFFLINE_FILES = [
   './src/core/npc-scheduler.js', './src/core/npc-movement.js', './src/core/resident-activity.js', './src/core/living-world-runtime.js', './src/core/world-society.js', './src/core/npc-conversation.js',
   './src/core/serneld-content.js', './src/core/serneld-layout.js', './src/core/serneld-runtime.js',
   './src/entities/character/skeleton-rig.js', './src/entities/character/serneld-visuals.js',
-  './assets/models/skeleton/skeleton_guard.glb', './assets/models/weapons/skeleton_soldier_sword.glb',
-  './assets/models/weapons/skeleton_archer_bow.glb', './assets/models/weapons/skeleton_mage_staff.glb', './assets/models/weapons/skeleton_king_open_grimoire.glb',
   './src/core/world-placement.js', './src/core/world-layout.js', './src/core/world-location-migration.js',
   './src/core/world-collision.js', './src/core/world-collision-legacy.js', './src/core/world-collision-runtime.js',
   './src/core/npc-requests.js',
@@ -92,6 +90,10 @@ const OFFLINE_FILES = [
   './styles/menus-and-overlays.css', './styles/responsive.css',
   './styles/world-map.css', './styles/skill-workbench.css', './styles/main-menu.css', './styles.css'
 ];
+const OPTIONAL_FILES = new Set([
+  './assets/models/skeleton/skeleton_guard.glb', './assets/models/weapons/skeleton_soldier_sword.glb',
+  './assets/models/weapons/skeleton_archer_bow.glb', './assets/models/weapons/skeleton_mage_staff.glb', './assets/models/weapons/skeleton_king_open_grimoire.glb',
+]);
 const absolute = path => new URL(path, BASE).href;
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
@@ -100,13 +102,18 @@ self.addEventListener('install', event => {
     // Do NOT activate a partial app shell.
     // Bound concurrent downloads and cache writes; a complete install is
     // still atomic with respect to activation, not an eager download storm.
+    const files=[...OFFLINE_FILES,...OPTIONAL_FILES];
     let cursor=0;
     async function cacheNext(){
-      while(cursor<OFFLINE_FILES.length){
-        const path=OFFLINE_FILES[cursor++],url=absolute(path);
-        const response=await fetch(url,{cache:'no-store'});
-        if(!response.ok||response.type==='opaque')throw new Error('Cannot precache '+path+' (HTTP '+response.status+')');
-        await cache.put(url,response);
+      while(cursor<files.length){
+        const path=files[cursor++],url=absolute(path);
+        try{
+          const response=await fetch(url,{cache:'no-store'});
+          if(!response.ok||response.type==='opaque')throw new Error('Cannot precache '+path+' (HTTP '+response.status+')');
+          await cache.put(url,response);
+        }catch(error){
+          if(!OPTIONAL_FILES.has(path))throw error;
+        }
       }
     }
     await Promise.all(Array.from({length:3},()=>cacheNext()));
