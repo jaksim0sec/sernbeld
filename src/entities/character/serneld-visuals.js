@@ -1,11 +1,25 @@
+import {serneldHabitats} from '../../core/serneld-layout.js';
+import {createSerneldArchitecture} from './serneld-architecture.js';
+
 // Presentation objects follow world state. Combat and encounter decisions never read these meshes.
 export function createSerneldVisuals(T,scene,sites){
  const group=new T.Group(),room=new T.Group();scene.add(group,room);
  const v=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
  const at=(key,height)=>v(sites[key].x,12+height,sites[key].z);
  const material=(color,emissive=0)=>new T.MeshStandardMaterial({color,emissive,roughness:.83,metalness:.1});
- const ember=material(0xe09241,0xcf4619),blue=material(0x8effed,0x11766b);
+ const fireMaterials=[material(0xfad48a,0xf6a32e),material(0xf39842,0xe26d24),material(0xec7433,0xa93e16)],blue=material(0x8effed,0x11766b);
  const sparks=[];
+ function flameGeometry(width,height,bend){
+  const positions=[],indices=[],segments=9,rings=7;
+  for(let j=0;j<=rings;j++)for(let i=0;i<segments;i++){
+   const y=j/rings,angle=i*2*Math.PI/segments,r=width*Math.max(.014,Math.sin(Math.PI*(.17+y*.83))**.91);
+   positions.push(Math.cos(angle)*r+bend*y*y,height*y,Math.sin(angle)*r*.65);
+   if(j<rings){const a=j*segments+i,b=j*segments+(i+1)%segments;indices.push(a,b,a+segments,b,b+segments,a+segments);}
+  }
+  const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  geometry.setIndex(indices);geometry.computeVertexNormals();return geometry;
+ }
+ const {gateDoor}=createSerneldArchitecture(T,group,room);
  function pavement(container,{x,z,columns,rows,palette}){
   const tile=new T.InstancedMesh(new T.BoxGeometry(2.05,.066,1.53),material(0xffffff,0x252b28),columns*rows);
   const matrix=new T.Matrix4();
@@ -37,15 +51,15 @@ export function createSerneldVisuals(T,scene,sites){
  const thinTrim=new T.Mesh(new T.BoxGeometry(27,.12,.065),archMaterial);
  thinTrim.position.set(-151.5,12.36,-41.56);room.add(thinTrim);
  const oppositeTrim=thinTrim.clone();oppositeTrim.position.z=-26.44;room.add(oppositeTrim);
- const fill=new T.HemisphereLight(0xb8e6e9,0x52616c,1.25);room.add(fill);
- const warmFill=new T.HemisphereLight(0xb5a083,0x6e7563,.57);group.add(warmFill);
- for(const [key,tint,container] of [['hearth',0xf49152,group],['leftBrazier',0xffae62,group],['rightBrazier',0xffae62,group],['portal',0x60d8cf,group],['seal',0x62d1ff,room],['exit',0x62d1ff,room]]){
-  const marker=new T.Group(),flame=/Brazier|hearth/.test(key);
-  marker.position.copy(at(key,key==='hearth'?.18:flame?.72:.1));container.add(marker);
+ const fill=new T.HemisphereLight(0xe3ddf5,0x55495f,1.34);room.add(fill);
+ const warmFill=new T.HemisphereLight(0xd3c0a2,0x6e7563,.74);group.add(warmFill);
+ for(const [key,tint,container,habitat] of [...serneldHabitats.map(site=>[site.id,0xf49152,group,site]),['leftBrazier',0xffae62,group],['rightBrazier',0xffae62,group],['portal',0x60d8cf,group],['seal',0x62d1ff,room],['exit',0x62d1ff,room]]){
+  const marker=new T.Group(),flame=habitat||key.endsWith('Brazier');
+  marker.position.copy(habitat?v(habitat.x,12.17,habitat.z):at(key,flame?.72:.1));container.add(marker);
   if(flame){
    for(let i=0;i<3;i++){
-    const mesh=new T.Mesh(new T.ConeGeometry(.16+i*.036,.36+i*.058,5),ember);
-    mesh.position.set(.15*Math.sin(i*2),.11+i*.07,.10*Math.cos(i*2));mesh.rotation.z=(1-i)*.21;
+    const mesh=new T.Mesh(flameGeometry(.10+i*.028,.53-i*.089,(i-1)*.11),fireMaterials[i]);
+    mesh.position.set(.11*Math.sin(i*2),.026,.095*Math.cos(i*2));mesh.rotation.y=i*2.23;
     marker.add(mesh);
    }
   }else{
@@ -55,10 +69,10 @@ export function createSerneldVisuals(T,scene,sites){
    poly.position.y=.46;marker.add(poly);
   }
   const light=new T.PointLight(tint,flame?8:6,flame?5.5:6,2);
-  light.position.y=.62;marker.add(light);sparks.push({key,marker,light});
+  light.position.y=.62;marker.add(light);sparks.push({key,marker,light,habitat});
  }
- for(const [x,z] of [[41,-36.8],[52,-37],[-145,-38.4],[-156,-39.8],[-156,-28.5]]){
-  const inRoom=x<0,light=new T.PointLight(inRoom?0x76cbd8:0xedb57d,12,9,2);
+ for(const [x,z] of [[41,-36.8],[52,-37],[56,-29.2],[56,-36.8],[-145,-38.4],[-156,-39.8],[-156,-28.5]]){
+  const inRoom=x<0,light=new T.PointLight(inRoom?0x76cbd8:0xedb57d,x>55?19:12,9,2);
   light.position.set(x,14,z);(inRoom?room:group).add(light);
  }
  const sceptre=new T.Group(),bronze=material(0x89784d,0x2a240e);
@@ -79,56 +93,24 @@ export function createSerneldVisuals(T,scene,sites){
  const up=v(0,1),start=v(),end=v(),direction=v();
  function draw(t,{state,lightMask,inside,fieldNear,wardenOpen,king,guard}){
   room.visible=inside;group.visible=!inside&&fieldNear;
-  for(const {key,marker,light} of sparks){
+  gateDoor.visible=!state.wardenDefeated;
+  for(const {key,marker,light,habitat} of sparks){
+   if(habitat)marker.rotation.y=Math.sin(t*2.3)*.15;
    marker.visible=key==='portal'?state.wardenDefeated:key==='seal'?!state.sealBroken:
     key==='leftBrazier'?!!(lightMask&1):key==='rightBrazier'?!!(lightMask&2):true;
    marker.scale.y=1+.16*Math.sin(t*11+marker.position.x);
-   light.intensity=marker.visible?(key==='hearth'?8:5)*(1+.12*Math.sin(t*8)):0;
+   light.intensity=marker.visible?(habitat?8:5)*(1+.12*Math.sin(t*8)):0;
    if(key.endsWith('Brazier')&&marker.visible)marker.scale.y*=wardenOpen?1.1:.88;
   }
   crest.visible=!state.sealBroken;
   gem.visible=!state.kingDown;
   cord.visible=inside&&!state.kingDown&&!!king&&!!guard;
   if(cord.visible){
-   start.copy(king.actor.group.position).add(v(0,1.3,0));
-   end.copy(guard.actor.group.position).add(v(0,guard.combat.alive()?.95:.22,0));
+   king.actor.B.head.getWorldPosition(start);
+   guard.actor.B.ribcage.getWorldPosition(end);
    direction.copy(end).sub(start);cord.scale.y=Math.max(.01,direction.length());
    cord.position.copy(start).lerp(end,.5);cord.quaternion.setFromUnitVectors(up,direction.normalize());
   }
  }
  return {draw};
-}
-
-export function addSerneldArmor(T,actor,profile,solid){
- if(!profile.armor&&profile.roleTag!=='SKELETON_KING')return;
- const baseColor=profile.armor==='royal'?0x38485b:0x4b514b,edgeColor=profile.armor==='stone'?0x879182:0xa28452;
- const base=solid?solid(baseColor):new T.MeshStandardMaterial({color:baseColor,roughness:.8,metalness:.3});
- const edge=solid?solid(edgeColor):new T.MeshStandardMaterial({color:edgeColor,roughness:.73,metalness:.25});
- function plate(width,length,depth){
-  const s=new T.Shape();
-  s.moveTo(-width*.52,length*.41);s.lineTo(-width*.36,length*.5);s.lineTo(width*.36,length*.5);
-  s.lineTo(width*.52,length*.41);s.lineTo(width*.44,-length*.26);s.lineTo(0,-length*.5);s.lineTo(-width*.44,-length*.26);s.closePath();
-  return new T.Mesh(new T.ExtrudeGeometry(s,{depth,bevelEnabled:true,bevelThickness:.012,bevelSize:.012,bevelSegments:1,steps:1}),[base,edge]);
- }
- if(profile.roleTag==='SKELETON_KING'){
-  const crown=new T.Mesh(new T.CylinderGeometry(.178,.164,.038,10,1,true),edge);
-  crown.position.y=.354;actor.B.head.add(crown);
-  for(let i=0;i<7;i++){
-   const spike=new T.Mesh(new T.ConeGeometry(.033,.078,4),edge),angle=i*2*Math.PI/7;
-   spike.position.set(Math.sin(angle)*.166,.398,Math.cos(angle)*.166);actor.B.head.add(spike);
-  }
-  return;
- }
- const chest=plate(.34,.33,.022);chest.position.set(0,-.11,.113);chest.rotation.x=-.14;actor.B.ribcage.add(chest);
- for(const side of ['left','right']){
-  const shoulder=plate(.132,.15,.017);shoulder.position.set(side==='left'?-.032:.032,-.049,.04);
-  shoulder.rotation.z=(side==='left'?1:-1)*.60;actor.B['upper_arm_'+side].add(shoulder);
- }
- const shieldSides=profile.armor==='stone'?['left','right']:profile.armor==='shield'?['left']:[];
- for(const side of shieldSides){
-  const shield=plate(profile.armor==='stone'?.32:.42,profile.armor==='stone'?.68:.65,.045);
-  shield.position.set(side==='left'?-.06:.06,-.04,.055);
-  shield.rotation.set(-.15,side==='left'?-.2:.2,side==='left'?.20:-.20);
-  actor.B['forearm_'+side].add(shield);
- }
 }

@@ -1,3 +1,5 @@
+import {habitatPoint,serneldHabitats} from './serneld-layout.js';
+
 export const serneldWeaponAssets=Object.freeze({
  skeleton_soldier_sword:{file:'skeleton_soldier_sword.glb',grip:[-.014,.155,0],scale:1,tipPoint:[0,.77,0]},
  skeleton_archer_bow:{file:'skeleton_archer_bow.glb',grip:[-.214,.466,0],scale:1.16,flip:true},
@@ -32,20 +34,34 @@ export const serneldArchive=Object.freeze({
 왕은 자신의 왕관과 영혼을 술식의 제어장치에 묶어 족쇄로 삼았고, 그 곁을 지키던 가장 충직한 기사는 스스로 이름을 지운 채 석문과 왕좌 앞을 가로막았다. ‘왕국이 다시 숨 쉴 때까지, 그 누구도 왕좌의 평온을 깨뜨리지 못하리라.’`}
 });
 
+// Geometry metadata is shared by the rig adapter and combat body.
+export const serneldBodies=Object.freeze({
+ low:{file:'skeleton_guard.glb',height:1.36,radius:.25,contactHeight:.69},
+ mid:{file:'skeleton_mid.glb',height:1.63,radius:.3,contactHeight:.76},
+ high:{file:'skeleton_high.glb',height:1.957,radius:.36,contactHeight:.84},
+ warden:{file:'skeleton_warden.glb',height:3.358,radius:.52,contactHeight:1.04},
+ king:{file:'skeleton_king.glb',height:2.146,radius:.33,contactHeight:.8}
+});
+
 export const serneldProfiles=Object.freeze({
- SWORDSMAN:{tier:1,name:'유골 검병',equipment:'skeleton_soldier_sword',fragment:'sword.backhand',health:31,attackRange:1.35,standby:2.2,speed:1.6,cooldown:.9,opening:.35,recoverable:true},
- ARCHER:{tier:1,name:'유골 궁병',equipment:'skeleton_archer_bow',fragment:'bow.pierce',health:25,attackRange:5.5,standby:5.3,speed:1.45,cooldown:1.4,opening:1.25,recoverable:true},
- MAGE_COMMANDER:{tier:2,name:'유골 술사',equipment:'skeleton_mage_staff',fragment:'wand.bolt',mana:8,health:43,attackRange:5.7,standby:4.9,speed:1.25,cooldown:1.6,opening:1.15,restoration:true},
- HEAVY_INFANTRY:{tier:2,name:'유골 중갑병',equipment:'skeleton_soldier_sword',fragment:'sword.cleave',health:62,attackRange:1.48,standby:2.05,speed:1.25,cooldown:1.35,opening:.65,armor:'shield',recoverable:true},
- TOMB_WARDEN:{tier:3,name:'침묵의 문지기',equipment:'skeleton_soldier_sword',fragment:'sword.cleave',health:114,attackRange:1.9,standby:2.4,speed:1.34,cooldown:1.5,opening:.8,armor:'stone',scale:1.55},
- ROYAL_GUARD:{tier:4,name:'잊혀진 왕좌의 파수꾼',equipment:'skeleton_soldier_sword',fragment:'sword.cleave',health:135,attackRange:1.75,standby:2.3,speed:1.5,cooldown:.95,opening:.5,armor:'royal',scale:1.32},
- SKELETON_KING:{tier:4,name:'세르넬드의 마지막 왕',equipment:'skeleton_king_open_grimoire',health:16,passive:true,scale:1.12}
+ SWORDSMAN:{tier:1,body:'low',name:'유골 검병',equipment:'skeleton_soldier_sword',fragment:'sword.backhand',health:31,attackRange:1.35,standby:2.2,speed:1.6,cooldown:.9,opening:.35,recoverable:true},
+ ARCHER:{tier:1,body:'low',name:'유골 궁병',equipment:'skeleton_archer_bow',fragment:'bow.pierce',health:25,attackRange:5.5,standby:5.3,speed:1.45,cooldown:1.4,opening:1.25,recoverable:true},
+ MAGE_COMMANDER:{tier:2,body:'mid',name:'유골 술사',equipment:'skeleton_mage_staff',fragment:'wand.bolt',mana:8,health:43,attackRange:5.7,standby:4.9,speed:1.25,cooldown:1.6,opening:1.15,restoration:true},
+ HEAVY_INFANTRY:{tier:2,body:'mid',name:'유골 중갑병',equipment:'skeleton_soldier_sword',fragment:'sword.cleave',health:62,attackRange:1.48,standby:2.05,speed:1.25,cooldown:1.35,opening:.65,armor:'shield',recoverable:true},
+ TOMB_WARDEN:{tier:4,powerFactor:1.32,body:'warden',name:'침묵의 문지기',equipment:'skeleton_soldier_sword',fragment:'sword.cleave',health:114,attackRange:1.9,standby:2.4,speed:1.34,cooldown:1.5,opening:.8,armor:'stone'},
+ ROYAL_GUARD:{tier:3,powerFactor:1.48,body:'high',name:'잊혀진 왕좌의 파수꾼',equipment:'skeleton_soldier_sword',fragment:'sword.cleave',health:135,attackRange:1.75,standby:2.3,speed:1.5,cooldown:.95,opening:.5,armor:'royal'},
+ SKELETON_KING:{tier:4,body:'king',name:'세르넬드의 마지막 왕',equipment:'skeleton_king_open_grimoire',health:16,passive:true}
 });
 export const serneldRaidHours=Object.freeze([21,24]);
 const unit=(roleTag,id,x,z)=>({roleTag,id:'serneld:'+id,x,z});
 export const serneldEncounters=[
  {id:'scouts',ambush:[6,19],raid:{hours:serneldRaidHours,destination:{x:10,z:-12}},bounds:{x0:4,x1:21,z0:-45,z1:-29},roles:[unit('SWORDSMAN','scout-a',11,-35),unit('SWORDSMAN','scout-b',14,-36.3),unit('ARCHER','scout-c',17,-39.8)]},
- {id:'camp',support:true,postLiberationBounds:{x0:25,x1:40,z0:-41,z1:-28},bounds:{x0:20,x1:46,z0:-45,z1:-24},roles:[{...unit('SWORDSMAN','camp-a',31.8,-33.2),postLiberationRecovery:true},unit('HEAVY_INFANTRY','camp-b',28.7,-32.6),unit('MAGE_COMMANDER','camp-c',32,-37)]},
- {id:'scouts',ambush:[6,19],raid:{hours:serneldRaidHours,destination:{x:10,z:-12}},bounds:{x0:42,x1:63,z0:-39,z1:-27},roles:[unit('TOMB_WARDEN','warden',52,-33)]},
+ {id:'camp',support:true,habitat:true,postLiberationBounds:{x0:25,x1:40,z0:-41,z1:-28},bounds:{x0:20,x1:46,z0:-45,z1:-24},roles:[{...unit('SWORDSMAN','camp-a',31.8,-33.2),postLiberationRecovery:true},unit('HEAVY_INFANTRY','camp-b',28.7,-32.6),unit('MAGE_COMMANDER','camp-c',31.92,-34.04)]},
+ {id:'gate',yaw:-Math.PI/2,bounds:{x0:42,x1:63,z0:-39,z1:-27},roles:[unit('TOMB_WARDEN','warden',52,-33)]},
+ ...serneldHabitats.slice(1).map(site=>{
+  const at=(role,suffix,x,z)=>{const point=habitatPoint(site,x,z);return unit(role,site.id+'-'+suffix,point.x,point.z);};
+  return {id:site.id,habitat:true,bounds:{x0:site.x-6,x1:site.x+6,z0:site.z-5,z1:site.z+6},
+   roles:[at('SWORDSMAN','a',-.49,1.5),at(site.variant==='shrine'?'MAGE_COMMANDER':'ARCHER','b',1.02,.66)]};
+ }),
  {id:'sanctuary',yaw:Math.PI/2,bounds:{x0:-167,x1:-137,z0:-45,z1:-24},roles:[unit('ROYAL_GUARD','guard',-148,-34),unit('SKELETON_KING','king',-157,-34)],sanctum:true}
 ];

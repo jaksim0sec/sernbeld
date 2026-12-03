@@ -1,3 +1,15 @@
-# Skeleton proportion prototypes (unapproved)
-Source: assets/models/skeleton/skeleton_guard.glb blob d4c70814a1948bd7b72396d16f4ccda54a600a43, main 3325511964a353bb1a6e1f280e4cbacc7e9b60c3.
-Original unchanged. Mid height 1.630 m, high 1.957 m. Front/profile actual triangle raster preview, shared orthographic scale, original left, mid center, high right. Vertex colors and topology retained. Bone shaft length changes along actual child-pivot axes; endpoint neighborhoods retain their dimensions; shaft cross-section varies independently. Skull/hand/foot use uniform scale per part. Pelvis, ribcage and neck change by axis; corresponding child offsets and ground support updated. 41 nodes, 20 meshes retained; 10271 vertices processed per variant, positive numerical deformation Jacobian checked at all vertices. Normal transforms and position bounds updated. Static preview only: no Three.js render, animation, grip fit, collision or device tests. Not integrated or approved. Reproduce: node deform.mjs <source.glb> <output-directory>.
+# Skeleton proportions
+
+The ground-up rigid rig in `assets/models/skeleton/skeleton_guard.glb` is the low rank reference (blob `d4c70814a1948bd7b72396d16f4ccda54a600a43`, approved bone colors). `comparison.png` shows the original mid and high proportion study in the same orthographic scale. Runtime meshes are in `assets/models/skeleton/`.
+
+| Form | Bare height |
+|---|---:|
+| Low | 1.36 m |
+| Mid | 1.63 m |
+| High | 1.957 m |
+| Tomb warden | 3.358 m |
+| Last king | 2.146 m |
+
+The source vertex colors, topology and named rigid joint hierarchy carry over. Shaft lengths change along the child-pivot axes while preserving the endpoints. Shaft cross-section, pelvis, ribcage, skull, hand and foot sizes are set independently. Each variant retains 41 nodes, 20 meshes and 10,271 vertices. The generator checks for a positive deformation Jacobian at every vertex, updates normals and position bounds, and aligns the soles to the ground.
+
+From the repository root, run `node docs/references/skeleton-proportions/deform.mjs assets/models/skeleton/skeleton_guard.glb assets/models/skeleton`. The original GLB is the generator input and is preserved. See [BONE-001](../../tasks/active/BONE-001.md) for runtime validation and open art and device checks.

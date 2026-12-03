@@ -2,7 +2,7 @@
  * Version changes force a clean install; network-first fetches also refresh unchanged-SW deployments.
  * Never serve cached HTML or JS while the network returns a successful newer response.
  */
-const VERSION = 'sernbeld-pwa-258';
+const VERSION = 'sernbeld-pwa-259';
 const PREFIX = 'sernbeld-pwa-';
 const SHELL = VERSION + '-shell';
 const RUNTIME = VERSION + '-runtime';
@@ -15,6 +15,7 @@ const OFFLINE_FILES = [
   './src/core/npc-scheduler.js', './src/core/npc-movement.js', './src/core/resident-activity.js', './src/core/living-world-runtime.js', './src/core/world-society.js', './src/core/npc-conversation.js',
   './src/core/serneld-content.js', './src/core/serneld-layout.js', './src/core/serneld-runtime.js',
   './src/entities/character/skeleton-rig.js', './src/entities/character/serneld-visuals.js',
+  './src/entities/character/serneld-architecture.js', './src/entities/character/serneld-costumes.js', './src/entities/character/serneld-meshes.js',
   './src/core/world-placement.js', './src/core/world-layout.js', './src/core/world-location-migration.js',
   './src/core/world-collision.js', './src/core/world-collision-legacy.js', './src/core/world-collision-runtime.js',
   './src/core/npc-requests.js',
@@ -91,7 +92,8 @@ const OFFLINE_FILES = [
   './styles/world-map.css', './styles/skill-workbench.css', './styles/main-menu.css', './styles.css'
 ];
 const OPTIONAL_FILES = new Set([
-  './assets/models/skeleton/skeleton_guard.glb', './assets/models/weapons/skeleton_soldier_sword.glb',
+  './assets/models/skeleton/skeleton_guard.glb', './assets/models/skeleton/skeleton_mid.glb', './assets/models/skeleton/skeleton_high.glb',
+  './assets/models/skeleton/skeleton_warden.glb', './assets/models/skeleton/skeleton_king.glb', './assets/models/weapons/skeleton_soldier_sword.glb',
   './assets/models/weapons/skeleton_archer_bow.glb', './assets/models/weapons/skeleton_mage_staff.glb', './assets/models/weapons/skeleton_king_open_grimoire.glb',
 ]);
 const absolute = path => new URL(path, BASE).href;

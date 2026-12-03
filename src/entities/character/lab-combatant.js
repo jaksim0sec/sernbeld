@@ -168,7 +168,7 @@ export function createLabCombatant({T,regionId='motion-lab',profile,actor,regist
     const dx=destination.x-p.x,dz=destination.z-p.z,distance=Math.hypot(dx,dz);
     mode=active?'recovering':distance>.12?'returning':'idle';
     if(!active){
-     turnRate=turn(mode==='returning'?Math.atan2(dx,dz):home.yaw,dt);
+     turnRate=turn(mode==='returning'?Math.atan2(dx,dz):(destination.yaw??home.yaw),dt);
      if(mode==='returning')speed=steer(dx,dz,dt);
     }
    }else if(active)mode=phase()==='recovery'?'recovering':'casting';
@@ -197,6 +197,9 @@ export function createLabCombatant({T,regionId='motion-lab',profile,actor,regist
   if(speed===0)moveHeading=null;
   visibleSpeed+=(speed-visibleSpeed)*(1-Math.exp(-12*dt));
   actor.speed=visibleSpeed;
+  const duty=!target&&mode==='idle'&&!rising&&actor.habitatDuty;
+  actor.showWorkTool?.(duty||null,t);
+  if(equipment&&actor.showWorkTool)equipment.visible=!duty&&!waiting&&!reaction?.settled;
   if(reaction?.settled){gear.setVisible(false);gear.idle(dt);return;}
   if(reaction){
    advanceTurn(reactionTurn,nearestTurn(reactionTurn.angle,reaction.yaw),dt,combatTurn);
@@ -224,8 +227,7 @@ export function createLabCombatant({T,regionId='motion-lab',profile,actor,regist
     if(u===1)rising=null;
    }
    if(profile.passive&&actor.restStance&&!rising)actor.restStance();
-   const camp=mode==='idle'&&!rising&&actor.campActivity?.();
-   if(camp)actor.campStance?.(t,camp);
+   if(duty)actor.campStance?.(t,duty);
    actor.setAllegiance?.(team);
    gear.idle(dt);return;
   }

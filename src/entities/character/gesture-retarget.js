@@ -78,6 +78,8 @@ export function applyGestureTargets(T,actor,ch,record,solveFoot,{locomotion=0}={
  const fs=clamp(ch.fs?.[0]??0);
  if(locomotion<1)for(const [i,side] of SIDES.entries()){
   const f=ch[i===0?'lf':'rf'],local=new T.Vector3(f[0]*bodyScale,m.ankles[side]+f[1]*bodyScale,f[2]*bodyScale);
+  const restFoot=m.feet?.[side];
+  if(restFoot){local.x+=restFoot.x;local.z+=restFoot.z;}
   const fq=euler(T,f[4],f[3],f[5]);
   if(fs>0){
    const relative=local.clone().sub(hipLocal).applyQuaternion(pelQ).add(hipLocal);

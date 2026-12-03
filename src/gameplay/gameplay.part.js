@@ -1,5 +1,5 @@
-import {createSerneldItems,serneldArchive,serneldWeaponAssets} from './src/core/serneld-content.js';
-import {caveReturn,createSerneldPlacements,sanctuaryArrival,sanctuaryId,storySites} from './src/core/serneld-layout.js';
+import {createSerneldItems,serneldArchive,serneldBodies,serneldWeaponAssets} from './src/core/serneld-content.js';
+import {caveReturn,createSerneldPlacements,sanctuaryArrival,sanctuaryId,serneldHabitats,storySites} from './src/core/serneld-layout.js';
 import {createSerneldRuntime} from './src/core/serneld-runtime.js';
 import {loadStudioSource,loadStudioLod} from './src/entities/character/studio-source.js';
 import {createTrainingDefinitions,createTrainingPresentation,trainingWeaponIds,migrateTrialWeaponSave} from './src/entities/character/training-weapons.js';
@@ -2460,12 +2460,13 @@ function cardGeometry() {
   g.setIndex(idx);
   return g;
 }
-function grassMaterial(tex) {
+function grassMaterial(tex,clearings) {
   const mat2 = new ShaderMaterial({
     lights: true,
     side: DoubleSide,
     uniforms: UniformsUtils.merge([UniformsLib.lights, {
       uGrassTex: { value: tex },
+      uGrassClearing: { value: clearings },
       uCell: { value: 1 },
       uSide: { value: 1 },
       uRadius: { value: 1 },
@@ -2480,6 +2481,7 @@ function grassMaterial(tex) {
       ${GLSL_WORLD}
       ${GLSL_GRASS}
       uniform sampler2D uHeight, uMask, uNoise, uStroke;
+      ${clearings.length?'uniform vec2 uGrassClearing['+clearings.length+'];':''}
       uniform float uTime, uCell, uSide, uRadius, uInner; uniform vec2 uOrigin;
       varying vec2 vUv; varying vec3 vWorld, vCol, vN, vFlowerCol; varying float vY, vFlower;
       float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
@@ -2497,6 +2499,9 @@ function grassMaterial(tex) {
         float patchN=texture2D(uNoise,p*.013).g;
         float cover=(1.-clamp(max(max(mk.r*1.5,mk.g*1.4),mk.a*1.1),0.,1.))*smoothstep(.70,.84,N.y)*smoothstep(.5,1.4,hg)*inWorld(p);
         cover*=smoothstep(.05,.4,patchN+.18);
+        ${clearings.length?`for(int i=0;i<${clearings.length};i++){
+          cover*=smoothstep(2.93,3.82,length(p-uGrassClearing[i])+patchN*.32);
+        }`:''}
         if(d>uRadius||d<uInner||h3>cover){ gl_Position=vec4(2.,2.,2.,1.); return; }
         float fl=step(h4,mk.b*.6);
         float sc=mix(.55,1.1,h4)*(.65+.55*patchN)*(1.-smoothstep(uRadius*.72,uRadius,d));
@@ -2547,10 +2552,10 @@ function grassMaterial(tex) {
   return bindShared(mat2);
 }
 var Grass = class {
-  constructor(scene, tex) {
+  constructor(scene, tex, clearings=[]) {
     const rings = IS_MOBILE ? [[0.62, 0, 13], [1.25, 13, 28]] : [[0.45, 0, 15], [0.95, 15, 42]];
     this.rings = rings.map(([cell, inner, radius]) => {
-      const side = Math.ceil(2 * radius / cell) + 2, geo = cardGeometry(), mat2 = grassMaterial(tex);
+      const side = Math.ceil(2 * radius / cell) + 2, geo = cardGeometry(), mat2 = grassMaterial(tex,clearings);
       geo.instanceCount = side * side;
       Object.assign(mat2.uniforms, { uCell: { value: cell }, uSide: { value: side }, uRadius: { value: radius }, uInner: { value: inner }, uOrigin: { value: new Vector2() } });
       const m = new Mesh(geo, mat2);
@@ -8775,7 +8780,7 @@ async function boot() {
   const greatTree=greatTreeSpec?buildGreatTree(greatTreeSpec,leafTex):null;
   if(greatTree)scene.add(greatTree);
   const rocks = new Rocks(scene, veg.rocks);
-  const grass = new Grass(scene, makeGrassAtlas());
+  const grass = new Grass(scene,makeGrassAtlas(),legacyFixture?[]:serneldHabitats.map(site=>new Vector2(site.x,site.z-.3)));
   const nodes = scatterGatherables(region, veg.trees, shared.uNoise.value);
   const gatherables = new Gatherables(scene, nodes, Save);
   const input = new Input(canvas2, { stickEl: hud.el.stick, jumpEl: hud.el.jump, atkEl: document.getElementById("atk"), sprintEl: document.getElementById("sprint"), onAnyInput: () => hud.hideHint() });
@@ -9000,11 +9005,18 @@ async function boot() {
   }else worldMotions.catch(error=>console.error('Combat reaction assets',error));
   if(!legacyFixture)WorldRegions.mount(region.id,regionEntries);
   async function loadSerneld(){
-   const [motions,{createLabCombatant},{loadSkeletonRig,createSkeletonRig},{createSerneldVisuals,addSerneldArmor}]=await Promise.all([
-    worldMotions,import('./src/entities/character/lab-combatant.js'),import('./src/entities/character/skeleton-rig.js'),import('./src/entities/character/serneld-visuals.js')
+   const [motions,{createLabCombatant},{loadSkeletonRig,createSkeletonRig},{createSerneldVisuals},{createSerneldCostumes}]=await Promise.all([
+    worldMotions,import('./src/entities/character/lab-combatant.js'),import('./src/entities/character/skeleton-rig.js'),import('./src/entities/character/serneld-visuals.js'),import('./src/entities/character/serneld-costumes.js')
    ]);
-   const skeleton=await loadSkeletonRig(url=>loadWorldLitGltf(url,"bone"));
-   mountWorldPlacements(scene,region.id,serneldPlacements.field,ruinMaterials);
+   const skeletons=Object.fromEntries(await Promise.all(Object.entries(serneldBodies).map(async ([id,{file}])=>
+    [id,await loadSkeletonRig(url=>loadWorldLitGltf(url,"bone"),file)])));
+   const costumes=createSerneldCostumes(three_module_exports);
+   function mountSerneldPlacements(id,specs){
+    const batch=mountWorldPlacements(scene,id,specs,ruinMaterials);
+    for(const [i,spec] of specs.entries())if(spec.hiddenMesh)batch.objects[i].visible=false;
+    return batch;
+   }
+   mountSerneldPlacements(region.id,serneldPlacements.field);
    const scenery=createSerneldVisuals(three_module_exports,scene,storySites);
    let chamberMounted=false;
    function scope(id){
@@ -9014,7 +9026,7 @@ async function boot() {
     try{
      WorldCollision?.analyticalGround({collisionId,bounds:{min:[-166,11.95,-42],max:[-137,12.05,-26]},
       sample:(x,z)=>({point:[x,12,z],featureId:'sanctuary-floor',geometricNormal:[0,1,0]})});
-     mountWorldPlacements(scene,id,serneldPlacements.sanctuary,ruinMaterials);
+     mountSerneldPlacements(id,serneldPlacements.sanctuary);
      chamberMounted=true;
     }catch(error){WorldCollision?.remove(collisionId);throw error;}
    }
@@ -9026,12 +9038,14 @@ async function boot() {
    const runtime=createSerneldRuntime({save:Save,regionId:region.id,regions:WorldRegions,resolver:combat.resolver,inventory:Inventory,
     item:id=>ITEMS[id],clock,player,onScope:scope,teleport:t=>teleport({...t,y:12}),ray:maktwoWorldRay,
     spawn(profile,scope,combatPolicy){
-     const actor=createSkeletonRig(three_module_exports,skeleton);actor.group.name=profile.id;actor.squad=profile.squad;
-     if(profile.squad==='camp')actor.campActivity=()=>clock.hour>=19||clock.hour<5?profile.roleTag==='SWORDSMAN'?'mending':'rest':null;
+     const actor=createSkeletonRig(three_module_exports,skeletons[profile.body],profile.height);actor.group.name=profile.id;actor.squad=profile.squad;
      const allegiance=new Mesh(new TorusGeometry(.105,.012,5,15),new MeshBasicMaterial({color:0x77efda}));
      allegiance.position.set(0,.03,.085);allegiance.visible=false;actor.B.ribcage.add(allegiance);
      actor.setAllegiance=team=>{allegiance.visible=team==='player';};
-     actor.group.scale.setScalar(profile.scale??1);addSerneldArmor(three_module_exports,actor,profile,worldAssetMaterials.solid);scene.add(actor.group);
+     for(const mesh of costumes.dress(actor,profile))
+      if(profile.habitat||profile.body==='low')worldAssetMaterials.adapt(mesh,profile.armor?'metal':'cloth');
+     if(profile.habitat)costumes.addWorkTools(actor);
+     scene.add(actor.group);
      const ground=(x,z,y)=>playerFootSurface(x,z,Number.isFinite(y)?y:12);
      const canSee=(a,b)=>{
       const from={x:a.x,y:a.y+profile.contactHeight,z:a.z},dir=new Vector3(b.x-from.x,b.y+.65-from.y,b.z-from.z),d=dir.length();
@@ -9041,11 +9055,11 @@ async function boot() {
       ground,canSee,combatPolicy,tracksEquipment:true,solveFoot:avatars.solveCombatFoot,
       canMove:(from,to,body)=>!playerContacts(to.x,to.z,to.y,[],body.radius,null,from).length&&
        !(WorldCollision?.staticSweep(from.x,from.z,from.y,to.x-from.x,to.z-from.z,null,body.radius,body.height)?.length),
-      makeEquipment:id=>makeEquipmentMesh(ITEMS[id],view.mat),resolveEquipment:id=>ITEMS[id],
+      makeEquipment:id=>profile.body==='warden'?costumes.wardenPoleaxe():makeEquipmentMesh(ITEMS[id],view.mat),resolveEquipment:id=>ITEMS[id],
       onWindup:(p,...cue)=>impacts.windup(p,...cue),escape:{radius:PLAYER.radius,speed:PLAYER.walk}});
     },
     read:book=>ui.say({id:'serneld-record',name:book.title,title:'기록'},book.text),notify:scopedGate,
-    onGate(open){if(open){gate?.dispose();gate=null;}else if(!gate)gate=mountWorldPlacements(scene,region.id,serneldPlacements.gate,ruinMaterials);},
+    onGate(open){if(open){gate?.dispose();gate=null;}else if(!gate)gate=mountSerneldPlacements(region.id,serneldPlacements.gate);},
     draw:(...args)=>scenery.draw(...args)
    });
    const skeletonEntries=runtime.ready();

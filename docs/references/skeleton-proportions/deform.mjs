@@ -20,6 +20,8 @@ scale=(a,k)=>a.map(x=>x*k),
 norm=a=>scale(a,1/(Math.hypot(...a)||1)),
 cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 const presets={
+  king: {leg:2.26,arm:1.91,shaft:1.3,pelvis:[1.38,1.64,1.26],rib:[1.52,1.72,1.38],neck:[1.24,1.53,1.23],head:.88,hand:1.1,foot:1.21},
+  warden: {leg:3.55,arm:3.24,shaft:1.92,pelvis:[2.7,2.43,2.27],rib:[3.14,2.81,2.84],neck:[1.68,1.83,1.66],head:1.39,hand:1.79,foot:2.04},
   "mid": {
     "leg": 1.4,
     "arm": 1.36,

@@ -4,7 +4,7 @@ import {mkdir} from 'node:fs/promises';
 import {chromium} from 'playwright';
 import {completeCharacterCreation} from './character-start.mjs';
 
-const port=8897,url='http://127.0.0.1:'+port+'/',output=process.env.SERNELD_CAPTURE_DIR;
+const port=Number(process.env.SERNELD_PORT??8897),url='http://127.0.0.1:'+port+'/',output=process.env.SERNELD_CAPTURE_DIR;
 const server=spawn('python3',['-m','http.server',String(port),'--bind','127.0.0.1'],{stdio:'ignore'});
 let browser;
 try{
@@ -59,8 +59,8 @@ try{
    a.actor.group.traverse(o=>{if(o.isMesh&&o.material?.name==='Bone vertex color'){
     bones++;if(o.material.userData.worldAssetMaterial)convertedBones++;
    }});
-   a.equipment.traverse(o=>{if(o.isMesh&&o!==a.equipment){
-    for(const m of [o.material].flat()){parts++;if(m.userData.worldAssetMaterial)convertedParts++;}
+   a.equipment.traverse(o=>{if(o.isMesh&&(o!==a.equipment||a.profile.body==='warden')){
+    for(const m of [o.material].flat()){parts++;if(m.userData.worldAssetMaterial||a.profile.body==='warden'&&m.vertexColors)convertedParts++;}
    }});
    return [e.id,ready,a.combat.body().y,bones,convertedBones,parts,convertedParts];
   }));
@@ -73,10 +73,35 @@ try{
  });
  assert.equal(start.dormant,'dormant');assert.equal(start.waking,'rising');
  assert(start.scoutHit&&start.damage>0&&start.marched,JSON.stringify(start));
- assert.equal(start.units,9);
+ assert.equal(start.units,13);
  assert(start.assets.every(([,ready,y,b,c,p,q])=>ready&&Math.abs(y-12)<.025&&b>0&&b===c&&p>0&&p===q),JSON.stringify(start.assets));
  if(output)await page.screenshot({path:output+'/field.png'});
  console.log('PASS live field ambush, night patrol and reference weapon loads',JSON.stringify(start));
+
+ const habitat=await page.evaluate(async()=>{
+  const {serneldHabitats,habitatStations}=await import('/src/core/serneld-layout.js');
+  const f=window.serneldFixture,{d}=f;
+  const distance=(body,spot)=>Math.hypot(body.x-spot.x,body.z-spot.z);
+  // Leave room to observe the work cycle before entering the local threat radius.
+  f.move(-19,-27);d.clock.hour=9;f.run(12);
+  const visits=serneldHabitats.flatMap(site=>{
+   const work=habitatStations(site);
+   return [...d.serneld.units.values()].filter(a=>a.profile.squad===site.id).map(a=>({
+    id:a.profile.id,duty:a.actor.habitatDuty,idle:a.mode==='idle',atStation:!!work[a.actor.habitatDuty]&&distance(a.combat.body(),work[a.actor.habitatDuty])<.19
+   }));
+  });
+  const west=f.unit('west-shrine-a'),home=west.combat.body();
+  f.move(home.x,home.z+1.85);f.run(.7);
+  const interrupted=west.mode==='pursuit'||west.mode==='guard'||!!west.casting;
+  f.move(-19,-27);d.clock.hour=15;f.run(12);
+  const rest=habitatStations(serneldHabitats[1]).rest;
+  const changed=west.actor.habitatDuty==='rest'&&west.mode==='idle'&&distance(west.combat.body(),rest)<.19;
+  d.clock.hour=20;d.clock.apply();
+  return {visits,interrupted,changed};
+ });
+ assert.equal(habitat.visits.length,7);
+ assert(habitat.visits.every(v=>v.idle&&v.atStation)&&habitat.interrupted&&habitat.changed,JSON.stringify(habitat));
+ console.log('PASS seven residents walk to habitat stations, respond to intrusion and resume the next shift');
 
  const trials=await page.evaluate(async()=>{
   const f=window.serneldFixture,{d}=f;
@@ -131,6 +156,8 @@ try{
  const cave=await page.evaluate(()=>{
   const f=window.serneldFixture,{d}=f;
   const book=f.interact(15,-42.7,/율법/);d.ui.closeSpeech();
+  const gateRay=()=>d.placements.ray({x:56.7,y:13.36,z:-33},{x:1,y:0,z:0},2.5);
+  const gateBlocks=gateRay()<2.4;
   const bracket=f.interact(48.55,-35.8,/북쪽 마력 화로/);
   const guarded=f.hit('warden')===null&&f.hit('warden',1,true)?.damage>0;
   const second=f.interact(48.55,-30.35,/남쪽 마력 화로/);
@@ -146,7 +173,7 @@ try{
   const journal=f.interact(48,-33.4,/찢어진 수기/);d.ui.closeSpeech();
   const throne=f.interact(56.1,-35.65,/왕좌의 기록/);d.ui.closeSpeech();
   f.move(45,-33,-Math.PI/2);f.frame();
-  return {book,journal,throne,bracket,second,guarded,loot,recovered,defeat:!!defeat?.defeated,gate:d.serneld.state.wardenDefeated};
+  return {book,journal,throne,bracket,second,guarded,loot,recovered,gateBlocks,gateClears:gateRay()>=2.49,defeat:!!defeat?.defeated,gate:d.serneld.state.wardenDefeated};
  });
  assert(Object.values(cave).every(v=>v===true),JSON.stringify(cave));
  if(output)await page.screenshot({path:output+'/cave.png'});
@@ -206,7 +233,7 @@ try{
  await page.waitForFunction(()=>!!window.__dev?.serneld,undefined,{timeout:120000});
  assert(await page.evaluate(()=>__dev.serneld.state.isKingDefeated&&__dev.serneld.state.wardenDefeated&&!__dev.serneld.inside&&!__dev.entities.get('serneld:king')));
  console.log('PASS sanctuary exit and saved post-liberation world reload');
- const blocked=await browser.newPage({viewport:{width:960,height:540},serviceWorkers:'block'});
+
  const savedRoom=await page.evaluate(()=>{
   const d=__dev;
   return {...d.Save.data,pos:[-140,12,-34],serneld:{...d.serneld.state,inSanctuary:true}};
@@ -215,10 +242,19 @@ try{
   try{return JSON.parse(localStorage.getItem(k))?.serneld?.isKingDefeated===true;}catch{return false;}
  }));
  assert(storageKey);
+ assert.deepEqual(errors,[]);
+ await page.close();
+ const blocked=await browser.newPage({viewport:{width:960,height:540},serviceWorkers:'block'});
+ blocked.on('pageerror',error=>console.error('Missing-rig recovery page error:',error.message));
  await blocked.addInitScript(({storageKey,savedRoom})=>localStorage.setItem(storageKey,JSON.stringify(savedRoom)),{storageKey,savedRoom});
- await blocked.route('**/skeleton_guard.glb',route=>route.fulfill({status:404,body:'missing rig fixture'}));
+ let blockedRig=false;
+ await blocked.route('**/skeleton_guard.glb',route=>{
+  blockedRig=true;return route.fulfill({status:404,body:'missing rig fixture'});
+ });
  await blocked.goto(url);
- await blocked.waitForFunction(()=>window.__dev?.serneldLoad==='failed',undefined,{timeout:120000});
+ await blocked.waitForFunction(()=>window.__dev&&__dev.serneldLoad!=='loading',undefined,{timeout:120000});
+ assert.equal(await blocked.evaluate(()=>__dev.serneldLoad),'failed');
+ assert(blockedRig);
  assert(await blocked.evaluate(()=>{
   const d=__dev;return d.player.pos.x>53&&d.player.pos.x<55&&d.entities.get('player')?.region==='sernbeld-starter'&&
    d.Save.data.serneld.isKingDefeated&&!d.Save.data.serneld.inSanctuary&&d.region.id==='sernbeld-starter'&&
@@ -226,6 +262,4 @@ try{
  }));
  await blocked.close();
  console.log('PASS optional rig 404 leaves the starter world playable and safely recovers a chamber save');
-
- assert.deepEqual(errors,[]);
 }finally{await browser?.close();server.kill();}
