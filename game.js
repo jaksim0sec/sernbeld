@@ -55097,9 +55097,29 @@ function mountWorldPlacements(parent,regionId,raw,materials=null){
 function worldPlacementRegionVisibility(regionId,visible){for(const b of worldPlacementBatches.get(regionId)??[])b.root.visible=visible;}
 function disposeWorldPlacements(regionId){for(const b of [...(worldPlacementBatches.get(regionId)??[])])b.dispose();}
 function worldPlacementAccess(parent,regionId){
- return {mount:specs=>mountWorldPlacements(parent,regionId,specs),get:id=>WorldCollision?.get(regionId+":"+id),support:(root,profile,options)=>WorldCollision?.support(root,profile,options),water:(root,profile)=>WorldCollision?.sampleWater(root,profile),ray:maktwoWorldRay,navGround:groundAt,
+ return {mount:specs=>mountWorldPlacements(parent,regionId,specs),createProbePlayer:()=>new Player(),get:id=>WorldCollision?.get(regionId+":"+id),support:(root,profile,options)=>WorldCollision?.support(root,profile,options),water:(root,profile)=>WorldCollision?.sampleWater(root,profile),ray:maktwoWorldRay,navGround:groundAt,
   suspend:()=>{WorldCollision?.suspendRegion(regionId);worldPlacementRegionVisibility(regionId,false);},
   resume:()=>{WorldCollision?.resumeRegion(regionId);worldPlacementRegionVisibility(regionId,true);}};
+}
+// Heightfield and analytical ground providers are data, not Player modes.
+function installWorldGround(regionId,{heightfield=null,provider=null,bounds=null,sampleGround=null,stairs=[],waters=[]}){
+ if(!!heightfield===!!provider)throw Error("exactly one world ground source is required");
+ World.surfaceProvider=provider;
+ if(heightfield)WorldCollision?.terrain({collisionId:regionId+":terrain",...heightfield});
+ else WorldCollision?.analyticalGround({collisionId:regionId+":ground",bounds,sample:sampleGround});
+ for(const [i,flight] of stairs.entries())WorldCollision?.stair({...flight,collisionId:regionId+":stair:"+i});
+ for(const water of waters)WorldCollision?.water(water);
+}
+function installGeneratedWorldGround(region){
+ const waterBounds={center:[0,0,0],half:[BOUND,1000,BOUND]};
+ installWorldGround(region.id,{heightfield:{heights:World.H,gridN:GRID_N,cell:CFG.cell,half:CFG.half},stairs:STAIRS,
+  waters:[{collisionId:region.id+":sea",bounds:waterBounds,contains:(x,z)=>heightfieldTriangle(x,z)<CFG.seaLevel,surfaceAt:()=>CFG.seaLevel,bottomAt:heightfieldTriangle}]});
+ return waterBounds;
+}
+function installMotionLabGround(fixtures){
+ const pool=fixtures.pool;
+ installWorldGround("motion-lab",{provider:fixtures,bounds:{min:[-10000,-4,-10000],max:[10000,7,10000]},sampleGround:(x,z)=>sampleLabGround(fixtures,x,z),
+  waters:[{collisionId:"motion-lab:pool",contains:(x,z)=>x>pool.minX&&x<pool.maxX&&z>pool.minZ&&z<pool.maxZ,surfaceAt:()=>pool.surface,bottomAt:(x,z)=>fixtures.height(x,z),bounds:{center:[(pool.minX+pool.maxX)/2,(pool.bottom+pool.surface)/2,(pool.minZ+pool.maxZ)/2],half:[(pool.maxX-pool.minX)/2,(pool.surface-pool.bottom)/2,(pool.maxZ-pool.minZ)/2]}}]});
 }
 function createMotionLabFixtures(scene){
   const root=new Group();root.name="motion-lab-fixtures";scene.add(root);
@@ -55220,11 +55240,8 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   // The page is disposable. Normal-world collision registrations are never built.
   WorldCollision?.setRegion('motion-lab');
   const fixtures=createMotionLabFixtures(scene);
-  WorldCollision?.analyticalGround({collisionId:'motion-lab:ground',bounds:{min:[-10000,-4,-10000],max:[10000,7,10000]},sample:(x,z)=>sampleLabGround(fixtures,x,z)});
+  installMotionLabGround(fixtures);
   const pool=fixtures.pool;
-  WorldCollision?.water({contains:(x,z)=>x>pool.minX&&x<pool.maxX&&z>pool.minZ&&z<pool.maxZ,surfaceAt:()=>pool.surface,bottomAt:(x,z)=>fixtures.height(x,z),bounds:{center:[(pool.minX+pool.maxX)/2,(pool.bottom+pool.surface)/2,(pool.minZ+pool.maxZ)/2],half:[(pool.maxX-pool.minX)/2,(pool.surface-pool.bottom)/2,(pool.maxZ-pool.minZ)/2]}});
-  // Register a ground provider rather than replacing shared physics functions.
-  World.surfaceProvider=fixtures;
   Save.load();
   const labSave={data:JSON.parse(JSON.stringify(Save.data)),write:()=>true};
   delete labSave.data.regionEntities;delete labSave.data.stats;delete labSave.data.equippedSkillCycles;
@@ -55638,11 +55655,7 @@ async function boot() {
   await generateWorld(region, (p, t) => hud.progress(p, t));
   // Register the actual generated heightfield and fixed stair records once.
   // Sampled normals never replace the current sliding/traversal authority yet.
-  WorldCollision?.terrain({collisionId:region.id+":terrain",heights:World.H,gridN:GRID_N,cell:CFG.cell,half:CFG.half});
-  const waterBounds={center:[0,0,0],half:[BOUND,1000,BOUND]};
-  WorldCollision?.water({collisionId:region.id+":sea",bounds:waterBounds,
-    contains:(x,z)=>sample(x,z)<CFG.seaLevel,surfaceAt:()=>CFG.seaLevel,bottomAt:heightfieldTriangle});
-  for(const [i,flight] of STAIRS.entries())WorldCollision?.stair({...flight,collisionId:region.id+":stair:"+i});
+  const waterBounds=installGeneratedWorldGround(region);
   shared.uSunDir.value.copy(World.sun);
   shared.uHeight.value = World.heightTex;
   shared.uMask.value = World.maskTex;

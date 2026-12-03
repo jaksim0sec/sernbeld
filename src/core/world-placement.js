@@ -4,7 +4,7 @@
 const vec=(v,n)=>Array.isArray(v)&&v.length===n&&v.every(Number.isFinite);
 const pos=v=>Number.isFinite(v)&&v>0;
 const key=v=>typeof v==="string"&&/^[a-zA-Z0-9_.:-]{1,100}$/.test(v);
-export function surfacePolicy({support=true,climb="face",nav=support,camera=true}={}){
+export function surfacePolicy({support=true,climb=support?"face":"none",nav=support,camera=true}={}){
  return {id:"authored-solid",block:true,support,mantle:climb!=="none",climb,nav,camera,water:false,oneWay:false};
 }
 export function normalizeWorldPlacements(regionId,specs){

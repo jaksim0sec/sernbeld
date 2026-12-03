@@ -254,7 +254,7 @@ async function checkBrowser() {
 }
 
 const noBrowser=process.argv.includes('--no-browser');
-if(noBrowser)await import('./world-location-migration.mjs');
+if(noBrowser){await import('./world-location-migration.mjs');await import('./world-placement-parity.mjs');}
 await import(noBrowser?'./world-replacement.mjs':'./world-replacement-browser.mjs');
 const result=noBrowser?checkWorld(await loadWorld()):await checkBrowser();
 console.log('ACTUAL WORLD '+(noBrowser?'(Node) ':'(Chromium) ')+JSON.stringify(result));

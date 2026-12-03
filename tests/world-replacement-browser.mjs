@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import {completeCharacterCreation} from './character-start.mjs';
+import {runPlacementParity,comparePlacementParity} from './fixtures/world-placement-parity.mjs';
 
 const port=8831,home='http://127.0.0.1:'+port+'/',key='sernbeld.save.v1';
 const server=spawn('python3',['-m','http.server',String(port),'--bind','127.0.0.1'],{stdio:'ignore'});
@@ -50,6 +51,7 @@ try{
     }
     await completeCharacterCreation(page);
     for(let i=0;i<6&&await page.locator('#intro').isVisible();i++)await page.locator('#intro').click();
+    const worldParity=!legacy?await page.evaluate(({source})=>Function('return ('+source+')')()(window.__dev,[0,12,-37]),{source:runPlacementParity.toString()}):null;
     await page.evaluate(()=>{
       const d=window.__dev;
       d.player.teleport(10,8,0);d.frame();
@@ -59,6 +61,7 @@ try{
     });
     await page.waitForURL('**/*motionLab=1');
     await page.waitForFunction(()=>window.__dev?.motionLab===true,undefined,{timeout:180000});
+    if(worldParity){const labParity=await page.evaluate(({source})=>{window.__dev.renderer.setAnimationLoop(null);return Function('return ('+source+')')()(window.__dev,[0,0,-37]);},{source:runPlacementParity.toString()});console.log('PASS actual Chromium world/lab placement parity '+JSON.stringify(comparePlacementParity(worldParity,labParity)));}
     const lab=await page.evaluate(key=>{
       const d=window.__dev,saved=localStorage.getItem(key);
       d.renderer.setAnimationLoop(null);d.reset();d.frame();
