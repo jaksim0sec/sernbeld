@@ -49,10 +49,12 @@ export function runPlacementParity(d,origin){
     const s=batch.specs[i],o=batch.objects[i],entry=api.get(s.id);
     if(s.physics==="decorative"){check(!entry,"decorative object registered as collider");continue;}
     check(entry?.effectiveActive,"missing live registration: "+s.id);
-    o.updateWorldMatrix(true,false);o.geometry.computeBoundingBox();
-    const visual=o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld);
+    o.updateWorldMatrix(true,false);
+    const a=o.geometry.attributes.position,m=o.matrixWorld.elements,lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+    for(let k=0;k<a.count;k++){const x=a.getX(k),y=a.getY(k),z=a.getZ(k),v=[m[0]*x+m[4]*y+m[8]*z+m[12],m[1]*x+m[5]*y+m[9]*z+m[13],m[2]*x+m[6]*y+m[10]*z+m[14]];
+      for(let j=0;j<3;j++){lo[j]=Math.min(lo[j],v[j]);hi[j]=Math.max(hi[j],v[j]);}}
     const registered=entry.shapes[0].worldBounds;
-    const vr=[local(visual.min.toArray()),local(visual.max.toArray())],rr=[local(registered.min),local(registered.max)];
+    const vr=[local(lo),local(hi)],rr=[local(registered.min),local(registered.max)];
     for(let k=0;k<2;k++)for(let j=0;j<3;j++)if(!(s.physics==="volume"&&k===0&&j===1))check(Math.abs(vr[k][j]-rr[k][j])<.002,"render/physics bounds mismatch: "+s.id);
     bounds.push({id:s.id,visual:vr,registered:rr});
    }
