@@ -12,6 +12,8 @@
 
 ## P1 · 안정화와 필수 검증
 
+- [ ] **GLB 공용 셰이딩 시각·성능 확인 (S)**: [BONE-001 후속](../tasks/active/BONE-001.md). 훈련 장비·유골·장갑 공용 toon 재질 전환 후 실제 인게임 낮/밤 및 1·3인칭, 동일 조건 1/3/6개체 프레임 시간·draw call·셰이더 컴파일 및 PWA 갱신 검증. 원본 GLB와 기존 무기/월드 셰이더 보존.
+
 - [ ] **실월드 재구조화 및 공용 물리 통합 (WORLD-002)** ([T1~T3](../tasks/active/WORLD-002.md)): T1 실월드 전환/저장/랩 복귀 Chromium PASS(이전 SHA), T2 공용 표면·배치·질의 직접 V8 parity PASS(9 cases). T3 신규 실월드 최소 구성·주민/거래/납품/전투 연결(직접 데이터 및 registry PASS), 실제 NPC/경제/전투/저장 E2E, 최신 Chromium parity/PWA, 기존 바위/전투 회전 브라우저 실패, 시각/실기기/성능/soak 및 통합 게이트 유지. 카엘 전용 배치는 역사적 fixture로 보존; 신규 카엘 제작 보류.
 
 - [ ] **Test-world encounter settings** (S): legacy block composer removed; loadout and production workbench preserved; configurable enemy count, difficulty, max HP and roster cleanup. Browser regression and deployment NOT RUN in connector-only environment; verify both mobile orientations, encounter restart, 1/2/3-slot encounter pressure and walk-versus-sprint response before closure (STAT-001 encounter-pressure follow-up).

@@ -99,10 +99,11 @@ export function createSerneldVisuals(T,scene,sites){
  return {draw};
 }
 
-export function addSerneldArmor(T,actor,profile){
+export function addSerneldArmor(T,actor,profile,solid){
  if(!profile.armor&&profile.roleTag!=='SKELETON_KING')return;
- const base=new T.MeshStandardMaterial({color:profile.armor==='royal'?0x38485b:0x4b514b,roughness:.8,metalness:.3});
- const edge=new T.MeshStandardMaterial({color:profile.armor==='stone'?0x879182:0xa28452,roughness:.73,metalness:.25});
+ const baseColor=profile.armor==='royal'?0x38485b:0x4b514b,edgeColor=profile.armor==='stone'?0x879182:0xa28452;
+ const base=solid?solid(baseColor):new T.MeshStandardMaterial({color:baseColor,roughness:.8,metalness:.3});
+ const edge=solid?solid(edgeColor):new T.MeshStandardMaterial({color:edgeColor,roughness:.73,metalness:.25});
  function plate(width,length,depth){
   const s=new T.Shape();
   s.moveTo(-width*.52,length*.41);s.lineTo(-width*.36,length*.5);s.lineTo(width*.36,length*.5);

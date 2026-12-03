@@ -46942,6 +46942,7 @@ import {caveReturn,createSerneldPlacements,sanctuaryArrival,sanctuaryId,storySit
 import {createSerneldRuntime} from './src/core/serneld-runtime.js';
 import {loadStudioSource,loadStudioLod} from './src/entities/character/studio-source.js';
 import {createTrainingDefinitions,createTrainingPresentation,trainingWeaponIds} from './src/entities/character/training-weapons.js';
+import {createWorldAssetMaterialAdapter} from './src/render/gltf-world-material.js';
 import {createStudioGeometry} from './src/entities/character/studio-geometry.js';
 import {createStudioModel} from './src/entities/character/studio-model.js';
 import {resolveNpcAppearance} from './src/entities/character/appearance.js';
@@ -53639,8 +53640,14 @@ var MODELS = {
     [new CylinderGeometry(0.075, 0.075, 0.016, 12, 1, false, 0, Math.PI), COL.steel, T(0, 0.33, 0.04, Math.PI / 2, 0, 0, [1.1, 1, 1])]
   ])
 };
-const attachTrainingVisual=createTrainingPresentation(three_module_exports,url=>new GLTFLoader().loadAsync(url));
-const attachSerneldVisual=createTrainingPresentation(three_module_exports,url=>new GLTFLoader().loadAsync(url),serneldWeaponAssets);
+const worldAssetMaterials=createWorldAssetMaterialAdapter(three_module_exports,makeLitMaterial);
+async function loadWorldLitGltf(url){
+  const gltf=await new GLTFLoader().loadAsync(url);
+  worldAssetMaterials.adapt(gltf.scene);
+  return gltf;
+}
+const attachTrainingVisual=createTrainingPresentation(three_module_exports,loadWorldLitGltf);
+const attachSerneldVisual=createTrainingPresentation(three_module_exports,loadWorldLitGltf,serneldWeaponAssets);
 function makeEquipmentMesh(def,mat,handleOverride){
   const model=def?.model;
   if(!model||!MODELS[model])return null;
@@ -55935,7 +55942,7 @@ async function boot() {
    const [motions,{createLabCombatant},{loadSkeletonRig,createSkeletonRig},{createSerneldVisuals,addSerneldArmor}]=await Promise.all([
     worldMotions,import('./src/entities/character/lab-combatant.js'),import('./src/entities/character/skeleton-rig.js'),import('./src/entities/character/serneld-visuals.js')
    ]);
-   const skeleton=await loadSkeletonRig(url=>new GLTFLoader().loadAsync(url));
+   const skeleton=await loadSkeletonRig(loadWorldLitGltf);
    mountWorldPlacements(scene,region.id,serneldPlacements.field,ruinMaterials);
    const scenery=createSerneldVisuals(three_module_exports,scene,storySites);
    let chamberMounted=false;
@@ -55963,7 +55970,7 @@ async function boot() {
      const allegiance=new Mesh(new TorusGeometry(.105,.012,5,15),new MeshBasicMaterial({color:0x77efda}));
      allegiance.position.set(0,.03,.085);allegiance.visible=false;actor.B.ribcage.add(allegiance);
      actor.setAllegiance=team=>{allegiance.visible=team==='player';};
-     actor.group.scale.setScalar(profile.scale??1);addSerneldArmor(three_module_exports,actor,profile);scene.add(actor.group);
+     actor.group.scale.setScalar(profile.scale??1);addSerneldArmor(three_module_exports,actor,profile,worldAssetMaterials.solid);scene.add(actor.group);
      const ground=(x,z,y)=>playerFootSurface(x,z,Number.isFinite(y)?y:12);
      const canSee=(a,b)=>{
       const from={x:a.x,y:a.y+profile.contactHeight,z:a.z},dir=new Vector3(b.x-from.x,b.y+.65-from.y,b.z-from.z),d=dir.length();

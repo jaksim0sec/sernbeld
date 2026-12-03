@@ -13,6 +13,7 @@ try{
   args:['--no-sandbox','--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
  const page=await browser.newPage({viewport:{width:960,height:540},isMobile:true,hasTouch:true});
  const errors=[];page.on('pageerror',e=>errors.push(String(e)));
+ page.on('console',m=>{if(m.type()==='error'&&/THREE.WebGLProgram|Shader Error/.test(m.text()))errors.push(m.text());});
  await page.goto(url);
  await page.waitForFunction(()=>!!window.__dev?.serneld,undefined,{timeout:120000});
  await completeCharacterCreation(page);
@@ -53,7 +54,15 @@ try{
   f.move(13,-29.8);f.frame();
   const assets=await Promise.all(d.entities.list({kind:'skeleton'}).map(async e=>{
    const a=[...d.serneld.units.values()].find(a=>a.profile.id===e.id);
-   return [e.id,await a.equipment.userData.assetReady,a.combat.body().y];
+   const ready=await a.equipment.userData.assetReady;
+   let bones=0,convertedBones=0,parts=0,convertedParts=0;
+   a.actor.group.traverse(o=>{if(o.isMesh&&o.material?.name==='Bone vertex color'){
+    bones++;if(o.material.userData.worldAssetMaterial)convertedBones++;
+   }});
+   a.equipment.traverse(o=>{if(o.isMesh&&o!==a.equipment){
+    for(const m of [o.material].flat()){parts++;if(m.userData.worldAssetMaterial)convertedParts++;}
+   }});
+   return [e.id,ready,a.combat.body().y,bones,convertedBones,parts,convertedParts];
   }));
   const scout=f.unit('scout-a'),startZ=scout.combat.body().z;
   f.move(0,4);d.clock.hour=22;f.run(2.8);
@@ -65,7 +74,7 @@ try{
  assert.equal(start.dormant,'dormant');assert.equal(start.waking,'rising');
  assert(start.scoutHit&&start.damage>0&&start.marched,JSON.stringify(start));
  assert.equal(start.units,9);
- assert(start.assets.every(([,ready,y])=>ready&&Math.abs(y-12)<.025),JSON.stringify(start.assets));
+ assert(start.assets.every(([,ready,y,b,c,p,q])=>ready&&Math.abs(y-12)<.025&&b>0&&b===c&&p>0&&p===q),JSON.stringify(start.assets));
  if(output)await page.screenshot({path:output+'/field.png'});
  console.log('PASS live field ambush, night patrol and reference weapon loads',JSON.stringify(start));
 
