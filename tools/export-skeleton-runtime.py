@@ -68,11 +68,12 @@ for m in meta["meshes"]:
     indices = np.frombuffer(data, "<u4", count=size//4, offset=offset).reshape(-1, 3)
     offset, size = m["color"]
     rgba = np.frombuffer(data, "u1", count=size, offset=offset).reshape(-1, 4)
-    # Viewer bytes are sRGB. Blender's color_srgb setter handles conversion.
+    # The viewer's approved color mode converts linear RGB to sRGB on display.
+    # Store the original linear values in glTF COLOR_0.
     mesh = bpy.data.meshes.new(m["name"])
     mesh.from_pydata(pos.tolist(), [], indices.tolist())
     attribute = mesh.color_attributes.new(name="BoneColor", type="BYTE_COLOR", domain="POINT")
-    attribute.data.foreach_set("color_srgb", (rgba.astype(np.float32) / 255).flatten())
+    attribute.data.foreach_set("color", (rgba.astype(np.float32) / 255).flatten())
     mesh.polygons.foreach_set("use_smooth", np.ones(len(indices), dtype=np.bool_))
     obj = bpy.data.objects.new(m["name"], mesh)
     bpy.context.collection.objects.link(obj)
