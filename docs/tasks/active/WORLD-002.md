@@ -43,3 +43,14 @@
 [단계 규약](../INDEX.md#t-분할과-진행-기준) 및 [검증 정책](../../validation/VALIDATION_POLICY.md#단계-검증과-최종-게이트)에 따라 각 T 직접 검증과 최종 게이트를 분리한다. 기존 실패·미실행은 PASS로 바꾸지 않는다.
 
 다음 주소: `WORLD-002/T1`. 계획 등록이며 런타임 변경은 없다.
+
+### T1 부분 구현 — 저장 좌표 이관 (2026-12-03)
+
+- 기준 main: `23fef3b882b618e54854d18e74261d1a8f427c2c`. `Save.load()`는 `sernbeld.save.v1`의 v1 데이터를 fresh 값과 병합하고, 기존 시작 경로는 `pos`를 그대로 복원한다. 지도는 `waypoints`, 채집은 `picked`를 지역 구분 없이 소비한다. 카엘과 신규 배치 사이에 위치/발견/채집 상태를 그대로 재사용하면 충돌하거나 잘못된 위치에서 시작할 수 있다.
+- `src/core/world-location-migration.js`: 실제 신규 실월드에서만 호출할 순수 이관 함수. 기존 `pos/yaw/waypoints/picked`를 `retiredKaelLocation`에 복제 보존하고 활성 위치를 초기화한다. 새 layout ID를 명시적으로 받아 동일 layout 재로드 시 무변경, 알 수 없는 layout/기존 archive 충돌은 실패한다. 다른 저장 필드는 유지한다. 새 월드 ID와 지역 전용 진행 처리 정책은 아직 결정하지 않았다. 활성 웨이포인트/채집 기록을 별도 보관하고 초기화하는 것은 전체 배치 교체를 가정한 제안이며, 유지할 장소가 확정되면 이관 규칙을 보완한다.
+- **직접 단독 검증 PASS**: Node 22.16.0에서 `node --experimental-default-type=module tests/world-location-migration.mjs`, 두 파일 syntax check. 기존/신규 저장 fixture, 원본 불변, 위치 기록 보존, 캐릭터/재화/인벤토리/스킬/진행/NPC 상태 필드 유지, 직렬화 후 동일 layout 재호출, 잘못된 layout 거부 검증. 실제 Save.load/Save.write 연결 및 실제 브라우저 부팅은 NOT RUN.
+- 실제 호출 경로 확인: `region.part.js`의 SERNBELD 배치/장소/스폰/텔레포트, `terrain-runtime.part.js`의 townHeight/STAIRS/heightFn, `gameplay.part.js`의 buildKael/buildKaelRoads, WorldCollision 등록, NPC NavGrid/실월드 living runtime 및 gather source, 지도·복귀 라벨·저장 위치 복원. `terrain-patch.part.js`의 데이터, HTML/PWA 및 실제 카엘 전용 콘텐츠를 다음 통합에서 함께 검사해야 한다.
+- 현재 런타임은 수정하지 않았다. 신규 월드 생성 및 유효 스폰 검증 이후, 실월드 boot 경로에만 이관을 연결하고 실제 유효 위치가 확정된 후 persist해야 한다. 기존 지역 진행/경제/의뢰/NPC 상태는 이 단계에서 삭제하거나 변환하지 않았다. 랩 저장 독립성도 실제 재검증 필요.
+- 점유: 이번 변경은 새 순수 모듈/테스트와 WORLD-002 기록만 점유한다. 기존 활성/blocked scope의 상하위 중복을 수동 비교하여 0건 확인. SKILL-001 (gameplay/game.js/sw.js 및 lab 테스트), MOVEMENT-002 (player-physics/world-collision-browser), STAT-001 (world-playability/world-collision-runtime)의 점유는 그대로 보존했다. 전체 check-infra, bundle, PWA, CI 및 실제 게임 검증 NOT RUN: 이 세션 실행 환경에서 github.com DNS 해석/clone 불가, 커넥터 읽기/쓰기만 가능.
+- 향후 통합 예정 경로(점유 아님): `src/world`, `src/render/world-render.part.js`, `src/gameplay/gameplay.part.js`, `src/core/world-collision.js`, `src/core/world-collision-runtime.js`, `src/core/world-collision-legacy.js`, `game.js`, `sw.js`, `tests/world-playability.mjs`, `tests/world-collision-runtime.mjs`, `tests/world-collision-browser.mjs`, `tests/player-physics.mjs`, `tests/gesture-lab-browser.mjs`, `tests/lab-encounter-browser.mjs`.
+- 판정: PROTOTYPED / PARTIAL. T1 완료 아님. 카엘은 여전히 정식 경로에서 실행된다. 다음 주소는 WORLD-002/T1 유지.
