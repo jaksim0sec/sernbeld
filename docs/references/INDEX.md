@@ -9,3 +9,5 @@
 | 자유 시작·커스텀 기술 | [설계 이력](../superpowers/plans/2026-11-21-sernbeld-beta1-topdown.md), [현재 시스템](../core/CURRENT_STATE.md) | 설계 예시는 구현 상태와 구분 |
 
 [생태 GLB 시제품 10종](ECOLOGY_PROTOTYPES.md): 제작 기반을 위한 미승인 시편, 실제 월드 통합 아님.
+
+[훈련용 장비 V2/V3 — 콘셉트 기반 3D 재구성](TRAINING_WEAPON_ART.md): 사용자 승인 외형·부위별 채색 텍스처 및 독립 입체 조형 선례. 원본 바이너리/실게임 장착 등록은 별도 미완료.
