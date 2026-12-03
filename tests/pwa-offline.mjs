@@ -34,13 +34,13 @@ try {
   await page.evaluate(()=>{window.__dev.renderer.setAnimationLoop(null);window.__dev.frame();});
   // Service worker must control the current page after installing ALL game assets.
   await page.waitForFunction(()=>navigator.serviceWorker.controller!==null,{timeout:90000});
-  const livingBefore=await page.evaluate(()=>({snapshot:__dev.livingWorld.snapshot?.(),residents:__dev.folk.list.length}));
-  assert(livingBefore.snapshot?.state?.version===1&&livingBefore.residents>0,'living world startup bridge');
+  const worldBefore=await page.evaluate(()=>({layout:__dev.region.layoutId,residents:__dev.folk.list.length,active:__dev.regions.isActive(__dev.region.id),archive:__dev.Save.data.retiredKaelLocation}));
+  assert(worldBefore.layout==='starter-v1'&&worldBefore.active&&worldBefore.residents===0&&worldBefore.archive,'starter world startup bridge');
   const controller=await page.evaluate(async()=>{
     const reg=await navigator.serviceWorker.ready;
     const expected=['index.html','game.js','pwa.js','manifest.webmanifest','assets/ui-icons.svg',
       'src/core/game-events.js','src/core/entity-registry.js','src/core/inventory.js',
-      'src/core/shared-items.js','src/core/living-world-registry.js','src/core/living-world-state.js','src/core/living-world-runtime.js','src/core/living-world-content.js','src/core/npc-behavior.js','src/core/npc-scheduler.js','src/core/npc-movement.js','src/core/world-society.js','src/core/npc-conversation.js','src/core/npc-requests.js','src/core/npc-participation.js',
+      'src/core/shared-items.js','src/core/living-world-registry.js','src/core/living-world-state.js','src/core/living-world-runtime.js','src/core/world-layout.js','src/core/world-location-migration.js','src/core/npc-behavior.js','src/core/npc-scheduler.js','src/core/npc-movement.js','src/core/world-society.js','src/core/npc-conversation.js','src/core/npc-requests.js','src/core/npc-participation.js',
       'src/core/region-lifecycle.js','src/core/skill-engine.js','src/core/skill-library.js',
       'src/entities/character/studio-source.js','src/entities/character/studio-geometry.js',
       'src/entities/character/studio-model.js','src/entities/character/studio-integration.js',
@@ -48,7 +48,7 @@ try {
       'src/entities/character/studio.html','assets/models/characters/studio-v1.json.gz',
       ...['catalog','geometry','styles','material','runtime'].map(file=>'src/entities/character/hair/'+file+'.js'),
       'assets/pwa-icon-192.png','assets/pwa-icon-512.png',
-      'assets/kael-cutstone-v7.glb.gz','assets/models/characters/studio-v1.lod.json.gz',
+      'assets/models/characters/studio-v1.lod.json.gz',
       'styles/tokens.css','styles/hud.css','styles/menus-and-overlays.css',
       'styles/responsive.css','styles/world-map.css'];
     const cachesFound=await caches.keys();
@@ -56,9 +56,10 @@ try {
     const missing=[];
     for(const path of expected)if(!(await cache.match(new URL(path,reg.scope).href)))missing.push(path);
     return {scope:reg.scope,controller:navigator.serviceWorker.controller.scriptURL,
-      cacheKeys:cachesFound,missing};
+      cacheKeys:cachesFound,missing,retired:await Promise.all(['assets/kael-cutstone-v7.glb.gz','src/core/living-world-content.js'].map(async path=>!!(await cache.match(new URL(path,reg.scope).href))))};
   });
   assert.deepEqual(controller.missing,[],'Offline install missing essential game assets');
+  assert.deepEqual(controller.retired,[false,false],'Retired Kael payloads in shell cache');
   // Confirm the installable manifest actually points to decodable, correctly sized PNGs.
   const icons=await page.evaluate(async()=>{
     const response=await fetch('./manifest.webmanifest');
@@ -87,11 +88,11 @@ try {
   await page.reload({waitUntil:'domcontentloaded'});
   await page.waitForFunction(()=>!!window.__dev,{timeout:120000});
   await page.evaluate(()=>{window.__dev.renderer.setAnimationLoop(null);window.__dev.frame();});
-  const livingAfter=await page.evaluate(()=>({snapshot:__dev.livingWorld.snapshot?.(),residents:__dev.folk.list.length}));
-  assert(livingAfter.snapshot?.state?.version===1&&livingAfter.residents===livingBefore.residents,'living world offline restart');
+  const worldAfter=await page.evaluate(()=>({layout:__dev.region.layoutId,residents:__dev.folk.list.length,active:__dev.regions.isActive(__dev.region.id),archive:__dev.Save.data.retiredKaelLocation}));
+  assert.deepEqual(worldAfter,worldBefore,'starter world offline restart');
   const offline=await page.evaluate(async()=>{
     const urls=['./game.js','./src/core/game-events.js','./src/core/entity-registry.js','./src/core/inventory.js','./src/core/region-lifecycle.js','./src/core/skill-engine.js','./src/core/skill-library.js','./styles/hud.css','./assets/ui-icons.svg',
-      './assets/kael-cutstone-v7.glb.gz','./assets/models/characters/studio-v1.lod.json.gz',
+      './src/core/world-layout.js','./src/core/world-location-migration.js','./assets/models/characters/studio-v1.lod.json.gz',
       './src/entities/character/studio.html','./assets/models/characters/studio-v1.json.gz'];
     const checks=[];
     for(const url of urls){

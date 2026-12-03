@@ -1,3 +1,4 @@
+import {kaelFixtureSource} from './fixtures/kael-world.mjs';
 import { chromium } from 'playwright';
 import { createServer } from 'node:http';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
@@ -39,7 +40,7 @@ function instrument(path,source){
    ['studioSource.lod=studioLod;','character-assets-ready',true],
    ['const studioFactory=createStudioGeometry(studioSource);','geometry-factory-ready',true],
    ['folk.settle(clock.hour);','residents-settled',true],
-   ['const living=createLivingWorldRuntime(','living-start',false],
+   ['const living=legacyFixture?createLivingWorldRuntime(','living-start',false],
    ['if(living.ok){folk.living=living;}','living-ready',false],
    ['let previousView;','player-model-ready',false],
    ['hud.ready(region);','hud-ready',true],
@@ -93,7 +94,7 @@ Cache.prototype.put=async function(request,response){
 const types={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.json':'application/json','.webmanifest':'application/manifest+json','.svg':'image/svg+xml','.png':'image/png','.gz':'application/octet-stream','.glb':'model/gltf-binary','.part':'text/plain'};
 const patchFiles=['game.js','sw.js','src/entities/character/studio-source.js','src/entities/character/studio-geometry.js','src/entities/character/studio-model.js','src/entities/character/clothing/garment-binding.js'];
 const patched=new Map();
-for(const path of patchFiles)patched.set(path,Buffer.from(instrument(path,await readFile(resolve(root,path),'utf8'))));
+for(const path of patchFiles){let source=await readFile(resolve(root,path),'utf8');if(path==='game.js')source=await kaelFixtureSource(source);patched.set(path,Buffer.from(instrument(path,source)));}
 const server=createServer(async(req,res)=>{
  try{
   const name=decodeURIComponent(new URL(req.url,home).pathname).replace(/^\/+/,'')||'index.html';

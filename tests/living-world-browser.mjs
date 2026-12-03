@@ -1,3 +1,4 @@
+import {installKaelFixture} from './fixtures/kael-world.mjs';
 // Opt-in real browser smoke/soak, not a production content registration.
 // Run: node tests/living-world-browser.mjs --minutes=30
 import assert from 'node:assert/strict';
@@ -33,6 +34,7 @@ try{
  const page=await context.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(String(e)));
  // Replace the empty content module in this isolated browser context only.
+ await installKaelFixture(page);
  await page.route('**/src/core/living-world-content.js',route=>route.fulfill({status:200,contentType:'text/javascript',body:fixture}));
  await page.goto(home,{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>!!window.__dev,undefined,{timeout:180000});

@@ -1,3 +1,4 @@
+import {installKaelFixture} from './fixtures/kael-world.mjs';
 #!/usr/bin/env node
 // Browser smoke/regression test: compare unchanged main with current branch.
 import { chromium } from 'playwright';
@@ -26,12 +27,13 @@ try {
  browser=await chromium.launch({headless:true,args:['--no-sandbox','--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
  await mkdir('test-results',{recursive:true});
  async function capture(label,port){
-  const context=await browser.newContext({viewport:{width:1280,height:720},deviceScaleFactor:1,reducedMotion:'reduce'});
+  const context=await browser.newContext({viewport:{width:1280,height:720},deviceScaleFactor:1,reducedMotion:'reduce',serviceWorkers:'block'});
   const page=await context.newPage();
   const logs=[];
   page.on('pageerror',e=>logs.push({type:'error',message:String(e)}));
   page.on('console',m=>{if(m.type()==='error')logs.push({type:'error',message:m.text()});});
   page.on('requestfailed',r=>logs.push({type:'error',message:r.url()+' '+r.failure()?.errorText}));
+  if(label==='refactor')await installKaelFixture(page);
   await page.goto('http://127.0.0.1:'+port+'/index.html',{waitUntil:'domcontentloaded',timeout:30000});
   await page.waitForFunction(()=>!!window.__dev,{timeout:180000});
   await completeCharacterCreation(page);

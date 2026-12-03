@@ -1,3 +1,4 @@
+import {installKaelFixture} from './fixtures/kael-world.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {readFileSync} from 'node:fs';
@@ -61,6 +62,7 @@ try{
  const page=await context.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(String(e)));
  page.on('console',m=>{if(m.type()==='error'&&/Shader Error|VALIDATE_STATUS|shader compilation/i.test(m.text()))errors.push(m.text());});
+ await installKaelFixture(page);
  await page.goto(url,{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>!!window.__dev?.collision?.stats,{},{timeout:180000});
  const main=await page.evaluate(()=>{

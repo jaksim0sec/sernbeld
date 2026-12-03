@@ -1,3 +1,4 @@
+import {installKaelFixture} from './fixtures/kael-world.mjs';
 #!/usr/bin/env node
 // Browser-level route check: actual colliders, terrain height, rendered Geo and
 // the SAME NavGrid as NPC schedules. Static route metadata alone is not enough.
@@ -15,10 +16,11 @@ try {
   }
   assert(started, 'Local preview did not start');
   browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--enable-webgl', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-  const page = await browser.newPage({ viewport: { width: 780, height: 360 }, isMobile: true, hasTouch: true });
+  const page = await browser.newPage({ viewport: { width: 780, height: 360 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));
-  await page.goto('http://127.0.0.1:8789/index.html', { waitUntil: 'domcontentloaded' });
+  await installKaelFixture(page);
+ await page.goto('http://127.0.0.1:8789/index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => !!window.__dev, { timeout: 180000 });
   const result = await page.evaluate(() => {
     const d = window.__dev, routes = d.World.kaelPaths, nav = d.World.kaelNav;

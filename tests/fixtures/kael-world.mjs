@@ -11,6 +11,8 @@ export async function kaelFixtureSource(source){
 export async function installKaelFixture(page){
   await page.route('**/game.js',async route=>{
     const response=await route.fetch();
-    await route.fulfill({response,body:await kaelFixtureSource(await response.text())});
+    const headers={...response.headers()};
+    delete headers['content-length'];delete headers['content-encoding'];
+    await route.fulfill({status:response.status(),headers,body:await kaelFixtureSource(await response.text())});
   });
 }

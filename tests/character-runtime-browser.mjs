@@ -1,3 +1,4 @@
+import {installKaelFixture} from './fixtures/kael-world.mjs';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {spawn} from 'node:child_process';
@@ -11,12 +12,13 @@ try{
  browser=await chromium.launch({headless:true,args:['--no-sandbox','--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
  for(const viewport of [{width:780,height:360},{width:390,height:844}]){
   const label=viewport.width>viewport.height?'landscape':'portrait';
-  const context=await browser.newContext({viewport,isMobile:true,hasTouch:true});const page=await context.newPage(),errors=[];
+  const context=await browser.newContext({viewport,isMobile:true,hasTouch:true,serviceWorkers:'block'});const page=await context.newPage(),errors=[];
   await context.route('https://fonts.googleapis.com/**', route => route.fulfill({contentType:'text/css',body:''}));
   page.on('pageerror',e=>{errors.push(String(e));console.log('PAGE ERROR',String(e));});
   page.on('console',m=>{if(m.type()==='error'){errors.push(m.text());console.log('CONSOLE ERROR',m.text().slice(0,2500));}});
   try{
-   await page.goto('http://127.0.0.1:8797/',{waitUntil:'domcontentloaded'});
+   await installKaelFixture(page);
+ await page.goto('http://127.0.0.1:8797/',{waitUntil:'domcontentloaded'});
    await page.waitForFunction(()=>!!window.__dev,{timeout:180000});
    await page.waitForFunction(()=>!!document.querySelector('iframe')?.contentWindow?.CharacterStudio,{timeout:120000});
    assert(await page.locator('#character-chooser').evaluate(e=>e.open),'First launch did not open character creator');
