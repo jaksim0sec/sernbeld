@@ -12,7 +12,7 @@
 
 ## P1 · 안정화와 필수 검증
 
-- [ ] **실월드 재구조화 및 공용 물리 통합 (WORLD-002)** ([T1~T3](../tasks/active/WORLD-002.md)): 카엘 폐기·의존성 분리 → 양쪽 월드 물리/배치 통합 → 신규 실월드 기반 및 실게임 검증. 사용자 지시 우선. 카엘 전용 신규 제작은 보류하고 공용 기능 미완료 검증은 새 월드로 이관하며 기존 증거를 보존한다. 계획 상태, T1 시작 전 공유 파일 점유 조정 필요.
+- [ ] **실월드 재구조화 및 공용 물리 통합 (WORLD-002)** ([T1~T3](../tasks/active/WORLD-002.md)): 카엘 폐기·의존성 분리 → 양쪽 월드 물리/배치 통합 → 신규 실월드 기반 및 실게임 검증. 사용자 지시 우선. 카엘 전용 신규 제작은 보류하고 공용 기능 미완료 검증은 새 월드로 이관하며 기존 증거를 보존한다. T1 실월드 전환 및 직접 격리 V8 검증 PASS; 실제 새 실월드 Chromium 부팅/재접속/랩 복귀와 PWA/CI 확인 후 T2 착수. 폐기 지역 배치는 역사적 fixture로 보존하며 공용 검증 및 실기기 게이트를 삭제하지 않는다.
 
 - [ ] **Test-world encounter settings** (S): legacy block composer removed; loadout and production workbench preserved; configurable enemy count, difficulty, max HP and roster cleanup. Browser regression and deployment NOT RUN in connector-only environment; verify both mobile orientations, encounter restart, 1/2/3-slot encounter pressure and walk-versus-sprint response before closure (STAT-001 encounter-pressure follow-up).
 

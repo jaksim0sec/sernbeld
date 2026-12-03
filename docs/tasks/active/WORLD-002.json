@@ -1,13 +1,34 @@
 {
   "id": "WORLD-002",
   "status": "in_progress",
-  "baseline": "23fef3b882b618e54854d18e74261d1a8f427c2c",
+  "baseline": "8acbdbe6853ea6b843151ac0c8c840f982f33292",
   "detail": "docs/tasks/active/WORLD-002.md",
   "scope": [
     "docs/tasks/active/WORLD-002.md",
     "docs/tasks/active/WORLD-002.json",
     "src/core/world-location-migration.js",
-    "tests/world-location-migration.mjs"
+    "tests/world-location-migration.mjs",
+    "docs/core/CURRENT_STATE.md",
+    "docs/core/TODO.md",
+    "src/core/world-layout.js",
+    "src/world/terrain-runtime.part.js",
+    "src/gameplay/gameplay.part.js",
+    "game.js",
+    "sw.js",
+    "index.html",
+    "tools/build-game.mjs",
+    "tests/world-replacement.mjs",
+    "tests/world-replacement-browser.mjs",
+    "tests/fixtures/kael-world.mjs",
+    "tests/world-collision-browser.mjs",
+    "tests/kael-roads.mjs",
+    "tests/living-world-browser.mjs",
+    "tests/character-runtime-browser.mjs",
+    "tests/cold-start-browser.mjs",
+    "tests/pwa-offline.mjs",
+    "tests/startup-perf.mjs",
+    "tests/webgl-smoke.mjs",
+    "tests/world-playability.mjs"
   ],
   "contracts": [
     "docs/contracts/DELIVERABLES.md",
@@ -28,5 +49,5 @@
     "ITEM-001",
     "INFRA-001"
   ],
-  "next": "WORLD-002/T1: coordinate shared runtime ownership; build replacement real-world region and valid spawn, wire tested location migration at real-world boot only, resolve Kael-only NPC/quest references without deleting progress, regenerate game/PWA and run actual boot/reload/lab regressions."
+  "next": "WORLD-002/T1: verify fresh/legacy production boot, migration/reload and lab entry/return in Chromium (world-replacement-browser via world-playability), PWA and related CI; after direct gate PASS start WORLD-002/T2. Do not waive unmet gates."
 }

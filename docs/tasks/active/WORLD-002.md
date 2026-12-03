@@ -1,7 +1,7 @@
 # WORLD-002 실월드 재구조화 및 공용 물리 통합
 
 - 기준: `jaksim0sec/sernbeld` / `main` / `26146c856cc64813b9ff52fd2f1f9fd69262316c` (2026-12-03).
-- 상태: DESIGNED / planned. 사용자 승인 범위는 카엘 폐기, 양쪽 월드 물리 통일 및 T1~T3 계획 등록이다. 구현·검증·시각 승인 NOT RUN.
+- 상태: T1 구현 / PARTIAL. 새 실월드 전환 및 직접 격리 V8 검증 PASS. 실제 Chromium/PWA/CI 검증 및 T2 착수 판정은 미확인. 시각 승인 NOT RUN.
 - 목표: 테스트월드와 실제 월드의 차이는 콘텐츠 데이터뿐이어야 한다. 동일 형상·입력·정책에서 동일 물리 결과를 내고 신규 맵/물체 추가 시 물리 코드 수정이 필요 없어야 한다.
 - 계승: [공용 표면 개편 명세](../../knowledge/WORLD_SURFACE_REFACTOR_PLAN.md), [물리 기준](../../knowledge/PHYSICS_ENGINE_BASELINE.md), [MOTION-11261538](../archive/MOTION-11261538.md), [MOVEMENT-002](MOVEMENT-002.md), [WORLD-001](../archive/WORLD-001.md). 공용 collision registry/runtime, shape adapter, Player solver 및 테스트월드에서 검증한 동작을 우선 재사용한다. 새 엔진 도입이나 물리 계수 변경을 전제하지 않는다.
 - 보존: 이동·모션·카메라·입력·전투·장비·스킬, NPC/경제/대화/거래/인벤토리·저장, 재사용 가능 모델·에셋, 테스트월드의 개발 기능 및 역사적 검증 기록. 카엘 배치와 그 배치에만 필요한 코드·콘텐츠는 제거 대상이다.
@@ -54,3 +54,13 @@
 - 점유: 이번 변경은 새 순수 모듈/테스트와 WORLD-002 기록만 점유한다. 기존 활성/blocked scope의 상하위 중복을 수동 비교하여 0건 확인. SKILL-001 (gameplay/game.js/sw.js 및 lab 테스트), MOVEMENT-002 (player-physics/world-collision-browser), STAT-001 (world-playability/world-collision-runtime)의 점유는 그대로 보존했다. 전체 check-infra, bundle, PWA, CI 및 실제 게임 검증 NOT RUN: 이 세션 실행 환경에서 github.com DNS 해석/clone 불가, 커넥터 읽기/쓰기만 가능.
 - 향후 통합 예정 경로(점유 아님): `src/world`, `src/render/world-render.part.js`, `src/gameplay/gameplay.part.js`, `src/core/world-collision.js`, `src/core/world-collision-runtime.js`, `src/core/world-collision-legacy.js`, `game.js`, `sw.js`, `tests/world-playability.mjs`, `tests/world-collision-runtime.mjs`, `tests/world-collision-browser.mjs`, `tests/player-physics.mjs`, `tests/gesture-lab-browser.mjs`, `tests/lab-encounter-browser.mjs`.
 - 판정: PROTOTYPED / PARTIAL. T1 완료 아님. 카엘은 여전히 정식 경로에서 실행된다. 다음 주소는 WORLD-002/T1 유지.
+
+### T1 실월드 전환 구현 (2026-12-03)
+
+- 정식 boot는 `sernbeld-starter` / `starter-v1`로 전환한다. 임시 자연 지형, 원점 기준 12m 평탄 시작 구역 및 웨이포인트를 제공한다. 이는 T1 실행 기반이며 마을 디자인·콘텐츠 승인이 아니다. 신규 주민/상점/의뢰 배치는 T3 대상이며 현재 0명이다.
+- 지형·Player·충돌체 공용 등록 후 안전한 지상 스폰을 검증하고 이전 좌표·웨이포인트·채집값을 별도 보존한 뒤 저장한다. 기존 캐릭터·장비·재화·지역별 NPC/경제/의뢰 상태는 삭제하지 않는다. 폐기된 지역의 일과와 요청은 현재 비활성으로 보존한다. 잘못된 layout 또는 스폰 실패는 이관을 중단한다. 재접속은 새 좌표를 유지한다.
+- 카엘 배치·지형 델타·GLB·생활 콘텐츠는 정식 boot/지도/PWA 요청에서 제외한다. 기존 카엘 전용 빌더와 레이아웃 정의는 역사적 회귀에만 남으며, 테스트 전용 HTTP 응답 fixture에서만 활성화한다. 정식 런타임에 카엘 선택 URL은 추가하지 않았다. 카엘 지형 패치 fragment는 번들에서 제거했다. 새 월드의 동작 랩 복귀·사망 스폰·첫 안내·지도는 시작 지역 기준이다.
+- 직접 V8 격리 실행: 실제 vendored Three·지형 생성·공용 collision registry·Player와 새 이관 테스트 383 assertions PASS. 이전 카엘 Node 시편 로직도 동일 방식으로 실행하여 7 장소·9 계단·3 벽·점프/착지·3 traversal PASS. 플랫폼 어댑터를 사용했으며 Node/Chromium 실행 결과라고 주장하지 않는다. 원본 fragment 연결과 game.js 재생성/전체 V8 구문 분석 확인.
+- 새 실제 브라우저 테스트는 fresh/legacy boot, 저장 이관, 구 지역 자산 요청 배제, 모션 랩 출입/좌표 복원 검증을 world-playability에 연결했다. 기존 카엘 collision/roads/NPC/50인 렌더·성능·WebGL 검증은 별도 fixture로 보존; production cold start/PWA 검증은 새 월드 기준으로 바꿨다. 해당 Chromium 테스트 및 PWA/CI 실제 결과 NOT RUN 또는 미확인. 카엘 시대의 미완료 공용 기능/30분 soak/실기기 게이트는 삭제하지 않고 새 실제 콘텐츠가 있는 T3에서 재검증한다.
+- 점유: 최신 main 기준 SKILL-001, MOVEMENT-002, STAT-001, NPC-11252115에서 실제 수정한 공유 경로만 WORLD-002로 인계했다. 기존 작업의 next와 미완료 판정은 유지했다. 카탈로그 전체는 INFRA-001 점유를 보존한다; 임시 런타임 layout은 별도 승인 자산이 아니다.
+- 종료 판정: 구현 완료 범위와 실제 검증을 분리한다. 실제 새 실월드 Chromium 부팅/재접속 및 lab 복귀 직접 게이트가 통과하기 전까지 T1 PARTIAL, T2 착수 준비 완료로 기록하지 않는다. 기존 기록은 당시 증거로 보존한다.

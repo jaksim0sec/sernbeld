@@ -5,7 +5,6 @@
   "detail": "docs/tasks/active/MOVEMENT-002.md",
   "scope": [
     "tests/studio-model.mjs",
-    "tests/world-collision-browser.mjs",
     "tests/player-physics.mjs"
   ],
   "contracts": [
@@ -13,5 +12,5 @@
     "docs/validation/VALIDATION_POLICY.md"
   ],
   "dependencies": [],
-  "next": "Deferred to global TODO: real boulder/ramp/swim/landing regression, both rigs and angle-specific hand/lip gaps, camera and mobile visual validation. No shared runtime edit ownership."
+  "next": "Deferred to global TODO: real boulder/ramp/swim/landing regression, both rigs and angle-specific hand/lip gaps, camera and mobile visual validation. No shared runtime edit ownership. Shared paths tests/world-collision-browser.mjs transferred to WORLD-002/T1; existing verification gates remain open and unchanged."
 }

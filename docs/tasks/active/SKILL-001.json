@@ -11,12 +11,9 @@
     "src/core/skill-library.js",
     "src/core/entity-stats.js",
     "tests/skill-cycle.mjs",
-    "sw.js",
     "docs/tasks/active/SKILL-001.json",
     "docs/tasks/active/SKILL-001.md",
     "src/entities/character/gesture-lab.js",
-    "src/gameplay/gameplay.part.js",
-    "game.js",
     "tests/stat-runtime.mjs",
     "src/ui/skill-workbench.js",
     "styles/skill-workbench.css",
@@ -34,5 +31,5 @@
   "dependencies": [
     "STAT-001"
   ],
-  "next": "SKILL-001/T2: verify direct-manipulation workbench on real browser/mobile and repair blocking live equipment/basic attack/input regressions; preserve existing gates."
+  "next": "SKILL-001/T2: verify direct-manipulation workbench on real browser/mobile and repair blocking live equipment/basic attack/input regressions; preserve existing gates. Shared paths sw.js, src/gameplay/gameplay.part.js, game.js transferred to WORLD-002/T1; existing verification gates remain open and unchanged."
 }
