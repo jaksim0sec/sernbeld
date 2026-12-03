@@ -68,7 +68,7 @@ export function createCombatHealth({max=100,hp=max,onChange=()=>{},stats}={}){
   reset(){authority.resetHealth();const value=health();onChange(value,value,null);}
  };
 }
-export function createCombatResolver({registry,worldRay=(_o,_d,d)=>d,onHit=()=>{},onBlock=()=>{},damagePolicy=identityDamage}){
+export function createCombatResolver({registry,worldRay=(_o,_d,d)=>d,onHit=()=>{},onBlock=()=>{},onReanimate=()=>{},damagePolicy=identityDamage}){
  const issued=new WeakSet();let serial=0;
  function begin({sourceId,damage,basePower=damage,mana=0,skillId='basic',stageId=0,receipt,multiple=false,abilityId=skillId}){
   const e=registry.get(sourceId),a=registry.getCapability(sourceId,'combat');
@@ -112,7 +112,11 @@ export function createCombatResolver({registry,worldRay=(_o,_d,d)=>d,onHit=()=>{
   if(t.a.evading?.()===true)return null;
   const before=t.a.health(),stats=(registry.getCapability(t.id,'stats')??t.a.stats)?.snapshot();
   const hpMax=stats?.max.health??t.a.max??before;
-  const resolved=resolveDamage({attackPower:c.attackPower,target:{id:t.id,hp:before,hpMax,stats},damagePolicy});
+  const localPolicy=t.a.damagePolicy;
+  const resolved=resolveDamage({attackPower:c.attackPower,target:{id:t.id,hp:before,hpMax,stats},damagePolicy:ctx=>{
+   const base=damagePolicy(ctx);
+   return localPolicy?localPolicy(ctx,base,c,origin):base;
+  }});
   const result=damageResult({damage:resolved.damage,hpBefore:before,hpMax});
   const event={castId:c.castId,paidCastId:c.paidCastId,stageId:c.stageId,sourceId:c.sourceId,targetId:t.id,skillId:c.skillId,abilityId:c.abilityId,attackPower:c.attackPower,mana:c.mana,nature:c.nature,absorbed:resolved.absorbed,critical:resolved.critical,...result,point:{...p},origin:{...origin},effects:[]};
   c.seen.add(t.id);
@@ -204,12 +208,38 @@ export function createCombatResolver({registry,worldRay=(_o,_d,d)=>d,onHit=()=>{
    return d<=radius&&Math.abs(b.y-origin.y)<4?[{id,x:b.x,y:b.y,z:b.z,distance:d,height:b.height}]:[];
   }).sort((a,b)=>a.distance-b.distance);
  }
+ function corpses(sourceId,origin,{range=4.8,forward=null}={}){
+  const source=registry.get(sourceId),cap=registry.getCapability(sourceId,'combat');
+  if(!source||!cap?.alive()||cap.team==null||!valid(origin))return [];
+  const results=[];
+  for(const e of registry.list({region:source.region,capability:'combat'})){
+   const other=registry.getCapability(e.id,'combat');
+   if(other.alive()||!other.canReanimate?.(cap.team,sourceId))continue;
+   const b=other.body();if(!validBody(b))continue;
+   const feet={x:b.x,y:b.y,z:b.z},point={...feet,y:feet.y+.20};
+   const d=delta(origin,point),flat=Math.hypot(d.x,d.z),dist=length(d);
+   if(flat>range||Math.abs(d.y)>2||dist>.05&&wall(origin,d,dist)<dist-.06)continue;
+   if(forward&&flat>.1&&d.x*forward.x+d.z*forward.z<.45*flat*Math.hypot(forward.x,forward.z))continue;
+   results.push({id:e.id,feet,point,distance:flat});
+  }
+  return results.sort((a,b)=>a.distance-b.distance||a.id.localeCompare(b.id));
+ }
+ function reanimate(cast,id,origin){
+  if(cast?.skillId!=='wand.reassemble'||cast.team==null||cast.seen.size||!valid(origin)||!release(cast)||!id)return false;
+  const source=registry.getCapability(cast.sourceId,'combat');
+  const candidate=source?.alive()&&source.team===cast.team&&corpses(cast.sourceId,{...source.body(),y:source.body().y+.8},{range:5}).find(c=>c.id===id);
+  if(!candidate||Math.hypot(candidate.feet.x-origin.x,candidate.feet.z-origin.z)>1)return false;
+  const target=registry.getCapability(id,'combat');
+  if(!target.reanimate(cast.team,cast.sourceId))return false;
+  cast.seen.add(id);onReanimate({sourceId:cast.sourceId,targetId:id,team:cast.team,point:candidate.feet});
+  return true;
+ }
  const preferred=sourceId=>lastTarget.get(sourceId)??null;
  function placement(from,to){
   const d=delta(from,to),n=length(d);
   return n<1e-6?{...to}:at(from,d,Math.min(1,Math.max(0,wall(from,d,n)-.06)/n));
  }
- return {begin,release,segment,area,aim,acquire,nearby,preferred,placement};
+ return {begin,release,segment,area,aim,acquire,nearby,preferred,placement,corpses,reanimate};
 }
 // Apply after normal pose evaluation; no root or camera writes.
 export function applyCombatReaction(actor,hit,age){

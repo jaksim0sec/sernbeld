@@ -22,6 +22,8 @@ const definitions = [
   {"id":"bow.rain","grade":"rare","name":"화살비","weaponTypes":["bow"],"motionId":"claude.combat.rain","proceduralMotionId":null,"handlerId":"authored-combat","fxId":"claude.combat.rain","availability":"production","unlock":{"type":"basic"},"timing":{"mode":"motion"},"staminaBase":8,"basePower":12,"legacyMotionAlias":true,"impactStyle":"focus","iconId":"bow.rain","fieldTag":"physical","contactKinds":["segment","area"],"minManaPerStep":0,"balanceState":"provisional"},
   {"id":"wand.bloomcast","grade":"heroic","name":"마력 개화","weaponTypes":["wand"],"motionId":"claude.combat.bloomcast","proceduralMotionId":null,"handlerId":"authored-combat","fxId":"claude.combat.bloomcast","availability":"production","unlock":{"type":"basic"},"timing":{"mode":"motion"},"staminaBase":8,"basePower":14,"legacyMotionAlias":true,"impactStyle":"burst","iconId":"wand.bloomcast","fieldTag":"magic","contactKinds":["area"],"minManaPerStep":1,"balanceState":"provisional"},
 
+  {"id":"wand.reassemble","grade":"rare","name":"유골 재조립","weaponTypes":["wand"],"motionId":"claude.combat.bloomcast","proceduralMotionId":null,"handlerId":"authored-combat","fxId":"claude.combat.bloomcast","availability":"production","unlock":{"type":"basic"},"timing":{"mode":"motion"},"staminaBase":7,"basePower":1,"legacyMotionAlias":false,"impactStyle":"circulation","iconId":"wand.reassemble","fieldTag":"magic","contactKinds":["area"],"minManaPerStep":8,"balanceState":"provisional","effect":"reanimate"},
+
 
 ];
 
@@ -91,7 +93,7 @@ export const effectResources = Object.freeze({
   getByMotion:id=>effectDefinitions.find(e=>e.motionId===id)??null,
   resolve:id=>effectDefinitions.find(e=>e.id===id||e.motionId===id||e.legacyId===id)??null
 });
-const fragmentGlyphs=Object.freeze({"thrust":"M7 17 17 7l4-4-2 7-10 9M5 15l4 4m-4 0 2 2M3 10l5-2M12 21l2-5","sword.slash":"M4 19C13 20 20 12 21 4M5 14l9-9 3-2-1 4-9 9M4 12l4 4","sword.backhand":"M20 19C11 20 4 12 3 4M19 14l-9-9-3-2 1 4 9 9M20 12l-4 4","sword.cleave":"M5 19 12 4l7 15M8 13l4-4 4 4M12 18v3","sword.dash":"M7 12h11l3-3-1 6H7m3-6v6M2 7h6M2 17h5","greatsword.gsweep":"M3 9C5 18 17 21 21 9M5 12l14-7M15 5h4v4","greatsword.gspin":"M18 5A8 8 0 1 0 20 15M18 2v5h-5M12 8v8m-4-4h8","greatsword.gslam":"M12 3v12m-4-4 4 4 4-4M3 20l4-4 5 4 5-4 4 4","wand.bolt":"M3 14h7M5 9h5M9 18h3M15 7l5 5-5 5-5-5Z","wand.boltL":"M2 12h4M12 4l8 8-8 8-8-8Z M12 8l4 4-4 4-4-4Z","wand.thunder":"M13 2 5 13h6l-1 9 9-13h-6l1-7Z","wand.nova":"M12 3v4m0 10v4M3 12h4m10 0h4M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0","bow.shot":"M4 12h17m-5-4 5 4-5 4M5 4q11 8 0 16l3-8Z","bow.pierce":"M3 12h18m-5-4 5 4-5 4M8 5v14M12 5v14","bow.backstep":"M10 7 5 12l5 5M5 12h8m4-6 4 6-4 6","bow.rain":"M5 3v13m-3-3 3 3 3-3M12 7v14m-3-3 3 3 3-3M19 3v13m-3-3 3 3 3-3","wand.bloomcast":"M12 12C2 12 4 3 9 6l3 6C12 2 21 4 18 9l-6 3C22 12 20 21 15 18l-3-6C12 22 3 20 6 15Z","fx.shield":"M12 3 20 6v6c0 4-4 7-8 9-4-2-8-5-8-9V6l8-3ZM9 12l2 2 4-4","fx.heal":"M12 6v12M6 12h12M4 7q-2 6 3 10m13-10q2 6-3 10"});
+const fragmentGlyphs=Object.freeze({'wand.reassemble':'M4 17v-4m-2 2 2-2 2 2M8 18a7 7 0 1 0-2-8m5 1 4 4m-1-6 2-1 1 2-2 2m-4 2-2 2 1 2 2-1',"thrust":"M7 17 17 7l4-4-2 7-10 9M5 15l4 4m-4 0 2 2M3 10l5-2M12 21l2-5","sword.slash":"M4 19C13 20 20 12 21 4M5 14l9-9 3-2-1 4-9 9M4 12l4 4","sword.backhand":"M20 19C11 20 4 12 3 4M19 14l-9-9-3-2 1 4 9 9M20 12l-4 4","sword.cleave":"M5 19 12 4l7 15M8 13l4-4 4 4M12 18v3","sword.dash":"M7 12h11l3-3-1 6H7m3-6v6M2 7h6M2 17h5","greatsword.gsweep":"M3 9C5 18 17 21 21 9M5 12l14-7M15 5h4v4","greatsword.gspin":"M18 5A8 8 0 1 0 20 15M18 2v5h-5M12 8v8m-4-4h8","greatsword.gslam":"M12 3v12m-4-4 4 4 4-4M3 20l4-4 5 4 5-4 4 4","wand.bolt":"M3 14h7M5 9h5M9 18h3M15 7l5 5-5 5-5-5Z","wand.boltL":"M2 12h4M12 4l8 8-8 8-8-8Z M12 8l4 4-4 4-4-4Z","wand.thunder":"M13 2 5 13h6l-1 9 9-13h-6l1-7Z","wand.nova":"M12 3v4m0 10v4M3 12h4m10 0h4M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0","bow.shot":"M4 12h17m-5-4 5 4-5 4M5 4q11 8 0 16l3-8Z","bow.pierce":"M3 12h18m-5-4 5 4-5 4M8 5v14M12 5v14","bow.backstep":"M10 7 5 12l5 5M5 12h8m4-6 4 6-4 6","bow.rain":"M5 3v13m-3-3 3 3 3-3M12 7v14m-3-3 3 3 3-3M19 3v13m-3-3 3 3 3-3","wand.bloomcast":"M12 12C2 12 4 3 9 6l3 6C12 2 21 4 18 9l-6 3C22 12 20 21 15 18l-3-6C12 22 3 20 6 15Z","fx.shield":"M12 3 20 6v6c0 4-4 7-8 9-4-2-8-5-8-9V6l8-3ZM9 12l2 2 4-4","fx.heal":"M12 6v12M6 12h12M4 7q-2 6 3 10m13-10q2 6-3 10"});
 export function skillFragmentIcon(id) {
   const entry=skillFragments.get(id)??effectResources.get(id);
   const path=entry&&fragmentGlyphs[entry.iconId];
@@ -167,6 +169,7 @@ const cycleProfiles=new Map([
  ['bow.pierce',Object.freeze({minMana:10,maxMana:28,maxRepeat:2})],
  ['bow.backstep',Object.freeze({minMana:10,maxMana:24,maxRepeat:1})],
  ['bow.rain',Object.freeze({minMana:38,maxMana:65,maxRepeat:1})],
+ ['wand.reassemble',Object.freeze({minMana:8,maxMana:18,maxRepeat:1})],
  ['wand.bolt',Object.freeze({minMana:6,maxMana:20,maxRepeat:3})],
  ['wand.boltL',Object.freeze({minMana:14,maxMana:32,maxRepeat:1})],
  ['wand.thunder',Object.freeze({minMana:28,maxMana:55,maxRepeat:1})],

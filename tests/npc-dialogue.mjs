@@ -154,7 +154,7 @@ function checkNpcRuntime(source,createNpcStateStore,selectNpcLine,npcLinePool,ru
   player.pos.z=0;player.swimming=true;candidate.act();check(spoken===0,"swimming blocks stale interaction");
   player.swimming=false;folk.candidate(player).act();check(spoken===1&&Save.data.met.sera===1,"first interaction retained");
   check(state.get("sera").relationships.player.talks===1,"real NPC records dialogue");
-  const Society=Function("Save","Guild","ITEMS","Inventory","INN_PRICE","Wallet","runNpcAction",source.slice(source.indexOf("var Society = class {"),source.indexOf("var ViewModel = class {"))+"return Society;")(Save,Guild,{}, {entries:()=>[]},3,{},runNpcAction);
+  const Society=Function("Save","Guild","ITEMS","Inventory","INN_PRICE","Wallet","runNpcAction",source.slice(source.indexOf("var Society = class {"),source.indexOf("var COL ="))+"return Society;")(Save,Guild,{}, {entries:()=>[]},3,{},runNpcAction);
   const society=Object.create(Society.prototype);society.ui={say(){}};society.clock={day:1,hour:8};society.state=state;society.canInteract=()=>true;
   const stale=society.options(def)[0];Guild.state.registered=true;writes=0;stale.act();
   check(writes===0,"stale guild choice must not write or execute");

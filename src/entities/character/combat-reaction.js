@@ -49,9 +49,15 @@ function restOnSurface(T,actor,groundSurface,clearance){
  let correction=-Infinity;
  // Use the actual skinned body so female and male rigs, head and shoulder
  // thickness, and body proportions all agree with the contact pose.
- const count=mesh.geometry.attributes.position.count,step=Math.max(1,Math.floor(count/650));
- for(let i=0;i<count;i+=step){
-  mesh.getVertexPosition(i,point).applyMatrix4(mesh.matrixWorld);
+ function* samples(){
+  if(actor.supportPoints){
+   for(const [part,p] of actor.supportPoints())yield point.copy(p).applyMatrix4(part.matrixWorld);
+   return;
+  }
+  const count=mesh.geometry.attributes.position.count,step=Math.max(1,Math.floor(count/650));
+  for(let i=0;i<count;i+=step)yield mesh.getVertexPosition(i,point).applyMatrix4(mesh.matrixWorld);
+ }
+ for(const point of samples()){
   let floor=base;
   if(groundSurface){
    const key=Math.round(point.x*5)+','+Math.round(point.z*5);

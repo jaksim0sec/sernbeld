@@ -1,0 +1,269 @@
+[
+  {
+    "id": "serneld.skeleton.rig",
+    "kind": "asset",
+    "title": "관절형 유골",
+    "stage": "INTEGRATED",
+    "runtime": "assets/models/skeleton/skeleton_guard.glb",
+    "source": [
+      "docs/content/serneld-skeletons.md",
+      "tools/export-skeleton-runtime.py"
+    ],
+    "approval": "Worldbuilding approved by user. Runtime art and balance pending review.",
+    "checks": [
+      {
+        "criterion": "Real WebGL load and retargeted movement",
+        "result": "PASS",
+        "evidence": "tests/serneld-browser.mjs"
+      },
+      {
+        "criterion": "Device frame time and final rig art",
+        "result": "NOT RUN",
+        "evidence": "S22 or equivalent not available"
+      }
+    ],
+    "collision": "decorative",
+    "units": "Y up, +Z forward, meters; 1.36 m base rig",
+    "pivot": "Feet at the support plane; pelvis and each joint have independent pivots"
+  },
+  {
+    "id": "serneld.item.soldier.sword",
+    "kind": "item",
+    "title": "세르넬드 보수검",
+    "stage": "INTEGRATED",
+    "runtime": "src/core/serneld-content.js",
+    "source": [
+      "docs/content/serneld-skeletons.md",
+      "assets/models/weapons/skeleton_soldier_sword.glb"
+    ],
+    "approval": "Worldbuilding approved by user. Runtime art and balance pending review.",
+    "checks": [
+      {
+        "criterion": "World item registry and placeholder icon",
+        "result": "PASS",
+        "evidence": "Live catalog initialization and tests/serneld-browser.mjs"
+      },
+      {
+        "criterion": "Final icon and model approval",
+        "result": "NOT RUN",
+        "evidence": "User visual review pending"
+      }
+    ]
+  },
+  {
+    "id": "serneld.item.archer.bow",
+    "kind": "item",
+    "title": "세르넬드 감은 활",
+    "stage": "INTEGRATED",
+    "runtime": "src/core/serneld-content.js",
+    "source": [
+      "docs/content/serneld-skeletons.md",
+      "assets/models/weapons/skeleton_archer_bow.glb"
+    ],
+    "approval": "Worldbuilding approved by user. Runtime art and balance pending review.",
+    "checks": [
+      {
+        "criterion": "World item registry and placeholder icon",
+        "result": "PASS",
+        "evidence": "Live catalog initialization and tests/serneld-browser.mjs"
+      },
+      {
+        "criterion": "Final icon and model approval",
+        "result": "NOT RUN",
+        "evidence": "User visual review pending"
+      }
+    ]
+  },
+  {
+    "id": "serneld.item.mage.staff",
+    "kind": "item",
+    "title": "청정석 지팡이",
+    "stage": "INTEGRATED",
+    "runtime": "src/core/serneld-content.js",
+    "source": [
+      "docs/content/serneld-skeletons.md",
+      "assets/models/weapons/skeleton_mage_staff.glb"
+    ],
+    "approval": "Worldbuilding approved by user. Runtime art and balance pending review.",
+    "checks": [
+      {
+        "criterion": "World item registry and placeholder icon",
+        "result": "PASS",
+        "evidence": "Live catalog initialization and tests/serneld-browser.mjs"
+      },
+      {
+        "criterion": "Final icon and model approval",
+        "result": "NOT RUN",
+        "evidence": "User visual review pending"
+      }
+    ]
+  },
+  {
+    "id": "serneld.item.king.open.grimoire",
+    "kind": "item",
+    "title": "보존의 마도서",
+    "stage": "INTEGRATED",
+    "runtime": "src/core/serneld-content.js",
+    "source": [
+      "docs/content/serneld-skeletons.md",
+      "assets/models/weapons/skeleton_king_open_grimoire.glb"
+    ],
+    "approval": "Worldbuilding approved by user. Runtime art and balance pending review.",
+    "checks": [
+      {
+        "criterion": "World item registry and placeholder icon",
+        "result": "PASS",
+        "evidence": "Live catalog initialization and tests/serneld-browser.mjs"
+      },
+      {
+        "criterion": "Final icon and model approval",
+        "result": "NOT RUN",
+        "evidence": "User visual review pending"
+      }
+    ]
+  },
+  {
+    "id": "serneld.item.bone",
+    "kind": "item",
+    "title": "유골 조각",
+    "stage": "INTEGRATED",
+    "runtime": "src/core/serneld-content.js",
+    "source": [
+      "docs/content/serneld-skeletons.md"
+    ],
+    "approval": "Worldbuilding approved by user. Runtime art and balance pending review.",
+    "checks": [
+      {
+        "criterion": "World item registry and placeholder icon",
+        "result": "PASS",
+        "evidence": "Live catalog initialization and tests/serneld-browser.mjs"
+      },
+      {
+        "criterion": "Final icon and model approval",
+        "result": "NOT RUN",
+        "evidence": "User visual review pending"
+      }
+    ]
+  },
+  {
+    "id": "serneld.item.core",
+    "kind": "item",
+    "title": "보존 코어",
+    "stage": "INTEGRATED",
+    "runtime": "src/core/serneld-content.js",
+    "source": [
+      "docs/content/serneld-skeletons.md"
+    ],
+    "approval": "Worldbuilding approved by user. Runtime art and balance pending review.",
+    "checks": [
+      {
+        "criterion": "World item registry and placeholder icon",
+        "result": "PASS",
+        "evidence": "Live catalog initialization and tests/serneld-browser.mjs"
+      },
+      {
+        "criterion": "Final icon and model approval",
+        "result": "NOT RUN",
+        "evidence": "User visual review pending"
+      }
+    ]
+  },
+  {
+    "id": "serneld.item.banner",
+    "kind": "item",
+    "title": "옛 문장의 깃발",
+    "stage": "INTEGRATED",
+    "runtime": "src/core/serneld-content.js",
+    "source": [
+      "docs/content/serneld-skeletons.md"
+    ],
+    "approval": "Worldbuilding approved by user. Runtime art and balance pending review.",
+    "checks": [
+      {
+        "criterion": "World item registry and placeholder icon",
+        "result": "PASS",
+        "evidence": "Live catalog initialization and tests/serneld-browser.mjs"
+      },
+      {
+        "criterion": "Final icon and model approval",
+        "result": "NOT RUN",
+        "evidence": "User visual review pending"
+      }
+    ]
+  },
+  {
+    "id": "serneld.skill.reassemble",
+    "kind": "skill",
+    "title": "유골 재조립",
+    "stage": "INTEGRATED",
+    "runtime": "src/core/skill-fragments.js",
+    "source": [
+      "docs/content/serneld-skeletons.md"
+    ],
+    "approval": "Worldbuilding approved by user. Runtime art and balance pending review.",
+    "checks": [
+      {
+        "criterion": "Paid real player cast, shared resource authority and faction change",
+        "result": "PASS",
+        "evidence": "tests/serneld-browser.mjs"
+      }
+    ]
+  },
+  {
+    "id": "serneld.encounter.field",
+    "kind": "demo",
+    "title": "외곽 초원 정찰대",
+    "stage": "INTEGRATED",
+    "runtime": "src/core/serneld-runtime.js",
+    "source": [
+      "docs/content/serneld-skeletons.md",
+      "src/core/serneld-layout.js"
+    ],
+    "approval": "Worldbuilding approved by user. Runtime art and balance pending review.",
+    "checks": [
+      {
+        "criterion": "World spawn, encounter and exploration progression",
+        "result": "PASS",
+        "evidence": "tests/serneld-browser.mjs"
+      }
+    ]
+  },
+  {
+    "id": "serneld.encounter.cave",
+    "kind": "demo",
+    "title": "암벽 동굴과 문지기",
+    "stage": "INTEGRATED",
+    "runtime": "src/core/serneld-runtime.js",
+    "source": [
+      "docs/content/serneld-skeletons.md",
+      "src/core/serneld-layout.js"
+    ],
+    "approval": "Worldbuilding approved by user. Runtime art and balance pending review.",
+    "checks": [
+      {
+        "criterion": "World spawn, encounter and exploration progression",
+        "result": "PASS",
+        "evidence": "tests/serneld-browser.mjs"
+      }
+    ]
+  },
+  {
+    "id": "serneld.encounter.sanctuary",
+    "kind": "demo",
+    "title": "잊힌 왕의 지하 성소",
+    "stage": "INTEGRATED",
+    "runtime": "src/core/serneld-runtime.js",
+    "source": [
+      "docs/content/serneld-skeletons.md",
+      "src/core/serneld-layout.js"
+    ],
+    "approval": "Worldbuilding approved by user. Runtime art and balance pending review.",
+    "checks": [
+      {
+        "criterion": "World spawn, encounter and exploration progression",
+        "result": "PASS",
+        "evidence": "tests/serneld-browser.mjs"
+      }
+    ]
+  }
+]

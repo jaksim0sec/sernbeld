@@ -5,7 +5,7 @@ import {createGestureProps} from './gesture-props.js';
 import {createCarryPresentation,carryActivity,hasCarryPose,applyWeaponCarry} from './weapon-carry.js';
 import {createItemRuntime,extendItemDefinitions} from '../../core/shared-items.js';
 import {createSkillRunner,createResourceActionRunner} from '../../core/skill-runner.js';
-import {createLabActionPlan,createPlayerSkillAim,labActionPolicy} from '../../core/combat-actions.js';
+import {createLabActionPlan,createPlayerSkillAim,labActionPolicy,motionContactActive} from '../../core/combat-actions.js';
 import {validManaNature,defaultManaNature} from '../../core/mana-natures.js';
 import {productionSkillFragment,skillFragments,fragmentMotionMatches,PLAYER_RECOVERY_RATE,motionRecoveryStart,playerMotionDuration,skillFragmentGrade,skillFragmentIcon,effectResources} from '../../core/skill-fragments.js';
 
@@ -341,7 +341,7 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
    lastPose=captureGesturePose(actor);props?.update(time,step*(a.cast?1:rate));
    if(worldEquipment&&gear?.weapon)gear.weapon.visible=false;
    // One accepted lab contact per cast, only in an authored active phase.
-   if(a.cast&&onLabContact&&a.record.referencePhases?.some(p=>p[3]===1&&time>=p[0]&&time-delta<=p[1])){
+   if(a.cast&&onLabContact&&motionContactActive(a.record,time-delta,time)){
     const p=getPlayer(),forward=new T.Vector3(0,0,1).applyQuaternion(actor.group.quaternion);
     if(skillFragments.getByMotion(a.record.id)?.contactKinds?.includes('melee'))onLabContact({kind:'melee',record:a.record,origin:p.pos,forward,castToken:a.castToken});
    }

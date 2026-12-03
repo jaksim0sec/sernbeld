@@ -2132,7 +2132,7 @@ function smoothPts(pts) {
   const at=W.atWorld.bind(W),tip=W.tipWorld.bind(W),base=W.baseWorld.bind(W);
   // World casts keep the owned mesh visible. The source weapon is an invisible
   // FX anchor; sample the real blade geometry for trails instead of substituting it.
-  const actualPoint=(y,out,fallback)=>{const mesh=actualWeapon?.(),box=mesh?.geometry?.boundingBox;if(!mesh||!box)return local(fallback(y,out));mesh.updateWorldMatrix(true,false);const f=Math.max(0,Math.min(1,(y-W.base)/Math.max(.001,W.tip-W.base)));return local(mesh.localToWorld(out.set(0,(mesh.userData.handleY??box.min.y)+(box.max.y-(mesh.userData.handleY??box.min.y))*f,0)));};
+  const actualPoint=(y,out,fallback)=>{const mesh=actualWeapon?.(),box=mesh?.geometry?.boundingBox;if(!mesh||!box)return local(fallback(y,out));mesh.updateWorldMatrix(true,false);const f=Math.max(0,Math.min(1,(y-W.base)/Math.max(.001,W.tip-W.base)));const handle=out.set(0,mesh.userData.handleY??box.min.y,0),end=mesh.userData.weaponTipLocal??V(0,box.max.y,0);return local(mesh.localToWorld(handle.lerp(end,f)));};
   W.atWorld=(y,out)=>actualPoint(y,out,at);W.tipWorld=out=>actualPoint(W.tip,out,(_y,o)=>tip(o));W.baseWorld=out=>actualPoint(W.base,out,(_y,o)=>base(o));
   const arrow=W.arrowWorld.bind(W);W.arrowWorld=(p,d)=>{arrow(p,d);local(p);dirLocal(d);return p;};
   DIR.wpn=W;DIR.trail=new Trail(W);DIR.trail.mesh.geometry.setDrawRange(0,0);
@@ -2258,7 +2258,23 @@ function smoothPts(pts) {
  function setupEvents(){
   const def=record.category==='combat'?MOVES[id]:record.category==='reaction'?REACT.get(record.weaponTypes[0],record.reaction,record.direction):null;
   if(record.category==='combat'&&!def)throw Error('Missing source effects '+record.id);
-  events=(def?.events??[]).slice().sort((a,b)=>a.t-b.t);prev=-1;fired.clear();DIR.swing.length=0;ctx=makeCtx();
+  const ritual=castAim?.ritual&&id==='bloomcast';
+  const ritualEvents=ritual?[
+   {t:.08,fn:c=>{
+    const at=c.groundTarget(c.at(0,0,3)), tip=c.tip();
+    c.glow(.7);
+    ANI.ribbon(u=>tip.clone().lerp(at,u).add(V(0,.42*Math.sin(Math.PI*u),0)),
+     {width:.025,col:'#78e6d5',core:'#dbfff6',k:1.4,draw:.36,chase:.12,life:.60,side:(u,q,tg)=>V().crossVectors(tg,camera.position.clone().sub(q).normalize())});
+    ring(at,{r0:.78,r1:.18,life:.58,col:'#78e6d5',k:1.3,thick:.12});
+   }},
+   {t:.66,core:true,fn:c=>{
+    const at=c.groundTarget(c.at(0,0,3));
+    if(!onCombatQuery?.({kind:'area',origin:at.clone().add(V(0,.8,0)),radius:.8}))return;
+    ANI.disc(at,{mode:0,r1:1.1,life:.55,n:6,col:'#d7fffa',col2:'#78e6d5',w:.15,k:1.5});
+    flashLight(at.clone().add(V(0,.7,0)),'#78e6d5',3,.45,3);
+   }}
+  ]:null;
+  events=(ritualEvents??def?.events??[]).slice().sort((a,b)=>a.t-b.t);prev=-1;fired.clear();DIR.swing.length=0;ctx=makeCtx();
  }
  let overlay=null;
  try{
@@ -2279,7 +2295,7 @@ function smoothPts(pts) {
   else actor.group.add(scene);
   // Allocate the original three dash / two backstep snapshots at equip time.
   // A failed warm-up must not prevent equipment from being used.
-  if(persistent&&actor.model){
+  if(persistent&&actor.model&&quality>0&&!actualWeapon?.()){
    const count=DIR.wpn?.kind==='sword'?3:DIR.wpn?.kind==='bow'?2:0;
    for(let i=0;i<count;i++){try{ghostPool.push(makeGhostSlot());}catch{break;}}
   }

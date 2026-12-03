@@ -1,0 +1,30 @@
+{
+  "id": "BONE-001",
+  "status": "in_progress",
+  "baseline": "034cb50a5acf3d30e171ebed784e029a84b962dd",
+  "detail": "docs/tasks/active/BONE-001.md",
+  "scope": [
+    "docs/tasks/active/BONE-001.md",
+    "docs/tasks/active/BONE-001.json",
+    "docs/content/serneld-skeletons.md",
+    "src/core/serneld-content.js",
+    "src/core/serneld-layout.js",
+    "src/core/serneld-runtime.js",
+    "src/entities/character/skeleton-rig.js",
+    "src/entities/character/serneld-visuals.js",
+    "assets/models/skeleton",
+    "tools/export-skeleton-runtime.py",
+    "tests/serneld-browser.mjs"
+  ],
+  "contracts": [
+    "docs/contracts/DELIVERABLES.md",
+    "docs/validation/VALIDATION_POLICY.md"
+  ],
+  "dependencies": [
+    "STAT-001",
+    "SKILL-001",
+    "WORLD-002",
+    "ITEM-001"
+  ],
+  "next": "BONE-001/T3: 실제 기기에서 자세·그립·전투 가독성과 1/3/6기 프레임 측정. 기존 의상 빌드 차단 해소 뒤 최종 배포 확인."
+}

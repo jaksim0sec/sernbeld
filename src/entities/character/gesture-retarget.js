@@ -12,6 +12,10 @@ const cache=new WeakMap();
 const euler=(T,p,y,r)=>new T.Quaternion().setFromEuler(new T.Euler(p*DEG,y*DEG,r*DEG,'YXZ'));
 function info(T,actor){
  let m=cache.get(actor);if(m)return m;
+ if(actor.rigMetrics){
+  m={...actor.rigMetrics,armK:actor.rigMetrics.armLength/SOURCE_ARM};
+  cache.set(actor,m);return m;
+ }
  const pivot=id=>{
   const b=actor.data.bones.find(b=>b.id===id);if(!b)throw Error('Missing studio joint '+id);
   return new T.Vector3(...b.pivot).multiplyScalar(actor.units/1428);
@@ -63,16 +67,17 @@ export function applyGestureTargets(T,actor,ch,record,solveFoot,{locomotion=0}={
  const toWorld=p=>g.localToWorld(p),gq=g.getWorldQuaternion(new T.Quaternion());
  const yawQ=euler(T,0,ch.yaw[0],0),pelQ=yawQ.clone().multiply(euler(T,...ch.pel));
  const pelvis=actor.B.pelvis;
- pelvis.position.copy(actor.rest.pelvis).addScaledVector(v(ch.hip),1/actor.units);
+ pelvis.position.copy(actor.rest.pelvis).addScaledVector(v(ch.hip),(m.bodyScale??1)/actor.units);
  pelvis.quaternion.copy(pelQ);
  for(const [joint,channel] of SPINE)actor.B[joint].quaternion.copy(euler(T,...ch[channel]));
- const hipLocal=new T.Vector3(ch.hip[0],m.restHipY+ch.hip[1],ch.hip[2]);
+ const bodyScale=m.bodyScale??1;
+ const hipLocal=new T.Vector3(ch.hip[0]*bodyScale,m.restHipY+ch.hip[1]*bodyScale,ch.hip[2]*bodyScale);
  const hipW=pelvis.getWorldPosition(new T.Vector3());
  const chest=actor.B.ribcage,chestW=chest.getWorldPosition(new T.Vector3()),chestQ=chest.getWorldQuaternion(new T.Quaternion());
  const bodyQ=gq.clone().multiply(yawQ);
  const fs=clamp(ch.fs?.[0]??0);
  if(locomotion<1)for(const [i,side] of SIDES.entries()){
-  const f=ch[i===0?'lf':'rf'],local=new T.Vector3(f[0],m.ankles[side]+f[1],f[2]);
+  const f=ch[i===0?'lf':'rf'],local=new T.Vector3(f[0]*bodyScale,m.ankles[side]+f[1]*bodyScale,f[2]*bodyScale);
   const fq=euler(T,f[4],f[3],f[5]);
   if(fs>0){
    const relative=local.clone().sub(hipLocal).applyQuaternion(pelQ).add(hipLocal);

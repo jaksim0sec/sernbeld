@@ -3,6 +3,7 @@ import {skillFragments, fragmentMotionMatches, fragmentStaminaCost, playerMotion
 import {MANA_NATURES as NATURE_IDS,defaultManaNature} from './mana-natures.js';
 import {TARGETING,approachDistance} from './combat-control.js';
 export const MANA_NATURES=NATURE_IDS;
+export const motionContactActive=(record,previous,current)=>record.referencePhases?.some(([start,end,_label,active])=>active===1&&current>=start&&previous<=end);
 export function impactNature(mana,nature){return mana>0?(MANA_NATURES.includes(nature)?nature:'focus'):null;}
 export function labActionPolicy(record){
  const fragment=skillFragments.getByMotion(record?.id);
@@ -48,9 +49,9 @@ export function createPlayerSkillAim(player){
  };
 }
 // Shared receipt-backed contact adapter: fragments supply data, resolver owns damage.
-export function createAuthoredContactHandler({resolver,sourceId,authority,abilityId,groundAt,onBegin=()=>{},onApproach=()=>{}}){
+export function createAuthoredContactHandler({resolver,sourceId,authority,abilityId,groundAt,onEffect=()=>{},onBegin=()=>{},onApproach=()=>{}}){
  let casts=new WeakMap();
- const handle=({kind,record,origin,forward,castToken,from,to,radius,receipt,actionId,assist=true,intent=null})=>{
+ const handle=({kind,record,origin,forward,castToken,from,to,radius,receipt,actionId,assist=true,intent=null,lockedTarget=null})=>{
   if(!castToken||typeof castToken!=='object')return null;
   const active=casts.get(castToken);
   const fragment=skillFragments.get(kind==='begin'?actionId:active?.fragmentId);
@@ -62,17 +63,20 @@ export function createAuthoredContactHandler({resolver,sourceId,authority,abilit
    const multiple=splash.has(fragment.id)||Object.hasOwn(wideMelee,fragment.id)||fragment.id==='bow.pierce';
    const cast=resolver.begin({sourceId,basePower:current.basePower,skillId:fragment.id,receipt,multiple,abilityId});
    if(!cast)return null;
-   const stage={cast,fragmentId:fragment.id,reach:current.reach};
+   const stage={cast,fragmentId:fragment.id,reach:current.reach,contactHeight:current.contactHeight??.85};
    casts.set(castToken,stage);
    onBegin(cast);
    if(!origin||!forward)return true;
-   const ranged=fragment.contactKinds.includes('segment')||targetedGround.has(fragment.id);
+   const ritual=fragment.effect==='reanimate';
+   const ranged=ritual||fragment.contactKinds.includes('segment')||targetedGround.has(fragment.id);
    const range=fragment.id==='wand.thunder'?4.2:fragment.id==='wand.bloomcast'?4.8:fragment.id==='bow.rain'?6:ranged?8:current.reach+.35;
    const melee=!ranged;
    const want=intent??{x:forward.x,z:forward.z};
-   const assisted=!assist?null:resolver.acquire?
+   const assisted=ritual
+    ? resolver.corpses(sourceId,origin,{range:4.8,forward:lockedTarget?null:forward}).find(c=>!lockedTarget||c.id===lockedTarget.id)
+    : lockedTarget??(!assist?null:resolver.acquire?
     resolver.acquire(sourceId,origin,{intent:want,range:melee?current.reach+TARGETING.meleeMagnet:Math.max(range,TARGETING.rangedRange),halfAngle:melee?TARGETING.meleeHalfAngle:TARGETING.rangedHalfAngle}):
-    resolver.aim(sourceId,origin,forward,{range,angle:ranged?15:20});
+    resolver.aim(sourceId,origin,forward,{range,angle:ranged?15:20}));
    // Both the pose and hit geometry use the heading chosen at commitment.
    const direction=assisted?{x:assisted.point.x-origin.x,y:assisted.point.y-origin.y,z:assisted.point.z-origin.z}:forward;
    if(assisted&&melee&&Number.isFinite(assisted.distance)){
@@ -81,8 +85,9 @@ export function createAuthoredContactHandler({resolver,sourceId,authority,abilit
     if(glide>0&&flat>1e-6)onApproach({x:direction.x/flat*glide,z:direction.z/flat*glide,targetId:assisted.id});
    }
    stage.forward=direction;
-   const aim={point:assisted?.point,feet:assisted?.feet,forward:direction,place:point=>{
-    const feet=origin.y-.85;
+   stage.corpseId=ritual?assisted?.id:null;
+   const aim={ritual,point:assisted?.point,feet:assisted?.feet,forward:direction,place:point=>{
+    const feet=origin.y-stage.contactHeight;
     const intendedFloor=groundAt?.(point.x,point.z,feet);
     const height=(Number.isFinite(intendedFloor)?intendedFloor:point.y)+.8;
     const clipped=resolver.placement({...origin,y:height},{...point,y:height});
@@ -95,12 +100,16 @@ export function createAuthoredContactHandler({resolver,sourceId,authority,abilit
   if(kind==='release')return resolver.release(active.cast);
   if(!fragment.contactKinds.includes(kind))return null;
   if(kind==='segment')return resolver.segment(active.cast,from,to,radius,{pierce:fragment.id==='bow.pierce'});
-  if(kind==='area')return resolver.area(active.cast,origin,radius);
+  if(kind==='area'){
+   if(fragment.effect==='reanimate')return resolver.reanimate(active.cast,active.corpseId,origin);
+   if(fragment.fieldTag==='magic')onEffect({cast:active.cast,origin,radius,fieldTag:fragment.fieldTag});
+   return resolver.area(active.cast,origin,radius);
+  }
   if(kind==='melee'&&origin&&forward){
    if(fragment.id==='greatsword.gslam'&&active.cast.mana>0)return false;
    forward=active.forward??forward;
    const minDot=wideMelee[fragment.id]??.4;
-   return resolver.area(active.cast,{x:origin.x,y:origin.y+.85,z:origin.z},active.reach,{forward,minDot}).length>0;
+   return resolver.area(active.cast,{x:origin.x,y:origin.y+active.contactHeight,z:origin.z},active.reach,{forward,minDot}).length>0;
   }
   return null;
  };
@@ -157,10 +166,8 @@ export function createStatusEffectLedger({policies={}}={}){
 }
 
 export function createLabActionPlan(record,{mana=0,repeat=1,speed=1,power=1,distribution='even',nature,fragmentId,playerCast=false}={}){
- const fragment=skillFragments.getByMotion(record?.id);
- // The current lab contact adapter supports the registered default fragment per
- // motion. Reject other IDs instead of silently paying for a different action.
- if(fragmentId!==undefined&&fragment?.id!==fragmentId)return null;
+ const fragment=fragmentId===undefined?skillFragments.getByMotion(record?.id):skillFragments.get(fragmentId);
+ if(!fragmentMotionMatches(fragment,record))return null;
  const policy=labActionPolicy(record);
  if(!policy||!Number.isFinite(record.duration)||record.duration<=0||
  !Number.isSafeInteger(mana)||mana<0||!Number.isInteger(repeat)||repeat<1||repeat>3||

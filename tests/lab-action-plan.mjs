@@ -26,13 +26,13 @@ import {labActionPolicy,createAuthoredContactHandler} from '../src/core/combat-a
 
 const authored=JSON.parse(readFileSync(new URL('../assets/motions/claude-v1/combat.json',import.meta.url),'utf8'));
 const motionLookup=new Map(authored.map(m=>[m.id,m]));
-assert.equal(skillFragments.list().length,authored.length-1);
+assert.equal(skillFragments.list().length,authored.length);
 assert.equal(effectResources.list().length,2);
-assert.equal(new Set([...skillFragments.list(),...effectResources.list()].map(f=>skillFragmentIcon(f.id))).size,19);
+assert.equal(new Set([...skillFragments.list(),...effectResources.list()].map(f=>skillFragmentIcon(f.id))).size,20);
 for(const f of skillFragments.list())assert(skillFragmentIcon(f.id).includes('data-skill-icon="'+f.id+'"'));
 assert.equal(validateSkillFragmentMotionBindings(skillFragments,motionLookup),true);
-assert.equal(skillFragments.list().filter(f=>f.handlerId==='authored-combat').length,16);
-assert.equal(skillFragments.list().filter(f=>f.availability==='production'&&f.timing.mode==='motion').length,16);
+assert.equal(skillFragments.list().filter(f=>f.handlerId==='authored-combat').length,17);
+assert.equal(skillFragments.list().filter(f=>f.availability==='production'&&f.timing.mode==='motion').length,17);
 assert.equal(skillFragments.list().filter(f=>f.availability==='preview').length,0);
 for(const clip of authored){
  const fragment=skillFragments.getByMotion(clip.id);
@@ -81,7 +81,7 @@ assert.equal(createSkillFragmentRegistry([oldGradeRecord]).get(sweep.id).grade,'
 // Exercise every authored fragment through the same saved composition, paid runner and contact adapter.
 import {createResourceSkillRunner} from '../src/core/skill-runner.js';
 import {createSkillLibrary} from '../src/core/skill-library.js';
-for(const fragment of skillFragments.list().filter(f=>f.timing.mode==='motion')){
+for(const fragment of skillFragments.list().filter(f=>f.timing.mode==='motion'&&!f.effect)){
  const motion=motionLookup.get(fragment.motionId),st=createEntityStats(),target=createEntityStats(),entities=createEntityRegistry(),events=[];
  for(const [id,z,s] of [['player',0,st],['target',1,target]]){const h=createCombatHealth({stats:s});entities.register({id,kind:'test',region:'test',ref:{},capabilities:{stats:s,combat:{...h,body:()=>({x:0,y:0,z,radius:.3,height:1.7})}}});}
  const resolver=createCombatResolver({registry:entities,onHit:e=>events.push(e)});

@@ -148,7 +148,7 @@ try {
       p.teleport(...clear,0,0);p.onGround=true;p.vel.set(0,0,0);
       d.rig.reset(p);d.rig.update(0,p);
       p.stats.reset();
-      const config={discipline:'physical',manaInjection:5,actions:[{action:f.id,share:100,repeat:1,speed:1,power:1}]};
+      const config={discipline:'physical',manaInjection:Math.max(5,f.minManaPerStep),actions:[{action:f.id,share:100,repeat:1,speed:1,power:1}]};
       const saved=d.skills.library.put({id:'browser-fragment-'+f.id,name:f.name,discipline:'physical',version:2,config});
       const before=p.stats.current('mana');
       if(d.skills.start(config).ok||p.stats.current('mana')!==before)throw Error('Unequipped cast accepted '+f.id);
@@ -161,18 +161,18 @@ try {
       const plan=d.skills.compile(config,d.skills.actor());
       const sp=p.stats.current('stamina'),mp=p.stats.current('mana');
       const result=d.skills.start(saved.config);
-      if(!result.ok||mp-p.stats.current('mana')!==5||sp-p.stats.current('stamina')!==plan.cost.stamina)throw Error('Paid cast start failed '+f.id+' '+JSON.stringify(result));
+      if(!result.ok||mp-p.stats.current('mana')!==config.manaInjection||sp-p.stats.current('stamina')!==plan.cost.stamina)throw Error('Paid cast start failed '+f.id+' '+JSON.stringify(result));
       let played=d.avatars.gestureLab?.active===f.motionId;
       for(let i=0;i<Math.ceil(plan.duration*60)+120;i++){
         advance(1);played||=d.avatars.gestureLab?.active===f.motionId;
       }
-      if(!played||d.combat.skillRunner?.isActive()||d.avatars.gestureLab?.active||mp-p.stats.current('mana')!==5||d.avatars.handWeapons[side]!==weapon)throw Error('Paid clip/cleanup/ownership failed '+f.id);
-      report.push({id:f.id,weapon:id,mana:5,stamina:plan.cost.stamina,played});
+      if(!played||d.combat.skillRunner?.isActive()||d.avatars.gestureLab?.active||mp-p.stats.current('mana')!==config.manaInjection||d.avatars.handWeapons[side]!==weapon)throw Error('Paid clip/cleanup/ownership failed '+f.id);
+      report.push({id:f.id,weapon:id,mana:config.manaInjection,stamina:plan.cost.stamina,played});
     }
     return report;
   });
-  assert.equal(allAuthored.length,16,'all authored fragments must be covered');
-  assert.equal(new Set(allAuthored.map(f=>f.id)).size,16);
+  assert.equal(allAuthored.length,17,'all authored fragments must be covered');
+  assert.equal(new Set(allAuthored.map(f=>f.id)).size,17);
   console.log('AUTHORED INVENTORY CASTS '+JSON.stringify(allAuthored));
   await page.reload({waitUntil:'domcontentloaded'});
   await page.waitForFunction(()=>!!window.__dev,{timeout:180000});

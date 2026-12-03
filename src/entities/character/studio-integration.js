@@ -896,7 +896,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
   if(poleV.lengthSq()<1e-7)return;
   poleV.normalize();
   if(groundFlex!==null){
-   const joint=a.data.bones.find(b=>b.id==='shin_'+side);
+   const joint=a.data?.bones.find(b=>b.id==='shin_'+side);
    if(joint?.axes.length===1){
     hingeUpper.copy(knee.position).multiplyScalar(scale);hingeLower.copy(foot.position).multiplyScalar(scale);
     const min=Math.max(minFlex,legMotion?10:0);

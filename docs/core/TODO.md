@@ -64,6 +64,16 @@
 - [ ] **정식 아이템 에셋 제작: 임시 활 (trial_bow)** — 임시 SVG `icon.svgPath` 및 3D `MODELS`는 [gameplay.part.js](../../src/gameplay/gameplay.part.js), [카탈로그](../catalog/trial-combat-items.json). 무기 진행 정책 합의 후 정식 아이콘/장착 3D 모델 교체 및 실제 장착·시각 확인. 임시 등록만 승인.
 - [ ] **정식 아이템 에셋 제작: 임시 마법봉 (trial_wand)** — 임시 SVG `icon.svgPath` 및 3D `MODELS`는 [gameplay.part.js](../../src/gameplay/gameplay.part.js), [카탈로그](../catalog/trial-combat-items.json). 무기 진행 정책 합의 후 정식 아이콘/장착 3D 모델 교체 및 실제 장착·시각 확인. 임시 등록만 승인.
 
+- [ ] **세르넬드 시각·실기기 검증** ([BONE-001](../tasks/active/BONE-001.md)): 유골 자세, 손잡이 및 두 페이즈 가독성을 검토하고 게임 플레이 중 S22급에서 동시 1/3/6기 프레임과 입력을 확인한다.
+
+- [ ] **정식 아이템 에셋 제작: 세르넬드 보수검 (skeleton_soldier_sword)** — [임시 SVG 정의](../../src/core/serneld-content.js), [카탈로그](../catalog/serneld.json). 첨부 장착 GLB의 그립·재질·정식 아이콘 최종 검수, 교체 후 실제 동선·장착 또는 회수 확인.
+- [ ] **정식 아이템 에셋 제작: 세르넬드 감은 활 (skeleton_archer_bow)** — [임시 SVG 정의](../../src/core/serneld-content.js), [카탈로그](../catalog/serneld.json). 첨부 장착 GLB의 그립·재질·정식 아이콘 최종 검수, 교체 후 실제 동선·장착 또는 회수 확인.
+- [ ] **정식 아이템 에셋 제작: 청정석 지팡이 (skeleton_mage_staff)** — [임시 SVG 정의](../../src/core/serneld-content.js), [카탈로그](../catalog/serneld.json). 첨부 장착 GLB의 그립·재질·정식 아이콘 최종 검수, 교체 후 실제 동선·장착 또는 회수 확인.
+- [ ] **정식 아이템 에셋 제작: 보존의 마도서 (skeleton_king_open_grimoire)** — [임시 SVG 정의](../../src/core/serneld-content.js), [카탈로그](../catalog/serneld.json). 첨부 장착 GLB의 그립·재질·정식 아이콘 최종 검수, 교체 후 실제 동선·장착 또는 회수 확인.
+- [ ] **정식 아이템 에셋 제작: 유골 조각 (serneld_bone)** — [임시 SVG 정의](../../src/core/serneld-content.js), [카탈로그](../catalog/serneld.json). 정식 인벤토리 아이콘과 월드 회수 소품 검수, 교체 후 실제 동선·장착 또는 회수 확인.
+- [ ] **정식 아이템 에셋 제작: 보존 코어 (serneld_core)** — [임시 SVG 정의](../../src/core/serneld-content.js), [카탈로그](../catalog/serneld.json). 정식 인벤토리 아이콘과 월드 회수 소품 검수, 교체 후 실제 동선·장착 또는 회수 확인.
+- [ ] **정식 아이템 에셋 제작: 옛 문장의 깃발 (serneld_banner)** — [임시 SVG 정의](../../src/core/serneld-content.js), [카탈로그](../catalog/serneld.json). 정식 인벤토리 아이콘과 월드 회수 소품 검수, 교체 후 실제 동선·장착 또는 회수 확인.
+
 <!-- 신규 아이템 등록 시 P2에 개별 체크 항목 추가: **정식 아이템 에셋 제작: 이름 (아이템 ID)** — 임시 SVG 경로, 필요한 정식 아이콘/해당 3D 모델, 카탈로그 또는 작업 기록, 실제 교체 및 검증 완료 기준. -->
 
 ## P3 · 개발 기반

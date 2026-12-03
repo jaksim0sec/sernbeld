@@ -22,7 +22,7 @@ export function createTrainingDefinitions(){
 // Root remains the legacy Mesh/geometry/handleY contract for grip and motion.
 // The approved GLB is a separate visual child; shared GPU resources belong to
 // the template cache, not to an individual equipped instance.
-export function createTrainingPresentation(T,loadAsset){
+export function createTrainingPresentation(T,loadAsset,assets=ASSETS){
  const cache=new Map();
  const hidden=new T.MeshBasicMaterial({visible:false});
  function template(id,spec){
@@ -40,11 +40,11 @@ export function createTrainingPresentation(T,loadAsset){
   return cache.get(id);
  }
  return function attach(root,def){
-  const spec=ASSETS[def?.id];
+  const spec=assets[def?.id];
   if(!spec||def.asset!==spec.file)return root;
   root.geometry.computeBoundingBox();
   const handleY=root.userData.handleY;
-  const scale=(root.geometry.boundingBox.max.y-handleY)/(spec.tip-spec.grip[1]);
+  const scale=spec.scale??(root.geometry.boundingBox.max.y-handleY)/(spec.tip-spec.grip[1]);
   if(!Number.isFinite(scale)||scale<=0)throw Error('Invalid training presentation scale');
   let disposed=false,visual=null;
   root.userData.assetState='loading';
@@ -53,14 +53,21 @@ export function createTrainingPresentation(T,loadAsset){
   root.userData.assetReady=template(def.id,spec).then(source=>{
    if(disposed)return false;
    visual=source.clone(true);
-   visual.name='approved-training-visual:'+def.id;
+   visual.name=(assets===ASSETS?'approved-training-visual:':'equipment-visual:')+def.id;
    visual.scale.setScalar(scale);
-   visual.rotation.y=spec.flip?Math.PI:0;
-   visual.position.set(-spec.grip[0]*scale*(spec.flip?-1:1),handleY-spec.grip[1]*scale,0);
+   if(spec.rotation){
+    visual.rotation.set(...spec.rotation);
+    visual.position.set(...spec.grip).applyQuaternion(visual.quaternion).multiplyScalar(-scale);
+    visual.position.y+=handleY;
+   }else{
+    visual.rotation.y=spec.flip?Math.PI:0;
+    visual.position.set(-spec.grip[0]*scale*(spec.flip?-1:1),handleY-spec.grip[1]*scale,-(spec.grip[2]??0)*scale);
+   }
    visual.traverse(o=>{if(o.isMesh){o.castShadow=root.castShadow;o.receiveShadow=true}});
    root.add(visual);
    root.material=hidden;
    root.castShadow=false;
+   if(spec.tipPoint)root.userData.weaponTipLocal=new T.Vector3(...spec.tipPoint).multiplyScalar(scale).applyQuaternion(visual.quaternion).add(visual.position);
    root.userData.assetState='ready';
    return true;
   }).catch(error=>{

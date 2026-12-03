@@ -1,3 +1,4 @@
+import {serneldPads} from './serneld-layout.js';
 import {migrateKaelLocation} from './world-location-migration.js';
 
 // Provisional starter fixtures; not approved town art.
@@ -30,7 +31,7 @@ export function createStarterRegion() {
     sun:[-.4,.56,.56], baseHeight:12,
     coast:[[-380,-280],[-160,-400],[140,-380],[340,-260],[410,20],[280,280],[20,370],[-280,290],[-410,40]],
     tiers:[{id:'north_ridge',h:32,cliff:38,poly:[[-220,-340],[180,-340],[160,-180],[-170,-160]]}],
-    pads:[{id:'starter_clearing',h:12,surface:'natural',poly:[[-45,-45],[45,-45],[45,45],[-45,45]]}],
+    pads:[{id:'starter_clearing',h:12,surface:'natural',poly:[[-45,-45],[45,-45],[45,45],[-45,45]]},...serneldPads],
     beaches:[[[-280,290],[20,370],[280,280]]],
     rivers:[],roads:[],flowers:[[[65,15],[130,15],[145,85],[65,90]]],
     islets:[],farIslands:[],landmarks:[],
@@ -40,7 +41,7 @@ export function createStarterRegion() {
     placements:starterPlacements(),residents:starterResidents(),
     gatherables:[[-12,22],[-10,24],[-8,22]].map(([x,z],i)=>({id:'starter-mugwort-'+i,type:'roadside_mugwort',x,z})),
     encounter:{bounds:{x0:-14,x1:14,z0:-29,z1:-14},opponents:[{archetype:0,id:'starter:rust-warden',x:-4,z:-23},{archetype:1,id:'starter:storm-weaver',x:4,z:-24}]},
-    places:{start:[0,0],plaza:[0,0],clearing:[18,12],rest:[-18,12],market:[-23,16],workshop:[25,16]},
+    places:{start:[0,0],plaza:[0,0],clearing:[18,12],rest:[-18,12],market:[-23,16],workshop:[25,16],northTrade:[12,7]},
     waypoints:[{name:'시작 지점',x:0,z:-15}],
     spawn,arrival:{...spawn,lookAt:[...spawn.lookAt]},
     teleports:[{name:'시작 지점',...spawn,lookAt:[...spawn.lookAt]}]
@@ -78,11 +79,12 @@ export function stageStarterLivingState(data,worldTick){
 
 // Reuse the existing one-time delivery policy, not a new economy mechanic.
 export function createStarterLivingContent(regionId){
-  const need='starter_mugwort_supply';
+  const need='starter_mugwort_supply',memorial='serneld_memorial';
   return {definitions:{
-    needs:[{id:need,min:0,max:100,initial:80,perTick:0,threshold:60}],
-    profiles:[{id:'starter-vendor-01',regionId,roleId:null,tags:['vendor',need],needWeights:{[need]:1}}],
+    needs:[{id:need,min:0,max:100,initial:80,perTick:0,threshold:60},{id:memorial,min:0,max:100,initial:0,perTick:0,threshold:60}],
+    profiles:[{id:'starter-vendor-01',regionId,roleId:null,tags:['vendor',need,memorial],needWeights:{[need]:1,[memorial]:1}}],
     relationPolicies:[{id:'starter_delivery_trust',min:-20,max:20,delta:2,cooldownTicks:60}],
-    requestPolicies:[{id:need+'_delivery',needKey:need,tags:[need],selector:{definitionId:'roadside_mugwort'},quantity:2,minimumQuality:40,reward:6,ttlTicks:10080,needDelta:-100,label:'길뚝쑥 납품',relationPolicyId:'starter_delivery_trust'}]
+    requestPolicies:[{id:need+'_delivery',needKey:need,tags:[need],selector:{definitionId:'roadside_mugwort'},quantity:2,minimumQuality:40,reward:6,ttlTicks:10080,needDelta:-100,label:'길뚝쑥 납품',relationPolicyId:'starter_delivery_trust'},
+     {id:memorial+'_delivery',needKey:memorial,tags:[memorial],selector:{definitionId:'serneld_banner'},quantity:1,minimumQuality:0,reward:20,ttlTicks:10080,needDelta:-100,label:'옛 문장 기록 기증',relationPolicyId:'starter_delivery_trust'}]
   }};
 }

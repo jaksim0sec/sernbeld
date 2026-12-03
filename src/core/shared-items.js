@@ -150,7 +150,7 @@ export function createItemRuntime(save,getDefinitions,events){
    if(!existing)ensureActor(s,actor,'npc',100);
    for(const d of Object.values(defs())){
     if(existing&&(!(role==='smith'&&d.seedOnExistingSmith)||s.offers.some(o=>o.merchantId===actor&&o.definitionId===d.id)))continue;
-    if(role==='smith'&&d.kind==='weapon'&&!d.provisional){const r=addTo(s,actor,d.id,1)[0];s.offers.push({merchantId:actor,definitionId:d.id,customerBuyPrice:d.price,customerSellPrice:null,stockRecordIds:[r.id]})}
+    if(role==='smith'&&d.kind==='weapon'&&!d.provisional&&!d.lootOnly){const r=addTo(s,actor,d.id,1)[0];s.offers.push({merchantId:actor,definitionId:d.id,customerBuyPrice:d.price,customerSellPrice:null,stockRecordIds:[r.id]})}
     else if(role==='vendor'&&d.kind==='material'&&d.rarity==='common')s.offers.push({merchantId:actor,definitionId:d.id,customerBuyPrice:d.value*2,customerSellPrice:d.value,stockRecordIds:[]});
    }return true;
   });
@@ -485,6 +485,15 @@ export function createItemRuntime(save,getDefinitions,events){
    const old=save.data.picked??{},last=Object.hasOwn(old,nodeId)?old[nodeId]:undefined;
    if(!safe(now,1)||!safe(respawnMs,1)||!safe(n,1)||!safe(quality,0,100)||!validId(nodeId)||(last!==undefined&&(!safe(last,1)||now-last<=respawnMs)))return fail('unavailable');
    return change(s=>{addTo(s,player,id,n,quality);return {ok:true,total:s.records.filter(r=>r.definitionId===id&&owns(holding(s,r.id),player)&&r.usageType!=='permanent').reduce((n,r)=>n+qty(r),0)}},{persist:true,updateRoot:root=>{root.picked={...old,[nodeId]:now}},event:{action:'added',itemId:id,quantity:n}});
+  },
+  claimWorldReward(receipt,items){
+   if(!validId(receipt)||!Array.isArray(items)||!items.length||items.some(([id,n])=>!def(id)||!safe(n,1)))return fail('invalid_reward');
+   const claims=save.data.worldItemClaims??{};
+   if(Object.hasOwn(claims,receipt))return fail('already_claimed');
+   return change(s=>{
+    for(const [id,n] of items)addTo(s,player,id,n);
+    return {ok:true};
+   },{persist:true,updateRoot:root=>{root.worldItemClaims={...claims,[receipt]:true};},event:{action:'world-reward'}});
   },
   equipDefinition(id,slot){const s=state(),current=equipped(slot);if(current?.definitionId===id)return {ok:true,recordId:current.id};const r=s.records.find(r=>r.definitionId===id&&r.usageType==='long_use'&&available(holding(s,r.id),player)&&free(s,r)>0&&r.wear!==100)??s.records.find(r=>r.definitionId===id&&r.usageType==='long_use'&&owns(holding(s,r.id),player)&&r.wear!==100);return r?equip(player,r.id,slot):fail('not_owned')},
   unequipDefinition(id){return change(s=>{for(const h of s.holdings)if(owns(h,player)&&h.location.kind==='equipped'&&record(s,h.itemRecordId)?.definitionId===id)h.location=location(player);return {ok:true}},{persist:true})},

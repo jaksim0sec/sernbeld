@@ -100,6 +100,18 @@ export function createRegionLifecycle({registry, save, events} = {}) {
     events?.emit('region.activated',{region:id,count:region.entries.length});
     return true;
   }
+  function transfer(entityId, fromId, toId) {
+    const from=regions.get(fromId),to=regions.get(toId);
+    if(!from?.active||!to?.active||from===to)return false;
+    const index=from.entries.findIndex(e=>e.id===entityId);
+    if(index<0||from.entries[index].getState||to.entries.some(e=>e.id===entityId))return false;
+    const current=registry.get(entityId);
+    if(current?.region!==fromId)return false;
+    registry.remove(entityId);
+    registry.register({...current,region:toId});
+    to.entries.push(...from.entries.splice(index,1));
+    return true;
+  }
   function unmount(id) {
     const region = regions.get(id);
     if (!region) return false;
@@ -109,7 +121,7 @@ export function createRegionLifecycle({registry, save, events} = {}) {
     return true;
   }
   return {
-    mount, checkpoint, checkpointActive, suspend, resume, unmount,
+    mount, checkpoint, checkpointActive, suspend, resume, unmount, transfer,
     isActive(id) {return regions.get(id)?.active === true;},
     isMounted(id) {return regions.has(id);}
   };
