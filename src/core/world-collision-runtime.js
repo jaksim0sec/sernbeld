@@ -3,7 +3,7 @@ import {createLegacyStaticCollision,sampleLegacyRoof,sampleHeightfieldTriangle,s
 
 // Bridge for the existing world builder: authoritative geometry stays in the
 // current spatial grid until a fixture proves parity. No second movement solver.
-export function createRuntimeCollisionBridge({query,inside,local,playerContact,roofInFoot,roofInOuter,roofSurfaceLocal,stairUV,stairMinV,stairMaxV}){
+export function createRuntimeCollisionBridge({query,inside,local,playerContact,roofInFoot,roofInOuter,roofSurfaceLocal,stairUV,stairMinV,stairMaxV,removePrimitive=null}){
  const registry=createLegacyStaticCollision({query,inside,local,playerContact});
  const roofHelpers={local,roofInFoot,roofInOuter,roofSurfaceLocal};
  let regionId="legacy-world",serial=0,traversalEpoch=0;
@@ -60,6 +60,23 @@ export function createRuntimeCollisionBridge({query,inside,local,playerContact,r
   lastBoundaryCandidates=out.length;return out;
  }
  const handles=new Map(),records=new Map(),types={box:0,cyl:0,roof:0,stair:0,terrain:0,water:0,labSurface:0};
+ // Region and source-kind accounting follows registrations, not the current map name.
+ const metadata=new Map(),regionKinds=new Map();
+ function track(id,kind,sourceKind=kind){
+  metadata.set(id,{regionId,kind,sourceKind});
+  let counts=regionKinds.get(regionId);
+  if(!counts)regionKinds.set(regionId,counts=new Map());
+  counts.set(sourceKind,(counts.get(sourceKind)??0)+1);
+  if(kind!=='roof-part')types[kind]=(types[kind]??0)+1;
+ }
+ function untrack(id){
+  const m=metadata.get(id);if(!m)return;
+  const counts=regionKinds.get(m.regionId),n=counts.get(m.sourceKind)-1;
+  if(n)counts.set(m.sourceKind,n);else counts.delete(m.sourceKind);
+  if(!counts.size)regionKinds.delete(m.regionId);
+  if(m.kind!=='roof-part')types[m.kind]--;
+  metadata.delete(id);
+ }
  const identity={position:[0,0,0],yaw:0,scale:[1,1,1]};
  const roofPolicy=(overhang)=>({id:overhang?"legacy-roof-overhang":"legacy-roof-foot",block:false,support:true,mantle:false,oneWay:overhang,nav:false,camera:false,water:false,climb:"none"});
  const waterPolicy={id:"legacy-water",block:false,support:false,mantle:false,oneWay:false,nav:false,camera:false,water:true,climb:"none"};
@@ -71,7 +88,7 @@ export function createRuntimeCollisionBridge({query,inside,local,playerContact,r
   const id=record.collisionId??next(kind);
   if(record.collisionId&&handles.has(id))throw new TypeError("duplicate authored collision ID");
   const h=registry.registerStatic(record,{instanceId:id,regionId});
-  traversalEpoch++;record.collisionId=id;handles.set(id,h);records.set(id,record);types[kind]++;
+  traversalEpoch++;record.collisionId=id;handles.set(id,h);records.set(id,record);track(id,kind);
   return h;
  }
  // Triangle faces are immutable, world-space collision geometry. The
@@ -201,7 +218,7 @@ export function createRuntimeCollisionBridge({query,inside,local,playerContact,r
    }
    boundarySources.get(regionId).set(id,source);indexBoundary(regionId,id,source);
   }
-  if(type==="water")types.water++;return h;
+  track(id,type==="heightfield"?(sourceKind==="stair"?"stair":sourceKind==="analytical-ground"?"labSurface":"terrain"):type==="roof"?(sourceKind==="roof-foot"?"roof":"roof-part"):type,sourceKind);return h;
  }
  function roof(record){
   const r=record,reach=r.outerR??Math.hypot(r.ox??0,r.oz??0);
@@ -219,32 +236,32 @@ export function createRuntimeCollisionBridge({query,inside,local,playerContact,r
     return hit&&hit.overhang===overhang?hit:null;
    },{sourceKind:overhang?"roof-overhang":"roof-foot"}));
   }
-  r.collisionId=base;types.roof++;return output;
+  r.collisionId=base;return output;
  }
  // Supporting solid meshes are traversal candidates by default; block-only and explicit exclusions stay disabled. Faces must be outward wound.
- function triangleMesh({collisionId,triangles,support=false,mantle=support,climb=mantle,bounds:authoredBounds=null}){
-  if(typeof support!=="boolean"||typeof mantle!=="boolean"||typeof climb!=="boolean"||mantle&&!support||climb&&!mantle)throw new TypeError("invalid mesh support/mantle policy");
+ function triangleMesh({collisionId,triangles,support=false,mantle=support,climb=mantle,nav=support,camera=true,bounds:authoredBounds=null}){
+  if(![support,mantle,climb,nav,camera].every(v=>typeof v==="boolean")||mantle&&!support||climb&&!mantle||nav&&!support)throw new TypeError("invalid mesh support/mantle policy");
   const factory=typeof triangles==='function'?triangles:null;
   if(!factory&&(!Array.isArray(triangles)||!triangles.length))throw new TypeError("empty triangle mesh");
   const faces=factory?null:triangles.map((v,i)=>triangleFace(v,"triangle:"+i));
   const raw=factory?authoredBounds:mergeBounds(faces);
   if(!raw||!['min','max'].every(k=>Array.isArray(raw[k])&&raw[k].length===3&&raw[k].every(Number.isFinite))||raw.min.some((v,i)=>v>raw.max[i]))throw new TypeError('invalid deferred mesh bounds');
   const bounds={min:raw.min.map(v=>v-1e-7),max:raw.max.map(v=>v+1e-7)};
-  const policy={id:mantle?"triangle-mesh-mantle":support?"triangle-mesh-support":"triangle-mesh-block",block:true,support,mantle,oneWay:false,nav:false,camera:false,water:false,climb:climb?"face":mantle?"mantleOnly":"none"};
+  const policy={id:mantle?"triangle-mesh-mantle":support?"triangle-mesh-support":"triangle-mesh-block",block:true,support,mantle,oneWay:false,nav,camera,water:false,climb:climb?"face":mantle?"mantleOnly":"none"};
   const h=analytical(collisionId??next("triangleMesh"),"triangleMesh",bounds,policy,()=>null,{sourceKind:"triangleMesh",triangles:faces,triangleFactory:factory});
-  types.triangleMesh=(types.triangleMesh??0)+1;
   return h;
  }
  function terrain({heights,gridN,cell,half,collisionId,boundaryFaces=[]}){
   const id=collisionId??next("terrain"),bounds={min:[-half,-10000,-half],max:[half,10000,half]};
   const h=analytical(id,"heightfield",bounds,roofPolicy(false),(x,z)=>sampleHeightfieldTriangle({heights,gridN,cell,half,x,z}),{sourceKind:"terrain",boundaryFaces});
-  types.terrain++;return h;
+  return h;
  }
- function labSurface({collisionId,bounds,sample}){
-  if(regionId!=='motion-lab')throw new TypeError('lab-only analytical registration');
-  const handle=analytical(collisionId,'heightfield',bounds,roofPolicy(false),sample,{sourceKind:'lab-ground'});
-  types.labSurface++;return handle;
+ // Analytical ground is a geometry adapter, not a privileged map.
+ // Keep the old entry point as a compatibility alias for existing regressions.
+ function analyticalGround({collisionId,bounds,sample}){
+  return analytical(collisionId??next('ground'),'heightfield',bounds,roofPolicy(false),sample,{sourceKind:'analytical-ground'});
  }
+ const labSurface=analyticalGround;
  function stair(record){
   const a=record.a,b=record.b,n=record.n;
   const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz),ux=dx/len,uz=dz/len;
@@ -257,7 +274,7 @@ export function createRuntimeCollisionBridge({query,inside,local,playerContact,r
   const minZ=Math.min(...corners.map(p=>p[1]))-1e-7,maxZ=Math.max(...corners.map(p=>p[1]))+1e-7;
   const id=record.collisionId??next("stair"),bounds={min:[minX,Math.min(record.y0,record.y1)-1,minZ],max:[maxX,Math.max(record.y0,record.y1)+1,maxZ]};
   const h=analytical(id,"heightfield",bounds,roofPolicy(false),(x,z)=>sampleLegacyStair(record,x,z,{stairUV,minV:stairMinV,maxV:stairMaxV}),{sourceKind:"stair"});
-  types.stair++;return h;
+  return h;
  }
  function water({contains,surfaceAt,bottomAt,bounds,priority=0,collisionId}){
   const id=collisionId??next("water");
@@ -570,19 +587,28 @@ export function createRuntimeCollisionBridge({query,inside,local,playerContact,r
  // Filter by surface class before choosing a hit. Preserve the existing
  // stair declaration order and distinguish solid footprint from one-way eaves.
  function surfaceAt(x,z,kind,maxY=Infinity){
-  if(!["terrain","stair","roof-foot","roof-overhang","lab-ground"].includes(kind))throw new TypeError("invalid surface kind");
+  if(!["terrain","stair","roof-foot","roof-overhang","lab-ground","analytical-ground"].includes(kind))throw new TypeError("invalid surface kind");
   const y=Number.isFinite(maxY)?maxY:0;
-  return registry.sampleSupport({root:[x,y,z],profile:{radius:0,height:1.72},maxRise:Number.isFinite(maxY)?0:Number.MAX_VALUE,maxDrop:Infinity,analyticalOnly:true,sourceKind:kind,firstAnalytical:kind==="stair"&&!Number.isFinite(maxY)},{regionId,purpose:"support"});
+  const sample=sourceKind=>registry.sampleSupport({root:[x,y,z],profile:{radius:0,height:1.72},maxRise:Number.isFinite(maxY)?0:Number.MAX_VALUE,maxDrop:Infinity,analyticalOnly:true,sourceKind,firstAnalytical:kind==="stair"&&!Number.isFinite(maxY)},{regionId,purpose:"support"});
+  if(kind==="lab-ground")kind="analytical-ground";
+  const hit=sample(kind);
+  if(kind!=="terrain"||!(regionKinds.get(regionId)?.get("analytical-ground")>0))return hit;
+  const analytical=sample("analytical-ground");
+  return analytical&&(!hit||analytical.point[1]>hit.point[1])?analytical:hit;
  }
- function hasSurfaceKind(kind){return kind==="terrain"?types.terrain>0:kind==="stair"?types.stair>0:types.roof>0;}
+ function hasSurfaceKind(kind){
+  const counts=regionKinds.get(regionId);
+  if(kind==="terrain")return !!(counts?.get("terrain")||counts?.get("analytical-ground"));
+  if(kind==="lab-ground")kind="analytical-ground";
+  return (counts?.get(kind)??0)>0;
+ }
  // Grounded actor consumers distinguish an exact geometric slope from an
  // unresolved seam/fallback. Null means known walkable, undefined means
  // preserve the legacy finite-difference classification.
  function groundSlope(x,z,floor,walkMax){
   if(!Number.isFinite(floor))return undefined;
   const mesh=meshSlope(x,z,floor,walkMax);if(mesh!==undefined)return mesh;
-  const kind=regionId==="motion-lab"?"lab-ground":"terrain";
-  const hit=surfaceAt(x,z,kind);
+  const hit=surfaceAt(x,z,"terrain");
   if(!hit||Math.abs(hit.point[1]-floor)>.002||!hit.geometricNormal)return undefined;
   // A registered level primitive at the actual foot point is a distinct
   // support, even when its top happens to coincide with the terrain.
@@ -596,8 +622,39 @@ export function createRuntimeCollisionBridge({query,inside,local,playerContact,r
  }
  // All legacy broadphase consumers share the same registered active region
  // and block policy; keep their distinct vertical/step tolerances intact.
- function activePrimitives(x,z,range){
-  return [...query(x,z,range)].filter(record=>registry.activeStatic(record,{regionId,purpose:"block"}));
+ function activePrimitives(x,z,range,purpose="block"){
+  return [...query(x,z,range)].filter(record=>registry.activeStatic(record,{regionId,purpose}));
+ }
+ // Same registered faces as body support/sweep; two-sided segment queries
+ // preserve the old camera ray's ability to see the underside of a surface.
+ function meshRay(origin,dir,limit){
+  const o=[origin.x,origin.y,origin.z],d=[dir.x,dir.y,dir.z];
+  if(![...o,...d,limit].every(Number.isFinite)||limit<0)throw new TypeError("invalid mesh ray");
+  let best=limit;
+  const end=o.map((v,i)=>v+d[i]*limit);
+  eachMeshFace(regionId,{min:o.map((v,i)=>Math.min(v,end[i])-1e-7),max:o.map((v,i)=>Math.max(v,end[i])+1e-7)},"camera",face=>{
+   const [a,b,c]=face.vertices,u=b.map((v,i)=>v-a[i]),v=c.map((q,i)=>q-a[i]);
+   const cross=(p,q)=>[p[1]*q[2]-p[2]*q[1],p[2]*q[0]-p[0]*q[2],p[0]*q[1]-p[1]*q[0]];
+   const dot=(p,q)=>p[0]*q[0]+p[1]*q[1]+p[2]*q[2];
+   const h=cross(d,v),det=dot(u,h);
+   if(Math.abs(det)<1e-10)return;
+   const s=o.map((q,i)=>q-a[i]),alpha=dot(s,h)/det;
+   if(alpha< -1e-8||alpha>1+1e-8)return;
+   const q=cross(s,u),beta=dot(d,q)/det;
+   if(beta< -1e-8||alpha+beta>1+1e-8)return;
+   const t=dot(v,q)/det;if(t>=0&&t<best)best=t;
+  });
+  return best;
+ }
+ function navMeshSupport(x,z,maxY,minY=-Infinity){
+  let best=null;
+  eachMeshFace(regionId,{min:[x,minY-.002,z],max:[x,maxY+.002,z]},"nav",(face,id,revision,policy)=>{
+   if(face.normal[1]<Math.cos(50*Math.PI/180)-1e-9)return;
+   const y=facePointY(face,x,z);
+   if(y===null||y>maxY+.002||y<minY-.002)return;
+   if(!best||y>best.point[1])best=meshHit(face,id,revision,policy,[x,y,z],maxY);
+  });
+  return best;
  }
  function sampleWater(root,profile,{region=regionId}={}){
   return registry.sampleWater({root,profile},{regionId:region,purpose:"water"});
@@ -732,10 +789,11 @@ export function createRuntimeCollisionBridge({query,inside,local,playerContact,r
  function remove(id){
   const h=handles.get(id);if(!h)return false;
   const sourceRegion=registry.get(id)?.regionId;
-  registry.remove(h);traversalEpoch++;handles.delete(id);records.delete(id);
+  const record=records.get(id);registry.remove(h);traversalEpoch++;handles.delete(id);records.delete(id);untrack(id);if(record)removePrimitive?.(record);
   const sources=boundarySources.get(sourceRegion);deferredGeometry.delete(sources?.get(id));unindexBoundary(sourceRegion,id,sources?.get(id));sources?.delete(id);if(sources&&!sources.size)boundarySources.delete(sourceRegion);
   return true;
  }
+ function removeRegion(id){let n=0;for(const [key,m] of [...metadata])if(m.regionId===id&&remove(key))n++;return n;}
  function debugSnapshot(){return {regionId,counts:{...types},registered:handles.size,analyticalIndex:registry.analyticalIndexStats(),boundaryIndex:{regions:boundaryGrids.size,cells:[...boundaryGrids.values()].reduce((n,g)=>n+g.cells.size,0),large:[...boundaryGrids.values()].reduce((n,g)=>n+g.large.size,0),lastCandidates:lastBoundaryCandidates,deferredResident:deferredGeometry.size,deferredLimit:DEFERRED_LIMIT},capabilities:registry.capabilities()};}
- return {setRegion,primitive,roof,terrain,triangleMesh,labSurface,stair,water,support,surfaceAt,hasSurfaceKind,groundSlope,activePrimitives,sampleWater,staticSupport,staticCeiling,meshSupport,meshDescent,meshTraversalEntries,meshMantlePlans,meshClimbEntries,meshClimbFace,meshCoplanarClimbFace,meshSlope,staticSweep,surfaceBoundarySweep,overlap,contacts,meshContacts,remove,get:registry.get,suspendRegion:id=>{const changed=registry.suspendRegion(id);traversalEpoch++;return changed;},resumeRegion:id=>{const changed=registry.resumeRegion(id);traversalEpoch++;return changed;},traversalEpoch:()=>traversalEpoch,record:id=>records.get(id)??null,debugSnapshot};
+ return {setRegion,primitive,roof,terrain,triangleMesh,analyticalGround,labSurface,stair,water,meshRay,navMeshSupport,removeRegion,support,surfaceAt,hasSurfaceKind,groundSlope,activePrimitives,sampleWater,staticSupport,staticCeiling,meshSupport,meshDescent,meshTraversalEntries,meshMantlePlans,meshClimbEntries,meshClimbFace,meshCoplanarClimbFace,meshSlope,staticSweep,surfaceBoundarySweep,overlap,contacts,meshContacts,remove,get:registry.get,suspendRegion:id=>{const changed=registry.suspendRegion(id);traversalEpoch++;return changed;},resumeRegion:id=>{const changed=registry.resumeRegion(id);traversalEpoch++;return changed;},traversalEpoch:()=>traversalEpoch,record:id=>records.get(id)??null,debugSnapshot};
 }

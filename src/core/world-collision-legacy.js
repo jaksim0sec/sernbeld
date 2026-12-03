@@ -215,7 +215,7 @@ export function createLegacyStaticCollision({query,inside,local,playerContact,sk
   if(!record||links.has(record))throw new TypeError("invalid or already registered legacy record");
   const box=record.type==="box";
   if(!box&&record.type!=="cyl")throw new TypeError("legacy primitive only");
-  const policy=legacyCollisionPolicy({shape:box?"box":"cylinder",walk:record.walk!==false,climbable:record.climbable,mantleOnly:record.mantleOnly??false});
+  const policy=record.policy??legacyCollisionPolicy({shape:box?"box":"cylinder",walk:record.walk!==false,climbable:record.climbable,mantleOnly:record.mantleOnly??false});
   const center=box?[record.cx,record.cy,record.cz]:[record.x,(record.y0+record.y1)/2,record.z];
   const shape={id:shapeId,type:box?"box":"cylinder",center:[0,0,0],policy,...(box?{half:[record.hx,record.hy,record.hz]}:{radius:record.r,height:record.y1-record.y0})};
   // Use records returned by addBox/addCyl, not incomplete authoring inputs.

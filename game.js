@@ -45376,6 +45376,7 @@ var STAIR_V = WALL + STAIR_W + 1;
 var STAIR_MIN_V = 0.02;
 var STAIR_MAX_V = STAIR_V + WALL;
 function stairSurface(x, z, margin = 0, exactTreads = false) {
+  if(World.surfaceProvider)return World.surfaceProvider.stairHeight(x,z,margin,exactTreads);
   for (const s of STAIRS) {
     const [u, v, L] = stairUV(s, x, z);
     if (u < -margin || u > L + margin || v < STAIR_MIN_V - margin || v > STAIR_MAX_V + margin) continue;
@@ -45461,6 +45462,7 @@ function solveRoads(R) {
 async function generateWorld(R, progress) {
   configureTerrainLayout(R);
   World.region = R;
+  World.surfaceProvider=null;
   World.F={};World.roads=[];World.rivers=[];
   delete World.kaelNav;delete World.kaelPaths;
   World.sun.set(...R.sun).normalize();
@@ -45550,6 +45552,7 @@ async function generateWorld(R, progress) {
   World.heightTex.unpackAlignment = 2;
 }
 function sample(x, z) {
+  if(World.surfaceProvider)return World.surfaceProvider.height(x,z);
   const g = (x + HALF) / CFG.cell, k = (z + HALF) / CFG.cell;
   if (g < 0 || k < 0 || g >= GRID_N - 1 || k >= GRID_N - 1) return heightFn(x, z);
   const i = g | 0, j = k | 0, fx = g - i, fz = k - j, n = GRID_N, H = World.H, o = j * n + i;
@@ -45579,6 +45582,9 @@ function maskAt(x, z, out2 = [0, 0, 0, 0]) {
   return out2;
 }
 function waterLevel(x, z, ground = sample(x, z)) {
+  // Physics, NPC navigation and spawn validation read the same registered volume.
+  if(typeof WorldCollision!=="undefined"&&WorldCollision?.sampleWater)return WorldCollision.sampleWater([x,ground,z],{radius:0,height:1.72})?.surfaceY??-1e6;
+  if(World.surfaceProvider)return World.surfaceProvider.waterLevel(x,z);
   let y = CFG.seaLevel;
   const F = World.F.river;
   if (F.near(x, z)) {
@@ -46504,19 +46510,28 @@ function addBox(b) {
   b.top = b.cy + b.hy;
   b.bot = b.cy - b.hy;
   b.walk = b.walk !== false;
-  const record=insert(b, b.cx, b.cz, Math.hypot(b.hx, b.hz));
-  WorldCollision?.primitive(record);
-  return record;
+  // Validate/register before mutating the old spatial index.
+  WorldCollision?.primitive(b);
+  return insert(b, b.cx, b.cz, Math.hypot(b.hx, b.hz));
 }
 function addCyl(c) {
   c.type = "cyl";
   c.top = c.y1;
   c.bot = c.y0;
   c.walk = c.walk !== false;
-  const record=insert(c, c.x, c.z, c.r);
-  // Legacy camera/navigation retain the old proxy; Player uses the registered rendered mesh.
-  if(!c.legacyOnly)WorldCollision?.primitive(record);
-  return record;
+  // Historic diagnostic proxy remains visible to the legacy test harness,
+  // but production consumers use registered shapes.
+  if(!c.legacyOnly)WorldCollision?.primitive(c);
+  return insert(c, c.x, c.z, c.r);
+}
+function eraseStaticRecord(o){
+  const i=all.indexOf(o);if(i>=0)all.splice(i,1);
+  const x=o.cx??o.x,z=o.cz??o.z,r=o.type==="cyl"?o.r:Math.hypot(o.hx,o.hz);
+  for(let ix=Math.floor((x-r)/CELL);ix<=Math.floor((x+r)/CELL);ix++)
+    for(let iz=Math.floor((z-r)/CELL);iz<=Math.floor((z+r)/CELL);iz++){
+      const k=key(ix,iz),bucket=grid.get(k),j=bucket?.indexOf(o)??-1;
+      if(j>=0)bucket.splice(j,1);if(bucket&&!bucket.length)grid.delete(k);
+    }
 }
 var out = [];
 function query(x, z, r) {
@@ -46553,12 +46568,13 @@ function groundAt(x, z, feetY) {
   }
   // Walkable decks above stairs must win only for actors already high enough
   // to step on them. A player below the promenade continues on stair treads.
-  let g = tread !== null ? tread : sample(x, z);
-  for (const o of query(x, z, 0)) {
+  let g = tread !== null ? tread : WorldCollision?.hasSurfaceKind("terrain")?heightfieldTriangle(x,z):sample(x,z);
+  for (const o of WorldCollision?.activePrimitives?.(x,z,0,"nav")??query(x,z,0)) {
     if (!o.walk || o.top > feetY + PLAYER.step || o.top <= g) continue;
     if (inside(o, x, z, 0)) g = o.top;
   }
-  return g;
+  const mesh=WorldCollision?.navMeshSupport?.(x,z,feetY+PLAYER.step,g);
+  return mesh?Math.max(g,mesh.point[1]):g;
 }
 // Roofs, cone caps and awnings are thin visual surfaces, not colliders.
 // Each record gives its top surface in local coordinates. Over the solid
@@ -46956,7 +46972,7 @@ import {createRuntimeCollisionBridge} from './src/core/world-collision-runtime.j
 import {createResidentActivityCache,residentActivityStamp,captureResidentActivity,restoreResidentActivity,seedResidentActivity,distributedResidentDay,residentDestinationClear,pickResidentWanderPoint} from './src/core/resident-activity.js';
 // The renderer's existing geometry remains the authoritative solver; this
 // bridge records the very same authored proxies with stable query policies.
-WorldCollision=createRuntimeCollisionBridge({query,inside,local,playerContact,roofInFoot,roofInOuter,roofSurfaceLocal,stairUV,stairMinV:STAIR_MIN_V,stairMaxV:STAIR_MAX_V});
+WorldCollision=createRuntimeCollisionBridge({query,inside,local,playerContact,roofInFoot,roofInOuter,roofSurfaceLocal,stairUV,stairMinV:STAIR_MIN_V,stairMaxV:STAIR_MAX_V,removePrimitive:eraseStaticRecord});
 const residentActivityCache=createResidentActivityCache();
 var TINT = {
   stone: [0.82, 0.8, 0.75],
@@ -49259,7 +49275,7 @@ var Forest = class {
     this.impostors = new Mesh(geo, impostorMaterial(this.bake));
     this.impostors.frustumCulled = false;
     scene.add(this.impostors);
-    for (const t of trees) addCyl({ x: t.x, z: t.z, r: (t.kind === 1 ? 0.26 : 0.34) * t.s + 0.1, y0: t.y - 1, y1: t.y + 5, climbable:false });
+    for (const [i,t] of trees.entries()) addCyl({ collisionId:(World.region?.id??"legacy-world")+":tree:"+i, x: t.x, z: t.z, r: (t.kind === 1 ? 0.26 : 0.34) * t.s + 0.1, y0: t.y - 1, y1: t.y + 5, climbable:false });
     this.last = [Infinity, Infinity];
     this.nearRange = NEAR;
   }
@@ -49557,7 +49573,7 @@ var Rocks = class {
         // InstancedMesh stores Float32 matrices; use those exact values.
         for(let k=0;k<16;k++)matrix.elements[k]=Math.fround(matrix.elements[k]);
         const b=geometry.boundingBox.clone().applyMatrix4(matrix);
-        r.physicsId='sernbeld:rock:'+i;
+        r.physicsId=(World.region?.id??"legacy-world")+":rock:"+i;
         WorldCollision.triangleMesh({collisionId:r.physicsId,bounds:{min:b.min.toArray(),max:b.max.toArray()},triangles:()=>renderedCollisionTriangles(geometry,matrix),support:true,mantle:true,climb:true});
       }
       addCyl({x:r.x,z:r.z,r:r.s*.8,y0:r.y-1,y1:r.y+r.s*.55,climbable:true,mantleOnly:true,lipInset:r.s*.28,legacyOnly:exact});
@@ -51834,7 +51850,7 @@ var SkillLibrary = createSkillLibrary(Save, GameEvents);
 var WorldRegions = createRegionLifecycle({registry: WorldEntities, save: Save, events: GameEvents});
 GameEvents.on('region.suspended',({region})=>WorldCollision?.suspendRegion(region));
 GameEvents.on('region.activated',({region})=>WorldCollision?.resumeRegion(region));
-GameEvents.on('region.unmounted',({region})=>WorldCollision?.suspendRegion(region));
+GameEvents.on('region.unmounted',({region})=>WorldCollision?.removeRegion(region));
 var NpcState = createNpcStateStore(Save);
 Save.beforeWrite = () => WorldRegions.checkpointActive();
 var DISCOVER_R = 7;
@@ -53661,7 +53677,7 @@ function maktwoWorldRay(origin, dir, limit) {
   let best=limit;
   const mx=origin.x+dir.x*limit*.5,mz=origin.z+dir.z*limit*.5;
   const range=Math.hypot(dir.x,dir.z)*limit*.5+.02;
-  for(const o of query(mx,mz,range)){
+  for(const o of WorldCollision?.activePrimitives?.(mx,mz,range,"camera")??query(mx,mz,range)){
     let lo=0,hi=best;
     function slab(p,d,min,max){
       if(Math.abs(d)<1e-9)return p>=min&&p<=max;
@@ -53685,6 +53701,7 @@ function maktwoWorldRay(origin, dir, limit) {
     }
     if(lo<=hi&&hi>=0&&lo<=best)best=Math.max(0,lo);
   }
+  best=WorldCollision?.meshRay?.(origin,dir,best)??best;
   // Heightfield/treads are still sampled at the original resolution. The
   // expensive static broad phase no longer executes for every sample.
   const terrainHit=d=>origin.y+dir.y*d<playerTerrain(origin.x+dir.x*d,origin.z+dir.z*d)+.055;
@@ -55144,13 +55161,11 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   // The page is disposable. Normal-world collision registrations are never built.
   WorldCollision?.setRegion('motion-lab');
   const fixtures=createMotionLabFixtures(scene);
-  WorldCollision?.labSurface({collisionId:'motion-lab:ground',bounds:{min:[-10000,-4,-10000],max:[10000,7,10000]},sample:(x,z)=>sampleLabGround(fixtures,x,z)});
+  WorldCollision?.analyticalGround({collisionId:'motion-lab:ground',bounds:{min:[-10000,-4,-10000],max:[10000,7,10000]},sample:(x,z)=>sampleLabGround(fixtures,x,z)});
   const pool=fixtures.pool;
   WorldCollision?.water({contains:(x,z)=>x>pool.minX&&x<pool.maxX&&z>pool.minZ&&z<pool.maxZ,surfaceAt:()=>pool.surface,bottomAt:(x,z)=>fixtures.height(x,z),bounds:{center:[(pool.minX+pool.maxX)/2,(pool.bottom+pool.surface)/2,(pool.minZ+pool.maxZ)/2],half:[(pool.maxX-pool.minX)/2,(pool.surface-pool.bottom)/2,(pool.maxZ-pool.minZ)/2]}});
-  playerTerrain=fixtures.height;
-  sample=fixtures.height;
-  stairSurface=fixtures.stairHeight;
-  waterLevel=fixtures.waterLevel;
+  // Register a ground provider rather than replacing shared physics functions.
+  World.surfaceProvider=fixtures;
   Save.load();
   const labSave={data:JSON.parse(JSON.stringify(Save.data)),write:()=>true};
   delete labSave.data.regionEntities;delete labSave.data.stats;delete labSave.data.equippedSkillCycles;
@@ -55196,18 +55211,13 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   const input=new Input(canvas2,{stickEl:hud.el.stick,jumpEl:hud.el.jump,atkEl:$("atk"),sprintEl:$("sprint"),onAnyInput:()=>hud.hideHint()});
   const view=new ViewModel(camera),combat=new Combat({player,rig,ui,view,lab:true,thrustProfile:{basePower:10,reach:2.1,height:.85},mastery:()=>({physicalControl:3})});
   const impacts=createCombatImpacts(scene,camera),windups=[];
-  const ray=new Raycaster(),originV=new Vector3(),directionV=new Vector3();
-  const labRay=(origin,dir,limit)=>{
-    ray.set(originV.copy(origin),directionV.copy(dir));
-    ray.far=maktwoWorldRay(origin,dir,limit);
-    return ray.intersectObjects(fixtures.rampMeshes,false)[0]?.distance??ray.far;
-  };
+  const labRay=maktwoWorldRay;
   // The gesture lab imports source-authored meshes and shaders, which need the full bundled Three.js namespace.
   const [motionRegistry,{createLabTrainingTarget},{createLabCombatant,labOpponents}]=await Promise.all([
     loadCombatReactions(),import('./src/core/lab-training-target.js'),import('./src/entities/character/lab-combatant.js')
   ]);
   const labEntities=createEntityRegistry();
-  const labRegions=createRegionLifecycle({registry:labEntities,save:labSave});
+  const labRegions=createRegionLifecycle({registry:labEntities,save:labSave,events:GameEvents});
   const trainingActor=makeCharacter(resolveNpcAppearance({id:'motion-lab:person',name:'연습용 인형',gender:'male'}).character);
   trainingActor.group.name='motion-lab-human-target';trainingActor.setLOD(labQuality==='high'?1:2);scene.add(trainingActor.group);
   const clearLab=(a,b)=>{
@@ -55569,11 +55579,11 @@ async function boot() {
   await generateWorld(region, (p, t) => hud.progress(p, t));
   // Register the actual generated heightfield and fixed stair records once.
   // Sampled normals never replace the current sliding/traversal authority yet.
-  WorldCollision?.terrain({heights:World.H,gridN:GRID_N,cell:CFG.cell,half:CFG.half});
+  WorldCollision?.terrain({collisionId:region.id+":terrain",heights:World.H,gridN:GRID_N,cell:CFG.cell,half:CFG.half});
   const waterBounds={center:[0,0,0],half:[BOUND,1000,BOUND]};
   WorldCollision?.water({collisionId:region.id+":sea",bounds:waterBounds,
-    contains:(x,z)=>sample(x,z)<CFG.seaLevel,surfaceAt:()=>CFG.seaLevel,bottomAt:sample});
-  for(const flight of STAIRS)WorldCollision?.stair(flight);
+    contains:(x,z)=>sample(x,z)<CFG.seaLevel,surfaceAt:()=>CFG.seaLevel,bottomAt:heightfieldTriangle});
+  for(const [i,flight] of STAIRS.entries())WorldCollision?.stair({...flight,collisionId:region.id+":stair:"+i});
   shared.uSunDir.value.copy(World.sun);
   shared.uHeight.value = World.heightTex;
   shared.uMask.value = World.maskTex;
@@ -55591,7 +55601,7 @@ async function boot() {
   const riverSurfaceAt=rivers.userData.waterSurfaceAt;
   if(region.rivers.length)WorldCollision?.water({collisionId:region.id+":river",bounds:waterBounds,priority:1,
     contains:(x,z)=>{const surface=riverSurfaceAt(x,z);return surface!==null&&surface>CFG.seaLevel;},
-    surfaceAt:riverSurfaceAt,bottomAt:sample});
+    surfaceAt:riverSurfaceAt,bottomAt:heightfieldTriangle});
   scene.add(rivers);
   const blockout = buildBlockout(region);
   scene.add(blockout);

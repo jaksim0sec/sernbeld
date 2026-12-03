@@ -382,6 +382,7 @@ var STAIR_V = WALL + STAIR_W + 1;
 var STAIR_MIN_V = 0.02;
 var STAIR_MAX_V = STAIR_V + WALL;
 function stairSurface(x, z, margin = 0, exactTreads = false) {
+  if(World.surfaceProvider)return World.surfaceProvider.stairHeight(x,z,margin,exactTreads);
   for (const s of STAIRS) {
     const [u, v, L] = stairUV(s, x, z);
     if (u < -margin || u > L + margin || v < STAIR_MIN_V - margin || v > STAIR_MAX_V + margin) continue;
@@ -467,6 +468,7 @@ function solveRoads(R) {
 async function generateWorld(R, progress) {
   configureTerrainLayout(R);
   World.region = R;
+  World.surfaceProvider=null;
   World.F={};World.roads=[];World.rivers=[];
   delete World.kaelNav;delete World.kaelPaths;
   World.sun.set(...R.sun).normalize();
@@ -556,6 +558,7 @@ async function generateWorld(R, progress) {
   World.heightTex.unpackAlignment = 2;
 }
 function sample(x, z) {
+  if(World.surfaceProvider)return World.surfaceProvider.height(x,z);
   const g = (x + HALF) / CFG.cell, k = (z + HALF) / CFG.cell;
   if (g < 0 || k < 0 || g >= GRID_N - 1 || k >= GRID_N - 1) return heightFn(x, z);
   const i = g | 0, j = k | 0, fx = g - i, fz = k - j, n = GRID_N, H = World.H, o = j * n + i;
@@ -585,6 +588,9 @@ function maskAt(x, z, out2 = [0, 0, 0, 0]) {
   return out2;
 }
 function waterLevel(x, z, ground = sample(x, z)) {
+  // Physics, NPC navigation and spawn validation read the same registered volume.
+  if(typeof WorldCollision!=="undefined"&&WorldCollision?.sampleWater)return WorldCollision.sampleWater([x,ground,z],{radius:0,height:1.72})?.surfaceY??-1e6;
+  if(World.surfaceProvider)return World.surfaceProvider.waterLevel(x,z);
   let y = CFG.seaLevel;
   const F = World.F.river;
   if (F.near(x, z)) {

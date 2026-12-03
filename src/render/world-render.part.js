@@ -915,19 +915,28 @@ function addBox(b) {
   b.top = b.cy + b.hy;
   b.bot = b.cy - b.hy;
   b.walk = b.walk !== false;
-  const record=insert(b, b.cx, b.cz, Math.hypot(b.hx, b.hz));
-  WorldCollision?.primitive(record);
-  return record;
+  // Validate/register before mutating the old spatial index.
+  WorldCollision?.primitive(b);
+  return insert(b, b.cx, b.cz, Math.hypot(b.hx, b.hz));
 }
 function addCyl(c) {
   c.type = "cyl";
   c.top = c.y1;
   c.bot = c.y0;
   c.walk = c.walk !== false;
-  const record=insert(c, c.x, c.z, c.r);
-  // Legacy camera/navigation retain the old proxy; Player uses the registered rendered mesh.
-  if(!c.legacyOnly)WorldCollision?.primitive(record);
-  return record;
+  // Historic diagnostic proxy remains visible to the legacy test harness,
+  // but production consumers use registered shapes.
+  if(!c.legacyOnly)WorldCollision?.primitive(c);
+  return insert(c, c.x, c.z, c.r);
+}
+function eraseStaticRecord(o){
+  const i=all.indexOf(o);if(i>=0)all.splice(i,1);
+  const x=o.cx??o.x,z=o.cz??o.z,r=o.type==="cyl"?o.r:Math.hypot(o.hx,o.hz);
+  for(let ix=Math.floor((x-r)/CELL);ix<=Math.floor((x+r)/CELL);ix++)
+    for(let iz=Math.floor((z-r)/CELL);iz<=Math.floor((z+r)/CELL);iz++){
+      const k=key(ix,iz),bucket=grid.get(k),j=bucket?.indexOf(o)??-1;
+      if(j>=0)bucket.splice(j,1);if(bucket&&!bucket.length)grid.delete(k);
+    }
 }
 var out = [];
 function query(x, z, r) {
@@ -964,12 +973,13 @@ function groundAt(x, z, feetY) {
   }
   // Walkable decks above stairs must win only for actors already high enough
   // to step on them. A player below the promenade continues on stair treads.
-  let g = tread !== null ? tread : sample(x, z);
-  for (const o of query(x, z, 0)) {
+  let g = tread !== null ? tread : WorldCollision?.hasSurfaceKind("terrain")?heightfieldTriangle(x,z):sample(x,z);
+  for (const o of WorldCollision?.activePrimitives?.(x,z,0,"nav")??query(x,z,0)) {
     if (!o.walk || o.top > feetY + PLAYER.step || o.top <= g) continue;
     if (inside(o, x, z, 0)) g = o.top;
   }
-  return g;
+  const mesh=WorldCollision?.navMeshSupport?.(x,z,feetY+PLAYER.step,g);
+  return mesh?Math.max(g,mesh.point[1]):g;
 }
 // Roofs, cone caps and awnings are thin visual surfaces, not colliders.
 // Each record gives its top surface in local coordinates. Over the solid
