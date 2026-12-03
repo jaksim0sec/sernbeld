@@ -46941,7 +46941,7 @@ import {createSerneldItems,serneldArchive,serneldWeaponAssets} from './src/core/
 import {caveReturn,createSerneldPlacements,sanctuaryArrival,sanctuaryId,storySites} from './src/core/serneld-layout.js';
 import {createSerneldRuntime} from './src/core/serneld-runtime.js';
 import {loadStudioSource,loadStudioLod} from './src/entities/character/studio-source.js';
-import {createTrainingDefinitions,createTrainingPresentation,trainingWeaponIds} from './src/entities/character/training-weapons.js';
+import {createTrainingDefinitions,createTrainingPresentation,trainingWeaponIds,migrateTrialWeaponSave} from './src/entities/character/training-weapons.js';
 import {createWorldAssetMaterialAdapter} from './src/render/gltf-world-material.js';
 import {createStudioGeometry} from './src/entities/character/studio-geometry.js';
 import {createStudioModel} from './src/entities/character/studio-model.js';
@@ -51989,9 +51989,6 @@ var ITEMS = {
   // weapons: dmg per hit, rate = swings per second, reach in metres
   ...createTrainingDefinitions(),
   ...createSerneldItems(),
-  trial_greatsword: {"name":"임시 대검","kind":"weapon","model":"greatsword","rarity":"common","value":0,"price":0,"dmg":24,"rate":1,"reach":2.2,"provisional":true,"preferredSlot":"right","icon":{"svgPath":"M6 19 17 3l4 1-2 4L9 21M4 16l6 5"},"desc":"개발 검증용 임시 장비. 게임 진행·획득·성능 정책 미확정."},
-  trial_bow: {"name":"임시 활","kind":"weapon","model":"bow","rarity":"common","value":0,"price":0,"dmg":12,"rate":1.4,"reach":2.1,"provisional":true,"preferredSlot":"left","icon":{"svgPath":"M6 3Q22 12 6 21l4-9Z M3 12h18m-4-3 4 3-4 3"},"desc":"개발 검증용 임시 장비. 게임 진행·획득·성능 정책 미확정."},
-  trial_wand: {"name":"임시 마법봉","kind":"weapon","model":"wand","rarity":"common","value":0,"price":0,"dmg":14,"rate":1.4,"reach":1.7,"provisional":true,"preferredSlot":"right","icon":{"svgPath":"M5 21 17 9M17 2l2 5 3 2-5 2-2 5-2-5-5-2 5-2Z"},"desc":"개발 검증용 임시 장비. 게임 진행·획득·성능 정책 미확정."},
   apprentice_dagger: { name: "\uACAC\uC2B5 \uB2E8\uAC80", value: 8, price: 8, kind: "weapon", model: "dagger", rarity: "common", dmg: 9, rate: 2.4, reach: 1.7, icon: { shape: "dagger", color: "#cfd6dc" }, desc: "\uAC00\uBCCD\uACE0 \uBE60\uB974\uB2E4. \uC591\uC190\uC5D0 \uD558\uB098\uC529 \uC950\uBA74 \uC274 \uD2C8\uC774 \uC5C6\uB2E4." },
   apprentice_sword: { name: "\uACAC\uC2B5 \uAC80", value: 15, price: 15, kind: "weapon", model: "sword", rarity: "common", dmg: 14, rate: 1.6, reach: 2.1, icon: { shape: "sword", color: "#d8dee4" }, desc: "\uC870\uD569 \uACAC\uC2B5\uB4E4\uC774 \uCC98\uC74C \uB4DC\uB294 \uAC80. \uACE0\uB78C\uC758 \uB9DD\uCE58 \uC790\uAD6D\uC774 \uB0A8\uC544 \uC788\uB2E4." },
   woodcutter_axe: { name: "\uB098\uBB34\uAFBC \uC190\uB3C4\uB07C", value: 12, price: 12, kind: "weapon", model: "axe", rarity: "common", dmg: 18, rate: 1.1, reach: 1.9, icon: { shape: "axe", color: "#c9b08a" }, desc: "\uBB34\uAC81\uACE0 \uB290\uB9AC\uC9C0\uB9CC \uD55C \uBC88 \uB4E4\uC5B4\uAC00\uBA74 \uAE4A\uB2E4." }
@@ -54208,7 +54205,7 @@ var Combat = class {
     if (R !== FISTS && L === FISTS) hand = "right";
     else if (L !== FISTS && R === FISTS) hand = "left";
     this.next = hand === "right" ? "left" : "right";
-    const w = this.lab?{...FISTS,...(ITEMS['trial_'+type]??{}),model:type==='none'?null:type}:this.weapon(hand), dur = 1.15 / w.rate;
+    const w = this.lab?{...FISTS,...(ITEMS[runtime?.gestureLab?.equippedWeapon?.definitionId]??{})}:this.weapon(hand), dur = 1.15 / w.rate;
     const p=this.player,cp=Math.cos(p.pitch),origin={x:p.pos.x,y:p.pos.y+PLAYER.height-.18,z:p.pos.z};
     const intent=p.combatIntent?.()??{x:-Math.sin(p.yaw),z:-Math.cos(p.yaw)};
     const target=this.resolver?.acquire?this.resolver.acquire('player',origin,{intent,range:w.reach+TARGETING.meleeMagnet,halfAngle:TARGETING.meleeHalfAngle}):
@@ -55380,7 +55377,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     impacts.block(event);const line=statLog.find(x=>x.castId===event.castId);if(line)line.outcome='방어됨';
   },onHit:event=>{impacts.hit(event);if(statLab){const line=statLog.find(x=>x.castId===event.castId);if(line){line.damage+=event.damage;line.targets=(line.targets??0)+1;line.reaction=event.reaction;line.outcome='적중';}}if(event.targetId==='motion-lab:person'){trainingReaction=startCombatReaction(event,trainingTarget.state,trainingTurn.angle);counterWind=0;counterCooldown=.65;}}});
   const onLabContact=createAuthoredContactHandler({resolver,sourceId:'player',groundAt:playerFootSurface,onApproach:v=>combat.queueApproach(v),
-    authority:fragment=>({key:fragment.weaponTypes[0],basePower:fragment.basePower,reach:({sword:1.65,greatsword:2.2})[fragment.weaponTypes[0]]??1.7}),
+    authority:fragment=>{const item=avatars.gestureLab?.equippedWeapon,def=ITEMS[item?.definitionId];return def&&fragment.weaponTypes.includes(def.model)?{key:item.id??item.definitionId,basePower:item.stats?.dmg??def.dmg,reach:item.stats?.reach??def.reach}:null;},
     onBegin:cast=>{if(statLab)statLog.push({castId:cast.castId,stage:cast.stageId+1,action:cast.skillId,mana:cast.mana,nature:cast.nature,ap:cast.attackPower,damage:0,reaction:null,outcome:'미적중'});}
   });
   function updateCounter(dt){
@@ -55392,7 +55389,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   const avatars=createCharacterRuntime({T:three_module_exports,scene,camera,player,Save:labSave,onLabContact,initialQuality:labQuality==='high'?2:1,
     onExternalComplete:(index,duration)=>combat.skillRunner?.completeStage(index,duration),onExternalInterrupt:()=>combat.cancelSkill('자세 또는 무기 변경으로 시전 중단'),externalActive:()=>!!combat.skillRunner?.isActive(),nextExternalAction:()=>combat.skillRunner?.nextAction(),
     getEquipped:()=>null,makeCharacter,combatShoulder:()=>encounter?PLAYER.radius+CONTACT_SKIN:0,
-    makeWeapon:id=>makeEquipmentMesh(ITEMS[id],view.mat,-.08),view,height:PLAYER.height,
+    makeWeapon:id=>makeEquipmentMesh(ITEMS[id],view.mat),view,height:PLAYER.height,
     attackPose:maktwoAttackPose,worldRay:labRay,groundSurface:playerFootSurface,runSpeed:PLAYER.run});
   rig.motion=labSave.data.settings.motion;
   const motionTrace=createMotionTrace();let traceRig=null,traceActor=null;
@@ -55657,6 +55654,7 @@ async function boot() {
   const legacyFixture=region===SERNBELD;
   Save.load();
   const cachedResidentActivity=residentActivityCache.read();
+  migrateTrialWeaponSave(Save.data,ITEMS);
   Inventory.initialize();
   if (discardLegacyAnimalTasks(Save.data)) Save.write();
   if (!Save.data.combatDemoSwordGranted) {
@@ -56153,7 +56151,6 @@ async function boot() {
       const fly=menuButton(player.mode==="fly"?"걷기로 돌아가기":"자유 비행",null,()=>{toggleFly();ui.close(ui.travel);},"system-menu-link");
       heading("독립 테스트 공간");
       body.append(menuButton("모션 테스트 공간",null,()=>{if(player.mode==="walk")persist();location.assign(motionLabURL(true));},"system-menu-link"));
-       body.append(menuButton("임시 전투 장비 받기",null,()=>{for(const id of ['trial_greatsword','trial_bow','trial_wand'])if(Inventory.count(id)===0)Inventory.add(id,1);Save.write();},"system-menu-link"));
        body.append(menuButton("훈련용 장비 4종 받기",null,()=>{for(const id of trainingWeaponIds)if(Inventory.count(id)===0)Inventory.add(id,1);Save.write();},"system-menu-link"));
       body.append(fly);heading("검수용 이동");
       for(const t of region.teleports)body.append(menuButton(t.name,null,()=>{teleport(t);ui.close(ui.travel);},"system-menu-link"));

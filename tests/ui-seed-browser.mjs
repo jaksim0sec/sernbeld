@@ -66,8 +66,9 @@ try {
   assert(await page.locator('.skill-palette-tile:disabled').count()>0,'unavailable skills must be distinguished');
   await page.getByLabel('기술 분류',{exact:true}).selectOption('compatible');
   assert.equal(await page.locator('.skill-palette-tile:disabled').count(),0);
+  assert.equal(await page.locator('.skill-palette-tile[data-fragment-id="thrust"]').count(),0,'retired test fragment must not be offered');
   await page.screenshot({path:'test-results/ui-seed/palette-'+width+'.png'});
-  await page.locator('.skill-palette-tile[data-fragment-id="thrust"]').click();
+  await page.locator('.skill-palette-tile[data-fragment-id="sword.slash"]').click();
   assert.equal(await page.locator('#skillStage').getAttribute('data-editor-mode'),'slot');
   assert(await page.locator('#skillSlotDone').isVisible()&&await page.locator('.skill-mini-remove').isVisible(),'slot footer missing');
   assert(await page.locator('#skillEquip').isHidden()&&await page.locator('#skillPreview').isHidden(),'core actions leaked into slot editor');
@@ -77,13 +78,13 @@ try {
     const selected=document.querySelector('.skill-slot.is-selected:not(.is-empty)');
     const svg=selected?.querySelector('svg[data-skill-icon]');
     const id=svg?.dataset.skillIcon, path=svg?.querySelector('path');
-    const expected=new DOMParser().parseFromString(skillFragmentIcon('thrust'),'image/svg+xml').documentElement;
+    const expected=new DOMParser().parseFromString(skillFragmentIcon('sword.slash'),'image/svg+xml').documentElement;
     const b=svg?.getBoundingClientRect(), style=path&&getComputedStyle(path);
     return {id,view:svg?.getAttribute('viewBox'),d:path?.getAttribute('d'),expectedD:expected.querySelector('path')?.getAttribute('d'),
       width:b?.width,height:b?.height,cap:style?.strokeLinecap,join:style?.strokeLinejoin,fill:style?.fill,stroke:style?.stroke,
       center:document.querySelector('.skill-mini-center svg[data-skill-icon]')?.dataset.skillIcon};
   });
-  assert.equal(fragmentIcon.id,'thrust','new action should use the registered thrust icon');
+  assert.equal(fragmentIcon.id,'sword.slash','new action should use the registered slash icon');
   assert.equal(fragmentIcon.center,fragmentIcon.id,'slot and inspector icon mismatch');
   assert.equal(fragmentIcon.view,'0 0 24 24');
   assert(fragmentIcon.d&&fragmentIcon.d===fragmentIcon.expectedD,'registered glyph mismatch');
@@ -140,7 +141,7 @@ try {
  await page.locator('#skillsBtn').click();
  await page.locator('#skillWorkbench').waitFor({state:'visible'});
  await page.locator('.skill-slot.is-empty:not([disabled])').first().click();
- const tile=page.locator('.skill-palette-tile[data-fragment-id="thrust"]');
+ const tile=page.locator('.skill-palette-tile[data-fragment-id="sword.slash"]');
  await tile.waitFor({state:'visible'});
  const empty=page.locator('.skill-slot.is-empty:not([disabled])').first();
  await empty.scrollIntoViewIfNeeded();
@@ -182,6 +183,7 @@ try {
  // Normal-world pagehide legitimately checkpoints state before the lab starts.
  const worldSave=await page.evaluate(()=>localStorage.getItem('sernbeld.save.v1'));
  await page.evaluate(()=>{const d=__dev;d.renderer.setAnimationLoop(null);d.renderer.render=()=>{};let now=performance.now();d.frame(now);window.cycleStep=n=>{for(let i=0;i<n;i++)d.frame(now+=1000/60);};});
+ await page.evaluate(async id=>{const d=__dev,l=d.avatars.gestureLab;await l.load();if(!l.equipWeapon('sword'))throw Error('formal lab sword not equipped');if(!d.skills.equipCycle(id))throw Error('imported circuit not equippable on formal lab sword');},saved.id);
  assert.deepEqual(await page.evaluate(()=>__dev.skills.library.equippedCycle()),saved,'world circuit not imported into lab');
  await page.locator('#skillsBtn').click();
  await page.locator('#skillWorkbench').waitFor({state:'visible'});

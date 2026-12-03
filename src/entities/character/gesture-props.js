@@ -1483,7 +1483,7 @@ function mirrorPose(p) {
     events: [
       { t: 0.02, until: 0.3, fn: c => gather(c, (mir ? c.palm('left') : c.tip()), ARC, Math.max(1, Math.round(2 * c.m)), 0.25 + 0.1 * c.m) },
       { t: 0.31, fn: c => {
-        const m = c.m, hand = mir ? c.palm('left') : c.tip(),speed=8+3/Math.max(1,m),fwd=c.aimDir(hand,c.dir(0,0,1),speed),p=hand.clone().addScaledVector(fwd,.12);
+        const m = c.m, hand = mir ? c.palm('left') : c.tip(),speed=8+3/(m>0?m:1),fwd=c.aimDir(hand,c.dir(0,0,1),speed),p=hand.clone().addScaledVector(fwd,.12);
         c.shake(0.004); c.stop(0.015);
         ring(p, { r0: 0.04, r1: 0.25 + 0.2 * m, life: 0.22, col: WHITE, k: 3, thick: 0.3, normal: fwd });
         burst(p, Math.round(6 + 8 * m), { col: [HDR(ARC, 3), HDR(WHITE, 3)], speed: [1, 3 + m], life: [0.08, 0.2], size: [0.01, 0.02], type: 1, dir: fwd, spread: 0.7, stretch: 0.04 });

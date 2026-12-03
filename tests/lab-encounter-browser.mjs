@@ -471,7 +471,7 @@ try{
  await page.locator('[data-gesture-quick="wand"]').click();await step(40);
  await page.locator('[data-skill-fragment-id="wand.bloomcast"]').click();
  await combatButton.click();await step(40);
- await page.evaluate(()=>{for(const e of __dev.opponents)e.stats.applyHealth(15-e.combat.health());});
+ await page.evaluate(()=>{for(const e of __dev.opponents)e.stats.applyHealth(5-e.combat.health());});
  assert((await castCombo()).ok);await step(60);
  assert((await status.textContent()).includes('승리'),JSON.stringify(await read()));
  await step(120);

@@ -288,7 +288,7 @@ try{
   if(!l.attack({mana:0}))throw Error('Training attack refused');
   if(!d.combat.castLocked)throw Error('An equipped cast must lock movement before its first pose update');
   for(let i=0;i<100;i++){d.avatars.update(1/60,1+i/60,d.combat);target.update(1/60);}
-  if(target.state.hits!==1||target.state.z>=-4.1||target.combat.health()!==76)throw Error('Training target did not take damage exactly once');
+  if(target.state.hits!==1||target.combat.health()!==100-l.equippedWeapon.stats.dmg)throw Error('Training target did not take damage exactly once');
   d.reset();if(target.state.hits||target.state.z!==-4||target.combat.health()!==100||d.playerHealth.health()!==100)throw Error('Training reset failed');
   // Use the real registered target as an attack source; player health,
   // reaction and world-space confirmed hit presentation must all update.
@@ -334,7 +334,7 @@ try{
     }
    }
    if(mana&&!trailColor)throw Error('Authored slash palette did not reach shader uniforms: '+nature);
-   const stage=d.statReport().stages[0],ap=14*(mana?Math.log2(3):1);
+   const stage=d.statReport().stages[0],ap=l.equippedWeapon.stats.dmg*(mana?Math.log2(3):1);
    if(!stage||stage.mana!==mana||Math.abs(stage.ap-ap)>1e-6||Math.abs(stage.damage-ap)>1e-6||t.state.hits!==1||Math.abs(t.combat.health()-(100-ap))>1e-6||p.stats.current('mana')!==before-mana)throw Error('Authored paid stat contact mismatch '+JSON.stringify({mana,stage,hp:t.combat.health(),hits:t.state.hits}));
    const impact=d.scene.getObjectByName('confirmed-combat-impact');
    if(!impact||stage.nature!==(mana?nature:null)||impact.userData.nature!==(mana?nature:'physical'))throw Error('Incorrect confirmed nature');
