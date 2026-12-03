@@ -1,7 +1,7 @@
 # WORLD-002 실월드 재구조화 및 공용 물리 통합
 
 - 기준: `jaksim0sec/sernbeld` / `main` / `26146c856cc64813b9ff52fd2f1f9fd69262316c` (2026-12-03).
-- 상태: T1 구현 / PARTIAL. 새 실월드 전환 및 직접 격리 V8 검증 PASS. 실제 Chromium/PWA/CI 검증 및 T2 착수 판정은 미확인. 시각 승인 NOT RUN.
+- 상태: T1 직접 Chromium 스폰/이관/복귀 PASS; T2 공용 등록·질의·배치 구현 및 직접 parity PASS. 최종 브라우저/시각/성능/PWA 게이트 미완료. T3 착수 가능(독립 구현을 CI 대기로 막지 않음).
 - 목표: 테스트월드와 실제 월드의 차이는 콘텐츠 데이터뿐이어야 한다. 동일 형상·입력·정책에서 동일 물리 결과를 내고 신규 맵/물체 추가 시 물리 코드 수정이 필요 없어야 한다.
 - 계승: [공용 표면 개편 명세](../../knowledge/WORLD_SURFACE_REFACTOR_PLAN.md), [물리 기준](../../knowledge/PHYSICS_ENGINE_BASELINE.md), [MOTION-11261538](../archive/MOTION-11261538.md), [MOVEMENT-002](MOVEMENT-002.md), [WORLD-001](../archive/WORLD-001.md). 공용 collision registry/runtime, shape adapter, Player solver 및 테스트월드에서 검증한 동작을 우선 재사용한다. 새 엔진 도입이나 물리 계수 변경을 전제하지 않는다.
 - 보존: 이동·모션·카메라·입력·전투·장비·스킬, NPC/경제/대화/거래/인벤토리·저장, 재사용 가능 모델·에셋, 테스트월드의 개발 기능 및 역사적 검증 기록. 카엘 배치와 그 배치에만 필요한 코드·콘텐츠는 제거 대상이다.
@@ -42,7 +42,7 @@
 
 [단계 규약](../INDEX.md#t-분할과-진행-기준) 및 [검증 정책](../../validation/VALIDATION_POLICY.md#단계-검증과-최종-게이트)에 따라 각 T 직접 검증과 최종 게이트를 분리한다. 기존 실패·미실행은 PASS로 바꾸지 않는다.
 
-다음 주소: `WORLD-002/T1`. 계획 등록이며 런타임 변경은 없다.
+다음 주소: `WORLD-002/T3`. T2 공용화 직접 검증 통과, 아래 최신 진행 기록 참조.
 
 ### T1 부분 구현 — 저장 좌표 이관 (2026-12-03)
 
@@ -64,3 +64,11 @@
 - 새 실제 브라우저 테스트는 fresh/legacy boot, 저장 이관, 구 지역 자산 요청 배제, 모션 랩 출입/좌표 복원 검증을 world-playability에 연결했다. 기존 카엘 collision/roads/NPC/50인 렌더·성능·WebGL 검증은 별도 fixture로 보존; production cold start/PWA 검증은 새 월드 기준으로 바꿨다. 해당 Chromium 테스트 및 PWA/CI 실제 결과 NOT RUN 또는 미확인. 카엘 시대의 미완료 공용 기능/30분 soak/실기기 게이트는 삭제하지 않고 새 실제 콘텐츠가 있는 T3에서 재검증한다.
 - 점유: 최신 main 기준 SKILL-001, MOVEMENT-002, STAT-001, NPC-11252115에서 실제 수정한 공유 경로만 WORLD-002로 인계했다. 기존 작업의 next와 미완료 판정은 유지했다. 카탈로그 전체는 INFRA-001 점유를 보존한다; 임시 런타임 layout은 별도 승인 자산이 아니다.
 - 종료 판정: 구현 완료 범위와 실제 검증을 분리한다. 실제 새 실월드 Chromium 부팅/재접속 및 lab 복귀 직접 게이트가 통과하기 전까지 T1 PARTIAL, T2 착수 준비 완료로 기록하지 않는다. 기존 기록은 당시 증거로 보존한다.
+
+### T1 후속 증거 및 T2 구현 (2026-12-03)
+
+- 이전 main `5e273f9e9d48356a7e7267eefafe5051d9c0deaf`의 [실제 CI](https://github.com/jaksim0sec/sernbeld/actions/runs/47031986327)에서 world-playability, world-collision/legacy/surfaces/runtime, player-physics, world-performance, gesture-lab-browser, mobile-controls-browser 직접 결과 PASS 확인. T1 fresh/legacy 부팅·저장 이관·재접속·랩 복귀 게이트 PASS. 동일 실행의 world-collision-browser(바위 traversal/posed contact), combat-rotation-browser FAIL은 해결된 것으로 간주하지 않는다. 전체 PWA 및 최종 CI 상태 미확인.
+- T2: 기존 공용 collision registry/runtime과 Player solver 유지. 분석 지면 등록에서 특정 지역 이름 제한 제거; 실월드 높이장과 랩 지형/수역 provider를 공용 installWorldGround로 연결. 랩의 전역 playerTerrain/sample/stairSurface/waterLevel 교체 제거. 카메라는 등록 삼각형 ray, nav는 활성 등록 shape 및 mesh support를 사용한다. 수역 질의, 지역별 등록 카운트, 등록 제거/레거시 spatial index 정리 및 region lifecycle 연동. 물리 계수와 모션/전투 규칙은 변경하지 않았다.
+- world-placement.js: 지역/stable ID, transform, 형상, 명시적 표면 정책 및 장식/수역 검증. 실월드 region.placements와 랩 box/ramp/curve/mantle에서 동일 배치 경로 사용. batch 중복/부분 실패 rollback 및 제거, mesh transform과 collision transform 공유. 기존 자연물 instancing 및 카엘 역사적 fixture의 호환 adapter는 유지; 모든 모델의 시각/LOD 검증 완료라는 의미는 아니다. PWA v250에 모듈 추가, game.js 재생성.
+- 직접 격리 V8(플랫폼 API shim, 실제 소스/Three/Player 실행): world-collision-runtime 12,381 assertions PASS, player-physics 57,757 assertions PASS. 새 world-placement-parity: 실제 지형 및 랩 provider, 렌더 정점·등록 shape·Player 고정 tick, 30/45/60/90도 경사·계단·복합물·곡면·바위·수역 9 cases, 6,124 checks / 7,442 비교, 최대 오차 1.700e-13 < 0.004 PASS. 회전 바위 bounds는 변환된 실제 정점으로 비교(회전 전 AABB의 재변환에 의한 과대추정 제거). 제거/재등록/잘못된 배치/중복 검증 포함. V8 단독 실행을 실제 Chromium이나 성능 측정으로 바꾸어 주장하지 않는다. 신규 parity를 world-playability Node 및 실제 fresh/랩 Chromium 경로에 연결했으나 새 SHA에서 Chromium은 아직 미실행.
+- TRACE: 기존 WORLD-002 점유 및 신규 실제 편집 경로를 확장, STAT-001에서 tests/world-collision-runtime.mjs만 이전; 해당 작업 검증 의무 유지. 소스/번들 구문 검사 PASS. 직접 게이트 충족 범위로 T3 진행 가능; 실제 브라우저/실기기 실패·PWA·전체 CI·생활 세계 soak 및 시각 승인 최종 게이트는 여전히 열린다.

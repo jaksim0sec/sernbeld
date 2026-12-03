@@ -17,7 +17,6 @@
     "src/core/combat-actions.js",
     "tests/paid-combat.mjs",
     "tests/paid-combat-runtime.mjs",
-    "tests/world-collision-runtime.mjs",
     "tests/wildlife-removal.mjs",
     "tests/skill-engine.mjs",
     "tests/lab-action-plan.mjs",
@@ -48,5 +47,5 @@
     "MOTION-11261538",
     "INFRA-001"
   ],
-  "next": "STAT-001/T10: verify overhead composition and pose-driven manual-priority skill orbit in Chromium and on device; final CI/deployment remain open. Shared paths tests/world-playability.mjs, docs/core/TODO.md transferred to WORLD-002/T1; existing verification gates remain open and unchanged."
+  "next": "STAT-001/T10: verify overhead composition and pose-driven manual-priority skill orbit in Chromium and on device; final CI/deployment remain open. Shared paths tests/world-playability.mjs, docs/core/TODO.md transferred to WORLD-002/T1; existing verification gates remain open and unchanged. Shared tests/world-collision-runtime.mjs transferred to WORLD-002/T2; existing STAT verification gates remain open."
 }

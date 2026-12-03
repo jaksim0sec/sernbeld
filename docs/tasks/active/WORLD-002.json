@@ -28,7 +28,14 @@
     "tests/pwa-offline.mjs",
     "tests/startup-perf.mjs",
     "tests/webgl-smoke.mjs",
-    "tests/world-playability.mjs"
+    "tests/world-playability.mjs",
+    "src/core/world-collision-runtime.js",
+    "src/core/world-collision-legacy.js",
+    "src/render/world-render.part.js",
+    "src/core/world-placement.js",
+    "tests/world-collision-runtime.mjs",
+    "tests/fixtures/world-placement-parity.mjs",
+    "tests/world-placement-parity.mjs"
   ],
   "contracts": [
     "docs/contracts/DELIVERABLES.md",
@@ -49,5 +56,5 @@
     "ITEM-001",
     "INFRA-001"
   ],
-  "next": "WORLD-002/T1: verify fresh/legacy production boot, migration/reload and lab entry/return in Chromium (world-replacement-browser via world-playability), PWA and related CI; after direct gate PASS start WORLD-002/T2. Do not waive unmet gates."
+  "next": "WORLD-002/T3: populate minimal actual world through authored placements and reconnect reusable resident/combat/economy content without resetting preserved data. T2 direct source parity PASS; actual Chromium parity, PWA and remaining browser failures stay open for final integration."
 }
