@@ -27,5 +27,5 @@
     "HAIR-11260710",
     "GARMENT-001"
   ],
-  "next": "RENDER-001/T2–T3: runtime wiring integrated; actual Chromium shader compilation and visual checks, user evaluation, mobile performance and final gates remain."
+  "next": "RENDER-001/T3: human anime skin/face/hair restored; verify actual browser and visual comparison while keeping natural/bone/cloth painterly; mobile performance and final gates remain."
 }

@@ -1,6 +1,6 @@
 # Painterly Anime v1 — 세른벨드 표준 셰이더
 
-사용자가 선택한 `sernbeld-shader-lab.html`의 실험 모드(SERN_PAINT)를 자연 환경의 시각 기준으로 삼는다. 플레이어의 기존 얼굴·헤어 등 표현과 해골의 회화적 명암을 모두 보존하면서 공통 조명과 색채 언어를 공유한다. 표준의 원본은 [painterly-standard.js](../../src/render/materials/painterly-standard.js)이며, 게임 및 모션랩에 T2–T3 연결했다. 시각·기기·성능 승인은 미완료이며 캐릭터 프로파일은 시안이다.
+사용자가 선택한 `sernbeld-shader-lab.html`의 실험 모드(SERN_PAINT)를 자연 환경의 시각 기준으로 삼는다. 플레이어의 기존 얼굴·헤어 등 표현과 해골의 회화적 명암을 모두 보존하면서 공통 조명과 색채 언어를 공유한다. 표준의 원본은 [painterly-standard.js](../../src/render/materials/painterly-standard.js)이며, 게임 및 모션랩에 T2–T3 연결했다. 시각·기기·성능 승인은 미완료다. 사용자 피드백에 따라 인간 피부·얼굴·눈·머리카락은 기존 애니메이션 셰이더를 그대로 유지하며 월드의 회화적 finish 적용 대상에서 제외한다.
 
 ## 공용 계약
 
@@ -9,11 +9,11 @@
 - 물 표면 전용 `PAINTERLY_WATER_GLSL`은 계단형 반사·반짝임·수심 색띠를 제공한다. 물의 지형 마스크, 거품, 투명도 및 수중 처리 등은 기존 표면 구현에 남긴다.
 - 기존 게임의 shared uniform 객체를 `createPainterlyEnvironment(T,shared,options)`에 연결하여 동일한 값과 갱신 경로를 공유한다. 별도 시간/조명 엔진을 만들지 않는다. uNoise는 기존 노이즈 텍스처를 연결해야 한다. 실험실 거리 배율 5는 스케일 검증 전 운영 월드 강제값이 아니다. 램프 위치/강도 선택은 기존 장면의 책임이다.
 - 모든 조명 계산은 연구실과 동일한 display-space RGB 계약을 따른다. linear glTF/Three 기본색과 텍스처는 최종 조명 입력 직전에 한 번만 display RGB로 변환한다. 이미 display-space인 월드 표면색은 다시 변환하지 않는다. 별도의 톤매핑이나 색변환을 이중 적용하지 않는다.
-- `createPainterlyMaterial`은 일반 불투명 diffuse 재질의 출발점이다. 피부의 얼굴 마스크·볼터치, 헤어의 이방성 반사·결, 금속의 고유 반사, 의상 마스크, 투명·발광 및 기존 rig/shadow/LOD 기능은 전용 표면 계층에 유지하고 공용 함수를 호출하도록 통합한다. generic factory가 모든 기존 재질의 대체품이라는 의미는 아니다. sRGB UV0 기본색 텍스처와 vertex color의 linear 입력만 지원 대상으로 한다. 각 캐릭터/장비에 재질을 매 프레임 생성하지 않는다.
+- `createPainterlyMaterial`은 일반 불투명 diffuse 재질의 출발점이다. 피부의 얼굴 마스크·볼터치·눈, 헤어의 이방성 반사·결은 기존 전용 셰이더와 기존 색공간 출력을 유지한다. 금속의 고유 반사, 의상 마스크, 투명·발광 및 기존 rig/shadow/LOD 기능은 전용 표면 계층에 유지하고 적합한 표면만 공용 함수를 호출하도록 통합한다. generic factory가 모든 기존 재질의 대체품이라는 의미는 아니다. sRGB UV0 기본색 텍스처와 vertex color의 linear 입력만 지원 대상으로 한다. 각 캐릭터/장비에 재질을 매 프레임 생성하지 않는다.
 
 ## 재질 프로파일
 
-world는 실험 모드 100% 강도를 보존한다. skin, hair, bone, cloth, leather, metal, creature의 강도는 회화적 색온도 대비와 기존 조형을 공존시키기 위한 초기 시안이며 사용자 승인 전 확정하지 않는다. 피부/헤어의 붓질은 0, 뼈와 천 등은 낮은 강도, 자연은 full-strength이다. 원본 모델의 색상·형상·UV를 임의 변경하지 않는다. 환경 공통값과 표면별 특성의 경계를 유지한다.
+world는 실험 모드 100% 강도를 보존한다. bone, cloth, leather, metal, creature의 강도는 초기 시안이며 사용자 승인 전 확정하지 않는다. skin/hair 공용 프로파일은 실험용으로만 남기고 인간 런타임에는 적용하지 않는다. `applyPainterlyCharacterFinish`는 skin/hair를 변경하지 않는다. 피부·헤어의 환경 적응이 필요하면 기존 셀 경계와 색을 보존하는 별도 제한적 조명 모델을 시각 비교 후 승인받는다. 뼈와 천 등은 기존 회화적 강도, 자연은 full-strength를 유지한다. 원본 모델의 색상·형상·UV를 임의 변경하지 않는다. 환경 공통값과 표면별 특성의 경계를 유지한다.
 
 ## 통합과 승인
 

@@ -202,9 +202,10 @@ void main(){
   mat.userData.painterly={id:PAINTERLY_ID,profile:kind};return mat;
 }
 
-// Retain authored face masks, hair flow and fabric detail while sharing world colour.
+// Authored fabric and other eligible surfaces may share the world finish.
+// Human skin/face and hair are protected anime surfaces; keep their original shader.
 export function applyPainterlyCharacterFinish(T,material,environment,kind,{position='position',normal='vec3(0.,0.,1.)',local='vec3(0.)',strength='.65'}={}){
- if(!environment)return material;
+ if(!environment||kind==="skin"||kind==="hair")return material;
  const profile=PAINTERLY_PROFILES[kind];if(!profile)throw new RangeError('Unknown painterly profile: '+kind);
  if(!material.vertexShader.includes('gl_Position=')||!material.fragmentShader.includes('#include <colorspace_fragment>'))throw Error('Unsupported authored surface shader');
  Object.assign(material.uniforms,environment,{uPaintSurface:{value:new T.Vector4(...profile.light)},uPaintAtmos:{value:new T.Vector2(...profile.atmos)}});
