@@ -19,7 +19,7 @@ export function createStarterRegion() {
     // The clearing excludes trees/rocks and bounds the temporary navigation grid.
     navigationBounds:{x0:-50,z0:-50,x1:50,z1:50},
     terraces:[],stairs:[],buildings:[],skylineBuildings:[],piers:[],
-    residents:[],places:{start:[0,0],clearing:[18,12],rest:[-18,12]},
+    placements:[],residents:[],places:{start:[0,0],clearing:[18,12],rest:[-18,12]},
     waypoints:[{name:'시작 지점',x:0,z:-15}],
     spawn,arrival:{...spawn,lookAt:[...spawn.lookAt]},
     teleports:[{name:'시작 지점',...spawn,lookAt:[...spawn.lookAt]}]

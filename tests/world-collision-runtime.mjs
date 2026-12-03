@@ -1,3 +1,4 @@
+import {normalizeWorldPlacements,surfacePolicy} from '../src/core/world-placement.js';
 import assert from 'node:assert/strict';
 import {DODGE,dodgeSpeed,followYawRate,framingYawRate,yawToward,TARGETING,approachDistance} from '../src/core/combat-control.js';
 import {readFileSync} from 'node:fs';
@@ -1065,7 +1066,7 @@ playerEnv.install(null);
  {
   const m=createRuntimeCollisionBridge({...playerEnv,stairUV:()=>[0,0,1],stairMinV:-1,stairMaxV:1});
   m.setRegion('motion-lab');playerEnv.install(m);
-  const makeLab=Function('T','WorldCollision','addBox','addCyl','clamp2',
+  const makeLab=Function('T','WorldCollision','addBox','addCyl','clamp2','normalizeWorldPlacements','surfacePolicy',
     'const {Vector3,Group,Mesh,MeshStandardMaterial,PlaneGeometry,BoxGeometry,BufferGeometry,Float32BufferAttribute,CylinderGeometry,IcosahedronGeometry,DoubleSide}=T;const PLAYER={body:1.72},boxGeo=new BoxGeometry(1,1,1);'+
     slicePart(readPart('src/world/region.part.js'),'function mulberry32','var N3 =')+
     slicePart(gameplay,'function rockGeometry(','function rockMaterial(')+
@@ -1073,7 +1074,7 @@ playerEnv.install(null);
     slicePart(gameplay,'function renderedCollisionTriangles(','async function bootMotionLab(')+
     'return createMotionLabFixtures(new Group());'
   );
-  const f=makeLab(three,m,playerEnv.addBox,playerEnv.addCyl,(x,a,b)=>Math.max(a,Math.min(b,x)));
+  const f=makeLab(three,m,playerEnv.addBox,playerEnv.addCyl,(x,a,b)=>Math.max(a,Math.min(b,x)),normalizeWorldPlacements,surfacePolicy);
   const labGround=Function(slicePart(readPart('src/entities/character/motion-experiment.js'),'export function sampleLabGround(','// Detached driver experiment').replace('export ','')+'return sampleLabGround;')();
   m.labSurface({collisionId:'motion-lab:ground',bounds:{min:[-10000,-4,-10000],max:[10000,7,10000]},sample:(x,z)=>labGround(f,x,z)});
   playerEnv.lab(f);

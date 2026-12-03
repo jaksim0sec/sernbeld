@@ -46967,6 +46967,7 @@ import {createSkillWorkbench} from './src/ui/skill-workbench.js';
 import {createOrientationPreference,mountOrientationSetting} from './src/ui/screen-orientation.js';
 import {createLivingWorldRuntime} from './src/core/living-world-runtime.js';
 import {createStarterRegion,stageWorldLocation} from './src/core/world-layout.js';
+import {normalizeWorldPlacements,surfacePolicy} from './src/core/world-placement.js';
 import {createNavGridRouteAdapter,residentWalkSpeed} from './src/core/npc-movement.js';
 import {createRuntimeCollisionBridge} from './src/core/world-collision-runtime.js';
 import {createResidentActivityCache,residentActivityStamp,captureResidentActivity,restoreResidentActivity,seedResidentActivity,distributedResidentDay,residentDestinationClear,pickResidentWanderPoint} from './src/core/resident-activity.js';
@@ -51848,9 +51849,9 @@ var WorldEntities = createEntityRegistry();
 var Inventory = createItemRuntime(Save, () => ITEMS, GameEvents);
 var SkillLibrary = createSkillLibrary(Save, GameEvents);
 var WorldRegions = createRegionLifecycle({registry: WorldEntities, save: Save, events: GameEvents});
-GameEvents.on('region.suspended',({region})=>WorldCollision?.suspendRegion(region));
-GameEvents.on('region.activated',({region})=>WorldCollision?.resumeRegion(region));
-GameEvents.on('region.unmounted',({region})=>WorldCollision?.removeRegion(region));
+GameEvents.on('region.suspended',({region})=>{WorldCollision?.suspendRegion(region);worldPlacementRegionVisibility(region,false);});
+GameEvents.on('region.activated',({region})=>{WorldCollision?.resumeRegion(region);worldPlacementRegionVisibility(region,true);});
+GameEvents.on('region.unmounted',({region})=>{disposeWorldPlacements(region);WorldCollision?.removeRegion(region);});
 var NpcState = createNpcStateStore(Save);
 Save.beforeWrite = () => WorldRegions.checkpointActive();
 var DISCOVER_R = 7;
@@ -55037,6 +55038,69 @@ function createLabWaterView(scene,renderer,pool,water){
     return stats;
   };
 }
+// Visible mesh and collision use the same authored transform. Parent roots
+// must be world-aligned; silently mixing local and world transforms is invalid.
+function placeWorldSurface(parent,spec,material){
+ const {shape:s,transform:t,policy:p,collisionId:id}=spec;
+ parent.updateWorldMatrix(true,false);
+ if(parent.matrixWorld.elements.some((v,i)=>Math.abs(v-(i%5===0?1:0))>1e-8))throw Error("placement parent must be world-aligned");
+ let geometry;
+ if(s.type==="box"||s.type==="meshBox")geometry=new BoxGeometry(...s.size);
+ else if(s.type==="cylinder")geometry=new CylinderGeometry(s.radius,s.radius,s.height,32);
+ else if(s.type==="profile")geometry=labProfileGeometry(s.sections,s.width);
+ else if(s.type==="rock")geometry=rockGeometry(s.seed);
+ else geometry=new PlaneGeometry(...s.size);
+ const o=mesh(geometry,material,...t.position);
+ o.name=spec.name;o.rotation.set(...t.rotation);o.scale.set(...t.scale);
+ if(s.type==="plane"||s.type==="water"){o.rotation.set(-Math.PI/2,t.rotation[1],0,"YXZ");o.scale.set(t.scale[0],t.scale[2],t.scale[1]);o.castShadow=false;}
+ parent.add(o);o.updateWorldMatrix(true,false);
+ try{
+  if(spec.physics==="solid"){
+   const [x,y,z]=t.position,[sx,sy,sz]=t.scale,yaw=t.rotation[1];
+   const legacy={collisionId:id,policy:p,walk:p.nav,climbable:p.climb!=="none",mantleOnly:p.climb==="mantleOnly"};
+   if(s.type==="box")addBox({...legacy,cx:x,cy:y,cz:z,hx:s.size[0]*sx/2,hy:s.size[1]*sy/2,hz:s.size[2]*sz/2,yaw});
+   else if(s.type==="cylinder")addCyl({...legacy,x,z,r:s.radius*sx,y0:y-s.height*sy/2,y1:y+s.height*sy/2});
+   else WorldCollision?.triangleMesh({collisionId:id,triangles:renderedCollisionTriangles(geometry,o.matrixWorld),support:p.support,mantle:p.mantle,climb:p.climb==="face",nav:p.nav,camera:p.camera});
+  }else if(spec.physics==="volume"){
+   const [x,y,z]=t.position,[sx,sy,sz]=t.scale,yaw=t.rotation[1],hx=s.size[0]*sx/2,hz=s.size[1]*sz/2,depth=s.depth*sy,cs=Math.cos(yaw),sn=Math.sin(yaw);
+   WorldCollision?.water({collisionId:id,contains:(px,pz)=>{const dx=px-x,dz=pz-z;return Math.abs(dx*cs-dz*sn)<hx&&Math.abs(dx*sn+dz*cs)<hz;},surfaceAt:()=>y,bottomAt:(px,pz)=>Math.max(y-depth,playerFloor(px,pz,y,0)),bounds:{center:[x,y-depth/2,z],half:[Math.abs(cs)*hx+Math.abs(sn)*hz,depth/2,Math.abs(sn)*hx+Math.abs(cs)*hz]},priority:2});
+   o.renderOrder=2;o.receiveShadow=false;
+  }
+  return o;
+ }catch(e){parent.remove(o);geometry.dispose();throw e;}
+}
+var worldPlacementBatches=new Map();
+function mountWorldPlacements(parent,regionId,raw,materials=null){
+ const specs=normalizeWorldPlacements(regionId,raw),owned=worldPlacementBatches.get(regionId)??new Set();
+ const claimed=new Set([...owned].flatMap(b=>b.specs.map(s=>s.collisionId)));
+ if(specs.some(s=>claimed.has(s.collisionId)||WorldCollision?.get(s.collisionId)))throw Error("duplicate mounted placement");
+ if(WorldCollision&&WorldCollision.debugSnapshot().regionId!==regionId)throw Error("placement region is not current");
+ const root=new Group();root.name=regionId+":placements";parent.add(root);
+ const fallback=new Map(),objects=[];
+ function getMaterial(s){
+  if(materials?.[s.material])return materials[s.material];
+  const k=s.material+":"+s.physics;
+  if(!fallback.has(k)){const water=s.physics==="volume";fallback.set(k,new MeshStandardMaterial({color:water?0x318eaf:0x9d9b89,roughness:water?.28:1,transparent:water,opacity:water?.64:1,depthWrite:!water,side:DoubleSide}));}
+  return fallback.get(k);
+ }
+ let disposed=false;
+ const batch={root,specs,objects,dispose(){
+  if(disposed)return false;disposed=true;
+  for(let i=0;i<objects.length;i++){if(specs[i].physics!=="decorative")WorldCollision?.remove(specs[i].collisionId);objects[i].geometry.dispose();}
+  for(const m of fallback.values())m.dispose();
+  parent.remove(root);owned.delete(batch);if(!owned.size)worldPlacementBatches.delete(regionId);return true;
+ }};
+ try{for(const s of specs)objects.push(placeWorldSurface(root,s,getMaterial(s)));}
+ catch(e){batch.dispose();throw e;}
+ owned.add(batch);worldPlacementBatches.set(regionId,owned);return batch;
+}
+function worldPlacementRegionVisibility(regionId,visible){for(const b of worldPlacementBatches.get(regionId)??[])b.root.visible=visible;}
+function disposeWorldPlacements(regionId){for(const b of [...(worldPlacementBatches.get(regionId)??[])])b.dispose();}
+function worldPlacementAccess(parent,regionId){
+ return {mount:specs=>mountWorldPlacements(parent,regionId,specs),get:id=>WorldCollision?.get(regionId+":"+id),support:(root,profile,options)=>WorldCollision?.support(root,profile,options),water:(root,profile)=>WorldCollision?.sampleWater(root,profile),ray:maktwoWorldRay,navGround:groundAt,
+  suspend:()=>{WorldCollision?.suspendRegion(regionId);worldPlacementRegionVisibility(regionId,false);},
+  resume:()=>{WorldCollision?.resumeRegion(regionId);worldPlacementRegionVisibility(regionId,true);}};
+}
 function createMotionLabFixtures(scene){
   const root=new Group();root.name="motion-lab-fixtures";scene.add(root);
   const floorMat=new MeshStandardMaterial({color:0x737b82,roughness:1});
@@ -55054,11 +55118,13 @@ function createMotionLabFixtures(scene){
   const plane=(name,mat,x,y,z,w,d)=>{
     const o=mesh(new PlaneGeometry(w,d),mat,x,y,z);o.name=name;o.rotation.x=-Math.PI/2;o.castShadow=false;root.add(o);return o;
   };
-  const solid=(name,mat,x,z,w,d,h,y=0,climbable=true,collide=true)=>{
-    const o=mesh(boxGeo,mat,x,y+h/2,z);o.scale.set(w,h,d);o.name=name;root.add(o);
-    if(collide)addBox({cx:x,cy:y+h/2,cz:z,hx:w/2,hy:h/2,hz:d/2,yaw:0,walk:true,climbable});
-    return o;
+  const regionId="motion-lab";
+  let fixtureSerial=0;
+  const place=(name,mat,shape,position,rotation=[0,0,0],scale=[1,1,1],policy=surfacePolicy(),id=null)=>{
+    const raw={id:id??name+":"+(++fixtureSerial),name,shape,physics:policy?"solid":"decorative",transform:{position,rotation,scale},...(policy?{policy}:{})};
+    return mountWorldPlacements(root,regionId,[raw],{stone:mat}).objects[0];
   };
+  const solid=(name,mat,x,z,w,d,h,y=0,climbable=true,collide=true)=>place(name,mat,{type:"box",size:[w,h,d]},[x,y+h/2,z],[0,0,0],[1,1,1],collide?surfacePolicy({climb:climbable?"face":"none"}):null);
   // A continuous rectangular floor with a genuine opening, not water placed
   // on a flat plane. The shallow east entry shares its exact height function.
   const extent=10000,midX=(pool.minX+pool.maxX)/2,midZ=(pool.minZ+pool.maxZ)/2;
@@ -55085,11 +55151,8 @@ function createMotionLabFixtures(scene){
   const inPool=(x,z)=>x>pool.minX&&x<pool.maxX&&z>pool.minZ&&z<pool.maxZ;
   const rampMeshes=[];
   for(const r of ramps){
-    const g=labProfileGeometry([[0,0],[r.run,r.height],[r.run+4,r.height]],r.width);
-    const wedge=mesh(g,slopeMat,r.x,0,r.z);wedge.name="motion-lab-slope-"+r.angle;
-    wedge.rotation.y=Math.PI/2;root.add(wedge);wedge.updateWorldMatrix(true,false);
     r.id="motion-lab:ramp-"+r.angle;
-    WorldCollision?.triangleMesh({collisionId:r.id,triangles:renderedCollisionTriangles(g,wedge.matrixWorld),support:true});
+    const wedge=place("motion-lab-slope-"+r.angle,slopeMat,{type:"profile",sections:[[0,0],[r.run,r.height],[r.run+4,r.height]],width:r.width},[r.x,0,r.z],[0,Math.PI/2,0],[1,1,1],surfacePolicy(),"ramp-"+r.angle);
     rampMeshes.push(wedge);
   }
   solid("motion-lab-wall-90",slopeMat,wall.x,wall.z,wall.width,wall.depth,wall.height);
@@ -55107,18 +55170,14 @@ function createMotionLabFixtures(scene){
   rock.triangleCount=rockTriangles.length;
   rock.maxX=Math.max(...rockTriangles.flat().map(v=>v[0]));
   const curve={x:32,z:0,id:"motion-lab:continuous-curve"};
-  const curveObject=mesh(curvedLabGeometry(),slopeMat,curve.x,0,curve.z);
-  curveObject.name="motion-lab-continuous-curve";root.add(curveObject);curveObject.updateWorldMatrix(true,false);
+  const curveObject=place("motion-lab-continuous-curve",slopeMat,{type:"profile",sections:[[0,0],[2,.5],[4,1.6],[6,4.6],[8,4.6]],width:6},[curve.x,0,curve.z],[0,0,0],[1,1,1],surfacePolicy(),"continuous-curve");
   const curveTriangles=renderedCollisionTriangles(curveObject.geometry,curveObject.matrixWorld);
-  WorldCollision?.triangleMesh({collisionId:curve.id,triangles:curveTriangles,support:true});
   curve.triangleCount=curveTriangles.length;
   rampMeshes.push(curveObject);
   // Low mesh-only solid for actual mantle validation. Its geometry is the
   // authority for approach, landing and hand contacts; no primitive proxy.
   const mantle={x:32,z:14,id:"motion-lab:mesh-mantle"};
-  const mantleObject=mesh(new BoxGeometry(2.4,1,2.4),ledgeMat,mantle.x,.5,mantle.z);
-  mantleObject.name="motion-lab-mesh-mantle";root.add(mantleObject);mantleObject.updateWorldMatrix(true,false);
-  WorldCollision?.triangleMesh({collisionId:mantle.id,triangles:renderedCollisionTriangles(mantleObject.geometry,mantleObject.matrixWorld),support:true,mantle:true});
+  const mantleObject=place("motion-lab-mesh-mantle",ledgeMat,{type:"meshBox",size:[2.4,1,2.4]},[mantle.x,.5,mantle.z],[0,0,0],[1,1,1],surfacePolicy(),"mesh-mantle");
   const target=new Group();target.name="motion-lab-training-dummy";target.position.set(dummy.x,0,dummy.z);root.add(target);
   const wood=new MeshStandardMaterial({color:0x826248,roughness:1}),pad=new MeshStandardMaterial({color:0xc3a47c,roughness:1});
   const cylinder=(name,r,h,y,mat)=>{
@@ -55532,7 +55591,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   };
   await avatars.loadAuthored();
   renderer.setAnimationLoop(tick);
-  window.__dev={motionLab:true,statLab,encounterFlow,get opponents(){return opponents;},get encounterSettings(){return {...encounterSettings};},statReport:()=>({result:statResult,progress:castProgress?{...castProgress}:null,stages:statLog.map(s=>({...s}))}),labEntities,trainingTarget,trainingActor,combatResolver:resolver,playerHealth:labHealth,skills:{start:startCustomSkill,actor:()=>skillActorFromStats(player.stats,{physicalControl:3}),library:labSkills,cycleActor:()=>cycleActorFromStats(player.stats,combat.mastery()),validateCycle:cfg=>validateCycle(cfg,cycleActorFromStats(player.stats,combat.mastery()),avatars.authoredContext()),previewLegacy:cfg=>previewLegacyCycle(cfg,cycleActorFromStats(player.stats,combat.mastery()),avatars.authoredContext()),equipCycle:id=>combat.equipCycle(labSkills,id),cycleState:()=>combat.cycleFor(labSkills).state(),castCycle:()=>combat.castCycle(labSkills),basic:()=>combat.attack()},motionExperiment,collision:{stats:()=>WorldCollision?.debugSnapshot(),probe:(x,z,y)=>{const legacy=playerFloor(x,z,y+PLAYER.step),hit=WorldCollision?.support([x,y,z],{radius:PLAYER.radius,height:PLAYER.body},{maxRise:PLAYER.step});return {legacy,hit,difference:hit?hit.point[1]-legacy:null};}},scene,camera,renderer,renderWaterView,player,input,rig,avatars,fixtures,combat,waterLevel,playerTerrain,playerFloor,playerFootSurface,playerContacts,collidersAt,ui,Save:labSave,reset,frame:(now=performance.now())=>tick(now)};
+  window.__dev={motionLab:true,placements:worldPlacementAccess(scene,'motion-lab'),statLab,encounterFlow,get opponents(){return opponents;},get encounterSettings(){return {...encounterSettings};},statReport:()=>({result:statResult,progress:castProgress?{...castProgress}:null,stages:statLog.map(s=>({...s}))}),labEntities,trainingTarget,trainingActor,combatResolver:resolver,playerHealth:labHealth,skills:{start:startCustomSkill,actor:()=>skillActorFromStats(player.stats,{physicalControl:3}),library:labSkills,cycleActor:()=>cycleActorFromStats(player.stats,combat.mastery()),validateCycle:cfg=>validateCycle(cfg,cycleActorFromStats(player.stats,combat.mastery()),avatars.authoredContext()),previewLegacy:cfg=>previewLegacyCycle(cfg,cycleActorFromStats(player.stats,combat.mastery()),avatars.authoredContext()),equipCycle:id=>combat.equipCycle(labSkills,id),cycleState:()=>combat.cycleFor(labSkills).state(),castCycle:()=>combat.castCycle(labSkills),basic:()=>combat.attack()},motionExperiment,collision:{stats:()=>WorldCollision?.debugSnapshot(),probe:(x,z,y)=>{const legacy=playerFloor(x,z,y+PLAYER.step),hit=WorldCollision?.support([x,y,z],{radius:PLAYER.radius,height:PLAYER.body},{maxRise:PLAYER.step});return {legacy,hit,difference:hit?hit.point[1]-legacy:null};}},scene,camera,renderer,renderWaterView,player,input,rig,avatars,fixtures,combat,waterLevel,playerTerrain,playerFloor,playerFootSurface,playerContacts,collidersAt,ui,Save:labSave,reset,frame:(now=performance.now())=>tick(now)};
 }
 async function boot() {
   const screenDirection = createOrientationPreference();
@@ -55605,6 +55664,7 @@ async function boot() {
   scene.add(rivers);
   const blockout = buildBlockout(region);
   scene.add(blockout);
+  if(region.placements?.length)mountWorldPlacements(scene,region.id,region.placements);
   if(legacyFixture)scene.add(buildKael(region));
   const cutstoneBridge = legacyFixture?createCutstoneBridge(scene, region.landmarks.find((l) => l.kind === "arcade")):null;
   const waypoints = buildWaypoints(region);
@@ -56201,7 +56261,7 @@ async function boot() {
     ui.setLabels(regionActive ? folk.labels(camera, player,t,ambientAllowed,groupLines) : [], camera);
   };
   renderer.setAnimationLoop(tick);
-  window.__dev = { collision:{stats:()=>WorldCollision?.debugSnapshot(),probe:(x,z,y)=>{const legacy=playerFloor(x,z,y+PLAYER.step),hit=WorldCollision?.support([x,y,z],{radius:PLAYER.radius,height:PLAYER.body},{maxRise:PLAYER.step});return {legacy,hit,difference:hit?hit.point[1]-legacy:null};}}, playerTerrain, playerFloor, playerFootSurface, playerContacts, maktwoWorldRay, stairs:STAIRS, stairBounds:[STAIR_MIN_V,STAIR_MAX_V], graphics: {set: applyGraphics, get: () => graphicsKey(Save.data.settings.graphics), presets: GRAPHICS}, terrain, grass, rocks, gatherables, avatars,characterTypes,studioFactory, cutstoneBridge, fullMap, miniMap, collidersAt, groundAt, occupiedAt, renderer, scene, camera, player, input, rig, World, teleport, region, entities: WorldEntities, regions: WorldRegions, events: GameEvents, npcState: NpcState, livingWorld: living.ok?{snapshot:living.snapshot}: {status:living}, inventory: Inventory, skills: {validate:(config,actor)=>validateSkill(config,actor,avatars.authoredContext()), compile:(config,actor)=>compileSkill(config,actor,avatars.authoredContext()),loadAuthored:()=>avatars.loadAuthored(), library:SkillLibrary, actor:()=>skillActorFromStats(player.stats,Save.data.mastery),start:(config)=>combat.startSkill(config),cycleActor:()=>cycleActorFromStats(player.stats,combat.mastery()),validateCycle:cfg=>validateCycle(cfg,cycleActorFromStats(player.stats,combat.mastery()),avatars.authoredContext()),previewLegacy:cfg=>previewLegacyCycle(cfg,cycleActorFromStats(player.stats,combat.mastery()),avatars.authoredContext()),equipCycle:id=>combat.equipCycle(SkillLibrary,id),cycleState:()=>combat.cycleFor(SkillLibrary).state(),castCycle:()=>combat.castCycle(SkillLibrary),basic:()=>combat.attack()},stats:()=>player.stats.snapshot(), forest, veg, nodes, explore, ui, Save, clock, folk, society, Guild, combat, frame: (now=performance.now()) => tick(now) };
+  window.__dev = { placements:worldPlacementAccess(scene,region.id),collision:{stats:()=>WorldCollision?.debugSnapshot(),probe:(x,z,y)=>{const legacy=playerFloor(x,z,y+PLAYER.step),hit=WorldCollision?.support([x,y,z],{radius:PLAYER.radius,height:PLAYER.body},{maxRise:PLAYER.step});return {legacy,hit,difference:hit?hit.point[1]-legacy:null};}}, playerTerrain, playerFloor, playerFootSurface, playerContacts, maktwoWorldRay, stairs:STAIRS, stairBounds:[STAIR_MIN_V,STAIR_MAX_V], graphics: {set: applyGraphics, get: () => graphicsKey(Save.data.settings.graphics), presets: GRAPHICS}, terrain, grass, rocks, gatherables, avatars,characterTypes,studioFactory, cutstoneBridge, fullMap, miniMap, collidersAt, groundAt, occupiedAt, renderer, scene, camera, player, input, rig, World, teleport, region, entities: WorldEntities, regions: WorldRegions, events: GameEvents, npcState: NpcState, livingWorld: living.ok?{snapshot:living.snapshot}: {status:living}, inventory: Inventory, skills: {validate:(config,actor)=>validateSkill(config,actor,avatars.authoredContext()), compile:(config,actor)=>compileSkill(config,actor,avatars.authoredContext()),loadAuthored:()=>avatars.loadAuthored(), library:SkillLibrary, actor:()=>skillActorFromStats(player.stats,Save.data.mastery),start:(config)=>combat.startSkill(config),cycleActor:()=>cycleActorFromStats(player.stats,combat.mastery()),validateCycle:cfg=>validateCycle(cfg,cycleActorFromStats(player.stats,combat.mastery()),avatars.authoredContext()),previewLegacy:cfg=>previewLegacyCycle(cfg,cycleActorFromStats(player.stats,combat.mastery()),avatars.authoredContext()),equipCycle:id=>combat.equipCycle(SkillLibrary,id),cycleState:()=>combat.cycleFor(SkillLibrary).state(),castCycle:()=>combat.castCycle(SkillLibrary),basic:()=>combat.attack()},stats:()=>player.stats.snapshot(), forest, veg, nodes, explore, ui, Save, clock, folk, society, Guild, combat, frame: (now=performance.now()) => tick(now) };
 }
 boot().catch((e) => {
   console.error(e);
