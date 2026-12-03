@@ -7,6 +7,24 @@ const ASSETS=Object.freeze({
 });
 export const trainingWeaponIds=Object.freeze(Object.keys(ASSETS));
 export const trainingWeaponAssets=ASSETS;
+export const trainingWeaponForType=Object.freeze({sword:'training_sword',greatsword:'training_greatsword',bow:'training_bow',wand:'training_wand'});
+const retiredTrialWeapons=Object.freeze({trial_greatsword:'training_greatsword',trial_bow:'training_bow',trial_wand:'training_wand'});
+// Keep instance identity, equipment slots and ownership while replacing developer-only definitions.
+export function migrateTrialWeaponSave(data,definitions){
+ const mapped=id=>Object.hasOwn(retiredTrialWeapons,id)?retiredTrialWeapons[id]:id;
+ const economy=data.itemEconomy;
+ if(economy){
+  for(const item of economy.records??[]){const next=mapped(item.definitionId);if(next===item.definitionId)continue;const def=definitions[next];item.definitionId=next;if(item.usageType==='long_use'){item.stats={...def.baseStats};item.grade=def.initialGrade;}}
+  if(Array.isArray(economy.offers)&&economy.offers.some(o=>mapped(o.definitionId)!==o.definitionId)){
+   const byKey=new Map();for(const offer of economy.offers){const next=mapped(offer.definitionId),key=offer.merchantId+':'+next,prior=byKey.get(key);if(!prior){byKey.set(key,{...offer,definitionId:next});continue;}const primary=next===offer.definitionId?{...offer}:prior;primary.stockRecordIds=[...new Set([...(prior.stockRecordIds??[]),...(offer.stockRecordIds??[])])];byKey.set(key,primary);}
+   economy.offers=[...byKey.values()];
+  }
+ }else{
+  for(const [from,to] of Object.entries(retiredTrialWeapons))if(Object.hasOwn(data.inv??{},from)){data.inv[to]=(data.inv[to]??0)+data.inv[from];delete data.inv[from];}
+  for(const item of data.uniqueItems??[])item.itemId=mapped(item.itemId);
+  for(const slot of ['left','right'])if(data.equip?.[slot])data.equip[slot]=mapped(data.equip[slot]);
+ }
+}
 export function createTrainingDefinitions(){
  const specs={
   training_sword:['훈련용 목검','sword','right',3,6,1.6,2.1,'M5 21l5-5m-6-2 6 6m-2-6L18 3l3 1-1 4L11 17','목재와 천으로 만든 기초 검술 훈련용 장비.'],

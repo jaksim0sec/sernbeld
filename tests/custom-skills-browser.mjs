@@ -131,7 +131,7 @@ try {
   // Every registered authored fragment must use actual inventory equipment, not the lab proxy.
   const allAuthored=await page.evaluate(async()=>{
     const d=window.__dev,{skillFragments}=await import('./src/core/skill-fragments.js');
-    const equipment={sword:['apprentice_sword','right'],greatsword:['trial_greatsword','right'],bow:['trial_bow','left'],wand:['trial_wand','right']};
+    const equipment={sword:['apprentice_sword','right'],greatsword:['training_greatsword','right'],bow:['training_bow','left'],wand:['training_wand','right']};
     const records=skillFragments.list().filter(f=>f.handlerId==='authored-combat');
     const report=[];
     d.avatars.setThird(true,{persist:false});

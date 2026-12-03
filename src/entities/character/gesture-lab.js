@@ -4,6 +4,7 @@ import {gestureRigMetrics,applyGestureTargets,captureGesturePose,blendGesturePos
 import {createGestureProps} from './gesture-props.js';
 import {createCarryPresentation,carryActivity,hasCarryPose,applyWeaponCarry} from './weapon-carry.js';
 import {createItemRuntime,extendItemDefinitions} from '../../core/shared-items.js';
+import {createTrainingDefinitions,trainingWeaponForType} from './training-weapons.js';
 import {createSkillRunner,createResourceActionRunner} from '../../core/skill-runner.js';
 import {createLabActionPlan,createPlayerSkillAim,labActionPolicy,motionContactActive} from '../../core/combat-actions.js';
 import {validManaNature,defaultManaNature} from '../../core/mana-natures.js';
@@ -30,13 +31,14 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
  let registry=null,active=null,last=null,lastPose=null,button=null,dialog=null,list=null,category=null,field=null,weapon=null,info=null,loading=null,props=null,sequence=null,paused=false,rate=1,repeat=false,controls=null,tail=null,quality=initialQuality,mana=1;
  // The equipment ledger uses the game's actual item/slot contract, with a
  // disposable save. Reference weapons are not granted to the real inventory.
- const definitions=extendItemDefinitions(Object.fromEntries(Object.keys(TYPES).filter(k=>k!=='none').map(k=>['lab_'+k,{name:TYPES[k],kind:'weapon',value:0,dmg:0,rate:1,reach:0}])));
+ const definitions=extendItemDefinitions(createTrainingDefinitions());
+ const equipTypes=['none',...Object.keys(trainingWeaponForType)];
  const inventory=worldEquipment?null:createItemRuntime({data:{},write:()=>true},()=>definitions);
- if(inventory){inventory.initialize();for(const k of Object.keys(TYPES))if(k!=='none')inventory.add('lab_'+k);}
+ if(inventory){inventory.initialize();for(const id of Object.values(trainingWeaponForType))inventory.add(id);}
  let castSerial=0;
  let externalIntent=null,equippedIntent=null,gear=null,gearActor=null,stance=null,carry=null,stanceClock=0,stanceMove=0,fragmentId=null,effectId=null,casts=0,equipSelect=null,quickWeapons=null,quickSkills=null,quickType=null;
  const equipped=()=>worldEquipment?worldEquipment()?.item??null:inventory.equipped('right')??inventory.equipped('left');
- const weaponType=()=>worldEquipment?worldEquipment()?.type??'none':equipped()?.definitionId.slice(4)??'none';
+ const weaponType=()=>worldEquipment?worldEquipment()?.type??'none':definitions[equipped()?.definitionId]?.model??'none';
  const worldKey=()=>worldEquipment?.()?.key??null;let gearKey=null;
  const currentFragment=()=>skillFragments.get(fragmentId);
  const currentEffect=()=>effectResources.get(effectId);
@@ -77,18 +79,18 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
   if(active)stop();gear?.dispose();gear=null;stance=null;carry=null;gearActor=actor;gearKey=key;stanceClock=0;stanceMove=0;
   if(type==='none')return true;
   const record=registry.get('claude.stance.'+type);if(!record)throw Error('Missing equipped stance '+type);
-  gear=createGestureProps(T,actor,record,{quality,mana,persistent:true,getOrigin:()=>getPlayer().renderPos,getGround:p=>groundSurface?.(p.x,p.z,p.y),...(worldEquipment?{actualWeapon:()=>getWeapons()[worldEquipment()?.side??'right']}: {})});
+  gear=createGestureProps(T,actor,record,{quality,mana,persistent:true,getOrigin:()=>getPlayer().renderPos,getGround:p=>groundSurface?.(p.x,p.z,p.y),...(worldEquipment?{actualWeapon:()=>getWeapons()[worldEquipment()?.side??'right']}:{presentationWeapon:()=>makeWeapon(equipped()?.definitionId)})});
   if(worldEquipment){gear.weapon.visible=false;return true;}
   stance={record,sampler:registry.sample(record.id,{...gestureRigMetrics(T,actor),seatHeight:.53})};
   carry=createCarryPresentation();
   return true;
  }
  function equipWeapon(type){
-  if(worldEquipment||!registry||!Object.hasOwn(TYPES,type)||!getActor())return false;
+  if(worldEquipment||!registry||!equipTypes.includes(type)||!getActor())return false;
   if(weaponType()===type)return true;
   stop();const old=equipped();
   if(old&&!inventory.unequipDefinition(old.definitionId).ok)return false;
-  if(type!=='none'&&!inventory.equipDefinition('lab_'+type,type==='bow'?'left':'right').ok)return false;
+  if(type!=='none'&&!inventory.equipDefinition(trainingWeaponForType[type],definitions[trainingWeaponForType[type]].preferredSlot).ok)return false;
   if(!compatible(currentSkill(),type)){fragmentId=null;effectId=null;}
   try{syncGear();}catch(e){const item=equipped();if(item)inventory.unequipDefinition(item.definitionId);gear?.dispose();gear=null;stance=null;gearActor=null;fragmentId=null;effectId=null;refreshStatus();console.error('Gesture equipment',e);if(info)info.textContent='장착 실패: '+e.message;return false;}
   refreshStatus();return true;
@@ -393,7 +395,7 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
   weapon=element('select',selectStyle);weapon.setAttribute('aria-label','무기 유형');option(weapon,'','전체 무기');for(const [k,v] of Object.entries(TYPES))option(weapon,k,v);
   for(const el of [category,field,weapon]){el.onchange=()=>{field.disabled=weapon.disabled=category.value==='sequence';render();};filters.append(el);}
   const loadout=element('div','display:grid;grid-template-columns:1fr 1fr;gap:.4rem;margin:.4rem 0;');
-  equipSelect=element('select',selectStyle);equipSelect.setAttribute('aria-label','실제 무기 장착');for(const [k,v] of Object.entries(TYPES))option(equipSelect,k,v+' 장착');equipSelect.value=weaponType();
+  equipSelect=element('select',selectStyle);equipSelect.setAttribute('aria-label','실제 무기 장착');for(const k of equipTypes)option(equipSelect,k,k==='none'?TYPES[k]:definitions[trainingWeaponForType[k]].name);equipSelect.value=weaponType();
   equipSelect.onchange=()=>{equipWeapon(equipSelect.value);render();};
   const clearSkill=element('button',buttonStyle,'스킬 해제');clearSkill.onclick=()=>{stop();fragmentId=null;effectId=null;refreshStatus();render();};loadout.append(equipSelect,clearSkill);
   const actions=element('div','display:flex;gap:.4rem;');
@@ -428,8 +430,8 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
   quickWeapons=element('div');quickWeapons.className='motion-lab-quick-row';quickWeapons.setAttribute('role','group');quickWeapons.setAttribute('aria-label','무기 빠른 장착');
   quickSkills=element('div');quickSkills.className='motion-lab-quick-row';quickSkills.setAttribute('role','group');quickSkills.setAttribute('aria-label','호환 스킬 빠른 장착');quickType=null;
   button=element('button','','라이브러리');button.type='button';button.dataset.gestureLibrary='true';button.onclick=open;quickWeapons.append(button);
-  for(const type of Object.keys(TYPES)){
-   const b=element('button','',TYPES[type]);b.type='button';b.dataset.gestureQuick=type;quickWeapons.append(b);
+  for(const type of equipTypes){
+   const b=element('button','',type==='none'?TYPES[type]:definitions[trainingWeaponForType[type]].name);b.type='button';b.dataset.gestureQuick=type;quickWeapons.append(b);
    b.onclick=async()=>{try{registry??=await (loading??=loadGestureRegistry());equipWeapon(type);refreshStatus();}catch(error){loading=null;console.error(error);}};
   }
   // Keep loadout ahead of numeric controls in the unified scrollable lab.

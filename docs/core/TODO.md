@@ -12,6 +12,8 @@
 
 ## P1 · 안정화와 필수 검증
 
+- [ ] **정식 훈련 장비 및 기본 공격 통일** ([STAT-001](../tasks/active/STAT-001.md)): 네 무기군의 등록 장비·무마력 기본 공격 및 임시 장비 저장 이관, 실제 GLB 장착과 랩/실월드 피해·발사체·조작 브라우저 검증. 레거시 찌르기는 저장 호환용으로 보존하고 신규 스킬 선택에서 제외. 로컬 실행·실기기 NOT RUN.
+
 - [ ] **GLB 공용 셰이딩 시각·성능 확인 (S)**: [BONE-001 후속](../tasks/active/BONE-001.md). 훈련 장비·유골·장갑 공용 toon 재질 전환 후 실제 인게임 낮/밤 및 1·3인칭, 동일 조건 1/3/6개체 프레임 시간·draw call·셰이더 컴파일 및 PWA 갱신 검증. 원본 GLB와 기존 무기/월드 셰이더 보존.
 
 - [ ] **실월드 재구조화 및 공용 물리 통합 (WORLD-002)** ([T1~T3](../tasks/active/WORLD-002.md)): T1 실월드 전환/저장/랩 복귀 Chromium PASS(이전 SHA), T2 공용 표면·배치·질의 직접 V8 parity PASS(9 cases). T3 신규 실월드 최소 구성·주민/거래/납품/전투 연결(직접 데이터 및 registry PASS), 실제 NPC/경제/전투/저장 E2E, 최신 Chromium parity/PWA, 기존 바위/전투 회전 브라우저 실패, 시각/실기기/성능/soak 및 통합 게이트 유지. 카엘 전용 배치는 역사적 fixture로 보존; 신규 카엘 제작 보류.
@@ -62,9 +64,6 @@
 - [ ] **카엘 초기 생태·생활 경제 콘텐츠 통합** ([콘텐츠 범위](../content/kael-economy-20261125.md)): 승인된 항목과 실제 등록 상태를 대조한 뒤 미등록 에셋·채집·아이템·상점 연계를 우선 범위부터 완성한다. 신규 아이템은 [등록 규칙](../contracts/DELIVERABLES.md#신규-아이템-등록-및-후속-에셋-제작-필수)에 따라 임시 SVG 연결과 아이템별 정식 에셋 제작 TODO를 동시에 등록한다. 실제 배치·채집·거래·저장 검증을 포함한다.
 - [ ] **이동·카메라 실기기 체감** ([이동 및 카메라 기록](../knowledge/INDEX.md)): 계단 추적, 모서리 이동, 낙하 및 방향 전환의 기존 수정 효과를 실제 카엘에서 확인한다. 재현된 잔여 문제만 수정한다.
 
-- [ ] **정식 아이템 에셋 제작: 임시 대검 (trial_greatsword)** — 임시 SVG `icon.svgPath` 및 3D `MODELS`는 [gameplay.part.js](../../src/gameplay/gameplay.part.js), [카탈로그](../catalog/trial-combat-items.json). 무기 진행 정책 합의 후 정식 아이콘/장착 3D 모델 교체 및 실제 장착·시각 확인. 임시 등록만 승인.
-- [ ] **정식 아이템 에셋 제작: 임시 활 (trial_bow)** — 임시 SVG `icon.svgPath` 및 3D `MODELS`는 [gameplay.part.js](../../src/gameplay/gameplay.part.js), [카탈로그](../catalog/trial-combat-items.json). 무기 진행 정책 합의 후 정식 아이콘/장착 3D 모델 교체 및 실제 장착·시각 확인. 임시 등록만 승인.
-- [ ] **정식 아이템 에셋 제작: 임시 마법봉 (trial_wand)** — 임시 SVG `icon.svgPath` 및 3D `MODELS`는 [gameplay.part.js](../../src/gameplay/gameplay.part.js), [카탈로그](../catalog/trial-combat-items.json). 무기 진행 정책 합의 후 정식 아이콘/장착 3D 모델 교체 및 실제 장착·시각 확인. 임시 등록만 승인.
 
 - [ ] **세르넬드 시각·실기기 검증** ([BONE-001](../tasks/active/BONE-001.md)): 목재 서식지의 생활 흔적과 계층별 실루엣·소품, 실제로 떨어진 무기의 표현, 두 페이즈의 전투 신호를 검토한다. S22급에서 동시 1/3/6기 프레임과 입력, 신규 캐릭터의 무보조 진행을 확인한다.
 

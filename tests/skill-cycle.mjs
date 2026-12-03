@@ -18,7 +18,7 @@ const low=circuit(slot('wand.bolt',6,2),slot('wand.bloomcast',48));
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,String(a)+' != '+String(b));
 assert.deepEqual(validateCycle(low,actor(),context),{ok:true,errors:[],used:60,capacity:60});
 for(const f of skillFragments.list())assert.ok(cycleFragmentProfile(f.id).minMana>0);
-assert.equal(basicFragmentForWeapon('wand'),null);assert.equal(basicFragmentForWeapon('bow'),'bow.shot');
+assert.equal(basicFragmentForWeapon('wand'),'wand.bolt');assert.equal(basicFragmentForWeapon('bow'),'bow.shot');
 for(const cfg of [circuit(slot('wand.bolt',8,2),slot('wand.bloomcast',48)),circuit(slot('wand.bloomcast',48,2)),circuit(slot('wand.bolt',0)),circuit(slot('wand.bolt',21))])assert.equal(validateCycle(cfg,actor(),context).ok,false);
 assert.equal(validateCycle(low,{...actor(),physicalControl:0},context).ok,false);
 assert.equal(validateCycle(low,{...actor(),mana:0},context).ok,true);
@@ -156,7 +156,7 @@ console.log('PASS: cycle capacity, per-action profile, migration, storage, one-s
   assert.equal(combat.attack().ok,false);assert.equal(combat.swing,null);
   assert.equal(combat.startSkill({discipline:'physical',baseAction:'thrust',repeat:1,speed:1,power:1,manaInjection:4,energyDistribution:'even'}).ok,false);near(stats.current('mana'),5);
   combat.authoredRuntime.gestureLab=null;
-  combat.attack();assert.equal(combat.swing.w.model,'wand');near(stats.current('mana'),5);
+  assert.equal(combat.attack().ok,true);combat.update(0);assert.equal(pending.step.action,'wand.bolt');assert.equal(pending.step.mana,0);near(stats.current('mana'),5);finish();
  }
  console.log('PASS: actual shared Combat cycle, receipt-backed hits and misses, refund, wrap, zero-mana authored basic, regen, weapon incompatibility');
 }

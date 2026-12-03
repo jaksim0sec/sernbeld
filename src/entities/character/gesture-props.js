@@ -5,7 +5,7 @@ import {mountWeapon} from './avatar-motion.js';
 import {gesturePalmFrame} from './gesture-retarget.js';
 import {resolveManaNature,tintMagicColor} from '../../core/mana-natures.js';
 
-export function createGestureProps(THREE,actor,record,{getCamera,quality=2,mana=1,persistent=false,getOrigin,getGround,actualWeapon}={}){
+export function createGestureProps(THREE,actor,record,{getCamera,quality=2,mana=1,persistent=false,getOrigin,getGround,actualWeapon,presentationWeapon}={}){
 // Validate capabilities before allocating a scene or touching the actor.
 const missing=["BoxGeometry","BufferAttribute","BufferGeometry","CanvasTexture","CatmullRomCurve3","CircleGeometry","Color","ConeGeometry","CylinderGeometry","DataTexture","Euler","ExtrudeGeometry","Float32BufferAttribute","Group","IcosahedronGeometry","InstancedBufferAttribute","InstancedBufferGeometry","InstancedMesh","LatheGeometry","Matrix4","Mesh","MeshBasicMaterial","MeshLambertMaterial","MeshToonMaterial","OctahedronGeometry","PlaneGeometry","PointLight","Quaternion","RingGeometry","ShaderMaterial","Shape","Skeleton","SphereGeometry","TorusGeometry","TubeGeometry","Vector2","Vector3","Vector4"].filter(k=>typeof THREE[k]!=='function');
 if(missing.length)throw Error('Incomplete gesture visual Three.js namespace: '+missing.join(', '));
@@ -18,7 +18,7 @@ const worldEffects=persistent||record.category==='combat'||record.category==='re
  let castOwner=null,fxOwner=null,castAim=null,groundThreat=null,groundWindup=null;
  const isNeutralEffect=()=>fxOwner?.neutral===true;
  const isCurrentEffect=()=>!fxOwner||fxOwner===castOwner;
- const hideNeutralMesh=f=>{if(f.owner?.neutral&&f.mesh&&f.mesh.name!=='gesture-released-arrow')f.mesh.visible=false;};
+ const hideNeutralMesh=f=>{if(f.owner?.neutral&&f.mesh&&!['gesture-released-arrow','gesture-neutral-bolt'].includes(f.mesh.name))f.mesh.visible=false;};
  const actorOrigin=new THREE.Vector3(),actorHeading=new THREE.Quaternion();
 const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z), DEG=Math.PI/180, GRIP=.9, Y_AXIS=V(0,1,0);
 const _v1=V(),_v2=V(),_v3=V(),_v4=V(),shared=[];
@@ -873,10 +873,11 @@ function orbMat(col, k, op) { return new THREE.MeshBasicMaterial({ color: HDR(co
 // glowing orb that flies along vel; calls onHit(pos) when it dies
 function orb(pos, vel, o) {
   o = Object.assign({ r: 0.12, col: '#7fd4ff', core: '#ffffff', life: 0.9, trail: 3, wobble: 0, onHit: null, grow: 0.12 }, o);
-  const grp = new THREE.Group(); grp.name='gesture-released-orb';grp.position.copy(pos);
-  const core = new THREE.Mesh(ORB_GEO, orbMat(o.core, 2.6, 1)); core.scale.setScalar(o.r * 0.55); grp.add(core);
-  const halo = new THREE.Mesh(ORB_GEO, orbMat(o.col, 2.2, 0.45)); halo.scale.setScalar(o.r); grp.add(halo);
-  const halo2 = new THREE.Mesh(ORB_GEO, orbMat(o.col, 1.4, 0.16)); halo2.scale.setScalar(o.r * 1.9); grp.add(halo2);
+  const plain=isNeutralEffect();
+  const grp = new THREE.Group(); grp.name=plain?'gesture-neutral-bolt':'gesture-released-orb';grp.position.copy(pos);
+  const core = new THREE.Mesh(ORB_GEO, plain?new THREE.MeshBasicMaterial({color:0xe6e3d9}):orbMat(o.core, 2.6, 1)); core.scale.setScalar(o.r * (plain ? .85 : .55)); grp.add(core);
+  let halo=null;if(!plain){halo = new THREE.Mesh(ORB_GEO, orbMat(o.col, 2.2, 0.45)); halo.scale.setScalar(o.r); grp.add(halo);
+  const halo2 = new THREE.Mesh(ORB_GEO, orbMat(o.col, 1.4, 0.16)); halo2.scale.setScalar(o.r * 1.9); grp.add(halo2);}
   grp.renderOrder = 11;
   const L = flashLight(pos, o.col, 3 + o.r * 20, o.life + 0.1, 4);
   const query=onCombatQuery;query?.({kind:'release'});
@@ -888,7 +889,7 @@ function orb(pos, vel, o) {
     const impact=query?.({kind:'segment',from,to:grp.position.clone(),radius:o.r*.5});if(impact){grp.position.copy(impact.point);o.onHit?.(grp.position.clone());return false;}
     const pulse = 1 + Math.sin(t * 40) * 0.08;
     grp.scale.setScalar(k * pulse);
-    halo.rotation.y = t * 8; L.l.position.copy(grp.position);
+    if(halo)halo.rotation.y = t * 8; L.l.position.copy(grp.position);
     for (let i = 0; i < o.trail; i++) PFX.emit({ p: grp.position.clone().add(new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(o.r * 0.6)),
       v: v.clone().multiplyScalar(-rand(0.05, 0.2)).add(new THREE.Vector3(rand(-0.3, 0.3), rand(-0.3, 0.3), rand(-0.3, 0.3))), c: HDR(Math.random() < 0.3 ? o.core : o.col, 2.4),
       life: rand(0.15, 0.35), size: rand(0.6, 1.1) * o.r * 0.28, type: 1, drag: 2, stretch: 0.03 });
@@ -1482,7 +1483,7 @@ function mirrorPose(p) {
     events: [
       { t: 0.02, until: 0.3, fn: c => gather(c, (mir ? c.palm('left') : c.tip()), ARC, Math.max(1, Math.round(2 * c.m)), 0.25 + 0.1 * c.m) },
       { t: 0.31, fn: c => {
-        const m = c.m, hand = mir ? c.palm('left') : c.tip(),speed=8+3/m,fwd=c.aimDir(hand,c.dir(0,0,1),speed),p=hand.clone().addScaledVector(fwd,.12);
+        const m = c.m, hand = mir ? c.palm('left') : c.tip(),speed=8+3/Math.max(1,m),fwd=c.aimDir(hand,c.dir(0,0,1),speed),p=hand.clone().addScaledVector(fwd,.12);
         c.shake(0.004); c.stop(0.015);
         ring(p, { r0: 0.04, r1: 0.25 + 0.2 * m, life: 0.22, col: WHITE, k: 3, thick: 0.3, normal: fwd });
         burst(p, Math.round(6 + 8 * m), { col: [HDR(ARC, 3), HDR(WHITE, 3)], speed: [1, 3 + m], life: [0.08, 0.2], size: [0.01, 0.02], type: 1, dir: fwd, spread: 0.7, stretch: 0.04 });
@@ -2126,13 +2127,15 @@ function smoothPts(pts) {
  function disposeOne(o){if(!o||disposed.has(o))return;disposed.add(o);o.dispose?.();}
  function disposeGroup(g){if(!g)return;g.removeFromParent();g.traverse(o=>{if(o.isMesh){disposeOne(o.geometry);for(const m of [].concat(o.material??[]))disposeOne(m);if(o.isSkinnedMesh&&o.userData.previewSkeleton)disposeOne(o.skeleton);}});}
  function hold(g,side){g.userData.handleY=0;mountWeapon(THREE,actor,side,g);actor.B['hand_'+side].add(g);attached.push(g);return g;}
+ let equippedPresentation=null;
  function originalWeapon(type){
   if(!type||type==='none')return;
   const W=new Weapon(type);W.group.name='gesture-source-weapon';W.group.userData.sourceWeapon=type;hold(W.group,type==='bow'?'left':'right');W.setDissolve(1);
-  const at=W.atWorld.bind(W),tip=W.tipWorld.bind(W),base=W.baseWorld.bind(W);
+  if(presentationWeapon){equippedPresentation=presentationWeapon();if(!equippedPresentation)throw Error('Registered equipment presentation unavailable: '+type);for(const child of W.group.children)if(child!==W.arrow&&child!==W.strA&&child!==W.strB)child.visible=false;equippedPresentation.position.y=-(equippedPresentation.userData.handleY??0);W.group.add(equippedPresentation);}
+   const at=W.atWorld.bind(W),tip=W.tipWorld.bind(W),base=W.baseWorld.bind(W);
   // World casts keep the owned mesh visible. The source weapon is an invisible
   // FX anchor; sample the real blade geometry for trails instead of substituting it.
-  const actualPoint=(y,out,fallback)=>{const mesh=actualWeapon?.(),box=mesh?.geometry?.boundingBox;if(!mesh||!box)return local(fallback(y,out));mesh.updateWorldMatrix(true,false);const f=Math.max(0,Math.min(1,(y-W.base)/Math.max(.001,W.tip-W.base)));const handle=out.set(0,mesh.userData.handleY??box.min.y,0),end=mesh.userData.weaponTipLocal??V(0,box.max.y,0);return local(mesh.localToWorld(handle.lerp(end,f)));};
+  const actualPoint=(y,out,fallback)=>{const mesh=actualWeapon?.()??equippedPresentation,box=mesh?.geometry?.boundingBox;if(!mesh||!box)return local(fallback(y,out));mesh.updateWorldMatrix(true,false);const f=Math.max(0,Math.min(1,(y-W.base)/Math.max(.001,W.tip-W.base)));const handle=out.set(0,mesh.userData.handleY??box.min.y,0),end=mesh.userData.weaponTipLocal??V(0,box.max.y,0);return local(mesh.localToWorld(handle.lerp(end,f)));};
   W.atWorld=(y,out)=>actualPoint(y,out,at);W.tipWorld=out=>actualPoint(W.tip,out,(_y,o)=>tip(o));W.baseWorld=out=>actualPoint(W.base,out,(_y,o)=>base(o));
   const arrow=W.arrowWorld.bind(W);W.arrowWorld=(p,d)=>{arrow(p,d);local(p);dirLocal(d);return p;};
   DIR.wpn=W;DIR.trail=new Trail(W);DIR.trail.mesh.geometry.setDrawRange(0,0);
@@ -2414,7 +2417,7 @@ function smoothPts(pts) {
   for(const fx of FX.list)fx.dispose?.();FX.list.length=0;
   for(const slot of ghostPool)destroyGhostSlot(slot);ghostPool.length=0;
   for(const [u,value] of glowMaterials)u.copy(value);
-  overlay?.remove();for(const g of attached)disposeGroup(g);for(const g of owned)disposeGroup(g);disposeGroup(scene);
+  overlay?.remove();if(equippedPresentation){equippedPresentation.removeFromParent();equippedPresentation.geometry.dispose();equippedPresentation=null;}for(const g of attached)disposeGroup(g);for(const g of owned)disposeGroup(g);disposeGroup(scene);
   for(const x of [TOON_GRAD,ROCK_GEO,ROCK_MAT,SPIKE_GEO,ICE_MAT,ICE_CORE,ORB_GEO,...shared,...Object.values(CRACK_TEX)])disposeOne(x);
  }
  return {update,advance,change,begin,finish,idle,setVisible,setCarryVisibility,tickTail,dispose,actor,get weapon(){return DIR.wpn?.group??null;},stats:()=>({sourceEvents:events.length,fired:fired.size,effects:FX.list.length,particles:PFX.n+SMOKE.n,weapon:DIR.wpn?.kind??null})};

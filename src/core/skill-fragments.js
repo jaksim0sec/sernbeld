@@ -177,6 +177,6 @@ const cycleProfiles=new Map([
  ['wand.bloomcast',Object.freeze({minMana:48,maxMana:80,maxRepeat:1})]
 ]);
 export const cycleFragmentProfile=id=>cycleProfiles.get(id)??null;
-const basicFragments=Object.freeze({sword:'sword.slash',greatsword:'greatsword.gsweep',bow:'bow.shot'});
+const basicFragments=Object.freeze({sword:'sword.slash',greatsword:'greatsword.gsweep',bow:'bow.shot',wand:'wand.bolt'});
 export const basicFragmentForWeapon=type=>Object.hasOwn(basicFragments,type)?basicFragments[type]:null;
 if(cycleProfiles.size!==skillFragments.list().length||skillFragments.list().some(f=>!cycleProfiles.has(f.id)))throw Error('Incomplete cycle profile');

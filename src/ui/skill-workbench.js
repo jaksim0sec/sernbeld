@@ -67,7 +67,7 @@ export function createSkillWorkbench({library,canOpen,enter,leave,equipCycle,cas
   const PAGE_SIZE=MAX_SKILL_ACTIONS, pageCount=()=>Math.max(1,Math.ceil((config.slots.length+1)/PAGE_SIZE));
   const clone=x=>JSON.parse(JSON.stringify(x)),validate=()=>validateCycle(config,actor(),context());
   const savedMatches=()=>{const e=id&&library.get(id);return e?.version===3&&e.name===name.value.trim()&&JSON.stringify(e.config)===JSON.stringify(config);};
-  const availableFragments=()=>skillFragments.list().filter(f=>cycleFragmentProfile(f.id)&&productionSkillFragment(f.id,context()));
+  const availableFragments=()=>skillFragments.list().filter(f=>f.handlerId==='authored-combat'&&cycleFragmentProfile(f.id)&&productionSkillFragment(f.id,context()));
   let paletteFilter='compatible';
   const newSlot=fragmentId=>({fragmentId,manaPerRepeat:cycleFragmentProfile(fragmentId).minMana,repeat:1});
   const readOptions=()=>{records.replaceChildren();option(records,'','마법진 선택',true);const ctx=context();for(const e of library.list())if([1,2,3].includes(e.version)){
@@ -243,7 +243,7 @@ export function createSkillWorkbench({library,canOpen,enter,leave,equipCycle,cas
       heading.append(el('strong','','스킬 선택'));
       body.append(heading);
       const grid=el('div','skill-palette-grid');grid.setAttribute('role','group');grid.setAttribute('aria-label','사용 가능한 기술');
-      const all=skillFragments.list().filter(f=>cycleFragmentProfile(f.id));
+      const all=skillFragments.list().filter(f=>f.handlerId==='authored-combat'&&cycleFragmentProfile(f.id));
       const compatible=new Set(availableFragments().map(f=>f.id));
       const filters=el('div','skill-palette-filter'),filter=field('select','기술 분류');
       for(const [value,label] of [['compatible','호환 기술'],['all','전체 기술'],['common','공통'],['sword','한손검'],['greatsword','대검'],['bow','활'],['wand','마법봉']])option(filter,value,label);
