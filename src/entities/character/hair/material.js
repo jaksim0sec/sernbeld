@@ -15,11 +15,14 @@ float hairCrown(float t, float u, float kind){
  float right=a-(.29+.1*(1.-t))*t;
  float edge=max(strandLine(left),strandLine(right));
  edge=max(edge,.63*strandLine(abs(a)-(.72+.42*t)));
- float backField=a*4.+.82*t*sin(a);
+ float distance=3.14159265-az;
+ float leaf=sin(3.14159265*t);
+ float bobSeam=min(abs(distance-(.49+.27*leaf-.27*t)),abs(distance-(.98+.16*leaf-.16*t)));
+ float backField=0.;
  if(kind>2.5)backField=(t+(kind>3.5?1.18:.95)*pow(1.-az/3.14159265,1.5))*12.6;
- float back=1.-smoothstep(.035,.22,abs(sin(backField)));
+ float back=kind<2.5?1.-smoothstep(.013,.067,bobSeam):1.-smoothstep(.035,.22,abs(sin(backField)));
  float part=step(3.5,kind)*strandLine(az-3.14159265);
- float line=mix(edge,max(back,part),rear);
+ float line=mix(.23*edge,max(back,part),rear);
  float separation=mix(.16,.18,rear);
  float nape=smoothstep(.63,.94,t)*smoothstep(1.75,2.7,az);
  return 1.-reach*line*separation-.13*nape;
@@ -28,11 +31,11 @@ float hairCoil(float t,float u){
  float a=u*6.2831853;
  float front=smoothstep(.05,.18,t)*(1.-smoothstep(.34,.40,t));
  float rim=smoothstep(.28,.41,t)*(1.-smoothstep(.64,.81,t));
- float winding=a-.82*sin(t*2.81);
- float gap=1.-smoothstep(.04,.24,abs(sin(winding*3.)));
+ float winding=a-.68*sin(t*2.81);
+ float gap=1.-smoothstep(.035,.23,abs(cos(winding*3.5)));
  float fold=1.-smoothstep(.009,.028,abs(t-.34-.02*cos(winding*6.)));
  float center=1.-smoothstep(.025,.18,abs(sin(a*1.5+.18*t)));
- return 1.-.16*gap*rim-.125*fold-.095*center*front-.16*smoothstep(.60,.84,t);
+ return 1.-.16*gap*rim-.075*fold-.13*center*front-.12*smoothstep(.60,.84,t);
 }
 // Strand bundles occupy a few pixels even at character-preview distance.
 // Filter before the narrow bands become subpixel in the game.
@@ -67,9 +70,8 @@ vec2 hairFiber(float t,float u,float kind,float facing,float toward,vec3 tangent
  float visible=smoothstep(.06,.26,t)*(1.-smoothstep(.79,1.,t));
  float bundles=smoothstep(-.72,.28,sin(a*2.7+2.2*t+phase*11.));
  float skull=step(1.5,kind)*(1.-step(4.5,kind));
- float nearPart=1.-smoothstep(.15,.29,min(u,1.-u));
- float fibers=mix((.056*broad+.048*fine)*(1.-.40*skull*nearPart),
-  (.034*broad+.020*fine)*(.35+.65*bundles),fringe)*variation*visible;
+ float fibers=mix((.028*broad+.019*fine)*(1.-.34*skull),
+  (.025*broad+.014*fine)*(.4+.6*bundles),fringe)*variation*visible;
  vec3 halfVector=normalize(light+vec3(0.,0.,1.));
  float tangentLength=dot(tangent,tangent);
  float d=dot(tangent,halfVector)*inversesqrt(max(.0001,tangentLength));
@@ -80,7 +82,7 @@ vec2 hairFiber(float t,float u,float kind,float facing,float toward,vec3 tangent
  float brush=exp(-offset*offset);
  float secondary=(t-.68)/.20;
  float mainSheen=.100*aligned+.112*brush*broadLobe+.043*exp(-secondary*secondary)*broadLobe;
- float fringeSheen=.022*aligned+.198*brush*pow(max(0.,1.-d*d),8.)*(.42+.58*bundles);
+ float fringeSheen=.024*aligned+.158*brush*pow(max(0.,1.-d*d),8.)*(.42+.58*bundles);
  float sheen=illuminated*mix(mainSheen,fringeSheen,fringe);
  sheen*= (.72+.28*smoothstep(-.18,.26,broad+.48*fine))*smoothstep(.03,.19,t)*step(.0001,tangentLength);
  return vec2(fibers,sheen);
@@ -123,22 +125,24 @@ export function bakedHairColor(dye,n,tangent,[t,attribute,kind],occlusion){
  if(kind>=5.5){
   panels=1-.075*(1-smooth(.12,.64,Math.abs(Math.sin(attribute*2*Math.PI))))*smooth(.32,.66,t);
  }else if(kind>=4.5){
-  const a=attribute*2*Math.PI,winding=a-.82*Math.sin(t*2.81);
+  const a=attribute*2*Math.PI,winding=a-.68*Math.sin(t*2.81);
   const front=smooth(.05,.18,t)*(1-smooth(.34,.40,t));
   const rim=smooth(.28,.41,t)*(1-smooth(.64,.81,t));
-  const gap=1-smooth(.04,.24,Math.abs(Math.sin(winding*3.)));
+  const gap=1-smooth(.035,.23,Math.abs(Math.cos(winding*3.5)));
   const fold=1-smooth(.009,.028,Math.abs(t-.34-.02*Math.cos(winding*6)));
   const center=1-smooth(.025,.18,Math.abs(Math.sin(a*1.5+.18*t)));
-  panels=1-.16*gap*rim-.125*fold-.095*center*front-.16*smooth(.60,.84,t);
+  panels=1-.16*gap*rim-.075*fold-.13*center*front-.12*smooth(.60,.84,t);
  }else if(kind>=1.5){
   const a=(attribute>.5?attribute-1:attribute)*2*Math.PI,az=Math.abs(a);
   const rear=smooth(1.18,2.03,az),reach=smooth(.16,.29,t)*(1-smooth(.91,1,t));
   const edge=Math.max(strandLine(a+(.38+.09*(1-t))*t),strandLine(a-(.29+.10*(1-t))*t),.63*strandLine(az-(.72+.42*t)));
-  const field=kind>2.5?(t+(kind>3.5?1.18:.95)*(1-az/Math.PI)**1.5)*12.6:a*4+.82*t*Math.sin(a);
-  const back=1-smooth(.035,.22,Math.abs(Math.sin(field)));
+  const distance=Math.PI-az,leaf=Math.sin(Math.PI*t);
+  const bobSeam=Math.min(Math.abs(distance-(.49+.27*leaf-.27*t)),Math.abs(distance-(.98+.16*leaf-.16*t)));
+  const field=(t+(kind>3.5?1.18:.95)*(1-az/Math.PI)**1.5)*12.6;
+  const back=kind<2.5?1-smooth(.013,.067,bobSeam):1-smooth(.035,.22,Math.abs(Math.sin(field)));
   const part=kind>=3.5?strandLine(az-Math.PI):0;
   const nape=smooth(.63,.94,t)*smooth(1.75,2.7,az);
-  panels=1-reach*mix(edge,Math.max(back,part),rear)*mix(.16,.18,rear)-.13*nape;
+  panels=1-reach*mix(.23*edge,Math.max(back,part),rear)*mix(.16,.18,rear)-.13*nape;
  }
  const alignment=Math.max(0,1-dot(tangent,half)**2);
  const illuminated=smooth(-.18,.62,facing)*smooth(-.04,.58,n[2]);
@@ -149,7 +153,7 @@ export function bakedHairColor(dye,n,tangent,[t,attribute,kind],occlusion){
  const secondary=Math.exp(-(((t-.68)/.20)**2));
  const bundles=smooth(-.72,.28,Math.sin(a*2.7+2.2*t+phase*11));
  const sheen=illuminated*(fringe
-  ?.022*alignment**16+.198*brush*alignment**8*(.42+.58*bundles)
+  ?.024*alignment**16+.158*brush*alignment**8*(.42+.58*bundles)
   :.100*alignment**16+(.112*brush+.043*secondary)*alignment**4)*.86*smooth(.03,.19,t);
  const tone=(.75+.25*smooth(-.16,.61,facing))*panels*occlusion*(.9+.1*smooth(.06,.63,t));
  const shade=[.96,.91,1],gloss=[1,.96,.94];

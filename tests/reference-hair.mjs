@@ -51,7 +51,7 @@ for(const body of ['female','male']){
       fringeTips.set(g.surface[i+2],[g.positions[i],g.positions[i+1],g.positions[i+2]]);
      }
     }
-    assert.equal(fringeTips.size,lod===0?8:6,'Two temple and four center locks, with two wisps up close');
+    assert.equal(fringeTips.size,3,'Each reference has two side locks and a central fringe panel');
     if(lod===0&&values===legacy.values)fringeProfiles.add(JSON.stringify([...fringeTips.values()]));
    }
   }

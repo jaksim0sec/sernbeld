@@ -192,6 +192,75 @@ function createHairKit(){
   let result=mesh(p,uv,ix,seams,root);if(signedVolume(result)<0){for(let i=0;i<ix.length;i+=3)[ix[i+1],ix[i+2]]=[ix[i+2],ix[i+1]];result=mesh(p,uv,ix,seams,root);}
   return tangentFlow?withRowFlow(result,0,segments+1,stride):result;
  }
+ // Project onto the visible +Z surface at a head-local XY coordinate.
+ // Y bands keep each lookup local to the intersected scalp triangles.
+ function frontDepth(positions,indices){
+  const buckets=new Map(),band=y=>Math.floor(y/.012);
+  for(let i=0;i<indices.length;i+=3){
+   const a=indices[i]*3,b=indices[i+1]*3,c=indices[i+2]*3;
+   const x=positions[a],y=positions[a+1],z=positions[a+2];
+   const bx=positions[b]-x,by=positions[b+1]-y,bz=positions[b+2]-z;
+   const cx=positions[c]-x,cy=positions[c+1]-y,cz=positions[c+2]-z;
+   const det=bx*cy-by*cx;
+   if(Math.abs(det)<1e-10)continue;
+   const triangle={x,y,z,bx,by,bz,cx,cy,cz,det};
+   const first=band(Math.min(y,y+by,y+cy)),last=band(Math.max(y,y+by,y+cy));
+   for(let bandId=first;bandId<=last;bandId++){
+    if(!buckets.has(bandId))buckets.set(bandId,[]);
+    buckets.get(bandId).push(triangle);
+   }
+  }
+  return (x,y)=>{
+   let front=-Infinity;
+   for(const face of buckets.get(band(y))??[]){
+    const dx=x-face.x,dy=y-face.y;
+    const b=(dx*face.cy-dy*face.cx)/face.det;
+    const c=(face.bx*dy-face.by*dx)/face.det;
+    if(b>=0&&c>=0&&b+c<=1)front=Math.max(front,face.z+b*face.bz+c*face.cz);
+   }
+   return front;
+  };
+ }
+ // A solid, cambered lock bounded by independent edge curves. Both
+ // surfaces share the same cross-sections so the cut ends and roots are closed.
+ function fringePanel(left,right,camber,{segments,sides,fitDepth}){
+  const positions=[],uv=[],indices=[],seams=[],stride=sides+1;
+  const crownKeys=camber.map(value=>[value]);
+  for(let row=0;row<=segments;row++){
+   const t=row/segments,a=cat(left,t),b=cat(right,t);
+   const crown=Math.max(.00025,cat(crownKeys,t)[0]);
+   const start=row*stride;
+   for(let col=0;col<=sides;col++){
+    const u=col/sides,angle=2*Math.PI*(col%sides)/sides;
+    const across=(1-Math.cos(angle))/2,arc=Math.sin(angle);
+    const p=a.map((value,k)=>lerp(value,b[k],across));
+    p[2]=fitDepth(p[0],p[1],p[2],t)+arc*crown*(arc<0?.52:1);
+    positions.push(...p);uv.push(u,t);
+    if(row&&col){
+     const next=start+col,prev=next-stride;
+     indices.push(prev-1,next-1,prev,prev,next-1,next);
+    }
+   }
+   seams.push([start,start+sides]);
+  }
+  for(const end of [0,1]){
+   const a=left[end?left.length-1:0],b=right[end?right.length-1:0];
+   const c=positions.length/3,start=end*segments*stride;
+   const center=a.map((value,k)=>(value+b[k])/2);
+   center[2]=fitDepth(...center,end);
+   positions.push(...center);uv.push(.5,end);
+   for(let col=0;col<sides;col++){
+    if(end)indices.push(c,start+col+1,start+col);
+    else indices.push(c,start+col,start+col+1);
+   }
+  }
+  let result=mesh(positions,uv,indices,seams);
+  if(signedVolume(result)<0){
+   for(let i=0;i<indices.length;i+=3)[indices[i+1],indices[i+2]]=[indices[i+2],indices[i+1]];
+   result=mesh(positions,uv,indices,seams);
+  }
+  return withRowFlow(result,0,segments+1,stride);
+ }
  // Detail pass on the existing parent lock: carve its terminal envelope and
  // longitudinal relief in its own surface coordinates; do not add leaf meshes.
  function detailedRibbon(fit,c){
@@ -288,6 +357,6 @@ function createHairKit(){
  function makePart(fit,part){validatePart(part);const built=[];for(const c of part.clumps){if(c.edgeCompanion){const parent=built[part.clumps.findIndex(x=>x.role===c.edgeCompanion.parent)],neighbor=built[part.clumps.findIndex(x=>x.role===c.edgeCompanion.neighbor)];if(!parent||!neighbor)throw Error('missing edge references');built.push(edgeCompanion(fit,c,parent,neighbor));continue;}built.push((()=>{if(c.detail)return detailedRibbon(fit,c);if(c.angularWidth)return ribbon(fit,c);const a=fit.anchor(...c.controlPoints[0]);const points=c.controlPoints.map(v=>fit.anchor(...v).position);return loft({...c,controlPoints:points,rootNormal:a.normal});})());}return built;}
  function penetration(fit,g){let max=0,count=0,miss=0,eligible=0;for(let i=0;i<g.positions.length;i+=3){if(g.rootMask[i/3])continue;eligible++;const v=sub(Array.from(g.positions.slice(i,i+3)),fit.center),l=length(v),r=fit.radius(v);if(r===null){miss++;continue;}const depth=Math.max(0,r-l);if(depth>1e-6){count++;max=Math.max(max,depth);}}return {maxMetres:max,count,eligible,miss};}
  function signedVolume(g){let sum=0;for(let i=0;i<g.indices.length;i+=3){const a=Array.from(g.positions.slice(g.indices[i]*3,g.indices[i]*3+3)),b=Array.from(g.positions.slice(g.indices[i+1]*3,g.indices[i+1]*3+3)),c=Array.from(g.positions.slice(g.indices[i+2]*3,g.indices[i+2]*3+3));sum+=dot(a,cross(b,c))/6;}return sum;}
- return {loft,ribbon,surface,studioHead,scalpCap,frontFoundation,regionFoundations,hairline,validatePart,compatible,makePart,penetration,signedVolume,direction};
+ return {frontDepth,fringePanel,loft,ribbon,surface,studioHead,scalpCap,frontFoundation,regionFoundations,hairline,validatePart,compatible,makePart,penetration,signedVolume,direction};
 }
-export const {loft,ribbon,surface,studioHead,scalpCap,frontFoundation,regionFoundations,hairline,validatePart,compatible,makePart,penetration,signedVolume,direction}=createHairKit();
+export const {frontDepth,fringePanel,loft,ribbon,surface,studioHead,scalpCap,frontFoundation,regionFoundations,hairline,validatePart,compatible,makePart,penetration,signedVolume,direction}=createHairKit();
