@@ -14,7 +14,7 @@
 
 - [ ] **Painterly Anime 표준 셰이더 통합 (RENDER-001)**: [T1~T4](../tasks/active/RENDER-001.md), [공용 계약](../contracts/PAINTERLY_RENDERING.md). T1 모듈/원본 GLSL 비교 PASS 범위 보존; T2–T3 런타임 연결 및 PWA 갱신, 실제 Three 컴파일·시각 승인·모바일 성능·최종 검증 미완료.
 
-- [ ] **정식 훈련 장비 및 기본 공격 통일** ([STAT-001](../tasks/active/STAT-001.md)): 네 무기군의 등록 장비·무마력 기본 공격 및 임시 장비 저장 이관, 실제 GLB 장착과 랩/실월드 피해·발사체·조작 브라우저 검증. 레거시 찌르기는 저장 호환용으로 보존하고 신규 스킬 선택에서 제외. 로컬 실행·실기기 NOT RUN.
+- [ ] **정식 훈련 장비 및 기본 공격 통일** ([STAT-001](../tasks/active/STAT-001.md)): 네 무기군의 등록 장비·무마력 기본 공격 및 견습검 포함 임시 장비 저장 이관, 실제 GLB 장착과 랩/실월드 피해·발사체·조작 브라우저 검증. 레거시 찌르기는 저장 호환용으로 보존하고 신규 스킬 선택에서 제외. 로컬 실행·실기기 NOT RUN.
 
 - [ ] **GLB 공용 셰이딩 시각·성능 확인 (S)**: [BONE-001 후속](../tasks/active/BONE-001.md). 훈련 장비·유골·장갑 공용 toon 재질 전환 후 실제 인게임 낮/밤 및 1·3인칭, 동일 조건 1/3/6개체 프레임 시간·draw call·셰이더 컴파일 및 PWA 갱신 검증. 원본 GLB와 기존 무기/월드 셰이더 보존.
 
@@ -49,7 +49,7 @@
 
 ## P2 · 콘텐츠와 플레이 품질
 
-- [ ] **훈련용 장비 4종 장착·경제 검증**: [카탈로그](../catalog/training-weapons.json), [제작 선례](../references/TRAINING_WEAPON_ART.md). 승인 GLB 전달 완료(6d2b74f), 원본 보존·신규 하급 아이템 정의·임시 SVG·장착 로더 연결. 실제 브라우저 시각·그립/수납·PWA·기존 저장 상점 및 임시 밸런스 검증 대기. 창 및 기존 임시 무기 변경 없음.
+- [ ] **훈련용 장비 4종 장착·경제 검증**: [카탈로그](../catalog/training-weapons.json), [제작 선례](../references/TRAINING_WEAPON_ART.md). 승인 GLB 전달 완료(6d2b74f), 원본 보존·신규 하급 아이템 정의·임시 SVG·장착 로더 연결. 실제 브라우저 시각·그립/수납·PWA·기존 저장 상점 및 임시 밸런스 검증 대기. 창은 별도; 견습검과 임시 대검·활·마법봉은 정식 장비로 이관.
 - [ ] **정식 아이템 에셋 제작: 훈련용 목검 (training_sword)** — 임시 SVG `icon.svgPath` in `src/entities/character/training-weapons.js`; 승인 GLB 등록, 정식 아이콘 교체 및 장착/표시 검증; [카탈로그](../catalog/training-weapons.json).
 - [ ] **정식 아이템 에셋 제작: 훈련용 대검 (training_greatsword)** — 임시 SVG `icon.svgPath` in `src/entities/character/training-weapons.js`; 승인 GLB 등록, 정식 아이콘 교체 및 장착/표시 검증; [카탈로그](../catalog/training-weapons.json).
 - [ ] **정식 아이템 에셋 제작: 훈련용 활 (training_bow)** — 임시 SVG `icon.svgPath` in `src/entities/character/training-weapons.js`; 승인 GLB 등록, 정식 아이콘 교체 및 장착/표시 검증; [카탈로그](../catalog/training-weapons.json).

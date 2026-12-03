@@ -48,8 +48,8 @@ try{
    else {
     if(recordPreview)d.graphics.set('low',false);
     d.Save.data.mastery.physicalControl=3;
-    if(!d.inventory.count('apprentice_sword'))d.inventory.add('apprentice_sword',1);
-    d.combat.equip('apprentice_sword','right');
+    if(!d.inventory.count('training_sword'))d.inventory.add('training_sword',1);
+    d.combat.equip('training_sword','right');
    }
    const clear=lab?[0,0]:Object.values(d.region.places).filter(v=>Array.isArray(v)&&v.length>=2)
     .map(([x,z])=>[x+8,z+8]).find(([x,z])=>{const y=d.groundAt(x,z,400);return y>2&&!d.collidersAt(x,z,5).some(o=>o.top>y+.15&&o.bot<y+2.5);});

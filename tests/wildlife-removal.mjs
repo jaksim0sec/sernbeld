@@ -17,7 +17,7 @@ const data={
   board:{day:3,list:[{tpl:'hide_smith',item:'dog_hide'},{tpl:'crystal_survey',item:'clear_crystal'}]},
   inv:{wool:4,dog_hide:3,field_herb:2},
   regionEntities:{sernbeld:{'wildlife:sernbeld:old':{hp:10},'resident:sernbeld:0':{lineI:3}}},
-  uniqueItems:[{id:'unique:1',itemId:'apprentice_sword',state:{name:'kept'}}]
+  uniqueItems:[{id:'unique:1',itemId:'training_sword',state:{name:'kept'}}]
 };
 assert.equal(cleanup(data),true);
 assert.deepEqual(data.requests.map(x=>x.tpl),['herb_monastery']);

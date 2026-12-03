@@ -5051,7 +5051,6 @@ var ITEMS = {
   ...createTrainingDefinitions(),
   ...createSerneldItems(),
   apprentice_dagger: { name: "\uACAC\uC2B5 \uB2E8\uAC80", value: 8, price: 8, kind: "weapon", model: "dagger", rarity: "common", dmg: 9, rate: 2.4, reach: 1.7, icon: { shape: "dagger", color: "#cfd6dc" }, desc: "\uAC00\uBCCD\uACE0 \uBE60\uB974\uB2E4. \uC591\uC190\uC5D0 \uD558\uB098\uC529 \uC950\uBA74 \uC274 \uD2C8\uC774 \uC5C6\uB2E4." },
-  apprentice_sword: { name: "\uACAC\uC2B5 \uAC80", value: 15, price: 15, kind: "weapon", model: "sword", rarity: "common", dmg: 14, rate: 1.6, reach: 2.1, icon: { shape: "sword", color: "#d8dee4" }, desc: "\uC870\uD569 \uACAC\uC2B5\uB4E4\uC774 \uCC98\uC74C \uB4DC\uB294 \uAC80. \uACE0\uB78C\uC758 \uB9DD\uCE58 \uC790\uAD6D\uC774 \uB0A8\uC544 \uC788\uB2E4." },
   woodcutter_axe: { name: "\uB098\uBB34\uAFBC \uC190\uB3C4\uB07C", value: 12, price: 12, kind: "weapon", model: "axe", rarity: "common", dmg: 18, rate: 1.1, reach: 1.9, icon: { shape: "axe", color: "#c9b08a" }, desc: "\uBB34\uAC81\uACE0 \uB290\uB9AC\uC9C0\uB9CC \uD55C \uBC88 \uB4E4\uC5B4\uAC00\uBA74 \uAE4A\uB2E4." }
 };
 extendItemDefinitions(ITEMS);
@@ -8717,16 +8716,17 @@ async function boot() {
   const legacyFixture=region===SERNBELD;
   Save.load();
   const cachedResidentActivity=residentActivityCache.read();
-  migrateTrialWeaponSave(Save.data,ITEMS);
+  const migratedWeapons=migrateTrialWeaponSave(Save.data,ITEMS);
   Inventory.initialize();
+  if(migratedWeapons) Save.write();
   if (discardLegacyAnimalTasks(Save.data)) Save.write();
   if (!Save.data.combatDemoSwordGranted) {
-    if (Inventory.count("apprentice_sword") === 0) Inventory.add("apprentice_sword", 1);
+    if (Inventory.count("training_sword") === 0) Inventory.add("training_sword", 1);
     Save.data.combatDemoSwordGranted = true;
     Save.write();
   }
   if (!Save.data.combatVisualDemoEquipped) {
-    if (!Inventory.equipped("right") && !Inventory.equipped("left") && Inventory.count("apprentice_sword") > 0) Inventory.equipDefinition("apprentice_sword", "right");
+    if (!Inventory.equipped("right") && !Inventory.equipped("left") && Inventory.count("training_sword") > 0) Inventory.equipDefinition("training_sword", "right");
     Save.data.combatVisualDemoEquipped = true;
     Save.write();
   }
@@ -8962,7 +8962,7 @@ async function boot() {
    onBlock:hit=>{impacts.block(hit);GameEvents.emit('combat.block',hit);},
    onHit:hit=>{impacts.hit(hit);serneld?.onHit(hit);GameEvents.emit('combat.hit',hit);},
    onReanimate:event=>GameEvents.emit('combat.reanimate',event)});
-  // Temporary gear only establishes compatible grip; progression and stats remain provisional.
+  // Registered equipment establishes compatible grip and instance stats.
   const worldEquipment=()=>{
     const hands=['right','left'].flatMap(side=>{const item=Inventory.equipped(side);return item&&item.wear<100?[{side,item,type:ITEMS[item.definitionId]?.model}]:[];});
     if(hands.length!==1)return null;

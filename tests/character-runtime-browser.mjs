@@ -130,7 +130,7 @@ try{
     const root=a.bodyRoot,before=d.camera.position.toArray(),q=d.camera.quaternion.toArray();
     const npc=d.folk.list.map(n=>{const ch=d.folk.ensureActor(n);return {id:n.def.id,gender:n.def.gender,body:ch.profile.body,vertices:ch.mesh.geometry.attributes.position.count,features:ch.mesh.userData.studioFeatures.length,eye:ch.profile.eye,eyeParts:ch.mesh.userData.studioFeatures.filter(f=>f.eyeStyle===ch.profile.eye).length,legacyEye:ch.mesh.userData.studioFeatures.some(f=>f.eyeStyle&&!f.eyeStyle.startsWith('reference-')),faceParts:['nose','ear','brow','mouth'].every(part=>ch.mesh.userData.studioFeatures.some(f=>f.feature===part)),values:ch.profile.values};});
     const equipped=d.inventory.equipped('right');
-    if(equipped?.definitionId!=='apprentice_sword')throw Error('Default item not equipped in canonical ledger');
+    if(equipped?.definitionId!=='training_sword')throw Error('Default item not equipped in canonical ledger');
     const grip=a.handWeapons.right;
     if(!grip)throw Error('Canonical equipped sword not mounted on character');
     const palm=grip.userData.grip;

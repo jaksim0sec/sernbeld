@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {createTrainingDefinitions,trainingWeaponForType} from '../src/entities/character/training-weapons.js';
 import {DODGE,dodgeSpeed,followYawRate,framingYawRate,yawToward,TARGETING,approachDistance} from '../src/core/combat-control.js';
 import {readFileSync} from 'node:fs';
 import {createCombatResolver,createCombatHealth} from '../src/core/combat-resolver.js';
@@ -103,11 +104,11 @@ console.log('PASS: cycle capacity, per-action profile, migration, storage, one-s
  const game=readFileSync(new URL('../src/gameplay/gameplay.part.js',import.meta.url),'utf8');
  const slice=(a,b)=>{const i=game.indexOf(a),j=game.indexOf(b,i);assert(i>=0&&j>i);return game.slice(i,j);};
  const FISTS={dmg:10,rate:1,reach:2.1,model:null};
- const ITEMS={sword:{model:'sword',dmg:14,rate:1,reach:1.65},wand:{model:'wand',dmg:14,rate:1,reach:1.7},trial_wand:{model:'wand',dmg:14,rate:1,reach:1.7}};
+ const ITEMS=createTrainingDefinitions();
  for(const lab of [false,true]){
   let type='sword',pending=null,offset=1,events=[];
   const bindings={createResourceSkillRunner,createSkillCycle,skillActorFromStats,validateSkill,productionSkillFragment,basicFragmentForWeapon,prepareThrustStage,createPlayerSkillAim,
-   Save:{data:{mastery:{physicalControl:3}}},Inventory:{equipped:hand=>hand==='right'?{definitionId:type,wear:0}:null},ITEMS,FISTS,PLAYER:{height:1.7},
+   Save:{data:{mastery:{physicalControl:3}}},Inventory:{equipped:hand=>hand===ITEMS[trainingWeaponForType[type]].preferredSlot?{definitionId:trainingWeaponForType[type],wear:0}:null},ITEMS,FISTS,PLAYER:{height:1.7},
    clamp2:(x,a,b)=>Math.max(a,Math.min(b,x)),maktwoWorldRay:(_o,_d,n)=>n,Wallet:{get:()=>0},interruptsPlayerCast:()=>false,turnFrameTime:dt=>dt,explainSkillError:x=>x,TARGETING,approachDistance};
   const Combat=new Function(...Object.keys(bindings),slice('function maktwoAttackSpec','function maktwoAttackPose')+slice('var Combat = class','var hud = new Hud()')+'return Combat;')(...Object.values(bindings));
   const stats=createPlayerStats(undefined,{lab}),player={stats,mode:'walk',pos:{x:0,y:0,z:0},yaw:0,pitch:0,stamina:100};
@@ -116,7 +117,7 @@ console.log('PASS: cycle capacity, per-action profile, migration, storage, one-s
   registry.register({id:'player',kind:'player',region:'test',ref:player,capabilities:{stats,combat:{alive:()=>true,health:()=>combat.hp,receive:()=>false,body:()=>({x:0,y:0,z:0,height:1.7,radius:.3})}}});
   registry.register({id:'target',kind:'target',region:'test',ref:target,capabilities:{combat:{...target,body:()=>({x:0,y:0,z:-offset,height:1.7,radius:.3})}}});
   combat.resolver=createCombatResolver({registry,onHit:e=>events.push(e)});
-  const contact=createAuthoredContactHandler({resolver:combat.resolver,sourceId:'player',authority:()=>({key:type,basePower:14,reach:1.65})});
+  const contact=createAuthoredContactHandler({resolver:combat.resolver,sourceId:'player',authority:()=>({key:type,basePower:ITEMS[trainingWeaponForType[type]].dmg,reach:ITEMS[trainingWeaponForType[type]].reach})});
   const motionRegistry={get:id=>({id,category:'combat',weaponTypes:[type],fieldTags:[type==='wand'?'magic':'physical'],duration:1})};
   const origin={x:0,y:0,z:0},forward={x:0,y:0,z:-1};
   combat.authoredRuntime={authoredContext:()=>({weaponType:type,equipmentKey:type,motionRegistry,canExecute:()=>true}),prepareAuthored:()=>true,
@@ -156,7 +157,16 @@ console.log('PASS: cycle capacity, per-action profile, migration, storage, one-s
   assert.equal(combat.attack().ok,false);assert.equal(combat.swing,null);
   assert.equal(combat.startSkill({discipline:'physical',baseAction:'thrust',repeat:1,speed:1,power:1,manaInjection:4,energyDistribution:'even'}).ok,false);near(stats.current('mana'),5);
   combat.authoredRuntime.gestureLab=null;
-  assert.equal(combat.attack().ok,true);combat.update(0);assert.equal(pending.step.action,'wand.bolt');assert.equal(pending.step.mana,0);near(stats.current('mana'),5);finish();
+  for(const [weapon,fragment] of Object.entries({wand:'wand.bolt',greatsword:'greatsword.gsweep',bow:'bow.shot',sword:'sword.slash'})){
+   type=weapon;const before=stats.current('mana'),hp=target.health(),count=events.length;
+   assert.equal(combat.attack().ok,true,weapon);assert.equal(combat.manaCasting,false);combat.update(0);
+   assert.equal(pending.step.action,fragment);assert.equal(pending.step.mana,0);near(stats.current('mana'),before);
+   if(weapon==='bow'||weapon==='wand'){
+    contact({kind:'release',record:pending.record,castToken:pending.castToken});
+    assert.ok(contact({kind:'segment',record:pending.record,castToken:pending.castToken,from:{x:0,y:.9,z:0},to:{x:0,y:.9,z:-2},radius:.1}));
+   }else assert.equal(release(),true);
+   assert.equal(events.length,count+1);assert.equal(events.at(-1).mana,0);assert.equal(events.at(-1).nature,null);assert.ok(target.health()<hp);finish();
+  }
  }
  console.log('PASS: actual shared Combat cycle, receipt-backed hits and misses, refund, wrap, zero-mana authored basic, regen, weapon incompatibility');
 }

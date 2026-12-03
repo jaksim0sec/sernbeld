@@ -1,3 +1,4 @@
+import {createTrainingDefinitions,migrateTrialWeaponSave} from '../src/entities/character/training-weapons.js';
 import {createItemRuntime,extendItemDefinitions,gradeRegistry,getGrade,itemDefinitionGrade} from '../src/core/shared-items.js';
 function runTests(createItemRuntime,extendItemDefinitions){
  let n=0;const assert=(c,m)=>{if(!c)throw Error(m)};const eq=(a,b,m)=>assert(JSON.stringify(a)===JSON.stringify(b),m);
@@ -245,3 +246,17 @@ function looseEquipmentTest(){
 }
 looseEquipmentTest();
 console.log('PASS shared loose equipment: seed, migration, region, distance, rollback, contention and reload');
+
+// Retired apprentice sword: both legacy and canonical saves retain ownership and equipped instance.
+{
+ const defs=extendItemDefinitions(createTrainingDefinitions());
+ const check=(v,m)=>{if(!v)throw Error(m)};
+ const legacy={data:{inv:{apprentice_sword:1,training_sword:1},equip:{right:'apprentice_sword'},uniqueItems:[{id:'unique:old-sword',itemId:'apprentice_sword'}]},write(){return true}};
+ check(migrateTrialWeaponSave(legacy.data,defs),'legacy migration');const runtime=createItemRuntime(legacy,()=>defs);runtime.initialize();
+ check(runtime.count('training_sword')===3&&runtime.equipped('right').definitionId==='training_sword','legacy ownership and slot');
+ const prior=runtime.equipped('right').id,record=legacy.data.itemEconomy.records.find(r=>r.id===prior);record.definitionId='apprentice_sword';record.stats.dmg=14;record.grade='normal';
+ check(migrateTrialWeaponSave(legacy.data,defs),'canonical migration');runtime.initialize();
+ check(runtime.equipped('right').id===prior&&runtime.equipped('right').stats.dmg===defs.training_sword.dmg&&runtime.equipped('right').grade==='low','identity and formal stats');
+ check(!migrateTrialWeaponSave(legacy.data,defs),'idempotent');
+ console.log('PASS retired apprentice sword migration');
+}

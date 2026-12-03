@@ -414,7 +414,7 @@ try{
     a.setThird(third);
     for(const body of ['male','female']){
      a.setProfile({body});
-     for(const id of ['apprentice_sword','apprentice_dagger','woodcutter_axe'])for(const side of ['right','left']){
+     for(const id of ['training_sword','apprentice_dagger','woodcutter_axe'])for(const side of ['right','left']){
       for(const slot of ['right','left']){
        const current=d.inventory.equipped(slot);
        if(current)d.inventory.unequipDefinition(current.definitionId);

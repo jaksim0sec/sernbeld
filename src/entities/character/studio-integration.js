@@ -6,7 +6,7 @@ import {normalizeStudioCharacter} from './appearance.js';
 import {pivotFootTarget} from './schoolyard-motion.js';
 import {createCarryPresentation,carryActivity,applyWeaponCarry,applyFirstPersonCarry} from './weapon-carry.js';
 import {animatePlayer,armTargets,mountWeapon,poseGrip,poseSurfaceHand,fitSurfaceHandReach,guideSurfacePole} from './avatar-motion.js';
-const ONE_HANDED_WEAPONS=new Set(['apprentice_dagger','apprentice_sword','woodcutter_axe']);
+const ONE_HANDED_WEAPONS=new Set(['apprentice_dagger','training_sword','woodcutter_axe']);
 const clamp01=x=>Math.max(0,Math.min(1,x));
 const phase=(from,to,t)=>{
  const fraction=clamp01((t-from)/(to-from));

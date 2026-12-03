@@ -8,22 +8,24 @@ const ASSETS=Object.freeze({
 export const trainingWeaponIds=Object.freeze(Object.keys(ASSETS));
 export const trainingWeaponAssets=ASSETS;
 export const trainingWeaponForType=Object.freeze({sword:'training_sword',greatsword:'training_greatsword',bow:'training_bow',wand:'training_wand'});
-const retiredTrialWeapons=Object.freeze({trial_greatsword:'training_greatsword',trial_bow:'training_bow',trial_wand:'training_wand'});
+const retiredTrialWeapons=Object.freeze({apprentice_sword:'training_sword',trial_greatsword:'training_greatsword',trial_bow:'training_bow',trial_wand:'training_wand'});
 // Keep instance identity, equipment slots and ownership while replacing developer-only definitions.
 export function migrateTrialWeaponSave(data,definitions){
  const mapped=id=>Object.hasOwn(retiredTrialWeapons,id)?retiredTrialWeapons[id]:id;
+ let changed=false;
  const economy=data.itemEconomy;
  if(economy){
-  for(const item of economy.records??[]){const next=mapped(item.definitionId);if(next===item.definitionId)continue;const def=definitions[next];item.definitionId=next;if(item.usageType==='long_use'){item.stats={...def.baseStats};item.grade=def.initialGrade;}}
+  for(const item of economy.records??[]){const next=mapped(item.definitionId);if(next===item.definitionId)continue;const def=definitions[next];changed=true;item.definitionId=next;if(item.usageType==='long_use'){item.stats={...def.baseStats};item.grade=def.initialGrade;}}
   if(Array.isArray(economy.offers)&&economy.offers.some(o=>mapped(o.definitionId)!==o.definitionId)){
-   const byKey=new Map();for(const offer of economy.offers){const next=mapped(offer.definitionId),key=offer.merchantId+':'+next,prior=byKey.get(key);if(!prior){byKey.set(key,{...offer,definitionId:next});continue;}const primary=next===offer.definitionId?{...offer}:prior;primary.stockRecordIds=[...new Set([...(prior.stockRecordIds??[]),...(offer.stockRecordIds??[])])];byKey.set(key,primary);}
+   changed=true;const byKey=new Map();for(const offer of economy.offers){const next=mapped(offer.definitionId),key=offer.merchantId+':'+next,prior=byKey.get(key);if(!prior){byKey.set(key,{...offer,definitionId:next});continue;}const primary=next===offer.definitionId?{...offer}:prior;primary.stockRecordIds=[...new Set([...(prior.stockRecordIds??[]),...(offer.stockRecordIds??[])])];byKey.set(key,primary);}
    economy.offers=[...byKey.values()];
   }
  }else{
-  for(const [from,to] of Object.entries(retiredTrialWeapons))if(Object.hasOwn(data.inv??{},from)){data.inv[to]=(data.inv[to]??0)+data.inv[from];delete data.inv[from];}
-  for(const item of data.uniqueItems??[])item.itemId=mapped(item.itemId);
-  for(const slot of ['left','right'])if(data.equip?.[slot])data.equip[slot]=mapped(data.equip[slot]);
+  for(const [from,to] of Object.entries(retiredTrialWeapons))if(Object.hasOwn(data.inv??{},from)){changed=true;data.inv[to]=(data.inv[to]??0)+data.inv[from];delete data.inv[from];}
+  for(const item of data.uniqueItems??[]){const next=mapped(item.itemId);if(next!==item.itemId){changed=true;item.itemId=next;}}
+  for(const slot of ['left','right'])if(data.equip?.[slot]){const next=mapped(data.equip[slot]);if(next!==data.equip[slot]){changed=true;data.equip[slot]=next;}}
  }
+ return changed;
 }
 export function createTrainingDefinitions(){
  const specs={
