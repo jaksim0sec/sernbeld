@@ -1,0 +1,148 @@
+{
+  "training_greatsword_v3": [
+    {
+      "part": "part_0",
+      "triangles": 176,
+      "watertight": true,
+      "winding": true,
+      "degenerate": 0
+    },
+    {
+      "part": "part_1",
+      "triangles": 160,
+      "watertight": true,
+      "winding": true,
+      "degenerate": 0
+    },
+    {
+      "part": "part_2",
+      "triangles": 160,
+      "watertight": true,
+      "winding": true,
+      "degenerate": 0
+    },
+    {
+      "part": "part_3",
+      "triangles": 120,
+      "watertight": true,
+      "winding": true,
+      "degenerate": 0
+    },
+    {
+      "part": "part_4",
+      "triangles": 4080,
+      "watertight": true,
+      "winding": true,
+      "degenerate": 0
+    },
+    {
+      "part": "part_5",
+      "triangles": 352,
+      "watertight": true,
+      "winding": true,
+      "degenerate": 0
+    },
+    {
+      "part": "part_6",
+      "triangles": 352,
+      "watertight": true,
+      "winding": true,
+      "degenerate": 0
+    }
+  ],
+  "training_bow_v3": [
+    {
+      "part": "part_0",
+      "triangles": 720,
+      "watertight": true,
+      "winding": true,
+      "degenerate": 0
+    },
+    {
+      "part": "part_1",
+      "triangles": 720,
+      "watertight": true,
+      "winding": true,
+      "degenerate": 0
+    },
+    {
+      "part": "part_2",
+      "triangles": 720,
+      "watertight": true,
+      "winding": true,
+      "degenerate": 0
+    },
+    {
+      "part": "part_3",
+      "triangles": 720,
+      "watertight": true,
+      "winding": true,
+      "degenerate": 0
+    },
+    {
+      "part": "part_4",
+      "triangles": 1848,
+      "watertight": true,
+      "winding": true,
+      "degenerate": 0
+    },
+    {
+      "part": "part_5",
+      "triangles": 1848,
+      "watertight": true,
+      "winding": true,
+      "degenerate": 0
+    },
+    {
+      "part": "part_6",
+      "triangles": 1848,
+      "watertight": true,
+      "winding": true,
+      "degenerate": 0
+    }
+  ],
+  "training_staff_v3": [
+    {
+      "part": "part_0",
+      "triangles": 600,
+      "watertight": true,
+      "winding": true,
+      "degenerate": 0
+    },
+    {
+      "part": "part_1",
+      "triangles": 600,
+      "watertight": true,
+      "winding": true,
+      "degenerate": 0
+    },
+    {
+      "part": "part_2",
+      "triangles": 1300,
+      "watertight": true,
+      "winding": true,
+      "degenerate": 0
+    },
+    {
+      "part": "part_3",
+      "triangles": 234,
+      "watertight": true,
+      "winding": true,
+      "degenerate": 0
+    },
+    {
+      "part": "part_4",
+      "triangles": 1980,
+      "watertight": true,
+      "winding": true,
+      "degenerate": 0
+    },
+    {
+      "part": "part_5",
+      "triangles": 1980,
+      "watertight": true,
+      "winding": true,
+      "degenerate": 0
+    }
+  ]
+}

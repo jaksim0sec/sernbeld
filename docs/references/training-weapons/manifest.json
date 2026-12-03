@@ -1,0 +1,22 @@
+{
+  "training_sword_v2.glb": {
+    "sha256": "6eda99421cebade472b48c06546f7e6be86750070d8f233baf58a060f593e43c",
+    "bytes": 644036,
+    "intendedRepoPath": "assets/models/weapons/training_sword_v2.glb"
+  },
+  "training_bow_v3.glb": {
+    "sha256": "b412184082d96211490728bbea6c2c4346d99b90f3791965dd5a5b08ac13d24a",
+    "bytes": 1009236,
+    "intendedRepoPath": "assets/models/weapons/training_bow_v3.glb"
+  },
+  "training_staff_v3.glb": {
+    "sha256": "af958dd3a9bbb4a10dd5e184bc94453a6514dcd3f8d92d2a1d933a00f3ba377f",
+    "bytes": 890976,
+    "intendedRepoPath": "assets/models/weapons/training_staff_v3.glb"
+  },
+  "training_greatsword_v3.glb": {
+    "sha256": "b065e885263c03961084d52fa5bfa019c18fb2c4cde30d31e3631f57132a7a2c",
+    "bytes": 632896,
+    "intendedRepoPath": "assets/models/weapons/training_greatsword_v3.glb"
+  }
+}
