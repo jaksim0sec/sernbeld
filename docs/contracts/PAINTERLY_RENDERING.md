@@ -1,6 +1,6 @@
 # Painterly Anime v1 — 세른벨드 표준 셰이더
 
-사용자가 선택한 `sernbeld-shader-lab.html`의 실험 모드(SERN_PAINT)를 자연 환경의 시각 기준으로 삼는다. 플레이어의 기존 얼굴·헤어 등 표현과 해골의 회화적 명암을 모두 보존하면서 공통 조명과 색채 언어를 공유한다. 표준의 원본은 [painterly-standard.js](../../src/render/materials/painterly-standard.js)이며, 현 게임 적용은 별도 통합 작업이다.
+사용자가 선택한 `sernbeld-shader-lab.html`의 실험 모드(SERN_PAINT)를 자연 환경의 시각 기준으로 삼는다. 플레이어의 기존 얼굴·헤어 등 표현과 해골의 회화적 명암을 모두 보존하면서 공통 조명과 색채 언어를 공유한다. 표준의 원본은 [painterly-standard.js](../../src/render/materials/painterly-standard.js)이며, 게임 및 모션랩에 T2–T3 연결했다. 시각·기기·성능 승인은 미완료이며 캐릭터 프로파일은 시안이다.
 
 ## 공용 계약
 

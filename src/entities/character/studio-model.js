@@ -1,3 +1,4 @@
+import {applyPainterlyCharacterFinish} from '../../render/materials/painterly-standard.js';
 import {gaitPhaseStep,gripFrame} from './avatar-motion.js';
 import {createSchoolyardMotion} from './schoolyard-motion.js';
 import {createClothingController} from './clothing/registry.js';
@@ -6,7 +7,7 @@ import {STUDIO_SKIN_TONE_GLSL} from './studio-geometry.js';
 // Immutable geometry attributes can be shared by identical character profiles.
 const geometryPools=new WeakMap();
 // Native Three.js skinning of the supplied studio geometry. One material/draw per character.
-export function createStudioModel(T, factory, profile, {scale=1,clothing=true}={}){
+export function createStudioModel(T, factory, profile, {scale=1,clothing=true,painterlyEnvironment=null}={}){
  const built=factory.build(profile),{body,features,palette,blush,cheek}=built,data=body.data;
  const group=new T.Group(),model=new T.Group();group.add(model);group.scale.setScalar(scale);
  group.name='SERNBELD Studio Character';group.userData.appearance=profile;
@@ -165,6 +166,7 @@ export function createStudioModel(T, factory, profile, {scale=1,clothing=true}={
   gl_FragColor=vec4(mix(vColor,skin,vSkin),1.);
   #include <colorspace_fragment>
  }`});
+ applyPainterlyCharacterFinish(T,material,painterlyEnvironment,'skin',{position:'transformed',normal:'vn',local:'vLocal',strength:'mix(.18,.55,vSkin)'});
  const mesh=new T.SkinnedMesh(geometry,material);mesh.name='studio-body-and-face';
  model.add(mesh);model.updateMatrixWorld(true);
  const skeleton=new T.Skeleton(bones);
@@ -214,7 +216,8 @@ export function createStudioModel(T, factory, profile, {scale=1,clothing=true}={
  const coverAttribute=new T.BufferAttribute(new Uint8Array(geometry.attributes.position.count),1,true);
  geometry.setAttribute('aClothCover',coverAttribute);
  const hair=attachStudioHair(T,factory,body,profile,B.head);
- const api={hair,group,model,mesh,B,bones,skeleton,data,rest,units,profile,bodyVertexCount,garmentBakes:factory.source.garmentBakes?.[profile.body],garmentLayers:factory.source.garmentLayers?.[profile.body],shirtAsset:factory.source.defaultShirts?.[profile.body],pantsAsset:factory.source.defaultPants?.[profile.body],speed:0,talk:0,phase:0,pose,grip,
+ if(hair)applyPainterlyCharacterFinish(T,hair.mesh.material,painterlyEnvironment,'hair',{normal:'vHairNormal',local:'vHairSurface',strength:'.5'});
+ const api={painterlyEnvironment,hair,group,model,mesh,B,bones,skeleton,data,rest,units,profile,bodyVertexCount,garmentBakes:factory.source.garmentBakes?.[profile.body],garmentLayers:factory.source.garmentLayers?.[profile.body],shirtAsset:factory.source.defaultShirts?.[profile.body],pantsAsset:factory.source.defaultPants?.[profile.body],speed:0,talk:0,phase:0,pose,grip,
   setLOD(i){distanceLOD=Math.max(0,Math.min(2,i|0));applyIndex();api.clothing.setLOD(distanceLOD);hair?.setLOD(distanceLOD);},
   get lodLevels(){return lodIndex.map(i=>i.count/3);},
   setShadow(on){mesh.castShadow=on;if(hair)hair.mesh.castShadow=on;},

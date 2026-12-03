@@ -17,9 +17,9 @@ export function createWorldAssetMaterialAdapter(T,makeLitMaterial){
    (!m.map||(g.attributes.uv&&(m.map.channel??0)===0&&m.map.colorSpace===T.SRGBColorSpace))&&
    (!m.vertexColors||!!g.attributes.color);
  }
- function convert(source,g,flat){
+ function convert(source,g,flat,profile){
   if(!supported(source,g))return source;
-  const vertex=!!source.vertexColors,texture=source.map,variant=(vertex?1:0)|(flat?2:0);
+  const vertex=!!source.vertexColors,texture=source.map,variant=profile+":"+((vertex?1:0)|(flat?2:0));
   let variants=cache.get(source);
   if(!variants)cache.set(source,variants=new Map());
   if(variants.has(variant))return variants.get(variant);
@@ -51,7 +51,7 @@ export function createWorldAssetMaterialAdapter(T,makeLitMaterial){
    uniforms.uAssetEmission={value:display(source.emissive.clone().multiplyScalar(source.emissiveIntensity))};
    head+='uniform vec3 uAssetEmission;';body+='extra+=uAssetEmission;';
   }
-  const material=makeLitMaterial({uniforms,head,vhead,vbody,body,side:source.side});
+  const material=makeLitMaterial({uniforms,head,vhead,vbody,body,side:source.side,surfaceProfile:profile});
   if(texture)material.uniforms.uAssetMap.value=texture;
   material.name=source.name;
   material.visible=source.visible;
@@ -60,7 +60,7 @@ export function createWorldAssetMaterialAdapter(T,makeLitMaterial){
   variants.set(variant,material);
   return material;
  }
- function adapt(root){
+ function adapt(root,profile="world"){
   root.traverse(mesh=>{
    if(!mesh.isMesh||!mesh.geometry)return;
    const g=mesh.geometry,materials=Array.isArray(mesh.material)?mesh.material:[mesh.material];
@@ -68,7 +68,7 @@ export function createWorldAssetMaterialAdapter(T,makeLitMaterial){
    // Some authored equipment omits NORMAL. Build it once for the shadow
    // vertex path, preserving flat shading with geometric fragment normals.
    if(!g.attributes.normal){g.computeVertexNormals();g.userData.worldAssetGeneratedNormals=true;}
-   const converted=materials.map(m=>convert(m,g,!!m?.flatShading||!!g.userData.worldAssetGeneratedNormals));
+   const converted=materials.map(m=>convert(m,g,!!m?.flatShading||!!g.userData.worldAssetGeneratedNormals,profile));
    mesh.material=Array.isArray(mesh.material)?converted:converted[0];
   });
   return root;
@@ -76,7 +76,7 @@ export function createWorldAssetMaterialAdapter(T,makeLitMaterial){
  function solid(hex){
   if(!solids.has(hex)){
    const material=makeLitMaterial({uniforms:{uAssetBase:{value:display(new T.Color(hex))}},
-    head:'uniform vec3 uAssetBase;',body:'alb=uAssetBase;'});
+    head:'uniform vec3 uAssetBase;',body:'alb=uAssetBase;',surfaceProfile:'metal'});
    material.userData.worldAssetMaterial=true;
    solids.set(hex,material);
   }

@@ -99,7 +99,7 @@ vec3 paintDisplay(vec3 c){c=max(c,vec3(0.));return mix(c*12.92,1.055*pow(c,vec3(
 `;
 // Water optics remain a surface-specific extension of the common palette.
 export const PAINTERLY_WATER_GLSL = `
-vec3 paintWater(vec3 wp,float depth,vec3 shallow,vec3 deep,float waveScale,float flow){
+vec3 paintWater(vec3 wp,float depth,vec3 shallow,vec3 deep,float waveScale,float flow,float sun){
   vec3 V=normalize(cameraPosition-wp); float dist=length(cameraPosition-wp);
   vec2 q=wp.xz*.038*waveScale;
   float n1=texture2D(uNoise,q+vec2(uTime*.018,uTime*.009)*flow).g;
@@ -112,7 +112,7 @@ vec3 paintWater(vec3 wp,float depth,vec3 shallow,vec3 deep,float waveScale,float
   vec3 N=normalize(vec3(wave.x,1.,wave.y)); float fres=pow(1.-clamp(dot(N,V),0.,1.),4.5);
   fres=mix(fres,smoothstep(.05,.10,fres)*.35+smoothstep(.26,.34,fres)*.65,uPWater);
   vec3 R=reflect(-V,N);R.y=abs(R.y);
-  vec3 body=mix(shallow,deep,smoothstep(0.,1.,depth))*vec3(1.04,1.01,.96);
+  vec3 body=mix(shallow,deep,smoothstep(0.,1.,depth))*mix(vec3(.67,.80,.9),vec3(1.04,1.01,.96),sun);
   body*=.93+.12*n1+.035*r2*near;
   vec3 col=mix(body,paintSky(R),.12+.73*fres);
   float glint=max(dot(reflect(-uSunDir,N),V),0.);
@@ -121,8 +121,10 @@ vec3 paintWater(vec3 wp,float depth,vec3 shallow,vec3 deep,float waveScale,float
   spec=mix(spec,sparkle*.85+pow(glint,39.)*.05,uPWater);
   float bands=fract(depth*3.+n1*.35);
   col+=body*.12*smoothstep(0.,.04,bands)*(1.-smoothstep(.04,.10,bands))*(1.-smoothstep(.55,1.,depth))*uPWater;
-  return col+vec3(1.,.91,.75)*spec*uDay;
-}`;
+  return col+vec3(1.,.91,.75)*spec*sun*uDay;
+}
+vec3 paintWater(vec3 wp,float depth,vec3 shallow,vec3 deep,float waveScale,float flow){return paintWater(wp,depth,shallow,deep,waveScale,flow,1.);}
+`;
 // Reuse the live world's uniform objects; do not run a separate clock.
 // The lab's haze multiplier of five is a scene-scale calibration, not a universal constant.
 export function createPainterlyEnvironment(T,shared={}, {hazeMultiplier=5}={}){
@@ -198,4 +200,21 @@ void main(){
  gl_FragColor=vec4(clamp(paintAtmos(col,vPaintWorld,uAtmos),0.,1.),1.);
 }`});
   mat.userData.painterly={id:PAINTERLY_ID,profile:kind};return mat;
+}
+
+// Retain authored face masks, hair flow and fabric detail while sharing world colour.
+export function applyPainterlyCharacterFinish(T,material,environment,kind,{position='position',normal='vec3(0.,0.,1.)',local='vec3(0.)',strength='.65'}={}){
+ if(!environment)return material;
+ const profile=PAINTERLY_PROFILES[kind];if(!profile)throw new RangeError('Unknown painterly profile: '+kind);
+ if(!material.vertexShader.includes('gl_Position=')||!material.fragmentShader.includes('#include <colorspace_fragment>'))throw Error('Unsupported authored surface shader');
+ Object.assign(material.uniforms,environment,{uPaintSurface:{value:new T.Vector4(...profile.light)},uPaintAtmos:{value:new T.Vector2(...profile.atmos)}});
+ material.vertexShader='varying vec3 vPainterlyWorld;\n'+material.vertexShader.replace('gl_Position=','vPainterlyWorld=(modelMatrix*vec4('+position+',1.)).xyz;gl_Position=');
+ material.fragmentShader='varying vec3 vPainterlyWorld;\nuniform vec4 uPaintSurface;uniform vec2 uPaintAtmos;\n'+PAINTERLY_GLSL+material.fragmentShader.replace('#include <colorspace_fragment>',`
+ vec3 paintBase=paintDisplay(gl_FragColor.rgb);
+ vec3 paintN=normalize(transpose(mat3(viewMatrix))*normalize(${normal}));
+ vec3 paintSurface=paintLight(vPainterlyWorld,${local},paintBase,paintN,1.,1.,0.,uPaintSurface);
+ float paintMix=clamp((${strength})+.20*(1.-uDay),0.,1.);
+ gl_FragColor.rgb=clamp(paintAtmos(mix(paintBase*uSunCol,paintSurface,paintMix),vPainterlyWorld,uPaintAtmos),0.,1.);
+ `);
+ material.userData.painterly={id:PAINTERLY_ID,profile:kind,authoredSurface:true};material.needsUpdate=true;return material;
 }

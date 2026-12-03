@@ -18,3 +18,7 @@ BONE-001, HAIR-11260710, GARMENT-001 및 기타 관련 점유 조정 후, 실제
 시각 승인 후에만 전역 기본값으로 승격. 낮·노을·밤/실내·그늘/수면·수중, 다수 개체, 모바일 프레임시간·draw calls·shader compile, PWA/build 및 실제 플레이 검증. 별도 셰이더 중복을 줄이되 기존 특수 표면은 보존.
 
 다음: RENDER-001/T2 착수 전 WORLD-002 경로 점유 조정. T1 generic Three shader compile/visual 검증 및 실제 연구실 장면 A/B를 함께 확인. 기존 승인 범위를 넘어서는 캐릭터 프로파일·전역 교체는 미승인.
+
+## T2–T3 runtime application (user explicitly authorized)
+- **INTEGRATED / PARTIAL**. Terrain, grass, trees, far impostors, props, water, supported GLB equipment and bone materials use common painterly lighting/atmosphere. Water bake sun visibility and underwater absorption retained. Studio face/body, hair and garment shaders retain authored surface calculations and add common painterly finish in game and lab. Creator preview without environment is unchanged. No geometry, rig, world layout or combat changes. Legacy lamp geometry is not restored; local active scene lamp sources are not wired yet. Character blend and haze ×5 are provisional.
+- Shared world/game/PWA and garment-pose scope transferred; existing verification gates retained. Cache bumped and new module precached. V8 syntax checks on modified sources PASS (ESM imports stripped for parsing); generated game.js assembled by exact source concatenation after checking baseline parity. Actual Three/WebGL runtime, full infra, device and deployment NOT RUN. Do not claim visual approval or completion until real game comparison.

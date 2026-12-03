@@ -12,7 +12,7 @@
 
 ## P1 · 안정화와 필수 검증
 
-- [ ] **Painterly Anime 표준 셰이더 통합 (RENDER-001)**: [T1~T4](../tasks/active/RENDER-001.md), [공용 계약](../contracts/PAINTERLY_RENDERING.md). T1 모듈/원본 GLSL 비교 PASS 범위 보존; WORLD-002/BONE-001 점유 조정 후 실월드와 캐릭터 연결, 실제 Three 컴파일·시각 승인·모바일 성능·최종 검증.
+- [ ] **Painterly Anime 표준 셰이더 통합 (RENDER-001)**: [T1~T4](../tasks/active/RENDER-001.md), [공용 계약](../contracts/PAINTERLY_RENDERING.md). T1 모듈/원본 GLSL 비교 PASS 범위 보존; T2–T3 런타임 연결 및 PWA 갱신, 실제 Three 컴파일·시각 승인·모바일 성능·최종 검증 미완료.
 
 - [ ] **정식 훈련 장비 및 기본 공격 통일** ([STAT-001](../tasks/active/STAT-001.md)): 네 무기군의 등록 장비·무마력 기본 공격 및 임시 장비 저장 이관, 실제 GLB 장착과 랩/실월드 피해·발사체·조작 브라우저 검증. 레거시 찌르기는 저장 호환용으로 보존하고 신규 스킬 선택에서 제외. 로컬 실행·실기기 NOT RUN.
 

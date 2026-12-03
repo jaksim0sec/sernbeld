@@ -2295,7 +2295,7 @@ function impostorMaterial(bake) {
         vec3 N=normalize(vRight*n.x+vec3(0.,1.,0.)*n.y+vToCam*n.z);
         vec3 alb=a.rgb*mix(vec3(.92,1.,.95),vec3(1.06,1.,.9),vHue);
         float sh=inWorld(vBase.xz)>.5?smoothstep(.12,.88,texture2D(uBake,bakeUV(vBase.xz)).r):1.;
-        vec3 col=toonLight(alb,N,sh,1.,0.);
+        vec3 col=toonLightAt(vW,alb,N,sh,1.,0.);
         col=applyAtmos(col,vW);
         gl_FragColor=vec4(clamp(col,0.,1.),1.);
       }`
@@ -2538,7 +2538,7 @@ function grassMaterial(tex) {
         alb=mix(alb,vFlowerCol*(.85+.25*tx.r),tx.g*vFlower);
         vec3 N=normalize(mix(vN,vec3(0.,1.,0.),.5));
         float bs=smoothstep(.12,.88,texture2D(uBake,bakeUV(vWorld.xz)).r);
-        vec3 col=toonLight(alb,N,min(getShadowMask(),bs),mix(.62,1.,vY),0.);
+        vec3 col=toonLightAt(vWorld,alb,N,min(getShadowMask(),bs),mix(.62,1.,vY),0.);
         col=applyAtmos(col,vWorld);
         gl_FragColor=vec4(clamp(col,0.,1.),1.);
       }`
@@ -6699,9 +6699,9 @@ var MODELS = {
   ])
 };
 const worldAssetMaterials=createWorldAssetMaterialAdapter(three_module_exports,makeLitMaterial);
-async function loadWorldLitGltf(url){
+async function loadWorldLitGltf(url,profile="metal"){
   const gltf=await new GLTFLoader().loadAsync(url);
-  worldAssetMaterials.adapt(gltf.scene);
+  worldAssetMaterials.adapt(gltf.scene,profile);
   return gltf;
 }
 const attachTrainingVisual=createTrainingPresentation(three_module_exports,loadWorldLitGltf);
@@ -8358,7 +8358,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   const [studioSource,studioLod]=await Promise.all([loadStudioSource(),loadStudioLod()]);
   studioSource.lod=studioLod;
   const studioFactory=createStudioGeometry(studioSource);
-  const makeCharacter=(profile,options)=>createStudioModel(characterTypes,studioFactory,profile,options);
+  const makeCharacter=(profile,options)=>createStudioModel(characterTypes,studioFactory,profile,{...options,painterlyEnvironment:shared});
   const player=new Player(createPlayerStats(undefined,{lab:true})),rig=new CameraRig(camera),movementCamera=new MovementCameraFollow(),ui=new GameUI();
   const input=new Input(canvas2,{stickEl:hud.el.stick,jumpEl:hud.el.jump,atkEl:$("atk"),sprintEl:$("sprint"),onAnyInput:()=>hud.hideHint()});
   const view=new ViewModel(camera),combat=new Combat({player,rig,ui,view,lab:true,thrustProfile:{basePower:10,reach:2.1,height:.85},mastery:()=>({physicalControl:3})});
@@ -8702,6 +8702,8 @@ async function boot() {
   const camera = new PerspectiveCamera(65, innerWidth / innerHeight, 0.2, 14e3);
   camera.rotation.order = "YXZ";
   if(lab){
+    shared.uNoise.value=makeNoiseTexture();
+    shared.uSunDir.value.set(-.45,.63,.63).normalize();
     await bootMotionLab({renderer,scene,camera,canvas2});return;
   }
   hud.progress(0.01, "\uC9C8\uAC10\uC744 \uADF8\uB9AC\uB294 \uC911");
@@ -8827,7 +8829,7 @@ async function boot() {
   const [studioSource,studioLod]=await Promise.all([loadStudioSource(),loadStudioLod()]);
   studioSource.lod=studioLod;
   const studioFactory=createStudioGeometry(studioSource);
-  const makeCharacter=(profile,options)=>createStudioModel(characterTypes,studioFactory,profile,options);
+  const makeCharacter=(profile,options)=>createStudioModel(characterTypes,studioFactory,profile,{...options,painterlyEnvironment:shared});
   const folk = new Townsfolk(scene, region, makeCharacter);
   folk.settle(clock.hour);
   const society = new Society({ ui, clock, folk, region });
@@ -9001,7 +9003,7 @@ async function boot() {
    const [motions,{createLabCombatant},{loadSkeletonRig,createSkeletonRig},{createSerneldVisuals,addSerneldArmor}]=await Promise.all([
     worldMotions,import('./src/entities/character/lab-combatant.js'),import('./src/entities/character/skeleton-rig.js'),import('./src/entities/character/serneld-visuals.js')
    ]);
-   const skeleton=await loadSkeletonRig(loadWorldLitGltf);
+   const skeleton=await loadSkeletonRig(url=>loadWorldLitGltf(url,"bone"));
    mountWorldPlacements(scene,region.id,serneldPlacements.field,ruinMaterials);
    const scenery=createSerneldVisuals(three_module_exports,scene,storySites);
    let chamberMounted=false;

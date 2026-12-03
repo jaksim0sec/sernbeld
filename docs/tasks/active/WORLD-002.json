@@ -12,9 +12,6 @@
     "docs/core/TODO.md",
     "src/core/world-layout.js",
     "src/world/terrain-runtime.part.js",
-    "src/gameplay/gameplay.part.js",
-    "game.js",
-    "sw.js",
     "index.html",
     "tools/build-game.mjs",
     "tests/world-replacement.mjs",
@@ -31,7 +28,6 @@
     "tests/world-playability.mjs",
     "src/core/world-collision-runtime.js",
     "src/core/world-collision-legacy.js",
-    "src/render/world-render.part.js",
     "src/core/world-placement.js",
     "tests/world-collision-runtime.mjs",
     "tests/fixtures/world-placement-parity.mjs",
@@ -57,5 +53,5 @@
     "ITEM-001",
     "INFRA-001"
   ],
-  "next": "WORLD-002/T3: implementation integrated (starter facilities/residents, delivery, ledger, shared opponents, archived Kael scheduler); run actual Chromium gameplay/physics/combat/trade/save and PWA, verify outstanding boulder and combat rotation failures, device/visual/performance/30-minute soak and final gates; do not mark done before evidence."
+  "next": "WORLD-002/T3: implementation integrated (starter facilities/residents, delivery, ledger, shared opponents, archived Kael scheduler); run actual Chromium gameplay/physics/combat/trade/save and PWA, verify outstanding boulder and combat rotation failures, device/visual/performance/30-minute soak and final gates; do not mark done before evidence. Shared rendering paths transferred to RENDER-001/T2–T3; existing WORLD-002 verification gates unchanged."
 }

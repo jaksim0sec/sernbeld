@@ -10,7 +10,6 @@
     "src/entities/character/clothing/README.md",
     "tools/garment-quality-search.mjs",
     ".github/workflows/garment-quality.yml",
-    "src/entities/character/clothing/garment-pose.js",
     "src/entities/character/clothing/garment-binding.js",
     "tools/garment-motion-fit.mjs",
     ".github/workflows/garment-motion-fit.yml"
@@ -20,5 +19,5 @@
     "src/entities/character/clothing/README.md"
   ],
   "dependencies": [],
-  "next": "Compare native-weight retention candidates against actual lower-body pose sections, then integrate only a measured improvement with rebaked assets and existing validation gates."
+  "next": "Compare native-weight retention candidates against actual lower-body pose sections, then integrate only a measured improvement with rebaked assets and existing validation gates. Shared garment-pose.js transferred to RENDER-001/T3 for material finish only; existing garment validation unchanged."
 }

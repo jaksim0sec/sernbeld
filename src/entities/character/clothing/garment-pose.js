@@ -1,3 +1,4 @@
+import {applyPainterlyCharacterFinish} from '../../../render/materials/painterly-standard.js';
 // Reference-space dual-quaternion skinning driven by the final game bones.
 export function garmentSkinningGLSL(count,slots=4,linearBlend=0){
  if(!Number.isInteger(count)||count<1||count>64||![4,8].includes(slots))throw Error('Invalid garment bone palette');
@@ -124,6 +125,7 @@ export function createGarmentPart(T,actor,lease,id,materialFactory){
  let material,object;
  try{
   material=materialFactory(pose.uniforms,garmentSkinningGLSL(shared.boneIds.length,shared.slots,shared.poseLinearBlend??0));
+  applyPainterlyCharacterFinish(T,material,actor.painterlyEnvironment,'cloth',{position:id==='main'?'p':'transformed',normal:'C',local:'vRest',strength:'.5'});
   object=new T.Mesh(geometry,material);
   // Transform from the shared garment reference frame into the actor's
   // actual model-local coordinates; face morphs do not require a new binding.

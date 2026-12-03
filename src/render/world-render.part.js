@@ -1,3 +1,4 @@
+import {PAINTERLY_GLSL,PAINTERLY_WATER_GLSL,PAINTERLY_PROFILES,createPainterlyEnvironment} from './src/render/materials/painterly-standard.js';
 var shared = {
   uSunDir: { value: new Vector3(0, 1, 0) },
   uTime: { value: 0 },
@@ -19,6 +20,7 @@ var shared = {
   uDay: { value: 1 }
   // 0 normal render, 1 albedo, 2 world normal (impostor baking)
 };
+Object.assign(shared,createPainterlyEnvironment(three_module_exports,shared));
 var GLSL_WORLD = (
   /* glsl */
   `
@@ -32,52 +34,10 @@ vec2 bakeUV(vec2 p){ return ((p+W_HALF)/B_CELL+.5)/B_N; }
 float inWorld(vec2 p){ vec2 a=step(vec2(-W_HALF),p)*step(p,vec2(W_HALF)); return a.x*a.y; }
 `
 );
-var GLSL_ATMOS = (
-  /* glsl */
-  `
-uniform vec3 uSunDir;
-uniform float uTime, uWarm, uHazeK, uFogDens, uFogFall, uDay;
-uniform vec3 uSkyTint;
-uniform float uUnderwaterSurface;
-uniform sampler2D uNoise;
-vec3 skyRaw(vec3 d);
-vec3 skyBase(vec3 d){ return skyRaw(d)*uSkyTint; }
-vec3 skyRaw(vec3 d){
-  float y=max(d.y,0.0);
-  float cosT=clamp(dot(d,uSunDir),-1.,1.);
-  float ray=.75*(1.+cosT*cosT);
-  float g=.76, mie=(1.-g*g)/pow(max(.05,1.+g*g-2.*g*cosT),1.5);
-  float optical=1.0/(.14+y*1.9);
-  vec3 scatter=(1.-exp(-vec3(.24,.43,.9)*optical*.88))*ray;
-  vec3 col=mix(vec3(.73,.87,.92),vec3(.15,.46,.79),pow(y,.55));
-  col+=scatter*vec3(.034,.067,.115);
-  col+=vec3(1.,.72,.38)*exp(-y*11.)*(.08+.15*uWarm)*.35;
-  col+=mie*vec3(1.,.78,.50)*(.004+.008*uWarm)*exp(-y*.5);
-  return col;
-}
-// vivid anime grade: more chroma in the mid tones, shadows never go muddy
-vec3 grade(vec3 c){ float l=dot(c,vec3(.299,.587,.114)); c=mix(vec3(l),c,1.10); return c+vec3(.0,.008,.018)*(1.-smoothstep(.0,.45,l)); }
-vec3 hazeColor(vec3 dir){ return skyBase(normalize(vec3(dir.x,max(dir.y,0.0)*0.22+0.015,dir.z))); }
-vec3 applyAtmos(vec3 col, vec3 wp){
-  vec3 v=wp-cameraPosition; float d=length(v); vec3 dir=v/max(d,1e-3);
-  float aerial=1.0-exp(-d*uHazeK);
-  float a=uFogDens*exp(-uFogFall*max(cameraPosition.y,0.0));
-  float k=dir.y*uFogFall;
-  float tt=abs(k)>1e-4?(1.0-exp(-k*d))/k:d;
-  float hf=1.0-exp(-a*tt);
-  float f=1.0-(1.0-aerial)*(1.0-hf);
-  float l=dot(col,vec3(.299,.587,.114));
-  col=mix(col,vec3(l),f*0.06);
-  col=mix(col,hazeColor(dir),f);
-  if(cameraPosition.y<uUnderwaterSurface){
-    float wet=dir.y>0.001?min(d,(uUnderwaterSurface-cameraPosition.y)/dir.y):d;
-    float absorption=1.-exp(-max(0.,wet)*.22);
-    col=mix(col,col*vec3(.72,.91,.94),absorption);
-    col=mix(col,vec3(.12,.39,.43),1.-exp(-max(0.,wet)*.13));
-  }
-  return grade(col);
-}`
-);
+var GLSL_ATMOS = PAINTERLY_GLSL + `
+vec3 skyBase(vec3 d){return paintSky(d);}
+vec3 applyAtmos(vec3 col,vec3 wp){return paintAtmos(col,wp,vec2(1.));}
+`;
 var GLSL_GRASS = (
   /* glsl */
   `
@@ -96,7 +56,6 @@ float ign(vec2 fc){ return fract(52.9829189*fract(dot(fc,vec2(.06711056,.0058371
 var GLSL_TOON = (
   /* glsl */
   `
-uniform vec3 uSunCol, uShade;
 vec3 reliefNormal(vec3 n, vec3 p, float h){
   vec3 dx=dFdx(p), dy=dFdy(p);
   vec3 rx=cross(dy,n), ry=cross(n,dx);
@@ -106,18 +65,13 @@ vec3 reliefNormal(vec3 n, vec3 p, float h){
 }
 vec3 sat3(vec3 c,float s){ float l=dot(c,vec3(.299,.587,.114)); return mix(vec3(l),c,s); }
 // soft anime terminator, cool saturated shade, sky fill, warm rim on the light edge
-vec3 toonLight(vec3 alb, vec3 N, float sh, float ao, float eN){
-  float ndl=dot(N,uSunDir);
-  float diffuse=max(ndl,0.);
-  float lit=smoothstep(-.07+eN,.38+eN,ndl)*mix(.68,1.,diffuse)*sh;
-  vec3 col=mix(sat3(alb*uShade,1.35),alb*uSunCol,lit);
-  col+=alb*vec3(.035,.055,.075)*(.45+.55*max(N.y,0.));
-  col*=mix(.66,1.,ao);
-  col+=vec3(.10,.06,0.)*uWarm*lit*(1.-smoothstep(0.,.6,ndl))*.6;
-  return col;
-}`
+vec3 toonLightAt(vec3 wp,vec3 alb,vec3 N,float sh,float ao,float eN){return paintLight(wp,wp,alb,N,sh,ao,eN,vec4(1.));}
+`
 );
-function makeLitMaterial({ uniforms = {}, head = "", body, vhead = "", vbody = "", defines = {}, side = FrontSide, bakeable = false }) {
+function makeLitMaterial({ uniforms = {}, head = "", body, vhead = "", vbody = "", defines = {}, side = FrontSide, bakeable = false, surfaceProfile = "world" }) {
+  const profile=PAINTERLY_PROFILES[surfaceProfile];
+  if(!profile)throw Error("Unknown painterly surface "+surfaceProfile);
+  const glslVec=(n,values)=>`vec${n}(${values.map(v=>Number.isInteger(v)?v.toFixed(1):String(v)).join(",")})`;
   if (bakeable) defines = { ...defines, BAKEABLE: "" };
   const mat2 = new ShaderMaterial({
     lights: true,
@@ -173,8 +127,8 @@ function makeLitMaterial({ uniforms = {}, head = "", body, vhead = "", vbody = "
         #ifdef BAKEABLE
           if(uBakeMode>.5){ gl_FragColor=uBakeMode<1.5?vec4(alb*mix(.62,1.,ao),1.):vec4(N*.5+.5,1.); return; }
         #endif
-        vec3 col=toonLight(alb,N,min(getShadowMask(),shMul),ao,eN)+extra;
-        col=applyAtmos(col,vWorld);
+        vec3 col=paintLight(vWorld,${profile.space==="local"?"vObj":"vWorld"},alb,N,min(getShadowMask(),shMul),ao,eN,${glslVec(4,profile.light)})+extra;
+        col=paintAtmos(col,vWorld,${glslVec(2,profile.atmos)});
         gl_FragColor=vec4(clamp(col,0.,1.),1.);
       }`
     )
@@ -635,31 +589,8 @@ var WATER_COMMON = (
   uniform sampler2D uHeight, uBake;
   float terrainH(vec2 p){ return inWorld(p)>.5 ? texture2D(uHeight,gridUV(p)).r : -60.; }
   float sunVis(vec2 p){ return inWorld(p)>.5 ? smoothstep(.15,.85,texture2D(uBake,bakeUV(p)).r) : 1.; }
-  vec3 waterSurface(vec3 wp, float depth, vec3 shallow, vec3 deep, float waveScale, float flow){
-    vec3 V=normalize(cameraPosition-wp);
-    float dist=length(cameraPosition-wp);
-    vec2 q=wp.xz*.038*waveScale;
-    float n1=texture2D(uNoise,q+vec2(uTime*.018,uTime*.009)*flow).g;
-    float n2=texture2D(uNoise,q*1.7-vec2(uTime*.014,-uTime*.007)*flow).b;
-    vec2 ripples=vec2(dot(q,vec2(.83,.56)),dot(q,vec2(-.56,.83)));
-    float r1=texture2D(uNoise,ripples*vec2(2.8,7.2)+vec2(-.04,.025)*uTime*flow).b;
-    float r2=texture2D(uNoise,ripples*vec2(5.5,2.2)+vec2(.02,-.04)*uTime*flow).b;
-    float near=1.-smoothstep(32.,275.,dist);
-    float amp=.23*(1.-smoothstep(160.,1200.,dist)*.78);
-    vec2 wave=(vec2(n1,n2)-.5)*amp+(vec2(r1,r2)-.5)*near*.10;
-    vec3 N=normalize(vec3(wave.x,1.,wave.y));
-    float fres=pow(1.-clamp(dot(N,V),0.,1.),4.5);
-    vec3 R=reflect(-V,N); R.y=abs(R.y);
-    float sun=sunVis(wp.xz);
-    vec3 body=mix(shallow,deep,smoothstep(0.,1.,depth));
-    body*=mix(vec3(.67,.80,.9),vec3(1.04,1.01,.96),sun);
-    body*=.93+.12*n1+.035*r2*near;
-    vec3 col=mix(body,skyBase(R),.12+.73*fres);
-    float glint=max(dot(reflect(-uSunDir,N),V),0.);
-    float spec=pow(glint,170.)*.92+pow(glint,39.)*.085;
-    col+=vec3(1.,.91,.75)*spec*sun*uDay;
-    return col;
-  }
+  ${PAINTERLY_WATER_GLSL}
+  vec3 waterSurface(vec3 wp,float depth,vec3 shallow,vec3 deep,float waveScale,float flow){return paintWater(wp,depth,shallow,deep,waveScale,flow,sunVis(wp.xz));}
 `
 );
 function waterMaterial(fragment2, opts = {}) {

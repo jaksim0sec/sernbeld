@@ -8,7 +8,14 @@
     "tests/painterly-standard.mjs",
     "docs/contracts/PAINTERLY_RENDERING.md",
     "docs/tasks/active/RENDER-001.md",
-    "docs/tasks/active/RENDER-001.json"
+    "docs/tasks/active/RENDER-001.json",
+    "src/render/world-render.part.js",
+    "src/gameplay/gameplay.part.js",
+    "game.js",
+    "sw.js",
+    "src/render/gltf-world-material.js",
+    "src/entities/character/studio-model.js",
+    "src/entities/character/clothing/garment-pose.js"
   ],
   "contracts": [
     "docs/contracts/PAINTERLY_RENDERING.md",
@@ -20,5 +27,5 @@
     "HAIR-11260710",
     "GARMENT-001"
   ],
-  "next": "RENDER-001/T2: coordinate world-render scope with WORLD-002; real Three shader/scene A/B and natural world integration, preserving existing water/bake/LOD; T3 character visual approval and T4 final gates remain."
+  "next": "RENDER-001/T2–T3: runtime wiring integrated; actual Chromium shader compilation and visual checks, user evaluation, mobile performance and final gates remain."
 }
