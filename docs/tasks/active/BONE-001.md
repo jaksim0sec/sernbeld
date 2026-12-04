@@ -114,3 +114,8 @@ User accepted only the direction of v2, not its final shape. [Stage 1 proportion
 ## 상급 조형 보강 — 종족 정체성 보존 (2026-12-04)
 
 [수정 전·1차·2차 및 계층 비교](../../references/skeleton-proportions/README.md#high-rank--form-refinement-without-species-redesign-2026-12-04). 상급 2.10m/8등신과 하반신 피벗 유지, 어깨 간격 37.62→43.22cm, 흉곽 상부 확장·하부 수렴, 기존 두개골·사지·골반 국소 변형, 팔 자세 소폭 조정. 하악 등 새 파츠·색·토폴로지 추가 없음. 격리 JS 구조/치수 PASS, CPU 시각 PARTIAL; 실게임 셰이더·장착·동작·충돌·실기기·인프라 NOT RUN. 2차안 사용자 평가 대기, 기존 런타임 및 하·중급 유지.
+
+
+## 하·중급 국소 조정 (2026-12-04)
+
+[독립 하·중급 GLB 및 계층 비교](../../references/skeleton-proportions/README.md#minor-lowmid-rank-adjustment-2026-12-04). 하급 기존 대비 균일 95% (1.156→1.098m), 중급 대퇴골·정강이 축 직교 두께 4~12% 보강, 높이·관절·다른 메시 보존. 상급 및 런타임 변경 없음. 격리 JS 수치·구조 PASS, CPU 시각 PARTIAL; 게임·장착·동작·실기기·인프라 NOT RUN. 정확한 변형 강도는 잠정, 사용자 평가 대기.

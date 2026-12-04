@@ -11,9 +11,13 @@
       "docs/references/skeleton-proportions/mid-study-comparison.png",
       "docs/references/skeleton-proportions/mid-proportion.mjs",
       "docs/references/skeleton-proportions/skeleton_mid_proportion.glb",
-      "docs/references/skeleton-proportions/mid-proportion-comparison.png"
+      "docs/references/skeleton-proportions/mid-proportion-comparison.png",
+      "docs/references/skeleton-proportions/skeleton_mid_minor.glb",
+      "docs/references/skeleton-proportions/tier-minor.mjs",
+      "docs/references/skeleton-proportions/tier-minor-comparison.png",
+      "docs/references/skeleton-proportions/low-mid-minor-comparison.png"
     ],
-    "approval": "Proportion-only stage 1 candidate; v2 not approved as finished body. Shape sculpting, visual approval, animation and runtime remain open.",
+    "approval": "Minor mid-rank review candidate; visual and runtime approval open; previous candidates retained.",
     "checks": [
       {
         "criterion": "Character style and hardware validation",
@@ -27,6 +31,11 @@
       },
       {
         "criterion": "Stage 1 geometry and front/side proportion study; local anatomical shape deferred",
+        "result": "PARTIAL",
+        "evidence": "docs/references/skeleton-proportions/README.md"
+      },
+      {
+        "criterion": "Minor mid adjustment: dimensions, preserved hierarchy/colors/indices and actual three-view render",
         "result": "PARTIAL",
         "evidence": "docs/references/skeleton-proportions/README.md"
       }
@@ -45,9 +54,13 @@
       "docs/references/skeleton-proportions/body-targets.json",
       "docs/references/skeleton-proportions/tier-proportion.mjs",
       "docs/references/skeleton-proportions/skeleton_low_proportion.glb",
-      "docs/references/skeleton-proportions/tier-proportion-comparison.png"
+      "docs/references/skeleton-proportions/tier-proportion-comparison.png",
+      "docs/references/skeleton-proportions/skeleton_low_minor.glb",
+      "docs/references/skeleton-proportions/tier-minor.mjs",
+      "docs/references/skeleton-proportions/tier-minor-comparison.png",
+      "docs/references/skeleton-proportions/low-mid-minor-comparison.png"
     ],
-    "approval": "Proportion-only candidate; local anatomical sculpting and runtime approval remain open.",
+    "approval": "Minor low-rank review candidate; visual and runtime approval open; previous candidates retained.",
     "checks": [
       {
         "criterion": "Actual mesh height, head count, sole and original hierarchy/color/index preservation",
@@ -58,10 +71,15 @@
         "criterion": "Three-view CPU visual review; final art and runtime",
         "result": "PARTIAL",
         "evidence": "docs/references/skeleton-proportions/README.md"
+      },
+      {
+        "criterion": "Minor low adjustment: dimensions, preserved hierarchy/colors/indices and actual three-view render",
+        "result": "PARTIAL",
+        "evidence": "docs/references/skeleton-proportions/README.md"
       }
     ],
     "collision": "decorative",
-    "units": "m; Y-up; +Z forward; 1.156 m",
+    "units": "m; Y-up; +Z forward; minor review 1.098 m",
     "pivot": "Ground origin, original named rigid joint hierarchy retained"
   },
   {
