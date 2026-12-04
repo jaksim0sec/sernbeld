@@ -2173,11 +2173,15 @@ function smoothPts(pts) {
    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vGN; varying vec3 vGV;').replace('#include <project_vertex>','#include <project_vertex>\n#ifdef USE_SKINNING\nvGN = normalize(normalMatrix * objectNormal);\n#else\nvGN = normalize(normalMatrix * normal);\n#endif\nvGV = -mvPosition.xyz;');
    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vGN; varying vec3 vGV; uniform vec3 uCol; uniform float uA;').replace('#include <opaque_fragment>','float fr = 1.0 - abs(dot(normalize(vGN), normalize(vGV))); outgoingLight = uCol * (0.12 + pow(fr, 2.2) * 1.6) * uA;\n#include <opaque_fragment>');
   };mat.customProgramCacheKey=()=> 'source-gesture-ghost';
-  const skeletons=[];
+  // Clothing meshes often share the same source skeleton. One independent
+  // skeleton per source skeleton and snapshot is sufficient, including its GPU bone texture.
+  const skeletons=[],rebound=new Map();
   for(let i=0;i<a.length;i++){const o=a[i],p=b[i];if(!o.isMesh)continue;
    p.material=mat;p.castShadow=false;p.receiveShadow=false;p.renderOrder=7;p.frustumCulled=false;
    if(o.isSkinnedMesh){const bones=o.skeleton.bones.map(x=>map.get(x));if(bones.some(x=>!x)){p.visible=false;continue;}
-    const sk=new THREE.Skeleton(bones,o.skeleton.boneInverses.map(x=>x.clone()));p.bind(sk,o.bindMatrix.clone());skeletons.push(sk);}
+    let sk=rebound.get(o.skeleton);
+    if(!sk){sk=new THREE.Skeleton(bones,o.skeleton.boneInverses.map(x=>x.clone()));rebound.set(o.skeleton,sk);skeletons.push(sk);}
+    p.bind(sk,o.bindMatrix);}
   }
   copy.name='gesture-afterimage';
   return {model,copy,a,b,u,mat,skeletons,sourceSkeletons:a.map(o=>o.skeleton),busy:false};
@@ -2185,13 +2189,26 @@ function smoothPts(pts) {
  function destroyGhostSlot(slot){
   slot.copy.removeFromParent();slot.mat.dispose();slot.skeletons.forEach(x=>x.dispose());
  }
- function ghost(col,lifeTime=.45,k=1.6){
-  if(isNeutralEffect())return;
+ function validGhostSlots(){
   const model=actor.model,nodes=[];model.traverse(o=>nodes.push(o));
   // Invalidate idle snapshots if outfit, geometry or skeleton identity changes.
   const matches=slot=>slot.model===model&&slot.a.length===nodes.length&&slot.a.every((o,i)=>o===nodes[i]&&(!o.isMesh||o.geometry===slot.b[i].geometry)&&o.skeleton===slot.sourceSkeletons[i]);
   for(let i=ghostPool.length-1;i>=0;i--)if(!ghostPool[i].busy&&!matches(ghostPool[i])){destroyGhostSlot(ghostPool[i]);ghostPool.splice(i,1);}
-  let slot=ghostPool.find(x=>!x.busy&&matches(x));
+  return ghostPool.filter(matches);
+ }
+ function prepareGhostSlot(time){
+  // Actual-world gear is lazy. Spread the original snapshot allocation over
+  // existing windup frames rather than introducing an equipment-load hitch.
+  if(!persistent||!actualWeapon||neutralFx||quality<=0)return;
+  const count=id==='dash'?3:id==='backstep'?2:0;
+  const first=id==='dash'?.22:.14;
+  if(!count||time>=first||ghostPool.filter(s=>!s.busy).length>=count)return;
+  try{if(validGhostSlots().filter(s=>!s.busy).length<count)ghostPool.push(makeGhostSlot());}catch{/* The existing on-demand path remains authoritative. */}
+ }
+ function ghost(col,lifeTime=.45,k=1.6){
+  if(isNeutralEffect())return;
+  const model=actor.model;
+  let slot=validGhostSlots().find(x=>!x.busy);
   if(!slot){slot=makeGhostSlot();ghostPool.push(slot);}
   const {copy,a,b,u}=slot;slot.busy=true;
   u.uCol.value.copy(HDR(col,k));u.uA.value=1;
@@ -2354,6 +2371,7 @@ function smoothPts(pts) {
   CHAR.T.pelvisPos.copy(local(actor.B.pelvis.getWorldPosition(V())));CHAR.rig.wp[0].copy(local(actor.B.head.getWorldPosition(V())));
  }
  function update(time,dt=0){
+  prepareGhostSlot(time);
   syncEffectAnchors();
   if(prev<0)castGround=(castAim?getGround?.(actorOrigin):undefined)??actorOrigin.y;
   fxGround=castGround;
