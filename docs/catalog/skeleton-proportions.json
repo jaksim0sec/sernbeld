@@ -120,9 +120,13 @@
       "docs/references/skeleton-proportions/skeleton_high_form.glb",
       "docs/references/skeleton-proportions/high-form-comparison.png",
       "docs/references/skeleton-proportions/high-form-tier-comparison.png",
-      "docs/references/skeleton-proportions/high-form.mjs"
+      "docs/references/skeleton-proportions/high-form.mjs",
+      "docs/references/skeleton-proportions/skeleton_high_painterly_1.glb",
+      "docs/references/skeleton-proportions/skeleton_high_painterly_2.glb",
+      "docs/references/skeleton-proportions/high-painterly-comparison.png",
+      "docs/references/skeleton-proportions/high-painterly.mjs"
     ],
-    "approval": "Eight-head form-refinement pass 2 review candidate; user visual approval and runtime integration open; prior candidates retained.",
+    "approval": "High-rank painterly palette A/B study; previous form retained; art and runtime approval open.",
     "checks": [
       {
         "criterion": "Actual mesh height, head count, sole and original hierarchy/color/index preservation",
@@ -151,6 +155,11 @@
       },
       {
         "criterion": "Preserve species identity, eight-head geometry and lower-body pivots; two actual CPU render passes and tier comparison",
+        "result": "PARTIAL",
+        "evidence": "docs/references/skeleton-proportions/README.md"
+      },
+      {
+        "criterion": "Color-only A/B, non-color binary and geometry preservation, same-light CPU render",
         "result": "PARTIAL",
         "evidence": "docs/references/skeleton-proportions/README.md"
       }

@@ -124,3 +124,8 @@ User accepted only the direction of v2, not its final shape. [Stage 1 proportion
 ## 중급 대퇴골 추가 보강 (2026-12-04)
 
 [대퇴골 후속 GLB 및 비교](../../references/skeleton-proportions/README.md#mid-rank--femur-shaft-follow-up-2026-12-04). 기존 중급 대비 대퇴골 중앙 축 직교 두께 최대 35% 추가, 중앙 표본 평균 반경 26.06→35.05mm. 정강이 등 다른 메시, 키, 관절 위치, 하·상급, 런타임 유지. 격리 JS 구조 PASS, 실제 CPU 시각 PARTIAL; 게임·실기기·인프라 NOT RUN.
+
+
+## 상급 뼈 표면 색채 연구 (2026-12-04)
+
+[원본·따뜻한 아이보리·회보랏빛 아이보리 A/B](../../references/skeleton-proportions/README.md#high-rank--painterly-surface-palette-study-2026-12-04). 기존 명암을 기반으로 버텍스 색면을 재구성하고 어두운 289개 정점 보존, 9,982개 재채색. 위치·노멀·관절·비색상 바이너리 보존. PBR roughness .97 시안이나 공용 셰이더 반영 미확인. CPU 동일 조명 비교에서 색 변화 확인, 표면 매끈함은 남음. 격리 검사 PASS, 아트 PARTIAL, 게임 셰이더 및 실기기 NOT RUN. 런타임·하중급 유지.
