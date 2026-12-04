@@ -13,9 +13,9 @@ body > :is(#atk,#jump,#sprint,#skillSatellite) {
   min-width:0;min-height:0;touch-action:none;
 }
 body > #atk {--hud-size:4.75rem;--hud-right:.8159rem;--hud-bottom:.8159rem;--hud-icon:52%}
-body > #skillSatellite {--hud-size:3.75rem;--hud-right:7.2961rem;--hud-bottom:.7092rem;--hud-icon:46%}
-body > #sprint {--hud-size:3.25rem;--hud-right:5.2706rem;--hud-bottom:4.7462rem;--hud-icon:44%}
-body > #jump {--hud-size:2.875rem;--hud-right:2.3452rem;--hud-bottom:7.2372rem;--hud-icon:46%}
+body > #skillSatellite {--hud-size:3.75rem;--hud-right:6.5428rem;--hud-bottom:2.4011rem;--hud-icon:46%}
+body > #jump {--hud-size:3.25rem;--hud-right:3.8943rem;--hud-bottom:5.9855rem;--hud-icon:44%}
+body > #sprint {--hud-size:2.875rem;--hud-right:0.6162rem;--hud-bottom:7.9009rem;--hud-icon:46%}
 .bar {gap:.5rem;top:calc(env(safe-area-inset-top,0px) + .75rem);right:calc(env(safe-area-inset-right,0px) + .75rem)}
 .bar > button.hud-btn {width:2.75rem;height:2.75rem;min-width:2.75rem;min-height:2.75rem;position:relative;overflow:hidden}
 body > :is(#atk,#jump,#sprint,#skillSatellite) > svg,.bar > button.hud-btn > svg {
