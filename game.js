@@ -52206,7 +52206,17 @@ Object.assign(DRAW, {
     g.restore();
   }
 });
+// Transparent renders of the registered equipment and gatherable meshes.
+const itemThumbnails = new Set([
+  "aether_petal", "apprentice_dagger", "clear_crystal", "field_herb",
+  "mist_star", "pine_cap", "river_pebble", "roadside_mugwort",
+  "round_clover", "salt_star_herb", "seashell", "skeleton_archer_bow",
+  "skeleton_king_open_grimoire", "skeleton_mage_staff", "skeleton_soldier_sword", "sunpetal",
+  "training_bow", "training_greatsword", "training_sword", "training_wand",
+  "wave_cap_mushroom", "wind_blossom", "woodcutter_axe",
+]);
 function iconURL(id) {
+  if (itemThumbnails.has(id)) return `./assets/ui/items/${id}.webp`;
   if (cache.has(id)) return cache.get(id);
   const it = ITEMS[id];
   if(it.icon.svgPath){const url='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="'+it.icon.svgPath+'" fill="none" stroke="#d8dee4" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>');cache.set(id,url);return url;}

@@ -2,13 +2,21 @@
  * Version changes force a clean install; network-first fetches also refresh unchanged-SW deployments.
  * Never serve cached HTML or JS while the network returns a successful newer response.
  */
-const VERSION = 'sernbeld-pwa-264';
+const VERSION = 'sernbeld-pwa-265';
 const PREFIX = 'sernbeld-pwa-';
 const SHELL = VERSION + '-shell';
 const RUNTIME = VERSION + '-runtime';
 const BASE = new URL(self.registration.scope);
 const OFFLINE_FILES = [
   './', './index.html', './game.js', './pwa.js', './manifest.webmanifest',
+  './assets/ui/items/aether_petal.webp', './assets/ui/items/apprentice_dagger.webp', './assets/ui/items/clear_crystal.webp',
+  './assets/ui/items/field_herb.webp', './assets/ui/items/mist_star.webp', './assets/ui/items/pine_cap.webp',
+  './assets/ui/items/river_pebble.webp', './assets/ui/items/roadside_mugwort.webp', './assets/ui/items/round_clover.webp',
+  './assets/ui/items/salt_star_herb.webp', './assets/ui/items/seashell.webp', './assets/ui/items/skeleton_archer_bow.webp',
+  './assets/ui/items/skeleton_king_open_grimoire.webp', './assets/ui/items/skeleton_mage_staff.webp', './assets/ui/items/skeleton_soldier_sword.webp',
+  './assets/ui/items/sunpetal.webp', './assets/ui/items/training_bow.webp', './assets/ui/items/training_greatsword.webp',
+  './assets/ui/items/training_sword.webp', './assets/ui/items/training_wand.webp', './assets/ui/items/wave_cap_mushroom.webp',
+  './assets/ui/items/wind_blossom.webp', './assets/ui/items/woodcutter_axe.webp',
   './src/core/game-events.js', './src/core/entity-registry.js', './src/core/inventory.js', './src/core/shared-items.js',
   './src/core/region-lifecycle.js', './src/core/npc-dialogue.js', './src/core/npc-topic.js', './src/core/skill-engine.js', './src/core/skill-fragments.js', './src/core/mana-natures.js',
   './src/core/living-world-registry.js', './src/core/living-world-state.js', './src/core/npc-behavior.js',
