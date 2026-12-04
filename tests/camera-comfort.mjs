@@ -114,9 +114,9 @@ console.log('PASS camera comfort:',JSON.stringify(regression(smoothCameraHeight,
  // authored stair profiles, not a synthetic animation or camera trajectory.
  const {readFileSync}=await import('node:fs');
  const terrain=readFileSync(new URL('../src/world/terrain-runtime.part.js',import.meta.url),'utf8');
- const exact=new Function(terrain.slice(terrain.indexOf('var WALL ='),terrain.indexOf('var P ='))+
+ const exact=new Function('World',terrain.slice(terrain.indexOf('var WALL ='),terrain.indexOf('var P ='))+
   terrain.slice(terrain.indexOf('function stairUV('),terrain.indexOf('function stairHeight('))+
-  'return {STAIRS,stairSurface,STAIR_MIN_V,STAIR_MAX_V}')();
+  'return {STAIRS,stairSurface,STAIR_MIN_V,STAIR_MAX_V}')({});
  const check=(ok,msg)=>{if(!ok)throw Error(msg)};
  let cases=0,walkMax=0;
  for(const s of exact.STAIRS){

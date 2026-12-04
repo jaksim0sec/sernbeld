@@ -4,6 +4,7 @@ import {createPlayerStats} from '../src/core/entity-stats.js';
 import {DODGE,dodgeSpeed,followYawRate,framingYawRate,yawToward} from '../src/core/combat-control.js';
 import {createRuntimeCollisionBridge} from '../src/core/world-collision-runtime.js';
 import {createStarterRegion,stageWorldLocation,stageStarterLivingState,createStarterLivingContent} from '../src/core/world-layout.js';
+import {PAINTERLY_GLSL,PAINTERLY_WATER_GLSL,PAINTERLY_PROFILES,createPainterlyEnvironment} from '../src/render/materials/painterly-standard.js';
 
 const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
 const slice=(source,start,end)=>{
@@ -13,12 +14,13 @@ const slice=(source,start,end)=>{
 };
 const game=read('src/gameplay/gameplay.part.js');
 // Same generated terrain, triangle support and Player code used by the actual
-// boot path. No terrain-patch fragment, legacy scene or mock heightfield.
-const load=new Function('requestAnimationFrame','createPlayerStats','DODGE','dodgeSpeed','followYawRate','framingYawRate','yawToward','createRuntimeCollisionBridge','createStarterRegion','stageWorldLocation',[
+// boot path, including the live authored heightfield edits.
+const load=new Function('requestAnimationFrame','createPlayerStats','DODGE','dodgeSpeed','followYawRate','framingYawRate','yawToward','createRuntimeCollisionBridge','createStarterRegion','stageWorldLocation','PAINTERLY_GLSL','PAINTERLY_WATER_GLSL','PAINTERLY_PROFILES','createPainterlyEnvironment',[
   read('src/vendor/three-gltf.part.js'),
   read('src/world/region.part.js'),
+  read('src/world/terrain-patch.part.js'),
   read('src/world/terrain-runtime.part.js'),
-  read('src/render/world-render.part.js'),
+  read('src/render/world-render.part.js').replace(/^import .*\n/,''),
   slice(game,'var TOWN =','function mat'),
   slice(game,'var C =','function createCutstoneBridge'),
   slice(game,'var _n =','var CameraRig ='),
@@ -36,7 +38,7 @@ const load=new Function('requestAnimationFrame','createPlayerStats','DODGE','dod
     return {region,legacyRegion:SERNBELD,player,World,WorldCollision,playerTerrain,playerContacts,waterLevel,STAIRS,TERRACES,BUILDINGS,PIERS,stageWorldLocation};
   };`
 ].join('\n'));
-const d=await load(queueMicrotask,createPlayerStats,DODGE,dodgeSpeed,followYawRate,framingYawRate,yawToward,createRuntimeCollisionBridge,createStarterRegion,stageWorldLocation)();
+const d=await load(queueMicrotask,createPlayerStats,DODGE,dodgeSpeed,followYawRate,framingYawRate,yawToward,createRuntimeCollisionBridge,createStarterRegion,stageWorldLocation,PAINTERLY_GLSL,PAINTERLY_WATER_GLSL,PAINTERLY_PROFILES,createPainterlyEnvironment)();
 assert.equal(d.region.id,'sernbeld-starter');
 for(const field of ['coast','tiers','rivers','islets','farIslands','beaches','flowers'])assert.deepEqual(d.region[field],d.legacyRegion[field],field);
 assert(d.World.roads.length>0&&d.World.rivers.length>0);

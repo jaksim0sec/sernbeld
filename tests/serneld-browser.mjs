@@ -172,7 +172,7 @@ try{
  // Migration is performed during boot, even if the optional encounter cannot load.
  const blocked=await browser.newPage({viewport:{width:960,height:540},serviceWorkers:'block'});
  await blocked.addInitScript(({storageKey,savedRoom})=>localStorage.setItem(storageKey,JSON.stringify(savedRoom)),{storageKey,savedRoom});
- await blocked.route('**/skeleton_guard.glb',route=>route.fulfill({status:404,body:'missing rig fixture'}));
+ await blocked.route('**/skeleton_guard_ivory.glb',route=>route.fulfill({status:404,body:'missing rig fixture'}));
  await blocked.goto(url);
  await blocked.waitForFunction(()=>window.__dev&&__dev.serneldLoad!=='loading',undefined,{timeout:120000});
  assert.equal(await blocked.evaluate(()=>__dev.serneldLoad),'failed');

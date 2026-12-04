@@ -40,6 +40,8 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
  const equipped=()=>worldEquipment?worldEquipment()?.item??null:inventory.equipped('right')??inventory.equipped('left');
  const weaponType=()=>worldEquipment?worldEquipment()?.type??'none':definitions[equipped()?.definitionId]?.model??'none';
  const worldKey=()=>worldEquipment?.()?.key??null;let gearKey=null;
+ const retiredGear=[];
+ let effectTeleport=getPlayer().teleportId;
  const currentFragment=()=>skillFragments.get(fragmentId);
  const currentEffect=()=>effectResources.get(effectId);
  const currentSkill=()=>registry?.get((currentFragment()??currentEffect())?.motionId)??null;
@@ -47,7 +49,7 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
  const effectForMotion=r=>effectResources.getByMotion(r?.id);
  const fragmentLabel=r=>fragmentForMotion(r)?.name??effectForMotion(r)?.name??label(r);
  const compatible=(r,k=weaponType())=>r?.category==='combat'&&r.weaponTypes.includes(k);
- const castAllowed=()=>{const p=getPlayer();return p.mode==='walk'&&!p.renderTraversal&&!p.traversal&&!p.swimming&&!p.slide;};
+ const castAllowed=()=>{const p=getPlayer();return p.mode==='walk'&&!p.dodge&&!p.renderTraversal&&!p.traversal&&!p.swimming&&!p.slide;};
  function status(){return TYPES[weaponType()]+' · '+(currentFragment()?.name??(currentEffect()?'효과 참조 · '+currentEffect().name:'스킬 미장착'));}
  function refreshStatus(){
   if(button){button.textContent='라이브러리';button.title=status();}
@@ -69,14 +71,20 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
   for(const b of quickSkills.querySelectorAll('[data-gesture-quick-skill]'))b.setAttribute('aria-pressed',String(b.dataset.skillFragmentId===fragmentId));
   for(const b of quickSkills.querySelectorAll('[data-gesture-quick-effect]'))b.setAttribute('aria-pressed',String(b.dataset.gestureQuickEffect===effectId));
  }
+ function retireGear(){
+  if(!gear)return;
+  gear.setVisible(false);
+  if(gear.hasEffects())retiredGear.push(gear);else gear.dispose();
+  gear=null;
+ }
  function syncGear(force=false){
   const actor=getActor(),type=weaponType(),key=worldKey();if(!actor||!registry)return false;
   if(worldEquipment&&!force&&!active){
-   if(gear&&(gearActor!==actor||gearKey!==key)){gear.dispose();gear=null;stance=null;carry=null;gearActor=null;gearKey=null;}
+   if(gear&&(gearActor!==actor||gearKey!==key)){retireGear();stance=null;carry=null;gearActor=null;gearKey=null;}
    return true;
   }
   if(gearActor===actor&&gearKey===key&&(type==='none'?!gear:gear?.weapon?.userData.sourceWeapon===type))return true;
-  if(active)stop();gear?.dispose();gear=null;stance=null;carry=null;gearActor=actor;gearKey=key;stanceClock=0;stanceMove=0;
+  if(active)stop();retireGear();stance=null;carry=null;gearActor=actor;gearKey=key;stanceClock=0;stanceMove=0;
   if(type==='none')return true;
   const record=registry.get('claude.stance.'+type);if(!record)throw Error('Missing equipped stance '+type);
   gear=createGestureProps(T,actor,record,{quality,mana,persistent:true,getOrigin:()=>getPlayer().renderPos,getGround:p=>groundSurface?.(p.x,p.z,p.y),...(worldEquipment?{actualWeapon:()=>getWeapons()[worldEquipment()?.side??'right']}:{presentationWeapon:()=>makeWeapon(equipped()?.definitionId)})});
@@ -275,14 +283,24 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
   const progress=time>=a.record.duration?1:Math.max(r.progress,Math.min(1,((hip[0]-r.start[0])*r.x+(hip[2]-r.start[2])*r.z)/(r.x*r.x+r.z*r.z)));
   const d=progress-r.progress;r.progress=progress;
   if(d<=0)return null;
-  const world=new T.Vector3(r.x*d,0,r.z*d).applyQuaternion(r.heading);
-  return moveRoot(world.x,world.z);
+  return new T.Vector3(r.x*d,0,r.z*d).applyQuaternion(r.heading);
  }
  function prepareFrame(dt,combat){
   guard(combat);
+  const teleport=getPlayer().teleportId;
+  if(teleport!==effectTeleport){
+   effectTeleport=teleport;
+   for(const old of retiredGear)old.dispose();
+   retiredGear.length=0;
+   gear?.clearEffects();
+  }
+  for(let i=retiredGear.length-1;i>=0;i--)if(!retiredGear[i].tickTail(dt)){
+   retiredGear[i].dispose();retiredGear.splice(i,1);
+  }
   if(registry)syncGear();
   if(!active&&paidRunner.isActive())paidRunner.advance(Math.max(0,Math.min(.12,dt)),true);
-  prepareRootMotion(dt);
+  const root=prepareRootMotion(dt),approach=active?.cast?combat?.advanceApproach?.(dt,true):null;
+  if(moveRoot&&(root||approach))moveRoot((root?.x??0)+(approach?.x??0),(root?.z??0)+(approach?.z??0));
  }
  function update(dt,combat,motion){
   if(!worldEquipment)attach();const step=Math.max(0,Math.min(.12,dt));
@@ -313,7 +331,7 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
     if(w>0){for(const item of Object.values(getWeapons()))if(item)item.visible=false;props?.update(Math.min(a.elapsed,a.record.duration));}
     else stop();return;
    }
-   const elapsed=a.preparedDelta??(props?.advance(step)??step);const delta=a.cast?motionDelta(a,elapsed):elapsed*rate;a.preparedDelta=undefined;a.elapsed+=delta;if(a.cast){if(!a.paid)runner.advance(delta);idleStance(step,combat,motion);}
+   const previous=a.elapsed,elapsed=a.preparedDelta??(props?.advance(step)??step);const delta=a.cast?motionDelta(a,elapsed):elapsed*rate;a.preparedDelta=undefined;a.elapsed+=delta;if(a.cast){if(!a.paid)runner.advance(delta);idleStance(step,combat,motion);}
    const base=captureGesturePose(actor),stageDuration=sequence?sequence.recipe.steps[sequence.index].duration:a.record.loop?Infinity:a.record.duration;
    const time=Math.min(a.elapsed,stageDuration);
    const nextAction=a.paid?.external?nextExternalAction?.():paidRunner.nextAction();
@@ -343,7 +361,7 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
    lastPose=captureGesturePose(actor);props?.update(time,step*(a.cast?1:rate));
    if(worldEquipment&&gear?.weapon)gear.weapon.visible=false;
    // One accepted lab contact per cast, only in an authored active phase.
-   if(a.cast&&onLabContact&&motionContactActive(a.record,time-delta,time)){
+   if(a.cast&&onLabContact&&motionContactActive(a.record,previous,time,props?.impactTime)){
     const p=getPlayer(),forward=new T.Vector3(0,0,1).applyQuaternion(actor.group.quaternion);
     if(skillFragments.getByMotion(a.record.id)?.contactKinds?.includes('melee'))onLabContact({kind:'melee',record:a.record,origin:p.pos,forward,castToken:a.castToken});
    }

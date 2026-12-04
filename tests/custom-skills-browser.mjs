@@ -99,9 +99,12 @@ try {
   console.log('WORLD COMBAT FRAME '+JSON.stringify(frameOrder));
   const authored=await page.evaluate(async()=>{
     const d=window.__dev;d.renderer.setAnimationLoop(null);await d.skills.loadAuthored();d.frame();
+    if(!d.inventory.count('training_sword'))d.inventory.add('training_sword',1);
+    d.combat.equip('training_sword','right');
+    for(let i=0;i<60;i++)d.avatars.update(1/60,i/60,d.combat);
     const config={discipline:'physical',manaInjection:5,actions:[{action:'sword.slash',share:100,repeat:1,speed:1,power:1,manaNature:'erosion'}]};
     const actor=d.skills.actor(),sword=d.inventory.equipped('right');
-    if(!sword)throw Error('Actual starter sword missing');
+    if(sword?.definitionId!=='training_sword')throw Error('Training sword fixture could not equip');
     const validation=d.skills.validate(config,actor);
     d.skills.library.put({id:'browser-authored',name:'검 기술',discipline:'physical',version:2,config});
     d.player.onGround=true;

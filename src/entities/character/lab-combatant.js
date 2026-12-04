@@ -7,7 +7,7 @@ import {mountWeapon} from './avatar-motion.js';
 import {createGestureProps} from './gesture-props.js';
 import {applyGestureTargets,gestureRigMetrics,captureGesturePose,blendGesturePose} from './gesture-retarget.js';
 import {advanceTurn,combatTurn,nearestTurn} from './presentation-turn.js';
-import {advanceCombatReaction,poseCombatReaction,startCombatReaction} from './combat-reaction.js';
+import {advanceCombatReaction,canReplaceCombatReaction,poseCombatReaction,startCombatReaction} from './combat-reaction.js';
 
 export const labOpponents=Object.freeze([
  Object.freeze({id:'motion-lab:rust-warden',name:'녹슨 파수꾼',title:'지반 파쇄',abilityId:'rust-warden.earthbreak',gender:'male',x:12.2,z:7.7,
@@ -16,7 +16,6 @@ export const labOpponents=Object.freeze([
   fragment:'wand.thunder',mana:10,nature:'conduction',basePower:10,reach:1.5,attackRange:4.1,standby:3.6,strafe:-1,speed:1.4,health:62,cooldown:1.65,opening:1.7})
 ]);
 
-const reactionStrength={hit:1,heavy:2,blast:3,fatal:4};
 const wrap=angle=>Math.atan2(Math.sin(angle),Math.cos(angle));
 export function createLabCombatant({T,regionId='motion-lab',profile,actor,registry,motions,resolver,solveFoot,ground,canMove,canSee,onWindup,escape,makeEquipment,resolveEquipment,tracksEquipment=false,combatPolicy,canRestore=()=>true}){
  const home={x:profile.x,z:profile.z,yaw:profile.yaw??-Math.PI/2};
@@ -40,7 +39,7 @@ export function createLabCombatant({T,regionId='motion-lab',profile,actor,regist
   if(!hit)return;
   // HP has already changed. Keep an equal or stronger reaction progressing
   // so a stream of hits cannot repeatedly reset its recovery or displacement.
-  if(reaction&&reactionStrength[hit.reaction]<=reactionStrength[reaction.hit.reaction])return;
+  if(!canReplaceCombatReaction(reaction,hit))return;
   turnSpent=true;
   reactionTurn.angle=yaw;reactionTurn.velocity=0;
   reaction=startCombatReaction(hit,p,yaw,weapon);interrupt();
@@ -89,17 +88,15 @@ export function createLabCombatant({T,regionId='motion-lab',profile,actor,regist
   if(active)gear.finish();
   active=null;runner.cancel();cooldown=Math.max(cooldown,.4);
  }
- function move(dx,dz,blockedByActors=false){
+ function move(dx,dz,blockers=[]){
   const x=p.x+dx,z=p.z+dz,y=ground(x,z,p.y);
-  if(!Number.isFinite(y)||Math.abs(y-p.y)>.28||!canMove(p,{x,y,z},combat.body()))return false;
-  if(blockedByActors&&registry.list({region:regionId,capability:'combat'}).some(entity=>{
-   if(entity.id===profile.id)return false;
-   const cap=registry.getCapability(entity.id,'combat');
-   if(!cap.alive())return false;
-   const body=cap.body(),radius=body.radius+combat.body().radius+.14;
-   return Math.abs(body.y-y)<.8&&
-    Math.hypot(body.x-x,body.z-z)<Math.min(radius,Math.hypot(body.x-p.x,body.z-p.z));
-  }))return false;
+  if(!Number.isFinite(y)||Math.abs(y-p.y)>.28)return false;
+  for(const body of blockers){
+   if(Math.abs(body.y-y)>=.8)continue;
+   const limit=radius+body.radius+.14;
+   if((body.x-x)**2+(body.z-z)**2<Math.min(limit*limit,body.distance2))return false;
+  }
+  if(!canMove(p,{x,y,z},combat.body()))return false;
   p.set(x,y,z);return true;
  }
  function steer(dx,dz,dt,maxSpeed=profile.speed){
@@ -107,9 +104,16 @@ export function createLabCombatant({T,regionId='motion-lab',profile,actor,regist
   if(distance<.035)return 0;
   const desired=Math.atan2(dx,dz),step=Math.min(distance,maxSpeed*dt);
   const heading=moveHeading===null?desired:moveHeading+wrap(desired-moveHeading)*(1-Math.exp(-11*dt));
+  const blockers=[];
+  for(const {id,capabilities} of registry.list({region:regionId,capability:'combat'})){
+   const cap=capabilities.combat;
+   if(id===profile.id||!cap.alive())continue;
+   const body=cap.body(),distance2=(body.x-p.x)**2+(body.z-p.z)**2;
+   if(distance2<=(radius+body.radius+.14+step)**2)blockers.push({...body,distance2});
+  }
   // Keep the last successful detour side so a blocked straight path does not oscillate.
   for(const offset of [0,detour*.58,-detour*.58,detour*1.18,-detour*1.18,detour*1.64]){
-   if(!move(Math.sin(heading+offset)*step,Math.cos(heading+offset)*step,true))continue;
+   if(!move(Math.sin(heading+offset)*step,Math.cos(heading+offset)*step,blockers))continue;
    if(offset)detour=Math.sign(offset);
    moveHeading=wrap(heading+offset);sideStep=Math.sin(moveHeading-yaw);
    return step/dt;
@@ -139,16 +143,17 @@ export function createLabCombatant({T,regionId='motion-lab',profile,actor,regist
   return Math.abs(target.y-y)<.62;
  }
  const rangeFor=target=>target?.corpse?4.65:profile.attackRange;
- function attackReady(target){
+ function attackReady(target,clear){
   const plan=actionFor(target)?.plan;
   return !!plan&&(!tracksEquipment||equipmentId!==null)&&!profile.passive&&combat.alive()&&!reaction&&!rising&&!active&&cooldown<=0&&
    stats.current('mana')>=plan.cost.mana&&stats.current('stamina')>=plan.cost.stamina&&
-   Math.hypot(target.x-p.x,target.z-p.z)<=rangeFor(target)+1.15&&canEngage(target);
+   Math.hypot(target.x-p.x,target.z-p.z)<=rangeFor(target)+1.15&&(clear??canEngage(target));
  }
- function canStartAttack(target){
+ function canStartAttack(target,clear){
+  if(!target)return false;
   const dx=target.x-p.x,dz=target.z-p.z,distance=Math.hypot(dx,dz);
   return distance<=rangeFor(target)&&(target.corpse||distance>=radius)&&
-   (distance<.04||Math.abs(wrap(Math.atan2(dx,dz)-yaw))<.28)&&attackReady(target);
+   (distance<.04||Math.abs(wrap(Math.atan2(dx,dz)-yaw))<.28)&&attackReady(target,clear);
  }
  function supportTarget(target){
   if(!restore||(tracksEquipment&&!equipmentId)||!combat.alive()||active||stats.current('mana')<restore.plan.cost.mana)return target;
@@ -177,16 +182,18 @@ export function createLabCombatant({T,regionId='motion-lab',profile,actor,regist
     const heading=distance>.03?Math.atan2(dx,dz):yaw;
     turnRate=turn(heading,dt);gazeYaw=wrap(heading-yaw);
     const clear=canEngage(target),reach=rangeFor(target),press=hasTurn||target.recovering;
-    if(mayStart&&hasTurn&&canStartAttack(target)){
+    const standOff=press?reach*.85:profile.standby;
+    if(mayStart&&hasTurn&&canStartAttack(target,clear)){
      pending={action:actionFor(target),target};
      if(runner.start(pending.action.plan).ok)runner.advance(0);
      pending=null;mode='casting';
-    }else if(distance>(press?reach*.9:profile.standby+.2)||!clear&&distance>reach){
-     mode='pursuit';speed=steer(dx,dz,dt,profile.pursuitSpeed??profile.speed);
+    }else if(distance>(press?reach*.9:profile.standby+.2)){
+     // Limit the pursuit step to the remaining gap to the desired stand-off.
+     const fraction=(distance-standOff)/distance;
+     mode='pursuit';speed=steer(dx*fraction,dz*fraction,dt,profile.pursuitSpeed??profile.speed);
     }else{
      mode='guard';
-     const radius=press?reach*.85:profile.standby;
-     const radial=Math.max(-.8,Math.min(.65,(distance-radius)*1.3));
+     const radial=Math.max(-.8,Math.min(.65,(distance-standOff)*1.3));
      const tangent=clear&&press?0:detour*.8;
      speed=steer(Math.sin(heading)*radial+Math.cos(heading)*tangent,
                  Math.cos(heading)*radial-Math.sin(heading)*tangent,dt);
@@ -236,7 +243,7 @@ export function createLabCombatant({T,regionId='motion-lab',profile,actor,regist
   blendGesturePose(actor,active.from,Math.max(0,1-time/.16));
   blendGesturePose(actor,gait,Math.max(0,1-(record.duration-time)/.18));
   actor.group.updateWorldMatrix(true,true);gear.update(time,dt);
-  if(active.action.melee&&motionContactActive(record,previous,time))contact({kind:'melee',record,castToken:active.castToken,origin:p,forward:active.forward});
+  if(active.action.melee&&motionContactActive(record,previous,time,gear.impactTime))contact({kind:'melee',record,castToken:active.castToken,origin:p,forward:active.forward});
   if(time>=record.duration){gear.finish();runner.advance(record.duration);active=null;}
  }
  const api={

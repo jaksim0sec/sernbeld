@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {createEntityRegistry} from '../src/core/entity-registry.js';
 import {createCombatHealth,createCombatResolver,applyCombatReaction} from '../src/core/combat-resolver.js';
 import {createAuthoredContactHandler} from '../src/core/combat-actions.js';
+import {createResourceActionRunner} from '../src/core/skill-runner.js';
 const registry=createEntityRegistry(),hits=[];
 function actor(id,x,region='lab'){const hp=createCombatHealth();registry.register({id,kind:'test',region,ref:hp,capabilities:{combat:{...hp,body:()=>({x,y:0,z:0,radius:.3,height:1.65})}}});return hp;}
 const a=actor('player',0),b=actor('target',2),c=actor('other',1,'other');
@@ -131,3 +132,26 @@ const behindCover = occluded.begin({sourceId:'shooter',damage:10});
 assert.deepEqual(occluded.area(behindCover,ground,1,{vertical:.4}).map(hit=>hit.targetId),['large','low']);
 assert.equal(compound.health(),80);
 console.log('PASS: swept capsule grazing, vertical overlap, compound edge contacts and deduplication, wall rejection, independent casts and rig-free opponents');
+
+// A farther body registered before the nearer one must not steal a
+// single-target contact, even when both volumes overlap the melee arc.
+const ordering=createEntityRegistry();
+function orderedActor(id,z,team){
+ const hp=createCombatHealth();
+ ordering.register({id,kind:'test',region:'ordering',ref:hp,capabilities:{
+  combat:{...hp,team,body:()=>({x:0,y:0,z,radius:.3,height:1.65})}
+ }});
+ return hp;
+}
+const striker=orderedActor('striker',0,'blue');
+const farFirst=orderedActor('far-first',2,'red'),nearLast=orderedActor('near-last',1,'red');
+const orderedResolver=createCombatResolver({registry:ordering});
+const single=createResourceActionRunner({stats:striker.stats,onStep(_step,_index,receipt){
+ const cast=orderedResolver.begin({sourceId:'striker',receipt,skillId:'sword.slash',basePower:10});
+ assert.deepEqual(orderedResolver.area(cast,eye,2,{forward,minDot:.4}).map(hit=>hit.targetId),['near-last']);
+ assert.deepEqual(orderedResolver.area(cast,eye,2,{forward,minDot:.4}),[]);
+}});
+assert(single.start({duration:1,cost:{mana:0,stamina:0},steps:[{at:0,action:'sword.slash',power:1,speed:1,mana:0}]}).ok);
+single.advance(0);
+assert.equal(nearLast.health(),90);assert.equal(farFirst.health(),100);
+console.log('PASS: paid single-target area contact is ordered by surface distance');

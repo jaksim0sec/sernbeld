@@ -59,8 +59,8 @@ function areaContact(origin,radius,vertical,box,forward,minDot){
 export function createCombatHealth({max=100,hp=max,onChange=()=>{},stats}={}){
  if(!stats&&(!Number.isFinite(max)||max<=0))throw new TypeError('Invalid HP');
  const authority=stats??createEntityStats({current:{health:Number.isFinite(hp)?hp:max},profile:{maxOverrides:{health:max},delays:{health:null}}});
- const health=()=>authority.snapshot().current.health;
- return {stats:authority,get max(){return authority.snapshot().max.health;},health,alive:()=>health()>0,
+ const health=()=>authority.current('health');
+ return {stats:authority,get max(){return authority.maximum('health');},health,alive:()=>health()>0,
   receive(hit){const before=health();if(before<=0||!Number.isFinite(hit.damage)||hit.damage<=0)return false;
    const result=hit.hpBefore===before&&hit.hpMax===authority.maximum('health')&&hit.damage===Math.min(hit.damageBeforeHpClamp,before)?hit:damageResult({damage:hit.damageBeforeHpClamp??hit.damage,hpBefore:before,hpMax:authority.maximum('health')});
    const applied=authority.applyHealth(-result.damage);const value=health();if(applied>=0)return false;
@@ -150,18 +150,32 @@ export function createCombatResolver({registry,worldRay=(_o,_d,d)=>d,onHit=()=>{
  function area(c,origin,radius,{forward=null,minDot=-1,vertical=1.1}={}){
   if(!live(c)||!valid(origin)||!Number.isFinite(radius)||radius<=0||
      !Number.isFinite(vertical)||vertical<0||!release(c))return [];
-  const hits=[];
+  const hits=[],contacts=c.singleTarget?[]:null;
   for(const t of targets(c)){
+   let nearest=null,distance=Infinity;
    for(const b of t.bodies){
     if(!validBody(b))continue;
     const p=areaContact(origin,radius,vertical,capsule(b),forward,minDot);
     if(!p)continue;
     const d=delta(origin,p),n=length(d);
     if(n>1e-6&&wall(origin,d,n)<n-.04)continue;
-    const hit=apply(c,t,p,origin);
-    if(hit?.damage)hits.push(hit);
-    break;
+    if(contacts){
+     if(n<distance){nearest=p;distance=n;}
+    }else{
+     const hit=apply(c,t,p,origin);
+     if(hit?.damage)hits.push(hit);
+     break;
+    }
    }
+   if(nearest)contacts.push({target:t,point:nearest,distance});
+  }
+  // A single-target arc should meet the closest eligible body first,
+  // just like a segment. Registry creation order is unrelated to contact.
+  if(contacts)for(const {target,point} of contacts.sort((a,b)=>a.distance-b.distance)){
+   const hit=apply(c,target,point,origin);
+   if(!hit)continue;
+   if(hit.damage)hits.push(hit);
+   break;
   }
   return hits;
  }

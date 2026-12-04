@@ -29,6 +29,8 @@ export function startCombatReaction(hit,position,yaw,weapon='none'){
 
 export const interruptsPlayerCast=hit=>hit?.reaction==='blast'||hit?.reaction==='fatal';
 export const reactionLocked=reaction=>!!reaction&&(reaction.fatal||reaction.age<reaction.lock);
+const reactionStrength={hit:1,heavy:2,blast:3,fatal:4};
+export const canReplaceCombatReaction=(current,hit)=>!current||reactionStrength[hit.reaction]>reactionStrength[current.hit.reaction];
 
 export function advanceCombatReaction(reaction,dt,move,{grounded=true}={}){
  if(!reaction)return null;

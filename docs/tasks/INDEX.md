@@ -62,6 +62,8 @@ TRACE의 작업 주소는 `AREA-NNN` 또는 `AREA-NNN/Tn`이다. 작업 ID는 �
 
 [STAT-001/T7–T10 — Combat continuity and frame pipeline integration](active/STAT-001.md#t7-frame-consistency-and-shared-combat-execution) — PARTIAL. T7–T8 rendered rotation and contact alignment reverified after the reported snaps. Final CI/deployment and physical-device quality remain open. [English plan](../superpowers/plans/2026-12-01-combat-continuity-frame-pipeline.md). Prior verification and remaining gates preserved.
 
+The [2026-12-04 runtime follow-up](active/STAT-001.md#t7t10-combat-integration-and-runtime-quality-2026-12-04) records the shared combat ownership, impact timing, projectile lifetime, engagement and camera regressions with current-world and motion-lab evidence.
+
 [순환 슬롯 전투 개편 (SKILL-001)](active/SKILL-001.md) — T1/T2 계획 등록, 기존 STAT-001 점유 조정 후 착수. 기본 공격/마력 슬롯 분리, 자연 회복 및 실전 밸런스 포함.
 
 [조작·카메라·조준·수영 개편 (CONTROL-001)](active/CONTROL-001.md) — 카메라 기준 이동 통일, 회피, 수평 자동조준·접근, 전투 시야·프레이밍, 수영 카메라. 사용자 실기기 평가 대기.

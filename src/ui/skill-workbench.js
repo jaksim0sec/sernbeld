@@ -36,7 +36,7 @@ export function arrangeCycleSlots(items,slot,from,to){
   order.splice(Math.max(0,Math.min(to,order.length)),0,slot);return order;
 }
 
-export function createSkillWorkbench({library,canOpen,enter,leave,equipCycle,castCycle,cycleState,canCast=canOpen,canBuffer=()=>false,isBusy=()=>false,inputStamp=()=>'',actor,context=()=>undefined,loadActions}) {
+export function createSkillWorkbench({library,canOpen,enter,leave,equipCycle,castCycle,cycleState,canCast=canOpen,canBuffer=()=>false,onBuffer=()=>{},isBusy=()=>false,inputStamp=()=>'',actor,context=()=>undefined,loadActions}) {
   const byId=id=>document.getElementById(id),panel=byId('skillWorkbench'),toolbar=byId('skillsBtn'),satellite=byId('skillSatellite'),stage=byId('skillStage'),core=byId('skillCore'),diagram=byId('skillDiagram'),ring=byId('skillManaRing'),slots=byId('skillSlots'),mini=byId('skillOptions'),preview=byId('skillPreview'),save=byId('skillSave'),status=byId('skillStatus'),close=byId('skillClose'),tools=save.parentElement;
   const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;return n;};
   const button=(parent,cls,label,fn)=>{const b=el('button',cls,label);b.type='button';b.onclick=fn;parent.append(b);return b;};
@@ -318,23 +318,25 @@ export function createSkillWorkbench({library,canOpen,enter,leave,equipCycle,cas
   }catch(error){status.hidden=false;status.value='저장 실패 · '+error.message;return false;}}
   save.onclick=persistDraft;
   preview.onclick=()=>{if(!centerOpen||!validate().ok||runner.isActive())return;const a=actor(),plans=config.slots.map(s=>compileSkill(slotSkillConfig(s),{...a,mana:a.maxMana,stamina:Number.MAX_SAFE_INTEGER},context()));if(plans.some(p=>!p))return;cancelPreview();previewPlans=plans;previewIndex=0;page=0;renderPage();renderSlots();status.hidden=false;runner.start(plans[0]);preview.disabled=true;preview.classList.add('playing');let last=performance.now();const advance=now=>{runner.advance(Math.max(0,now-last)/1000);last=now;if(runner.isActive())frame=requestAnimationFrame(advance);};frame=requestAnimationFrame(advance);};
-  function refreshHud(){const s=cycleState(),slot=s.current,next=s.next,required=slot?slotMana(slot):0,budget=actor(),invalid=s.validation&&!s.validation.ok,insufficient=slot&&budget.mana<required,reason=performance.now()<feedbackUntil?feedback:'';const availableMana=Math.floor(budget.mana);const signature=JSON.stringify([slot,next,s.cursor,invalid,insufficient,reason,availableMana,budget.maxMana]);if(signature===hudSignature)return;hudSignature=signature;
+  let resourcesReady=false;
+  function refreshHud(){const s=cycleState(),slot=s.current,next=s.next,required=slot?slotMana(slot):0,budget=actor(),invalid=s.validation&&!s.validation.ok,insufficient=slot&&budget.mana<required,reason=performance.now()<feedbackUntil?feedback:'';const availableMana=Math.floor(budget.mana),unavailable=!!slot&&(!canCast()||isBusy()&&!canBuffer());const signature=JSON.stringify([slot,next,s.cursor,invalid,insufficient,reason,availableMana,budget.maxMana,unavailable]);if(signature===hudSignature)return;hudSignature=signature;
     // Keep the icon and transient waves mounted across live MP updates.
     if(satellite.dataset.hudHasSlot!==String(!!slot)){
       satellite.dataset.hudHasSlot=String(!!slot);
       satellite.innerHTML=slot?icon('hud-skill')+'<span class="skill-cycle-mp"></span><span class="skill-cycle-next"></span>':icon('hud-plus');
     }
     if(slot){satellite.querySelector('.skill-cycle-next').textContent=reason||(invalid?'편집 필요':insufficient?'MP 부족':'다음 '+actionName(next.fragmentId));satellite.querySelector('.skill-cycle-mp').textContent=required+' MP · '+availableMana+'/'+budget.maxMana;}
-    const ready=!!slot&&!invalid&&!insufficient;
+    const funded=!!slot&&!invalid&&!insufficient;
     const progress=slot?(required>0?Math.max(0,Math.min(1,budget.mana/required)):1):0;
     const nature=slot&&required>0&&!invalid?resolveManaNature({natureId:slot.manaNature||undefined,mana:required,motionId:skillFragments.get(slot.fragmentId)?.motionId}):null;
     const hex=nature?.visualStyle?.primary??'#fafafa';
     const rgb=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)).join(',');
     satellite.style.setProperty('--hud-el',rgb);
     satellite.style.setProperty('--hud-mana',String(progress));
-    if(ready&&!satellite.classList.contains('hud-ready'))replayHudClass(satellite,'hud-ready-pop',460);
-    satellite.classList.toggle('hud-ready',ready);
-    satellite.dataset.mana=availableMana+'/'+budget.maxMana; satellite.classList.toggle('has-skill',!!slot);satellite.classList.toggle('is-unavailable',!!(invalid||insufficient));satellite.setAttribute('aria-label',slot?actionName(slot.fragmentId)+' '+required+' MP 시전 · 현재 MP '+availableMana+'/'+budget.maxMana:'기술 만들기 · 현재 MP '+availableMana+'/'+budget.maxMana);satellite.title=(slot?actionName(slot.fragmentId)+' · 다음 '+actionName(next.fragmentId):'기술 만들기')+' · MP '+availableMana+'/'+budget.maxMana;}
+    if(funded&&!resourcesReady&&!unavailable)replayHudClass(satellite,'hud-ready-pop',460);
+    resourcesReady=funded;
+    satellite.classList.toggle('hud-ready',funded&&!unavailable);
+    satellite.dataset.mana=availableMana+'/'+budget.maxMana; satellite.classList.toggle('has-skill',!!slot);satellite.classList.toggle('is-unavailable',!!(invalid||insufficient||unavailable));satellite.setAttribute('aria-label',slot?actionName(slot.fragmentId)+' '+required+' MP 시전 · 현재 MP '+availableMana+'/'+budget.maxMana:'기술 만들기 · 현재 MP '+availableMana+'/'+budget.maxMana);satellite.title=(slot?actionName(slot.fragmentId)+' · 다음 '+actionName(next.fragmentId):'기술 만들기')+' · MP '+availableMana+'/'+budget.maxMana;}
   function open(event){if(!panel.hidden||!canOpen()||isBusy())return;opener=event?.currentTarget??toolbar;queued=null;enter();panel.hidden=false;document.body.classList.add('skill-editing');openRecord(library.equippedCycle()??null);if(loadActions)Promise.resolve().then(loadActions).then(()=>{if(!panel.hidden&&!hold){readOptions();render();}}).catch(()=>{status.value='행동을 불러오지 못했어';});close.focus({preventScroll:true});}
   function dismiss(){if(panel.hidden)return;clearHold();cancelPreview();hideMenu();panel.hidden=true;document.body.classList.remove('skill-editing');queued=null;leave();refreshHud();opener?.focus({preventScroll:true});}
   function stamp(){const s=cycleState();return JSON.stringify([inputStamp(),context()?.equipmentKey,s.cursor,s.config]);}
@@ -342,13 +344,13 @@ export function createSkillWorkbench({library,canOpen,enter,leave,equipCycle,cas
     if(!panel.hidden)return;
     if(!canCast()){feedback='현재 상태에서 시전 불가';feedbackUntil=performance.now()+1000;refreshHud();replayHudClass(satellite,'hud-denied',320);return;}
     if(!cycleState().current){open();return;}
-    if(!isBusy()||canBuffer())queued={stamp:stamp()};
+    const busy=isBusy();
+    if(!busy||canBuffer()){queued={stamp:stamp()};if(busy)onBuffer();}
     else{feedback='동작 중';feedbackUntil=performance.now()+900;refreshHud();replayHudClass(satellite,'hud-denied',320);}
   }
   function clearInput(){queued=null;}
   function update(){
     if(queued){if(!canCast()||!panel.hidden||queued.stamp!==stamp())clearInput();else if(!isBusy()){clearInput();const waveColor=satellite.style.getPropertyValue('--hud-el')||'250,250,250';const result=castCycle();if(!result?.ok){feedback=result?.reason??'시전 불가';feedbackUntil=performance.now()+1800;replayHudClass(satellite,'hud-denied',320);}else{feedbackUntil=0;replayHudClass(satellite,'hud-cast',620);for(const second of [false,true]){const wave=el('span','hud-cast-wave'+(second?' second':''));wave.style.setProperty('--wave-el',waveColor);wave.setAttribute('aria-hidden','true');satellite.append(wave);setTimeout(()=>wave.remove(),1100);}}}}
-    refreshHud();
   }
   addEventListener('blur',clearInput);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clearInput();});

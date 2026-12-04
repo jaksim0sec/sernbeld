@@ -3,7 +3,8 @@ import {skillFragments, fragmentMotionMatches, fragmentStaminaCost, playerMotion
 import {MANA_NATURES as NATURE_IDS,defaultManaNature} from './mana-natures.js';
 import {TARGETING,approachDistance} from './combat-control.js';
 export const MANA_NATURES=NATURE_IDS;
-export const motionContactActive=(record,previous,current)=>record.referencePhases?.some(([start,end,_label,active])=>active===1&&current>=start&&previous<=end);
+export const motionContactActive=(record,previous,current,impactTime=0)=>record.referencePhases?.some(([start,end,_label,active])=>
+ active===1&&impactTime<=end&&current>=Math.max(start,impactTime)&&previous<end);
 export function impactNature(mana,nature){return mana>0?(MANA_NATURES.includes(nature)?nature:'focus'):null;}
 export function labActionPolicy(record){
  const fragment=skillFragments.getByMotion(record?.id);
@@ -80,7 +81,8 @@ export function createAuthoredContactHandler({resolver,sourceId,authority,abilit
    // Both the pose and hit geometry use the heading chosen at commitment.
    const direction=assisted?{x:assisted.point.x-origin.x,y:assisted.point.y-origin.y,z:assisted.point.z-origin.z}:forward;
    if(assisted&&melee&&Number.isFinite(assisted.distance)){
-    const glide=approachDistance(assisted.distance,current.reach);
+    // The authored forward step already closes part of the gap.
+    const glide=approachDistance(assisted.distance,current.reach)-Math.max(0,record.referenceEnd?.[1]??0);
     const flat=Math.hypot(direction.x,direction.z);
     if(glide>0&&flat>1e-6)onApproach({x:direction.x/flat*glide,z:direction.z/flat*glide,targetId:assisted.id});
    }

@@ -55,6 +55,16 @@ try{
     .map(([x,z])=>[x+8,z+8]).find(([x,z])=>{const y=d.groundAt(x,z,400);return y>2&&!d.collidersAt(x,z,5).some(o=>o.top>y+.15&&o.bot<y+2.5);});
    if(!clear)throw Error('No clear combat fixture');
    p.teleport(...clear,0,0);window.rotationFixture=clear;
+   if(!lab){
+    const {surfacePolicy}=await import('../src/core/world-placement.js');
+    const [x,z]=clear,y=p.pos.y;
+    // Use a real blocking wall in the active world. The old Kael coordinates
+    // can now land on a climbable rock and test traversal instead of combat.
+    d.placements.mount([{id:'combat-rotation-wall',physics:'solid',shape:{type:'box',size:[.5,4,8]},
+     transform:{position:[x-6,y+1.5,z+2],rotation:[0,0,0],scale:[1,1,1]},
+     policy:surfacePolicy({support:false})}]);
+    window.rotationWallFixture=[x-4.7,z+2];
+   }
   },{lab,recordPreview});
   const traces=[];
   for(const scenario of replayCases){
@@ -106,7 +116,7 @@ try{
      if(lab)d.reset();
      c.reaction=c.swing=null;c.queued=false;
      a.setThird(true,{persist:false});p.stats.reset();
-     const place=wall?(lab?[d.fixtures.wall.x,d.fixtures.wall.z+d.fixtures.wall.depth/2+1.1]:[447.19,-448]):window.rotationFixture;
+     const place=wall?(lab?[d.fixtures.wall.x,d.fixtures.wall.z+d.fixtures.wall.depth/2+1.1]:window.rotationWallFixture):window.rotationFixture;
      p.teleport(...place,0,-.18);d.rig.reset(p);
      d.input.keys.clear();d.input.lookX=d.input.lookY=0;
      for(let i=0;i<55;i++)step(1000/60);
@@ -189,6 +199,7 @@ try{
    if(rows.some(r=>Math.abs(r.yawStep)>3*Math.PI*r.turnDt+.001||r.distance>Math.hypot(3*Math.PI,2*Math.PI,2*Math.PI)*r.turnDt+.001))
     failures.push(id+': rendered root exceeded the angular speed limit');
    if(rows.some(r=>Math.abs(r.turnAlpha)>76))failures.push(id+': rendered yaw exceeded the acceleration limit');
+   if(rows.some(r=>r.authority==='traversal'))failures.push(id+': fixture entered traversal instead of staying in combat locomotion');
    if(rows.some(r=>r.writes!==1))failures.push(id+': more than one root write in a frame');
    if(!id.endsWith('-wall')&&resumed<.02)failures.push(id+': held movement failed to resume');
    const headings=Map.groupBy(rows.filter(r=>r.heading!=null),r=>r.commitment);
@@ -263,5 +274,5 @@ try{
   await page.close();
  }
  assert.deepEqual(failures,[],'Rendered rotation regression');
- console.log('PASS browser: rendered player rotation and melee contact, motion lab and Kael');
+ console.log('PASS browser: rendered player rotation and melee contact, motion lab and current world');
 }finally{await browser?.close();server.kill();}

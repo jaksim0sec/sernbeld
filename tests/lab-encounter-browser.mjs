@@ -401,6 +401,50 @@ try{
  assert(repeated.age>0,JSON.stringify(repeated));
  console.log('PASS: follow-up damage during knockdown, reaction continuity and lethal override',JSON.stringify(repeated));
 
+ const playerIntegration=await page.evaluate(()=>{
+  const d=__dev,{player,combat,input}=d,lab=d.avatars.gestureLab,step=window.stepLab;
+  const tapAttack=()=>document.getElementById('atk').dispatchEvent(
+   new PointerEvent('pointerdown',{pointerType:'touch',pointerId:16,button:0,bubbles:true,cancelable:true}));
+  d.reset(true);lab.equipWeapon('sword');step(45);
+  input.dodgeQueued=performance.now();step(2);
+  tapAttack();step(2);
+  const dodgeOwnsMotion=!!player.dodge&&!combat.castLocked;
+  step(25);tapAttack();step(2);
+  const resumed=lab.active==='claude.combat.slash'&&!player.dodge;
+  for(let i=0;i<80&&!d.trainingTarget.state.hits;i++)step(1);
+  const impactTime=lab.castFrame?.elapsed;
+
+  d.reset('encounter');step(2);
+  const hit=damage=>{
+   const p=player.pos,cast=d.combatResolver.begin({sourceId:d.opponents[0].profile.id,damage});
+   d.combatResolver.area(cast,{x:p.x,y:p.y+.8,z:p.z},1);
+  };
+  hit(42);step(10);
+  const reaction=combat.reaction,age=reaction.age;
+  hit(8);step(1);
+  const continued=combat.reaction===reaction&&reaction.age>age&&combat.hp===50;
+  hit(100);
+  const lethal=combat.downed&&combat.reaction?.fatal;
+
+  d.reset(true);lab.equipWeapon('bow');
+  const target=d.trainingTarget;
+  player.teleport(target.state.x,target.state.z+9,0,-.4);step(45);
+  tapAttack();
+  let arrow;
+  for(let i=0;i<90&&!arrow;i++){step(1);arrow=d.scene.getObjectByName('gesture-released-arrow');}
+  const before=arrow?.position.clone();
+  lab.equipWeapon('sword');player.yaw+=Math.PI;step(1);
+  const flight=arrow?.parent&&arrow.position.z<before.z&&Math.abs(arrow.position.x-before.x)<.1;
+  step(70);
+  return {dodgeOwnsMotion,resumed,impactTime,continued,lethal,flight:!!flight,
+   hits:target.state.hits,hit:target.hit?.skillId,cleared:!d.scene.getObjectByName('gesture-released-arrow')};
+ });
+ const {impactTime,...integration}=playerIntegration;
+ assert(impactTime>=.2&&impactTime<=.22,JSON.stringify(playerIntegration));
+ assert.deepEqual(integration,{dodgeOwnsMotion:true,resumed:true,continued:true,lethal:true,
+  flight:true,hits:1,hit:'bow.shot',cleared:true});
+ console.log('PASS: touch attack respects dodge, damage preserves player knockdown, released arrow survives aim and equipment changes');
+
  // Easy retains the original walk-escape contract and fixed ground cue.
  await page.evaluate(()=>{const el=document.getElementById('motionLabDifficulty');el.value='easy';el.onchange();});
  const escape=await page.evaluate(()=>{
