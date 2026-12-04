@@ -59,8 +59,8 @@ try{
    a.actor.group.traverse(o=>{if(o.isMesh&&o.material?.name==='Bone vertex color'){
     bones++;if(o.material.userData.worldAssetMaterial)convertedBones++;
    }});
-   a.equipment.traverse(o=>{if(o.isMesh&&(o!==a.equipment||a.profile.body==='warden')){
-    for(const m of [o.material].flat()){parts++;if(m.userData.worldAssetMaterial||a.profile.body==='warden'&&m.vertexColors)convertedParts++;}
+   a.equipment.traverse(o=>{if(o.isMesh&&o!==a.equipment){
+    for(const m of [o.material].flat()){parts++;if(m.userData.worldAssetMaterial)convertedParts++;}
    }});
    return [e.id,ready,a.combat.body().y,bones,convertedBones,parts,convertedParts];
   }));
@@ -73,35 +73,10 @@ try{
  });
  assert.equal(start.dormant,'dormant');assert.equal(start.waking,'rising');
  assert(start.scoutHit&&start.damage>0&&start.marched,JSON.stringify(start));
- assert.equal(start.units,13);
+ assert.equal(start.units,3);
  assert(start.assets.every(([,ready,y,b,c,p,q])=>ready&&Math.abs(y-12)<.025&&b>0&&b===c&&p>0&&p===q),JSON.stringify(start.assets));
  if(output)await page.screenshot({path:output+'/field.png'});
  console.log('PASS live field ambush, night patrol and reference weapon loads',JSON.stringify(start));
-
- const habitat=await page.evaluate(async()=>{
-  const {serneldHabitats,habitatStations}=await import('/src/core/serneld-layout.js');
-  const f=window.serneldFixture,{d}=f;
-  const distance=(body,spot)=>Math.hypot(body.x-spot.x,body.z-spot.z);
-  // Leave room to observe the work cycle before entering the local threat radius.
-  f.move(-19,-27);d.clock.hour=9;f.run(12);
-  const visits=serneldHabitats.flatMap(site=>{
-   const work=habitatStations(site);
-   return [...d.serneld.units.values()].filter(a=>a.profile.squad===site.id).map(a=>({
-    id:a.profile.id,duty:a.actor.habitatDuty,idle:a.mode==='idle',atStation:!!work[a.actor.habitatDuty]&&distance(a.combat.body(),work[a.actor.habitatDuty])<.19
-   }));
-  });
-  const west=f.unit('west-shrine-a'),home=west.combat.body();
-  f.move(home.x,home.z+1.85);f.run(.7);
-  const interrupted=west.mode==='pursuit'||west.mode==='guard'||!!west.casting;
-  f.move(-19,-27);d.clock.hour=15;f.run(12);
-  const rest=habitatStations(serneldHabitats[1]).rest;
-  const changed=west.actor.habitatDuty==='rest'&&west.mode==='idle'&&distance(west.combat.body(),rest)<.19;
-  d.clock.hour=20;d.clock.apply();
-  return {visits,interrupted,changed};
- });
- assert.equal(habitat.visits.length,7);
- assert(habitat.visits.every(v=>v.idle&&v.atStation)&&habitat.interrupted&&habitat.changed,JSON.stringify(habitat));
- console.log('PASS seven residents walk to habitat stations, respond to intrusion and resume the next shift');
 
  const trials=await page.evaluate(async()=>{
   const f=window.serneldFixture,{d}=f;
@@ -133,133 +108,82 @@ try{
   victim.actor.group.position.set(loose.point.x+.6,loose.point.y,loose.point.z);
   f.move(13,-20);f.run(1.25);
   const rearmed=d.inventory.equipped('right',owner)?.id===weapon.id&&victim.equipmentId===weapon.definitionId;
-  const enemies=[f.unit('camp-c')];
-  const mage=enemies[0];mage.start();
-  // Leave combat to AI once the two entities are in melee range. The ally
-  // belongs to the outer patrol and must acquire a target from another squad.
-  mage.actor.group.position.set(27,12,-34);
-  victim.actor.group.position.set(27,12,-32.8);
-  f.move(27,-22);
+  const opponent=f.unit('scout-b');opponent.start();
+  opponent.actor.group.position.set(14,12,-34);
+  victim.actor.group.position.set(14,12,-35.2);
+  f.unit('scout-c').actor.group.position.set(19,12,-44);
+  f.move(14,-26);
   const trace=[];
   for(let i=0;i<5;i++){
    f.run(1);
-   trace.push([victim,mage].map(a=>({id:a.profile.id,mode:a.mode,hp:a.combat.health()})));
+   trace.push([victim,opponent].map(a=>({id:a.profile.id,mode:a.mode,hp:a.combat.health()})));
   }
   off1();off2();
   const fight=events.some(e=>e.sourceId?.startsWith('serneld:')&&e.targetId?.startsWith('serneld:'));
   const allyAttack=events.some(e=>e.sourceId===victim.profile.id&&e.targetId?.startsWith('serneld:'));
-  return {dead,unarmed,rearmed,equip,result,raised,fight,allyAttack,trace,events:events.map(e=>[e.sourceId,e.targetId,e.damage??e.team]),assetState:d.avatars.equipment?.right?.userData.assetState,otherHp:enemies.map(e=>e.combat.health())};
+  return {dead,unarmed,rearmed,equip,result,raised,fight,allyAttack,trace,events:events.map(e=>[e.sourceId,e.targetId,e.damage??e.team]),assetState:d.avatars.equipment?.right?.userData.assetState,otherHp:opponent.combat.health()};
  });
  assert(trials.dead&&trials.unarmed&&trials.rearmed&&trials.equip.ok&&trials.result.ok&&trials.raised==='player'&&trials.fight&&trials.allyAttack,JSON.stringify(trials));
  console.log('PASS paid grimoire cast, same-record scavenging and autonomous entity combat',JSON.stringify(trials.events));
 
- const cave=await page.evaluate(()=>{
+ const field=await page.evaluate(()=>{
   const f=window.serneldFixture,{d}=f;
-  const book=f.interact(15,-42.7,/율법/);d.ui.closeSpeech();
-  const gateRay=()=>d.placements.ray({x:56.7,y:13.36,z:-33},{x:1,y:0,z:0},2.5);
-  const gateBlocks=gateRay()<2.4;
-  const bracket=f.interact(48.55,-35.8,/북쪽 마력 화로/);
-  const guarded=f.hit('warden')===null&&f.hit('warden',1,true)?.damage>0;
-  const second=f.interact(48.55,-30.35,/남쪽 마력 화로/);
-  const defeat=f.hit('warden');
-  f.run(1.6);
-  const remains=f.unit('warden').combat.body();
-  let loot=f.interact(remains.x-.85,remains.z,/침묵의 문지기의 유류품/);
-  if(loot?.label==='세르넬드 보수검'){
-   f.interact(remains.x-.85,remains.z,/세르넬드 보수검/);
-   loot=f.interact(remains.x-.85,remains.z,/침묵의 문지기의 유류품/);
-  }
-  const recovered=d.inventory.count('serneld_core')===2&&d.inventory.count('serneld_banner')===1;
-  const journal=f.interact(48,-33.4,/찢어진 수기/);d.ui.closeSpeech();
-  const throne=f.interact(56.1,-35.65,/왕좌의 기록/);d.ui.closeSpeech();
-  f.move(45,-33,-Math.PI/2);f.frame();
-  return {book,journal,throne,bracket,second,guarded,loot,recovered,gateBlocks,gateClears:gateRay()>=2.49,defeat:!!defeat?.defeated,gate:d.serneld.state.wardenDefeated};
- });
- assert(Object.values(cave).every(v=>v===true),JSON.stringify(cave));
- if(output)await page.screenshot({path:output+'/cave.png'});
- console.log('PASS cave traversal prompts, all three records, ward immunity and dual braziers',JSON.stringify(cave));
-
- if(output){
-  await page.evaluate(()=>{
-   const f=window.serneldFixture,{d}=f;
-   f.interact(59,-33,/지하 성소/);f.move(-145,-34,Math.PI/2);
-   f.run(.12);f.frame();
+  const inscription=f.interact(15,-42.7,/율법/);d.ui.closeSpeech();
+  const retiredSites=[[30.5,-37.28],[-30,-31],[-36,27],[49,-36.3],[59,-33]].map(([x,z])=>{
+   f.move(x,z);
+   return d.serneld.candidate(d.player)?.label??null;
   });
-  await page.screenshot({path:output+'/sanctuary-linked.png'});
-  await page.evaluate(()=>{const f=window.serneldFixture;f.interact(-138,-34,/동굴로 돌아가기/);});
- }
- const finale=await page.evaluate(async()=>{
-  const f=window.serneldFixture,{d}=f;
-  d.player.stats.reset();
-  const entered=f.interact(59,-33,/지하 성소/);
-  const phase1={inside:d.serneld.inside,scope:d.entities.get('player')?.region,collision:d.collision.stats().regionId,
-   floor:d.collision.probe(-140,-34,12).hit?.point[1],kingBlocked:f.hit('king')===null};
-  const guard=f.unit('guard'),king=f.unit('king');
-  const first=f.hit('guard',500);
-  f.move(-140,-34,Math.PI/2);f.run(3.12);const revived=guard.combat.alive();
-  f.frame();
-  const b=king.combat.body();f.move(b.x+4.3,b.z,Math.PI/2);
-  const spell=d.skills.start({discipline:'physical',manaInjection:16,actions:[{action:'wand.bloomcast',share:100,repeat:1,speed:1,power:1,manaNature:'conduction'}]});
-  const until=performance.now();
-  for(let i=0;i<70;i++){d.combat.update(1/30);d.avatars.update(1/30,(until+i*33)/1000,d.combat);}
-  const shield=d.serneld.state.sealBroken;
-  const kingHit=f.hit('king');
-  const linkedOff=d.serneld.state.kingDown;
-  f.run(.9);
-  const finisher=f.hit('guard');
-  f.run(3.25);
-  const stayedDown=!guard.combat.alive();
-  f.move(-140,-34,Math.PI/2);f.frame();
-  const vendor=d.folk.list.find(n=>n.def.role==='vendor');
-  d.clock.hour+=.2;for(let i=0;i<10;i++)f.frame();
-  return {entered,phase1,guardReduction:first?.absorbed,revived,spell,shield,kingDown:!!kingHit?.defeated,linkedOff,
-   guardDown:!!finisher?.defeated,stayedDown,epilogue:d.serneld.state.isKingDefeated,
-   recordCount:d.serneld.state.books.length,trade:d.folk.entry(vendor.def,12)[1]==='northTrade'};
+  const retiredPlacements=['serneld-cave-wall-north','serneld-gate-door','serneld-camp-workbench','serneld-west-shrine-workbench','serneld-edge-camp-workbench'];
+  const retiredMeshes=[];
+  d.scene.traverse(o=>{if(/serneld-(carved|costume|habitat|preservation-eyes)/.test(o.name))retiredMeshes.push(o.name);});
+  return {
+   inscription,retiredSites,retiredMeshes,
+   registered:d.entities.list({kind:'skeleton'}).map(e=>e.id).sort(),
+   legacyPads:d.region.pads.filter(p=>p.id.startsWith('serneld-')),
+   legacyCollision:retiredPlacements.some(d.placements.get),
+   sanctuary:d.regions.isMounted('serneld-sanctuary'),
+   region:d.collision.stats().regionId
+  };
  });
- assert.equal(finale.entered,true,JSON.stringify(finale));
- assert.deepEqual(finale.phase1,{inside:true,scope:'serneld-sanctuary',collision:'serneld-sanctuary',floor:12,kingBlocked:true});
- assert(finale.guardReduction>0&&finale.revived&&finale.spell.ok&&finale.shield&&finale.kingDown&&finale.linkedOff&&finale.guardDown&&finale.stayedDown&&finale.epilogue&&finale.trade&&finale.recordCount===3,JSON.stringify(finale));
- if(output)await page.screenshot({path:output+'/sanctuary.png'});
- console.log('PASS isolated sanctuary, linked phase, magic circuit seal, final duel and trade schedule',JSON.stringify(finale));
+ assert.equal(field.inscription,true);
+ assert.deepEqual(field.retiredMeshes,[]);
+ assert.deepEqual(field.retiredSites,[null,null,null,null,null]);
+ assert.deepEqual(field.registered,['serneld:scout-a','serneld:scout-b','serneld:scout-c']);
+ assert.deepEqual(field.legacyPads,[]);
+ assert.equal(field.legacyCollision,false);
+ assert.equal(field.sanctuary,false);
+ assert.equal(field.region,'sernbeld-starter');
+ console.log('PASS original scouts and field inscription, no camp or underground terrain, props, interactions or collision');
 
- const exit=await page.evaluate(()=>{
-  const f=window.serneldFixture,{d}=f;
-  const left=f.interact(-138.1,-34,/동굴로 돌아가기/);
-  return {left,inside:d.serneld.inside,scope:d.entities.get('player')?.region,collision:d.collision.stats().regionId,
-   chamber:d.entities.get('serneld:king')};
- });
- assert.deepEqual(exit,{left:true,inside:false,scope:'sernbeld-starter',collision:'sernbeld-starter',chamber:null});
- await page.reload();
- await page.waitForFunction(()=>!!window.__dev?.serneld,undefined,{timeout:120000});
- assert(await page.evaluate(()=>__dev.serneld.state.isKingDefeated&&__dev.serneld.state.wardenDefeated&&!__dev.serneld.inside&&!__dev.entities.get('serneld:king')));
- console.log('PASS sanctuary exit and saved post-liberation world reload');
-
- const savedRoom=await page.evaluate(()=>{
+ const {storageKey,savedRoom}=await page.evaluate(()=>{
   const d=__dev;
-  return {...d.Save.data,pos:[-140,12,-34],serneld:{...d.serneld.state,inSanctuary:true}};
+  return {
+   storageKey:Object.keys(localStorage).find(k=>{
+    try{return JSON.parse(localStorage.getItem(k))?.serneld?.books?.includes('law');}catch{return false;}
+   }),
+   savedRoom:{...d.Save.data,pos:[-140,12,-34],serneld:{...d.serneld.state,inSanctuary:true,
+    wardenDefeated:true,isKingDefeated:true,books:['law','journal','throne']}}
+  };
  });
- const storageKey=await page.evaluate(()=>Object.keys(localStorage).find(k=>{
-  try{return JSON.parse(localStorage.getItem(k))?.serneld?.isKingDefeated===true;}catch{return false;}
- }));
  assert(storageKey);
  assert.deepEqual(errors,[]);
  await page.close();
+
+ // Migration is performed during boot, even if the optional encounter cannot load.
  const blocked=await browser.newPage({viewport:{width:960,height:540},serviceWorkers:'block'});
- blocked.on('pageerror',error=>console.error('Missing-rig recovery page error:',error.message));
  await blocked.addInitScript(({storageKey,savedRoom})=>localStorage.setItem(storageKey,JSON.stringify(savedRoom)),{storageKey,savedRoom});
- let blockedRig=false;
- await blocked.route('**/skeleton_guard.glb',route=>{
-  blockedRig=true;return route.fulfill({status:404,body:'missing rig fixture'});
- });
+ await blocked.route('**/skeleton_guard.glb',route=>route.fulfill({status:404,body:'missing rig fixture'}));
  await blocked.goto(url);
  await blocked.waitForFunction(()=>window.__dev&&__dev.serneldLoad!=='loading',undefined,{timeout:120000});
  assert.equal(await blocked.evaluate(()=>__dev.serneldLoad),'failed');
- assert(blockedRig);
- assert(await blocked.evaluate(()=>{
-  const d=__dev;return d.player.pos.x>53&&d.player.pos.x<55&&d.entities.get('player')?.region==='sernbeld-starter'&&
-   d.Save.data.serneld.isKingDefeated&&!d.Save.data.serneld.inSanctuary&&d.region.id==='sernbeld-starter'&&
-   d.entities.list({kind:'resident'}).length>0;
- }));
+ assert(await blocked.evaluate(storageKey=>{
+  const d=__dev,persisted=JSON.parse(localStorage.getItem(storageKey));
+  return Math.hypot(d.player.pos.x-d.region.spawn.x,d.player.pos.z-d.region.spawn.z)<.1&&
+   d.entities.get('player')?.region==='sernbeld-starter'&&!d.regions.isMounted('serneld-sanctuary')&&
+   d.Save.data.serneld.isKingDefeated&&!d.Save.data.serneld.inSanctuary&&persisted.serneld.inSanctuary===false&&
+   persisted.pos[0]===d.region.spawn.x&&persisted.pos[2]===d.region.spawn.z&&persisted.serneld.books.length===3&&
+   d.inventory.equipped('right')?.definitionId==='skeleton_king_open_grimoire'&&d.entities.list({kind:'resident'}).length>0;
+ },storageKey));
+ console.log('PASS legacy sanctuary save relocated and persisted with records and item intact when the rig is unavailable');
  await blocked.close();
- console.log('PASS optional rig 404 leaves the starter world playable and safely recovers a chamber save');
 }finally{await browser?.close();server.kill();}

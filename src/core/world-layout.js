@@ -1,5 +1,4 @@
 import {serneldRaidHours} from './serneld-content.js';
-import {serneldPads} from './serneld-layout.js';
 import {migrateKaelLocation} from './world-location-migration.js';
 
 // Provisional starter fixtures; not approved town art.
@@ -41,7 +40,7 @@ export function createStarterRegion(terrain) {
     id:'sernbeld-starter', layoutId:STARTER_LAYOUT_ID,
     name:'세른벨드', subtitle:'새로운 시작',
     sun,baseHeight,coast,tiers,beaches,rivers,roads,flowers,islets,farIslands,landmarks,
-    pads:[{id:'starter_clearing',h:12,surface:'natural',poly:[[-45,-45],[45,-45],[45,45],[-45,45]]},...serneldPads],
+    pads:[{id:'starter_clearing',h:12,surface:'natural',poly:[[-45,-45],[45,-45],[45,45],[-45,45]]}],
     // The clearing excludes trees/rocks and bounds the temporary navigation grid.
     navigationBounds:{x0:-50,z0:-50,x1:50,z1:50},
     terraces:[],stairs:[],buildings:[],skylineBuildings:[],piers:[],

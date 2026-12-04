@@ -74,3 +74,13 @@
 ## Mid-rank body review prototype (2026-12-04)
 
 [Independent v2 study, generator, actual geometry and comparison render](../../references/skeleton-proportions/README.md#mid-rank-body-study-v2-2026-12-04). User-requested mid form only; no costumes, habitat, high-rank or gameplay replacement. Geometry checks PASS, front/side comparison rendered; user art review, in-game motion/lighting and browser/device checks remain open.
+
+## T7 — 동굴·성소·야영지와 추가 조형 철거
+
+사용자 요청에 따라 동굴과 지하 성소의 배치, 지형 패드, 충돌, 화로·석문·포털, 관련 개체와 보스 진행을 삭제했다. 길가 야영지·북서 폐신전·서쪽 소형 야영지의 생성물, 배치, 수리 시설과 일과를 제거했다. 체형 GLB 4개와 생성 스크립트, 복식·장병기·작업 도구·추가 안광 구현을 제거하고 PWA 목록과 카탈로그를 갱신했다. 외곽 초원에는 원본 골격을 쓰는 정찰병 3기, 기존 검과 활, 유적 기록이 남는다.
+
+예전 성소에 저장한 캐릭터는 장비와 발견 기록을 지닌 채 시작 지점으로 복귀한다. 기존 해방 기록과 획득한 아이템은 유효하다. 이 이관은 선택 의존성인 유골 GLB 로드 전에 처리한다.
+
+- PASS · Chromium에서 제거 지점의 등록·충돌·메시·상호작용이 사라졌음을 확인했다. 정찰병의 매복, 행군, 재조립과 장비 회수를 재검증했다. 원본 GLB 요청이 실패한 상황에서도 구 성소 저장이 시작 지점으로 이동하고 기록과 장착 아이템이 유지됐다.
+- PASS · 공용 코어 27/27, PWA 시작, 번들 생성 결과 대조.
+- 기존 실패 · 인프라의 NPC/RENDER 중복 범위와 `world-replacement.mjs`의 모듈 해석 오류는 수정 전부터 발생했다.

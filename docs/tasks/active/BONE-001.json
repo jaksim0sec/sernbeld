@@ -11,7 +11,6 @@
     "src/core/serneld-layout.js",
     "src/core/serneld-runtime.js",
     "src/entities/character/skeleton-rig.js",
-    "src/entities/character/serneld-visuals.js",
     "assets/models/skeleton",
     "tools/export-skeleton-runtime.py",
     "tests/serneld-browser.mjs"
@@ -26,5 +25,5 @@
     "WORLD-002",
     "ITEM-001"
   ],
-  "next": "BONE-001/T4 이후: 목재 서식지, 계층별 실루엣·소품, 바닥의 무기와 보스 전투 신호 논의. 실제 기기 및 무보조 진행 검증, 의상 빌드 차단 해소 뒤 최종 배포 확인."
+  "next": "남아 있는 외곽 초원 정찰대의 실기기 확인. 새 던전, 서식지, 조형 방향은 콘텐츠 설계를 먼저 합의한 뒤 결정한다."
 }

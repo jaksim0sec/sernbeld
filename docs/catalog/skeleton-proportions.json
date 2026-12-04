@@ -1,23 +1,17 @@
 [
   {
-    "id": "serneld.skeleton.proportion-mid",
+    "id": "serneld.skeleton.proportion-mid-study",
     "kind": "asset",
-    "title": "Mid-rank skeleton",
-    "stage": "INTEGRATED",
+    "title": "Independent mid-rank skeleton study",
+    "stage": "PROTOTYPED",
     "source": [
-      "docs/references/skeleton-proportions/deform.mjs",
       "assets/models/skeleton/skeleton_guard.glb",
       "docs/references/skeleton-proportions/mid-study.mjs",
       "docs/references/skeleton-proportions/skeleton_mid_study.glb",
       "docs/references/skeleton-proportions/mid-study-comparison.png"
     ],
-    "approval": "Implemented from the supplied tier design sheet. Final visual and device approval is open.",
+    "approval": "Independent review prototype. Art, animation and runtime approval are open.",
     "checks": [
-      {
-        "criterion": "Positive deformation Jacobian, original joint structure and ground support",
-        "result": "PASS",
-        "evidence": "docs/references/skeleton-proportions/README.md"
-      },
       {
         "criterion": "Character style and hardware validation",
         "result": "NOT RUN",
@@ -30,89 +24,7 @@
       }
     ],
     "collision": "decorative",
-    "units": "m; Y-up; +Z forward; 1.630 m",
-    "pivot": "ground origin; original named rigid joint hierarchy retained",
-    "runtime": "assets/models/skeleton/skeleton_mid.glb"
-  },
-  {
-    "id": "serneld.skeleton.proportion-high",
-    "kind": "asset",
-    "title": "Royal guard skeleton",
-    "stage": "INTEGRATED",
-    "source": [
-      "docs/references/skeleton-proportions/deform.mjs",
-      "assets/models/skeleton/skeleton_guard.glb"
-    ],
-    "approval": "Implemented from the supplied tier design sheet. Final visual and device approval is open.",
-    "checks": [
-      {
-        "criterion": "Positive deformation Jacobian, original joint structure and ground support",
-        "result": "PASS",
-        "evidence": "docs/references/skeleton-proportions/README.md"
-      },
-      {
-        "criterion": "Character style and hardware validation",
-        "result": "NOT RUN",
-        "evidence": "docs/tasks/active/BONE-001.md"
-      }
-    ],
-    "collision": "decorative",
-    "units": "m; Y-up; +Z forward; 1.957 m",
-    "pivot": "ground origin; original named rigid joint hierarchy retained",
-    "runtime": "assets/models/skeleton/skeleton_high.glb"
-  },
-  {
-    "id": "serneld.skeleton.proportion-warden",
-    "kind": "asset",
-    "title": "Tomb warden skeleton",
-    "stage": "INTEGRATED",
-    "source": [
-      "docs/references/skeleton-proportions/deform.mjs",
-      "assets/models/skeleton/skeleton_guard.glb"
-    ],
-    "approval": "Implemented from the supplied tier design sheet. Final visual and device approval is open.",
-    "checks": [
-      {
-        "criterion": "Positive deformation Jacobian, original joint structure and ground support",
-        "result": "PASS",
-        "evidence": "docs/references/skeleton-proportions/README.md"
-      },
-      {
-        "criterion": "Character style and hardware validation",
-        "result": "NOT RUN",
-        "evidence": "docs/tasks/active/BONE-001.md"
-      }
-    ],
-    "collision": "decorative",
-    "units": "m; Y-up; +Z forward; 3.358 m",
-    "pivot": "ground origin; original named rigid joint hierarchy retained",
-    "runtime": "assets/models/skeleton/skeleton_warden.glb"
-  },
-  {
-    "id": "serneld.skeleton.proportion-king",
-    "kind": "asset",
-    "title": "Last king skeleton",
-    "stage": "INTEGRATED",
-    "source": [
-      "docs/references/skeleton-proportions/deform.mjs",
-      "assets/models/skeleton/skeleton_guard.glb"
-    ],
-    "approval": "Implemented from the supplied tier design sheet. Final visual and device approval is open.",
-    "checks": [
-      {
-        "criterion": "Positive deformation Jacobian, original joint structure and ground support",
-        "result": "PASS",
-        "evidence": "docs/references/skeleton-proportions/README.md"
-      },
-      {
-        "criterion": "Character style and hardware validation",
-        "result": "NOT RUN",
-        "evidence": "docs/tasks/active/BONE-001.md"
-      }
-    ],
-    "collision": "decorative",
-    "units": "m; Y-up; +Z forward; 2.146 m",
-    "pivot": "ground origin; original named rigid joint hierarchy retained",
-    "runtime": "assets/models/skeleton/skeleton_king.glb"
+    "units": "m; Y-up; +Z forward; 1.620 m",
+    "pivot": "ground origin; original named rigid joint hierarchy retained"
   }
 ]
