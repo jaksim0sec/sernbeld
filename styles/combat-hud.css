@@ -1,9 +1,7 @@
 /* HUD lab v8, live-game presentation only. Existing input and visibility owners stay intact. */
 @property --hud-mana {syntax:"<number>";inherits:true;initial-value:0}
 body > :is(#atk,#jump,#sprint,#skillSatellite),.bar > button.hud-btn {
-  display:grid;place-items:center;padding:0;border:0;border-radius:50%;color:var(--seed-white);
-  background:rgba(20,22,26,.30);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
-  box-shadow:inset 0 0 0 1px rgba(255,255,255,.14),inset 0 1px 0 rgba(255,255,255,.12);
+  display:grid;place-items:center;padding:0;border-radius:50%;background:var(--ui-glass-wash);border:1px solid var(--ui-glass-rim);box-shadow:var(--ui-glass-shadow);backdrop-filter:var(--ui-glass-filter);-webkit-backdrop-filter:var(--ui-glass-filter);color:#fff;text-shadow:var(--ui-glass-text-shadow);
   isolation:isolate;transition:transform .18s ease-out,opacity .25s,background-color .25s;
 }
 body > :is(#atk,#jump,#sprint,#skillSatellite) {
@@ -23,7 +21,7 @@ body > #jump {--hud-size:2.875rem;--hud-right:2.3452rem;--hud-bottom:7.2372rem;-
 body > :is(#atk,#jump,#sprint,#skillSatellite) > svg,.bar > button.hud-btn > svg {
   position:relative;z-index:3;width:var(--hud-icon,52%);height:var(--hud-icon,52%);
   fill:currentColor;stroke:none;pointer-events:none;
-  filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.22));transition:opacity .25s,transform .25s ease-out;
+  filter:drop-shadow(var(--ui-glass-text-shadow));transition:opacity .25s,transform .25s ease-out;
 }
 body > :is(#atk,#jump,#sprint),.bar > button.hud-btn {overflow:hidden}
 body > :is(#atk,#jump,#sprint,#skillSatellite).hud-down,
@@ -37,18 +35,18 @@ body > :is(#atk,#jump,#sprint).hud-flash::after,.bar > button.hud-btn.hud-flash:
 @keyframes hud-hop {35%{transform:translateY(-4px)}}
 #sprint.hud-flash > svg {animation:hud-dash .3s ease-out}
 @keyframes hud-dash {40%{transform:translateX(3px)}}
-body > #sprint[aria-pressed=true] {background:rgba(20,22,26,.30);color:#141414;transition:color .12s ease .25s,transform .18s ease-out}
+body > #sprint[aria-pressed=true] {background:var(--ui-glass-wash);color:#141414;transition:color .12s ease .25s,transform .18s ease-out}
 #sprint::before {content:"";position:absolute;inset:0;border-radius:50%;background:#fafafadc;transform:scale(0);opacity:0;pointer-events:none;transition:transform .26s cubic-bezier(.3,.7,.3,1),opacity .2s ease}
 #sprint[aria-pressed=true]::before {transform:scale(1);opacity:1;transition:transform .3s cubic-bezier(.4,0,.6,1),opacity .12s ease}
 #sprint[aria-pressed=true] > svg {filter:none;animation:hud-stride .42s .3s ease-in-out infinite alternate}
 @keyframes hud-stride {from{transform:translateX(-1.5px)}to{transform:translateX(2px)}}
 body > #skillSatellite {--hud-el:120,214,190;--hud-mana:0;overflow:visible;transition:--hud-mana .45s linear,transform .45s cubic-bezier(.2,.8,.3,1),opacity .35s ease-out,background-color .4s,box-shadow .4s}
 body > #skillSatellite.has-skill {
-  background:radial-gradient(circle at 50% 38%,rgba(var(--hud-el),calc(var(--hud-mana)*.62)),rgba(var(--hud-el),calc(var(--hud-mana)*.40)) 62%,rgba(var(--hud-el),calc(var(--hud-mana)*.24))),rgba(20,22,26,calc(.42 - var(--hud-mana)*.14));
+  background:radial-gradient(circle at 50% 38%,rgba(var(--hud-el),calc(var(--hud-mana)*.62)),rgba(var(--hud-el),calc(var(--hud-mana)*.40)) 62%,rgba(var(--hud-el),calc(var(--hud-mana)*.24))),var(--ui-glass-wash);
 }
 #skillSatellite.has-skill > svg {opacity:calc(.32 + var(--hud-mana)*.5)}
 body > #skillSatellite.has-skill.is-unavailable {transform:scale(.86);opacity:.55}
-body > #skillSatellite.has-skill.hud-ready {box-shadow:inset 0 0 0 1px rgba(255,255,255,.22),inset 0 1px 0 rgba(255,255,255,.16)}
+body > #skillSatellite.has-skill.hud-ready {box-shadow:var(--ui-glass-shadow),inset 0 0 0 1px rgba(255,255,255,.22),inset 0 1px 0 rgba(255,255,255,.16)}
 #skillSatellite.hud-ready > svg {opacity:1}
 #skillSatellite.has-skill::before {
   content:"";position:absolute;inset:-7px;border-radius:50%;pointer-events:none;opacity:0;transition:opacity .6s;
