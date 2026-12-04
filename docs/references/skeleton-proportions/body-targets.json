@@ -33,17 +33,7 @@
       "heightM": 0.005,
       "heads": 0.05
     },
-    "note": "Non-head landmarks are provisional design targets inferred from clothed three-quarter reference; depth and local forms remain open.",
-    "stage2": {
-      "normalized": {
-        "shoulderY": 0.78,
-        "hipY": 0.49,
-        "kneeY": 0.31,
-        "ankleY": 0.065
-      },
-      "status": "pass 2 provisional anatomical study; stage 1 baseline retained",
-      "note": "Seven heads, height and shoulder span still use main target; this is a reviewed candidate, not approved final."
-    }
+    "note": "Non-head landmarks are provisional design targets inferred from clothed three-quarter reference; depth and local forms remain open."
   },
   "historicalHigh": {
     "height": 1.9566914039850236,

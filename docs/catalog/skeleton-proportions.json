@@ -74,15 +74,9 @@
       "docs/references/skeleton-proportions/body-targets.json",
       "docs/references/skeleton-proportions/tier-proportion.mjs",
       "docs/references/skeleton-proportions/skeleton_high_proportion.glb",
-      "docs/references/skeleton-proportions/tier-proportion-comparison.png",
-      "docs/references/skeleton-proportions/high-shape-study.mjs",
-      "docs/references/skeleton-proportions/high-shape-refine.mjs",
-      "docs/references/skeleton-proportions/skeleton_high_shape_pass1.glb",
-      "docs/references/skeleton-proportions/skeleton_high_shape_pass2.glb",
-      "docs/references/skeleton-proportions/high-shape-pass1.png",
-      "docs/references/skeleton-proportions/high-shape-comparison.png"
+      "docs/references/skeleton-proportions/tier-proportion-comparison.png"
     ],
-    "approval": "Stage 2 pass 2 review candidate; proportion checks pass; local sculpting and runtime approval remain open.",
+    "approval": "Proportion-only candidate; local anatomical sculpting and runtime approval remain open.",
     "checks": [
       {
         "criterion": "Actual mesh height, head count, sole and original hierarchy/color/index preservation",
@@ -93,15 +87,10 @@
         "criterion": "Three-view CPU visual review; final art and runtime",
         "result": "PARTIAL",
         "evidence": "docs/references/skeleton-proportions/README.md"
-      },
-      {
-        "criterion": "Two iterative actual-mesh visual passes, seven-head and corrected lower-body landmarks",
-        "result": "PARTIAL",
-        "evidence": "docs/references/skeleton-proportions/README.md"
       }
     ],
     "collision": "decorative",
-    "units": "m; Y-up; +Z forward; pass 2 1.900 m",
+    "units": "m; Y-up; +Z forward; 1.901 m",
     "pivot": "Ground origin, original named rigid joint hierarchy retained"
   }
 ]

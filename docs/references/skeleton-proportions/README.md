@@ -70,20 +70,3 @@ Reference: supplied three-tier illustration. Mid bare skull top is occluded by h
 | Ankle pivot height / height | 6.51% | 5.77% | 8.52% |
 
 Low uniform vertex and translation scale .85; high solves limb lengths, rib/waist heights, head dimensions and shoulder span from body-targets.json. Positive sampled Jacobians for high (10,271 vertices), source joint hierarchy and vertex colors/indices preserved across all three, sole elevation near zero, height/heads tolerances and high normalized landmark tolerances PASS in isolated JS execution. The high arm lengths, depth, cross-section and remaining non-target widths are provisional modeling decisions. The three-view comparison shows the requested size/rank direction, but high foot height and bulky stylized ribs, facial and joint forms still require local sculpting. Art approval PARTIAL; game shader, motion, browser, device and full repository infrastructure verification NOT RUN. No restoration of removed runtime variants or habitats.
-
-## Stage 2 — High-rank iterative anatomical study (2026-12-04)
-
-[Actual before / pass 1 / pass 2 comparison](high-shape-comparison.png): front, side, three-quarter, common scale. [Pass 1 model](skeleton_high_shape_pass1.glb), [pass 2 model](skeleton_high_shape_pass2.glb). Pass 1 is retained as evidence, not an approved asset. Reproduce with `node docs/references/skeleton-proportions/high-shape-study.mjs` and `node docs/references/skeleton-proportions/high-shape-refine.mjs` from repo root. Stage 1 and runtime remain unchanged.
-
-| Criterion | Stage 1 | Pass 1 | Pass 2 |
-|---|---:|---:|---:|
-| Bare height (m) | 1.900506 | 1.900247 | 1.900228 |
-| Head count | 7.001864 | 7.000912 | 7.000841 |
-| Shoulder pivot Y/H | 77.01% | 78.00% | 78.00% |
-| Hip pivot Y/H | 48.01% | 49.01% | 49.01% |
-| Knee pivot Y/H | 26.02% | 30.51% | 31.01% |
-| Ankle pivot Y/H | 8.52% | 6.51% | 6.51% |
-
-Pass 1: shorten femur/lengthen shin by solving pivots; flatten foot height; replace merged ribs and pelvis with separate swept rib arches, sternum and paired pelvic openings; retain and locally deform skull, add lower jaw and teeth. Actual render review: cage too horizontal and thin, pelvis resembles open rings, new sweep winding inward; lower face/neck transition visibly awkward.
-
-Pass 2: reverse new sweep winding, change rib paths and thickness, rebuild vertebral core and local segments, form broad flattened iliac blades plus lower openings/pubis, soften jaw spacing and improve occipital/neck attachment, add distinct forearm and lower-leg secondary shafts, narrow feet and taper primary shafts. Actual render review: better lower-body balance and readable separate ribs, pelvis now has surface mass. Still stylized source cranium/orbits and hands/feet, chest remains regular and side jaw/neck continuity and neutral arm stance need refinement; no claim of fidelity to occluded reference. 17,995 vertices / 35,619 triangles; 16 triangles below 1e-10 area magnitude threshold (not repaired); finite positions/normals, valid index ranges, normals unit within .02, unchanged named node hierarchy, ground and proportion tests PASS in isolated JS. New geometry is a topology change, not guaranteed watertight or intersection-free; original colors retained on copied meshes, new geometry uses sampled-style bone colors. Higher triangle count and no real device/browser/animation/game-shader or full infrastructure validation: NOT RUN. No changes to other tiers or runtime. Visual assessment PARTIAL.
