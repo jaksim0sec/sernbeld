@@ -1,5 +1,5 @@
 import {createSerneldItems,serneldArchive,serneldWeaponAssets,serneldGroupSites,serneldInspectionLabel} from './src/core/serneld-content.js';
-import {isRetiredSerneldInterior,serneldFieldPlacements} from './src/core/serneld-layout.js';
+import {isRetiredSerneldInterior,serneldFieldPlacements,createHighlandRuins} from './src/core/serneld-layout.js';
 import {createSerneldRuntime} from './src/core/serneld-runtime.js';
 import {loadStudioSource,loadStudioLod} from './src/entities/character/studio-source.js';
 import {createTrainingDefinitions,createTrainingPresentation,quarantineWorldTestWeapons,migrateTrialWeaponSave} from './src/entities/character/training-weapons.js';
@@ -1526,7 +1526,7 @@ var TREE_KINDS = { broad: 0, conifer: 1 };
 var TREE_VARIANTS = 3;
 var CLEAR = { great_tree: 60, windmill: 26, monastery: 70, gazebo: 22, shrine: 30, arch: 9, ship: 0, pier: 0 };
 function exclusions(R) {
-  const ex = [];
+  const ex = [...(R.highlandRuinExclusions??[])];
   for (const L of R.landmarks) {
     if (L.kind === "bridge" || L.kind === "arcade") for (let t = 0; t <= 1; t += 0.05) ex.push([L.a[0] + (L.b[0] - L.a[0]) * t, L.a[1] + (L.b[1] - L.a[1]) * t, 14]);
     else if (CLEAR[L.kind]) ex.push([L.x, L.z, CLEAR[L.kind]]);
@@ -8186,16 +8186,30 @@ function createLabWaterView(scene,renderer,pool,water){
 }
 // Visible mesh and collision use the same authored transform. Parent roots
 // must be world-aligned; silently mixing local and world transforms is invalid.
-function placeWorldSurface(parent,spec,material){
- const {shape:s,transform:t,policy:p,collisionId:id}=spec;
- parent.updateWorldMatrix(true,false);
- if(parent.matrixWorld.elements.some((v,i)=>Math.abs(v-(i%5===0?1:0))>1e-8))throw Error("placement parent must be world-aligned");
+function worldPlacementGeometry(s){
  let geometry;
  if(s.type==="box"||s.type==="meshBox")geometry=new BoxGeometry(...s.size);
  else if(s.type==="cylinder")geometry=new CylinderGeometry(s.radius,s.radius,s.height,32);
  else if(s.type==="profile")geometry=labProfileGeometry(s.sections,s.width);
+ else if(s.type==="lathe"){
+  geometry=new LatheGeometry(s.profile.map(p=>new Vector2(...p)),s.segments);
+  if(s.flutes){const p=geometry.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i),a=Math.atan2(x,z),k=1-.035*(1+Math.cos(a*s.flutes));p.setXYZ(i,x*k,p.getY(i),z*k);}geometry.computeVertexNormals();}
+ }
+ else if(s.type==="arch"){
+  const shape=new Shape();
+  for(let i=0;i<=s.segments;i++){const a=s.start+s.length*i/s.segments,x=Math.cos(a)*s.outer,y=Math.sin(a)*s.outer;i?shape.lineTo(x,y):shape.moveTo(x,y);}
+  for(let i=s.segments;i>=0;i--){const a=s.start+s.length*i/s.segments;shape.lineTo(Math.cos(a)*s.inner,Math.sin(a)*s.inner);}
+  shape.closePath();geometry=new ExtrudeGeometry(shape,{depth:s.depth,bevelEnabled:false,steps:1});geometry.translate(0,0,-s.depth/2);
+ }
  else if(s.type==="rock")geometry=rockGeometry(s.seed);
  else geometry=new PlaneGeometry(...s.size);
+ return geometry;
+}
+function placeWorldSurface(parent,spec,material){
+ const {shape:s,transform:t,policy:p,collisionId:id}=spec;
+ parent.updateWorldMatrix(true,false);
+ if(parent.matrixWorld.elements.some((v,i)=>Math.abs(v-(i%5===0?1:0))>1e-8))throw Error("placement parent must be world-aligned");
+ const geometry=worldPlacementGeometry(s);
  const o=mesh(geometry,material,...t.position);
  o.name=spec.name;o.rotation.set(...t.rotation);o.scale.set(...t.scale);
  if(s.type==="plane"||s.type==="water"){o.rotation.set(-Math.PI/2,t.rotation[1],0,"YXZ");o.scale.set(t.scale[0],t.scale[2],t.scale[1]);o.castShadow=false;}
@@ -8216,13 +8230,37 @@ function placeWorldSurface(parent,spec,material){
  }catch(e){parent.remove(o);geometry.dispose();throw e;}
 }
 var worldPlacementBatches=new Map();
-function mountWorldPlacements(parent,regionId,raw,materials=null){
+// Static architecture shares material and position/normal attributes. Bake
+// only visuals after individual shapes register their exact contacts.
+function combineWorldPlacementVisuals(root,objects,visuals){
+ const groups=new Map();
+ for(const o of objects){const list=groups.get(o.material)??[];list.push(o);groups.set(o.material,list);}
+ for(const [material,list] of groups){
+  let count=0;
+  for(const o of list)count+=o.geometry.index?.count??o.geometry.attributes.position.count;
+  const positions=new Float32Array(count*3),normals=new Float32Array(count*3);
+  const vertex=new Vector3(),normal=new Vector3(),normalMatrix=new Matrix3();let offset=0;
+  for(const o of list){
+   const {position:p,normal:n}=o.geometry.attributes,index=o.geometry.index;
+   normalMatrix.getNormalMatrix(o.matrixWorld);
+   for(let i=0;i<(index?.count??p.count);i++){
+    const k=index?index.getX(i):i;
+    vertex.fromBufferAttribute(p,k).applyMatrix4(o.matrixWorld).toArray(positions,offset);
+    normal.fromBufferAttribute(n,k).applyNormalMatrix(normalMatrix).toArray(normals,offset);offset+=3;
+   }
+  }
+  const geo=new BufferGeometry();geo.setAttribute("position",new Float32BufferAttribute(positions,3));geo.setAttribute("normal",new Float32BufferAttribute(normals,3));geo.computeBoundingBox();geo.computeBoundingSphere();
+  const o=mesh(geo,material,0,0,0);o.name="highland-stonework";root.add(o);visuals.push(o);
+ }
+ for(const o of objects)root.remove(o);
+}
+function mountWorldPlacements(parent,regionId,raw,materials=null,combineVisuals=false){
  const specs=normalizeWorldPlacements(regionId,raw),owned=worldPlacementBatches.get(regionId)??new Set();
  const claimed=new Set([...owned].flatMap(b=>b.specs.map(s=>s.collisionId)));
  if(specs.some(s=>claimed.has(s.collisionId)||WorldCollision?.get(s.collisionId)))throw Error("duplicate mounted placement");
  if(WorldCollision&&WorldCollision.debugSnapshot().regionId!==regionId)throw Error("placement region is not current");
  const root=new Group();root.name=regionId+":placements";parent.add(root);
- const fallback=new Map(),objects=[];
+ const fallback=new Map(),objects=[],visuals=[];
  function getMaterial(s){
   if(materials?.[s.material])return materials[s.material];
   const k=s.material+":"+s.physics;
@@ -8233,10 +8271,11 @@ function mountWorldPlacements(parent,regionId,raw,materials=null){
  const batch={root,specs,objects,dispose(){
   if(disposed)return false;disposed=true;
   for(let i=0;i<objects.length;i++){if(specs[i].physics!=="decorative")WorldCollision?.remove(specs[i].collisionId);objects[i].geometry.dispose();}
+  for(const o of visuals)o.geometry.dispose();
   for(const m of fallback.values())m.dispose();
   parent.remove(root);owned.delete(batch);if(!owned.size)worldPlacementBatches.delete(regionId);return true;
  }};
- try{for(const s of specs)objects.push(placeWorldSurface(root,s,getMaterial(s)));}
+ try{for(const s of specs)objects.push(placeWorldSurface(root,s,getMaterial(s)));if(combineVisuals)combineWorldPlacementVisuals(root,objects,visuals);}
  catch(e){batch.dispose();throw e;}
  owned.add(batch);worldPlacementBatches.set(regionId,owned);return batch;
 }
@@ -8891,6 +8930,29 @@ async function boot() {
   const stone=(color,options={})=>new MeshStandardMaterial({color,roughness:.88,...options});
   const ruinMaterials={trim:stone(0x777f70,{emissive:0x69706a,emissiveIntensity:.14}),floor:stone(0x6f7967)};
 
+  if(!legacyFixture){
+    const highland=createHighlandRuins(heightfieldTriangle,(x,z,y)=>waterLevel(x,z,y));
+    region.highlandRuinExclusions=highland.map(b=>b.exclusion);
+    const stonework=(tint,course)=>makeLitMaterial({
+      uniforms:{uRuinTint:{value:new Vector3(...tint)},uRuinCourse:{value:course}},
+      head:'uniform vec3 uRuinTint; uniform float uRuinCourse;',
+      body:`
+        vec3 rp=vWorld; vec3 rn=abs(normalize(vNrm));
+        float horizontal=smoothstep(.6,.9,rn.y);
+        float row=mix(rp.y,rp.z,horizontal)/uRuinCourse;
+        float along=mix(abs(rn.x)>abs(rn.z)?rp.z:rp.x,rp.x,horizontal);
+        float ruinCell=along/(uRuinCourse*1.9)+mod(floor(row),2.)*.5;
+        float variation=fract(sin(dot(vec2(floor(row),floor(ruinCell)),vec2(12.9898,78.233)))*43758.5453);
+        float jointY=min(fract(row),1.-fract(row));
+        float jointX=min(fract(ruinCell),1.-fract(ruinCell));
+        float joint=1.-smoothstep(.012,.033,min(jointY,jointX*1.9));
+        alb=uRuinTint*(.91+.14*variation)*(1.-.18*joint);
+        eN=0.;
+      `
+    });
+    const materials={'ruin-stone':stonework([.83,.79,.70],1.05),'ruin-trim':stonework([.91,.86,.77],.65),'ruin-floor':stonework([.72,.72,.61],.8)};
+    for(const batch of highland){const mounted=mountWorldPlacements(scene,region.id,batch.parts,materials,true);mounted.root.name="highland:"+batch.site.id;}
+  }
   if(legacyFixture)scene.add(buildKael(region));
   const cutstoneBridge = legacyFixture?createCutstoneBridge(scene, region.landmarks.find((l) => l.kind === "arcade")):null;
   const waypoints = buildWaypoints(region);

@@ -15,10 +15,12 @@ export function normalizeWorldPlacements(regionId,specs){
   seen.add(raw.id);
   const {shape:s,transform:t,policy:p}=raw;
   if(!t||!vec(t.position,3)||!vec(t.rotation,3)||!vec(t.scale,3)||!t.scale.every(pos))throw new TypeError("invalid placement transform");
-  if(!s||!["box","cylinder","profile","rock","meshBox","plane","water"].includes(s.type))throw new TypeError("invalid placement shape");
+  if(!s||!["box","cylinder","profile","rock","meshBox","plane","water","lathe","arch"].includes(s.type))throw new TypeError("invalid placement shape");
   if(["box","meshBox"].includes(s.type)&&(!vec(s.size,3)||!s.size.every(pos)))throw new TypeError("invalid box dimensions");
   if(s.type==="cylinder"&&(!pos(s.radius)||!pos(s.height)||t.scale[0]!==t.scale[2]))throw new TypeError("invalid cylinder dimensions/scale");
   if(s.type==="profile"&&(!pos(s.width)||!Array.isArray(s.sections)||s.sections.length<2||s.sections.length>128||s.sections.some((q,i)=>!vec(q,2)||q[1]<0||i&&q[0]<=s.sections[i-1][0])))throw new TypeError("invalid profile sections");
+  if(s.type==="lathe"&&(!Array.isArray(s.profile)||s.profile.length<3||s.profile.length>64||s.profile.some(q=>!vec(q,2)||q[0]<0||q[1]<0)||!Number.isInteger(s.segments)||s.segments<12||s.segments>64||!Number.isInteger(s.flutes)||s.flutes<0||s.flutes>16))throw new TypeError("invalid lathe profile");
+  if(s.type==="arch"&&(!pos(s.inner)||!pos(s.outer)||s.outer<=s.inner||!pos(s.depth)||!Number.isFinite(s.start)||!pos(s.length)||s.length>Math.PI*2||!Number.isInteger(s.segments)||s.segments<8||s.segments>64))throw new TypeError("invalid arch dimensions");
   if(s.type==="rock"&&(!Number.isSafeInteger(s.seed)||s.seed<0))throw new TypeError("invalid rock seed");
   if(["plane","water"].includes(s.type)&&(!vec(s.size,2)||!s.size.every(pos)))throw new TypeError("invalid surface dimensions");
   if(["box","cylinder","plane","water"].includes(s.type)&&(t.rotation[0]!==0||t.rotation[2]!==0))throw new TypeError("primitive requires yaw-only rotation");

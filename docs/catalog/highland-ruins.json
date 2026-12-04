@@ -1,0 +1,33 @@
+[
+  {
+    "id": "world.highland-ruins",
+    "kind": "building",
+    "title": "세르넬드 고원 지상 유적 1차",
+    "stage": "INTEGRATED",
+    "source": [
+      "src/core/serneld-layout.js",
+      "docs/content/serneld-highland-architecture.md"
+    ],
+    "runtime": [
+      "src/core/serneld-layout.js",
+      "src/core/world-placement.js",
+      "src/gameplay/gameplay.part.js"
+    ],
+    "approval": "User requested outdoor architecture placement; visual fidelity and exact site scale provisional",
+    "collision": "mixed",
+    "units": "m",
+    "pivot": "site center / sampled ground relative Y",
+    "checks": [
+      {
+        "criterion": "Corrected terrain and geometry contract",
+        "result": "PASS",
+        "evidence": "V8 actual height generator 8/8 sites and 393 parts; actual Three flat fixture 391 parts, 4 open arches, 9 horizontal curved lintels and visual merge checks."
+      },
+      {
+        "criterion": "Chromium rendering, traversal, squad occupancy, mobile performance",
+        "result": "NOT RUN",
+        "evidence": "Connector-only repo; no actual browser render."
+      }
+    ]
+  }
+]
