@@ -92,3 +92,7 @@ User accepted only the direction of v2, not its final shape. [Stage 1 proportion
 ## 계층별 비례 목표 수정 (2026-12-04)
 
 [body-targets.json](../../references/skeleton-proportions/body-targets.json)을 향후 비례 기준으로 등록했다. 하급 85% 축소, 중급 현 시제품 유지, 상급 7등신. 삭제된 기존 상급 GLB 실측 5.00865등신. 상급 1.90m 및 관절 비례는 잠정 설계값. 기존 실측 기록과 런타임은 변경하지 않았다. 수치 일관성 PASS, 모델 생성·시각·게임 검증 NOT RUN.
+
+## 계층별 비례 모델 생성 (2026-12-04)
+
+[실제 GLB 3종과 비교 렌더](../../references/skeleton-proportions/README.md#stage-1--three-tier-actual-proportion-comparison-2026-12-04). 하급 85% 균일 축소 1.15596m, 중급 기존 1.61454m 유지, 상급 1.90051m 및 7.00186등신. 상급 목표 관절 수치, 원본 관절/색/인덱스 유지, 지면 및 치수 검사 PASS. CPU 3방향 렌더 검토 PARTIAL; 세부 조형과 게임 조명/동작/실기기 미검증. 기존 런타임 및 T7 철거 상태 보존.

@@ -52,3 +52,21 @@ Reference: supplied three-tier illustration. Mid bare skull top is occluded by h
 | Tibia length | .379 m | .334 m |
 
 [Stage 1 GLB](skeleton_mid_proportion.glb) · [front/side comparison](mid-proportion-comparison.png), columns low source / v2 / Stage 1. Generate with `node docs/references/skeleton-proportions/mid-proportion.mjs`. CPU rasterization of actual mesh, not the game shader. 10,271 transformed vertices, source hierarchy, index and color bytes unchanged, positive sampled Jacobians, sole elevation ~0: PASS. Front/side proportion comparison rendered: PARTIAL (occlusion and unapproved artistic estimates). Shape detail, pose, game lighting/animation, browser and devices NOT RUN. No runtime replacement, equipment, high forms or habitat changes.
+
+## Stage 1 — Three-tier actual proportion comparison (2026-12-04)
+
+[Low GLB](skeleton_low_proportion.glb) · [Mid GLB](skeleton_mid_proportion.glb) · [High GLB](skeleton_high_proportion.glb) · [Same-scale comparison render](tier-proportion-comparison.png). Columns low/mid/high; rows front/side/three-quarter. This is a CPU rasterization of actual GLB mesh vertices, normals and colors, not game lighting. Generate low/high and validate all three from repo root with `node docs/references/skeleton-proportions/tier-proportion.mjs`. Mid GLB stays byte-identical. The source guard GLB and gameplay remain unchanged.
+
+| Actual bare mesh measure | Low | Mid | High |
+|---|---:|---:|---:|
+| Height (m) | 1.155960 | 1.614538 | 1.900506 |
+| Skull height (m) | .345899 | .301136 | .271429 |
+| Heads | 3.34190 | 5.36150 | 7.00186 |
+| Skull width (m) | .455826 | .321759 | .256500 |
+| Shoulder span / height | 15.82% | 18.39% | 23.49% |
+| Shoulder pivot height / height | 62.73% | 73.66% | 77.01% |
+| Hip pivot height / height | 35.01% | 43.61% | 48.01% |
+| Knee pivot height / height | 22.50% | 25.70% | 26.02% |
+| Ankle pivot height / height | 6.51% | 5.77% | 8.52% |
+
+Low uniform vertex and translation scale .85; high solves limb lengths, rib/waist heights, head dimensions and shoulder span from body-targets.json. Positive sampled Jacobians for high (10,271 vertices), source joint hierarchy and vertex colors/indices preserved across all three, sole elevation near zero, height/heads tolerances and high normalized landmark tolerances PASS in isolated JS execution. The high arm lengths, depth, cross-section and remaining non-target widths are provisional modeling decisions. The three-view comparison shows the requested size/rank direction, but high foot height and bulky stylized ribs, facial and joint forms still require local sculpting. Art approval PARTIAL; game shader, motion, browser, device and full repository infrastructure verification NOT RUN. No restoration of removed runtime variants or habitats.
