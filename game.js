@@ -46974,7 +46974,7 @@ function occupiedAt(x, z, g, margin = 0.4) {
 function collidersAt(x, z, margin = 0) {
   return query(x, z, margin + 1).filter((o) => inside(o, x, z, margin)).map((o) => ({ type: o.type, top: +o.top.toFixed(2), bot: +o.bot.toFixed(2), walk: o.walk, c: [o.cx ?? o.x, o.cz ?? o.z].map((v) => +v.toFixed(1)) }));
 }
-import {createSerneldItems,serneldArchive,serneldWeaponAssets} from './src/core/serneld-content.js';
+import {createSerneldItems,serneldArchive,serneldWeaponAssets,serneldGroupSites,serneldInspectionLabel} from './src/core/serneld-content.js';
 import {isRetiredSerneldInterior,serneldFieldPlacements} from './src/core/serneld-layout.js';
 import {createSerneldRuntime} from './src/core/serneld-runtime.js';
 import {loadStudioSource,loadStudioLod} from './src/entities/character/studio-source.js';
@@ -56324,6 +56324,24 @@ async function boot() {
        // Training equipment is supplied inside the isolated motion lab only.
       body.append(fly);heading("검수용 이동");
       for(const t of region.teleports)body.append(menuButton(t.name,null,()=>{teleport(t);ui.close(ui.travel);},"system-menu-link"));
+      if(!legacyFixture){
+        const status=el("p","system-menu-note");status.setAttribute("role","status");
+        status.textContent="임시 워프 · 실제 분대 위치 주변의 안전한 지면으로 이동합니다.";
+        body.append(status);
+        for(const [zone,title] of [["ruins","유골족 검수 · 북부/동북 고원"],["nature","유골족 검수 · 자연권역"],["human-outskirts","유골족 검수 · 생활권 외곽"]]){
+          heading(title);
+          for(const site of serneldGroupSites.filter(s=>s.zone===zone)){
+            body.append(menuButton(serneldInspectionLabel(site),null,()=>{
+              if(!serneld){status.textContent=serneldLoad==="failed"?"유골족 로딩 실패 · 콘솔을 확인하세요.":"유골족 로딩 중 · 잠시 후 다시 선택하세요.";return;}
+              try{
+                const result=serneld.inspectionDestination(site.id);
+                if(!result.ok){status.textContent=result.reason;return;}
+                teleport(result.destination);ui.close(ui.travel);
+              }catch(error){console.error("[Serneld inspection warp]",site.id,error);status.textContent="분대 이동 실패: "+site.id;}
+            },"system-menu-link"));
+          }
+        }
+      }
       return;
     }
     if(page==="data"){

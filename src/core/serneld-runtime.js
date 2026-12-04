@@ -1,5 +1,5 @@
 import {createCombatEncounter} from './combat-encounter.js';
-import {serneldArchive,serneldProfiles,serneldScouts,serneldRanks,serneldFactions,serneldGroupSites,placeSerneldGroup} from './serneld-content.js';
+import {serneldArchive,serneldProfiles,serneldScouts,serneldRanks,serneldFactions,serneldGroupSites,placeSerneldGroup,serneldInspectionPoint} from './serneld-content.js';
 import {serneldLawSite} from './serneld-layout.js';
 
 const circle=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -51,12 +51,38 @@ export function createSerneldRuntime({save,regionId,resolver,inventory,item,cloc
   if(!legacy&&!Object.hasOwn(state.groupDays,site.id))setDay(group,clock.day);
   return entries;
  }
- const placementFor=site=>sampleGround?placeSerneldGroup(site,sampleGround):null;
+ const placements=new Map();
+ function placementFor(site){
+  if(!sampleGround)return null;
+  if(placements.has(site.id))return placements.get(site.id);
+  const placement=placeSerneldGroup(site,sampleGround);
+  if(placement)placements.set(site.id,placement);
+  return placement;
+ }
  function activateSite(site){
   if(groups.has(site.id)||failedSites.has(site.id)||!sampleGround)return [];
   const placement=placementFor(site);
   if(!placement){failedSites.add(site.id);console.warn('[Serneld] No safe group placement:',site.id);return [];}
   return addGroup(placement);
+ }
+ function inspectionDestination(id){
+  const site=serneldGroupSites.find(s=>s.id===id);
+  if(!site||!sampleGround||!attach)return {ok:false,reason:'분대 정보 또는 지형을 불러오지 못했습니다.'};
+  const placement=groups.get(id)??placementFor(site);
+  if(!placement)return {ok:false,reason:'안전한 분대 배치 위치가 없습니다: '+id};
+  const group=groups.get(id);
+  const living=group?.agents.filter(a=>a.combat.alive()).map(a=>a.combat.body());
+  const points=living?.length?living.filter(p=>circle(p,placement)<32):[];
+  const actual=points.length?{...placement,roles:points}:placement;
+  const destination=serneldInspectionPoint(actual,sampleGround,(from,p)=>visible(from,{...p,y:p.y+.65},.9,.25));
+  if(!destination)return {ok:false,reason:'분대 주변의 안전한 관측 지점을 찾지 못했습니다: '+id};
+  failedSites.delete(id);
+  if(!groups.has(id)){
+   const entries=activateSite(site);
+   if(!entries.length)return {ok:false,reason:'분대를 생성하지 못했습니다: '+id};
+   attach(entries);
+  }
+  return {ok:true,destination};
  }
  function ready(){
   const entries=addGroup(serneldScouts,true);
@@ -124,7 +150,7 @@ export function createSerneldRuntime({save,regionId,resolver,inventory,item,cloc
  function update(dt,t,playerTarget){
   // Mount a squad once, only near its proposed site; keep stable save identities.
   if(attach)for(const site of serneldGroupSites){
-   if(!groups.has(site.id)&&!failedSites.has(site.id)&&circle(player.pos,site)<115){
+   if(!groups.has(site.id)&&!failedSites.has(site.id)&&circle(player.pos,site)<145){
     const entries=activateSite(site);if(entries.length)attach(entries);
    }
   }
@@ -190,6 +216,6 @@ export function createSerneldRuntime({save,regionId,resolver,inventory,item,cloc
    for(const a of friendlies)a.update(dt,t,targets?.get(a)??null,owners.has(a),a===starter);
   }
  }
- return {ready,get state(){return state;},onHit,candidate,update,units,groups,failedSites,placementFor,syncPost,
+ return {ready,get state(){return state;},onHit,candidate,update,units,groups,failedSites,placementFor,inspectionDestination,syncPost,
   contacts:()=>agents.filter(a=>a.combat.alive()&&a.actor.group.visible&&circle(player.pos,a.combat.body())<80).map(a=>a.combat.body())};
 }

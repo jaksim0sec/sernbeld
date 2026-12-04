@@ -402,7 +402,7 @@ export function placeSerneldGroup(site,sample) {
  // Search a bounded area around the proposed site. Reject partial groups, water,
  // steep/blocked cells and large height discontinuities rather than force placement.
  const centers=[[0,0]];
- for(const r of [12,24,36,48])for(let i=0;i<8;i++)centers.push([Math.cos(i*Math.PI/4)*r,Math.sin(i*Math.PI/4)*r]);
+ for(const r of [12,24,36,48,60,72])for(let i=0;i<8;i++)centers.push([Math.cos(i*Math.PI/4)*r,Math.sin(i*Math.PI/4)*r]);
  const cols=Math.ceil(Math.sqrt(roster.length)),rows=Math.ceil(roster.length/cols);
  for(const [dx,dz] of centers){
   const cx=site.x+dx,cz=site.z+dz;
@@ -423,6 +423,34 @@ export function placeSerneldGroup(site,sample) {
   }
   if(!connected)continue;
   return {...site,x:cx,z:cz,roles,bounds:{x0:Math.min(...roles.map(p=>p.x))-12,x1:Math.max(...roles.map(p=>p.x))+12,z0:Math.min(...roles.map(p=>p.z))-12,z1:Math.max(...roles.map(p=>p.z))+12}};
+ }
+ return null;
+}
+
+/** Temporary developer navigation labels, not canonical world names. */
+export const serneldInspectionNames=Object.freeze({
+ 'plateau-west':'고원 서쪽','plateau-outer':'고원 외곽','plateau-plaza':'고원 중앙',
+ 'plateau-gallery':'고원 북쪽','plateau-ridge':'고원 경계','plateau-east':'동쪽 고원',
+ 'plateau-sanctum':'동북 고원 안쪽','plateau-observatory':'동북 고원 남쪽',
+ 'west-ridge':'서부 능선','aether-outskirts':'에테르 외곽','central-valley':'중앙 골짜기',
+ 'east-ridge':'동부 능선','southwest-outskirts':'남서부 외곽','south-foothills':'남부 산기슭'
+});
+export function serneldInspectionLabel(site){
+ return serneldInspectionNames[site.id]+' · '+serneldFactions[site.faction].name+' ('+serneldRoster(site).length+'기)';
+}
+/** A walkable observation point outside the squad, not an arbitrary warp into combat. */
+export function serneldInspectionPoint(placement,sample,canSee=()=>true){
+ if(!placement?.roles?.length)return null;
+ for(const r of [12,16,20,26,32]){
+  for(let i=0;i<16;i++){
+   const a=i*Math.PI/8,x=placement.x+Math.cos(a)*r,z=placement.z+Math.sin(a)*r;
+   const y=sample(x,z,.35);
+   if(!Number.isFinite(y))continue;
+   const targets=placement.roles.slice().sort((a,b)=>Math.hypot(a.x-x,a.z-z)-Math.hypot(b.x-x,b.z-z));
+   if(Math.hypot(targets[0].x-x,targets[0].z-z)<8)continue;
+   const target=targets.find(p=>Math.abs(p.y-y)<3.5&&canSee({x,y,z},p));
+   if(target)return {x,y,z,lookAt:[target.x,target.z]};
+  }
  }
  return null;
 }

@@ -164,7 +164,9 @@ try{
   for(const id of ['plateau-west','plateau-sanctum','plateau-observatory','central-valley','southwest-outskirts']){
    const plan=planned.find(s=>s.id===id);
    if(!plan?.placement){checked.push({id,missing:true});continue;}
-   const spot=plan.placement.roles[0];d.player.teleport(spot.x+1.5,spot.z,0,0,spot.y);
+   const inspection=d.serneld.inspectionDestination(id);
+   if(!inspection.ok){checked.push({id,missing:true,reason:inspection.reason});continue;}
+   const point=inspection.destination;d.player.teleport(point.x,point.z,0,0,point.y);
    d.serneld.update(1/30,0,{id:'player',...d.player.pos});
    const group=d.serneld.groups.get(id);
    const members=group?.agents.map(a=>({id:a.profile.id,rank:a.profile.rank,faction:a.profile.faction,role:a.profile.roleTag,
