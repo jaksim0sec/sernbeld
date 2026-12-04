@@ -96,3 +96,7 @@ User accepted only the direction of v2, not its final shape. [Stage 1 proportion
 ## 계층별 비례 모델 생성 (2026-12-04)
 
 [실제 GLB 3종과 비교 렌더](../../references/skeleton-proportions/README.md#stage-1--three-tier-actual-proportion-comparison-2026-12-04). 하급 85% 균일 축소 1.15596m, 중급 기존 1.61454m 유지, 상급 1.90051m 및 7.00186등신. 상급 목표 관절 수치, 원본 관절/색/인덱스 유지, 지면 및 치수 검사 PASS. CPU 3방향 렌더 검토 PARTIAL; 세부 조형과 게임 조명/동작/실기기 미검증. 기존 런타임 및 T7 철거 상태 보존.
+
+## 상급형 형상 수정·평가·재수정 (2026-12-04)
+
+[2회 실측 및 비교 렌더](../../references/skeleton-proportions/README.md#stage-2--high-rank-iterative-anatomical-study-2026-12-04). 1차 흉곽·골반·턱 재구성, 렌더에서 수평 흉곽·고리 골반·노멀 문제 확인, 2차 갈비 곡률/노멀/장골 면·척추·턱/목·이중 장골 교정. 신장 1.900228m, 7.00084등신, 무릎 31.01%. 관절 계층·유한 메시·인덱스·치수 PASS, 극소 면적 삼각형 16개 및 35,619 triangles 비용, 두상·손발·측면 연결 후속. 시각 PARTIAL, 실제 게임/동작/실기기/인프라 NOT RUN. 하급·중급 및 기존 게임 런타임 유지.
