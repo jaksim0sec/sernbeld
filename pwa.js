@@ -3,7 +3,8 @@
   if (!('serviceWorker' in navigator) || !window.isSecureContext) return;
   let registration;
   let refreshing = false;
-  let knownRevision = null;
+  const knownRevisions = new Map();
+  let activationRequested = false;
   let revisionCheckInFlight = false;
   let lastCheck = 0;
   const REVISION_FILES = ['./src/entities/character/appearance.js','./src/entities/character/avatar-motion.js','./src/entities/character/studio-geometry.js','./src/entities/character/studio-model.js','./src/entities/character/studio-source.js','./src/entities/character/studio-integration.js','./src/entities/character/studio.html','./index.html','./game.js','./src/ui/screen-orientation.js','./src/core/game-events.js',
@@ -27,6 +28,7 @@
     button.style.cssText = 'flex:none;border:1px solid rgba(255,255,255,.33);border-radius:8px;padding:8px 12px;background:rgba(255,255,255,.13);color:inherit;font:inherit;cursor:pointer;min-height:40px';
     button.addEventListener('click', () => {
       if (registration?.waiting) {
+        activationRequested = true;
         button.disabled = true;
         button.textContent = '적용 중…';
         registration.waiting.postMessage({type: 'SKIP_WAITING'});
@@ -48,32 +50,30 @@
     });
   };
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (refreshing || !updateNotice) return;
+    if (refreshing || !activationRequested) return;
     refreshing = true;
     // Reload only after the user explicitly requests activation, never in the middle of play.
     location.reload();
   });
   const check = async () => {
     if (!registration || (!registration.active && !navigator.serviceWorker.controller) || !navigator.onLine || revisionCheckInFlight) return;
-    if (Date.now() - lastCheck < 15000) return;
+    if (Date.now() - lastCheck < 5000) return;
     revisionCheckInFlight = true;
     lastCheck = Date.now();
     try {
-      await registration?.update();
+      // SW installation must not block independent content detection.
+      registration.update().catch(() => {});
       // Detect deployments even when sw.js itself has not changed.
       // HEAD avoids downloading the 3 MB game bundle just to inspect freshness.
-      const parts = await Promise.all(REVISION_FILES.map(async path => {
+      await Promise.allSettled(REVISION_FILES.map(async path => {
         const response = await fetch(path, {method: 'HEAD', cache: 'no-store'});
         if (!response.ok) throw new Error('Update check HTTP ' + response.status);
         const headers = response.headers;
-        return headers.get('etag') || [headers.get('last-modified'),
-          headers.get('content-length')].join(':');
+        const revision = headers.get('etag') || headers.get('last-modified');
+        if (!revision) return;
+        if (knownRevisions.has(path) && knownRevisions.get(path) !== revision) notice();
+        knownRevisions.set(path, revision);
       }));
-      if (parts.every(p => p && p !== ':')) {
-        const nextRevision = parts.join('|');
-        if (knownRevision && nextRevision !== knownRevision) notice();
-        else if (!knownRevision) knownRevision = nextRevision;
-      }
     } catch {
       // Don't disrupt play or mark a new deployment while temporarily offline.
     } finally {
@@ -83,15 +83,27 @@
   window.addEventListener('online', check);
   window.addEventListener('pageshow', check);
   window.addEventListener('focus', check);
-  window.setInterval(check, 10 * 60 * 1000);
+  window.setInterval(() => {
+    if (document.visibilityState === 'visible') check();
+  }, 30 * 1000);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') check();
   });
   // Cold startup is the highest priority. Do not compete with mandatory
   // model downloads and world generation for CPU, memory and bandwidth.
+  // Existing installations can detect updates before game initialization.
+  // First-time precaching remains deferred until the game is ready.
+  navigator.serviceWorker.getRegistration?.('./').then(value => {
+    if (!value || registration) return;
+    registration = value;
+    watch();
+    registration.addEventListener('updatefound', watch);
+    check();
+  }).catch(() => {});
   let started=false;
   function startOffline(){
     if(started)return;started=true;
+    if(registration)return;
     navigator.serviceWorker.register('./sw.js', {scope: './', updateViaCache: 'none'})
       .then(value => {
         registration = value;
