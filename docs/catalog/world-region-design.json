@@ -1,0 +1,26 @@
+[
+  {
+    "id": "world.region-design",
+    "kind": "concept",
+    "title": "세른벨드 월드 권역 및 환경 디자인",
+    "stage": "DESIGNED",
+    "source": [
+      "docs/content/world-region-design.md",
+      "src/world/terrain-patch.part.js",
+      "src/world/terrain-runtime.part.js"
+    ],
+    "approval": "3대 권역 큰 방향·산지 보존·유적 석재 지면 합의; 경계·공개 지명·랜드마크·좌표·세부 아트 미확정",
+    "checks": [
+      {
+        "criterion": "수동 지형 보정 반영 좌표·고도 표본",
+        "result": "PASS",
+        "evidence": "bd64e28 실제 높이 함수 직접 실행; 20m 등고선 및 5m 최고봉 표본, 후보지 높이·경사 표본"
+      },
+      {
+        "criterion": "최종 권역 및 랜드마크 실제 시각·동선·성능",
+        "result": "NOT RUN",
+        "evidence": "기획 기록만 등록; 런타임 미변경"
+      }
+    ]
+  }
+]
