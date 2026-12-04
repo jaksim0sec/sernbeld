@@ -373,12 +373,15 @@ function makeTerrainMaterial({clipStairs = true} = {}) {
       grass+=vec3(.08,.09,.03)*smoothstep(.5,.85,gust)*wave*wave*density;
       float graze=pow(1.-max(dot(N,normalize(cameraPosition-vWorld)),0.),2.);
       grass*=mix(1.,natureUnder(dist)*mix(1.,1.07,graze),density);
-      float sy=vWorld.y/3.6+texture2D(uNatureNoise,p*.012).r*1.6,fy=fract(sy),band=fy;
-      vec3 rock=mix(vec3(.60,.57,.51),vec3(.74,.70,.62),step(.5,fract(floor(sy)*.618)));
-      rock*=1.-.22*(1.-smoothstep(0.,.1,fy));
-      rock=mix(rock,rock*1.12,smoothstep(.85,1.,fy));
-      vec3 Nr=normalize(N+vec3(texture2D(uNatureNoise,p*.03+.2).r-.5,0.,texture2D(uNatureNoise,p*.03+.6).r-.5)*1.4);
-      N=normalize(mix(N,Nr,rockMask*.85));
+      // Continuous triplanar cliff texture; no height-quantized strata.
+      vec3 tw=pow(abs(N),vec3(4.)); tw/=max(tw.x+tw.y+tw.z,1e-5);
+      float sx=texture2D(uStroke,vec2(vWorld.z*.045,vWorld.y*.0085)).r;
+      float sz=texture2D(uStroke,vec2(vWorld.x*.045,vWorld.y*.0085)).r;
+      float rockStreak=sx*tw.x+sz*tw.z+st*tw.y;
+      vec3 rock=mix(vec3(.54,.58,.62),vec3(.82,.80,.74),smoothstep(.28,.72,rockStreak));
+      rock*=.92+.16*nS;
+      float moss=(1.-smoothstep(.38,.62,slope))*smoothstep(.25,.6,nM+st*.3);
+      rock=mix(rock,vec3(.42,.70,.24),moss*.8);
       alb=mix(grass,rock,rockMask);
       // flower meadows: individual dots near, averaged tint far
       float fl=mk.b*(1.-rockMask);
@@ -414,7 +417,7 @@ function makeTerrainMaterial({clipStairs = true} = {}) {
       vec3 flagC=mix(vec3(.65,.61,.55),vec3(.83,.80,.73),flagTint);
       flagC*=mix(.68,1.,mix(1.,slab,near))*(.92+.13*micro+.055*micro2);
       alb=mix(alb,flagC,town);
-      float relief=mix((micro-.5)*.017,(band-.5)*.13+(streak-.5)*.07,rockMask);
+      float relief=mix((micro-.5)*.017,(rockStreak-.5)*.07+(nS-.5)*.025,rockMask);
       relief=mix(relief,slab*.026+(micro2-.5)*.012,town);
       N=reliefNormal(N,vWorld,relief*near);
 
