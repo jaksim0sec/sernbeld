@@ -6,6 +6,10 @@ import {acquireGarmentBinding} from './garment-binding.js';
 const torso=['pelvis','waist','ribcage','neck'];
 const chain=side=>['upper_arm_'+side,'forearm_'+side];
 const sides=['right','left'];
+function smoothstep(lo,hi,x){
+ const t=Math.min(1,Math.max(0,(x-lo)/(hi-lo)));
+ return t*t*(3-2*t);
+}
 const armGroups=sides.map(side=>[...chain(side),'hand_'+side,...['thumb','index','middle','ring','pinky'].flatMap(f=>[0,1,2,3].map(i=>f+'_'+side+'_'+i))]);
 function channels(asset,i){const k=i*4;return {side:asset.influence[k+2],shoulder:asset.influence[k]/255,kind:asset.influence[k+3]};}
 export const SHIRT_BINDING_POLICY=Object.freeze({
@@ -28,6 +32,19 @@ export const SHIRT_BINDING_POLICY=Object.freeze({
   weights[upper]=arm;
  },
  fit(i,asset){return channels(asset,i).kind<2;},
+ renderRest(rest,asset,actor){
+  if(actor.profile.body!=='female')return rest;
+  // The upper panel sits inside the female shoulder surface. Raise the panel
+  // through its neckline and taper the adjustment into the existing sleeve fit.
+  const fitted=rest.slice();
+  for(let i=0;i<asset.meta.shirtVertices;i++){
+   const j=i*3,x=asset.position[j],y=asset.position[j+1],z=asset.position[j+2];
+   const amount=smoothstep(1.34,1.45,y)*(1-smoothstep(.14,.24,Math.abs(x)));
+   fitted[j+1]+=.019*amount;
+   fitted[j+2]+=.009*amount*Math.max(-1,Math.min(1,(z-.026)/.045));
+  }
+  return fitted;
+ },
  // Unfitted authored collar surfaces are authoritative over historical baked rest positions.
  restoreAuthoredRest(i,asset){return channels(asset,i).kind===2;},
  smoothing:10,

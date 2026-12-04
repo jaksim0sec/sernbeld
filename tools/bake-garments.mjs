@@ -27,7 +27,7 @@ for(const sex of ['male','female']){
   const b=actor.clothing.equip(id).userData.garmentBinding;
   if(!b)throw Error('Garment '+id+' must use the garment binder to be baked');
   bindings.set(bakeId,b);
-  return {version:1,revision:b.revision,policy:bakeId,bodyVertices:actor.bodyVertexCount,vertices:b.rest.length/3,indices:b.geometry.index.count,slots:b.slots,bones:actor.bones.map(b=>b.name),rest:enc(b.rest),actual:enc(b.actual),skinWeight:enc(b.skinWeight),masks:masks(b.masks),firstMasks:masks(b.firstMasks),frame:b.ref.frame.elements,inverseBones:b.ref.inverseBones.map(m=>m.elements),diagnostics:b.diagnostics};
+  return {version:1,revision:b.revision,policy:bakeId,bodyVertices:actor.bodyVertexCount,vertices:b.rest.length/3,indices:b.geometry.index.count,slots:b.slots,bones:actor.bones.map(b=>b.name),rest:enc(b.bakeRest),actual:enc(b.actual),skinWeight:enc(b.skinWeight),masks:masks(b.masks),firstMasks:masks(b.firstMasks),frame:b.ref.frame.elements,inverseBones:b.ref.inverseBones.map(m=>m.elements),diagnostics:b.diagnostics};
  };
  bodies[sex]=Object.fromEntries(entries.map(entry=>[entry.bakeId,record(entry)]));
  const shirt=bindings.get('shirt-v1'),pants=bindings.get('pants-v1');
@@ -55,7 +55,7 @@ for(const sex of ['male','female']){
    }
    // Geometry positions and normals remain the approved data. The source
    // simplifier locks geometric borders and prevents non-manifold collapses.
-   const lists=simplify(b.rest,index,[.40,.18],{groups,lock:i=>Boolean(lock[i]),protectJoints:true});
+   const lists=simplify(b.bakeRest,index,[.40,.18],{groups,lock:i=>Boolean(lock[i]),protectJoints:true});
    if(lists[0].length<index.length&&lists[1].length<lists[0].length)record.lod[part]=lists.map(a=>({data:enc(a),count:a.length}));
    console.log('Garment LOD '+sex+' '+part+' '+[index.length,...lists.map(a=>a.length)].map(a=>a/3).join('/'));
   }

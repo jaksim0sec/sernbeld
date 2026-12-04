@@ -265,12 +265,15 @@ export function bindGarmentGeometry(T,actor,asset,policy,fullIndex=actor.mesh.ge
   if(part.firstPersonCoverage)firstMasks.set(part.id,coverageMask(rest,asset,posed,posedN,skin,(a,b,c)=>part.firstPersonCoverage(a,b,c,asset),allow));
  }
  const coveredCount=[...masks.values()].reduce((sum,mask)=>sum+mask.reduce((n,v)=>n+(v?1:0),0),0);
- return assembleBinding(T,asset,policy,{rest,actual,skinWeight,slots,ref,welded,masks,firstMasks,diagnostics:{attentionJoints:ref.pivots,coveredCount,maxFit,maxDistance,misses,rigidVertices:locked.reduce((a,b)=>a+b,0),prebaked:false}});
+ return assembleBinding(T,actor,asset,policy,{rest,actual,skinWeight,slots,ref,welded,masks,firstMasks,diagnostics:{attentionJoints:ref.pivots,coveredCount,maxFit,maxDistance,misses,rigidVertices:locked.reduce((a,b)=>a+b,0),prebaked:false}});
 }
 // The expensive surface lookup and graph solve run only in the offline baker.
 // Hydration uses the same geometry assembly path and original material data.
-function assembleBinding(T,asset,policy,record){
- const {rest,actual,skinWeight,slots}=record,count=rest.length/3;
+function assembleBinding(T,actor,asset,policy,record){
+ const {rest:bakeRest,actual,skinWeight,slots}=record;
+ // Final surface fitting is shared across LODs and applied once per binding.
+ const rest=policy.renderRest?.(bakeRest,asset,actor)??bakeRest;
+ const count=rest.length/3;
  const boneIds=[...new Set(actual.filter((_,i)=>skinWeight[i]>0))].sort((a,b)=>a-b),palette=new Map(boneIds.map((id,i)=>[id,i]));
  const joints=Uint8Array.from(actual,(id,i)=>skinWeight[i]>0?palette.get(id):0);
  const pack=(src,offset,Type)=>{const dst=new Type(count*4);for(let i=0;i<count;i++)dst.set(src.subarray(i*slots+offset,i*slots+offset+4),i*4);return dst;};
@@ -298,7 +301,7 @@ function assembleBinding(T,asset,policy,record){
   }
   partLods.set(part.id,levels);
  }
- return {...record,geometry:g,parts,partLods,joints,boneIds,revision:policy.bakeRevision,poseLinearBlend:policy.poseLinearBlend??0,diagnostics:{...record.diagnostics,boneCount:boneIds.length}};
+ return {...record,rest,bakeRest,geometry:g,parts,partLods,joints,boneIds,revision:policy.bakeRevision,poseLinearBlend:policy.poseLinearBlend??0,diagnostics:{...record.diagnostics,boneCount:boneIds.length}};
 }
 function unpackBake(text,Type,length){
  const raw=atob(text),bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));
@@ -326,7 +329,7 @@ export function hydrateGarmentBinding(T,actor,asset,policy,bake){
    previous=indices;return new asset.index.constructor(arr);
   }));
  }
- return assembleBinding(T,asset,policy,{rest,actual,skinWeight,slots,ref,lod,masks:readMasks(bake.masks),firstMasks:readMasks(bake.firstMasks),diagnostics:{...bake.diagnostics,prebaked:true}});
+ return assembleBinding(T,actor,asset,policy,{rest,actual,skinWeight,slots,ref,lod,masks:readMasks(bake.masks),firstMasks:readMasks(bake.firstMasks),diagnostics:{...bake.diagnostics,prebaked:true}});
 }
 // Compute a conservative angular/height coverage field of an outer garment.
 // Radial intersection tests work for both inward and outward overlap, so an
