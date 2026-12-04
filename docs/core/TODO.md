@@ -25,7 +25,7 @@
 
 - [ ] **실월드 재구조화 및 생활 세계 통합 (WORLD-002)** ([T1~T3](../tasks/active/WORLD-002.md)): 현재 보정 지형과 시작 지역에서 NPC/경제/의뢰/전투/저장 E2E, 배치 parity·물리·PWA·실기기·성능·최종 통합 검증. [WORLD-001/T8](../tasks/archive/WORLD-001.md)의 공용 smoke 타임아웃 재현 및 Chromium 30분 soak, 실제 UI/사건/그룹·고빈도 7일 부하·S22급 기기 게이트를 계승한다. 폐기한 카엘 전용 배치와 대사는 역사적 fixture에만 남기며, 현 월드의 상인 납품/주민 대화 등 대응 시나리오로 검증한다. 바위 접촉 및 전투 회전 잔여는 MOVEMENT/STAT 원본 참조.
 
-- [ ] **테스트 월드 전투 설정** ([STAT-001](../tasks/active/STAT-001.md), [브라우저 회귀](../../tests/lab-encounter-browser.mjs)): 구형 블록 편집기 없이 장비·정식 스킬 작업대, 적 수/난이도/최대 HP·재시작/정리, 모바일 양 방향 및 1/2/3 슬롯 압박·걷기 대응 확인. 12월 4일 직접 검증의 통과 범위는 재사용하고 나머지 설정·배포·실기기만 확인.
+- [ ] **테스트 월드 전투 설정** ([STAT-001](../tasks/active/STAT-001.md), [브라우저 회귀](../../tests/lab-encounter-browser.mjs)): 구형 블록 편집기 없이 장비·정식 스킬 작업대, 적 수/난이도/최대 HP·재시작/정리, 모바일 양 방향 및 1/2/3 슬롯 압박·걷기 대응 확인. 12월 4일 직접 검증의 통과 범위는 재사용하고 나머지 설정·배포·실기기만 확인. 초월자 모드의 토글·피해/자원·시전 속도·이동·부활·일반 월드 저장 격리 브라우저 검증 추가.
 
 - [ ] **Eye preset visual approval (S)**. The [eye reference fidelity comparison](../CHARACTERS.md#eye-reference-fidelity) records the two Chromium iterations, both bodies and all ten presets at three angles. Portrait switching, custom controls and persistence passed. Await physical-device visual evaluation. The reference head silhouette and painted shading still differ. The studio currently has static eye presets, so live blinking has no browser coverage.
 

@@ -68,7 +68,7 @@ export function createCombatHealth({max=100,hp=max,onChange=()=>{},stats}={}){
   reset(){authority.resetHealth();const value=health();onChange(value,value,null);}
  };
 }
-export function createCombatResolver({registry,worldRay=(_o,_d,d)=>d,onHit=()=>{},onBlock=()=>{},onReanimate=()=>{},damagePolicy=identityDamage}){
+export function createCombatResolver({registry,worldRay=(_o,_d,d)=>d,onHit=()=>{},onBlock=()=>{},onReanimate=()=>{},damagePolicy=identityDamage,attackPowerScale=()=>1}){
  const issued=new WeakSet();let serial=0;
  function begin({sourceId,damage,basePower=damage,mana=0,skillId='basic',stageId=0,receipt,multiple=false,abilityId=skillId}){
   const e=registry.get(sourceId),a=registry.getCapability(sourceId,'combat');
@@ -77,7 +77,7 @@ export function createCombatResolver({registry,worldRay=(_o,_d,d)=>d,onHit=()=>{
   let paid=null;if(receipt){paid=claimPaidStage(receipt,authority);if(!paid||mana!==0||(paid.action==='thrust'?skillId!=='custom.thrust':paid.action!==skillId))return null;mana=paid.mana;stageId=paid.stageId;basePower*=paid.power;}
   else if(mana!==0)return null;
   const stats=authority?.snapshot();
-  let ap;try{ap=attackPower({basePower,mana,intellect:stats?.attributes.intellect??10,momentum:stats?.current.momentum??0});}catch{return null;}
+  let ap;try{ap=attackPower({basePower,mana,intellect:stats?.attributes.intellect??10,momentum:stats?.current.momentum??0})*attackPowerScale(sourceId);if(!Number.isFinite(ap)||ap<0)return null;}catch{return null;}
   if(ap<=0)return null;
   const cast={castId:++serial,paidCastId:paid?.castId??null,stageId,sourceId,region:e.region,attackPower:ap,mana,nature:impactNature(mana,paid?.nature),skillId,abilityId,seen:new Set(),source:e,team:a.team,release:paid?.release,singleTarget:!!paid&&!multiple};issued.add(cast);return cast;
  }

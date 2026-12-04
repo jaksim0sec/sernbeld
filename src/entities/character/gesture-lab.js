@@ -259,7 +259,7 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
   const turnTime=windup?Math.max(0,(windup.end-action.elapsed)/windup.rate):0;
   const turning=Math.min(turnFrameTime(dt),turnTime);
   const afterTurn=turning===turnTime?dt-turning:0;
-  const delta=turning*(windup?.rate??0)+afterTurn*action.speed;
+  const delta=turning*(windup?.rate??0)+afterTurn*action.speed*(getPlayer().devCastScale??1);
   const tail=delta+(PLAYER_RECOVERY_RATE-1)*Math.max(0,delta-Math.max(0,action.recovery-action.elapsed));
   // Player input during the final recovery plays the rest of it quickly.
   // The authored pose and the ordinary exit fade are unchanged.

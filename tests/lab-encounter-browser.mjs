@@ -45,6 +45,34 @@ try{
    opponents:d.opponents.map(e=>({name:e.profile.name,hp:e.combat.health(),mp:e.stats.current('mana'),casting:e.casting,reaction:e.reaction?.record?.id,age:e.reaction?.age})),stages:d.statReport().stages};
  });
  await boot();
+ const boostResult=await page.evaluate(()=>{
+  const d=window.__dev,s=d.player.stats,b=d.boosts;
+  d.reset(true);
+  const normal=d.combatResolver.begin({sourceId:'player',basePower:10}).attackPower;
+  document.querySelector('#motionLabBoostMaster').click();
+  const active=b.state,boosted=d.combatResolver.begin({sourceId:'player',basePower:10}).attackPower;
+  const hp=s.current('health'),mp=s.current('mana'),sp=s.current('stamina');
+  const p=d.player.pos,enemy=d.combatResolver.begin({sourceId:'motion-lab:person',damage:1000});
+  d.combatResolver.area(enemy,{x:p.x,y:p.y+.85,z:p.z-.5},2);
+  const blocked=s.current('health')===hp&&!d.combat.reaction;
+  const paid=s.spend({mana:10,stamina:10});s.drainStamina(10);d.player.stamina=0;
+  const free=paid&&s.current('mana')===mp&&s.current('stamina')===sp;
+  const target=d.trainingTarget.state,cast=d.combatResolver.begin({sourceId:'player',basePower:10});
+  const hits=d.combatResolver.area(cast,{x:target.x,y:target.y+.85,z:target.z},1.5);
+  document.querySelector('#motionLabBoostMaster').click();
+  const off=b.state,after=d.combatResolver.begin({sourceId:'player',basePower:10}).attackPower;
+  const spent=s.spend({mana:10,stamina:10})&&s.current('mana')===mp-10&&s.current('stamina')===sp-10;
+  d.reset(true);
+  const q=d.player.pos,fatal=d.combatResolver.begin({sourceId:'motion-lab:person',damage:1000});
+  d.combatResolver.area(fatal,{x:q.x,y:q.y+.85,z:q.z-.5},2);
+  const defeated=d.combat.downed;
+  document.querySelector('#motionLabBoostRecover').click();
+  const revived=!d.combat.downed&&!d.combat.reaction&&s.current('health')===s.maximum('health');
+  d.reset();
+  return {normal,boosted,active,blocked,free,hit:hits.length,off,after,spent,defeated,revived};
+ });
+ assert(boostResult.boosted===boostResult.normal*1000&&boostResult.blocked&&boostResult.free&&boostResult.hit===1&&boostResult.after===boostResult.normal&&boostResult.spent&&boostResult.defeated&&boostResult.revived,JSON.stringify(boostResult));
+ assert(boostResult.active.speed===2&&boostResult.active.fastCast&&boostResult.off.speed===1&&!boostResult.off.power);
  const movement=await page.evaluate(()=>{
   const d=window.__dev;
   const position=actor=>actor.group.position.clone();
