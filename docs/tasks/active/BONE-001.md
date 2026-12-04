@@ -70,3 +70,7 @@
 | 공용 코어와 번들 | PASS | `node tools/verify.mjs core` 27/27, `node tools/build-game.mjs --check`. |
 | 전역 검증 | FAIL | `db8b05b`에서도 의상 바인딩 재생성, NPC와 RENDER의 활성 범위 중복, 카메라 테스트의 `World` 누락, 카엘 월드 배치 테스트의 모듈 해석 오류가 재현됐다. |
 | 전체 대륙 분포와 실기기 | NOT RUN | 세 거점은 시작 지역에 배치했다. 다른 지역의 서식지와 S22급 기기의 체감은 후속 검증 대상이다. |
+
+## Mid-rank body review prototype (2026-12-04)
+
+[Independent v2 study, generator, actual geometry and comparison render](../../references/skeleton-proportions/README.md#mid-rank-body-study-v2-2026-12-04). User-requested mid form only; no costumes, habitat, high-rank or gameplay replacement. Geometry checks PASS, front/side comparison rendered; user art review, in-game motion/lighting and browser/device checks remain open.

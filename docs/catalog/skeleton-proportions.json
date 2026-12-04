@@ -6,7 +6,10 @@
     "stage": "INTEGRATED",
     "source": [
       "docs/references/skeleton-proportions/deform.mjs",
-      "assets/models/skeleton/skeleton_guard.glb"
+      "assets/models/skeleton/skeleton_guard.glb",
+      "docs/references/skeleton-proportions/mid-study.mjs",
+      "docs/references/skeleton-proportions/skeleton_mid_study.glb",
+      "docs/references/skeleton-proportions/mid-study-comparison.png"
     ],
     "approval": "Implemented from the supplied tier design sheet. Final visual and device approval is open.",
     "checks": [
@@ -19,6 +22,11 @@
         "criterion": "Character style and hardware validation",
         "result": "NOT RUN",
         "evidence": "docs/tasks/active/BONE-001.md"
+      },
+      {
+        "criterion": "Independent mid-rank v2 study (not runtime replacement): geometry, front and side comparison",
+        "result": "PARTIAL",
+        "evidence": "docs/references/skeleton-proportions/README.md"
       }
     ],
     "collision": "decorative",
