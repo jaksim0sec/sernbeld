@@ -8,6 +8,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sources = [
   'src/vendor/three-gltf.part.js',
   'src/world/region.part.js',
+  'src/world/terrain-patch.part.js',
   'src/world/terrain-runtime.part.js',
   'src/render/world-render.part.js',
   'src/gameplay/gameplay.part.js'

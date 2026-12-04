@@ -1,4 +1,4 @@
-function createLegacyTerrainEdit() {
+function createTerrainEdit() {
   const patch = SERNBELD_TERRAIN_PATCH, G = patch.grid, T2 = patch.tiles.size;
   if (patch.format !== "sernbeld-height-delta-v1" || G.half !== CFG.half || G.size !== Math.round(G.half * 2 / G.cell) + 1 || patch.tiles.encoding !== "int16_le_centimeter_base64")
     throw new Error("\uC9C0\uD615 \uC218\uC815 \uB370\uC774\uD130\uAC00 \uD604\uC7AC \uAC8C\uC784 \uC5D4\uC9C4\uACFC \uD638\uD658\uB418\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.");
@@ -29,9 +29,8 @@ function createLegacyTerrainEdit() {
   }
   return { at };
 }
-// Historical fixture data is injected only by the isolated regression harness.
-var legacyTerrainEditCache;
-var TerrainEdit={at(x,z){return (legacyTerrainEditCache??=createLegacyTerrainEdit()).at(x,z);}};
+var terrainEditCache;
+var TerrainEdit={at(x,z){return (terrainEditCache??=createTerrainEdit()).at(x,z);}};
 var TERRACES = [
   { id: "upper", name: "\uC0C1\uBD80 \uAD6C\uC5ED", y: 78, poly: [
     [317, -520],
@@ -284,6 +283,7 @@ function heightBase(x, z) {
   const e = sdc + 9 * fbm(N3, x * 0.021, z * 0.021, 3) + 24 * fbm(N2, x * 52e-4, z * 52e-4, 3);
   HQ.coast = e;
   HQ.pad = 0;
+  HQ.terrainEditWeight = 1;
   HQ.beach = 0;
   HQ.town = 0;
   const sea = -2.2 - 24 * sstep(0, 240, -e);
@@ -304,6 +304,7 @@ function heightBase(x, z) {
       if (!f.near(x, z, 20)) continue;
       const s = f.sample(x, z);
       if (s < -30) continue;
+      if(p.preserveHeight)HQ.terrainEditWeight=Math.min(HQ.terrainEditWeight,1-sstep(-20,0,s));
       const k = sstep(-14, 4, s);
       land = mix(land, p.h, k);
       if (p.surface !== 'natural' && k > HQ.pad) HQ.pad = k;
@@ -353,7 +354,7 @@ function heightFn(x, z) {
       h = mix(h, rh, 1 - sstep(w * 0.5, w * 0.5 + bank, d));
     }
   }
-  if (World.region===SERNBELD) h += TerrainEdit.at(x, z);
+  if(HQ.terrainEditWeight>0)h+=TerrainEdit.at(x,z)*HQ.terrainEditWeight;
   const t = townHeight(x, z);
   if (t !== null) {
     HQ.pad = 1;

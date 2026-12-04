@@ -27,6 +27,11 @@ try{
       return {id:d.region.id,layout:s.worldLayoutId,pos:d.player.pos.toArray(),saved:s,
         terrain:d.collision.stats().counts.terrain,stairs:d.stairs.length,residents:d.folk.list.length,
         kael:!!d.scene.getObjectByName('kael'),coast:d.region.coast.length,river:d.World.rivers.length,roads:d.World.roads.length,mapWaypoints:d.fullMap.region.waypoints.map(w=>w.name),regionActive:d.regions.isActive(d.region.id),
+        // Three locations with sizeable authored changes, on heightfield nodes.
+        landscape:[[-600,-500],[425,850],[905,-605]].map(([x,z])=>{
+          const y=d.playerTerrain(x,z);
+          return {y,support:d.collision.probe(x,z,y).hit?.point[1]};
+        }),
         floor:d.playerTerrain(d.player.pos.x,d.player.pos.z),contacts:d.playerContacts(d.player.pos.x,d.player.pos.z,d.player.pos.y).length,
         money:d.inventory.balance(),flowers:d.inventory.count('wind_blossom'),living:d.livingWorld.snapshot?.()?.state??null,opponents:d.worldOpponents.map(e=>({id:e.profile.id,alive:e.combat.alive(),registered:d.entities.get(e.profile.id)?.region===d.region.id})),
         placements:d.region.placements.map(p=>({id:p.id,active:d.placements.get(p.id)?.effectiveActive===true})),
@@ -46,6 +51,11 @@ try{
     assert(start.coast>40&&start.river===1&&start.roads>0);
     assert(start.mapWaypoints.includes('북쪽 고원')&&!start.mapWaypoints.includes('카엘 항구'));
     assert.equal(start.floor,12);
+    const sculptedHeights=[68.5204,300.1625,81.1931];
+    for(const [i,{y,support}] of start.landscape.entries()){
+      assert(Math.abs(y-sculptedHeights[i])<.02,JSON.stringify(start.landscape));
+      assert(Math.abs(y-support)<.02,JSON.stringify(start.landscape));
+    }
     assert(start.living&&start.living.version===1);
     assert.equal(start.saved.livingWorldRegionId,'sernbeld-starter');
     assert.equal(start.opponents.length,2);assert(start.opponents.every(e=>e.alive&&e.registered));
