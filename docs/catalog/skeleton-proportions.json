@@ -8,9 +8,12 @@
       "assets/models/skeleton/skeleton_guard.glb",
       "docs/references/skeleton-proportions/mid-study.mjs",
       "docs/references/skeleton-proportions/skeleton_mid_study.glb",
-      "docs/references/skeleton-proportions/mid-study-comparison.png"
+      "docs/references/skeleton-proportions/mid-study-comparison.png",
+      "docs/references/skeleton-proportions/mid-proportion.mjs",
+      "docs/references/skeleton-proportions/skeleton_mid_proportion.glb",
+      "docs/references/skeleton-proportions/mid-proportion-comparison.png"
     ],
-    "approval": "Independent review prototype. Art, animation and runtime approval are open.",
+    "approval": "Proportion-only stage 1 candidate; v2 not approved as finished body. Shape sculpting, visual approval, animation and runtime remain open.",
     "checks": [
       {
         "criterion": "Character style and hardware validation",
@@ -21,10 +24,15 @@
         "criterion": "Independent mid-rank v2 study (not runtime replacement): geometry, front and side comparison",
         "result": "PARTIAL",
         "evidence": "docs/references/skeleton-proportions/README.md"
+      },
+      {
+        "criterion": "Stage 1 geometry and front/side proportion study; local anatomical shape deferred",
+        "result": "PARTIAL",
+        "evidence": "docs/references/skeleton-proportions/README.md"
       }
     ],
     "collision": "decorative",
-    "units": "m; Y-up; +Z forward; 1.620 m",
+    "units": "m; Y-up; +Z forward; stage 1 provisional 1.615 m",
     "pivot": "ground origin; original named rigid joint hierarchy retained"
   }
 ]

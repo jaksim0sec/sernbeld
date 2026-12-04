@@ -84,3 +84,7 @@
 - PASS · Chromium에서 제거 지점의 등록·충돌·메시·상호작용이 사라졌음을 확인했다. 정찰병의 매복, 행군, 재조립과 장비 회수를 재검증했다. 원본 GLB 요청이 실패한 상황에서도 구 성소 저장이 시작 지점으로 이동하고 기록과 장착 아이템이 유지됐다.
 - PASS · 공용 코어 27/27, PWA 시작, 번들 생성 결과 대조.
 - 기존 실패 · 인프라의 NPC/RENDER 중복 범위와 `world-replacement.mjs`의 모듈 해석 오류는 수정 전부터 발생했다.
+
+## Mid body — proportion before sculpting (2026-12-04)
+
+User accepted only the direction of v2, not its final shape. [Stage 1 proportion-only candidate](../../references/skeleton-proportions/README.md#stage-1--mid-rank-proportion-alignment-2026-12-04) is generated independently from the retained original low rig. After proportion review, reshape skull/orbits/jaw, rib cage/spine, pelvis, limb joints and hand/foot geometry individually. Existing runtime and T7 removals preserved. Geometry PASS, CPU visual comparison PARTIAL; game/browser/animation/device NOT RUN.

@@ -16,3 +16,23 @@ Independent review prototype based on the original low-rank gameplay rig. The pr
 | Tibia pivot distance | .225 | .316 | .379 |
 
 New skull width varies vertically rather than uniform scale; thigh, shin, upper arm, forearm, shaft and joint girth have independent deformation parameters. Existing 41 nodes, 20 meshes, 10,271 vertices, index and vertex color bytes retained; positive sampled Jacobians, recomputed normals and bounds, zero sole elevation PASS. Front/side inspection shows a more slender body; skull remains stylized and jaw/eye contour and rest-pose arm silhouette are not yet approved. No equipment, motion, game-shader, browser or mobile check performed. Do not treat as production approved or replace gameplay model until review.
+
+## Stage 1 — Mid-rank proportion alignment (2026-12-04)
+
+The user agreed to separate proportion alignment from local shape sculpting. The v2 study is historical and was rejected as a finished body; its direction alone was accepted. Stage 1 uses the original low rig, not the v2 mesh. It retains the source facial structure, rib/hip shapes, and rest pose; skull dimensions are adjusted with constant axis scales (no height-dependent taper), while limbs receive independent length and constant cross-section adjustments with endpoint-aware interpolation. Stage 2 will reshape each anatomical part separately after proportion review.
+
+Reference: supplied three-tier illustration. Mid bare skull top is occluded by helmet; shoulders and hips are partly obscured; pose is not orthographic. Approximate projected landmarks: sole y293, inferred skull top y60, shoulder y123, hip y190–195, knee y230–234. Thus hip/height ~42–45%, shoulder ~73%, knee ~25–27%, skull height ~18–20%. These are estimates, not measured 3D anatomy. Retain provisional 1.615 m bare height for this study; the reference's 1.66 m helmet-inclusive extrapolation does not establish exact bare stature. Depth and rest-pose splay remain inferred.
+
+| Metric | Previous v2 | Stage 1 |
+|---|---:|---:|
+| Height | 1.620 m | 1.615 m |
+| Head width / height | 22.1% | 19.9% |
+| Head height / height | 18.8% | 18.7% |
+| Shoulder pivot span / height | 16.2% | 18.4% |
+| Shoulder pivot height / height | 73.8% | 73.7% |
+| Hip pivot height / height | 47.1% | 43.6% |
+| Knee pivot height / height | 28.0% | 25.7% |
+| Femur length | .320 m | .299 m |
+| Tibia length | .379 m | .334 m |
+
+[Stage 1 GLB](skeleton_mid_proportion.glb) · [front/side comparison](mid-proportion-comparison.png), columns low source / v2 / Stage 1. Generate with `node docs/references/skeleton-proportions/mid-proportion.mjs`. CPU rasterization of actual mesh, not the game shader. 10,271 transformed vertices, source hierarchy, index and color bytes unchanged, positive sampled Jacobians, sole elevation ~0: PASS. Front/side proportion comparison rendered: PARTIAL (occlusion and unapproved artistic estimates). Shape detail, pose, game lighting/animation, browser and devices NOT RUN. No runtime replacement, equipment, high forms or habitat changes.
