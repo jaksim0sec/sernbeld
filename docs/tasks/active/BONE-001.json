@@ -25,5 +25,5 @@
     "WORLD-002",
     "ITEM-001"
   ],
-  "next": "T8 implemented candidate: run actual terrain/Chromium regression for 14 squad placements, rank rigs, combat/drops/reload, PWA and device/frame-time. Preserve T7 removals. User review of field density and temporary rank appearance; later separately agree habitats and life behavior."
+  "next": "T8 implemented candidate: run actual terrain/Chromium regression for 14 squad placements, rank rigs, combat/drops/reload, PWA and device/frame-time. Preserve T7 removals. User review of field density and temporary rank appearance; later separately agree habitats and life behavior.; Outdoor highland architecture first integration committed; see docs/content/serneld-highland-architecture.md for terrain/geometry PASS and pending actual browser, traversal, squad and mobile gates."
 }

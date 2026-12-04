@@ -97,3 +97,5 @@
 
 - [ ] **여성 카라 및 캐릭터 의상 품질** ([GARMENT-001](../tasks/active/GARMENT-001.md), [RENDER-001](../tasks/active/RENDER-001.md)): 여자 목 회전·LOD·실루엣/간섭 및 양 체형 실제 게임 자세와 S22급 시각 검증. 공용 조명/2톤 검증은 P1 렌더 항목과 공유.
 
+
+- [ ] **고원 지상 유적 실월드 검증** ([1차 배치 기록](../content/serneld-highland-architecture.md)): 실제 브라우저 셰이더/시각·기단/아치 통행·기존 분대 시야/생성·모바일 프레임 및 PWA. 지형/격리 형상 PASS, 실제 게임 NOT RUN.
