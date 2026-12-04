@@ -33,7 +33,19 @@
       "heightM": 0.005,
       "heads": 0.05
     },
-    "note": "Non-head landmarks are provisional design targets inferred from clothed three-quarter reference; depth and local forms remain open."
+    "note": "Non-head landmarks are provisional design targets inferred from clothed three-quarter reference; depth and local forms remain open.",
+    "referenceRefinement": {
+      "status": "review candidate, baseline targets preserved",
+      "normalized": {
+        "headWidth": 0.147825,
+        "shoulderSpan": 0.198,
+        "shoulderY": 0.764,
+        "hipY": 0.518,
+        "kneeY": 0.318,
+        "ankleY": 0.088
+      },
+      "constraints": "Existing vertices, mesh parts, topology, colors and named hierarchy only; no new geometry. Arm pose changed for turnaround alignment; runtime not approved."
+    }
   },
   "historicalHigh": {
     "height": 1.9566914039850236,

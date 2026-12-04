@@ -74,9 +74,15 @@
       "docs/references/skeleton-proportions/body-targets.json",
       "docs/references/skeleton-proportions/tier-proportion.mjs",
       "docs/references/skeleton-proportions/skeleton_high_proportion.glb",
-      "docs/references/skeleton-proportions/tier-proportion-comparison.png"
+      "docs/references/skeleton-proportions/tier-proportion-comparison.png",
+      "docs/references/skeleton-proportions/high-reference-pass1.mjs",
+      "docs/references/skeleton-proportions/high-reference-refine.mjs",
+      "docs/references/skeleton-proportions/skeleton_high_reference_pass1.glb",
+      "docs/references/skeleton-proportions/skeleton_high_reference.glb",
+      "docs/references/skeleton-proportions/high-reference-pass1.png",
+      "docs/references/skeleton-proportions/high-reference-comparison.png"
     ],
-    "approval": "Proportion-only candidate; local anatomical sculpting and runtime approval remain open.",
+    "approval": "Existing-mesh deformation review candidate; no topology change; visual and runtime approval remain open.",
     "checks": [
       {
         "criterion": "Actual mesh height, head count, sole and original hierarchy/color/index preservation",
@@ -85,6 +91,11 @@
       },
       {
         "criterion": "Three-view CPU visual review; final art and runtime",
+        "result": "PARTIAL",
+        "evidence": "docs/references/skeleton-proportions/README.md"
+      },
+      {
+        "criterion": "Existing geometry preserved; two-pass actual render; 7 heads and ground",
         "result": "PARTIAL",
         "evidence": "docs/references/skeleton-proportions/README.md"
       }

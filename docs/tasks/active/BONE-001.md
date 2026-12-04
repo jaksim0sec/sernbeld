@@ -96,3 +96,7 @@ User accepted only the direction of v2, not its final shape. [Stage 1 proportion
 ## 계층별 비례 모델 생성 (2026-12-04)
 
 [실제 GLB 3종과 비교 렌더](../../references/skeleton-proportions/README.md#stage-1--three-tier-actual-proportion-comparison-2026-12-04). 하급 85% 균일 축소 1.15596m, 중급 기존 1.61454m 유지, 상급 1.90051m 및 7.00186등신. 상급 목표 관절 수치, 원본 관절/색/인덱스 유지, 지면 및 치수 검사 PASS. CPU 3방향 렌더 검토 PARTIAL; 세부 조형과 게임 조명/동작/실기기 미검증. 기존 런타임 및 T7 철거 상태 보존.
+
+## 상급형 기존 파츠 변형 (2026-12-04)
+
+사용자가 제공한 맨몸 정·측·후·3/4 도안으로 비례와 국소 두께만 재조정. [실제 수정 전·1차·2차 비교](../../references/skeleton-proportions/README.md#high-rank--existing-mesh-reference-refinement-2026-12-04). 신규 정점·면·파츠 없음; 10,271 vertices / 20,402 triangles 동일, 인덱스·색·계층 유지, 높이 1.90m, 7등신, 지면/노멀/유한값 검사 PASS. CPU 시각 PARTIAL, 원래 치열·손발·갈비 형태 차이 남음. 팔 기본 자세를 비교용으로 낮췄으므로 게임 모션 및 실제 기기 검증 NOT RUN. 기존 비례 모델·나머지 등급·런타임 및 WORLD-002 보존.

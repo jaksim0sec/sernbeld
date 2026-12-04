@@ -70,3 +70,22 @@ Reference: supplied three-tier illustration. Mid bare skull top is occluded by h
 | Ankle pivot height / height | 6.51% | 5.77% | 8.52% |
 
 Low uniform vertex and translation scale .85; high solves limb lengths, rib/waist heights, head dimensions and shoulder span from body-targets.json. Positive sampled Jacobians for high (10,271 vertices), source joint hierarchy and vertex colors/indices preserved across all three, sole elevation near zero, height/heads tolerances and high normalized landmark tolerances PASS in isolated JS execution. The high arm lengths, depth, cross-section and remaining non-target widths are provisional modeling decisions. The three-view comparison shows the requested size/rank direction, but high foot height and bulky stylized ribs, facial and joint forms still require local sculpting. Art approval PARTIAL; game shader, motion, browser, device and full repository infrastructure verification NOT RUN. No restoration of removed runtime variants or habitats.
+
+## High rank — existing-mesh reference refinement (2026-12-04)
+
+User explicitly requires deformation of existing parts only, no added bones, replacement meshes, or new topology. The supplied bare master-rank turnaround supersedes the earlier armored concept for visual landmarks; retain agreed 1.90 m / 7 heads rather than the sheet's illustrative 1.36 m scale. Approximate projected front landmarks: top y101, sole y604, shoulders y222, hips y342, knees y444, ankles y559, elbow y300, wrist y365; shoulder pivot span ~97 px, skull width ~75 px. Manual estimates, not exact 3D reconstruction. The sheet's text shoulder width includes outer silhouette rather than pivot span; illustration prioritized.
+
+[Before / pass 1 / pass 2 actual model render](high-reference-comparison.png) (front, side, three-quarter; CPU rasterization, same scale). [Final review GLB](skeleton_high_reference.glb); [pass 1](skeleton_high_reference_pass1.glb). Generate in order from root: `node docs/references/skeleton-proportions/high-reference-pass1.mjs`, then `node docs/references/skeleton-proportions/high-reference-refine.mjs`. Both passes start from the unchanged high proportion GLB. No new vertices, triangles, nodes, parts, or colors. The arm rest pose is lowered toward the reference for comparison; animation compatibility is not established.
+
+| Actual mesh measure | Before | Pass 2 |
+|---|---:|---:|
+| Height (m) | 1.900506 | 1.900000 |
+| Heads | 7.001864 | 7.000000 |
+| Skull width (m) | .256500 | .280868 |
+| Shoulder pivot span / H | 23.49% | 19.80% |
+| Shoulder pivot Y/H | 77.01% | 76.40% |
+| Hip pivot Y/H | 48.01% | 51.80% |
+| Knee pivot Y/H | 26.02% | 31.80% |
+| Ankle pivot Y/H | 8.52% | 8.80% |
+
+Pass 1 reduces cage width/height and pelvis width, separately deforms the existing connected spinal components, adjusts skull width and orbit neighborhood, limb axes, proportions and foot shape. Actual render review: body closer to front turnaround, but orbits still large and limb-end/shaft distinction weak. Pass 2 slightly widens and deepens cage, further adjusts orbit and lower-face proportions, pelvis taper, shaft/end thickness, foot contour. Both preserve source mesh definitions, joint hierarchy, index and color bytes, buffer length, 10,271 vertices and 20,402 triangles. Finite geometry, index range, unit normal tolerance, positive sampled Jacobians (pass 2 minimum .524), ground and 7-head checks PASS; 24 pre-existing near-zero-area triangles unchanged. Visual PARTIAL: original tooth, rib and foot shapes remain recognizably different from reference; no new geometry permitted. Depth and local thickness factors are artistic estimates. Game shader, animation, intersection testing, real browser/device and full infrastructure NOT RUN. Other tiers and runtime untouched, including unrelated world changes.
