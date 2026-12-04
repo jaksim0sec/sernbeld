@@ -6,7 +6,7 @@ const circle=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const inBounds=(bounds,p,m=0)=>p.x>=bounds.x0-m&&p.x<=bounds.x1+m&&p.z>=bounds.z0-m&&p.z<=bounds.z1+m;
 const during=(hour,[start,end])=>hour>=start&&hour<end;
 
-export function createSerneldRuntime({save,regionId,resolver,inventory,item,clock,player,ray,spawn,read,notify,attach,sampleGround}){
+export function createSerneldRuntime({save,regionId,resolver,inventory,item,clock,player,ray,spawn,read,dropReward,attach,sampleGround}){
  const old=save.data.serneld;
  const days=old?.groupDays;
  save.data.serneld={...old,
@@ -38,7 +38,8 @@ export function createSerneldRuntime({save,regionId,resolver,inventory,item,cloc
       restoration:loc.faction==='law'&&loc.roleTag==='MAGE'}:{}),
     basePower:gear.dmg,reach:gear.model==='sword'?role.attackRange:gear.reach,
     radius:rank?.radius??.25,height:rank?.height??1.36,contactHeight:rank?rank.height*.5:.69,
-    strafe:i%2?1:-1,yaw:0,abilityId:loc.roleTag.toLowerCase()},regionId);
+    strafe:i%2?1:-1,yaw:0,abilityId:loc.roleTag.toLowerCase()},regionId,enemy=>enemy.combat.team==='player'||
+    dropReward(enemy.profile.id+':'+dayFor(groups.get(site.id)),[['serneld_bone',2]],enemy.combat.body()));
    const id=a.profile.id;
    const legacyClaim=claims.some(claim=>claim===id||claim.startsWith(id+':'));
    const equipment=inventory.seedEquipment(owner(a),legacyClaim?null:a.profile.equipment,slot(a));
@@ -112,10 +113,10 @@ export function createSerneldRuntime({save,regionId,resolver,inventory,item,cloc
  const dropVisible=(origin,drop)=>visible(origin,{...drop.point,y:drop.point.y+.16});
  function candidate(p){
   const pos=p.pos,options=[];
-  function offer(site,verb,label,act,kind='board',itemId){
+  function offer(site,verb,label,act){
    const d=circle(pos,site),y=site.y??12.55;
    if(d>2.1||Math.abs(y-(pos.y+.9))>1.3||!visible(pos,{...site,y},.9,.55))return;
-   options.push({dist:d,kind,verb,label,act,itemId});
+   options.push({dist:d,kind:'board',verb,label,act});
   }
   const book=serneldArchive.law;
   offer(serneldLawSite,'기록 읽기',book.title,()=>{
@@ -123,22 +124,6 @@ export function createSerneldRuntime({save,regionId,resolver,inventory,item,cloc
    if(!books.includes('law')){books.push('law');save.write();}
    read(book);
   });
-  for(const drop of inventory.nearbyDrops(regionId,pos,1.8)){
-   if(!dropVisible(pos,drop))continue;
-   options.push({dist:Math.hypot(circle(pos,drop.point),pos.y-drop.point.y),kind:'item',verb:'줍기',
-    label:item(drop.definitionId).name,itemId:drop.definitionId,act:()=>{
-     if(dropVisible(player.pos,drop)&&inventory.collectDrop({recordId:drop.recordId,regionId,point:player.pos,reach:1.8}).ok)notify(item(drop.definitionId).name);
-    }});
-  }
-  for(const a of agents){
-   if(a.mode!=='down'||a.combat.alive()||a.combat.team==='player')continue;
-   const g=groups.get(a.profile.squad),receipt=a.profile.id+':'+dayFor(g);
-   if(Object.hasOwn(save.data.worldItemClaims??{},receipt))continue;
-   const body=a.combat.body();
-   offer({...body,y:body.y+.35},'회수',a.profile.name+'의 유류품',()=>{
-    if(!a.combat.alive()&&circle(player.pos,a.combat.body())<=2.1&&inventory.claimWorldReward(receipt,[['serneld_bone',2]]).ok)notify('유골 조각 ×2');
-   },'item','serneld_bone');
-  }
   return options.sort((a,b)=>a.dist-b.dist)[0]??null;
  }
  function followSpot(unit,followers,target){

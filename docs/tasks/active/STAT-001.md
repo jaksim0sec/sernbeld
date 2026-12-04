@@ -385,3 +385,10 @@ Reopened the existing locomotion, attack-boundary, encounter, hit/feedback and c
 ## 개발자 초월자 모드 (2026-12-05)
 - 사용자 승인 범위: 독립 모션·전투 테스트 공간 전용, 기본 OFF. 공격 ×1000, 피해 및 경직 면역, 자원 소비 면제, 회피 재사용 대기 제거, 시전 가속 ×2, 이동 ×1/1.5/2/3, 수동 즉시 부활·완전 회복. 별도 스킬 쿨타임은 기존 순환 계약에 없으므로 입력 잠금·접촉·회복 모션은 유지한다. 일반 월드와 저장에 적용하지 않으며 기존 스킬 영수증 및 충돌 판정을 재사용한다.
 - 검증: 생성 game.js 원본 gameplay suffix 일치 확인 후 동일 변경으로 동기화; PASS (V8 isolated adapter with mock stats; normal/free payment, drain, immunity, toggle restoration). 기존 lab-encounter-browser에 실제 판정·토글·자원·부활 회귀 추가. 로컬 GitHub DNS 실패로 Node/Chromium/실기기/전체 build/CI NOT RUN; 실제 이동 및 시전 속도, 보상 경로 및 UI 추가 확인 필요. 기존 STAT 최종 게이트 유지.
+
+### Defeat ashes and dropped rewards
+
+- A defeated lab or field combatant lands before its body dissolves from the downed pose. Posed mesh samples become a short drift of ash. The body is hidden after the dissolve and the released effects finish on their existing clocks.
+- Starter and lab opponents drop one clear crystal at the settled position. Starter rewards use one receipt per opponent per game day. Lab records are kept for the current practice encounter and clear on restart. A grounded render mesh and the existing pickup action read the same loose item record. The item requires a visible, in-range pickup and moves to inventory once.
+- The reward receipt and its loose record commit together in one save. A failure keeps the prior ledger. Saves retain uncollected records and prevent issuing the same receipt after a reload or pickup. Field skeleton rewards retain their existing daily receipt and now drop the two bone fragments on the ground. See [BONE-001](BONE-001.md#defeat-ashes-and-loose-bone-fragments). PWA cache 283.
+- PASS in Chromium for the settled ash effect, disappearance, visible real-world drop, touch collection and lab reset. Field pickup changed inventory by exactly one after two attempts. Core 28/28 passed, including save rollback, reload and receipt deduplication. Physical-device appearance remains open.

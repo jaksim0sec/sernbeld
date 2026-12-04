@@ -151,3 +151,9 @@ User could fight existing skeletons but not find the other groups. Source inspec
 ## Outdoor highland architecture — 2026-12-05
 
 [Implementation and validation record](../../content/serneld-highland-architecture.md). User-authorized reference-derived surface architecture is registered in the real highlands (8 sites / 393 parts); actual terrain, geometry and batch checks PASS. Existing T8 group/visual acceptance remains open; actual browser rendering, traversal, squad placement/visibility and device cost NOT RUN. No dungeon, camp, barrier or life behavior restoration.
+
+## Defeat ashes and loose bone fragments
+
+The downed scout dissolves into ash and leaves the previous two-fragment reward as a visible item on the terrain at its settled position. Picking it up uses the shared world item ledger and the existing daily receipt, including receipts in older saves. The scout's actual equipped record still falls on defeat and can be scavenged. Its saved position stays available for reassembly after the body disappears, and reassembly restores the actor's visibility.
+
+Chromium verified the fallen scout disappearing, the two-fragment ground record, paid reassembly after disappearance and scavenging of the original sword record.

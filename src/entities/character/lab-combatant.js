@@ -8,6 +8,7 @@ import {createGestureProps} from './gesture-props.js';
 import {applyGestureTargets,gestureRigMetrics,captureGesturePose,blendGesturePose} from './gesture-retarget.js';
 import {advanceTurn,combatTurn,nearestTurn} from './presentation-turn.js';
 import {advanceCombatReaction,canReplaceCombatReaction,poseCombatReaction,startCombatReaction} from './combat-reaction.js';
+import {createWeaponDissolve} from './weapon-dissolve.js';
 
 export const labOpponents=Object.freeze([
  Object.freeze({id:'motion-lab:rust-warden',name:'녹슨 파수꾼',title:'지반 파쇄',abilityId:'rust-warden.earthbreak',gender:'male',x:12.2,z:7.7,
@@ -17,7 +18,7 @@ export const labOpponents=Object.freeze([
 ]);
 
 const wrap=angle=>Math.atan2(Math.sin(angle),Math.cos(angle));
-export function createLabCombatant({T,regionId='motion-lab',profile,actor,registry,motions,resolver,solveFoot,ground,canMove,canSee,onWindup,escape,makeEquipment,resolveEquipment,tracksEquipment=false,combatPolicy,canRestore=()=>true}){
+export function createLabCombatant({T,regionId='motion-lab',profile,actor,registry,motions,resolver,solveFoot,ground,canMove,canSee,onWindup,onAsh,onDefeat,escape,makeEquipment,resolveEquipment,tracksEquipment=false,combatPolicy,canRestore=()=>true}){
  const home={x:profile.x,z:profile.z,yaw:profile.yaw??-Math.PI/2};
  const fragment=skillFragments.get(profile.fragment??'wand.bolt'),weapon=fragment.weaponTypes[0];
  const stance=motions.get('claude.stance.'+weapon),metrics=gestureRigMetrics(T,actor);
@@ -61,6 +62,9 @@ export function createLabCombatant({T,regionId='motion-lab',profile,actor,regist
    return {key:equipmentId??f.id,basePower:(equipped?.dmg??profile.basePower)*(profile.powerFactor??1),reach:profile.reach??equipped?.reach,contactHeight};
   }});
  let gear,equipment,equipmentId=tracksEquipment?null:profile.equipment,enabled=false,cooldown=0,age=0,active=null,reaction=null,turnSpent=false,pending=null;
+ const dissolve=onAsh?createWeaponDissolve(T,actor.group):null;
+ let ashTime=0,rewardSettled=false;
+ const ashDuration=.85;
  const reactionTurn={angle:home.yaw,velocity:0};
  let patrol=null,yaw=home.yaw,visibleSpeed=0,mode='idle',detour=profile.strafe??1,sideStep=0,moveHeading=null;
  const runner=createResourceActionRunner({stats,onStep(step,_i,receipt){
@@ -79,6 +83,7 @@ export function createLabCombatant({T,regionId='motion-lab',profile,actor,regist
   if(!enabled||health.alive()||(!repeat&&raised))return false;
   const from=captureGesturePose(actor);
   interrupt();contact.reset();team=side;raised+=repeat?0:1;fallen=0;savedDeath=null;
+  ashTime=0;rewardSettled=false;dissolve?.set(1);
   reaction=null;waiting=false;stats.reviveHealth(stats.maximum('health')*amount);
   rising={from,age:0};cooldown=.82;
   if(equipment)equipment.visible=true;
@@ -204,7 +209,16 @@ export function createLabCombatant({T,regionId='motion-lab',profile,actor,regist
   if(speed===0)moveHeading=null;
   visibleSpeed+=(speed-visibleSpeed)*(1-Math.exp(-12*dt));
   actor.speed=visibleSpeed;
-  if(reaction?.settled){gear.setVisible(false);gear.idle(dt);return;}
+  if(reaction?.settled){
+   gear.setVisible(false);gear.idle(dt);
+   if(dissolve&&ashTime<ashDuration){
+    if(!ashTime)onAsh(actor);
+    ashTime=Math.min(ashDuration,ashTime+dt);
+    dissolve.set(1-ashTime/ashDuration);
+   }
+   if(!rewardSettled)rewardSettled=onDefeat?.(api)!==false;
+   return;
+  }
   if(reaction){
    advanceTurn(reactionTurn,nearestTurn(reactionTurn.angle,reaction.yaw),dt,combatTurn);
    yaw=reactionTurn.angle;
@@ -262,7 +276,7 @@ export function createLabCombatant({T,regionId='motion-lab',profile,actor,regist
   },
   getState(){
    const pose={x:p.x,y:p.y,z:p.z,yaw};
-   return {hp:health.health(),team,raised,death:health.alive()?null:pose,
+   return {hp:health.health(),team,raised,death:health.alive()?null:{...pose,ashed:ashTime>0},
     ...(team==='player'&&health.alive()&&{allyPosition:pose})};
   },
   setState(state){
@@ -282,7 +296,7 @@ export function createLabCombatant({T,regionId='motion-lab',profile,actor,regist
   start(preserve=false){
    if(enabled)this.leave();
    p.set(home.x,ground(home.x,home.z),home.z);
-   actor.group.rotation.y=yaw=home.yaw;actor.group.visible=enabled=true;age=visibleSpeed=0;moveHeading=null;mode='idle';reaction=null;turnSpent=false;waiting=false;rising=null;
+   actor.group.rotation.y=yaw=home.yaw;actor.group.visible=enabled=true;age=visibleSpeed=ashTime=0;rewardSettled=false;moveHeading=null;mode='idle';reaction=null;turnSpent=false;waiting=false;rising=null;
    if(!preserve){stats.reset();team=originalTeam;raised=fallen=0;savedDeath=savedAllyPosition=null;}
    cooldown=profile.opening??0;
    mountEquipment();
@@ -290,7 +304,7 @@ export function createLabCombatant({T,regionId='motion-lab',profile,actor,regist
    placeSavedAlly();placeSavedDeath();
   },
   leave(){
-   interrupt();contact.reset();gear?.dispose();gear=null;enabled=actor.group.visible=false;reaction=null;
+   interrupt();contact.reset();gear?.dispose();gear=null;dissolve?.dispose();enabled=actor.group.visible=false;reaction=null;
    unmountEquipment();
   }
  };
@@ -318,6 +332,7 @@ export function createLabCombatant({T,regionId='motion-lab',profile,actor,regist
   reaction.age=reaction.maxAge;mode='down';
   actor.animate(0,0);
   poseCombatReaction(T,actor,reaction,solveFoot,{groundSurface:ground});
+  if(dissolve&&savedDeath?.ashed){ashTime=ashDuration;dissolve.set(0);}
  }
  return api;
 }

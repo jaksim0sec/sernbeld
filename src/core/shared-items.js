@@ -528,6 +528,21 @@ export function createItemRuntime(save,getDefinitions,events){
     return {ok:true,recordId:h.itemRecordId};
    },{persist:true,event:{action:'equipment-dropped',actorId}});
   },
+  dropWorldReward({receipt,items,regionId,point:position}){
+   if(!validId(receipt)||!validId(regionId)||!point(position)||!Array.isArray(items)||!items.length||
+      items.some(entry=>!Array.isArray(entry)||!def(entry[0])||!safe(entry[1],1)))return fail('invalid_reward');
+   const claims=save.data.worldItemClaims??{};
+   if(Object.hasOwn(claims,receipt))return fail('already_claimed');
+   return change(s=>{
+    ensureActor(s,worldOwner,'world');
+    const {x,y,z}=position,recordIds=[];
+    for(const [id,n] of items)for(const r of addTo(s,worldOwner,id,n)){
+     holding(s,r.id).location={kind:'world',holderId:worldOwner,regionId,point:{x,y,z}};
+     recordIds.push(r.id);
+    }
+    return {ok:true,recordIds};
+   },{persist:true,updateRoot:root=>{root.worldItemClaims={...claims,[receipt]:true};},event:{action:'world-reward-dropped'}});
+  },
   nearbyDrops(regionId,position,reach,accept=()=>true){
    if(!point(position)||!Number.isFinite(reach)||reach<0)return [];
    const s=state();
@@ -535,7 +550,7 @@ export function createItemRuntime(save,getDefinitions,events){
     const l=h.location;
     if(l.kind!=='world'||l.regionId!==regionId||!near(position,l.point,reach))return [];
     const r=record(s,h.itemRecordId);
-    return accept(def(r.definitionId),r)?[{recordId:r.id,definitionId:r.definitionId,point:{...l.point}}]:[];
+    return accept(def(r.definitionId),r)?[{recordId:r.id,definitionId:r.definitionId,quantity:qty(r),point:{...l.point}}]:[];
    }).sort((a,b)=>Math.hypot(a.point.x-position.x,a.point.y-position.y,a.point.z-position.z)-
     Math.hypot(b.point.x-position.x,b.point.y-position.y,b.point.z-position.z)||a.recordId.localeCompare(b.recordId));
   },

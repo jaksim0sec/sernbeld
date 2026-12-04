@@ -54087,14 +54087,98 @@ function createCombatImpacts(scene,camera){
    effects.push({group,number:null,materials:[material],dynamic:[],parts:[{mesh,pos:mesh.position.clone(),scale:mesh.scale.clone(),velocity:new T.Vector3(),grow:1}],age:0,life:.26,key:'block',flash:mesh});
    if(effects.length>24)dispose(effects.shift());
  }
- return {hit,block,enableSound,windup,update(dt){for(let i=effects.length-1;i>=0;i--){const e=effects[i];e.age+=dt;const u=Math.min(1,e.age/e.life),fade=(1-u)**1.4;
+ function ash(actor){
+   actor.group.updateWorldMatrix(true,true);
+   const point=new T.Vector3(),samples=[],rigid=actor.supportPoints?.(),count=72;
+   for(let i=0;i<count;i++){
+     if(rigid?.length){const [mesh,p]=rigid[Math.floor(i*rigid.length/count)];point.copy(p).applyMatrix4(mesh.matrixWorld);}
+     else{
+       const mesh=actor.mesh;if(!mesh)break;
+       mesh.getVertexPosition(Math.floor(i*mesh.geometry.attributes.position.count/count),point).applyMatrix4(mesh.matrixWorld);
+     }
+     samples.push(point.clone());
+   }
+   const geometry=new T.BufferGeometry().setFromPoints(samples);
+   const material=new T.PointsMaterial({color:0xa99a8b,size:.045,transparent:true,depthWrite:false,opacity:.85});
+   const dust=new T.Points(geometry,material);dust.frustumCulled=false;
+   const group=new T.Group();group.name='combat-defeat-ash';group.add(dust);scene.add(group);
+   const speeds=samples.map((_,i)=>new T.Vector3(.16+Math.sin(i*4.9)*.25,.16+(i%9)*.056,Math.cos(i*2.4)*.3));
+   effects.push({group,materials:[material],dynamic:[geometry],parts:[],age:0,life:1.35,advance(age){
+     const attr=geometry.attributes.position;
+     for(let i=0;i<samples.length;i++){
+       point.copy(samples[i]).addScaledVector(speeds[i],age);
+       attr.setXYZ(i,point.x,point.y,point.z);
+     }
+     attr.needsUpdate=true;
+   }});
+ }
+ return {hit,block,ash,enableSound,windup,update(dt){for(let i=effects.length-1;i>=0;i--){const e=effects[i];e.age+=dt;const u=Math.min(1,e.age/e.life),fade=(1-u)**1.4;
    if(e.age>=(e.number?Math.max(e.life,.78):e.life)){dispose(e);effects.splice(i,1);continue;}
-   e.group.visible=u<1;
+   e.group.visible=u<1;e.advance?.(e.age);
    for(const part of e.parts){part.mesh.position.copy(part.pos).addScaledVector(part.velocity,e.age);part.mesh.scale.copy(part.scale).multiplyScalar(Math.max(.05,1+part.grow*u));if(part.spin)part.mesh.rotateZ(part.spin*dt);}
    for(const m of e.materials){m.userData.initialOpacity??=m.opacity;m.opacity=m.userData.initialOpacity*fade*(e.key==='conduction'?.62+.38*Math.cos(u*21)**2:1);}
-   e.flash.visible=e.key==='block'||u<.34;
+   if(e.flash)e.flash.visible=e.key==='block'||u<.34;
    if(e.number){const t=Math.min(1,e.age/.78);e.number.position.y=e.pointY+.32+.47*(1-(1-t)**2);e.number.material.opacity=Math.min(1,(1-t)*3);const scale=.78*(1+.13*Math.exp(-t*9));e.number.scale.set(scale,scale*.5,1);}
  }},reset(){for(const e of effects)dispose(e);effects.length=0;}};
+}
+function createCombatLoot({scene,regionId,inventory,player,ui,ray,weaponMesh}){
+ const reach=1.8,visuals=new Map(),root=new Group();
+ root.name='combat-loot';scene.add(root);
+ const crystal=new OctahedronGeometry(1),bone=new BoxGeometry(1,1,1),ring=new RingGeometry(.19,.205,24);
+ const highlight=new MeshBasicMaterial({color:0xe8d3a3,transparent:true,opacity:.68,depthWrite:false,side:DoubleSide});
+ const materials={
+  crystal:new MeshStandardMaterial({color:0x9fe8ff,roughness:.32,flatShading:true}),
+  bone:new MeshStandardMaterial({color:0xd5c7a8,roughness:.91,flatShading:true})
+ };
+ let refreshIn=0;
+ function remove(id,mesh){mesh.removeFromParent();mesh.userData.weapon?.geometry.dispose();visuals.delete(id);}
+ function sync(active){
+  const drops=active?inventory.nearbyDrops(regionId,player.pos,22):[],ids=new Set(drops.map(d=>d.recordId));
+  for(const [id,mesh] of visuals)if(!ids.has(id))remove(id,mesh);
+  for(const drop of drops){
+   if(visuals.has(drop.recordId))continue;
+   const def=ITEMS[drop.definitionId],model=new Group(),marker=new Mesh(ring,highlight);
+   model.name='loot:'+drop.definitionId;model.position.set(drop.point.x,drop.point.y+.035,drop.point.z);
+   marker.rotation.x=-Math.PI/2;model.add(marker);
+   const weapon=def.kind==='weapon'?weaponMesh?.(def):null;
+   if(weapon){weapon.rotation.z=Math.PI*.49;weapon.position.y=.095;weapon.scale.multiplyScalar(.42);model.add(weapon);model.userData.weapon=weapon;}
+   else for(let i=0;i<Math.min(3,drop.quantity+1);i++){
+    const fragment=drop.definitionId==='serneld_bone';
+    const item=new Mesh(fragment?bone:crystal,fragment?materials.bone:materials.crystal);
+    item.scale.set(.041,fragment?.035:.11,.042);
+    item.rotation.set(i*.36,.62*i,fragment?.7:.24*i);
+    item.position.set((i-1)*.085,fragment?.044:.085,i%2*.075);
+    model.add(item);
+   }
+   visuals.set(drop.recordId,model);root.add(model);
+  }
+ }
+ const visible=(pos,drop)=>{
+  const eye={x:pos.x,y:pos.y+.9,z:pos.z},dx=drop.point.x-eye.x,dy=drop.point.y+.16-eye.y,dz=drop.point.z-eye.z;
+  const distance=Math.hypot(dx,dy,dz);
+  return distance<.06||ray(eye,{x:dx/distance,y:dy/distance,z:dz/distance},distance)>=distance-.06;
+ };
+ function candidate(p){
+  if(p.mode!=='walk'||p.swimming||p.stats.current('health')<=0)return null;
+  const drop=inventory.nearbyDrops(regionId,p.pos,reach).find(d=>visible(p.pos,d));
+  if(!drop)return null;
+  const {recordId,definitionId,quantity,point}=drop;
+  return {dist:Math.hypot(point.x-p.pos.x,point.y-p.pos.y,point.z-p.pos.z),kind:'item',itemId:definitionId,verb:'줍기',
+   label:ITEMS[definitionId].name+(quantity>1?' ×'+quantity:''),act(){
+    if(p.mode!=='walk'||p.swimming||p.stats.current('health')<=0||!visible(p.pos,drop))return;
+    if(inventory.collectDrop({recordId,regionId,point:p.pos,reach}).ok){
+     sync(true);ui.pickup(definitionId,quantity,inventory.count(definitionId));
+    }
+   }};
+ }
+ return {candidate,drop(receipt,items,point){
+   const result=inventory.dropWorldReward({receipt,items,regionId,point});
+   if(result.ok)sync(true);
+   return result.ok||result.reason==='already_claimed';
+ },update(dt,active=true){
+   refreshIn-=dt;if(refreshIn>0&&active)return;
+   refreshIn=.18;sync(active);
+ },clear(){sync(false);}};
 }
 const neutralMove={x:0,y:0,mag:0};
 const combatNeutralInput={move:()=>neutralMove,consumeJump:()=>false,run:()=>false};
@@ -55472,6 +55556,9 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   const view=new ViewModel(camera),combat=new Combat({player,rig,ui,view,lab:true,thrustProfile:{basePower:10,reach:2.1,height:.85},mastery:()=>({physicalControl:3})});
   const impacts=createCombatImpacts(scene,camera),windups=[];
   const labRay=maktwoWorldRay;
+  const labLootSave={data:{},write:()=>true};
+  const labLootInventory=createItemRuntime(labLootSave,()=>ITEMS);
+  const loot=createCombatLoot({scene,regionId:'motion-lab',inventory:labLootInventory,player,ui,ray:labRay});
   // The gesture lab imports source-authored meshes and shaders, which need the full bundled Three.js namespace.
   const [motionRegistry,{createLabTrainingTarget},{createLabCombatant,labOpponents}]=await Promise.all([
     loadCombatReactions(),import('./src/core/lab-training-target.js'),import('./src/entities/character/lab-combatant.js')
@@ -55591,6 +55678,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   function reset(combatPosition=false){
     queuedCast=false;combat.inputEpoch++;combat.cancelSkill('훈련 초기화');castProgress=null;onLabContact.reset();combat.swing=combat.approach=combat.reaction=trainingReaction=null;combat.queued=false;
     counterWind=counterCooldown=0;avatars.gestureLab?.stop();impacts.reset();
+    labLootSave.data={};loot.clear();ui.setPrompt(null);
     combat.cycle?.reset();player.stats.reset();player.exhausted=false;labHealth.reset();trainingTarget.reset();trainingTurn.angle=trainingTarget.state.yaw;trainingTurn.velocity=0;syncTrainingTarget(0,0);
     for(const enemy of opponents)enemy.leave();
     encounterFlow.reset();
@@ -55608,6 +55696,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
         actor.group.name=profile.id;actor.setLOD(labQuality==='high'?1:2);scene.add(actor.group);
         const enemy=createLabCombatant({T:three_module_exports,profile,actor,registry:labEntities,motions:motionRegistry,resolver,
           solveFoot:avatars.solveCombatFoot,ground:groundForCombatant,canMove:canMoveCombatant,onWindup:(p,...cue)=>windups.push([p.clone(),...cue]),escape:{radius:PLAYER.radius,speed:profile.escapeSpeed},
+          onAsh:impacts.ash,onDefeat:enemy=>loot.drop(enemy.profile.id,[['clear_crystal',1]],enemy.combat.body()),
           canSee:(a,b)=>clearLab({x:a.x,y:a.y+.8,z:a.z},{x:b.x,y:b.y+.8,z:b.z})});
         labEntities.register({id:profile.id,kind:'lab-opponent',region:'motion-lab',ref:actor,capabilities:{combat:enemy.combat,stats:enemy.stats}});
         return enemy;
@@ -55649,6 +55738,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     enter:()=>{labPreviousView={third:avatars.mode==='third',yaw:player.yaw,pitch:player.pitch};input.releaseInput();input.lookOnly=true;avatars.setThird(false,{persist:false});previewBar.hidden=true;},
     leave:()=>{avatars.setThird(labPreviousView.third,{persist:false});player.yaw=labPreviousView.yaw;player.pitch=labPreviousView.pitch;input.releaseInput();input.lookOnly=false;previewBar.hidden=!ui.travel.hidden;}
   });
+  ui.onInteract=()=>{if(ui.travel.hidden&&!labWorkbench.isOpen())loot.candidate(player)?.act();};
   {
     const controls=document.createElement('div');controls.id='motionLabEncounterSettings';
     controls.style.cssText='display:flex;flex-wrap:wrap;gap:.4rem;align-items:center';
@@ -55762,7 +55852,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     const dt=Math.max(0,Math.min(.1,(now-last)/1000));last=now;const t=now/1000;
     const dpr=measureResolution.update(dt,dprNow,graphics.floor,dprCap);
     if(dpr!==dprNow){dprNow=dpr;resize();}
-    for(const code of input.consumeToggles()){if(code==="Escape"){if(labWorkbench.isOpen())labWorkbench.dismiss();else ui.toggleTravel();}else if(code==="KeyK"&&!labWorkbench.isOpen())labWorkbench.requestCast();}
+    for(const code of input.consumeToggles()){if(code==="Escape"){if(labWorkbench.isOpen())labWorkbench.dismiss();else ui.toggleTravel();}else if(code==="KeyK"&&!labWorkbench.isOpen())labWorkbench.requestCast();else if(code==="KeyE")ui.onInteract();}
     if(!ui.travel.hidden||labWorkbench.isOpen()){
       labWorkbench.clearInput();queuedCast=false;movementCamera.reset(player);input.releaseInput();
     }else{
@@ -55812,6 +55902,8 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     windups.length=0;
     if(!encounter)syncTrainingTarget(dt,t);
     impacts.update(dt);
+    loot.update(dt,encounter);
+    ui.setPrompt(encounter&&ui.travel.hidden&&!editingSkill?loot.candidate(player):null);
     const status='HP '+Math.ceil(labHealth.health())+'/'+labHealth.max+' · MP '+Math.floor(player.stats.current('mana'))+' · SP '+Math.floor(player.stamina);
     const fightState=encounter?(combat.downed?'패배 · 재시작':opponents.every(e=>!e.combat.alive())?'승리':(encounterFlow.engaged?'':'전투 구역 밖 · ')+(opponents.length>2?opponents.filter(e=>e.combat.alive()).length+'/'+opponents.length+'명 생존':opponents.map(e=>e.profile.name+' '+Math.ceil(e.combat.health())+'/'+e.stats.maximum('health')).join(' · '))):'연습용 인형 '+Math.ceil(trainingTarget.combat.health())+'/'+trainingTarget.stats.maximum('health');
     const display=status+' · '+fightState;if(combatStatus.textContent!==display)combatStatus.textContent=display;
@@ -56126,6 +56218,8 @@ async function boot() {
     Save.write();
   } });
   const impacts=createCombatImpacts(scene,camera);
+  const loot=createCombatLoot({scene,regionId:region.id,inventory:Inventory,player,ui,ray:maktwoWorldRay,weaponMesh:def=>makeEquipmentMesh(def,view.mat)});
+  explore.providers.push(loot.candidate);
   const worldMotions=loadCombatReactions();
   combat.resolver=createCombatResolver({registry:WorldEntities,worldRay:maktwoWorldRay,
    onBlock:hit=>{impacts.block(hit);GameEvents.emit('combat.block',hit);},
@@ -56161,7 +56255,8 @@ async function boot() {
       const actor=makeCharacter(resolveNpcAppearance(profile).character);actor.group.name=profile.id;actor.setLOD(1);scene.add(actor.group);
       const enemy=createLabCombatant({T:three_module_exports,regionId:region.id,profile,actor,registry:WorldEntities,motions,resolver:combat.resolver,solveFoot:avatars.solveCombatFoot,ground,
         canMove:(from,to,body)=>!playerContacts(to.x,to.z,to.y,[],body.radius,null,from).length&&!(WorldCollision?.staticSweep(from.x,from.z,from.y,to.x-from.x,to.z-from.z,null,body.radius,body.height)?.length),
-        canSee,onWindup:(p,...cue)=>impacts.windup(p,...cue),escape:{radius:PLAYER.radius,speed:PLAYER.walk}});
+        canSee,onWindup:(p,...cue)=>impacts.windup(p,...cue),escape:{radius:PLAYER.radius,speed:PLAYER.walk},
+        onAsh:impacts.ash,onDefeat:enemy=>loot.drop(enemy.profile.id+':'+clock.day,[['clear_crystal',1]],enemy.combat.body())});
       enemy.start();worldOpponents.push(enemy);
       // Encounters are provisional and reset on boot; player state remains persistent.
       regionEntries.push({id:profile.id,kind:'opponent',ref:actor,capabilities:{combat:enemy.combat,stats:enemy.stats},setActive:active=>active?enemy.start():enemy.leave()});
@@ -56179,13 +56274,9 @@ async function boot() {
     catch(error){console.warn('[Serneld rank fallback]',rank,error);return [rank,null];}
    })));
    mountWorldPlacements(scene,region.id,serneldFieldPlacements,ruinMaterials);
-   const notify=event=>{
-    clearTimeout(hud.hintTimer);hud.el.hint.textContent=event;hud.el.hint.classList.remove('gone');
-    hud.hintTimer=setTimeout(()=>hud.hideHint(),3400);
-   };
    const runtime=createSerneldRuntime({save:Save,regionId:region.id,resolver:combat.resolver,inventory:Inventory,
     item:id=>ITEMS[id],clock,player,ray:maktwoWorldRay,
-    attach:entries=>WorldRegions.attach(region.id,entries),
+    attach:entries=>WorldRegions.attach(region.id,entries),dropReward:loot.drop,
     sampleGround(x,z,radius){
      const y=groundAt(x,z,400);
      if(!Number.isFinite(y)||waterLevel(x,z,y)-y>=.12||occupiedAt(x,z,y,radius+.14))return null;
@@ -56195,7 +56286,7 @@ async function boot() {
      }
      return y;
     },
-    spawn(profile,scope){
+    spawn(profile,scope,onDefeat){
      const template=rankTemplates[profile.rank];
      if(profile.rank&&!template)profile={...profile,height:1.36,radius:.25,contactHeight:.69};
      const actor=createSkeletonRig(three_module_exports,template??skeleton,{height:profile.height});
@@ -56214,9 +56305,10 @@ async function boot() {
       canMove:(from,to,body)=>!playerContacts(to.x,to.z,to.y,[],body.radius,null,from).length&&
        !(WorldCollision?.staticSweep(from.x,from.z,from.y,to.x-from.x,to.z-from.z,null,body.radius,body.height)?.length),
       makeEquipment:id=>makeEquipmentMesh(ITEMS[id],view.mat),resolveEquipment:id=>ITEMS[id],
+      onAsh:impacts.ash,onDefeat,
       onWindup:(p,...cue)=>impacts.windup(p,...cue),escape:{radius:PLAYER.radius,speed:PLAYER.walk}});
     },
-    read:book=>ui.say({id:'serneld-record',name:book.title,title:'기록'},book.text),notify
+    read:book=>ui.say({id:'serneld-record',name:book.title,title:'기록'},book.text)
    });
    WorldRegions.attach(region.id,runtime.ready());
    runtime.syncPost();
@@ -56696,6 +56788,7 @@ async function boot() {
     updatePlayerPresentation(dt,t,player,combat,avatars,rig,maktwoWorldRay,input,!combatSuspended);
     skillWorkbench.refreshHud();
     impacts.update(dt);
+    loot.update(dt,WorldRegions.isActive(region.id));
     cutstoneBridge?.update(player.pos.x,player.pos.z,now);
     miniMap.update(player,now);
     fullMap.update(now);

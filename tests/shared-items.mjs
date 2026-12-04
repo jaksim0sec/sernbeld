@@ -247,6 +247,23 @@ function looseEquipmentTest(){
 looseEquipmentTest();
 console.log('PASS shared loose equipment: seed, migration, region, distance, rollback, contention and reload');
 
+{
+ const save={data:{},write:()=>false};
+ const defs=extendItemDefinitions({fragment:{kind:'material',name:'Fragment',rarity:'common',value:1}});
+ const items=createItemRuntime(save,()=>defs);
+ const reward={receipt:'defeat:unit:1',items:[['fragment',2]],regionId:'field',point:{x:4,y:1,z:5}};
+ const {regionId,point}=reward;
+ if(items.dropWorldReward(reward).ok||items.nearbyDrops(regionId,point,1).length)throw Error('Failed reward save leaked loot');
+ save.write=()=>true;
+ const dropped=items.dropWorldReward(reward);
+ if(!dropped.ok||items.count('fragment')||items.dropWorldReward(reward).ok)throw Error('Defeat reward was not committed exactly once as world loot');
+ const reload=createItemRuntime({data:JSON.parse(JSON.stringify(save.data)),write:()=>true},()=>defs);
+ const [drop]=reload.nearbyDrops(regionId,point,1);
+ if(drop?.recordId!==dropped.recordIds[0]||drop.quantity!==2||!reload.collectDrop({...drop,regionId}).ok||
+    reload.count('fragment')!==2||reload.collectDrop({...drop,regionId}).ok||reload.dropWorldReward(reward).ok)throw Error('Defeat reward pickup or reload deduplication failed');
+ console.log('PASS defeat reward: world record, reload, rollback and single collection');
+}
+
 // Retired apprentice sword: both legacy and canonical saves retain ownership and equipped instance.
 {
  const defs=extendItemDefinitions(createTrainingDefinitions());

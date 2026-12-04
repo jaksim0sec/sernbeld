@@ -58,7 +58,7 @@ assert.equal(denied.start(combo).ok,false);assert.equal(boundedStats.current('ma
 const gestureSource=readFileSync(new URL('../src/entities/character/gesture-lab.js',import.meta.url),'utf8');
 const clockStart=gestureSource.indexOf(' function motionDelta('),clockEnd=gestureSource.indexOf(' function prepareRootMotion(',clockStart);
 assert(clockStart>=0&&clockEnd>clockStart);
-const {motionDelta,motionExitFade}=new Function('PLAYER_RECOVERY_RATE','turnFrameTime',gestureSource.slice(clockStart,clockEnd)+'return {motionDelta,motionExitFade};')(PLAYER_RECOVERY_RATE,turnFrameTime);
+const {motionDelta,motionExitFade}=new Function('PLAYER_RECOVERY_RATE','turnFrameTime','getPlayer',gestureSource.slice(clockStart,clockEnd)+'return {motionDelta,motionExitFade};')(PLAYER_RECOVERY_RATE,turnFrameTime,()=>({}));
 const authoredClips=JSON.parse(readFileSync(new URL('../assets/motions/claude-v1/combat.json',import.meta.url),'utf8'));
 assert.equal(PLAYER_RECOVERY_RATE,1.25);
 for(const record of authoredClips)for(const speed of [.75,1,1.25]){

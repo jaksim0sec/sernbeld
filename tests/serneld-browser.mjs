@@ -85,8 +85,12 @@ try{
   const victim=f.unit('scout-a'),owner='creature:'+victim.profile.id;
   victim.start();f.move(11,-32.4,0);
   const weapon=d.inventory.equipped('right',owner),before=victim.combat.body();
-  f.hit('scout-a');f.run(1.65);
+  f.hit('scout-a');f.run(2.65);
   const dead=!victim.combat.alive();
+  const bodyGone=!victim.actor.group.visible;
+  const ashes=d.scene.getObjectByName('combat-defeat-ash')!==undefined;
+  const droppedBones=d.inventory.nearbyDrops(d.region.id,victim.combat.body(),1.8)
+   .filter(drop=>drop.definitionId==='serneld_bone').map(drop=>drop.quantity);
   const loose=d.inventory.nearbyDrops(d.region.id,before,2).find(drop=>drop.recordId===weapon.id);
   const unarmed=loose&&victim.equipmentId===null&&!d.inventory.equipped('right',owner);
   const b=victim.combat.body();
@@ -121,9 +125,11 @@ try{
   off1();off2();
   const fight=events.some(e=>e.sourceId?.startsWith('serneld:')&&e.targetId?.startsWith('serneld:'));
   const allyAttack=events.some(e=>e.sourceId===victim.profile.id&&e.targetId?.startsWith('serneld:'));
-  return {dead,unarmed,rearmed,equip,result,raised,fight,allyAttack,trace,events:events.map(e=>[e.sourceId,e.targetId,e.damage??e.team]),assetState:d.avatars.equipment?.right?.userData.assetState,otherHp:opponent.combat.health()};
+  return {dead,bodyGone,ashes,droppedBones,unarmed,rearmed,equip,result,raised,fight,allyAttack,trace,events:events.map(e=>[e.sourceId,e.targetId,e.damage??e.team]),assetState:d.avatars.equipment?.right?.userData.assetState,otherHp:opponent.combat.health()};
  });
  assert(trials.dead&&trials.unarmed&&trials.rearmed&&trials.equip.ok&&trials.result.ok&&trials.raised==='player'&&trials.fight&&trials.allyAttack,JSON.stringify(trials));
+ assert(trials.bodyGone&&trials.ashes,JSON.stringify(trials));
+ assert.deepEqual(trials.droppedBones,[2]);
  console.log('PASS paid grimoire cast, same-record scavenging and autonomous entity combat',JSON.stringify(trials.events));
 
  const field=await page.evaluate(()=>{
@@ -154,6 +160,31 @@ try{
  assert.equal(field.sanctuary,false);
  assert.equal(field.region,'sernbeld-starter');
  console.log('PASS original scouts and field inscription, no camp or underground terrain, props, interactions or collision');
+
+ const fieldLoot=await page.evaluate(()=>{
+  const d=__dev,enemy=d.worldOpponents[0],render=d.renderer.render;
+  d.player.stats.reset();
+  d.renderer.render=()=>{};
+  try{
+   const body=enemy.combat.body(),before=d.inventory.count('clear_crystal');
+   const cast=d.combat.resolver.begin({sourceId:'player',damage:500});
+   d.combat.resolver.area(cast,{...body,y:body.y+.8},.5);
+   let now=performance.now();
+   for(let i=0;i<105;i++)d.frame(now+=1000/30);
+   const fallen=enemy.combat.body();
+   const drop=d.inventory.nearbyDrops(d.region.id,fallen,1).find(r=>r.definitionId==='clear_crystal');
+   d.player.teleport(fallen.x,fallen.z+.6,0,-.4);
+   for(let i=0;i<7;i++)d.frame(now+=1000/30);
+   const mesh=d.scene.getObjectByName('loot:clear_crystal');
+   if(!drop||!mesh)throw Error('Field loot '+JSON.stringify({hp:enemy.combat.health(),mode:enemy.mode,drop,mesh:!!mesh}));
+   const prompt=document.getElementById('prompt'),shown=!prompt.hidden&&prompt.textContent.includes('맑은 결정');
+   prompt.click();prompt.click();
+   return {hidden:!enemy.actor.group.visible,shown,picked:d.inventory.count('clear_crystal')-before,removed:!mesh.parent,
+    claimed:!!d.Save.data.worldItemClaims[enemy.profile.id+':'+d.clock.day]};
+  }finally{d.renderer.render=render;}
+ });
+ assert.deepEqual(fieldLoot,{hidden:true,shown:true,picked:1,removed:true,claimed:true});
+ console.log('PASS field enemy ashes and visible reward, actual pickup, duplicate guard and persisted receipt');
 
  // Check actual corrected terrain and collision for each candidate before mounting.
  const distribution=await page.evaluate(async()=>{

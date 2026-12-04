@@ -546,15 +546,40 @@ try{
  await page.evaluate(()=>{for(const e of __dev.opponents)e.stats.applyHealth(5-e.combat.health());});
  assert((await castCombo()).ok);await step(60);
  assert((await status.textContent()).includes('승리'),JSON.stringify(await read()));
- await step(120);
+ const ashStarted=await page.evaluate(()=>{
+  const d=__dev;
+  for(let i=0;i<125;i++){
+   window.stepLab(1);
+   if(d.scene.getObjectByName('combat-defeat-ash'))return true;
+  }
+  return false;
+ });
+ assert(ashStarted,'Defeated opponents did not turn to ash');
  assert((await read()).opponents.every(e=>e.hp===0&&e.reaction?.includes('.blast.')&&e.age===1.5));
  const defeated=await page.evaluate(()=>__dev.opponents.map(({actor,reaction})=>({settled:reaction.settled,...window.measureDefeat(actor)})));
  for(const pose of defeated){assert(pose.settled);onFloor(pose);}
+ await step(20);
  await page.evaluate(()=>{
   const d=window.__dev,p=d.opponents[1].actor.B.pelvis.getWorldPosition(d.player.pos.clone());
   d.camera.position.set(p.x+3.1,p.y+2.4,p.z-1.7);d.camera.lookAt(p);document.getElementById('motionLabPreviews').hidden=true;window.renderLab();
  });
  await page.screenshot({path:'test-results/lab-defeat-opponent.png'});
+ await step(72);
+ const loot=await page.evaluate(()=>{
+  const d=__dev,group=d.scene.getObjectByName('combat-loot'),model=group.children[0];
+  const result={bodiesGone:d.opponents.every(e=>!e.actor.group.visible),count:group.children.length,
+   ashCleared:!d.scene.getObjectByName('combat-defeat-ash')};
+  if(model){d.player.teleport(model.position.x,model.position.z+.6,0,-.4);window.stepLab(2);}
+  return result;
+ });
+ assert.deepEqual(loot,{bodiesGone:true,count:2,ashCleared:true});
+ await page.locator('#prompt').tap();
+ await step(2);
+ assert.equal(await page.evaluate(()=>__dev.scene.getObjectByName('combat-loot').children.length),1);
+ assert.match(await page.locator('.toast-item').first().textContent(),/맑은 결정.*×1/);
+ await combatButton.click();await step(2);
+ assert.equal(await page.evaluate(()=>__dev.scene.getObjectByName('combat-loot').children.length),0);
+ console.log('PASS: defeated opponents dissolve into ash and leave one collectible record each');
  console.log('PASS: pursuit across old boundary, eased facing, animated idle, disengagement and return, shared cast slot, airborne player landing and skinned ground clearance',JSON.stringify({movement,playerDefeat,defeated}));
 
  assert.equal(await page.evaluate(()=>localStorage.getItem('sernbeld.save.v1')),normalSave,'Lab altered the normal world save');
