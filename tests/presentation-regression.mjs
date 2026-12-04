@@ -5,7 +5,7 @@ import {createWeaponDissolve} from '../src/entities/character/weapon-dissolve.js
 import {createPreviewScene} from '../src/render/preview-scene.js';
 const vendor=readFileSync(new URL('../src/vendor/three-gltf.part.js',import.meta.url),'utf8');
 const T=(await import('data:text/javascript;base64,'+Buffer.from(vendor+'\nexport {three_module_exports};').toString('base64'))).three_module_exports;
-const shared=new T.ShaderMaterial({uniforms:{uDay:{value:.1},uSunDir:{value:new T.Vector3(0,-1,0)},uCharacterLight:{value:new T.Vector3(0,-1,0)}},vertexShader:'#include <common>\nvoid main(){\n#include <begin_vertex>\ngl_Position=projectionMatrix*modelViewMatrix*vec4(transformed,1.);}',fragmentShader:'void main(){gl_FragColor=vec4(.2);\n#include <colorspace_fragment>\n}'});
+const shared=new T.ShaderMaterial({uniforms:{ambientLightColor:{value:[.1,.2,.3]},uDay:{value:.1},uSunDir:{value:new T.Vector3(0,-1,0)},uCharacterLight:{value:new T.Vector3(0,-1,0)}},vertexShader:'#include <common>\nvoid main(){\n#include <begin_vertex>\ngl_Position=projectionMatrix*modelViewMatrix*vec4(transformed,1.);}',fragmentShader:'void main(){gl_FragColor=vec4(.2);\n#include <colorspace_fragment>\n}'});
 const root=new T.Mesh(new T.BoxGeometry(.1,1,.1),shared),other=new T.Mesh(new T.BoxGeometry(.1,1,.1),shared);
 const scene=new T.Scene();scene.add(root,other);root.castShadow=true;
 const carry=createCarryPresentation(),fx=createWeaponDissolve(T,root);
@@ -13,6 +13,7 @@ let frame=carry.update(.1,'climb');fx.set(frame.visible);
 assert(root.visible&&root.material!==shared&&other.material===shared);
 assert.match(root.material.fragmentShader,/carryField/);assert.equal(root.material.uniforms.uDay,shared.uniforms.uDay);
 assert.equal(root.material.uniforms.uCarryAmount.value,frame.visible);
+assert.notEqual(root.material.uniforms.ambientLightColor,shared.uniforms.ambientLightColor);
 const late=new T.Mesh(new T.BoxGeometry(.1,.7,.1),shared);root.add(late);
 frame=carry.update(.1,'climb');fx.set(frame.visible);assert.notEqual(late.material,shared);
 for(let i=0;i<4;i++){frame=carry.update(.1,'climb');fx.set(frame.visible);}
@@ -24,7 +25,15 @@ const dm=new T.ShaderMaterial({uniforms:{uDay:shared.uniforms.uDay},vertexShader
 const b=new T.Mesh(new T.BoxGeometry(),dm);pr.add(a,b);
 const preview=createPreviewScene(T,pr,{uNoise:{value:null}});
 assert.equal(a.material.uniforms.uDay.value,1);assert.equal(a.material.uniforms.uCharacterLight,a.material.uniforms.uSunDir);
+assert.notEqual(a.material.uniforms.ambientLightColor,shared.uniforms.ambientLightColor);
 assert.match(a.material.fragmentShader,/sRGBTransferOETF/);assert.doesNotMatch(b.material.fragmentShader,/sRGBTransferOETF/);
 assert.equal(shared.uniforms.uDay.value,.1);shared.uniforms.uDay.value=.8;assert.equal(a.material.uniforms.uDay.value,1);
 preview.dispose();assert.equal(a.material,shared);assert.equal(b.material,dm);fx.dispose();
+const standard=new T.MeshStandardMaterial({color:0xabcdef});
+const fallback=new T.Mesh(new T.BoxGeometry(),standard),fx2=createWeaponDissolve(T,fallback);
+fx2.set(.4);const shader={uniforms:{},vertexShader:'#include <common>\n#include <begin_vertex>',fragmentShader:'#include <common>\n#include <clipping_planes_fragment>\n#include <opaque_fragment>'};
+fallback.material.onBeforeCompile(shader,{});assert.match(shader.fragmentShader,/carryField/);assert.equal(shader.uniforms.uCarryAmount.value,.4);
+fx2.set(1);assert.equal(fallback.material,standard);fx2.dispose();
+const standardPreview=createPreviewScene(T,fallback,{uNoise:{value:null}}),standardShader={fragmentShader:'#include <colorspace_fragment>'};
+fallback.material.onBeforeCompile(standardShader,{});assert.match(standardShader.fragmentShader,/sRGBTransferOETF/);standardPreview.dispose();assert.equal(fallback.material,standard);
 console.log('PASS: instance dissolve, late GLB child, stable preview lighting and display encoding');

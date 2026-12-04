@@ -2,7 +2,7 @@
  * Version changes force a clean install; network-first fetches also refresh unchanged-SW deployments.
  * Never serve cached HTML or JS while the network returns a successful newer response.
  */
-const VERSION = 'sernbeld-pwa-274';
+const VERSION = 'sernbeld-pwa-275';
 const PREFIX = 'sernbeld-pwa-';
 const SHELL = VERSION + '-shell';
 const RUNTIME = VERSION + '-runtime';
@@ -44,7 +44,7 @@ const OFFLINE_FILES = [
   './src/entities/character/claude-motion-reference.js',
   './src/entities/character/gesture-registry.js',
   './src/entities/character/gesture-retarget.js',
-  './src/entities/character/weapon-carry.js',
+  './src/entities/character/weapon-carry.js', './src/entities/character/weapon-dissolve.js', './src/render/preview-scene.js',
   './src/entities/character/training-weapons.js', './src/render/gltf-world-material.js', './src/render/materials/painterly-standard.js',
   './assets/models/weapons/training_sword_v2.glb', './assets/models/weapons/training_greatsword_v3.glb',
   './assets/models/weapons/training_bow_v3.glb', './assets/models/weapons/training_staff_v3.glb',

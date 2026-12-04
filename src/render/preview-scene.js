@@ -18,8 +18,9 @@ export function createPreviewScene(T,root,world){
   if(!source||source.visible===false)return source;if(variants.has(source))return variants.get(source);
   const material=source.clone();
   if(source.isShaderMaterial){
-   material.uniforms={...source.uniforms};
-   for(const name of Object.keys(material.uniforms))if(env[name])material.uniforms[name]=env[name];
+   // Three writes scene-specific light/shadow arrays into uniforms at render time.
+   const cloned=material.uniforms;
+   material.uniforms=Object.fromEntries(Object.entries(source.uniforms).map(([name,value])=>[name,env[name]??(Object.hasOwn(T.UniformsLib.lights,name)?cloned[name]:value)]));
    material.fragmentShader=source.fragmentShader.replace(encode,display);
   }else{
    material.onBeforeCompile=function(shader,renderer){source.onBeforeCompile.call(this,shader,renderer);shader.fragmentShader=shader.fragmentShader.replace(encode,display);};

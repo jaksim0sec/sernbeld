@@ -19,7 +19,8 @@ export function createWeaponDissolve(T,root){
   const material=source.clone(),uniforms={uCarryTransform:{value:transform},uCarryAmount:amount,uCarryBounds:bounds};
   const vertex=s=>vh+s.replace('#include <begin_vertex>','#include <begin_vertex>\nvCarryCoord=(uCarryTransform*vec4(position,1.)).xyz;');
   if(source.isShaderMaterial){
-   material.uniforms={...source.uniforms,...uniforms};material.vertexShader=vertex(source.vertexShader);
+   const cloned=material.uniforms;
+   material.uniforms={...Object.fromEntries(Object.entries(source.uniforms).map(([name,value])=>[name,Object.hasOwn(T.UniformsLib.lights,name)?cloned[name]:value])),...uniforms};material.vertexShader=vertex(source.vertexShader);
    const fragment=fh+source.fragmentShader.replace(/void\s+main\s*\(\s*\)\s*\{/,'$&\n'+clip);
    const end=fragment.lastIndexOf('}');material.fragmentShader=fragment.slice(0,end)+'\ngl_FragColor.rgb=clamp(gl_FragColor.rgb+'+edge+',0.,1.);\n'+fragment.slice(end);
   }else{
@@ -42,10 +43,11 @@ export function createWeaponDissolve(T,root){
   if(value<=.001||value>=.999){restore();return;}
   let changed=false;
   for(const [mesh,e] of active)if(mesh.material!==e.replacement||(mesh!==root&&!mesh.parent)){release(mesh,e);changed=true;}
-  root.updateWorldMatrix(true,true);
+  let matricesReady=false;
   root.traverse(mesh=>{
    if(!mesh.isMesh||!mesh.geometry||active.has(mesh))return;
    const original=mesh.material,list=Array.isArray(original)?original:[original];if(!list.some(supported))return;
+   if(!matricesReady){root.updateWorldMatrix(true,true);matricesReady=true;}
    const transform=new T.Matrix4().copy(root.matrixWorld).invert().multiply(mesh.matrixWorld);
    const variants=list.map(m=>variant(m,transform)),owned=variants.filter((m,i)=>m!==list[i]);
    const replacement=Array.isArray(original)?variants:variants[0];
