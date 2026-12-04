@@ -53,5 +53,18 @@
     "heads": 5.008651316957378,
     "sourceRef": "c7002d51caef4f9392bf1b5e7c3978baf793b57f",
     "status": "rejected and removed from runtime"
+  },
+  "highEightHeadReview": {
+    "source": "skeleton_high_annotated.glb",
+    "height": 2.1,
+    "heads": 8,
+    "headHeight": 0.2625,
+    "status": "user-directed eight-head exploration and increased stature; exact height and lower-body landmarks provisional; supersedes seven-head target for this review only, historical generators retained",
+    "normalized": {
+      "hipY": 0.568156459,
+      "kneeY": 0.323809525,
+      "ankleY": 0.06152381
+    },
+    "note": "Preserve upper torso, pelvis and arm shapes; lengthen femur more than tibia, reduce outward splay and foot breadth. No runtime replacement."
   }
 }

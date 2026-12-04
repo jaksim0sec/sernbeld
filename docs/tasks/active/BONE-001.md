@@ -104,3 +104,8 @@ User accepted only the direction of v2, not its final shape. [Stage 1 proportion
 ## 사용자 표시 기반 국소 변형 (2026-12-04)
 
 [2회 실제 렌더 및 GLB](../../references/skeleton-proportions/README.md#high-rank--user-marked-local-adjustment-2026-12-04). 흉곽 상부 아치·하부 간격·대퇴 상부·발 높이 및 너비만 보정. 초록 화살표는 요추 노출 감소로 잠정 해석. 1.90m/7등신, 10,271 vertices/20,402 triangles 및 원래 인덱스·색·계층 유지. 시각 PARTIAL, 모션/실게임 NOT RUN. 런타임 유지.
+
+
+## 상급 8등신 하반신 비례 검토 (2026-12-04)
+
+[독립 8등신 GLB 및 정·측·3/4 실측 비교](../../references/skeleton-proportions/README.md#high-rank--eight-head-lower-body-review-2026-12-04). 사용자 방향에 따라 2.10m(잠정)/8등신, 대퇴골 .3844→.5158m·정강이 .4801→.5544m, 고관절 높이 51.8→56.82%, 발 폭 및 다리 벌어짐 감소. 상체·골반·팔의 국소 형상 및 기존 토폴로지·색·인덱스 보존. 격리 JS 수치 및 구조 PASS, CPU 시각 PARTIAL, 게임 셰이더·동작·실기기·인프라 NOT RUN. 기존 7등신 모델과 런타임 유지; 사용자 평가 대기.

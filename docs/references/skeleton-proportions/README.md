@@ -95,3 +95,21 @@ Pass 1 reduces cage width/height and pelvis width, separately deforms the existi
 From the user's red/blue/green/orange annotated front view: red/blue upper chest arch raised at center, sides retained; green bidirectional arrow interpreted provisionally as shortening the exposed lumbar gap by lowering the lower rib shell (spine/pelvis pivots unchanged); orange upper femur broadened medially; red foot lowered and toe silhouette widened. No other body parts intentionally modified. Both passes start from skeleton_high_reference.glb. First render's arch was too peaked; second pass softens and broadens the arch, slightly increases proximal femur flare. Ankle lowered by 38 mm, shin geometry and ankle pivot adjusted together to retain floor and overall height.
 
 [Before / pass 1 / pass 2 render](high-annotated-comparison.png), front/side/three-quarter, same scale CPU rasterization. [Review GLB](skeleton_high_annotated.glb). Reproduce pass 1 via `node docs/references/skeleton-proportions/high-annotated-pass1.mjs`, then pass 2 via `node docs/references/skeleton-proportions/high-annotated-refine.mjs`. Height 1.900 m, 7.000 heads, ankle Y/H 8.8% → 6.8%; head/shoulder/hip/knee unchanged. Existing 10,271 vertices / 20,402 triangles, original index/color bytes and hierarchy preserved; finite values, normalized normals, positive sampled Jacobians (min .773), no increase in 24 pre-existing tiny triangles. Geometry PASS; visual PARTIAL. Green arrow interpretation and exact deformation magnitudes provisional; no game animation, shader, intersection, browser or device validation. Existing runtime and other tiers preserved.
+
+
+## High rank — eight-head lower-body review (2026-12-04)
+
+User reports the seven-head render looks like six heads; requests exploring eight heads, increasing physical stature and prioritizing lower-body balance. The new independent review target is 2.10 m / 8 heads (exact height and landmarks provisional). The previous 1.90 m / 7-head source and its generators remain unchanged. [Review GLB](skeleton_high_eight_head.glb) · [actual before/after render](high-eight-head-comparison.png) (left old, right new; front/side/three-quarter; same world scale). Generate using `node docs/references/skeleton-proportions/high-eight-head.mjs`.
+
+| Bare rest-pose metric | 7-head source | 8-head review |
+| --- | ---: | ---: |
+| Height | 1.900 m | 2.100 m |
+| Skull height | .27143 m | .26250 m |
+| Heads | 7.000 | 8.000 |
+| Hip Y/H | 51.8% | 56.82% |
+| Knee Y/H | 31.8% | 32.38% |
+| Femur pivot distance | .3844 m | .5158 m |
+| Tibia pivot distance | .4801 m | .5544 m |
+| Femur/tibia | .801 | .930 |
+
+Added length primarily to femur rather than uniformly stretching legs; narrowed knee/ankle stance and foot width by 9% / depth by 5%; kept feet height, pelvis, torso and arm mesh positions/normals unchanged locally. Skull uniformly scaled to 96.71% about its lower Y bound, preserving its existing shape. No new geometry or parts. Actual isolated JS checks: 10,271 vertices / 20,402 triangles, unchanged topology, named hierarchy, indices and vertex colors; finite geometry, unit normals, ground and 8-head ratio PASS; min sampled Jacobian .8645; 24 pre-existing near-zero faces unchanged. Three-view CPU render inspected; longer-legged silhouette and reduced thigh/shin disparity visible. Visual PARTIAL: relatively narrow shoulders and short-looking arms remain possible tradeoffs; user review required. Game shader, animation, intersection, browser/device and infrastructure checks NOT RUN. Other ranks and runtime unchanged.

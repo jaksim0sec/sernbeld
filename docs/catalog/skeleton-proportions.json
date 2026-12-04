@@ -67,7 +67,7 @@
   {
     "id": "serneld.skeleton.proportion-high-study",
     "kind": "asset",
-    "title": "High-rank seven-head proportion study",
+    "title": "High-rank proportion studies (seven/eight heads)",
     "stage": "PROTOTYPED",
     "source": [
       "assets/models/skeleton/skeleton_guard.glb",
@@ -85,9 +85,12 @@
       "docs/references/skeleton-proportions/skeleton_high_annotated.glb",
       "docs/references/skeleton-proportions/high-annotated-pass1.mjs",
       "docs/references/skeleton-proportions/high-annotated-refine.mjs",
-      "docs/references/skeleton-proportions/high-annotated-comparison.png"
+      "docs/references/skeleton-proportions/high-annotated-comparison.png",
+      "docs/references/skeleton-proportions/high-eight-head.mjs",
+      "docs/references/skeleton-proportions/skeleton_high_eight_head.glb",
+      "docs/references/skeleton-proportions/high-eight-head-comparison.png"
     ],
-    "approval": "User-marked local deformation review candidate; no topology changes; visual and runtime approval open.",
+    "approval": "Eight-head lower-body review candidate; 2.10 m provisional, prior seven-head candidates retained; visual and runtime approval open.",
     "checks": [
       {
         "criterion": "Actual mesh height, head count, sole and original hierarchy/color/index preservation",
@@ -108,10 +111,15 @@
         "criterion": "Local annotation deformation, 7 heads and topology preserved, two render passes",
         "result": "PARTIAL",
         "evidence": "docs/references/skeleton-proportions/README.md"
+      },
+      {
+        "criterion": "Eight-head lower-body candidate: geometry and three-view actual render",
+        "result": "PARTIAL",
+        "evidence": "docs/references/skeleton-proportions/README.md"
       }
     ],
     "collision": "decorative",
-    "units": "m; Y-up; +Z forward; 1.901 m",
+    "units": "m; Y-up; +Z forward; eight-head review 2.10 m; historical seven-head 1.90 m",
     "pivot": "Ground origin, original named rigid joint hierarchy retained"
   }
 ]
