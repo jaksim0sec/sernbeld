@@ -9,6 +9,8 @@ var shared = {
   uFogFall: { value: 85e-4 },
   uNoise: { value: null },
   uStroke: { value: null },
+  uNatureNoise: { value: null },
+  uNatureFade: { value: new Vector2(14,22) },
   uSunCol: { value: new Vector3(1.12, 1.06, 0.92) },
   uShade: { value: new Vector3(0.46, 0.66, 0.82) },
   uHeight: { value: null },
@@ -38,6 +40,71 @@ var GLSL_ATMOS = PAINTERLY_GLSL + `
 vec3 skyBase(vec3 d){return paintSky(d);}
 vec3 applyAtmos(vec3 col,vec3 wp){return paintAtmos(col,wp,vec2(1.));}
 `;
+
+var GLSL_NATURE_FIELD = `
+uniform sampler2D uNatureNoise;uniform vec2 uNatureFade;
+const vec2 NATURE_WD=vec2(.9439,.3304);
+float natureGust(vec2 p){return textureLod(uNatureNoise,p*.0042-NATURE_WD*uTime*.026,0.).b;}
+float natureWave(vec2 p,float g){return sin(dot(p,NATURE_WD)*.15-uTime*2.+g*6.)*.5+.5;}
+float natureCloud(vec2 p){return 1.-.30*smoothstep(.57,.67,textureLod(uNatureNoise,p*.0012+NATURE_WD*uTime*.005+.31,0.).r);}
+float natureUnder(float d){return mix(.8,1.,smoothstep(uNatureFade.x*.5,uNatureFade.y,d));}
+vec3 natureGrass(vec2 p){
+ float n1=texture2D(uNatureNoise,p*.0021).b,n2=texture2D(uNatureNoise,p*.0072+.37).r;
+ vec2 w=vec2(texture2D(uNatureNoise,p*.0055+.13).r,texture2D(uNatureNoise,p*.0055+.71).r)-.5;
+ float n3=texture2D(uNatureNoise,p*.017+w*.45).r;
+ vec3 c=mix(vec3(.28,.53,.23),vec3(.47,.69,.24),smoothstep(.30,.62,n1));
+ c=mix(c,vec3(.69,.75,.31),smoothstep(.56,.78,n2)*.7);
+ c=mix(c,vec3(.25,.53,.40),(1.-smoothstep(.22,.42,n2))*.42);
+ float q=n3*4.,qs=(floor(q)+smoothstep(.3,.7,fract(q)))/4.;
+ return c*(.9+.2*qs);
+}
+`;
+var GLSL_NATURE_LIGHT = `
+float natureGold(){return smoothstep(-2.,9.,degrees(asin(clamp(uSunDir.y,-1.,1.))));}
+float natureDay(){return smoothstep(9.,36.,degrees(asin(clamp(uSunDir.y,-1.,1.))));}
+vec3 naturePalette(vec3 dusk,vec3 gold,vec3 day){return mix(mix(dusk,gold,natureGold()),day,natureDay());}
+vec3 natureSun(){return mix(uSunCol,naturePalette(vec3(.95,.52,.40),vec3(1.,.80,.56),vec3(1.,.97,.90)),clamp(uDay,0.,1.));}
+vec3 natureShade(){return mix(uShade,naturePalette(vec3(.37,.37,.63),vec3(.47,.49,.77),vec3(.52,.60,.84)),clamp(uDay,0.,1.));}
+vec3 natureTop(){return mix(vec3(.21,.49,.93)*uSkyTint,naturePalette(vec3(.14,.19,.43),vec3(.25,.43,.80),vec3(.21,.49,.93)),clamp(uDay,0.,1.));}
+vec3 natureHorizon(){return mix(vec3(.72,.88,1.)*uSkyTint,naturePalette(vec3(.88,.54,.50),vec3(.99,.83,.67),vec3(.72,.88,1.)),clamp(uDay,0.,1.));}
+vec3 natureSky(vec3 d){
+ float y=d.y;vec3 c=mix(natureHorizon(),natureTop(),1.-exp(-max(y,0.)*3.2));
+ float sd=max(dot(d,uSunDir),0.);
+ c+=natureSun()*(pow(sd,6.)*.16+pow(sd,60.)*.32)*uDay;
+ return mix(c,natureHorizon()*vec3(.93,.96,1.),1.-smoothstep(-.3,0.,y));
+}
+vec3 natureLight(vec3 alb,vec3 N,float sh){
+ float ndl=dot(N,uSunDir),lit=smoothstep(-.02,.16,ndl)*sh;
+ vec3 c=mix(alb*natureShade(),alb*natureSun(),lit);
+ c+=alb*natureSun()*smoothstep(.62,.86,ndl)*sh*.07;
+ return c+alb*natureTop()*.07*(N.y*.5+.5);
+}
+vec3 natureAtmos(vec3 col,vec3 wp){
+ vec3 v=wp-cameraPosition;float dist=length(v);vec3 d=v/max(dist,1e-3);
+ float f=1.-exp(-dist*mix(.0013,.00095,natureDay())*(.5+.5*exp(-max(wp.y,0.)*.006)));
+ col=mix(col,natureSky(normalize(vec3(d.x,max(d.y,0.)*.22+.015,d.z))),clamp(f,0.,1.));
+ if(cameraPosition.y<uUnderwaterSurface){
+  float wet=d.y>.001?min(dist,(uUnderwaterSurface-cameraPosition.y)/d.y):dist;
+  col=mix(col,col*vec3(.72,.91,.94),1.-exp(-max(0.,wet)*.22));
+  col=mix(col,vec3(.12,.39,.43),1.-exp(-max(0.,wet)*.13));
+ }
+ return col;
+}
+`;
+// Dedicated v3 noise; do not change the texture used by characters and equipment.
+function makeNatureNoiseTexture(){
+ const S=256,data=new Uint8Array(S*S*4);
+ function hash(x,y,s){let h=Math.imul(x|0,374761393)^Math.imul(y|0,668265263)^Math.imul((s|0)+1,1442695041);h=Math.imul(h^(h>>>13),1274126177);h^=h>>>16;return(h>>>0)/4294967296;}
+ function noise(x,y,s,P){
+  let xi=Math.floor(x),yi=Math.floor(y);const xf=x-xi,yf=y-yi,u=xf*xf*(3-2*xf),v=yf*yf*(3-2*yf);
+  const x1=((xi+1)%P+P)%P,y1=((yi+1)%P+P)%P;xi=(xi%P+P)%P;yi=(yi%P+P)%P;
+  const a=hash(xi,yi,s),b=hash(x1,yi,s),c=hash(xi,y1,s),d=hash(x1,y1,s);
+  return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v;
+ }
+ function fbm(x,y,P,oct,s){let sum=0,amp=.5,f=1,n=0;for(let i=0;i<oct;i++){sum+=amp*noise(x*f,y*f,s+i*31,P*f);n+=amp;amp*=.5;f*=2;}return sum/n;}
+ for(let j=0;j<S;j++)for(let i=0;i<S;i++){const u=i/S,v=j/S,k=(j*S+i)*4;data[k]=fbm(u*8,v*8,8,5,1)*255;data[k+1]=fbm(u*32,v*32,32,3,2)*255;data[k+2]=fbm(u*4,v*4,4,4,3)*255;data[k+3]=hash(i,j,99)*255;}
+ return repeatTex(new DataTexture(data,S,S,RGBAFormat));
+}
 var GLSL_GRASS = (
   /* glsl */
   `
@@ -68,7 +135,7 @@ vec3 sat3(vec3 c,float s){ float l=dot(c,vec3(.299,.587,.114)); return mix(vec3(
 vec3 toonLightAt(vec3 wp,vec3 alb,vec3 N,float sh,float ao,float eN){return paintLight(wp,wp,alb,N,sh,ao,eN,vec4(1.));}
 `
 );
-function makeLitMaterial({ uniforms = {}, head = "", body, vhead = "", vbody = "", defines = {}, side = FrontSide, bakeable = false, surfaceProfile = "world" }) {
+function makeLitMaterial({ uniforms = {}, head = "", body, vhead = "", vbody = "", defines = {}, side = FrontSide, bakeable = false, surfaceProfile = "world", nature = false }) {
   const profile=PAINTERLY_PROFILES[surfaceProfile];
   if(!profile)throw Error("Unknown painterly surface "+surfaceProfile);
   const glslVec=(n,values)=>`vec${n}(${values.map(v=>Number.isInteger(v)?v.toFixed(1):String(v)).join(",")})`;
@@ -116,6 +183,7 @@ function makeLitMaterial({ uniforms = {}, head = "", body, vhead = "", vbody = "
       #include <shadowmask_pars_fragment>
       ${GLSL_WORLD}
       ${GLSL_ATMOS}
+      ${nature ? GLSL_NATURE_FIELD+GLSL_NATURE_LIGHT : ""}
       ${GLSL_GRASS}
       ${GLSL_TOON}
       uniform float uBakeMode;
@@ -127,8 +195,8 @@ function makeLitMaterial({ uniforms = {}, head = "", body, vhead = "", vbody = "
         #ifdef BAKEABLE
           if(uBakeMode>.5){ gl_FragColor=uBakeMode<1.5?vec4(alb*mix(.62,1.,ao),1.):vec4(N*.5+.5,1.); return; }
         #endif
-        vec3 col=paintLight(vWorld,${profile.space==="local"?"vObj":"vWorld"},alb,N,min(getShadowMask(),shMul),ao,eN,${glslVec(4,profile.light)})+extra;
-        col=paintAtmos(col,vWorld,${glslVec(2,profile.atmos)});
+        vec3 col=${nature ? "natureLight(alb,N,min(getShadowMask(),shMul)*natureCloud(vWorld.xz))*mix(.66,1.,ao)" : `paintLight(vWorld,${profile.space==="local"?"vObj":"vWorld"},alb,N,min(getShadowMask(),shMul),ao,eN,${glslVec(4,profile.light)})`}+extra;
+        col=${nature ? "natureAtmos(col,vWorld)" : `paintAtmos(col,vWorld,${glslVec(2,profile.atmos)})`};
         gl_FragColor=vec4(clamp(col,0.,1.),1.);
       }`
     )
@@ -225,41 +293,31 @@ function makeSky() {
       /* glsl */
       `
       ${GLSL_ATMOS}
-      uniform float uCloud; uniform sampler2D uStroke; varying vec3 vW;
-      float cloudShape(vec2 p){
-        float a=texture2D(uNoise,p*.026+vec2(.31,.17)).r;
-        float b=texture2D(uNoise,p*.047+vec2(.43,.27)).g;
-        float c=texture2D(uNoise,p*.11+vec2(.11,.72)).b;
-        float e=texture2D(uNoise,p*.27).a;
-        return a*.56+b*.26+c*.13+e*.05;
-      }
+      ${GLSL_NATURE_FIELD}
+      ${GLSL_NATURE_LIGHT}
+      uniform float uCloud; varying vec3 vW;
+      float cloudField(vec2 p){return texture2D(uNatureNoise,p*.16).b*.5+texture2D(uNatureNoise,p*.3+.3).r*.32+texture2D(uNatureNoise,p*1.1+.7).r*.12+texture2D(uNatureNoise,p*3.).g*.06;}
       void main(){
-        vec3 d=normalize(vW-cameraPosition);
-        vec3 sky=skyBase(d);
-        float elev=smoothstep(.028,.16,d.y);
-        vec2 plane=d.xz/(.16+max(0.,d.y));
-        vec2 wind=vec2(uTime*.012,uTime*.004);
-        vec2 p=plane*4.2+vec2(3.9,6.5)+wind;
-        float coverage=texture2D(uNoise,p*.009).g;
-        float density=cloudShape(p);
-        float threshold=mix(.66,.51,uCloud)+(coverage-.5)*.11;
-        float alpha=smoothstep(threshold-.025,threshold+.085,density)*elev;
-        vec2 sunward=uSunDir.xz/max(.15,length(uSunDir.xz));
-        float toSun=cloudShape(p+sunward*.86);
-        float light=clamp(.59+(density-toSun)*4.2+.22*uSunDir.y,0.,1.);
-        vec3 cloud=mix(vec3(.55,.65,.78),vec3(1.,.985,.95),light)*uSkyTint;
-        float rim=smoothstep(.02,.12,density-toSun)*pow(max(dot(d,uSunDir),0.),3.);
-        cloud+=vec3(.12,.079,.036)*rim*uWarm*uDay;
-        float cirrus=texture2D(uStroke,plane*vec2(.055,.022)+wind*.012).r;
-        sky=mix(sky,vec3(.78,.85,.94)*uSkyTint,smoothstep(.62,.83,cirrus)*elev*.34);
-        sky=mix(sky,cloud,alpha*.95);
+        vec3 d=normalize(vW-cameraPosition),c=natureSky(d);
         float sd=dot(d,uSunDir);
-        sky+=vec3(1.,.84,.58)*(smoothstep(.99981,.99991,sd)*.78+pow(smoothstep(.993,1.,sd),2.)*.21)*uDay*(1.-alpha*.88);
-        sky+=vec3(1.,.82,.54)*pow(max(sd,0.),14.)*(.018+.04*uWarm)*uDay;
-        // night: a scatter of stars where the sky is dark
-        float st=step(.9965,texture2D(uNoise,d.xz/(d.y+.35)*1.7).a)*smoothstep(.05,.3,d.y)*(1.-uDay)*(1.-alpha);
-        sky+=vec3(.9,.95,1.)*st*.8;
-        gl_FragColor=vec4(clamp(sky,0.,1.),1.);
+        c=mix(c,vec3(1.,.98,.93)*1.55,smoothstep(.99955,.99978,sd)*uDay);
+        float dens=0.;
+        if(d.y>-.02){
+          vec2 p=d.xz/(max(d.y,0.)+.09)*.55+NATURE_WD*uTime*.006;
+          float n=cloudField(p),hz=1.-smoothstep(.02,.42,d.y);
+          float th=mix(.57,.50,hz);dens=smoothstep(th,th+.05,n);
+          vec2 so=normalize(uSunDir.xz+1e-4)*.09;
+          float light=clamp(.5+(n-cloudField(p+so))*9.,0.,1.);
+          float shadeAmt=smoothstep(.38,.62,1.-light)*.62+smoothstep(th+.06,th+.22,n)*.28;
+          vec3 lit=mix(vec3(1.,.995,.975),natureSun(),.22);
+          vec3 shd=mix(natureTop(),vec3(.80,.82,.92)*mix(uSkyTint,vec3(1.),uDay),.6);
+          vec3 cc=mix(lit*mix(uSkyTint,vec3(1.),uDay),shd,clamp(shadeAmt,0.,1.));
+          cc+=natureSun()*pow(max(sd,0.),9.)*(1.-dens)*.7*uDay;
+          cc=mix(cc,natureSky(d)*1.04,hz*.4);
+          c=mix(c,cc,dens*smoothstep(-.01,.05,d.y)*.97);
+        }
+        float stars=step(.9965,texture2D(uNoise,d.xz/max(.05,d.y+.35)*1.7).a)*smoothstep(.05,.3,d.y)*(1.-uDay)*(1.-dens);
+        gl_FragColor=vec4(clamp(c+vec3(.9,.95,1.)*stars*.8,0.,1.),1.);
       }`
     ),
     side: BackSide,
@@ -281,6 +339,7 @@ function makeTerrainMaterial({clipStairs = true} = {}) {
     return `{vec2 q=p-vec2(${f(s.a[0])},${f(s.a[1])});float u=dot(q,vec2(${f(dx/L)},${f(dz/L)}));float v=dot(q,vec2(${f(s.n[0])},${f(s.n[1])}));if(u>.002&&u<${f(L-.002)}&&v>${f(STAIR_MIN_V+.002)}&&v<${f(STAIR_MAX_V-.002)}){float k=min(${f(steps-1)},floor(u/${f(L)}*${f(steps)}));float tread=k<.5?${f(s.y0+.06)}:k>${f(steps-1.5)}?${f(s.y1+.06)}:${f(s.y0+.06)}+${f(s.y1-s.y0)}*(k+.5)/${f(steps)};if(vWorld.y>tread-.015)discard;}}`;
   }).join('\n') : '';
   return makeLitMaterial({
+    nature: true,
     head: (
       /* glsl */
       `uniform sampler2D uStroke, uMask, uBake;`
@@ -296,31 +355,31 @@ function makeTerrainMaterial({clipStairs = true} = {}) {
       float st=texture2D(uStroke,p*0.011+vec2(nM*.35)).r;
       float st2=texture2D(uStroke,p*0.047+vec2(.3,.6)).g;
 
-      // meadow: shared palette (grass blades use the same), plus near-field micro variation
-      vec3 grass=grassColor(nL,nM,st,st2,vWorld.y);
-      float near=1.-smoothstep(15.,110.,distance(cameraPosition.xz,p));
-      float micro=texture2D(uStroke,p*.23).b, micro2=texture2D(uNoise,p*.9).a;
-      grass+=((micro-.5)*vec3(.09,.10,.04)+(micro2-.5)*vec3(.04,.05,.02))*near;
-
-      // cliff rock: triplanar vertical streaks, strata bands, moss on ledges
-      vec3 tw=pow(abs(N),vec3(4.)); tw/=(tw.x+tw.y+tw.z);
-      float sx=texture2D(uStroke,vec2(vWorld.z*.045,vWorld.y*.0085)).r;
-      float sz=texture2D(uStroke,vec2(vWorld.x*.045,vWorld.y*.0085)).r;
-      float streak=sx*tw.x+sz*tw.z+st*tw.y;
-      float bandN=texture2D(uNoise,vec2(vWorld.x+vWorld.z,vWorld.y*6.)*.004).r;
-      float band=smoothstep(.40,.62,fract(vWorld.y*.075+bandN*.9));
-      vec3 rock=mix(vec3(.54,.58,.62),vec3(.82,.80,.74),smoothstep(.28,.72,streak));
-      rock=mix(rock,vec3(.90,.88,.82),band*.30);
-      rock*=.92+.16*nS;
-      float moss=(1.-smoothstep(.38,.62,slope))*smoothstep(.25,.6,nM+st*.3);
-      rock=mix(rock,vec3(.42,.70,.24),moss*.8);
-      float rockMask=smoothstep(.30,.46,slope+(st-.5)*.18+(nS-.5)*.08);
-      alb=mix(grass,rock,rockMask);
-
+      vec3 grass=natureGrass(p);
+      float dist=distance(cameraPosition,vWorld),near=1.-smoothstep(15.,110.,dist);
+      float micro=texture2D(uStroke,p*.23).b,micro2=texture2D(uNoise,p*.9).a;
       float iw=inWorld(p);
-      vec4 mk=texture2D(uMask,gridUV(p))*iw;
-      vec4 bk=texture2D(uBake,bakeUV(p));
-
+      vec4 mk=texture2D(uMask,gridUV(p))*iw,bk=texture2D(uBake,bakeUV(p));
+      vec2 pr=vec2(dot(p,NATURE_WD),dot(p,vec2(-NATURE_WD.y,NATURE_WD.x)));
+      float streak=texture2D(uNatureNoise,vec2(pr.x*.022,pr.y*.11)).g;
+      float sq=(floor(streak*3.)+smoothstep(.35,.65,fract(streak*3.)))/3.;
+      grass*=.93+.14*sq;
+      float rn=texture2D(uNatureNoise,p*.035).r;
+      float rockMask=1.-smoothstep(.60,.69,N.y+(rn-.5)*.16);
+      float density=(1.-clamp(max(max(mk.r*1.5,mk.g*1.4),mk.a*1.1),0.,1.))*(1.-rockMask)*smoothstep(.5,1.4,vWorld.y)*iw;
+      float tuft=texture2D(uNatureNoise,p*.022).a;
+      grass*=1.-.10*smoothstep(.72,.86,tuft)*smoothstep(uNatureFade.y*.8,uNatureFade.y*1.4,dist)*(1.-smoothstep(90.,220.,dist));
+      float gust=natureGust(p),wave=natureWave(p,gust);
+      grass+=vec3(.08,.09,.03)*smoothstep(.5,.85,gust)*wave*wave*density;
+      float graze=pow(1.-max(dot(N,normalize(cameraPosition-vWorld)),0.),2.);
+      grass*=mix(1.,natureUnder(dist)*mix(1.,1.07,graze),density);
+      float sy=vWorld.y/3.6+texture2D(uNatureNoise,p*.012).r*1.6,fy=fract(sy),band=fy;
+      vec3 rock=mix(vec3(.60,.57,.51),vec3(.74,.70,.62),step(.5,fract(floor(sy)*.618)));
+      rock*=1.-.22*(1.-smoothstep(0.,.1,fy));
+      rock=mix(rock,rock*1.12,smoothstep(.85,1.,fy));
+      vec3 Nr=normalize(N+vec3(texture2D(uNatureNoise,p*.03+.2).r-.5,0.,texture2D(uNatureNoise,p*.03+.6).r-.5)*1.4);
+      N=normalize(mix(N,Nr,rockMask*.85));
+      alb=mix(grass,rock,rockMask);
       // flower meadows: individual dots near, averaged tint far
       float fl=mk.b*(1.-rockMask);
       if(fl>.01){
@@ -332,13 +391,11 @@ function makeTerrainMaterial({clipStairs = true} = {}) {
       }
       // sand: beaches, river banks, shallows
       float sand=mk.g*(1.-rockMask*.7);
-      vec3 sandC=mix(vec3(.88,.84,.68),vec3(.96,.92,.78),st2);
-      sandC=mix(sandC,vec3(.64,.63,.58),smoothstep(.70,.82,texture2D(uNoise,p*.37).a)*.45);
-      alb=mix(alb,sandC,smoothstep(.15,.7,sand));
-      alb=mix(alb,vec3(.72,.69,.56)*(.9+.2*nS),(1.-smoothstep(-1.2,.6,vWorld.y))*(1.-rockMask*.5));
-      // dirt roads
-      float road=smoothstep(.3,.7,mk.r+(st2-.5)*.45+(nS-.5)*.2)*(1.-rockMask*.8);
-      vec3 roadC=mix(vec3(.74,.66,.50),vec3(.82,.75,.58),st)*(.94+.1*nS);
+      vec3 sandC=vec3(.86,.80,.62)*(.92+.12*texture2D(uNatureNoise,p*.2).g);
+      alb=mix(alb,sandC,sand);
+      float pn=texture2D(uNatureNoise,p*.3).g;
+      float road=smoothstep(.2,.7,mk.r+(pn-.5)*.3)*(1.-rockMask*.8);
+      vec3 roadC=mix(vec3(.80,.70,.52),vec3(.67,.57,.43),pn);
       alb=mix(alb,roadC,road);
       // town ground: patches of cobble and packed earth (blockout-level)
       float pav=smoothstep(.5,.9,mk.a)*(1.-rockMask)*smoothstep(.35,.6,nS*.6+st2*.4);
@@ -364,7 +421,8 @@ function makeTerrainMaterial({clipStairs = true} = {}) {
       float bSun=mix(1.,bk.r,iw); ao=mix(.92,bk.g,iw);
       shMul=mix(smoothstep(.12,.88,bSun),1.,smoothstep(.35,.7,slope)*.85);
       ao=mix(ao,1.,smoothstep(.3,.7,slope)*.6);
-      eN=(st2-.5)*.12;
+      eN=0.;
+      extra=vec3(.85,.90,.45)*pow(1.-max(dot(N,normalize(cameraPosition-vWorld)),0.),4.)*density*.16*shMul*uDay;
     `
     )
   });
@@ -617,30 +675,30 @@ function makeOcean() {
     /* glsl */
     `
     ${WATER_COMMON}
+    ${GLSL_NATURE_FIELD}
+    ${GLSL_NATURE_LIGHT}
     varying vec3 vW;
     void main(){
-      float depth=-terrainH(vW.xz);
-      if(depth<-0.05) discard;
-      float dn=smoothstep(0.,26.,depth);
-      vec3 shallow=vec3(.22,.79,.74), deep=vec3(.056,.29,.48);
-      vec3 col=waterSurface(vW,dn,shallow,mix(vec3(.052,.54,.65),deep,smoothstep(.3,1.,dn)),1.,1.);
-      vec2 p=vW.xz;
-      float near=1.-smoothstep(35.,225.,distance(cameraPosition,vW));
-      float tide=sin(p.x*.21+p.y*.15-uTime*1.05)*.13;
-      float n=texture2D(uNoise,p*.075+vec2(uTime*.017,0.)).g;
-      float shore=max(0.,depth+tide);
-      float foam=(1.-smoothstep(.035,.39+(n-.5)*.48,shore))*smoothstep(.20,.82,n);
-      float crest=.5+.5*sin(shore*4.2-uTime*1.18+n*3.);
-      float threads=smoothstep(.89,.98,crest)*smoothstep(.34,.73,n)*(1.-smoothstep(.38,2.1,shore));
-      vec2 q=p*.21;
-      float c1=texture2D(uNoise,q+vec2(uTime*.026,-uTime*.023)).b;
-      float c2=texture2D(uNoise,q*1.29-vec2(uTime*.019,uTime*.024)).b;
-      float caustic=pow(1.-abs(c1-c2),14.)*(1.-smoothstep(.22,3.2,depth))*near*uDay;
-      col+=vec3(.14,.22,.15)*caustic;
-      col=mix(col,vec3(.88,.95,.92)*uSkyTint,clamp(foam*.91+threads*.50,0.,1.));
-      float a=clamp(.13+smoothstep(0.,1.2,depth)*.67+smoothstep(1.,7.,depth)*.20+foam*.25,0.,1.);
-      col=applyAtmos(col,vW);
-      gl_FragColor=vec4(clamp(col,0.,1.),a);
+      float depth=vW.y-terrainH(vW.xz);
+      if(depth<-.05)discard;
+      vec3 V=normalize(cameraPosition-vW);
+      vec2 q=vW.xz;
+      vec2 n=texture2D(uNatureNoise,q*.035+NATURE_WD*uTime*.02).rg+texture2D(uNatureNoise,q*.06-NATURE_WD.yx*uTime*.017).gr-1.;
+      vec3 N=normalize(vec3(n.x*.3,1.,n.y*.3));
+      float fres=pow(1.-max(dot(V,N),0.),3.);
+      vec3 R=reflect(-V,N);R.y=abs(R.y);
+      float sh=sunVis(q);
+      vec3 wc=mix(vec3(.42,.82,.76),vec3(.13,.42,.64),smoothstep(0.,5.,depth));
+      wc*=mix(natureShade(),natureSun(),.8*sh);
+      vec3 c=mix(wc,natureSky(R),.12+.66*fres);
+      vec3 H=normalize(uSunDir+V);
+      c+=natureSun()*smoothstep(.35,.60,pow(max(dot(N,H),0.),420.))*.9*sh*uDay;
+      float fn=texture2D(uNatureNoise,q*.22+uTime*.025).g;
+      float foam=1.-smoothstep(.12,.5,depth+(fn-.5)*.35);
+      foam=max(foam,(1.-smoothstep(0.,.08,abs(fract(depth*.9-uTime*.18+fn*.4)-.5)-.38))*(1.-smoothstep(.4,1.4,depth))*.6);
+      c=mix(c,mix(natureShade(),natureSun(),.85*sh)*.98,foam*.85);
+      float alpha=max(clamp(smoothstep(-.05,.9,depth)*.86+.14*fres,0.,1.),foam*.9);
+      gl_FragColor=vec4(clamp(natureAtmos(c,vW),0.,1.),alpha);
     }`
   );
   const geo = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);

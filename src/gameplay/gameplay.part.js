@@ -2147,6 +2147,7 @@ var FADE_GLSL = (
 );
 function makeBarkMaterial(tint, fade = [1e6, 1e6 + 1]) {
   return makeLitMaterial({
+    nature: true,
     bakeable: true,
     uniforms: { uTint: { value: new Vector3(...tint) }, uFade: { value: new Vector2(...fade) }, uWindAmp: { value: 0.12 }, uFlutter: { value: 0 } },
     vhead: WIND_HEAD,
@@ -2168,6 +2169,7 @@ function makeBarkMaterial(tint, fade = [1e6, 1e6 + 1]) {
 }
 function makeLeafMaterial(leafTex, tints, { fade = [1e6, 1e6 + 1], petal = null, wind = 0.16 } = {}) {
   return makeLitMaterial({
+    nature: true,
     bakeable: true,
     side: DoubleSide,
     uniforms: {
@@ -2287,6 +2289,8 @@ function impostorMaterial(bake) {
       `
       ${GLSL_WORLD}
       ${GLSL_ATMOS}
+      ${GLSL_NATURE_FIELD}
+      ${GLSL_NATURE_LIGHT}
       ${GLSL_GRASS}
       ${GLSL_TOON}
       uniform sampler2D uAlb, uNrm, uBake; uniform vec2 uFade;
@@ -2298,8 +2302,8 @@ function impostorMaterial(bake) {
         vec3 N=normalize(vRight*n.x+vec3(0.,1.,0.)*n.y+vToCam*n.z);
         vec3 alb=a.rgb*mix(vec3(.92,1.,.95),vec3(1.06,1.,.9),vHue);
         float sh=inWorld(vBase.xz)>.5?smoothstep(.12,.88,texture2D(uBake,bakeUV(vBase.xz)).r):1.;
-        vec3 col=toonLightAt(vW,alb,N,sh,1.,0.);
-        col=applyAtmos(col,vW);
+        vec3 col=natureLight(alb,N,sh*natureCloud(vW.xz));
+        col=natureAtmos(col,vW);
         gl_FragColor=vec4(clamp(col,0.,1.),1.);
       }`
     )
@@ -2447,136 +2451,149 @@ function buildGreatTree(L, leafTex) {
   };
   return group;
 }
-function cardGeometry() {
-  const pos = [], uv = [], idx = [];
-  for (let k = 0; k < 3; k++) {
-    const a = k * Math.PI / 3, c = Math.cos(a), s = Math.sin(a), b = pos.length / 3;
-    for (const [x, y] of [[-0.5, 0], [0.5, 0], [0.5, 1], [-0.5, 1]]) {
-      pos.push(c * x, y, s * x);
-      uv.push(x + 0.5, y);
-    }
-    idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
-  }
-  const g = new InstancedBufferGeometry();
-  g.setAttribute("position", new Float32BufferAttribute(pos, 3));
-  g.setAttribute("uv", new Float32BufferAttribute(uv, 2));
-  g.setIndex(idx);
-  return g;
+
+function grassMaterial(tile,flower=false){
+ const mat=new ShaderMaterial({
+  lights:true,side:DoubleSide,
+  uniforms:UniformsUtils.merge([UniformsLib.lights,{uTile:{value:tile},uGrassCenter:{value:new Vector2()}}]),
+  vertexShader:`
+  #include <common>
+  #include <shadowmap_pars_vertex>
+  ${GLSL_WORLD}
+  uniform float uTime,uTile;uniform vec2 uGrassCenter;uniform sampler2D uHeight,uMask;
+  ${GLSL_NATURE_FIELD}
+  attribute vec4 aInst;
+  varying vec3 vWP,vN;varying vec2 vXZ,vFlowerUV;varying float vT,vHL,vR,vU;
+  void main(){
+   vec2 c=uGrassCenter;
+   vec2 xz=c+mod(aInst.xy-c+.5*uTile,uTile)-.5*uTile;
+   float hg=textureLod(uHeight,gridUV(xz),0.).r;
+   float dist=length(vec3(xz.x,hg,xz.y)-cameraPosition);
+   if(dist>=uNatureFade.y||inWorld(xz)<.5){gl_Position=vec4(2.,2.,2.,1.);return;}
+   vec4 m=textureLod(uMask,gridUV(xz),0.);
+   float cover=(1.-clamp(max(max(m.r*1.5,m.g*1.4),m.a*1.1),0.,1.))*smoothstep(.5,1.4,hg);
+   if(aInst.z>cover){gl_Position=vec4(2.,2.,2.,1.);return;}
+   float hx0=textureLod(uHeight,gridUV(xz-vec2(W_CELL,0.)),0.).r,hx1=textureLod(uHeight,gridUV(xz+vec2(W_CELL,0.)),0.).r;
+   float hz0=textureLod(uHeight,gridUV(xz-vec2(0.,W_CELL)),0.).r,hz1=textureLod(uHeight,gridUV(xz+vec2(0.,W_CELL)),0.).r;
+   vec3 N=normalize(vec3(hx0-hx1,2.*W_CELL,hz0-hz1));
+   float density=cover*smoothstep(.64,.76,N.y);
+   density*=.6+.4*smoothstep(.25,.55,textureLod(uNatureNoise,xz/26.,0.).r);
+   float fadeH=1.-smoothstep(uNatureFade.x*.3,uNatureFade.y,dist);
+   float keep=step(aInst.z,density*(.35+.65*(1.-smoothstep(uNatureFade.x,uNatureFade.y,dist))));
+   float gust=natureGust(xz),wave=natureWave(xz,gust);
+   vec3 p=vec3(xz.x,hg,xz.y);
+   float t=position.y;
+   ${flower ? `
+   float patchN=textureLod(uNatureNoise,xz*.021+.5,0.).g;
+   keep=step(.62,density)*step(.58,patchN+aInst.z*.22)*step(.15,m.b)*(1.-smoothstep(uNatureFade.x*.7,uNatureFade.y*.95,dist));
+   if(keep<=.001){gl_Position=vec4(2.,2.,2.,1.);return;}
+   p.y+=mix(.20,.48,aInst.w);
+   p.xz+=NATURE_WD*(.04+.12*gust*(.5+.5*wave));
+   float s=mix(.065,.11,aInst.z)*keep;
+   vec3 right=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]);
+   vec3 cu=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
+   vec3 up=normalize(mix(vec3(0.,1.,0.),cu,.5));
+   p+=(right*position.x+up*position.y)*s;
+   ` : `
+   if(keep<.5||fadeH<=.001){gl_Position=vec4(2.,2.,2.,1.);return;}
+   float clump=textureLod(uNatureNoise,xz*.016,0.).r;
+   float h=.62*mix(.55,1.35,clump)*mix(.75,1.2,aInst.w)*keep*smoothstep(0.,.3,density)*pow(fadeH,.75);
+   float wind=(.25+.75*gust)*(.6+.4*wave);
+   float ang=fract(aInst.w*13.7+aInst.z*7.1)*6.2831853;
+   vec2 fd=vec2(cos(ang),sin(ang)),tc=normalize(cameraPosition.xz-xz+vec2(1e-3));
+   fd=normalize(mix(fd,tc,.5)+vec2(1e-4));
+   vec2 rt=vec2(-fd.y,fd.x);
+   float w=.085*mix(.75,1.3,aInst.z)*pow(max(1.-t,0.),.7)*(.6+.4*fadeH);
+   float flutter=sin(uTime*6.+aInst.w*50.+xz.x*.5)*.08;
+   float bend=.25+.15*aInst.z+wind*.8+flutter;
+   vec2 bd=normalize(NATURE_WD+fd*.35);
+   float bt=bend*t*t;
+   p.xz+=rt*position.x*w+bd*bt*h*.85;
+   p.y+=t*h*(1.-.3*bt*bt);
+   `}
+   vWP=p;vXZ=xz;vN=N;vT=t;vR=aInst.w;vU=natureUnder(dist);vFlowerUV=position.xy;
+   vHL=${flower?"fract(aInst.z*31.7+aInst.w*3.3)":"smoothstep(.5,.85,gust)*wave*wave"};
+   vec4 worldPosition=vec4(xz.x,hg+.25,xz.y,1.);
+   vec3 transformedNormal=(viewMatrix*vec4(N,0.)).xyz;
+   #include <shadowmap_vertex>
+   gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+  }`,
+  fragmentShader:`
+  #include <common>
+  #include <packing>
+  #include <lights_pars_begin>
+  #include <shadowmap_pars_fragment>
+  #include <shadowmask_pars_fragment>
+  ${GLSL_WORLD}
+  ${GLSL_ATMOS}
+  ${GLSL_NATURE_FIELD}
+  ${GLSL_NATURE_LIGHT}
+  uniform sampler2D uBake;
+  varying vec3 vWP,vN;varying vec2 vXZ,vFlowerUV;varying float vT,vHL,vR,vU;
+  void main(){
+   float bs=smoothstep(.12,.88,texture2D(uBake,bakeUV(vXZ)).r);
+   float sh=min(getShadowMask(),bs)*natureCloud(vXZ);
+   ${flower ? `
+   float r=length(vFlowerUV),a=atan(vFlowerUV.y,vFlowerUV.x);
+   float pet=.58+.42*abs(cos(2.5*a));if(r>pet)discard;
+   vec3 col=vHL<.58?vec3(.98,.97,.93):(vHL<.82?vec3(.72,.80,1.):vec3(1.,.86,.38));
+   col=mix(col,vec3(1.,.78,.28),1.-smoothstep(.22,.32,r));
+   col*=mix(.86,1.,smoothstep(0.,.6,r/pet));
+   vec3 c=natureLight(col,vec3(0.,1.,0.),sh);
+   ` : `
+   float t=clamp(vT,0.,1.),hl=clamp(vHL,0.,2.),rr=clamp(vR,0.,1.),u=clamp(vU,0.,1.);
+   vec3 base=natureGrass(vXZ);
+   float far=smoothstep(uNatureFade.x*.5,uNatureFade.y,distance(vWP,cameraPosition));
+   vec3 col=mix(base*u*.94,mix(base*1.15+vec3(.06,.05,-.01),base*1.07,far),smoothstep(0.,1.,t));
+   col=mix(col,col*vec3(1.07,1.05,.9),rr*.3);
+   col+=vec3(.13,.13,.05)*hl*t;
+   vec3 N=normalize(vN+vec3(0.,.8,0.));
+   vec3 c=natureLight(col,N,sh);
+   vec3 V=normalize(vWP-cameraPosition);
+   c+=natureSun()*vec3(.20,.24,.05)*pow(max(dot(V,uSunDir),0.),3.)*t*sh*uDay;
+   c+=vec3(.85,.9,.45)*pow(1.-abs(V.y),4.)*.12*t*sh*uDay;
+   `}
+   gl_FragColor=vec4(clamp(natureAtmos(c,vWP),0.,1.),1.);
+  }`
+ });
+ return bindShared(mat);
 }
-function grassMaterial(tex) {
-  const mat2 = new ShaderMaterial({
-    lights: true,
-    side: DoubleSide,
-    uniforms: UniformsUtils.merge([UniformsLib.lights, {
-      uGrassTex: { value: tex },
-      uCell: { value: 1 },
-      uSide: { value: 1 },
-      uRadius: { value: 1 },
-      uInner: { value: 0 },
-      uOrigin: { value: new Vector2() }
-    }]),
-    vertexShader: (
-      /* glsl */
-      `
-      #include <common>
-      #include <shadowmap_pars_vertex>
-      ${GLSL_WORLD}
-      ${GLSL_GRASS}
-      uniform sampler2D uHeight, uMask, uNoise, uStroke;
-      uniform float uTime, uCell, uSide, uRadius, uInner; uniform vec2 uOrigin;
-      varying vec2 vUv; varying vec3 vWorld, vCol, vN, vFlowerCol; varying float vY, vFlower;
-      float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
-      void main(){
-        float id=float(gl_InstanceID);
-        vec2 cell=uOrigin+vec2(mod(id,uSide),floor(id/uSide))-floor(uSide*.5);
-        float h1=h21(cell), h2=h21(cell+17.31), h3=h21(cell+41.7), h4=h21(cell+5.13);
-        vec2 p=(cell+vec2(h1,h2))*uCell;
-        float d=distance(p,cameraPosition.xz);
-        vec2 guv=gridUV(p);
-        vec4 mk=texture2D(uMask,guv);
-        float hg=texture2D(uHeight,guv).r;
-        float hx=texture2D(uHeight,gridUV(p+vec2(2.5,0.))).r, hz=texture2D(uHeight,gridUV(p+vec2(0.,2.5))).r;
-        vec3 N=normalize(vec3(hg-hx,2.5,hg-hz));
-        float patchN=texture2D(uNoise,p*.013).g;
-        float cover=(1.-clamp(max(max(mk.r*1.5,mk.g*1.4),mk.a*1.1),0.,1.))*smoothstep(.70,.84,N.y)*smoothstep(.5,1.4,hg)*inWorld(p);
-        cover*=smoothstep(.05,.4,patchN+.18);
-        if(d>uRadius||d<uInner||h3>cover){ gl_Position=vec4(2.,2.,2.,1.); return; }
-        float fl=step(h4,mk.b*.6);
-        float sc=mix(.55,1.1,h4)*(.65+.55*patchN)*(1.-smoothstep(uRadius*.72,uRadius,d));
-        float ca=cos(h1*6.2832), sa=sin(h1*6.2832);
-        vec3 lp=position; lp.xz=vec2(ca*lp.x-sa*lp.z,sa*lp.x+ca*lp.z);
-        lp.xz*=.85*sc; lp.y*=(fl>.5?.62:.5)*sc*(.8+.5*h2);
-        float gust=sin(uTime*.9+p.x*.08+p.y*.05)*.6+sin(uTime*2.1+p.x*.3-p.y*.2)*.25;
-        lp.xz+=vec2(.13,.09)*gust*position.y*position.y*sc;
-        vec3 wp=vec3(p.x,hg-.03,p.y)+lp;
-        float nL=texture2D(uNoise,p*0.00055).r, nM=texture2D(uNoise,p*0.0042+.37).g;
-        float st=texture2D(uStroke,p*0.011+vec2(nM*.35)).r, st2=texture2D(uStroke,p*0.047+vec2(.3,.6)).g;
-        vCol=grassColor(nL,nM,st,st2,hg)*mix(.92,1.1,h2);
-        float hue=texture2D(uNoise,p*.021+.5).r;
-        vFlowerCol=hue<.36?vec3(.97,.63,.80):hue<.70?vec3(.76,.63,.96):vec3(.99,.91,.55);
-        vFlower=fl; vUv=vec2(uv.x*.5+fl*.5,uv.y); vY=uv.y; vN=N; vWorld=wp;
-        vec4 worldPosition=vec4(wp,1.);
-        vec3 transformedNormal=(viewMatrix*vec4(N,0.)).xyz;
-        #include <shadowmap_vertex>
-        gl_Position=projectionMatrix*viewMatrix*worldPosition;
-      }`
-    ),
-    fragmentShader: (
-      /* glsl */
-      `
-      #include <common>
-      #include <packing>
-      #include <lights_pars_begin>
-      #include <shadowmap_pars_fragment>
-      #include <shadowmask_pars_fragment>
-      ${GLSL_WORLD}
-      ${GLSL_ATMOS}
-      ${GLSL_GRASS}
-      ${GLSL_TOON}
-      uniform sampler2D uGrassTex, uBake;
-      varying vec2 vUv; varying vec3 vWorld, vCol, vN, vFlowerCol; varying float vY, vFlower;
-      void main(){
-        vec4 tx=texture2D(uGrassTex,vUv); if(tx.a<.45) discard;
-        vec3 alb=vCol*mix(.55,1.12,vY)*(.82+.3*tx.r);
-        alb=mix(alb,vFlowerCol*(.85+.25*tx.r),tx.g*vFlower);
-        vec3 N=normalize(mix(vN,vec3(0.,1.,0.),.5));
-        float bs=smoothstep(.12,.88,texture2D(uBake,bakeUV(vWorld.xz)).r);
-        vec3 col=toonLightAt(vWorld,alb,N,min(getShadowMask(),bs),mix(.62,1.,vY),0.);
-        col=applyAtmos(col,vWorld);
-        gl_FragColor=vec4(clamp(col,0.,1.),1.);
-      }`
-    )
-  });
-  return bindShared(mat2);
-}
-var Grass = class {
-  constructor(scene, tex) {
-    const rings = IS_MOBILE ? [[0.62, 0, 13], [1.25, 13, 28]] : [[0.45, 0, 15], [0.95, 15, 42]];
-    this.rings = rings.map(([cell, inner, radius]) => {
-      const side = Math.ceil(2 * radius / cell) + 2, geo = cardGeometry(), mat2 = grassMaterial(tex);
-      geo.instanceCount = side * side;
-      Object.assign(mat2.uniforms, { uCell: { value: cell }, uSide: { value: side }, uRadius: { value: radius }, uInner: { value: inner }, uOrigin: { value: new Vector2() } });
-      const m = new Mesh(geo, mat2);
-      m.frustumCulled = false;
-      m.receiveShadow = true;
-      m.renderOrder = 0;
-      scene.add(m);
-      return { m, cell, radius, inner };
-    });
+var NATURE_GRASS_PRESETS=Object.freeze([
+ {tile:54,count:60000,fade:[14,22],flowers:2500},
+ {tile:72,count:150000,fade:[20,31],flowers:5000},
+ {tile:92,count:320000,fade:[28,41],flowers:9000}
+]);
+var Grass=class{
+ constructor(scene){
+  this.scene=scene;this.meshes=[];this.preset=null;this.forward=new Vector3();
+  this.setQuality(GRAPHICS[IS_MOBILE?"medium":"high"]);
+ }
+ setQuality(q){
+  const index=IS_MOBILE?(q.grass>=1?1:0):(q.grass>=1?2:q.grass>=.85?1:0);
+  const preset=NATURE_GRASS_PRESETS[index];if(this.preset===preset)return;
+  for(const m of this.meshes){this.scene.remove(m);m.geometry.dispose();m.material.dispose();}
+  this.meshes=[];this.preset=preset;shared.uNatureFade.value.set(...preset.fade);
+  for(const flower of [false,true]){
+   const tile=flower?Math.min(preset.tile,60):preset.tile,count=flower?preset.flowers:preset.count;
+   const geo=new InstancedBufferGeometry(),P=[],I=[];
+   if(flower){P.push(-1,-1,0,1,-1,0,1,1,0,-1,1,0);I.push(0,1,2,0,2,3);}
+   else{
+    for(const t of [0,.28,.55,.8])P.push(-1,t,0,1,t,0);P.push(0,1,0);
+    for(let s=0;s<3;s++){const a=s*2;I.push(a,a+1,a+3,a,a+3,a+2);}I.push(6,7,8);
+   }
+   geo.setAttribute("position",new Float32BufferAttribute(P,3));geo.setIndex(I);
+   const rand=mulberry32(flower?77:11),a=new Float32Array(count*4);
+   for(let i=0;i<count;i++){a[i*4]=(rand()-.5)*tile;a[i*4+1]=(rand()-.5)*tile;a[i*4+2]=rand();a[i*4+3]=rand();}
+   geo.setAttribute("aInst",new InstancedBufferAttribute(a,4));geo.instanceCount=count;
+   const m=new Mesh(geo,grassMaterial(tile,flower));m.frustumCulled=false;m.receiveShadow=true;
+   this.scene.add(m);this.meshes.push(m);
   }
-  setQuality(q) {
-    // Preserve nearby grass; trim only the distant decorative ring.
-    for (const r of this.rings) {
-      const radius = r.inner === 0 ? r.radius : Math.max(r.inner + 1, r.radius * q.grass);
-      const side = Math.ceil(2 * radius / r.cell) + 2, u = r.m.material.uniforms;
-      r.m.geometry.instanceCount = side * side;
-      u.uSide.value = side;
-      u.uRadius.value = radius;
-    }
-  }
-  update(cam) {
-    for (const r of this.rings) r.m.material.uniforms.uOrigin.value.set(Math.floor(cam.x / r.cell), Math.floor(cam.z / r.cell));
-  }
+ }
+ update(camera){
+  camera.getWorldDirection(this.forward);
+  const f=this.forward,len=Math.hypot(f.x,f.z)||1,tile=this.preset.tile;
+  for(const m of this.meshes)m.material.uniforms.uGrassCenter.value.set(camera.position.x+f.x/len*tile*.15,camera.position.z+f.z/len*tile*.15);
+ }
 };
 var RANGE = IS_MOBILE ? 140 : 200;
 function rockGeometry(seed) {
@@ -2598,6 +2615,7 @@ function rockGeometry(seed) {
 }
 function rockMaterial() {
   return makeLitMaterial({
+    nature: true,
     head: (
       /* glsl */
       `uniform sampler2D uStroke;`
@@ -8751,15 +8769,18 @@ async function boot() {
   camera.rotation.order = "YXZ";
   if(lab){
     shared.uNoise.value=makeNoiseTexture();
+    shared.uNatureNoise.value=makeNatureNoiseTexture();
     shared.uSunDir.value.set(-.45,.63,.63).normalize();
     await bootMotionLab({renderer,scene,camera,canvas2});return;
   }
   hud.progress(0.01, "\uC9C8\uAC10\uC744 \uADF8\uB9AC\uB294 \uC911");
   await nextFrame2();
   shared.uNoise.value = makeNoiseTexture();
+  shared.uNatureNoise.value=makeNatureNoiseTexture();
   shared.uStroke.value = makeStrokeTexture();
   const anisotropy = Math.min(IS_MOBILE ? 2 : 8, renderer.capabilities.getMaxAnisotropy());
   shared.uNoise.value.anisotropy = anisotropy;
+  shared.uNatureNoise.value.anisotropy=Math.min(4,anisotropy);
   shared.uStroke.value.anisotropy = anisotropy;
   const region = createStarterRegion(SERNBELD);
   const legacyFixture=region===SERNBELD;
@@ -8819,7 +8840,7 @@ async function boot() {
   const greatTree=greatTreeSpec?buildGreatTree(greatTreeSpec,leafTex):null;
   if(greatTree)scene.add(greatTree);
   const rocks = new Rocks(scene, veg.rocks);
-  const grass = new Grass(scene, makeGrassAtlas());
+  const grass = new Grass(scene);
   const nodes = scatterGatherables(region, veg.trees, shared.uNoise.value);
   const gatherables = new Gatherables(scene, nodes, Save);
   const input = new Input(canvas2, { stickEl: hud.el.stick, jumpEl: hud.el.jump, atkEl: document.getElementById("atk"), sprintEl: document.getElementById("sprint"), onAnyInput: () => hud.hideHint() });
@@ -9548,7 +9569,7 @@ async function boot() {
     }
     forest.update(camera.position);
     rocks.update(camera.position);
-    grass.update(camera.position);
+    grass.update(camera);
     // Ocean is world-anchored; no 64m position discontinuity on camera movement.
     rivers.userData.update(t);
     blockout.userData.update(t);
