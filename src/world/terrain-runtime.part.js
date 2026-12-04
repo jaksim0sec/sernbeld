@@ -479,6 +479,8 @@ async function generateWorld(R, progress) {
   solveRoads(R);
   progress(0.08, "\uC9C0\uD615\uC744 \uB9CC\uB4DC\uB294 \uC911");
   await nextFrame();
+  const sliceMs = 20;
+  let sliceStart = performance.now();
   const n = GRID_N, H = new Float32Array(n * n), mask = new Uint8Array(n * n * 4), F = World.F;
   for (let j = 0; j < n; j++) {
     const z = -HALF + j * CFG.cell;
@@ -496,13 +498,19 @@ async function generateWorld(R, progress) {
       mask[o * 4 + 2] = 255 * fl;
       mask[o * 4 + 3] = HQ.town ? 255 : 230 * HQ.pad;
     }
-    if ((j & 31) === 0) {
+    if (performance.now() - sliceStart >= sliceMs && j < n - 1) {
       progress(0.08 + 0.6 * j / n, "\uC9C0\uD615\uC744 \uB9CC\uB4DC\uB294 \uC911");
       await nextFrame();
+      sliceStart = performance.now();
     }
   }
   World.H = H;
   World.mask = mask;
+  progress(0.68, "\uBE5B\uACFC \uADF8\uB298\uC744 \uAD7D\uB294 \uC911");
+  if (performance.now() - sliceStart >= sliceMs) {
+    await nextFrame();
+    sliceStart = performance.now();
+  }
   const bn = Math.round(HALF * 2 / CFG.bakeCell) + 1, bake = new Uint8Array(bn * bn * 4);
   const S2 = World.sun, hyp = Math.hypot(S2.x, S2.z), sdx = S2.x / hyp, sdz = S2.z / hyp, tanE = S2.y / hyp;
   const dirs = [];
@@ -511,24 +519,55 @@ async function generateWorld(R, progress) {
     dirs.push([Math.cos(a), Math.sin(a)]);
   }
   const aoSteps = [4, 10, 20, 40, 80];
-  for (let j = 0; j < bn; j++) {
-    const z = -HALF + j * CFG.bakeCell;
+  // Pack the clamped bilinear coordinates in ray order for each texel axis.
+  // Each baked texel uses the same offsets and the original interpolation.
+  const offsets = [[0, 0]], elevations = [], falloffs = [];
+  for (let t = 3; t < 800; t += 2 + t * 0.085) {
+    offsets.push([sdx * t, sdz * t]);
+    elevations.push(t * tanE);
+    falloffs.push(1.6 + t * 0.032);
+  }
+  const sunEnd = offsets.length;
+  for (const [dx, dz] of dirs) for (const s of aoSteps) offsets.push([dx * s, dz * s]);
+  const rays = offsets.length, lim = HALF - 0.01;
+  const axis = (component, stride) => {
+    const indices = new Int32Array(bn * rays), fractions = new Float64Array(bn * rays);
     for (let i = 0; i < bn; i++) {
-      const x = -HALF + i * CFG.bakeCell, h0 = sampleClamped(x, z) + 0.4;
+      const coord = -HALF + i * CFG.bakeCell;
+      for (let k = 0; k < rays; k++) {
+        const grid = (Math.max(-lim, Math.min(lim, coord + offsets[k][component])) + HALF) / CFG.cell;
+        const index = grid | 0, slot = i * rays + k;
+        indices[slot] = index * stride;
+        fractions[slot] = grid - index;
+      }
+    }
+    return { indices, fractions };
+  };
+  const X = axis(0, 1), Z = axis(1, n);
+  const heightAt = (x, z) => {
+    const o = X.indices[x] + Z.indices[z], fx = X.fractions[x], fz = Z.fractions[z];
+    const a = H[o] + (H[o + 1] - H[o]) * fx, b = H[o + n] + (H[o + n + 1] - H[o + n]) * fx;
+    return a + (b - a) * fz;
+  };
+  for (let j = 0; j < bn; j++) {
+    const z = j * rays;
+    for (let i = 0; i < bn; i++) {
+      const x = i * rays, h0 = heightAt(x, z) + 0.4;
       let occ = 0;
-      for (let t = 3; t < 800; t += 2 + t * 0.085) {
-        const e = sampleClamped(x + sdx * t, z + sdz * t) - (h0 + t * tanE);
+      for (let k = 1; k < sunEnd; k++) {
+        const e = heightAt(x + k, z + k) - (h0 + elevations[k - 1]);
         if (e > 0) {
-          occ = Math.max(occ, e / (1.6 + t * 0.032));
+          occ = Math.max(occ, e / falloffs[k - 1]);
           if (occ >= 1) break;
         }
       }
-      let hor = 0;
-      for (const [dx, dz] of dirs) {
+      let hor = 0, k = sunEnd;
+      for (let d = 0; d < dirs.length; d++) {
         let m = 0;
         for (const s of aoSteps) {
-          const e = (sampleClamped(x + dx * s, z + dz * s) - h0) / s;
+          const e = (heightAt(x + k, z + k) - h0) / s;
           if (e > m) m = e;
+          k++;
         }
         hor += Math.min(1, m * 0.9);
       }
@@ -539,9 +578,10 @@ async function generateWorld(R, progress) {
       bake[o + 2] = 0;
       bake[o + 3] = 255;
     }
-    if ((j & 15) === 0) {
+    if (performance.now() - sliceStart >= sliceMs && j < bn - 1) {
       progress(0.68 + 0.27 * j / bn, "\uBE5B\uACFC \uADF8\uB298\uC744 \uAD7D\uB294 \uC911");
       await nextFrame();
+      sliceStart = performance.now();
     }
   }
   const tex = (data, size, format, type) => {

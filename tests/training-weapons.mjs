@@ -28,9 +28,19 @@ const visual=()=>({name:'',scale:{setScalar(s){this.value=s}},rotation:{},positi
 let loads=0;
 const source={traverse(f){f({isMesh:true})},clone(){return visual()}};
 const attach=createTrainingPresentation({MeshBasicMaterial:class{constructor(o){Object.assign(this,o)}}},async()=>{loads++;return {scene:source}});
+assert.equal(await attach.preload({...defs.training_sword,asset:'unknown.glb'}),false);
+const preload=attach.preload(defs.training_sword);
 const a=attach(root(),defs.training_sword),b=attach(root(),defs.training_sword);b.geometry.dispose();
-assert.equal(await a.userData.assetReady,true);assert.equal(await b.userData.assetReady,false);assert.equal(loads,1);
+assert.equal(await preload,true);assert.equal(await a.userData.assetReady,true);assert.equal(await b.userData.assetReady,false);assert.equal(loads,1);
 assert.ok(a.visual&&a.material.visible===false&&!b.visual);a.geometry.dispose();assert.ok(!a.visual);
+let attempts=0;
+const retry=createTrainingPresentation({MeshBasicMaterial:class{}},async()=>{
+ if(++attempts===1)throw Error('Temporary asset failure');
+ return {scene:source};
+});
+assert.equal(await retry.preload(defs.training_sword),false);
+assert.equal(await retry(root(),defs.training_sword).userData.assetReady,true);
+assert.equal(attempts,2);
 console.log('PASS: approved GLB hashes, four low-grade definitions, shop/save/equip and async visual lifecycle');
 
 // Opaque diffuse inputs, cache, geometry and texture identity, absent normals,

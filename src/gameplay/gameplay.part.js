@@ -5483,6 +5483,7 @@ var GameUI = class {
       }
     }
     if (it?.kind === "weapon" && Inventory.count(this.selected) && this.onEquip) {
+      if(it.asset)equipmentPresentation(it).preload(it);
       const E = {right:Inventory.equipped("right")?.definitionId,left:Inventory.equipped("left")?.definitionId}, row = el("div", "equip"), id = this.selected;
       for (const [hand, label] of [["right", "\uC624\uB978\uC190"], ["left", "\uC67C\uC190"]]) {
         const b = el("button", "", label);
@@ -6705,12 +6706,15 @@ async function loadWorldLitGltf(url,profile="metal"){
 }
 const attachTrainingVisual=createTrainingPresentation(three_module_exports,loadWorldLitGltf);
 const attachSerneldVisual=createTrainingPresentation(three_module_exports,loadWorldLitGltf,serneldWeaponAssets);
+function equipmentPresentation(def){
+  return serneldWeaponAssets[def.id]?attachSerneldVisual:attachTrainingVisual;
+}
 function makeEquipmentMesh(def,mat,handleOverride){
   const model=def?.model;
   if(!model||!MODELS[model])return null;
   const weapon=new Mesh(MODELS[model](),mat);
   weapon.userData.handleY=handleOverride??(({sword:-.08,dagger:-.055,greatsword:-.14,bow:0,wand:-.065})[model]??.06);
-  return serneldWeaponAssets[def.id]?attachSerneldVisual(weapon,def):attachTrainingVisual(weapon,def);
+  return equipmentPresentation(def)(weapon,def);
 }
 function maktwoAttackSpec(model, dur = 0.7) {
   const ratio = model === "axe" ? [0.36, 0.34, 2.16, 1.24] : model === "sword" ? [0.31, 0.36, 2.16, 1.24] : [0.27, 0.25, 1.73, 1.08];
@@ -6842,7 +6846,7 @@ var ViewModel = class {
     for (const side of ["right", "left"]) {
       const g = new Group();
       this.root.add(g);
-      this.hands[side] = { g, weapon: null, len: 0 };
+      this.hands[side] = { g, weapon: null, len: 0, visualKey: null };
     }
     this.trailN = 14;
     this.trail = [];
@@ -6870,6 +6874,9 @@ var ViewModel = class {
   }
   setWeapon(side, def) {
     const h = this.hands[side];
+    const visualKey=def?.model?JSON.stringify([def.id,def.model,def.asset]):null;
+    if(h.visualKey===visualKey&&h.weapon?.userData.assetState!=='failed')return;
+    h.visualKey=visualKey;
     if (h.weapon) {
       h.g.remove(h.weapon);
       h.weapon.geometry.dispose();
@@ -8729,6 +8736,10 @@ async function boot() {
     if (!Inventory.equipped("right") && !Inventory.equipped("left") && Inventory.count("training_sword") > 0) Inventory.equipDefinition("training_sword", "right");
     Save.data.combatVisualDemoEquipped = true;
     Save.write();
+  }
+  for(const side of ['right','left']){
+    const item=Inventory.equipped(side),def=ITEMS[item?.definitionId];
+    if(item?.wear<100&&def?.asset)equipmentPresentation(def).preload(def);
   }
   WorldCollision?.setRegion(region.id);
   await generateWorld(region, (p, t) => hud.progress(p, t));

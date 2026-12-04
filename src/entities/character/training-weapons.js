@@ -59,7 +59,7 @@ export function createTrainingPresentation(T,loadAsset,assets=ASSETS){
   }
   return cache.get(id);
  }
- return function attach(root,def){
+ function attach(root,def){
   const spec=assets[def?.id];
   if(!spec||def.asset!==spec.file)return root;
   root.geometry.computeBoundingBox();
@@ -95,5 +95,10 @@ export function createTrainingPresentation(T,loadAsset,assets=ASSETS){
    return false;
   });
   return root;
+ }
+ attach.preload=def=>{
+  const spec=assets[def?.id];
+  return spec&&def.asset===spec.file?template(def.id,spec).then(()=>true,()=>false):Promise.resolve(false);
  };
+ return attach;
 }
