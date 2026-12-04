@@ -215,7 +215,13 @@ export function applyPainterlyCharacterFinish(T,material,environment,kind,{posit
  vec3 paintN=normalize(transpose(mat3(viewMatrix))*normalize(${normal}));
  vec3 paintSurface=paintLight(vPainterlyWorld,${local},paintBase,paintN,1.,1.,0.,uPaintSurface);
  float paintMix=clamp((${strength})+.20*(1.-uDay),0.,1.);
- gl_FragColor.rgb=clamp(paintAtmos(mix(paintBase*uSunCol,paintSurface,paintMix),vPainterlyWorld,uPaintAtmos),0.,1.);
+ vec3 paintLit=mix(paintBase*uSunCol,paintSurface,paintMix);
+ ${kind==='cloth'?`
+ // Keep the garment dye as the dominant chroma while retaining light intensity and relief.
+ vec3 paintDye=paintBase*(paintLum(paintLit)/max(paintLum(paintBase),1.e-4));
+ paintLit=mix(paintDye,paintLit,.18);
+ `:''}
+ gl_FragColor.rgb=clamp(paintAtmos(paintLit,vPainterlyWorld,uPaintAtmos),0.,1.);
  `);
  material.userData.painterly={id:PAINTERLY_ID,profile:kind,authoredSurface:true};material.needsUpdate=true;return material;
 }

@@ -26,3 +26,8 @@ BONE-001, HAIR-11260710, GARMENT-001 및 기타 관련 점유 조정 후, 실제
 ## T3 correction — protect human anime shading
 - User rejected application of the natural painterly finish to human skin and hair. Removed only the Studio body/face and hair finish calls; original face/body material block matches pre-integration baseline exactly, and current hair runtime is untouched. Shared environment remains available to clothing. Natural/world, bone, equipment and cloth finish remain unchanged. Generic finish explicitly leaves skin/hair material objects unchanged; those profile presets are not production human materials.
 - No new environment tint was introduced for human skin/hair; a future restricted adaptation requires separate visual approval. Source-level equality, syntax and isolated material policy verification only; real Three runtime, visual approval, PWA deployment and device checks remain NOT RUN.
+
+## T3 의상 색 보정 (2026-12-04)
+
+- 의상 전용 마무리에서 광원 혼합의 휘도를 보존하면서 색 변화량을 18%로 낮춰 원본 천의 색 계열을 우선한다. 공통 대기 처리와 기존 의상의 직물·주름 계산은 그대로 사용한다.
+- 실제 Chromium WebGL에서 동일 카메라와 메시로 낮, 일몰, 밤의 플레이어 셔츠와 바지 픽셀을 비교했다. 흰 셔츠의 일몰 주황 기운을 줄였고 밤에는 명도가 내려가면서 중성에 가까운 색을 유지했다. 셰이더 오류 없음. 실기기 미검증.
