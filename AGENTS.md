@@ -6,7 +6,7 @@
 
 이 저장소의 개발 체계는 **축적·계승형 개발 아키텍처(TRACE; Task Routing & Agent Continuity Environment)**이다. 작업 주소(`WORLD-001/T8` 등)가 주어지면 [작업 색인과 주소 규약](docs/tasks/INDEX.md#작업-주소-규약)을 통해 해당 기록의 마지막 검증 및 남은 범위를 확인하고 재개한다. 세션 기억이나 단계 번호만으로 완료를 추정하지 않는다.
 
-[현재 구현과 기준 자료](docs/core/CURRENT_STATE.md)에서 현재·과거·제안을 구분한다. 요청이 걸치는 행을 함께 읽고, 각 문서가 연결한 코드·도구로 바로 들어간다.
+[현재 구현과 기준 자료](docs/core/CURRENT_STATE.md)에서 현재·과거·제안을 구분한다. 요청이 걸치는 행을 함께 읽고, 각 문서가 연결한 코드·도구로 바로 들어간다. 폐기된 카엘 전용 콘텐츠·동굴·성소·야영지의 과거 기록은 재구현 지시가 아니다. 공용 계약·저장 호환·미완료 검증은 현재 월드 또는 명시적 역사적 fixture로 계승한다.
 
 [전역 TODO](docs/core/TODO.md)는 프로젝트 전체의 남은 일 목록이다. 사용자의 요청을 우선하며, 요청을 완료한 후 작업 여유가 있거나 다음 과제가 없을 때 전역 TODO를 확인한다. 최신 작업 기록과 점유 범위·의존성을 확인하고 처리 가능한 항목만 진행한다. 새 미완료 과제·검증·문제는 작업 종료 전 TODO에 연결하고 완료 근거를 갱신한다. 여유가 없으면 기록만 남기며, 요청 범위 밖의 중대한 변경을 임의로 진행하지 않는다.
 
@@ -15,7 +15,7 @@
 | 의상·장착·리그 | [의상 제작](docs/workflows/CLOTHING.md), [기준 리그](docs/contracts/CHARACTER_RIG.md) | [공용 의상 스튜디오](tools/dev/index.html), [장착 계약](src/entities/character/clothing/README.md) |
 | 3D 에셋·생태·건축 | [에셋·월드 제작](docs/workflows/MODEL_ASSETS.md), [산출물 계약](docs/contracts/DELIVERABLES.md) | [에셋 스튜디오](tools/dev/assets.html), [아트·세계관](세른벨드_게임_컨셉_종합.md#2-아트-디렉션과-세계의-분위기) |
 | UI·마법진 | [UI/UX 설계 지침](docs/UI_UX_DESIGN_GUIDELINES.md), [UI 작업과 실행 검증](docs/workflows/UI_UX.md) | [SEED](styles/seed.css), [UI 작업대](tools/dev/ui.html) |
-| 물리·충돌·동선 | [디버깅과 최적화](docs/workflows/DEBUGGING.md), [에셋·월드 제작](docs/workflows/MODEL_ASSETS.md) | [물리 검증](tests/player-physics.mjs), [카엘 실월드 검증](tests/world-playability.mjs) |
+| 물리·충돌·동선 | [디버깅과 최적화](docs/workflows/DEBUGGING.md), [에셋·월드 제작](docs/workflows/MODEL_ASSETS.md) | [물리 검증](tests/player-physics.mjs), [현재 실월드 검증](tests/world-playability.mjs), [월드 전환 회귀](tests/world-replacement-browser.mjs) |
 | NPC·아이템·스킬·저장·콘텐츠 기획 | [산출물과 등록](docs/contracts/DELIVERABLES.md), [현재 구현](docs/core/CURRENT_STATE.md) | [게임 기획](세른벨드_게임_컨셉_종합.md), [코어 모듈](src/core/) |
 | 최적화·리팩터링 | [디버깅과 최적화](docs/workflows/DEBUGGING.md), [구조](docs/STRUCTURE.md) | 변경 대상의 계약, 실제 성능과 보존 비교 |
 | 빌드·PWA·배포 | [검증·통합](docs/validation/VALIDATION_POLICY.md), [PWA](docs/PWA.md) | [검증 실행기](tools/verify.mjs), [검증·배포 CI](.github/workflows/main-validation.yml) |

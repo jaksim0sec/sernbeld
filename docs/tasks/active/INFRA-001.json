@@ -26,5 +26,5 @@
     "docs/validation/VALIDATION_POLICY.md"
   ],
   "dependencies": [],
-  "next": "신규 전체 의상, 생태 시제품의 아트 검토·실제 카엘 배치·LOD, 독립 세션 UI와 병렬 작업 실증; Pages 게시 소스 확인"
+  "next": "신규 전체 의상·생태 시제품 실제 품질/LOD 및 현재 월드의 승인된 에셋 배치(구 카엘 배치 복원 금지), 독립 세션 UI·병렬 작업 실증 및 Pages 게시 소스 확인."
 }

@@ -46,5 +46,5 @@
     "MOTION-11261538",
     "INFRA-001"
   ],
-  "next": "STAT-001/T10: verify overhead composition and pose-driven manual-priority skill orbit in Chromium and on device; final CI/deployment remain open. Shared paths tests/world-playability.mjs, docs/core/TODO.md transferred to WORLD-002/T1; existing verification gates remain open and unchanged. Shared tests/world-collision-runtime.mjs transferred to WORLD-002/T2; existing STAT verification gates remain open. Shared src/entities/character/lab-combatant.js transferred to WORLD-002/T3 for explicit region parameter only; existing verification gates unchanged."
+  "next": "STAT-001/T7–T10: use the 2026-12-04 direct combat integration evidence; verify remaining pose-driven hurtboxes, exhaustive motion/terrain combinations, physical-device input-to-display latency/cold-render stalls and player feel, remaining camera/skill orbit/rotation/overhead and formal equipment/contact regressions as applicable, then final CI/Pages on integrated SHA. Do not repeat passed 17-binding/rotation/mobile-input cases without changed scope or evidence requirement; retain prior failures and all final gates. Shared WORLD/RENDER paths stay transferred; coordinate SKILL/CONTROL presentation and shared acceptance."
 }

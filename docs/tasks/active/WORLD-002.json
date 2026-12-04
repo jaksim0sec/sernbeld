@@ -53,5 +53,5 @@
     "ITEM-001",
     "INFRA-001"
   ],
-  "next": "WORLD-002/T3: implementation integrated (starter facilities/residents, delivery, ledger, shared opponents, archived Kael scheduler); run actual Chromium gameplay/physics/combat/trade/save and PWA, verify outstanding boulder and combat rotation failures, device/visual/performance/30-minute soak and final gates; do not mark done before evidence. Shared rendering paths transferred to RENDER-001/T2–T3; existing WORLD-002 verification gates unchanged."
+  "next": "WORLD-002/T3: retain restored original terrain and user height corrections, starter region and retired Kael save root. Verify remaining actual current-world NPC/economy/quest/combat/save E2E, current Chromium/PWA, visual/device/performance/final gates. Inherit WORLD-001/T8 shared smoke/30-minute soak, 7-day load, UI/event/group and device gates using current content or explicit historical fixtures. Retired Kael placements and removed BONE-001/T7 habitats are not restoration targets. MOVEMENT/STAT own shared traversal/rotation acceptance; RENDER owns transferred rendering paths."
 }

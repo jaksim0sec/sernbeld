@@ -31,5 +31,5 @@
   "dependencies": [
     "STAT-001"
   ],
-  "next": "SKILL-001/T2: verify direct-manipulation workbench on real browser/mobile and repair blocking live equipment/basic attack/input regressions; preserve existing gates. Shared paths sw.js, src/gameplay/gameplay.part.js, game.js transferred to WORLD-002/T1; existing verification gates remain open and unchanged."
+  "next": "SKILL-001/T2: verify current direct-manipulation workbench and 2026-12-04 HUD v8 in real browser/mobile; production equipment/basic attack/input, save/delete/equip/cycle/queue and actual resource/motion/contact regressions remain. Share common combat runtime evidence with STAT/CONTROL and SEED/HUD checks with UI regression; preserve distinct gates and WORLD ownership of transferred paths. Final CI/deployment and visual approval pending."
 }

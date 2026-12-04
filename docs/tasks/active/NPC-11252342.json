@@ -20,5 +20,5 @@
     "NPC-003",
     "WORLD-001"
   ],
-  "next": "NPC-11252342/T4: 24 named/15 group/12 reply 등록·20개 그룹 순환 검증 완료. 실제 최종 SHA CI, 실게임/실기기, check-infra, 카탈로그/CURRENT_STATE 점유 조정 남음."
+  "next": "NPC-11252342/T4: 24 named/15 group/12 reply registered, 20 group variants rotation tested. Preserve retired Kael-specific dialogue/placement as historical data; verify reusable generic/group/reply contracts and applicability to the current region, catalog registration, check-infra, final SHA CI and actual game/device. Do not automatically restore old named NPCs or locations; agree new content separately."
 }

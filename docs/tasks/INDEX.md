@@ -1,6 +1,6 @@
 # 작업 상태와 인수인계
 
-프로젝트 전체에서 다음 할 일을 찾을 때는 [전역 TODO](../core/TODO.md)를 확인한다. 개별 작업의 진행 상태와 검증 근거는 이 작업 기록에서 유지한다.
+프로젝트 전체에서 다음 할 일을 찾을 때는 [전역 TODO](../core/TODO.md)를 확인한다. 개별 작업의 진행 상태와 검증 근거는 상세 Markdown/JSON에서 유지한다. 이 색인은 주소 탐색용이며 과거 수치·검증 결과를 중복 관리하지 않는다. 폐기된 콘텐츠의 계획·구 검증은 역사적 기록이고, 공용 미완료 게이트는 현재 월드에서 계승한다.
 
 여러 시스템에 걸치거나 다음 세션·동시 작업과 계약을 공유할 때 [양식](templates/task.md)으로 ID를 만들고 `active/`의 작업에 연결한다. 완료 후 근거와 결정은 남기고 `archive/`로 이동한다. 한 파일이나 문구 수정처럼 바로 검증 가능한 작업은 커밋과 간단한 결과로도 충분하다.
 
@@ -48,9 +48,9 @@ TRACE의 작업 주소는 `AREA-NNN` 또는 `AREA-NNN/Tn`이다. 작업 ID는 �
 
 [통합 NPC 대화 템플릿 및 진행 엔진 (NPC-003)](archive/NPC-003.md)
 
-[NPC 초기 행동·아이콘 오류 및 이동 품질 (NPC-11252115)](active/NPC-11252115.md)
+[NPC 초기 행동·아이콘 오류 및 이동 품질 (NPC-11252115)](active/NPC-11252115.md) — 공용 동작·다인 부하 및 현재 월드 검증.
 
-[카엘 NPC 대화 콘텐츠 배치 통합 (NPC-11252342)](active/NPC-11252342.md)
+[NPC 대화 콘텐츠 등록 및 재사용 검증 (NPC-11252342)](active/NPC-11252342.md) — T4 등록 기록 보존; 카엘 전용 배치 퇴역.
 
 [NPC 대화 UI 외형 개편 (UI-11260149)](active/UI-11260149.md)
 
@@ -58,18 +58,16 @@ TRACE의 작업 주소는 `AREA-NNN` 또는 `AREA-NNN/Tn`이다. 작업 ID는 �
 
 [공용 물리·상호작용·모션 개편 (MOTION-11261538)](archive/MOTION-11261538.md) — 사용자 지시 종결, 경로 점유 해제. 기존 단계별 PASS/PARTIAL/NOT RUN 및 미이관/실게임 검증은 보관 기록과 TODO에 그대로 유지.
 
-[공통 스탯·전투 수치·마력 성질 (STAT-001)](active/STAT-001.md) — T1/T2 및 T2.5 데이터 등록 계약 종결; 직접 검증 PASS 범위 및 미실행 최종 게이트는 상세 기록 참조. T3/T4 17종 공용 접촉 연결·임시 장비 등록(8d2ec32), V8 1262 assertion PASS. 보호막/회복 독립 API 보류; 정식 무기 정책 미정, 실제 브라우저·시각 검증 비차단 TODO. T5 모션랩 실전 전투, 범위 판정, 공용 피격 모션 및 조합 저장을 실제 Chromium에서 검증.
+[공통 스탯·전투 수치·마력 성질 (STAT-001)](active/STAT-001.md) — 현재 계약과 잔여 게이트는 상세 기록 및 JSON next 참조.
 
-[STAT-001/T7–T10 — Combat continuity and frame pipeline integration](active/STAT-001.md#t7-frame-consistency-and-shared-combat-execution) — PARTIAL. T7–T8 rendered rotation and contact alignment reverified after the reported snaps. Final CI/deployment and physical-device quality remain open. [English plan](../superpowers/plans/2026-12-01-combat-continuity-frame-pipeline.md). Prior verification and remaining gates preserved.
+[STAT-001/T7–T10 — Combat continuity and frame pipeline integration](active/STAT-001.md#t7-frame-consistency-and-shared-combat-execution) — PARTIAL; [latest runtime follow-up](active/STAT-001.md#t7t10-combat-integration-and-runtime-quality-2026-12-04).
 
-The [2026-12-04 runtime follow-up](active/STAT-001.md#t7t10-combat-integration-and-runtime-quality-2026-12-04) records the shared combat ownership, impact timing, projectile lifetime, engagement and camera regressions with current-world and motion-lab evidence.
-
-[순환 슬롯 전투 개편 (SKILL-001)](active/SKILL-001.md) — T1/T2 계획 등록, 기존 STAT-001 점유 조정 후 착수. 기본 공격/마력 슬롯 분리, 자연 회복 및 실전 밸런스 포함.
+[순환 슬롯 전투 개편 (SKILL-001)](active/SKILL-001.md) — T2 정식 작업대·HUD 및 잔여 검증.
 
 [조작·카메라·조준·수영 개편 (CONTROL-001)](active/CONTROL-001.md) — 카메라 기준 이동 통일, 회피, 수평 자동조준·접근, 전투 시야·프레이밍, 수영 카메라. 사용자 실기기 평가 대기.
 
-[실월드 재구조화 및 공용 물리 통합 (WORLD-002)](active/WORLD-002.md) — T1~T3 계획 등록. 카엘 폐기, 양쪽 월드 공용 물리·배치 규격, 신규 실월드 기반. T1 착수 시 공유 경로 점유 조정; 기존 검증 기록 보존.
+[실월드 재구조화 및 공용 물리 통합 (WORLD-002)](active/WORLD-002.md) — T3 통합 및 잔여 검증; WORLD-001 공용 게이트 계승.
 
 [세르넬드 유골 군대 (BONE-001)](active/BONE-001.md) — 원본 리그와 아이템, 외곽 초원 정찰대, 철거한 콘텐츠의 저장 호환 및 검증.
 
-[Painterly Anime 표준 렌더링 (RENDER-001)](active/RENDER-001.md) — T1 공용 셰이더 기반 등록, 원본 연구실 GLSL WebGL2 parity PASS; T2–T3 월드·캐릭터 런타임 연결; 실제 Three/시각/기기·배포 검증 미완료.
+[Painterly Anime 표준 렌더링 (RENDER-001)](active/RENDER-001.md) — 최신 런타임·시각·기기 및 배포 검증은 상세 기록 참조.

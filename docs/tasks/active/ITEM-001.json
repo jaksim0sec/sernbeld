@@ -12,5 +12,5 @@
     "docs/contracts/SHARED_ITEMS.md"
   ],
   "dependencies": [],
-  "next": "T1 코어 공급/예약/제공/소비/생산/구매/채집/offerUpdate 반영. 실제 게임 초기 등록 및 접근 어댑터, T2 상태·등록기, T7 requestComplete, 전체 검증 미완료."
+  "next": "기존 blocked/T1 목록을 WORLD-001/002 통합 결과와 현재 코드·테스트로 대조해 실제 미완료 등록/접근 어댑터·서비스·소유/거래/채집/저장/장착 호환 범위를 확정. 공용 현재 월드 E2E는 WORLD-002와 공유; 확인 전 기존 blocked 상태·검증 근거 보존."
 }
