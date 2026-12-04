@@ -101,3 +101,5 @@
 - [ ] **상급 해골 조형 검토 및 런타임 적합성 (BONE-001)**: [8등신 조형 2차안](../references/skeleton-proportions/README.md#high-rank--form-refinement-without-species-redesign-2026-12-04)의 종족 정체성·실루엣 사용자 평가 후 장착, 기존 리그 모션, 교차/충돌, 게임 셰이더 및 실기기 확인. 승인 전 원본 런타임 보존.
 
 - [ ] **공용 캐릭터 2톤 및 여성 카라 실게임 확인**: [RENDER-001](../tasks/active/RENDER-001.md), [GARMENT-001](../tasks/active/GARMENT-001.md). 동일 장면 플레이어/NPC/정찰대, 낮·밤·그늘, 여자 목 회전/LOD/시각 및 S22급 검증. 선택한 랩 프리셋과 비교.
+
+- [ ] **HUD v8 레퍼런스 실제 게임 검증**: [HUD 규격](../UI_UX_DESIGN_GUIDELINES.md#전투-hud-v8-레퍼런스-적용-2026-12-04), [SKILL-001 HUD 후속](../tasks/active/SKILL-001.md#2026-12-04-hud-v8-presentation-follow-up). 실제 브라우저 가로/세로 safe area, 다중 터치·메뉴 숨김, 기술 부족/준비/시전 성공 및 거절, 모바일 GPU 비용과 실기기 체감 확인. 기존 UI SEED 및 SKILL/WORLD 최종 게이트 유지.

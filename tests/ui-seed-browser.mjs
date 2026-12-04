@@ -27,7 +27,7 @@ try {
    const b=document.querySelector(sel),s=b?.querySelector('svg'),use=s?.querySelector('use'),c=s&&getComputedStyle(s);
    return {sel,visible:!!b&&b.getBoundingClientRect().width>0&&getComputedStyle(b).visibility==='visible',view:s?.getAttribute('viewBox'),href:use?.getAttribute('href'),stroke:c?.strokeWidth,cap:c?.strokeLinecap,join:c?.strokeLinejoin,fill:c?.fill,box:s?{w:s.getBoundingClientRect().width,h:s.getBoundingClientRect().height}:null};
   }),selectors);
-  for(const v of values){assert(v.visible,v.sel+' invisible');assert.equal(v.view,'0 0 24 24',v.sel);assert(v.href?.includes('ui-icons.svg#'),v.sel);assert.equal(parseFloat(v.stroke),1.8,v.sel);assert.equal(v.cap,'round',v.sel);assert.equal(v.join,'round',v.sel);assert.equal(v.fill,'none',v.sel);assert(v.box.w>0&&v.box.h>0,v.sel);}
+  for(const v of values){assert(v.visible,v.sel+' invisible');assert.equal(v.view,'0 0 24 24',v.sel);assert(v.href?.includes('ui-icons.svg#'),v.sel);if(v.href?.includes('#hud-')){assert.equal(v.fill,'rgb(250, 250, 250)',v.sel);}else{assert.equal(parseFloat(v.stroke),1.8,v.sel);assert.equal(v.cap,'round',v.sel);assert.equal(v.join,'round',v.sel);assert.equal(v.fill,'none',v.sel);}assert(v.box.w>0&&v.box.h>0,v.sel);}
   const valid=await page.evaluate(async refs=>{const xml=new DOMParser().parseFromString(await (await fetch('./assets/ui-icons.svg')).text(),'image/svg+xml');return refs.every(ref=>xml.getElementById(ref.split('#')[1]));},values.map(v=>v.href));
   assert(valid,'missing SVG symbol');
  };
@@ -36,6 +36,9 @@ try {
   await page.evaluate(()=>window.__dev.frame());
   await checkIcons(['#tpBtn','#skillsBtn','#atk','#jump','#sprint','#skillSatellite']);
   if(await page.locator('#bagBtn').isVisible())await checkIcons(['#bagBtn']);
+  const combatButtons=await page.evaluate(()=>['atk','skillSatellite','sprint','jump'].map(id=>{const e=document.getElementById(id),r=e.getBoundingClientRect();return {id,x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height,hit:e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))};}));
+  assert(combatButtons.every(b=>b.hit&&b.x-b.w/2>=0&&b.y-b.h/2>=0&&b.x+b.w/2<=width+1&&b.y+b.h/2<=height+1),'combat HUD hit regions or safe bounds');
+  for(let i=0;i<combatButtons.length;i++)for(let j=i+1;j<combatButtons.length;j++){const a=combatButtons[i],b=combatButtons[j];assert(Math.hypot(a.x-b.x,a.y-b.y)>=(a.w+b.w)/2-1,'combat HUD buttons overlap');}
   await page.screenshot({path:'test-results/ui-seed/hud-'+width+'.png'});
   await page.locator('#tpBtn').click();
   await page.locator('#travel').waitFor({state:'visible'});

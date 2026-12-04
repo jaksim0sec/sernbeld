@@ -2,7 +2,7 @@
  * Version changes force a clean install; network-first fetches also refresh unchanged-SW deployments.
  * Never serve cached HTML or JS while the network returns a successful newer response.
  */
-const VERSION = 'sernbeld-pwa-267';
+const VERSION = 'sernbeld-pwa-268';
 const PREFIX = 'sernbeld-pwa-';
 const SHELL = VERSION + '-shell';
 const RUNTIME = VERSION + '-runtime';
@@ -94,7 +94,7 @@ const OFFLINE_FILES = [
   './assets/motions/claude-v1/reactions.json', './assets/motions/claude-v1/overlays.json',
   './assets/pwa-icon.svg', './assets/pwa-icon-192.png',
   './assets/pwa-icon-512.png', './assets/ui-icons.svg',
-  './styles/seed.css', './styles/tokens.css', './styles/hud.css',
+  './styles/seed.css', './styles/tokens.css', './styles/hud.css', './styles/combat-hud.css', './src/ui/combat-hud-effects.js',
   './styles/menus-and-overlays.css', './styles/responsive.css',
   './styles/world-map.css', './styles/skill-workbench.css', './styles/main-menu.css', './styles.css'
 ];
