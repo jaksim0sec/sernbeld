@@ -33,8 +33,9 @@
 .system-menu-row,.system-menu-field{display:flex;align-items:center;justify-content:space-between;gap:.65rem;min-height:2rem;font-size:var(--seed-button-size);padding:.15rem .15rem}
 .system-menu-value{color:var(--seed-gray2);font-size:var(--seed-caption-size);text-align:right}
 .system-menu-field{flex-direction:column;align-items:stretch;gap:.4rem;padding:.15rem 0;color:var(--seed-gray1);font-weight:var(--seed-button-weight)}
-.system-menu-choices{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:.24rem;background:var(--seed-surface);padding:.24rem;border-radius:var(--seed-radius-pill)}
-.system-menu-choice{border:0;background:transparent;border-radius:var(--seed-radius-pill);min-height:var(--seed-touch);padding:.4rem .5rem;color:var(--seed-gray2);font-size:var(--seed-button-size);font-weight:var(--seed-button-weight);cursor:pointer}
+/* Source: the original HUD lab .row / .lab button; live settings retain their actions. */
+.system-menu-choices{display:flex;align-items:center;justify-content:flex-start;gap:.45rem;overflow-x:auto;scrollbar-width:none}
+.system-menu-choice{flex:none;min-height:2.4rem;padding:.35rem .8rem;border:0;border-radius:2rem;background:var(--seed-surface);color:var(--seed-white);font-family:var(--seed-font);font-size:.78rem;font-weight:650;letter-spacing:-.02em;white-space:nowrap;cursor:pointer}
 .system-menu-choice[aria-pressed="true"]{background:var(--seed-white);color:var(--seed-black)}
 .system-menu-note{font-size:var(--seed-caption-size);line-height:var(--seed-line);color:var(--seed-gray2);margin:0 .15rem}
 .system-menu-danger{color:var(--ui-danger);background:var(--seed-surface)}

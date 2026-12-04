@@ -48,7 +48,7 @@ body > #skillSatellite.has-skill {
 }
 #skillSatellite.has-skill > svg {opacity:calc(.32 + var(--hud-mana)*.5)}
 body > #skillSatellite.has-skill.is-unavailable {transform:scale(.86);opacity:.55}
-body > #skillSatellite.has-skill.hud-ready {box-shadow:inset 0 0 0 1px #ffffff38,inset 0 1px 0 #ffffff29,0 0 12px rgba(var(--hud-el),.35)}
+body > #skillSatellite.has-skill.hud-ready {box-shadow:inset 0 0 0 1px rgba(255,255,255,.22),inset 0 1px 0 rgba(255,255,255,.16)}
 #skillSatellite.hud-ready > svg {opacity:1}
 #skillSatellite.has-skill::before {
   content:"";position:absolute;inset:-7px;border-radius:50%;pointer-events:none;opacity:0;transition:opacity .6s;
@@ -57,6 +57,9 @@ body > #skillSatellite.has-skill.hud-ready {box-shadow:inset 0 0 0 1px #ffffff38
   filter:blur(.6px);
 }
 #skillSatellite.hud-ready::before {opacity:1;animation:hud-aura 3.6s linear infinite}
+#skillSatellite.has-skill::after {content:"";position:absolute;inset:-3px;border-radius:50%;pointer-events:none;opacity:0;transition:opacity .6s;box-shadow:0 0 12px rgba(var(--hud-el),.35)}
+#skillSatellite.has-skill.hud-ready::after {opacity:1;animation:hud-breath 2.8s ease-in-out infinite}
+@keyframes hud-breath {50%{box-shadow:0 0 18px rgba(var(--hud-el),.5)}}
 @keyframes hud-aura {to{transform:rotate(360deg)}}
 #skillSatellite.hud-ready-pop > svg {animation:hud-ready-pop .45s cubic-bezier(.3,1.5,.5,1)}
 @keyframes hud-ready-pop {40%{transform:scale(1.12)}}
