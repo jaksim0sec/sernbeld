@@ -109,3 +109,8 @@ User accepted only the direction of v2, not its final shape. [Stage 1 proportion
 ## 상급 8등신 하반신 비례 검토 (2026-12-04)
 
 [독립 8등신 GLB 및 정·측·3/4 실측 비교](../../references/skeleton-proportions/README.md#high-rank--eight-head-lower-body-review-2026-12-04). 사용자 방향에 따라 2.10m(잠정)/8등신, 대퇴골 .3844→.5158m·정강이 .4801→.5544m, 고관절 높이 51.8→56.82%, 발 폭 및 다리 벌어짐 감소. 상체·골반·팔의 국소 형상 및 기존 토폴로지·색·인덱스 보존. 격리 JS 수치 및 구조 PASS, CPU 시각 PARTIAL, 게임 셰이더·동작·실기기·인프라 NOT RUN. 기존 7등신 모델과 런타임 유지; 사용자 평가 대기.
+
+
+## 상급 조형 보강 — 종족 정체성 보존 (2026-12-04)
+
+[수정 전·1차·2차 및 계층 비교](../../references/skeleton-proportions/README.md#high-rank--form-refinement-without-species-redesign-2026-12-04). 상급 2.10m/8등신과 하반신 피벗 유지, 어깨 간격 37.62→43.22cm, 흉곽 상부 확장·하부 수렴, 기존 두개골·사지·골반 국소 변형, 팔 자세 소폭 조정. 하악 등 새 파츠·색·토폴로지 추가 없음. 격리 JS 구조/치수 PASS, CPU 시각 PARTIAL; 실게임 셰이더·장착·동작·충돌·실기기·인프라 NOT RUN. 2차안 사용자 평가 대기, 기존 런타임 및 하·중급 유지.

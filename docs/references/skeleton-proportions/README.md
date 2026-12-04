@@ -113,3 +113,18 @@ User reports the seven-head render looks like six heads; requests exploring eigh
 | Femur/tibia | .801 | .930 |
 
 Added length primarily to femur rather than uniformly stretching legs; narrowed knee/ankle stance and foot width by 9% / depth by 5%; kept feet height, pelvis, torso and arm mesh positions/normals unchanged locally. Skull uniformly scaled to 96.71% about its lower Y bound, preserving its existing shape. No new geometry or parts. Actual isolated JS checks: 10,271 vertices / 20,402 triangles, unchanged topology, named hierarchy, indices and vertex colors; finite geometry, unit normals, ground and 8-head ratio PASS; min sampled Jacobian .8645; 24 pre-existing near-zero faces unchanged. Three-view CPU render inspected; longer-legged silhouette and reduced thigh/shin disparity visible. Visual PARTIAL: relatively narrow shoulders and short-looking arms remain possible tradeoffs; user review required. Game shader, animation, intersection, browser/device and infrastructure checks NOT RUN. Other ranks and runtime unchanged.
+
+
+## High rank — form refinement without species redesign (2026-12-04)
+
+User accepts the eight-head proportion direction but requests stronger upper-rank presence without a new jaw or substantial species changes. Plan: preserve 2.10 m, eight heads, all part identities, colors, ground and lower-body pivots; expand shoulder span and upper rib cage, gently taper lower ribs, refine existing skull contours only, vary shaft curvature and thickness, slightly adjust pelvis outline and arm rest posture. Both passes start from the approved-direction eight-head review GLB, not each other. [Three-view before / pass 1 / pass 2](high-form-comparison.png) · [same-scale low/mid/high comparison](high-form-tier-comparison.png) · [pass 2 GLB](skeleton_high_form.glb) · [pass 1 GLB](skeleton_high_form_pass1.glb). Generate from root via `node docs/references/skeleton-proportions/high-form.mjs`.
+
+| Metric | Before | Pass 1 | Pass 2 |
+| --- | ---: | ---: | ---: |
+| Height | 2.10 m | 2.10 m | 2.10 m |
+| Heads | 8.00 | 8.00 | 8.00 |
+| Shoulder pivot span | .3762 m | .4262 m | .4322 m |
+| Skull width | .27163 m | .27747 m | .27986 m |
+| Hip Y/H | 56.82% | 56.82% | 56.82% |
+
+Pass 2 selected provisionally after actual render inspection: wider shoulders (+14.9% pivot span), upper cage lateral deformation up to 20% with central fade, lower taper up to 3.5%, slightly more shaft mass and curvature than pass 1. Existing orbital neighborhood displaced by up to 4 mm, skull dome/cheek modulation up to 3.5%; no jaw, new teeth, parts or material edits. Existing arms lowered toward body and lengthened modestly (16 mm vertical component per upper/lower arm segment); legs retain all pivot positions and foot geometry. Both retain 10,271 vertices, 20,402 triangles, mesh definitions, node hierarchy, indices and color bytes; 7,944 vertices deformed. Geometry checks PASS (finite, normals, ground, head count, locked pivots/meshes, positive sampled Jacobians min .9002 pass 2, same 24 tiny faces). CPU render review PARTIAL: broader upper-body silhouette and species resemblance visible; local skull and bone-detail changes intentionally subtle, rest pose still symmetrical. Game shader, intersection, equipment/grip, animation, browser/device and infrastructure NOT RUN. User visual approval pending. No runtime changes or changes to low/mid variants.

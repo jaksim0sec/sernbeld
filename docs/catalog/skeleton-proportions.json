@@ -88,9 +88,14 @@
       "docs/references/skeleton-proportions/high-annotated-comparison.png",
       "docs/references/skeleton-proportions/high-eight-head.mjs",
       "docs/references/skeleton-proportions/skeleton_high_eight_head.glb",
-      "docs/references/skeleton-proportions/high-eight-head-comparison.png"
+      "docs/references/skeleton-proportions/high-eight-head-comparison.png",
+      "docs/references/skeleton-proportions/skeleton_high_form_pass1.glb",
+      "docs/references/skeleton-proportions/skeleton_high_form.glb",
+      "docs/references/skeleton-proportions/high-form-comparison.png",
+      "docs/references/skeleton-proportions/high-form-tier-comparison.png",
+      "docs/references/skeleton-proportions/high-form.mjs"
     ],
-    "approval": "Eight-head lower-body review candidate; 2.10 m provisional, prior seven-head candidates retained; visual and runtime approval open.",
+    "approval": "Eight-head form-refinement pass 2 review candidate; user visual approval and runtime integration open; prior candidates retained.",
     "checks": [
       {
         "criterion": "Actual mesh height, head count, sole and original hierarchy/color/index preservation",
@@ -114,6 +119,11 @@
       },
       {
         "criterion": "Eight-head lower-body candidate: geometry and three-view actual render",
+        "result": "PARTIAL",
+        "evidence": "docs/references/skeleton-proportions/README.md"
+      },
+      {
+        "criterion": "Preserve species identity, eight-head geometry and lower-body pivots; two actual CPU render passes and tier comparison",
         "result": "PARTIAL",
         "evidence": "docs/references/skeleton-proportions/README.md"
       }

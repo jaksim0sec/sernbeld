@@ -95,3 +95,5 @@
 - [ ] **스킬 조각 통합 검증** ([STAT-001](../tasks/active/STAT-001.md)): 17종 공용 실행·제작/저장/임시 장착·피격 연결 (8d2ec32, V8 코어 1262 assertion PASS). 실제 gesture-lab-browser PASS(6694136 및 09cf3cc), UI SEED PASS(09cf3cc). 16종 실제 인벤토리 장착·유료 시전·저장 재로드 Chromium 회귀 추가 및 기존 물리 실패와 독립 실행; 672d238 실제 16종 inventory/browser PASS. 임시 블록 조립 UI 추가; 신규 CI 및 사용자 조작 확인 필요. 실제 조각별 피격·DPS/TTD·장착 시각·모바일/PWA 확인 및 오류만 수정. 카엘 전투 대상 및 정식 무기 진행·경제·비용·숙련·범위/관통 대상 정책은 미확정. 보호막/회복은 기존 모션/FX 참조만 등록, 독립 FX API는 사용자 지시로 보류. 다른 개발을 막는 게이트로 사용하지 않음.
 
 - [ ] **순환 슬롯 전투 개편** ([SKILL-001](../tasks/active/SKILL-001.md) / T1~T2): V3 실월드·랩 UI/저장/순환 연결. 9e5ad22 Chromium UI/기본 순환 PASS, d72123d 코어 PASS(45/46, 기존 garment PARTIAL). 예약 입력·진단 중복·랩 삭제 복원 결함 수정 및 악의적 브라우저 회귀 추가. 최신 SHA Chromium·실기기 확인 필요. 사용자 지시로 밸런스는 논리 검토(수치 조정 근거 없으면 유지), 실제 판정·자원·모션 회귀 유지. STAT-001 독립 검증 보존.
+
+- [ ] **상급 해골 조형 검토 및 런타임 적합성 (BONE-001)**: [8등신 조형 2차안](../references/skeleton-proportions/README.md#high-rank--form-refinement-without-species-redesign-2026-12-04)의 종족 정체성·실루엣 사용자 평가 후 장착, 기존 리그 모션, 교차/충돌, 게임 셰이더 및 실기기 확인. 승인 전 원본 런타임 보존.
