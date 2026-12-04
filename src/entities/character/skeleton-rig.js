@@ -3,9 +3,14 @@ import {gaitPhaseStep} from './avatar-motion.js';
 const sides=['left','right'];
 const degrees=Math.PI/180;
 const asset=new URL('../../../assets/models/skeleton/skeleton_guard_ivory.glb',import.meta.url);
-export const loadSkeletonRig=load=>load(asset.href).then(gltf=>gltf.scene);
+const rankAssets=Object.freeze({
+ low:new URL('../../../assets/models/skeleton/skeleton_low_field.glb',import.meta.url),
+ mid:new URL('../../../assets/models/skeleton/skeleton_mid_field.glb',import.meta.url),
+ high:new URL('../../../assets/models/skeleton/skeleton_high_field.glb',import.meta.url)
+});
+export const loadSkeletonRig=(load,rank)=>load((rankAssets[rank]??asset).href).then(gltf=>gltf.scene);
 
-export function createSkeletonRig(T,template){
+export function createSkeletonRig(T,template,{height=1.36}={}){
  const group=new T.Group(),model=template.clone(true),B={};
  group.add(model);
  const joints={pelvis:'PelvisPivot',waist:'Waist',ribcage:'RibcagePivot',neck:'NeckPivot',head:'Head'};
@@ -53,7 +58,7 @@ export function createSkeletonRig(T,template){
    upperRest:B['forearm_'+side].position.clone().normalize(),lowerRest:hand.position.clone().normalize(),twist:{min:-90,max:90}};
   ankles[side]=at(B['foot_'+side]).y;
  }
- const metrics={restHipY:hip.y,ankles,shoulder,chestRest,armLength:son,hands,bodyScale:1.36/1.68};
+ const metrics={restHipY:hip.y,ankles,shoulder,chestRest,armLength:son,hands,bodyScale:height/1.68};
  // Small hull samples use the real bone meshes. They are shared in local space
  // via immutable geometry and only evaluated while posing a launch or rise.
  const supports=[],soles=[];

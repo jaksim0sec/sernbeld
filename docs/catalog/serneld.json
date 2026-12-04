@@ -227,5 +227,30 @@
         "evidence": "tests/serneld-browser.mjs"
       }
     ]
+  },
+  {
+    "id": "serneld.encounter.world-squads",
+    "kind": "demo",
+    "title": "유골족 전역 분대 편성",
+    "stage": "INTEGRATED",
+    "runtime": "src/core/serneld-runtime.js",
+    "source": [
+      "src/core/serneld-content.js",
+      "docs/content/serneld-skeletons.md",
+      "docs/content/world-region-design.md"
+    ],
+    "approval": "User authorized distribution and combat-only integration. Exact placement/counts and temporary rank art provisional.",
+    "checks": [
+      {
+        "criterion": "Roster, distribution, safe synthetic placement and group lifecycle",
+        "result": "PASS",
+        "evidence": "docs/tasks/active/BONE-001.md"
+      },
+      {
+        "criterion": "Actual world terrain, live combat, PWA and device",
+        "result": "NOT RUN",
+        "evidence": "tests/serneld-browser.mjs"
+      }
+    ]
   }
 ]

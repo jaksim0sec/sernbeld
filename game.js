@@ -56042,7 +56042,12 @@ async function boot() {
    const [motions,{createLabCombatant},{loadSkeletonRig,createSkeletonRig}]=await Promise.all([
     worldMotions,import('./src/entities/character/lab-combatant.js'),import('./src/entities/character/skeleton-rig.js')
    ]);
-   const skeleton=await loadSkeletonRig(url=>loadWorldLitGltf(url,"bone"));
+   const loadBone=url=>loadWorldLitGltf(url,"bone");
+   const skeleton=await loadSkeletonRig(loadBone);
+   const rankTemplates=Object.fromEntries(await Promise.all(['low','mid','high'].map(async rank=>{
+    try{return [rank,await loadSkeletonRig(loadBone,rank)];}
+    catch(error){console.warn('[Serneld rank fallback]',rank,error);return [rank,null];}
+   })));
    mountWorldPlacements(scene,region.id,serneldFieldPlacements,ruinMaterials);
    const notify=event=>{
     clearTimeout(hud.hintTimer);hud.el.hint.textContent=event;hud.el.hint.classList.remove('gone');
@@ -56050,13 +56055,26 @@ async function boot() {
    };
    const runtime=createSerneldRuntime({save:Save,regionId:region.id,resolver:combat.resolver,inventory:Inventory,
     item:id=>ITEMS[id],clock,player,ray:maktwoWorldRay,
+    attach:entries=>WorldRegions.attach(region.id,entries),
+    sampleGround(x,z,radius){
+     const y=groundAt(x,z,400);
+     if(!Number.isFinite(y)||waterLevel(x,z,y)-y>=.12||occupiedAt(x,z,y,radius+.14))return null;
+     for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
+      const h=groundAt(x+dx,z+dz,400);
+      if(!Number.isFinite(h)||Math.abs(h-y)>.28||waterLevel(x+dx,z+dz,h)-h>=.12)return null;
+     }
+     return y;
+    },
     spawn(profile,scope){
-     const actor=createSkeletonRig(three_module_exports,skeleton);actor.group.name=profile.id;actor.squad=profile.squad;
+     const template=rankTemplates[profile.rank];
+     if(profile.rank&&!template)profile={...profile,height:1.36,radius:.25,contactHeight:.69};
+     const actor=createSkeletonRig(three_module_exports,template??skeleton,{height:profile.height});
+     actor.group.name=profile.id;actor.squad=profile.squad;actor.faction=profile.faction;actor.rank=profile.rank;
      const allegiance=new Mesh(new TorusGeometry(.105,.012,5,15),new MeshBasicMaterial({color:0x77efda}));
      allegiance.position.set(0,.03,.085);allegiance.visible=false;actor.B.ribcage.add(allegiance);
      actor.setAllegiance=team=>{allegiance.visible=team==='player';};
      scene.add(actor.group);
-     const ground=(x,z,y)=>playerFootSurface(x,z,Number.isFinite(y)?y:12);
+     const ground=(x,z,y)=>playerFootSurface(x,z,Number.isFinite(y)?y:groundAt(x,z,400));
      const canSee=(a,b)=>{
       const from={x:a.x,y:a.y+profile.contactHeight,z:a.z},dir=new Vector3(b.x-from.x,b.y+.65-from.y,b.z-from.z),d=dir.length();
       return d<.05||maktwoWorldRay(from,dir.divideScalar(d),d)>=d-.06;

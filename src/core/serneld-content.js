@@ -35,8 +35,394 @@ export const serneldArchive=Object.freeze({
 export const serneldProfiles=Object.freeze({
  SWORDSMAN:{name:'유골 검병',equipment:'skeleton_soldier_sword',fragment:'sword.backhand',health:31,attackRange:1.35,standby:2.2,speed:1.6,cooldown:.9,opening:.35,recoverable:true},
  ARCHER:{name:'유골 궁병',equipment:'skeleton_archer_bow',fragment:'bow.pierce',health:25,attackRange:5.5,standby:5.3,speed:1.45,cooldown:1.4,opening:1.25,recoverable:true},
+ MAGE:{name:'유골 술사',equipment:'skeleton_mage_staff',fragment:'wand.bolt',health:27,attackRange:4.5,standby:4.2,speed:1.35,cooldown:1.5,opening:1.3,mana:8,recoverable:true},
 });
 export const serneldRaidHours=Object.freeze([21,24]);
 const unit=(roleTag,id,x,z)=>({roleTag,id:'serneld:'+id,x,z});
 export const serneldScouts=
  {id:'scouts',ambush:[6,19],raid:{hours:serneldRaidHours,destination:{x:10,z:-12}},bounds:{x0:4,x1:21,z0:-45,z1:-29},roles:[unit('SWORDSMAN','scout-a',11,-35),unit('SWORDSMAN','scout-b',14,-36.3),unit('ARCHER','scout-c',17,-39.8)]};
+
+// Stable world squad identity; rank, combat role and faction are independent.
+export const serneldFactions=Object.freeze({
+ "collection": {
+  "name": "유골 수집단",
+  "rankMix": [
+   [
+    "low",
+    "SWORDSMAN",
+    4
+   ],
+   [
+    "low",
+    "ARCHER",
+    2
+   ],
+   [
+    "mid",
+    "SWORDSMAN",
+    1
+   ],
+   [
+    "mid",
+    "ARCHER",
+    1
+   ]
+  ]
+ },
+ "restoration": {
+  "name": "유적 복원단",
+  "rankMix": [
+   [
+    "low",
+    "SWORDSMAN",
+    6
+   ],
+   [
+    "low",
+    "ARCHER",
+    2
+   ],
+   [
+    "mid",
+    "SWORDSMAN",
+    2
+   ],
+   [
+    "mid",
+    "ARCHER",
+    1
+   ],
+   [
+    "high",
+    "SWORDSMAN",
+    1
+   ]
+  ]
+ },
+ "defense": {
+  "name": "잔존 수비대",
+  "rankMix": [
+   [
+    "low",
+    "SWORDSMAN",
+    3
+   ],
+   [
+    "low",
+    "ARCHER",
+    1
+   ],
+   [
+    "mid",
+    "SWORDSMAN",
+    2
+   ],
+   [
+    "mid",
+    "ARCHER",
+    2
+   ],
+   [
+    "high",
+    "SWORDSMAN",
+    1
+   ]
+  ]
+ },
+ "law": {
+  "name": "율법 보존단",
+  "rankMix": [
+   [
+    "low",
+    "SWORDSMAN",
+    2
+   ],
+   [
+    "mid",
+    "SWORDSMAN",
+    1
+   ],
+   [
+    "mid",
+    "ARCHER",
+    1
+   ],
+   [
+    "mid",
+    "MAGE",
+    2
+   ],
+   [
+    "high",
+    "MAGE",
+    1
+   ]
+  ]
+ },
+ "royal": {
+  "name": "왕실 잔존군",
+  "rankMix": [
+   [
+    "low",
+    "ARCHER",
+    1
+   ],
+   [
+    "mid",
+    "SWORDSMAN",
+    3
+   ],
+   [
+    "mid",
+    "ARCHER",
+    1
+   ],
+   [
+    "high",
+    "SWORDSMAN",
+    2
+   ]
+  ]
+ }
+});
+export const serneldRanks=Object.freeze({
+ "low": {
+  "name": "하급",
+  "height": 1.09816,
+  "radius": 0.23,
+  "healthFactor": 0.85,
+  "powerFactor": 0.85
+ },
+ "mid": {
+  "name": "중급",
+  "height": 1.61454,
+  "radius": 0.27,
+  "healthFactor": 1.65,
+  "powerFactor": 1.2
+ },
+ "high": {
+  "name": "상급",
+  "height": 2.1,
+  "radius": 0.34,
+  "healthFactor": 2.75,
+  "powerFactor": 1.65
+ }
+});
+export const serneldGroupSites=Object.freeze([
+ {
+  "id": "plateau-west",
+  "faction": "collection",
+  "zone": "ruins",
+  "x": -250,
+  "z": -690
+ },
+ {
+  "id": "plateau-outer",
+  "faction": "collection",
+  "zone": "ruins",
+  "x": 30,
+  "z": -675
+ },
+ {
+  "id": "plateau-plaza",
+  "faction": "restoration",
+  "zone": "ruins",
+  "x": 300,
+  "z": -650
+ },
+ {
+  "id": "plateau-gallery",
+  "faction": "defense",
+  "zone": "ruins",
+  "x": 400,
+  "z": -750
+ },
+ {
+  "id": "plateau-ridge",
+  "faction": "restoration",
+  "zone": "ruins",
+  "x": 535,
+  "z": -620
+ },
+ {
+  "id": "plateau-east",
+  "faction": "defense",
+  "zone": "ruins",
+  "x": 725,
+  "z": -570
+ },
+ {
+  "id": "plateau-sanctum",
+  "faction": "royal",
+  "zone": "ruins",
+  "x": 900,
+  "z": -550
+ },
+ {
+  "id": "plateau-observatory",
+  "faction": "law",
+  "zone": "ruins",
+  "x": 830,
+  "z": -350
+ },
+ {
+  "id": "west-ridge",
+  "faction": "collection",
+  "zone": "nature",
+  "x": -950,
+  "z": 100,
+  "rankMix": [
+   [
+    "low",
+    "SWORDSMAN",
+    2
+   ],
+   [
+    "low",
+    "ARCHER",
+    1
+   ],
+   [
+    "mid",
+    "SWORDSMAN",
+    1
+   ]
+  ]
+ },
+ {
+  "id": "aether-outskirts",
+  "faction": "collection",
+  "zone": "nature",
+  "x": -660,
+  "z": -490,
+  "rankMix": [
+   [
+    "low",
+    "SWORDSMAN",
+    2
+   ],
+   [
+    "low",
+    "ARCHER",
+    1
+   ]
+  ]
+ },
+ {
+  "id": "central-valley",
+  "faction": "defense",
+  "zone": "nature",
+  "x": -400,
+  "z": -150,
+  "rankMix": [
+   [
+    "low",
+    "SWORDSMAN",
+    2
+   ],
+   [
+    "mid",
+    "ARCHER",
+    1
+   ],
+   [
+    "mid",
+    "SWORDSMAN",
+    1
+   ]
+  ]
+ },
+ {
+  "id": "east-ridge",
+  "faction": "law",
+  "zone": "nature",
+  "x": 960,
+  "z": -130,
+  "rankMix": [
+   [
+    "low",
+    "SWORDSMAN",
+    2
+   ],
+   [
+    "mid",
+    "MAGE",
+    1
+   ]
+  ]
+ },
+ {
+  "id": "southwest-outskirts",
+  "faction": "collection",
+  "zone": "human-outskirts",
+  "x": -480,
+  "z": 390,
+  "rankMix": [
+   [
+    "low",
+    "SWORDSMAN",
+    2
+   ],
+   [
+    "low",
+    "ARCHER",
+    1
+   ]
+  ]
+ },
+ {
+  "id": "south-foothills",
+  "faction": "defense",
+  "zone": "human-outskirts",
+  "x": 220,
+  "z": 480,
+  "rankMix": [
+   [
+    "low",
+    "SWORDSMAN",
+    2
+   ],
+   [
+    "mid",
+    "SWORDSMAN",
+    1
+   ]
+  ]
+ }
+]);
+export function serneldRoster(site) {
+ const faction=serneldFactions[site.faction],mix=site.rankMix??faction.rankMix;
+ return mix.flatMap(([rank,roleTag,count])=>Array.from({length:count},(_,i)=>({
+  id:'serneld:'+site.id+':'+rank+':'+roleTag.toLowerCase()+':'+(i+1),
+  rank,roleTag,faction:site.faction,zone:site.zone
+ })));
+}
+export function placeSerneldGroup(site,sample) {
+ const roster=serneldRoster(site);
+ // Search a bounded area around the proposed site. Reject partial groups, water,
+ // steep/blocked cells and large height discontinuities rather than force placement.
+ const centers=[[0,0]];
+ for(const r of [12,24,36,48])for(let i=0;i<8;i++)centers.push([Math.cos(i*Math.PI/4)*r,Math.sin(i*Math.PI/4)*r]);
+ const cols=Math.ceil(Math.sqrt(roster.length)),rows=Math.ceil(roster.length/cols);
+ for(const [dx,dz] of centers){
+  const cx=site.x+dx,cz=site.z+dz;
+  const roles=roster.map((loc,i)=>{
+   const x=cx+(i%cols-(cols-1)/2)*2.8+Math.sin(i*2.1)*.25;
+   const z=cz+(Math.floor(i/cols)-(rows-1)/2)*2.8+Math.cos(i*2.1)*.25;
+   const y=sample(x,z,serneldRanks[loc.rank].radius);
+   return {...loc,x,z,y};
+  });
+  if(roles.some(p=>!Number.isFinite(p.y)))continue;
+  let connected=true;
+  for(let i=0;i<roles.length;i++)for(let j=i+1;j<roles.length;j++){
+   const a=roles[i],b=roles[j],d=Math.hypot(a.x-b.x,a.z-b.z);
+   if(d>3.5)continue;
+   if(Math.abs(a.y-b.y)>.8){connected=false;break;}
+   const y=sample((a.x+b.x)/2,(a.z+b.z)/2,.25);
+   if(!Number.isFinite(y)||Math.abs(y-a.y)>.65||Math.abs(y-b.y)>.65){connected=false;break;}
+  }
+  if(!connected)continue;
+  return {...site,x:cx,z:cz,roles,bounds:{x0:Math.min(...roles.map(p=>p.x))-12,x1:Math.max(...roles.map(p=>p.x))+12,z0:Math.min(...roles.map(p=>p.z))-12,z1:Math.max(...roles.map(p=>p.z))+12}};
+ }
+ return null;
+}

@@ -2,7 +2,7 @@
  * Version changes force a clean install; network-first fetches also refresh unchanged-SW deployments.
  * Never serve cached HTML or JS while the network returns a successful newer response.
  */
-const VERSION = 'sernbeld-pwa-277';
+const VERSION = 'sernbeld-pwa-278';
 const PREFIX = 'sernbeld-pwa-';
 const SHELL = VERSION + '-shell';
 const RUNTIME = VERSION + '-runtime';
@@ -99,7 +99,8 @@ const OFFLINE_FILES = [
   './styles/world-map.css', './styles/skill-workbench.css', './styles/main-menu.css', './styles.css'
 ];
 const OPTIONAL_FILES = new Set([
-  './assets/models/skeleton/skeleton_guard.glb', './assets/models/skeleton/skeleton_guard_ivory.glb', './assets/models/weapons/skeleton_soldier_sword.glb',
+  './assets/models/skeleton/skeleton_guard.glb', './assets/models/skeleton/skeleton_guard_ivory.glb',
+  './assets/models/skeleton/skeleton_low_field.glb', './assets/models/skeleton/skeleton_mid_field.glb', './assets/models/skeleton/skeleton_high_field.glb', './assets/models/weapons/skeleton_soldier_sword.glb',
   './assets/models/weapons/skeleton_archer_bow.glb', './assets/models/weapons/skeleton_mage_staff.glb', './assets/models/weapons/skeleton_king_open_grimoire.glb',
 ]);
 const absolute = path => new URL(path, BASE).href;

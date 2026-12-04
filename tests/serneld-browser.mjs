@@ -155,6 +155,51 @@ try{
  assert.equal(field.region,'sernbeld-starter');
  console.log('PASS original scouts and field inscription, no camp or underground terrain, props, interactions or collision');
 
+ // Check actual corrected terrain and collision for each candidate before mounting.
+ const distribution=await page.evaluate(async()=>{
+  const d=__dev,content=await import('/src/core/serneld-content.js');
+  const sites=content.serneldGroupSites;
+  const planned=sites.map(site=>({id:site.id,zone:site.zone,placement:d.serneld.placementFor(site)}));
+  const checked=[];
+  for(const id of ['plateau-west','plateau-sanctum','plateau-observatory','central-valley','southwest-outskirts']){
+   const plan=planned.find(s=>s.id===id);
+   if(!plan?.placement){checked.push({id,missing:true});continue;}
+   const spot=plan.placement.roles[0];d.player.teleport(spot.x+1.5,spot.z,0,0,spot.y);
+   d.serneld.update(1/30,0,{id:'player',...d.player.pos});
+   const group=d.serneld.groups.get(id);
+   const members=group?.agents.map(a=>({id:a.profile.id,rank:a.profile.rank,faction:a.profile.faction,role:a.profile.roleTag,
+    height:a.combat.body().height,hp:a.stats.maximum('health'),registered:d.entities.get(a.profile.id)?.ref===a.actor,
+    finite:[a.combat.body().x,a.combat.body().y,a.combat.body().z].every(Number.isFinite)}))??[];
+   checked.push({id,members,expected:plan.placement.roles.length});
+  }
+  return {plans:planned.map(p=>({id:p.id,zone:p.zone,count:p.placement?.roles.length??0})),checked,failed:[...d.serneld.failedSites]};
+ });
+ assert.equal(distribution.plans.length,14);
+ assert(distribution.plans.every(p=>p.count>0),JSON.stringify(distribution));
+ assert.equal(distribution.plans.filter(p=>p.zone==='ruins').reduce((n,p)=>n+p.count,0),72);
+ assert.equal(distribution.plans.reduce((n,p)=>n+p.count,0),92);
+ assert(distribution.checked.every(g=>!g.missing&&g.members.length===g.expected&&g.members.every(a=>a.registered&&a.finite)),JSON.stringify(distribution));
+ assert.equal(new Set(distribution.checked.flatMap(g=>g.members.map(a=>a.rank))).size,3);
+ assert(distribution.checked.some(g=>g.members.some(a=>a.role==='MAGE')));
+ console.log('PASS terrain placement, lazy rank/faction registration and real combat capabilities',JSON.stringify(distribution));
+ const worldFight=await page.evaluate(()=>{
+  const f=window.serneldFixture,{d}=f;
+  const group=d.serneld.groups.get('central-valley'),a=group.agents.find(a=>a.profile.rank==='low'&&a.profile.roleTag==='SWORDSMAN');
+  const body=a.combat.body();d.player.stats.reset();
+  d.player.teleport(body.x,body.z+1.5,0,0,body.y);
+  const events=[],off=d.events.on('combat.hit',e=>events.push(e));
+  f.run(4);
+  const enemyHit=events.some(e=>e.sourceId?.startsWith('serneld:central-valley:')&&e.targetId==='player');
+  const before=a.combat.body(),owner='creature:'+a.profile.id;
+  const weapon=d.inventory.equipped('right',owner);
+  const hit=f.hit(a.profile.id.slice('serneld:'.length));off();
+  return {enemyHit,defeated:!!hit?.defeated,dead:!a.combat.alive(),dropped:!!weapon&&d.inventory.nearbyDrops(d.region.id,before,2).some(drop=>drop.recordId===weapon.id)};
+ });
+ assert(worldFight.enemyHit&&worldFight.defeated&&worldFight.dead&&worldFight.dropped,JSON.stringify(worldFight));
+ console.log('PASS new squad actual combat, defeat and shared equipment drop',JSON.stringify(worldFight));
+
+
+
  const {storageKey,savedRoom}=await page.evaluate(()=>{
   const d=__dev;
   return {
