@@ -374,7 +374,7 @@ var ROOT = CFG.half;
 var indexAttr = null;
 function nodeIndex() {
   if (indexAttr) return indexAttr;
-  const V4 = CHUNK_CELLS + 3, idx = new Uint32Array((V4 - 1) * (V4 - 1) * 6);
+  const V4 = CHUNK_CELLS + 3, idx = new Uint16Array((V4 - 1) * (V4 - 1) * 6);
   let o = 0;
   for (let j = 0; j < V4 - 1; j++) for (let i = 0; i < V4 - 1; i++) {
     const a = j * V4 + i, b = a + V4;
@@ -409,7 +409,7 @@ function buildNodeGeometry(size, x0, z0) {
   geo.setAttribute("position", new BufferAttribute(pos, 3));
   geo.setAttribute("normal", new BufferAttribute(nor, 3));
   geo.setIndex(nodeIndex());
-  geo.computeBoundingSphere();
+  geo.computeBoundingBox();
   return geo;
 }
 // The terrain cut needs a vertical boundary wherever the original heightfield
@@ -520,6 +520,7 @@ var TerrainLOD = class {
         m = new Mesh(buildNodeGeometry(size, x0, z0), this.material);
         m.castShadow = m.receiveShadow = true;
         m.matrixAutoUpdate = false;
+        m.userData.staticWorldBounds = m.geometry.boundingBox;
         this.cache.set(k, m);
       }
       m.userData.used = this.frame;
@@ -528,9 +529,12 @@ var TerrainLOD = class {
     for (const m of this.active) if (!next.has(m)) this.scene.remove(m);
     for (const m of next) if (!this.active.has(m)) this.scene.add(m);
     this.active = next;
-    if (this.cache.size > this.cacheLimit) {
+    const limit = Math.max(this.cacheLimit, next.size + 16);
+    if (this.cache.size > limit) {
       const old = [...this.cache].filter(([, m]) => !next.has(m)).sort((a, b) => a[1].userData.used - b[1].userData.used);
-      for (const [k, m] of old.slice(0, this.cache.size - Math.max(next.size, this.cacheLimit - 30))) {
+      for (const [k, m] of old.slice(0, this.cache.size - limit)) {
+        // All terrain chunks share the index buffer. Dispose only this chunk's vertex buffers.
+        m.geometry.setIndex(null);
         m.geometry.dispose();
         this.cache.delete(k);
       }

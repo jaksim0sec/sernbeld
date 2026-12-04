@@ -15334,6 +15334,8 @@ var Frustum = class {
    * @return {boolean} Whether the 3D object's bounding sphere is intersecting this frustum or not.
    */
   intersectsObject(object) {
+    // Static terrain supplies world-space bounds for both camera and shadow passes.
+    if (object.userData.staticWorldBounds) return this.intersectsBox(object.userData.staticWorldBounds);
     if (object.boundingSphere !== void 0) {
       if (object.boundingSphere === null) object.computeBoundingSphere();
       _sphere$3.copy(object.boundingSphere).applyMatrix4(object.matrixWorld);
