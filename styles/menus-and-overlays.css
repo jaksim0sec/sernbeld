@@ -185,8 +185,10 @@
 #bag .bag-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(14rem,32%);gap:clamp(1rem,4vw,3rem);flex:1;min-height:0;width:min(100%,90rem);margin:0 auto}
 #bag .bag-catalog,#bag .bag-detail{display:flex;flex-direction:column;min-height:0;min-width:0}
 #bag .bag-toolbar{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex:none;padding:.35rem 0 .85rem}
-#bag .bag-categories{display:flex;gap:.35rem;min-width:0;overflow:auto;scrollbar-width:none}
-#bag .bag-toolbar button,#bag .bag-actions button{border:1px solid var(--ui-glass-rim);border-radius:999px;background:var(--ui-glass-wash);color:#fff;min-height:2.75rem;padding:.45rem .85rem;font-size:.8rem;font-weight:650;white-space:nowrap;cursor:pointer}
+#bag .bag-categories{display:flex;gap:.45rem;min-width:0;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain}
+#bag .bag-toolbar button,#bag .bag-actions button{border:1px solid var(--ui-glass-rim);border-radius:var(--seed-radius-pill);background:var(--ui-glass-wash);color:#fff;min-height:2.75rem;padding:.45rem .85rem;font-size:.8rem;font-weight:650;white-space:nowrap;cursor:pointer}
+/* Match the live settings pill geometry; retain the in-game glass material. */
+#bag .bag-toolbar button{flex:none;min-height:2.4rem;padding:.35rem .8rem;font-family:var(--seed-font);font-size:.78rem;font-weight:650;letter-spacing:-.02em}
 #bag .bag-toolbar button[aria-pressed=true],#bag .bag-actions .bag-primary{background:#f6f6f4;color:#20242a;border-color:transparent;text-shadow:none}
 #bag .bag-sort{position:relative;flex:none;z-index:2}
 #bagSort{display:flex;align-items:center;gap:.35rem}
@@ -222,7 +224,6 @@
  #bag .bag-catalog{flex:1;min-height:0}
  #bag .bag-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:.4rem}
  #bag .bag-grid .slot{border-radius:.6rem}
- #bag .bag-toolbar button{padding:.4rem .65rem;font-size:.73rem}
  #bag .bag-detail{display:none}
  #bag[data-page=detail] .bag-catalog{display:none}
  #bag[data-page=detail] .bag-detail{display:flex;flex:1}
@@ -232,4 +233,5 @@
  #bag .bag-item-preview{height:min(42dvh,18rem)}
 }
 @media (orientation:portrait) and (max-width:360px){#bag .bag-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media (orientation:landscape) and (max-height:470px){#bag .bag-header{height:calc(3.6rem + env(safe-area-inset-top,0px))}#bag .bag-back{width:2.75rem;height:2.75rem}#bag .bag-toolbar{padding:.1rem 0 .4rem}#bag .bag-grid{grid-template-columns:repeat(auto-fill,minmax(4.7rem,1fr))}#bag .bag-actions{padding:.35rem 0 0}#bag .bag-item-preview{height:min(32dvh,9rem)}}
+@media (orientation:landscape) and (max-height:470px){#bag .bag-header{height:calc(3.6rem + env(safe-area-inset-top,0px))}#bag .bag-back{width:2.75rem;height:2.75rem}#bag .bag-toolbar{padding:.1rem 0 .4rem}#bag .bag-grid{grid-template-columns:repeat(4,minmax(0,1fr))}#bag .bag-actions{padding:.35rem 0 0}#bag .bag-item-preview{height:min(32dvh,9rem)}}
+@media (orientation:landscape) and (max-height:470px) and (max-width:640px){#bag .bag-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
