@@ -1,3 +1,4 @@
+import {CHARACTER_TONE_GLSL,characterToneUniforms} from '../../../render/materials/painterly-standard.js';
 import {acquireGarmentBinding} from './garment-binding.js';
 import {createGarmentPart} from './garment-pose.js';
 
@@ -62,6 +63,9 @@ void main(){
 // Adapt the supplied trousers shader; preserve the original wrinkle height,
 // inset pocket, lip, stitches, dye and filtered weave in rest space.
 const fragment=`
+${CHARACTER_TONE_GLSL}
+uniform vec3 uCharacterLight;
+uniform float uCharacterTone;
 uniform vec3 uColor;uniform float uPantsTop,uLayerCover;
 varying vec3 vNormal,vPos,vRest;varying vec2 vDetail;varying float vLayerCover;
 void main(){
@@ -82,7 +86,7 @@ void main(){
  vec3 C=N,px=dFdx(vPos),py=dFdy(vPos),sx=cross(py,N),sy=cross(N,px);
  float det=dot(px,sx),hx=dFdx(vDetail.x+pocketRelief),hy=dFdy(vDetail.x+pocketRelief);
  if(abs(det)>1.e-12){vec3 grad=(sx*hx+sy*hy)/det;float len=length(grad);C=normalize(N-grad*min(1.,.78/max(len,.00001)));}
- vec3 L=normalize(vec3(-.43,.69,.66));float lit=dot(C,L),band=smoothstep(-.24,.78,lit),soft=clamp(lit*.5+.5,0.,1.);
+ vec3 L=normalize(mat3(viewMatrix)*uCharacterLight);float lit=dot(C,L),band=characterToneBand(lit,uCharacterTone),soft=characterToneValue(lit,uCharacterTone);
  vec3 shade=mix(vec3(.59,.57,.55),vec3(1.01,1.00,.985),band)*(.92+.08*soft);
  vec3 phase=vRest*1010.,footprint=fwidth(phase),fade=1.-smoothstep(vec3(.55),vec3(2.9),footprint),q=sin(phase)*fade,blend=abs(N);
  blend/=max(dot(blend,vec3(1.)),.0001);
@@ -101,7 +105,7 @@ export function buildPants(T,actor,fullIndex){
  const asset=actor.pantsAsset;if(!asset)throw Error('Pants assets must be preloaded');
  const lease=acquireGarmentBinding(T,actor,asset,bindingPolicy(actor,asset),fullIndex);
  const instance=createGarmentPart(T,actor,lease,'main',(uniforms,skin)=>new T.ShaderMaterial({
-  uniforms:{...uniforms,uColor:{value:new T.Color('#806e59')},uPantsTop:{value:asset.meta.top},uLayerCover:{value:0}},
+  uniforms:{...uniforms,...characterToneUniforms(T,actor.painterlyEnvironment),uColor:{value:new T.Color('#806e59')},uPantsTop:{value:asset.meta.top},uLayerCover:{value:0}},
   vertexShader:vertex(skin),fragmentShader:fragment,side:T.DoubleSide
  }));
  instance.object.name='clothing:pants.basic-trousers';

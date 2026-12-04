@@ -309,6 +309,7 @@ export function hydrateGarmentBinding(T,actor,asset,policy,bake){
  const n=actor.bodyVertexCount,count=asset.position.length/3,slots=bake.slots;
  if(bake.version!==1||bake.revision!==policy.bakeRevision||bake.policy!==policy.bakeId||bake.bodyVertices!==n||bake.vertices!==count||bake.indices!==asset.index.length||![4,8].includes(slots)||JSON.stringify(bake.bones)!==JSON.stringify(actor.bones.map(b=>b.name)))throw Error('Garment bake does not match asset or rig');
  const rest=unpackBake(bake.rest,Float32Array,count*3),actual=unpackBake(bake.actual,Uint8Array,count*slots),skinWeight=unpackBake(bake.skinWeight,Float32Array,count*slots);
+ if(policy.restoreAuthoredRest)for(let i=0;i<count;i++)if(policy.restoreAuthoredRest(i,asset))rest.set(asset.position.subarray(i*3,i*3+3),i*3);
  if(rest.some(v=>!Number.isFinite(v))||actual.some(i=>i>=actor.bones.length)||skinWeight.some(w=>!Number.isFinite(w)||w<0||w>1.00001))throw Error('Invalid garment bake weights');
  for(let i=0;i<count;i++){let sum=0;for(let j=0;j<slots;j++)sum+=skinWeight[i*slots+j];if(Math.abs(sum-1)>1e-5)throw Error('Unnormalized garment bake weights');}
  const matrix=values=>{if(!Array.isArray(values)||values.length!==16||values.some(v=>!Number.isFinite(v)))throw Error('Invalid garment bake reference matrix');return new T.Matrix4().fromArray(values);};

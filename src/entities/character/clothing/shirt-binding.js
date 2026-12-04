@@ -28,6 +28,8 @@ export const SHIRT_BINDING_POLICY=Object.freeze({
   weights[upper]=arm;
  },
  fit(i,asset){return channels(asset,i).kind<2;},
+ // Unfitted authored collar surfaces are authoritative over historical baked rest positions.
+ restoreAuthoredRest(i,asset){return channels(asset,i).kind===2;},
  smoothing:10,
  gradientLimit:12,
  poseLinearBlend:0.25,

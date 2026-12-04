@@ -2,7 +2,7 @@
  * Version changes force a clean install; network-first fetches also refresh unchanged-SW deployments.
  * Never serve cached HTML or JS while the network returns a successful newer response.
  */
-const VERSION = 'sernbeld-pwa-265';
+const VERSION = 'sernbeld-pwa-266';
 const PREFIX = 'sernbeld-pwa-';
 const SHELL = VERSION + '-shell';
 const RUNTIME = VERSION + '-runtime';
@@ -55,7 +55,7 @@ const OFFLINE_FILES = [
   './src/entities/character/studio-geometry.js',
   './src/entities/character/studio-model.js',
   './src/entities/character/clothing/registry.js',
-  './src/entities/character/clothing/collar.js',
+  './src/entities/character/clothing/collar.js', './src/entities/character/clothing/female-collar-fit.js',
   './src/entities/character/clothing/shirt.js',
   './src/entities/character/clothing/shirt-binding.js',
   './src/entities/character/clothing/garment-binding.js',
@@ -99,7 +99,7 @@ const OFFLINE_FILES = [
   './styles/world-map.css', './styles/skill-workbench.css', './styles/main-menu.css', './styles.css'
 ];
 const OPTIONAL_FILES = new Set([
-  './assets/models/skeleton/skeleton_guard.glb', './assets/models/weapons/skeleton_soldier_sword.glb',
+  './assets/models/skeleton/skeleton_guard.glb', './assets/models/skeleton/skeleton_guard_ivory.glb', './assets/models/weapons/skeleton_soldier_sword.glb',
   './assets/models/weapons/skeleton_archer_bow.glb', './assets/models/weapons/skeleton_mage_staff.glb', './assets/models/weapons/skeleton_king_open_grimoire.glb',
 ]);
 const absolute = path => new URL(path, BASE).href;

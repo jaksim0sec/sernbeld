@@ -42,3 +42,8 @@ Extracted the exact vendor WebGLObjects implementation and verified the renderer
 ### Renderer frame ID correction (2026-12-01)
 
 Moved the vendored r180 frame-counter increment ahead of XR/scene projection, preserving the same ID for projection, shadow and color passes. Regenerated game.js by exact source concatenation. No change to shadow cadence, garment weights, pose math, masks, geometry or animation. Added a mandatory world-performance regression extracting the real WebGLObjects implementation and the real renderer stage order. It checks 24 consecutive poses at each shadow interval 0/1/2/3/5 (including shared skeletons), exactly one skeleton update per frame. Baseline RED on stale skeleton; patched V8 regression PASS (120 frame samples). Existing bundle source equality checked; PWA shell version advanced. Browser/mobile, full native Node suite and deployment are NOT RUN in the connector environment (checkout network unavailable); visual quality and existing garment gates remain open.
+
+
+## 여성 카라 소실 원인 및 재피팅 (2026-12-04)
+- 실제 현재 Studio 기본 여성 인체를 의상 bake의 기준 자세로 변환, 원본 카라 표본 945개 중 941개가 피부 안쪽(중앙 간격 -17.34mm). 남성 945개 중 내부 0, 중앙 +3.23mm. 기존 카라 데이터와 장착 및 5,152면은 정상 존재. 기존 여성 원본 피팅 기준이 현재 인체 목 단면과 불일치.
+- 현재 실제 목/머리 피벗과 인체 표면으로 기존 fitCollarSurface를 재실행, 카라 2,835정점·5,152면 동일 토폴로지에 재배치. 최소 표면 샘플 간격 +2.665mm, 퇴화/비다양체 0. 기존 색/상의/남성 데이터 보존, 원본 소스 asset 로드 시 국소 패치, 기존 bake의 카라 rest도 같은 위치로 갱신. 기존 스킨 가중치는 유지. 기준 자세 geometry PASS; 실제 WebGL, 움직이는 목, LOD/실기기 검증 NOT RUN.

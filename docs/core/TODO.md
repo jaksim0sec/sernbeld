@@ -99,3 +99,5 @@
 - [ ] **순환 슬롯 전투 개편** ([SKILL-001](../tasks/active/SKILL-001.md) / T1~T2): V3 실월드·랩 UI/저장/순환 연결. 9e5ad22 Chromium UI/기본 순환 PASS, d72123d 코어 PASS(45/46, 기존 garment PARTIAL). 예약 입력·진단 중복·랩 삭제 복원 결함 수정 및 악의적 브라우저 회귀 추가. 최신 SHA Chromium·실기기 확인 필요. 사용자 지시로 밸런스는 논리 검토(수치 조정 근거 없으면 유지), 실제 판정·자원·모션 회귀 유지. STAT-001 독립 검증 보존.
 
 - [ ] **상급 해골 조형 검토 및 런타임 적합성 (BONE-001)**: [8등신 조형 2차안](../references/skeleton-proportions/README.md#high-rank--form-refinement-without-species-redesign-2026-12-04)의 종족 정체성·실루엣 사용자 평가 후 장착, 기존 리그 모션, 교차/충돌, 게임 셰이더 및 실기기 확인. 승인 전 원본 런타임 보존.
+
+- [ ] **공용 캐릭터 2톤 및 여성 카라 실게임 확인**: [RENDER-001](../tasks/active/RENDER-001.md), [GARMENT-001](../tasks/active/GARMENT-001.md). 동일 장면 플레이어/NPC/정찰대, 낮·밤·그늘, 여자 목 회전/LOD/시각 및 S22급 검증. 선택한 랩 프리셋과 비교.

@@ -1,3 +1,4 @@
+import {CHARACTER_TONE_GLSL,characterToneUniforms} from '../../render/materials/painterly-standard.js';
 import {gaitPhaseStep,gripFrame} from './avatar-motion.js';
 import {createSchoolyardMotion} from './schoolyard-motion.js';
 import {createClothingController} from './clothing/registry.js';
@@ -119,7 +120,7 @@ export function createStudioModel(T, factory, profile, {scale=1,clothing=true,pa
  // Keep the model's original pivot coordinate system. Feet, not the pelvis, anchor the actor.
  model.scale.setScalar(units);model.position.y=-geometry.boundingBox.min.y*units;
  const vecColor=hex=>new T.Color(hex);
- const uniforms={uSkinLight:{value:vecColor(palette.light)},uSkinShadow:{value:vecColor(palette.shadow)},
+ const uniforms={...characterToneUniforms(T,painterlyEnvironment),uSkinLight:{value:vecColor(palette.light)},uSkinShadow:{value:vecColor(palette.shadow)},
   uHeadOffset:{value:new T.Vector3(...data.headOffset.map(x=>x/1428))},uHeadScale:{value:new T.Vector3(...data.face.scale.map(x=>x/(32*1428)))},
   uCheekCenter:{value:new T.Vector3(...cheek)},uBlushColor:{value:vecColor(blush.color)},uBlushStrength:{value:blush.strength},
   uHeadForward:{value:new T.Vector3(0,0,1)},uFirst:{value:0},uClothCover:{value:0}};
@@ -148,6 +149,9 @@ export function createStudioModel(T, factory, profile, {scale=1,clothing=true,pa
  uniform vec3 uSkinLight,uSkinShadow,uHeadForward,uCheekCenter,uBlushColor;
  uniform float uBlushStrength,uFirst,uClothCover;
  ${STUDIO_SKIN_TONE_GLSL}
+ ${CHARACTER_TONE_GLSL}
+ uniform vec3 uCharacterLight;
+ uniform float uCharacterTone;
  void main(){
   if(uFirst>.5&&vArm<.5)discard;
   if(uClothCover>.5&&vCovered>.999)discard;
@@ -155,7 +159,7 @@ export function createStudioModel(T, factory, profile, {scale=1,clothing=true,pa
   float neckMask=smoothstep(.22,.31,vLocal.z)*(1.-smoothstep(.24,.36,abs(vLocal.x)))*smoothstep(-.66,-.58,vLocal.y)*(1.-smoothstep(.02,.14,vLocal.y));
   wn=normalize(mix(wn,uHeadForward,neckMask*.38));
   vec3 vn=normalize(mat3(viewMatrix)*wn);
-  float tone=studioSkinTone(dot(vn,normalize(vec3(-.42,.68,.61))),vLocal.y);
+  float tone=characterToneBand(dot(wn,normalize(uCharacterLight)),uCharacterTone);
   vec3 skin=mix(uSkinShadow,uSkinLight,tone);
   float chin=smoothstep(.14,.30,vLocal.z)*(1.-smoothstep(.16,.34,abs(vLocal.x)))*smoothstep(.14,.26,-vLocal.y)*(1.-smoothstep(.30,.46,-vLocal.y));
   float bridge=smoothstep(.18,.30,vLocal.z)*(1.-smoothstep(.24,.42,abs(vLocal.x)))*smoothstep(.34,.46,-vLocal.y)*(1.-smoothstep(.52,.66,-vLocal.y));

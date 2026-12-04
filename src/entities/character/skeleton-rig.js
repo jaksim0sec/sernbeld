@@ -2,7 +2,7 @@ import {gaitPhaseStep} from './avatar-motion.js';
 
 const sides=['left','right'];
 const degrees=Math.PI/180;
-const asset=new URL('../../../assets/models/skeleton/skeleton_guard.glb',import.meta.url);
+const asset=new URL('../../../assets/models/skeleton/skeleton_guard_ivory.glb',import.meta.url);
 export const loadSkeletonRig=load=>load(asset.href).then(gltf=>gltf.scene);
 
 export function createSkeletonRig(T,template){

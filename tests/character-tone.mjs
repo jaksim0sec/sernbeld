@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {CHARACTER_TONE_MODE,CHARACTER_TONE_GLSL,characterToneDefines,characterToneUniforms} from '../src/render/materials/painterly-standard.js';
+assert.equal(CHARACTER_TONE_MODE,2);
+assert.deepEqual(characterToneDefines('bone'),{CHARACTER_TONE_MODE:2});
+assert.deepEqual(characterToneDefines('creature'),{CHARACTER_TONE_MODE:2});
+assert.deepEqual(characterToneDefines('world'),{});
+assert.ok(CHARACTER_TONE_GLSL.includes('smoothstep(.065,.135,d)'));
+assert.ok(CHARACTER_TONE_GLSL.includes('smoothstep(.465,.535,d)'));
+assert.ok(CHARACTER_TONE_GLSL.includes('mix(.58,1.'));
+const sun={value:{}};assert.equal(characterToneUniforms({}, {uSunDir:sun}).uCharacterLight,sun);
+console.log('Character tone profile / shared direction: PASS');

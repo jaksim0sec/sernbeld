@@ -1,3 +1,4 @@
+import {characterToneDefines} from './materials/painterly-standard.js';
 // Feed glTF diffuse inputs into the existing world toon/atmosphere shader.
 // glTF colors are linear; makeLitMaterial expects display-space albedo.
 // Convert once on template load and retain the original GLB and textures.
@@ -51,7 +52,7 @@ export function createWorldAssetMaterialAdapter(T,makeLitMaterial){
    uniforms.uAssetEmission={value:display(source.emissive.clone().multiplyScalar(source.emissiveIntensity))};
    head+='uniform vec3 uAssetEmission;';body+='extra+=uAssetEmission;';
   }
-  const material=makeLitMaterial({uniforms,head,vhead,vbody,body,side:source.side,surfaceProfile:profile});
+  const material=makeLitMaterial({uniforms,head,vhead,vbody,body,side:source.side,surfaceProfile:profile,defines:characterToneDefines(profile)});
   if(texture)material.uniforms.uAssetMap.value=texture;
   material.name=source.name;
   material.visible=source.visible;

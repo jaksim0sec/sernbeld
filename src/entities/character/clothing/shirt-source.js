@@ -1,3 +1,4 @@
+import {restoreFemaleCollar} from './female-collar-fit.js';
 // Compact pre-baked reference shirt. Shared CPU asset; no per-NPC downloads.
 const root=new URL('../../../../assets/models/clothing/shirt-v1/',import.meta.url);
 function decompressBlock(src,size){
@@ -48,7 +49,8 @@ export async function loadShirtRuntime(sex,fetchImpl=fetch){
   if(!Array.isArray(meta.partBlobSha1)||meta.partBlobSha1.length!==meta.parts.length||meta.partBlobSha1.some(h=>typeof h!=='string'||!/^[a-f0-9]{40}$/.test(h)))throw Error('Invalid shirt integrity metadata');
   const parts=await Promise.allSettled(meta.parts.map((path,i)=>read(path,meta.partBlobSha1[i])));
   const failed=parts.find(p=>p.status==='rejected');if(failed)throw failed.reason;
-  return decodeShirtRuntime(meta,parts.map(p=>p.value).join(''));
+  const asset=decodeShirtRuntime(meta,parts.map(p=>p.value).join(''));
+  return sex==='female'?restoreFemaleCollar(asset):asset;
  }
  try{return await load(null);}catch(first){
   try{return await load(Date.now().toString(36));}catch(last){throw Error('Shirt '+sex+' load failed: '+last.message+' (first: '+first.message+')',{cause:last});}

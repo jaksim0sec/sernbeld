@@ -15,7 +15,24 @@ export const PAINTERLY_PROFILES = Object.freeze({
   metal:profile([.05,.55,.35,.65],[1,.8],'local'),
   creature:profile([.2,.75,.55,.75],[1,.85],'local')
 });
+// Character tone core. The reviewed lab used edge .10, softness .035, shadow .58.
+export const CHARACTER_TONE_MODE = 2;
+export const CHARACTER_TONE_GLSL = `
+float characterToneBand(float d,float mode){
+ float a=smoothstep(.065,.135,d);
+ if(mode<2.5)return a;
+ float b=smoothstep(.465,.535,d);
+ return .52*a+.48*b;
+}
+float characterToneValue(float d,float mode){return mix(.58,1.,characterToneBand(d,mode));}
+`;
+export function characterToneUniforms(T,environment){
+ return {uCharacterLight:environment?.uSunDir??{value:new T.Vector3(-.3838,.7431,.5481).normalize()},uCharacterTone:{value:CHARACTER_TONE_MODE}};
+}
+export function characterToneDefines(profile){return profile==='bone'||profile==='creature'?{CHARACTER_TONE_MODE}:{};}
+
 export const PAINTERLY_GLSL = `
+${CHARACTER_TONE_GLSL}
 uniform vec3 uSunDir,uSunCol,uShade,uSkyTint,uLampCol;
 uniform float uTime,uWarm,uDay,uHazeK,uFogDens,uFogFall,uHazeMul,uUnderwaterSurface;
 uniform float uPBrush,uPViolet,uPBand,uPHemi,uPHaze,uPGrade,uPLamp,uPWater;
@@ -44,6 +61,10 @@ vec3 paintGrade(vec3 c,float strength){
 // wp is the actual world position; bp is stable surface space for moving actors.
 vec3 paintLight(vec3 wp,vec3 bp,vec3 alb,vec3 N,float sh,float ao,float eN,vec4 p){
   float ndl=dot(N,uSunDir),diffuse=max(ndl,0.);
+#ifdef CHARACTER_TONE_MODE
+  // Same band and display-space dark value as the selected lab. Day/night and shadow stay shared.
+  vec3 col=alb*mix(.58,1.,characterToneBand(ndl,float(CHARACTER_TONE_MODE))*sh)*mix(.38,1.,clamp(uDay,0.,1.))*mix(.66,1.,ao);
+#else
   float brushWeight=p.x*uPBrush;
   float brush=.5;
   if(brushWeight>0.) brush=texture2D(uNoise,bp.xz*.11+bp.y*.07).a*.6+texture2D(uNoise,vec2(bp.x+bp.z,bp.y)*.33).b*.4;
@@ -60,6 +81,7 @@ vec3 paintLight(vec3 wp,vec3 bp,vec3 alb,vec3 N,float sh,float ao,float eN,vec4 
   vec3 fillNew=alb*mix(vec3(.12,.10,.06)*uSunCol,uShade*vec3(.15,.18,.23),N.y*.5+.5)*.55;
   col+=mix(fillOld,fillNew,p.w*uPHemi); col*=mix(.66,1.,ao);
   col+=vec3(.10,.06,0.)*uWarm*lit*(1.-smoothstep(0.,.6,ndl))*.6;
+#endif
   float night=(1.-smoothstep(.35,.95,uDay))*uPLamp;
   if(night>.001){
     float pool=0.; vec3 glass=vec3(0.);
@@ -141,7 +163,7 @@ export function createPainterlyMaterial(T,environment,{profile:kind='world',colo
   const uniforms=T.UniformsUtils.merge([T.UniformsLib.lights]);
   Object.assign(uniforms,environment,{uBase:{value:new T.Color(color)},uProfile:{value:new T.Vector4(...p.light)},uAtmos:{value:new T.Vector2(...p.atmos)},uMap:{value:map},uMapTransform:{value:map?.matrix??new T.Matrix3()}});
   if(map?.matrixAutoUpdate)map.updateMatrix();
-  const mat=new T.ShaderMaterial({lights:true,side,vertexColors,uniforms,toneMapped:false,defines:{...(map?{PAINT_MAP:1}:{}),...(p.space==='local'?{PAINT_LOCAL:1}:{})},vertexShader:`
+  const mat=new T.ShaderMaterial({lights:true,side,vertexColors,uniforms,toneMapped:false,defines:{...characterToneDefines(kind),...(map?{PAINT_MAP:1}:{}),...(p.space==='local'?{PAINT_LOCAL:1}:{})},vertexShader:`
 #include <common>
 #include <shadowmap_pars_vertex>
 #include <skinning_pars_vertex>
@@ -213,9 +235,9 @@ export function applyPainterlyCharacterFinish(T,material,environment,kind,{posit
  material.fragmentShader='varying vec3 vPainterlyWorld;\nuniform vec4 uPaintSurface;uniform vec2 uPaintAtmos;\n'+PAINTERLY_GLSL+material.fragmentShader.replace('#include <colorspace_fragment>',`
  vec3 paintBase=paintDisplay(gl_FragColor.rgb);
  vec3 paintN=normalize(transpose(mat3(viewMatrix))*normalize(${normal}));
- vec3 paintSurface=paintLight(vPainterlyWorld,${local},paintBase,paintN,1.,1.,0.,uPaintSurface);
+ vec3 paintSurface=${kind==='cloth'?'paintBase*mix(.38,1.,clamp(uDay,0.,1.))':`paintLight(vPainterlyWorld,${local},paintBase,paintN,1.,1.,0.,uPaintSurface)`};
  float paintMix=clamp((${strength})+.20*(1.-uDay),0.,1.);
- vec3 paintLit=mix(paintBase*uSunCol,paintSurface,paintMix);
+ vec3 paintLit=${kind==='cloth'?'paintSurface':`mix(paintBase*uSunCol,paintSurface,paintMix)`};
  ${kind==='cloth'?`
  // Keep the garment dye as the dominant chroma while retaining light intensity and relief.
  vec3 paintDye=paintBase*(paintLum(paintLit)/max(paintLum(paintBase),1.e-4));
