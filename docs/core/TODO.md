@@ -49,6 +49,8 @@
 
 ## P2 · 콘텐츠와 플레이 품질
 
+- [ ] **월드 3대 권역 및 환경 디자인** ([기획 기록](../content/world-region-design.md), [카탈로그](../catalog/world-region-design.json)): 합의된 큰 배치·산지 보존·고대 석재 지면 원칙을 유지하고, 실제 보정 지형 기준 권역 경계·동선·공개 지명·랜드마크·도시 부지와 식생/지면 아트 규격을 별도 확정한다. 자연권역 콘텐츠 및 성소 상세 미확정; 사용자 합의 전 런타임 제작 착수 금지. 구현 후 실제 시각·이동·모바일 성능 검증.
+
 - [ ] **훈련용 장비 4종 장착·경제 검증**: [카탈로그](../catalog/training-weapons.json), [제작 선례](../references/TRAINING_WEAPON_ART.md). 승인 GLB 전달 완료(6d2b74f), 원본 보존·신규 하급 아이템 정의·임시 SVG·장착 로더 연결. 실제 브라우저 시각·그립/수납·PWA·기존 저장 상점 및 임시 밸런스 검증 대기. 창은 별도; 견습검과 임시 대검·활·마법봉은 정식 장비로 이관.
 - [ ] **정식 아이템 에셋 제작: 훈련용 목검 (training_sword)** — 임시 SVG `icon.svgPath` in `src/entities/character/training-weapons.js`; 승인 GLB 등록, 정식 아이콘 교체 및 장착/표시 검증; [카탈로그](../catalog/training-weapons.json).
 - [ ] **정식 아이템 에셋 제작: 훈련용 대검 (training_greatsword)** — 임시 SVG `icon.svgPath` in `src/entities/character/training-weapons.js`; 승인 GLB 등록, 정식 아이콘 교체 및 장착/표시 검증; [카탈로그](../catalog/training-weapons.json).
