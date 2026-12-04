@@ -15,9 +15,13 @@
       "docs/references/skeleton-proportions/skeleton_mid_minor.glb",
       "docs/references/skeleton-proportions/tier-minor.mjs",
       "docs/references/skeleton-proportions/tier-minor-comparison.png",
-      "docs/references/skeleton-proportions/low-mid-minor-comparison.png"
+      "docs/references/skeleton-proportions/low-mid-minor-comparison.png",
+      "docs/references/skeleton-proportions/skeleton_mid_femur.glb",
+      "docs/references/skeleton-proportions/mid-femur-comparison.png",
+      "docs/references/skeleton-proportions/tier-femur-comparison.png",
+      "docs/references/skeleton-proportions/mid-femur.mjs"
     ],
-    "approval": "Minor mid-rank review candidate; visual and runtime approval open; previous candidates retained.",
+    "approval": "Femur follow-up review candidate; previous models retained; visual and runtime approval open.",
     "checks": [
       {
         "criterion": "Character style and hardware validation",
@@ -36,6 +40,11 @@
       },
       {
         "criterion": "Minor mid adjustment: dimensions, preserved hierarchy/colors/indices and actual three-view render",
+        "result": "PARTIAL",
+        "evidence": "docs/references/skeleton-proportions/README.md"
+      },
+      {
+        "criterion": "Femur-only shaft expansion, preserved pivots and other meshes, actual three-view render",
         "result": "PARTIAL",
         "evidence": "docs/references/skeleton-proportions/README.md"
       }

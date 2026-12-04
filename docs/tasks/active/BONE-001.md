@@ -119,3 +119,8 @@ User accepted only the direction of v2, not its final shape. [Stage 1 proportion
 ## 하·중급 국소 조정 (2026-12-04)
 
 [독립 하·중급 GLB 및 계층 비교](../../references/skeleton-proportions/README.md#minor-lowmid-rank-adjustment-2026-12-04). 하급 기존 대비 균일 95% (1.156→1.098m), 중급 대퇴골·정강이 축 직교 두께 4~12% 보강, 높이·관절·다른 메시 보존. 상급 및 런타임 변경 없음. 격리 JS 수치·구조 PASS, CPU 시각 PARTIAL; 게임·장착·동작·실기기·인프라 NOT RUN. 정확한 변형 강도는 잠정, 사용자 평가 대기.
+
+
+## 중급 대퇴골 추가 보강 (2026-12-04)
+
+[대퇴골 후속 GLB 및 비교](../../references/skeleton-proportions/README.md#mid-rank--femur-shaft-follow-up-2026-12-04). 기존 중급 대비 대퇴골 중앙 축 직교 두께 최대 35% 추가, 중앙 표본 평균 반경 26.06→35.05mm. 정강이 등 다른 메시, 키, 관절 위치, 하·상급, 런타임 유지. 격리 JS 구조 PASS, 실제 CPU 시각 PARTIAL; 게임·실기기·인프라 NOT RUN.

@@ -82,5 +82,12 @@
     "shaftRadialScale": 1.12,
     "jointRadialScale": 1.04,
     "status": "minor thickness review; joint locations unchanged"
+  },
+  "midFemurReview": {
+    "source": "skeleton_mid_minor.glb",
+    "height": 1.6145376202464106,
+    "heads": 5.36149824804286,
+    "peakAdditionalFemurRadialScale": 1.35,
+    "status": "follow-up review; all pivots and non-femur meshes unchanged"
   }
 }
