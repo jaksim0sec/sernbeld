@@ -8,7 +8,7 @@ const groups = {
   build: [['tools/build-game.mjs','--check'], ['--check','game.js'],
     ['tools/optimize-characters.mjs','--check'], ['tools/bake-garments.mjs','--check'],
     ['tests/infra-contract.mjs'], ['tools/check-infra.mjs'], ['tools/build-ecology-prototypes.mjs','--check']],
-  core: ['foundation', 'durable-items', 'shared-items', 'training-weapons', 'region-lifecycle', 'lab-training-target', 'combat-resolver', 'combat-control', 'wildlife-removal',
+  core: ['foundation', 'durable-items', 'shared-items', 'training-weapons', 'presentation-regression', 'region-lifecycle', 'lab-training-target', 'combat-resolver', 'combat-control', 'wildlife-removal',
     'skill-engine', 'skill-library', 'skill-runner', 'skill-cycle', 'skill-orbit',
     'startup-runtime', 'pwa-startup', 'pwa-orientation', 'npc-dialogue', 'npc-participation', 'living-world-state', 'npc-scheduler', 'npc-movement', 'resident-activity', 'world-society', 'npc-conversation', 'living-world-runtime', 'living-world-integration'].map(name => ['tests/' + name + '.mjs']),
   clothing: ['studio-model', 'reference-hair', 'character-assembly', 'schoolyard-ik', 'schoolyard-motion',

@@ -4,6 +4,7 @@ import {interruptsPlayerCast,poseCombatReaction} from './combat-reaction.js';
 import {applyCombatReaction} from '../../core/combat-resolver.js';
 import {normalizeStudioCharacter} from './appearance.js';
 import {pivotFootTarget} from './schoolyard-motion.js';
+import {createWeaponDissolve} from './weapon-dissolve.js';
 import {createCarryPresentation,carryActivity,applyWeaponCarry,applyFirstPersonCarry} from './weapon-carry.js';
 import {animatePlayer,armTargets,mountWeapon,poseGrip,poseSurfaceHand,fitSurfaceHandReach,guideSurfacePole} from './avatar-motion.js';
 const ONE_HANDED_WEAPONS=new Set(['apprentice_dagger','training_sword','woodcutter_axe']);
@@ -421,7 +422,7 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
    item.userData.len=Math.max(.15,item.geometry.boundingBox.max.y);
    mountWeapon(T,actor,side,item);
    item.frustumCulled=false;item.castShadow=true;
-   actor.B['hand_'+side].add(item);weapons[side]=item;carryStates[side]=createCarryPresentation();
+   actor.B['hand_'+side].add(item);weapons[side]=item;carryStates[side]=createCarryPresentation();carryStates[side].dissolve=createWeaponDissolve(T,item);
   }
  }
  function setProfile(raw){
@@ -521,8 +522,8 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
   const activity=carryActivity(player),carryFrames={};
   for(const side of ['right','left'])if(weapons[side]){
    const f=carryFrames[side]=carryStates[side].update(dt,activity,Math.hypot(player.vel.x,player.vel.z),runSpeed);
-   // Legacy production meshes share a material; never fade the world material.
-   weapons[side].visible=!activity&&(!!combat.swing||f.visible>.001);
+   // The actual instance owns the transition, not the hidden reference prop.
+   carryStates[side].dissolve.set(!activity&&combat.swing?1:f.visible);
   }
   actor.group.visible=walking;actor.setFirst(firstPerson);actor.setShadow(!firstPerson);
   if(!walking){gestureLab?.updateTraversal(dt,combat);poseActor=null;poseBlend=null;lastTraversal=null;bodyCut=null;bodyY=null;bodyGrounded=false;bodyVelocity=0;runHeadState=null;cameraCut=null;turnFeet={};gaitFeet={};treadFeet={};return;}

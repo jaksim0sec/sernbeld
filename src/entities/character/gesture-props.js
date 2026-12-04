@@ -1,6 +1,7 @@
 // Sernbeld combat motion lab.html: direct source transplant, visual-only.
 // Original ranges: 669–701, 887–1579, 1618–2597, 2601–2697, 2716–2821,
 // 2991–3000, 3397–3416, 3600–3657. No production combat or collision authority.
+import {createWeaponDissolve} from './weapon-dissolve.js';
 import {mountWeapon} from './avatar-motion.js';
 import {gesturePalmFrame} from './gesture-retarget.js';
 import {resolveManaNature,tintMagicColor} from '../../core/mana-natures.js';
@@ -2127,11 +2128,11 @@ function smoothPts(pts) {
  function disposeOne(o){if(!o||disposed.has(o))return;disposed.add(o);o.dispose?.();}
  function disposeGroup(g){if(!g)return;g.removeFromParent();g.traverse(o=>{if(o.isMesh){disposeOne(o.geometry);for(const m of [].concat(o.material??[]))disposeOne(m);if(o.isSkinnedMesh&&o.userData.previewSkeleton)disposeOne(o.skeleton);}});}
  function hold(g,side){g.userData.handleY=0;mountWeapon(THREE,actor,side,g);actor.B['hand_'+side].add(g);attached.push(g);return g;}
- let equippedPresentation=null;
+ let equippedPresentation=null,equippedDissolve=null;
  function originalWeapon(type){
   if(!type||type==='none')return;
   const W=new Weapon(type);W.group.name='gesture-source-weapon';W.group.userData.sourceWeapon=type;hold(W.group,type==='bow'?'left':'right');W.setDissolve(1);
-  if(presentationWeapon){equippedPresentation=presentationWeapon();if(!equippedPresentation)throw Error('Registered equipment presentation unavailable: '+type);for(const child of W.group.children)if(child!==W.arrow&&child!==W.strA&&child!==W.strB)child.visible=false;equippedPresentation.position.y=-(equippedPresentation.userData.handleY??0);W.group.add(equippedPresentation);}
+  if(presentationWeapon){equippedPresentation=presentationWeapon();if(!equippedPresentation)throw Error('Registered equipment presentation unavailable: '+type);for(const child of W.group.children)if(child!==W.arrow&&child!==W.strA&&child!==W.strB)child.visible=false;equippedPresentation.position.y=-(equippedPresentation.userData.handleY??0);W.group.add(equippedPresentation);equippedDissolve=createWeaponDissolve(THREE,equippedPresentation);}
    const at=W.atWorld.bind(W),tip=W.tipWorld.bind(W),base=W.baseWorld.bind(W);
   // World casts keep the owned mesh visible. The source weapon is an invisible
   // FX anchor; sample the real blade geometry for trails instead of substituting it.
@@ -2391,7 +2392,7 @@ function smoothPts(pts) {
   DIR.trail?.stop();castPalette=null;castOwner=null;castAim=null;onCombatQuery=null;tail=0;SCREEN.hitstop=0;
   if(persistent)for(const [u,value] of glowMaterials)u.copy(value);
   if(!persistent){for(const g of attached)g.visible=false;return;}
-  settling=true;const W=DIR.wpn;if(W){W.setDissolve(1);W.u.uWGlow.value=0;W.u.uSweep.value=-9;
+  settling=true;const W=DIR.wpn;if(W){W.setDissolve(1);equippedDissolve?.set(1);W.u.uWGlow.value=0;W.u.uSweep.value=-9;
    if(W.kind==='bow'){W.nock=false;W.drawT=0;W.draw=0;W.twang=0;W.str.mid.copy(W.str.rest);W.layString();}}
  }
  function idle(dt){
@@ -2400,7 +2401,7 @@ function smoothPts(pts) {
  }
  function setCarryVisibility(value,event){
   const W=DIR.wpn;if(!W)return;
-  W.setDissolve(value);
+  W.setDissolve(value);equippedDissolve?.set(value);
   if(!event||quality===0)return;
   syncEffectAnchors();const reveal=event==='reveal',count=reveal?6:5;
   const col=({sword:'#9ff0d8',greatsword:'#ffb36a',bow:'#ffd36e',wand:'#b9a8ff'})[W.kind]??'#fff3c4';

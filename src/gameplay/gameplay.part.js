@@ -10,6 +10,7 @@ import {resolveNpcAppearance} from './src/entities/character/appearance.js';
 import {advanceTurn,combatTurn,locomotionTurn,nearestTurn,turnFrameTime} from './src/entities/character/presentation-turn.js';
 import {loadCombatReactions,startCombatReaction,advanceCombatReaction,reactionLocked,interruptsPlayerCast,poseCombatReaction} from './src/entities/character/combat-reaction.js';
 import {createCharacterRuntime,initialViewPitch,THIRD_PERSON_DEFAULT_PITCH} from './src/entities/character/studio-integration.js';
+import {createPreviewScene} from './src/render/preview-scene.js';
 import {mountWeapon as mountBagPreviewWeapon} from './src/entities/character/avatar-motion.js';
 import {applyWeaponCarry as applyBagPreviewCarry,hasCarryPose as hasBagPreviewCarry} from './src/entities/character/weapon-carry.js';
 import {motionManifest,readMotionState,measureRig,capturePose,createMotionTrace,sampleLabGround,replayMotion} from './src/entities/character/motion-experiment.js';
@@ -9119,10 +9120,10 @@ async function boot() {
   ui.onItemPreview=async(id,canvas)=>{
     const def=ITEMS[id],gather=Object.values(GATHER).find(g=>g.item===id);
     if(!def||(!gather&&def.kind!=="weapon"))return null;
-    let model=null,target=null,ownedMaterial=null,disposed=false;
+    let model=null,target=null,ownedMaterial=null,preview=null,disposed=false;
     const dispose=()=>{
       if(disposed)return;disposed=true;
-      target?.dispose();model?.removeFromParent();model?.geometry.dispose();ownedMaterial?.dispose();
+      target?.dispose();preview?.dispose();model?.removeFromParent();model?.geometry.dispose();ownedMaterial?.dispose();
       canvas.onpointerdown=canvas.onpointermove=canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=canvas.onkeydown=null;
     };
     try{
@@ -9135,7 +9136,7 @@ async function boot() {
         if(model.userData.assetReady&&!(await model.userData.assetReady))throw Error("Equipment asset failed");
       }
       if(!canvas.isConnected){dispose();return null;}
-      const previewScene=new Scene();previewScene.add(model);model.updateMatrixWorld(true);
+      preview=createPreviewScene(three_module_exports,model,shared);const previewScene=preview.scene;
       const bounds=new Box3();
       model.traverseVisible(o=>{
         if(o.isMesh&&o.material?.visible!==false){
@@ -9170,14 +9171,14 @@ async function boot() {
   // A separate actor and render target keep the live character and Save untouched.
   ui.onBagPreview=async id=>{
     const def=ITEMS[id],side=def.preferredSlot??"right";
-    let actor=null,weapon=null,target=null;
+    let actor=null,weapon=null,target=null,preview=null;
     try{
       actor=makeCharacter(avatars.profile);actor.setLOD(0);actor.setShadow(false);
       weapon=makeEquipmentMesh(def,view.mat);if(!weapon)throw Error("Missing equipment model");
       if(weapon.userData.assetReady&&!(await weapon.userData.assetReady))throw Error("Equipment asset failed");
       mountBagPreviewWeapon(three_module_exports,actor,side,weapon);actor.B["hand_"+side].add(weapon);
       applyBagPreviewCarry(three_module_exports,actor,hasBagPreviewCarry(def.model)?def.model:"sword",{weight:1,activity:null,speed:0},{side});
-      const previewScene=new Scene();previewScene.add(actor.group);actor.group.updateMatrixWorld(true);
+      preview=createPreviewScene(three_module_exports,actor.group,shared);const previewScene=preview.scene;
       const center=new Vector3(0,PLAYER.height*.53,0),half=PLAYER.height*.74,aspect=0.85;
       const previewCamera=new OrthographicCamera(-half*aspect,half*aspect,half,-half,.01,20);
       previewCamera.position.copy(center).add(new Vector3(1.3,.28,3.4));previewCamera.lookAt(center);
@@ -9190,7 +9191,7 @@ async function boot() {
         for(let y=0;y<height;y++)image.data.set(pixels.subarray((height-1-y)*width*4,(height-y)*width*4),y*width*4);
         ctx.putImageData(image,0,0);return c;
       }finally{renderer.setRenderTarget(oldTarget);renderer.setClearColor(color,alpha);renderer.shadowMap.autoUpdate=shadow;}
-    }finally{target?.dispose();weapon?.removeFromParent();weapon?.geometry.dispose();actor?.dispose();}
+    }finally{target?.dispose();preview?.dispose();weapon?.removeFromParent();weapon?.geometry.dispose();actor?.dispose();}
   };
   ui.onUnequip = (id) => combat.unequip(id);
   ui.hurt(combat.hp / combat.max, 0);
@@ -9214,11 +9215,11 @@ async function boot() {
     const profile=avatars.profile,key=JSON.stringify(profile);
     if(key===portraitKey&&portraitCanvas)return portraitCanvas;
     const c=document.createElement("canvas");c.width=c.height=128;c.setAttribute("aria-hidden","true");
-    let target=null,actor=null;
+    let target=null,actor=null,preview=null;
     const previous=renderer.getRenderTarget(),color=renderer.getClearColor(new Color()),alpha=renderer.getClearAlpha(),shadow=renderer.shadowMap.autoUpdate;
     try{
       actor=makeCharacter(profile,{clothing:false});actor.setShadow(false);
-      const portraitScene=new Scene();portraitScene.add(actor.group);actor.group.updateMatrixWorld(true);
+      preview=createPreviewScene(three_module_exports,actor.group,shared);const portraitScene=preview.scene;
       const center=actor.model.localToWorld(new Vector3(...actor.data.face.focus.map(v=>v/1428)));
       const half=.145*actor.units;
       const portraitCamera=new OrthographicCamera(-half,half,half,-half,.01,20);
@@ -9230,7 +9231,7 @@ async function boot() {
       for(let y=0;y<128;y++)image.data.set(pixels.subarray((127-y)*512,(128-y)*512),y*512);
       context.putImageData(image,0,0);portraitCanvas=c;portraitKey=key;return c;
     }catch(error){console.warn("Menu portrait unavailable",error);return menuIcon("ui-person");}
-    finally{renderer.setRenderTarget(previous);renderer.setClearColor(color,alpha);renderer.shadowMap.autoUpdate=shadow;target?.dispose();actor?.dispose();}
+    finally{renderer.setRenderTarget(previous);renderer.setClearColor(color,alpha);renderer.shadowMap.autoUpdate=shadow;target?.dispose();preview?.dispose();actor?.dispose();}
   }
   ui.setTravel(body=>{
     const page=menuPages.includes(ui.menuPage)?ui.menuPage:"home";
