@@ -100,3 +100,7 @@ User accepted only the direction of v2, not its final shape. [Stage 1 proportion
 ## 상급형 기존 파츠 변형 (2026-12-04)
 
 사용자가 제공한 맨몸 정·측·후·3/4 도안으로 비례와 국소 두께만 재조정. [실제 수정 전·1차·2차 비교](../../references/skeleton-proportions/README.md#high-rank--existing-mesh-reference-refinement-2026-12-04). 신규 정점·면·파츠 없음; 10,271 vertices / 20,402 triangles 동일, 인덱스·색·계층 유지, 높이 1.90m, 7등신, 지면/노멀/유한값 검사 PASS. CPU 시각 PARTIAL, 원래 치열·손발·갈비 형태 차이 남음. 팔 기본 자세를 비교용으로 낮췄으므로 게임 모션 및 실제 기기 검증 NOT RUN. 기존 비례 모델·나머지 등급·런타임 및 WORLD-002 보존.
+
+## 사용자 표시 기반 국소 변형 (2026-12-04)
+
+[2회 실제 렌더 및 GLB](../../references/skeleton-proportions/README.md#high-rank--user-marked-local-adjustment-2026-12-04). 흉곽 상부 아치·하부 간격·대퇴 상부·발 높이 및 너비만 보정. 초록 화살표는 요추 노출 감소로 잠정 해석. 1.90m/7등신, 10,271 vertices/20,402 triangles 및 원래 인덱스·색·계층 유지. 시각 PARTIAL, 모션/실게임 NOT RUN. 런타임 유지.

@@ -80,9 +80,14 @@
       "docs/references/skeleton-proportions/skeleton_high_reference_pass1.glb",
       "docs/references/skeleton-proportions/skeleton_high_reference.glb",
       "docs/references/skeleton-proportions/high-reference-pass1.png",
-      "docs/references/skeleton-proportions/high-reference-comparison.png"
+      "docs/references/skeleton-proportions/high-reference-comparison.png",
+      "docs/references/skeleton-proportions/skeleton_high_annotated_pass1.glb",
+      "docs/references/skeleton-proportions/skeleton_high_annotated.glb",
+      "docs/references/skeleton-proportions/high-annotated-pass1.mjs",
+      "docs/references/skeleton-proportions/high-annotated-refine.mjs",
+      "docs/references/skeleton-proportions/high-annotated-comparison.png"
     ],
-    "approval": "Existing-mesh deformation review candidate; no topology change; visual and runtime approval remain open.",
+    "approval": "User-marked local deformation review candidate; no topology changes; visual and runtime approval open.",
     "checks": [
       {
         "criterion": "Actual mesh height, head count, sole and original hierarchy/color/index preservation",
@@ -96,6 +101,11 @@
       },
       {
         "criterion": "Existing geometry preserved; two-pass actual render; 7 heads and ground",
+        "result": "PARTIAL",
+        "evidence": "docs/references/skeleton-proportions/README.md"
+      },
+      {
+        "criterion": "Local annotation deformation, 7 heads and topology preserved, two render passes",
         "result": "PARTIAL",
         "evidence": "docs/references/skeleton-proportions/README.md"
       }
