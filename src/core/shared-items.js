@@ -37,6 +37,7 @@ export function extendItemDefinitions(items){
   const durable=d.kind==='weapon';
   Object.assign(d,{id,description:d.desc??d.name,category:d.category??(durable?'household':'biological'),
    usageType:durable?'long_use':'short_consumable',ownershipMode:durable?'unique':'lot',
+   ...(durable?{preferredSlot:d.preferredSlot??(d.model==='bow'?'left':'right')}:{}),
    tags:d.tags??(id==='field_herb'?['material.plant','purpose.medicine']:[]),
    capabilities:[{capabilityId:durable?'equip':'ingredient'}],skillLinks:d.skillLinks??[],
    baseValue:d.value,baseStats:durable?{dmg:d.dmg,rate:d.rate,reach:d.reach}:{},
@@ -122,14 +123,27 @@ export function createItemRuntime(save,getDefinitions,events){
  }
  const state=()=>save.data.itemEconomy??migrate(save.data);
  const count=(id,actor=player)=>{const s=state();return s.records.filter(r=>r.definitionId===id&&owns(holding(s,r.id),actor)&&r.usageType!=='permanent').reduce((n,r)=>n+qty(r),0)};
+ function playerQuantities(s){
+  const owners=new Set(s.holdings.filter(h=>owns(h,player)).map(h=>h.itemRecordId)),counts=new Map();
+  for(const r of s.records)if(owners.has(r.id)&&r.usageType!=='permanent')counts.set(r.definitionId,(counts.get(r.definitionId)??0)+qty(r));
+  return counts;
+ }
+ function acquiredTimes(root,previous,next){
+  const before=playerQuantities(previous),after=playerQuantities(next),gained=[...after].filter(([id,n])=>n>(before.get(id)??0));
+  if(!gained.length)return;
+  const old=root.itemAcquiredAt??{},last=Object.values(old).reduce((max,v)=>safe(v)?Math.max(max,v):max,0);
+  const stamp=Math.max(Date.now(),last+1);
+  root.itemAcquiredAt={...old,...Object.fromEntries(gained.map(([id])=>[id,stamp]))};
+ }
  let writing=false;
  function change(fn,{persist=false,event=null,updateRoot=null}={}){
   if(writing)return {ok:false,reason:'busy'};
-  const s=clone(state()),res=fn(s);if(res===false||res?.ok===false)return res;
+  const previous=state(),s=clone(previous),res=fn(s);if(res===false||res?.ok===false)return res;
   validate(s);
   const root=save.data, before=persist?clone(root):null;
   try{
    root.itemEconomy=s;
+   acquiredTimes(root,previous,s);
    if(updateRoot)updateRoot(root);
    if(persist){
     writing=true;
@@ -545,6 +559,23 @@ export function createItemRuntime(save,getDefinitions,events){
     for(const [id,n] of items)addTo(s,player,id,n);
     return {ok:true};
    },{persist:true,updateRoot:root=>{root.worldItemClaims={...claims,[receipt]:true};},event:{action:'world-reward'}});
+  },
+  acquiredAt(id){const t=save.data.itemAcquiredAt?.[id];return safe(t)?t:0},
+  equipSingleDefinition(id){
+   const d=def(id),slot=d?.preferredSlot;
+   if(d?.kind!=='weapon'||!slots.includes(slot))return fail('invalid_equipment');
+   return change(s=>{
+    const candidate=r=>r.definitionId===id&&r.usageType==='long_use'&&r.wear!==100&&owns(holding(s,r.id),player)&&locked(s,r.id)===0;
+    const r=s.records.find(r=>candidate(r)&&holding(s,r.id).location.kind==='equipped')??s.records.find(r=>candidate(r)&&available(holding(s,r.id),player));
+    if(!r)return fail('not_owned');
+    for(const h of s.holdings)if(owns(h,player)&&h.location.kind==='equipped'&&slots.includes(h.location.slotId)){
+     if(locked(s,h.itemRecordId)>0)return fail('unavailable');
+     h.location=location(player);
+    }
+    holding(s,r.id).location={kind:'equipped',holderId:player,slotId:slot};
+    for(const o of s.offers)o.stockRecordIds=o.stockRecordIds.filter(x=>x!==r.id);
+    return {ok:true,recordId:r.id,slot};
+   },{persist:true,event:{action:'equipped',itemId:id,quantity:1}});
   },
   equipDefinition(id,slot){const s=state(),current=equipped(slot);if(current?.definitionId===id)return {ok:true,recordId:current.id};const r=s.records.find(r=>r.definitionId===id&&r.usageType==='long_use'&&available(holding(s,r.id),player)&&free(s,r)>0&&r.wear!==100)??s.records.find(r=>r.definitionId===id&&r.usageType==='long_use'&&owns(holding(s,r.id),player)&&r.wear!==100);return r?equip(player,r.id,slot):fail('not_owned')},
   unequipDefinition(id){return change(s=>{for(const h of s.holdings)if(owns(h,player)&&h.location.kind==='equipped'&&record(s,h.itemRecordId)?.definitionId===id)h.location=location(player);return {ok:true}},{persist:true})},

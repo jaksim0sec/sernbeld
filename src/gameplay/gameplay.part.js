@@ -10,6 +10,8 @@ import {resolveNpcAppearance} from './src/entities/character/appearance.js';
 import {advanceTurn,combatTurn,locomotionTurn,nearestTurn,turnFrameTime} from './src/entities/character/presentation-turn.js';
 import {loadCombatReactions,startCombatReaction,advanceCombatReaction,reactionLocked,interruptsPlayerCast,poseCombatReaction} from './src/entities/character/combat-reaction.js';
 import {createCharacterRuntime,initialViewPitch,THIRD_PERSON_DEFAULT_PITCH} from './src/entities/character/studio-integration.js';
+import {mountWeapon as mountBagPreviewWeapon} from './src/entities/character/avatar-motion.js';
+import {applyWeaponCarry as applyBagPreviewCarry,hasCarryPose as hasBagPreviewCarry} from './src/entities/character/weapon-carry.js';
 import {motionManifest,readMotionState,measureRig,capturePose,createMotionTrace,sampleLabGround,replayMotion} from './src/entities/character/motion-experiment.js';
 import {createGameEvents} from './src/core/game-events.js';
 import {createCombatEncounter} from './src/core/combat-encounter.js';
@@ -5369,7 +5371,15 @@ var GameUI = class {
     $2("bagBtn").addEventListener("click", () => this.toggleBag());
     $2("tpBtn").addEventListener("click", () => this.toggleTravel());
     this.travel.querySelector(".system-menu-shade").addEventListener("click",()=>this.close(this.travel));
-    for (const p of [this.bag, this.travel, this.boardP]) p.querySelector(".close").addEventListener("click", () => this.close(p));
+    for (const p of [this.travel, this.boardP]) p.querySelector(".close").addEventListener("click", () => this.close(p));
+    this.bag.querySelector(".close").addEventListener("click",()=>this.bagBack());
+    this.bagSort="rarity";this.previewToken=0;
+    const sortButton=$2("bagSort"),sortOptions=$2("bagSortOptions");
+    sortButton.addEventListener("click",()=>{sortOptions.hidden=!sortOptions.hidden;sortButton.setAttribute("aria-expanded",String(!sortOptions.hidden));});
+    for(const button of sortOptions.querySelectorAll("[data-bag-sort]"))button.addEventListener("click",()=>{this.bagSort=button.dataset.bagSort;for(const other of sortOptions.children)other.setAttribute("aria-pressed",String(other===button));sortButton.querySelector("span").textContent=button.textContent;sortButton.setAttribute("aria-label","정렬: "+button.textContent);this.closeBagSort();this.bag.querySelector(".grid").scrollTop=0;this.renderBag();});
+    this.bag.addEventListener("click",e=>{if(!e.target.closest(".bag-sort"))this.closeBagSort();});
+    $2("bagCancelEquip").addEventListener("click",()=>this.bagBack());
+    $2("bagConfirmEquip").addEventListener("click",()=>this.confirmBagEquip());
     this.selected = null;
     for (const button of document.querySelectorAll("[data-ui-panel]")) button.addEventListener("click", () => {
       const target = button.dataset.uiPanel;
@@ -5380,6 +5390,7 @@ var GameUI = class {
       this.bag.dataset.filter = button.dataset.uiFilter;
       for (const other of this.bag.querySelectorAll("[data-ui-filter]")) other.setAttribute("aria-pressed", String(other === button));
       this.selected = null;
+      this.bag.dataset.page="list";this.bag.querySelector(".grid").scrollTop=0;
       this.renderBag();
     });
   }
@@ -5441,81 +5452,79 @@ var GameUI = class {
   }
   // --- panels ---------------------------------------------------------------
   close(p) {
+    if(p===this.bag){this.previewToken++;this.selected=null;this.bag.dataset.page="list";this.closeBagSort();this.bag.querySelector(".bag-preview").hidden=true;this.bag.querySelector(".bag-preview-view").replaceChildren();}
     p.hidden = true;
+  }
+  closeBagSort(){ $2("bagSortOptions").hidden=true;$2("bagSort").setAttribute("aria-expanded","false"); }
+  bagBack(){
+    if(this.bag.dataset.page==="preview"){this.previewToken++;this.bag.dataset.page="detail";this.bag.querySelector(".bag-preview").hidden=true;this.bag.querySelector(".bag-preview-view").replaceChildren();this.renderBag();return;}
+    if(this.bag.dataset.page==="detail"){this.selected=null;this.bag.dataset.page="list";this.renderBag();return;}
+    this.close(this.bag);
   }
   toggleBag() {
     if(this.dialogueOpen())return;
     this.travel.hidden = true;
     this.boardP.hidden = true;
-    this.bag.hidden = !this.bag.hidden;
-    if (!this.bag.hidden) this.renderBag();
+    if(!this.bag.hidden){this.close(this.bag);return;}
+    this.selected=null;this.bag.dataset.page="list";this.bag.querySelector(".bag-preview").hidden=true;this.bag.hidden=false;this.renderBag();
   }
   toggleTravel() {
     if(this.dialogueOpen())return;
-    this.bag.hidden = true;
+    this.close(this.bag);
     this.boardP.hidden = true;
     this.travel.hidden = !this.travel.hidden;
     if (!this.travel.hidden) {this.menuPage="home";this.renderTravel?.();}
   }
   renderBag() {
-    $2("bagMoney").textContent = `\uC740\uD654 ${Wallet.get()}`;
-    const grid2 = this.bag.querySelector(".grid"), info = this.bag.querySelector(".info");
-    const items = Inventory.entries().filter(([id]) => (this.bag.dataset.filter || "all") === "all" || ITEMS[id]?.kind === this.bag.dataset.filter).sort((a, b) => RARITY[ITEMS[b[0]].rarity].order - RARITY[ITEMS[a[0]].rarity].order || ITEMS[a[0]].name.localeCompare(ITEMS[b[0]].name));
-    if (this.selected && !items.some(([id]) => id === this.selected)) this.selected = null;
-    grid2.replaceChildren(...items.map(([id, n]) => {
-      const b = el("button", "slot");
-      b.type = "button";
-      b.style.setProperty("--rar", RARITY[ITEMS[id].rarity].color);
-      b.dataset.grade=RARITY[ITEMS[id].rarity].id;
-      b.setAttribute("aria-pressed", String(id === this.selected));
-      b.innerHTML = `<img alt="${ITEMS[id].name}" src="${iconURL(id)}"><span>${n}</span>`;
-      b.addEventListener("click", () => {
-        this.selected = id;
-        this.renderBag();
-      });
-      return b;
+    $2("bagMoney").textContent="은화 "+Wallet.get().toLocaleString("ko-KR");
+    const grid=this.bag.querySelector(".grid"),info=this.bag.querySelector(".info"),actions=this.bag.querySelector(".bag-detail .bag-actions");
+    const filter=this.bag.dataset.filter||"all";
+    const rarityOrder=(a,b)=>RARITY[ITEMS[b[0]].rarity].order-RARITY[ITEMS[a[0]].rarity].order;
+    const items=Inventory.entries().filter(([id])=>ITEMS[id]&&(filter==="all"||ITEMS[id].kind===filter)).sort((a,b)=>(this.bagSort==="recent"?Inventory.acquiredAt(b[0])-Inventory.acquiredAt(a[0])||rarityOrder(a,b):rarityOrder(a,b)||Inventory.acquiredAt(b[0])-Inventory.acquiredAt(a[0]))||ITEMS[a[0]].name.localeCompare(ITEMS[b[0]].name,"ko"));
+    if(this.selected&&!items.some(([id])=>id===this.selected)){this.selected=null;this.bag.dataset.page="list";this.previewToken++;this.bag.querySelector(".bag-preview").hidden=true;}
+    const equipped=new Set(["right","left"].map(side=>Inventory.equipped(side)?.definitionId));
+    const scroll=grid.scrollTop;
+    grid.replaceChildren(...items.map(([id,n])=>{
+      const item=ITEMS[id],rarity=RARITY[item.rarity],b=el("button","slot"),image=el("img"),name=el("span","bag-item-name"),count=el("span","bag-item-count");
+      b.type="button";b.style.setProperty("--rar",rarity.color);b.dataset.grade=rarity.id;b.setAttribute("aria-pressed",String(this.selected===id));b.setAttribute("aria-label",item.name+", "+rarity.name+", "+n+"개");
+      image.src=iconURL(id);image.alt="";name.textContent=item.name;count.textContent=String(n);b.append(image,name,count);
+      if(equipped.has(id)){const badge=el("span","bag-equipped");badge.textContent="장착";b.append(badge);}
+      b.addEventListener("click",()=>{this.selected=id;this.bag.dataset.page="detail";this.renderBag();});return b;
     }));
-    for (let k = items.length; k < Math.max(12, Math.ceil(items.length / 4) * 4); k++) grid2.append(el("div", "slot empty"));
-    const it = this.selected && ITEMS[this.selected];
-    const stats = it?.kind === "weapon" ? ` \xB7 \uC704\uB825 ${it.dmg} \xB7 \uBE60\uB974\uAE30 ${it.rate} \xB7 \uAC70\uB9AC ${it.reach}m` : "";
-    info.innerHTML = it ? `<h3 style="--rar:${RARITY[it.rarity].color}">${it.name}</h3><p class="rar" style="--rar:${RARITY[it.rarity].color}">${RARITY[it.rarity].name} \xB7 ${it.kind === "weapon" ? "\uBB34\uAE30" : "\uC7AC\uB8CC"}${stats}</p><p>${it.desc}</p>` : items.length ? '<p class="muted">\uBB3C\uAC74\uC744 \uB20C\uB7EC \uC0B4\uD3B4\uBCF4\uC138\uC694.</p>' : '<p class="muted">\uC544\uC9C1 \uBE44\uC5B4 \uC788\uC5B4\uC694. \uBC18\uC9DD\uC774\uB294 \uAC83\uC744 \uCC3E\uC544 \uC8FC\uC6CC \uBCF4\uC138\uC694.</p>';
-    if (it) {
-      const heading = info.querySelector("h3"), rarity = info.querySelector(".rar");
-      if (heading && rarity) {
-        const hero = el("div", "ui-item-hero");
-        const picture = document.createElement("img");
-        picture.src = iconURL(this.selected);
-        picture.alt = "";
-        const meta = el("div", "ui-item-hero-text");
-        meta.append(heading, rarity);
-        hero.append(picture, meta);
-        info.prepend(hero);
-      }
+    grid.scrollTop=scroll;this.bag.querySelector(".bag-empty").hidden=items.length!==0;
+    const item=this.selected&&ITEMS[this.selected];this.bag.querySelector(".bag-detail-title").textContent=item?.name??"";
+    info.replaceChildren();actions.replaceChildren();actions.hidden=true;
+    if(!item){const p=el("p");p.textContent="아이템을 선택해 줘.";info.append(p);return;}
+    const rarity=RARITY[item.rarity],image=el("img","bag-item-preview"),name=el("h3"),grade=el("p","bag-rarity");
+    image.src=iconURL(this.selected);image.alt=item.name;name.textContent=item.name;grade.textContent=rarity.name;grade.style.setProperty("--rar",rarity.color);info.append(image,name,grade);
+    if(item.kind!=="weapon"||!this.onEquip)return;
+    actions.hidden=false;
+    const id=this.selected,side=item.preferredSlot??"right",other=side==="right"?"left":"right";
+    const active=Inventory.equipped(side)?.definitionId===id&&!Inventory.equipped(other);
+    const upgrade=el("button","bag-secondary");upgrade.type="button";upgrade.textContent="강화";upgrade.disabled=true;upgrade.title="준비 중";
+    const equip=el("button","bag-primary");equip.type="button";equip.textContent=active?"장착 해제":"장착";
+    equip.addEventListener("click",()=>{if(active){this.onUnequip?.(id);this.renderBag();}else this.openBagEquip(id);});actions.append(upgrade,equip);
+  }
+  async openBagEquip(id){
+    if(!this.onBagPreview||!Inventory.count(id))return;
+    const token=++this.previewToken,view=this.bag.querySelector(".bag-preview-view"),confirm=$2("bagConfirmEquip");
+    this.bag.dataset.page="preview";this.bag.querySelector(".bag-preview").hidden=false;confirm.disabled=true;
+    view.textContent="장비 미리보기 불러오는 중…";
+    try{
+      const canvas=await this.onBagPreview(id);
+      if(token!==this.previewToken||this.bag.hidden||this.bag.dataset.page!=="preview")return;
+      view.replaceChildren(canvas);confirm.disabled=false;
+    }catch(error){
+      if(token!==this.previewToken||this.bag.hidden)return;
+      view.textContent="미리보기를 불러오지 못했어. 돌아가서 다시 시도해 줘.";console.warn("Bag equipment preview",error);
     }
-    if (it?.kind === "weapon" && Inventory.count(this.selected) && this.onEquip) {
-      if(it.asset)equipmentPresentation(it).preload(it);
-      const E = {right:Inventory.equipped("right")?.definitionId,left:Inventory.equipped("left")?.definitionId}, row = el("div", "equip"), id = this.selected;
-      for (const [hand, label] of [["right", "\uC624\uB978\uC190"], ["left", "\uC67C\uC190"]]) {
-        const b = el("button", "", label);
-        b.type = "button";
-        b.setAttribute("aria-pressed", String(E[hand] === id));
-        b.addEventListener("click", () => {
-          this.onEquip(id, hand);
-          this.renderBag();
-        });
-        row.append(b);
-      }
-      if (E.right === id || E.left === id) {
-        const b = el("button", "", "\uB0B4\uB824\uB193\uAE30");
-        b.type = "button";
-        b.addEventListener("click", () => {
-          this.onUnequip(id);
-          this.renderBag();
-        });
-        row.append(b);
-      }
-      info.append(row);
-    }
+  }
+  confirmBagEquip(){
+    if(this.bag.dataset.page!=="preview"||$2("bagConfirmEquip").disabled||!this.selected)return;
+    const result=this.onEquip?.(this.selected);
+    if(result?.ok){this.bagBack();return;}
+    const view=this.bag.querySelector(".bag-preview-view");
+    view.textContent="장착하지 못했어. 장비의 보유 상태를 확인해 줘.";$2("bagConfirmEquip").disabled=true;
   }
   itemName(id) {
     return ITEMS[id].name;
@@ -7250,8 +7259,8 @@ var Combat = class {
     this.view.setWeapon("left", this.weapon("left"));
     this.prepareBasicMotion();
   }
-  equip(id, hand) {
-    if(Inventory.equipDefinition(id, hand).ok)this.refresh();
+  equip(id) {
+    const result=Inventory.equipSingleDefinition(id);if(result.ok)this.refresh();return result;
   }
   unequip(id) {
     if(Inventory.unequipDefinition(id).ok)this.refresh();
@@ -9096,7 +9105,32 @@ async function boot() {
   society.onBought = (id, hand) => {
     if (hand) combat.equip(id, hand);
   };
-  ui.onEquip = (id, hand) => combat.equip(id, hand);
+  ui.onEquip = id => combat.equip(id);
+  // A separate actor and render target keep the live character and Save untouched.
+  ui.onBagPreview=async id=>{
+    const def=ITEMS[id],side=def.preferredSlot??"right";
+    let actor=null,weapon=null,target=null;
+    try{
+      actor=makeCharacter(avatars.profile);actor.setLOD(0);actor.setShadow(false);
+      weapon=makeEquipmentMesh(def,view.mat);if(!weapon)throw Error("Missing equipment model");
+      if(weapon.userData.assetReady&&!(await weapon.userData.assetReady))throw Error("Equipment asset failed");
+      mountBagPreviewWeapon(three_module_exports,actor,side,weapon);actor.B["hand_"+side].add(weapon);
+      applyBagPreviewCarry(three_module_exports,actor,hasBagPreviewCarry(def.model)?def.model:"sword",{weight:1,activity:null,speed:0},{side});
+      const previewScene=new Scene();previewScene.add(actor.group);actor.group.updateMatrixWorld(true);
+      const center=new Vector3(0,PLAYER.height*.53,0),half=PLAYER.height*.74,aspect=0.85;
+      const previewCamera=new OrthographicCamera(-half*aspect,half*aspect,half,-half,.01,20);
+      previewCamera.position.copy(center).add(new Vector3(1.3,.28,3.4));previewCamera.lookAt(center);
+      const width=384,height=452,c=document.createElement("canvas");c.width=width;c.height=height;c.setAttribute("aria-label",def.name+"을 장착한 내 캐릭터");
+      const oldTarget=renderer.getRenderTarget(),color=renderer.getClearColor(new Color()),alpha=renderer.getClearAlpha(),shadow=renderer.shadowMap.autoUpdate;
+      try{
+        target=new WebGLRenderTarget(width,height);renderer.shadowMap.autoUpdate=false;renderer.setRenderTarget(target);renderer.setClearColor(0,0);renderer.clear();renderer.render(previewScene,previewCamera);
+        const pixels=new Uint8Array(width*height*4);renderer.readRenderTargetPixels(target,0,0,width,height,pixels);
+        const ctx=c.getContext("2d"),image=ctx.createImageData(width,height);
+        for(let y=0;y<height;y++)image.data.set(pixels.subarray((height-1-y)*width*4,(height-y)*width*4),y*width*4);
+        ctx.putImageData(image,0,0);return c;
+      }finally{renderer.setRenderTarget(oldTarget);renderer.setClearColor(color,alpha);renderer.shadowMap.autoUpdate=shadow;}
+    }finally{target?.dispose();weapon?.removeFromParent();weapon?.geometry.dispose();actor?.dispose();}
+  };
   ui.onUnequip = (id) => combat.unequip(id);
   ui.hurt(combat.hp / combat.max, 0);
   ui.onInteract = () => explore.interact();
