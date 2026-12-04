@@ -88,3 +88,7 @@
 ## Mid body — proportion before sculpting (2026-12-04)
 
 User accepted only the direction of v2, not its final shape. [Stage 1 proportion-only candidate](../../references/skeleton-proportions/README.md#stage-1--mid-rank-proportion-alignment-2026-12-04) is generated independently from the retained original low rig. After proportion review, reshape skull/orbits/jaw, rib cage/spine, pelvis, limb joints and hand/foot geometry individually. Existing runtime and T7 removals preserved. Geometry PASS, CPU visual comparison PARTIAL; game/browser/animation/device NOT RUN.
+
+## 계층별 비례 목표 수정 (2026-12-04)
+
+[body-targets.json](../../references/skeleton-proportions/body-targets.json)을 향후 비례 기준으로 등록했다. 하급 85% 축소, 중급 현 시제품 유지, 상급 7등신. 삭제된 기존 상급 GLB 실측 5.00865등신. 상급 1.90m 및 관절 비례는 잠정 설계값. 기존 실측 기록과 런타임은 변경하지 않았다. 수치 일관성 PASS, 모델 생성·시각·게임 검증 NOT RUN.

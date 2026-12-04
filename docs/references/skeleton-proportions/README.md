@@ -1,5 +1,21 @@
 # Skeleton proportions
 
+## Current design targets — 2026-12-04
+
+Authoritative forward-looking proportion targets: [body-targets.json](body-targets.json). These supersede the historical studies below as design targets, not as records of actual mesh dimensions. The user specified low-rank at 85% original scale and high-rank at seven heads. Mid-rank stage 1 stays unchanged pending review.
+
+| Bare dimension | Low | Mid | High |
+|---|---:|---:|---:|
+| Height (m) | 1.156 | 1.615 | 1.900 (provisional) |
+| Skull height (m) | .346 | .301 | .271429 |
+| Head count | 3.34 | 5.36 | 7.00 |
+| Shoulder pivot span / height | 15.8% | 18.4% | 23.5% (provisional) |
+| Shoulder pivot height / height | 62.7% | 73.7% | 77% (provisional) |
+| Hip pivot height / height | 35.0% | 43.6% | 48% (provisional) |
+| Knee pivot height / height | 22.5% | 25.7% | 26% (provisional) |
+
+Measurement convention: actual bare mesh, rest-pose floor to skull apex divided by actual skull mesh vertical extent. Exclude helmet and equipment. High-rank acceptance: 7.00 ± 0.05 heads; provisional height 1.900 ± .005 m. The historical deleted high GLB at `c7002d51` was measured from its accessor bounds and translation hierarchy: 1.956691 m height, .390662 m skull height, **5.00865 heads**. It did not satisfy seven heads. A global scale cannot correct that ratio. High normalized landmarks are unapproved estimates from the supplied clothed illustration; no claim of exact reference fidelity. No new geometry or runtime changes in this revision. Stage 1 remains proportion alignment before stage 2 anatomical sculpting.
+
 ## Mid-rank body study v2 (2026-12-04)
 
 Independent review prototype based on the original low-rank gameplay rig. The previous mid body is shown for historical comparison. Source: guard blob `d4c70814a1948bd7b72396d16f4ccda54a600a43`. Generate with `node docs/references/skeleton-proportions/mid-study.mjs` from repo root. Output: [GLB](skeleton_mid_study.glb), [comparison render](mid-study-comparison.png). Columns left to right: low source, previous mid, new mid. Top: front; bottom: side. Same scale, same rest pose, CPU rasterized original vertex colors and transformed normals (not game shader).

@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "units": "m",
+  "measurement": "bare rest-pose mesh, sole minimum Y to skull maximum Y; head height = skull mesh maximum Y minus minimum Y; no helmet, equipment or cape",
+  "low": {
+    "height": 1.156,
+    "uniformScaleFromOriginal": 0.85,
+    "headHeight": 0.34589893599040805,
+    "heads": 3.342016640467655,
+    "status": "user-directed size; original part ratios retained"
+  },
+  "mid": {
+    "height": 1.6145376202464106,
+    "headHeight": 0.3011355306953192,
+    "heads": 5.36149824804286,
+    "status": "provisional stage 1 candidate retained"
+  },
+  "high": {
+    "height": 1.9,
+    "headHeight": 0.2714285714285714,
+    "heads": 7,
+    "status": "seven-head requirement; height provisional",
+    "normalized": {
+      "headHeight": 0.14285714285714285,
+      "headWidth": 0.135,
+      "shoulderSpan": 0.235,
+      "shoulderY": 0.77,
+      "hipY": 0.48,
+      "kneeY": 0.26,
+      "ankleY": 0.085
+    },
+    "tolerance": {
+      "heightM": 0.005,
+      "heads": 0.05
+    },
+    "note": "Non-head landmarks are provisional design targets inferred from clothed three-quarter reference; depth and local forms remain open."
+  },
+  "historicalHigh": {
+    "height": 1.9566914039850236,
+    "headHeight": 0.39066233206540346,
+    "heads": 5.008651316957378,
+    "sourceRef": "c7002d51caef4f9392bf1b5e7c3978baf793b57f",
+    "status": "rejected and removed from runtime"
+  }
+}
