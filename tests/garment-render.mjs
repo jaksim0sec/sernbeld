@@ -63,13 +63,14 @@ try{
   }
   for(const sex of ['male','female']){
    d.avatars.setProfile({body:sex});d.avatars.setThird(true,{persist:false});
-   const a=d.avatars.actor,shirt=a.clothing.equip('top.basic-shirt'),parent=a.group.parent;
+   const a=d.avatars.actor,shirt=a.clothing.equip('top.basic-shirt'),collar=a.clothing.equip('collar.basic'),parent=a.group.parent;
    scene.add(a.group);a.group.position.copy(origin);a.group.rotation.y=.8;
    const b=shirt.userData.garmentBinding,asset=a.shirtAsset;
    const clothIds=[];for(let i=0;i<b.rest.length/3;i++)if(asset.influence[i*4+3]===1&&asset.influence[i*4+1]>248)clothIds.push(i);
    const bodyIds=[],g=a.mesh.geometry;for(let i=0;i<g.attributes.position.count;i++){const id=g.attributes.skinIndex.getX(i),name=a.bones[id].name;if(/forearm|head|neck/.test(name)&&g.attributes.skinWeight.getX(i)>.85)bodyIds.push(i);}
    const sample=a=>Array.from({length:36},(_,i)=>a[Math.floor(i*(a.length-1)/35)]);
    const ci=sample(clothIds),bi=sample(bodyIds);
+   const collarIds=sample([...new Set(collar.geometry.index.array)]);
    for(const [name,angles] of [['attention',null],['bend',{upper_arm_right:[40,25],forearm_right:[90,0],upper_arm_left:[40,25],forearm_left:[90,0],head:[25,15],neck:[15,5]}],['IK',{}]]){
     a.pose(angles??{});
     if(!angles)for(const [name,m] of Object.entries(att.attentionRotations(a.data.bones)))a.B[name].quaternion.setFromRotationMatrix(qmat(m));
@@ -80,9 +81,11 @@ try{
     }
     a.group.updateMatrixWorld(true);shirt.userData.updateGarmentPose();
     const ce=ci.map(i=>shirt.userData.deformGarmentVertex(i));
+    const neck=collarIds.map(i=>collar.userData.deformGarmentVertex(i));
     const be=bi.map(i=>a.mesh.getVertexPosition(i,new T.Vector3()).applyMatrix4(a.mesh.matrixWorld));
     const body=probe(a,a.mesh,bi,be,'transformed'),cloth=probe(a,shirt,ci,ce,'transformed');
-    out.push({sex,name,body,cloth});
+    const collarOutput=probe(a,collar,collarIds,neck,'transformed');
+    out.push({sex,name,body,cloth,collar:collarOutput});
    }
    // Opt-in diagnostic: preserve the material/program across consecutive draws.
    // Do not force a new production CI gate before the fixture has been run.
@@ -119,6 +122,6 @@ try{
   return out;
  },process.env.GARMENT_TEMPORAL==='1');
  console.log('ACTUAL GPU VERTICES '+JSON.stringify(result));
- assert(result.every(x=>x.frames?x.frames.every(f=>f.max<.025):x.body.max<.025&&x.cloth.max<.025),'GPU vertex output diverges from CPU pose or holds an older garment frame');
+ assert(result.every(x=>x.frames?x.frames.every(f=>f.max<.025):x.body.max<.025&&x.cloth.max<.025&&x.collar.max<.025),'GPU vertex output diverges from CPU pose or holds an older garment frame');
  assert.deepEqual(errors,[]);await context.close();
 }finally{await browser?.close();server.kill();}

@@ -147,9 +147,9 @@ export function fitGarmentLimbs(T, asset, rest, policy, skin) {
   }};
 }
 
-// Rotate the original normals by the geometric change in the fitted limb.
-// Keep authored smoothing across UV splits and all normals outside the limb.
-export function retargetedNormals(T, asset, rest, policy) {
+// Rotate the original normals to match the fitted surface.
+// Keep the authored smoothing across UV splits and in untouched panels.
+export function retargetedNormals(T, asset, rest, policy, bakeRest = rest) {
   const mesh = new T.BufferGeometry();
   mesh.setIndex(new T.BufferAttribute(asset.index,1));
   mesh.setAttribute('position',new T.BufferAttribute(asset.position,3));
@@ -161,7 +161,8 @@ export function retargetedNormals(T, asset, rest, policy) {
   const from = new T.Vector3(), to = new T.Vector3(), normal = new T.Vector3(), rotation = new T.Quaternion();
   for (let i = 0; i < out.length; i += 3) {
     const region = policy.limbRegion(i/3,asset);
-    if (region == null || region < 0) continue;
+    const refitted = rest[i] !== bakeRest[i] || rest[i+1] !== bakeRest[i+1] || rest[i+2] !== bakeRest[i+2];
+    if (!refitted && (region == null || region < 0)) continue;
     from.fromArray(original,i); to.fromArray(target,i);
     if (from.lengthSq() < .5 || to.lengthSq() < .5) continue;
     rotation.setFromUnitVectors(from,to);

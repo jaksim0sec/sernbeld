@@ -55,3 +55,9 @@ Moved the vendored r180 frame-counter increment ahead of XR/scene projection, pr
 - 현재 기본 장착 상태의 Chromium WebGL에서 차렷·보행·비틀기, 정면·사선·측면·후면, LOD0/2를 비교했다. 여성 상의 어깨와 목둘레의 피부 노출은 카라 슬롯의 소실과 별개로 재현됐다. 정면 비교에서 어깨 영역의 피부색 픽셀이 82~89% 줄었고 남성 비교 이미지는 픽셀 단위로 일치했다. 팔을 크게 들고 비틀 때 소매 위쪽의 일부 관통은 남아 있다.
 - 여성 셔츠 표시 정점을 어깨와 목둘레에서 국소 재피팅하고 소매 방향으로 감쇠시켰다. 근거리와 원거리의 공용 정점에 동일하게 적용하며 바인딩 캐시에서 한 번 계산한다. 인체 가림, 본 가중치, 카라 원본과 바지에는 변경이 없다.
 - 실제 게임의 의상 GPU 위치 검사 및 연속 프레임 프로브 PASS. 여성 극단 자세의 어깨 변형 p99 기준은 수정 전부터 FAIL(3.586 / 상한 3.5). 기기 화면 및 배포 검증은 별도다.
+
+### Female shirt fit follow-up
+- Matched male/female Chromium WebGL views at attention, walk, bend, twist, hand IK and neck turn showed a gap between the female collar base and shirt opening, a ridge at the shoulder-to-sleeve transition, and skin patches behind the elbows. Turning off wrinkle normals also isolated some of the sharp banding on the female mesh.
+- Extended the existing collar base into the shirt opening, blended the shoulder panel into the sleeve cap, and fitted elbow clearance around the reference rig. Retargeted authored normals on the edited panels and reduced the shirt's wrinkle normal strength. The original front collar slit, independent equipment slots, topology, skin mask, and skin weights are preserved. The adjustment runs on the shared binding for all LODs.
+- Compared production material views and a skin/shirt/collar color-ID pass. In the sampled rear-neck crop across six poses, exposed skin pixels went from 460 to 6 (remaining at twist). In the sampled rear-elbow crops, 263 went to zero. Male comparison frames matched pixel-for-pixel. S22 not run.
+- The existing regression suite still reports failure for the female extreme shoulder strain threshold (p99 3.549 vs 3.586 before this change, target <3.5). The regular forearm alignment poses passed their thresholds; the existing whole-garment diagnostic remains PARTIAL.

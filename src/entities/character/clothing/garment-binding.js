@@ -272,7 +272,7 @@ export function bindGarmentGeometry(T,actor,asset,policy,fullIndex=actor.mesh.ge
 function assembleBinding(T,actor,asset,policy,record){
  const {rest:bakeRest,actual,skinWeight,slots}=record;
  // Final surface fitting is shared across LODs and applied once per binding.
- const rest=policy.renderRest?.(bakeRest,asset,actor)??bakeRest;
+ const rest=policy.renderRest?.(bakeRest,asset,actor,record.ref)??bakeRest;
  const count=rest.length/3;
  const boneIds=[...new Set(actual.filter((_,i)=>skinWeight[i]>0))].sort((a,b)=>a-b),palette=new Map(boneIds.map((id,i)=>[id,i]));
  const joints=Uint8Array.from(actual,(id,i)=>skinWeight[i]>0?palette.get(id):0);
@@ -280,7 +280,7 @@ function assembleBinding(T,actor,asset,policy,record){
  const attributes=[['aJoint',pack(joints,0,Uint8Array),4,false],['aWeight',pack(skinWeight,0,Float32Array),4,false]];
  if(slots===8)attributes.push(['aJointExtra',pack(joints,4,Uint8Array),4,false],['aWeightExtra',pack(skinWeight,4,Float32Array),4,false]);
  const g=new T.BufferGeometry();
- const normals=policy.limbs?retargetedNormals(T,asset,rest,policy):asset.normal;
+ const normals=policy.limbs?retargetedNormals(T,asset,rest,policy,bakeRest):asset.normal;
  for(const [name,array,size,normalized] of [['position',rest,3,false],['normal',normals,3,false],...attributes,...(policy.attributes?.(asset)??[])])g.setAttribute(name,new T.BufferAttribute(array,size,normalized));
  g.setIndex(new T.BufferAttribute(asset.index,1));g.computeBoundingBox();g.computeBoundingSphere();
  const parts=new Map(),partLods=new Map();
