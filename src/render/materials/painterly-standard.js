@@ -232,7 +232,10 @@ export function applyPainterlyCharacterFinish(T,material,environment,kind,{posit
  if(!material.vertexShader.includes('gl_Position=')||!material.fragmentShader.includes('#include <colorspace_fragment>'))throw Error('Unsupported authored surface shader');
  Object.assign(material.uniforms,environment,{uPaintSurface:{value:new T.Vector4(...profile.light)},uPaintAtmos:{value:new T.Vector2(...profile.atmos)}});
  material.vertexShader='varying vec3 vPainterlyWorld;\n'+material.vertexShader.replace('gl_Position=','vPainterlyWorld=(modelMatrix*vec4('+position+',1.)).xyz;gl_Position=');
- material.fragmentShader='varying vec3 vPainterlyWorld;\nuniform vec4 uPaintSurface;uniform vec2 uPaintAtmos;\n'+PAINTERLY_GLSL+material.fragmentShader.replace('#include <colorspace_fragment>',`
+ // Authored character shaders already provide the shared tone functions.
+ // Compose the world finish without defining the same GLSL functions twice.
+ const finishGLSL=material.fragmentShader.includes(CHARACTER_TONE_GLSL)?PAINTERLY_GLSL.replace(CHARACTER_TONE_GLSL,''):PAINTERLY_GLSL;
+ material.fragmentShader='varying vec3 vPainterlyWorld;\nuniform vec4 uPaintSurface;uniform vec2 uPaintAtmos;\n'+finishGLSL+material.fragmentShader.replace('#include <colorspace_fragment>',`
  vec3 paintBase=paintDisplay(gl_FragColor.rgb);
  vec3 paintN=normalize(transpose(mat3(viewMatrix))*normalize(${normal}));
  vec3 paintSurface=${kind==='cloth'?'paintBase*mix(.38,1.,clamp(uDay,0.,1.))':`paintLight(vPainterlyWorld,${local},paintBase,paintN,1.,1.,0.,uPaintSurface)`};
