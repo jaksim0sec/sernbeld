@@ -46920,7 +46920,7 @@ import {createSerneldItems,serneldArchive,serneldWeaponAssets} from './src/core/
 import {isRetiredSerneldInterior,serneldFieldPlacements} from './src/core/serneld-layout.js';
 import {createSerneldRuntime} from './src/core/serneld-runtime.js';
 import {loadStudioSource,loadStudioLod} from './src/entities/character/studio-source.js';
-import {createTrainingDefinitions,createTrainingPresentation,trainingWeaponIds,migrateTrialWeaponSave} from './src/entities/character/training-weapons.js';
+import {createTrainingDefinitions,createTrainingPresentation,quarantineWorldTestWeapons,migrateTrialWeaponSave} from './src/entities/character/training-weapons.js';
 import {createWorldAssetMaterialAdapter} from './src/render/gltf-world-material.js';
 import {createStudioGeometry} from './src/entities/character/studio-geometry.js';
 import {createStudioModel} from './src/entities/character/studio-model.js';
@@ -52291,7 +52291,7 @@ var GameUI = class {
     this.travel.querySelector(".system-menu-shade").addEventListener("click",()=>this.close(this.travel));
     for (const p of [this.travel, this.boardP]) p.querySelector(".close").addEventListener("click", () => this.close(p));
     this.bag.querySelector(".close").addEventListener("click",()=>this.bagBack());
-    this.bagSort="rarity";this.previewToken=0;
+    this.bagSort="rarity";this.previewToken=0;this.detailToken=0;
     const sortButton=$2("bagSort"),sortOptions=$2("bagSortOptions");
     sortButton.addEventListener("click",()=>{sortOptions.hidden=!sortOptions.hidden;sortButton.setAttribute("aria-expanded",String(!sortOptions.hidden));});
     for(const button of sortOptions.querySelectorAll("[data-bag-sort]"))button.addEventListener("click",()=>{this.bagSort=button.dataset.bagSort;for(const other of sortOptions.children)other.setAttribute("aria-pressed",String(other===button));sortButton.querySelector("span").textContent=button.textContent;sortButton.setAttribute("aria-label","정렬: "+button.textContent);this.closeBagSort();this.bag.querySelector(".grid").scrollTop=0;this.renderBag();});
@@ -52370,7 +52370,7 @@ var GameUI = class {
   }
   // --- panels ---------------------------------------------------------------
   close(p) {
-    if(p===this.bag){this.previewToken++;this.selected=null;this.bag.dataset.page="list";this.closeBagSort();this.bag.querySelector(".bag-preview").hidden=true;this.bag.querySelector(".bag-preview-view").replaceChildren();}
+    if(p===this.bag){this.disposeDetailPreview();this.previewToken++;this.selected=null;this.bag.dataset.page="list";this.closeBagSort();this.bag.querySelector(".bag-preview").hidden=true;this.bag.querySelector(".bag-preview-view").replaceChildren();}
     p.hidden = true;
   }
   closeBagSort(){ $2("bagSortOptions").hidden=true;$2("bagSort").setAttribute("aria-expanded","false"); }
@@ -52393,7 +52393,9 @@ var GameUI = class {
     this.travel.hidden = !this.travel.hidden;
     if (!this.travel.hidden) {this.menuPage="home";this.renderTravel?.();}
   }
+  disposeDetailPreview(){this.detailToken++;this.detailDisposer?.();this.detailDisposer=null;}
   renderBag() {
+    this.disposeDetailPreview();
     $2("bagMoney").textContent="은화 "+Wallet.get().toLocaleString("ko-KR");
     const grid=this.bag.querySelector(".grid"),info=this.bag.querySelector(".info"),actions=this.bag.querySelector(".bag-detail .bag-actions");
     const filter=this.bag.dataset.filter||"all";
@@ -52413,8 +52415,22 @@ var GameUI = class {
     const item=this.selected&&ITEMS[this.selected];this.bag.querySelector(".bag-detail-title").textContent=item?.name??"";
     info.replaceChildren();actions.replaceChildren();actions.hidden=true;
     if(!item){const p=el("p");p.textContent="아이템을 선택해 줘.";info.append(p);return;}
-    const rarity=RARITY[item.rarity],image=el("img","bag-item-preview"),name=el("h3"),grade=el("p","bag-rarity");
-    image.src=iconURL(this.selected);image.alt=item.name;name.textContent=item.name;grade.textContent=rarity.name;grade.style.setProperty("--rar",rarity.color);info.append(image,name,grade);
+    const rarity=RARITY[item.rarity],preview=el("div","bag-item-preview"),name=el("h3"),grade=el("p","bag-rarity");
+    name.textContent=item.name;grade.textContent=rarity.name;grade.style.setProperty("--rar",rarity.color);info.append(preview,name,grade);
+    if(this.bag.dataset.page!=="preview"){
+      const token=this.detailToken,id=this.selected,canvas=el("canvas"),status=el("span");
+      canvas.width=canvas.height=384;canvas.tabIndex=0;canvas.hidden=true;
+      canvas.setAttribute("aria-label",item.name+" 3D 모델 · 드래그 또는 방향키로 회전");
+      status.textContent="3D 모델 불러오는 중…";preview.append(canvas,status);
+      Promise.resolve().then(()=>this.onItemPreview?.(id,canvas)).then(dispose=>{
+        if(token!==this.detailToken||!canvas.isConnected){dispose?.();return;}
+        if(!dispose){status.textContent="등록된 3D 모델 없음";return;}
+        this.detailDisposer=dispose;status.remove();canvas.hidden=false;
+      }).catch(error=>{
+        if(token!==this.detailToken||!canvas.isConnected)return;
+        status.textContent="3D 모델을 불러오지 못했어.";console.warn("Bag item model",error);
+      });
+    }
     if(item.kind!=="weapon"||!this.onEquip)return;
     actions.hidden=false;
     const id=this.selected,side=item.preferredSlot??"right",other=side==="right"?"left":"right";
@@ -52425,6 +52441,7 @@ var GameUI = class {
   }
   async openBagEquip(id){
     if(!this.onBagPreview||!Inventory.count(id))return;
+    this.disposeDetailPreview();
     const token=++this.previewToken,view=this.bag.querySelector(".bag-preview-view"),confirm=$2("bagConfirmEquip");
     this.bag.dataset.page="preview";this.bag.querySelector(".bag-preview").hidden=false;confirm.disabled=true;
     view.textContent="장비 미리보기 불러오는 중…";
@@ -55662,18 +55679,10 @@ async function boot() {
   const cachedResidentActivity=residentActivityCache.read();
   const migratedWeapons=migrateTrialWeaponSave(Save.data,ITEMS);
   Inventory.initialize();
-  if(migratedWeapons) Save.write();
+  const quarantinedTestWeapons=quarantineWorldTestWeapons(Save.data,ITEMS);
+  if(quarantinedTestWeapons) Inventory.initialize();
+  if(migratedWeapons||quarantinedTestWeapons) Save.write();
   if (discardLegacyAnimalTasks(Save.data)) Save.write();
-  if (!Save.data.combatDemoSwordGranted) {
-    if (Inventory.count("training_sword") === 0) Inventory.add("training_sword", 1);
-    Save.data.combatDemoSwordGranted = true;
-    Save.write();
-  }
-  if (!Save.data.combatVisualDemoEquipped) {
-    if (!Inventory.equipped("right") && !Inventory.equipped("left") && Inventory.count("training_sword") > 0) Inventory.equipDefinition("training_sword", "right");
-    Save.data.combatVisualDemoEquipped = true;
-    Save.write();
-  }
   for(const side of ['right','left']){
     const item=Inventory.equipped(side),def=ITEMS[item?.definitionId];
     if(item?.wear<100&&def?.asset)equipmentPresentation(def).preload(def);
@@ -56024,6 +56033,58 @@ async function boot() {
     if (hand) combat.equip(id, hand);
   };
   ui.onEquip = id => combat.equip(id);
+  // On-demand, interactive geometry preview; share the world renderer and asset cache.
+  ui.onItemPreview=async(id,canvas)=>{
+    const def=ITEMS[id],gather=Object.values(GATHER).find(g=>g.item===id);
+    if(!def||(!gather&&def.kind!=="weapon"))return null;
+    let model=null,target=null,ownedMaterial=null,disposed=false;
+    const dispose=()=>{
+      if(disposed)return;disposed=true;
+      target?.dispose();model?.removeFromParent();model?.geometry.dispose();ownedMaterial?.dispose();
+      canvas.onpointerdown=canvas.onpointermove=canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=canvas.onkeydown=null;
+    };
+    try{
+      if(gather){
+        ownedMaterial=propMaterial(gather.tint,gather.mesh==="crystal"?.5:gather.mesh==="petal"?.35:0);
+        model=new Mesh(GEO[gather.mesh](),ownedMaterial);
+      }else{
+        model=makeEquipmentMesh(def,view.mat);
+        if(!model)return null;
+        if(model.userData.assetReady&&!(await model.userData.assetReady))throw Error("Equipment asset failed");
+      }
+      if(!canvas.isConnected){dispose();return null;}
+      const previewScene=new Scene();previewScene.add(model);model.updateMatrixWorld(true);
+      const bounds=new Box3();
+      model.traverseVisible(o=>{
+        if(o.isMesh&&o.material?.visible!==false){
+          o.geometry.computeBoundingBox();
+          bounds.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld));
+        }
+      });
+      if(bounds.isEmpty())throw Error("Empty item geometry");
+      const center=bounds.getCenter(new Vector3()),radius=Math.max(.01,bounds.getSize(new Vector3()).length()*.5),half=radius*1.12;
+      const camera=new OrthographicCamera(-half,half,half,-half,.001,radius*10+1);
+      const size=canvas.width,ctx=canvas.getContext("2d"),pixels=new Uint8Array(size*size*4),image=ctx.createImageData(size,size);
+      target=new WebGLRenderTarget(size,size);
+      let yaw=.65,pitch=.28,pointer=null,px=0,py=0;
+      function draw(){
+        if(disposed)return;
+        camera.position.copy(center).add(new Vector3(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)).multiplyScalar(radius*3+.01));camera.lookAt(center);
+        const oldTarget=renderer.getRenderTarget(),color=renderer.getClearColor(new Color()),alpha=renderer.getClearAlpha(),shadow=renderer.shadowMap.autoUpdate;
+        try{
+          renderer.shadowMap.autoUpdate=false;renderer.setRenderTarget(target);renderer.setClearColor(0,0);renderer.clear();renderer.render(previewScene,camera);
+          renderer.readRenderTargetPixels(target,0,0,size,size,pixels);
+          for(let y=0;y<size;y++)image.data.set(pixels.subarray((size-1-y)*size*4,(size-y)*size*4),y*size*4);
+          ctx.putImageData(image,0,0);
+        }finally{renderer.setRenderTarget(oldTarget);renderer.setClearColor(color,alpha);renderer.shadowMap.autoUpdate=shadow;}
+      }
+      canvas.onpointerdown=e=>{if(pointer!==null)return;pointer=e.pointerId;px=e.clientX;py=e.clientY;canvas.setPointerCapture(pointer);};
+      canvas.onpointermove=e=>{if(e.pointerId!==pointer)return;yaw-=(e.clientX-px)*.012;pitch=clamp2(pitch+(e.clientY-py)*.012,-1.25,1.25);px=e.clientX;py=e.clientY;draw();};
+      canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{if(e.pointerId===pointer)pointer=null;};
+      canvas.onkeydown=e=>{if(!["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(e.key))return;e.preventDefault();yaw+=(e.key==="ArrowLeft"?.15:e.key==="ArrowRight"?-.15:0);pitch=clamp2(pitch+(e.key==="ArrowUp"?.15:e.key==="ArrowDown"?-.15:0),-1.25,1.25);draw();};
+      draw();return dispose;
+    }catch(error){dispose();throw error;}
+  };
   // A separate actor and render target keep the live character and Save untouched.
   ui.onBagPreview=async id=>{
     const def=ITEMS[id],side=def.preferredSlot??"right";
@@ -56157,7 +56218,7 @@ async function boot() {
       const fly=menuButton(player.mode==="fly"?"걷기로 돌아가기":"자유 비행",null,()=>{toggleFly();ui.close(ui.travel);},"system-menu-link");
       heading("독립 테스트 공간");
       body.append(menuButton("모션 테스트 공간",null,()=>{if(player.mode==="walk")persist();location.assign(motionLabURL(true));},"system-menu-link"));
-       body.append(menuButton("훈련용 장비 4종 받기",null,()=>{for(const id of trainingWeaponIds)if(Inventory.count(id)===0)Inventory.add(id,1);Save.write();},"system-menu-link"));
+       // Training equipment is supplied inside the isolated motion lab only.
       body.append(fly);heading("검수용 이동");
       for(const t of region.teleports)body.append(menuButton(t.name,null,()=>{teleport(t);ui.close(ui.travel);},"system-menu-link"));
       return;

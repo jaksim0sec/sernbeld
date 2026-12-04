@@ -171,7 +171,7 @@
 .motion-lab-quick-row [data-skill-fragment-id]{box-shadow:inset 0 -2px 0 var(--rar)}
 
 /* Inventory: studio header geometry, world-facing glass material. */
-#bag{display:flex;flex-direction:column;gap:0;background:linear-gradient(180deg,rgba(14,25,34,.67),rgba(14,25,34,.48) 36%,rgba(14,25,34,.70));color:#fff;box-shadow:none;padding:0 max(1.4rem,env(safe-area-inset-right,0px)) max(1rem,env(safe-area-inset-bottom,0px)) max(1.4rem,env(safe-area-inset-left,0px));text-shadow:var(--ui-glass-text-shadow)}
+#bag{display:flex;flex-direction:column;gap:0;backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);background:linear-gradient(180deg,rgba(14,25,34,.67),rgba(14,25,34,.48) 36%,rgba(14,25,34,.70));color:#fff;box-shadow:none;padding:0 max(1.4rem,env(safe-area-inset-right,0px)) max(1rem,env(safe-area-inset-bottom,0px)) max(1.4rem,env(safe-area-inset-left,0px));text-shadow:var(--ui-glass-text-shadow)}
 #bag[hidden],#bag [hidden]{display:none!important}
 #bag .bag-header{display:grid;grid-template-columns:1fr minmax(0,auto) 1fr;align-items:center;gap:.5rem;height:calc(4.2rem + env(safe-area-inset-top,0px));min-height:0;flex:none;margin:0;padding:env(safe-area-inset-top,0px) 0 0;border:0}
 #bag .bag-header h2{grid-column:2;grid-row:1;display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;color:#fff;font-size:var(--seed-title-size);font-weight:var(--seed-title-weight);letter-spacing:var(--seed-title-tracking)}
@@ -204,7 +204,10 @@
 #bag .bag-info{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:auto;background:none;border:0;border-radius:0;box-shadow:none;padding:.5rem;color:#fff;text-align:center;line-height:1.5}
 #bag .bag-info h3,#bag .bag-info p{color:#fff!important;margin:.25rem 0}
 #bag .bag-info .bag-rarity{color:var(--rar)!important;font-size:.82rem;font-weight:650}
-#bag .bag-item-preview{display:block;width:min(100%,18rem);height:min(25dvh,12rem);object-fit:contain;flex:none}
+#bag .bag-item-preview{width:min(100%,18rem);height:min(25dvh,12rem);display:grid;place-items:center;flex:none}
+#bag .bag-item-preview canvas{display:block;width:100%;height:100%;object-fit:contain;touch-action:none;cursor:grab}
+#bag .bag-item-preview canvas:active{cursor:grabbing}
+#bag .bag-item-preview span{font-size:.8rem;color:#fff9}
 #bag .bag-actions{display:flex;gap:.55rem;flex:none;padding:.8rem 0 0;justify-content:center}
 #bag .bag-actions button{flex:1;min-height:3rem;max-width:18rem;font-size:.87rem}
 #bag .bag-actions button:disabled{opacity:.42;cursor:default}

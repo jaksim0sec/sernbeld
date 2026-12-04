@@ -102,3 +102,37 @@ export function createTrainingPresentation(T,loadAsset,assets=ASSETS){
  };
  return attach;
 }
+
+// Old demo grants bypassed the economy's acquisition transactions. Quarantine
+// only pristine player-owned training records lacking evidence of legitimate
+// acquisition; preserve merchant stock, purchases, reservations and upgrades.
+// Keep complete records/holdings recoverable rather than destroying old saves.
+export function quarantineWorldTestWeapons(data,definitions){
+ const economy=data.itemEconomy;
+ if(!economy||data.worldTestWeaponsQuarantinedV1)return false;
+ if(!data.combatDemoSwordGranted&&!data.combatVisualDemoEquipped)return false;
+ const protectedIds=new Set();
+ for(const t of economy.transactions??[]){
+  const r=t.result??{};
+  if(r.recordId)protectedIds.add(r.recordId);
+  for(const id of r.recordIds??[])protectedIds.add(id);
+  for(const a of r.allocations??[])protectedIds.add(a.recordId);
+  for(const o of r.outputs??[])for(const id of o.recordIds??[])protectedIds.add(id);
+ }
+ for(const l of economy.reservations??[])for(const a of l.allocations??[])protectedIds.add(a.recordId);
+ for(const o of economy.offers??[])for(const id of o.stockRecordIds??[])protectedIds.add(id);
+ const holdings=new Map(economy.holdings.map(h=>[h.itemRecordId,h]));
+ const removed=economy.records.filter(r=>{
+  const h=holdings.get(r.id),def=definitions[r.definitionId];
+  return trainingWeaponIds.includes(r.definitionId)&&h?.ownerId==='player:local'&&['inventory','equipped'].includes(h.location.kind)&&!protectedIds.has(r.id)&&
+    r.recordType==='unique'&&r.level===1&&r.grade===def?.initialGrade&&r.quality===50&&r.wear===0&&!(r.traits?.length)&&
+    Object.keys(def.baseStats??{}).every(k=>r.stats?.[k]===def.baseStats[k]);
+ });
+ const ids=new Set(removed.map(r=>r.id));
+ economy.quarantine??=[];
+ for(const r of removed)economy.quarantine.push({kind:'retired-world-test-weapon',original:r,holding:holdings.get(r.id)});
+ economy.records=economy.records.filter(r=>!ids.has(r.id));
+ economy.holdings=economy.holdings.filter(h=>!ids.has(h.itemRecordId));
+ data.worldTestWeaponsQuarantinedV1=true;
+ return true;
+}
