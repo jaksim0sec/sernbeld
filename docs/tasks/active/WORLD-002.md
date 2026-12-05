@@ -100,3 +100,11 @@
 - 기준 `44afa35`. Chromium SwiftShader 780×360 모바일 뷰포트와 중간 그래픽에서 시작 지점, 서쪽 들판, 남쪽 산, 북동 고지를 오갔다. 프로파일에서 WebGL 제출과 새 지형 메시 구축이 확인됐다.
 - 기존 LOD 선택으로 필요한 메시 외의 최근 메시를 최소 16개 보유한다. 메시 제거 시 다른 메시가 공유하는 인덱스 버퍼를 삭제하지 않는다. 지형 인덱스는 최댓값을 수용하는 16비트 형식으로 저장한다. 카메라 및 그림자 시야 검사에는 정적 지형 메시 전체를 포함하는 월드 좌표 경계 상자를 쓴다.
 - 같은 경로의 지형 메시 생성은 186회에서 122회로 줄었다. 같은 자세·조명에서 시작 지점·서쪽 들판·남쪽 산을 기존 구 경계와 새 상자 경계로 다시 렌더했으며 픽셀이 동일했다. 들판과 산에서 각각 8,712개 삼각형 제출을 줄였다. 실제 모바일 FPS는 미측정이다.
+
+
+### 2026-12-05 — Terrain pit and skeleton-highland vegetation correction
+
+- Confirmed: the road falloff exceeded the 70m distance field, creating narrow drops of 21–31m along the truncated boundary. Cap falloff at the actual field extent, preserving road center grades and the original authored height patch.
+- Full 1025 × 1025 current-world heightfield audit after road correction: priority-flood using sea/coast, river corridor, road center and starter pad as protected drainage seeds. Selected dry closed basins with >=3m depth, >=0.9 local grade, <=5000m² area and <=130m extent. 67 basins / 4333 vertices corrected by sparse positive centimetre offsets (no replacement of the user sculpt, no runtime flood, no changes to protected vertices); max offset 22.27m. Residual depth 0.1m target; 0 qualifying basins remain on reanalysis. Broad natural valleys and water deliberately excluded. Thresholds are provisional visual choices, not user-approved measurements.
+- Northern/northeastern plateau: up to 88% deterministic tree thinning, blended over the highland margins and corrected terrain. On the same repaired heightfield, core tree candidates 1394→169, outside the thinning zone 5356→5356; rocks exactly unchanged relative to unthinned scatter. Mushroom availability can change with retained trees; full saved gathering-node and squad/ruin placement regression NOT RUN.
+- PASS: actual source heightfield audit and deterministic scatter in isolated JS; start height 12m; protected repair vertices 0. Browser/actual visual inspection, movement/collision, mobile performance, deployment and full CI NOT RUN; retain WORLD-002 final gates and BONE-001/T8 actual placement checks.

@@ -42,6 +42,14 @@ const d=await load(queueMicrotask,createPlayerStats,DODGE,dodgeSpeed,followYawRa
 assert.equal(d.region.id,'sernbeld-starter');
 for(const field of ['coast','tiers','rivers','islets','farIslands','beaches','flowers'])assert.deepEqual(d.region[field],d.legacyRegion[field],field);
 assert(d.World.roads.length>0&&d.World.rivers.length>0);
+// Regression: actual grid vertices at former 70m-road-boundary trenches
+// and repaired dry closed pits; both mesh and physics consume this grid.
+const height=(x,z)=>d.World.H[Math.round((z+1280)/2.5)*1025+Math.round((x+1280)/2.5)];
+for(const [x,z] of [[-127.5,-672.5],[-147.5,-837.5],[157.5,-717.5],[422.5,-532.5],[895,-260],[425,865],[-25,-330],[345,-890],[795,-305],[-890,470]]){
+ const rim=Math.min(height(x-5,z),height(x+5,z),height(x,z-5),height(x,z+5));
+ assert(rim-height(x,z)<4,'Deep terrain depression remains at '+[x,z]);
+}
+
 assert.deepEqual(d.region.landmarks.map(l=>l.kind),['great_tree']);
 assert(!d.region.pads.some(p=>['kael_town','monastery','bridge_n','bridge_ne'].includes(p.id)));
 assert(!d.World.kaelNav&&!d.World.kaelPaths);

@@ -1542,6 +1542,24 @@ function edgeness(x, z, h) {
   }
   return sstep(7, 24, m);
 }
+// Thin only the northern/northeastern skeleton highlands. Filter after the
+// original scatter so the seeded placement stream and rock scatter stay intact.
+function highlandTreeRetention(R,t) {
+  if(R.id!=="sernbeld-starter")return 1;
+  let weight=0;
+  for(const {t: tier,f} of World.F.tiers){
+    if((tier.id==="north_heights"||tier.id==="ne_heights")&&f.near(t.x,t.z))
+      weight=Math.max(weight,sstep(-55,0,f.sample(t.x,t.z))*sstep(55,78,t.y));
+  }
+  // The authored highland extends beyond the original tier polygons.
+  weight=Math.max(weight,sstep(65,85,t.y)*sstep(-375,-260,t.x)*(1-sstep(-480,-350,t.z)));
+  return 1-.88*weight;
+}
+function keepHighlandTree(R,t){
+  let h=Math.imul(Math.round(t.x*100),0x9e3779b1)^Math.imul(Math.round(t.z*100),0x85ebca6b);
+  h=Math.imul(h^(h>>>16),0x7feb352d);h=Math.imul(h^(h>>>15),0x846ca68b);h^=h>>>16;
+  return (h>>>0)/4294967296<highlandTreeRetention(R,t);
+}
 function scatterVegetation(R) {
   const rnd = mulberry32(20261118), ex = exclusions(R), mk = [0, 0, 0, 0], n = new Vector3();
   const trees = [], rocks = [];
@@ -1595,7 +1613,7 @@ function scatterVegetation(R) {
     if (!s) continue;
     rocks.push({ x: px2, y: h - 0.22 * s, z: pz2, s, v: Math.floor(rnd() * 4), rot: rnd() * Math.PI * 2, tilt: (rnd() - 0.5) * 0.4 });
   }
-  return { trees, rocks };
+  return { trees: trees.filter(t=>keepHighlandTree(R,t)), rocks };
 }
 var GATHER = {
   flower_pink: { item: "wind_blossom", mesh: "flower", tint: [0.97, 0.63, 0.8], respawn: 600 },
