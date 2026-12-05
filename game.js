@@ -55587,7 +55587,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   light.shadow.bias=-.00015;
   scene.add(light,light.target,camera);
   hud.progress(.95,"테스트 캐릭터를 준비하는 중");
-  const characterTypes={Group,Bone,Skeleton,SkinnedMesh,Mesh,MeshBasicMaterial,BufferGeometry,BufferAttribute,ShaderMaterial,Vector2,Vector3,Vector4,Quaternion,Matrix4,Euler,Color,DoubleSide};
+  const characterTypes={Group,Bone,Skeleton,SkinnedMesh,Mesh,MeshBasicMaterial,MeshStandardMaterial,Texture,SRGBColorSpace,NoColorSpace,BufferGeometry,BufferAttribute,ShaderMaterial,Vector2,Vector3,Vector4,Quaternion,Matrix4,Euler,Color,DoubleSide};
   const [studioSource,studioLod]=await Promise.all([loadStudioSource(),loadStudioLod()]);
   studioSource.lod=studioLod;
   const studioFactory=createStudioGeometry(studioSource);
@@ -56129,7 +56129,7 @@ async function boot() {
   await nextFrame2();
   const clock = new GameClock(Save.data.clock.day, Save.data.clock.hour);
   clock.apply();
-  const characterTypes={Group,Bone,Skeleton,SkinnedMesh,Mesh,MeshBasicMaterial,BufferGeometry,BufferAttribute,ShaderMaterial,Vector2,Vector3,Vector4,Quaternion,Matrix4,Euler,Color,DoubleSide};
+  const characterTypes={Group,Bone,Skeleton,SkinnedMesh,Mesh,MeshBasicMaterial,MeshStandardMaterial,Texture,SRGBColorSpace,NoColorSpace,BufferGeometry,BufferAttribute,ShaderMaterial,Vector2,Vector3,Vector4,Quaternion,Matrix4,Euler,Color,DoubleSide};
   hud.progress(.988,"캐릭터를 준비하는 중");
   await nextFrame2();
   const [studioSource,studioLod]=await Promise.all([loadStudioSource(),loadStudioLod()]);

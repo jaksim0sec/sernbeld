@@ -6,7 +6,15 @@ import {createStudioModel} from '../src/entities/character/studio-model.js';
 import {normalizeStudioCharacter} from '../src/entities/character/appearance.js';
 import {getClothing,listClothing} from '../src/entities/character/clothing/registry.js';
 import {loadBakerBoyCap} from '../src/entities/character/clothing/baker-boy-cap-source.js';
-const T=new Function(readFileSync('src/vendor/three-gltf.part.js','utf8')+';return three_module_exports;')();
+const allThree=new Function(readFileSync('src/vendor/three-gltf.part.js','utf8')+';return three_module_exports;')();
+const declared=[...readFileSync('src/gameplay/gameplay.part.js','utf8').matchAll(/const characterTypes=\{([^}]+)\};/g)];
+assert(declared.length>0,'Game character constructor declaration missing');
+for(const match of declared)assert.equal(match[1],declared[0][1],'Game character constructors diverged');
+const T=Object.fromEntries(declared[0][1].split(',').map(raw=>{
+ const name=raw.trim();assert(Object.hasOwn(allThree,name),'Missing game Three export: '+name);return [name,allThree[name]];
+}));
+// Exercise the browser texture construction branch, without pretending to decode PNGs in Node.
+globalThis.Image=class {async decode(){assert(this.src.startsWith('data:image/png;base64,'));}};
 const read=p=>JSON.parse(gunzipSync(readFileSync(p)));
 const source=read('assets/models/characters/studio-v1.json.gz');source.lod=read('assets/models/characters/studio-v1.lod.json.gz');
 const factory=createStudioGeometry(source),id='hat.baker-boy-cap';
@@ -17,7 +25,7 @@ for(const body of ['male','female']){
  const actor=createStudioModel(T,factory,normalizeStudioCharacter({body}),{clothing:false});
  try{
   const object=actor.clothing.equip(id);assert.equal(object.parent,actor.B.head);
-  await object.userData.ready;assert.equal(object.children.length,2);assert.equal(actor.clothing.getEquipped('hat'),id);
+  await object.userData.ready;assert.equal(object.children.length,2);for(const mesh of object.children){assert(mesh.material.isMeshStandardMaterial);assert(mesh.material.map?.isTexture&&mesh.material.normalMap?.isTexture);assert.equal(mesh.material.map.colorSpace,T.SRGBColorSpace);assert.equal(mesh.material.normalMap.colorSpace,T.NoColorSpace);}assert.equal(actor.clothing.getEquipped('hat'),id);
   const fit=object.userData.clothingDiagnostics;assert(fit.position.every(Number.isFinite)&&fit.scale.every(x=>x>0)&&Number.isFinite(fit.clearance));
   console.log('FIT',body,JSON.stringify(fit));
   const count=()=>object.children.reduce((s,m)=>s+m.geometry.index.count/3,0);
