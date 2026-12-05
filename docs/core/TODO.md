@@ -13,6 +13,8 @@
 
 ## P1 · 안정화와 필수 검증
 
+- [ ] **유골족 전투·조우·생태 품질 (BONE-001/T9–T11, 신규 3D 에셋 불필요)**: [T9 실제 술사 재조립 및 기존 무기 전투](../tasks/active/BONE-001.md#t9--a--individual-combat-quality-and-real-resurrection-p0), [T10 지형 기반 군집·첫 조우](../tasks/active/BONE-001.md#t10--a--terrain-aware-placement-and-first-encounter-p0p1-reopens-t8), [T11 목적 기반 집단 행동](../tasks/active/BONE-001.md#t11--a--purpose-driven-population-behavior-p1). 자체 부활 금지, 전용 장시간 시전/모션/FX, 전투 품질 및 실월드 동선·밀도·성능 검증; 공용 소유 작업과 조정. T8 실게임 게이트 계승.
+
 - [ ] **유골족 전역 분대 및 공용 전투 (BONE-001/T8)**: [작업 기록](../tasks/active/BONE-001.md). 14개 후보 집단의 실제 지면·수역·차폐·근접 활성화 및 개발자 도구 임시 워프 검증(높이 함수 기반 14/14 PASS, 브라우저 미실행), 3계층 GLB·모션·피격·장착/보상·재조립·저장/재로드·PWA 및 누적 개체 프레임 비용 검증. 잠정 배치/밸런스·시각 평가; 거점·던전·일과 복원 제외.
 
 - [ ] **무기 수납·미리보기 렌더 회귀 (S)**: 실제 장착 인스턴스/GLB에 수납·복귀 디졸브를 연결하고 장착/프로필/아이템 프리뷰를 고정 주간 조명·단일 sRGB 인코딩으로 분리. `tests/presentation-regression.mjs` 직접 내장 Three r180 격리 검사 PASS; 전체 무기·등반/수영·낮/밤 세 화면 실제 WebGL 및 모바일/PWA 확인 미완료. 실월드 별/링 별도 재현 검증 필요(기존 모션랩 연출 보존).
@@ -49,6 +51,8 @@
 - [ ] **지도 드래그 직후 터치 닫기** ([알려진 검증 범위](../knowledge/INDEX.md)): 모바일 Chromium의 PARTIAL 사례를 재현하고 실제 터치로 닫히는지 검증한다. 실기기 확인 여부를 분리 기록한다.
 
 ## P2 · 콘텐츠와 플레이 품질
+
+- [ ] **유골족 신규·수정 3D 에셋 의존 품질 (BONE-001/T12)**: [작업 기록](../tasks/active/BONE-001.md#t12--b--new-or-revised-3d-asset-dependent-quality-p1p2-design-approval-before-production). 계층별 골격/재질, 전용 무기·복식·식별 소품, 실제 필요한 서식·환경·랜드마크 조형을 사용자 설계 승인 후 제작·통합. 기존 비례 및 아이템 에셋 TODO와 검증 공유; T7 철거 콘텐츠 복원 금지. T9–T11은 에셋 승인 대기 없이 진행 가능.
 
 - [ ] **월드 3대 권역 및 환경 디자인** ([기획 기록](../content/world-region-design.md), [카탈로그](../catalog/world-region-design.json)): 합의된 큰 배치·산지 보존·고대 석재 지면 원칙을 유지하고, 실제 보정 지형 기준 권역 경계·동선·공개 지명·랜드마크·도시 부지와 식생/지면 아트 규격을 별도 확정한다. 자연권역 콘텐츠 및 성소 상세 미확정; 사용자 합의 전 런타임 제작 착수 금지. 구현 후 실제 시각·이동·모바일 성능 검증.
 
