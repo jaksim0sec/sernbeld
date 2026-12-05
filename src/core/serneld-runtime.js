@@ -1,5 +1,5 @@
 import {createCombatEncounter} from './combat-encounter.js';
-import {serneldArchive,serneldProfiles,serneldScouts,serneldRanks,serneldFactions,serneldGroupSites,placeSerneldGroup,serneldInspectionPoint} from './serneld-content.js';
+import {serneldArchive,serneldProfiles,serneldCombatActions,serneldScouts,serneldRanks,serneldFactions,serneldGroupSites,placeSerneldGroup,serneldInspectionPoint} from './serneld-content.js';
 import {serneldLawSite} from './serneld-layout.js';
 
 const circle=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -18,7 +18,7 @@ export function createSerneldRuntime({save,regionId,resolver,inventory,item,cloc
  const alliedEncounter=encounter(),groups=new Map(),units=new Map(),agents=[],failedSites=new Set();
  let postApplied=false;
  const owner=a=>'creature:'+a.profile.id;
- const slot=a=>item(a.profile.equipment).preferredSlot;
+ const slot=a=>item(a.equipmentId??a.profile.equipment).preferredSlot;
  const dayFor=g=>g.legacy?state.day:state.groupDays[g.id]??clock.day;
  const setDay=(g,day)=>{if(g.legacy)state.day=day;else state.groupDays[g.id]=day;};
  function dropGear(a){
@@ -28,25 +28,30 @@ export function createSerneldRuntime({save,regionId,resolver,inventory,item,cloc
  }
  function addGroup(site,legacy=false){
   const bounds=site.bounds,raidBounds=legacy?{...bounds,z1:bounds.z1+20}:bounds;
-  const group={...site,legacy,raidBounds,fieldEncounter:encounter(bounds),raidEncounter:legacy?encounter(raidBounds):null,agents:[]};
+  const group={...site,legacy,raidBounds,fieldEncounter:encounter(bounds),raidEncounter:legacy?encounter(raidBounds):null,settle:0,agents:[]};
   const claims=Object.keys(save.data.worldItemClaims??{});
   const entries=site.roles.map((loc,i)=>{
    const role=serneldProfiles[loc.roleTag],gear=item(role.equipment),rank=legacy?null:serneldRanks[loc.rank];
    const a=spawn({...role,...loc,squad:site.id,
     ...(rank?{name:serneldFactions[loc.faction].name+' · '+rank.name+' '+role.name,
       health:Math.round(role.health*rank.healthFactor),powerFactor:rank.powerFactor,
-      restoration:loc.faction==='law'&&loc.roleTag==='MAGE'}:{}),
+      rankIndex:['low','mid','high'].indexOf(loc.rank)}:{}),
+    actionSets:serneldCombatActions,
     basePower:gear.dmg,reach:gear.model==='sword'?role.attackRange:gear.reach,
     radius:rank?.radius??.25,height:rank?.height??1.36,contactHeight:rank?rank.height*.5:.69,
     strafe:i%2?1:-1,yaw:0,abilityId:loc.roleTag.toLowerCase()},regionId,enemy=>enemy.combat.team==='player'||
-    dropReward(enemy.profile.id+':'+dayFor(groups.get(site.id)),[['serneld_bone',2]],enemy.combat.body()));
+    dropReward(enemy.profile.id+':'+enemy.defeatDay,[['serneld_bone',2]],enemy.combat.body()));
    const id=a.profile.id;
    const legacyClaim=claims.some(claim=>claim===id||claim.startsWith(id+':'));
    const equipment=inventory.seedEquipment(owner(a),legacyClaim?null:a.profile.equipment,slot(a));
-   a.setEquipment(equipment.record?.definitionId??null);a.start();
+   const held=equipment.record??inventory.equipped('left',owner(a))??inventory.equipped('right',owner(a));
+   a.setEquipment(held?.definitionId??null);a.start();
    units.set(id,a);agents.push(a);group.agents.push(a);
    return {id,kind:'skeleton',ref:a.actor,capabilities:{combat:a.combat,stats:a.stats},
-    getState:a.getState,setState:a.setState,setActive:flag=>flag?a.resume():a.leave()};
+    getState:a.getState,setState:s=>{
+     a.setState(s);
+     if(!a.stats.current('health'))a.setDefeatDay(Number.isSafeInteger(s.death?.day)?s.death.day:dayFor(group));
+    },setActive:flag=>flag?a.resume():a.leave()};
   });
   groups.set(site.id,group);
   if(!legacy&&!Object.hasOwn(state.groupDays,site.id))setDay(group,clock.day);
@@ -102,7 +107,12 @@ export function createSerneldRuntime({save,regionId,resolver,inventory,item,cloc
  }
  function onHit(hit){
   const unit=hit.defeated&&units.get(hit.targetId);
-  if(unit&&!dropGear(unit))save.write();
+  if(unit){
+   const group=groups.get(unit.profile.squad);
+   group.settle=8;
+   unit.setDefeatDay(dayFor(group));
+   if(!dropGear(unit))save.write();
+  }
  }
  function visible(origin,target,eye=.9,tolerance=.06){
   const from={x:origin.x,y:origin.y+eye,z:origin.z};
@@ -143,25 +153,30 @@ export function createSerneldRuntime({save,regionId,resolver,inventory,item,cloc
   for(const g of groups.values()){
    if(clock.day>dayFor(g)&&!inBounds(g.bounds,player.pos,12)){
     setDay(g,clock.day);
-    if(!g.legacy||!state.isKingDefeated)for(const a of g.agents)if(a.combat.team!=='player'&&a.stats.current('health')===0)a.start();
    }
   }
   const friendlies=agents.filter(a=>a.combat.team==='player');
-  const followers=friendlies.filter(a=>a.combat.alive()),scavenging=new Set();
+  const followers=friendlies.filter(a=>a.combat.alive()),scavenging=new Set(),assignedCorpses=new Set();
+  function advance(unit,target,owners,starter){
+   const group=groups.get(unit.profile.squad);
+   const eligible=group.agents.some(a=>a.combat.canReanimate?.(unit.combat.team,unit.profile.id)&&a.combat.team===unit.combat.team);
+   const support=eligible?unit.supportTarget(assignedCorpses):null;
+   if(support)assignedCorpses.add(support.id);
+   unit.update(dt,t,support??target,!!support||owners.has(unit),!!support||unit===starter);
+  }
   function prepare(a,g,index,raiding,dayScout){
    const allied=a.combat.team==='player';
    if(!allied&&g.legacy&&state.isKingDefeated)return;
    if(a.mode==='down')dropGear(a);
    if(g.legacy)a.setDormant(dayScout&&!allied&&circle(player.pos,a.combat.body())>3.5&&a.mode!=='pursuit'&&a.mode!=='guard'&&!a.casting);
-   if(!a.combat.alive()&&!allied&&a.raised===0&&a.fallen>=8)a.reactivate();
-   if(!a.combat.alive())return;
+   if(!a.combat.alive()||a.casting)return;
    const body=a.combat.body();
    let route=allied?followSpot(a,followers,playerTarget):raiding?{x:g.raid.destination.x+index*2,z:g.raid.destination.z-index*1.2}:null;
    if(!a.equipmentId){
-    const accept=def=>a.canEquip(def);
+    const accept=(def,record)=>record.wear!==100&&a.canEquip(def);
     const drop=inventory.nearbyDrops(regionId,body,7,accept).find(d=>(allied||inBounds(g.bounds,d.point))&&dropVisible(body,d));
     if(drop){
-     const result=inventory.collectDrop({actorId:owner(a),recordId:drop.recordId,regionId,point:body,reach:1.12,slot:slot(a),accept});
+     const result=inventory.collectDrop({actorId:owner(a),recordId:drop.recordId,regionId,point:body,reach:1.12,slot:item(drop.definitionId).preferredSlot,accept});
      if(result.ok)a.setEquipment(result.record.definitionId);
      else{route=drop.point;scavenging.add(a);}
     }
@@ -174,9 +189,10 @@ export function createSerneldRuntime({save,regionId,resolver,inventory,item,cloc
    if(!hostiles.length)continue;
    const raiding=g.legacy&&during(clock.hour,g.raid.hours),dayScout=g.legacy&&during(clock.hour,g.ambush);
    const territory=raiding?g.raidBounds:g.bounds;
+   g.settle=Math.max(0,g.settle-dt);
    // Do not tick far-away animation/AI; preserve in-progress reactions and allied encounters.
-   if(!g.legacy&&!inBounds(territory,player.pos,65)&&!followers.some(a=>inBounds(territory,a.combat.body(),12))&&
-      !hostiles.some(a=>a.casting||['falling','staggered','rising','pursuit','guard','returning'].includes(a.mode)||(!a.combat.alive()&&a.raised===0&&a.fallen<8)))continue;
+   if(!g.legacy&&g.settle===0&&!inBounds(territory,player.pos,65)&&!followers.some(a=>inBounds(territory,a.combat.body(),12))&&
+      !hostiles.some(a=>a.casting||['falling','staggered','rising','pursuit','guard','returning'].includes(a.mode)||(!a.stats.current('health')&&a.needsDefeatUpdate)))continue;
    for(const [i,a] of g.agents.entries())if(a.combat.team!=='player')prepare(a,g,i,raiding,dayScout);
    const target=playerTarget&&inBounds(territory,playerTarget,2.5)?playerTarget:
     followers.map(a=>a.combat.body()).find(p=>inBounds(territory,p))??null;
@@ -187,7 +203,7 @@ export function createSerneldRuntime({save,regionId,resolver,inventory,item,cloc
     const chosen=choices.find(x=>x.id!=='player')??choices[0];
     return chosen?.id==='player'?{...chosen,recovering:playerTarget?.recovering}:chosen??null;
    }});
-   for(const a of hostiles)a.update(dt,t,targets?.get(a)??null,owners.has(a),a===starter);
+   for(const a of hostiles)advance(a,targets?.get(a)??null,owners,starter);
   }
   if(friendlies.length){
    const {targets,owners,starter}=alliedEncounter.step(dt,playerTarget??followers[0]?.combat.body(),friendlies,{
@@ -198,7 +214,7 @@ export function createSerneldRuntime({save,regionId,resolver,inventory,item,cloc
      return resolver.nearby(a.profile.id,body,8)[0]??null;
     }
    });
-   for(const a of friendlies)a.update(dt,t,targets?.get(a)??null,owners.has(a),a===starter);
+   for(const a of friendlies)advance(a,targets?.get(a)??null,owners,starter);
   }
  }
  return {ready,get state(){return state;},onHit,candidate,update,units,groups,failedSites,placementFor,inspectionDestination,syncPost,

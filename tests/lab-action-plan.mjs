@@ -26,7 +26,7 @@ import {labActionPolicy,createAuthoredContactHandler} from '../src/core/combat-a
 
 const authored=JSON.parse(readFileSync(new URL('../assets/motions/claude-v1/combat.json',import.meta.url),'utf8'));
 const motionLookup=new Map(authored.map(m=>[m.id,m]));
-assert.equal(skillFragments.list().length,authored.length);
+assert.equal(skillFragments.list().filter(f=>f.timing.mode==='motion').length+effectResources.list().length,authored.length);
 assert.equal(effectResources.list().length,2);
 assert.equal(new Set([...skillFragments.list(),...effectResources.list()].map(f=>skillFragmentIcon(f.id))).size,20);
 for(const f of skillFragments.list())assert(skillFragmentIcon(f.id).includes('data-skill-icon="'+f.id+'"'));
@@ -42,6 +42,11 @@ for(const clip of authored){
  assert.deepEqual(fragment.weaponTypes,clip.weaponTypes);
  assert.equal(Object.isFrozen(fragment.weaponTypes),true);
  assert.equal(productionSkillFragment(fragment.id),null);
+ if(fragment.effect==='reanimate'){
+  assert.equal(createLabActionPlan(clip,{mana:7}),null);
+  assert.equal(createLabActionPlan(clip,{mana:10}).duration,3.95);
+  continue;
+ }
  const compiled=createLabActionPlan(clip,{mana:7,repeat:2,speed:1.25});
  if(fragment.handlerId==='authored-combat'){
   assert.equal(compiled.steps[0].action,fragment.id);

@@ -3,6 +3,7 @@ import {getGrade} from './shared-items.js';
 // copy keyframes or encode gameplay behavior in animation data. Authored lab
 // powers are the existing provisional values, not production balance.
 export const SKILL_FRAGMENT_SCHEMA_VERSION = 1;
+export const REASSEMBLY_CHANNEL = 3.2;
 const definitions = [
   {"id":"thrust","grade":"normal","name":"찌르기","weaponTypes":[],"motionId":null,"proceduralMotionId":"legacy.thrust","handlerId":"legacy.thrust","fxId":null,"availability":"production","unlock":{"type":"basic"},"timing":{"mode":"procedural","start":0.3,"interval":0.45,"recovery":0.25},"staminaBase":8,"legacyMotionAlias":false,"impactStyle":"focus","iconId":"thrust"},
   {"id":"sword.slash","grade":"normal","name":"베기","weaponTypes":["sword"],"motionId":"claude.combat.slash","proceduralMotionId":null,"handlerId":"authored-combat","fxId":"claude.combat.slash","availability":"production","unlock":{"type":"basic"},"timing":{"mode":"motion"},"staminaBase":8,"basePower":14,"legacyMotionAlias":true,"impactStyle":"focus","iconId":"sword.slash","fieldTag":"physical","contactKinds":["melee"],"minManaPerStep":0,"balanceState":"provisional"},
@@ -22,7 +23,7 @@ const definitions = [
   {"id":"bow.rain","grade":"rare","name":"화살비","weaponTypes":["bow"],"motionId":"claude.combat.rain","proceduralMotionId":null,"handlerId":"authored-combat","fxId":"claude.combat.rain","availability":"production","unlock":{"type":"basic"},"timing":{"mode":"motion"},"staminaBase":8,"basePower":12,"legacyMotionAlias":true,"impactStyle":"focus","iconId":"bow.rain","fieldTag":"physical","contactKinds":["segment","area"],"minManaPerStep":0,"balanceState":"provisional"},
   {"id":"wand.bloomcast","grade":"heroic","name":"마력 개화","weaponTypes":["wand"],"motionId":"claude.combat.bloomcast","proceduralMotionId":null,"handlerId":"authored-combat","fxId":"claude.combat.bloomcast","availability":"production","unlock":{"type":"basic"},"timing":{"mode":"motion"},"staminaBase":8,"basePower":14,"legacyMotionAlias":true,"impactStyle":"burst","iconId":"wand.bloomcast","fieldTag":"magic","contactKinds":["area"],"minManaPerStep":1,"balanceState":"provisional"},
 
-  {"id":"wand.reassemble","grade":"rare","name":"유골 재조립","weaponTypes":["wand"],"motionId":"claude.combat.bloomcast","proceduralMotionId":null,"handlerId":"authored-combat","fxId":"claude.combat.bloomcast","availability":"production","unlock":{"type":"basic"},"timing":{"mode":"motion"},"staminaBase":7,"basePower":1,"legacyMotionAlias":false,"impactStyle":"circulation","iconId":"wand.reassemble","fieldTag":"magic","contactKinds":["area"],"minManaPerStep":8,"balanceState":"provisional","effect":"reanimate"},
+  {"id":"wand.reassemble","grade":"rare","name":"유골 재조립","weaponTypes":["wand"],"motionId":"serneld.combat.reassemble","proceduralMotionId":null,"handlerId":"authored-combat","fxId":"serneld.combat.reassemble","availability":"production","unlock":{"type":"basic"},"timing":{"mode":"motion"},"staminaBase":7,"basePower":1,"legacyMotionAlias":true,"impactStyle":"circulation","iconId":"wand.reassemble","fieldTag":"magic","contactKinds":["area"],"minManaPerStep":8,"balanceState":"provisional","effect":"reanimate"},
 
 
 ];

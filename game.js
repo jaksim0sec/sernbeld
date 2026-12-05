@@ -54470,7 +54470,9 @@ var Combat = class {
   hurt(dmg, src) {
     if (this.downed || this.player.mode !== "walk" || !Number.isFinite(dmg) || dmg<=0) return false;
     const applied=-this.stats.applyHealth(-dmg);if(applied<=0)return false;
-    const protectedCast=this.hp>0&&this.castLocked&&!interruptsPlayerCast(src);
+    const gesture=this.authoredRuntime?.gestureLab;
+    const reassembling=gesture?.active==='serneld.combat.reassemble'&&!gesture.recovering;
+    const protectedCast=this.hp>0&&this.castLocked&&!reassembling&&!interruptsPlayerCast(src);
     if(!protectedCast&&(!src?.origin||this.react(src))){
       this.rig.dipV-=.7;
     }
@@ -56263,7 +56265,7 @@ async function boot() {
   combat.resolver=createCombatResolver({registry:WorldEntities,worldRay:maktwoWorldRay,
    onBlock:hit=>{impacts.block(hit);GameEvents.emit('combat.block',hit);},
    onHit:hit=>{impacts.hit(hit);serneld?.onHit(hit);GameEvents.emit('combat.hit',hit);},
-   onReanimate:event=>GameEvents.emit('combat.reanimate',event)});
+   onReanimate:event=>{Save.write();GameEvents.emit('combat.reanimate',event);}});
   // Registered equipment establishes compatible grip and instance stats.
   const worldEquipment=()=>{
     const hands=['right','left'].flatMap(side=>{const item=Inventory.equipped(side);return item&&item.wear<100?[{side,item,type:ITEMS[item.definitionId]?.model}]:[];});

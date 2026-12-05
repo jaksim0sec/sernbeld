@@ -6,13 +6,10 @@
     "stage": "INTEGRATED",
     "source": [
       "src/core/serneld-layout.js",
+      "src/core/world-placement.js",
       "docs/content/serneld-highland-architecture.md"
     ],
-    "runtime": [
-      "src/core/serneld-layout.js",
-      "src/core/world-placement.js",
-      "src/gameplay/gameplay.part.js"
-    ],
+    "runtime": "src/gameplay/gameplay.part.js",
     "approval": "User requested outdoor architecture placement; visual fidelity and exact site scale provisional",
     "collision": "mixed",
     "units": "m",

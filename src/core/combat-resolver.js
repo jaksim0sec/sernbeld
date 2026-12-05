@@ -3,6 +3,7 @@ import {createEntityStats} from './entity-stats.js';
 import {attackPower,damageResult,resolveDamage,identityDamage} from './combat-numbers.js';
 import {claimPaidStage} from './skill-runner.js';
 import {impactNature} from './combat-actions.js';
+import {REASSEMBLY_CHANNEL} from './skill-fragments.js';
 import {selectCombatTarget} from './combat-control.js';
 const valid=p=>p&&[p.x,p.y,p.z].every(Number.isFinite);
 const delta=(a,b)=>({x:b.x-a.x,y:b.y-a.y,z:b.z-a.z});
@@ -69,7 +70,7 @@ export function createCombatHealth({max=100,hp=max,onChange=()=>{},stats}={}){
  };
 }
 export function createCombatResolver({registry,worldRay=(_o,_d,d)=>d,onHit=()=>{},onBlock=()=>{},onReanimate=()=>{},damagePolicy=identityDamage,attackPowerScale=()=>1}){
- const issued=new WeakSet();let serial=0;
+ const issued=new WeakSet(),rituals=new Map();let serial=0;
  function begin({sourceId,damage,basePower=damage,mana=0,skillId='basic',stageId=0,receipt,multiple=false,abilityId=skillId}){
   const e=registry.get(sourceId),a=registry.getCapability(sourceId,'combat');
   if(!e||!a?.alive())return null;
@@ -222,13 +223,15 @@ export function createCombatResolver({registry,worldRay=(_o,_d,d)=>d,onHit=()=>{
    return d<=radius&&Math.abs(b.y-origin.y)<4?[{id,x:b.x,y:b.y,z:b.z,distance:d,height:b.height}]:[];
   }).sort((a,b)=>a.distance-b.distance);
  }
- function corpses(sourceId,origin,{range=4.8,forward=null}={}){
+ function corpses(sourceId,origin,{range=4.8,forward=null,cast=null}={}){
   const source=registry.get(sourceId),cap=registry.getCapability(sourceId,'combat');
   if(!source||!cap?.alive()||cap.team==null||!valid(origin))return [];
   const results=[];
   for(const e of registry.list({region:source.region,capability:'combat'})){
    const other=registry.getCapability(e.id,'combat');
    if(other.alive()||!other.canReanimate?.(cap.team,sourceId))continue;
+   const claim=rituals.get(e.id);
+   if(claim&&claim.cast!==cast)continue;
    const b=other.body();if(!validBody(b))continue;
    const feet={x:b.x,y:b.y,z:b.z},point={...feet,y:feet.y+.20};
    const d=delta(origin,point),flat=Math.hypot(d.x,d.z),dist=length(d);
@@ -238,14 +241,41 @@ export function createCombatResolver({registry,worldRay=(_o,_d,d)=>d,onHit=()=>{
   }
   return results.sort((a,b)=>a.distance-b.distance||a.id.localeCompare(b.id));
  }
- function reanimate(cast,id,origin){
-  if(cast?.skillId!=='wand.reassemble'||cast.team==null||cast.seen.size||!valid(origin)||!release(cast)||!id)return false;
-  const source=registry.getCapability(cast.sourceId,'combat');
-  const candidate=source?.alive()&&source.team===cast.team&&corpses(cast.sourceId,{...source.body(),y:source.body().y+.8},{range:5}).find(c=>c.id===id);
-  if(!candidate||Math.hypot(candidate.feet.x-origin.x,candidate.feet.z-origin.z)>1)return false;
+ function claimReassembly(cast,id){
+  if(!id||!live(cast)||cast.skillId!=='wand.reassemble'||cast.paidCastId===null||
+     cast.team==null||rituals.has(id))return false;
   const target=registry.getCapability(id,'combat');
-  if(!target.reanimate(cast.team,cast.sourceId))return false;
-  cast.seen.add(id);onReanimate({sourceId:cast.sourceId,targetId:id,team:cast.team,point:candidate.feet});
+  if(!target?.canReanimate?.(cast.team,cast.sourceId))return false;
+  rituals.set(id,{cast,target,elapsed:0});
+  return true;
+ }
+ function endReassembly(cast,id){
+  const claim=rituals.get(id);
+  if(claim?.cast!==cast)return;
+  rituals.delete(id);
+  claim.target.reassemblyPose?.(null);
+ }
+ function channelReassembly(cast,id,elapsed){
+  const claim=rituals.get(id);
+  if(claim?.cast!==cast||!Number.isFinite(elapsed)||elapsed<claim.elapsed||!live(cast))return null;
+  const source=registry.getCapability(cast.sourceId,'combat');
+  if(!source?.alive()||source.team!==cast.team)return null;
+  const body=source.body();
+  const candidate=corpses(cast.sourceId,{...body,y:body.y+body.height*.57},{cast}).find(c=>c.id===id);
+  if(!candidate||registry.getCapability(id,'combat')!==claim.target)return null;
+  claim.elapsed=elapsed;
+  claim.target.reassemblyPose?.(Math.max(0,Math.min(1,(elapsed-.46)/(REASSEMBLY_CHANNEL-.46))));
+  return candidate;
+ }
+ function reanimate(cast,id,origin){
+  const claim=rituals.get(id);
+  if(claim?.cast!==cast||claim.elapsed<REASSEMBLY_CHANNEL||cast.seen.size||!valid(origin))return false;
+  const candidate=channelReassembly(cast,id,claim.elapsed);
+  if(!candidate||Math.hypot(candidate.feet.x-origin.x,candidate.feet.z-origin.z)>.18||!release(cast))return false;
+  if(!claim.target.reanimate(cast.team,cast.sourceId))return false;
+  rituals.delete(id);
+  cast.seen.add(id);
+  onReanimate({sourceId:cast.sourceId,targetId:id,team:cast.team,point:candidate.feet,castId:cast.castId});
   return true;
  }
  const preferred=sourceId=>lastTarget.get(sourceId)??null;
@@ -253,7 +283,7 @@ export function createCombatResolver({registry,worldRay=(_o,_d,d)=>d,onHit=()=>{
   const d=delta(from,to),n=length(d);
   return n<1e-6?{...to}:at(from,d,Math.min(1,Math.max(0,wall(from,d,n)-.06)/n));
  }
- return {begin,release,segment,area,aim,acquire,nearby,preferred,placement,corpses,reanimate};
+ return {begin,release,segment,area,aim,acquire,nearby,preferred,placement,corpses,claimReassembly,channelReassembly,endReassembly,reanimate};
 }
 // Apply after normal pose evaluation; no root or camera writes.
 export function applyCombatReaction(actor,hit,age){

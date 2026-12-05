@@ -1,11 +1,11 @@
 {
   "id": "dev.claude-motion-reference",
   "version": 1,
-  "source": "세른벨드 전투 모션 랩.html (user-supplied Claude prototype)",
+  "source": "세른벨드 전투 모션 랩.html (user-supplied Claude prototype), plus the Serneld reassembly clip",
   "format": "source target data; not studio-v1 joint angles",
   "status": "REGISTERED_LAB",
   "counts": {
-    "combat": 18,
+    "combat": 19,
     "stances": 6,
     "social": 9,
     "carry": 8,

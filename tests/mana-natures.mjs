@@ -46,7 +46,8 @@ for(const nature of manaNatureProfiles){
 assert.equal(validateSkill({...config,manaNature:'invalid'},actor).ok,false);
 assert.equal(validateSkill({discipline:'physical',manaInjection:0,actions:[{action:'thrust',share:100,repeat:1,speed:1,power:1,manaNature:null}]},actor).ok,false);
 for(const motion of motions){
- const plans=manaNatureProfiles.map(n=>createLabActionPlan(motion,{mana:10,repeat:2,nature:n.id}));
+ const repeat=skillFragments.getByMotion(motion.id)?.effect==='reanimate'?1:2;
+ const plans=manaNatureProfiles.map(n=>createLabActionPlan(motion,{mana:10,repeat,nature:n.id}));
  if(skillFragments.getByMotion(motion.id)){
   const base=plans[0];
   for(const plan of plans)assert.deepEqual({...plan,steps:plan.steps.map(({nature,...s})=>s)},{...base,steps:base.steps.map(({nature,...s})=>s)});

@@ -132,6 +132,7 @@ try {
   assert.equal(authored.before-authored.after,5);assert.equal(authored.denied.ok,false);assert.equal(authored.afterDenied,authored.after);
   assert.equal(authored.saved.config.actions[0].action,'sword.slash');
   // Every registered authored fragment must use actual inventory equipment, not the lab proxy.
+  await page.waitForFunction(()=>!!window.__dev?.serneld,undefined,{timeout:120000});
   const allAuthored=await page.evaluate(async()=>{
     const d=window.__dev,{skillFragments}=await import('./src/core/skill-fragments.js');
     const equipment={sword:['training_sword','right'],greatsword:['training_greatsword','right'],bow:['training_bow','left'],wand:['training_wand','right']};
@@ -162,6 +163,25 @@ try {
       const validation=d.skills.validate(config,d.skills.actor());
       if(!validation.ok)throw Error('Actual equipment validation failed '+f.id+' '+JSON.stringify(validation));
       const plan=d.skills.compile(config,d.skills.actor());
+      let casualty;
+      if(f.effect==='reanimate'){
+        const before=p.stats.current('mana');
+        d.skills.start(saved.config);
+        advance(60);
+        if(d.avatars.gestureLab?.active||d.combat.skillRunner?.isActive()||p.stats.current('mana')!==before)
+          throw Error('Ritual without a target did not cancel and refund');
+        casualty=d.serneld.units.get('serneld:scout-a');
+        casualty.start();
+        const b=casualty.combat.body(),resolver=d.combat.resolver;
+        resolver.area(resolver.begin({sourceId:'player',damage:500}),{...b,y:b.y+.65},.2);
+        for(let i=0;i<90;i++)d.serneld.update(1/30,i/30,null);
+        const ash=casualty.combat.body();
+        if(casualty.combat.alive()||casualty.actor.group.visible)throw Error('Ritual fixture did not leave addressable ash');
+        p.teleport(ash.x,ash.z+2,0,0);p.onGround=true;
+        d.rig.reset(p);d.rig.update(0,p);
+        p.stats.reset();
+        advance(1);
+      }
       const sp=p.stats.current('stamina'),mp=p.stats.current('mana');
       const result=d.skills.start(saved.config);
       if(!result.ok||mp-p.stats.current('mana')!==config.manaInjection||sp-p.stats.current('stamina')!==plan.cost.stamina)throw Error('Paid cast start failed '+f.id+' '+JSON.stringify(result));
@@ -170,6 +190,7 @@ try {
         advance(1);played||=d.avatars.gestureLab?.active===f.motionId;
       }
       if(!played||d.combat.skillRunner?.isActive()||d.avatars.gestureLab?.active||mp-p.stats.current('mana')!==config.manaInjection||d.avatars.handWeapons[side]!==weapon)throw Error('Paid clip/cleanup/ownership failed '+f.id);
+      if(casualty&&(!casualty.combat.alive()||casualty.combat.team!=='player'))throw Error('Paid ritual did not raise the casualty');
       report.push({id:f.id,weapon:id,mana:config.manaInjection,stamina:plan.cost.stamina,played});
     }
     return report;

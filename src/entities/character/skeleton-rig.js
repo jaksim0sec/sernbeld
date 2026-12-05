@@ -75,15 +75,66 @@ export function createSkeletonRig(T,template,{height=1.36}={}){
    }
   }
  });
+ // Existing rigid joints separate above the ash, line up from the spine
+ // outward, then lock into a low, braced pose before the live rise.
+ const assembly=[
+  ['waist',.05,.34,0,.14,-.08,24],
+  ['ribcage',.12,.48,0,.20,.11,-30],
+  ['neck',.22,.59,0,.095,.03,18],
+  ['head',.39,.78,0,.19,.08,-55],
+  ...sides.flatMap((side,i)=>{
+   const sign=i===0?1:-1;
+   return [
+    ['thigh_'+side,.12,.48,sign*.14,-.03,.09,sign*24],
+    ['shin_'+side,.23,.61,sign*.12,0,.075,-sign*31],
+    ['foot_'+side,.35,.77,sign*.11,.035,.095,sign*28],
+    ['upper_arm_'+side,.22,.58,sign*.23,.06,.07,-sign*31],
+    ['forearm_'+side,.33,.73,sign*.13,.02,.09,sign*44],
+    ['hand_'+side,.46,.87,sign*.09,.05,.045,-sign*42]
+   ];
+  })
+ ].map(([id,start,end,x,y,z,turn])=>({joint:B[id],at:B[id].position.clone(),start,end,
+  offset:v(x,y,z).multiplyScalar(height/1.36),turn:turn*degrees}));
+ let assemblyActive=false;
+ function clearReassembly(){
+  if(!assemblyActive)return;
+  for(const part of assembly)part.joint.position.copy(part.at);
+  assemblyActive=false;
+ }
+ function poseReassembly(progress){
+  clearReassembly();
+  const u=Math.max(0,Math.min(1,progress)),lift=u*u*(3-2*u);
+  pose({
+   pelvis:[15+26*(1-lift)],waist:[-8-12*lift],ribcage:[15-17*lift,-6*(1-lift)],
+   neck:[9-15*lift],head:[22-30*lift],
+   thigh_left:[-51-lift*8,0,5],thigh_right:[-36+12*lift,0,-6],
+   shin_left:[79+8*lift],shin_right:[69-21*lift],foot_left:[-29],foot_right:[-23],
+   upper_arm_left:[-24-16*lift,0,14-5*lift],upper_arm_right:[-20-8*lift,0,-16+8*lift],
+   forearm_left:[-41+15*lift],forearm_right:[-34+16*lift]
+  });
+  B.pelvis.position.y-=height*(.31-.17*lift);
+  for(const part of assembly){
+   const time=Math.max(0,Math.min(1,(u-part.start)/(part.end-part.start)));
+   const loose=1-time*time*(3-2*time);
+   part.joint.position.addScaledVector(part.offset,loose);
+   part.joint.rotateZ(part.turn*loose);
+  }
+  assemblyActive=true;
+ }
  let phase=0,moving=0,look=0,ribLook=0;
- function groundFeet(){
+ function supportFeet(ground){
   group.updateMatrixWorld(true);
   let low=Infinity;
   const point=v();
-  for(const [mesh,p] of soles)low=Math.min(low,point.copy(p).applyMatrix4(mesh.matrixWorld).y);
-  if(Number.isFinite(low))B.pelvis.position.y+=Math.max(-.05,Math.min(.09,group.position.y-low));
+  const floors=new Map(sides.map(side=>{
+   const ankle=B['foot_'+side],at=ankle.getWorldPosition(point);
+   const floor=ground?.(at.x,at.z,group.position.y);
+   return [ankle,Number.isFinite(floor)?floor:group.position.y];
+  }));
+  for(const [mesh,p] of soles)low=Math.min(low,point.copy(p).applyMatrix4(mesh.matrixWorld).y-floors.get(mesh.parent));
+  if(Number.isFinite(low))B.pelvis.position.y+=Math.max(-.075,Math.min(.11,-low));
  }
- const actor={group,model,B,bones,rest,units:1,rigMetrics:metrics,_armRig:armRig,speed:0,pose,
+ const actor={group,model,B,bones,rest,units:1,rigMetrics:metrics,_armRig:armRig,speed:0,pose,poseReassembly,clearReassembly,supportFeet,
   grip(side,amount){
    for(const joint of ['fingers','thumb']){
     const bone=B[joint+'_'+side],{times}=tracks[bone.name],q=gripCurves[bone.name];
@@ -95,13 +146,21 @@ export function createSkeletonRig(T,template,{height=1.36}={}){
   supportPoints:()=>supports,
   shapeAttack(ch,action,time){
    const headLead=Math.sin(Math.PI*Math.min(1,time/Math.max(.1,action.first)));
-   ch.head[1]+=headLead*(action.melee?-13:8);
-   ch.chest[2]+=headLead*(action.melee?9:-3);
+   // Rigid torsos have fewer articulation points. Keep the committed look
+   // towards the opponent and put the wind-up in the shoulder and rib cage.
+   ch.head[1]*=action.melee?.66:.85;
+   ch.head[1]+=headLead*(action.melee?-7:4);
+   ch.chest[2]+=headLead*(action.melee?5:-2);
+   if(action.melee){
+    ch.kp[0]=Math.max(8,ch.kp[0]);ch.kp[1]=Math.max(8,ch.kp[1]);
+    ch.hs[1]=Math.min(.36,ch.hs[1]);
+   }
    if(action.id==='bow.pierce')ch.head[2]-=headLead*10;
    if(action.id==='wand.reassemble')ch.head[0]+=headLead*13;
    return ch;
   },
   animate(dt,t,{gazeYaw=0}={}){
+   clearReassembly();
    moving+=(Math.min(1,actor.speed/1.55)-moving)*(1-Math.exp(-11*dt));
    phase=(phase+gaitPhaseStep(actor.speed,dt)*1.7)%(2*Math.PI);
    look+=(gazeYaw-look)*(1-Math.exp(-15*dt));ribLook+=(look-ribLook)*(1-Math.exp(-5*dt));
@@ -122,7 +181,7 @@ export function createSkeletonRig(T,template,{height=1.36}={}){
    }
    pose(angles);
    for(const side of sides)actor.grip(side,.32);
-   groundFeet();
+   supportFeet();
   },
   dispose(){group.removeFromParent();}
  };

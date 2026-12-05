@@ -359,6 +359,7 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
    if(Number.isFinite(stageDuration)&&!next&&!hold&&!repeatEnd&&!chained){const fade=motionExitFade(a,stageDuration);blendGesturePose(actor,base,smooth((a.elapsed-(stageDuration-fade))/fade));}
    actor.group.updateWorldMatrix(true,true);
    lastPose=captureGesturePose(actor);props?.update(time,step*(a.cast?1:rate));
+   if(props?.ritualFailed){stop();return;}
    if(worldEquipment&&gear?.weapon)gear.weapon.visible=false;
    // One accepted lab contact per cast, only in an authored active phase.
    if(a.cast&&onLabContact&&motionContactActive(a.record,previous,time,props?.impactTime)){

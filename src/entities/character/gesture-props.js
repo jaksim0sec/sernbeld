@@ -1,3 +1,4 @@
+import {REASSEMBLY_CHANNEL} from '../../core/skill-fragments.js';
 // Sernbeld combat motion lab.html: direct source transplant, visual-only.
 // Original ranges: 669–701, 887–1579, 1618–2597, 2601–2697, 2716–2821,
 // 2991–3000, 3397–3416, 3600–3657. No production combat or collision authority.
@@ -16,7 +17,7 @@ const worldEffects=persistent||record.category==='combat'||record.category==='re
  // source recipes use a captured floor offset, including delayed descendants.
  let fxGround=0,castGround=0,onCombatQuery=null;
  // The equipped weapon persists, but each authored stage owns its FX context.
- let castOwner=null,fxOwner=null,castAim=null,groundThreat=null,groundWindup=null;
+ let castOwner=null,fxOwner=null,castAim=null,groundThreat=null,groundWindup=null,ritual=null,ritualFailed=false;
  const isNeutralEffect=()=>fxOwner?.neutral===true;
  const isCurrentEffect=()=>!fxOwner||fxOwner===castOwner;
  const hideNeutralMesh=f=>{if(f.owner?.neutral&&f.mesh&&!['gesture-released-arrow','gesture-neutral-bolt'].includes(f.mesh.name))f.mesh.visible=false;};
@@ -2296,23 +2297,83 @@ function smoothPts(pts) {
   charGlow:setGlow,
   rune(k,col){ring(this.at(0,.025,0),{r0:.35,r1:1.15,life:.45,col:col??'#fff',k:2*k,thick:.3});},
  };}
+ function endRitual(interrupted){
+  if(castAim?.ritual)onCombatQuery?.({kind:'ritual-end'});
+  if(!ritual)return;
+  const {marker,tether,center,bound}=ritual;
+  disposeGroup(marker);
+  tether.removeFromParent();
+  disposeOne(tether.geometry);disposeOne(tether.material);
+  if(interrupted&&!bound){
+   ring(center,{r0:.70,r1:.04,life:.30,col:'#db9ba8',k:1.25,thick:.2});
+  }
+  ritual=null;
+ }
+ function ritualMarker(center){
+  const marker=new THREE.Group();
+  marker.name='serneld-reassembly-sigil';marker.position.copy(center);
+  const material=new THREE.MeshBasicMaterial({color:'#99e6df',transparent:true,opacity:.7,depthWrite:false,side:THREE.DoubleSide});
+  const track=new THREE.RingGeometry(.66,.68,48);track.rotateX(-Math.PI/2);
+  marker.add(new THREE.Mesh(track,material));
+  const arc=new THREE.RingGeometry(.57,.62,48,1,0,Math.PI*2);arc.rotateX(-Math.PI/2);
+  const fill=new THREE.Mesh(arc,material.clone());fill.position.y=.009;
+  marker.add(fill);
+  const rune=new THREE.PlaneGeometry(.08,.08);rune.rotateX(-Math.PI/2);
+  for(let i=0;i<8;i++){
+   const angle=i*Math.PI/4,tick=new THREE.Mesh(rune,material);
+   tick.position.set(Math.sin(angle)*.75,.015,Math.cos(angle)*.75);
+   tick.rotation.y=angle+Math.PI/4;
+   marker.add(tick);
+  }
+  const threadGeometry=new THREE.BufferGeometry();
+  threadGeometry.setAttribute('position',new THREE.BufferAttribute(new Float32Array(19*3),3));
+  const tether=new THREE.Line(threadGeometry,new THREE.LineBasicMaterial({color:'#c5fff1',transparent:true,opacity:.7,depthWrite:false}));
+  tether.name='serneld-reassembly-tether';tether.frustumCulled=false;
+  scene.add(marker,tether);
+  return {center,marker,tether,fill,lastPulse:-1,bound:false};
+ }
+ function channelRitual(c,u){
+  const elapsed=u*REASSEMBLY_CHANNEL;
+  const candidate=castAim?.ritual?onCombatQuery?.({kind:'ritual-progress',elapsed}):null;
+  if(castAim?.ritual&&!candidate){ritualFailed=true;endRitual(true);return;}
+  if(ritualFailed)return;
+  if(!ritual)ritual=ritualMarker(candidate?local(V(candidate.feet.x,candidate.feet.y+.05,candidate.feet.z)):c.groundTarget(c.at(0,.05,2.6)));
+  const {center,marker,tether,fill}=ritual,tip=c.tip();
+  const points=tether.geometry.attributes.position;
+  for(let i=0;i<points.count;i++){
+   const f=i/(points.count-1),bow=Math.sin(Math.PI*f);
+   points.setXYZ(i,tip.x+(center.x-tip.x)*f+.13*bow*Math.sin(f*8-elapsed*5),
+    tip.y+(center.y+.35+u*.42-tip.y)*f+.43*bow,
+    tip.z+(center.z-tip.z)*f+.08*bow*Math.cos(f*8-elapsed*5));
+  }
+  points.needsUpdate=true;
+  tether.material.opacity=.45+.39*u;
+  fill.geometry.setDrawRange(0,6*Math.min(48,Math.floor(u*48)));
+  marker.rotation.y=-.32*elapsed;
+  c.glow(.3+.9*u);
+  const pulse=Math.floor(elapsed/.32);
+  if(pulse!==ritual.lastPulse){
+   ritual.lastPulse=pulse;
+   const angle=pulse*2.39,from=center.clone().add(V(.68*Math.sin(angle),.075,.68*Math.cos(angle)));
+   ANI.star(from,{size:.095,col:pulse%2?'#f9ebbd':'#a8f2e0',life:.60,vel:V(-Math.sin(angle)*.76,.8+u*.65,-Math.cos(angle)*.76),drag:.2});
+  }
+ }
  function setupEvents(){
+  const dedicated=record.id==='serneld.combat.reassemble';
   const def=record.category==='combat'?MOVES[id]:record.category==='reaction'?REACT.get(record.weaponTypes[0],record.reaction,record.direction):null;
-  if(record.category==='combat'&&!def)throw Error('Missing source effects '+record.id);
-  const ritual=castAim?.ritual&&id==='bloomcast';
-  const ritualEvents=ritual?[
-   {t:.08,fn:c=>{
-    const at=c.groundTarget(c.at(0,0,3)), tip=c.tip();
-    c.glow(.7);
-    ANI.ribbon(u=>tip.clone().lerp(at,u).add(V(0,.42*Math.sin(Math.PI*u),0)),
-     {width:.025,col:'#78e6d5',core:'#dbfff6',k:1.4,draw:.36,chase:.12,life:.60,side:(u,q,tg)=>V().crossVectors(tg,camera.position.clone().sub(q).normalize())});
-    ring(at,{r0:.78,r1:.18,life:.58,col:'#78e6d5',k:1.3,thick:.12});
-   }},
-   {t:.66,core:true,fn:c=>{
-    const at=c.groundTarget(c.at(0,0,3));
-    if(!onCombatQuery?.({kind:'area',origin:at.clone().add(V(0,.8,0)),radius:.8}))return;
-    ANI.disc(at,{mode:0,r1:1.1,life:.55,n:6,col:'#d7fffa',col2:'#78e6d5',w:.15,k:1.5});
-    flashLight(at.clone().add(V(0,.7,0)),'#78e6d5',3,.45,3);
+  if(record.category==='combat'&&!def&&!dedicated)throw Error('Missing source effects '+record.id);
+  const ritualEvents=dedicated?[
+   {t:0,until:REASSEMBLY_CHANNEL,core:true,fn:channelRitual},
+   {t:REASSEMBLY_CHANNEL,core:true,fn:()=>{
+    if(!ritual)return;
+    const at=ritual.center.clone();
+    if(castAim?.ritual&&!onCombatQuery?.({kind:'area',origin:scene.localToWorld(at.clone()),radius:.8})){
+     ritualFailed=true;endRitual(true);return;
+    }
+    ritual.bound=true;endRitual(false);
+    ring(at,{r0:.2,r1:1.15,life:.65,col:'#b8ffeb',k:1.8,thick:.14});
+    ANI.disc(at,{mode:0,r1:.92,life:.50,n:8,col:'#fff1b8',col2:'#99efd8',w:.10,k:1.4});
+    flashLight(at.clone().add(V(0,.65,0)),'#b8ffeb',2.8,.45,2.6);
    }}
   ]:null;
   events=(ritualEvents??def?.events??[]).slice().sort((a,b)=>a.t-b.t);prev=-1;fired.clear();DIR.swing.length=0;ctx=makeCtx();
@@ -2348,6 +2409,7 @@ function smoothPts(pts) {
  function frameFx(dt){updateFx(dt);updateLights(dt);flashFrame(dt);if(DIR.wpn)DIR.wpn.u.uTime.value=FX.time;if(DIR.trail)DIR.trail.update(FX.time);if(neutralFx&&DIR.wpn)DIR.wpn.u.uWGlow.value=0;}
  function begin(next,options={}){
   if(!persistent||next.category!=='combat'||next.weaponTypes[0]!==DIR.wpn?.kind)return false;
+  endRitual(true);ritualFailed=false;
   onCombatQuery=options.onCombatQuery??null;castAim=options.aim??null;record=next;id=idOf(next);quality=options.quality??quality;neutralFx=options.neutral===true;DIR.mod.m=options.mana??mana;
   castOwner=Object.freeze({neutral:neutralFx,query:onCombatQuery,live:!!castAim,hostile:options.hostile??null});
   castPalette=options.nature===undefined||neutralFx?null:resolveManaNature({natureId:options.nature,mana:DIR.mod.m,motionId:next.id}).visualStyle;
@@ -2430,6 +2492,7 @@ function smoothPts(pts) {
  }
  function advance(dt){if(SCREEN.hitstop>0){SCREEN.hitstop=Math.max(0,SCREEN.hitstop-dt);return 0;}return groundWindup&&prev<groundWindup.until?dt*groundWindup.rate:dt;}
  function finish(){
+  endRitual(true);
   if(groundThreat)groundThreat.visible=false;
   groundWindup=null;
   DIR.trail?.stop();castPalette=null;castOwner=null;castAim=null;onCombatQuery=null;tail=0;SCREEN.hitstop=0;
@@ -2470,11 +2533,12 @@ function smoothPts(pts) {
  function setVisible(value){if(DIR.wpn)DIR.wpn.group.visible=!!value;if(!worldEffects)scene.visible=!!value;if(overlay){overlay.style.display=value?'':'none';if(!value)overlay.style.opacity='0';}}
  function tickTail(dt){tail+=dt;frameFx(dt);return tail<5&&hasEffects();}
  function dispose(){
+  endRitual(false);
   clearEffects();
   for(const slot of ghostPool)destroyGhostSlot(slot);ghostPool.length=0;
   for(const [u,value] of glowMaterials)u.copy(value);
   overlay?.remove();if(equippedPresentation){equippedPresentation.removeFromParent();equippedPresentation.geometry.dispose();equippedPresentation=null;}for(const g of attached)disposeGroup(g);for(const g of owned)disposeGroup(g);disposeGroup(scene);
   for(const x of [TOON_GRAD,ROCK_GEO,ROCK_MAT,SPIKE_GEO,ICE_MAT,ICE_CORE,ORB_GEO,...shared,...Object.values(CRACK_TEX)])disposeOne(x);
  }
- return {update,advance,change,begin,finish,idle,setVisible,setCarryVisibility,tickTail,hasEffects,clearEffects,dispose,actor,get weapon(){return DIR.wpn?.group??null;},get impactTime(){return MOVES[id]?.hit;},stats:()=>({sourceEvents:events.length,fired:fired.size,effects:FX.list.length,particles:PFX.n+SMOKE.n,weapon:DIR.wpn?.kind??null})};
+ return {update,advance,change,begin,finish,idle,setVisible,setCarryVisibility,tickTail,hasEffects,clearEffects,dispose,actor,get weapon(){return DIR.wpn?.group??null;},get ritualFailed(){return ritualFailed;},get impactTime(){return MOVES[id]?.hit;},stats:()=>({sourceEvents:events.length,fired:fired.size,effects:FX.list.length,particles:PFX.n+SMOKE.n,weapon:DIR.wpn?.kind??null})};
 }

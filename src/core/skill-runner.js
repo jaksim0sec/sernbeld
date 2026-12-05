@@ -126,8 +126,8 @@ export function createResourceSkillRunner({stats,mastery=()=>({}),context=()=>un
  }};
 }
 
-export function createResourceActionRunner({stats,onStep,onComplete}){
- const runner=createPaidRunner({stats,onStep,onComplete});
+export function createResourceActionRunner({stats,onStep,onComplete,onRelease}){
+ const runner=createPaidRunner({stats,onStep,onComplete,onRelease});
  return {...runner,start(plan){
   if(runner.isActive())return {ok:false,reason:'busy'};
   if(!plan?.steps?.every(s=>Number.isFinite(s.speed)&&s.speed>0))return {ok:false,reason:'invalid speed'};

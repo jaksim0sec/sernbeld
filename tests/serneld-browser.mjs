@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
-import {mkdir} from 'node:fs/promises';
+import {mkdir,writeFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 import {completeCharacterCreation} from './character-start.mjs';
 
 const port=Number(process.env.SERNELD_PORT??8897),url='http://127.0.0.1:'+port+'/',output=process.env.SERNELD_CAPTURE_DIR;
+const storageKey='sernbeld.save.v1';
 const server=spawn('python3',['-m','http.server',String(port),'--bind','127.0.0.1'],{stdio:'ignore'});
 let browser;
 try{
@@ -26,9 +27,9 @@ try{
   window.serneldFixture={
    d,unit:id=>d.serneld.units.get('serneld:'+id),r:d.combat.resolver,
    move(x,z,yaw=0){d.player.teleport(x,z,yaw,0,12);},
-   run(seconds,dt=1/30){
+   run(seconds,dt=1/30,engaged=true){
     const pos=d.player.pos;
-    for(let t=0;t<seconds;t+=dt){d.serneld.update(dt,t,{id:'player',x:pos.x,y:pos.y,z:pos.z});d.combat.update(dt);}
+    for(let t=0;t<seconds;t+=dt){d.serneld.update(dt,t,engaged?{id:'player',x:pos.x,y:pos.y,z:pos.z}:null);d.combat.update(dt);}
    },
    hit(id,power=250,flank=false){
     const a=this.unit(id),b=a.combat.body(),c=this.r.begin({sourceId:'player',damage:power});
@@ -106,7 +107,7 @@ try{
   const events=[];
   const off1=d.events.on('combat.reanimate',event=>events.push(event));
   const off2=d.events.on('combat.hit',event=>events.push(event));
-  for(let i=0;i<55;i++){const dt=1/30;d.combat.update(dt);d.avatars.update(dt,i*dt,d.combat);}
+  for(let i=0;i<150;i++){const dt=1/30;d.combat.update(dt);d.avatars.update(dt,i*dt,d.combat);}
   const raised=victim.combat.team;
   // Let the unarmed ally recover the same sword record before testing offense.
   victim.actor.group.position.set(loose.point.x+.6,loose.point.y,loose.point.z);
@@ -134,7 +135,8 @@ try{
 
  const field=await page.evaluate(()=>{
   const f=window.serneldFixture,{d}=f;
-  const inscription=f.interact(15,-42.7,/율법/);d.ui.closeSpeech();
+  d.ui.closeSpeech();
+  const inscription=f.interact(15,-42.7,/율법/)&&d.serneld.state.books.includes('law');d.ui.closeSpeech();
   const retiredSites=[[30.5,-37.28],[-30,-31],[-36,27],[49,-36.3],[59,-33]].map(([x,z])=>{
    f.move(x,z);
    return d.serneld.candidate(d.player)?.label??null;
@@ -214,7 +216,77 @@ try{
  assert(distribution.checked.every(g=>!g.missing&&g.members.length===g.expected&&g.members.every(a=>a.registered&&a.finite)),JSON.stringify(distribution));
  assert.equal(new Set(distribution.checked.flatMap(g=>g.members.map(a=>a.rank))).size,3);
  assert(distribution.checked.some(g=>g.members.some(a=>a.role==='MAGE')));
- console.log('PASS terrain placement, lazy rank/faction registration and real combat capabilities',JSON.stringify(distribution));
+ console.log('PASS terrain placement, lazy rank/faction registration and real combat capabilities',JSON.stringify(distribution.plans));
+
+ const roster=await page.evaluate(()=>{
+  const units=[...__dev.serneld.units.values()].filter(a=>a.profile.rank&&a.combat.alive());
+  return [...new Map(units.map(a=>[a.profile.rank+':'+a.profile.roleTag,a.profile.id])).values()];
+ });
+ const rankedCombat=[],capturedRoles=new Set();
+ for(const id of roster){
+  const role=id.split(':')[3],capture=!!output&&!capturedRoles.has(role);
+  const {png,...result}=await page.evaluate(async({id,capture})=>{
+   const d=__dev,a=d.serneld.units.get(id),actor=a.actor,{roleTag,rank}=a.profile;
+   const distance=roleTag==='SWORDSMAN'?1.05:3.4,arrows=roleTag==='ARCHER',hand=arrows?'left':'right';
+   const point=actor.group.position,vector=point.clone(),dt=1/30,damage=[],actions=new Set(),cpu=[];
+   const off=d.events.on('combat.hit',event=>{
+    if(event.sourceId===id&&event.targetId==='player')damage.push(event.skillId);
+   });
+   let grip=0,turn=0,peakFootLift=0,frame=-1,png=null;
+   try{
+    a.start();
+    const model=await a.equipment.userData.assetReady;
+    const {x,z}=d.serneld.placementFor((await import('/src/core/serneld-content.js')).serneldGroupSites.find(site=>site.id==='central-valley')).roles[0];
+    const y=d.groundAt(x,z,400);
+    point.set(x,y,z);
+    d.player.teleport(x,z+distance,0,0,d.groundAt(x,z+distance,400));
+    d.player.stats.reset();d.combat.update(dt);
+    const target={id:'player',...d.player.pos};
+    for(let i=0;i<165;i++){
+     const previousYaw=actor.group.rotation.y,started=performance.now();
+     a.update(dt,i*dt,target,true,true);
+     d.combat.update(dt);
+     cpu.push(performance.now()-started);
+     turn=Math.max(turn,Math.abs(Math.atan2(Math.sin(actor.group.rotation.y-previousYaw),Math.cos(actor.group.rotation.y-previousYaw))));
+     if(a.actionId)actions.add(a.actionId);
+     const held=a.equipment,anchor=actor.B['hand_'+hand];
+     grip=Math.max(grip,held.localToWorld(vector.set(0,held.userData.handleY,0)).distanceTo(anchor.localToWorld(held.userData.grip.clone())));
+     if(a.actionId){
+      let low=Infinity;
+      actor.group.updateWorldMatrix(true,true);
+      for(const [mesh,at] of actor.supportPoints()){
+       if(mesh.parent!==actor.B.foot_left&&mesh.parent!==actor.B.foot_right)continue;
+       vector.copy(at).applyMatrix4(mesh.matrixWorld);
+       low=Math.min(low,vector.y-d.playerFootSurface(vector.x,vector.z,point.y));
+      }
+      peakFootLift=Math.max(peakFootLift,Math.abs(low));
+     }
+     if(!png&&capture&&damage.length){
+      d.camera.position.set(point.x+2.6,point.y+1.65,point.z+1.3);
+      d.camera.lookAt(point.x,point.y+.73,point.z+.7);
+      d.renderer.render(d.scene,d.camera);
+      png=d.renderer.domElement.toDataURL().split(',')[1];
+     }
+     if(frame<0&&damage.length)frame=i;
+    }
+    cpu.sort((a,b)=>a-b);
+    return {rank,roleTag,model,actions:[...actions],damage,grip,turn,peakFootLift,firstHitSeconds:frame*dt,cpuP95:cpu[Math.floor(cpu.length*.95)],png,
+     ...(frame<0&&{body:a.combat.body(),target,mode:a.mode,ready:a.attackReady(target)})};
+   }finally{off();a.start();}
+  },{id,capture});
+  if(png){
+   capturedRoles.add(role);
+   await writeFile(output+'/combat-'+role+'.png',Buffer.from(png,'base64'));
+  }
+  rankedCombat.push(result);
+ }
+ console.log('FIELD COMBAT MATRIX',JSON.stringify(rankedCombat));
+ assert.equal(rankedCombat.length,7);
+ assert(rankedCombat.every(a=>a.model&&a.damage.length&&a.damage.every(id=>a.actions.includes(id))&&
+  a.grip<.004&&a.turn<.12&&a.peakFootLift<.16&&a.firstHitSeconds<4),JSON.stringify(rankedCombat));
+ assert(['SWORDSMAN','ARCHER','MAGE'].every(role=>new Set(rankedCombat.filter(a=>a.roleTag===role).flatMap(a=>a.actions)).size>1));
+ console.log('PASS ranked sword, bow and staff contacts with continuous turning and mounted grip');
+
  const worldFight=await page.evaluate(()=>{
   const f=window.serneldFixture,{d}=f;
   const group=d.serneld.groups.get('central-valley'),a=group.agents.find(a=>a.profile.rank==='low'&&a.profile.roleTag==='SWORDSMAN');
@@ -233,17 +305,130 @@ try{
 
 
 
- const {storageKey,savedRoom}=await page.evaluate(()=>{
-  const d=__dev;
-  return {
-   storageKey:Object.keys(localStorage).find(k=>{
-    try{return JSON.parse(localStorage.getItem(k))?.serneld?.books?.includes('law');}catch{return false;}
-   }),
-   savedRoom:{...d.Save.data,pos:[-140,12,-34],serneld:{...d.serneld.state,inSanctuary:true,
-    wardenDefeated:true,isKingDefeated:true,books:['law','journal','throne']}}
+ const ritual=await page.evaluate(()=>{
+  const f=window.serneldFixture,{d}=f,site=d.serneld.groups.get('plateau-observatory');
+  const target=site.agents.find(a=>a.profile.roleTag==='SWORDSMAN');
+  const mages=site.agents.filter(a=>a.profile.roleTag==='MAGE');
+  const [first,second]=mages;
+  const other=site.agents.filter(a=>a!==target&&!mages.includes(a));
+  for(const unit of [...other,...mages.slice(2)])unit.leave();
+  const initial=target.combat.body(),owner='creature:'+target.profile.id;
+  const oldGear=d.inventory.equipped('right',owner);
+  const short=id=>id.replace('serneld:','');
+  const move=(x,z)=>d.player.teleport(x,z,0,0,d.groundAt(x,z,400));
+  const stand=(a,x,z)=>{
+   a.start();a.actor.group.position.set(x,d.groundAt(x,z,400),z);
   };
+  const active=()=>mages.filter(a=>a.actionId==='wand.reassemble');
+  const advance=(fn,seconds,engaged)=>{
+   for(let i=0;i<Math.ceil(seconds*30);i++){
+    f.run(1/30,1/30,engaged);
+    if(fn())return i+1;
+   }
+   throw Error('Ritual deadline: '+JSON.stringify(mages.map(a=>[a.combat.alive(),a.actionId,a.mode,a.combat.body(),a.stats.current('mana')]))+
+     ' target '+JSON.stringify(target.getState()));
+  };
+  const events=[],off=d.events.on('combat.reanimate',e=>events.push(e));
+  d.player.stats.reset();
+  move(initial.x,initial.z+7);
+  // Settle one casualty while the group is disengaged, then allow two
+  // same-squad casters to acquire the exact same ash location.
+  first.leave();second.leave();
+  f.hit(short(target.profile.id));
+  f.run(2.5,1/30,false);
+  const body=target.combat.body(),sameRecord=d.inventory.nearbyDrops(d.region.id,initial,3).find(r=>r.recordId===oldGear.id);
+  const deadBefore=!target.combat.alive()&&!target.actor.group.visible;
+  stand(first,body.x-1.6,body.z-1.5);
+  stand(second,body.x+1.6,body.z-1.5);
+  move(body.x+4,body.z-1.5);
+  advance(()=>active().length===1,4,true);
+  const caster=active()[0],competitor=mages.find(a=>a!==caster&&a.combat.alive());
+  f.run(.96,1/30,true);
+  const sigil=d.scene.getObjectByName('serneld-reassembly-sigil');
+  const tether=d.scene.getObjectByName('serneld-reassembly-tether');
+  const pose=target.actor.B.ribcage.position.clone();
+  f.run(.22,1/30,true);
+  const staged=!!sigil&&!!tether&&!target.combat.alive()&&target.actor.group.visible&&pose.distanceTo(target.actor.B.ribcage.position)>.005;
+  const heldMana=caster.stats.current('mana'),heldStamina=caster.stats.current('stamina');
+  const one=active().length===1;
+  f.hit(short(caster.profile.id),1);
+  const refund=caster.stats.current('mana')-heldMana;
+  const staminaStayed=caster.stats.current('stamina')===heldStamina;
+  const interrupted=!target.combat.alive()&&!target.actor.group.visible&&!sigil?.parent&&!caster.casting;
+  caster.leave();
+  move(body.x+8,body.z-1.5);
+  const secondStart=advance(()=>active().includes(competitor),4,false);
+  f.run(2.28,1/30,false);
+  const beforeCommit=!target.combat.alive()&&events.length===0;
+  const from=competitor.combat.body(),to=target.combat.body();
+  d.camera.position.set((from.x+to.x)/2+2.6,Math.max(from.y,to.y)+1.55,(from.z+to.z)/2+2.8);
+  d.camera.lookAt((from.x+to.x)/2,(from.y+to.y)/2+.65,(from.z+to.z)/2);
+  d.renderer.render(d.scene,d.camera);
+  window.ritualFixture={f,d,target,competitor,caster,advance,events,off,body,oldGear};
+  return {deadBefore,sameRecord:!!sameRecord,staged,one,refund,staminaStayed,interrupted,beforeCommit,secondStart};
  });
- assert(storageKey);
+ assert(ritual.deadBefore&&ritual.sameRecord&&ritual.staged&&ritual.one&&ritual.interrupted&&ritual.beforeCommit&&ritual.staminaStayed,JSON.stringify(ritual));
+ assert.equal(ritual.refund,10);
+ if(output)await page.screenshot({path:output+'/reassembly-channel.png'});
+
+ const completed=await page.evaluate(()=>{
+  const {f,d,target,competitor,advance,events,off,body,oldGear}=window.ritualFixture;
+  const end=advance(()=>target.combat.alive(),1.1,false);
+  off();
+  const saved=d.Save.data.regionEntities[d.region.id][target.profile.id];
+  const alive=target.combat.alive()&&target.combat.team!=='player';
+  const stillLoose=d.inventory.nearbyDrops(d.region.id,body,3).some(r=>r.recordId===oldGear.id);
+  const committed=competitor.stats.current('mana')<=30.01;
+  const visualsCleared=!d.scene.getObjectByName('serneld-reassembly-sigil')&&!d.scene.getObjectByName('serneld-reassembly-tether');
+  f.run(.28,1/30,false);d.renderer.render(d.scene,d.camera);
+  return {alive,stillLoose,committed,visualsCleared,events,saved,end,caster:competitor.profile.id,death:target.profile.id};
+ });
+ assert(completed.alive&&completed.stillLoose&&completed.committed&&completed.visualsCleared&&completed.saved.hp>0&&completed.saved.raised===1,JSON.stringify(completed));
+ assert.equal(completed.events.length,1);
+ assert.equal(completed.events[0].sourceId,completed.caster);
+ assert.equal(completed.events[0].targetId,completed.death);
+ if(output)await page.screenshot({path:output+'/reassembly-rise.png'});
+ console.log('PASS caster contention, visible reconstruction, impact interrupt/refund and committed out-of-combat resurrection',JSON.stringify({ritual,completed}));
+
+ const persistence=await page.evaluate(key=>{
+  const {f,d}=window.ritualFixture,dead=f.unit('scout-b');
+  const id=dead.profile.id;
+  d.player.stats.reset();
+  if(dead.combat.alive()){
+   const b=dead.combat.body();
+   const cast=d.combat.resolver.begin({sourceId:'player',damage:500});
+   d.combat.resolver.area(cast,{...b,y:b.y+.6},.2);
+  }
+  f.run(2.7,1/30,false);
+  const before=dead.getState();
+  f.move(0,3);
+  d.clock.day+=2;d.clock.apply();
+  f.run(11,1/15,false);
+  const sameDay=dead.defeatDay===before.death?.day;
+  const stillDead=!dead.combat.alive()&&!dead.actor.group.visible;
+  const drops=d.inventory.nearbyDrops(d.region.id,dead.combat.body(),1).filter(r=>r.definitionId==='serneld_bone');
+  const wrote=d.Save.write(),persisted=JSON.parse(localStorage.getItem(key));
+  return {id,before,sameDay,stillDead,wrote,persisted:persisted?.regionEntities?.[d.region.id]?.[id],drops:drops.length};
+ },storageKey);
+ assert(persistence.sameDay&&persistence.stillDead&&persistence.wrote&&persistence.before.hp===0&&persistence.persisted?.hp===0,JSON.stringify(persistence));
+ await page.reload();
+ await page.waitForFunction(()=>!!window.__dev?.serneld,undefined,{timeout:120000});
+ const reload=await page.evaluate(id=>{
+  const d=__dev,dead=d.serneld.units.get(id);
+  d.renderer.setAnimationLoop(null);
+  d.serneld.update(1/30,0,null);
+  return {hp:dead.combat.health(),visible:dead.actor.group.visible,day:dead.defeatDay,
+   drops:d.inventory.nearbyDrops(d.region.id,dead.combat.body(),1).filter(r=>r.definitionId==='serneld_bone').length,
+   ally:d.serneld.units.get('serneld:scout-a').combat.team};
+ },persistence.id);
+ assert.deepEqual(reload,{hp:0,visible:false,day:persistence.before.death.day,drops:persistence.drops,ally:'player'});
+ console.log('PASS defeat and original reward receipt survive timer, day change and cold reload',JSON.stringify(reload));
+
+ const savedRoom=await page.evaluate(()=>{
+  const d=__dev;
+  return {...d.Save.data,pos:[-140,12,-34],serneld:{...d.serneld.state,inSanctuary:true,
+   wardenDefeated:true,isKingDefeated:true,books:['law','journal','throne']}};
+ });
  assert.deepEqual(errors,[]);
  await page.close();
 

@@ -38,11 +38,11 @@ try{
  await page.setViewportSize({width:780,height:360});
  // Wait for real JSON loading rather than checking the legacy button count.
  await open();
- assert.equal(await page.locator('#gestureLabPicker [data-gesture-id]').count(),124);
+ assert.equal(await page.locator('#gestureLabPicker [data-gesture-id]').count(),125);
  await page.locator('#gestureLabPicker select[aria-label="행동 분류"]').selectOption('combat');
  await page.locator('#gestureLabPicker select[aria-label="기술 분야"]').selectOption('magic');
  await page.locator('#gestureLabPicker select[aria-label="무기 유형"]').selectOption('wand');
- assert.equal(await page.locator('#gestureLabPicker [data-gesture-id]').count(),7);
+ assert.equal(await page.locator('#gestureLabPicker [data-gesture-id]').count(),8);
  await page.locator('#gestureLabPicker select[aria-label="행동 분류"]').selectOption('');
  await page.locator('#gestureLabPicker select[aria-label="기술 분야"]').selectOption('');
  await page.locator('#gestureLabPicker select[aria-label="무기 유형"]').selectOption('');

@@ -32,10 +32,30 @@ export const serneldArchive=Object.freeze({
 왕은 자신의 왕관과 영혼을 술식의 제어장치에 묶어 족쇄로 삼았고, 그 곁을 지키던 가장 충직한 기사는 스스로 이름을 지운 채 석문과 왕좌 앞을 가로막았다. ‘왕국이 다시 숨 쉴 때까지, 그 누구도 왕좌의 평온을 깨뜨리지 못하리라.’`}
 });
 
+// Range is scaled from the equipped item's reach. Skills are selected by
+// encounter geometry and rank, then by their own cooldown and resource cost.
+export const serneldCombatActions=Object.freeze({
+ sword:{slot:'right',keep:.83,actions:[
+  {id:'sword.backhand',mana:6,minRank:0,range:.76,cooldown:2.5,condition:'pressured'},
+  {id:'sword.slash',basic:true,range:.84}
+ ]},
+ bow:{slot:'left',keep:.73,actions:[
+  {id:'bow.backstep',mana:10,minRank:1,range:.43,cooldown:3.2,condition:'pressured'},
+  {id:'bow.pierce',mana:10,minRank:0,minDistance:2.8,range:1,cooldown:3.3},
+  {id:'bow.shot',basic:true,range:.95}
+ ]},
+ wand:{slot:'right',keep:.72,actions:[
+  {id:'wand.nova',mana:9,minRank:1,range:.48,nature:'burst',cooldown:3.6,condition:'pressured'},
+  {id:'wand.thunder',mana:12,minRank:2,minDistance:2.3,range:.86,nature:'conduction',cooldown:4.4},
+  {id:'wand.boltL',mana:7,minRank:0,minDistance:2.1,range:1,cooldown:2.9},
+  {id:'wand.bolt',basic:true,range:.91}
+ ]}
+});
+
 export const serneldProfiles=Object.freeze({
- SWORDSMAN:{name:'유골 검병',equipment:'skeleton_soldier_sword',fragment:'sword.backhand',health:31,attackRange:1.35,standby:2.2,speed:1.6,cooldown:.9,opening:.35,recoverable:true},
- ARCHER:{name:'유골 궁병',equipment:'skeleton_archer_bow',fragment:'bow.pierce',health:25,attackRange:5.5,standby:5.3,speed:1.45,cooldown:1.4,opening:1.25,recoverable:true},
- MAGE:{name:'유골 술사',equipment:'skeleton_mage_staff',fragment:'wand.bolt',health:27,attackRange:4.5,standby:4.2,speed:1.35,cooldown:1.5,opening:1.3,mana:8,recoverable:true},
+ SWORDSMAN:{name:'유골 검병',equipment:'skeleton_soldier_sword',fragment:'sword.backhand',health:31,attackRange:1.35,standby:2.2,speed:1.6,cooldown:.34,opening:.35,recoverable:true},
+ ARCHER:{name:'유골 궁병',equipment:'skeleton_archer_bow',fragment:'bow.pierce',health:25,attackRange:5.5,standby:5.3,speed:1.45,cooldown:.48,opening:1.25,recoverable:true},
+ MAGE:{name:'유골 술사',equipment:'skeleton_mage_staff',fragment:'wand.bolt',health:27,attackRange:4.5,standby:4.2,speed:1.35,cooldown:.52,opening:1.3,mana:8,recoverable:true,restoration:true},
 });
 export const serneldRaidHours=Object.freeze([21,24]);
 const unit=(roleTag,id,x,z)=>({roleTag,id:'serneld:'+id,x,z});

@@ -4,7 +4,7 @@
     "kind": "building",
     "title": "Starter town — trade court and hillside quarter",
     "stage": "INTEGRATED",
-    "source": "src/core/world-layout.js",
+    "source": ["src/core/world-layout.js"],
     "runtime": "src/gameplay/gameplay.part.js",
     "approval": "PENDING: not visually approved",
     "collision": "mixed",

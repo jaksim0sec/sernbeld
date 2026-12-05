@@ -13,9 +13,9 @@
 
 ## P1 · 안정화와 필수 검증
 
-- [ ] **유골족 전투·조우·생태 품질 (BONE-001/T9–T11, 신규 3D 에셋 불필요)**: [T9 실제 술사 재조립 및 기존 무기 전투](../tasks/active/BONE-001.md#t9--a--individual-combat-quality-and-real-resurrection-p0), [T10 지형 기반 군집·첫 조우](../tasks/active/BONE-001.md#t10--a--terrain-aware-placement-and-first-encounter-p0p1-reopens-t8), [T11 목적 기반 집단 행동](../tasks/active/BONE-001.md#t11--a--purpose-driven-population-behavior-p1). 자체 부활 금지, 전용 장시간 시전/모션/FX, 전투 품질 및 실월드 동선·밀도·성능 검증; 공용 소유 작업과 조정. T8 실게임 게이트 계승.
+- [ ] **유골족 전투·조우·생태 품질 (BONE-001/T9–T11, 신규 3D 에셋 불필요)**: [T9 재조립·기존 무기 전투](../tasks/active/BONE-001.md#t9-implementation-and-validation-2026-12-05)의 실기기 입력 지연·전투 체감·시각 및 통합 게이트, [T10 지형 기반 군집·첫 조우](../tasks/active/BONE-001.md#t10--a--terrain-aware-placement-and-first-encounter-p0p1-reopens-t8), [T11 목적 기반 집단 행동](../tasks/active/BONE-001.md#t11--a--purpose-driven-population-behavior-p1). T8 실게임 게이트 계승.
 
-- [ ] **유골족 전역 분대 및 공용 전투 (BONE-001/T8)**: [작업 기록](../tasks/active/BONE-001.md). 14개 후보 집단의 실제 지면·수역·차폐·근접 활성화 및 개발자 도구 임시 워프 검증(높이 함수 기반 14/14 PASS, 브라우저 미실행), 3계층 GLB·모션·피격·장착/보상·재조립·저장/재로드·PWA 및 누적 개체 프레임 비용 검증. 잠정 배치/밸런스·시각 평가; 거점·던전·일과 복원 제외.
+- [ ] **유골족 전역 분대 및 공용 전투 (BONE-001/T8)**: [작업 기록](../tasks/active/BONE-001.md). 실제 지면·충돌로 14/14 배치 검증, 분대 5곳 직접 활성화, 3계층 GLB·피격·재조립·저장/재로드 및 PWA Chromium 검증은 T9 기록을 계승한다. 전체 14곳의 일반 이동 경로·시야·접근 활성화·조우 동선 및 누적 개체 프레임 비용, 실기기와 잠정 배치·밸런스·시각 평가가 남아 있다.
 
 - [ ] **무기 수납·미리보기 렌더 회귀 (S)**: 실제 장착 인스턴스/GLB에 수납·복귀 디졸브를 연결하고 장착/프로필/아이템 프리뷰를 고정 주간 조명·단일 sRGB 인코딩으로 분리. `tests/presentation-regression.mjs` 직접 내장 Three r180 격리 검사 PASS; 전체 무기·등반/수영·낮/밤 세 화면 실제 WebGL 및 모바일/PWA 확인 미완료. 실월드 별/링 별도 재현 검증 필요(기존 모션랩 연출 보존).
 
