@@ -20,6 +20,11 @@
         "criterion": "actual world appearance, collision, day/night and device",
         "result": "NOT RUN",
         "evidence": "docs/tasks/active/WORLD-002.md"
+      },
+      {
+        "criterion": "First iteration geometry-only camera review",
+        "result": "PARTIAL",
+        "evidence": "WORLD-002/T3: actual Three geometry in offline CPU projection; sparse frontage and weak night ambience identified, second pass added differentiated massing."
       }
     ]
   }

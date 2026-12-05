@@ -26,6 +26,11 @@ export function starterPlacements(){
  paving('town-market-east',15,13,22,5.5,'pale');
  paving('town-west-lane',-25,-1,4.8,25,'stone');
  paving('town-guild-forecourt',-12,-3,13,5,'pale');
+ paving('town-west-court-link',-15,5,8,12,'stone');
+ paving('town-east-court-link',11,3,5.5,10,'stone');
+ paving('town-north-guild-link',-7,-13,4.5,14,'stone');
+ paving('town-east-north-link',8,-15,6,12,'stone');
+ paving('town-market-spur',15,18,5,8,'pale');
  paving('town-baker-lane',-11,25,4,12,'stone');
  for(let i=0;i<19;i++)for(const z of [-6.7,6.7])box(null,-9+i,12.046,z,.92,.015,.42,i%4?'stone':'base');
  for(let r=0;r<8;r++)for(let c=0;c<10;c++){
@@ -52,7 +57,7 @@ export function starterPlacements(){
   const B=(a,b,e,W,H,D,k,solid=false,name=null,rz=0)=>add(name,{type:rz?'meshBox':'box',size:[W,H,D]},loc(a,b,e),k,[0,yaw,rz],solid);
   const F=(a,b,e,sections,width,k,solid=false,name=null)=>add(name,{type:'profile',sections,width},loc(a,b,e),k,[0,yaw,0],solid);
   const A=(a,b,e,r,k)=>add(null,{type:'arch',inner:r,outer:r+.13,depth:.19,start:0,length:P,segments:16},loc(a,b,e),k,[0,yaw,0]);
-  const front=d/2,open=['shop','smith','guild'].includes(role),lower=open?3:2.65,upper=h-lower;
+  const front=d/2,open=['shop','smith','guild','inn','baker','outfitter'].includes(role),lower=open?3:2.65,upper=h-lower;
   B(0,.12,0,w,.24,d,'base',true,id+'-foundation');
   if(open){
    B(0,lower/2+.25,-d*.24,w,lower-.25,d*.52,wall,true,id+'-rear');
@@ -86,36 +91,79 @@ export function starterPlacements(){
    const b=upper>1.65?lower+upper*.53:1.8;B(side*(w/2+.19),b,e,.13,1.26,.96,'pale');B(side*(w/2+.26),b,e,.15,1.04,.76,'glass');B(side*(w/2+.32),b-.68,e,.20,.09,1.12,'stone');
   }
   // Flared roof profiles, contrasting gable infill and substantial eaves.
-  const r=w/2+.55,sections=[[-r,.12],[-r*.78,rise*.27],[-r*.38,rise*.74],[0,rise],[r*.38,rise*.74],[r*.78,rise*.27],[r,.12]];
+  const r=w/2+.55,peak=role==='inn'?r*.12:0,sections=[[-r,.12],[-r*.78,rise*.27],[-r*.38,rise*.74],[peak,rise],[r*.38,rise*.74],[r*.78,rise*.27],[r,.12]];
   F(0,h,0,sections,d+1.1,roof,true,id+'-roof');
   const g=w/2-.13,gable=[[-g,.08],[-g*.75,rise*.2],[-g*.36,rise*.62],[0,rise*.85],[g*.36,rise*.62],[g*.75,rise*.2],[g,.08]];
   for(const e of [-front-.57,front+.57]){
    F(0,h,e,gable,.075,wall);B(0,h+rise*.44,e+(e>0?.05:-.05),.13,rise*.77,.13,'beam');
    for(const a of [-1,1])B(a*g*.5,h+rise*.43,e,Math.hypot(g,rise*.78),.11,.12,'oak',false,null,a<0?Math.atan2(rise*.78,g):-Math.atan2(rise*.78,g));
   }
-  B(0,h+rise+.055,0,.23,.15,d+1.15,roof==='roof'?'ridge':roof);
+  B(peak,h+rise+.055,0,.23,.15,d+1.15,roof==='roof'?'ridge':roof);
   for(const e of [-front-.41,-d*.26,0,d*.26,front+.41])for(let i=1;i<sections.length;i++){
    const [a,b]=sections[i-1],[aa,bb]=sections[i];B((a+aa)/2,h+(b+bb)/2+.055,e,Math.hypot(aa-a,bb-b),.11,.10,roof==='roof'?'ridge':roof,false,null,Math.atan2(bb-b,aa-a));
   }
   if(role==='smith'||role==='home'&&wing){const a=w*.24,e=-d*.25,ch=rise+.85;B(a,h+ch/2,e,.87,ch,.83,'stone',true,id+'-chimney');B(a,h+ch-.02,e,1.08,.2,1.04,'base');}
   if(role==='guild'){
-   B(0,h+rise-.25,-d*.22,2.65,2.65,2.65,'ivory',true,id+'-lantern-tower');
-   for(const a of [-1,1])B(a*.69,h+rise+.28,-d*.22+1.34,.58,1.04,.1,'deep');
-   F(0,h+rise+1.1,-d*.22,[[-1.62,.1],[-1.2,.65],[0,2.15],[1.2,.65],[1.62,.1]],3.2,'slate',true,id+'-lantern-roof');
-   B(0,h+rise+3.42,-d*.22,.12,.5,.12,'iron');
+   B(0,h+rise+.35,-d*.22,2.65,4.2,2.65,'ivory',true,id+'-lantern-tower');
+   for(const a of [-1,1])B(a*.64,h+rise+1.25,-d*.22+1.34,.72,1.48,.1,'deep');
+   B(0,h+rise+2.44,-d*.22,3.03,.24,3.03,'oak');
+   F(0,h+rise+2.57,-d*.22,[[-1.7,.1],[-1.38,.48],[-.7,1.48],[0,2.42],[.7,1.48],[1.38,.48],[1.7,.1]],3.4,'slate',true,id+'-lantern-roof');
+   B(0,h+rise+5.13,-d*.22,.12,.5,.12,'iron');
+   B(0,h+rise*.41,front+.63,.75,1.03,.10,'deep');
+   B(0,h+rise*.41,front+.7,.49,.77,.06,'glow');
   }
   if(role==='home'&&wing){B(0,lower+.38,front+.62,w*.56,.18,1.25,'oak',true,id+'-balcony');B(0,lower+.92,front+1.18,w*.56,.12,.13,'beam');for(let i=0;i<6;i++)B((i-2.5)*w*.095,lower+.62,front+1.18,.09,.54,.11,'oak');}
-  if(role==='shop')for(let i=0;i<3;i++){const a=(i-1)*1.15;B(a,.76,front-1.15,.97,.76,.76,'oak');B(a,1.18,front-1.15,.84,.12,.65,i%2?'cream':'sage');}
+  // Function is expressed in volume and usable frontage, not just signage.
+  if(role==='inn'){
+   // A projecting guest-room bay above a deeper covered porch.
+   B(0,4.34,front+.47,w*.55,2.05,1.10,'ivory',true,id+'-guest-bay');
+   B(0,3.34,front+.51,w*.59,.22,1.2,'oak');
+   for(const a of [-w*.16,0,w*.16])window(a,4.5,front+1.07,.85,1.25);
+   F(0,5.44,front+.55,[[-w*.34,.08],[-w*.22,.63],[0,1.85],[w*.22,.63],[w*.34,.08]],2.45,'roof',true,id+'-guest-gable');
+   B(0,1.03,front-1.75,w*.67,.14,.74,'oak');
+   for(const a of [-w*.25,w*.25])B(a,.55,front-1.75,.2,1,.2,'oak');
+  }
+  if(role==='baker'){
+   B(-w*.28,1.2,front-1.1,1.46,1.9,1.45,'stone',true,id+'-oven');
+   A(-w*.28,.95,front-.35,.45,'base');B(-w*.28,.84,front-.30,.75,.37,.08,'deep');
+   B(-w*.28,h+1.15,-d*.11,.7,2.3,.7,'stone',true,id+'-flue');
+   B(-w*.28,h+2.35,-d*.11,.88,.18,.88,'base');
+  }
+  if(role==='outfitter'){
+   // Tall double-bay storefront with deep display recesses.
+   for(const a of [-w*.26,w*.26]){
+    B(a,1.62,front-1.8,w*.36,1.75,.12,'oak');
+    for(let j=0;j<3;j++)B(a,.96+j*.48,front-1.62,w*.35,.10,.42,'beam');
+   }
+  }
+  if(role==='home'){
+   // Ground-floor stone courses and shutters give depth at walking height.
+   B(0,.47,front+.055,w,.42,.16,'stone');
+   for(const a of [-w*.24,w*.24]){
+    B(a-.48,1.65,front+.17,.24,.98,.12,'beam');
+    B(a+.48,1.65,front+.17,.24,.98,.12,'beam');
+   }
+   if(wing){
+    const a=w*.22,e=front-.35;
+    B(a,h-.17,e,2.05,.95,1.7,'ivory');
+    F(a,h+.30,e,[[-1.24,.05],[-.76,.48],[0,1.34],[.76,.48],[1.24,.05]],2.08,'brown',false);
+   }
+  }
+  if(['shop','baker','outfitter'].includes(role))for(let i=0;i<3;i++){const a=(i-1)*1.15;B(a,.76,front-1.15,.97,.76,.76,'oak');B(a,1.18,front-1.15,.84,.12,.65,i%2?'cream':'sage');}
   if(role==='smith'){B(w*.26,1.18,front-1.6,1.28,1.65,1.5,'base',true,id+'-forge');B(w*.26,1.32,front-.83,.76,.51,.08,'deep');B(w*.26,1.1,front-.78,.55,.20,.08,'glow');B(-w*.25,.72,front-1.15,.62,.65,.62,'oak');B(-w*.25,1.13,front-1.15,.92,.20,.36,'iron');}
  }
  // Deliberately authored positions, not a randomly spaced asset grid.
  for(const b of [
   {id:'town-guild',x:-12,z:-12,w:13,d:9,h:6.5,rise:3.4,role:'guild',wall:'ivory',roof:'slate'},
-  {id:'town-inn',x:10,z:22,w:9,d:9,h:6.7,rise:2.9,yaw:P,role:'shop',wall:'ochre',roof:'brown'},
+  {id:'town-inn',x:10,z:22,w:9,d:9,h:6.7,rise:2.9,yaw:P,role:'inn',wall:'ochre',roof:'brown'},
   {id:'town-market',x:-23,z:25,w:11,d:9,h:5.6,rise:2.8,yaw:P,role:'shop',wall:'lime',roof:'roof'},
   {id:'town-smithy',x:25,z:25,w:11,d:9,h:4.7,rise:2.3,yaw:P,role:'smith',wall:'stone',roof:'brown'},
-  {id:'town-baker',x:-11,z:32,w:7.5,d:8,h:5.3,rise:2.45,yaw:P,role:'shop',wall:'rose',roof:'slate'},
-  {id:'town-outfitter',x:-33,z:9,w:8,d:9,h:6.15,rise:2.7,yaw:P/2,role:'shop',wall:'sage',roof:'roof'},
+  {id:'town-baker',x:-11,z:32,w:7.5,d:8,h:5.3,rise:2.45,yaw:P,role:'baker',wall:'rose',roof:'slate'},
+  {id:'town-outfitter',x:-33,z:9,w:8,d:9,h:6.15,rise:2.7,yaw:P/2,role:'outfitter',wall:'sage',roof:'roof'},
+  {id:'town-guild-annex',x:-21.7,z:-12,w:6.5,d:7.4,h:4.9,rise:2.2,role:'home',wall:'lime',roof:'slate'},
+  {id:'town-court-west',x:-15.8,z:2,w:7.2,d:8.6,h:6.5,rise:2.8,yaw:P/2,role:'shop',wall:'ochre',roof:'brown'},
+  {id:'town-court-east',x:14.9,z:7.8,w:6.8,d:7.2,h:5.8,rise:2.6,yaw:-P/2,role:'shop',wall:'rose',roof:'roof'},
+  {id:'town-north-home',x:11.8,z:-15.3,w:7.2,d:7.5,h:5.8,rise:3.1,yaw:-P/2,wall:'ivory',roof:'slate',wing:true},
   {id:'town-west-home-a',x:-33,z:-4,w:8,d:9,h:5.9,rise:2.65,yaw:P/2,wall:'ivory',roof:'brown',wing:true},
   {id:'town-west-home-b',x:-32,z:-17,w:8,d:8,h:6.0,rise:2.5,yaw:P/2,wall:'ochre',roof:'roof'},
   {id:'town-west-home-c',x:-21,z:-22,w:8,d:8,h:5.1,rise:2.4,wall:'sage',roof:'slate'},
@@ -142,7 +190,7 @@ export function starterPlacements(){
  for(const [x,z,y] of [[-4,7,12],[5,7,12],[-4,-7,12],[5,-10,12],[-17,10,12],[18,10,12],[23,2.5,14.4],[29,-6,14.4],[-25,-10,12]]){
   cyl(null,x,y+1.24,z,.075,2.48,'iron');box(null,x,y+2.57,z,.38,.52,.38,'iron');box(null,x,y+2.57,z,.27,.35,.40,'glow');box(null,x,y+2.86,z,.48,.14,.48,'iron');
  }
- for(const [x,z] of [[-10,10],[-17,9],[10,9],[24,9]]){box(null,x,12.49,z,1.9,.16,.46,'oak');for(const a of [-.68,.68])box(null,x+a,12.22,z,.18,.44,.38,'stone');}
+ for(const [x,z] of [[-10,10],[-20,10],[10,9],[24,9]]){box(null,x,12.49,z,1.9,.16,.46,'oak');for(const a of [-.68,.68])box(null,x+a,12.22,z,.18,.44,.38,'stone');}
  return out;
 }
 function starterResidents(){
