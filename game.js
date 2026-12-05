@@ -52085,6 +52085,7 @@ var ITEMS = {
   dog_hide: { name: "\uAC08\uAE30 \uAC00\uC8FD", value: 3, kind: "material", rarity: "uncommon", icon: { shape: "hide", color: "#b39470" }, desc: "\uAC08\uAE30\uB4E4\uAC1C\uC758 \uAC70\uCE5C \uAC00\uC8FD. \uB300\uC7A5\uAC04\uC5D0\uC11C \uC190\uC7A1\uC774\uB97C \uAC10\uB294 \uB370 \uC4F4\uB2E4." },
   dog_fang: { name: "\uB4E4\uAC1C \uC1A1\uACF3\uB2C8", value: 4, kind: "material", rarity: "rare", icon: { shape: "fang", color: "#f2ead8" }, desc: "\uBB34\uB9AC\uC758 \uC6B0\uB450\uBA38\uB9AC\uC77C\uC218\uB85D \uAE38\uB2E4. \uBD80\uC801\uC73C\uB85C \uC4F0\uB294 \uC0AC\uB78C\uB3C4 \uC788\uB2E4." },
   // weapons: dmg per hit, rate = swings per second, reach in metres
+  baker_boy_cap: {name:'빵모자',kind:'clothing',preferredSlot:'hat',clothingId:'hat.baker-boy-cap',rarity:'common',value:1,icon:{svgPath:'M3 15Q1 8 7 6Q13 3 19 8L21 13Q24 15 20 17H5Q3 17 3 15M3 14H19M9 6L7 13M15 6L17 13'},desc:'부드러운 천으로 만든 빵모자.'},
   ...createTrainingDefinitions(),
   ...createSerneldItems(),
   apprentice_dagger: { name: "\uACAC\uC2B5 \uB2E8\uAC80", value: 8, price: 8, kind: "weapon", model: "dagger", rarity: "common", dmg: 9, rate: 2.4, reach: 1.7, icon: { shape: "dagger", color: "#cfd6dc" }, desc: "\uAC00\uBCCD\uACE0 \uBE60\uB974\uB2E4. \uC591\uC190\uC5D0 \uD558\uB098\uC529 \uC950\uBA74 \uC274 \uD2C8\uC774 \uC5C6\uB2E4." },
@@ -52519,7 +52520,7 @@ var GameUI = class {
     const rarityOrder=(a,b)=>RARITY[ITEMS[b[0]].rarity].order-RARITY[ITEMS[a[0]].rarity].order;
     const items=Inventory.entries().filter(([id])=>ITEMS[id]&&(filter==="all"||ITEMS[id].kind===filter)).sort((a,b)=>(this.bagSort==="recent"?Inventory.acquiredAt(b[0])-Inventory.acquiredAt(a[0])||rarityOrder(a,b):rarityOrder(a,b)||Inventory.acquiredAt(b[0])-Inventory.acquiredAt(a[0]))||ITEMS[a[0]].name.localeCompare(ITEMS[b[0]].name,"ko"));
     if(this.selected&&!items.some(([id])=>id===this.selected)){this.selected=null;this.bag.dataset.page="list";this.previewToken++;this.bag.querySelector(".bag-preview").hidden=true;}
-    const equipped=new Set(["right","left"].map(side=>Inventory.equipped(side)?.definitionId));
+    const equipped=new Set(["right","left","hat"].map(side=>Inventory.equipped(side)?.definitionId));
     const scroll=grid.scrollTop;
     grid.replaceChildren(...items.map(([id,n])=>{
       const item=ITEMS[id],rarity=RARITY[item.rarity],b=el("button","slot"),image=el("img"),name=el("span","bag-item-name"),count=el("span","bag-item-count");
@@ -52548,13 +52549,13 @@ var GameUI = class {
         status.textContent="3D 모델을 불러오지 못했어.";console.warn("Bag item model",error);
       });
     }
-    if(item.kind!=="weapon"||!this.onEquip)return;
+    if(!["weapon","clothing"].includes(item.kind)||!this.onEquip)return;
     actions.hidden=false;
     const id=this.selected,side=item.preferredSlot??"right",other=side==="right"?"left":"right";
-    const active=Inventory.equipped(side)?.definitionId===id&&!Inventory.equipped(other);
+    const active=Inventory.equipped(side)?.definitionId===id&&(item.kind==="clothing"||!Inventory.equipped(other));
     const upgrade=el("button","bag-secondary");upgrade.type="button";upgrade.textContent="강화";upgrade.disabled=true;upgrade.title="준비 중";
     const equip=el("button","bag-primary");equip.type="button";equip.textContent=active?"장착 해제":"장착";
-    equip.addEventListener("click",()=>{if(active){this.onUnequip?.(id);this.renderBag();}else this.openBagEquip(id);});actions.append(upgrade,equip);
+    equip.addEventListener("click",()=>{if(active){this.onUnequip?.(id);this.renderBag();}else this.openBagEquip(id);});if(item.kind==="weapon")actions.append(upgrade);actions.append(equip);
   }
   async openBagEquip(id){
     if(!this.onBagPreview||!Inventory.count(id))return;
@@ -56006,6 +56007,8 @@ async function boot() {
   Inventory.initialize();
   const quarantinedTestWeapons=quarantineWorldTestWeapons(Save.data,ITEMS);
   if(quarantinedTestWeapons) Inventory.initialize();
+  const starterCap=Inventory.grantStarterItem("baker_boy_cap");
+  if(!starterCap.ok)console.warn("Starter cap grant:",starterCap.reason);
   if(migratedWeapons||quarantinedTestWeapons) Save.write();
   if (discardLegacyAnimalTasks(Save.data)) Save.write();
   for(const side of ['right','left']){
@@ -56398,19 +56401,23 @@ async function boot() {
   society.onBought = (id, hand) => {
     if (hand) combat.equip(id, hand);
   };
-  ui.onEquip = id => combat.equip(id);
+  ui.onEquip = id => ITEMS[id]?.kind==="clothing"?Inventory.equipDefinition(id,ITEMS[id].preferredSlot):combat.equip(id);
   // On-demand, interactive geometry preview; share the world renderer and asset cache.
   ui.onItemPreview=async(id,canvas)=>{
     const def=ITEMS[id],gather=Object.values(GATHER).find(g=>g.item===id);
-    if(!def||(!gather&&def.kind!=="weapon"))return null;
-    let model=null,target=null,ownedMaterial=null,preview=null,disposed=false;
+    if(!def||(!gather&&!["weapon","clothing"].includes(def.kind)))return null;
+    let model=null,target=null,ownedMaterial=null,preview=null,previewActor=null,disposed=false;
     const dispose=()=>{
       if(disposed)return;disposed=true;
-      target?.dispose();preview?.dispose();model?.removeFromParent();model?.geometry.dispose();ownedMaterial?.dispose();
+      target?.dispose();preview?.dispose();model?.removeFromParent();if(previewActor)previewActor.dispose();else model?.geometry?.dispose();ownedMaterial?.dispose();
       canvas.onpointerdown=canvas.onpointermove=canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=canvas.onkeydown=null;
     };
     try{
-      if(gather){
+      if(def.kind==="clothing"){
+        previewActor=makeCharacter(avatars.profile);previewActor.setLOD(0);
+        model=previewActor.clothing.equip(def.clothingId);await model.userData.ready;
+        previewActor.group.updateMatrixWorld(true);model.removeFromParent();model.position.set(0,0,0);model.updateMatrixWorld(true);
+      }else if(gather){
         ownedMaterial=propMaterial(gather.tint,gather.mesh==="crystal"?.5:gather.mesh==="petal"?.35:0);
         model=new Mesh(GEO[gather.mesh](),ownedMaterial);
       }else{
@@ -56457,10 +56464,14 @@ async function boot() {
     let actor=null,weapon=null,target=null,preview=null;
     try{
       actor=makeCharacter(avatars.profile);actor.setLOD(0);actor.setShadow(false);
+      if(def.kind==="clothing"){
+        const cap=actor.clothing.equip(def.clothingId);await cap.userData.ready;
+      }else{
       weapon=makeEquipmentMesh(def,view.mat);if(!weapon)throw Error("Missing equipment model");
       if(weapon.userData.assetReady&&!(await weapon.userData.assetReady))throw Error("Equipment asset failed");
       mountBagPreviewWeapon(three_module_exports,actor,side,weapon);actor.B["hand_"+side].add(weapon);
       applyBagPreviewCarry(three_module_exports,actor,hasBagPreviewCarry(def.model)?def.model:"sword",{weight:1,activity:null,speed:0},{side});
+      }
       preview=createPreviewScene(three_module_exports,actor.group,shared);const previewScene=preview.scene;
       const center=new Vector3(0,PLAYER.height*.53,0),half=PLAYER.height*.74,aspect=0.85;
       const previewCamera=new OrthographicCamera(-half*aspect,half*aspect,half,-half,.01,20);
@@ -56476,7 +56487,7 @@ async function boot() {
       }finally{renderer.setRenderTarget(oldTarget);renderer.setClearColor(color,alpha);renderer.shadowMap.autoUpdate=shadow;}
     }finally{target?.dispose();preview?.dispose();weapon?.removeFromParent();weapon?.geometry.dispose();actor?.dispose();}
   };
-  ui.onUnequip = (id) => combat.unequip(id);
+  ui.onUnequip = id => ITEMS[id]?.kind==="clothing"?Inventory.unequipDefinition(id):combat.unequip(id);
   ui.hurt(combat.hp / combat.max, 0);
   ui.onInteract = () => explore.interact();
   const toggleFly = () => player.setMode(player.mode === "fly" ? "walk" : "fly");

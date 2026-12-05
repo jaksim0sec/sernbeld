@@ -9,7 +9,7 @@ const equal=(a,b)=>JSON.stringify(canonical(a))===JSON.stringify(canonical(b));
 const qty=r=>r.recordType==='lot'?r.quantity:1;
 const owns=(h,a)=>h?.ownerId===a&&h.location.holderId===a;
 const available=(h,a)=>owns(h,a)&&['inventory','storage'].includes(h.location.kind);
-const player='player:local',slots=['right','left'],worldOwner='world:loose';
+const player='player:local',handSlots=['right','left'],slots=[...handSlots,'hat'],worldOwner='world:loose';
 const point=p=>p&&[p.x,p.y,p.z].every(Number.isFinite);
 const near=(a,b,reach)=>point(a)&&point(b)&&Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)<=reach;
 const herbs={
@@ -34,14 +34,14 @@ export function extendItemDefinitions(items){
   if(!Object.hasOwn(items,id))items[id]={name,desc:name,kind:'material',rarity:'common',value,category,tags,sourceRefs:[source],yieldMin,yieldMax,icon:{shape,color}};
  }
  for(const [id,d] of Object.entries(items)){
-  const durable=d.kind==='weapon';
+  const weapon=d.kind==='weapon',hat=d.kind==='clothing'&&d.preferredSlot==='hat',durable=weapon||hat;
   Object.assign(d,{id,description:d.desc??d.name,category:d.category??(durable?'household':'biological'),
    usageType:durable?'long_use':'short_consumable',ownershipMode:durable?'unique':'lot',
    ...(durable?{preferredSlot:d.preferredSlot??(d.model==='bow'?'left':'right')}:{}),
    tags:d.tags??(id==='field_herb'?['material.plant','purpose.medicine']:[]),
    capabilities:[{capabilityId:durable?'equip':'ingredient'}],skillLinks:d.skillLinks??[],
-   baseValue:d.value,baseStats:durable?{dmg:d.dmg,rate:d.rate,reach:d.reach}:{},
-   allowedInstanceStats:durable?[...statRegistry]:[],sourceRefs:d.sourceRefs??[]});
+   baseValue:d.value,baseStats:weapon?{dmg:d.dmg,rate:d.rate,reach:d.reach}:{},
+   allowedInstanceStats:weapon?[...statRegistry]:[],sourceRefs:d.sourceRefs??[]});
   check(validId(id)&&safe(d.baseValue)&&d.tags.every(t=>tagRegistry.includes(t))&&d.allowedInstanceStats.every(k=>Number.isFinite(d.baseStats[k])&&d.baseStats[k]>=0),'invalid definition '+id);
  }
  return items;
@@ -71,6 +71,7 @@ export function createItemRuntime(save,getDefinitions,events){
   if(d.ownershipMode==='unique'){check(n<=10000,'too many unique items');return Array.from({length:n},()=>put(s,actor,durable(d,allocate(s),quality)))}
   return [merge(s,put(s,actor,{id:allocate(s),definitionId:id,recordType:'lot',quantity:n,quality}),actor)];
  }
+ const fitsSlot=(d,slot)=>d?.kind==='clothing'?slot===d.preferredSlot:d?.kind==='weapon'&&handSlots.includes(slot);
  function validate(s){
   check(s?.version===1&&safe(s.nextSerial,1),'invalid economy version');
   const unique=(a,key)=>new Set(a.map(key)).size===a.length,ownerIds=new Set(s.owners.map(a=>a.id)),owner=id=>ownerIds.has(id),occupied=new Set();
@@ -85,7 +86,7 @@ export function createItemRuntime(save,getDefinitions,events){
    check(r.recordType===d.ownershipMode||(keepsake&&r.recordType==='unique'),'wrong record type');
    if(r.recordType==='lot')check(safe(r.quantity,1)&&['level','grade','wear','stats'].every(k=>!Object.hasOwn(r,k)),'invalid lot');
    else if(!keepsake)check(r.usageType==='long_use'&&safe(r.level,1)&&grades.includes(r.grade)&&safe(r.wear,0,100)&&r.stats&&Object.entries(r.stats).every(([k,v])=>d.allowedInstanceStats.includes(k)&&Number.isFinite(v)&&v>=0)&&d.allowedInstanceStats.every(k=>Object.hasOwn(r.stats,k)),'invalid durable');
-   if(h.location.kind==='equipped'){const key=h.ownerId+':'+h.location.slotId;check(!keepsake&&r.recordType==='unique'&&slots.includes(h.location.slotId)&&!occupied.has(key),'invalid equipped slot');occupied.add(key)}
+   if(h.location.kind==='equipped'){const key=h.ownerId+':'+h.location.slotId;check(!keepsake&&r.recordType==='unique'&&slots.includes(h.location.slotId)&&fitsSlot(d,h.location.slotId)&&!occupied.has(key),'invalid equipped slot');occupied.add(key)}
   }
   check(unique(s.wallets,w=>w.ownerId)&&s.wallets.length===s.owners.length&&s.wallets.every(w=>owner(w.ownerId)&&w.currencyId==='silver'&&safe(w.balance)),'invalid wallet');
   check(unique(s.offers,o=>o.merchantId+':'+o.definitionId),'duplicate offer');
@@ -118,7 +119,7 @@ export function createItemRuntime(save,getDefinitions,events){
    r.legacyState=clone(old.state??{});put(s,player,r);
   }
   if(safe(data.nextItemSerial,1))s.nextSerial=Math.max(s.nextSerial,data.nextItemSerial);
-  for(const slot of slots){const id=data.equip?.[slot];if(!id)continue;const r=s.records.find(r=>r.definitionId===id&&r.usageType==='long_use'&&available(holding(s,r.id),player));if(r)holding(s,r.id).location={kind:'equipped',holderId:player,slotId:slot};else s.quarantine.push({kind:'equip',slot,original:id})}
+  for(const slot of slots){const id=data.equip?.[slot];if(!id)continue;const r=s.records.find(r=>r.definitionId===id&&r.usageType==='long_use'&&fitsSlot(def(r.definitionId),slot)&&available(holding(s,r.id),player));if(r)holding(s,r.id).location={kind:'equipped',holderId:player,slotId:slot};else s.quarantine.push({kind:'equip',slot,original:id})}
   validate(s);data.itemEconomy=s;delete data.inv;delete data.uniqueItems;delete data.nextItemSerial;delete data.money;delete data.equip;return s;
  }
  const state=()=>save.data.itemEconomy??migrate(save.data);
@@ -195,7 +196,7 @@ export function createItemRuntime(save,getDefinitions,events){
  }
  const equipped=(slot,actor=player)=>{const s=state(),h=s.holdings.find(h=>owns(h,actor)&&h.location.kind==='equipped'&&h.location.slotId===slot);return h?clone(record(s,h.itemRecordId)):null};
  function equip(actor,rid,slot){
-  return change(s=>{const r=record(s,rid),h=holding(s,rid);if(!r||!owns(h,actor)||locked(s,rid)>0||r.usageType!=='long_use'||r.wear===100||!slots.includes(slot))return fail('invalid_equipment');for(const a of s.holdings)if(owns(a,actor)&&a.location.kind==='equipped'&&a.location.slotId===slot)a.location=location(actor);h.location={kind:'equipped',holderId:actor,slotId:slot};for(const o of s.offers)o.stockRecordIds=o.stockRecordIds.filter(id=>id!==rid);return {ok:true,recordId:rid}},{persist:true});
+  return change(s=>{const r=record(s,rid),h=holding(s,rid);if(!r||!owns(h,actor)||locked(s,rid)>0||r.usageType!=='long_use'||r.wear===100||!fitsSlot(def(r.definitionId),slot))return fail('invalid_equipment');for(const a of s.holdings)if(owns(a,actor)&&a.location.kind==='equipped'&&a.location.slotId===slot)a.location=location(actor);h.location={kind:'equipped',holderId:actor,slotId:slot};for(const o of s.offers)o.stockRecordIds=o.stockRecordIds.filter(id=>id!==rid);return {ok:true,recordId:rid}},{persist:true});
  }
  function findDefinitions(q={}){return Object.values(defs()).filter(d=>(q.requiredTags??[]).every(t=>d.tags.includes(t))&&(!q.anyTags?.length||q.anyTags.some(t=>d.tags.includes(t)))&&(q.requiredCapabilities??[]).every(c=>d.capabilities.some(b=>b.capabilityId===c))&&(!q.usageType||d.usageType===q.usageType)&&(!q.category||d.category===q.category)&&(!q.skillId||d.skillLinks.some(l=>l.skillId===q.skillId)))}
  function tradeDefinition(merchant,id,action){
@@ -507,7 +508,7 @@ export function createItemRuntime(save,getDefinitions,events){
   // create another record once the initial loadout has entered the economy.
   seedEquipment(actorId,definitionId,slot){
    if(!validId(actorId)||actorId===worldOwner||actorId===player||
-      definitionId!==null&&(def(definitionId)?.ownershipMode!=='unique'||!slots.includes(slot)))return fail('invalid_equipment');
+      definitionId!==null&&(def(definitionId)?.ownershipMode!=='unique'||!fitsSlot(def(definitionId),slot)))return fail('invalid_equipment');
    if(wallet(state(),actorId))return {ok:true,record:equipped(slot,actorId)};
    return change(s=>{
     ensureActor(s,actorId,'creature');
@@ -560,7 +561,7 @@ export function createItemRuntime(save,getDefinitions,events){
     const h=holding(s,recordId),r=record(s,recordId),l=h?.location;
     if(!r||!wallet(s,actorId)||actorId===worldOwner||l?.kind!=='world'||l.regionId!==regionId||
        !near(position,l.point,reach)||locked(s,recordId)>0||!accept(def(r.definitionId),r))return fail('unavailable');
-    if(slot!==undefined&&(r.usageType!=='long_use'||r.wear===100||
+    if(slot!==undefined&&(r.usageType!=='long_use'||r.wear===100||!fitsSlot(def(r.definitionId),slot)||
        s.holdings.some(h=>owns(h,actorId)&&h.location.kind==='equipped'&&h.location.slotId===slot)))return fail('invalid_equipment');
     h.ownerId=actorId;h.location=slot===undefined?location(actorId):{kind:'equipped',holderId:actorId,slotId:slot};
     return {ok:true,record:merge(s,r,actorId)};
@@ -578,12 +579,12 @@ export function createItemRuntime(save,getDefinitions,events){
   acquiredAt(id){const t=save.data.itemAcquiredAt?.[id];return safe(t)?t:0},
   equipSingleDefinition(id){
    const d=def(id),slot=d?.preferredSlot;
-   if(d?.kind!=='weapon'||!slots.includes(slot))return fail('invalid_equipment');
+   if(d?.kind!=='weapon'||!handSlots.includes(slot))return fail('invalid_equipment');
    return change(s=>{
     const candidate=r=>r.definitionId===id&&r.usageType==='long_use'&&r.wear!==100&&owns(holding(s,r.id),player)&&locked(s,r.id)===0;
     const r=s.records.find(r=>candidate(r)&&holding(s,r.id).location.kind==='equipped')??s.records.find(r=>candidate(r)&&available(holding(s,r.id),player));
     if(!r)return fail('not_owned');
-    for(const h of s.holdings)if(owns(h,player)&&h.location.kind==='equipped'&&slots.includes(h.location.slotId)){
+    for(const h of s.holdings)if(owns(h,player)&&h.location.kind==='equipped'&&handSlots.includes(h.location.slotId)){
      if(locked(s,h.itemRecordId)>0)return fail('unavailable');
      h.location=location(player);
     }
@@ -591,6 +592,12 @@ export function createItemRuntime(save,getDefinitions,events){
     for(const o of s.offers)o.stockRecordIds=o.stockRecordIds.filter(x=>x!==r.id);
     return {ok:true,recordId:r.id,slot};
    },{persist:true,event:{action:'equipped',itemId:id,quantity:1}});
+  },
+  grantStarterItem(id){
+   if(!def(id))return fail('invalid_item');
+   const grants=save.data.starterItemGrants??{};
+   if(Object.hasOwn(grants,id))return {ok:true,alreadyGranted:true};
+   return change(s=>{if(!s.records.some(r=>r.definitionId===id&&owns(holding(s,r.id),player)))addTo(s,player,id,1);return {ok:true};},{persist:true,updateRoot:root=>{root.starterItemGrants={...grants,[id]:true};},event:{action:'starter-granted',itemId:id}});
   },
   equipDefinition(id,slot){const s=state(),current=equipped(slot);if(current?.definitionId===id)return {ok:true,recordId:current.id};const r=s.records.find(r=>r.definitionId===id&&r.usageType==='long_use'&&available(holding(s,r.id),player)&&free(s,r)>0&&r.wear!==100)??s.records.find(r=>r.definitionId===id&&r.usageType==='long_use'&&owns(holding(s,r.id),player)&&r.wear!==100);return r?equip(player,r.id,slot):fail('not_owned')},
   unequipDefinition(id){return change(s=>{for(const h of s.holdings)if(owns(h,player)&&h.location.kind==='equipped'&&record(s,h.itemRecordId)?.definitionId===id)h.location=location(player);return {ok:true}},{persist:true})},

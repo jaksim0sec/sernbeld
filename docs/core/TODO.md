@@ -106,4 +106,4 @@
 
 - [ ] **고원 지상 유적 실월드 검증** ([1차 배치 기록](../content/serneld-highland-architecture.md)): 실제 브라우저 셰이더/시각·기단/아치 통행·기존 분대 시야/생성·모바일 프레임 및 PWA. 지형/격리 형상 PASS, 실제 게임 NOT RUN.
 
-- [ ] 빵모자 `hat.baker-boy-cap` — [원본](../../assets/models/clothing/baker-boy-cap-v1/README.md), [구조 검증](../../tests/baker-boy-cap.mjs), [의상 스튜디오](../../tools/dev/index.html): 남녀, 헤어, 포즈, LOD 및 실제 렌더/실기기 확인. 아이템 지급·판매는 별도 요구 시 연결.
+- [ ] 빵모자 `hat.baker-boy-cap` — [원본](../../assets/models/clothing/baker-boy-cap-v1/README.md), [구조 검증](../../tests/baker-boy-cap.mjs), [의상 스튜디오](../../tools/dev/index.html): 남녀, 헤어, 포즈, LOD 및 실제 렌더/실기기 확인. 기본 지급 및 가방 장착 연결 구현; 실제 렌더/저장 재접속 검증 필요. 정식 모델 기반 썸네일로 임시 SVG 교체 필요 (`baker_boy_cap`, `src/gameplay/gameplay.part.js`); 판매 미등록.

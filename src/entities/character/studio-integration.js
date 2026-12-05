@@ -412,7 +412,13 @@ export function createCharacterRuntime({T,scene,camera,player,Save,getEquipped,m
    catch(err){console.error('Character apply',err);}
   }
  });
+ function syncHat(){
+  const record=getEquipped('hat'),id=record&&record.wear<100&&record.definitionId==='baker_boy_cap'?'hat.baker-boy-cap':null;
+  if(!actor.clothing||actor.clothing.getEquipped('hat')===id)return;
+  if(id)actor.clothing.equip(id);else actor.clothing.unequip('hat');
+ }
  function attachWeapons(){
+  syncHat();
   for(const side of ['right','left']){
    const record=getEquipped(side),id=record&&record.wear<100?record.definitionId:null;if(equipped[side]===id)continue;
    weapons[side]?.removeFromParent();weapons[side]?.geometry.dispose();weapons[side]=null;equipped[side]=id;delete carryStates[side];
