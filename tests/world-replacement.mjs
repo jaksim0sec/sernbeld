@@ -94,7 +94,7 @@ assert.deepEqual(active.livingWorld.requests,[]);
 assert.equal(active.money,original.money);
 assert.equal(stageStarterLivingState(active,21),active);
 assert.deepEqual(original.livingWorld,retired);
-assert.equal(d.region.placements.length,8);
+assert(d.region.placements.length>100);assert(d.region.placements.some(p=>p.id==='town-guild-roof'));assert(d.region.placements.some(p=>p.id==='town-carriage-ramp'));
 assert.equal(d.region.residents.length,2);
 assert(d.region.residents.every(n=>n.day.every(e=>d.region.places[e[1]])));
 assert.equal(createStarterLivingContent(d.region.id).definitions.profiles[0].id,d.region.residents[0].id);

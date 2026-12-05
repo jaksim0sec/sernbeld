@@ -1,0 +1,26 @@
+[
+  {
+    "id": "starter-town-trade-court-v1",
+    "kind": "building",
+    "title": "Starter town — trade court and hillside quarter",
+    "stage": "INTEGRATED",
+    "source": "src/core/world-layout.js",
+    "runtime": "src/gameplay/gameplay.part.js",
+    "approval": "PENDING: not visually approved",
+    "collision": "mixed",
+    "units": "m",
+    "pivot": "world-space Y-up starter origin",
+    "checks": [
+      {
+        "criterion": "normalized placements and eight box footprint checks",
+        "result": "PASS",
+        "evidence": "docs/tasks/active/WORLD-002.md"
+      },
+      {
+        "criterion": "actual world appearance, collision, day/night and device",
+        "result": "NOT RUN",
+        "evidence": "docs/tasks/active/WORLD-002.md"
+      }
+    ]
+  }
+]

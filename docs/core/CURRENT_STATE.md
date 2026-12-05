@@ -27,3 +27,5 @@
 - Painterly Anime v1 ([RENDER-001](../tasks/active/RENDER-001.md)): 자연·물·GLB 장비/유골과 Studio 의상에 공용 조명·대기 연결. 인간 피부·얼굴·눈·헤어는 사용자 피드백에 따라 기존 애니메이션 셰이더 복원. 실제 런타임/시각·성능·배포 검증 미완료.
 
 - NPC 행동·대화 콘텐츠: [NPC-11252115/T6](../tasks/active/NPC-11252115.md), [NPC-11252342/T4](../tasks/active/NPC-11252342.md). 기존 카엘 시절 인원 배치·경비·부두 및 고유 대사는 역사적 기준. 공용 행동/접근/모션·그룹 순환과 등록된 범용 콘텐츠를 현재 지역 및 다인 fixture에서 재검증한다. T4의 24 named/15 group/12 reply 등록 증거는 상세 기록 참조. 새 마을용 배치는 미확정.
+
+- **Starter town architectural candidate (WORLD-002/T3)**: original trade court, hillside housing and guild hall, shared placement, collision and scoped palette; data checks only. Actual gameplay, visual approval, service completeness and device gates remain open.

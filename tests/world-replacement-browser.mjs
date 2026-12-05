@@ -34,7 +34,7 @@ try{
         }),
         floor:d.playerTerrain(d.player.pos.x,d.player.pos.z),contacts:d.playerContacts(d.player.pos.x,d.player.pos.z,d.player.pos.y).length,
         money:d.inventory.balance(),flowers:d.inventory.count('wind_blossom'),living:d.livingWorld.snapshot?.()?.state??null,opponents:d.worldOpponents.map(e=>({id:e.profile.id,alive:e.combat.alive(),registered:d.entities.get(e.profile.id)?.region===d.region.id})),
-        placements:d.region.placements.map(p=>({id:p.id,active:d.placements.get(p.id)?.effectiveActive===true})),
+        placements:d.region.placements.filter(p=>p.physics==='solid').map(p=>({id:p.id,active:d.placements.get(p.id)?.effectiveActive===true})),
         merchants:d.folk.list.map(n=>({id:n.def.id,offers:d.inventory.merchantOffers('npc:'+n.def.id).length,finite:[n.x,n.y,n.z].every(Number.isFinite),clear:!d.playerContacts(n.x,n.z,n.y).length}))};
     },key);
     assert.equal(start.id,'sernbeld-starter');
@@ -44,7 +44,7 @@ try{
     assert.equal(start.terrain,1);
     assert.equal(start.stairs+start.contacts,0);
     assert.equal(start.residents,2);
-    assert.equal(start.placements.length,8);assert(start.placements.every(p=>p.active));
+    assert(start.placements.length>40);assert(start.placements.some(p=>p.id==='town-guild-roof'));assert(start.placements.every(p=>p.active));
     assert.deepEqual(start.merchants.map(m=>m.id),['starter-vendor-01','starter-smith-01']);
     assert(start.merchants.every(m=>m.offers>0&&m.finite&&m.clear));
     assert(!start.kael&&start.regionActive);

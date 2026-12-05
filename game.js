@@ -55366,7 +55366,7 @@ function mountWorldPlacements(parent,regionId,raw,materials=null,combineVisuals=
  function getMaterial(s){
   if(materials?.[s.material])return materials[s.material];
   const k=s.material+":"+s.physics;
-  if(!fallback.has(k)){const water=s.physics==="volume";fallback.set(k,new MeshStandardMaterial({color:water?0x318eaf:0x9d9b89,roughness:water?.28:1,transparent:water,opacity:water?.64:1,depthWrite:!water,side:DoubleSide}));}
+  if(!fallback.has(k)){const water=s.physics==="volume",town=/^town:([0-9a-f]{6})(:glow)?$/.exec(s.material),color=town?parseInt(town[1],16):water?0x318eaf:0x9d9b89;fallback.set(k,new MeshStandardMaterial({color,roughness:water?.28:(town?.91:1),transparent:water,opacity:water?.64:1,depthWrite:!water,side:DoubleSide,...(town?.[2]?{emissive:color,emissiveIntensity:.38}:{})}));}
   return fallback.get(k);
  }
  let disposed=false;
@@ -56036,7 +56036,7 @@ async function boot() {
   scene.add(rivers);
   const blockout = buildBlockout(region);
   scene.add(blockout);
-  if(region.placements?.length)mountWorldPlacements(scene,region.id,region.placements);
+  if(region.placements?.length)mountWorldPlacements(scene,region.id,region.placements,null,region.id==='sernbeld-starter');
   const stone=(color,options={})=>new MeshStandardMaterial({color,roughness:.88,...options});
   const ruinMaterials={trim:stone(0x777f70,{emissive:0x69706a,emissiveIntensity:.14}),floor:stone(0x6f7967)};
 
