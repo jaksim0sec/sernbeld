@@ -27,13 +27,14 @@ export function attachStudioHair(T,factory,body,profile,bone){
  }
  shared.users++;
  const material=new T.ShaderMaterial({
-  uniforms:{uHair:{value:new T.Color(hair.color)},uRibbon:{value:new T.Color(RIBBON_COLOR)}},
+  uniforms:{uHair:{value:new T.Color(hair.color)},uRibbon:{value:new T.Color(RIBBON_COLOR)},uHatCoverage:{value:new T.Vector4(0,0,0,0)}},
   vertexShader:`
    attribute vec3 aHairSurface;
    attribute vec4 aHairFlow;
    varying vec4 vHairFlow;
-   varying vec3 vHairNormal,vHairSurface;
+   varying vec3 vHairNormal,vHairSurface,vHairPosition;
    void main(){
+    vHairPosition=position;
     vHairNormal=normalMatrix*normal;
     vHairSurface=aHairSurface;
     vHairFlow=vec4(normalMatrix*aHairFlow.xyz,aHairFlow.w);
@@ -44,8 +45,11 @@ export function attachStudioHair(T,factory,body,profile,bone){
    varying vec4 vHairFlow;
    varying vec3 vHairNormal,vHairSurface;
    uniform vec3 uHair,uRibbon;
+   uniform vec4 uHatCoverage;
+   varying vec3 vHairPosition;
    ${HAIR_TONE_GLSL}
    void main(){
+    if(uHatCoverage.x>.5&&vHairPosition.y>uHatCoverage.y+uHatCoverage.z*(vHairPosition.z-uHatCoverage.w))discard;
     vec3 dye=mix(uHair,uRibbon,hairRibbon(vHairSurface.z));
     gl_FragColor=vec4(hairColor(dye,normalize(vHairNormal),vHairFlow.xyz,vHairSurface,vHairFlow.w),1.);
     #include <colorspace_fragment>
@@ -59,6 +63,7 @@ export function attachStudioHair(T,factory,body,profile,bone){
  bone.add(mesh);
  return {
   mesh,
+  setHatCoverage(fit){material.uniforms.uHatCoverage.value.set(fit?1:0,fit?.y??0,fit?.slope??0,fit?.z??0);},
   setLOD(lod){mesh.geometry=shared.levels[lod];},
   dispose(){
    mesh.removeFromParent();material.dispose();

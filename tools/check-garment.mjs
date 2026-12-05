@@ -25,6 +25,7 @@ const entries = args.map(id => {
 });
 const readGzip = path => JSON.parse(gunzipSync(readFileSync(path)));
 const fetchLocal = async url => new Response(readFileSync(url));
+await Promise.all(entries.map(entry=>entry.prepare?.(fetchLocal)));
 const T = new Function(readFileSync('src/vendor/three-gltf.part.js', 'utf8') + ';return three_module_exports;')();
 const source = readGzip('assets/models/characters/studio-v1.json.gz');
 source.lod = readGzip('assets/models/characters/studio-v1.lod.json.gz');
@@ -40,6 +41,7 @@ for (const body of ['male','female']) {
       const reference=new Map();
       const prior = actor.clothing.getEquipped(slot);
       const object = actor.clothing.equip(id);
+      await object.userData.ready;
       assert.equal(actor.clothing.getEquipped(slot), id);
       for (const level of [0,1,2]) {
         actor.setLOD(level);

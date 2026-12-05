@@ -1,6 +1,8 @@
 import {buildCollar} from './collar.js';
 import {buildShirt,buildShirtCollar} from './shirt.js';
 import {buildPants} from './pants.js';
+import {buildBakerBoyCap} from './baker-boy-cap.js';
+import {loadBakerBoyCap} from './baker-boy-cap-source.js';
 
 // One independently equipped item per slot. Existing character bodies and appearance remain untouched.
 export const CLOTHING_SLOTS=Object.freeze({
@@ -55,7 +57,9 @@ export function createClothingController(T,actor,fullIndex){
   const old=equipped.get(entry.slot);if(old?.entry.id===id)return old.instance.object;
   const instance=entry.build(T,actor,fullIndex);
   if(!instance?.object?.isObject3D||typeof instance.dispose!=='function'||(instance.bodyCoverage&&!(instance.bodyCoverage instanceof Uint8Array))){instance?.dispose?.();throw Error('Invalid clothing instance: '+id);}
-  actor.model.add(instance.object);
+  const parent=instance.parent??actor.model;
+  if(parent!==actor.model&&!actor.bones?.includes(parent)){instance.dispose();throw Error('Invalid clothing attachment parent: '+id);}
+  parent.add(instance.object);
   release(entry.slot);equipped.set(entry.slot,{entry,instance});syncVisibility();syncCoverage();
   return instance.object;
  }
@@ -89,3 +93,6 @@ registerClothing({id:'top.basic-shirt',slot:CLOTHING_SLOTS.TOP,name:'기본 긴�
 
 registerClothingAsset({id:'pants.basic-trousers',slot:CLOTHING_SLOTS.PANTS,name:'기본 바지',status:'runtime',manifest:'assets/models/clothing/pants-v1/manifest.json'});
 registerClothing({id:'pants.basic-trousers',slot:CLOTHING_SLOTS.PANTS,name:'기본 바지',bakeId:'pants-v1',defaultWhen:actor=>Boolean(actor.pantsAsset),build:buildPants});
+
+registerClothingAsset({id:'hat.baker-boy-cap',slot:CLOTHING_SLOTS.HAT,name:'빵모자',status:'runtime',manifest:'assets/models/clothing/baker-boy-cap-v1/manifest.json'});
+registerClothing({id:'hat.baker-boy-cap',slot:CLOTHING_SLOTS.HAT,name:'빵모자',prepare:loadBakerBoyCap,build:buildBakerBoyCap});

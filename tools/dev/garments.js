@@ -27,7 +27,13 @@ async function start() {
   const reportError = error => { status.textContent = '의상을 표시할 수 없어. ' + error.message; };
   const reconcile = () => {
     for (const [slot, select] of controls) {
-      if (select.value) actor.clothing.equip(select.value);
+      if (select.value) {
+        const equippedActor=actor,object=actor.clothing.equip(select.value);
+        if(object.userData.ready&&!object.userData.studioObserved){
+          object.userData.studioObserved=true;
+          object.userData.ready.then(()=>{if(actor===equippedActor&&object.parent)viewport.render();},error=>{if(actor===equippedActor&&object.parent)reportError(error);});
+        }
+      }
       else actor.clothing.unequip(slot);
     }
   };

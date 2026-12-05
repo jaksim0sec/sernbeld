@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "id": "hat.baker-boy-cap",
+  "slot": "hat",
+  "rig": "studio-v1",
+  "bodies": [
+    "male",
+    "female"
+  ],
+  "source": "User supplied accessory-fitting-viewer (3).html; original baker-boy-cap 24 parts and original PNG textures",
+  "vertices": 43561,
+  "triangles": 83456,
+  "sourceFront": "-Z",
+  "runtimeFront": "+Z",
+  "pivot": [
+    0,
+    0.4,
+    0.048
+  ],
+  "crownCompression": {
+    "aboveSourceY": 0.48,
+    "scale": 0.945
+  },
+  "parts": [
+    {
+      "path": "runtime.00.part",
+      "length": 400000,
+      "sha": "1a72793f26e39b6434f8f490d62a09e55f485581"
+    },
+    {
+      "path": "runtime.01.part",
+      "length": 400000,
+      "sha": "845c06f09a1483eeda98427a788b8cb4cdc68d91"
+    },
+    {
+      "path": "runtime.02.part",
+      "length": 400000,
+      "sha": "beec64c11e1b67b9f52374eca42d9e589c2fac41"
+    },
+    {
+      "path": "runtime.03.part",
+      "length": 400000,
+      "sha": "958bcdb36d60515be7c65867281ff2b973271838"
+    },
+    {
+      "path": "runtime.04.part",
+      "length": 327308,
+      "sha": "4794eecbb3bf041c1fb3402f963cdde9e5a46492"
+    }
+  ]
+}

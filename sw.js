@@ -2,7 +2,7 @@
  * Version changes force a clean install; network-first fetches also refresh unchanged-SW deployments.
  * Never serve cached HTML or JS while the network returns a successful newer response.
  */
-const VERSION = 'sernbeld-pwa-287';
+const VERSION = 'sernbeld-pwa-288';
 const PREFIX = 'sernbeld-pwa-';
 const SHELL = VERSION + '-shell';
 const RUNTIME = VERSION + '-runtime';
@@ -55,6 +55,13 @@ const OFFLINE_FILES = [
   './src/entities/character/studio-geometry.js',
   './src/entities/character/studio-model.js',
   './src/entities/character/clothing/registry.js',
+  './src/entities/character/clothing/baker-boy-cap.js', './src/entities/character/clothing/baker-boy-cap-source.js',
+  './assets/models/clothing/baker-boy-cap-v1/manifest.json',
+  './assets/models/clothing/baker-boy-cap-v1/runtime.00.part',
+  './assets/models/clothing/baker-boy-cap-v1/runtime.01.part',
+  './assets/models/clothing/baker-boy-cap-v1/runtime.02.part',
+  './assets/models/clothing/baker-boy-cap-v1/runtime.03.part',
+  './assets/models/clothing/baker-boy-cap-v1/runtime.04.part',
   './src/entities/character/clothing/collar.js', './src/entities/character/clothing/female-collar-fit.js',
   './src/entities/character/clothing/shirt.js',
   './src/entities/character/clothing/shirt-binding.js',

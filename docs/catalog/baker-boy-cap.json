@@ -1,0 +1,36 @@
+[
+  {
+    "id": "hat.baker-boy-cap",
+    "kind": "garment",
+    "title": "빵모자",
+    "stage": "REGISTERED",
+    "source": [
+      "assets/models/clothing/baker-boy-cap-v1/manifest.json"
+    ],
+    "runtime": "src/entities/character/clothing/baker-boy-cap.js",
+    "approval": "원본 기준; 실제 인체 외형 승인 전",
+    "slot": "hat",
+    "rig": "studio-v1",
+    "bodies": [
+      "male",
+      "female"
+    ],
+    "checks": [
+      {
+        "criterion": "Original geometry integrity",
+        "result": "PASS",
+        "evidence": "assets/models/clothing/baker-boy-cap-v1/manifest.json"
+      },
+      {
+        "criterion": "Male/female mount, LOD and removal",
+        "result": "NOT RUN",
+        "evidence": "tests/baker-boy-cap.mjs"
+      },
+      {
+        "criterion": "Scalp/hair visual fit and mobile",
+        "result": "NOT RUN",
+        "evidence": "tools/dev/index.html"
+      }
+    ]
+  }
+]

@@ -12,7 +12,7 @@ const groups = {
     'skill-engine', 'skill-library', 'skill-runner', 'skill-cycle', 'skill-orbit',
     'startup-runtime', 'pwa-startup', 'pwa-orientation', 'npc-dialogue', 'npc-participation', 'living-world-state', 'npc-scheduler', 'npc-movement', 'resident-activity', 'world-society', 'npc-conversation', 'living-world-runtime', 'living-world-integration'].map(name => ['tests/' + name + '.mjs']),
   clothing: ['studio-model', 'reference-hair', 'character-assembly', 'schoolyard-ik', 'schoolyard-motion',
-    'character-tone', 'shirt-reference', 'shirt-recovery', 'shirt-runtime', 'pants-runtime', 'garment-alignment', 'dev-validation']
+    'character-tone', 'shirt-reference', 'shirt-recovery', 'shirt-runtime', 'pants-runtime', 'baker-boy-cap', 'garment-alignment', 'dev-validation']
     .map(name => ['tests/' + name + '.mjs']),
   world: [['tests/camera-comfort.mjs'], ['tests/player-physics.mjs'], ['tests/world-performance.mjs'], ['tests/living-world-performance.mjs'], ['tests/world-playability.mjs','--no-browser']],
   browser: [

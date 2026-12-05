@@ -32,3 +32,7 @@
 ## 연결부 및 다층 의상
 
 LOD 생성 시 원본 두상·목 접합부와 목 관절 주변 삼각형을 모든 단계에서 보존한다. 피부 가림은 목/머리를 침범하지 않는 허용 영역 및 signed gap 기준을 따른다. `bakeGarmentLayer(inner, outer, policy)`는 원본 외부 의상의 단면으로 내부 의상의 가림 속성을 사전 계산한다. 장착 컨트롤러의 `layerId`/ `setLayers(active)`가 인스턴스별로 가림을 활성화한다. 상의 제거 시 바지 원본 표면이 다시 표시된다. 이 방식은 깊이 오프셋으로 겹침을 숨기지 않으며 실제 모든 포즈의 천 충돌을 보장하지는 않는다.
+
+## Rigid headwear
+
+`hat.baker-boy-cap` uses the existing `hat` slot. A clothing instance may return `parent`, restricted to actor bones. Optional asynchronous assets expose `object.userData.ready`; the controller retains slot replacement, LOD, visibility and removal. The original hat source is loaded lazily, fitted in head-local metres and rendered in two shared material batches. Upper-hair coverage is reversible on removal. Preview: `tools/dev/?wear=hat.baker-boy-cap`. Run `node tests/baker-boy-cap.mjs` and `node tools/check-garment.mjs hat.baker-boy-cap` for structural validation; actual male/female scalp/hair clearance, lighting and mobile rendering still need visual validation. No inventory grant or shop listing is implied by clothing registration.
