@@ -6098,6 +6098,8 @@ function residentLOD(distance, detail, current) {
 var Townsfolk = class {
   constructor(scene, region, makeCharacter) {
     this.places = region.places;
+    this.strictTown=!!region.townV14;
+    this.unresolvedPlaces=region.townV14?.unresolvedPlaces??new Set();
     this.scene=scene;this.makeCharacter=makeCharacter;
     this.nextModelAt=0;
     const B2 = BOUNDS;
@@ -6154,8 +6156,8 @@ var Townsfolk = class {
   }
   spot(n, e) {
     if (e[1] === "home") return n.home;
-    const p = this.places[e[1]] ?? this.places.plaza;
-    return [p[0] + n.jitter[0], p[1] + n.jitter[1]];
+    const p = this.places[e[1]] ?? (this.strictTown?null:this.places.plaza);
+    return p?[p[0] + n.jitter[0], p[1] + n.jitter[1]]:[NaN,NaN];
   }
   // place everyone where their schedule says, without walking (load / time skip)
   settle(hour) {
@@ -6169,11 +6171,17 @@ var Townsfolk = class {
       const [x, z] = this.spot(n, n.entry);
       const center=this.places[n.entry[1]]??this.places.plaza;
       const p=n.entry[2]==='wander'?this.pickWanderPoint(n,center,placed):null;
-      n.x = p?.x??x;
-      n.z = p?.z??z;
-      n.y = p?.y??groundAt(x, z, 400);
+      const key=n.entry[1]==='home'?n.def.homePlace:n.entry[1];
+      const target=this.strictTown&&!this.unresolvedPlaces.has(key)?this.activityPoint(x,z):null;
+      const waiting=this.strictTown&&!target&&!p;
+      const safe=waiting?((n.initialized&&this.activityPoint(n.x,n.z,n.y))||(!this.unresolvedPlaces.has(n.def.homePlace)&&this.activityPoint(...n.home))||this.activityPoint(...this.places.plaza)):null;
+      if(waiting&&!safe)throw Error('No safe resident holding point: '+n.def.id);
+      n.x = safe?.x??p?.x??x;
+      n.z = safe?.z??p?.z??z;
+      n.y = safe?.y??p?.y??target?.y??groundAt(x, z, 400);
+      n.initialized=true;n.travelTarget=waiting?[x,z]:null;n.routeRetry=waiting?3+n.rnd()*5:0;n.routeFailure=waiting?'unresolved_destination':null;
       n.path = null;n.pi=0;n.speed=0;n.wait=2+n.rnd()*18;
-      n.hidden = n.entry[1] === "home";
+      n.hidden = !waiting && n.entry[1] === "home";
       placed.push(n);
     }
   }
@@ -6190,7 +6198,11 @@ var Townsfolk = class {
   }
   activityPoint(x,z,y=400) {
     if(!Number.isFinite(x)||!Number.isFinite(z)||this.nav.idx(x,z)<0)return null;
-    const g=groundAt(x,z,y===400?400:y+.65);
+    const i=this.nav.idx(x,z);
+    if(this.strictTown&&!this.nav.ok[i])return null;
+    const h=this.strictTown?heightfieldTriangle(x,z):null;
+    const g=groundAt(x,z,y===400?(this.strictTown?h+.6:400):y+.65);
+    if(this.strictTown&&Math.abs(g-h)>.7)return null;
     if(!Number.isFinite(g)||waterLevel(x,z,g)-g>=.3||occupiedAt(x,z,g,.4))return null;
     return {x,y:g,z};
   }
@@ -6227,7 +6239,7 @@ var Townsfolk = class {
   checkpointActivity(regionId,clock,force=false) {
     const entries=Object.create(null),pending=new Map(this.queue.map(([n,x,z])=>[n,[x,z]]));
     for(const n of this.list){
-      if(this.living?.managed(n.def.id)||n.social||!n.entry||n.entry!==this.entry(n.def,clock.hour))continue;
+      if(this.living?.managed(n.def.id)||n.social||n.routeFailure||!n.entry||n.entry!==this.entry(n.def,clock.hour))continue;
       const record=captureResidentActivity(n,residentActivityStamp(n.entry,this.spot(n,n.entry)),pending.get(n));
       if(record)entries[n.def.id]=record;
     }
@@ -6284,6 +6296,7 @@ var Townsfolk = class {
     n.yaw=turn(n.yaw,Math.atan2(look.x-n.x,look.z-n.z),dt*5);
   }
   goTo(n, x, z, strict=false) {
+    if(this.strictTown){strict=true;n.travelTarget=[x,z];n.routeRetry=0;}
     const pending = this.queue.findIndex(job => job[0] === n);
     if (pending >= 0) this.queue[pending] = [n, x, z, strict];
     else this.queue.push([n, x, z, strict]);
@@ -6298,15 +6311,18 @@ var Townsfolk = class {
       if(this.living?.managed(n.def.id))continue;
       const wander=strict&&n.entry?.[2]==='wander';
       if(wander&&!residentDestinationClear(n,x,z,this.list,this.queue)){n.path=null;n.pi=0;n.wait=3+n.rnd()*5;continue;}
-      const direct=strict&&this.validActivityPath(n,[[x,z]]);
-      const path=direct?[[x,z]]:this.nav.path(n.x,n.z,x,z);
+      const key=n.entry?.[1]==='home'?n.def.homePlace:n.entry?.[1];
+      const unresolved=this.strictTown&&(this.unresolvedPlaces.has(key)||!this.activityPoint(x,z));
+      const direct=!unresolved&&strict&&this.validActivityPath(n,[[x,z]]);
+      const path=unresolved?null:direct?[[x,z]]:this.nav.path(n.x,n.z,x,z);
       if(strict&&!direct&&!this.validActivityPath(n,path)){
+        if(this.strictTown){n.path=null;n.pi=0;n.speed=0;n.routeFailure=unresolved?'unresolved_destination':'blocked_route';n.routeRetry=3+n.rnd()*5;continue;}
         if(wander){n.path=null;n.pi=0;n.wait=3+n.rnd()*5;continue;}
         const [sx,sz]=this.spot(n,n.entry);
         n.x=sx;n.z=sz;n.y=groundAt(sx,sz,400);n.hidden=n.entry[1]==='home';
         n.path=null;n.pi=0;n.wait=2+n.rnd()*18;n.speed=0;continue;
       }
-      n.path=path??[[x,z]];n.pi=0;
+      n.path=path??[[x,z]];n.pi=0;n.routeFailure=null;
     }
     for (const n of this.list) {
       const managed=this.living?.managed(n.def.id)===true;
@@ -6315,11 +6331,11 @@ var Townsfolk = class {
         this.living?.leaveGroup(n.def.id);
         n.social=null;
         n.entry = e;
+        if(this.strictTown){n.path=null;n.pi=0;n.travelTarget=null;n.routeFailure=null;n.routeRetry=0;this.queue=this.queue.filter(job=>job[0]!==n);}
         const [x, z] = this.spot(n, e);
         if (n.hidden) {
           n.hidden = false;
-          [n.x, n.z] = n.home;
-          n.y = groundAt(n.x, n.z, 400);
+          if(!this.strictTown){[n.x, n.z] = n.home;n.y = groundAt(n.x, n.z, 400);}
         }
         if(e[2]==='wander'){
           n.path=null;n.pi=0;
@@ -6348,21 +6364,28 @@ var Townsfolk = class {
         const [tx, tz] = n.path[n.pi], dx = tx - n.x, dz = tz - n.z, d2 = Math.hypot(dx, dz);
         const pd = Math.hypot(player.pos.x - n.x, player.pos.z - n.z);
         const blockedByPlayer = pd < 1.1 && dx * (player.pos.x - n.x) + dz * (player.pos.z - n.z) > 0;
-        if (d2 < 0.3) n.pi++;
+        if (d2 < (this.strictTown ? .02 : .3)) n.pi++;
         else if (!blockedByPlayer) {
           const sp = residentWalkSpeed(n.def.scale), step = Math.min(d2, sp * dt);
           movingSpeed = dt>0 ? step/dt : 0;
-          n.x += dx / d2 * step;
-          n.z += dz / d2 * step;
+          const nx=n.x+dx/d2*step,nz=n.z+dz/d2*step;
+          const next=this.strictTown?this.activityPoint(nx,nz,n.y):null;
+          if(this.strictTown&&(!next||Math.abs(next.y-n.y)>.65||!this.activitySegment(n,next))){
+            n.path=null;n.pi=0;n.routeFailure='blocked_segment';n.routeRetry=3+n.rnd()*5;movingSpeed=0;
+          }else{
+          n.x=nx;n.z=nz;
           moving = true;
           n.yaw = turn(n.yaw, Math.atan2(dx, dz), dt * 5);
-          n.y += (groundAt(n.x, n.z, n.y + 0.6) - n.y) * Math.min(1, dt * 12);
+          n.y += ((next?.y??groundAt(n.x, n.z, n.y + 0.6)) - n.y) * Math.min(1, dt * 12);
+          }
         }
-        if (n.pi >= n.path.length) {
-          n.path = null;
+        if (n.path&&n.pi >= n.path.length) {
+          n.path = null;n.travelTarget=null;n.routeFailure=null;
           if (n.entry[1] === "home") n.hidden = true;
           n.wait = 6 + n.rnd() * 14;
         }
+      } else if(this.strictTown&&n.travelTarget&&n.routeFailure){
+        if((n.routeRetry-=dt)<=0){if(n.entry[2]==="wander"){n.travelTarget=null;n.routeFailure=null;this.queueWander(n);}else this.goTo(n,...this.spot(n,n.entry),true);}
       } else if (n.entry[2] === "wander" && !this.living?.groupFor(n.def.id) && (n.wait -= dt) <= 0) {
         this.queueWander(n);
       }
@@ -6464,7 +6487,7 @@ var Townsfolk = class {
       if(groupLine&&n.ch.group.visible)label.utterance=groupLine.text;
       // Temporary development observation only; never advances dialogue or simulation.
       if(allowAmbient&&d<=8&&Math.abs(n.y-player.pos.y)<1.8&&n.ch.group.visible){
-        label.devStatus=n.talkT>0||this.activeSpeaker?.()===n.def.id||this.living?.groupFor(n.def.id)?"대화 중":n.speed>.12||n.path?"이동 중":this.living?.managed(n.def.id)?"활동 중":n.entry?.[2]==="work"?"근무 중":n.entry?.[2]==="wander"?"배회 중":n.entry?.[1]==="home"?"휴식 중":"대기 중";
+        label.devStatus=n.talkT>0||this.activeSpeaker?.()===n.def.id||this.living?.groupFor(n.def.id)?"대화 중":n.speed>.12||n.path?"이동 중":n.routeFailure?"이동 경로 대기":this.living?.managed(n.def.id)?"활동 중":n.entry?.[2]==="work"?"근무 중":n.entry?.[2]==="wander"?"배회 중":n.entry?.[1]==="home"?"휴식 중":"대기 중";
       }
       out2.push(label);
       const forward = (-Math.sin(player.yaw)*dx-Math.cos(player.yaw)*dz)/(d||1);
@@ -9153,12 +9176,16 @@ async function boot() {
   if(region.townV14){
     const B=region.navigationBounds,nav=new NavGrid(B.x0,B.z0,B.x1,B.z1,2,true);
     region.townV14.nav=nav;
+    region.townV14.unresolvedPlaces=new Set();
+    const used=[];
     for(const [key,point] of Object.entries(region.places)){
       if(key==='start')continue;
       const safe=(x,z)=>{const i=nav.idx(x,z),h=heightfieldTriangle(x,z),y=groundAt(x,z,h+.6);return i>=0&&nav.ok[i]&&Math.abs(y-h)<.7&&waterLevel(x,z,y)-y<.3&&!occupiedAt(x,z,y,.5);};
-      if(safe(...point))continue;
-      let best=null;for(let d=.5;d<=8&&!best;d+=.5)for(let k=0;k<16;k++){const a=k*Math.PI/8,x=point[0]+Math.cos(a)*d,z=point[1]+Math.sin(a)*d;if(safe(x,z)){best=[x,z];break;}}
-      if(best)region.places[key]=best;else console.warn('Town anchor unresolved:',key,point);
+      const candidates=region.townV14.approachCandidates?.[key];
+      const available=p=>safe(...p)&&!used.some(q=>Math.hypot(p[0]-q[0],p[1]-q[1])<1.2);
+      let best=candidates?candidates.find(available)??null:safe(...point)?point:null;
+      if(!best&&!candidates)for(let d=.5;d<=8&&!best;d+=.5)for(let k=0;k<16;k++){const a=k*Math.PI/8,x=point[0]+Math.cos(a)*d,z=point[1]+Math.sin(a)*d;if(safe(x,z)){best=[x,z];break;}}
+      if(best){region.places[key]=best;if(candidates)used.push(best);}else{region.townV14.unresolvedPlaces.add(key);console.warn('Town anchor unresolved:',key,point);}
     }
   }
   const folk = new Townsfolk(scene, region, makeCharacter);
@@ -9236,8 +9263,10 @@ async function boot() {
     places:[...new Set(['home',...Object.keys(region.places)])],content:livingWorldContent,
     routeFor({npcId,from,placeId,metersPerTick}){
       const n=residentById.get(npcId),p=placeId==='home'?n?.home:region.places[placeId];
-      if(!p)return {ok:false,reason:'unreachable'};
-      const [x,z]=p,y=groundAt(x,z,400);
+      const key=placeId==='home'?n?.def.homePlace:placeId;
+      if(!p||region.townV14?.unresolvedPlaces?.has(key))return {ok:false,reason:'unreachable'};
+      const [x,z]=p,y=region.townV14?folk.activityPoint(x,z)?.y:groundAt(x,z,400);
+      if(!Number.isFinite(y))return {ok:false,reason:'unreachable'};
       return routeAdapter({regionId:region.id,from,to:{x,y,z},metersPerTick});
     },
     validateRoute:route=>route.regionId===region.id&&route.points.every((p,i)=>i===0||validateResidentSegment(route.points[i-1],p)),

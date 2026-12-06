@@ -13,10 +13,12 @@ const roads=Object.entries(L.streets).map(([id,s])=>({...s,id,worldId:'town-v14-
 const roadDist=p=>Math.min(...roads.flatMap(s=>s.pts.slice(1).map((b,i)=>segDist(p,s.pts[i],b))));
 function front(b,x,z){const r=b.rot*Math.PI/180;return [b.x+x*Math.cos(r)+z*Math.sin(r),b.z-x*Math.sin(r)+z*Math.cos(r)]}
 function rect(p,b,m=0){const r=b.rot*Math.PI/180,x=p[0]-b.x,z=p[1]-b.z;return Math.abs(x*Math.cos(r)-z*Math.sin(r))<b.w/2+m&&Math.abs(x*Math.sin(r)+z*Math.cos(r))<b.d/2+m}
-function anchor(id,side=0){const b=byId.get(id);let best=null,score=Infinity;for(let d=2.6;d<=10;d+=.5)for(const off of [0,-.8,.8,-1.6,1.6,-2.4,2.4]){const p=front(b,side+off,b.d/2+d);if(L.buildings.some(b=>rect(p,b,1))||Math.hypot(p[0]-SQ.x,p[1]-SQ.z)<3.8)continue;const s=roadDist(p)+d*.55+Math.abs(off)*.25;if(s<score){best=p;score=s}}return best||front(b,side,b.d/2+4)}
+function anchorCandidates(id,side=0){const b=byId.get(id);if(!b)throw Error('Unknown town building: '+id);const out=[];for(let d=2.6;d<=10;d+=.5)for(const off of [0,-.8,.8,-1.6,1.6,-2.4,2.4]){const p=front(b,side+off,b.d/2+d);if(L.buildings.some(b=>rect(p,b,1))||Math.hypot(p[0]-SQ.x,p[1]-SQ.z)<3.8)continue;out.push({p,score:roadDist(p)+d*.55+Math.abs(off)*.25})}return out.sort((a,b)=>a.score-b.score).map(x=>x.p)}
+function anchor(id,side=0){const b=byId.get(id);return anchorCandidates(id,side)[0]??front(b,side,b.d/2+4)}
+export function townV14BuildingCandidates(id,side=0){return anchorCandidates(id,side).map(p=>townProject(...p))}
 const localPlaces={
 start:L.streets.main.pts[0],plaza:[SQ.x-6,SQ.z+4],clearing:[-18,3],rest:[-8,5],
-market:anchor('store_01'),workshop:anchor('smithy_01'),northTrade:anchor('shop_04'),guild:anchor('guild_01',-1.8),guild_board:front(byId.get('guild_01'),3.6,byId.get('guild_01').d/2+2.6),
+market:anchor('store_01'),workshop:anchor('smithy_01'),northTrade:anchor('shop_04'),guild:anchor('guild_01',-1.8),guild_board:front(byId.get('guild_01'),3.6,byId.get('guild_01').d/2+4.1),
 inn:anchor('inn_01',2.1),restaurant:anchor('restaurant_01'),herbalist:anchor('herbalist_01'),tailor:anchor('tailor_01'),carpenter:anchor('workshop_01'),arcane:anchor('arcane_01'),alchemy:anchor('alchemy_01'),guard_gate:anchor('guard_01'),guard_hill:anchor('guard_02'),farm:anchor('farm_01'),market_square:[L.open[0].x+2,L.open[0].z-2],upperPromenade:anchor('guard_02',2),
 home:anchor('house_m_01'),home_smith:anchor('house_m_03'),home_guild:anchor('house_s_10'),home_inn:anchor('house_m_02'),home_herbalist:anchor('house_s_02'),home_tailor:anchor('house_s_17'),home_carpenter:anchor('house_m_09'),home_arcane:anchor('house_m_18'),home_alchemy:anchor('house_m_19'),home_farmer:anchor('farm_01',1),home_restaurant:anchor('house_m_14'),home_resident:anchor('house_s_06'),home_guard:anchor('house_m_08')};
 export function townV14Excludes(x,z,margin=0){const p=townLocal(x,z);if(p[0]<-350-margin||p[0]>350+margin||p[1]<-350-margin||p[1]>350+margin)return false;

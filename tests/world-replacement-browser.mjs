@@ -35,6 +35,7 @@ try{
         floor:d.playerTerrain(d.player.pos.x,d.player.pos.z),contacts:d.playerContacts(d.player.pos.x,d.player.pos.z,d.player.pos.y).length,
         money:d.inventory.balance(),flowers:d.inventory.count('wind_blossom'),living:d.livingWorld.snapshot?.()?.state??null,opponents:d.worldOpponents.map(e=>({id:e.profile.id,alive:e.combat.alive(),registered:d.entities.get(e.profile.id)?.region===d.region.id})),
         placements:d.region.placements.filter(p=>p.physics==='solid').map(p=>({id:p.id,active:d.placements.get(p.id)?.effectiveActive===true})),
+        routeAudit:d.folk.list.flatMap(n=>{const keys=[...new Set([n.def.homePlace,...n.def.day.map(e=>e[1]==='home'?n.def.homePlace:e[1]),...(n.def.dayVariants??[]).flatMap(v=>v.day.map(e=>e[1]==='home'?n.def.homePlace:e[1]))])];const home=d.folk.activityPoint(...n.home);return keys.map(key=>{const p=d.region.places[key],end=p&&d.folk.activityPoint(...p);const path=home&&end&&!d.region.townV14.unresolvedPlaces.has(key)?(d.folk.validActivityPath(home,[p])?[p]:d.folk.nav.path(home.x,home.z,end.x,end.z)):null;return {id:n.def.id,key,ok:!!(home&&end&&path&&d.folk.validActivityPath(home,path))};});}),
         merchants:d.folk.list.filter(n=>['vendor','smith'].includes(n.def.role)).map(n=>({id:n.def.id,offers:d.inventory.merchantOffers('npc:'+n.def.id).length,finite:[n.x,n.y,n.z].every(Number.isFinite),clear:!d.playerContacts(n.x,n.z,n.y).length}))};
     },key);
     assert.equal(start.id,'sernbeld-starter');
@@ -44,6 +45,7 @@ try{
     assert.equal(start.terrain,1);
     assert.equal(start.stairs+start.contacts,0);
     assert.equal(start.residents,35);
+    const failedRoutes=start.routeAudit.filter(r=>!r.ok);assert.deepEqual(failedRoutes,[],'Unreachable resident anchors: '+JSON.stringify(failedRoutes));
     assert(start.placements.length>40);assert(start.placements.some(p=>p.id==='v14-guild_01-roof'));assert(start.placements.every(p=>p.active));
     assert.deepEqual(start.merchants.map(m=>m.id),['starter-vendor-01','starter-smith-01']);
     assert(start.merchants.every(m=>m.offers>0&&m.finite&&m.clear));

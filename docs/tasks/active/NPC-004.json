@@ -1,31 +1,12 @@
 {
   "id": "NPC-004",
-  "status": "planned",
+  "status": "in_progress",
   "baseline": "6c7bd84a41c6bacc844c051fbe9020fb2a6a5bd0",
   "detail": "docs/tasks/active/NPC-004.md",
   "scope": [
     "docs/tasks/active/NPC-004.md",
     "docs/tasks/active/NPC-004.json",
-    "src/core/world-layout.js",
-    "src/world/town-v14.js",
-    "src/core/living-world-runtime.js",
-    "src/core/living-world-content.js",
-    "src/core/npc-behavior.js",
-    "src/core/npc-scheduler.js",
-    "src/core/npc-movement.js",
-    "src/core/npc-conversation.js",
-    "src/core/npc-topic.js",
-    "src/core/world-society.js",
-    "src/core/shared-items.js",
-    "src/entities/character/gesture-registry.js",
-    "src/entities/character/gesture-retarget.js",
-    "src/entities/character/gesture-props.js",
-    "src/entities/character/studio-model.js",
-    "src/gameplay/gameplay.part.js",
-    "game.js",
-    "sw.js",
-    "tests/world-replacement-browser.mjs",
-    "tests/living-world-browser.mjs"
+    "src/world/town-v14.js"
   ],
   "contracts": [
     "docs/contracts/LIVING_WORLD.md",
@@ -47,5 +28,5 @@
     "RENDER-001",
     "INFRA-001"
   ],
-  "next": "NPC-004/T1: coordinate ownership, verify prop collision and real anchor/route/access for 35 residents. Apply inherited optimization contracts and causal coverage/negative-control gates from detail in every T. Creative A/B are scoped proposals, not approved production content. Implementation not started."
+  "next": "NPC-004/T1: verify actual browser routeAudit and unresolved anchors; repair actual path/collider alignment and add real work/seat contact anchors. T2-T5 not started; shared owners retain paths and verification obligations."
 }

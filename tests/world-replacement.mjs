@@ -102,5 +102,7 @@ assert.equal(new Set(d.region.residents.map(n=>n.name)).size,35);
 assert(d.region.townV14.buildings.every(b=>b.purpose&&b.workerIds.every(id=>d.region.residents.some(n=>n.id===id))&&b.residentIds.every(id=>d.region.residents.some(n=>n.id===id))));
 assert(d.region.townV14.buildings.filter(b=>['shop','workshop','stall','farm','guard','barn'].includes(b.type)).every(b=>b.workerIds.length>0));
 assert(d.region.residents.every(n=>n.day.every(e=>d.region.places[e[1]])));
+assert(d.region.townV14.buildings.every(b=>['private','exterior-only'].includes(b.entryPolicy)));
+assert(d.region.residents.every(n=>Array.isArray(d.region.townV14.approachCandidates[n.homePlace])));
 assert.equal(createStarterLivingContent(d.region.id).definitions.profiles[0].id,d.region.residents[0].id);
 console.log('PASS starter authored layout and retired scheduler preservation');

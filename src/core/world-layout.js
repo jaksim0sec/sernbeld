@@ -1,7 +1,7 @@
 import {serneldRaidHours} from './serneld-content.js';
 import {migrateKaelLocation} from './world-location-migration.js';
 
-import {createTownV14Layout,townV14BuildingAnchor} from '../world/town-v14.js';
+import {createTownV14Layout,townV14BuildingAnchor,townV14BuildingCandidates} from '../world/town-v14.js';
 function starterResidents(){
   return [
     {id:'starter-vendor-01',name:'오르빈',title:'상인',role:'vendor',dialogueRole:'vendor',day:[[0,'market','stand'],[8,'market','work'],[19,'market','stand']],
@@ -66,12 +66,16 @@ const additionalWorkers=[
 function registerTownBuildings(town,residents){
  const byId=new Map(town.buildings.map(b=>[b.id,b]));
  const homes=new Set(residents.map(n=>n.homeBuildingId));
- const place=(id,key)=>{if(!byId.has(id))throw Error('Unknown town building '+id);town.places[key]=townV14BuildingAnchor(id);return key};
+ town.approachCandidates={};
+ const place=(id,key,side=0)=>{if(!byId.has(id))throw Error('Unknown town building '+id);town.places[key]=townV14BuildingAnchor(id,side);town.approachCandidates[key]=townV14BuildingCandidates(id,side);return key};
+ const original={market:['store_01',0],workshop:['smithy_01',0],northTrade:['shop_04',0],guild:['guild_01',-1.8],inn:['inn_01',2.1],restaurant:['restaurant_01',0],herbalist:['herbalist_01',0],tailor:['tailor_01',0],carpenter:['workshop_01',0],arcane:['arcane_01',0],alchemy:['alchemy_01',0],guard_gate:['guard_01',0],guard_hill:['guard_02',0],farm:['farm_01',0],upperPromenade:['guard_02',2],home:['house_m_01',0],home_smith:['house_m_03',0],home_guild:['house_s_10',0],home_inn:['house_m_02',0],home_herbalist:['house_s_02',0],home_tailor:['house_s_17',0],home_carpenter:['house_m_09',0],home_arcane:['house_m_18',0],home_alchemy:['house_m_19',0],home_farmer:['farm_01',1],home_restaurant:['house_m_14',0],home_resident:['house_s_06',0],home_guard:['house_m_08',0]};
+ for(const [key,[id,side]] of Object.entries(original))place(id,key,side);
+ for(const n of residents){if(!n.day.some(e=>e[1]==='rest')||!n.workplaceId)continue;const key='rest_'+n.id;place(n.workplaceId,key,2.4);n.day=n.day.map(e=>e[1]==='rest'?[e[0],key,e[2]]:e);}
  for(const [i,[workplaceId,name,title,personality,first,day]] of additionalWorkers.entries()){
    const homeBuildingId=workplaceId.startsWith('farm_')?workplaceId:'townhouse_'+String(i+1).padStart(2,'0');
    if(homes.has(homeBuildingId))throw Error('Duplicate assigned residence '+homeBuildingId);
    homes.add(homeBuildingId);
-   const id='starter-worker-'+workplaceId.replace('_','-'),work=place(workplaceId,'work_'+workplaceId),homePlace=place(homeBuildingId,'home_'+homeBuildingId);
+   const id='starter-worker-'+workplaceId.replace('_','-'),work=place(workplaceId,'work_'+workplaceId),homePlace=place(homeBuildingId,'home_'+homeBuildingId,homeBuildingId===workplaceId?2.4:0);
    const dawn=workplaceId.startsWith('farm_')?5:workplaceId.startsWith('shop_')?8:7;
    const end=workplaceId.startsWith('farm_')?17:workplaceId.startsWith('stall_')?18:19;
    residents.push({id,name,title,role:'folk',dialogueRole:'folk',personality,workplaceId,homeBuildingId,homePlace,placeJitter:0,day:[[0,'home','hide'],[dawn,work,'work'],[end,'home','hide']],lines:{first,day:[day],night:['오늘은 일을 마치고 집으로 돌아갑니다.']}});
@@ -81,7 +85,7 @@ function registerTownBuildings(town,residents){
  town.buildings=town.buildings.map(b=>{
    const workers=residents.filter(n=>n.workplaceId===(annex[b.id]??b.id));
    const occupants=residents.filter(n=>n.homeBuildingId===b.id);
-   return {...b,purpose:workers.length&&['shop','workshop','stall'].includes(b.type)?workers[0].title:purpose[b.type],workerIds:workers.map(n=>n.id),residentIds:occupants.map(n=>n.id),annexOf:annex[b.id]??null,serviceStatus:['guild','inn','store','smithy'].includes(b.type)?'existing-service':workers.length?'activity-only':'no-public-service'};
+   return {...b,purpose:workers.length&&['shop','workshop','stall'].includes(b.type)?workers[0].title:purpose[b.type],workerIds:workers.map(n=>n.id),residentIds:occupants.map(n=>n.id),annexOf:annex[b.id]??null,entryPolicy:['house_s','house_m','townhouse','barn','farm'].includes(b.type)?'private':'exterior-only',serviceStatus:['guild','inn','store','smithy'].includes(b.type)?'existing-service':workers.length?'activity-only':'no-public-service'};
  });
  return residents;
 }
