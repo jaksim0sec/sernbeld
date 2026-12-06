@@ -98,7 +98,7 @@ a(ps(worker).lastActionResult?.ok===false,'NPC-004: blocked stationary completio
 blockedId=null;
 console.log('PASS NPC-004/T2 short stationary completion/authority regression');
 
-import {selectResidentGesture} from '../src/entities/character/resident-gesture.js';
+import {selectResidentGesture,residentClipTime} from '../src/entities/character/resident-gesture.js';
 const job={phase:'running',kind:'work',jobId:'test',elapsed:2,remaining:20},contact={kind:'work',slot:'anvil'};
 a(selectResidentGesture({activity:job,contact}).id==='claude.life.hammer','NPC-004/T3 real work contact selects hammer');
 a(selectResidentGesture({activity:{...job,elapsed:0},contact}).id==='claude.life.toHammer','NPC-004/T3 entry stage');
@@ -114,3 +114,11 @@ a(selectResidentGesture({activity:{...sit,elapsed:5},contact:seat}).id==='claude
 a(selectResidentGesture({activity:{...sit,elapsed:19,remaining:.4},contact:seat}).id==='claude.life.stand','NPC-004/T3 seat exit');
 a(selectResidentGesture({activity:{...sit,elapsed:5}}).kind==='rest','NPC-004/T3 no seat means standing fallback');
 console.log('PASS NPC-004/T3 seat phase and absent-slot controls');
+
+// Logical time advances eligibility only; a held/accelerated clock must not
+// slow down or accelerate the repeated authored motion.
+const hammerLoop={loop:true,duration:5};
+a(residentClipTime(hammerLoop,{kind:'hammer',time:100},.5,2)===2.5,'NPC-004/T3 loop uses real seconds, not changing game minutes');
+a(residentClipTime(hammerLoop,{kind:'hammer',time:0},1.5,2)===3.5,'NPC-004/T3 real loop catches up after skipped render frames');
+a(residentClipTime({loop:false,duration:.7},{kind:'hammer',time:.4},5)===.4,'NPC-004/T3 transition retains job phase');
+console.log('PASS NPC-004/T3 real-time loop projection controls');

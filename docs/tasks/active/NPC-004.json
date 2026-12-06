@@ -28,5 +28,5 @@
     "RENDER-001",
     "INFRA-001"
   ],
-  "next": "NPC-004/T2: live managed authority and service regression. T3: smith/social and exclusive cook seat/read clips integrated, confirm direct actual pose/contact and prop lifecycle; cargo depends on real transport job, no fabricated carry. Long-run tests deferred per user."
+  "next": "NPC-004/T2: live managed authority and service regression. T3: real-time loop/gait ownership corrected; smith/social and exclusive cook seat/read integrated; confirm direct actual pose/contact and prop lifecycle. Cargo depends on real transport job, no fabricated carry. Long-run tests deferred per user."
 }

@@ -27,6 +27,13 @@ export function selectResidentGesture({activity,social,contact,speed=0,time=0,se
  // No fake hammer/carry/reading for unsupported occupations or missing props.
  return null;
 }
+// Logical minutes select job phases; repeated source motion plays in real seconds.
+// The logical phase is only a deterministic starting offset when materializing.
+export function residentClipTime(record,selection,age,phaseOffset=0){
+ if(record.loop)return phaseOffset+Math.max(0,age);
+ if(selection.kind==='hammer'||selection.kind==='seat')return selection.time;
+ return Math.max(0,age)%(record.duration+.25);
+}
 function workTools(T,actor){
  if(!T.BoxGeometry||!T.CylinderGeometry)return null;
  const iron=new T.MeshStandardMaterial({color:0x50525a,roughness:.74,metalness:.3}),wood=new T.MeshStandardMaterial({color:0x8a6040,roughness:.9}),dark=new T.MeshStandardMaterial({color:0x34343a,roughness:.84});
@@ -78,7 +85,7 @@ function readingBook(T,actor){
  },hide(){group.visible=false;},dispose(){group.removeFromParent();for(const g of geos)g.dispose();cover.dispose();paper.dispose();}};
 }
 export function createResidentGestureDriver(T,actor){
- let library=null,loading=null,retryAt=0,active=null,age=0,lastPose=null,fade=0,tools=null,book=null;
+ let library=null,loading=null,retryAt=0,active=null,startedAt=0,phaseOffset=0,lastPose=null,fade=0,tools=null,book=null;
  const samplers=new Map();
  function suspend(){tools?.show(false);book?.hide();active=null;lastPose=null;fade=0;actor.residentGestureStatus=null;}
  function update(dt,t,enabled){
@@ -88,6 +95,8 @@ export function createResidentGestureDriver(T,actor){
   const contact=actor.residentWorkContact;
   const selection=selectResidentGesture({activity:input,social,contact,speed:actor.speed,time:t,seed});
   if(!selection){
+   // A full-body seated/working pose must never bleed into live gait.
+   if(input.travel||actor.speed>.15){suspend();return;}
    tools?.show(false);book?.hide();actor.residentGestureStatus=null;
    if(lastPose&&fade>0){fade=Math.max(0,fade-dt/.2);blendGesturePose(actor,lastPose,smooth(fade));}
    if(!fade){active=null;lastPose=null;}
@@ -98,7 +107,12 @@ export function createResidentGestureDriver(T,actor){
    return;
   }
   const record=library.get(selection.id);if(!record){suspend();return;}
-  if(active!==selection.id){active=selection.id;age=0;}else age+=dt;
+  const activation=[selection.id,input.jobId??'',contact?.id??'',social].join('|');
+  if(active!==activation){
+   active=activation;startedAt=t;
+   phaseOffset=record.loop&&(selection.kind==='hammer'||selection.kind==='seat')?Math.max(0,selection.time):0;
+  }
+  const age=Math.max(0,t-startedAt);
   if(selection.kind==='hammer'&&!tools){tools=workTools(T,actor);if(!tools){suspend();return;}}
   const seated=selection.kind==='seat',scale=actor.group.scale.x,seatHeight=seated?(contact.contact[1]-actor.group.position.y)/scale:null;
   // Reject unsupported seat heights or an approach offset too large for the
@@ -109,7 +123,7 @@ export function createResidentGestureDriver(T,actor){
   let sample=samplers.get(key);
   if(!sample){sample=library.sample(record.id,seated?{...gestureRigMetrics(T,actor),seatHeight}:{});samplers.set(key,sample);}
   const base=captureGesturePose(actor),root=actor.group.position.clone();
-  const motionTime=selection.kind==='hammer'||seated?selection.time:age%(record.duration+.25);
+  const motionTime=residentClipTime(record,selection,age,phaseOffset);
   const channels=sample(motionTime);
   if(seated){
    // The chair's top is fixed world geometry. Translate the seated pelvis and
