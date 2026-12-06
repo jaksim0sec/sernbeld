@@ -35,7 +35,29 @@ try{
         floor:d.playerTerrain(d.player.pos.x,d.player.pos.z),contacts:d.playerContacts(d.player.pos.x,d.player.pos.z,d.player.pos.y).length,
         money:d.inventory.balance(),flowers:d.inventory.count('wind_blossom'),living:d.livingWorld.snapshot?.()?.state??null,opponents:d.worldOpponents.map(e=>({id:e.profile.id,alive:e.combat.alive(),registered:d.entities.get(e.profile.id)?.region===d.region.id})),
         placements:d.region.placements.filter(p=>p.physics==='solid').map(p=>({id:p.id,active:d.placements.get(p.id)?.effectiveActive===true})),
-        routeAudit:d.folk.list.flatMap(n=>{const keys=[...new Set([n.def.homePlace,...n.def.day.map(e=>e[1]==='home'?n.def.homePlace:e[1]),...(n.def.dayVariants??[]).flatMap(v=>v.day.map(e=>e[1]==='home'?n.def.homePlace:e[1]))])];const home=d.folk.activityPoint(...n.home);return keys.map(key=>{const p=d.region.places[key],end=p&&d.folk.activityPoint(...p);const path=home&&end&&!d.region.townV14.unresolvedPlaces.has(key)?(d.folk.validActivityPath(home,[p])?[p]:d.folk.nav.path(home.x,home.z,end.x,end.z)):null;return {id:n.def.id,key,ok:!!(home&&end&&path&&d.folk.validActivityPath(home,path))};});}),
+        routeAudit:d.folk.list.flatMap(n=>{
+          const schedules=[n.def.day,...(n.def.dayVariants??[]).map(v=>v.day)];
+          const homeEntry=[0,'home','hide'],edges=new Map();
+          const key=e=>e[1]==='home'?n.def.homePlace:e[1];
+          const add=(from,to)=>edges.set(key(from)+'>'+key(to),[from,to]);
+          for(const day of schedules)for(let i=0;i<day.length;i++){
+            add(homeEntry,day[i]);add(day[i],homeEntry);
+            add(day[i],day[(i+1)%day.length]);
+          }
+          return [...edges.values()].map(([from,to])=>{
+            const a=key(from),b=key(to),source=d.folk.spot(n,from),target=d.folk.spot(n,to);
+            const result={id:n.def.id,from:a,to:b,source,target,ok:false};
+            if(d.folk.unresolvedPlaces.has(a)||d.folk.unresolvedPlaces.has(b))return {...result,reason:'unresolved_anchor'};
+            const p=d.folk.activityPoint(...source),q=d.folk.activityPoint(...target);
+            if(!p||!q)return {...result,reason:!p?'invalid_origin':'invalid_destination'};
+            const path=d.folk.validActivityPath(p,[target])?[target]:d.folk.nav.path(p.x,p.z,q.x,q.z);
+            if(!path?.length)return {...result,reason:'no_path'};
+            const last=path.at(-1);
+            if(Math.hypot(last[0]-q.x,last[1]-q.z)>.02)return {...result,reason:'wrong_endpoint'};
+            if(!d.folk.validActivityPath(p,path))return {...result,reason:'blocked_segment'};
+            return {...result,ok:true};
+          });
+        }),
         merchants:d.folk.list.filter(n=>['vendor','smith'].includes(n.def.role)).map(n=>({id:n.def.id,offers:d.inventory.merchantOffers('npc:'+n.def.id).length,finite:[n.x,n.y,n.z].every(Number.isFinite),clear:!d.playerContacts(n.x,n.z,n.y).length}))};
     },key);
     assert.equal(start.id,'sernbeld-starter');
@@ -45,7 +67,10 @@ try{
     assert.equal(start.terrain,1);
     assert.equal(start.stairs+start.contacts,0);
     assert.equal(start.residents,35);
-    const failedRoutes=start.routeAudit.filter(r=>!r.ok);assert.deepEqual(failedRoutes,[],'Unreachable resident anchors: '+JSON.stringify(failedRoutes));
+    const failedRoutes=start.routeAudit.filter(r=>!r.ok);
+    console.log('NPC-004/T1 route audit '+JSON.stringify({legacy,residents:new Set(start.routeAudit.map(r=>r.id)).size,edges:start.routeAudit.length,failed:failedRoutes}));
+    assert.equal(new Set(start.routeAudit.map(r=>r.id)).size,35);
+    assert.deepEqual(failedRoutes,[],'Unreachable resident anchors: '+JSON.stringify(failedRoutes));
     assert(start.placements.length>40);assert(start.placements.some(p=>p.id==='v14-guild_01-roof'));assert(start.placements.every(p=>p.active));
     assert.deepEqual(start.merchants.map(m=>m.id),['starter-vendor-01','starter-smith-01']);
     assert(start.merchants.every(m=>m.offers>0&&m.finite&&m.clear));
