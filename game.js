@@ -52883,7 +52883,8 @@ var GameClock = class {
 };
 var NavGrid = class {
   constructor(x0, z0, x1, z1, cell = 2, outdoorGround = false) {
-    Object.assign(this, { x0, z0, cell });
+    Object.assign(this, { x0, z0, cell, outdoorGround });
+    this.edgeCache=new Map();
     this.w = Math.ceil((x1 - x0) / cell);
     this.h = Math.ceil((z1 - z0) / cell);
     const N = this.w * this.h;
@@ -52902,7 +52903,7 @@ var NavGrid = class {
     this.search = {gs:new Float32Array(N), from:new Int32Array(N), closed:new Uint8Array(N)};
   }
   invalidatePaths() {
-    this.pathCache.clear();
+    this.pathCache.clear();this.edgeCache.clear();
   }
   idx(x, z) {
     const i = Math.floor((x - this.x0) / this.cell), j = Math.floor((z - this.z0) / this.cell);
@@ -52910,6 +52911,49 @@ var NavGrid = class {
   }
   center(o) {
     return [this.x0 + (o % this.w + 0.5) * this.cell, this.z0 + (Math.floor(o / this.w) + 0.5) * this.cell];
+  }
+  outdoorPoint(x,z,y=400) {
+    if(!Number.isFinite(x)||!Number.isFinite(z)||this.idx(x,z)<0)return null;
+    const h=heightfieldTriangle(x,z),g=groundAt(x,z,y===400?h+.6:y+.65);
+    return Number.isFinite(g)&&Math.abs(g-h)<=.7&&waterLevel(x,z,g)-g<.3&&!occupiedAt(x,z,g,.4)?{x,y:g,z}:null;
+  }
+  outdoorSegment(a,b) {
+    if(!a||!b)return false;
+    const steps=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/.5));
+    if(steps>4096)return false;
+    let y=a.y;
+    for(let i=1;i<=steps;i++){
+      const t=i/steps,p=this.outdoorPoint(a.x+(b.x-a.x)*t,a.z+(b.z-a.z)*t,y);
+      if(!p||Math.abs(p.y-y)>.65)return false;y=p.y;
+    }
+    return Math.abs(y-b.y)<=.8;
+  }
+  outdoorEdge(a,b) {
+    const key=a+':'+b;
+    if(this.edgeCache.has(key))return this.edgeCache.get(key);
+    const ok=this.outdoorSegment(this.outdoorPoint(...this.center(a)),this.outdoorPoint(...this.center(b)));
+    this.edgeCache.set(key,ok);
+    if(this.edgeCache.size>32768)this.edgeCache.delete(this.edgeCache.keys().next().value);
+    return ok;
+  }
+  outdoorEndpoint(p,reverse=false) {
+    const o=this.idx(p.x,p.z);
+    if(o<0)return -1;
+    const i=o%this.w,j=Math.floor(o/this.w),candidates=[];
+    for(let dj=-2;dj<=2;dj++)for(let di=-2;di<=2;di++){
+      const ni=i+di,nj=j+dj;
+      if(ni<0||nj<0||ni>=this.w||nj>=this.h)continue;
+      const cell=nj*this.w+ni;
+      if(!this.ok[cell])continue;
+      const [x,z]=this.center(cell);
+      candidates.push({cell,distance:Math.hypot(p.x-x,p.z-z)});
+    }
+    candidates.sort((a,b)=>a.distance-b.distance||a.cell-b.cell);
+    for(const {cell} of candidates){
+      const q=this.outdoorPoint(...this.center(cell));
+      if(q&&(reverse?this.outdoorSegment(q,p):this.outdoorSegment(p,q)))return cell;
+    }
+    return -1;
   }
   nearestOpen(o) {
     if (o >= 0 && this.ok[o]) return o;
@@ -52922,6 +52966,7 @@ var NavGrid = class {
     return -1;
   }
   los(a, b) {
+    if(this.outdoorGround)return this.outdoorSegment(this.outdoorPoint(...this.center(a)),this.outdoorPoint(...this.center(b)));
     const [ax, az] = this.center(a), [bx, bz] = this.center(b), n = Math.ceil(Math.hypot(bx - ax, bz - az) / (this.cell * 0.5));
     let prev = a;
     for (let k = 1; k <= n; k++) {
@@ -52932,7 +52977,11 @@ var NavGrid = class {
     return true;
   }
   path(x0, z0, x1, z1) {
-    const s = this.nearestOpen(this.idx(x0, z0)), t = this.nearestOpen(this.idx(x1, z1));
+    const origin=this.outdoorGround?this.outdoorPoint(x0,z0):null,destination=this.outdoorGround?this.outdoorPoint(x1,z1):null;
+    if(this.outdoorGround&&(!origin||!destination))return null;
+    if(this.outdoorGround&&this.outdoorSegment(origin,destination))return [[x1,z1]];
+    const s=this.outdoorGround?this.outdoorEndpoint(origin):this.nearestOpen(this.idx(x0,z0));
+    const t=this.outdoorGround?this.outdoorEndpoint(destination,true):this.nearestOpen(this.idx(x1,z1));
     if (s < 0 || t < 0) return null;
     // Cache only static grid cells, not exact endpoints or mutable NPC arrays.
     const key = s + ":" + t + ":" + this.maxRise;
@@ -52998,6 +53047,7 @@ var NavGrid = class {
           Math.abs(this.g[j * W + ni] - this.g[o]) > this.maxRise ||
           Math.abs(this.g[nj * W + i] - this.g[o]) > this.maxRise
         )) continue;
+        if(this.outdoorGround&&!this.outdoorEdge(o,p))continue;
         const c = gs[o] + (di && dj ? 1.414 : 1);
         if (c < gs[p]) {
           gs[p] = c;
@@ -53212,6 +53262,7 @@ var Townsfolk = class {
     return true;
   }
   activityPoint(x,z,y=400) {
+    if(this.strictTown&&this.nav.outdoorPoint)return this.nav.outdoorPoint(x,z,y);
     if(!Number.isFinite(x)||!Number.isFinite(z)||this.nav.idx(x,z)<0)return null;
     const i=this.nav.idx(x,z);
     if(this.strictTown&&!this.nav.ok[i])return null;
@@ -53222,6 +53273,7 @@ var Townsfolk = class {
     return {x,y:g,z};
   }
   activitySegment(a,b) {
+    if(this.strictTown&&this.nav.outdoorSegment)return this.nav.outdoorSegment(a,b);
     const steps=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/.5));
     if(steps>4096)return false;
     let y=a.y;
@@ -56195,7 +56247,7 @@ async function boot() {
     const used=[];
     for(const [key,point] of Object.entries(region.places)){
       if(key==='start')continue;
-      const safe=(x,z)=>{const i=nav.idx(x,z),h=heightfieldTriangle(x,z),y=groundAt(x,z,h+.6);return i>=0&&nav.ok[i]&&Math.abs(y-h)<.7&&waterLevel(x,z,y)-y<.3&&!occupiedAt(x,z,y,.5);};
+      const safe=(x,z)=>{const p=nav.outdoorPoint(x,z);return !!p&&nav.outdoorEndpoint(p)>=0&&nav.outdoorEndpoint(p,true)>=0&&!occupiedAt(x,z,p.y,.5);};
       const candidates=region.townV14.approachCandidates?.[key];
       const available=p=>safe(...p)&&!used.some(q=>Math.hypot(p[0]-q[0],p[1]-q[1])<1.2);
       let best=candidates?candidates.find(available)??null:safe(...point)?point:null;
