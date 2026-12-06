@@ -1,7 +1,7 @@
 import {serneldRaidHours} from './serneld-content.js';
 import {migrateKaelLocation} from './world-location-migration.js';
 
-import {createTownV14Layout} from '../world/town-v14.js';
+import {createTownV14Layout,townV14BuildingAnchor} from '../world/town-v14.js';
 function starterResidents(){
   return [
     {id:'starter-vendor-01',name:'오르빈',title:'상인',role:'vendor',dialogueRole:'vendor',day:[[0,'market','stand'],[8,'market','work'],[19,'market','stand']],
@@ -37,6 +37,54 @@ function townResidents(){
  lines:{first,day:[day],night:[night]}}))
  ];
 }
+// Residents of the remaining authored businesses. Existing Society contracts
+// remain authoritative; occupation metadata alone does not grant services.
+const additionalWorkers=[
+ ['shop_01','다린','여행용품 상인','과묵하고 준비성이 좋음','여행에는 튼튼한 물건이 먼저야.','여행객의 짐과 진열품을 살피고 있어.'],
+ ['shop_02','엘마','생활용품 상인','차분하고 정리정돈을 좋아함','작은 생활도구가 하루를 편하게 만들죠.','오래 쓰는 물건을 골라 진열해요.'],
+ ['shop_03','루델','직물 상인','유쾌하고 색채에 밝음','오늘은 어떤 색을 찾고 있어?','새로 들어온 직물을 펼쳐 보고 있어.'],
+ ['shop_04','미라','산길 잡화상','눈치가 빠르고 친화적','산으로 올라가기 전에 필요한 것을 확인해요.','산길에서 내려오는 손님을 기다리고 있어요.'],
+ ['workshop_02','토린','수레 수리공','실용적이고 무뚝뚝함','바퀴가 흔들리면 축부터 보라고.','수레의 삐걱거리는 부분을 찾고 있어.'],
+ ['workshop_03','벨라','가구 목공','상상력이 풍부하고 신중함','좋은 의자는 오래 앉아 봐야 알 수 있어요.','의자와 선반에 쓸 나무를 고르고 있어요.'],
+ ['workshop_04','카일','건축 목수','꼼꼼하고 책임감 강함','비가 오기 전에 지붕을 점검해야지.','마을집의 낡은 들보를 살피고 있어.'],
+ ['workshop_05','리사','나무 그릇 장인','온화하고 꾸준함','나뭇결마다 다른 무늬가 숨어 있답니다.','그릇의 가장자리를 다듬고 있어요.'],
+ ['workshop_06','에단','도구 수리공','호기심이 많고 검소함','버리기 전에 고칠 수 있는지 봐야지.','망가진 손잡이를 새로 만들고 있어.'],
+ ['workshop_07','마티','농기구 목수','성실하고 낙천적','밭일은 좋은 손잡이 하나로도 편해져.','농가에서 부탁한 도구를 살피고 있어.'],
+ ['workshop_08','시아','나무 상자 제작자','정확하고 말이 빠름','상자는 모서리가 생명이에요.','시장에 보낼 상자를 준비하고 있어요.'],
+ ['stall_01','니아','과일 노점상','명랑하고 사교적','시장에 온 걸 환영해요.','오늘 들어온 과일을 골라 놓고 있어요.'],
+ ['stall_02','펠릭','채소 노점상','느긋하고 친절함','밭에서 막 온 채소가 가장 좋지.','농가에서 받은 채소를 정리하고 있어.'],
+ ['stall_03','모린','꽃 노점상','감수성이 풍부하고 조용함','꽃마다 계절의 기억이 있죠.','광장에 어울릴 꽃을 고르고 있어요.'],
+ ['stall_04','율렌','건조식품 노점상','알뜰하고 유쾌함','오래 보관할 물건을 찾는다면 잘 왔어.','습기가 차지 않도록 물건을 살펴.'],
+ ['stall_05','레온','곡물 노점상','침착하고 꼼꼼함','곡물은 물기를 잘 피해야 해.','자루의 상태를 하나씩 확인하고 있어.'],
+ ['stall_06','아미','직물 노점상','솔직하고 미적 감각이 좋음','이 천의 색은 햇빛에서 더 예뻐요.','손님들이 보기 쉽게 천을 정리해요.'],
+ ['stall_07','소렌','생활 잡화 노점상','재치 있고 현실적임','없는 게 있으면 다음 장날 찾아봐.','작은 물건들을 분류하고 있어.'],
+ ['farm_02','에린','채소 농부','성실하고 조용함','밭은 매일 조금씩 돌봐야 해요.','오늘은 어린 싹이 잘 자랐는지 보고 있어요.'],
+ ['farm_03','브란','곡물 농부','근면하고 과묵함','날씨가 좋을 때 할 일을 해 둬야지.','곡물밭의 상태를 확인하는 중이야.'],
+ ['farm_04','하나','과수 농부','온화하고 낙천적','나무마다 익는 때가 다르답니다.','가지를 살피며 열매를 기다리고 있어요.'],
+ ['farm_05','라크','농산물 운송 담당','활동적이고 시간에 철저함','시장에 늦지 않게 출발해야 해.','수확물을 시장 쪽으로 보낼 준비를 해.']
+];
+function registerTownBuildings(town,residents){
+ const byId=new Map(town.buildings.map(b=>[b.id,b]));
+ const homes=new Set(residents.map(n=>n.homeBuildingId));
+ const place=(id,key)=>{if(!byId.has(id))throw Error('Unknown town building '+id);town.places[key]=townV14BuildingAnchor(id);return key};
+ for(const [i,[workplaceId,name,title,personality,first,day]] of additionalWorkers.entries()){
+   const homeBuildingId=workplaceId.startsWith('farm_')?workplaceId:'townhouse_'+String(i+1).padStart(2,'0');
+   if(homes.has(homeBuildingId))throw Error('Duplicate assigned residence '+homeBuildingId);
+   homes.add(homeBuildingId);
+   const id='starter-worker-'+workplaceId.replace('_','-'),work=place(workplaceId,'work_'+workplaceId),homePlace=place(homeBuildingId,'home_'+homeBuildingId);
+   const dawn=workplaceId.startsWith('farm_')?5:workplaceId.startsWith('shop_')?8:7;
+   const end=workplaceId.startsWith('farm_')?17:workplaceId.startsWith('stall_')?18:19;
+   residents.push({id,name,title,role:'folk',dialogueRole:'folk',personality,workplaceId,homeBuildingId,homePlace,placeJitter:0,day:[[0,'home','hide'],[dawn,work,'work'],[end,'home','hide']],lines:{first,day:[day],night:['오늘은 일을 마치고 집으로 돌아갑니다.']}});
+ }
+ const purpose={guild:'모험가 등록·의뢰',inn:'숙박·휴식',restaurant:'식사 제공',store:'잡화 거래',tailor:'재봉·직물',townhouse:'상가형 주거',shop:'소매 상점',herbalist:'약초 수집·건조',alchemy:'연금술 연구',arcane:'마법 연구',smithy:'장비 거래·대장간',workshop:'목공·수리',guard:'경비·순찰',house_s:'개인 주택',house_m:'개인 주택',farm:'농업·농가',barn:'농산물·도구 보관',stall:'시장 노점'};
+ const annex={'guard_02':'guard_01','barn_01':'farm_01','barn_02':'farm_01','barn_03':'farm_02','barn_04':'farm_03','barn_05':'farm_04','barn_06':'farm_05'};
+ town.buildings=town.buildings.map(b=>{
+   const workers=residents.filter(n=>n.workplaceId===(annex[b.id]??b.id));
+   const occupants=residents.filter(n=>n.homeBuildingId===b.id);
+   return {...b,purpose:workers.length&&['shop','workshop','stall'].includes(b.type)?workers[0].title:purpose[b.type],workerIds:workers.map(n=>n.id),residentIds:occupants.map(n=>n.id),annexOf:annex[b.id]??null,serviceStatus:['guild','inn','store','smithy'].includes(b.type)?'existing-service':workers.length?'activity-only':'no-public-service'};
+ });
+ return residents;
+}
 export const STARTER_LAYOUT_ID = 'starter-v1';
 export function createStarterRegion(terrain) {
   // The continent survives retirement of the Kael scene and its authored structures.
@@ -46,7 +94,7 @@ export function createStarterRegion(terrain) {
   const retainedWaypoints=terrain.waypoints.filter(waypoint=>waypoint.name!=='카엘 항구'&&waypoint.name!=='공중 회랑'&&waypoint.name!=='침묵의 수도원');
   const retainedTeleports=terrain.teleports.filter(point=>point.name==='에테르 들판'||point.name==='남쪽 해변'||point.name==='섬 전경');
 
-  const townV14=createTownV14Layout();const spawn={x:townV14.spawn[0],z:townV14.spawn[1],lookAt:townV14.lookAt};
+  const townV14=createTownV14Layout();const residents=registerTownBuildings(townV14,townResidents());const spawn={x:townV14.spawn[0],z:townV14.spawn[1],lookAt:townV14.lookAt};
   return {
     id:'sernbeld-starter', layoutId:STARTER_LAYOUT_ID,
     name:'세른벨드', subtitle:'새로운 시작',
@@ -55,7 +103,7 @@ export function createStarterRegion(terrain) {
     // The clearing excludes trees/rocks and bounds the temporary navigation grid.
     navigationBounds:townV14.bounds,
     terraces:[],stairs:[],buildings:[],skylineBuildings:[],piers:[],
-    townV14,placements:[],residents:townResidents(),
+    townV14,placements:[],residents,
     gatherables:townV14.gatherables.map(n=>({id:n.id,type:'roadside_mugwort',x:n.position[0],z:n.position[1]})),
     encounter:{bounds:{x0:-14,x1:14,z0:-44,z1:-30},opponents:[{archetype:0,id:'starter:rust-warden',x:-7,z:-40},{archetype:1,id:'starter:storm-weaver',x:7,z:-40}]},
     places:townV14.places,

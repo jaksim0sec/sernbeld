@@ -43,7 +43,7 @@ try{
     assert.deepEqual(start.saved.pos,start.pos);
     assert.equal(start.terrain,1);
     assert.equal(start.stairs+start.contacts,0);
-    assert.equal(start.residents,13);
+    assert.equal(start.residents,35);
     assert(start.placements.length>40);assert(start.placements.some(p=>p.id==='v14-guild_01-roof'));assert(start.placements.every(p=>p.active));
     assert.deepEqual(start.merchants.map(m=>m.id),['starter-vendor-01','starter-smith-01']);
     assert(start.merchants.every(m=>m.offers>0&&m.finite&&m.clear));
