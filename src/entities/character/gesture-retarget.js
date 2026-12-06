@@ -61,14 +61,13 @@ export function blendGesturePose(actor,from,weight){
 }
 // Reuse the game's actual arm solver and the caller's constrained foot solver.
 // Source yaw belongs to the visual pelvis; it never turns the player.
-export function applyGestureTargets(T,actor,ch,record,solveFoot,{locomotion=0}={}){
+export function applyGestureTargets(T,actor,ch,record,solveFoot,{locomotion=0,upperBodyOnly=false}={}){
  const m=info(T,actor),v=a=>new T.Vector3(...a),g=actor.group;
  const gait=locomotion>0?captureGesturePose(actor):null;
  const toWorld=p=>g.localToWorld(p),gq=g.getWorldQuaternion(new T.Quaternion());
- const yawQ=euler(T,0,ch.yaw[0],0),pelQ=yawQ.clone().multiply(euler(T,...ch.pel));
+ const yawQ=upperBodyOnly?new T.Quaternion():euler(T,0,ch.yaw[0],0),pelQ=yawQ.clone().multiply(euler(T,...ch.pel));
  const pelvis=actor.B.pelvis;
- pelvis.position.copy(actor.rest.pelvis).addScaledVector(v(ch.hip),(m.bodyScale??1)/actor.units);
- pelvis.quaternion.copy(pelQ);
+ if(!upperBodyOnly){pelvis.position.copy(actor.rest.pelvis).addScaledVector(v(ch.hip),(m.bodyScale??1)/actor.units);pelvis.quaternion.copy(pelQ);}
  for(const [joint,channel] of SPINE)actor.B[joint].quaternion.copy(euler(T,...ch[channel]));
  const bodyScale=m.bodyScale??1;
  const hipLocal=new T.Vector3(ch.hip[0]*bodyScale,m.restHipY+ch.hip[1]*bodyScale,ch.hip[2]*bodyScale);
@@ -76,7 +75,7 @@ export function applyGestureTargets(T,actor,ch,record,solveFoot,{locomotion=0}={
  const chest=actor.B.ribcage,chestW=chest.getWorldPosition(new T.Vector3()),chestQ=chest.getWorldQuaternion(new T.Quaternion());
  const bodyQ=gq.clone().multiply(yawQ);
  const fs=clamp(ch.fs?.[0]??0);
- if(locomotion<1)for(const [i,side] of SIDES.entries()){
+ if(!upperBodyOnly&&locomotion<1)for(const [i,side] of SIDES.entries()){
   const f=ch[i===0?'lf':'rf'],local=new T.Vector3(f[0]*bodyScale,m.ankles[side]+f[1]*bodyScale,f[2]*bodyScale);
   const fq=euler(T,f[4],f[3],f[5]);
   if(fs>0){

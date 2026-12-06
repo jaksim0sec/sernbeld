@@ -6451,6 +6451,8 @@ var Townsfolk = class {
         this.queueWander(n);
       }
       if(managed&&groupId&&n.social&&!speakingToPlayer&&!moving)this.faceConversation(n,dt);
+      const workContact=managed&&n.managedActivity?.kind==='work'&&!n.managedActivity.travel&&n.managedActivity.phase==='running'&&!speakingToPlayer&&!groupId?this.workContacts?.[n.managedActivity.placeId]:null;
+      if(workContact&&Math.hypot(n.x-workContact.position[0],n.z-workContact.position[1])<.04)n.yaw=turn(n.yaw,workContact.facing,dt*5);
       n.speed += ((moving ? movingSpeed : 0) - n.speed) * Math.min(1, dt * 8);
       const dxCam = n.x - camPos.x, dzCam = n.z - camPos.z;
       const d = Math.hypot(dxCam, dzCam);
@@ -6466,6 +6468,7 @@ var Townsfolk = class {
       g.visible = vis;
       if (!vis) {
         n.poseAge = null;
+        n.ch._residentGesture?.suspend();
         continue;
       }
       g.position.set(n.x, n.y, n.z);
@@ -6480,6 +6483,7 @@ var Townsfolk = class {
       const speaker=this.groupSpeech?.get(n.def.id);
       n.ch.residentSocial={mode:speakingToPlayer||speaker===n.def.id?"speaker":groupId&&n.social?.arrived?"listener":"idle",seed:n.poseOffset??0};
       n.ch.residentActivity=managed?n.managedActivity:null;
+      n.ch.residentWorkContact=workContact&&Math.hypot(n.x-workContact.position[0],n.z-workContact.position[1])<.04&&Math.abs(Math.atan2(Math.sin(n.yaw-workContact.facing),Math.cos(n.yaw-workContact.facing)))<.12?workContact:null;
       const interval = d < SHADOW || n.talkT > 0 ? 0 : d < 22 ? 1 / 30 : d < 42 ? 1 / 20 : 1 / 10;
       n.poseAge = (n.poseAge ?? interval * n.poseOffset) + dt;
       if (n.poseAge >= interval) {
@@ -9228,7 +9232,7 @@ async function boot() {
   const clock = new GameClock(Save.data.clock.day, Save.data.clock.hour);
   clock.apply();
   townVisual?.update(clock.hour<6||clock.hour>=19);
-  const characterTypes={Group,Bone,Skeleton,SkinnedMesh,Mesh,MeshBasicMaterial,MeshStandardMaterial,Texture,SRGBColorSpace,NoColorSpace,BufferGeometry,BufferAttribute,ShaderMaterial,Vector2,Vector3,Vector4,Quaternion,Matrix4,Euler,Color,DoubleSide};
+  const characterTypes={Group,Bone,Skeleton,SkinnedMesh,Mesh,MeshBasicMaterial,MeshStandardMaterial,BoxGeometry,CylinderGeometry,Texture,SRGBColorSpace,NoColorSpace,BufferGeometry,BufferAttribute,ShaderMaterial,Vector2,Vector3,Vector4,Quaternion,Matrix4,Euler,Color,DoubleSide};
   hud.progress(.988,"캐릭터를 준비하는 중");
   await nextFrame2();
   const [studioSource,studioLod]=await Promise.all([loadStudioSource(),loadStudioLod()]);
@@ -9276,7 +9280,29 @@ async function boot() {
       }
     }
   }
+  if(region.townV14){
+    const town=region.townV14,nav=town.nav,a=region.placements.find(p=>p.contactAnchor?.id==='smithy_01:anvil')?.contactAnchor;
+    town.workContacts={};
+    if(a){
+      const origin=region.places.workshop,home=region.places.home_smith;
+      const options=a.approaches.flatMap(c=>{
+        const dx=c.position[0]-a.contact[0],dz=c.position[2]-a.contact[2],d=Math.hypot(dx,dz);
+        return d>1e-6?[.73,.82,.92].map(r=>[a.contact[0]+dx/d*r,a.contact[2]+dz/d*r]):[];
+      });
+      const valid=options.find(p=>{
+        const q=nav.outdoorPoint(...p);
+        return q&&!playerContacts(q.x,q.z,q.y).length&&Math.abs(a.contact[1]-q.y-.76)<.18&&
+          !Object.entries(region.places).some(([k,v])=>k!=='workshop'&&k!=='start'&&Math.hypot(p[0]-v[0],p[1]-v[1])<1.2)&&
+          nav.path(...origin,...p)?.length&&nav.path(...home,...p)?.length&&nav.path(...p,...home)?.length;
+      });
+      if(valid){
+        region.places.workshop=valid;
+        town.workContacts.workshop={id:a.id,kind:a.kind,slot:'anvil',position:valid,contact:a.contact,facing:Math.atan2(a.contact[0]-valid[0],a.contact[2]-valid[1])};
+      }
+    }
+  }
   const folk = new Townsfolk(scene, region, makeCharacter);
+  folk.workContacts=region.townV14?.workContacts??{};
   folk.settle(clock.hour);
   const society = new Society({ ui, clock, folk, region });
   if(legacyFixture)Guild.advanceRival(clock.day);

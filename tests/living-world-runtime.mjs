@@ -97,3 +97,13 @@ blockedId=worker;pilotClock.hour=(work.dueTick+.01)/60;drainPilot();
 a(ps(worker).lastActionResult?.ok===false,'NPC-004: blocked stationary completion does not earn credit');
 blockedId=null;
 console.log('PASS NPC-004/T2 short stationary completion/authority regression');
+
+import {selectResidentGesture} from '../src/entities/character/resident-gesture.js';
+const job={phase:'running',kind:'work',jobId:'test',elapsed:2,remaining:20},contact={kind:'work',slot:'anvil'};
+a(selectResidentGesture({activity:job,contact}).id==='claude.life.hammer','NPC-004/T3 real work contact selects hammer');
+a(selectResidentGesture({activity:{...job,elapsed:0},contact}).id==='claude.life.toHammer','NPC-004/T3 entry stage');
+a(selectResidentGesture({activity:{...job,remaining:.2},contact}).id==='claude.life.fromHammer','NPC-004/T3 exit stage');
+a(selectResidentGesture({activity:job})===null,'NPC-004/T3 absent contact cannot create hammer work');
+a(selectResidentGesture({activity:{...job,travel:true},contact})===null,'NPC-004/T3 travel keeps gait authority');
+a(selectResidentGesture({activity:{...job,phase:'paused'},social:'speaker',contact}).kind==='social','NPC-004/T3 actual dialogue overrides work pose');
+console.log('PASS NPC-004/T3 resident motion eligibility and phase selection');

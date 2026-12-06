@@ -28,5 +28,5 @@
     "RENDER-001",
     "INFRA-001"
   ],
-  "next": "NPC-004/T1: inspect actual settle audit #656 and remaining prop/collision/arrival/cache lifecycle. T2: Node pilot PASS #656; validate new 24h fixture + real-world isolated scheduler, then live presentation/authority and service integration; T3–T5 pending."
+  "next": "NPC-004/T2: production managed activation 9483ab0; check short live authority and service gates; T3: smith/social source gestures wired, verify actual contact/pose and implement real seat/cargo interaction where supported; defer long-run gates per user. T1 direct anchor repair regression pending."
 }

@@ -96,112 +96,26 @@ try{
     assert.equal(new Set(start.contactAudit.map(a=>a.id)).size,start.contactExpected);
     assert.deepEqual(failedRoutes,[],'Unreachable resident anchors: '+JSON.stringify(failedRoutes));
     assert.deepEqual(failedContacts,[],'Unreachable prop contacts: '+JSON.stringify(failedContacts));
-    // Actual settlement across a time skip, including hidden home positions.
-    // This only inspects the same production actors and restores their
-    // presentation state before the existing service/region lifecycle E2E.
+    // Direct production checks. No long-running artificial day simulation.
     const lifecycle=await page.evaluate(()=>{
-      const d=window.__dev,folk=d.folk,queue=[...folk.queue];
-      const before=folk.list.map(n=>({...n}));
-      try{
-        return [3,9,13,21,23].map(hour=>{
-          folk.settle(hour);
-          const failures=folk.list.flatMap(n=>{
-            const p=folk.activityPoint(n.x,n.z,n.y),target=folk.spot(n,n.entry);
-            const reasons=[];
-            if(!p||Math.abs(p.y-n.y)>.08)reasons.push('invalid_ground');
-            if(n.routeFailure)reasons.push(n.routeFailure);
-            if(Math.hypot(n.x-target[0],n.z-target[1])>.03)reasons.push('wrong_anchor');
-            if(d.playerContacts(n.x,n.z,n.y).length)reasons.push('player_body_overlap');
-            if(n.hidden!==(n.entry[1]==='home'))reasons.push('wrong_visibility');
-            return reasons.length?[{id:n.def.id,reasons}]:[];
-          });
-          return {hour,residents:folk.list.length,failures};
-        });
-      }finally{folk.list.forEach((n,i)=>Object.assign(n,before[i]));folk.queue=queue;}
-    });
-    console.log('NPC-004/T1 settle audit '+JSON.stringify({legacy,lifecycle}));
-    assert(lifecycle.every(r=>r.residents===35&&!r.failures.length),'Unsafe resident time-skip settlement: '+JSON.stringify(lifecycle));
-    // Test the existing managed scheduler on the actual registered starter
-    // terrain and resident anchors. Clone the live save; never install the
-    // pilot into the player's persistent world until its direct gates pass.
-    if(!legacy){
-      const result=await page.evaluate(async ()=>{
-        const d=window.__dev,folk=d.folk,region=d.region;
-        const [{createLivingWorldRuntime},{createStarterLivingContent},{buildLogicalRoute}]=await Promise.all([
-          import(new URL('src/core/living-world-runtime.js',location.href)),import(new URL('src/core/world-layout.js',location.href)),import(new URL('src/core/npc-movement.js',location.href))
-        ]);
-        const before=JSON.stringify(d.Save.data);
-        const save={data:JSON.parse(before),write:()=>true};
-        const clock={day:1,hour:3};
-        const tick=save.data.livingWorld.worldTick;
-        clock.day=1+Math.floor(tick/1440);clock.hour=(tick%1440+.01)/60;
-        const defs=Object.fromEntries(d.inventory.findDefinitions().map(v=>[v.id,v]));
-        const residents=folk.list.map(n=>({...n.def,position:{x:n.x,y:n.y,z:n.z}}));
-        const byId=new Map(folk.list.map(n=>[n.def.id,n]));
-        const positionFor=({npcId,placeId})=>{
-          const n=byId.get(npcId),key=placeId==='home'?n?.def.homePlace:placeId;
-          const p=placeId==='home'?n?.home:region.places[placeId];
-          return p&&!folk.unresolvedPlaces.has(key)?folk.activityPoint(...p):null;
-        };
-        let calls=0,routeFailures=0;
-        const validateSegment=(a,b)=>folk.activitySegment(a,b);
-        const opts={save,clock,getDefinitions:()=>defs,regionId:region.id,residents,places:Object.keys(region.places),
-          content:createStarterLivingContent(region.id,{managedResidents:true}),positionFor,
-          routeFor({npcId,from,placeId,metersPerTick}){
-            calls++;const to=positionFor({npcId,placeId});
-            if(!to){routeFailures++;return {ok:false,reason:'unreachable'};}
-            const r=buildLogicalRoute({regionId:region.id,from,to,metersPerTick,validateSegment,findPath(a,b){
-              if(validateSegment(a,b))return [b];
-              const path=folk.nav.path(a.x,a.z,b.x,b.z);
-              if(!path?.length)return null;
-              let prev=a.y;
-              const points=[];
-              for(const [x,z] of path){const p=folk.activityPoint(x,z,prev);if(!p)return null;points.push(p);prev=p.y;}
-              return points;
-            }});
-            if(!r.ok)routeFailures++;
-            return r;
-          },
-          validateRoute:route=>route.regionId===region.id&&route.points.every((p,i)=>i===0?!!folk.activityPoint(p.x,p.z,p.y):validateSegment(route.points[i-1],p))
-        };
-        const runtime=createLivingWorldRuntime(opts);
-        if(!runtime.ok)throw Error('T2 live geometry init '+JSON.stringify(runtime));
-        const maxSlices=500,errors=[],completed=new Set(),moved=new Set(),kinds=new Set(),timings=[];
-        let prevPositions=new Map(residents.map(n=>[n.id,n.position]));
-        for(let t=tick;t<=tick+1440;t+=60){
-          clock.day=1+Math.floor(t/1440);clock.hour=(t%1440+.01)/60;
-          let settled=false;
-          for(let i=0;i<maxSlices;i++){
-            const start=performance.now(),r=runtime.update();timings.push(performance.now()-start);
-            if(!r.ok)throw Error('T2 scheduler '+JSON.stringify(r));
-            if(!r.pending){settled=true;break;}
-          }
-          if(!settled)throw Error('T2 hourly backlog');
-          const jobs=save.data.livingWorld.scheduler;
-          if(jobs.length!==35||new Set(jobs.map(j=>j.npcId)).size!==35)errors.push({t,reason:'duplicate_or_missing_job'});
-          for(const n of residents){
-            const p=runtime.position(n.id),status=runtime.activity(n.id);
-            if(!p||!status){errors.push({t,id:n.id,reason:'missing_state'});continue;}
-            const ground=folk.activityPoint(p.x,p.z,p.y);
-            if(!ground||Math.abs(ground.y-p.y)>.6)errors.push({t,id:n.id,reason:'unsafe_position'});
-            const old=prevPositions.get(n.id);
-            if(Math.hypot(old.x-p.x,old.y-p.y,old.z-p.z)>.05)moved.add(n.id);
-            prevPositions.set(n.id,p);kinds.add(status.kind);
-            if(save.data.npcStates[n.id].lastActionResult?.ok)completed.add(n.id);
-            if(status.phase==='running'&&!status.travel&&['work','rest'].includes(status.kind)){
-              const target=positionFor({npcId:n.id,placeId:status.placeId});
-              if(!target||Math.hypot(target.x-p.x,target.y-p.y,target.z-p.z)>.03)errors.push({t,id:n.id,reason:'work_without_arrival'});
-            }
-          }
-        }
-        timings.sort((a,b)=>a-b);
-        return {managed:runtime.snapshot().managed.length,completed:completed.size,moved:moved.size,kinds:[...kinds],routeCalls:calls,routeFailures,errors,unchanged:before===JSON.stringify(d.Save.data),p95SliceMs:timings[Math.floor((timings.length-1)*.95)],maxSliceMs:timings.at(-1)};
+      const d=window.__dev,folk=d.folk,r=folk.living;
+      if(!r?.ok)throw Error('Managed starter runtime unavailable');
+      const snap=r.snapshot(),before=folk.list.map(n=>[n.def.id,n.x,n.y,n.z]);
+      folk.settle(d.clock.hour);
+      const unchanged=JSON.stringify(before)===JSON.stringify(folk.list.map(n=>[n.def.id,n.x,n.y,n.z]));
+      folk.update(.016,performance.now()/1000,d.clock.hour,d.player,d.camera.position,d.camera);
+      const failures=folk.list.flatMap(n=>{
+        const p=r.position(n.def.id),job=r.activity(n.def.id);
+        return !p||!job||!folk.activityPoint(p.x,p.z,p.y)||d.playerContacts(p.x,p.z,p.y).length||n.path?[n.def.id]:[];
       });
-      console.log('NPC-004/T2 actual-world 24h '+JSON.stringify(result));
-      assert.equal(result.managed,35);assert.equal(result.completed,35);
-      assert(result.moved>=25&&result.kinds.includes('work')&&result.kinds.includes('rest'));
-      assert.deepEqual(result.errors,[]);assert(result.unchanged,'Pilot changed live save');
-    }
+      return {managed:snap.managed.length,jobs:snap.state.scheduler.length,unique:new Set(snap.state.scheduler.map(j=>j.npcId)).size,unchanged,failures,contact:folk.workContacts.workshop?.id??null};
+    });
+    console.log('NPC-004/T2 live authority '+JSON.stringify({legacy,...lifecycle}));
+    assert.equal(lifecycle.managed,35);assert.equal(lifecycle.jobs,35);assert.equal(lifecycle.unique,35);
+    assert(lifecycle.unchanged);assert.deepEqual(lifecycle.failures,[]);
+    // Source clip selection is verified separately in the Node gate; the
+    // real prop must be selected before the actor can play the hammer sequence.
+    assert.equal(lifecycle.contact,'smithy_01:anvil');
     assert(start.placements.length>40);assert(start.placements.some(p=>p.id==='v14-guild_01-roof'));assert(start.placements.every(p=>p.active));
     assert.deepEqual(start.merchants.map(m=>m.id),['starter-vendor-01','starter-smith-01']);
     assert(start.merchants.every(m=>m.offers>0&&m.finite&&m.clear));

@@ -1,6 +1,7 @@
 import {CHARACTER_TONE_GLSL,characterToneUniforms} from '../../render/materials/painterly-standard.js';
 import {gaitPhaseStep,gripFrame} from './avatar-motion.js';
 import {createSchoolyardMotion} from './schoolyard-motion.js';
+import {createResidentGestureDriver} from './resident-gesture.js';
 import {createClothingController} from './clothing/registry.js';
 import {attachStudioHair} from './hair/runtime.js';
 import {studioHead} from './hair/geometry.js';
@@ -241,10 +242,11 @@ export function createStudioModel(T, factory, profile, {scale=1,clothing=true,pa
    this._npcLocomotion.keyboardSteering=turnRate!==null;
    const motion=this._schoolyardMotion??(this._schoolyardMotion=createSchoolyardMotion(this));
    motion.update(dt,t,this._npcLocomotion,null,{runSpeed:5,turnRate,gazeYaw,sideStep,residentSocial:this.residentSocial??{mode:this.talk>0?"speaker":"idle",seed:0}});
+   if(this.residentActivity||this._residentGesture){const driver=this._residentGesture??(this._residentGesture=createResidentGestureDriver(T,this));driver.update(dt,t,distanceLOD<2);}
    this.talk=Math.max(0,this.talk-dt);
   },
   dispose(){
-   hair?.dispose();api.clothing.dispose();group.removeFromParent();material.dispose();skeleton.dispose();
+   api._residentGesture?.dispose();hair?.dispose();api.clothing.dispose();group.removeFromParent();material.dispose();skeleton.dispose();
    // WebGL deletes shared VBOs during geometry.dispose(). Defer disposal until
    // every instance referencing these attributes has been removed.
    if(--shared.users===0){

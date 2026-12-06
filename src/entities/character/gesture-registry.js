@@ -7,7 +7,13 @@ const CHANNELS=['hip','yaw','pel','wst','chest','neck','head','lf','rf','kp','lh
 const clamp=x=>Math.min(1,Math.max(0,x));
 const lerp=(a,b,w)=>a+(b-a)*w;
 const mix=(a,b,w)=>a.map((v,i)=>lerp(v,b[i],w));
-let pending;
+let pending,residentPending;
+const groupReads=new WeakMap();
+function readGestureGroup(fetchImpl,name){
+ let cache=groupReads.get(fetchImpl);if(!cache){cache=new Map();groupReads.set(fetchImpl,cache);}
+ if(!cache.has(name))cache.set(name,Promise.resolve().then(async()=>{const r=await fetchImpl(new URL(name,ROOT));if(!r.ok)throw Error('Gesture data HTTP '+r.status+': '+name);return r.json();}).catch(e=>{cache.delete(name);throw e;}));
+ return cache.get(name);
+}
 function freeze(value){
  if(value&&typeof value==='object'&&!Object.isFrozen(value)){for(const v of Object.values(value))freeze(v);Object.freeze(value);}
  return value;
@@ -72,11 +78,19 @@ export function createGestureRegistry(records){
 }
 export function loadGestureRegistry(fetchImpl=fetch){
  return pending??=(async()=>{
-  const read=async name=>{const r=await fetchImpl(new URL(name,ROOT));if(!r.ok)throw Error('Gesture data HTTP '+r.status+': '+name);return r.json();};
+  const read=name=>readGestureGroup(fetchImpl,name);
   const manifest=await read('manifest.json');
   if(manifest.version!==1||JSON.stringify(manifest.groups)!==JSON.stringify(FILES))throw Error('Unsupported gesture manifest');
   const groups=await Promise.all(FILES.map(read)),records=groups.flat();
   if(records.length!==Object.values(manifest.counts).reduce((a,b)=>a+b,0))throw Error('Incomplete gesture library');
   return createGestureRegistry(records);
  })().catch(e=>{pending=null;throw e;});
+}
+
+export function loadResidentGestureRegistry(fetchImpl=fetch){
+ return residentPending??=(async()=>{
+  const [manifest,life,social]=await Promise.all(['manifest.json','life.json','social.json'].map(name=>readGestureGroup(fetchImpl,name)));
+  if(manifest.version!==1||life.length!==manifest.counts.life||social.length!==manifest.counts.social)throw Error('Incomplete resident gesture library');
+  return createGestureRegistry([...life,...social]);
+ })().catch(e=>{residentPending=null;throw e;});
 }

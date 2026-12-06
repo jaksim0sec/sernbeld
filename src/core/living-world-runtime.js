@@ -119,7 +119,7 @@ export function createLivingWorldRuntime({save,getDefinitions,regionId,residents
    if(!managed.has(id))return null;
    const n=save.data.npcStates?.[id],a=n?.currentAction;
    const j=a&&save.data.livingWorld.scheduler.find(j=>j.id===a.id&&j.npcId===id);
-   return j?{jobId:j.id,actionId:j.actionId,phase:j.status,kind:j.plan.activity??a.kind,placeId:j.plan.placeId??null,travel:!!j.plan.route,startTick:j.startTick,dueTick:j.dueTick}: {jobId:null,phase:'decision',kind:'idle',placeId:null,travel:false};
+   return j?{jobId:j.id,actionId:j.actionId,phase:j.status,kind:j.plan.activity??a.kind,placeId:j.plan.placeId??null,travel:!!j.plan.route,startTick:j.startTick,dueTick:j.dueTick,elapsed:Math.max(0,(j.status==='paused'?j.pausedAt:save.data.livingWorld.worldTick)-j.startTick),remaining:j.status==='paused'?j.remainingTicks:Math.max(0,j.dueTick-save.data.livingWorld.worldTick)}: {jobId:null,phase:'decision',kind:'idle',placeId:null,travel:false};
   },
   conversationsEnabled:conversation.enabled,groupFor:conversation.groupFor,leaveGroup:conversation.leaveNpc,clearGroups:conversation.clear,
   updateConversations:args=>conversation.update({...args,regionId,npcs:(args.npcs??[]).map(n=>({...n,role:known.get(n.id)?.dialogueRole??known.get(n.id)?.role??registry.get('profiles',n.id)?.roleId}))}),
