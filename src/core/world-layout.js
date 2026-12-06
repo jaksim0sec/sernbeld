@@ -67,6 +67,8 @@ function registerTownBuildings(town,residents){
  const byId=new Map(town.buildings.map(b=>[b.id,b]));
  const homes=new Set(residents.map(n=>n.homeBuildingId));
  town.approachCandidates={};
+ // A locally clear frontage can be disconnected from the resident's schedule.
+ town.requiredApproachLinks={home_restaurant:['restaurant','rest_starter-cook-01']};
  const place=(id,key,side=0)=>{if(!byId.has(id))throw Error('Unknown town building '+id);town.places[key]=townV14BuildingAnchor(id,side);town.approachCandidates[key]=townV14BuildingCandidates(id,side);return key};
  const original={market:['store_01',0],workshop:['smithy_01',0],northTrade:['shop_04',0],guild:['guild_01',-1.8],inn:['inn_01',2.1],restaurant:['restaurant_01',0],herbalist:['herbalist_01',0],tailor:['tailor_01',0],carpenter:['workshop_01',0],arcane:['arcane_01',0],alchemy:['alchemy_01',0],guard_gate:['guard_01',0],guard_hill:['guard_02',0],farm:['farm_01',0],upperPromenade:['guard_02',2],home:['house_m_01',0],home_smith:['house_m_03',0],home_guild:['house_s_10',0],home_inn:['house_m_02',0],home_herbalist:['house_s_02',0],home_tailor:['house_s_17',0],home_carpenter:['house_m_09',0],home_arcane:['house_m_18',0],home_alchemy:['house_m_19',0],home_farmer:['farm_01',1],home_restaurant:['house_m_14',0],home_resident:['house_s_06',0],home_guard:['house_m_08',0]};
  for(const [key,[id,side]] of Object.entries(original))place(id,key,side);

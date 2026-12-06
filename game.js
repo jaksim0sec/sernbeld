@@ -56245,14 +56245,40 @@ async function boot() {
     region.townV14.nav=nav;
     region.townV14.unresolvedPlaces=new Set();
     const used=[];
+    const safe=(x,z)=>{const p=nav.outdoorPoint(x,z);return !!p&&nav.outdoorEndpoint(p)>=0&&nav.outdoorEndpoint(p,true)>=0&&!occupiedAt(x,z,p.y,.5);};
     for(const [key,point] of Object.entries(region.places)){
       if(key==='start')continue;
-      const safe=(x,z)=>{const p=nav.outdoorPoint(x,z);return !!p&&nav.outdoorEndpoint(p)>=0&&nav.outdoorEndpoint(p,true)>=0&&!occupiedAt(x,z,p.y,.5);};
       const candidates=region.townV14.approachCandidates?.[key];
       const available=p=>safe(...p)&&!used.some(q=>Math.hypot(p[0]-q[0],p[1]-q[1])<1.2);
       let best=candidates?candidates.find(available)??null:safe(...point)?point:null;
       if(!best&&!candidates)for(let d=.5;d<=8&&!best;d+=.5)for(let k=0;k<16;k++){const a=k*Math.PI/8,x=point[0]+Math.cos(a)*d,z=point[1]+Math.sin(a)*d;if(safe(x,z)){best=[x,z];break;}}
       if(best){region.places[key]=best;if(candidates)used.push(best);}else{region.townV14.unresolvedPlaces.add(key);console.warn('Town anchor unresolved:',key,point);}
+    }
+    // Local clearance alone does not prove connectivity to the resident's schedule.
+    // Reconsider diagnosed frontages only, using their own authored candidates.
+    for(const [key,links] of Object.entries(region.townV14.requiredApproachLinks??{})){
+      const original=region.places[key], candidates=region.townV14.approachCandidates?.[key]??[];
+      const resolved=links.every(k=>region.places[k]&&!region.townV14.unresolvedPlaces.has(k));
+      const others=used.filter(p=>p!==original),tried=new Set();
+      let selected=null,attempts=0;
+      if(resolved)for(const p of [original,...candidates]){
+        if(!p||!safe(...p)||others.some(q=>Math.hypot(p[0]-q[0],p[1]-q[1])<1.2))continue;
+        const point=nav.outdoorPoint(...p),signature=nav.outdoorEndpoint(point)+':'+nav.outdoorEndpoint(point,true);
+        if(tried.has(signature))continue;
+        tried.add(signature);
+        if(attempts>=12)break;
+        attempts++;
+        if(links.every(k=>nav.path(...p,...region.places[k])?.length&&nav.path(...region.places[k],...p)?.length)){selected=p;break;}
+      }
+      if(selected){
+        region.places[key]=selected;
+        region.townV14.unresolvedPlaces.delete(key);
+        const i=used.indexOf(original);
+        if(i>=0)used[i]=selected;else used.push(selected);
+      }else{
+        region.townV14.unresolvedPlaces.add(key);
+        console.warn('Town anchor disconnected:',key,links,attempts);
+      }
     }
   }
   const folk = new Townsfolk(scene, region, makeCharacter);
