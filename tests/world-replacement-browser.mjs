@@ -58,6 +58,26 @@ try{
             return {...result,ok:true};
           });
         }),
+        contactAudit:d.region.placements.filter(p=>p.contactAnchor).map(p=>{
+          const a=p.contactAnchor,building=d.region.townV14.buildings.find(b=>b.id===a.buildingId);
+          const worker=d.folk.list.find(n=>n.def.workplaceId===a.buildingId);
+          const workEntry=worker?.def.day.find(e=>e[2]==='work'||e[2]==='stand');
+          const source=workEntry?d.folk.spot(worker,workEntry):d.region.places.plaza;
+          const origin=d.folk.activityPoint(...source);
+          const result={id:a.id,prop:p.id,kind:a.kind,building:a.buildingId,worker:worker?.def.id??null,ok:false};
+          if(!building||!d.placements.get(p.id)?.effectiveActive||a.placementId!==p.id)return {...result,reason:'unregistered_prop'};
+          const [x,y,z]=p.transform.position;
+          if(Math.hypot(x-a.contact[0],z-a.contact[2])>1e-6||Math.abs(y+p.shape.size[1]/2-a.contact[1])>1e-6)return {...result,reason:'contact_transform_mismatch'};
+          if(!origin)return {...result,reason:'invalid_origin'};
+          for(const candidate of a.approaches){
+            const [cx,cy,cz]=candidate.position,target=d.folk.activityPoint(cx,cz);
+            if(!target||Math.abs(cy-target.y)>.7)continue;
+            const path=d.folk.validActivityPath(origin,[[cx,cz]])?[[cx,cz]]:d.folk.nav.path(origin.x,origin.z,cx,cz);
+            if(path?.length&&Math.hypot(path.at(-1)[0]-cx,path.at(-1)[1]-cz)<.02&&d.folk.validActivityPath(origin,path))return {...result,ok:true,approach:[cx,cz]};
+          }
+          return {...result,reason:'no_safe_approach'};
+        }),
+        contactExpected:d.region.townV14.buildings.reduce((sum,b)=>sum+({smithy:1,workshop:1,stall:1,inn:4,restaurant:6}[b.type]??0),0),
         merchants:d.folk.list.filter(n=>['vendor','smith'].includes(n.def.role)).map(n=>({id:n.def.id,offers:d.inventory.merchantOffers('npc:'+n.def.id).length,finite:[n.x,n.y,n.z].every(Number.isFinite),clear:!d.playerContacts(n.x,n.z,n.y).length}))};
     },key);
     assert.equal(start.id,'sernbeld-starter');
@@ -70,7 +90,12 @@ try{
     const failedRoutes=start.routeAudit.filter(r=>!r.ok);
     console.log('NPC-004/T1 route audit '+JSON.stringify({legacy,residents:new Set(start.routeAudit.map(r=>r.id)).size,edges:start.routeAudit.length,failed:failedRoutes}));
     assert.equal(new Set(start.routeAudit.map(r=>r.id)).size,35);
+    const failedContacts=start.contactAudit.filter(a=>!a.ok);
+    console.log('NPC-004/T1 contact audit '+JSON.stringify({legacy,expected:start.contactExpected,registered:start.contactAudit.length,failed:failedContacts}));
+    assert.equal(start.contactAudit.length,start.contactExpected);
+    assert.equal(new Set(start.contactAudit.map(a=>a.id)).size,start.contactExpected);
     assert.deepEqual(failedRoutes,[],'Unreachable resident anchors: '+JSON.stringify(failedRoutes));
+    assert.deepEqual(failedContacts,[],'Unreachable prop contacts: '+JSON.stringify(failedContacts));
     assert(start.placements.length>40);assert(start.placements.some(p=>p.id==='v14-guild_01-roof'));assert(start.placements.every(p=>p.active));
     assert.deepEqual(start.merchants.map(m=>m.id),['starter-vendor-01','starter-smith-01']);
     assert(start.merchants.every(m=>m.offers>0&&m.finite&&m.clear));
