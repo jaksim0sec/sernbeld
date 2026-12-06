@@ -180,8 +180,7 @@ export function createStarterLivingContent(regionId,{managedResidents=false}={})
   return managedResidents?withStarterManagedResidents(content,regionId):content;
 }
 
- // T2 logical pilot: the production boot remains legacy until the real-world
- // lifecycle, service availability and scheduling cost gates are satisfied.
+ // Production enables managed residents explicitly; historical fixture callers retain the original policy.
  // Keep authored identity stable instead of assigning temperament by array order.
 const starterTemperament={
  'starter-vendor-01':[1.35,.85], 'starter-smith-01':[1.45,.8],
@@ -249,7 +248,7 @@ function withStarterManagedResidents(content,regionId){
    const day=n.dayVariants?.find(v=>(context.regionSignals?.[v.signal]??0)>=v.minimum)?.day??n.day;
    const hour=(at%1440)/60;
    let entry=day[0];for(const e of day)if(e[0]<=hour)entry=e;
-   const placeId=entry[1],restOnly=placeId==='home'||placeId==='rest'||placeId.startsWith('rest_')||entry[2]==='hide';
+   const placeId=entry[1],restOnly=placeId==='home'||placeId==='rest'||placeId.startsWith('rest_')||entry[2]==='hide'||(entry[2]==='stand'&&!['guild','guard_gate','guard_hill'].includes(placeId));
    const from=npc.logicalPosition,key=JSON.stringify([at,placeId,from.x,from.y,from.z,!!context.resuming]);
    // A validated exact endpoint avoids a full A* request for every work/rest decision.
    if(positionFor){
@@ -258,7 +257,7 @@ function withStarterManagedResidents(content,regionId){
     if(Math.hypot(p.x-from.x,p.y-from.y,p.z-from.z)<=.02)return {placeId,restOnly,arrived:true};
    }
    let record=memo.get(npcId);
-   if(record?.key!==key){
+   if(record?.key!==key||!record.route?.ok){
     const route=routeFor?.({npcId,from,placeId,metersPerTick});
     record={key,route};memo.set(npcId,record);
    }

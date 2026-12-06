@@ -79,7 +79,9 @@ export function createLivingWorldRuntime({save,getDefinitions,regionId,residents
  function canTalk(id){
   if(!managed.has(id))return true;
   const a=save.data.npcStates?.[id]?.currentAction;
-  return lastResult.ok&&!pending&&!!a&&a.interruptPolicy==='pauseable'&&(!a.paused||held?.id===id&&held.job===a.id||conversation.groupHeld(id)===a.id);
+  const starterTravel=a?.kind==='starter_travel';
+  const starterHome=a?.kind==='starter_rest'&&save.data.livingWorld.scheduler.some(j=>j.id===a.id&&j.plan.placeId==='home');
+  return lastResult.ok&&!pending&&!starterTravel&&!starterHome&&!!a&&a.interruptPolicy==='pauseable'&&(!a.paused||held?.id===id&&held.job===a.id||conversation.groupHeld(id)===a.id);
  }
  function beginTalk(id){
   if(!canTalk(id))return false;
@@ -107,6 +109,11 @@ export function createLivingWorldRuntime({save,getDefinitions,regionId,residents
    if(graph&&(!options.onlyTemplateId||options.onlyTemplateId===graph.template.id)&&(options.ignoreCooldown||!graph.template.cooldown||!Object.hasOwn(x.lastTopicTicks??{},graph.template.id)||x.now-x.lastTopicTicks[graph.template.id]>=graph.template.cooldown))result.topics.push(graph);
    return result;},
   position:id=>managed.has(id)?scheduler.logicalPosition(id):null,
+  presentationPosition(id){
+   if(!managed.has(id))return null;
+   const raw=(clock.day-1)*1440+clock.hour*60,tick=save.data.livingWorld.worldTick;
+   return scheduler.presentationPosition(id,lastResult.ok&&!pending&&Math.floor(raw)===tick?raw-tick:0);
+  },
   // Read-only projection of the existing job authority. No visual or duplicate save state.
   activity(id){
    if(!managed.has(id))return null;

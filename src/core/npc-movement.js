@@ -32,7 +32,11 @@ export function validLogicalRoute(route){
  return Number.isFinite(length)&&Math.abs(length-route.length)<1e-6&&tick(route.duration)&&route.duration===Math.max(1,Math.ceil(length/route.metersPerTick));
 }
 export function positionOnRoute(route,elapsed){
- if(!validLogicalRoute(route)||!tick(elapsed))return null;
+ if(!tick(elapsed))return null;
+ return sampleLogicalRoute(route,elapsed);
+}
+export function sampleLogicalRoute(route,elapsed){
+ if(!validLogicalRoute(route)||!Number.isFinite(elapsed)||elapsed<0)return null;
  let left=Math.min(route.length,elapsed*route.metersPerTick);
  for(let i=1;i<route.points.length;i++){
   const a=route.points[i-1],b=route.points[i],len=distance(a,b);

@@ -53425,8 +53425,17 @@ var Townsfolk = class {
         if(n.social?.returning){if(n.social.arrived)n.social=null;}
         else if(n.social?.arrived)this.faceConversation(n,dt);
       } else if(managed){
-        const pos=this.living.position(n.def.id);
-        if(pos){const dx=pos.x-n.x,dz=pos.z-n.z;moving=Math.hypot(dx,dz)>.001;if(moving){n.yaw=turn(n.yaw,Math.atan2(dx,dz),dt*5);movingSpeed=Math.hypot(dx,dz)*60/CLOCK_RATE;}n.x=pos.x;n.y=pos.y;n.z=pos.z;n.hidden=false;n.path=null;}
+        const status=this.living.activity(n.def.id),pos=this.living.presentationPosition(n.def.id);
+        n.managedActivity=status;
+        if(pos){
+          const dx=pos.x-n.x,dz=pos.z-n.z,dist=Math.hypot(dx,dz);
+          moving=!!status?.travel&&dist>.001;
+          if(moving){n.yaw=turn(n.yaw,Math.atan2(dx,dz),dt*5);movingSpeed=Math.min(residentWalkSpeed(n.def.scale),dist/Math.max(dt,.001));}
+          n.x=pos.x;n.y=pos.y;n.z=pos.z;
+          n.hidden=!status?.travel&&!!n.home&&Math.hypot(n.x-n.home[0],n.z-n.home[1])<.03&&(status?.placeId==='home'||status?.phase==='decision'&&e[1]==='home');
+          n.path=null;n.travelTarget=null;n.routeFailure=null;
+          n.entry=[e[0],status?.placeId??e[1],status?.travel?'travel':status?.kind==='work'?'work':'stand'];
+        }
       } else if (n.path && n.pi < n.path.length) {
         const [tx, tz] = n.path[n.pi], dx = tx - n.x, dz = tz - n.z, d2 = Math.hypot(dx, dz);
         const pd = Math.hypot(player.pos.x - n.x, player.pos.z - n.z);
@@ -53485,6 +53494,7 @@ var Townsfolk = class {
       n.ch.speed = n.speed;
       const speaker=this.groupSpeech?.get(n.def.id);
       n.ch.residentSocial={mode:speakingToPlayer||speaker===n.def.id?"speaker":groupId&&n.social?.arrived?"listener":"idle",seed:n.poseOffset??0};
+      n.ch.residentActivity=managed?n.managedActivity:null;
       const interval = d < SHADOW || n.talkT > 0 ? 0 : d < 22 ? 1 / 30 : d < 42 ? 1 / 20 : 1 / 10;
       n.poseAge = (n.poseAge ?? interval * n.poseOffset) + dt;
       if (n.poseAge >= interval) {
@@ -56245,7 +56255,7 @@ async function boot() {
     region.townV14.nav=nav;
     region.townV14.unresolvedPlaces=new Set();
     const used=[];
-    const safe=(x,z)=>{const p=nav.outdoorPoint(x,z);return !!p&&nav.outdoorEndpoint(p)>=0&&nav.outdoorEndpoint(p,true)>=0&&!occupiedAt(x,z,p.y,.5);};
+    const safe=(x,z)=>{const p=nav.outdoorPoint(x,z);return !!p&&!playerContacts(x,z,p.y).length&&nav.outdoorEndpoint(p)>=0&&nav.outdoorEndpoint(p,true)>=0&&!occupiedAt(x,z,p.y,.5);};
     for(const [key,point] of Object.entries(region.places)){
       if(key==='start')continue;
       const candidates=region.townV14.approachCandidates?.[key];
@@ -56328,6 +56338,7 @@ async function boot() {
   const checkpointRegions=Save.beforeWrite;
   Save.beforeWrite=()=>{checkpointRegions();checkpointPlayerStats(Save.data,player.stats);Save.data.clock={day:clock.day,hour:clock.hour};if(WorldRegions.isActive(region.id))for(const n of folk.list)observeNpc(n);};
   const validateResidentSegment=(a,b)=>{
+    if(region.townV14)return folk.activitySegment(a,b);
     const d=Math.hypot(b.x-a.x,b.y-a.y,b.z-a.z),steps=Math.max(1,Math.ceil(d/.35));
     if(steps>4096)return false;
     let prev=a.y;
@@ -56338,7 +56349,7 @@ async function boot() {
     }
     return true;
   };
-  const routeAdapter=createNavGridRouteAdapter({nav:folk.nav,ground:(x,z,y)=>groundAt(x,z,y+.65),validateSegment:validateResidentSegment});
+  const routeAdapter=createNavGridRouteAdapter({nav:folk.nav,ground:(x,z,y)=>region.townV14?folk.activityPoint(x,z,y)?.y:groundAt(x,z,y+.65),validateSegment:validateResidentSegment});
   const residentById=new Map(folk.list.map(n=>[n.def.id,n]));
   const nodeById=new Map(nodes.map(n=>[n.id,n]));
   const conversationPair=(a,b)=>{
@@ -56349,18 +56360,22 @@ async function boot() {
   // Stage a new region-local scheduler without advancing retired Kael jobs.
   const beforeLiving=Save.data;
   const stagedLiving=legacyFixture?beforeLiving:stageStarterLivingState(beforeLiving,gameClockTick(clock));
-  const {livingWorldContent}=legacyFixture?await import('./src/core/living-world-content.js'):{livingWorldContent:createStarterLivingContent(region.id)};
+  const {livingWorldContent}=legacyFixture?await import('./src/core/living-world-content.js'):{livingWorldContent:createStarterLivingContent(region.id,{managedResidents:true})};
+  const positionFor=({npcId,placeId})=>{
+    const n=residentById.get(npcId),p=placeId==='home'?n?.home:region.places[placeId],key=placeId==='home'?n?.def.homePlace:placeId;
+    if(!p||region.townV14?.unresolvedPlaces?.has(key))return null;
+    const [x,z]=p,y=region.townV14?folk.activityPoint(x,z)?.y:groundAt(x,z,400);
+    return Number.isFinite(y)?{x,y,z}:null;
+  };
   Save.data=stagedLiving;
   const living=createLivingWorldRuntime({save:Save,getDefinitions:()=>ITEMS,regionId:region.id,clock,
     residents:folk.list.map(n=>({id:n.def.id,role:n.def.role,dialogueRole:n.def.dialogueRole,position:{x:n.x,y:n.y,z:n.z}})),
     places:[...new Set(['home',...Object.keys(region.places)])],content:livingWorldContent,
+    positionFor,
     routeFor({npcId,from,placeId,metersPerTick}){
-      const n=residentById.get(npcId),p=placeId==='home'?n?.home:region.places[placeId];
-      const key=placeId==='home'?n?.def.homePlace:placeId;
-      if(!p||region.townV14?.unresolvedPlaces?.has(key))return {ok:false,reason:'unreachable'};
-      const [x,z]=p,y=region.townV14?folk.activityPoint(x,z)?.y:groundAt(x,z,400);
-      if(!Number.isFinite(y))return {ok:false,reason:'unreachable'};
-      return routeAdapter({regionId:region.id,from,to:{x,y,z},metersPerTick});
+      const to=positionFor({npcId,placeId});
+      if(!to)return {ok:false,reason:'unreachable'};
+      return routeAdapter({regionId:region.id,from,to,metersPerTick});
     },
     validateRoute:route=>route.regionId===region.id&&route.points.every((p,i)=>i===0||validateResidentSegment(route.points[i-1],p)),
     conversationPair,
@@ -56383,7 +56398,7 @@ async function boot() {
     },
     onCommit(notices){if(notices.some(n=>n.detail?.action==='gather'))gatherables.refresh();for(const n of notices)GameEvents.emit(n.type,n.detail);}
   });
-  if(living.ok){folk.living=living;if(stagedLiving!==beforeLiving)Save.write();}else{
+  if(living.ok){folk.living=living;if(stagedLiving!==beforeLiving)Save.write();if(!legacyFixture){for(let i=0;i<3;i++){const r=living.update();if(!r.ok||!r.pending)break;}}}else{
     if(stagedLiving!==beforeLiving)Save.data=beforeLiving;
     console.warn('Living world unavailable',living);
     // Starter merchants reuse the existing ledger; retired jobs remain dormant.
@@ -57031,7 +57046,7 @@ async function boot() {
     ui.setLabels(regionActive ? folk.labels(camera, player,t,ambientAllowed,groupLines) : [], camera);
   };
   renderer.setAnimationLoop(tick);
-  window.__dev = { placements:worldPlacementAccess(scene,region.id),collision:{stats:()=>WorldCollision?.debugSnapshot(),probe:(x,z,y)=>{const legacy=playerFloor(x,z,y+PLAYER.step),hit=WorldCollision?.support([x,y,z],{radius:PLAYER.radius,height:PLAYER.body},{maxRise:PLAYER.step});return {legacy,hit,difference:hit?hit.point[1]-legacy:null};}}, playerTerrain, playerFloor, playerFootSurface, playerContacts, maktwoWorldRay, stairs:STAIRS, stairBounds:[STAIR_MIN_V,STAIR_MAX_V], graphics: {set: applyGraphics, get: () => graphicsKey(Save.data.settings.graphics), presets: GRAPHICS}, terrain, grass, rocks, gatherables, avatars,characterTypes,studioFactory, cutstoneBridge, fullMap, miniMap, collidersAt, groundAt, occupiedAt, renderer, scene, camera, player, input, rig, World, teleport, region, worldOpponents, get serneld(){return serneld;}, get serneldLoad(){return serneldLoad;}, entities: WorldEntities, regions: WorldRegions, events: GameEvents, npcState: NpcState, livingWorld: living.ok?{snapshot:living.snapshot}: {status:living}, inventory: Inventory, skills: {validate:(config,actor)=>validateSkill(config,actor,avatars.authoredContext()), compile:(config,actor)=>compileSkill(config,actor,avatars.authoredContext()),loadAuthored:()=>avatars.loadAuthored(), library:SkillLibrary, actor:()=>skillActorFromStats(player.stats,Save.data.mastery),start:(config)=>combat.startSkill(config),cycleActor:()=>cycleActorFromStats(player.stats,combat.mastery()),validateCycle:cfg=>validateCycle(cfg,cycleActorFromStats(player.stats,combat.mastery()),avatars.authoredContext()),previewLegacy:cfg=>previewLegacyCycle(cfg,cycleActorFromStats(player.stats,combat.mastery()),avatars.authoredContext()),equipCycle:id=>combat.equipCycle(SkillLibrary,id),cycleState:()=>combat.cycleFor(SkillLibrary).state(),castCycle:()=>combat.castCycle(SkillLibrary),basic:()=>combat.attack()},stats:()=>player.stats.snapshot(), forest, veg, nodes, explore, ui, Save, clock, folk, society, Guild, combat, frame: (now=performance.now()) => tick(now) };
+  window.__dev = { placements:worldPlacementAccess(scene,region.id),collision:{stats:()=>WorldCollision?.debugSnapshot(),probe:(x,z,y)=>{const legacy=playerFloor(x,z,y+PLAYER.step),hit=WorldCollision?.support([x,y,z],{radius:PLAYER.radius,height:PLAYER.body},{maxRise:PLAYER.step});return {legacy,hit,difference:hit?hit.point[1]-legacy:null};}}, playerTerrain, playerFloor, playerFootSurface, playerContacts, maktwoWorldRay, stairs:STAIRS, stairBounds:[STAIR_MIN_V,STAIR_MAX_V], graphics: {set: applyGraphics, get: () => graphicsKey(Save.data.settings.graphics), presets: GRAPHICS}, terrain, grass, rocks, gatherables, avatars,characterTypes,studioFactory, cutstoneBridge, fullMap, miniMap, collidersAt, groundAt, occupiedAt, renderer, scene, camera, player, input, rig, World, teleport, region, worldOpponents, get serneld(){return serneld;}, get serneldLoad(){return serneldLoad;}, entities: WorldEntities, regions: WorldRegions, events: GameEvents, npcState: NpcState, livingWorld: living.ok?{snapshot:living.snapshot,activity:living.activity,position:living.position}: {status:living}, inventory: Inventory, skills: {validate:(config,actor)=>validateSkill(config,actor,avatars.authoredContext()), compile:(config,actor)=>compileSkill(config,actor,avatars.authoredContext()),loadAuthored:()=>avatars.loadAuthored(), library:SkillLibrary, actor:()=>skillActorFromStats(player.stats,Save.data.mastery),start:(config)=>combat.startSkill(config),cycleActor:()=>cycleActorFromStats(player.stats,combat.mastery()),validateCycle:cfg=>validateCycle(cfg,cycleActorFromStats(player.stats,combat.mastery()),avatars.authoredContext()),previewLegacy:cfg=>previewLegacyCycle(cfg,cycleActorFromStats(player.stats,combat.mastery()),avatars.authoredContext()),equipCycle:id=>combat.equipCycle(SkillLibrary,id),cycleState:()=>combat.cycleFor(SkillLibrary).state(),castCycle:()=>combat.castCycle(SkillLibrary),basic:()=>combat.attack()},stats:()=>player.stats.snapshot(), forest, veg, nodes, explore, ui, Save, clock, folk, society, Guild, combat, frame: (now=performance.now()) => tick(now) };
   if(legacyFixture)serneldLoad='disabled';
   else loadSerneld().catch(error=>{
    serneldLoad='failed';

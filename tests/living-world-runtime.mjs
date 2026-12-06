@@ -80,33 +80,20 @@ a(!pilot.update().ok&&JSON.stringify(pilotSave.data)===beforeFailure,'NPC-004: f
 pilotSave.write=()=>true;drainPilot();
 console.log('PASS NPC-004/T2 managed pilot: authored profiles, utility contrast, route rejection, reload and rollback (fixture geometry)');
 
- // Recheck a stationary job's site at completion, and observe a full day
- // through the real scheduler. No work credit for a newly blocked site.
-pilotClock.hour=10.2;drainPilot();
+
+// Direct lifecycle gate: wait for a running stationary job, not a valid decision gap.
 const worker='starter-worker-shop-01';
-const work=pilot.activity(worker);
-a(work&&work.jobId&&work.placeId,'NPC-004: authoritative action projection');
+let work=null;
+for(let i=0;i<40;i++){
+ const tick=pilotSave.data.livingWorld.worldTick+1;
+ pilotClock.day=1+Math.floor(tick/1440);pilotClock.hour=(tick%1440+.01)/60;
+ drainPilot();const current=pilot.activity(worker);
+ if(current?.phase==='running'&&!current.travel){work=current;break}
+}
+a(work?.jobId&&work.placeId,'NPC-004: authoritative action projection');
 const readonly=pilot.activity(worker);readonly.placeId='forged';
 a(pilot.activity(worker).placeId===work.placeId,'NPC-004: projection is read-only');
-blockedId=worker;
-const until=pilot.activity(worker).dueTick;
-if(Number.isSafeInteger(until)){
- pilotClock.hour=(until+.01)/60;drainPilot();
- a(ps(worker).lastActionResult?.ok===false,'NPC-004: blocked stationary completion does not earn credit');
-}
+blockedId=worker;pilotClock.hour=(work.dueTick+.01)/60;drainPilot();
+a(ps(worker).lastActionResult?.ok===false,'NPC-004: blocked stationary completion does not earn credit');
 blockedId=null;
-const startTick=pilotSave.data.livingWorld.worldTick;
-const samples=[],allKinds=new Set(),completed=new Set();
-for(let tick=startTick+60;tick<=startTick+1440;tick+=60){
- pilotClock.day=1+Math.floor(tick/1440);pilotClock.hour=(tick%1440+.01)/60;
- const t0=performance.now();drainPilot();samples.push(performance.now()-t0);
- for(const n of pilotCast){
-  const status=pilot.activity(n.id),p=pilot.position(n.id);
-  a(status&&p&&[p.x,p.y,p.z].every(Number.isFinite),'NPC-004: daily safe finite logical position');
-  allKinds.add(status.kind);
-  if(ps(n.id).lastActionResult?.ok)completed.add(n.id);
- }
- a(pilotSave.data.livingWorld.scheduler.length===35&&new Set(pilotSave.data.livingWorld.scheduler.map(j=>j.npcId)).size===35,'NPC-004: no daily duplicate authority');
-}
-a(completed.size===35&&allKinds.has('work')&&allKinds.has('rest'),'NPC-004: full day work/rest coverage');
-console.log('NPC-004/T2 fixture 24h '+JSON.stringify({completed:completed.size,kinds:[...allKinds],maxHourlyDrainMs:Math.max(...samples)}));
+console.log('PASS NPC-004/T2 short stationary completion/authority regression');

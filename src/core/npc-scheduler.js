@@ -1,6 +1,6 @@
 import {createItemRuntime} from './shared-items.js';
 import {createNpcBehavior,projectNeeds} from './npc-behavior.js';
-import {validLogicalRoute,positionOnRoute,samePosition,gameClockTick} from './npc-movement.js';
+import {validLogicalRoute,positionOnRoute,sampleLogicalRoute,samePosition,gameClockTick} from './npc-movement.js';
 const copy=v=>JSON.parse(JSON.stringify(v));
 const tick=v=>Number.isSafeInteger(v)&&v>=0;
 const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
@@ -249,6 +249,22 @@ export function createNpcScheduler({save,registry,getDefinitions,handlers={},con
   if(j&&routeAllowed(n,j.plan.route,npcId,w.worldTick))return positionOnRoute(j.plan.route,w.worldTick-j.startTick);
   return n.logicalPosition?copy(n.logicalPosition):null;
  }
+ // Fractional position is visual only. Authority still advances in whole ticks.
+ const presentationChecks=new Map();
+ function presentationPosition(npcId,fraction=0){
+  const w=save.data.livingWorld,n=save.data.npcStates?.[npcId];
+  if(!n||!w)return null;
+  const j=w.scheduler.find(x=>x.npcId===npcId&&x.status==='running'&&x.plan.route);
+  if(j){
+   let c=presentationChecks.get(npcId);
+   if(!c||c.route!==j.plan.route||c.tick!==w.worldTick){
+    c={route:j.plan.route,tick:w.worldTick,ok:routeAllowed(n,j.plan.route,npcId,w.worldTick)};
+    presentationChecks.set(npcId,c);
+   }
+   if(c.ok)return sampleLogicalRoute(j.plan.route,Math.max(0,w.worldTick-j.startTick+Math.max(0,Math.min(1,fraction))));
+  }else presentationChecks.delete(npcId);
+  return n.logicalPosition?copy(n.logicalPosition):null;
+ }
  function advanceClock(clock,budget=32){const target=gameClockTick(clock);return target===null?fail('invalid_tick'):advanceTo(target,budget)}
  function shareKnowledge(command){
   if(!society?.enabled())return fail('unsupported');
@@ -260,5 +276,5 @@ export function createNpcScheduler({save,registry,getDefinitions,handlers={},con
  function executeRequest(npcId,choice){return requests?.enabled()?transact((d,items)=>requests.execute(d,items,npcId,choice)):fail('unsupported')}
  function participationChoices(group){if(!participation||!valid(save.data))return [];const draft=copy(save.data),items=createItemRuntime({data:draft},getDefinitions);return participation.choices(draft,items,group)}
  function executeParticipation(group,choice){return participation?transact((d,items)=>participation.execute(d,items,group,choice)):fail('unsupported')}
- return {advanceTo,advanceClock,logicalPosition,cancel,pause,resume,shareKnowledge,requestChoices,executeRequest,participationChoices,executeParticipation,snapshot:()=>valid(save.data)?copy(save.data.livingWorld.scheduler):null};
+ return {advanceTo,advanceClock,logicalPosition,presentationPosition,cancel,pause,resume,shareKnowledge,requestChoices,executeRequest,participationChoices,executeParticipation,snapshot:()=>valid(save.data)?copy(save.data.livingWorld.scheduler):null};
 }
