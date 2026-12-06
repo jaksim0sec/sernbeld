@@ -25,7 +25,10 @@ export function createTownV14Layout(){const places=Object.fromEntries(Object.ent
 return {revision:TOWN_V14_REVISION,streets:roads,places,spawn:places.start,lookAt:townProject(...L.streets.main.pts[1]),waypoint:townProject(SQ.x+7,SQ.z+2),bounds,gatherables:[-1.5,0,1.5].map((x,i)=>({id:'starter-mugwort-'+i,kind:'mugwort',position:townProject(g[0]+x,g[1]-2)}))}}
 export async function createTownV14Visuals(THREE,ground,{anisotropy=4,yieldFrame=async()=>{},progress=()=>{}}={}){
 const H=(x,z)=>ground(...townProject(x,z)),SQH=H(SQ.x,SQ.z);const root=new THREE.Group();root.name='starter-town-v14';root.position.set(ox,0,oz);root.rotation.y=TOWN_V14_YAW;
-const collisions=[];let activeId='';
+const collisions=[];let activeId='',propIndex=0;
+function propId(kind){return activeId+'-prop-'+kind+'-'+propIndex++}
+function propBox(m,x,y,z,w,h,d,kind,ry=0){if(w>0&&h>0&&d>0)collisionBox(C(m,x,y,z,ry),0,0,0,w,h,d,propId(kind))}
+function propCylinder(m,x,y,z,r,h,kind){collisionCylinder(m,x,y,z,r,h,propId(kind))}
 function transform(m,x,y,z,extraYaw=0){const v=new THREE.Vector3(x,y,z).applyMatrix4(m),a=m.elements,[wx,wz]=townProject(v.x,v.z);return {position:[wx,v.y,wz],rotation:[0,Math.atan2(a[8],a[10])+TOWN_V14_YAW+extraYaw,0],scale:[1,1,1]}}
 function spec(id,shape,t){collisions.push({id:'v14-'+id,shape,transform:t,physics:'solid',material:'v14-collision',policy:surfacePolicy()})}
 function collisionBox(m,x,y,z,w,h,d,id){spec(id,{type:'box',size:[w,h,d]},transform(m,x,y,z))}
@@ -221,9 +224,9 @@ function sign(m,x,y,z,hex,ry=0){const sm=C(m,x,y,z,ry);bx(sm,'iron',0,0,0.42,0.0
 function awning(m,x,y,z,w,hex){const dep=1.2;const g=new THREE.PlaneGeometry(w,dep,8,2);g.rotateX(-PI/2);g.translate(0,0,dep/2);const p=g.attributes.position;for(let i=0;i<p.count;i++)p.setY(i,-p.getZ(i)*0.45);g.computeVertexNormals();
   add(m,'cloth',g,M(x,y,z),col(hex));bx(m,'cloth',x,y-dep*0.45-0.08,z+dep,w,0.16,0.02,col(hex).multiplyScalar(0.9))}
 function gy(m,x,z){const v=new THREE.Vector3(x,0,z).applyMatrix4(m);return H(v.x,v.z)-v.y}
-function barrel(m,x,z,s=1){const y0=gy(m,x,z);m=C(m,0,y0,0);add(m,'planks',new THREE.CylinderGeometry(0.3*s,0.3*s,0.85*s,12),M(x,0.42*s,z),col('#a0754e'));for(const y of[0.15,0.7])add(m,'iron',new THREE.CylinderGeometry(0.31*s,0.31*s,0.04,12),M(x,y*s,z))}
-function crate(m,x,z,s=0.6,ry=0){m=C(m,0,gy(m,x,z),0);bx(m,'planks',x,s/2,z,s,s,s,col('#b08a5c'),ry);bx(m,'wood',x,s/2,z,s+0.02,0.06,s+0.02,TIMBER(),ry)}
-function plant(m,x,y,z,s=1,fl){if(y===0)y=gy(m,x,z);add(m,'paint',new THREE.CylinderGeometry(0.2*s,0.15*s,0.3*s,10),M(x,y+0.15*s,z),col('#c66a44'));for(let i=0;i<4;i++)add(m,'leaf',ICO,M(x+R(-0.12,0.12)*s,y+(0.4+R(0,0.15))*s,z+R(-0.12,0.12)*s,0,0,0,0.18*s,0.16*s,0.18*s),col(pick(['#6aa64c','#7cb858']),0.05));
+function barrel(m,x,z,s=1){const y0=gy(m,x,z);m=C(m,0,y0,0);propCylinder(m,x,0.425*s,z,0.31*s,0.85*s,'barrel');add(m,'planks',new THREE.CylinderGeometry(0.3*s,0.3*s,0.85*s,12),M(x,0.42*s,z),col('#a0754e'));for(const y of[0.15,0.7])add(m,'iron',new THREE.CylinderGeometry(0.31*s,0.31*s,0.04,12),M(x,y*s,z))}
+function crate(m,x,z,s=0.6,ry=0){m=C(m,0,gy(m,x,z),0);propBox(m,x,s/2,z,s+.02,s,s+.02,'crate',ry);bx(m,'planks',x,s/2,z,s,s,s,col('#b08a5c'),ry);bx(m,'wood',x,s/2,z,s+0.02,0.06,s+0.02,TIMBER(),ry)}
+function plant(m,x,y,z,s=1,fl){if(y===0)y=gy(m,x,z);propCylinder(m,x,y+0.15*s,z,.2*s,.3*s,'planter');add(m,'paint',new THREE.CylinderGeometry(0.2*s,0.15*s,0.3*s,10),M(x,y+0.15*s,z),col('#c66a44'));for(let i=0;i<4;i++)add(m,'leaf',ICO,M(x+R(-0.12,0.12)*s,y+(0.4+R(0,0.15))*s,z+R(-0.12,0.12)*s,0,0,0,0.18*s,0.16*s,0.18*s),col(pick(['#6aa64c','#7cb858']),0.05));
   if(fl)for(let i=0;i<5;i++)add(m,'paint',SPH,M(x+R(-0.18,0.18)*s,y+(0.5+R(0,0.15))*s,z+R(-0.18,0.18)*s,0,0,0,0.05,0.05,0.05),col(fl))}
 
 /* ---------- one builder for every slot ---------- */
@@ -265,10 +268,11 @@ function extras(t,m,b,top,Hr,o,rc,dep,gh,plinth){const w=b.w,d=b.d,T=o.T;
     const ff=faceOf(tm,tw,tw,'f');archDoor(ff,0,plinth,1.7,2.9,c,col('#5f8aa0'));archWin(ff,0,gh+1.2,1.0,1.9,c);archWin(ff,0,gh+4.4,0.8,1.4,c);
     hip(tm,tw+0.9,5.0,th+0.27,'#d86a40',T);flag(tm,0,th+5.3,0,'#3f7fa8',2.2);bx(ff,'cloth',-1.45,gh+0.9,0.06,0.7,2.4,0.02,col('#3f7fa8'));bx(ff,'cloth',1.45,gh+0.9,0.06,0.7,2.4,0.02,col('#3f7fa8'));
     for(const s of[-1,1])bx(ff,'iron',s*1.45,gh+2.15,0.1,0.85,0.04,0.04);
-    for(const s of[-1,1]){const g0=gy(m,s*3.6,d/2+2.6);const nm=C(m,s*3.6,g0,d/2+2.6);for(const sx of[-0.7,0.7])post(nm,sx,0,2.1,0,0.12,0.12,T);bx(nm,'planks',0,1.45,0,1.5,1.0,0.08,col('#9a7350'));
+    for(const s of[-1,1]){const g0=gy(m,s*3.6,d/2+2.6);const nm=C(m,s*3.6,g0,d/2+2.6);propBox(nm,0,1.05,0,1.62,2.1,.14,'noticeboard');for(const sx of[-0.7,0.7])post(nm,sx,0,2.1,0,0.12,0.12,T);bx(nm,'planks',0,1.45,0,1.5,1.0,0.08,col('#9a7350'));
       for(const sx of[-1,1])bx(nm,'wood',0,1.45+sx*0.53,0,1.62,0.07,0.12,T);for(let i=0;i<5;i++)bx(nm,'paint',-0.5+(i%3)*0.4+R(-0.03,0.03),1.62-Math.floor(i/3)*0.42,0.05,0.28,0.32,0.01,col('#f5ecd6'),0,0,R(-0.1,0.1))}
     {const g0=gy(m,0,d/2+2.2),drop=plinth-g0,k=Math.min(5,Math.max(2,Math.ceil(drop/0.17)));for(let i=0;i<k;i++){const hh=(i+1)*drop/k;collisionBox(m,0,g0+hh/2-.05,d/2+.78+(k-1-i)*.34,3.2-i*.12,hh+.1,.36,activeId+'-guild-step-'+i);bx(m,'stone',0,g0+hh/2-0.05,d/2+0.78+(k-1-i)*0.34,3.2-i*0.12,hh+0.1,0.36,col('#e6e0d6'))}}}
   if(t==='arcane'){const r=1.9,tx=w/2-1.3,tz=-d/2+1.3,th=top+Hr+4.5,c='#ece6f2',tm=C(m,tx,0,tz),cc=col(c);
+    propCylinder(tm,0,(th-dep)/2,0,r*1.04,th+dep,'arcane-tower');
     add(tm,'stone',gcache('rt',()=>new THREE.CylinderGeometry(r,r*1.04,1,22,8)),M(0,(th-dep)/2,0,0,0,0,1,th+dep,1),cc);
     for(const y of[top,top+Hr+1.2])add(tm,'stone',new THREE.CylinderGeometry(r+0.1,r+0.1,0.18,22),M(0,y,0),cc.clone().multiplyScalar(1.03));
     for(let k=0;k<4;k++)for(const[y,ww,hh,off]of[[1.4,0.6,1.1,0],[top+0.7,0.62,1.2,PI/4],[top+Hr+1.8,0.6,1.1,0]]){const a=k*PI/2+off;archWin(C(tm,Math.sin(a)*r,0,Math.cos(a)*r,a),0,y,ww,hh,c,0.03,'brass')}
@@ -278,25 +282,25 @@ function extras(t,m,b,top,Hr,o,rc,dep,gh,plinth){const w=b.w,d=b.d,T=o.T;
     add(tm,'brass',SPH,M(0,th+0.3+rh+0.12,0,0,0,0,0.15,0.15,0.15));flag(tm,0,th+0.3+rh+0.2,0,'#d8705a',1.6)}
   if(t==='guard'){const tw=2.9,th=top+5,tm=C(m,-w/2+1.45,0,-d/2+1.45),c='#e2ddd4';stoneTower(tm,tw,-dep,th,c,{bands:[top],faces:['f','l','r','b'],wins:[[top+1.6,0.5,1.0]]});
     hip(tm,tw+0.8,2.8,th+0.27,'#cf6a40',T);flag(tm,0,th+3.0,0,'#3f7fa8',1.6)}
-  if(t==='smithy'){const fm=faceOf(m,w,d,'r');const am=C(fm,-d*0.15,0,0);add(am,'stone',new THREE.CylinderGeometry(1.3,1.4,1.8,14,1,false,0,PI),M(0,plinth+0.9,0,PI/2),col('#cfc8bc'));add(am,'stone',new THREE.CylinderGeometry(0.75,0.75,1.0,12,1,false,0,PI),M(0,plinth+0.55,0.4,PI/2),col('#3a302a'));
+  if(t==='smithy'){const fm=faceOf(m,w,d,'r');const am=C(fm,-d*0.15,0,0);propBox(am,0,plinth+.9,.25,2.8,1.8,1.1,'forge');add(am,'stone',new THREE.CylinderGeometry(1.3,1.4,1.8,14,1,false,0,PI),M(0,plinth+0.9,0,PI/2),col('#cfc8bc'));add(am,'stone',new THREE.CylinderGeometry(0.75,0.75,1.0,12,1,false,0,PI),M(0,plinth+0.55,0.4,PI/2),col('#3a302a'));
     bx(am,'stone',0,(top+Hr+2.2-dep)/2,-0.5,0.95,top+Hr+2.2+dep,0.95,col('#d4cdc2'));bx(am,'stone',0,top+Hr+2.25,-0.5,1.15,0.14,1.15,col('#cfc8bc'));for(let i=0;i<6;i++){const k=i/5;add(am,'smoke',SPH,M(0.3+k*1.6,top+Hr+2.7+k*3.2,-0.5-k*0.6,0,0,0,0.4+k*0.7,0.32+k*0.55,0.4+k*0.7),col(i%2?'#f2f2f4':'#e2e4ea'))}
     const ff=faceOf(m,w,d,'f');bx(ff,'planks',w*0.28,gh+0.35,0.12,1.8,0.5,0.06,col('#9a7350'));bx(ff,'iron',w*0.28-0.05,gh+0.35,0.16,0.07,0.32,0.03);bx(ff,'iron',w*0.28+0.08,gh+0.47,0.16,0.28,0.11,0.04);
-    barrel(m,w/2-0.6,d/2+0.6);{const g0=gy(m,-w*0.25,d/2+1.0);add(m,'iron',UNIT,M(-w*0.25,g0+0.57,d/2+1.0,0,0,0,0.7,0.3,0.26));bx(m,'wood',-w*0.25,g0+0.21,d/2+1.0,0.45,0.42,0.45,T)}}
+    barrel(m,w/2-0.6,d/2+0.6);{const g0=gy(m,-w*0.25,d/2+1.0);propBox(m,-w*.25,g0+.36,d/2+1,.7,.72,.45,'anvil');add(m,'iron',UNIT,M(-w*0.25,g0+0.57,d/2+1.0,0,0,0,0.7,0.3,0.26));bx(m,'wood',-w*0.25,g0+0.21,d/2+1.0,0.45,0.42,0.45,T)}}
   if(t==='workshop'){const fm=faceOf(m,w,d,'f'),dp=1.6,pit=0.36,yH=gh-0.1,yu=z=>yH-z*Math.tan(pit),pz=dp-0.25;
     strip(fm,'wood',0,yH-0.24,0.1,w-0.5,0.2,0.18,T);const xs=w>7?[-w/2+0.35,0,w/2-0.35]:[-w/2+0.35,w/2-0.35];
     const yb=z=>yu(z)-0.13/Math.cos(pit),kb=gcache('kb',()=>{const s=new THREE.Shape();s.moveTo(0,0);s.lineTo(0.7,0);s.lineTo(0.7,-0.1);s.quadraticCurveTo(0.12,-0.12,0,-0.7);s.closePath();return new THREE.ExtrudeGeometry(s,{depth:0.12,bevelEnabled:false,curveSegments:6})});
-    for(const x of xs){const g0=gy(fm,x,pz);post(fm,x,g0-0.1,yb(pz)-0.2,pz,0.2,0.2,T);bx(fm,'stone',x,g0+0.05,pz,0.34,0.14,0.34,col('#ddd6cc'));
+    for(const x of xs){const g0=gy(fm,x,pz);propBox(fm,x,(g0+yb(pz)-.2)/2,pz,.2,yb(pz)-.2-g0,.2,'porch-post');post(fm,x,g0-0.1,yb(pz)-0.2,pz,0.2,0.2,T);bx(fm,'stone',x,g0+0.05,pz,0.34,0.14,0.34,col('#ddd6cc'));
       if(x<-0.1)add(fm,'wood',kb,M(x,yb(pz)-0.2,pz-0.06),T);else if(x>0.1)add(fm,'wood',kb,M(x,yb(pz)-0.2,pz+0.06,PI),T)}
     strip(fm,'wood',0,yb(pz)-0.1,pz,w-0.2,0.2,0.2,T);roofSlope(fm,w+0.2,0,dp+0.35,yH,pit,rc,{T,tails:0.12,Lw:w,barge:true});
-    {const g0=gy(fm,-w*0.2,1.0);for(let i=0;i<5;i++)bx(fm,'planks',-w*0.2,g0+0.06+i*0.11,1.0,2.4,0.1,0.22,col('#c49a6c'),R(-0.05,0.05))}
-    {const x=w*0.2,g1=gy(fm,x,1.1);bx(fm,'planks',x,g1+0.82,1.1,1.6,0.08,0.7,col('#b8905e'));for(const a of[-1,1])for(const c of[-1,1])post(fm,x+a*0.7,g1,g1+0.78,1.1+c*0.28,0.08,0.08,T)}}
-  if(t==='restaurant'||t==='inn'){for(let i=0;i<(t==='inn'?2:3);i++){const x=-w/2+1.6+i*2.4,g0=gy(m,x,d/2+2.0);add(m,'wood',new THREE.CylinderGeometry(0.5,0.5,0.06,14),M(x,g0+0.75,d/2+2.0),col('#a07850'));add(m,'wood',CYL,M(x,g0+0.37,d/2+2.0,0,0,0,0.06,0.74,0.06),T);
-    for(const s of[-1,1]){bx(m,'wood',x+s*0.75,g0+0.45,d/2+2.0,0.38,0.06,0.38,col('#a07850'));for(const a of[-1,1])for(const b2 of[-1,1])bx(m,'wood',x+s*0.75+a*0.15,g0+0.22,d/2+2.0+b2*0.15,0.04,0.44,0.04,T)}}if(t==='inn')barrel(m,w/2-0.5,d/2+0.6)}
-  if(t==='barn'){for(let i=0;i<3;i++){const z=-d/2+1.5+i*1.4,g0=gy(m,w/2+1.2,z);add(m,'paint',new THREE.CylinderGeometry(0.6,0.6,1.1,14),M(w/2+1.2,g0+0.6,z,0,0,PI/2),col('#e2c46a'))}}
-  if(t==='house_s'||t==='house_m'){if(rng()<0.35){const fm=faceOf(m,w,d,'l');const g0=gy(fm,0,0.3);for(let r=0;r<4;r++)for(let i=0;i<6;i++)add(fm,'wood',CYL,M(-0.7+i*0.28,g0+0.12+r*0.22,0.3,0,PI/2,0,0.11,0.5,0.11),col(pick(['#a07850','#b08a60','#8f6a48'])))}}
+    {const g0=gy(fm,-w*0.2,1.0);propBox(fm,-w*.2,g0+.28,1,2.4,.56,.22,'lumber');for(let i=0;i<5;i++)bx(fm,'planks',-w*0.2,g0+0.06+i*0.11,1.0,2.4,0.1,0.22,col('#c49a6c'),R(-0.05,0.05))}
+    {const x=w*0.2,g1=gy(fm,x,1.1);propBox(fm,x,g1+.43,1.1,1.6,.86,.7,'workbench');bx(fm,'planks',x,g1+0.82,1.1,1.6,0.08,0.7,col('#b8905e'));for(const a of[-1,1])for(const c of[-1,1])post(fm,x+a*0.7,g1,g1+0.78,1.1+c*0.28,0.08,0.08,T)}}
+  if(t==='restaurant'||t==='inn'){for(let i=0;i<(t==='inn'?2:3);i++){const x=-w/2+1.6+i*2.4,g0=gy(m,x,d/2+2.0);propCylinder(m,x,g0+.39,d/2+2,.5,.78,'table');add(m,'wood',new THREE.CylinderGeometry(0.5,0.5,0.06,14),M(x,g0+0.75,d/2+2.0),col('#a07850'));add(m,'wood',CYL,M(x,g0+0.37,d/2+2.0,0,0,0,0.06,0.74,0.06),T);
+    for(const s of[-1,1]){propBox(m,x+s*.75,g0+.24,d/2+2,.38,.48,.38,'stool');bx(m,'wood',x+s*0.75,g0+0.45,d/2+2.0,0.38,0.06,0.38,col('#a07850'));for(const a of[-1,1])for(const b2 of[-1,1])bx(m,'wood',x+s*0.75+a*0.15,g0+0.22,d/2+2.0+b2*0.15,0.04,0.44,0.04,T)}}if(t==='inn')barrel(m,w/2-0.5,d/2+0.6)}
+  if(t==='barn'){for(let i=0;i<3;i++){const z=-d/2+1.5+i*1.4,g0=gy(m,w/2+1.2,z);propBox(m,w/2+1.2,g0+.6,z,1.1,1.2,1.2,'hay');add(m,'paint',new THREE.CylinderGeometry(0.6,0.6,1.1,14),M(w/2+1.2,g0+0.6,z,0,0,PI/2),col('#e2c46a'))}}
+  if(t==='house_s'||t==='house_m'){if(rng()<0.35){const fm=faceOf(m,w,d,'l');const g0=gy(fm,0,0.3);propBox(fm,0,g0+.46,.3,1.62,.92,.5,'firewood');for(let r=0;r<4;r++)for(let i=0;i<6;i++)add(fm,'wood',CYL,M(-0.7+i*0.28,g0+0.12+r*0.22,0.3,0,PI/2,0,0.11,0.5,0.11),col(pick(['#a07850','#b08a60','#8f6a48'])))}}
 }
 
-function stall(m,b){const T=TIMBER();collisionBox(m,0,.45,.45,2.6,.9,.7,b.id+'-counter');for(const[i,j]of[[-1,-1],[1,-1],[-1,1],[1,1]])bx(m,'wood',i*1.3,1.15,j*0.8,0.09,2.3,0.09,T);bx(m,'planks',0,0.45,0.45,2.6,0.9,0.7,col('#b08a5c'));
+function stall(m,b){const T=TIMBER();collisionBox(m,0,.45,.45,2.6,.9,.7,b.id+'-counter');for(const[i,j]of[[-1,-1],[1,-1],[-1,1],[1,1]]){propBox(m,i*1.3,1.15,j*.8,.09,2.3,.09,'stall-post');bx(m,'wood',i*1.3,1.15,j*0.8,0.09,2.3,0.09,T);}bx(m,'planks',0,0.45,0.45,2.6,0.9,0.7,col('#b08a5c'));
   const c=pick(['#d9584a','#e0a040','#5aa0a0','#8ab060','#c07ab0']);const g=new THREE.PlaneGeometry(3.0,2.0,6,2);g.rotateX(-PI/2);const p=g.attributes.position;for(let i=0;i<p.count;i++)p.setY(i,-p.getZ(i)*0.22);g.computeVertexNormals();add(m,'cloth',g,M(0,2.4,0),col(c));
   const gc=pick([['#d8503c','#86b84e','#f0c442'],['#c98a4a','#d9a060','#b8763c'],['#7d6aa8','#4f8a8a','#e6dcc8']]);for(let i=0;i<10;i++)add(m,'paint',SPH,M(-1.0+(i%5)*0.5,0.98,0.3+Math.floor(i/5)*0.3,0,0,0,0.13,0.09,0.13),col(pick(gc)))}
 
@@ -304,7 +308,7 @@ function stall(m,b){const T=TIMBER();collisionBox(m,0,.45,.45,2.6,.9,.7,b.id+'-c
 function mergeBatch(list){let nv=0,ni=0;for(const g of list){nv+=g.attributes.position.count;ni+=g.index?.count??g.attributes.position.count}const pos=new Float32Array(nv*3),norm=new Float32Array(nv*3),uv=new Float32Array(nv*2),color=new Float32Array(nv*3),idx=new (nv>65535?Uint32Array:Uint16Array)(ni);let v=0,k=0;for(const g of list){const n=g.attributes.position.count;pos.set(g.attributes.position.array,v*3);norm.set(g.attributes.normal.array,v*3);uv.set(g.attributes.uv.array,v*2);color.set(g.attributes.color.array,v*3);if(g.index)for(const i of g.index.array)idx[k++]=v+i;else for(let i=0;i<n;i++)idx[k++]=v+i;v+=n;g.dispose()}const g=new THREE.BufferGeometry();for(const [key,a,size] of [['position',pos,3],['normal',norm,3],['uv',uv,2],['color',color,3]])g.setAttribute(key,new THREE.BufferAttribute(a,size));g.setIndex(new THREE.BufferAttribute(idx,1));g.computeBoundingSphere();return g}
 function flush(){for(const [key,list] of Object.entries(BATCH)){const ms=new THREE.Mesh(mergeBatch(list),MT[key]);ms.castShadow=!['glass','smoke','cloth'].includes(key);ms.receiveShadow=true;root.add(ms)}BATCH={}}
 const chunks=new Map();for(const b of L.buildings){const key=Math.floor(b.x/72)+','+Math.floor(b.z/72);if(!chunks.has(key))chunks.set(key,[]);chunks.get(key).push(b)}
-let done=0;for(const bs of chunks.values()){for(const b of bs){activeId=b.id;rng=mulberry32(([...b.id].reduce((a,c)=>a*31+c.charCodeAt(0),7))>>>0);build(b);done++}flush();progress(done/L.buildings.length);await yieldFrame()}
+let done=0;for(const bs of chunks.values()){for(const b of bs){activeId=b.id;propIndex=0;rng=mulberry32(([...b.id].reduce((a,c)=>a*31+c.charCodeAt(0),7))>>>0);build(b);done++}flush();progress(done/L.buildings.length);await yieldFrame()}
 rng=mulberry32(99);
 const paveM=new THREE.MeshStandardMaterial({map:TX.pave,roughness:0.95,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
 const dirtM=new THREE.MeshStandardMaterial({color:'#c9b088',roughness:1,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
@@ -316,7 +320,7 @@ for(const[k,s]of Object.entries(L.streets)){const cv=new THREE.CatmullRomCurve3(
   const ms=new THREE.Mesh(g,s.kind==='dirt'?dirtM:paveM);ms.receiveShadow=true;root.add(ms)}
 function disc(x,z,rx,rz,flat){const g=new THREE.CircleGeometry(1,48);g.rotateX(-PI/2);const p=g.attributes.position,u=g.attributes.uv;for(let i=0;i<p.count;i++){const X=x+p.getX(i)*rx,Z=z+p.getZ(i)*rz;p.setXYZ(i,X,(flat??H(X,Z))+0.08,Z);u.setXY(i,X/2.4,Z/2.4)}g.computeVertexNormals();const ms=new THREE.Mesh(g,paveM);ms.receiveShadow=true;root.add(ms)}
 disc(SQ.x,SQ.z,SQ.rx+0.5,SQ.rz+0.5);for(const o of L.open)disc(o.x,o.z,o.r,o.r);
-{BASE=SQH;const fm=M(SQ.x,SQH,SQ.z);collisionCylinder(fm,0,.37,0,3.1,.75,'fountain');add(fm,'stone',new THREE.CylinderGeometry(2.9,3.1,0.75,28),M(0,0.37,0),col('#e8e2d8'));add(fm,'glass',new THREE.CylinderGeometry(2.6,2.6,0.05,28),M(0,0.7,0),col('#a8d4e0'));
+{BASE=SQH;const fm=M(SQ.x,SQH,SQ.z);collisionCylinder(fm,0,.37,0,3.1,.75,'fountain');collisionCylinder(fm,0,1.1,0,.5,2.2,'fountain-column');collisionCylinder(fm,0,2.2,0,1.1,.4,'fountain-basin');add(fm,'stone',new THREE.CylinderGeometry(2.9,3.1,0.75,28),M(0,0.37,0),col('#e8e2d8'));add(fm,'glass',new THREE.CylinderGeometry(2.6,2.6,0.05,28),M(0,0.7,0),col('#a8d4e0'));
   add(fm,'stone',new THREE.CylinderGeometry(0.35,0.5,2.2,14),M(0,1.1,0),col('#efe9df'));add(fm,'stone',new THREE.CylinderGeometry(1.1,0.5,0.4,18),M(0,2.2,0),col('#efe9df'))}
 for(const f of L.fields){const g=new THREE.PlaneGeometry(f.w,f.d,Math.ceil(f.w/2),Math.ceil(f.d/2));g.rotateX(-PI/2);const p=g.attributes.position,cl=new Float32Array(p.count*3);
   const cc=pick([['#e0c86a','#cdb45a'],['#a6c86a','#92b45c'],['#c8a46a','#b08c58']]);const ca=new THREE.Color(cc[0]),cb=new THREE.Color(cc[1]);const c=Math.cos(f.a),s=Math.sin(f.a);
