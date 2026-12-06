@@ -1,7 +1,7 @@
 // NPC visual projection of the existing scheduler and actual world affordance.
 // No lab stage, FX, camera, collision, inventory or scheduler ownership.
 import {loadResidentGestureRegistry} from './gesture-registry.js';
-import {applyGestureTargets,captureGesturePose,blendGesturePose} from './gesture-retarget.js';
+import {applyGestureTargets,captureGesturePose,blendGesturePose,gestureRigMetrics,gesturePalmFrame} from './gesture-retarget.js';
 import {mountWeapon} from './avatar-motion.js';
 import {solveGroundHinge,groundLegDistance} from './studio-integration.js';
 const clamp=x=>Math.max(0,Math.min(1,x));
@@ -16,6 +16,12 @@ export function selectResidentGesture({activity,social,contact,speed=0,time=0,se
   if(elapsed<.7)return {id:'claude.life.toHammer',time:elapsed,kind:'hammer'};
   if(remaining<.6)return {id:'claude.life.fromHammer',time:.6-remaining,kind:'hammer'};
   return {id:'claude.life.hammer',time:Math.max(0,elapsed-.7),kind:'hammer'};
+ }
+ if(activity.kind==='rest'&&contact?.kind==='seat'){
+  const elapsed=Math.max(0,activity.elapsed??0),remaining=activity.remaining??Infinity;
+  if(elapsed<1.5)return {id:'claude.life.sit',time:elapsed,kind:'seat'};
+  if(remaining<1.3)return {id:'claude.life.stand',time:1.3-remaining,kind:'seat'};
+  return {id:contact.reading?'claude.life.read':'claude.life.seatIdle',time:elapsed-1.5,kind:'seat'};
  }
  if(activity.kind==='rest')return {id:seed<.5?'claude.social.clasp':'claude.social.idle',time,kind:'rest'};
  // No fake hammer/carry/reading for unsupported occupations or missing props.
@@ -49,10 +55,32 @@ function footSolver(T,actor,side,target,rotation,pole){
  knee.quaternion.copy(result.knee);
  foot.quaternion.copy(foot.parent.getWorldQuaternion(new T.Quaternion()).invert().multiply(rotation));
 }
+// The book is a presentation prop, not an inventory item. The stool already
+// exists in the world; no second chair or collider is spawned.
+function readingBook(T,actor){
+ if(!T.BoxGeometry)return null;
+ const group=new T.Group(),cover=new T.MeshStandardMaterial({color:0x6b2f3a,roughness:.9}),paper=new T.MeshStandardMaterial({color:0xe6d6b3,roughness:1});
+ const geos=[];
+ for(const side of [-1,1]){
+  const half=new T.Group();half.rotation.y=-side*.22;
+  for(const [w,h,d,mat,x,z] of [[.12,.17,.008,cover,side*.062,-.004],[.112,.16,.012,paper,side*.062,.006]]){
+   const geom=new T.BoxGeometry(w,h,d);geos.push(geom);const mesh=new T.Mesh(geom,mat);mesh.position.set(x,0,z);half.add(mesh);
+  }
+  group.add(half);
+ }
+ actor.group.add(group);group.name='resident-reading-book';group.visible=false;
+ return {update(){
+  const l=gesturePalmFrame(T,actor,'left'),r=gesturePalmFrame(T,actor,'right');
+  const mid=l.position.clone().add(r.position).multiplyScalar(.5);
+  const n=new T.Vector3(0,Math.sin(.95),-Math.cos(.95)),right=new T.Vector3(1,0,0),up=new T.Vector3().crossVectors(n,right).normalize();
+  group.position.copy(actor.group.worldToLocal(mid)).addScaledVector(n,.02);
+  group.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(right.negate(),up.negate(),n));group.visible=true;
+ },hide(){group.visible=false;},dispose(){group.removeFromParent();for(const g of geos)g.dispose();cover.dispose();paper.dispose();}};
+}
 export function createResidentGestureDriver(T,actor){
- let library=null,loading=null,retryAt=0,active=null,age=0,lastPose=null,fade=0,tools=null;
+ let library=null,loading=null,retryAt=0,active=null,age=0,lastPose=null,fade=0,tools=null,book=null;
  const samplers=new Map();
- function suspend(){tools?.show(false);active=null;lastPose=null;fade=0;actor.residentGestureStatus=null;}
+ function suspend(){tools?.show(false);book?.hide();active=null;lastPose=null;fade=0;actor.residentGestureStatus=null;}
  function update(dt,t,enabled){
   const input=actor.residentActivity;
   if(!enabled||!input){suspend();return;}
@@ -60,7 +88,7 @@ export function createResidentGestureDriver(T,actor){
   const contact=actor.residentWorkContact;
   const selection=selectResidentGesture({activity:input,social,contact,speed:actor.speed,time:t,seed});
   if(!selection){
-   tools?.show(false);actor.residentGestureStatus=null;
+   tools?.show(false);book?.hide();actor.residentGestureStatus=null;
    if(lastPose&&fade>0){fade=Math.max(0,fade-dt/.2);blendGesturePose(actor,lastPose,smooth(fade));}
    if(!fade){active=null;lastPose=null;}
    return;
@@ -72,17 +100,32 @@ export function createResidentGestureDriver(T,actor){
   const record=library.get(selection.id);if(!record){suspend();return;}
   if(active!==selection.id){active=selection.id;age=0;}else age+=dt;
   if(selection.kind==='hammer'&&!tools){tools=workTools(T,actor);if(!tools){suspend();return;}}
-  let sample=samplers.get(record.id);if(!sample){sample=library.sample(record.id);samplers.set(record.id,sample);}
+  const seated=selection.kind==='seat',scale=actor.group.scale.x,seatHeight=seated?(contact.contact[1]-actor.group.position.y)/scale:null;
+  // Reject unsupported seat heights or an approach offset too large for the
+  // measured rig. The safe standing base remains authoritative on failure.
+  const seatDistance=seated?Math.hypot(contact.contact[0]-actor.group.position.x,contact.contact[2]-actor.group.position.z)/scale:0;
+  if(seated&&(!Number.isFinite(seatHeight)||seatHeight<.30||seatHeight>.66||seatDistance<.3||seatDistance>.92)){suspend();return;}
+  const key=seated?record.id+'@'+contact.id+':'+seatHeight.toFixed(3):record.id;
+  let sample=samplers.get(key);
+  if(!sample){sample=library.sample(record.id,seated?{...gestureRigMetrics(T,actor),seatHeight}:{});samplers.set(key,sample);}
   const base=captureGesturePose(actor),root=actor.group.position.clone();
-  const motionTime=selection.kind==='hammer'?selection.time:age%(record.duration+.25);
-  applyGestureTargets(T,actor,sample(motionTime),record,(...args)=>footSolver(T,...args),{upperBodyOnly:selection.kind!=='hammer'});
+  const motionTime=selection.kind==='hammer'||seated?selection.time:age%(record.duration+.25);
+  const channels=sample(motionTime);
+  if(seated){
+   // The chair's top is fixed world geometry. Translate the seated pelvis and
+   // both foot targets relative to the validated standing approach, not root.
+   const weight=clamp(-channels.hip[2]/.23),shift=(seatDistance-.23)*weight;
+   channels.hip[2]-=shift;channels.lf[2]-=shift;channels.rf[2]-=shift;
+  }
+  applyGestureTargets(T,actor,channels,record,(...args)=>footSolver(T,...args),{upperBodyOnly:selection.kind!=='hammer'&&!seated});
   fade=Math.min(1,fade+dt/.22);
   blendGesturePose(actor,base,1-smooth(fade));
   actor.group.updateWorldMatrix(true,true);
   tools?.show(selection.kind==='hammer');
+  if(record.id==='claude.life.read'){book??=readingBook(T,actor);book?.update();}else book?.hide();
   const tip=selection.kind==='hammer'&&tools?tools.face.getWorldPosition(new T.Vector3()):null;
-  actor.residentGestureStatus={clip:record.id,kind:selection.kind,jobId:input.jobId,contactId:selection.kind==='hammer'?contact.id:null,rootDrift:root.distanceTo(actor.group.position),toolVisible:selection.kind==='hammer',tip:tip?.toArray()??null};
+  actor.residentGestureStatus={clip:record.id,kind:selection.kind,jobId:input.jobId,contactId:selection.kind==='hammer'||seated?contact.id:null,rootDrift:root.distanceTo(actor.group.position),toolVisible:selection.kind==='hammer',bookVisible:record.id==='claude.life.read'&&!!book,tip:tip?.toArray()??null,seatHip:seated?actor.B.pelvis.getWorldPosition(new T.Vector3()).toArray():null};
   lastPose=captureGesturePose(actor);
  }
- return {update,suspend,dispose(){suspend();tools?.dispose();tools=null;}};
+ return {update,suspend,dispose(){suspend();tools?.dispose();book?.dispose();tools=book=null;}};
 }

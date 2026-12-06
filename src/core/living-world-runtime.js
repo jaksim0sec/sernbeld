@@ -119,7 +119,12 @@ export function createLivingWorldRuntime({save,getDefinitions,regionId,residents
    if(!managed.has(id))return null;
    const n=save.data.npcStates?.[id],a=n?.currentAction;
    const j=a&&save.data.livingWorld.scheduler.find(j=>j.id===a.id&&j.npcId===id);
-   return j?{jobId:j.id,actionId:j.actionId,phase:j.status,kind:j.plan.activity??a.kind,placeId:j.plan.placeId??null,travel:!!j.plan.route,startTick:j.startTick,dueTick:j.dueTick,elapsed:Math.max(0,(j.status==='paused'?j.pausedAt:save.data.livingWorld.worldTick)-j.startTick),remaining:j.status==='paused'?j.remainingTicks:Math.max(0,j.dueTick-save.data.livingWorld.worldTick)}: {jobId:null,phase:'decision',kind:'idle',placeId:null,travel:false};
+   if(!j)return {jobId:null,phase:'decision',kind:'idle',placeId:null,travel:false};
+   const tick=save.data.livingWorld.worldTick,raw=(clock.day-1)*1440+clock.hour*60;
+   const fraction=lastResult.ok&&!pending&&Math.floor(raw)===tick?raw-tick:0;
+   const remaining=j.status==='paused'?j.remainingTicks:Math.max(0,j.dueTick-tick-fraction);
+   const duration=j.plan.route?.duration??registry.get('actions',j.actionId)?.duration??0;
+   return {jobId:j.id,actionId:j.actionId,phase:j.status,kind:j.plan.activity??a.kind,placeId:j.plan.placeId??null,travel:!!j.plan.route,startTick:j.startTick,dueTick:j.dueTick,elapsed:Math.max(0,duration-remaining),remaining};
   },
   conversationsEnabled:conversation.enabled,groupFor:conversation.groupFor,leaveGroup:conversation.leaveNpc,clearGroups:conversation.clear,
   updateConversations:args=>conversation.update({...args,regionId,npcs:(args.npcs??[]).map(n=>({...n,role:known.get(n.id)?.dialogueRole??known.get(n.id)?.role??registry.get('profiles',n.id)?.roleId}))}),

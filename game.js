@@ -53466,7 +53466,10 @@ var Townsfolk = class {
         this.queueWander(n);
       }
       if(managed&&groupId&&n.social&&!speakingToPlayer&&!moving)this.faceConversation(n,dt);
-      const workContact=managed&&n.managedActivity?.kind==='work'&&!n.managedActivity.travel&&n.managedActivity.phase==='running'&&!speakingToPlayer&&!groupId?this.workContacts?.[n.managedActivity.placeId]:null;
+      const candidateContact=managed&&this.workContacts?.[n.managedActivity?.placeId];
+      const activityKind=n.managedActivity?.kind;
+      const workContact=candidateContact&&(!candidateContact.actorId||candidateContact.actorId===n.def.id)&&!n.managedActivity.travel&&n.managedActivity.phase==='running'&&!speakingToPlayer&&!groupId&&
+        (candidateContact.kind==='work'&&activityKind==='work'||candidateContact.kind==='seat'&&activityKind==='rest')?candidateContact:null;
       if(workContact&&Math.hypot(n.x-workContact.position[0],n.z-workContact.position[1])<.04)n.yaw=turn(n.yaw,workContact.facing,dt*5);
       n.speed += ((moving ? movingSpeed : 0) - n.speed) * Math.min(1, dt * 8);
       const dxCam = n.x - camPos.x, dzCam = n.z - camPos.z;
@@ -56312,8 +56315,32 @@ async function boot() {
       });
       if(valid){
         region.places.workshop=valid;
-        town.workContacts.workshop={id:a.id,kind:a.kind,slot:'anvil',position:valid,contact:a.contact,facing:Math.atan2(a.contact[0]-valid[0],a.contact[2]-valid[1])};
+        town.workContacts.workshop={id:a.id,kind:a.kind,slot:'anvil',actorId:'starter-smith-01',position:valid,contact:a.contact,facing:Math.atan2(a.contact[0]-valid[0],a.contact[2]-valid[1])};
       }
+    }
+  }
+  if(region.townV14){
+    // One authored, capacity-one stool assigned to the cook's existing rest
+    // schedule. No other NPC may select this reserved place through its role.
+    const town=region.townV14,nav=town.nav,key='rest_starter-cook-01',origin=region.places[key],home=region.places.home_restaurant,work=region.places.restaurant;
+    let attempts=0;
+    for(const p of region.placements){
+      const a=p.contactAnchor;if(a?.kind!=='seat'||a.buildingId!=='restaurant_01'||a.capacity!==1)continue;
+      const candidates=a.approaches.filter((_,i)=>i<5).flatMap(c=>{
+        const dx=c.position[0]-a.contact[0],dz=c.position[2]-a.contact[2],d=Math.hypot(dx,dz);
+        return d>1e-6?[.65,.75,.85].map(r=>[a.contact[0]+dx/d*r,a.contact[2]+dz/d*r]):[];
+      });
+      for(const pt of candidates){
+        const q=nav.outdoorPoint(...pt);
+        if(!q||playerContacts(q.x,q.z,q.y).length||a.contact[1]-q.y<.30||a.contact[1]-q.y>.66||
+          Object.entries(region.places).some(([k,v])=>k!==key&&k!=='start'&&Math.hypot(pt[0]-v[0],pt[1]-v[1])<1.2))continue;
+        if(attempts++>=12)break;
+        if(!nav.path(...origin,...pt)?.length||!nav.path(...work,...pt)?.length||!nav.path(...pt,...home)?.length||!nav.path(...home,...pt)?.length)continue;
+        region.places[key]=pt;town.unresolvedPlaces.delete(key);
+        town.workContacts[key]={id:a.id,kind:'seat',slot:'seat',actorId:'starter-cook-01',position:pt,contact:a.contact,facing:Math.atan2(pt[0]-a.contact[0],pt[1]-a.contact[2]),reading:true};
+        break;
+      }
+      if(town.workContacts[key]||attempts>=12)break;
     }
   }
   const folk = new Townsfolk(scene, region, makeCharacter);

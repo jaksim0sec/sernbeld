@@ -107,3 +107,10 @@ a(selectResidentGesture({activity:job})===null,'NPC-004/T3 absent contact cannot
 a(selectResidentGesture({activity:{...job,travel:true},contact})===null,'NPC-004/T3 travel keeps gait authority');
 a(selectResidentGesture({activity:{...job,phase:'paused'},social:'speaker',contact}).kind==='social','NPC-004/T3 actual dialogue overrides work pose');
 console.log('PASS NPC-004/T3 resident motion eligibility and phase selection');
+
+const sit={phase:'running',kind:'rest',jobId:'seat',elapsed:0,remaining:20},seat={kind:'seat',reading:true};
+a(selectResidentGesture({activity:sit,contact:seat}).id==='claude.life.sit','NPC-004/T3 seat entry');
+a(selectResidentGesture({activity:{...sit,elapsed:5},contact:seat}).id==='claude.life.read','NPC-004/T3 actual assigned seat reading');
+a(selectResidentGesture({activity:{...sit,elapsed:19,remaining:.4},contact:seat}).id==='claude.life.stand','NPC-004/T3 seat exit');
+a(selectResidentGesture({activity:{...sit,elapsed:5}}).kind==='rest','NPC-004/T3 no seat means standing fallback');
+console.log('PASS NPC-004/T3 seat phase and absent-slot controls');

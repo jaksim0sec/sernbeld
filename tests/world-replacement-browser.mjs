@@ -108,7 +108,7 @@ try{
         const p=r.position(n.def.id),job=r.activity(n.def.id);
         return !p||!job||!folk.activityPoint(p.x,p.z,p.y)||d.playerContacts(p.x,p.z,p.y).length||n.path?[n.def.id]:[];
       });
-      return {managed:snap.managed.length,jobs:snap.state.scheduler.length,unique:new Set(snap.state.scheduler.map(j=>j.npcId)).size,unchanged,failures,contact:folk.workContacts.workshop?.id??null};
+      return {managed:snap.managed.length,jobs:snap.state.scheduler.length,unique:new Set(snap.state.scheduler.map(j=>j.npcId)).size,unchanged,failures,contact:folk.workContacts.workshop?.id??null,seat:folk.workContacts['rest_starter-cook-01']?.id??null};
     });
     console.log('NPC-004/T2 live authority '+JSON.stringify({legacy,...lifecycle}));
     assert.equal(lifecycle.managed,35);assert.equal(lifecycle.jobs,35);assert.equal(lifecycle.unique,35);
@@ -116,6 +116,7 @@ try{
     // Source clip selection is verified separately in the Node gate; the
     // real prop must be selected before the actor can play the hammer sequence.
     assert.equal(lifecycle.contact,'smithy_01:anvil');
+    assert(lifecycle.seat?.startsWith('restaurant_01:seat-'),'Missing actual cook rest seat');
     assert(start.placements.length>40);assert(start.placements.some(p=>p.id==='v14-guild_01-roof'));assert(start.placements.every(p=>p.active));
     assert.deepEqual(start.merchants.map(m=>m.id),['starter-vendor-01','starter-smith-01']);
     assert(start.merchants.every(m=>m.offers>0&&m.finite&&m.clear));
