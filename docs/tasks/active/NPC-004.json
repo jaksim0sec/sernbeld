@@ -28,5 +28,5 @@
     "RENDER-001",
     "INFRA-001"
   ],
-  "next": "NPC-004/T1: verify actual browser routeAudit and unresolved anchors; repair actual path/collider alignment and add real work/seat contact anchors. T2-T5 not started; shared owners retain paths and verification obligations."
+  "next": "NPC-004/T1: remaining real settle/cache/movement and prop collision lifecycle; 144/144 edges and 26/26 anchors passed fresh/legacy. T2: opt-in managed pilot 5d99ea3 (35 profiles), verify actual runtime CI, complete authority/availability/performance and production integration; T3-T5 pending."
 }

@@ -96,6 +96,31 @@ try{
     assert.equal(new Set(start.contactAudit.map(a=>a.id)).size,start.contactExpected);
     assert.deepEqual(failedRoutes,[],'Unreachable resident anchors: '+JSON.stringify(failedRoutes));
     assert.deepEqual(failedContacts,[],'Unreachable prop contacts: '+JSON.stringify(failedContacts));
+    // Actual settlement across a time skip, including hidden home positions.
+    // This only inspects the same production actors and restores their
+    // presentation state before the existing service/region lifecycle E2E.
+    const lifecycle=await page.evaluate(()=>{
+      const d=window.__dev,folk=d.folk,queue=[...folk.queue];
+      const before=folk.list.map(n=>({...n}));
+      try{
+        return [3,9,13,21,23].map(hour=>{
+          folk.settle(hour);
+          const failures=folk.list.flatMap(n=>{
+            const p=folk.activityPoint(n.x,n.z,n.y),target=folk.spot(n,n.entry);
+            const reasons=[];
+            if(!p||Math.abs(p.y-n.y)>.08)reasons.push('invalid_ground');
+            if(n.routeFailure)reasons.push(n.routeFailure);
+            if(Math.hypot(n.x-target[0],n.z-target[1])>.03)reasons.push('wrong_anchor');
+            if(d.playerContacts(n.x,n.z,n.y).length)reasons.push('player_body_overlap');
+            if(n.hidden!==(n.entry[1]==='home'))reasons.push('wrong_visibility');
+            return reasons.length?[{id:n.def.id,reasons}]:[];
+          });
+          return {hour,residents:folk.list.length,failures};
+        });
+      }finally{folk.list.forEach((n,i)=>Object.assign(n,before[i]));folk.queue=queue;}
+    });
+    console.log('NPC-004/T1 settle audit '+JSON.stringify({legacy,lifecycle}));
+    assert(lifecycle.every(r=>r.residents===35&&!r.failures.length),'Unsafe resident time-skip settlement: '+JSON.stringify(lifecycle));
     assert(start.placements.length>40);assert(start.placements.some(p=>p.id==='v14-guild_01-roof'));assert(start.placements.every(p=>p.active));
     assert.deepEqual(start.merchants.map(m=>m.id),['starter-vendor-01','starter-smith-01']);
     assert(start.merchants.every(m=>m.offers>0&&m.finite&&m.clear));
