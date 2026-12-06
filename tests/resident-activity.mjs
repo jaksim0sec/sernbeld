@@ -107,3 +107,33 @@ for(const actor of socialActors)actor.social=null;
 socialFolk.activitySegment=()=>false;
 check(!socialFolk.prepareConversation(["p0","p1"],"blocked",{x:30,y:0,z:30})&&socialActors.every(n=>!n.social),"reject obstruction");
 console.log("PASS resident social approach: 4 checks");
+
+
+// NPC-004/T1: actual production methods with controlled geometry; not real-terrain proof.
+let blockedTown=true;
+const StrictTown=new Function('residentWalkSpeed','groundAt','heightfieldTriangle','waterLevel','occupiedAt','turn','performance','CLOCK_RATE','SHADOW','residentLOD',source.slice(start,end+3)+';return Townsfolk;')(
+ residentWalkSpeed,()=>0,()=>0,()=>-10,(x,z)=>blockedTown&&x>=1&&x<=2&&Math.abs(z)<.5,(_a,b)=>b,{now:()=>0},60,12,()=>0);
+const strictEntry=[8,'work','work'],strictHome=[0,'home','hide'];
+function strictFixture(entry=strictEntry){
+ const actor={def:{id:'strict-npc',day:[entry],homePlace:'home_one'},entry,home:[4,0],jitter:[0,0],x:0,y:0,z:0,yaw:0,path:null,pi:0,wait:0,talkT:0,speed:0,rnd:()=>.5,hidden:false,ch:null,modelFailed:true};
+ const folk=Object.assign(Object.create(StrictTown.prototype),{strictTown:true,list:[actor],queue:[],places:{work:[4,0],home_one:[4,0]},unresolvedPlaces:new Set(),quality:{npcRange:1,npcDetail:1},nav:{idx:()=>0,ok:[1],path:(_x,_z,tx,tz)=>[[tx,tz]]}});
+ let t=0;const tick=(dt=.1)=>folk.update(dt,t+=dt,8,{pos:{x:1000,z:1000}},{x:1000,z:1000});
+ return {actor,folk,tick};
+}
+const sf=strictFixture();sf.folk.goTo(sf.actor,4,0);sf.tick();
+check(sf.actor.x===0&&sf.actor.path===null&&sf.actor.routeFailure==='blocked_route','blocked route does not teleport');
+check(sf.actor.routeRetry>0&&sf.folk.queue.length===0,'failed route delayed');
+for(let i=0;i<20;i++)sf.tick();
+check(sf.actor.x===0&&sf.folk.queue.length===0,'safe waiting position');
+blockedTown=false;for(let i=0;i<110;i++)sf.tick();
+check(Math.abs(sf.actor.x-4)<.021&&sf.actor.path===null&&!sf.actor.routeFailure&&!sf.actor.travelTarget,'reopening produces actual arrival');
+const mid=strictFixture();mid.folk.goTo(mid.actor,4,0);mid.tick();blockedTown=true;
+for(let i=0;i<20;i++)mid.tick();
+check(mid.actor.x<1&&mid.actor.routeFailure==='blocked_segment'&&!mid.actor.path,'new obstruction stops actual movement');
+const hf=strictFixture(strictHome);hf.folk.goTo(hf.actor,4,0);hf.tick();
+check(!hf.actor.hidden&&hf.actor.x===0,'blocked home route cannot hide resident');
+blockedTown=false;for(let i=0;i<110;i++)hf.tick();
+check(hf.actor.hidden&&Math.abs(hf.actor.x-4)<.021,'hide only after physical arrival');
+const uf=strictFixture();uf.folk.unresolvedPlaces.add('work');uf.folk.goTo(uf.actor,4,0);uf.tick();
+check(uf.actor.routeFailure==='unresolved_destination'&&uf.actor.x===0&&!uf.actor.path,'unresolved destination rejected even if geometry open');
+console.log('PASS NPC-004/T1 strict route negative controls: 8 checks');
