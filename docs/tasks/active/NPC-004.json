@@ -28,5 +28,5 @@
     "RENDER-001",
     "INFRA-001"
   ],
-  "next": "NPC-004/T1: remaining real settle/cache/movement and prop collision lifecycle; 144/144 edges and 26/26 anchors passed fresh/legacy. T2: opt-in managed pilot 5d99ea3 (35 profiles), verify actual runtime CI, complete authority/availability/performance and production integration; T3-T5 pending."
+  "next": "NPC-004/T1: inspect actual settle audit #656 and remaining prop/collision/arrival/cache lifecycle. T2: Node pilot PASS #656; validate new 24h fixture + real-world isolated scheduler, then live presentation/authority and service integration; T3–T5 pending."
 }

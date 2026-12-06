@@ -11,11 +11,11 @@ import {createNpcParticipation} from './npc-participation.js';
 const copy=v=>JSON.parse(JSON.stringify(v));
 const fail=reason=>({ok:false,reason});
 const point=p=>p&&[p.x,p.y,p.z].every(Number.isFinite);
-export function createLivingWorldRuntime({save,getDefinitions,regionId,residents,clock,places=[],content={},routeFor,validateRoute,conversationPair=()=>false,prepareConversation=null,participationReach=()=>false,configureItems=()=>{},onCommit=()=>{},budget=32}){
+export function createLivingWorldRuntime({save,getDefinitions,regionId,residents,clock,places=[],content={},routeFor,positionFor,validateRoute,conversationPair=()=>false,prepareConversation=null,participationReach=()=>false,configureItems=()=>{},onCommit=()=>{},budget=32}){
  const known=new Map(residents.map(n=>[n.id,n]));
  if(known.size!==residents.length)return fail('duplicate_resident');
  let boundHandlers={};
- try{boundHandlers=content.bindHandlers?.({routeFor,metersPerTick:RESIDENT_WALK_SPEED})??{}}catch{return fail('invalid_handlers')}
+ try{boundHandlers=content.bindHandlers?.({routeFor,positionFor,metersPerTick:RESIDENT_WALK_SPEED})??{}}catch{return fail('invalid_handlers')}
  const handlers={move:{plan({npcId,npc,action}){
   if(!point(npc.logicalPosition)||!action.placeId||typeof routeFor!=='function')return fail('unreachable');
   const r=routeFor({npcId,from:npc.logicalPosition,placeId:action.placeId,metersPerTick:action.metersPerTick??RESIDENT_WALK_SPEED});
@@ -107,6 +107,13 @@ export function createLivingWorldRuntime({save,getDefinitions,regionId,residents
    if(graph&&(!options.onlyTemplateId||options.onlyTemplateId===graph.template.id)&&(options.ignoreCooldown||!graph.template.cooldown||!Object.hasOwn(x.lastTopicTicks??{},graph.template.id)||x.now-x.lastTopicTicks[graph.template.id]>=graph.template.cooldown))result.topics.push(graph);
    return result;},
   position:id=>managed.has(id)?scheduler.logicalPosition(id):null,
+  // Read-only projection of the existing job authority. No visual or duplicate save state.
+  activity(id){
+   if(!managed.has(id))return null;
+   const n=save.data.npcStates?.[id],a=n?.currentAction;
+   const j=a&&save.data.livingWorld.scheduler.find(j=>j.id===a.id&&j.npcId===id);
+   return j?{jobId:j.id,actionId:j.actionId,phase:j.status,kind:j.plan.activity??a.kind,placeId:j.plan.placeId??null,travel:!!j.plan.route,startTick:j.startTick,dueTick:j.dueTick}: {jobId:null,phase:'decision',kind:'idle',placeId:null,travel:false};
+  },
   conversationsEnabled:conversation.enabled,groupFor:conversation.groupFor,leaveGroup:conversation.leaveNpc,clearGroups:conversation.clear,
   updateConversations:args=>conversation.update({...args,regionId,npcs:(args.npcs??[]).map(n=>({...n,role:known.get(n.id)?.dialogueRole??known.get(n.id)?.role??registry.get('profiles',n.id)?.roleId}))}),
   requestChoices:id=>lastResult.ok&&!pending?scheduler.requestChoices(id):[],

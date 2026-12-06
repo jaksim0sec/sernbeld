@@ -241,7 +241,7 @@ function withStarterManagedResidents(content,regionId){
  // The renderer is not consulted. Use the verified route adapter once per
  // decision location, without a straight-line fallback. Work is only
  // eligible after arrival; travel never applies work effects.
- function bindHandlers({routeFor,metersPerTick}){
+ function bindHandlers({routeFor,positionFor,metersPerTick}){
   const memo=new Map();
   function target({npcId,npc,at,context}){
    const n=byId.get(npcId);
@@ -251,6 +251,12 @@ function withStarterManagedResidents(content,regionId){
    let entry=day[0];for(const e of day)if(e[0]<=hour)entry=e;
    const placeId=entry[1],restOnly=placeId==='home'||placeId==='rest'||placeId.startsWith('rest_')||entry[2]==='hide';
    const from=npc.logicalPosition,key=JSON.stringify([at,placeId,from.x,from.y,from.z,!!context.resuming]);
+   // A validated exact endpoint avoids a full A* request for every work/rest decision.
+   if(positionFor){
+    const p=positionFor({npcId,placeId});
+    if(!p||![p.x,p.y,p.z].every(Number.isFinite))return null;
+    if(Math.hypot(p.x-from.x,p.y-from.y,p.z-from.z)<=.02)return {placeId,restOnly,arrived:true};
+   }
    let record=memo.get(npcId);
    if(record?.key!==key){
     const route=routeFor?.({npcId,from,placeId,metersPerTick});
@@ -260,10 +266,21 @@ function withStarterManagedResidents(content,regionId){
    return {placeId,restOnly,route:record.route.route,arrived:record.route.route.length<=.02};
   }
   const fail=reason=>({ok:false,reason});
+  function canComplete({npcId,npc,plan}){
+   if(!npc.logicalPosition||!plan.placeId)return false;
+   const from=npc.logicalPosition;
+   if(positionFor){
+    const p=positionFor({npcId,placeId:plan.placeId});
+    return !!p&&[p.x,p.y,p.z].every(Number.isFinite)&&Math.hypot(p.x-from.x,p.y-from.y,p.z-from.z)<=.02;
+   }
+   // Recheck actual location/obstruction, not a cached utility candidate.
+   const r=routeFor?.({npcId,from,placeId:plan.placeId,metersPerTick});
+   return r?.ok===true&&Number.isFinite(r.route?.length)&&r.route.length<=.02;
+  }
   return {
    starter_travel:{plan(input){const t=target(input);return !t?fail('unreachable'):t.arrived?fail('arrived'):{ok:true,plan:{route:t.route,placeId:t.placeId,activity:'travel'}}}},
-   starter_work:{plan(input){const t=target(input);return !t?fail('unreachable'):!t.arrived?fail('not_arrived'):t.restOnly?fail('off_duty'):{ok:true,plan:{placeId:t.placeId,activity:'work',needEffects:{[duty]:-28,[fatigue]:12}}}}},
-   starter_rest:{plan(input){const t=target(input);return !t?fail('unreachable'):!t.arrived?fail('not_arrived'):{ok:true,plan:{placeId:t.placeId,activity:'rest',needEffects:{[fatigue]:-30}}}}}
+   starter_work:{canComplete,plan(input){const t=target(input);return !t?fail('unreachable'):!t.arrived?fail('not_arrived'):t.restOnly?fail('off_duty'):{ok:true,plan:{placeId:t.placeId,activity:'work',needEffects:{[duty]:-28,[fatigue]:12}}}}},
+   starter_rest:{canComplete,plan(input){const t=target(input);return !t?fail('unreachable'):!t.arrived?fail('not_arrived'):{ok:true,plan:{placeId:t.placeId,activity:'rest',needEffects:{[fatigue]:-30}}}}}
   };
  }
  return {...content,definitions,bindHandlers};
