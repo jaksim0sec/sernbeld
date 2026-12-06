@@ -71,3 +71,5 @@ TRACE의 작업 주소는 `AREA-NNN` 또는 `AREA-NNN/Tn`이다. 작업 ID는 �
 [세르넬드 유골 군대 (BONE-001)](active/BONE-001.md) — 원본 리그와 아이템, 외곽 초원 정찰대, 철거한 콘텐츠의 저장 호환 및 검증.
 
 [Painterly Anime 표준 렌더링 (RENDER-001)](active/RENDER-001.md) — 최신 런타임·시각·기기 및 배포 검증은 상세 기록 참조.
+
+[생활형 NPC·모션·경제·사회 통합 (NPC-004)](active/NPC-004.md) — 계획 T1~T5; 기존 작업과 점유 조정 후 T1 착수.

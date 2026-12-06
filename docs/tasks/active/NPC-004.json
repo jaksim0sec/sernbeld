@@ -1,0 +1,51 @@
+{
+  "id": "NPC-004",
+  "status": "planned",
+  "baseline": "6c7bd84a41c6bacc844c051fbe9020fb2a6a5bd0",
+  "detail": "docs/tasks/active/NPC-004.md",
+  "scope": [
+    "docs/tasks/active/NPC-004.md",
+    "docs/tasks/active/NPC-004.json",
+    "src/core/world-layout.js",
+    "src/world/town-v14.js",
+    "src/core/living-world-runtime.js",
+    "src/core/living-world-content.js",
+    "src/core/npc-behavior.js",
+    "src/core/npc-scheduler.js",
+    "src/core/npc-movement.js",
+    "src/core/npc-conversation.js",
+    "src/core/npc-topic.js",
+    "src/core/world-society.js",
+    "src/core/shared-items.js",
+    "src/entities/character/gesture-registry.js",
+    "src/entities/character/gesture-retarget.js",
+    "src/entities/character/gesture-props.js",
+    "src/entities/character/studio-model.js",
+    "src/gameplay/gameplay.part.js",
+    "game.js",
+    "sw.js",
+    "tests/world-replacement-browser.mjs",
+    "tests/living-world-browser.mjs"
+  ],
+  "contracts": [
+    "docs/contracts/LIVING_WORLD.md",
+    "docs/contracts/NPC_DIALOGUE.md",
+    "docs/contracts/SHARED_ITEMS.md",
+    "docs/contracts/MOTION_INTERACTION.md",
+    "docs/contracts/DELIVERABLES.md",
+    "docs/workflows/LIVING_WORLD_CONTENT.md",
+    "docs/validation/VALIDATION_POLICY.md"
+  ],
+  "dependencies": [
+    "WORLD-002",
+    "WORLD-001",
+    "NPC-003",
+    "NPC-11252115",
+    "NPC-11252342",
+    "ITEM-001",
+    "MOTION-11261538",
+    "RENDER-001",
+    "INFRA-001"
+  ],
+  "next": "NPC-004/T1: coordinate active ownership first; validate actual v14 prop collisions, building purpose/entry policy and every resident work/home/required route on current terrain. T2 managed roles, T3 production gesture binding, T4 real economy, T5 social graph/events; implementation not started."
+}

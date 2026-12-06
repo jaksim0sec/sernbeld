@@ -13,6 +13,8 @@
 
 ## P1 · 안정화와 필수 검증
 
+- [ ] **생활형 NPC 통합 (NPC-004)** ([T1~T5 계획](../tasks/active/NPC-004.md)): 실제 공간/행동/모션/경제/사회 연결; 기존 WORLD-002, NPC, RENDER, ITEM 게이트와 점유권 유지 및 착수 전 조정. 계획만 등록, 구현·승인·검증 미착수.
+
 - [ ] **유골족 전투·조우·생태 품질 (BONE-001/T9–T11, 신규 3D 에셋 불필요)**: [T9 재조립·기존 무기 전투](../tasks/active/BONE-001.md#t9-implementation-and-validation-2026-12-05)의 실기기 입력 지연·전투 체감·시각 및 통합 게이트, [T10 지형 기반 군집·첫 조우](../tasks/active/BONE-001.md#t10--a--terrain-aware-placement-and-first-encounter-p0p1-reopens-t8), [T11 목적 기반 집단 행동](../tasks/active/BONE-001.md#t11--a--purpose-driven-population-behavior-p1). T8 실게임 게이트 계승.
 
 - [ ] **유골족 전역 분대 및 공용 전투 (BONE-001/T8)**: [작업 기록](../tasks/active/BONE-001.md). 실제 지면·충돌로 14/14 배치 검증, 분대 5곳 직접 활성화, 3계층 GLB·피격·재조립·저장/재로드 및 PWA Chromium 검증은 T9 기록을 계승한다. 전체 14곳의 일반 이동 경로·시야·접근 활성화·조우 동선 및 누적 개체 프레임 비용, 실기기와 잠정 배치·밸런스·시각 평가가 남아 있다.
