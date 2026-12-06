@@ -83,5 +83,31 @@
         "evidence": "실기기 별도"
       }
     ]
+  },
+  {
+    "id": "world.starter-town-v14",
+    "kind": "asset",
+    "title": "시작 마을 v14 원본 건축 키트",
+    "stage": "INTEGRATED",
+    "source": [
+      "src/world/town-v14.js"
+    ],
+    "runtime": "src/gameplay/gameplay.part.js",
+    "approval": "사용자 원본 이식 요청; 실기기 외형 승인 전",
+    "collision": "mixed",
+    "units": "m",
+    "pivot": "local origin to (-650,550), yaw -45°",
+    "checks": [
+      {
+        "criterion": "원본 건축 생성 및 충돌 스펙 정규화",
+        "result": "PASS",
+        "evidence": "WORLD-002 isolated Three execution"
+      },
+      {
+        "criterion": "실게임 경로/외형/성능",
+        "result": "NOT RUN",
+        "evidence": "WORLD-002"
+      }
+    ]
   }
 ]

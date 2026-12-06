@@ -45337,7 +45337,7 @@ function terrainPitRepairAt(x,z) {
   const b=i<GRID_N-1?(m.get(k+1)??0):a,c=j<GRID_N-1?(m.get(k+GRID_N)??0):a,d=i<GRID_N-1&&j<GRID_N-1?(m.get(k+GRID_N+1)??0):a;
   return mix(mix(a,b,fx),mix(c,d,fx),fz);
 }
-function heightFn(x,z){return heightFnRaw(x,z)+terrainPitRepairAt(x,z);}
+function heightFn(x,z){let h=heightFnRaw(x,z)+terrainPitRepairAt(x,z);const f=World.F.townRoad;if(f?.near(x,z)){const d=f.sample(x,z),w=f.b;if(d<22&&w>0){const bank=Math.min(19-w*.5,4+Math.abs(h-f.a)*1.6);h=mix(h,f.a,1-sstep(w*.5,w*.5+bank,d));}}return h;}
 function heightFnRaw(x, z) {
   let h = heightBase(x, z);
   const F = World.F;
@@ -45483,6 +45483,21 @@ function solveRoads(R) {
     World.roads.push({ id: r.id, width: r.width, pts, h: out2 });
   }
   F.road.build();
+  if(R.townV14){
+    const townRoad=new Field({half:HALF,cell:CFG.fieldCell,maxD:22,attrs:2});
+    for(const s of R.townV14.streets){
+      const pts=catmull(s.worldPts,2.5),hs=pts.map(p=>heightFn(...p));
+      if(['gateRd','farmRd','mtnRd'].includes(s.id)){
+        const f=hs.slice(),b=hs.slice(),g=.29;
+        for(let i=1;i<f.length;i++){const d=Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1])*g;f[i]=Math.max(f[i-1]-d,Math.min(f[i-1]+d,f[i]));}
+        for(let i=b.length-2;i>=0;i--){const d=Math.hypot(pts[i][0]-pts[i+1][0],pts[i][1]-pts[i+1][1])*g;b[i]=Math.max(b[i+1]-d,Math.min(b[i+1]+d,b[i]));}
+        for(let i=0;i<hs.length;i++)hs[i]=(f[i]+b[i])/2;
+        townRoad.addPolyline(pts.map((p,i)=>[p[0],p[1],hs[i],s.w]));
+      }
+      World.roads.push({id:s.worldId,width:s.w,pts,h:hs});
+    }
+    townRoad.build();F.townRoad=townRoad;
+  }
 }
 async function generateWorld(R, progress) {
   configureTerrainLayout(R);
@@ -46998,6 +47013,7 @@ function occupiedAt(x, z, g, margin = 0.4) {
 function collidersAt(x, z, margin = 0) {
   return query(x, z, margin + 1).filter((o) => inside(o, x, z, margin)).map((o) => ({ type: o.type, top: +o.top.toFixed(2), bot: +o.bot.toFixed(2), walk: o.walk, c: [o.cx ?? o.x, o.cz ?? o.z].map((v) => +v.toFixed(1)) }));
 }
+import {createTownV14Visuals,townV14Excludes} from './src/world/town-v14.js';
 import {createSerneldItems,serneldArchive,serneldWeaponAssets,serneldGroupSites,serneldInspectionLabel} from './src/core/serneld-content.js';
 import {isRetiredSerneldInterior,serneldFieldPlacements,createHighlandRuins} from './src/core/serneld-layout.js';
 import {createSerneldRuntime} from './src/core/serneld-runtime.js';
@@ -48564,7 +48580,7 @@ function scatterVegetation(R) {
   const rnd = mulberry32(20261118), ex = exclusions(R), mk = [0, 0, 0, 0], n = new Vector3();
   const trees = [], rocks = [];
   const lim = CFG.half - 10, rv = World.F.river;
-  const excluded = (x, z) => x > BOUNDS.x0 && x < BOUNDS.x1 && z > BOUNDS.z0 && z < BOUNDS.z1 || ex.some(([ex_, ez, r]) => (x - ex_) ** 2 + (z - ez) ** 2 < r * r);
+  const excluded = (x, z) => (!R.townV14 && x > BOUNDS.x0 && x < BOUNDS.x1 && z > BOUNDS.z0 && z < BOUNDS.z1) || ex.some(([ex_, ez, r]) => (x - ex_) ** 2 + (z - ez) ** 2 < r * r);
   const nearRiver = (x, z, k) => rv.near(x, z) && rv.sample(x, z) < rv.b * k;
   const step = 7;
   for (let z = -lim; z < lim; z += step) for (let x = -lim; x < lim; x += step) {
@@ -48613,7 +48629,7 @@ function scatterVegetation(R) {
     if (!s) continue;
     rocks.push({ x: px2, y: h - 0.22 * s, z: pz2, s, v: Math.floor(rnd() * 4), rot: rnd() * Math.PI * 2, tilt: (rnd() - 0.5) * 0.4 });
   }
-  return { trees: trees.filter(t=>keepHighlandTree(R,t)), rocks };
+  return { trees: trees.filter(t=>keepHighlandTree(R,t)&&(!R.townV14||!townV14Excludes(t.x,t.z,1.4))), rocks:R.townV14?rocks.filter(r=>!townV14Excludes(r.x,r.z,1.2)):rocks };
 }
 var GATHER = {
   flower_pink: { item: "wind_blossom", mesh: "flower", tint: [0.97, 0.63, 0.8], respawn: 600 },
@@ -48711,7 +48727,7 @@ function scatterGatherables(R, trees, noiseTex) {
     if(!okGround(n.x,n.z)||!GATHER[n.type]||nodes.some(q=>q.id===n.id))throw Error('Invalid authored gatherable '+n.id);
     nodes.push({...n,y,rot:r()*Math.PI*2,s:1});
   }
-  return nodes;
+  return R.townV14?nodes.filter(n=>n.id.startsWith('starter-mugwort-')||!townV14Excludes(n.x,n.z,.3)):nodes;
 }
 function isAvailable(node, picked, now = Date.now()) {
   const t = picked[node.id];
@@ -52348,6 +52364,7 @@ function iconURL(id) {
   cache.set(id, url);
   return url;
 }
+const STARTER_TOWN_REQUESTS=[{"id":"town-v14-herbs","title":"약초상 재료 납품","giver":"세라","item":"field_herb","qty":[3,5],"risk":1,"desc":"말릴 약초가 필요해요."},{"id":"town-v14-inn","title":"여관 식재료","giver":"마렌","item":"pine_cap","qty":[2,4],"risk":1,"desc":"저녁 식사에 쓸 버섯이 필요해요."},{"id":"town-v14-flowers","title":"광장 꽃다발","giver":"유나","item":"wind_blossom","qty":[4,6],"risk":1,"desc":"광장을 장식할 꽃을 모아 주세요."},{"id":"town-v14-dye","title":"재봉점 염료","giver":"이엘","item":"mist_star","qty":[3,5],"risk":1,"desc":"천을 물들일 꽃이 필요해요."},{"id":"town-v14-crystal","title":"공방 연구 재료","giver":"아렌","item":"clear_crystal","qty":[1,2],"risk":1,"desc":"연구에 사용할 결정을 구해 주세요."},{"id":"town-v14-petal","title":"연금술 재료 조사","giver":"노엘","item":"aether_petal","qty":[1,2],"risk":1,"desc":"꽃잎의 성질을 조사하려고 해요."}];
 var REQUEST_TEMPLATES = [
   { id: "herb_monastery", title: "\uC218\uB3C4\uC6D0 \uC0C1\uCC98\uC57D \uC7AC\uB8CC", giver: "\uC5D0\uB2E4 \uC218\uB140", item: "field_herb", qty: [3, 5], risk: 1, desc: "\uB4E4\uD310 \uC57D\uCD08\uAC00 \uB5A8\uC5B4\uC84C\uC2B5\uB2C8\uB2E4. \uD759\uC740 \uD138\uC5B4\uC11C \uC8FC\uC138\uC694." },
   { id: "mush_inn", title: "\uC5EC\uAD00 \uC800\uB141 \uAD6D\uAC70\uB9AC", giver: "\uBBF8\uC5D8", item: "pine_cap", qty: [2, 4], risk: 1, desc: "\uCE68\uC5FD\uC218 \uADF8\uB298\uC5D0\uC11C \uB098\uB294 \uBC84\uC12F\uC774\uC694. \uB3C5\uBC84\uC12F \uC11E\uC774\uBA74 \uB3C8 \uBABB \uC918\uC694." },
@@ -52865,7 +52882,7 @@ var GameClock = class {
   }
 };
 var NavGrid = class {
-  constructor(x0, z0, x1, z1, cell = 2) {
+  constructor(x0, z0, x1, z1, cell = 2, outdoorGround = false) {
     Object.assign(this, { x0, z0, cell });
     this.w = Math.ceil((x1 - x0) / cell);
     this.h = Math.ceil((z1 - z0) / cell);
@@ -52874,7 +52891,7 @@ var NavGrid = class {
     this.ok = new Uint8Array(N);
     for (let j = 0; j < this.h; j++) for (let i = 0; i < this.w; i++) {
       const x = x0 + (i + 0.5) * cell, z = z0 + (j + 0.5) * cell, o = j * this.w + i;
-      const g = groundAt(x, z, 400);
+      const g = groundAt(x,z,outdoorGround?heightfieldTriangle(x,z)+.6:400);
       this.g[o] = g;
       this.ok[o] = waterLevel(x, z, g) - g < 0.3 && !occupiedAt(x, z, g, 0.5) ? 1 : 0;
     }
@@ -53099,7 +53116,7 @@ var Townsfolk = class {
     this.scene=scene;this.makeCharacter=makeCharacter;
     this.nextModelAt=0;
     const B2 = BOUNDS;
-    this.nav = World.kaelNav || new NavGrid(B2.x0, B2.z0, B2.x1, B2.z1, 2);
+    this.nav = region.townV14?.nav || World.kaelNav || new NavGrid(B2.x0, B2.z0, B2.x1, B2.z1, 2);
     const r = mulberry32(5), houses = [...TOWN.houses].sort(() => r() - 0.5);
     this.list = (region===SERNBELD?[...NAMED,...townsfolk()]:(region.residents??[])).map((def, i) => {
       const appearance = resolveNpcAppearance(def.appearanceTitle?{...def,title:def.appearanceTitle}:def);
@@ -53108,7 +53125,7 @@ var Townsfolk = class {
       // Resident data/schedules are cheap and stay live regardless of mesh residency.
       const ch = null;
       const home = region===SERNBELD?(houses[i % Math.max(1, houses.length)]?.door ?? this.places.plaza):(this.places[def.homePlace??'rest']??this.places.plaza);
-      const a = r() * Math.PI * 2, rad = 1.2 + r() * 2.2;
+      const a = r() * Math.PI * 2, randomRadius = 1.2 + r() * 2.2, rad=def.placeJitter??randomRadius;
       return {
         def,
         ch,
@@ -53503,16 +53520,17 @@ var Guild = {
     return Save.data.guild;
   },
   board(day) {
-    if (Save.data.board?.day === day) return Save.data.board.list;
-    const r = mulberry32(day * 7919 + 13), pool = [...REQUEST_TEMPLATES].sort(() => r() - 0.5);
+    const townRevision=World.region?.townV14?.revision??null;
+    if (Save.data.board?.day === day&&(Save.data.board.townRevision??null)===townRevision) return Save.data.board.list;
+    const r = mulberry32(day * 7919 + 13), pool = [...(townRevision?STARTER_TOWN_REQUESTS:REQUEST_TEMPLATES)].sort(() => r() - 0.5);
     const taken = new Set(Save.data.requests.map((q) => q.tpl));
     const list = pool.filter((t) => !taken.has(t.id)).slice(0, 5).map((t, k) => {
       const qty = t.qty[0] + Math.floor(r() * (t.qty[1] - t.qty[0] + 1));
       const base = 2 + ITEMS[t.item].value * qty * 1.5;
       const reward = Math.round(base * RISK[t.risk].mult);
-      return { id: `d${day}_${k}`, tpl: t.id, title: t.title, giver: t.giver, item: t.item, qty, risk: t.risk, reward, desc: t.desc };
+      return { id: `${townRevision?"town-":""}d${day}_${k}`, tpl: t.id, title: t.title, giver: t.giver, item: t.item, qty, risk: t.risk, reward, desc: t.desc };
     });
-    Save.data.board = { day, list };
+    Save.data.board = { day, list, townRevision };
     return list;
   },
   accept(q) {
@@ -56041,7 +56059,17 @@ async function boot() {
   scene.add(rivers);
   const blockout = buildBlockout(region);
   scene.add(blockout);
-  if(region.placements?.length)mountWorldPlacements(scene,region.id,region.placements,null,region.id==='sernbeld-starter');
+  let townVisual=null;
+  if(region.townV14){
+    townVisual=await createTownV14Visuals(three_module_exports,heightfieldTriangle,{anisotropy,yieldFrame:nextFrame2,progress:f=>hud.progress(.96+.012*f,'시작 마을 건축 중')});
+    scene.add(townVisual.root);
+    const collisionMaterial=new MeshStandardMaterial({visible:false});
+    mountWorldPlacements(scene,region.id,townVisual.collisions,{'v14-collision':collisionMaterial},false);
+    region.placements=townVisual.collisions;region.townV14.stats=townVisual.stats;
+    GameEvents.on('region.suspended',({region:id})=>{if(id===region.id)townVisual.root.visible=false;});
+    GameEvents.on('region.activated',({region:id})=>{if(id===region.id)townVisual.root.visible=true;});
+    GameEvents.on('region.unmounted',({region:id})=>{if(id===region.id){townVisual.dispose();collisionMaterial.dispose();}});
+  }else if(region.placements?.length)mountWorldPlacements(scene,region.id,region.placements,null,region.id==='sernbeld-starter');
   const stone=(color,options={})=>new MeshStandardMaterial({color,roughness:.88,...options});
   const ruinMaterials={trim:stone(0x777f70,{emissive:0x69706a,emissiveIntensity:.14}),floor:stone(0x6f7967)};
 
@@ -56129,6 +56157,7 @@ async function boot() {
   await nextFrame2();
   const clock = new GameClock(Save.data.clock.day, Save.data.clock.hour);
   clock.apply();
+  townVisual?.update(clock.hour<6||clock.hour>=19);
   const characterTypes={Group,Bone,Skeleton,SkinnedMesh,Mesh,MeshBasicMaterial,MeshStandardMaterial,Texture,SRGBColorSpace,NoColorSpace,BufferGeometry,BufferAttribute,ShaderMaterial,Vector2,Vector3,Vector4,Quaternion,Matrix4,Euler,Color,DoubleSide};
   hud.progress(.988,"캐릭터를 준비하는 중");
   await nextFrame2();
@@ -56136,6 +56165,17 @@ async function boot() {
   studioSource.lod=studioLod;
   const studioFactory=createStudioGeometry(studioSource);
   const makeCharacter=(profile,options)=>createStudioModel(characterTypes,studioFactory,profile,{...options,painterlyEnvironment:shared});
+  if(region.townV14){
+    const B=region.navigationBounds,nav=new NavGrid(B.x0,B.z0,B.x1,B.z1,2,true);
+    region.townV14.nav=nav;
+    for(const [key,point] of Object.entries(region.places)){
+      if(key==='start')continue;
+      const safe=(x,z)=>{const i=nav.idx(x,z),h=heightfieldTriangle(x,z),y=groundAt(x,z,h+.6);return i>=0&&nav.ok[i]&&Math.abs(y-h)<.7&&waterLevel(x,z,y)-y<.3&&!occupiedAt(x,z,y,.5);};
+      if(safe(...point))continue;
+      let best=null;for(let d=.5;d<=8&&!best;d+=.5)for(let k=0;k<16;k++){const a=k*Math.PI/8,x=point[0]+Math.cos(a)*d,z=point[1]+Math.sin(a)*d;if(safe(x,z)){best=[x,z];break;}}
+      if(best)region.places[key]=best;else console.warn('Town anchor unresolved:',key,point);
+    }
+  }
   const folk = new Townsfolk(scene, region, makeCharacter);
   folk.settle(clock.hour);
   const society = new Society({ ui, clock, folk, region });
@@ -56800,6 +56840,7 @@ async function boot() {
     }
     if(ui.dialogueOpen()&&(!WorldRegions.isActive(region.id)||ui.speechSession?.graph&&!society.canInteract({id:ui.activeSpeaker})))ui.closeSpeech();
     clock.update(dt);
+    townVisual?.update(clock.hour<6||clock.hour>=19);
     if(living.ok)living.update(ui.activeSpeaker);
     folk.hour = clock.hour;
     const combatSuspended=fullMap.isOpen()||!ui.travel.hidden||ui.dialogueOpen()||!ui.bag.hidden||!ui.boardP.hidden||skillWorkbench.isOpen()||!$("intro").hidden;

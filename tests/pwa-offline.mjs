@@ -35,7 +35,7 @@ try {
   // Service worker must control the current page after installing ALL game assets.
   await page.waitForFunction(()=>navigator.serviceWorker.controller!==null,{timeout:90000});
   const worldBefore=await page.evaluate(()=>({layout:__dev.region.layoutId,residents:__dev.folk.list.length,active:__dev.regions.isActive(__dev.region.id),archive:__dev.Save.data.retiredKaelLocation}));
-  assert(worldBefore.layout==='starter-v1'&&worldBefore.active&&worldBefore.residents===2&&worldBefore.archive,'starter world startup bridge');
+  assert(worldBefore.layout==='starter-v1'&&worldBefore.active&&worldBefore.residents===13&&worldBefore.archive,'starter world startup bridge');
   const controller=await page.evaluate(async()=>{
     const reg=await navigator.serviceWorker.ready;
     const expected=['index.html','game.js','pwa.js','manifest.webmanifest','assets/ui-icons.svg',

@@ -35,22 +35,22 @@ try{
         floor:d.playerTerrain(d.player.pos.x,d.player.pos.z),contacts:d.playerContacts(d.player.pos.x,d.player.pos.z,d.player.pos.y).length,
         money:d.inventory.balance(),flowers:d.inventory.count('wind_blossom'),living:d.livingWorld.snapshot?.()?.state??null,opponents:d.worldOpponents.map(e=>({id:e.profile.id,alive:e.combat.alive(),registered:d.entities.get(e.profile.id)?.region===d.region.id})),
         placements:d.region.placements.filter(p=>p.physics==='solid').map(p=>({id:p.id,active:d.placements.get(p.id)?.effectiveActive===true})),
-        merchants:d.folk.list.map(n=>({id:n.def.id,offers:d.inventory.merchantOffers('npc:'+n.def.id).length,finite:[n.x,n.y,n.z].every(Number.isFinite),clear:!d.playerContacts(n.x,n.z,n.y).length}))};
+        merchants:d.folk.list.filter(n=>['vendor','smith'].includes(n.def.role)).map(n=>({id:n.def.id,offers:d.inventory.merchantOffers('npc:'+n.def.id).length,finite:[n.x,n.y,n.z].every(Number.isFinite),clear:!d.playerContacts(n.x,n.z,n.y).length}))};
     },key);
     assert.equal(start.id,'sernbeld-starter');
     assert.equal(start.layout,'starter-v1');
-    assert.deepEqual(start.pos,[0,12,0]);
-    assert.deepEqual(start.saved.pos,[0,12,0]);
+    assert(Math.abs(start.pos[0]+836.6761902332485)<.001&&Math.abs(start.pos[2]-521.7157287525381)<.001&&start.pos[1]>0);
+    assert.deepEqual(start.saved.pos,start.pos);
     assert.equal(start.terrain,1);
     assert.equal(start.stairs+start.contacts,0);
-    assert.equal(start.residents,2);
-    assert(start.placements.length>40);assert(start.placements.some(p=>p.id==='town-guild-roof'));assert(start.placements.every(p=>p.active));
+    assert.equal(start.residents,13);
+    assert(start.placements.length>40);assert(start.placements.some(p=>p.id==='v14-guild_01-roof'));assert(start.placements.every(p=>p.active));
     assert.deepEqual(start.merchants.map(m=>m.id),['starter-vendor-01','starter-smith-01']);
     assert(start.merchants.every(m=>m.offers>0&&m.finite&&m.clear));
     assert(!start.kael&&start.regionActive);
     assert(start.coast>40&&start.river===1&&start.roads>0);
     assert(start.mapWaypoints.includes('북쪽 고원')&&!start.mapWaypoints.includes('카엘 항구'));
-    assert.equal(start.floor,12);
+    assert(Math.abs(start.floor-start.pos[1])<.1);
     const sculptedHeights=[68.5204,300.1625,81.1931];
     for(const [i,{y,support}] of start.landscape.entries()){
       assert(Math.abs(y-sculptedHeights[i])<.02,JSON.stringify(start.landscape));

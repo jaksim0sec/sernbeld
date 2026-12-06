@@ -340,7 +340,7 @@ function terrainPitRepairAt(x,z) {
   const b=i<GRID_N-1?(m.get(k+1)??0):a,c=j<GRID_N-1?(m.get(k+GRID_N)??0):a,d=i<GRID_N-1&&j<GRID_N-1?(m.get(k+GRID_N+1)??0):a;
   return mix(mix(a,b,fx),mix(c,d,fx),fz);
 }
-function heightFn(x,z){return heightFnRaw(x,z)+terrainPitRepairAt(x,z);}
+function heightFn(x,z){let h=heightFnRaw(x,z)+terrainPitRepairAt(x,z);const f=World.F.townRoad;if(f?.near(x,z)){const d=f.sample(x,z),w=f.b;if(d<22&&w>0){const bank=Math.min(19-w*.5,4+Math.abs(h-f.a)*1.6);h=mix(h,f.a,1-sstep(w*.5,w*.5+bank,d));}}return h;}
 function heightFnRaw(x, z) {
   let h = heightBase(x, z);
   const F = World.F;
@@ -486,6 +486,21 @@ function solveRoads(R) {
     World.roads.push({ id: r.id, width: r.width, pts, h: out2 });
   }
   F.road.build();
+  if(R.townV14){
+    const townRoad=new Field({half:HALF,cell:CFG.fieldCell,maxD:22,attrs:2});
+    for(const s of R.townV14.streets){
+      const pts=catmull(s.worldPts,2.5),hs=pts.map(p=>heightFn(...p));
+      if(['gateRd','farmRd','mtnRd'].includes(s.id)){
+        const f=hs.slice(),b=hs.slice(),g=.29;
+        for(let i=1;i<f.length;i++){const d=Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1])*g;f[i]=Math.max(f[i-1]-d,Math.min(f[i-1]+d,f[i]));}
+        for(let i=b.length-2;i>=0;i--){const d=Math.hypot(pts[i][0]-pts[i+1][0],pts[i][1]-pts[i+1][1])*g;b[i]=Math.max(b[i+1]-d,Math.min(b[i+1]+d,b[i]));}
+        for(let i=0;i<hs.length;i++)hs[i]=(f[i]+b[i])/2;
+        townRoad.addPolyline(pts.map((p,i)=>[p[0],p[1],hs[i],s.w]));
+      }
+      World.roads.push({id:s.worldId,width:s.w,pts,h:hs});
+    }
+    townRoad.build();F.townRoad=townRoad;
+  }
 }
 async function generateWorld(R, progress) {
   configureTerrainLayout(R);

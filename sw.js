@@ -2,7 +2,7 @@
  * Version changes force a clean install; network-first fetches also refresh unchanged-SW deployments.
  * Never serve cached HTML or JS while the network returns a successful newer response.
  */
-const VERSION = 'sernbeld-pwa-290';
+const VERSION = 'sernbeld-pwa-291';
 const PREFIX = 'sernbeld-pwa-';
 const SHELL = VERSION + '-shell';
 const RUNTIME = VERSION + '-runtime';
@@ -23,7 +23,7 @@ const OFFLINE_FILES = [
   './src/core/npc-scheduler.js', './src/core/npc-movement.js', './src/core/resident-activity.js', './src/core/living-world-runtime.js', './src/core/world-society.js', './src/core/npc-conversation.js',
   './src/core/serneld-content.js', './src/core/serneld-layout.js', './src/core/serneld-runtime.js',
   './src/entities/character/skeleton-rig.js',
-  './src/core/world-placement.js', './src/core/world-layout.js', './src/core/world-location-migration.js',
+  './src/world/town-v14.js', './src/core/world-placement.js', './src/core/world-layout.js', './src/core/world-location-migration.js',
   './src/core/world-collision.js', './src/core/world-collision-legacy.js', './src/core/world-collision-runtime.js',
   './src/core/npc-requests.js',
   './src/core/npc-participation.js',
