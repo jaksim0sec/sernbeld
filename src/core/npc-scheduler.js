@@ -91,7 +91,7 @@ export function createNpcScheduler({save,registry,getDefinitions,handlers={},con
  function backoff(n,actionId,at){if(actionId)(n.actionBackoff??={})[actionId]=sum(at,retryTicks)}
  function start(d,items,j,n){
   const w=d.livingWorld,at=j.dueTick;
-  const candidates=behavior.evaluate({npcId:j.npcId,npc:n,at,items:readItems(items),context:{worldTick:at}});
+  const candidates=behavior.evaluate({npcId:j.npcId,npc:n,at,items:readItems(items),context:{worldTick:at,regionSignals:w.regionSignals[n.region]??{}}});
   for(const c of candidates){
    if(!c.eligible)continue;
    const action=registry.get('actions',c.actionId),plan=cleanPlan(c.plan);
@@ -217,7 +217,7 @@ export function createNpcScheduler({save,registry,getDefinitions,handlers={},con
    const w=d.livingWorld,n=d.npcStates?.[npcId],j=w.scheduler.find(x=>x.npcId===npcId&&x.id===actionInstanceId&&x.status==='paused');
    if(!n||!j)return fail('stale');
    const at=w.worldTick;updateNeeds(n,at);
-   const candidate=behavior.evaluate({npcId,npc:n,at,items:readItems(items),context:{worldTick:at,resuming:true}}).find(c=>c.actionId===j.actionId&&c.eligible);
+   const candidate=behavior.evaluate({npcId,npc:n,at,items:readItems(items),context:{worldTick:at,resuming:true,regionSignals:w.regionSignals[n.region]??{}}}).find(c=>c.actionId===j.actionId&&c.eligible);
    const plan=candidate&&cleanPlan(candidate.plan),due=sum(at,plan?.route?.duration??j.remainingTicks);
    let reason=plan?null:'unavailable';
    if(plan?.route&&!routeAllowed(n,plan.route,npcId,at))reason='unreachable';

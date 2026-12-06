@@ -158,9 +158,9 @@ export function stageStarterLivingState(data,worldTick){
 }
 
 // Reuse the existing one-time delivery policy, not a new economy mechanic.
-export function createStarterLivingContent(regionId){
+export function createStarterLivingContent(regionId,{managedResidents=false}={}){
   const need='starter_mugwort_supply',memorial='serneld_memorial';
-  return {societyHandlers:{
+  const content={societyHandlers:{
     roadSafe:({data})=>Number(data.serneld?.isKingDefeated===true),
     nightRaid:({at,data})=>{
      const hour=(at%1440)/60,[start,end]=serneldRaidHours;
@@ -177,4 +177,94 @@ export function createStarterLivingContent(regionId){
     requestPolicies:[{id:need+'_delivery',needKey:need,tags:[need],selector:{definitionId:'roadside_mugwort'},quantity:2,minimumQuality:40,reward:6,ttlTicks:10080,needDelta:-100,label:'길뚝쑥 납품',relationPolicyId:'starter_delivery_trust'},
      {id:memorial+'_delivery',needKey:memorial,requiredSignal:{id:'serneld_road_safe',minimum:1},tags:[memorial],selector:{definitionId:'serneld_banner'},quantity:1,minimumQuality:0,reward:20,ttlTicks:10080,needDelta:-100,label:'옛 문장 기록 기증',relationPolicyId:'starter_delivery_trust'}]
   }};
+  return managedResidents?withStarterManagedResidents(content,regionId):content;
+}
+
+ // T2 logical pilot: the production boot remains legacy until the real-world
+ // lifecycle, service availability and scheduling cost gates are satisfied.
+ // Keep authored identity stable instead of assigning temperament by array order.
+const starterTemperament={
+ 'starter-vendor-01':[1.35,.85], 'starter-smith-01':[1.45,.8],
+ 'starter-guild-01':[1.4,.95], 'starter-inn-01':[1.15,1.15],
+ 'starter-herbalist-01':[1.1,1.25], 'starter-tailor-01':[1.25,1.15],
+ 'starter-carpenter-01':[1.4,.85], 'starter-arcane-01':[1.55,.7],
+ 'starter-alchemy-01':[1.25,1.05], 'starter-guard-01':[1.5,.85],
+ 'starter-farmer-01':[1.3,1], 'starter-cook-01':[1.25,1.1],
+ 'starter-resident-01':[.85,1.3],
+ 'starter-worker-shop-01':[1.45,.75], 'starter-worker-shop-02':[.85,1.35],
+ 'starter-worker-shop-03':[1.1,1.15], 'starter-worker-shop-04':[1.25,1],
+ 'starter-worker-workshop-02':[1.4,.85], 'starter-worker-workshop-03':[1.05,1.3],
+ 'starter-worker-workshop-04':[1.5,.8], 'starter-worker-workshop-05':[1.1,1.2],
+ 'starter-worker-workshop-06':[1.25,1.05], 'starter-worker-workshop-07':[1.35,.95],
+ 'starter-worker-workshop-08':[1.45,.9], 'starter-worker-stall-01':[1.15,1.15],
+ 'starter-worker-stall-02':[.8,1.4], 'starter-worker-stall-03':[1,1.25],
+ 'starter-worker-stall-04':[1.2,1.05], 'starter-worker-stall-05':[1.4,.9],
+ 'starter-worker-stall-06':[1.1,1.2], 'starter-worker-stall-07':[1.25,1],
+ 'starter-worker-farm-02':[1.35,1], 'starter-worker-farm-03':[1.5,.85],
+ 'starter-worker-farm-04':[.95,1.35], 'starter-worker-farm-05':[1.45,.9]
+};
+function starterOccupation(n){
+ const b=n.workplaceId??'';
+ if(b==='farm_05')return 'transport';
+ if(b.startsWith('farm_'))return 'farm';
+ if(b.startsWith('shop_')||b.startsWith('stall_')||b==='store_01')return 'trade';
+ if(b.startsWith('workshop_')||b.startsWith('smithy_')||b.startsWith('tailor_'))return 'craft';
+ if(b.startsWith('arcane_')||b.startsWith('alchemy_')||b.startsWith('herbalist_'))return 'research';
+ if(b.startsWith('guard_'))return 'guard';
+ if(b.startsWith('guild_')||b.startsWith('inn_')||b.startsWith('restaurant_'))return 'service';
+ return 'commons';
+}
+function withStarterManagedResidents(content,regionId){
+ const residents=registerTownBuildings(createTownV14Layout(),townResidents());
+ const byId=new Map(residents.map(n=>[n.id,n]));
+ if(residents.length!==35||Object.keys(starterTemperament).length!==35||residents.some(n=>!starterTemperament[n.id]))throw Error('Starter temperament coverage mismatch');
+ const oldProfiles=new Map(content.definitions.profiles.map(p=>[p.id,p]));
+ const duty='starter_duty',fatigue='starter_fatigue';
+ const groups=[...new Set(residents.map(starterOccupation))];
+ const action=(id,handlerId,duration,needWeights,baseScore=0)=>({id,handlerId,duration,needWeights,baseScore,interruptPolicy:'pauseable'});
+ const definitions={...content.definitions,
+  needs:[...content.definitions.needs,
+   {id:duty,min:0,max:100,initial:55,perTick:.13,threshold:65},
+   {id:fatigue,min:0,max:100,initial:15,perTick:.09,threshold:65}],
+  actions:[action('starter_travel','starter_travel',1,{},1000),
+   action('starter_rest','starter_rest',20,{[fatigue]:100}),
+   ...groups.map(g=>action('starter_work_'+g,'starter_work',25,{[duty]:100},35))],
+  roles:groups.map(g=>({id:'starter_'+g,actionIds:['starter_travel','starter_rest','starter_work_'+g],needWeights:{[duty]:1,[fatigue]:1}})),
+  profiles:residents.map(n=>{
+   const prior=oldProfiles.get(n.id),group=starterOccupation(n),[responsibility,recovery]=starterTemperament[n.id];
+   return {...prior,id:n.id,regionId,roleId:'starter_'+group,
+    tags:[...new Set([...(prior?.tags??[]),n.role,'starter_'+group])],
+    name:n.name,personality:n.personality,occupation:n.title,
+    needWeights:{...prior?.needWeights,[duty]:responsibility,[fatigue]:recovery}};
+  })
+ };
+ // The renderer is not consulted. Use the verified route adapter once per
+ // decision location, without a straight-line fallback. Work is only
+ // eligible after arrival; travel never applies work effects.
+ function bindHandlers({routeFor,metersPerTick}){
+  const memo=new Map();
+  function target({npcId,npc,at,context}){
+   const n=byId.get(npcId);
+   if(!n||!npc.logicalPosition)return null;
+   const day=n.dayVariants?.find(v=>(context.regionSignals?.[v.signal]??0)>=v.minimum)?.day??n.day;
+   const hour=(at%1440)/60;
+   let entry=day[0];for(const e of day)if(e[0]<=hour)entry=e;
+   const placeId=entry[1],restOnly=placeId==='home'||placeId==='rest'||placeId.startsWith('rest_')||entry[2]==='hide';
+   const from=npc.logicalPosition,key=JSON.stringify([at,placeId,from.x,from.y,from.z,!!context.resuming]);
+   let record=memo.get(npcId);
+   if(record?.key!==key){
+    const route=routeFor?.({npcId,from,placeId,metersPerTick});
+    record={key,route};memo.set(npcId,record);
+   }
+   if(!record.route?.ok||!Number.isFinite(record.route.route?.length))return null;
+   return {placeId,restOnly,route:record.route.route,arrived:record.route.route.length<=.02};
+  }
+  const fail=reason=>({ok:false,reason});
+  return {
+   starter_travel:{plan(input){const t=target(input);return !t?fail('unreachable'):t.arrived?fail('arrived'):{ok:true,plan:{route:t.route,placeId:t.placeId,activity:'travel'}}}},
+   starter_work:{plan(input){const t=target(input);return !t?fail('unreachable'):!t.arrived?fail('not_arrived'):t.restOnly?fail('off_duty'):{ok:true,plan:{placeId:t.placeId,activity:'work',needEffects:{[duty]:-28,[fatigue]:12}}}}},
+   starter_rest:{plan(input){const t=target(input);return !t?fail('unreachable'):!t.arrived?fail('not_arrived'):{ok:true,plan:{placeId:t.placeId,activity:'rest',needEffects:{[fatigue]:-30}}}}}
+  };
+ }
+ return {...content,definitions,bindHandlers};
 }

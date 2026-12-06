@@ -14,11 +14,13 @@ const point=p=>p&&[p.x,p.y,p.z].every(Number.isFinite);
 export function createLivingWorldRuntime({save,getDefinitions,regionId,residents,clock,places=[],content={},routeFor,validateRoute,conversationPair=()=>false,prepareConversation=null,participationReach=()=>false,configureItems=()=>{},onCommit=()=>{},budget=32}){
  const known=new Map(residents.map(n=>[n.id,n]));
  if(known.size!==residents.length)return fail('duplicate_resident');
+ let boundHandlers={};
+ try{boundHandlers=content.bindHandlers?.({routeFor,metersPerTick:RESIDENT_WALK_SPEED})??{}}catch{return fail('invalid_handlers')}
  const handlers={move:{plan({npcId,npc,action}){
   if(!point(npc.logicalPosition)||!action.placeId||typeof routeFor!=='function')return fail('unreachable');
   const r=routeFor({npcId,from:npc.logicalPosition,placeId:action.placeId,metersPerTick:action.metersPerTick??RESIDENT_WALK_SPEED});
   return r?.ok?{ok:true,plan:{route:r.route}}:fail(r?.reason??'unreachable');
- }},...(content.handlers??{})};
+ }},...(content.handlers??{}),...boundHandlers};
  const registry=createLivingWorldRegistry({handlers:Object.keys(handlers),regions:[regionId],places,societyHandlers:Object.keys(content.societyHandlers??{}),dialogueHandlers:content.dialogueHandlers??[],dialogueActions:content.dialogueActions??[],dialogueQuests:content.dialogueQuests??[]});
  const defs=content.definitions??{},overrides=new Map((defs.profiles??[]).map(p=>[p.id,p]));
  if(overrides.size!==(defs.profiles??[]).length||[...overrides.keys()].some(id=>!known.has(id)))return fail('invalid_profile');

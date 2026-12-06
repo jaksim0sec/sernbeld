@@ -42,3 +42,40 @@ reach=false;
 a(!groupRuntime.participationChoices('a').length&&!groupRuntime.executeParticipation('a',groupChoices[0]).ok,'stale group reach rejects execution');
 groupRuntime.update('a');a(!groupRuntime.groupFor('a'),'invalid group released');
 console.log('PASS group participation runtime integration: 5 checks');
+
+ // NPC-004/T2: authored residents and actual registry/utility/scheduler.
+ // The scaled fixture is deliberately not a production-world route gate.
+import {createStarterRegion,createStarterLivingContent} from '../src/core/world-layout.js';
+const pilotRegion=createStarterRegion({roads:[],landmarks:[],waypoints:[],teleports:[]});
+const pilotContent=createStarterLivingContent(pilotRegion.id,{managedResidents:true});
+const pilotPoint=(n,place)=>{const p=pilotRegion.places[place==='home'?n.homePlace:place];return p&&{x:p[0]*.01,y:0,z:p[1]*.01}};
+const pilotCast=pilotRegion.residents.map(n=>({...n,position:pilotPoint(n,['starter-worker-shop-01','starter-worker-shop-02'].includes(n.id)?n.day[1][1]:'home')}));
+const pilotSave={data:{v:1,money:7,npcStates:{'starter-worker-shop-01':{lineI:5}}},write:()=>true};
+const pilotClock={day:1,hour:9};
+let blockedId='starter-worker-farm-05';
+const pilotOpts={save:pilotSave,getDefinitions:()=>defs,regionId:pilotRegion.id,clock:pilotClock,residents:pilotCast,places:Object.keys(pilotRegion.places),content:pilotContent,
+ routeFor({npcId,from,placeId,metersPerTick}){
+  const n=pilotCast.find(n=>n.id===npcId),to=pilotPoint(n,placeId);
+  if(npcId===blockedId||!to)return {ok:false,reason:'unreachable'};
+  return buildLogicalRoute({regionId:pilotRegion.id,from,to,metersPerTick,findPath:()=>[to],validateSegment:()=>true});
+ },validateRoute:()=>true};
+let pilot=createLivingWorldRuntime(pilotOpts);
+a(pilot.ok&&pilotContent.definitions.profiles.length===35&&pilotCast.every(n=>pilot.managed(n.id)),'NPC-004: all 35 authored profiles managed in pilot');
+a(pilotSave.data.npcStates['starter-worker-shop-01'].lineI===5,'NPC-004: existing dialogue memory preserved');
+for(const id of ['starter-worker-shop-01','starter-worker-shop-02'])Object.assign(pilotSave.data.npcStates[id].needs,{starter_duty:50,starter_fatigue:70});
+function drainPilot(){for(let i=0;i<500;i++){const r=pilot.update();a(r.ok,'NPC-004: scheduler tick '+JSON.stringify(r));if(!r.pending)return}throw Error('pilot backlog');}
+drainPilot();
+const ps=id=>pilotSave.data.npcStates[id];
+a(ps('starter-worker-shop-01').currentAction.actionId==='starter_work_trade','NPC-004: responsibility changes decision');
+a(ps('starter-worker-shop-02').currentAction.actionId==='starter_rest','NPC-004: recovery preference changes decision at same needs/time');
+a(!ps(blockedId).currentAction&&JSON.stringify(pilot.position(blockedId))===JSON.stringify(pilotCast.find(n=>n.id===blockedId).position),'NPC-004: blocked route cannot invent work or movement');
+blockedId=null;pilotClock.hour=9+35.1/60;drainPilot();
+a(pilotSave.data.livingWorld.scheduler.length===35&&new Set(pilotSave.data.livingWorld.scheduler.map(j=>j.npcId)).size===35,'NPC-004: single job authority for every resident');
+a(ps('starter-worker-shop-01').needs.starter_duty<50&&ps('starter-worker-shop-02').needs.starter_fatigue<70,'NPC-004: completed job affects needs');
+const priorSerial=pilotSave.data.livingWorld.nextSerial,priorState=JSON.stringify(pilotSave.data);
+pilot=createLivingWorldRuntime(pilotOpts);
+a(pilot.ok&&pilotSave.data.livingWorld.nextSerial===priorSerial&&JSON.stringify(pilotSave.data)===priorState,'NPC-004: reload is idempotent');
+pilotClock.hour=10.1;const beforeFailure=JSON.stringify(pilotSave.data);pilotSave.write=()=>false;
+a(!pilot.update().ok&&JSON.stringify(pilotSave.data)===beforeFailure,'NPC-004: failed save rolls back jobs and needs');
+pilotSave.write=()=>true;drainPilot();
+console.log('PASS NPC-004/T2 managed pilot: authored profiles, utility contrast, route rejection, reload and rollback (fixture geometry)');
