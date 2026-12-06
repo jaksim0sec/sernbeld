@@ -5,6 +5,7 @@ import {readFileSync} from 'node:fs';
 import {createPlayerStats} from '../src/core/entity-stats.js';
 import {spawn} from 'node:child_process';
 import {installKaelFixture} from './fixtures/kael-world.mjs';
+import {PAINTERLY_GLSL,PAINTERLY_WATER_GLSL,PAINTERLY_PROFILES,createPainterlyEnvironment} from '../src/render/materials/painterly-standard.js';
 
 function checkWorld(d=window.__dev) {
   const p=d.player,T=d.characterTypes;
@@ -157,12 +158,12 @@ async function loadWorld() {
   return source.slice(i,j);
  };
  const game=read('src/gameplay/gameplay.part.js');
- const load=new Function('requestAnimationFrame','createPlayerStats','DODGE','dodgeSpeed','followYawRate','framingYawRate','yawToward',[
+ const load=new Function('requestAnimationFrame','createPlayerStats','DODGE','dodgeSpeed','followYawRate','framingYawRate','yawToward','PAINTERLY_GLSL','PAINTERLY_WATER_GLSL','PAINTERLY_PROFILES','createPainterlyEnvironment',[
   read('src/vendor/three-gltf.part.js'),
   read('src/world/region.part.js'),
   read('src/world/terrain-patch.part.js'),
   read('src/world/terrain-runtime.part.js'),
-  read('src/render/world-render.part.js'),
+  read('src/render/world-render.part.js').replace(/^import .*\n/,''),
   slice(game,'var TOWN =','function mat'),
   slice(game,'var C =','function createCutstoneBridge'),
   slice(game,'var _n =','var CameraRig ='),
@@ -176,7 +177,7 @@ async function loadWorld() {
       stairBounds: [STAIR_MIN_V, STAIR_MAX_V]};
   };`
  ].join('\n'));
- return load(queueMicrotask,createPlayerStats,DODGE,dodgeSpeed,followYawRate,framingYawRate,yawToward)();
+ return load(queueMicrotask,createPlayerStats,DODGE,dodgeSpeed,followYawRate,framingYawRate,yawToward,PAINTERLY_GLSL,PAINTERLY_WATER_GLSL,PAINTERLY_PROFILES,createPainterlyEnvironment)();
 }
 
 async function checkBrowser() {
