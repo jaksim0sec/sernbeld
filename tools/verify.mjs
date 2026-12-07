@@ -10,7 +10,7 @@ const groups = {
     ['tests/infra-contract.mjs'], ['tools/check-infra.mjs'], ['tools/build-ecology-prototypes.mjs','--check']],
   core: ['foundation', 'durable-items', 'shared-items', 'training-weapons', 'presentation-regression', 'region-lifecycle', 'lab-training-target', 'combat-resolver', 'combat-control', 'wildlife-removal',
     'skill-engine', 'skill-library', 'skill-runner', 'skill-cycle', 'skill-orbit',
-    'startup-runtime', 'pwa-startup', 'pwa-orientation', 'npc-dialogue', 'npc-participation', 'living-world-state', 'npc-scheduler', 'npc-movement', 'resident-activity', 'world-society', 'npc-conversation', 'living-world-runtime', 'living-world-integration'].map(name => ['tests/' + name + '.mjs']),
+    'startup-runtime', 'pwa-startup', 'pwa-orientation', 'npc-dialogue', 'npc-participation', 'living-world-state', 'npc-scheduler', 'npc-movement', 'resident-activity', 'world-society', 'npc-conversation', 'living-world-runtime', 'npc-occupation-production', 'living-world-integration'].map(name => ['tests/' + name + '.mjs']),
   clothing: ['studio-model', 'reference-hair', 'character-assembly', 'schoolyard-ik', 'schoolyard-motion',
     'character-tone', 'shirt-reference', 'shirt-recovery', 'shirt-runtime', 'pants-runtime', 'baker-boy-cap', 'garment-alignment', 'dev-validation']
     .map(name => ['tests/' + name + '.mjs']),

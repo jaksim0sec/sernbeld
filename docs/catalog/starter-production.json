@@ -22,5 +22,36 @@
         "evidence": "docs/tasks/active/NPC-004.md"
       }
     ]
+  },
+  {
+    "id": "concept.starter-occupation-expansion",
+    "kind": "concept",
+    "title": "시작 마을 직업 생산 18인 확장 (재료 구매→가공→자기 가게 진열→플레이어 구매)",
+    "stage": "INTEGRATED",
+    "source": [
+      "src/core/world-layout.js",
+      "src/core/shared-items.js",
+      "src/gameplay/gameplay.part.js",
+      "tests/npc-occupation-production.mjs"
+    ],
+    "runtime": "src/core/world-layout.js",
+    "approval": "Provisional recipes, prices and placeholder icons; no user art or balance approval",
+    "checks": [
+      {
+        "criterion": "Actual scheduler/ledger: 18 workers produce and list real stock; no input -> no output; silver conserved; reload",
+        "result": "PASS",
+        "evidence": "tests/npc-occupation-production.mjs (controlled geometry)"
+      },
+      {
+        "criterion": "Real Chromium pickup-slot anchors, route and handoff range (fresh and legacy saves)",
+        "result": "PASS",
+        "evidence": "tests/world-replacement-browser.mjs pickup audit: 24 workers, 116 checks, 0 failed"
+      },
+      {
+        "criterion": "Visual stock, motion and public shop UI",
+        "result": "NOT RUN",
+        "evidence": "docs/tasks/active/NPC-004.md"
+      }
+    ]
   }
 ]

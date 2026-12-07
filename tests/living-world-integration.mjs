@@ -122,7 +122,7 @@ import {loadResidentCargoRegistry} from '../src/entities/character/gesture-regis
   console.log('PASS NPC-004/T4 cargo eligibility, isolated asset cache and source sample');
  }
 
-import {createStarterRegion,createStarterLivingContent} from '../src/core/world-layout.js';
+import {createStarterRegion,createStarterLivingContent,STARTER_PRODUCTION_PLACES} from '../src/core/world-layout.js';
 import {buildLogicalRoute} from '../src/core/npc-movement.js';
 // Actual authored scheduler and shared ledger, with controlled route/harvest
 // adapters. This is not a production terrain or browser route gate.
@@ -362,7 +362,7 @@ import {createNpcParticipation} from '../src/core/npc-participation.js';
  a(items.commitOperation({operationId:'fixture:herb-retail',kind:'offerUpdate',actorId:'npc:'+herb.id,payload:{policyId:'fixture:meal',definitionId:mugwort,customerBuyPrice:4,customerSellPrice:null,stockRecordIds:[herbLot],minimumQuality:0,expected:null,tick:540}}).ok,'T4 herbalist owned retail lot');
  const activities=new Map(),open=(id,place,phase='running',kind='work',travel=false)=>activities.set(id,{placeId:place,phase,kind,travel});
  const folk={living:{managed:id=>activities.has(id),activity:id=>activities.get(id),requestChoices:()=>[],participationChoices:()=>[]},list:[]};
- const Society=new Function('Inventory','ITEMS','Guild','INN_PRICE','Save','runNpcAction',part.slice(part.indexOf('var Society = class'),part.indexOf('var COL ='))+'\nreturn Society;')(items,defs,{state:{registered:false},readyList:()=>[]},3,save,runNpcAction);
+ const Society=new Function('Inventory','ITEMS','Guild','INN_PRICE','Save','runNpcAction','STARTER_PRODUCTION_PLACES',part.slice(part.indexOf('var Society = class'),part.indexOf('var COL ='))+'\nreturn Society;')(items,defs,{state:{registered:false},readyList:()=>[]},3,save,runNpcAction,STARTER_PRODUCTION_PLACES);
  const soc=new Society({ui:{say(){}},clock:{day:1,hour:9},folk,region:{places:{}}});soc.canInteract=()=>true;
  open(cook.id,'restaurant','paused');const choice=soc.choices(cook).find(c=>c.id==='shop.buy');a(choice?.itemId===meal,'T4 restaurant actual service sale listed');
  open(cook.id,'kitchen_market');a(!soc.choices(cook).length&&!soc.executeChoice(cook,choice).ok&&items.count(meal,'npc:'+cook.id)===1,'T4 away from service stale denied');

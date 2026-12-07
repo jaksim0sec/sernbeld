@@ -31,6 +31,24 @@ export const statRegistry=Object.freeze(['dmg','rate','reach']);
 export const capabilityRegistry=Object.freeze({ingredient:{implementationState:'planned',effectHandlerId:null},equip:{implementationState:'available',effectHandlerId:'equip'}});
 export function extendItemDefinitions(items){
  for(const [id,definition] of Object.entries({"starter_woven_cloth":{"name":"직조 천","desc":"직조 천 · 공방에서 실제 가공한 재료","kind":"material","rarity":"common","value":3,"category":"household","tags":[],"icon":{"svgPath":"M4 4H20V20H4ZM4 8H20M4 12H20M4 16H20M8 4V20M12 4V20M16 4V20"}},"starter_dried_mugwort":{"name":"말린 길뚝쑥","desc":"말린 길뚝쑥 · 공방에서 실제 가공한 재료","kind":"material","rarity":"common","value":3,"category":"household","tags":[],"icon":{"svgPath":"M5 20L18 4M7 17Q2 7 11 9M10 14Q20 17 19 8M13 10Q7 3 15 3"}},"starter_polishing_stone":{"name":"연마석","desc":"연마석 · 공방에서 실제 가공한 재료","kind":"material","rarity":"common","value":3,"category":"household","tags":[],"icon":{"svgPath":"M3 17L7 6L17 4L22 12L19 19L8 21ZM7 6L12 14L22 12M12 14L8 21"}}}))if(!Object.hasOwn(items,id))items[id]=definition;
+ // NPC-004/T4 occupation goods. One definition per shop/workshop/stall product; icons are provisional SVG placeholders.
+ for(const [id,[name,maker,value,svgPath]] of Object.entries({
+  starter_travel_blanket:['여행용 담요','다린이 양털로 짜 둔',3,'M3 8H18Q21 8 21 12Q21 16 18 16H3ZM18 8Q15 8 15 12Q15 16 18 16M6 8V16'],
+  starter_clover_tea:['토끼풀 차','엘마가 토끼풀을 말려 우린',2,'M4 9H17V15Q17 19 11 19Q4 19 4 15ZM17 10H20Q21 10 21 13Q21 15 17 15M8 6Q10 4 8 3M12 6Q14 4 12 3'],
+  starter_shell_buttons:['조개 단추','루델이 조개껍데기를 갈아 만든',3,'M8 3L13 8L8 13L3 8ZM6.5 8H9.5M16 12L21 17L16 22L11 17Z'],
+  starter_salt_sachet:['소금별초 약주머니','미라가 소금별초를 채워 꿰맨',5,'M7 8H17L19 20H5ZM9 8Q9 4 12 4Q15 4 15 8M9 13H15M12 11V15'],
+  starter_wheel_chock:['바퀴 쐐기돌','토린이 조약돌을 깎아 만든',3,'M3 19H21V9ZM3 19L21 9M9 19V15'],
+  starter_scent_cushion:['향 방석','벨라가 햇살꽃을 넣어 만든',4,'M4 7Q12 4 20 7Q22 12 20 17Q12 20 4 17Q2 12 4 7ZM12 5V19M4 12H20'],
+  starter_inlay_bowl:['자개 그릇','리사가 조개껍데기로 장식한',4,'M3 10H21Q20 19 12 20Q4 19 3 10ZM2 10H22M8 14L10 16L12 14L14 16L16 14'],
+  starter_grip_wrap:['쑥 기름 손잡이 감개','마티가 쑥 기름을 먹여 만든',4,'M8 3H16V21H8ZM8 7L16 9M8 11L16 13M8 15L16 17'],
+  starter_packing_wool:['포장솜','시아가 양털을 골라 만든',3,'M5 14Q2 14 3 11Q4 8 7 9Q8 5 12 6Q16 4 17 8Q21 8 21 12Q21 16 17 15H6Q5 15 5 14ZM8 18H16'],
+  starter_petal_preserve:['꽃잎 절임','니아가 햇살꽃으로 담근',3,'M7 5H17V8Q19 9 19 12V19Q19 21 17 21H7Q5 21 5 19V12Q5 9 7 8ZM7 8H17M9 14Q12 11 15 14Q12 17 9 14'],
+  starter_herb_bundle:['약초 다발','펠릭이 들판에서 묶어 온',2,'M12 21V8M12 8Q6 8 6 2Q12 3 12 8M12 12Q18 12 18 6Q12 7 12 12M8 21H16M9 17H15'],
+  starter_flower_posy:['꽃다발','모린이 바람꽃으로 엮은',2,'M12 21V12M7 21H17M12 12Q5 12 6 6Q12 5 12 12M12 12Q19 12 18 6Q12 5 12 12M12 10Q9 3 12 3Q15 3 12 10'],
+  starter_dried_wave_cap:['말린 물결갓버섯','율렌이 그늘에서 말린',4,'M3 11Q3 4 12 4Q21 4 21 11ZM9 11V20H15V11M3 14H6M18 14H21'],
+  starter_fodder_cake:['사료 덩이','레온이 토끼풀로 뭉쳐 만든',2,'M4 8L12 4L20 8V16L12 20L4 16ZM4 8L12 12L20 8M12 12V20'],
+  starter_flower_dye:['꽃 염료','아미가 바람꽃에서 우려낸',3,'M9 3H15V7L19 19Q19 21 17 21H7Q5 21 5 19L9 7ZM9 3H15M7 15H17']
+}))if(!Object.hasOwn(items,id))items[id]={name,desc:name+' · '+maker+' 물건. 시작 마을 주민이 실제 재료를 소모해 만들며 상점에서 구매할 수 있다.',kind:'material',rarity:'common',value,category:'household',tags:[],icon:{svgPath}};
  if(!Object.hasOwn(items,'starter_mushroom_stew'))items.starter_mushroom_stew={name:'물결갓버섯 스튜',desc:'리엔이 물결갓버섯으로 만든 따뜻한 식사. 현재 구매 가능한 완성품이며 별도 사용 효과는 미등록.',kind:'food',rarity:'common',value:4,category:'food',tags:[],icon:{svgPath:'M3 11H21Q20 19 12 20Q4 19 3 11M2 11H22M7 7Q9 5 7 3M12 7Q14 5 12 3M17 7Q19 5 17 3'}};
  for(const [id,[name,source,category,value,tags,yieldMin,yieldMax,shape,color]] of Object.entries(herbs)){
   if(!Object.hasOwn(items,id))items[id]={name,desc:name,kind:'material',rarity:'common',value,category,tags,sourceRefs:[source],yieldMin,yieldMax,icon:{shape,color}};

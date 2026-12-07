@@ -3,6 +3,7 @@ import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import {completeCharacterCreation} from './character-start.mjs';
 import {runPlacementParity,comparePlacementParity} from './fixtures/world-placement-parity.mjs';
+import {STARTER_CRAFT_JOBS} from '../src/core/world-layout.js';
 
 const port=8831,home='http://127.0.0.1:'+port+'/',key='sernbeld.save.v1';
 const server=spawn('python3',['-m','http.server',String(port),'--bind','127.0.0.1'],{stdio:'ignore'});
@@ -96,6 +97,58 @@ try{
     assert.equal(new Set(start.contactAudit.map(a=>a.id)).size,start.contactExpected);
     assert.deepEqual(failedRoutes,[],'Unreachable resident anchors: '+JSON.stringify(failedRoutes));
     assert.deepEqual(failedContacts,[],'Unreachable prop contacts: '+JSON.stringify(failedContacts));
+    // NPC-004/T4: every occupation worker's merchant pickup slot must be a resolved, walkable, handoff-range anchor.
+    const pickupAudit=await page.evaluate(jobs=>{
+      const d=window.__dev,out=[],merchant=d.folk.list.find(n=>n.def.id==='starter-vendor-01');
+      const spot=(n,place)=>d.folk.spot(n,[0,place,'work']);
+      const edge=(n,from,to)=>{
+        const r={id:n.def.id,from,to,ok:false};
+        if(d.folk.unresolvedPlaces.has(from)||d.folk.unresolvedPlaces.has(to))return {...r,reason:'unresolved_anchor'};
+        const s=spot(n,from),t=spot(n,to),p=d.folk.activityPoint(...s),q=d.folk.activityPoint(...t);
+        if(!p||!q)return {...r,reason:'invalid_endpoint'};
+        const path=d.folk.validActivityPath(p,[t])?[t]:d.folk.nav.path(p.x,p.z,q.x,q.z);
+        if(!path?.length)return {...r,reason:'no_path'};
+        if(Math.hypot(path.at(-1)[0]-q.x,path.at(-1)[1]-q.z)>.02)return {...r,reason:'wrong_endpoint'};
+        if(!d.folk.validActivityPath(p,path))return {...r,reason:'blocked_segment'};
+        return {...r,ok:true};
+      };
+      for(const c of jobs){
+        const n=d.folk.list.find(x=>x.def.id===c.id);
+        if(!n){out.push({id:c.id,ok:false,reason:'missing_resident'});continue;}
+        for(const [shop,base] of [['market','craft_market'],['northTrade','craft_north']]){
+          const slot=c.slot?base+'_'+c.slot:base;
+          out.push(edge(n,c.place,slot),edge(n,slot,c.place));
+          // Merchant must be 1-4 m from the slot with a clear segment, as the handoff guard requires.
+          const m=d.folk.activityPoint(...spot(merchant,shop)),q=d.folk.activityPoint(...spot(n,slot));
+          const dist=m&&q?Math.hypot(m.x-q.x,m.y-q.y,m.z-q.z):NaN;
+          out.push({id:c.id,from:shop,to:slot,dist,ok:dist>=1&&dist<=4&&d.folk.validActivityPath(m,[spot(n,slot)]),reason:'handoff_range'});
+        }
+      }
+      // Existing handoff pairs (herb supply, kitchen provisioning, farm delivery, joint carpentry): same 1-4 m, clear-segment rule.
+      const pair=(aId,aPlace,bId,bPlace)=>{
+        const A=d.folk.list.find(n=>n.def.id===aId),B=d.folk.list.find(n=>n.def.id===bId);
+        const r={id:aId+'>'+bId,from:aPlace,to:bPlace,ok:false};
+        if(!A||!B)return {...r,reason:'missing_resident'};
+        if(d.folk.unresolvedPlaces.has(aPlace)||d.folk.unresolvedPlaces.has(bPlace))return {...r,reason:'unresolved_anchor'};
+        const sa=spot(A,aPlace),sb=spot(B,bPlace),p=d.folk.activityPoint(...sa),q=d.folk.activityPoint(...sb);
+        const dist=p&&q?Math.hypot(p.x-q.x,p.y-q.y,p.z-q.z):NaN;
+        return {...r,dist,ok:dist>=1&&dist<=4&&d.folk.validActivityPath(p,[sb]),reason:'handoff_range'};
+      };
+      for(const [aId,aPlace,bId,bPlace] of [
+        ['starter-herbalist-01','herbalist','starter-worker-farm-05','supply_pickup'],
+        ['starter-worker-farm-05','supply_market','starter-vendor-01','market'],
+        ['starter-worker-farm-05','supply_north','starter-vendor-01','northTrade'],
+        ['starter-cook-01','kitchen_market','starter-vendor-01','market'],
+        ['starter-cook-01','kitchen_north','starter-vendor-01','northTrade'],
+        ['starter-cook-01','kitchen_farm','starter-farmer-01','farm'],
+        ['starter-farmer-01','farm_kitchen','starter-cook-01','restaurant'],
+        ['starter-worker-workshop-03','assist_carpenter','starter-carpenter-01','carpenter']
+      ])out.push(pair(aId,aPlace,bId,bPlace));
+      return out;
+    },STARTER_CRAFT_JOBS);
+    const failedPickups=pickupAudit.filter(r=>!r.ok);
+    console.log('NPC-004/T4 pickup audit '+JSON.stringify({legacy,workers:new Set(pickupAudit.map(r=>r.id)).size,checks:pickupAudit.length,failed:failedPickups}));
+    assert.deepEqual(failedPickups,[],'Unreachable occupation pickup anchors: '+JSON.stringify(failedPickups));
     // Direct production checks. No long-running artificial day simulation.
     const lifecycle=await page.evaluate(()=>{
       const d=window.__dev,folk=d.folk,r=folk.living;

@@ -35,7 +35,7 @@ import {createSkillCycle,cycleActorFromStats,previewLegacyCycle,validateCycle} f
 import {createSkillWorkbench} from './src/ui/skill-workbench.js';
 import {createOrientationPreference,mountOrientationSetting} from './src/ui/screen-orientation.js';
 import {createLivingWorldRuntime} from './src/core/living-world-runtime.js';
-import {createStarterRegion,stageWorldLocation,stageStarterLivingState,createStarterLivingContent,stageStarterGatherClock,starterGatherNow,isStarterFarmCrop,isStarterLogicalGather} from './src/core/world-layout.js';
+import {createStarterRegion,stageWorldLocation,stageStarterLivingState,createStarterLivingContent,stageStarterGatherClock,starterGatherNow,isStarterFarmCrop,isStarterLogicalGather,STARTER_PRODUCTION_PLACES} from './src/core/world-layout.js';
 import {normalizeWorldPlacements,surfacePolicy} from './src/core/world-placement.js';
 import {createNavGridRouteAdapter,residentWalkSpeed,gameClockTick} from './src/core/npc-movement.js';
 import {createRuntimeCollisionBridge} from './src/core/world-collision-runtime.js';
@@ -6689,7 +6689,8 @@ var Society = class {
         o.push({id:"guild.board",label:"\uC758\uB8B0\uD310 \uBCF4\uAE30"});
       }
     }
-    const productionPlace=({"starter-tailor-01":"tailor","starter-alchemy-01":"alchemy","starter-worker-workshop-06":"work_workshop_06","starter-farmer-01":"farm"})[def.id];
+    // Every authored craft worker and the farm opens its own ledger offers at its real workplace (shared production table).
+    const productionPlace=Object.hasOwn(STARTER_PRODUCTION_PLACES,def.id)?STARTER_PRODUCTION_PLACES[def.id]:undefined;
     if(productionPlace&&open([productionPlace])||def.role==="smith"&&open(['workshop'])||def.role==="vendor"&&open(['market','northTrade'])||def.id==='starter-cook-01'&&open(['restaurant'])||def.id==='starter-herbalist-01'&&open(['herbalist'])&&Inventory.count('roadside_mugwort','npc:starter-vendor-01')>=2){
       const merchant="npc:"+def.id;
       for(const offer of Inventory.merchantOffers(merchant)){

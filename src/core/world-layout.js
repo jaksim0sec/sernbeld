@@ -89,6 +89,14 @@ function registerTownBuildings(town,residents){
  place('workshop_01','assist_carpenter',2.4);
  place('restaurant_01','farm_kitchen',-2.4);
  place('store_01','craft_market',-2.4);place('shop_04','craft_north',-2.4);place('farm_01','kitchen_farm',-2.4);
+ for(const [k,side] of [[1,-3.6],[2,-1.2],[3,1.2]]){place('store_01','craft_market_'+k,side);place('shop_04','craft_north_'+k,side);}
+ // Handoffs require both parties 1-4 m apart. Anchors are resolved one by one at boot (each must stay 1.2 m from the
+ // previous), so a later slot can drift out of range. Restrict every handoff slot's candidates to a ring around the
+ // partner's nominal anchor; the real-world pickup audit confirms the resolved result.
+ for(const [key,center] of [['supply_pickup','herbalist_01'],['supply_market','store_01'],['supply_north','shop_04'],['kitchen_market','store_01'],['kitchen_north','shop_04'],['assist_carpenter','workshop_01'],['farm_kitchen','restaurant_01'],['kitchen_farm','farm_01'],['craft_market','store_01'],['craft_north','shop_04'],...[1,2,3].flatMap(k=>[['craft_market_'+k,'store_01'],['craft_north_'+k,'shop_04']])]){
+  const c=townV14BuildingAnchor(center,0),ring=town.approachCandidates[key].filter(p=>{const d=Math.hypot(p[0]-c[0],p[1]-c[1]);return d>=1.4&&d<=3.6;});
+  if(ring.length){town.approachCandidates[key]=ring;town.places[key]=ring[0];}
+ }
  for(const n of town.gatherables){
   const key='gather_'+n.id,[x,z]=n.position,candidates=[];
   for(const r of [.65,1.25,1.85])for(let k=0;k<8;k++){const a=k*Math.PI/4;candidates.push([x+Math.cos(a)*r,z+Math.sin(a)*r]);}
@@ -103,6 +111,37 @@ function registerTownBuildings(town,residents){
  });
  return residents;
 }
+// NPC-004/T4 occupation production table. Every row is one real worker: input bought from the central
+// merchant ledger -> existing scheduler `produce` -> output listed at the worker's own shop/workshop/stall.
+// Rows only register policies; no item, silver or recipe exists outside the shared ledger. `slot` selects a
+// distinct merchant-frontage pickup anchor so simultaneous visitors do not share one point.
+const craftRows=[
+ ['starter-tailor-01','tailor','wool','starter_woven_cloth',6],
+ ['starter-alchemy-01','alchemy','roadside_mugwort','starter_dried_mugwort',6],
+ ['starter-worker-workshop-06','work_workshop_06','river_pebble','starter_polishing_stone',6],
+ ['starter-worker-shop-01','work_shop_01','wool','starter_travel_blanket',7],
+ ['starter-worker-shop-02','work_shop_02','round_clover','starter_clover_tea',4],
+ ['starter-worker-shop-03','work_shop_03','seashell','starter_shell_buttons',6],
+ ['starter-worker-shop-04','work_shop_04','salt_star_herb','starter_salt_sachet',12],
+ ['starter-worker-workshop-02','work_workshop_02','river_pebble','starter_wheel_chock',5],
+ ['starter-worker-workshop-03','work_workshop_03','sunpetal','starter_scent_cushion',7],
+ ['starter-worker-workshop-05','work_workshop_05','seashell','starter_inlay_bowl',8],
+ ['starter-worker-workshop-07','work_workshop_07','roadside_mugwort','starter_grip_wrap',8],
+ ['starter-worker-workshop-08','work_workshop_08','wool','starter_packing_wool',5],
+ ['starter-worker-stall-01','work_stall_01','sunpetal','starter_petal_preserve',5],
+ ['starter-worker-stall-02','work_stall_02','field_herb','starter_herb_bundle',4],
+ ['starter-worker-stall-03','work_stall_03','wind_blossom','starter_flower_posy',4],
+ ['starter-worker-stall-04','work_stall_04','wave_cap_mushroom','starter_dried_wave_cap',7],
+ ['starter-worker-stall-05','work_stall_05','round_clover','starter_fodder_cake',4],
+ ['starter-worker-stall-06','work_stall_06','wind_blossom','starter_flower_dye',5]
+];
+export const STARTER_CRAFT_JOBS=Object.freeze(craftRows.map(([id,place,input,output,price],i)=>Object.freeze({id,place,input,output,price,slot:i<3?0:(i-3)%4})));
+// Public-shop lookup for the Society: resident id -> the place where that resident's own offers are open.
+export const STARTER_PRODUCTION_PLACES=Object.freeze({...Object.fromEntries(STARTER_CRAFT_JOBS.map(c=>[c.id,c.place])),'starter-farmer-01':'farm'});
+// Display names used only by authored dialogue; the shared item definitions remain the authority (tests compare them).
+export const STARTER_GOODS_NAMES=Object.freeze({starter_woven_cloth:'직조 천',starter_dried_mugwort:'말린 길뚝쑥',starter_polishing_stone:'연마석',starter_travel_blanket:'여행용 담요',starter_clover_tea:'토끼풀 차',starter_shell_buttons:'조개 단추',starter_salt_sachet:'소금별초 약주머니',starter_wheel_chock:'바퀴 쐐기돌',starter_scent_cushion:'향 방석',starter_inlay_bowl:'자개 그릇',starter_grip_wrap:'쑥 기름 손잡이 감개',starter_packing_wool:'포장솜',starter_petal_preserve:'꽃잎 절임',starter_herb_bundle:'약초 다발',starter_flower_posy:'꽃다발',starter_dried_wave_cap:'말린 물결갓버섯',starter_fodder_cake:'사료 덩이',starter_flower_dye:'꽃 염료'});
+export const STARTER_INPUT_NAMES=Object.freeze({wool:'양털',river_pebble:'물결 조약돌',roadside_mugwort:'길뚝쑥',round_clover:'둥근토끼풀',seashell:'조개껍데기',salt_star_herb:'소금별초',sunpetal:'햇살꽃',field_herb:'들판 약초',wind_blossom:'바람꽃',wave_cap_mushroom:'물결갓버섯'});
+const craftSlotKey=(base,c)=>c?.slot?base+'_'+c.slot:base;
 export const STARTER_LAYOUT_ID = 'starter-v1';
 export const STARTER_MUGWORT_RESPAWN_MS=600000;
 export const isStarterMugwort=id=>/^starter-mugwort-[012]$/.test(id);
@@ -264,7 +303,7 @@ function withStarterManagedResidents(content,regionId,logistics){
  const cook='starter-cook-01',food='wave_cap_mushroom',kitchenNeed='starter_kitchen_supply',provision='starter_kitchen_provision',prepare='starter_kitchen_prepare',foodTransfer='starter:kitchen_provision',foodUse='starter:kitchen_prepare';
  const meal='starter_mushroom_stew',mealRecipe='starter:mushroom_stew',mealOffer='starter:kitchen_menu',menu='starter_kitchen_menu',mealPrice=8,procure='starter_kitchen_purchase',marketPolicy='starter:kitchen_purchase',cooperation='starter_cooperation';
  const farmer='starter-farmer-01',farmHarvest='starter_farm_harvest',farmDelivery='starter_farm_delivery',farmPolicy='starter:farm_provision',farmSite='farm_kitchen';
- const craftJobs=[{"id":"starter-tailor-01","place":"tailor","input":"wool","output":"starter_woven_cloth","price":6},{"id":"starter-alchemy-01","place":"alchemy","input":"roadside_mugwort","output":"starter_dried_mugwort","price":6},{"id":"starter-worker-workshop-06","place":"work_workshop_06","input":"river_pebble","output":"starter_polishing_stone","price":6}],craftById=new Map(craftJobs.map(c=>[c.id,c]));
+ const craftJobs=STARTER_CRAFT_JOBS,craftById=new Map(craftJobs.map(c=>[c.id,c]));
  const farmGoods={id:farmer,place:'farm',output:food,price:4};
  const goodsFor=id=>id===farmer?[farmGoods]:craftById.has(id)?[craftById.get(id)]:[];
  const productionIds=['starter_goods_list','starter_craft_produce','starter_craft_supply','starter_craft_bootstrap','starter_farm_paid'];
@@ -278,7 +317,7 @@ function withStarterManagedResidents(content,regionId,logistics){
  const ownedCount=(data,id,definition)=>{const e=data.itemEconomy,owned=new Set(e.holdings.filter(h=>h.ownerId===actor(id)&&h.location?.holderId===h.ownerId&&['inventory','storage'].includes(h.location.kind)).map(h=>h.itemRecordId));return e.records.filter(r=>owned.has(r.id)&&r.definitionId===definition&&r.recordType==='lot').reduce((a,r)=>a+r.quantity,0)};
  const hasProduced=(data,id,recipe)=>data.itemEconomy.transactions.some(t=>t.request?.kind==='produce'&&t.request.actorId===actor(id)&&t.request.payload?.recipeId===recipe&&t.result?.ok);
  const peerWorking=(data,id,place)=>{const n=data.npcStates?.[id],j=data.livingWorld?.scheduler?.find(j=>j.npcId===id&&j.id===n?.currentAction?.id);return j?.status==='running'&&!j.plan?.route&&j.plan?.activity==='work'&&j.plan?.placeId===place};
- const craftSites=(id,at,signals)=>{const market=scheduled(byId.get(merchant),at,signals),to=market[1]==='market'?'craft_market':market[1]==='northTrade'?'craft_north':null;return to&&market[2]==='work'&&work(id,at,signals)?{from:market[1],to,recipient:id}:null};
+ const craftSites=(id,at,signals)=>{const market=scheduled(byId.get(merchant),at,signals),c=craftById.get(id),to=market[1]==='market'?craftSlotKey('craft_market',c):market[1]==='northTrade'?craftSlotKey('craft_north',c):null;return to&&market[2]==='work'&&work(id,at,signals)?{from:market[1],to,recipient:id}:null};
  const dropPlace=place=>place==='market'?'supply_market':place==='northTrade'?'supply_north':null;
  const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
  function endpoint(id,n,place,{positionFor,routeFor,metersPerTick}){
@@ -447,10 +486,22 @@ function withStarterManagedResidents(content,regionId,logistics){
  };
  const eventTypes=[{id:stockEvent,regionIds:[regionId],evaluateHandlerId:'starterStock',propagationHandlerId:'starterShare',minIntensity:0,maxIntensity:2,factKeys:['missing']},{id:raidEvent,regionIds:[regionId],evaluateHandlerId:'starterRaid',propagationHandlerId:'starterShare',minIntensity:0,maxIntensity:1,factKeys:['warning']}];
  // Authored individual greetings become actual named graph topics (not synthetic biography).
- const named=residents.map(n=>({id:'starter.named.'+n.id,version:1,source:'named',topicId:'starter.personal.'+n.id,label:n.title+' 이야기',priority:10,eligibility:{npcIds:[n.id],regionIds:[regionId],conditions:[]},slots:[{id:'npc',kind:'npc'},{id:'player',kind:'player'}],entryNode:'intro',memoryPolicy:'completion',cooldown:15,nodes:[
+ // Producing residents gain two more branches that only describe real, registered mechanics: what the
+ // worker makes and which material they actually buy from the central merchant ledger.
+ const talkFor=n=>{
+  const c=craftById.get(n.id);
+  if(c)return {make:STARTER_GOODS_NAMES[c.output]+', 이게 제가 만드는 물건이에요. 다 만들면 이곳 가게에 내놓아요.',need:STARTER_INPUT_NAMES[c.input]+', 이 재료가 필요해요. 오르빈 상점에 있으면 사 와서 작업하죠. 상점에 팔아 주는 분이 있으면 일이 이어져요.'};
+  if(n.id===farmer)return {make:'물결갓버섯, 밭에서 직접 거둬요. 잘 자란 건 이곳에서 팔기도 하고 식당으로 보내기도 해요.',need:'따로 사 오는 건 없어요. 밭과 날씨가 재료죠.'};
+  return null;
+ };
+ const named=residents.map(n=>{
+  const talk=talkFor(n);
+  return {id:'starter.named.'+n.id,version:1,source:'named',topicId:'starter.personal.'+n.id,label:n.title+' 이야기',priority:10,eligibility:{npcIds:[n.id],regionIds:[regionId],conditions:[]},slots:[{id:'npc',kind:'npc'},{id:'player',kind:'player'}],entryNode:'intro',memoryPolicy:'completion',cooldown:15,nodes:[
   {id:'intro',type:'speak',speakerSlot:'npc',pages:[n.lines.first],next:'choice'},
-  {id:'choice',type:'choice',choices:[{id:'ask_work',label:'평소 어떤 일을 해요?',conditions:[],nextNode:'work'},{id:'leave',label:'다른 이야기로',conditions:[],nextNode:'end'}]},
-  {id:'work',type:'speak',speakerSlot:'npc',pages:[n.lines.day[0]],next:'end'},{id:'end',type:'end',mode:'topicHub'}]}));
+  {id:'choice',type:'choice',choices:[{id:'ask_work',label:'평소 어떤 일을 해요?',conditions:[],nextNode:'work'},...(talk?[{id:'ask_goods',label:'무엇을 만들어 파세요?',conditions:[],nextNode:'goods'},{id:'ask_supply',label:'필요한 재료가 있나요?',conditions:[],nextNode:'supply'}]:[]),{id:'leave',label:'다른 이야기로',conditions:[],nextNode:'end'}]},
+  {id:'work',type:'speak',speakerSlot:'npc',pages:[n.lines.day[0]],next:'end'},
+  ...(talk?[{id:'goods',type:'speak',speakerSlot:'npc',pages:[talk.make],next:'end'},{id:'supply',type:'speak',speakerSlot:'npc',pages:[talk.need],next:'end'}]:[]),
+  {id:'end',type:'end',mode:'topicHub'}]};});
  const eventTopic=(type,key,label,line)=>({id:'starter.personal.'+type,version:1,source:'event',topicId:'starter.topic.'+type,label,priority:50,eligibility:{regionIds:[regionId],conditions:[]},slots:[{id:'npc',kind:'npc'},{id:'player',kind:'player'}],eventBinding:{typeId:type,factRefs:[{alias:key,slotId:'npc',factKey:key}]},entryNode:'intro',memoryPolicy:'completion',nodes:[{id:'intro',type:'speak',speakerSlot:'npc',pages:[line],next:'end'},{id:'end',type:'end',mode:'topicHub'}]});
  const eventGroup=(type,key,tag,line,reply)=>({id:'starter.group.'+type,topic:'starter.topic.'+type,regionIds:[regionId],slots:[{id:'source',tags:[tag]},{id:'target',tags:[residentTag]}],eventTypeId:type,factRefs:[{key,slotId:'source',factKey:key}],turns:[{slotId:'source',text:line,duration:5},{slotId:'target',text:reply,duration:4}],participationIds:['starter.share.'+type]});
  const roleGroup=(id,tags,lines)=>({id:'starter.group.'+id,topic:'starter.'+id,regionIds:[regionId],slots:tags.map((tag,i)=>({id:'p'+i,tags:['starter_'+tag]})),turns:lines.map((text,i)=>({slotId:'p'+i,text,duration:4}))});
