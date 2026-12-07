@@ -88,6 +88,7 @@ function registerTownBuildings(town,residents){
  // A visiting craft worker uses a separate, validated workshop frontage.
  place('workshop_01','assist_carpenter',2.4);
  place('restaurant_01','farm_kitchen',-2.4);
+ place('store_01','craft_market',-2.4);place('shop_04','craft_north',-2.4);place('farm_01','kitchen_farm',-2.4);
  for(const n of town.gatherables){
   const key='gather_'+n.id,[x,z]=n.position,candidates=[];
   for(const r of [.65,1.25,1.85])for(let k=0;k<8;k++){const a=k*Math.PI/4;candidates.push([x+Math.cos(a)*r,z+Math.sin(a)*r]);}
@@ -263,11 +264,21 @@ function withStarterManagedResidents(content,regionId,logistics){
  const cook='starter-cook-01',food='wave_cap_mushroom',kitchenNeed='starter_kitchen_supply',provision='starter_kitchen_provision',prepare='starter_kitchen_prepare',foodTransfer='starter:kitchen_provision',foodUse='starter:kitchen_prepare';
  const meal='starter_mushroom_stew',mealRecipe='starter:mushroom_stew',mealOffer='starter:kitchen_menu',menu='starter_kitchen_menu',mealPrice=8,procure='starter_kitchen_purchase',marketPolicy='starter:kitchen_purchase',cooperation='starter_cooperation';
  const farmer='starter-farmer-01',farmHarvest='starter_farm_harvest',farmDelivery='starter_farm_delivery',farmPolicy='starter:farm_provision',farmSite='farm_kitchen';
+ const craftJobs=[{"id":"starter-tailor-01","place":"tailor","input":"wool","output":"starter_woven_cloth","price":6},{"id":"starter-alchemy-01","place":"alchemy","input":"roadside_mugwort","output":"starter_dried_mugwort","price":6},{"id":"starter-worker-workshop-06","place":"work_workshop_06","input":"river_pebble","output":"starter_polishing_stone","price":6}],craftById=new Map(craftJobs.map(c=>[c.id,c]));
+ const farmGoods={id:farmer,place:'farm',output:food,price:4};
+ const goodsFor=id=>id===farmer?[farmGoods]:craftById.has(id)?[craftById.get(id)]:[];
+ const productionIds=['starter_goods_list','starter_craft_produce','starter_craft_supply','starter_craft_bootstrap','starter_farm_paid'];
+ const productOffer='starter:occupation_offer',craftMarket='starter:occupation_purchase',craftGrant='starter:occupation_first_supply',farmMarket='starter:farm_paid';
+ const recipeId=c=>'starter:craft:'+c.output;
  const kitchenPlace=place=>place==='market'?'kitchen_market':place==='northTrade'?'kitchen_north':null;
  const carpenter='starter-carpenter-01',assistant='starter-worker-workshop-03',joint='starter_joint_carpentry',jointPlace='assist_carpenter',jointDuration=8;
  const actor=id=>'npc:'+id,work=(id,at,signals)=>scheduled(byId.get(id),at,signals)[2]==='work';
  const quantity=(items,id,definition=item)=>items.holdingsFor(actor(id)).filter(x=>x.record.definitionId===definition&&x.record.recordType==='lot'&&['inventory','storage'].includes(x.holding.location.kind)).reduce((n,x)=>n+x.record.quantity,0);
  const batch=2;
+ const ownedCount=(data,id,definition)=>{const e=data.itemEconomy,owned=new Set(e.holdings.filter(h=>h.ownerId===actor(id)&&h.location?.holderId===h.ownerId&&['inventory','storage'].includes(h.location.kind)).map(h=>h.itemRecordId));return e.records.filter(r=>owned.has(r.id)&&r.definitionId===definition&&r.recordType==='lot').reduce((a,r)=>a+r.quantity,0)};
+ const hasProduced=(data,id,recipe)=>data.itemEconomy.transactions.some(t=>t.request?.kind==='produce'&&t.request.actorId===actor(id)&&t.request.payload?.recipeId===recipe&&t.result?.ok);
+ const peerWorking=(data,id,place)=>{const n=data.npcStates?.[id],j=data.livingWorld?.scheduler?.find(j=>j.npcId===id&&j.id===n?.currentAction?.id);return j?.status==='running'&&!j.plan?.route&&j.plan?.activity==='work'&&j.plan?.placeId===place};
+ const craftSites=(id,at,signals)=>{const market=scheduled(byId.get(merchant),at,signals),to=market[1]==='market'?'craft_market':market[1]==='northTrade'?'craft_north':null;return to&&market[2]==='work'&&work(id,at,signals)?{from:market[1],to,recipient:id}:null};
  const dropPlace=place=>place==='market'?'supply_market':place==='northTrade'?'supply_north':null;
  const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
  function endpoint(id,n,place,{positionFor,routeFor,metersPerTick}){
@@ -331,7 +342,15 @@ function withStarterManagedResidents(content,regionId,logistics){
    return meets(id,data.npcStates?.[id],data.npcStates?.[sites.recipient],sites,adapters);
   });
   if(logistics){
-   items.registerOfferPolicy(herbOffer,(q,data)=>{
+   const localReady=(q,data,c)=>Number.isSafeInteger(q.payload.tick)&&q.actorId===actor(c.id)&&data.npcStates?.[c.id]?.region===regionId&&work(c.id,q.payload.tick,data.livingWorld?.regionSignals?.[regionId])&&endpoint(c.id,data.npcStates[c.id],c.place,adapters);
+    items.registerOfferPolicy(productOffer,(q,data)=>{const p=q.payload,c=goodsFor(q.actorId.slice(4)).find(c=>c.output===p.definitionId);return !!c&&localReady(q,data,c)&&p.customerBuyPrice===c.price&&p.customerSellPrice===null&&p.minimumQuality===0&&p.stockRecordIds.length>0;});
+    for(const c of craftJobs)items.registerRecipe(recipeId(c),{inputs:[{definitionId:c.input,quantity:1}],outputs:[{definitionId:c.output,quantity:1}],qualityPolicy:x=>x[0].record.quality,validate:(q,data)=>localReady(q,data,c)&&ownedCount(data,c.id,c.output)===0});
+    items.registerTransferPolicy(craftGrant,(q,data)=>{const p=q.payload,id=p.recipientId?.slice(4),c=craftById.get(id),s=c&&craftSites(id,p.tick,data.livingWorld?.regionSignals?.[regionId]),e=data.itemEconomy;
+     return !!c&&q.actorId===owner&&!!s&&!hasProduced(data,id,recipeId(c))&&ownedCount(data,id,c.input)===0&&ownedCount(data,id,c.output)===0&&p.allocations?.length===1&&p.allocations[0].quantity===1&&e.records.some(r=>r.id===p.allocations[0].recordId&&r.definitionId===c.input)&&e.offers.some(o=>o.merchantId===owner&&o.definitionId===c.input&&o.stockRecordIds.includes(p.allocations[0].recordId))&&peerWorking(data,id,s.to)&&meets(merchant,data.npcStates[merchant],data.npcStates[id],s,adapters);
+    });
+    items.registerMarketPolicy(craftMarket,(q,data)=>{const c=craftById.get(q.actorId.slice(4)),p=q.payload,a=p.allocations?.[0],s=c&&craftSites(c.id,p.tick,data.livingWorld?.regionSignals?.[regionId]);return !!c&&!!s&&p.allocations?.length===1&&a.quantity===1&&a.merchantId===owner&&data.itemEconomy.records.some(r=>r.id===a.recordId&&r.definitionId===c.input)&&ownedCount(data,c.id,c.input)===0&&ownedCount(data,c.id,c.output)===0&&peerWorking(data,merchant,s.from)&&meets(c.id,data.npcStates[c.id],data.npcStates[merchant],{from:s.to,to:s.from,recipient:merchant},adapters);});
+    items.registerMarketPolicy(farmMarket,(q,data)=>{const p=q.payload,a=p.allocations?.[0];return q.actorId===actor(cook)&&p.allocations?.length===1&&a.merchantId===actor(farmer)&&a.quantity===1&&data.itemEconomy.records.some(r=>r.id===a.recordId&&r.definitionId===food)&&ownedCount(data,cook,food)===0&&ownedCount(data,cook,meal)===0&&work(cook,p.tick,data.livingWorld?.regionSignals?.[regionId])&&work(farmer,p.tick,data.livingWorld?.regionSignals?.[regionId])&&peerWorking(data,farmer,'farm')&&meets(cook,data.npcStates[cook],data.npcStates[farmer],{from:'kitchen_farm',to:'farm',recipient:farmer},adapters);});
+    items.registerOfferPolicy(herbOffer,(q,data)=>{
     const p=q.payload,e=data.itemEconomy,n=data.npcStates?.[supplier],at=p.tick;
     if(q.actorId!==actor(supplier)||p.definitionId!==item||!Number.isSafeInteger(at)||!e||n?.region!==regionId||!work(supplier,at,data.livingWorld?.regionSignals?.[regionId])||!endpoint(supplier,n,'herbalist',adapters))return false;
     const source=e.offers.find(o=>o.merchantId===owner&&o.definitionId===item);
@@ -346,7 +365,7 @@ function withStarterManagedResidents(content,regionId,logistics){
     const sites=farmSites(p.tick,w.regionSignals?.[regionId]);
     if(!sites||!farmRecipientReady(data)||!e.records.some(r=>r.id===p.allocations[0].recordId&&r.definitionId===food&&r.recordType==='lot'))return false;
     const owned=new Set(e.holdings.filter(h=>h.ownerId===actor(cook)&&h.location?.holderId===h.ownerId&&['inventory','storage'].includes(h.location.kind)).map(h=>h.itemRecordId));
-    return !e.records.some(r=>owned.has(r.id)&&[food,meal].includes(r.definitionId))&&meets(farmer,data.npcStates?.[farmer],data.npcStates?.[cook],sites,adapters);
+    return !hasProduced(data,cook,mealRecipe)&&!e.records.some(r=>owned.has(r.id)&&[food,meal].includes(r.definitionId))&&meets(farmer,data.npcStates?.[farmer],data.npcStates?.[cook],sites,adapters);
    });
    items.registerTransferPolicy(foodTransfer,(q,data)=>{
     const p=q.payload,w=data.livingWorld;
@@ -451,9 +470,9 @@ function withStarterManagedResidents(content,regionId,logistics){
   actions:[action('starter_travel','starter_travel',1,{},1000),
    action('starter_rest','starter_rest',20,{[fatigue]:100}),
    action(restock,restock,2,{},200),
-   ...(logistics?[action(harvest,harvest,1,{},240),action(handoff,handoff,1,{},250),action(wait,wait,2,{},180),action(provision,provision,1,{},210),action(prepare,prepare,12,{},220),action(menu,menu,1,{},225),action(procure,procure,1,{},230),action(joint,joint,jointDuration,{[duty]:100},120),action(herbRetail,herbRetail,2,{},205),action(brief,brief,1,{},260),action(farmHarvest,farmHarvest,1,{},240),action(farmDelivery,farmDelivery,1,{},250)]:[]),
+   ...(logistics?[action(harvest,harvest,1,{},240),action(handoff,handoff,1,{},250),action(wait,wait,2,{},180),action(provision,provision,1,{},210),action(prepare,prepare,12,{},220),action(menu,menu,1,{},225),action(procure,procure,1,{},230),action(joint,joint,jointDuration,{[duty]:100},120),action(herbRetail,herbRetail,2,{},205),action(brief,brief,1,{},260),action(farmHarvest,farmHarvest,1,{},240),action(farmDelivery,farmDelivery,1,{},250),...productionIds.map((id,i)=>action(id,id,i===1?12:1,{},235-i))]:[]),
    ...groups.map(g=>action('starter_work_'+g,'starter_work',25,{[duty]:100},35))],
-  roles:groups.map(g=>({id:'starter_'+g,actionIds:['starter_travel','starter_rest','starter_work_'+g,...(g==='trade'?[restock,...(logistics?[provision]:[])]:[]),...(logistics&&g==='service'?[prepare,menu,procure,wait]:[]),...(logistics&&g==='craft'?[joint]:[]),...(logistics&&g==='farm'?[farmHarvest,farmDelivery]:[]),...(logistics&&g==='research'?[harvest,handoff,wait,herbRetail]:logistics&&g==='transport'?[handoff,wait,brief]:[])],needWeights:{[duty]:1,[fatigue]:1}})),
+  roles:groups.map(g=>({id:'starter_'+g,actionIds:['starter_travel','starter_rest','starter_work_'+g,...(logistics?productionIds:[]),...(g==='trade'?[restock,...(logistics?[provision]:[])]:[]),...(logistics&&g==='service'?[prepare,menu,procure,wait]:[]),...(logistics&&g==='craft'?[joint]:[]),...(logistics&&g==='farm'?[farmHarvest,farmDelivery]:[]),...(logistics&&g==='research'?[harvest,handoff,wait,herbRetail]:logistics&&g==='transport'?[handoff,wait,brief]:[])],needWeights:{[duty]:1,[fatigue]:1}})),
   profiles:residents.map(n=>{
    const prior=oldProfiles.get(n.id),group=starterOccupation(n),[responsibility,recovery]=starterTemperament[n.id];
    return {...prior,id:n.id,regionId,roleId:'starter_'+group,
@@ -499,7 +518,7 @@ function withStarterManagedResidents(content,regionId,logistics){
    if(logistics&&items?.pickedAt&&items?.resident&&entry[2]==='work'){
     if(npcId===farmer){
      const stock=quantity(items,farmer,food),sites=farmSites(at,signals),peer=items.resident?.(cook);
-     if(stock>0&&sites&&quantity(items,cook,food)===0&&quantity(items,cook,meal)===0&&peer?.phase==='running'&&peer.activity==='work'&&endpoint(cook,peer,'restaurant',adapters)){
+     if(stock>0&&!items.produced?.(cook,mealRecipe)&&sites&&quantity(items,cook,food)===0&&quantity(items,cook,meal)===0&&peer?.phase==='running'&&peer.activity==='work'&&endpoint(cook,peer,'restaurant',adapters)){
       const t=routeTo(input,farmSite,false,'farm_delivery');if(t)return t;
      }
      if(stock===0){for(const node of town.gatherables.filter(n=>isStarterFarmCrop(n.id))){
@@ -508,6 +527,9 @@ function withStarterManagedResidents(content,regionId,logistics){
       const t=routeTo(input,'gather_'+node.id,false,'farm_harvest');if(t)return {...t,nodeId:node.id};
      }}
     }
+    const c=craftById.get(npcId);
+    if(c&&quantity(items,npcId,c.input)===0&&quantity(items,npcId,c.output)===0){const s=craftSites(npcId,at,signals),offer=items.merchantOffers(owner).find(o=>o.definitionId===c.input&&o.stockRecordIds.length);if(s&&offer&&(!items.produced?.(npcId,recipeId(c))||items.balance(actor(npcId))>=offer.customerBuyPrice)){const t=routeTo(input,s.to,false,'craft_pickup');if(t)return t;}}
+    if(npcId===cook&&npc.needs?.[kitchenNeed]>=60&&quantity(items,cook,food)===0&&quantity(items,cook,meal)===0&&items.balance(actor(cook))>=4&&work(farmer,at,signals)&&items.merchantOffers(actor(farmer)).some(o=>o.definitionId===food&&o.stockRecordIds.length)){const t=routeTo(input,'kitchen_farm',false,'farm_paid');if(t)return t;}
     if(npcId===cook&&npc.needs?.[kitchenNeed]>=60&&quantity(items,cook,food)===0&&quantity(items,cook,meal)===0){
      const sites=kitchenSites(at,signals);
      if(sites&&items.merchantOffers(owner).some(o=>o.definitionId===food&&o.stockRecordIds.length))return routeTo(input,sites.to,false,'kitchen_pickup');
@@ -607,6 +629,11 @@ function withStarterManagedResidents(content,regionId,logistics){
       return {ok:true,plan:{placeId:jointPlace,activity:'work',peerWork:{npcId:carpenter,jobId:p.jobId},needEffects:{[duty]:-20,[fatigue]:8}}};
      }
     },
+    starter_goods_list:{canComplete,plan(input){const {npcId,items,at,context}=input;if(!work(npcId,at,context.regionSignals))return fail('off_duty');for(const c of goodsFor(npcId)){if(!endpoint(npcId,input.npc,c.place,adapters))continue;const stock=items.holdingsFor(actor(npcId)).filter(({holding,record})=>record.definitionId===c.output&&['inventory','storage'].includes(holding.location.kind)).map(x=>x.record.id).sort(),prior=items.merchantOffers(actor(npcId)).find(o=>o.definitionId===c.output)??null;if(!stock.length||prior&&prior.stockRecordIds.length===stock.length&&stock.every(id=>prior.stockRecordIds.includes(id)))continue;return {ok:true,plan:{placeId:c.place,activity:'work',command:{kind:'offerUpdate',payload:{policyId:productOffer,definitionId:c.output,customerBuyPrice:c.price,customerSellPrice:null,minimumQuality:0,stockRecordIds:stock,expected:prior}}}};}return fail('no_stock');}},
+    starter_craft_produce:{canComplete,plan(input){const c=craftById.get(input.npcId);if(!c||!work(c.id,input.at,input.context.regionSignals)||!endpoint(c.id,input.npc,c.place,adapters)||quantity(input.items,c.id,c.output)>0)return fail('not_ready');const s=input.items.planSupply({actorId:actor(c.id),selector:{definitionId:c.input},quantity:1});if(!s.ok)return fail('no_input');return {ok:true,plan:{placeId:c.place,activity:'work',reserve:true,command:{kind:'produce',payload:{recipeId:recipeId(c),allocations:s.allocations,inputBindings:s.allocations.map(a=>({inputIndex:0,recordId:a.recordId,quantity:a.quantity})),seed:input.at}}}};}},
+    starter_craft_supply:{canComplete,peerRelationPolicyId:cooperation,plan(input){const c=craftById.get(input.npcId);if(!c||quantity(input.items,c.id,c.input)||quantity(input.items,c.id,c.output))return fail('not_needed');const s=craftSites(c.id,input.at,input.context.regionSignals);if(!s||!meets(c.id,input.npc,input.items.resident(merchant),{from:s.to,to:s.from,recipient:merchant},adapters))return fail('market_unavailable');const a=input.items.planSupply({actorId:actor(c.id),selector:{definitionId:c.input},quantity:1,sourceKinds:['market'],constraints:{accessibleMerchantIds:[owner]}});return a.ok?{ok:true,plan:{placeId:s.to,activity:'work',reserve:true,command:{kind:'purchase',payload:{policyId:craftMarket,allocations:a.allocations}}}}:fail('no_funds');}},
+    starter_craft_bootstrap:{canComplete,peerRelationPolicyId:cooperation,plan(input){if(input.npcId!==merchant)return fail('unsupported');for(const c of craftJobs){if(input.items.produced?.(c.id,recipeId(c))||quantity(input.items,c.id,c.input)||quantity(input.items,c.id,c.output))continue;const s=craftSites(c.id,input.at,input.context.regionSignals),p=input.items.resident(c.id);if(!s||p?.phase!=='running'||p.activity!=='work'||!meets(merchant,input.npc,p,s,adapters))continue;const offer=input.items.merchantOffers(owner).find(o=>o.definitionId===c.input&&o.stockRecordIds.length);if(!offer||input.items.balance(actor(c.id))>=offer.customerBuyPrice)continue;const a=input.items.planSupply({actorId:owner,selector:{definitionId:c.input},quantity:1});if(a.ok&&a.allocations.every(x=>offer.stockRecordIds.includes(x.recordId)))return {ok:true,plan:{placeId:s.from,activity:'work',reserve:true,command:{kind:'transfer',payload:{policyId:craftGrant,recipientId:actor(c.id),allocations:a.allocations}}}};}return fail('no_order');}},
+    starter_farm_paid:{canComplete,peerRelationPolicyId:cooperation,plan(input){if(input.npcId!==cook||quantity(input.items,cook,food)||quantity(input.items,cook,meal)||!work(cook,input.at,input.context.regionSignals)||!work(farmer,input.at,input.context.regionSignals)||!meets(cook,input.npc,input.items.resident(farmer),{from:'kitchen_farm',to:'farm',recipient:farmer},adapters))return fail('farm_unavailable');const a=input.items.planSupply({actorId:actor(cook),selector:{definitionId:food},quantity:1,sourceKinds:['market'],constraints:{accessibleMerchantIds:[actor(farmer)]}});return a.ok?{ok:true,plan:{placeId:'kitchen_farm',activity:'work',reserve:true,command:{kind:'purchase',payload:{policyId:farmMarket,allocations:a.allocations}}}}:fail('no_funds');}},
     [farmHarvest]:{canComplete(input){return input.npcId===farmer&&work(farmer,input.at,input.context.regionSignals)&&isStarterFarmCrop(input.plan.command?.payload?.nodeId)&&quantity(input.items,farmer,food)===0&&canComplete(input);},plan(input){
      if(input.npcId!==farmer)return fail('unsupported');
      const t=target(input);if(!t?.arrived||t.logisticsKind!=='farm_harvest')return fail('not_at_crop');
@@ -616,7 +643,7 @@ function withStarterManagedResidents(content,regionId,logistics){
      const sites=farmSites(input.at,input.context.regionSignals),peer=input.items.resident?.(cook);
      return input.npcId===farmer&&peer?.phase==='running'&&peer.activity==='work'&&peer.placeId==='restaurant'&&meets(farmer,input.npc,peer,sites,adapters)&&canComplete(input);
     },plan(input){
-     if(input.npcId!==farmer)return fail('unsupported');
+     if(input.npcId!==farmer||input.items.produced?.(cook,mealRecipe))return fail('unsupported');
      const sites=farmSites(input.at,input.context.regionSignals),peer=input.items.resident?.(cook);
      if(!sites||peer?.phase!=='running'||peer.activity!=='work'||peer.placeId!=='restaurant'||quantity(input.items,cook,food)>0||quantity(input.items,cook,meal)>0||!meets(farmer,input.npc,peer,sites,adapters))return fail('kitchen_unavailable');
      const supply=input.items.planSupply({actorId:actor(farmer),selector:{definitionId:food},quantity:1});
@@ -681,7 +708,7 @@ function withStarterManagedResidents(content,regionId,logistics){
     }}
    }:{}),
    starter_travel:{plan(input){const t=target(input);return !t?fail('unreachable'):t.arrived?fail('arrived'):{ok:true,plan:{route:t.route,placeId:t.placeId,activity:'travel',...(logistics&&[carrier,supplier].includes(input.npcId)&&quantity(input.items,input.npcId)>0?{cargo:item}:logistics&&[cook,farmer].includes(input.npcId)&&quantity(input.items,input.npcId,food)>0?{cargo:food}:{})}}}},
-   starter_work:{canComplete,plan(input){const t=target(input);return !t?fail('unreachable'):!t.arrived?fail('not_arrived'):t.restOnly||t.logisticsKind?fail('off_duty'):{ok:true,plan:{placeId:t.placeId,activity:'work',needEffects:{[duty]:-28,[fatigue]:12}}}}},
+   starter_work:{canComplete,plan(input){const t=target(input);return !t?fail('unreachable'):!t.arrived?fail('not_arrived'):t.restOnly||t.logisticsKind&&!['craft_pickup','farm_paid'].includes(t.logisticsKind)?fail('off_duty'):{ok:true,plan:{placeId:t.placeId,activity:'work',needEffects:{[duty]:-28,[fatigue]:12}}}}},
    starter_rest:{canComplete,plan(input){const t=target(input);return !t?fail('unreachable'):!t.arrived?fail('not_arrived'):{ok:true,plan:{placeId:t.placeId,activity:'rest',needEffects:{[fatigue]:-30}}}}}
   };
  }

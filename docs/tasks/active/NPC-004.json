@@ -28,5 +28,5 @@
     "RENDER-001",
     "INFRA-001"
   ],
-  "next": "T4/T5 PARTIAL: T6~T10 확장 중단. 농가·공방·서비스·물류 및 공동 활동/관계/그룹 보완을 원래 단계에 귀속; 직접 검증·최종 게이트 유지."
+  "next": "T4/T5 PARTIAL: 3 craft recipes and real procurement/retail, paid farm purchasing implemented; remaining farm/carpentry/stall services and social actions, actual integration verification pending."
 }

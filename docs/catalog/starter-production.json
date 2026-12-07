@@ -1,0 +1,26 @@
+[
+  {
+    "id": "concept.starter-occupation-production",
+    "kind": "concept",
+    "title": "시작 마을 공방 가공·농가 판매",
+    "stage": "INTEGRATED",
+    "source": [
+      "src/core/world-layout.js",
+      "src/core/shared-items.js"
+    ],
+    "runtime": "src/core/world-layout.js",
+    "approval": "Provisional recipes and prices; no user art or balance approval",
+    "checks": [
+      {
+        "criterion": "Registered actual production, market and offer policies",
+        "result": "NOT RUN",
+        "evidence": "docs/tasks/active/NPC-004.md"
+      },
+      {
+        "criterion": "Production routes, scheduler and public shop UI",
+        "result": "NOT RUN",
+        "evidence": "docs/tasks/active/NPC-004.md"
+      }
+    ]
+  }
+]
