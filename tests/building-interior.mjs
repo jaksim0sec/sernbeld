@@ -1,0 +1,34 @@
+import {createBuildingInteriorManager,sampleBuildingInterior} from '../src/world/building-interior.js';
+async function verify(createBuildingInteriorManager,sampleBuildingInterior){
+  let checks=0;
+  const eq=(a,b,msg)=>{if(JSON.stringify(a)!==JSON.stringify(b))throw Error(msg+": "+JSON.stringify(a)+" != "+JSON.stringify(b));checks++;};
+  const settle=async()=>{for(let i=0;i<12;i++)await Promise.resolve();};
+  let s={distance:100,doorDistance:100,visible:true},mode,fullLoads=0,proxyLoads=0,updates=0,disposals=0;
+  const res=()=>({setActive(v){this.active=v;},update(){if(!this.active)throw Error("Inactive resource tick");updates++;},dispose(){if(this.active)throw Error("Active resource disposed");disposals++;}});
+  const m=createBuildingInteriorManager({cacheSeconds:2});
+  m.register({id:"guild",sample:()=>s,onMode:v=>mode=v,loadFull:async()=>{fullLoads++;return res();},loadProxy:async()=>{proxyLoads++;return res();}});
+  m.update({},0);eq([mode,fullLoads],[0,0],"far");
+  s={distance:40,doorDistance:28,visible:true};m.update({},1);await settle();eq([mode,fullLoads],[1,1],"prefetch");
+  s={distance:19,doorDistance:18,visible:true};m.update({},2);await settle();m.update({},2.1);eq([mode,proxyLoads],[2,1],"proxy");
+  s={distance:23,doorDistance:18,visible:true};m.update({},3);eq(mode,2,"hysteresis");
+  s={distance:7,doorDistance:7,visible:false};m.update({},4);eq(mode,3,"door overrides camera");
+  s={distance:100,doorDistance:100,inside:true,visible:false};m.update({},5);eq(mode,3,"inside overrides camera");
+  s={distance:100,doorDistance:100,visible:false};m.update({},6,{force:true});eq(mode,0,"warp");
+  const oldUpdates=updates;m.update({},9);eq(updates,oldUpdates,"inactive tick stopped");eq(disposals,2,"TTL");
+  m.dispose();
+  let resolve,lateDisposed=0;
+  const n=createBuildingInteriorManager();n.register({id:"late",sample:()=>({inside:true}),loadFull:()=>new Promise(r=>resolve=r)});
+  n.update({},0);await settle();n.dispose();resolve({setActive(){throw Error("late attachment");},dispose(){lateDisposed++;}});await settle();eq(lateDisposed,1,"late result disposed");eq(n.stats().loading,0,"pending drained");
+  let attempts=0,err=0;const e=createBuildingInteriorManager({retrySeconds:5});
+  e.register({id:"retry",sample:()=>({inside:true}),loadFull:async()=>{attempts++;throw Error("load");},onError:()=>err++});
+  e.update({},0);await settle();e.update({},1);await settle();eq([attempts,err],[1,1],"retry throttle");
+  e.update({},6);await settle();eq(attempts,2,"retry resumes");e.dispose();
+  let releaseLoad,otherLoads=0;const b=createBuildingInteriorManager({maxLoading:1,maxCached:0});
+  b.register({id:"a",sample:()=>({inside:true}),loadFull:()=>new Promise(r=>releaseLoad=r)});
+  b.register({id:"b",sample:()=>({inside:true}),loadFull:async()=>{otherLoads++;return res();}});
+  b.update({},0);await settle();eq(otherLoads,0,"load cap");releaseLoad(res());await settle();b.update({},1);await settle();b.update({},2);eq(otherLoads,1,"queued load");b.suspend();eq(b.stats().active,0,"suspend");b.resume();b.update({},3);eq(b.stats().active,2,"resume");b.dispose();
+  const loc=sampleBuildingInterior({center:{x:10,y:2,z:20},yaw:Math.PI/2,halfSize:{x:3,y:2,z:5},doors:[{x:0,y:0,z:5}]},{camera:{x:20,y:2,z:20},player:{x:14,y:2,z:20}});
+  eq([Math.round(loc.distance),Math.round(loc.doorDistance),loc.inside],[5,1,true],"rotated bounds");
+  return checks;
+}
+console.log('building-interior: PASS',await verify(createBuildingInteriorManager,sampleBuildingInterior));
