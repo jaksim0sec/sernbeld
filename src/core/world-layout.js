@@ -255,7 +255,7 @@ function withStarterManagedResidents(content,regionId,logistics){
  const groups=[...new Set(residents.map(starterOccupation))];
  const merchant='starter-vendor-01',owner='npc:'+merchant,item='roadside_mugwort',restock='starter_restock_mugwort',offerPolicy='starter:restock_mugwort';
  const supplier='starter-herbalist-01',carrier='starter-worker-farm-05',harvest='starter_harvest_mugwort',handoff='starter_cargo_handoff',wait='starter_cargo_wait',transferPolicy='starter:mugwort_handoff';
- const herbRetail='starter_herbalist_retail',herbOffer='starter:herbalist_retail';
+ const herbRetail='starter_herbalist_retail',herbOffer='starter:herbalist_retail',brief='starter_supply_brief';
  const cook='starter-cook-01',food='wave_cap_mushroom',kitchenNeed='starter_kitchen_supply',provision='starter_kitchen_provision',prepare='starter_kitchen_prepare',foodTransfer='starter:kitchen_provision',foodUse='starter:kitchen_prepare';
  const meal='starter_mushroom_stew',mealRecipe='starter:mushroom_stew',mealOffer='starter:kitchen_menu',menu='starter_kitchen_menu',mealPrice=8,procure='starter_kitchen_purchase',marketPolicy='starter:kitchen_purchase',cooperation='starter_cooperation';
  const kitchenPlace=place=>place==='market'?'kitchen_market':place==='northTrade'?'kitchen_north':null;
@@ -431,9 +431,9 @@ function withStarterManagedResidents(content,regionId,logistics){
   actions:[action('starter_travel','starter_travel',1,{},1000),
    action('starter_rest','starter_rest',20,{[fatigue]:100}),
    action(restock,restock,2,{},200),
-   ...(logistics?[action(harvest,harvest,1,{},240),action(handoff,handoff,1,{},250),action(wait,wait,2,{},180),action(provision,provision,1,{},210),action(prepare,prepare,12,{},220),action(menu,menu,1,{},225),action(procure,procure,1,{},230),action(joint,joint,jointDuration,{[duty]:100},120),action(herbRetail,herbRetail,2,{},205)]:[]),
+   ...(logistics?[action(harvest,harvest,1,{},240),action(handoff,handoff,1,{},250),action(wait,wait,2,{},180),action(provision,provision,1,{},210),action(prepare,prepare,12,{},220),action(menu,menu,1,{},225),action(procure,procure,1,{},230),action(joint,joint,jointDuration,{[duty]:100},120),action(herbRetail,herbRetail,2,{},205),action(brief,brief,1,{},260)]:[]),
    ...groups.map(g=>action('starter_work_'+g,'starter_work',25,{[duty]:100},35))],
-  roles:groups.map(g=>({id:'starter_'+g,actionIds:['starter_travel','starter_rest','starter_work_'+g,...(g==='trade'?[restock,...(logistics?[provision]:[])]:[]),...(logistics&&g==='service'?[prepare,menu,procure,wait]:[]),...(logistics&&g==='craft'?[joint]:[]),...(logistics&&g==='research'?[harvest,handoff,wait,herbRetail]:logistics&&g==='transport'?[handoff,wait]:[])],needWeights:{[duty]:1,[fatigue]:1}})),
+  roles:groups.map(g=>({id:'starter_'+g,actionIds:['starter_travel','starter_rest','starter_work_'+g,...(g==='trade'?[restock,...(logistics?[provision]:[])]:[]),...(logistics&&g==='service'?[prepare,menu,procure,wait]:[]),...(logistics&&g==='craft'?[joint]:[]),...(logistics&&g==='research'?[harvest,handoff,wait,herbRetail]:logistics&&g==='transport'?[handoff,wait,brief]:[])],needWeights:{[duty]:1,[fatigue]:1}})),
   profiles:residents.map(n=>{
    const prior=oldProfiles.get(n.id),group=starterOccupation(n),[responsibility,recovery]=starterTemperament[n.id];
    return {...prior,id:n.id,regionId,roleId:'starter_'+group,
@@ -520,6 +520,16 @@ function withStarterManagedResidents(content,regionId,logistics){
    const r=routeFor?.({npcId,from,placeId:plan.placeId,metersPerTick});
    return r?.ok===true&&Number.isFinite(r.route?.length)&&r.route.length<=.02;
   }
+   function supplyBrief(input,expected=null){
+    const {npcId,npc,items,at}=input;
+    if(npcId!==carrier||quantity(items,carrier)<=0||quantity(items,merchant)>=batch)return null;
+    const sites=transferSites(carrier,at,input.context?.regionSignals),peer=items.resident?.(merchant);
+    if(!sites||!peer||peer.phase!=='running'||peer.activity!=='work'||!peer.jobId||!Number.isSafeInteger(peer.dueTick)||peer.dueTick<=at+(expected?0:1)||!meets(carrier,npc,peer,sites,adapters))return null;
+    const event=items.knownEvents?.(merchant).find(e=>e.typeId===stockEvent&&e.state==='active'&&Object.hasOwn(e.facts,'missing'));
+    if(!event||expected&&(expected.eventId!==event.id||expected.revision!==event.revision||expected.sourceJobId!==peer.jobId))return null;
+    if(items.knownEvents?.(carrier).some(e=>e.id===event.id&&e.revision===event.revision&&Object.hasOwn(e.facts,'missing')))return null;
+    return {sites,event,peer};
+   }
   return {
    [restock]:{canComplete,plan(input){
     if(input.npcId!==merchant)return fail('unsupported');
@@ -532,6 +542,17 @@ function withStarterManagedResidents(content,regionId,logistics){
     return {ok:true,plan:{placeId:t.placeId,activity:'work',command:{kind:'offerUpdate',payload:{policyId:offerPolicy,definitionId:item,customerBuyPrice:prior.customerBuyPrice,customerSellPrice:prior.customerSellPrice,minimumQuality:prior.minimumQuality??0,stockRecordIds:[...prior.stockRecordIds,...extra],expected:prior}}}};
    }},
    ...(logistics?{
+    [brief]:{
+     knowledgeRelationPolicyId:'starter_information_help',
+     canComplete(input){
+      const k=input.plan.knowledgeShare;
+      return k?.fromId===merchant&&k.keys?.length===1&&k.keys[0]==='missing'&&!!supplyBrief(input,k);
+     },
+     plan(input){
+      const b=supplyBrief(input);
+      return b?{ok:true,plan:{placeId:b.sites.from,activity:'work',knowledgeShare:{eventId:b.event.id,revision:b.event.revision,fromId:merchant,sourceJobId:b.peer.jobId,keys:['missing']}}}:fail('no_briefing');
+     }
+    },
     [herbRetail]:{canComplete,plan(input){
      if(input.npcId!==supplier||quantity(input.items,merchant)<batch)return fail('supply_priority');
      const t=target(input);

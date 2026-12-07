@@ -69,6 +69,7 @@ export function createNpcScheduler({save,registry,getDefinitions,handlers={},con
  }
  const readItems=(items,d)=>({planSupply:q=>items.planSupply(q),holdingsFor:a=>items.holdingsFor(a),balance:a=>items.balance(a),merchantOffers:a=>items.merchantOffers(a),
   pickedAt:id=>d.picked?.[id]??null,
+  knownEvents:id=>society?.knownEvents(d,id)??[],
   resident(id){
    const n=d.npcStates?.[id],j=d.livingWorld.scheduler.find(j=>j.npcId===id);
    if(!n||j?.plan?.route)return null;
@@ -83,6 +84,10 @@ export function createNpcScheduler({save,registry,getDefinitions,handlers={},con
   if(p.command&&p.needEffects&&Object.keys(p.needEffects).length)return null; // economic effects belong to the shared operation
   if(p.route!==undefined&&(!validLogicalRoute(p.route)||p.command||p.reserve||p.needEffects&&Object.keys(p.needEffects).length))return null;
   if(p.peerWork!==undefined&&(!object(p.peerWork)||Object.keys(p.peerWork).length!==2||typeof p.peerWork.npcId!=='string'||typeof p.peerWork.jobId!=='string'||p.route||p.command||p.reserve))return null;
+  if(p.knowledgeShare!==undefined){
+   const k=p.knowledgeShare;
+   if(!object(k)||Object.keys(k).length!==5||typeof k.eventId!=='string'||typeof k.fromId!=='string'||typeof k.sourceJobId!=='string'||!tick(k.revision)||!Array.isArray(k.keys)||!k.keys.length||k.keys.some(x=>typeof x!=='string')||p.route||p.command||p.reserve||p.peerWork||p.needEffects&&Object.keys(p.needEffects).length)return null;
+  }
   if(p.reserve!==undefined&&typeof p.reserve!=='boolean')return null;
   if(p.reserve&&(!p.command||!Array.isArray(p.command.payload.allocations)||!['consume','produce','purchase','transfer'].includes(p.command.kind)))return null;
   return p;
@@ -143,6 +148,24 @@ export function createNpcScheduler({save,registry,getDefinitions,handlers={},con
      if(typeof peer!=='string'||!peer.startsWith('npc:'))throw Error('invalid peer actor');
      const id=peer.slice(4),policy=handler.peerRelationPolicyId;
      if(!applyNpcRelation(d,registry,j.npcId,policy,id).ok||!applyNpcRelation(d,registry,id,policy,j.npcId).ok)throw Error('invalid peer relation');
+    }
+   }
+  }
+  // Registered information work uses the same authoritative event and receipt
+  // boundary as explicit player-mediated sharing. No renderer or dialogue trigger.
+  if(result.ok&&j.plan.knowledgeShare){
+   const k=j.plan.knowledgeShare,source=w.scheduler.find(x=>x.npcId===k.fromId&&x.id===k.sourceJobId);
+   if(!society?.enabled()||!handler.knowledgeRelationPolicyId||typeof handler.canComplete!=='function'||source?.status!=='running'||source.plan.route||k.fromId===j.npcId||j.plan.command||j.plan.route||j.plan.peerWork||Object.keys(j.plan.needEffects??{}).length)result=fail('source_unavailable');
+   else {
+    const known=society.knownEvents(d,j.npcId).find(e=>e.id===k.eventId&&e.revision===k.revision);
+    if(known&&k.keys.every(key=>Object.hasOwn(known.facts,key)))result=fail('already_known');
+    else {
+     // The queue has popped this job, but it still owns the current action
+     // through completion. Expose that exact job only to the existing guard.
+     w.scheduler.push(j);
+     try{result=society.shareDraft(d,{operationId:j.id,eventId:k.eventId,revision:k.revision,fromId:k.fromId,toId:j.npcId,keys:k.keys});}
+     finally{w.scheduler.pop();}
+     if(result.ok&&!applyNpcRelation(d,registry,j.npcId,handler.knowledgeRelationPolicyId,k.fromId).ok)throw Error('invalid information relation');
     }
    }
   }
