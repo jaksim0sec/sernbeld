@@ -54,6 +54,8 @@
 
 ## P2 · 콘텐츠와 플레이 품질
 
+- [ ] **정식 아이템 에셋 제작: 물결갓버섯 스튜 (starter_mushroom_stew)** — 임시 SVG는 [공용 아이템 정의](../../src/core/shared-items.js)의 `icon.svgPath` 및 기존 `iconURL`에서 렌더. 정식 아이콘과 식당 완성품 소품(해당 표현 등록 시) 제작·교체 및 실제 UI 검증. [카탈로그](../catalog/starter-kitchen.json), [NPC-004](../tasks/active/NPC-004.md).
+
 - [ ] **시작 마을 원본 설계 (WORLD-002/T3)**: [실제 마을 코드](../../src/core/world-layout.js), [검증 기록](../tasks/active/WORLD-002.md). 실제 시점별 주야간 렌더, 동선/계단/경사/기존 상호작용, 길드·여관 서비스와 주민, 시각적 완성도 및 모바일 성능 검증.
 
 - [ ] **유골족 신규·수정 3D 에셋 의존 품질 (BONE-001/T12)**: [작업 기록](../tasks/active/BONE-001.md#t12--b--new-or-revised-3d-asset-dependent-quality-p1p2-design-approval-before-production). 계층별 골격/재질, 전용 무기·복식·식별 소품, 실제 필요한 서식·환경·랜드마크 조형을 사용자 설계 승인 후 제작·통합. 기존 비례 및 아이템 에셋 TODO와 검증 공유; T7 철거 콘텐츠 복원 금지. T9–T11은 에셋 승인 대기 없이 진행 가능.

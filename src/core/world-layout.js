@@ -95,7 +95,7 @@ function registerTownBuildings(town,residents){
  town.buildings=town.buildings.map(b=>{
    const workers=residents.filter(n=>n.workplaceId===(annex[b.id]??b.id));
    const occupants=residents.filter(n=>n.homeBuildingId===b.id);
-   return {...b,purpose:workers.length&&['shop','workshop','stall'].includes(b.type)?workers[0].title:purpose[b.type],workerIds:workers.map(n=>n.id),residentIds:occupants.map(n=>n.id),annexOf:annex[b.id]??null,entryPolicy:['house_s','house_m','townhouse','barn','farm'].includes(b.type)?'private':'exterior-only',serviceStatus:['guild','inn','store','smithy'].includes(b.type)?'existing-service':workers.length?'activity-only':'no-public-service'};
+   return {...b,purpose:workers.length&&['shop','workshop','stall'].includes(b.type)?workers[0].title:purpose[b.type],workerIds:workers.map(n=>n.id),residentIds:occupants.map(n=>n.id),annexOf:annex[b.id]??null,entryPolicy:['house_s','house_m','townhouse','barn','farm'].includes(b.type)?'private':'exterior-only',serviceStatus:['guild','inn','store','smithy'].includes(b.type)?'existing-service':b.type==='restaurant'?'provisional-service':workers.length?'activity-only':'no-public-service',...(workers.length&&!['guild','inn','store','smithy','restaurant'].includes(b.type)?{serviceReason:'No registered public transaction or production contract; resident activity only.'}:{})};
  });
  return residents;
 }
@@ -254,6 +254,7 @@ function withStarterManagedResidents(content,regionId,logistics){
  const merchant='starter-vendor-01',owner='npc:'+merchant,item='roadside_mugwort',restock='starter_restock_mugwort',offerPolicy='starter:restock_mugwort';
  const supplier='starter-herbalist-01',carrier='starter-worker-farm-05',harvest='starter_harvest_mugwort',handoff='starter_cargo_handoff',wait='starter_cargo_wait',transferPolicy='starter:mugwort_handoff';
  const cook='starter-cook-01',food='wave_cap_mushroom',kitchenNeed='starter_kitchen_supply',provision='starter_kitchen_provision',prepare='starter_kitchen_prepare',foodTransfer='starter:kitchen_provision',foodUse='starter:kitchen_prepare';
+ const meal='starter_mushroom_stew',mealRecipe='starter:mushroom_stew',mealOffer='starter:kitchen_menu',menu='starter_kitchen_menu',mealPrice=8;
  const kitchenPlace=place=>place==='market'?'kitchen_market':place==='northTrade'?'kitchen_north':null;
  const actor=id=>'npc:'+id,work=(id,at,signals)=>scheduled(byId.get(id),at,signals)[2]==='work';
  const quantity=(items,id,definition=item)=>items.holdingsFor(actor(id)).filter(x=>x.record.definitionId===definition&&x.record.recordType==='lot'&&['inventory','storage'].includes(x.holding.location.kind)).reduce((n,x)=>n+x.record.quantity,0);
@@ -314,7 +315,23 @@ function withStarterManagedResidents(content,regionId,logistics){
     if(!sites||w.scheduler?.some(j=>j.npcId===cook&&j.plan?.route)||!e.records.some(r=>r.id===recordId&&r.definitionId===food&&r.recordType==='lot')||
        !e.offers.some(o=>o.merchantId===owner&&o.definitionId===food&&o.stockRecordIds.includes(recordId)))return false;
     const owned=new Set(e.holdings.filter(h=>h.ownerId===actor(cook)&&h.location?.holderId===h.ownerId&&['inventory','storage'].includes(h.location.kind)).map(h=>h.itemRecordId));
-    return !e.records.some(r=>owned.has(r.id)&&r.definitionId===food)&&meets(merchant,data.npcStates?.[merchant],data.npcStates?.[cook],sites,adapters);
+    return !e.records.some(r=>owned.has(r.id)&&[food,meal].includes(r.definitionId))&&meets(merchant,data.npcStates?.[merchant],data.npcStates?.[cook],sites,adapters);
+   });
+   // Retain the former consume policy for already-running legacy saves.
+   const kitchenReady=(q,data)=>{
+    const n=data.npcStates?.[cook],at=q.payload.tick;
+    return q.actorId===actor(cook)&&Number.isSafeInteger(at)&&n?.region===regionId&&work(cook,at,data.livingWorld?.regionSignals?.[regionId])&&endpoint(cook,n,'restaurant',adapters);
+   };
+   items.registerRecipe(mealRecipe,{inputs:[{definitionId:food,quantity:1}],outputs:[{definitionId:meal,quantity:1}],
+    qualityPolicy:inputs=>inputs[0].record.quality,validate(q,data){
+     if(!kitchenReady(q,data))return false;
+     const e=data.itemEconomy,owned=new Set(e.holdings.filter(h=>h.ownerId===actor(cook)&&h.location?.holderId===h.ownerId&&['inventory','storage'].includes(h.location.kind)).map(h=>h.itemRecordId));
+     return !e.records.some(r=>owned.has(r.id)&&r.definitionId===meal);
+    }});
+   items.registerOfferPolicy(mealOffer,(q,data)=>{
+    const p=q.payload,prior=p.expected;
+    return kitchenReady(q,data)&&p.definitionId===meal&&p.customerBuyPrice===mealPrice&&p.customerSellPrice===null&&(p.minimumQuality??0)===0&&
+     (!prior||prior.merchantId===actor(cook)&&prior.definitionId===meal&&prior.stockRecordIds.every(id=>p.stockRecordIds.includes(id)))&&p.stockRecordIds.length===1;
    });
    items.registerConsumptionPolicy(foodUse,{input:{definitionId:food,quantity:1},effect:{needId:kitchenNeed,delta:-100,min:0,max:100},validate(q,data){
     const n=data.npcStates?.[cook],at=q.payload.tick;
@@ -338,9 +355,9 @@ function withStarterManagedResidents(content,regionId,logistics){
   actions:[action('starter_travel','starter_travel',1,{},1000),
    action('starter_rest','starter_rest',20,{[fatigue]:100}),
    action(restock,restock,2,{},200),
-   ...(logistics?[action(harvest,harvest,1,{},240),action(handoff,handoff,1,{},250),action(wait,wait,2,{},180),action(provision,provision,1,{},210),action(prepare,prepare,12,{},220)]:[]),
+   ...(logistics?[action(harvest,harvest,1,{},240),action(handoff,handoff,1,{},250),action(wait,wait,2,{},180),action(provision,provision,1,{},210),action(prepare,prepare,12,{},220),action(menu,menu,1,{},225)]:[]),
    ...groups.map(g=>action('starter_work_'+g,'starter_work',25,{[duty]:100},35))],
-  roles:groups.map(g=>({id:'starter_'+g,actionIds:['starter_travel','starter_rest','starter_work_'+g,...(g==='trade'?[restock,...(logistics?[provision]:[])]:[]),...(logistics&&g==='service'?[prepare,wait]:[]),...(logistics&&g==='research'?[harvest,handoff,wait]:logistics&&g==='transport'?[handoff,wait]:[])],needWeights:{[duty]:1,[fatigue]:1}})),
+  roles:groups.map(g=>({id:'starter_'+g,actionIds:['starter_travel','starter_rest','starter_work_'+g,...(g==='trade'?[restock,...(logistics?[provision]:[])]:[]),...(logistics&&g==='service'?[prepare,menu,wait]:[]),...(logistics&&g==='research'?[harvest,handoff,wait]:logistics&&g==='transport'?[handoff,wait]:[])],needWeights:{[duty]:1,[fatigue]:1}})),
   profiles:residents.map(n=>{
    const prior=oldProfiles.get(n.id),group=starterOccupation(n),[responsibility,recovery]=starterTemperament[n.id];
    return {...prior,id:n.id,regionId,roleId:'starter_'+group,
@@ -376,7 +393,7 @@ function withStarterManagedResidents(content,regionId,logistics){
    if(!n||!npc.logicalPosition)return null;
    const signals=context.regionSignals,entry=scheduled(n,at,signals);
    if(logistics&&items?.pickedAt&&items?.resident&&entry[2]==='work'){
-    if(npcId===cook&&npc.needs?.[kitchenNeed]>=60&&quantity(items,cook,food)===0){
+    if(npcId===cook&&npc.needs?.[kitchenNeed]>=60&&quantity(items,cook,food)===0&&quantity(items,cook,meal)===0){
      const sites=kitchenSites(at,signals);
      if(sites&&items.merchantOffers(owner).some(o=>o.definitionId===food&&o.stockRecordIds.length))return routeTo(input,sites.to,false,'kitchen_pickup');
     }
@@ -451,19 +468,27 @@ function withStarterManagedResidents(content,regionId,logistics){
     [provision]:{canComplete,plan(input){
      if(input.npcId!==merchant)return fail('unsupported');
      const sites=kitchenSites(input.at,input.context.regionSignals);
-     if(!sites||quantity(input.items,cook,food)>0||!meets(merchant,input.npc,input.items.resident?.(cook),sites,adapters))return fail('kitchen_unavailable');
+     if(!sites||quantity(input.items,cook,food)>0||quantity(input.items,cook,meal)>0||!meets(merchant,input.npc,input.items.resident?.(cook),sites,adapters))return fail('kitchen_unavailable');
      const stock=input.items.merchantOffers(owner).find(o=>o.definitionId===food);
      const supply=input.items.planSupply({actorId:owner,selector:{definitionId:food},quantity:1});
      if(!supply.ok||!supply.allocations.every(a=>stock?.stockRecordIds.includes(a.recordId)))return fail('no_retail_ingredient');
      return {ok:true,plan:{placeId:sites.from,activity:'work',reserve:true,command:{kind:'transfer',payload:{policyId:foodTransfer,recipientId:actor(cook),allocations:supply.allocations}}}};
     }},
     [prepare]:{canComplete,plan(input){
-     if(input.npcId!==cook||!(input.npc.needs?.[kitchenNeed]>=60)||!work(cook,input.at,input.context.regionSignals))return fail('not_needed');
+     if(input.npcId!==cook||quantity(input.items,cook,meal)>0||!work(cook,input.at,input.context.regionSignals))return fail('not_needed');
      const t=target(input);
      if(!t?.arrived||t.placeId!=='restaurant')return fail('not_at_kitchen');
      const supply=input.items.planSupply({actorId:actor(cook),selector:{definitionId:food},quantity:1});
      if(!supply.ok)return fail('no_ingredient');
-     return {ok:true,plan:{placeId:t.placeId,activity:'work',reserve:true,command:{kind:'consume',payload:{policyId:foodUse,allocations:supply.allocations}}}};
+     return {ok:true,plan:{placeId:t.placeId,activity:'work',reserve:true,command:{kind:'produce',payload:{recipeId:mealRecipe,allocations:supply.allocations,inputBindings:supply.allocations.map(a=>({inputIndex:0,recordId:a.recordId,quantity:a.quantity})),seed:input.at}}}};
+    }},
+    [menu]:{canComplete,plan(input){
+     if(input.npcId!==cook||!work(cook,input.at,input.context.regionSignals))return fail('off_duty');
+     const t=target(input);if(!t?.arrived||t.placeId!=='restaurant')return fail('not_at_kitchen');
+     const prior=input.items.merchantOffers(actor(cook)).find(o=>o.definitionId===meal)??null;
+     const stock=input.items.holdingsFor(actor(cook)).filter(({holding,record})=>record.definitionId===meal&&['inventory','storage'].includes(holding.location.kind)).map(x=>x.record.id);
+     if(stock.length!==1||prior?.stockRecordIds.includes(stock[0]))return fail('stock_current');
+     return {ok:true,plan:{placeId:t.placeId,activity:'work',command:{kind:'offerUpdate',payload:{policyId:mealOffer,definitionId:meal,customerBuyPrice:mealPrice,customerSellPrice:null,minimumQuality:0,stockRecordIds:stock,expected:prior}}}};
     }},
     [wait]:{canComplete,plan(input){
      if(input.npcId!==carrier&&input.npcId!==supplier&&input.npcId!==cook)return fail('unsupported');

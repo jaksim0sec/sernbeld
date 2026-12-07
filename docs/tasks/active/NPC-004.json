@@ -28,5 +28,5 @@
     "RENDER-001",
     "INFRA-001"
   ],
-  "next": "NPC-004/T4: two actual scheduler supply slices run in controlled terrain (herb retail and ingredient preparation); add actual functional public services, real-world route/contact, long-run and visual gates. Kitchen transfer and balancing provisional."
+  "next": "NPC-004/T4-T5: real restaurant meal production/menu/retail and public-service work eligibility implemented; run scheduler regression, T5 stock/raid knowledge and dialogue next; physical/long-run/role-specific production and visuals pending."
 }

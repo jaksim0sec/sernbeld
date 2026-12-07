@@ -6677,7 +6677,11 @@ var Society = class {
   }
   choices(def) {
     const o=[];
-    if(def.role==="guild") {
+    // Existing services remain available for unmanaged historical residents.
+    // For the current town they depend on the actual scheduler job/location.
+    const activity=this.folk?.living?.managed(def.id)?this.folk.living.activity(def.id):null;
+    const open=places=>!this.folk?.living?.managed(def.id)||!!activity&&!activity.travel&&activity.kind==='work'&&['running','paused'].includes(activity.phase)&&places.includes(activity.placeId);
+    if(def.role==="guild"&&open(['guild'])) {
       if(!Guild.state.registered)o.push({id:"guild.register",label:"\uACAC\uC2B5 \uB4F1\uB85D"});
       else {
         const n=Guild.readyList().length;
@@ -6685,7 +6689,7 @@ var Society = class {
         o.push({id:"guild.board",label:"\uC758\uB8B0\uD310 \uBCF4\uAE30"});
       }
     }
-    if(def.role==="smith"||def.role==="vendor"){
+    if(def.role==="smith"&&open(['workshop'])||def.role==="vendor"&&open(['market','northTrade'])||def.id==='starter-cook-01'&&open(['restaurant'])){
       const merchant="npc:"+def.id;
       for(const offer of Inventory.merchantOffers(merchant)){
         const id=offer.definitionId,it=ITEMS[id];
@@ -6695,7 +6699,7 @@ var Society = class {
           o.push({id:"shop.sell",kind:"item",itemId:id,label:`${it.name} 1개 판매 · 은화 ${offer.customerSellPrice}`,quote:JSON.stringify([offer,Inventory.holdingsFor(Inventory.player).filter(h=>h.record.definitionId===id)])});
       }
     }
-    if(def.role==="inn")o.push({id:"inn.sleep",label:`하룻밤 묵기 · 은화 ${INN_PRICE}`});
+    if(def.role==="inn"&&open(['inn']))o.push({id:"inn.sleep",label:`하룻밤 묵기 · 은화 ${INN_PRICE}`});
     const formatRequest=(choice,request=choice)=>{
       const name=ITEMS[request.definitionId]?.name??request.definitionId;
       const verb=request.id==="living.request.accept"?"수락":request.id==="living.request.abandon"?"포기":"제출";

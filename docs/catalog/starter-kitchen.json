@@ -1,0 +1,26 @@
+[
+  {
+    "id": "item.starter-mushroom-stew",
+    "kind": "item",
+    "title": "물결갓버섯 스튜",
+    "stage": "INTEGRATED",
+    "source": [
+      "src/core/shared-items.js",
+      "src/core/world-layout.js"
+    ],
+    "runtime": "src/gameplay/gameplay.part.js",
+    "approval": "User requested logic-first T4 completion; provisional recipe/price, art/balance not approved",
+    "checks": [
+      {
+        "criterion": "real ingredient production, menu, sale, sold-out, rollback",
+        "result": "PASS",
+        "evidence": "docs/tasks/active/NPC-004.md"
+      },
+      {
+        "criterion": "actual runtime UI, scheduler and device",
+        "result": "NOT RUN",
+        "evidence": "docs/tasks/active/NPC-004.md"
+      }
+    ]
+  }
+]

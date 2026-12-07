@@ -30,6 +30,7 @@ export const tagRegistry=Object.freeze([...new Set(Object.values(herbs).flatMap(
 export const statRegistry=Object.freeze(['dmg','rate','reach']);
 export const capabilityRegistry=Object.freeze({ingredient:{implementationState:'planned',effectHandlerId:null},equip:{implementationState:'available',effectHandlerId:'equip'}});
 export function extendItemDefinitions(items){
+ if(!Object.hasOwn(items,'starter_mushroom_stew'))items.starter_mushroom_stew={name:'물결갓버섯 스튜',desc:'리엔이 물결갓버섯으로 만든 따뜻한 식사. 현재 구매 가능한 완성품이며 별도 사용 효과는 미등록.',kind:'food',rarity:'common',value:4,category:'food',tags:[],icon:{svgPath:'M3 11H21Q20 19 12 20Q4 19 3 11M2 11H22M7 7Q9 5 7 3M12 7Q14 5 12 3M17 7Q19 5 17 3'}};
  for(const [id,[name,source,category,value,tags,yieldMin,yieldMax,shape,color]] of Object.entries(herbs)){
   if(!Object.hasOwn(items,id))items[id]={name,desc:name,kind:'material',rarity:'common',value,category,tags,sourceRefs:[source],yieldMin,yieldMax,icon:{shape,color}};
  }

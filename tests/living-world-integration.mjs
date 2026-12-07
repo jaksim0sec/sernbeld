@@ -217,8 +217,12 @@ a(!plan().ok,'no duplicate provision');a(!prep().ok,'not at kitchen');
 save.data.npcStates[cook].logicalPosition=spots.restaurant;
 a(prep().ok,'actual prepare');const use=cmd(cook,prep(),'kitchen:use'),before=JSON.stringify(save.data);
 save.write=()=>false;a(!items.commitOperation(use).ok&&JSON.stringify(save.data)===before,'rollback');save.write=()=>true;
-a(items.commitOperation(use).ok&&items.count(food,customer)===0&&save.data.npcStates[cook].needs[need]===0,'real ingredient consumed, need changed');
+a(items.commitOperation(use).ok&&items.count(food,customer)===0&&items.count('starter_mushroom_stew',customer)===1,'real ingredient transformed to meal');
 a(!prep().ok&&items.count(food,owner)===1&&total()===silver,'no fake goods or silver');
+const menu=handlers.starter_kitchen_menu.plan(input(cook));a(menu.ok,'actual meal stock exposed');
+a(items.commitOperation(cmd(cook,menu,'kitchen:menu')).ok,'register menu');
+const preSale=total();a(items.buyDefinition(customer,'starter_mushroom_stew').ok&&items.count('starter_mushroom_stew')===1&&total()===preSale,'meal sold with conserved silver');
+a(!items.buyDefinition(customer,'starter_mushroom_stew').ok,'sold out meal cannot be sold twice');
 a(region.places.kitchen_market&&region.places.kitchen_north,'registered distinct pickup locations');
 }
 
@@ -243,9 +247,10 @@ console.log('PASS NPC-004/T4 kitchen supply and preparation policy');
   if(items.count(food,'npc:'+cook)>0&&got===null){
    got=t;save.data=JSON.parse(JSON.stringify(save.data));rt=createLivingWorldRuntime(opts);a(rt.ok,'T4 kitchen cargo reload');reloaded=true;
   }
-  if(save.data.npcStates[cook].lastActionResult?.actionId==='starter_kitchen_prepare'&&save.data.npcStates[cook].lastActionResult.ok){done=t;break;}
+  if(items.merchantOffers('npc:'+cook).some(o=>o.definitionId==='starter_mushroom_stew'&&o.stockRecordIds.length)){done=t;break;}
  }
  a(got!==null&&done!==null&&done<=650&&reloaded,'T4 kitchen actual scheduler completion');
- a(items.count(food,'npc:'+vendor)===1&&items.count(food,'npc:'+cook)===0&&save.data.npcStates[cook].needs[need]===0&&money()===funds,'T4 ingredient consumption and silver conservation');
+ a(items.count(food,'npc:'+vendor)===1&&items.count(food,'npc:'+cook)===0&&items.count('starter_mushroom_stew','npc:'+cook)===1&&money()===funds,'T4 ingredient transformation and silver conservation');
+ a(items.buyDefinition('npc:'+cook,'starter_mushroom_stew').ok&&items.count('starter_mushroom_stew')===1&&money()===funds,'T4 restaurant retail');
  console.log('PASS NPC-004/T4 actual kitchen scheduler with reload',{got,done});
  }
