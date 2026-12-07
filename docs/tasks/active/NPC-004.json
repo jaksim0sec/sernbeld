@@ -28,5 +28,5 @@
     "RENDER-001",
     "INFRA-001"
   ],
-  "next": "NPC-004/T4-T5: real restaurant meal production/menu/retail and public-service work eligibility implemented; run scheduler regression, T5 stock/raid knowledge and dialogue next; physical/long-run/role-specific production and visuals pending."
+  "next": "NPC-004/T4-T5: actual restaurant recipe/menu retail and public-service gates implemented; T5 first stock/raid knowledge and 35 named topics with controlled participation PASS; actual scheduler/physical groups, NPC-NPC relationships, wider profession production and final gates pending."
 }

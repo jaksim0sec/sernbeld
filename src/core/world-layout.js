@@ -347,8 +347,48 @@ function withStarterManagedResidents(content,regionId,logistics){
    return n?.region===regionId&&e[2]==='work'&&['market','northTrade'].includes(e[1])&&atWork(n,e[1],adapters);
   });
  }
+ // T5 uses the existing world-society registry and only locally observed facts.
+ const guard='starter-guard-01',stockEvent='starter_stock_shortage',raidEvent='starter_night_warning',residentTag='starter_resident';
+ const stationary=(data,id,places=null)=>{
+  const n=data.npcStates?.[id],j=data.livingWorld?.scheduler?.find(j=>j.npcId===id&&j.id===n?.currentAction?.id);
+  return n?.region===regionId&&n.logicalPosition&&[n.logicalPosition.x,n.logicalPosition.y,n.logicalPosition.z].every(Number.isFinite)&&j&&!j.plan?.route&&(!places||places.includes(j.plan.placeId))?n:null;
+ };
+ const inRegion=(data,ids)=>ids.filter(id=>data.npcStates?.[id]?.region===regionId);
+ const societyHandlers={...content.societyHandlers,
+  starterStock({data,items,at}){
+   const count=quantity(items,merchant);
+   if(count>=batch)return [];
+   const affected=inRegion(data,[merchant,supplier,carrier]);
+   const observers=stationary(data,merchant,['market','northTrade'])&&work(merchant,at,data.livingWorld?.regionSignals?.[regionId])?{[merchant]:['missing']}: {};
+   return [{key:'mugwort',intensity:batch-count,affectedNpcIds:affected,subjectRefs:[item],facts:{missing:batch-count},observations:observers}];
+  },
+  starterRaid({data,at}){
+   if(!content.societyHandlers.nightRaid({data,at}))return [];
+   const affected=inRegion(data,[guard,merchant,carrier]),observations=stationary(data,guard,['guard_gate','guard_hill','rest_'+guard])?{[guard]:['warning']}: {};
+   return [{key:'night',intensity:1,affectedNpcIds:affected,subjectRefs:['serneld_raid'],facts:{warning:'야간 통행 주의'},observations}];
+  },
+  starterShare({data,request,source}){
+   const a=stationary(data,request.fromId),b=stationary(data,request.toId);
+   return a&&b&&dist(a.logicalPosition,b.logicalPosition)<=4?Math.min(source.confidence,.85):0;
+  }
+ };
+ const eventTypes=[{id:stockEvent,regionIds:[regionId],evaluateHandlerId:'starterStock',propagationHandlerId:'starterShare',minIntensity:0,maxIntensity:2,factKeys:['missing']},{id:raidEvent,regionIds:[regionId],evaluateHandlerId:'starterRaid',propagationHandlerId:'starterShare',minIntensity:0,maxIntensity:1,factKeys:['warning']}];
+ // Authored individual greetings become actual named graph topics (not synthetic biography).
+ const named=residents.map(n=>({id:'starter.named.'+n.id,version:1,source:'named',topicId:'starter.personal.'+n.id,label:n.title+' 이야기',priority:10,eligibility:{npcIds:[n.id],regionIds:[regionId],conditions:[]},slots:[{id:'npc',kind:'npc'},{id:'player',kind:'player'}],entryNode:'intro',memoryPolicy:'completion',cooldown:15,nodes:[
+  {id:'intro',type:'speak',speakerSlot:'npc',pages:[n.lines.first],next:'choice'},
+  {id:'choice',type:'choice',choices:[{id:'ask_work',label:'평소 어떤 일을 해요?',conditions:[],nextNode:'work'},{id:'leave',label:'다른 이야기로',conditions:[],nextNode:'end'}]},
+  {id:'work',type:'speak',speakerSlot:'npc',pages:[n.lines.day[0]],next:'end'},{id:'end',type:'end',mode:'topicHub'}]}));
+ const eventTopic=(type,key,label,line)=>({id:'starter.personal.'+type,version:1,source:'event',topicId:'starter.topic.'+type,label,priority:50,eligibility:{regionIds:[regionId],conditions:[]},slots:[{id:'npc',kind:'npc'},{id:'player',kind:'player'}],eventBinding:{typeId:type,factRefs:[{alias:key,slotId:'npc',factKey:key}]},entryNode:'intro',memoryPolicy:'completion',nodes:[{id:'intro',type:'speak',speakerSlot:'npc',pages:[line],next:'end'},{id:'end',type:'end',mode:'topicHub'}]});
+ const eventGroup=(type,key,tag,line,reply)=>({id:'starter.group.'+type,topic:'starter.topic.'+type,regionIds:[regionId],slots:[{id:'source',tags:[tag]},{id:'target',tags:[residentTag]}],eventTypeId:type,factRefs:[{key,slotId:'source',factKey:key}],turns:[{slotId:'source',text:line,duration:5},{slotId:'target',text:reply,duration:4}],participationIds:['starter.share.'+type]});
+ const ordinary=[
+  {id:'starter.group.trade',topic:'starter.trade',regionIds:[regionId],slots:[{id:'a',tags:['starter_trade']},{id:'b',tags:['starter_transport']}],turns:[{slotId:'a',text:'시장에 짐이 들어오면 먼저 재고부터 확인해야죠.',duration:4},{slotId:'b',text:'통로가 비어 있으면 옮기기 편해요.',duration:4}]},
+  ...[2,3,4].map(size=>({id:'starter.group.neighbours.'+size,topic:'starter.neighbours',regionIds:[regionId],slots:Array.from({length:size},(_,i)=>({id:'n'+i,tags:[residentTag]})),turns:['오늘도 각자 맡은 일이 있겠죠.','일이 끝나면 광장에서 쉬어도 좋겠어요.','길이 좁은 곳에선 서로 비켜 줘요.','그럼 나중에 또 봐요.'].slice(0,size).map((text,i)=>({slotId:'n'+i,text,duration:4}))}))
+ ];
+ const socialDefs={eventTypes,conversationTemplates:[...named,eventTopic(stockEvent,'missing','약초 재고','길뚝쑥이 {missing}개 부족해요.'),eventTopic(raidEvent,'warning','야간 통행','오늘의 경비 안내는 {warning}예요.'),eventGroup(stockEvent,'missing','starter_stock_witness','길뚝쑥이 {missing}개 부족하네요.','재고가 들어올 때 확인해 볼게요.'),eventGroup(raidEvent,'warning','starter_raid_witness','경비 안내: {warning}.','알려 줘서 고마워요.'),...ordinary],
+  relationPolicies:[...content.definitions.relationPolicies,{id:'starter_information_help',min:-20,max:20,delta:1,cooldownTicks:60}],
+  participationActions:[{id:'starter.share.'+stockEvent,kind:'share',sourceSlot:'source',targetSlot:'target',factKeys:['missing'],label:'재고 부족 소식을 전달하기',reply:'길뚝쑥 {missing}개가 부족하군요.',relationPolicyId:'starter_information_help'},{id:'starter.share.'+raidEvent,kind:'share',sourceSlot:'source',targetSlot:'target',factKeys:['warning'],label:'야간 안내를 전달하기',reply:'{warning}, 기억해 둘게요.',relationPolicyId:'starter_information_help'}]};
  const action=(id,handlerId,duration,needWeights,baseScore=0)=>({id,handlerId,duration,needWeights,baseScore,interruptPolicy:'pauseable'});
- const definitions={...content.definitions,
+ const definitions={...content.definitions,...(logistics?socialDefs:{}),
   needs:[...content.definitions.needs,
    {id:duty,min:0,max:100,initial:55,perTick:.13,threshold:65},
    {id:fatigue,min:0,max:100,initial:15,perTick:.09,threshold:65},...(logistics?[{id:kitchenNeed,min:0,max:100,initial:60,perTick:.08,threshold:60}]:[])],
@@ -361,7 +401,7 @@ function withStarterManagedResidents(content,regionId,logistics){
   profiles:residents.map(n=>{
    const prior=oldProfiles.get(n.id),group=starterOccupation(n),[responsibility,recovery]=starterTemperament[n.id];
    return {...prior,id:n.id,regionId,roleId:'starter_'+group,
-    tags:[...new Set([...(prior?.tags??[]),n.role,'starter_'+group])],
+    tags:[...new Set([...(prior?.tags??[]),n.role,'starter_'+group,...(logistics?[residentTag,...(n.id===merchant?['starter_stock_witness']:n.id===guard?['starter_raid_witness']:[])]:[])])],
     name:n.name,personality:n.personality,occupation:n.title,
     needWeights:{...prior?.needWeights,[duty]:responsibility,[fatigue]:recovery,...(logistics&&n.id===cook?{[kitchenNeed]:1}:{})}};
   })
@@ -501,5 +541,5 @@ function withStarterManagedResidents(content,regionId,logistics){
    starter_rest:{canComplete,plan(input){const t=target(input);return !t?fail('unreachable'):!t.arrived?fail('not_arrived'):{ok:true,plan:{placeId:t.placeId,activity:'rest',needEffects:{[fatigue]:-30}}}}}
   };
  }
- return {...content,definitions,bindHandlers,configureItems};
+ return {...content,definitions,bindHandlers,configureItems,...(logistics?{societyHandlers}:{})};
 }

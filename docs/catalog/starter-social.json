@@ -1,0 +1,25 @@
+[
+  {
+    "id": "concept.starter-social-logic",
+    "kind": "concept",
+    "title": "시작 마을 사건·지식 및 주민 대화",
+    "stage": "INTEGRATED",
+    "source": [
+      "src/core/world-layout.js"
+    ],
+    "runtime": "src/core/living-world-runtime.js",
+    "approval": "Logic-first scope; writing/physical/relationship quality not approved",
+    "checks": [
+      {
+        "criterion": "registered personal topics, two event causes and explicit information transfer",
+        "result": "PASS",
+        "evidence": "docs/tasks/active/NPC-004.md"
+      },
+      {
+        "criterion": "actual world groups, autonomous relationships and seven-day runtime",
+        "result": "NOT RUN",
+        "evidence": "docs/tasks/active/NPC-004.md"
+      }
+    ]
+  }
+]

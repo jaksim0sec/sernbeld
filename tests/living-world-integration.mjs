@@ -254,3 +254,45 @@ console.log('PASS NPC-004/T4 kitchen supply and preparation policy');
  a(items.buyDefinition('npc:'+cook,'starter_mushroom_stew').ok&&items.count('starter_mushroom_stew')===1&&money()===funds,'T4 restaurant retail');
  console.log('PASS NPC-004/T4 actual kitchen scheduler with reload',{got,done});
  }
+
+
+import {createWorldSociety} from '../src/core/world-society.js';
+import {createTopicResolver} from '../src/core/npc-topic.js';
+import {createNpcParticipation} from '../src/core/npc-participation.js';
+// NPC-004/T5 real authored content and policy execution. Controlled positions.
+{
+ const region=createStarterRegion({roads:[],landmarks:[],waypoints:[],teleports:[]}),regionId=region.id;
+ const merchant='starter-vendor-01',guard='starter-guard-01',peer='starter-worker-shop-01',far='starter-worker-shop-02';
+ const content=createStarterLivingContent(regionId,{managedResidents:true,logistics:true});
+ const registry=createLivingWorldRegistry({regions:[regionId],places:Object.keys(region.places),handlers:Object.keys(content.bindHandlers({})),societyHandlers:Object.keys(content.societyHandlers)});
+ const registered=registry.registerDefinitions(content.definitions);a(registered.ok,'T5 valid actual authored graphs '+JSON.stringify(registered.errors??[]));
+ const society=createWorldSociety(registry,content.societyHandlers),topics=createTopicResolver(registry),defs=extendItemDefinitions({});
+ const save={data:{v:1,money:20,livingWorld:{version:1,worldTick:540,nextSerial:100,seed:0,scheduler:[],events:[],operationReceipts:[],requests:[],regionSignals:{}},npcStates:{}},write:()=>true};
+ const point=x=>({x,y:0,z:0}),job=(id,place,x)=>{
+  const jobId='job:'+id;save.data.npcStates[id]={region:regionId,logicalPosition:point(x),currentAction:{id:jobId},relationships:{player:{affinity:0}}};
+  save.data.livingWorld.scheduler.push({id:jobId,npcId:id,status:'running',plan:{placeId:place}});
+ };
+ for(const n of region.residents)job(n.id,n.id===merchant?'market':n.id===guard?'guard_gate':'work_shop_01',n.id===merchant?0:n.id===peer?2:n.id===guard?30:100);
+ const items=createItemRuntime(save,()=>defs);items.initialize();items.seedMerchant('npc:'+merchant,'vendor');
+ const topicIds=id=>topics.resolve({npcId:id,regionId,role:region.residents.find(n=>n.id===id).dialogueRole,tags:registry.get('profiles',id).tags,knownEvents:society.knownEvents(save.data,id),now:save.data.livingWorld.worldTick,lastTopicTicks:{}}).topics.map(t=>t.topicId);
+ a(region.residents.every(n=>topicIds(n.id).includes('starter.personal.'+n.id)),'T5 35 named graph topics resolvable');
+ a(society.evaluateDraft(save.data,items,540).ok,'T5 actual shortage event evaluated');
+ const e=save.data.livingWorld.events.find(e=>e.typeId==='starter_stock_shortage');
+ a(e?.facts.missing===2&&society.knownEvents(save.data,merchant).length===1,'T5 real stock and direct observation');
+ a(!society.knownEvents(save.data,peer).length&&!topicIds(peer).includes('starter.topic.starter_stock_shortage'),'T5 unobserved neighbour cannot discuss fact');
+ a(topicIds(merchant).includes('starter.topic.starter_stock_shortage'),'T5 owner can discuss known shortage');
+ const share={operationId:'share:far',eventId:e.id,fromId:merchant,toId:far,revision:e.revision,keys:['missing']};
+ a(!society.shareDraft(save.data,share).ok,'T5 remote sharing denied');
+ const group={id:'group:test',regionId,anchorId:merchant,npcIds:[merchant,peer],materialized:{templateId:'starter.group.starter_stock_shortage',binding:{source:merchant,target:peer},eventId:e.id,revision:e.revision}};
+ const participation=createNpcParticipation(registry,society,createNpcRequests(registry));
+ const choice=participation.choices(save.data,items,group)[0];
+ a(choice?.id==='living.group.share','T5 actual group share choice');
+ a(participation.execute(save.data,items,group,choice).ok&&topicIds(peer).includes('starter.topic.starter_stock_shortage')&&save.data.npcStates[peer].relationships.player.affinity===1,'T5 information and relation change from explicit participation');
+ a(!participation.execute(save.data,items,group,choice).ok,'T5 repeated choice cannot farm affinity');
+ items.createFor('npc:'+merchant,'roadside_mugwort',2,70);
+ save.data.livingWorld.worldTick=545;a(society.evaluateDraft(save.data,items,545).ok&&e.state==='resolved'&&!topicIds(peer).includes('starter.topic.starter_stock_shortage'),'T5 real restock resolves event and hides stale topic');
+ save.data.livingWorld.worldTick=1260;a(society.evaluateDraft(save.data,items,1260).ok,'T5 night signal event evaluation');
+ a(topicIds(guard).includes('starter.topic.starter_night_warning')&&!topicIds(peer).includes('starter.topic.starter_night_warning'),'T5 guard-only warning observation');
+ save.data.livingWorld.worldTick=1440;a(society.evaluateDraft(save.data,items,1440).ok&&!topicIds(guard).includes('starter.topic.starter_night_warning'),'T5 day resolves night warning');
+ console.log('PASS NPC-004/T5 real event, 35 named topics, explicit group information, affinity and resolution');
+}
