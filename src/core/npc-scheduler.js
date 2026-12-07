@@ -130,7 +130,7 @@ export function createNpcScheduler({save,registry,getDefinitions,handlers={},con
   const w=d.livingWorld,at=j.dueTick,action=registry.get('actions',j.actionId),handler=map.get(action?.handlerId);
   let result=handler?{ok:true}:fail('unsupported');
   if(result.ok&&typeof handler.canComplete==='function'){
-   try{if(handler.canComplete({npcId:j.npcId,npc:copy(n),plan:copy(j.plan),at,items:readItems(items,d)})!==true)result=fail('unavailable')}catch{result=fail('handler_error')}
+   try{if(handler.canComplete({npcId:j.npcId,npc:copy(n),plan:copy(j.plan),at,items:readItems(items,d),context:{worldTick:at,regionSignals:copy(w.regionSignals[n.region]??{})}})!==true)result=fail('unavailable')}catch{result=fail('handler_error')}
   }
   if(result.ok&&j.plan.route){
    if(!routeAllowed(n,j.plan.route,j.npcId,at))result=fail('unreachable');
