@@ -27,3 +27,21 @@ for(let i=0;i<20000;i++){
 assert.deepEqual([vegetationQuadrant(-1,-1,0,0),vegetationQuadrant(1,-1,0,0),vegetationQuadrant(-1,1,0,0),vegetationQuadrant(1,1,0,0)],[0,1,2,3]);
 assert.deepEqual(impostorBounds({x:10,y:3,z:20,s:2},{z:4,w:6}),[6,2.2,16,14,14.2,24]);
 console.log('PASS: exact seed preservation, conservative torus wrapping, spatial quadrant and billboard bounds');
+
+const {worldDensityFieldUniforms,worldDensityFieldGLSL}=new Function('Vector4','Vector2',part('function worldDensityFieldUniforms','function grassMaterial')+'return {worldDensityFieldUniforms,worldDensityFieldGLSL};')(
+ class{constructor(...v){this.v=v}},class{constructor(...v){this.v=v}});
+assert.deepEqual(worldDensityFieldUniforms(),{zones:[],profiles:[]});
+const field={center:[-650,550],innerRadius:22,outerRadius:145,patchSize:6,threshold:.65};
+const u=worldDensityFieldUniforms([field,{...field,center:[10,20]}]);
+assert.deepEqual(u.zones.map(v=>v.v),[[-650,550,22,145],[10,20,22,145]]);
+assert.deepEqual(u.profiles[0].v,[1/48,.65]);
+assert.throws(()=>worldDensityFieldUniforms([{...field,outerRadius:22}]));
+assert.throws(()=>worldDensityFieldUniforms([{...field,patchSize:0}]));
+assert.match(worldDensityFieldGLSL(0),/return 1\./);
+assert.match(worldDensityFieldGLSL(2),/uDensityZones\[2\]/);
+assert.match(worldDensityFieldGLSL(2),/if\(d>=zone\.w\)continue/);
+assert.match(worldDensityFieldGLSL(2),/coverage=min\(coverage,smoothstep/);
+assert(s.indexOf('float zoneCoverage=worldDensityCoverage(xz)')<s.indexOf('float hg=textureLod(uHeight',s.indexOf('function grassMaterial')));
+assert(s.includes('new Grass(scene,region.vegetationDensityFields??[])'));
+assert(s.includes('grassMaterial(tile,flower,this.densityFields)'));
+console.log('PASS: world density field configuration, overlap composition and grass/flower shader wiring');

@@ -49532,21 +49532,60 @@ function buildGreatTree(L, leafTex) {
   return group;
 }
 
-function grassMaterial(tile,flower=false){
+// Static world-space vegetation coverage fields. Radial falloff changes
+// patch occupancy, not blade height/density inside surviving patches.
+// Overlapping fields intersect; outside every field coverage is 1.
+function worldDensityFieldUniforms(fields=[]){
+ const zones=[],profiles=[];
+ for(const f of fields){
+  const [x,z]=f.center??[];
+  const inner=f.innerRadius,outer=f.outerRadius,size=f.patchSize,threshold=f.threshold;
+  if(![x,z,inner,outer,size,threshold].every(Number.isFinite)||inner<0||outer<=inner||size<=0||threshold<0||threshold>1)throw Error('Invalid world density field');
+  zones.push(new Vector4(x,z,inner,outer));
+  profiles.push(new Vector2(1/(8*size),threshold));
+ }
+ return {zones,profiles};
+}
+function worldDensityFieldGLSL(count){
+ if(!count)return 'float worldDensityCoverage(vec2 p){return 1.;}';
+ return `
+ uniform vec4 uDensityZones[${count}];
+ uniform vec2 uDensityProfiles[${count}];
+ float worldDensityCoverage(vec2 p){
+  float coverage=1.;
+  for(int i=0;i<${count};i++){
+   vec4 zone=uDensityZones[i];vec2 profile=uDensityProfiles[i];
+   float d=length(p-zone.xy);
+   if(d>=zone.w)continue;
+   float influence=1.-smoothstep(zone.z,zone.w,d);
+   float cutoff=mix(-.06,profile.y,influence);
+   vec2 q=(p-zone.xy)*profile.x;
+   float noise=.78*textureLod(uNatureNoise,q+vec2(.17,.43),0.).r
+              +.22*textureLod(uNatureNoise,q*.371+vec2(.69,.11),0.).g;
+   coverage=min(coverage,smoothstep(cutoff-.035,cutoff+.035,noise));
+  }
+  return coverage;
+ }`;
+}
+function grassMaterial(tile,flower=false,fields=[]){
+ const {zones,profiles}=worldDensityFieldUniforms(fields);
  const mat=new ShaderMaterial({
   lights:true,side:DoubleSide,
-  uniforms:UniformsUtils.merge([UniformsLib.lights,{uTile:{value:tile},uGrassCenter:{value:new Vector2()}}]),
+  uniforms:UniformsUtils.merge([UniformsLib.lights,{uTile:{value:tile},uGrassCenter:{value:new Vector2()},...(zones.length?{uDensityZones:{value:zones},uDensityProfiles:{value:profiles}}:{})}]),
   vertexShader:`
   #include <common>
   #include <shadowmap_pars_vertex>
   ${GLSL_WORLD}
   uniform float uTime,uTile;uniform vec2 uGrassCenter;uniform sampler2D uHeight,uMask;
   ${GLSL_NATURE_FIELD}
+  ${worldDensityFieldGLSL(zones.length)}
   attribute vec4 aInst;
   varying vec3 vWP,vN;varying vec2 vXZ,vFlowerUV;varying float vT,vHL,vR,vU;
   void main(){
    vec2 c=uGrassCenter;
    vec2 xz=c+mod(aInst.xy-c+.5*uTile,uTile)-.5*uTile;
+   float zoneCoverage=worldDensityCoverage(xz);
+   if(zoneCoverage<=0.||aInst.w>zoneCoverage){gl_Position=vec4(2.,2.,2.,1.);return;}
    float hg=textureLod(uHeight,gridUV(xz),0.).r;
    float dist=length(vec3(xz.x,hg,xz.y)-cameraPosition);
    if(dist>=uNatureFade.y||inWorld(xz)<.5){gl_Position=vec4(2.,2.,2.,1.);return;}
@@ -49670,7 +49709,8 @@ function grassSeedBuckets(tile,count,rand,divisions=4){
   });
 }
 var Grass=class{
- constructor(scene){
+ constructor(scene,fields=[]){
+  this.densityFields=fields;
   this.scene=scene;this.meshes=[];this.materials=[];this.preset=null;this.forward=new Vector3();
   this.frustum=new Frustum();this.viewProjection=new Matrix4();this.bounds=new Box3();
   this.setQuality(GRAPHICS[IS_MOBILE?"medium":"high"]);
@@ -49689,7 +49729,7 @@ var Grass=class{
     for(const t of [0,.28,.55,.8])P.push(-1,t,0,1,t,0);P.push(0,1,0);
     for(let s=0;s<3;s++){const a=s*2;I.push(a,a+1,a+3,a,a+3,a+2);}I.push(6,7,8);
    }
-   const material=grassMaterial(tile,flower);this.materials.push(material);
+   const material=grassMaterial(tile,flower,this.densityFields);this.materials.push(material);
    for(const bucket of grassSeedBuckets(tile,count,mulberry32(flower?77:11))){
     const geo=new InstancedBufferGeometry();
     geo.setAttribute("position",new Float32BufferAttribute(P,3));geo.setIndex(I);
@@ -56425,7 +56465,7 @@ async function boot() {
   const greatTree=greatTreeSpec?buildGreatTree(greatTreeSpec,leafTex):null;
   if(greatTree)scene.add(greatTree);
   const rocks = new Rocks(scene, veg.rocks);
-  const grass = new Grass(scene);
+  const grass = new Grass(scene,region.vegetationDensityFields??[]);
   const nodes = scatterGatherables(region, veg.trees, shared.uNoise.value);
   const gatherables = new Gatherables(scene, nodes, Save);
   const input = new Input(canvas2, { stickEl: hud.el.stick, jumpEl: hud.el.jump, atkEl: document.getElementById("atk"), sprintEl: document.getElementById("sprint"), onAnyInput: () => hud.hideHint() });

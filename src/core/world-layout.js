@@ -187,7 +187,7 @@ export function createStarterRegion(terrain) {
     // The clearing excludes trees/rocks and bounds the temporary navigation grid.
     navigationBounds:townV14.bounds,
     terraces:[],stairs:[],buildings:[],skylineBuildings:[],piers:[],
-    townV14,placements:[],residents,
+    townV14,vegetationDensityFields:townV14.vegetationDensityFields,placements:[],residents,
     gatherables:townV14.gatherables.map(n=>({id:n.id,type:isStarterFarmCrop(n.id)?'wave_cap_mushroom':'roadside_mugwort',x:n.position[0],z:n.position[1]})),
     encounter:{bounds:{x0:-14,x1:14,z0:-44,z1:-30},opponents:[{archetype:0,id:'starter:rust-warden',x:-7,z:-40},{archetype:1,id:'starter:storm-weaver',x:7,z:-40}]},
     places:townV14.places,

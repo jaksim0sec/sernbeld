@@ -118,3 +118,5 @@
 - [ ] **정식 아이템 에셋 제작: 말린 길뚝쑥 (starter_dried_mugwort)** — 임시 SVG는 [공용 아이템 정의](../../src/core/shared-items.js), 정식 아이콘 및 필요한 소품 제작·실제 UI 검증. [생산 카탈로그](../catalog/starter-production.json).
 - [ ] **정식 아이템 에셋 제작: 연마석 (starter_polishing_stone)** — 임시 SVG는 [공용 아이템 정의](../../src/core/shared-items.js), 정식 아이콘 및 필요한 소품 제작·실제 UI 검증. [생산 카탈로그](../catalog/starter-production.json).
 - [ ] **정식 아이템 에셋 제작: 시작 마을 직업 상품 15종** — 여행용 담요·토끼풀 차·조개 단추·소금별초 약주머니·바퀴 쐐기돌·향 방석·자개 그릇·쑥 기름 손잡이 감개·포장솜·꽃잎 절임·약초 다발·꽃다발·말린 물결갓버섯·사료 덩이·꽃 염료. 임시 SVG는 [공용 아이템 정의](../../src/core/shared-items.js), 레시피·가격은 잠정(승인 전). [생산 카탈로그](../catalog/starter-production.json), [NPC-004](../tasks/active/NPC-004.md).
+
+- [ ] **마을 좌표 기반 잔디 군락 시각 검수 (WORLD-002/T3)**: [기록](../tasks/active/WORLD-002.md). 중심 군락/외곽 자연스러운 전이, 도로/꽃·기존 거리 컬링 보존, 실제 WebGL 셰이더와 모바일 비용 확인.
