@@ -56,6 +56,7 @@ function run({supply,until=2160,reload=false}){
   items.createFor(items.player,input,STARTER_CRAFT_JOBS.filter(c=>c.input===input).length,70);
   for(let k=0;k<STARTER_CRAFT_JOBS.filter(c=>c.input===input).length;k++)a(items.sellDefinition(actor(merchant),input).ok,'player sells '+input);
  }
+ const merchantAfterSupply=items.balance(actor(merchant));
  const produced=(id,recipe)=>save.data.itemEconomy.transactions.some(t=>t.request?.kind==='produce'&&t.request.actorId===actor(id)&&t.request.payload?.recipeId===recipe&&t.result?.ok);
  const actors=[items.player,...region.residents.map(n=>actor(n.id))];
  const money=()=>actors.reduce((n,id)=>n+items.balance(id),0),initial=money();
@@ -72,13 +73,33 @@ function run({supply,until=2160,reload=false}){
   if(reload&&!restarted&&producedAt.size>=3){save.data=JSON.parse(JSON.stringify(save.data));rt=createLivingWorldRuntime(opts);a(rt.ok,'reload');restarted=true}
   if(supply&&listedAt.size===STARTER_CRAFT_JOBS.length)break;
  }
- return {region,items,save,money,initial,listedAt,producedAt,restarted,produced,maxStacked};
+ return {region,items,save,money,initial,listedAt,producedAt,restarted,produced,maxStacked,merchantAfterSupply,reboot:()=>createLivingWorldRuntime(opts)};
 }
 
 // Counterfactual: with no materials in the town ledger nobody can invent output.
 const empty=run({supply:false,until:700});
 a(empty.listedAt.size===0&&empty.producedAt.size===0,'no input -> no production or listing');
 a(empty.money()===empty.initial,'no silver created without work');
+
+// Working capital replaces the old merchant-funded grant: one-time, price-exact, idempotent, legacy-safe.
+{
+ const fresh=run({supply:false,until:540}),f=fresh.items,snapshot=JSON.stringify(fresh.save.data);
+ for(const c of STARTER_CRAFT_JOBS){
+  const posted=f.merchantOffers(actor(merchant)).find(o=>o.definitionId===c.input)?.customerBuyPrice;
+  a(Number.isSafeInteger(posted)&&f.balance(actor(c.id))===posted,'seed equals the merchant posted price for '+c.id+' ('+posted+')');
+ }
+ a(f.balance(actor(merchant))===100,'merchant keeps its own silver; nothing is granted from it');
+ a(fresh.reboot().ok&&JSON.stringify(fresh.save.data)===snapshot,'a second boot never seeds again');
+ const wallets=id=>fresh.save.data.itemEconomy.wallets.find(w=>w.ownerId===actor(id)),ids=[STARTER_CRAFT_JOBS[0],STARTER_CRAFT_JOBS[1]];
+ const price=c=>f.merchantOffers(actor(merchant)).find(o=>o.definitionId===c.input).customerBuyPrice;
+ wallets(ids[0].id).balance=0;wallets(ids[1].id).balance=0;
+ a(f.createFor(actor(ids[1].id),ids[1].input,1,70).ok!==false,'legacy worker already holding its input');
+ a(fresh.reboot().ok,'legacy reboot');
+ a(f.balance(actor(ids[0].id))===price(ids[0]),'legacy worker that never started is seeded');
+ a(f.balance(actor(ids[1].id))===0,'legacy worker holding an input gets no seed');
+ const before=wallets(ids[0].id).balance;wallets(ids[0].id).balance=1;fresh.reboot();
+ a(f.balance(actor(ids[0].id))===price(ids[0])&&before===price(ids[0]),'partial wallet is topped up to the posted price, not more');
+}
 
 // Positive: all workers go through the real chain.
 const full=run({supply:true});
@@ -97,6 +118,10 @@ for(const c of STARTER_CRAFT_JOBS){
 }
 a(bought>=3,'player can buy goods from workshop owners (silver permitting) '+bought);
 a(full.money()===full.initial,'silver conserved across all residents and the player');
+{
+ const paid=STARTER_CRAFT_JOBS.reduce((n,c)=>n+items.merchantOffers(actor(merchant)).find(o=>o.definitionId===c.input).customerBuyPrice,0);
+ a(items.balance(actor(merchant))>=full.merchantAfterSupply+paid,'merchant recovers every first input at its posted price (no subsidy loss) '+items.balance(actor(merchant))+' >= '+(full.merchantAfterSupply+paid));
+}
 for(const c of STARTER_CRAFT_JOBS){
  a(items.count(c.input,actor(c.id))===0,'input consumed by '+c.id);
  a(produced(c.id,'starter:craft:'+c.output),'recorded production '+c.id);

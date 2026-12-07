@@ -38,6 +38,8 @@ export function createLivingWorldRuntime({save,getDefinitions,regionId,residents
  try{
   const items=createItemRuntime(staged,getDefinitions);items.initialize();
   for(const n of residents)if(n.role==='smith'||n.role==='vendor')items.seedMerchant('npc:'+n.id,n.role);
+  // After merchants exist: their posted prices define each worker's one-time starting capital.
+  for(const w of content.workingCapital??[])if(residents.some(n=>'npc:'+n.id===w.actorId))items.seedWorkingCapital(w);
   const result=initialState.initialize({worldTick:initialTick});if(!result.ok)return result;
   for(const id of managed){const n=staged.data.npcStates[id],initial=known.get(id).position;
    if(!n.logicalPosition){if(!point(initial))return fail('missing_initial_position');n.logicalPosition=copy(initial)}

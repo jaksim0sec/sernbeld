@@ -210,6 +210,20 @@ export function createItemRuntime(save,getDefinitions,events){
    }return true;
   });
  }
+ // One-time starting capital for a resident who has not started a trade. Tops the wallet up to the merchant's posted
+ // price for the trade's input. Seeds only a worker that never produced (history survives receipt pruning), holds
+ // neither input nor output, and is below that price, so repeated boots and legacy saves never double-seed.
+ function seedWorkingCapital({actorId,merchantId,inputId,outputId,recipeId}){
+  return change(s=>{
+   const price=s.offers.find(o=>o.merchantId===merchantId&&o.definitionId===inputId)?.customerBuyPrice;
+   if(!Number.isSafeInteger(price)||price<1||hasProduced(s,actorId,recipeId))return false;
+   const held=new Set(s.holdings.filter(h=>h.ownerId===actorId).map(h=>h.itemRecordId));
+   if(s.records.some(r=>held.has(r.id)&&(r.definitionId===inputId||r.definitionId===outputId)))return false;
+   ensureActor(s,actorId,'npc',0);
+   const w=wallet(s,actorId);if(w.balance>=price)return false;
+   w.balance=price;return true;
+  });
+ }
  function trade(q){
   if(!q||!validId(q.requestId)||q.actorId===q.counterpartyId||!['buy','sell'].includes(q.action)||!safe(q.quantity,1)||!safe(q.expectedUnitPrice))return fail('invalid_request');
   const prior=state().transactions.find(t=>t.request.requestId===q.requestId);if(prior)return equal(prior.request,q)?clone(prior.result):fail('request_id_conflict');
@@ -531,7 +545,7 @@ export function createItemRuntime(save,getDefinitions,events){
   balance(actor=player){return wallet(state(),actor)?.balance??0},
   credit(n){check(safe(n),'invalid credit');return change(s=>{const w=wallet(s,player);check(safe(w.balance+n),'wallet overflow');return w.balance+=n})},
   spend(n){check(safe(n),'invalid spend');return change(s=>{const w=wallet(s,player);if(w.balance<n)return false;w.balance-=n;return true})},
-  seedMerchant,trade,equipped,equip,findDefinitions,
+  seedMerchant,seedWorkingCapital,trade,equipped,equip,findDefinitions,
   registerActor(actor,kind='npc',balance=0){return change(s=>{ensureActor(s,actor,kind,balance);return true})},
   createFor(actor,id,n=1,quality=50){return change(s=>addTo(s,actor,id,n,quality),{persist:true})},
   merchantOffers(actor){return clone(state().offers.filter(o=>o.merchantId===actor))},
