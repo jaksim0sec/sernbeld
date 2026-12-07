@@ -164,7 +164,17 @@ function checkNpcRuntime(source,createNpcStateStore,selectNpcLine,npcLinePool,ru
   const request={id:'living.request.accept',itemId:'request:1',definitionId:'roadside_mugwort',label:'납품',quantity:2,minimumQuality:40,reward:6};
   const groupReply={id:'living.group.reply',itemId:'kael_dock_reply',label:'부두 이야기'};
   const groupRequest={...request,id:'living.group.request',itemId:'request:2',requestChoice:{...request,itemId:'request:2'}};
-  society.folk={list:[],living:{requestChoices:()=>[request],participationChoices:()=>[groupReply,groupRequest]}};
+  society.folk={list:[],living:{managed:()=>false,requestChoices:()=>[request],participationChoices:()=>[groupReply,groupRequest]}};
+  // The historical fixture is unmanaged; managed residents use the same service path only at work.
+  check(society.choices(def).some(c=>c.id==='guild.board'),'unmanaged guild keeps legacy service');
+  society.folk.living.managed=()=>true;
+  society.folk.living.activity=()=>({kind:'work',phase:'running',placeId:'guild',travel:false});
+  check(society.choices(def).some(c=>c.id==='guild.board'),'managed guild at duty endpoint opens service');
+  society.folk.living.activity=()=>({kind:'work',phase:'running',placeId:'guild',travel:true});
+  check(!society.choices(def).some(c=>c.id==='guild.board'),'managed travelling guild closes service');
+  society.folk.living.activity=()=>({kind:'rest',phase:'running',placeId:'guild',travel:false});
+  check(!society.choices(def).some(c=>c.id==='guild.board'),'managed resting guild closes service');
+  society.folk.living.managed=()=>false;
   const presented=society.choices({...def,role:'worker'});
   check(presented[0].itemId==='request:1'&&presented[0].iconItemId==='roadside_mugwort'&&presented[0].kind==='item','direct request separates action ID and icon definition');
   check(presented[1].itemId==='kael_dock_reply'&&presented[1].kind!=='item','non-item group service keeps action identity');
