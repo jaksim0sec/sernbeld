@@ -82,6 +82,13 @@ function registerTownBuildings(town,residents){
    const end=workplaceId.startsWith('farm_')?17:workplaceId.startsWith('stall_')?18:19;
    residents.push({id,name,title,role:'folk',dialogueRole:'folk',personality,workplaceId,homeBuildingId,homePlace,placeJitter:0,day:[[0,'home','hide'],[dawn,work,'work'],[end,'home','hide']],lines:{first,day:[day],night:['오늘은 일을 마치고 집으로 돌아갑니다.']}});
  }
+ // Distinct authored frontage/approach slots; no shared actor root or arbitrary teleport.
+ for(const [key,id] of [['supply_pickup','herbalist_01'],['supply_market','store_01'],['supply_north','shop_04']])place(id,key,2.4);
+ for(const n of town.gatherables){
+  const key='gather_'+n.id,[x,z]=n.position,candidates=[];
+  for(const r of [.65,1.25,1.85])for(let k=0;k<8;k++){const a=k*Math.PI/4;candidates.push([x+Math.cos(a)*r,z+Math.sin(a)*r]);}
+  town.places[key]=candidates[0];town.approachCandidates[key]=candidates;
+ }
  const purpose={guild:'모험가 등록·의뢰',inn:'숙박·휴식',restaurant:'식사 제공',store:'잡화 거래',tailor:'재봉·직물',townhouse:'상가형 주거',shop:'소매 상점',herbalist:'약초 수집·건조',alchemy:'연금술 연구',arcane:'마법 연구',smithy:'장비 거래·대장간',workshop:'목공·수리',guard:'경비·순찰',house_s:'개인 주택',house_m:'개인 주택',farm:'농업·농가',barn:'농산물·도구 보관',stall:'시장 노점'};
  const annex={'guard_02':'guard_01','barn_01':'farm_01','barn_02':'farm_01','barn_03':'farm_02','barn_04':'farm_03','barn_05':'farm_04','barn_06':'farm_05'};
  town.buildings=town.buildings.map(b=>{
@@ -92,6 +99,29 @@ function registerTownBuildings(town,residents){
  return residents;
 }
 export const STARTER_LAYOUT_ID = 'starter-v1';
+export const STARTER_MUGWORT_RESPAWN_MS=600000;
+export const isStarterMugwort=id=>/^starter-mugwort-[012]$/.test(id);
+const starterGatherEpoch=1000000000000;
+// CLOCK_RATE=60: one logical minute equals one real second at normal speed.
+export function starterGatherNow(tick){
+ const now=starterGatherEpoch+tick*1000;
+ if(!Number.isSafeInteger(tick)||tick<0||!Number.isSafeInteger(now))throw Error('Invalid starter gather tick');
+ return now;
+}
+// Only the three authored garden nodes change clock domain. Preserve any
+// remaining old real-time cooldown and every unrelated picked key.
+export function stageStarterGatherClock(data,tick,wallNow){
+ if(data.starterGatherClockV1===true)return data;
+ if(!Number.isSafeInteger(wallNow)||wallNow<1)throw Error('Invalid gather migration time');
+ const now=starterGatherNow(tick),picked={...data.picked};
+ for(const id of Object.keys(picked))if(isStarterMugwort(id)){
+  const t=picked[id];
+  if(!Number.isSafeInteger(t)||t<1)continue;
+  const elapsed=Math.max(0,wallNow-t);
+  if(elapsed>STARTER_MUGWORT_RESPAWN_MS)delete picked[id];else picked[id]=now-elapsed;
+ }
+ return {...data,picked,starterGatherClockV1:true};
+}
 export function createStarterRegion(terrain) {
   // The continent survives retirement of the Kael scene and its authored structures.
   const {sun,baseHeight,coast,tiers,beaches,rivers,flowers,islets,farIslands}=terrain;
@@ -158,7 +188,7 @@ export function stageStarterLivingState(data,worldTick){
 }
 
 // Reuse the existing one-time delivery policy, not a new economy mechanic.
-export function createStarterLivingContent(regionId,{managedResidents=false}={}){
+export function createStarterLivingContent(regionId,{managedResidents=false,logistics=false}={}){
   const need='starter_mugwort_supply',memorial='serneld_memorial';
   const content={societyHandlers:{
     roadSafe:({data})=>Number(data.serneld?.isKingDefeated===true),
@@ -177,7 +207,7 @@ export function createStarterLivingContent(regionId,{managedResidents=false}={})
     requestPolicies:[{id:need+'_delivery',needKey:need,tags:[need],selector:{definitionId:'roadside_mugwort'},quantity:2,minimumQuality:40,reward:6,ttlTicks:10080,needDelta:-100,label:'길뚝쑥 납품',relationPolicyId:'starter_delivery_trust'},
      {id:memorial+'_delivery',needKey:memorial,requiredSignal:{id:'serneld_road_safe',minimum:1},tags:[memorial],selector:{definitionId:'serneld_banner'},quantity:1,minimumQuality:0,reward:20,ttlTicks:10080,needDelta:-100,label:'옛 문장 기록 기증',relationPolicyId:'starter_delivery_trust'}]
   }};
-  return managedResidents?withStarterManagedResidents(content,regionId):content;
+  return managedResidents?withStarterManagedResidents(content,regionId,logistics):content;
 }
 
  // Production enables managed residents explicitly; historical fixture callers retain the original policy.
@@ -213,14 +243,35 @@ function starterOccupation(n){
  if(b.startsWith('guild_')||b.startsWith('inn_')||b.startsWith('restaurant_'))return 'service';
  return 'commons';
 }
-function withStarterManagedResidents(content,regionId){
- const residents=registerTownBuildings(createTownV14Layout(),townResidents());
+function withStarterManagedResidents(content,regionId,logistics){
+ const town=createTownV14Layout(),residents=registerTownBuildings(town,townResidents());
  const byId=new Map(residents.map(n=>[n.id,n]));
  if(residents.length!==35||Object.keys(starterTemperament).length!==35||residents.some(n=>!starterTemperament[n.id]))throw Error('Starter temperament coverage mismatch');
  const oldProfiles=new Map(content.definitions.profiles.map(p=>[p.id,p]));
  const duty='starter_duty',fatigue='starter_fatigue';
  const groups=[...new Set(residents.map(starterOccupation))];
  const merchant='starter-vendor-01',owner='npc:'+merchant,item='roadside_mugwort',restock='starter_restock_mugwort',offerPolicy='starter:restock_mugwort';
+ const supplier='starter-herbalist-01',carrier='starter-worker-farm-05',harvest='starter_harvest_mugwort',handoff='starter_cargo_handoff',wait='starter_cargo_wait',transferPolicy='starter:mugwort_handoff';
+ const actor=id=>'npc:'+id,work=(id,at,signals)=>scheduled(byId.get(id),at,signals)[2]==='work';
+ const quantity=(items,id)=>items.holdingsFor(actor(id)).filter(x=>x.record.definitionId===item&&x.record.recordType==='lot'&&['inventory','storage'].includes(x.holding.location.kind)).reduce((n,x)=>n+x.record.quantity,0);
+ const dropPlace=place=>place==='market'?'supply_market':place==='northTrade'?'supply_north':null;
+ const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
+ function endpoint(id,n,place,{positionFor,routeFor,metersPerTick}){
+  const p=n?.logicalPosition;if(!p||!place)return false;
+  if(positionFor){const to=positionFor({npcId:id,placeId:place});return !!to&&[to.x,to.y,to.z].every(Number.isFinite)&&dist(p,to)<=.02;}
+  const r=routeFor?.({npcId:id,from:p,placeId:place,metersPerTick});return r?.ok===true&&Number.isFinite(r.route?.length)&&r.route.length<=.02;
+ }
+ function transferSites(id,at,signals){
+  if(id===supplier&&work(supplier,at,signals)&&work(carrier,at,signals))return {from:'herbalist',to:'supply_pickup',recipient:carrier};
+  const market=scheduled(byId.get(merchant),at,signals);
+  if(id===carrier&&work(carrier,at,signals)&&market[2]==='work'&&dropPlace(market[1]))return {from:dropPlace(market[1]),to:market[1],recipient:merchant};
+  return null;
+ }
+ function meets(id,own,other,sites,adapters){
+  if(!sites||own?.region!==regionId||other?.region!==regionId||!endpoint(id,own,sites.from,adapters)||!endpoint(sites.recipient,other,sites.to,adapters))return false;
+  const a=own.logicalPosition,b=other.logicalPosition,d=dist(a,b);
+  return d>=1&&d<=4&&adapters.canHandoff?.(a,b)===true;
+ }
  // Existing approved delivery and existing quoted prices only.
  function scheduled(n,at,signals={}){
   const day=n.dayVariants?.find(v=>(signals[v.signal]??0)>=v.minimum)?.day??n.day;
@@ -234,6 +285,15 @@ function withStarterManagedResidents(content,regionId){
   return r?.ok===true&&Number.isFinite(r.route?.length)&&r.route.length<=.02;
  }
  function configureItems(items,adapters={}){
+  if(logistics)items.registerTransferPolicy(transferPolicy,(q,data)=>{
+   const id=q.actorId.slice(4),p=q.payload,w=data.livingWorld;
+   if(!Number.isSafeInteger(p.tick)||!w||!Array.isArray(p.allocations))return false;
+   const sites=transferSites(id,p.tick,w.regionSignals?.[regionId]);
+   if(!sites||p.recipientId!==actor(sites.recipient)||w.scheduler?.some(j=>j.npcId===sites.recipient&&j.plan?.route))return false;
+   const total=p.allocations.reduce((n,a)=>n+a.quantity,0);
+   if(!Number.isSafeInteger(total)||total<1||total>2||p.allocations.some(a=>data.itemEconomy.records.find(r=>r.id===a.recordId)?.definitionId!==item))return false;
+   return meets(id,data.npcStates?.[id],data.npcStates?.[sites.recipient],sites,adapters);
+  });
   items.registerOfferPolicy(offerPolicy,(q,data)=>{
    const p=q.payload,prior=p.expected,n=data.npcStates?.[merchant];
    if(q.actorId!==owner||p.definitionId!==item||!prior||prior.merchantId!==owner||prior.definitionId!==item||prior.customerBuyPrice===null||
@@ -251,8 +311,9 @@ function withStarterManagedResidents(content,regionId){
   actions:[action('starter_travel','starter_travel',1,{},1000),
    action('starter_rest','starter_rest',20,{[fatigue]:100}),
    action(restock,restock,2,{},200),
+   ...(logistics?[action(harvest,harvest,1,{},240),action(handoff,handoff,1,{},250),action(wait,wait,2,{},180)]:[]),
    ...groups.map(g=>action('starter_work_'+g,'starter_work',25,{[duty]:100},35))],
-  roles:groups.map(g=>({id:'starter_'+g,actionIds:['starter_travel','starter_rest','starter_work_'+g,...(g==='trade'?[restock]:[])],needWeights:{[duty]:1,[fatigue]:1}})),
+  roles:groups.map(g=>({id:'starter_'+g,actionIds:['starter_travel','starter_rest','starter_work_'+g,...(g==='trade'?[restock]:[]),...(logistics&&g==='research'?[harvest,handoff,wait]:logistics&&g==='transport'?[handoff,wait]:[])],needWeights:{[duty]:1,[fatigue]:1}})),
   profiles:residents.map(n=>{
    const prior=oldProfiles.get(n.id),group=starterOccupation(n),[responsibility,recovery]=starterTemperament[n.id];
    return {...prior,id:n.id,regionId,roleId:'starter_'+group,
@@ -264,19 +325,16 @@ function withStarterManagedResidents(content,regionId){
  // The renderer is not consulted. Use the verified route adapter once per
  // decision location, without a straight-line fallback. Work is only
  // eligible after arrival; travel never applies work effects.
- function bindHandlers({routeFor,positionFor,metersPerTick}){
-  const memo=new Map();
-  function target({npcId,npc,at,context}){
-   const n=byId.get(npcId);
-   if(!n||!npc.logicalPosition)return null;
-   const entry=scheduled(n,at,context.regionSignals);
-   const placeId=entry[1],restOnly=placeId==='home'||placeId==='rest'||placeId.startsWith('rest_')||entry[2]==='hide'||(entry[2]==='stand'&&!['guild','guard_gate','guard_hill'].includes(placeId));
+ function bindHandlers({routeFor,positionFor,metersPerTick,canHandoff}){
+  const memo=new Map(),adapters={routeFor,positionFor,metersPerTick,canHandoff};
+  function routeTo({npcId,npc,at,context},placeId,restOnly,logisticsKind=null){
+   if(!npc.logicalPosition)return null;
    const from=npc.logicalPosition,key=JSON.stringify([at,placeId,from.x,from.y,from.z,!!context.resuming]);
    // A validated exact endpoint avoids a full A* request for every work/rest decision.
    if(positionFor){
     const p=positionFor({npcId,placeId});
     if(!p||![p.x,p.y,p.z].every(Number.isFinite))return null;
-    if(Math.hypot(p.x-from.x,p.y-from.y,p.z-from.z)<=.02)return {placeId,restOnly,arrived:true};
+    if(Math.hypot(p.x-from.x,p.y-from.y,p.z-from.z)<=.02)return {placeId,restOnly,logisticsKind,arrived:true};
    }
    let record=memo.get(npcId);
    if(record?.key!==key||!record.route?.ok){
@@ -284,7 +342,30 @@ function withStarterManagedResidents(content,regionId){
     record={key,route};memo.set(npcId,record);
    }
    if(!record.route?.ok||!Number.isFinite(record.route.route?.length))return null;
-   return {placeId,restOnly,route:record.route.route,arrived:record.route.route.length<=.02};
+   return {placeId,restOnly,logisticsKind,route:record.route.route,arrived:record.route.route.length<=.02};
+  }
+  function target(input){
+   const {npcId,npc,at,context,items}=input,n=byId.get(npcId);
+   if(!n||!npc.logicalPosition)return null;
+   const signals=context.regionSignals,entry=scheduled(n,at,signals);
+   if(logistics&&items?.pickedAt&&items?.resident&&entry[2]==='work'){
+    if(npcId===supplier&&quantity(items,supplier)===0&&quantity(items,carrier)===0&&quantity(items,merchant)<2){
+     const now=starterGatherNow(at);
+     for(const node of town.gatherables){
+      const last=items.pickedAt(node.id);
+      if(last!==null&&(!Number.isSafeInteger(last)||now-last<=STARTER_MUGWORT_RESPAWN_MS))continue;
+      const t=routeTo(input,'gather_'+node.id,false,'harvest');
+      if(t)return {...t,nodeId:node.id};
+     }
+    }
+    if(npcId===carrier){
+     const market=scheduled(byId.get(merchant),at,signals);
+     if(quantity(items,carrier)>0&&market[2]==='work'&&dropPlace(market[1]))return routeTo(input,dropPlace(market[1]),false,'drop');
+     if(quantity(items,carrier)===0&&quantity(items,supplier)>0&&work(supplier,at,signals))return routeTo(input,'supply_pickup',false,'pickup');
+    }
+   }
+   const placeId=entry[1],restOnly=placeId==='home'||placeId==='rest'||placeId.startsWith('rest_')||entry[2]==='hide'||(entry[2]==='stand'&&!['guild','guard_gate','guard_hill'].includes(placeId));
+   return routeTo(input,placeId,restOnly);
   }
   const fail=reason=>({ok:false,reason});
   function canComplete({npcId,npc,plan}){
@@ -309,8 +390,30 @@ function withStarterManagedResidents(content,regionId){
     if(!extra.length)return fail('stock_current');
     return {ok:true,plan:{placeId:t.placeId,activity:'work',command:{kind:'offerUpdate',payload:{policyId:offerPolicy,definitionId:item,customerBuyPrice:prior.customerBuyPrice,customerSellPrice:prior.customerSellPrice,minimumQuality:prior.minimumQuality??0,stockRecordIds:[...prior.stockRecordIds,...extra],expected:prior}}}};
    }},
-   starter_travel:{plan(input){const t=target(input);return !t?fail('unreachable'):t.arrived?fail('arrived'):{ok:true,plan:{route:t.route,placeId:t.placeId,activity:'travel'}}}},
-   starter_work:{canComplete,plan(input){const t=target(input);return !t?fail('unreachable'):!t.arrived?fail('not_arrived'):t.restOnly?fail('off_duty'):{ok:true,plan:{placeId:t.placeId,activity:'work',needEffects:{[duty]:-28,[fatigue]:12}}}}},
+   ...(logistics?{
+    [harvest]:{canComplete,plan(input){
+     if(input.npcId!==supplier)return fail('unsupported');
+     const t=target(input);if(!t?.arrived||t.logisticsKind!=='harvest')return fail('not_at_node');
+     const seed=(input.at*31+Number(t.nodeId.slice(-1))*997)>>>0;
+     return {ok:true,plan:{placeId:t.placeId,activity:'work',command:{kind:'gather',payload:{sourceId:regionId+':gather',nodeId:t.nodeId,now:starterGatherNow(input.at),seed}}}};
+    }},
+    [handoff]:{canComplete,plan(input){
+     const {npcId,npc,at,context,items}=input,sites=transferSites(npcId,at,context.regionSignals);
+     if(!sites||!meets(npcId,npc,items.resident?.(sites.recipient),sites,adapters))return fail('handoff_unavailable');
+     if(npcId===supplier&&quantity(items,carrier)>0)return fail('cargo_full');
+     const request={actorId:actor(npcId),selector:{definitionId:item},quantity:2};
+     let supply=items.planSupply(request);if(!supply.ok)supply=items.planSupply({...request,quantity:1});
+     if(!supply.ok)return fail('no_cargo');
+     return {ok:true,plan:{placeId:sites.from,activity:'work',reserve:true,command:{kind:'transfer',payload:{policyId:transferPolicy,recipientId:actor(sites.recipient),allocations:supply.allocations}}}};
+    }},
+    [wait]:{canComplete,plan(input){
+     if(input.npcId!==carrier)return fail('unsupported');
+     const t=target(input);
+     return t?.arrived&&['pickup','drop'].includes(t.logisticsKind)?{ok:true,plan:{placeId:t.placeId,activity:'wait'}}:fail('not_waiting');
+    }}
+   }:{}),
+   starter_travel:{plan(input){const t=target(input);return !t?fail('unreachable'):t.arrived?fail('arrived'):{ok:true,plan:{route:t.route,placeId:t.placeId,activity:'travel',...(logistics&&input.npcId===carrier&&quantity(input.items,carrier)>0?{cargo:item}:{})}}}},
+   starter_work:{canComplete,plan(input){const t=target(input);return !t?fail('unreachable'):!t.arrived?fail('not_arrived'):t.restOnly||t.logisticsKind?fail('off_duty'):{ok:true,plan:{placeId:t.placeId,activity:'work',needEffects:{[duty]:-28,[fatigue]:12}}}}},
    starter_rest:{canComplete,plan(input){const t=target(input);return !t?fail('unreachable'):!t.arrived?fail('not_arrived'):{ok:true,plan:{placeId:t.placeId,activity:'rest',needEffects:{[fatigue]:-30}}}}}
   };
  }

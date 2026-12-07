@@ -66,7 +66,10 @@ export function createNpcScheduler({save,registry,getDefinitions,handlers={},con
    decision(w,p.id,w.worldTick);
   }
  }
- const readItems=items=>({planSupply:q=>items.planSupply(q),holdingsFor:a=>items.holdingsFor(a),balance:a=>items.balance(a),merchantOffers:a=>items.merchantOffers(a)});
+ const readItems=(items,d)=>({planSupply:q=>items.planSupply(q),holdingsFor:a=>items.holdingsFor(a),balance:a=>items.balance(a),merchantOffers:a=>items.merchantOffers(a),
+  pickedAt:id=>d.picked?.[id]??null,
+  resident(id){const n=d.npcStates?.[id];if(!n||d.livingWorld.scheduler.some(j=>j.npcId===id&&j.plan?.route))return null;return {region:n.region,logicalPosition:copy(n.logicalPosition??null)};}
+ });
  function cleanPlan(raw){
   if(!object(raw))return null;
   let p;try{p=JSON.parse(JSON.stringify(raw,(_k,v)=>{if(typeof v==='function'||typeof v==='undefined'||typeof v==='bigint'||typeof v==='number'&&!Number.isFinite(v))throw Error('invalid plan');return v}))}catch{return null}
@@ -91,7 +94,7 @@ export function createNpcScheduler({save,registry,getDefinitions,handlers={},con
  function backoff(n,actionId,at){if(actionId)(n.actionBackoff??={})[actionId]=sum(at,retryTicks)}
  function start(d,items,j,n){
   const w=d.livingWorld,at=j.dueTick;
-  const candidates=behavior.evaluate({npcId:j.npcId,npc:n,at,items:readItems(items),context:{worldTick:at,regionSignals:w.regionSignals[n.region]??{}}});
+  const candidates=behavior.evaluate({npcId:j.npcId,npc:n,at,items:readItems(items,d),context:{worldTick:at,regionSignals:w.regionSignals[n.region]??{}}});
   for(const c of candidates){
    if(!c.eligible)continue;
    const action=registry.get('actions',c.actionId),plan=cleanPlan(c.plan);
@@ -116,7 +119,7 @@ export function createNpcScheduler({save,registry,getDefinitions,handlers={},con
   const w=d.livingWorld,at=j.dueTick,action=registry.get('actions',j.actionId),handler=map.get(action?.handlerId);
   let result=handler?{ok:true}:fail('unsupported');
   if(result.ok&&typeof handler.canComplete==='function'){
-   try{if(handler.canComplete({npcId:j.npcId,npc:copy(n),plan:copy(j.plan),at,items:readItems(items)})!==true)result=fail('unavailable')}catch{result=fail('handler_error')}
+   try{if(handler.canComplete({npcId:j.npcId,npc:copy(n),plan:copy(j.plan),at,items:readItems(items,d)})!==true)result=fail('unavailable')}catch{result=fail('handler_error')}
   }
   if(result.ok&&j.plan.route){
    if(!routeAllowed(n,j.plan.route,j.npcId,at))result=fail('unreachable');
@@ -217,7 +220,7 @@ export function createNpcScheduler({save,registry,getDefinitions,handlers={},con
    const w=d.livingWorld,n=d.npcStates?.[npcId],j=w.scheduler.find(x=>x.npcId===npcId&&x.id===actionInstanceId&&x.status==='paused');
    if(!n||!j)return fail('stale');
    const at=w.worldTick;updateNeeds(n,at);
-   const candidate=behavior.evaluate({npcId,npc:n,at,items:readItems(items),context:{worldTick:at,resuming:true,regionSignals:w.regionSignals[n.region]??{}}}).find(c=>c.actionId===j.actionId&&c.eligible);
+   const candidate=behavior.evaluate({npcId,npc:n,at,items:readItems(items,d),context:{worldTick:at,resuming:true,regionSignals:w.regionSignals[n.region]??{}}}).find(c=>c.actionId===j.actionId&&c.eligible);
    const plan=candidate&&cleanPlan(candidate.plan),due=sum(at,plan?.route?.duration??j.remainingTicks);
    let reason=plan?null:'unavailable';
    if(plan?.route&&!routeAllowed(n,plan.route,npcId,at))reason='unreachable';

@@ -15,7 +15,7 @@ export function createLivingWorldRuntime({save,getDefinitions,regionId,residents
  const known=new Map(residents.map(n=>[n.id,n]));
  if(known.size!==residents.length)return fail('duplicate_resident');
  let boundHandlers={};
- try{boundHandlers=content.bindHandlers?.({routeFor,positionFor,metersPerTick:RESIDENT_WALK_SPEED})??{}}catch{return fail('invalid_handlers')}
+ try{boundHandlers=content.bindHandlers?.({routeFor,positionFor,metersPerTick:RESIDENT_WALK_SPEED,canHandoff:conversationPair})??{}}catch{return fail('invalid_handlers')}
  const handlers={move:{plan({npcId,npc,action}){
   if(!point(npc.logicalPosition)||!action.placeId||typeof routeFor!=='function')return fail('unreachable');
   const r=routeFor({npcId,from:npc.logicalPosition,placeId:action.placeId,metersPerTick:action.metersPerTick??RESIDENT_WALK_SPEED});
@@ -52,7 +52,7 @@ export function createLivingWorldRuntime({save,getDefinitions,regionId,residents
   catch{install(before);return fail('save_failed')}
  }
  const scheduler=createNpcScheduler({save,registry,getDefinitions,handlers,validateRoute,society,requests,participation,
-  configureItems(items){configureItems(items);content.configureItems?.(items,{positionFor,routeFor,metersPerTick:RESIDENT_WALK_SPEED})},onCommit});
+  configureItems(items){configureItems(items);content.configureItems?.(items,{positionFor,routeFor,metersPerTick:RESIDENT_WALK_SPEED,canHandoff:conversationPair})},onCommit});
  let lastTarget=null,pending=0,lastResult={ok:true,processed:0,pending:0},held=null;
  const conversation=createConversationBridge({registry,scheduler,readState:()=>save.data,managed:id=>managed.has(id),knownEvents:id=>society.knownEvents(save.data,id),canPair:conversationPair,prepareGroup:prepareConversation,settled:()=>lastResult.ok&&!pending,playerHeld:id=>held?.id===id});
  function reachableGroup(group){
@@ -124,7 +124,8 @@ export function createLivingWorldRuntime({save,getDefinitions,regionId,residents
    const fraction=lastResult.ok&&!pending&&Math.floor(raw)===tick?raw-tick:0;
    const remaining=j.status==='paused'?j.remainingTicks:Math.max(0,j.dueTick-tick-fraction);
    const duration=j.plan.route?.duration??registry.get('actions',j.actionId)?.duration??0;
-   return {jobId:j.id,actionId:j.actionId,phase:j.status,kind:j.plan.activity??a.kind,placeId:j.plan.placeId??null,travel:!!j.plan.route,startTick:j.startTick,dueTick:j.dueTick,elapsed:Math.max(0,duration-remaining),remaining};
+   const cargo=j.plan.route&&j.status==='running'&&j.plan.cargo&&save.data.itemEconomy?.holdings.some(h=>h.ownerId==='npc:'+id&&h.location?.holderId===h.ownerId&&['inventory','storage'].includes(h.location.kind)&&save.data.itemEconomy.records.some(r=>r.id===h.itemRecordId&&r.definitionId===j.plan.cargo&&r.quantity>0))?j.plan.cargo:null;
+   return {jobId:j.id,actionId:j.actionId,phase:j.status,kind:j.plan.activity??a.kind,placeId:j.plan.placeId??null,travel:!!j.plan.route,startTick:j.startTick,dueTick:j.dueTick,elapsed:Math.max(0,duration-remaining),remaining,...(cargo?{cargo}: {})};
   },
   conversationsEnabled:conversation.enabled,groupFor:conversation.groupFor,leaveGroup:conversation.leaveNpc,clearGroups:conversation.clear,
   updateConversations:args=>conversation.update({...args,regionId,npcs:(args.npcs??[]).map(n=>({...n,role:known.get(n.id)?.dialogueRole??known.get(n.id)?.role??registry.get('profiles',n.id)?.roleId}))}),

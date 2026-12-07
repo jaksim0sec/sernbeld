@@ -35,7 +35,7 @@ import {createSkillCycle,cycleActorFromStats,previewLegacyCycle,validateCycle} f
 import {createSkillWorkbench} from './src/ui/skill-workbench.js';
 import {createOrientationPreference,mountOrientationSetting} from './src/ui/screen-orientation.js';
 import {createLivingWorldRuntime} from './src/core/living-world-runtime.js';
-import {createStarterRegion,stageWorldLocation,stageStarterLivingState,createStarterLivingContent} from './src/core/world-layout.js';
+import {createStarterRegion,stageWorldLocation,stageStarterLivingState,createStarterLivingContent,stageStarterGatherClock,starterGatherNow,isStarterMugwort} from './src/core/world-layout.js';
 import {normalizeWorldPlacements,surfacePolicy} from './src/core/world-placement.js';
 import {createNavGridRouteAdapter,residentWalkSpeed,gameClockTick} from './src/core/npc-movement.js';
 import {createRuntimeCollisionBridge} from './src/core/world-collision-runtime.js';
@@ -2907,7 +2907,10 @@ var Gatherables = class {
     this.near = [];
     this.last = [Infinity, Infinity];
     this.nextRespawn = Infinity;
+    this.nextLogicalRespawn = Infinity;
+    this.logicalNow = null;
   }
+  nowFor(node,wall=Date.now()){return this.logicalNow&&isStarterMugwort(node.id)?this.logicalNow():wall;}
   setViewport(h, p11) {
     this.points.material.uniforms.uScale.value = h * p11 * 0.5;
   }
@@ -2915,16 +2918,18 @@ var Gatherables = class {
     this.last = [Infinity, Infinity];
   }
   update(cam) {
-    const now = Date.now();
-    if (Math.hypot(cam.x - this.last[0], cam.z - this.last[1]) < 8 && now < this.nextRespawn) return;
+    const now = Date.now(),logical=this.logicalNow?.()??0;
+    if (Math.hypot(cam.x - this.last[0], cam.z - this.last[1]) < 8 && now < this.nextRespawn && logical < this.nextLogicalRespawn) return;
     this.last = [cam.x, cam.z];
-    this.nextRespawn = Infinity;
+    this.nextRespawn = this.nextLogicalRespawn = Infinity;
     for (const m of Object.values(this.meshes)) m.count = 0;
     const picked = this.save.data.picked, near = this.near = [];
     const pos = this.points.geometry.attributes.position, seed = this.points.geometry.attributes.aSeed;
     this.grid.query(cam.x, cam.z, RANGE2, (n) => {
-      if (!isAvailable(n, picked, now)) {
-        this.nextRespawn = Math.min(this.nextRespawn, picked[n.id] + GATHER[n.type].respawn * 1000 + 1);
+      const logicalNode=this.logicalNow&&isStarterMugwort(n.id);
+      if (!isAvailable(n, picked, logicalNode?logical:now)) {
+        const due=picked[n.id]+GATHER[n.type].respawn*1000+1;
+        if(logicalNode)this.nextLogicalRespawn=Math.min(this.nextLogicalRespawn,due);else this.nextRespawn=Math.min(this.nextRespawn,due);
         return;
       }
       const m = this.meshes[n.type];
@@ -2950,7 +2955,7 @@ var Gatherables = class {
     let best = null, bd = reach * reach;
     for (const n of this.near) {
       const d = (n.x - x) ** 2 + (n.z - z) ** 2;
-      if (d < bd && isAvailable(n, this.save.data.picked, now)) {
+      if (d < bd && isAvailable(n, this.save.data.picked, this.nowFor(n,now))) {
         bd = d;
         best = n;
       }
@@ -5006,11 +5011,12 @@ var Explore = class {
     return this.ui.itemName(GATHER[n.type].item);
   }
   gather(n) {
-    if (!isAvailable(n, Save.data.picked)) return;
+    const now=this.gatherables.nowFor(n);
+    if (!isAvailable(n, Save.data.picked,now)) return;
     const def = GATHER[n.type], item=ITEMS[def.item];
     const min=item.yieldMin??(n.type.startsWith("flower")?2:1),max=item.yieldMax??min;
     const amount=min+Math.floor(Math.random()*(max-min+1)),quality=Math.floor(Math.random()*101);
-    const result=Inventory.gather(n.id,def.item,amount,quality,Date.now(),def.respawn*1000);
+    const result=Inventory.gather(n.id,def.item,amount,quality,now,def.respawn*1000);
     if(!result.ok)return;
     const total=result.total;
     this.gatherables.refresh();
@@ -9397,8 +9403,8 @@ async function boot() {
   };
   // Stage a new region-local scheduler without advancing retired Kael jobs.
   const beforeLiving=Save.data;
-  const stagedLiving=legacyFixture?beforeLiving:stageStarterLivingState(beforeLiving,gameClockTick(clock));
-  const {livingWorldContent}=legacyFixture?await import('./src/core/living-world-content.js'):{livingWorldContent:createStarterLivingContent(region.id,{managedResidents:true})};
+  const stagedLiving=legacyFixture?beforeLiving:stageStarterGatherClock(stageStarterLivingState(beforeLiving,gameClockTick(clock)),gameClockTick(clock),Date.now());
+  const {livingWorldContent}=legacyFixture?await import('./src/core/living-world-content.js'):{livingWorldContent:createStarterLivingContent(region.id,{managedResidents:true,logistics:true})};
   const positionFor=({npcId,placeId})=>{
     const n=residentById.get(npcId),p=placeId==='home'?n?.home:region.places[placeId],key=placeId==='home'?n?.def.homePlace:placeId;
     if(!p||region.townV14?.unresolvedPlaces?.has(key))return null;
@@ -9429,6 +9435,7 @@ async function boot() {
       items.registerGatherSource(region.id===SERNBELD.id?'kael:gather':region.id+':gather',(q,data)=>{
         const node=nodeById.get(q.payload.nodeId),npc=data.npcStates?.[q.actorId.slice(4)],p=npc?.logicalPosition;
         if(!node||npc?.region!==region.id||!p||Math.hypot(p.x-node.x,p.z-node.z)>REACH||Math.abs(p.y-node.y)>1.8||!validateResidentSegment(p,{x:node.x,y:node.y,z:node.z}))return null;
+        if(isStarterMugwort(node.id)&&(!data.starterGatherClockV1||q.actorId!=='npc:starter-herbalist-01'||!Number.isSafeInteger(q.payload.tick)||![starterGatherNow(q.payload.tick),starterGatherNow(Math.max(0,q.payload.tick-1))].includes(q.payload.now)))return null;
         const def=GATHER[node.type],item=ITEMS[def.item],rng=mulberry32(q.payload.seed);
         const min=item.yieldMin??(node.type.startsWith('flower')?2:1),max=item.yieldMax??min;
         return {definitionId:def.item,quantity:min+Math.floor(rng()*(max-min+1)),quality:Math.floor(rng()*101),respawnMs:def.respawn*1000};
@@ -9444,6 +9451,7 @@ async function boot() {
     for(const n of folk.list)if(n.def.role==='smith'||n.def.role==='vendor')Inventory.seedMerchant('npc:'+n.def.id,n.def.role);
     if(JSON.stringify(Save.data.itemEconomy)!==before)Save.write();
   }
+  if(!legacyFixture&&Save.data.starterGatherClockV1){gatherables.logicalNow=()=>starterGatherNow(living.ok?Math.min(gameClockTick(clock),Save.data.livingWorld.worldTick):gameClockTick(clock));gatherables.refresh();}
   folk.restoreActivity(cachedResidentActivity,region.id,clock);
   const view = new ViewModel(camera);
   let serneld,serneldLoad='loading';

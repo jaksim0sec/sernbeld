@@ -45,7 +45,7 @@ console.log('PASS group participation runtime integration: 5 checks');
 
  // NPC-004/T2: authored residents and actual registry/utility/scheduler.
  // The scaled fixture is deliberately not a production-world route gate.
-import {createStarterRegion,createStarterLivingContent} from '../src/core/world-layout.js';
+import {createStarterRegion,createStarterLivingContent,stageStarterGatherClock,starterGatherNow} from '../src/core/world-layout.js';
 const pilotRegion=createStarterRegion({roads:[],landmarks:[],waypoints:[],teleports:[]});
 const pilotContent=createStarterLivingContent(pilotRegion.id,{managedResidents:true});
 const pilotPoint=(n,place)=>{const p=pilotRegion.places[place==='home'?n.homePlace:place];return p&&{x:p[0]*.01,y:0,z:p[1]*.01}};
@@ -161,4 +161,60 @@ console.log('PASS NPC-004/T3 real-time loop projection controls');
   const reloaded=createItemRuntime(save,()=>defs);reloaded.initialize();
   a(reloaded.buyDefinition(owner,item).ok&&items.count(item,owner)===1&&items.count(item)===1&&total()===money,'T4 purchase after reload conserves stock and silver');
   console.log('PASS NPC-004/T4 authored restock/ledger delivery, rejection, rollback, purchase and reload (fixture endpoint)');
+ }
+
+
+ // NPC-004/T4: real ledger, actual authored logistics policies; controlled terrain and gather adapter.
+ {
+  const regionId='sernbeld-starter',supplier='starter-herbalist-01',carrier='starter-worker-farm-05',merchant='starter-vendor-01',item='roadside_mugwort',node='starter-mugwort-0';
+  const aid=id=>'npc:'+id,point=x=>({x,y:0,z:0}),spots={herbalist:point(0),supply_pickup:point(2),market:point(12),supply_market:point(14),northTrade:point(20),supply_north:point(22),['gather_'+node]:point(-3),work_farm_05:point(30)};
+  const clock=stageStarterGatherClock({picked:{[node]:999900,'herb:1':123}},540,1000000);
+  a(clock.picked[node]===starterGatherNow(540)-100&&clock.picked['herb:1']===123&&stageStarterGatherClock(clock,541,1001000)===clock,'T4 shared logical cooldown migration preserves unexpired pickup and other nodes');
+  const region=createStarterRegion({roads:[],landmarks:[],waypoints:[],teleports:[]});
+  a(['supply_pickup','supply_market','supply_north','gather_'+node].every(k=>region.places[k]&&region.townV14.approachCandidates[k]?.length),'T4 registered real authored logistics approach candidates');
+  const content=createStarterLivingContent(regionId,{managedResidents:true,logistics:true});
+  const save={data:{v:1,money:50,picked:{},livingWorld:{worldTick:540,regionSignals:{[regionId]:{}},scheduler:[]},npcStates:{}},write:()=>true};
+  for(const [id,k] of [[supplier,'herbalist'],[carrier,'work_farm_05'],[merchant,'market']])save.data.npcStates[id]={region:regionId,logicalPosition:spots[k]};
+  const state=id=>save.data.npcStates[id],move=(id,k)=>{state(id).logicalPosition=spots[k]};
+  let blocked=false;
+  const adapters={positionFor:({placeId})=>spots[placeId]??null,routeFor({from,placeId,metersPerTick}){const to=spots[placeId];return to?buildLogicalRoute({regionId,from,to,metersPerTick,findPath:()=>[to],validateSegment:()=>!blocked}):{ok:false}},metersPerTick:RESIDENT_WALK_SPEED,canHandoff:()=>!blocked};
+  const items=createItemRuntime(save,()=>defs);items.initialize();items.seedMerchant(aid(merchant),'vendor');items.registerActor(aid(supplier));items.registerActor(aid(carrier));
+  const count=id=>items.count(item,aid(id)),all=()=>count(supplier)+count(carrier)+count(merchant)+items.count(item),money=()=>items.balance()+[supplier,carrier,merchant].reduce((sum,id)=>sum+items.balance(aid(id)),0),totalMoney=money();
+  const read={...items,resident:id=>save.data.livingWorld.scheduler.some(j=>j.npcId===id&&j.plan?.route)?null:state(id),pickedAt:id=>save.data.picked[id]??null};
+  content.configureItems(items,adapters);
+  items.registerGatherSource(regionId+':gather',(q,data)=>q.actorId===aid(supplier)&&q.payload.nodeId===node&&data.npcStates[supplier].logicalPosition.x===-3?{definitionId:item,quantity:2,quality:70,respawnMs:600000}:null);
+  const handlers=content.bindHandlers(adapters);
+  const plan=(id,action,at=540)=>handlers[action].plan({npcId:id,actorId:aid(id),npc:state(id),at,items:read,context:{regionSignals:{}}});
+  const route=(id,at)=>plan(id,'starter_travel',at);
+  const cmd=(id,job,p,at=540)=>({operationId:job,actorId:aid(id),kind:p.plan.command.kind,payload:{...p.plan.command.payload,tick:at}});
+  a(!plan(carrier,'starter_cargo_handoff').ok&&route(carrier).ok===false,'T4 no invented cargo or idle transport trip');
+  const outgoing=route(supplier);a(outgoing.ok&&outgoing.plan.placeId==='gather_'+node&&outgoing.plan.route.length===3,'T4 supplier navigates to real node');
+  move(supplier,'gather_'+node);
+  const harvest=plan(supplier,'starter_harvest_mugwort'),gather=cmd(supplier,'test:harvest',harvest);
+  a(harvest.ok&&gather.payload.nodeId===node&&items.commitOperation(gather).ok&&count(supplier)===2&&all()===2,'T4 physical node operation creates only its yielded lot');
+  a(!items.gather(node,item,1,50,starterGatherNow(541),600000).ok,'T4 player and NPC share the harvested node cooldown');
+  a(route(supplier).plan.placeId==='herbalist'&&route(carrier).plan.placeId==='supply_pickup','T4 loaded supplier returns and carrier routes to pickup');
+  move(supplier,'herbalist');move(carrier,'supply_pickup');
+  const pickup=plan(supplier,'starter_cargo_handoff');
+  a(pickup.ok&&pickup.plan.reserve===true,'T4 pickup requires actual reserved owned lot');
+  const pick=cmd(supplier,'test:pickup',pickup);
+  const reservation=items.reserve({operationId:pick.operationId,actorId:pick.actorId,allocations:pick.payload.allocations,expiresAt:542,tick:540,policyId:pick.payload.policyId});
+  a(reservation.ok,'T4 reserves pickup stock');
+  const reserved={...pick,payload:{...pick.payload,reservationId:pick.operationId,tick:541}};
+  blocked=true;a(!items.canExecute(reserved).ok,'T4 obstruction rejects reserved handoff');blocked=false;
+  save.data.livingWorld.scheduler=[{npcId:carrier,plan:{route:{}}}];a(!items.canExecute(reserved).ok,'T4 moving recipient cannot receive');save.data.livingWorld.scheduler=[];
+  const before=JSON.stringify(save.data);save.write=()=>false;a(!items.commitOperation(reserved).ok&&JSON.stringify(save.data)===before,'T4 failed pickup restores reservation and ownership');save.write=()=>true;
+  a(items.commitOperation(reserved).ok&&count(supplier)===0&&count(carrier)===2&&all()===2,'T4 courier obtains actual cargo');
+  const trip=route(carrier);a(trip.ok&&trip.plan.placeId==='supply_market'&&trip.plan.cargo===item,'T4 real owned cargo drives delivery route');
+  move(carrier,'supply_market');
+  const delivery=plan(carrier,'starter_cargo_handoff');
+  a(delivery.ok&&delivery.plan.reserve,'T4 delivery at actual paired market anchors');
+  const drop=cmd(carrier,'test:drop',delivery);
+  a(items.reserve({operationId:drop.operationId,actorId:drop.actorId,allocations:drop.payload.allocations,expiresAt:542,tick:540,policyId:drop.payload.policyId}).ok,'T4 reserves delivery cargo');
+  a(!items.canExecute({...drop,payload:{...drop.payload,reservationId:drop.operationId,tick:1200}}).ok,'T4 closed businesses cannot accept delivery');
+  a(items.commitOperation({...drop,payload:{...drop.payload,reservationId:drop.operationId,tick:541}}).ok&&count(carrier)===0&&count(merchant)===2&&all()===2,'T4 actual delivery changes ledger owner');
+  const restock=plan(merchant,'starter_restock_mugwort');
+  a(restock.ok&&items.commitOperation(cmd(merchant,'test:publish',restock)).ok&&items.buyDefinition(aid(merchant),item).ok&&all()===2&&money()===totalMoney,'T4 retail sale conserves all goods and silver');
+  a(!plan(carrier,'starter_cargo_handoff').ok,'T4 no fabricated repeat delivery');
+  console.log('PASS NPC-004/T4 shared-clock and supplier/courier/shop policy controls (controlled terrain)');
  }
