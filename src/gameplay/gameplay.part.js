@@ -1,3 +1,4 @@
+import {createEntityHealthArcs} from './src/ui/entity-health-arcs.js';
 import {createTownV14Visuals,townV14Excludes} from './src/world/town-v14.js';
 import {createSerneldItems,serneldArchive,serneldWeaponAssets,serneldGroupSites,serneldInspectionLabel} from './src/core/serneld-content.js';
 import {isRetiredSerneldInterior,serneldFieldPlacements,createHighlandRuins} from './src/core/serneld-layout.js';
@@ -8895,6 +8896,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   ]);
   const labEntities=createEntityRegistry();
   const labRegions=createRegionLifecycle({registry:labEntities,save:labSave,events:GameEvents});
+  const entityHealthArcs=createEntityHealthArcs({root:$("labels"),registry:labEntities,ray:labRay});
   const trainingActor=makeCharacter(resolveNpcAppearance({id:'motion-lab:person',name:'연습용 인형',gender:'male'}).character);
   trainingActor.group.name='motion-lab-human-target';trainingActor.setLOD(labQuality==='high'?1:2);scene.add(trainingActor.group);
   const clearLab=(a,b)=>{
@@ -9252,6 +9254,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     if(now-shadowAt>=50){shadowAt=now;renderer.shadowMap.needsUpdate=true;}
     hud.tick(dt,renderWaterView(camera),player.pos);
     ui.setStamina(player,camera,avatars.mode==="third"&&avatars.bodyRoot.visible,ui.travel.hidden);
+    entityHealthArcs.update(camera,'motion-lab',ui.travel.hidden&&!labWorkbench.isOpen()&&!avatars.isOpen,now);
   };
   await avatars.loadAuthored();
   renderer.setAnimationLoop(tick);
@@ -9752,6 +9755,7 @@ async function boot() {
     attackPose:maktwoAttackPose,worldRay:maktwoWorldRay,groundSurface:playerFootSurface,runSpeed:PLAYER.run});
   combat.authoredRuntime=avatars;
   combat.prepareBasicMotion();
+  const entityHealthArcs=createEntityHealthArcs({root:$("labels"),registry:WorldEntities,ray:maktwoWorldRay});
   const worldOpponents=[];
   const encounterBounds=region.encounter?.bounds;
   const worldEncounter=createCombatEncounter({contains:({x,z},margin=0)=>!!encounterBounds&&x>=encounterBounds.x0-margin&&x<=encounterBounds.x1+margin&&z>=encounterBounds.z0-margin&&z<=encounterBounds.z1+margin});
@@ -10231,6 +10235,7 @@ async function boot() {
       skillWorkbench.clearInput();
       movementCamera.reset(player);
       ui.setStamina(player, camera, false, false);
+      entityHealthArcs.hide();
       input.setSprint(false);
       input.keys.clear(); input.stick.x = input.stick.y = 0;
       input.consumeLook(); input.consumeAttack(); input.consumeToggles(); input.jumpQueued = false;
@@ -10350,6 +10355,7 @@ async function boot() {
     }
     folk.groupSpeech=new Map(groupLines.flatMap(line=>line.npcIds.map(id=>[id,line.speakerId])));
     ui.setLabels(regionActive ? folk.labels(camera, player,t,ambientAllowed,groupLines) : [], camera);
+    entityHealthArcs.update(camera,region.id,regionActive&&ambientAllowed,now);
   };
   renderer.setAnimationLoop(tick);
   window.__dev = { placements:worldPlacementAccess(scene,region.id),collision:{stats:()=>WorldCollision?.debugSnapshot(),probe:(x,z,y)=>{const legacy=playerFloor(x,z,y+PLAYER.step),hit=WorldCollision?.support([x,y,z],{radius:PLAYER.radius,height:PLAYER.body},{maxRise:PLAYER.step});return {legacy,hit,difference:hit?hit.point[1]-legacy:null};}}, playerTerrain, playerFloor, playerFootSurface, playerContacts, maktwoWorldRay, stairs:STAIRS, stairBounds:[STAIR_MIN_V,STAIR_MAX_V], graphics: {set: applyGraphics, get: () => graphicsKey(Save.data.settings.graphics), presets: GRAPHICS}, terrain, grass, rocks, gatherables, avatars,characterTypes,studioFactory, cutstoneBridge, fullMap, miniMap, collidersAt, groundAt, occupiedAt, renderer, scene, camera, player, input, rig, World, teleport, region, worldOpponents, get serneld(){return serneld;}, get serneldLoad(){return serneldLoad;}, entities: WorldEntities, regions: WorldRegions, events: GameEvents, npcState: NpcState, livingWorld: living.ok?{snapshot:living.snapshot,activity:living.activity,position:living.position}: {status:living}, inventory: Inventory, skills: {validate:(config,actor)=>validateSkill(config,actor,avatars.authoredContext()), compile:(config,actor)=>compileSkill(config,actor,avatars.authoredContext()),loadAuthored:()=>avatars.loadAuthored(), library:SkillLibrary, actor:()=>skillActorFromStats(player.stats,Save.data.mastery),start:(config)=>combat.startSkill(config),cycleActor:()=>cycleActorFromStats(player.stats,combat.mastery()),validateCycle:cfg=>validateCycle(cfg,cycleActorFromStats(player.stats,combat.mastery()),avatars.authoredContext()),previewLegacy:cfg=>previewLegacyCycle(cfg,cycleActorFromStats(player.stats,combat.mastery()),avatars.authoredContext()),equipCycle:id=>combat.equipCycle(SkillLibrary,id),cycleState:()=>combat.cycleFor(SkillLibrary).state(),castCycle:()=>combat.castCycle(SkillLibrary),basic:()=>combat.attack()},stats:()=>player.stats.snapshot(), forest, veg, nodes, explore, ui, Save, clock, folk, society, Guild, combat, frame: (now=performance.now()) => tick(now) };
