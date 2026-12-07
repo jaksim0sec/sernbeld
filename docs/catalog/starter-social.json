@@ -24,6 +24,11 @@
         "criterion": "actual world groups, all group sizes, joint work and seven-day runtime",
         "result": "NOT RUN",
         "evidence": "docs/tasks/active/NPC-004.md"
+      },
+      {
+        "criterion": "Visiting carpenter's actual overlapping job and transactional peer needs/relations",
+        "result": "NOT RUN",
+        "evidence": "docs/tasks/active/NPC-004.md"
       }
     ]
   }

@@ -69,7 +69,11 @@ export function createNpcScheduler({save,registry,getDefinitions,handlers={},con
  }
  const readItems=(items,d)=>({planSupply:q=>items.planSupply(q),holdingsFor:a=>items.holdingsFor(a),balance:a=>items.balance(a),merchantOffers:a=>items.merchantOffers(a),
   pickedAt:id=>d.picked?.[id]??null,
-  resident(id){const n=d.npcStates?.[id];if(!n||d.livingWorld.scheduler.some(j=>j.npcId===id&&j.plan?.route))return null;return {region:n.region,logicalPosition:copy(n.logicalPosition??null)};}
+  resident(id){
+   const n=d.npcStates?.[id],j=d.livingWorld.scheduler.find(j=>j.npcId===id);
+   if(!n||j?.plan?.route)return null;
+   return {region:n.region,logicalPosition:copy(n.logicalPosition??null),jobId:j?.id??null,phase:j?.status??null,activity:j?.plan?.activity??null,placeId:j?.plan?.placeId??null,dueTick:j?.dueTick??null};
+  }
  });
  function cleanPlan(raw){
   if(!object(raw))return null;
@@ -78,6 +82,7 @@ export function createNpcScheduler({save,registry,getDefinitions,handlers={},con
   if(p.needEffects!==undefined&&(!object(p.needEffects)||Object.values(p.needEffects).some(v=>typeof v!=='number'||!Number.isFinite(v))))return null;
   if(p.command&&p.needEffects&&Object.keys(p.needEffects).length)return null; // economic effects belong to the shared operation
   if(p.route!==undefined&&(!validLogicalRoute(p.route)||p.command||p.reserve||p.needEffects&&Object.keys(p.needEffects).length))return null;
+  if(p.peerWork!==undefined&&(!object(p.peerWork)||Object.keys(p.peerWork).length!==2||typeof p.peerWork.npcId!=='string'||typeof p.peerWork.jobId!=='string'||p.route||p.command||p.reserve))return null;
   if(p.reserve!==undefined&&typeof p.reserve!=='boolean')return null;
   if(p.reserve&&(!p.command||!Array.isArray(p.command.payload.allocations)||!['consume','produce','purchase','transfer'].includes(p.command.kind)))return null;
   return p;
@@ -141,6 +146,17 @@ export function createNpcScheduler({save,registry,getDefinitions,handlers={},con
     }
    }
   }
+  // Joint work is a completed, overlapping logical job, not a dialogue or
+  // proximity reward. The peer keeps their existing job and position authority.
+  let peer=null;
+  if(result.ok&&j.plan.peerWork){
+   const p=j.plan.peerWork,pj=w.scheduler.find(x=>x.npcId===p.npcId&&x.id===p.jobId);
+   peer=d.npcStates?.[p.npcId];
+   if(!handler.peerRelationPolicyId||typeof handler.canComplete!=='function'||!object(handler.peerNeedEffects)||p.npcId===j.npcId||!registry.get('profiles',p.npcId)||peer?.region!==n.region||peer.currentAction?.id!==p.jobId||pj?.status!=='running'||pj.plan.route||pj.plan.activity!=='work')result=fail('peer_unavailable');
+   if(result.ok)for(const [key,delta] of Object.entries(handler.peerNeedEffects)){
+    if(!registry.get('needs',key)||!Object.hasOwn(peer.needs,key)||!Number.isFinite(delta)){result=fail('invalid_peer_effect');break}
+   }
+  }
   if(result.ok&&!j.plan.command){
    for(const [key,delta] of Object.entries(j.plan.needEffects??{})){
     const rule=registry.get('needs',key);
@@ -148,6 +164,13 @@ export function createNpcScheduler({save,registry,getDefinitions,handlers={},con
    }
    if(result.ok)for(const [key,delta] of Object.entries(j.plan.needEffects??{})){
     const rule=registry.get('needs',key);n.needs[key]=clamp(n.needs[key]+delta,rule.min,rule.max);
+   }
+   if(result.ok&&peer){
+    updateNeeds(peer,at);
+    for(const [key,delta] of Object.entries(handler.peerNeedEffects)){
+     const rule=registry.get('needs',key);peer.needs[key]=clamp(peer.needs[key]+delta,rule.min,rule.max);
+    }
+    if(!applyNpcRelation(d,registry,j.npcId,handler.peerRelationPolicyId,j.plan.peerWork.npcId).ok||!applyNpcRelation(d,registry,j.plan.peerWork.npcId,handler.peerRelationPolicyId,j.npcId).ok)throw Error('invalid peer relation');
    }
   }
   if(j.plan.reserve&&!result.ok&&!items.release(j.id).ok)throw Error('release failed');
