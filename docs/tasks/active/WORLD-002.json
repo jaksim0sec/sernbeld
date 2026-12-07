@@ -32,7 +32,11 @@
     "tests/world-collision-runtime.mjs",
     "tests/fixtures/world-placement-parity.mjs",
     "tests/world-placement-parity.mjs",
-    "src/entities/character/lab-combatant.js"
+    "src/entities/character/lab-combatant.js",
+    "src/world/architecture-kit.js",
+    "src/world/town-v14.js",
+    "docs/contracts/ARCHITECTURE_BROKEN_COLOR.md",
+    "docs/catalog/starter-town.json"
   ],
   "contracts": [
     "docs/contracts/DELIVERABLES.md",

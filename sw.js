@@ -2,7 +2,7 @@
  * Version changes force a clean install; network-first fetches also refresh unchanged-SW deployments.
  * Never serve cached HTML or JS while the network returns a successful newer response.
  */
-const VERSION = 'sernbeld-pwa-328';
+const VERSION = 'sernbeld-pwa-329';
 const PREFIX = 'sernbeld-pwa-';
 const SHELL = VERSION + '-shell';
 const RUNTIME = VERSION + '-runtime';
@@ -24,7 +24,7 @@ const OFFLINE_FILES = [
   './src/core/serneld-content.js', './src/core/serneld-layout.js', './src/core/serneld-runtime.js',
   './src/entities/character/skeleton-rig.js',
   './src/world/town-v14.js',
-  './src/world/architecture-assets.js',
+  './src/world/architecture-assets.js', './src/world/architecture-kit.js',
   './assets/models/buildings/blacksmith-v10/manifest.json',
   './assets/models/buildings/blacksmith-v10/model.00.part',
   './assets/models/buildings/blacksmith-v10/model.01.part',

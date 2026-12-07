@@ -13,7 +13,7 @@
 
 ## P1 · 안정화와 필수 검증
 
-- [ ] **승인 대장간 V10 / Broken-color Oil 실제 적용 검수 (WORLD-002, RENDER-001 연계)**: [건축 아트 계약](../contracts/ARCHITECTURE_BROKEN_COLOR.md), [실월드 기록](../tasks/active/WORLD-002.md). 원본 GLB 로딩/공용 텍스처, 모루 접촉과 내부 출입·충돌, 광원 4슬롯/불꽃, 기존 마을 색채·주야간 및 PWA/모바일 성능 확인. 단독 승인과 런타임 승인을 구분.
+- [ ] **승인 대장간 V10 / Broken-color Oil 실제 적용 검수 (WORLD-002, RENDER-001 연계)**: [건축 아트 계약](../contracts/ARCHITECTURE_BROKEN_COLOR.md), [실월드 기록](../tasks/active/WORLD-002.md). 원본 GLB 로딩/공용 텍스처, 모루 접촉과 내부 출입·충돌, 광원 4슬롯/불꽃, 기존 마을 색채·주야간 및 PWA/모바일 성능 확인. 단독 승인과 런타임 승인을 구분. V10 공용 원본 모듈 5종의 실제 배치 수(stats.architectureKit), 창틀·유리/등불·작업대 접촉과 draw call 회귀 확인.
 
 - [ ] **생활형 NPC 통합 (NPC-004)** ([T1~T5 기록](../tasks/active/NPC-004.md)): 35명 행동 권위·약초/식당 공급망·기존 영업·T5 사건/지식/관계/대화 논리 부분 연결. T4 농가 버섯 생산·식당 공급 부분 연결; 다른 농가·공방 실생산·서비스·유상 물류(T4 잔여), 실제 지형·모션·모든 직업 경제/그룹·공동 활동·7일/브라우저/실기기·성능 게이트 미완료; 기존 WORLD-002, NPC, RENDER, ITEM 검증 및 점유권 유지. 정식 밸런스/아트 승인 전.
 

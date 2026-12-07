@@ -31,3 +31,5 @@
 - **Starter town architectural candidate (WORLD-002/T3)**: original trade court, hillside housing and guild hall, shared placement, collision and scoped palette; data checks only. Actual gameplay, visual approval, service completeness and device gates remain open.
 
 - **Blacksmith V10 / Broken-color Oil (PARTIAL):** original GLB and shared pigment maps integrated in v14 town source, collision/contact proxies and 4-slot light pool. See [architecture contract](../contracts/ARCHITECTURE_BROKEN_COLOR.md) and [WORLD-002](../tasks/active/WORLD-002.md); runtime/browser/device gates pending.
+
+- **V10 reusable architecture kit (PARTIAL):** original GLB geometry harvested into five reusable modules, connected to v14 barrels/crates/workbenches/window frames and service facade lanterns. See [architecture contract](../contracts/ARCHITECTURE_BROKEN_COLOR.md). Browser appearance/contacts/device performance pending.

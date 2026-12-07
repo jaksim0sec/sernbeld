@@ -56,5 +56,32 @@
         "evidence": "docs/tasks/active/WORLD-002.md"
       }
     ]
+  },
+  {
+    "id": "architecture-v10-reusable-kit-v1",
+    "kind": "asset",
+    "title": "V10 original barrel / crate / workbench / window frame / lantern",
+    "stage": "INTEGRATED",
+    "source": [
+      "src/world/architecture-kit.js",
+      "assets/models/buildings/blacksmith-v10/manifest.json"
+    ],
+    "runtime": "src/world/town-v14.js",
+    "approval": "V10 original source approved; resized reused assemblies pending runtime visual review",
+    "collision": "mixed",
+    "units": "m",
+    "pivot": "normalized bottom center, fitted to metre dimensions at placement",
+    "checks": [
+      {
+        "criterion": "Original source crop boundaries and triangle counts",
+        "result": "PASS",
+        "evidence": "docs/tasks/active/WORLD-002.md"
+      },
+      {
+        "criterion": "Runtime extraction, visual, contact and mobile performance",
+        "result": "NOT RUN",
+        "evidence": "docs/tasks/active/WORLD-002.md"
+      }
+    ]
   }
 ]
