@@ -28,5 +28,5 @@
     "RENDER-001",
     "INFRA-001"
   ],
-  "next": "NPC-004/T4: first authored scheduler chain completed in controlled terrain including reload and retail; responsive dispatch and cargo walking implemented; real world route/contact, long-run gates, second approved chain, public services and pick/put pending."
+  "next": "NPC-004/T4: first scheduler supply chain Node PASS, capacity contention direct checks PASS; actual browser terrain/contact, long-run gates, pick/put, second approved supply and services pending."
 }

@@ -254,6 +254,7 @@ function withStarterManagedResidents(content,regionId,logistics){
  const supplier='starter-herbalist-01',carrier='starter-worker-farm-05',harvest='starter_harvest_mugwort',handoff='starter_cargo_handoff',wait='starter_cargo_wait',transferPolicy='starter:mugwort_handoff';
  const actor=id=>'npc:'+id,work=(id,at,signals)=>scheduled(byId.get(id),at,signals)[2]==='work';
  const quantity=(items,id)=>items.holdingsFor(actor(id)).filter(x=>x.record.definitionId===item&&x.record.recordType==='lot'&&['inventory','storage'].includes(x.holding.location.kind)).reduce((n,x)=>n+x.record.quantity,0);
+ const batch=2;
  const dropPlace=place=>place==='market'?'supply_market':place==='northTrade'?'supply_north':null;
  const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
  function endpoint(id,n,place,{positionFor,routeFor,metersPerTick}){
@@ -292,6 +293,10 @@ function withStarterManagedResidents(content,regionId,logistics){
    if(!sites||p.recipientId!==actor(sites.recipient)||w.scheduler?.some(j=>j.npcId===sites.recipient&&j.plan?.route))return false;
    const total=p.allocations.reduce((n,a)=>n+a.quantity,0);
    if(!Number.isSafeInteger(total)||total<1||total>2||p.allocations.some(a=>data.itemEconomy.records.find(r=>r.id===a.recordId)?.definitionId!==item))return false;
+   // Recheck destination capacity at commit, including concurrent player sales.
+   const owned=new Set(data.itemEconomy.holdings.filter(h=>h.ownerId===p.recipientId&&h.location?.holderId===p.recipientId&&['inventory','storage'].includes(h.location.kind)).map(h=>h.itemRecordId));
+   const current=data.itemEconomy.records.filter(r=>owned.has(r.id)&&r.definitionId===item&&r.recordType==='lot').reduce((n,r)=>n+r.quantity,0);
+   if(current+total>batch||(id===supplier&&current>0))return false;
    return meets(id,data.npcStates?.[id],data.npcStates?.[sites.recipient],sites,adapters);
   });
   items.registerOfferPolicy(offerPolicy,(q,data)=>{
@@ -363,7 +368,12 @@ function withStarterManagedResidents(content,regionId,logistics){
      return routeTo(input,'herbalist',false,'dispatch');
     if(npcId===carrier){
      const market=scheduled(byId.get(merchant),at,signals);
-     if(quantity(items,carrier)>0&&market[2]==='work'&&dropPlace(market[1]))return routeTo(input,dropPlace(market[1]),false,'drop');
+     if(quantity(items,carrier)>0&&market[2]==='work'&&dropPlace(market[1])){
+      // Keep unsold cargo in the existing owner's ledger; no forced delivery
+      // or repeated market trips while the merchant already has sufficient stock.
+      if(quantity(items,merchant)<batch)return routeTo(input,dropPlace(market[1]),false,'drop');
+      return routeTo(input,entry[1],false,'dispatch');
+     }
      if(quantity(items,carrier)===0&&quantity(items,supplier)>0&&work(supplier,at,signals))return routeTo(input,'supply_pickup',false,'pickup');
      if(quantity(items,carrier)===0&&work(supplier,at,signals)&&market[2]==='work')return routeTo(input,entry[1],false,'dispatch');
     }
@@ -405,8 +415,10 @@ function withStarterManagedResidents(content,regionId,logistics){
      const {npcId,npc,at,context,items}=input,sites=transferSites(npcId,at,context.regionSignals);
      if(!sites||!meets(npcId,npc,items.resident?.(sites.recipient),sites,adapters))return fail('handoff_unavailable');
      if(npcId===supplier&&quantity(items,carrier)>0)return fail('cargo_full');
-     const request={actorId:actor(npcId),selector:{definitionId:item},quantity:2};
-     let supply=items.planSupply(request);if(!supply.ok)supply=items.planSupply({...request,quantity:1});
+     const capacity=batch-quantity(items,sites.recipient);
+     if(capacity<=0)return fail('destination_full');
+     const request={actorId:actor(npcId),selector:{definitionId:item},quantity:capacity};
+     let supply=items.planSupply(request);if(!supply.ok&&capacity>1)supply=items.planSupply({...request,quantity:1});
      if(!supply.ok)return fail('no_cargo');
      return {ok:true,plan:{placeId:sites.from,activity:'work',reserve:true,command:{kind:'transfer',payload:{policyId:transferPolicy,recipientId:actor(sites.recipient),allocations:supply.allocations}}}};
     }},

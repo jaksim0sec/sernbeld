@@ -158,3 +158,35 @@ function runStarterDispatch(jump=1,reload=false){
 const dispatch=runStarterDispatch(),dispatchReload=runStarterDispatch(1,true),dispatchJump=runStarterDispatch(5);
 a(JSON.stringify(dispatch)===JSON.stringify(dispatchReload),'T4 mid-cargo reload preserves dispatch timeline');
 console.log('PASS NPC-004/T4 actual scheduler dispatch, retail, reload and clock sampling',dispatch,dispatchJump);
+
+ // NPC-004/T4: player sale and a reserved NPC shipment compete for the same
+ // replenishment target. Physical endpoint adapters are controlled fixtures.
+ {
+ const regionId='sernbeld-starter',supplier='starter-herbalist-01',carrier='starter-worker-farm-05',merchant='starter-vendor-01',item='roadside_mugwort',actor=id=>'npc:'+id;
+ const point=x=>({x,y:0,z:0}),spots={herbalist:point(0),supply_pickup:point(2),market:point(12),supply_market:point(14),work_farm_05:point(30)};
+ const save={data:{v:1,money:50,livingWorld:{worldTick:540,regionSignals:{[regionId]:{}},scheduler:[]},npcStates:{}},write:()=>true};
+ for(const [id,place] of [[supplier,'herbalist'],[carrier,'supply_market'],[merchant,'market']])save.data.npcStates[id]={region:regionId,logicalPosition:spots[place]};
+ const defs=extendItemDefinitions({}),items=createItemRuntime(save,()=>defs);
+ items.initialize();items.seedMerchant(actor(merchant),'vendor');items.registerActor(actor(supplier));items.registerActor(actor(carrier));
+ items.createFor(actor(carrier),item,2,70);items.createFor(items.player,item,2,70);
+ const content=createStarterLivingContent(regionId,{managedResidents:true,logistics:true});
+ const adapters={positionFor:({placeId})=>spots[placeId],routeFor:({placeId,from})=>({ok:true,route:{length:Math.abs(from.x-spots[placeId].x)}}),metersPerTick:2.25,canHandoff:()=>true};
+ content.configureItems(items,adapters);
+ const handler=content.bindHandlers(adapters).starter_cargo_handoff,read={...items,resident:id=>save.data.npcStates[id],pickedAt:()=>null};
+ const plan=()=>handler.plan({npcId:carrier,actorId:actor(carrier),npc:save.data.npcStates[carrier],at:540,items:read,context:{regionSignals:{}}});
+ const owned=id=>items.count(item,actor(id)),money=()=>items.balance()+items.balance(actor(merchant))+items.balance(actor(carrier))+items.balance(actor(supplier)),sum=money();
+ const command=(p,id)=>({operationId:id,kind:'transfer',actorId:actor(carrier),payload:{...p.plan.command.payload,tick:540}});
+ const full=plan();a(full.ok,'T4 empty store receives a batch');
+ const c=command(full,'race:full');a(items.reserve({operationId:c.operationId,actorId:c.actorId,allocations:c.payload.allocations,expiresAt:542,tick:540,policyId:c.payload.policyId}).ok,'T4 reserve outgoing cargo');
+ a(items.sellDefinition(actor(merchant),item).ok&&owned(merchant)===1,'T4 player sells during reserved shipment');
+ const before=JSON.stringify(save.data),stale={...c,payload:{...c.payload,reservationId:c.operationId,tick:541}};
+ a(!items.commitOperation(stale).ok&&JSON.stringify(save.data)===before,'T4 oversize delivery denied atomically after concurrent sale');
+ a(items.release(c.operationId).ok,'T4 stale reservation released');
+ const partial=plan();a(partial.ok&&partial.plan.command.payload.allocations.reduce((n,v)=>n+v.quantity,0)===1,'T4 replan only remaining capacity');
+ a(items.commitOperation(command(partial,'race:partial')).ok&&owned(merchant)===2&&owned(carrier)===1,'T4 partial delivery leaves remaining cargo owned');
+ a(!plan().ok,'T4 full destination cannot receive');
+ a(items.buyDefinition(actor(merchant),item).ok&&owned(merchant)===1,'T4 player purchase frees space');
+ const next=plan();a(next.ok&&items.commitOperation(command(next,'race:last')).ok&&owned(carrier)===0&&owned(merchant)===2,'T4 remainder delivered when space available');
+ a(items.count(item)+owned(carrier)+owned(merchant)+owned(supplier)===4&&money()===sum,'T4 no item or silver duplication under contention');
+ console.log('PASS NPC-004/T4 concurrent player sale and reserved NPC supply (11 checks)');
+ }
