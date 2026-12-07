@@ -71,6 +71,9 @@ export function createNpcScheduler({save,registry,getDefinitions,handlers={},con
   pickedAt:id=>d.picked?.[id]??null,
   produced:(id,recipeId)=>hasProduced(d.itemEconomy,'npc:'+id,recipeId),
   knownEvents:id=>society?.knownEvents(d,id)??[],
+  // Read-only: the place another resident's current job targets or occupies, including while it is walking there.
+  // Lets policies avoid sending several residents to one single-occupant anchor.
+  destination(id){return d.livingWorld.scheduler.find(j=>j.npcId===id&&j.status!=='decision')?.plan?.placeId??null},
   resident(id){
    const n=d.npcStates?.[id],j=d.livingWorld.scheduler.find(j=>j.npcId===id);
    if(!n||j?.plan?.route)return null;

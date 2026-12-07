@@ -20,6 +20,8 @@ a(new Set(STARTER_CRAFT_JOBS.map(c=>c.output)).size===STARTER_CRAFT_JOBS.length,
 for(const c of STARTER_CRAFT_JOBS){
  a(defs0[c.input]&&defs0[c.output],'defined input/output '+c.id);
  a(defs0[c.output].value<c.price&&defs0[c.input].rarity==='common','priced above base value, common input '+c.output);
+ // Workers rebuy input from the vendor at 2x value; selling below that deadlocks the chain after the first cycle.
+ a(c.price>defs0[c.input].value*2,'sale price covers input repurchase '+c.id);
  a(STARTER_PRODUCTION_PLACES[c.id]===c.place,'shop place exported '+c.id);
 }
 const region0=createStarterRegion({roads:[],landmarks:[],waypoints:[],teleports:[]});
@@ -29,7 +31,7 @@ for(const c of STARTER_CRAFT_JOBS){
  for(const base of ['craft_market','craft_north'])a(region0.places[c.slot?base+'_'+c.slot:base],'pickup slot registered '+base+c.slot);
 }
 
-function run({supply,until=1020,reload=false}){
+function run({supply,until=2160,reload=false}){
  const region=createStarterRegion({roads:[],landmarks:[],waypoints:[],teleports:[]}),point=(x,z=0)=>({x,y:0,z});
  const spots={market:point(12)};
  STARTER_CRAFT_JOBS.forEach((c,i)=>{spots[c.place]=point(100+i*7,50);});
@@ -46,7 +48,7 @@ function run({supply,until=1020,reload=false}){
   validateRoute:()=>true,conversationPair:()=>true,configureItems(){}};
  let rt=createLivingWorldRuntime(opts);
  a(rt.ok&&residents.every(n=>rt.managed(n.id)),'35 managed residents');
- const drain=t=>{clock.hour=(t+.01)/60;let r;for(let n=0;n<200;n++){r=rt.update();if(!r.ok||!r.pending)break}if(!r.ok||r.pending)throw Error('drain '+t+JSON.stringify(r))};
+ const drain=t=>{clock.hour=((t%1440)+.01)/60;clock.day=1+Math.floor(t/1440);let r;for(let n=0;n<200;n++){r=rt.update();if(!r.ok||!r.pending)break}if(!r.ok||r.pending)throw Error('drain '+t+JSON.stringify(r))};
  drain(540);
  // The player is the outside supplier: sell real lots to the merchant, who now owns them.
  const inputs=[...new Set(STARTER_CRAFT_JOBS.map(c=>c.input))];
@@ -58,9 +60,11 @@ function run({supply,until=1020,reload=false}){
  const actors=[items.player,...region.residents.map(n=>actor(n.id))];
  const money=()=>actors.reduce((n,id)=>n+items.balance(id),0),initial=money();
  const listedAt=new Map(),producedAt=new Map();
- let restarted=false;
+ let restarted=false,maxStacked=0;
  for(let t=541;t<=until;t++){
   drain(t);
+  const spots=new Map();
+  for(const c of STARTER_CRAFT_JOBS){if(save.data.livingWorld.scheduler.find(j=>j.npcId===c.id)?.plan?.route)continue;const p=save.data.npcStates[c.id].logicalPosition,k=p.x.toFixed(2)+','+p.z.toFixed(2);spots.set(k,(spots.get(k)??0)+1);maxStacked=Math.max(maxStacked,spots.get(k));}
   for(const c of STARTER_CRAFT_JOBS){
    if(!producedAt.has(c.id)&&produced(c.id,'starter:craft:'+c.output))producedAt.set(c.id,t);
    if(!listedAt.has(c.id)&&items.merchantOffers(actor(c.id)).some(o=>o.definitionId===c.output&&o.stockRecordIds.length))listedAt.set(c.id,t);
@@ -68,7 +72,7 @@ function run({supply,until=1020,reload=false}){
   if(reload&&!restarted&&producedAt.size>=3){save.data=JSON.parse(JSON.stringify(save.data));rt=createLivingWorldRuntime(opts);a(rt.ok,'reload');restarted=true}
   if(supply&&listedAt.size===STARTER_CRAFT_JOBS.length)break;
  }
- return {region,items,save,money,initial,listedAt,producedAt,restarted,produced};
+ return {region,items,save,money,initial,listedAt,producedAt,restarted,produced,maxStacked};
 }
 
 // Counterfactual: with no materials in the town ledger nobody can invent output.
@@ -81,7 +85,8 @@ const full=run({supply:true});
 const missing=STARTER_CRAFT_JOBS.filter(c=>!full.listedAt.has(c.id)).map(c=>c.id);
 a(missing.length===0,'every craft worker produced and listed real stock; missing '+missing.join(','));
 const latest=Math.max(...full.listedAt.values());
-a(latest<=1020,'bounded production day '+latest);
+a(full.maxStacked===1,'no two stationary workers share one pickup slot (max '+full.maxStacked+')');
+a(latest<=2160,"every worker completes a first cycle by noon of day 2 (one visitor per pickup slot) "+latest);
 const {items,produced}=full;
 let bought=0;
 for(const c of STARTER_CRAFT_JOBS){

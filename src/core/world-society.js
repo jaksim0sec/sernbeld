@@ -46,12 +46,17 @@ export function createWorldSociety(registry,handlers={}, {interval=5}={}){
   const w=data.livingWorld,changes=[];
   // Read-only view: no item mutation methods or live Save references reach policies.
   const view={holdingsFor:a=>items.holdingsFor(a),balance:a=>items.balance(a),merchantOffers:a=>items.merchantOffers(a)};
+  // Policies receive an isolated copy of the save. Copying the whole save once per handler dominated scheduler cost
+  // (about half of all CPU), so the copy is reused until this evaluation mutates `data`, then taken again. A policy
+  // that writes into its copy can only affect later policies of the same pass, never authoritative state.
+  let snapshot=null;
+  const read=()=>snapshot??=copy(data),dirty=()=>{snapshot=null};
   try{
    for(const t of types())for(const regionId of sortIds(t.regionIds)){
     const active=w.events.filter(e=>e.typeId===t.id&&e.regionId===regionId&&e.state==='active');
     const fn=handlers[t.evaluateHandlerId];
     if(typeof fn!=='function')return fail('unsupported');
-    const proposed=fn({regionId,at,data:copy(data),items:view,active:copy(active)});
+    const proposed=fn({regionId,at,data:read(),items:view,active:copy(active)});
     if(!Array.isArray(proposed))return fail('invalid_policy');
     const seen=new Set();
     for(const p of [...proposed].sort((a,b)=>cmp(a?.key,b?.key))){
@@ -63,29 +68,29 @@ export function createWorldSociety(registry,handlers={}, {interval=5}={}){
      if(!e){
       if(w.nextSerial>=Number.MAX_SAFE_INTEGER)return fail('serial_overflow');
       e={id:'event:'+w.nextSerial++,typeId:t.id,regionId,key:p.key,state:'active',openedAt:at,resolvedAt:null,revision:1,...payload};
-      w.events.push(e);changed=true;
+      w.events.push(e);changed=true;dirty();
      }else if(!equal(payload,{intensity:e.intensity,affectedNpcIds:e.affectedNpcIds,subjectRefs:e.subjectRefs,facts:e.facts})){
       if(!tick(e.revision+1))return fail('serial_overflow');
-      Object.assign(e,payload,{revision:e.revision+1});changed=true;
+      Object.assign(e,payload,{revision:e.revision+1});changed=true;dirty();
      }
      if(changed)changes.push({eventId:e.id,state:e.state,revision:e.revision});
      for(const [n,keys] of Object.entries(p.observations??{}).sort((a,b)=>cmp(a[0],b[0]))){
       const old=data.npcStates[n].knowledge?.[e.id];
-      if(old?.revision!==e.revision||keys.some(k=>!Object.hasOwn(old.facts??{},k)))observe(data,n,e,keys,'direct',at,1);
+      if(old?.revision!==e.revision||keys.some(k=>!Object.hasOwn(old.facts??{},k))){observe(data,n,e,keys,'direct',at,1);dirty();}
      }
     }
     for(const e of active)if(!seen.has(e.key)){
      if(!tick(e.revision+1))return fail('serial_overflow');
-     e.state='resolved';e.resolvedAt=at;e.revision++;changes.push({eventId:e.id,state:e.state,revision:e.revision});
+     e.state='resolved';e.resolvedAt=at;e.revision++;dirty();changes.push({eventId:e.id,state:e.state,revision:e.revision});
      // Resolution is not automatically broadcast; stale knowledge remains historical.
     }
    }
    for(const s of signals())for(const regionId of sortIds(s.regionIds)){
     const fn=handlers[s.handlerId];if(typeof fn!=='function')return fail('unsupported');
-    const value=fn({regionId,at,data:copy(data),items:view});
+    const value=fn({regionId,at,data:read(),items:view});
     if(!Number.isFinite(value)||value<s.min||value>s.max)return fail('invalid_policy');
     const r=w.regionSignals[regionId]??={};
-    r[s.id]=value;
+    if(r[s.id]!==value){r[s.id]=value;dirty();}
    }
    return {ok:true,changes};
   }catch{return fail('invalid_policy')}
