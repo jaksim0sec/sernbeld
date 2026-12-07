@@ -35,23 +35,75 @@ export function positionOnRoute(route,elapsed){
  if(!tick(elapsed))return null;
  return sampleLogicalRoute(route,elapsed);
 }
-export function sampleLogicalRoute(route,elapsed){
- if(!validLogicalRoute(route)||!Number.isFinite(elapsed)||elapsed<0)return null;
- let left=Math.min(route.length,elapsed*route.metersPerTick);
- for(let i=1;i<route.points.length;i++){
-  const a=route.points[i-1],b=route.points[i],len=distance(a,b);
-  if(len>0&&left<len){const t=left/len;return {x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,z:a.z+(b.z-a.z)*t}}
-  left-=len;
+// Compile a private immutable snapshot once per presentation route. Public input
+// validation remains strict; mutable caller objects never become trusted caches.
+export function compileLogicalRoute(route){
+ if(!validLogicalRoute(route))return null;
+ const points=route.points.map(p=>({x:p.x,y:p.y,z:p.z})),speed=route.metersPerTick;
+ const cumulative=[0],bounds={minX:Infinity,maxX:-Infinity,minZ:Infinity,maxZ:-Infinity};
+ for(let i=0;i<points.length;i++){
+  const p=points[i];bounds.minX=Math.min(bounds.minX,p.x);bounds.maxX=Math.max(bounds.maxX,p.x);
+  bounds.minZ=Math.min(bounds.minZ,p.z);bounds.maxZ=Math.max(bounds.maxZ,p.z);
+  if(i)cumulative.push(cumulative[i-1]+distance(points[i-1],p));
  }
- return copy(route.points[route.points.length-1]);
+ const length=cumulative[cumulative.length-1];
+ function sample(elapsed){
+  if(!Number.isFinite(elapsed)||elapsed<0)return null;
+  const s=Math.min(length,elapsed*speed);
+  if(s>=length)return {...points[points.length-1]};
+  let lo=1,hi=cumulative.length-1;
+  while(lo<hi){const mid=(lo+hi)>>>1;if(cumulative[mid]<=s)lo=mid+1;else hi=mid;}
+  const a=points[lo-1],b=points[lo],t=(s-cumulative[lo-1])/(cumulative[lo]-cumulative[lo-1]);
+  return {x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,z:a.z+(b.z-a.z)*t};
+ }
+ return {sample,bounds:Object.freeze(bounds)};
+}
+export function sampleLogicalRoute(route,elapsed){return compileLogicalRoute(route)?.sample(elapsed)??null}
+
+// A conservative route envelope avoids predicting an actor's next decision.
+// A new scheduler snapshot or observer displacement invalidates the active set.
+export function createResidentSimulationSet(actors,{managed,boundsFor,protectedActor=()=>false,padding=24,observerMargin=12}){
+ let previous=null,active=actors.slice(),rebuilds=0;
+ const shift=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+ const intersects=(b,p,r)=>Math.hypot(Math.max(0,b.minX-p.x,p.x-b.maxX),Math.max(0,b.minZ-p.z,p.z-b.maxZ))<=r;
+ function refresh({player,camera,range,revision,teleportId}){
+  if(previous&&previous.revision===revision&&previous.teleportId===teleportId&&previous.range===range&&shift(player,previous.player)<observerMargin&&shift(camera,previous.camera)<observerMargin)return {active,entered:[],exited:[]};
+  const old=new Set(active),next=[],entered=[],exited=[];
+  for(const actor of actors){
+   const b=managed(actor)&&!protectedActor(actor)?boundsFor(actor):null;
+   const awake=!b||![b.minX,b.maxX,b.minZ,b.maxZ].every(Number.isFinite)||intersects(b,player,range+padding)||intersects(b,camera,range+padding);
+   if(awake){next.push(actor);if(!old.has(actor)||!previous)entered.push(actor);}
+   else if(old.has(actor)||!previous)exited.push(actor);
+  }
+  previous={player:{x:player.x,z:player.z},camera:{x:camera.x,z:camera.z},range,revision,teleportId};
+  active=next;rebuilds++;return {active,entered,exited};
+ }
+ return {refresh,invalidate(){previous=null;},stats:()=>({total:actors.length,active:active.length,sleeping:actors.length-active.length,rebuilds})};
 }
 export function samePosition(a,b){return point(a)&&point(b)&&distance(a,b)<1e-6}
 // NavGrid returns [x,z] waypoints; require caller-provided terrain and collision validation.
-export function createNavGridRouteAdapter({nav,ground,validateSegment}){
- return ({regionId,from,to,metersPerTick})=>buildLogicalRoute({regionId,from,to,metersPerTick,validateSegment,findPath(a,b){
-  const path=nav.path(a.x,a.z,b.x,b.z);
-  if(!Array.isArray(path))return null;
-  let y=a.y;
-  return path.map(([x,z],i)=>{y=i===path.length-1?b.y:ground(x,z,y);return {x,y,z}});
- }});
+export function createNavGridRouteAdapter({nav,ground,validateSegment,cacheLimit=512}){
+ // Cache the measured horizontal path, not collision authority. Re-evaluate
+ // terrain and every segment on reuse, and retry navigation if it is stale.
+ const paths=new Map();
+ function build(regionId,from,to,metersPerTick,path){
+  return buildLogicalRoute({regionId,from,to,metersPerTick,validateSegment,findPath(a,b){
+   if(!Array.isArray(path))return null;
+   let y=a.y;
+   return path.map(([x,z],i)=>{y=i===path.length-1?b.y:ground(x,z,y);return {x,y,z}});
+  }});
+ }
+ return ({regionId,from,to,metersPerTick})=>{
+  if(!point(from)||!point(to)||!Number.isFinite(metersPerTick)||metersPerTick<=0)return fail('invalid');
+  const key=JSON.stringify([regionId,from.x,from.z,to.x,to.z]);
+  if(paths.has(key)){
+   const cached=paths.get(key),result=build(regionId,from,to,metersPerTick,cached);
+   paths.delete(key);
+   if(result.ok){paths.set(key,cached);return result;}
+  }
+  let path;try{path=nav.path(from.x,from.z,to.x,to.z)}catch{return fail('unreachable')}
+  const result=build(regionId,from,to,metersPerTick,path);
+  if(result.ok&&cacheLimit>0){paths.set(key,path.map(p=>p.slice()));while(paths.size>cacheLimit)paths.delete(paths.keys().next().value);}
+  return result;
+ };
 }

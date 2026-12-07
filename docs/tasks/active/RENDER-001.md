@@ -56,3 +56,7 @@ BONE-001, HAIR-11260710, GARMENT-001 및 기타 관련 점유 조정 후, 실제
 ## 2026-12-08 — Peripheral vision preview
 - World camera only: after normal rendering, copy the display-encoded framebuffer on GPU and blend four bilinear samples with a soft elliptical mask (center discarded; 1.65 CSS px maximum diagonal offset). Existing color pipeline, MSAA, camera, underwater CSS filter and DOM HUD preserved. No change to motion lab or preview renders. `?peripheralBlur=0` bypasses the effect for A/B. Adaptive DPR resizes the capture texture; render statistics accumulate the extra draw. PWA 326.
 - Exact source/generated suffix parity and isolated JS syntax PASS. Browser shader compilation, actual game visual comparison, mobile GPU cost and deployment NOT RUN; visual acceptance pending.
+
+
+### 2026-12-08 — coordinated NPC simulation work
+- User-requested runtime update in owned gameplay/bundle/PWA paths; no material, model or shader change. See NPC-11252115 latest entry for tests and remaining device/visual gates.

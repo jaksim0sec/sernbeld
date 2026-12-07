@@ -37,7 +37,7 @@ import {createOrientationPreference,mountOrientationSetting} from './src/ui/scre
 import {createLivingWorldRuntime} from './src/core/living-world-runtime.js';
 import {createStarterRegion,stageWorldLocation,stageStarterLivingState,createStarterLivingContent,stageStarterGatherClock,starterGatherNow,isStarterFarmCrop,isStarterLogicalGather,STARTER_PRODUCTION_PLACES} from './src/core/world-layout.js';
 import {normalizeWorldPlacements,surfacePolicy} from './src/core/world-placement.js';
-import {createNavGridRouteAdapter,residentWalkSpeed,gameClockTick} from './src/core/npc-movement.js';
+import {createNavGridRouteAdapter,residentWalkSpeed,gameClockTick,createResidentSimulationSet} from './src/core/npc-movement.js';
 import {createRuntimeCollisionBridge} from './src/core/world-collision-runtime.js';
 import {createResidentActivityCache,residentActivityStamp,captureResidentActivity,restoreResidentActivity,seedResidentActivity,distributedResidentDay,residentDestinationClear,pickResidentWanderPoint} from './src/core/resident-activity.js';
 // The renderer's existing geometry remains the authoritative solver; this
@@ -6222,6 +6222,7 @@ var Townsfolk = class {
   }
   // place everyone where their schedule says, without walking (load / time skip)
   settle(hour) {
+    this.simulation?.invalidate();
     this.living?.clearGroups();
     this.queue.length = 0;
     const placed=[];
@@ -6364,7 +6365,39 @@ var Townsfolk = class {
     if (pending >= 0) this.queue[pending] = [n, x, z, strict];
     else this.queue.push([n, x, z, strict]);
   }
+  // Refresh only when routes change, the observer crosses its margin, or a warp occurs.
+  // Unmanaged legacy residents keep their original frame-based movement.
+  prepareSimulation(player,camPos,hour=this.hour??12) {
+    if(!this.living?.presentationBounds)return this.list;
+    if(!this.simulation)this.simulation=createResidentSimulationSet(this.list,{
+      managed:n=>this.living.managed(n.def.id),
+      boundsFor:n=>this.living.presentationBounds(n.def.id),
+      protectedActor:n=>!!n.social||n.talkT>0||this.activeSpeaker?.()===n.def.id
+    });
+    const result=this.simulation.refresh({player:player.pos,camera:camPos,range:this.quality.npcRange,
+      revision:this.living.presentationRevision(),teleportId:player.teleportId});
+    this.simulationCamera=camPos;
+    this.simulationActors=result.active;
+    for(const n of result.exited){
+      n.simSleeping=true;n.poseAge=null;
+      if(n.ch){n.ch.group.visible=false;n.ch._residentGesture?.suspend();}
+    }
+    for(const n of result.entered){
+      n.simSleeping=false;
+      if(!this.living.managed(n.def.id))continue;
+      const pos=this.living.presentationPosition(n.def.id),status=this.living.activity(n.def.id);
+      if(!pos)continue;
+      n.x=pos.x;n.y=pos.y;n.z=pos.z;n.managedActivity=status;
+      n.speed=status?.travel&&status.phase==='running'?residentWalkSpeed(n.def.scale):0;
+      const e=this.entry(n.def,hour);
+      n.hidden=!status?.travel&&!!n.home&&Math.hypot(n.x-n.home[0],n.z-n.home[1])<.03&&(status?.placeId==='home'||status?.phase==='decision'&&e[1]==='home');
+      if(n.ch){n.ch.group.position.set(n.x,n.y,n.z);n.ch.group.rotation.y=n.yaw;}
+    }
+    return result.active;
+  }
+  simulationStats(){return this.simulation?.stats()??{total:this.list.length,active:this.list.length,sleeping:0,rebuilds:0};}
   update(dt, t, hour, player, camPos, camera) {
+    const actors=this.prepareSimulation(player,camPos,hour);
     const facing = camera ? this.facing.set(0, 0, -1).applyQuaternion(camera.quaternion) : null;
     let pendingModel=null,pendingDistance=Infinity;
     // Budget aggregate path work; preserve FIFO and guarantee one job progresses.
@@ -6387,7 +6420,7 @@ var Townsfolk = class {
       }
       n.path=path??[[x,z]];n.pi=0;n.routeFailure=null;
     }
-    for (const n of this.list) {
+    for (const n of actors) {
       const managed=this.living?.managed(n.def.id)===true;
       const e = this.entry(n.def, hour);
       if (!managed&&e !== n.entry) {
@@ -6471,11 +6504,11 @@ var Townsfolk = class {
       const dxCam = n.x - camPos.x, dzCam = n.z - camPos.z;
       const d = Math.hypot(dxCam, dzCam);
       // Keep a generous margin for peripheral vision, especially on portrait screens.
-      // Off-camera NPC logic still runs, but their skinned meshes stop rendering.
+      // Only the active simulation set reaches this point; off-camera meshes are culled.
       const inFront = !facing || d < 4 || dxCam * facing.x + (n.y + .9 - camPos.y) * facing.y + dzCam * facing.z > -Math.max(1, d * .12);
       const vis = !n.hidden && d < this.quality.npcRange && inFront;
       if(!n.ch){
-        if(!n.modelFailed&&!n.hidden&&(vis||d<8)&&d<pendingDistance){pendingModel=n;pendingDistance=d;}
+        if(!n.modelFailed&&!n.hidden&&(vis||d<8||d<this.quality.npcRange+12&&inFront)&&d<pendingDistance){pendingModel=n;pendingDistance=d;}
         continue;
       }
       const g=n.ch.group;
@@ -6514,14 +6547,14 @@ var Townsfolk = class {
   }
   // The same live condition gates candidate creation and execution.
   canReach(n,player) {
-    if(!n||n.hidden||!n.ch||this.living?.canTalk(n.def.id)===false||player.mode!=="walk"||player.swimming||Math.abs(n.y-player.pos.y)>=1.8)return false;
+    if(!n||n.simSleeping||n.hidden||!n.ch||this.living?.canTalk(n.def.id)===false||player.mode!=="walk"||player.swimming||Math.abs(n.y-player.pos.y)>=1.8)return false;
     const dx=n.x-player.pos.x,dz=n.z-player.pos.z,d=Math.hypot(dx,dz);
     return d<2.6&&(dx*(-Math.sin(player.yaw))+dz*(-Math.cos(player.yaw)))/(d||1)>.2&&(!this.canTalk||this.canTalk(n,player));
   }
   // nearest person in front of the player within reach
   candidate(player) {
     let best=null,bd=2.6;
-    for(const n of this.list) {
+    for(const n of this.prepareSimulation(player,this.simulationCamera??player.pos)) {
       if(!this.canReach(n,player))continue;
       const d=Math.hypot(n.x-player.pos.x,n.z-player.pos.z);
       if(d<bd){best=n;bd=d;}
@@ -6549,7 +6582,7 @@ var Townsfolk = class {
   // Their navigation must not teleport or inject velocity into the player.
   playerContacts(p) {
     const out=[];
-    for(const n of this.list){
+    for(const n of this.prepareSimulation(p,this.simulationCamera??p.pos)){
       // The physical resident exists independently of its render mesh/LOD.
       if(n.hidden||Math.abs(p.pos.y-n.y)>2||Math.hypot(p.pos.x-n.x,p.pos.z-n.z)>2)continue;
       const scale=n.def.scale??1;
@@ -6559,7 +6592,7 @@ var Townsfolk = class {
   }
   labels(camera, player, now = 0, allowAmbient = true, groupLines = []) {
     const out2 = [], nearby = [], groupBubbles=new Map(groupLines.map(l=>[l.speakerId,l]));
-    for (const n of this.list) {
+    for (const n of this.simulationActors??this.list) {
       if (n.hidden||!n.ch) continue;
       const dx=n.x-player.pos.x,dz=n.z-player.pos.z,d=Math.hypot(dx,dz);
       const groupLine=groupBubbles.get(n.def.id),maxDistance=groupLine?23:11;
@@ -9431,7 +9464,7 @@ async function boot() {
     return {id:'resident:'+region.id+':'+i,kind:'resident',ref:n,capabilities:{stats:n.stats},
     getState:()=>({lineI:n.lineI,stats:n.stats.exportState()}),
     setState:state=>{if(Number.isSafeInteger(state.lineI)&&state.lineI>=0)n.lineI=state.lineI;if(state.stats?.v===1)n.stats.restore(state.stats);},
-    setActive:active=>{if(!active)observeNpc(n);if(n.ch)n.ch.group.visible=active&&!n.hidden;}};
+    setActive:active=>{if(!active)observeNpc(n);if(n.ch)n.ch.group.visible=active&&!n.hidden&&!n.simSleeping;}};
   });
   regionEntries.push({id:'player',kind:'player',ref:player,capabilities:{stats:player.stats,combat:{team:'player',body:()=>({x:player.pos.x,y:player.pos.y,z:player.pos.z,radius:PLAYER.radius,height:PLAYER.body}),evading:()=>player.evading(),alive:()=>!combat.downed&&combat.hp>0&&player.mode==='walk',health:()=>combat.hp,receive:hit=>combat.hurt(hit.damage,hit)}}});
   if(legacyFixture)WorldRegions.mount(region.id, regionEntries);
@@ -10069,6 +10102,7 @@ async function boot() {
     if(townVisual)sun.light.intensity=.15+.85*shared.uDay.value;
     if(living.ok)living.update(ui.activeSpeaker);
     folk.hour = clock.hour;
+    if(WorldRegions.isActive(region.id))folk.prepareSimulation(player,camera.position,clock.hour);
     const combatSuspended=fullMap.isOpen()||!ui.travel.hidden||ui.dialogueOpen()||!ui.bag.hidden||!ui.boardP.hidden||skillWorkbench.isOpen()||!$("intro").hidden;
     if (fullMap.isOpen() || !ui.travel.hidden || ui.dialogueOpen()) {
       skillWorkbench.clearInput();
@@ -10145,7 +10179,7 @@ async function boot() {
     if(living.ok&&living.conversationsEnabled){
       const queued=new Set(folk.queue.map(q=>q[0].def.id));
       groupLines=living.updateConversations({active:regionActive,player:player.pos,now:t,suppressed:!ambientAllowed,
-        npcs:regionActive&&ambientAllowed?folk.list.map(n=>({id:n.def.id,x:n.x,y:n.y,z:n.z,hidden:n.hidden,stationary:!n.path&&!queued.has(n.def.id)&&n.speed<.12&&n.talkT<=0&&(!n.social||n.social.arrived),approaching:!!n.social&&!n.social.returning,available:ui.activeSpeaker!==n.def.id&&!n.social?.returning})):[]});
+        npcs:regionActive&&ambientAllowed?(folk.simulationActors??folk.list).map(n=>({id:n.def.id,x:n.x,y:n.y,z:n.z,hidden:n.hidden,stationary:!n.path&&!queued.has(n.def.id)&&n.speed<.12&&n.talkT<=0&&(!n.social||n.social.arrived),approaching:!!n.social&&!n.social.returning,available:ui.activeSpeaker!==n.def.id&&!n.social?.returning})):[]});
     }
     folk.groupSpeech=new Map(groupLines.flatMap(line=>line.npcIds.map(id=>[id,line.speakerId])));
     ui.setLabels(regionActive ? folk.labels(camera, player,t,ambientAllowed,groupLines) : [], camera);

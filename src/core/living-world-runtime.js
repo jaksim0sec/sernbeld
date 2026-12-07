@@ -111,6 +111,8 @@ export function createLivingWorldRuntime({save,getDefinitions,regionId,residents
    if(graph&&(!options.onlyTemplateId||options.onlyTemplateId===graph.template.id)&&(options.ignoreCooldown||!graph.template.cooldown||!Object.hasOwn(x.lastTopicTicks??{},graph.template.id)||x.now-x.lastTopicTicks[graph.template.id]>=graph.template.cooldown))result.topics.push(graph);
    return result;},
   position:id=>managed.has(id)?scheduler.logicalPosition(id):null,
+  presentationBounds:id=>managed.has(id)?scheduler.presentationBounds(id):null,
+  presentationRevision:scheduler.presentationRevision,
   presentationPosition(id){
    if(!managed.has(id))return null;
    const raw=(clock.day-1)*1440+clock.hour*60,tick=save.data.livingWorld.worldTick;
@@ -120,7 +122,7 @@ export function createLivingWorldRuntime({save,getDefinitions,regionId,residents
   activity(id){
    if(!managed.has(id))return null;
    const n=save.data.npcStates?.[id],a=n?.currentAction;
-   const j=a&&save.data.livingWorld.scheduler.find(j=>j.id===a.id&&j.npcId===id);
+   const candidate=a&&scheduler.presentationJob(id),j=candidate?.id===a?.id?candidate:null;
    if(!j)return {jobId:null,phase:'decision',kind:'idle',placeId:null,travel:false};
    const tick=save.data.livingWorld.worldTick,raw=(clock.day-1)*1440+clock.hour*60;
    const fraction=lastResult.ok&&!pending&&Math.floor(raw)===tick?raw-tick:0;

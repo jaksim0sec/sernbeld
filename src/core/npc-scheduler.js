@@ -1,7 +1,7 @@
 import {createItemRuntime,hasProduced} from './shared-items.js';
 import {applyNpcRelation} from './npc-participation.js';
 import {createNpcBehavior,projectNeeds} from './npc-behavior.js';
-import {validLogicalRoute,positionOnRoute,sampleLogicalRoute,samePosition,gameClockTick} from './npc-movement.js';
+import {validLogicalRoute,positionOnRoute,compileLogicalRoute,samePosition,gameClockTick} from './npc-movement.js';
 const copy=v=>JSON.parse(JSON.stringify(v));
 const tick=v=>Number.isSafeInteger(v)&&v>=0;
 const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
@@ -330,18 +330,35 @@ export function createNpcScheduler({save,registry,getDefinitions,handlers={},con
   return n.logicalPosition?copy(n.logicalPosition):null;
  }
  // Fractional position is visual only. Authority still advances in whole ticks.
- const presentationChecks=new Map();
+ const presentationChecks=new Map(),compiledRoutes=new WeakMap();
+ let indexedJobs=null,jobIndex=new Map();
+ function presentationRevision(){return save.data.livingWorld?.scheduler??null}
+ function presentationJob(npcId){
+  const jobs=presentationRevision();
+  if(jobs!==indexedJobs){indexedJobs=jobs;jobIndex=new Map((jobs??[]).map(j=>[j.npcId,j]));}
+  return jobIndex.get(npcId);
+ }
+ function compiled(route){
+  if(!compiledRoutes.has(route))compiledRoutes.set(route,compileLogicalRoute(route));
+  return compiledRoutes.get(route);
+ }
+ function presentationBounds(npcId){
+  const n=save.data.npcStates?.[npcId],j=presentationJob(npcId),p=n?.logicalPosition;
+  if(!p||![p.x,p.z].every(Number.isFinite))return null;
+  const b=j?.status==='running'&&j.plan?.route?compiled(j.plan.route)?.bounds:null;
+  return {minX:Math.min(p.x,b?.minX??p.x),maxX:Math.max(p.x,b?.maxX??p.x),minZ:Math.min(p.z,b?.minZ??p.z),maxZ:Math.max(p.z,b?.maxZ??p.z)};
+ }
  function presentationPosition(npcId,fraction=0){
   const w=save.data.livingWorld,n=save.data.npcStates?.[npcId];
   if(!n||!w)return null;
-  const j=w.scheduler.find(x=>x.npcId===npcId&&x.status==='running'&&x.plan.route);
-  if(j){
+  const j=presentationJob(npcId);
+  if(j?.status==='running'&&j.plan.route){
    let c=presentationChecks.get(npcId);
    if(!c||c.route!==j.plan.route||c.tick!==w.worldTick){
     c={route:j.plan.route,tick:w.worldTick,ok:routeAllowed(n,j.plan.route,npcId,w.worldTick)};
     presentationChecks.set(npcId,c);
    }
-   if(c.ok)return sampleLogicalRoute(j.plan.route,Math.max(0,w.worldTick-j.startTick+Math.max(0,Math.min(1,fraction))));
+   if(c.ok)return compiled(j.plan.route)?.sample(Math.max(0,w.worldTick-j.startTick+Math.max(0,Math.min(1,fraction))))??null;
   }else presentationChecks.delete(npcId);
   return n.logicalPosition?copy(n.logicalPosition):null;
  }
@@ -361,5 +378,5 @@ export function createNpcScheduler({save,registry,getDefinitions,handlers={},con
  function questStatus(giverId){return quests&&valid(save.data)?quests.status(save.data,giverId):[]}
  function participationChoices(group){if(!participation||!valid(save.data))return [];const draft=copy(save.data),items=createItemRuntime({data:draft},getDefinitions);return participation.choices(draft,items,group)}
  function executeParticipation(group,choice){return participation?transact((d,items)=>participation.execute(d,items,group,choice)):fail('unsupported')}
- return {advanceTo,advanceClock,logicalPosition,presentationPosition,cancel,pause,resume,shareKnowledge,requestChoices,executeRequest,offerCredit,acceptCredit,repayCredit,questStatus,participationChoices,executeParticipation,snapshot:()=>valid(save.data)?copy(save.data.livingWorld.scheduler):null};
+ return {advanceTo,advanceClock,logicalPosition,presentationPosition,presentationJob,presentationBounds,presentationRevision,cancel,pause,resume,shareKnowledge,requestChoices,executeRequest,offerCredit,acceptCredit,repayCredit,questStatus,participationChoices,executeParticipation,snapshot:()=>valid(save.data)?copy(save.data.livingWorld.scheduler):null};
 }
