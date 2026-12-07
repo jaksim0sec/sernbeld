@@ -45870,7 +45870,7 @@ function makeLitMaterial({ uniforms = {}, head = "", body, vhead = "", vbody = "
         #ifdef BAKEABLE
           if(uBakeMode>.5){ gl_FragColor=uBakeMode<1.5?vec4(alb*mix(.62,1.,ao),1.):vec4(N*.5+.5,1.); return; }
         #endif
-        vec3 col=${nature ? "natureLight(alb,N,min(getShadowMask(),shMul)*natureCloud(vWorld.xz))*mix(.66,1.,ao)" : `paintLight(vWorld,${profile.space==="local"?"vObj":"vWorld"},alb,N,min(getShadowMask(),shMul),ao,eN,${glslVec(4,profile.light)})`}+extra;
+        vec3 col=${nature ? "natureLight(alb,N,min(getShadowMask(),shMul)*natureCloud(vWorld.xz))*mix(.66,1.,ao)+paintLampLight(vWorld,alb,N)" : `paintLight(vWorld,${profile.space==="local"?"vObj":"vWorld"},alb,N,min(getShadowMask(),shMul),ao,eN,${glslVec(4,profile.light)})`}+extra;
         col=${nature ? "natureAtmos(col,vWorld)" : `paintAtmos(col,vWorld,${glslVec(2,profile.atmos)})`};
         gl_FragColor=vec4(clamp(col,0.,1.),1.);
       }`
@@ -52827,12 +52827,14 @@ var GameUI = class {
       }
       if (el2.bubble.textContent !== (L.utterance??"")) el2.bubble.textContent=L.utterance??"";
       el2.bubble.hidden=!L.utterance;
-      const statusText=L.utterance?"":L.devStatus??"";
+      const statusText="";
       if(el2.status.textContent!==statusText)el2.status.textContent=statusText;
       el2.status.hidden=!statusText;
       el2.style.left = (cx * 0.5 + 0.5) * innerWidth + "px";
       el2.style.top = (-cy * 0.5 + 0.5) * innerHeight + "px";
       el2.style.opacity = String(Math.max(0,Math.min(1, ((L.maxDistance??11) - L.d) / 3)));
+      // Projected depth, not player distance, determines the screen-space label size.
+      el2.style.setProperty("--resident-label-scale",String(Math.max(.52,Math.min(1,5/Math.max(1,-vz)))));
       seen.add(L.id);
     }
     for (const [id, el2] of this._labels) if (!seen.has(id)) {
@@ -53505,13 +53507,14 @@ var Townsfolk = class {
         n.ch.setLOD(lod);
         n.lod = lod;
       }
-      n.ch.setShadow(d < SHADOW);
+      const casts=d < (IS_MOBILE?7:SHADOW);
+      if(n.castsShadow!==casts){n.ch.setShadow(casts);n.castsShadow=casts;}
       n.ch.speed = n.speed;
       const speaker=this.groupSpeech?.get(n.def.id);
       n.ch.residentSocial={mode:speakingToPlayer||speaker===n.def.id?"speaker":groupId&&n.social?.arrived?"listener":"idle",seed:n.poseOffset??0};
       n.ch.residentActivity=managed?n.managedActivity:null;
       n.ch.residentWorkContact=workContact&&Math.hypot(n.x-workContact.position[0],n.z-workContact.position[1])<.04&&Math.abs(Math.atan2(Math.sin(n.yaw-workContact.facing),Math.cos(n.yaw-workContact.facing)))<.12?workContact:null;
-      const interval = d < SHADOW || n.talkT > 0 ? 0 : d < 22 ? 1 / 30 : d < 42 ? 1 / 20 : 1 / 10;
+      const interval = n.talkT > 0 || d < 4 ? 0 : d < 12 ? 1/30 : d < 28 ? 1/20 : 1/10;
       n.poseAge = (n.poseAge ?? interval * n.poseOffset) + dt;
       if (n.poseAge >= interval) {
         n.ch.animate(Math.min(.12, n.poseAge), t);
@@ -53578,10 +53581,6 @@ var Townsfolk = class {
       if (d > maxDistance) continue;
       const label={id:n.def.id,name:n.def.name,title:n.def.title,x:n.x,y:n.y+1.95*(n.def.scale??1),z:n.z,d,maxDistance};
       if(groupLine&&n.ch.group.visible)label.utterance=groupLine.text;
-      // Temporary development observation only; never advances dialogue or simulation.
-      if(allowAmbient&&d<=8&&Math.abs(n.y-player.pos.y)<1.8&&n.ch.group.visible){
-        label.devStatus=n.talkT>0||this.activeSpeaker?.()===n.def.id||this.living?.groupFor(n.def.id)?"대화 중":n.speed>.12||n.path?"이동 중":n.routeFailure?"이동 경로 대기":this.living?.managed(n.def.id)?"활동 중":n.entry?.[2]==="work"?"근무 중":n.entry?.[2]==="wander"?"배회 중":n.entry?.[1]==="home"?"휴식 중":"대기 중";
-      }
       out2.push(label);
       const forward = (-Math.sin(player.yaw)*dx-Math.cos(player.yaw)*dz)/(d||1);
       if (d <= 6 && Math.abs(n.y-player.pos.y)<1.8 && forward>.15 && n.ch.group.visible) nearby.push({n,label});
@@ -57032,7 +57031,8 @@ async function boot() {
     }
     if(ui.dialogueOpen()&&(!WorldRegions.isActive(region.id)||ui.speechSession?.graph&&!society.canInteract({id:ui.activeSpeaker})))ui.closeSpeech();
     clock.update(dt);
-    townVisual?.update(clock.hour<6||clock.hour>=19);
+    townVisual?.update(clock.hour<6||clock.hour>=19,shared.uDay.value,camera.position,t,shared.uLamp.value);
+    if(townVisual)sun.light.intensity=.15+.85*shared.uDay.value;
     if(living.ok)living.update(ui.activeSpeaker);
     folk.hour = clock.hour;
     const combatSuspended=fullMap.isOpen()||!ui.travel.hidden||ui.dialogueOpen()||!ui.bag.hidden||!ui.boardP.hidden||skillWorkbench.isOpen()||!$("intro").hidden;

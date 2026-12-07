@@ -235,3 +235,8 @@
 @media (orientation:portrait) and (max-width:360px){#bag .bag-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (orientation:landscape) and (max-height:470px){#bag .bag-header{height:calc(3.6rem + env(safe-area-inset-top,0px))}#bag .bag-back{width:2.75rem;height:2.75rem}#bag .bag-toolbar{padding:.1rem 0 .4rem}#bag .bag-grid{grid-template-columns:repeat(4,minmax(0,1fr))}#bag .bag-actions{padding:.35rem 0 0}#bag .bag-item-preview{height:min(32dvh,9rem)}}
 @media (orientation:landscape) and (max-height:470px) and (max-width:640px){#bag .bag-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+/* World-space resident labels: perspective sizing; development status never displayed. */
+.labels > div { scale: var(--resident-label-scale,1); transform-origin: center bottom; }
+.labels .npc-dev-status { display:none !important; }
+.labels .ambient-utterance { backdrop-filter:none; -webkit-backdrop-filter:none; background:rgba(29,34,43,.88); }

@@ -49,3 +49,6 @@ BONE-001, HAIR-11260710, GARMENT-001 및 기타 관련 점유 조정 후, 실제
 ## T2 — Cliff strata regression (2026-12-04)
 - User reported unnatural geological layers after the v3 transplant. Confirmed the terrain shader used height-quantized color steps at 3.6 m intervals, repeated edge darkening/highlights, and the same sawtooth in relief normals. Restore the pre-v3 continuous triplanar rock palette/streaks and ledge moss, without either the old or new height-periodic bands; use continuous rock streak/noise relief and retain the new slope mask and grass density, natural lighting, coast, other terrain surfaces and unchanged geometry/collision.
 - Exact single-match source/generated-part parity and scoped substitution checks PASS. PWA cache bumped. Runtime GLSL compilation, actual-world visual comparison, full build/CI, device and deployment NOT RUN; existing T2/T4 and TODO gates remain open. Visual acceptance pending.
+
+## 2026-12-07 — Starter town lighting hotfix
+- Standard town materials now receive day/night hemispheric fill; four pooled non-shadow point lights follow nearby authored window geometry, and shared lamp uniforms feed painterly terrain. No per-window dynamic lights. Standard sunlight scales with the existing clock. PWA 325. Source/generated suffix parity checked; browser GLSL, visual quality and mobile performance NOT RUN.

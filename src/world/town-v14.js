@@ -44,7 +44,7 @@ export function townV14ContactAnchor(placement,{buildingId,slot,kind,side=1,seat
 }
 export async function createTownV14Visuals(THREE,ground,{anisotropy=4,yieldFrame=async()=>{},progress=()=>{}}={}){
 const H=(x,z)=>ground(...townProject(x,z)),SQH=H(SQ.x,SQ.z);const root=new THREE.Group();root.name='starter-town-v14';root.position.set(ox,0,oz);root.rotation.y=TOWN_V14_YAW;
-const collisions=[];let activeId='',propIndex=0;
+const collisions=[],windowAnchors=[];let activeId='',propIndex=0;
 function propId(kind){return activeId+'-prop-'+kind+'-'+propIndex++}
 function propBox(m,x,y,z,w,h,d,kind,ry=0){if(w>0&&h>0&&d>0)return collisionBox(C(m,x,y,z,ry),0,0,0,w,h,d,propId(kind))}
 function propCylinder(m,x,y,z,r,h,kind){collisionCylinder(m,x,y,z,r,h,propId(kind))}
@@ -104,6 +104,7 @@ function add(m,key,geo,local,tint,uvScale){
   for(const k of Object.keys(g.attributes))if(k!=='position'&&k!=='normal'&&!(keep&&k==='uv'))g.deleteAttribute(k);g.clearGroups();
   if(keep){const u=g.attributes.uv;for(let i=0;i<u.count;i++)u.setXY(i,u.getX(i)*uvScale[0],u.getY(i)*uvScale[1])}
   g.applyMatrix4(local?m.clone().multiply(local):m);if(CUR){const pp=g.attributes.position;for(let i=0;i<pp.count;i++)deformXYZ(pp,i)}const p=g.attributes.position,n=g.attributes.normal,cnt=p.count,sc=MT[key].userData.uv;const cl=new Float32Array(cnt*3);
+  if(key==='glass'||key==='lamp'){g.computeBoundingBox();const b=g.boundingBox;if(b.max.y-b.min.y>.3){const center=b.getCenter(new THREE.Vector3()),normal=new THREE.Vector3(0,0,-1).transformDirection(local?m.clone().multiply(local):m);center.addScaledVector(normal,.45);const [x,z]=townProject(center.x,center.z);windowAnchors.push(new THREE.Vector3(x,center.y,z));}}
   if(tint===undefined||typeof tint==='number'){const v=typeof tint==='number'?tint:1;_c.setRGB(v,v,v)}else _c.set(tint);
   let uv=keep?null:new Float32Array(cnt*2);
   for(let i=0;i<cnt;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i);if(!keep){const ax=Math.abs(n.getX(i)),ay=Math.abs(n.getY(i)),az=Math.abs(n.getZ(i));let u,v;if(ay>=ax&&ay>=az){u=x;v=z}else if(ax>=az){u=z;v=y}else{u=x;v=y}uv[i*2]=u/sc;uv[i*2+1]=v/sc}
@@ -349,5 +350,18 @@ for(const f of L.fields){const g=new THREE.PlaneGeometry(f.w,f.d,Math.ceil(f.w/2
 
 flush();
 const stats={buildings:L.buildings.length,streets:roads.length,fields:L.fields.length,meshes:root.children.length,colliders:collisions.length};
-let lastNight;return {root,collisions,stats,update(night){if(night===lastNight)return;lastNight=night;MT.glass.emissive.set(night?'#a76b2d':'#000000');MT.lamp.emissive.set(night?'#ffb55b':'#000000')},dispose(){root.traverse(o=>{o.geometry?.dispose();if(o.material&&!Object.values(MT).includes(o.material))o.material.dispose()});Object.values(MT).forEach(m=>m.dispose());Object.values(TX).forEach(t=>t.dispose());root.removeFromParent()}}
+// A fixed non-shadow-casting light pool keeps the light count stable on mobile.
+const ambient=new THREE.HemisphereLight(0xdceaff,0xc2aa91,.85);root.add(ambient);
+const lights=Array.from({length:4},()=>{const l=new THREE.PointLight(0xffb563,0,10,2);root.add(l);return l});
+const local=new THREE.Vector3(),selected=[];let lastNight,lastPick=-Infinity;
+return {root,collisions,stats,update(night,day=night?0:1,view=null,now=0,lampUniforms=null){
+ ambient.intensity=.18+.67*day;
+ if(night!==lastNight){lastNight=night;lastPick=-Infinity;MT.glass.emissive.set(night?'#e3a45d':'#000000');MT.lamp.emissive.set(night?'#ffb55b':'#000000');}
+ if(!night||!root.visible||!view){for(let i=0;i<lights.length;i++){lights[i].intensity=0;lampUniforms?.[i]?.set(0,-1e4,0,0)}return;}
+ if(now-lastPick<.25)return;lastPick=now;
+ selected.length=0;const near=windowAnchors.filter(p=>p.distanceToSquared(view)<24*24).sort((a,b)=>a.distanceToSquared(view)-b.distanceToSquared(view));
+ for(const p of near){if(selected.every(q=>q.distanceToSquared(p)>2.25))selected.push(p);if(selected.length===lights.length)break;}
+ root.updateWorldMatrix(true,false);
+ for(let i=0;i<lights.length;i++){const p=selected[i],l=lights[i];if(p){l.position.copy(root.worldToLocal(local.copy(p)));l.intensity=22;lampUniforms?.[i]?.set(p.x,p.y,p.z,1.2)}else{l.intensity=0;lampUniforms?.[i]?.set(0,-1e4,0,0)}}
+ },dispose(){root.traverse(o=>{o.geometry?.dispose();if(o.material&&!Object.values(MT).includes(o.material))o.material.dispose()});Object.values(MT).forEach(m=>m.dispose());Object.values(TX).forEach(t=>t.dispose());root.removeFromParent()}}
 }

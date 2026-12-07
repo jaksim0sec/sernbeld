@@ -58,6 +58,21 @@ vec3 paintGrade(vec3 c,float strength){
   next+=vec3(.022,.012,-.012)*smoothstep(.55,.95,l);
   return mix(old,next,strength*uPGrade);
 }
+vec3 paintLampLight(vec3 wp,vec3 alb,vec3 N){
+  vec3 col=vec3(0.);
+  float night=(1.-smoothstep(.35,.95,uDay))*uPLamp;
+  if(night>.001){
+    float pool=0.; vec3 glass=vec3(0.);
+    for(int i=0;i<4;i++){
+      vec3 d=uLamp[i].xyz-wp; float dist=length(d);
+      pool+=uLamp[i].w*(1.-smoothstep(1.2,11.,dist))/(1.+dist*dist*.16)*(dot(N,d/max(dist,1e-3))*.5+.5);
+      vec3 q=abs(d); glass+=uLampCol*uLamp[i].w*step(max(q.x,q.z),.29)*step(q.y,.31);
+    }
+    float stepped=smoothstep(.16,.30,pool)*.55+smoothstep(.02,.24,pool)*.45;
+    col+=alb*uLampCol*stepped*1.05*night+glass*1.6*night;
+  }
+  return col;
+}
 // wp is the actual world position; bp is stable surface space for moving actors.
 vec3 paintLight(vec3 wp,vec3 bp,vec3 alb,vec3 N,float sh,float ao,float eN,vec4 p){
   float ndl=dot(N,uSunDir),diffuse=max(ndl,0.);
@@ -82,17 +97,7 @@ vec3 paintLight(vec3 wp,vec3 bp,vec3 alb,vec3 N,float sh,float ao,float eN,vec4 
   col+=mix(fillOld,fillNew,p.w*uPHemi); col*=mix(.66,1.,ao);
   col+=vec3(.10,.06,0.)*uWarm*lit*(1.-smoothstep(0.,.6,ndl))*.6;
 #endif
-  float night=(1.-smoothstep(.35,.95,uDay))*uPLamp;
-  if(night>.001){
-    float pool=0.; vec3 glass=vec3(0.);
-    for(int i=0;i<4;i++){
-      vec3 d=uLamp[i].xyz-wp; float dist=length(d);
-      pool+=uLamp[i].w*(1.-smoothstep(1.2,11.,dist))/(1.+dist*dist*.16)*(dot(N,d/max(dist,1e-3))*.5+.5);
-      vec3 q=abs(d); glass+=uLampCol*uLamp[i].w*step(max(q.x,q.z),.29)*step(q.y,.31);
-    }
-    float stepped=smoothstep(.16,.30,pool)*.55+smoothstep(.02,.24,pool)*.45;
-    col+=alb*uLampCol*stepped*1.05*night+glass*1.6*night;
-  }
+  col+=paintLampLight(wp,alb,N);
   return col;
 }
 vec3 paintAtmos(vec3 col,vec3 wp,vec2 p){

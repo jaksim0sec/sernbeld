@@ -195,7 +195,7 @@ function makeLitMaterial({ uniforms = {}, head = "", body, vhead = "", vbody = "
         #ifdef BAKEABLE
           if(uBakeMode>.5){ gl_FragColor=uBakeMode<1.5?vec4(alb*mix(.62,1.,ao),1.):vec4(N*.5+.5,1.); return; }
         #endif
-        vec3 col=${nature ? "natureLight(alb,N,min(getShadowMask(),shMul)*natureCloud(vWorld.xz))*mix(.66,1.,ao)" : `paintLight(vWorld,${profile.space==="local"?"vObj":"vWorld"},alb,N,min(getShadowMask(),shMul),ao,eN,${glslVec(4,profile.light)})`}+extra;
+        vec3 col=${nature ? "natureLight(alb,N,min(getShadowMask(),shMul)*natureCloud(vWorld.xz))*mix(.66,1.,ao)+paintLampLight(vWorld,alb,N)" : `paintLight(vWorld,${profile.space==="local"?"vObj":"vWorld"},alb,N,min(getShadowMask(),shMul),ao,eN,${glslVec(4,profile.light)})`}+extra;
         col=${nature ? "natureAtmos(col,vWorld)" : `paintAtmos(col,vWorld,${glslVec(2,profile.atmos)})`};
         gl_FragColor=vec4(clamp(col,0.,1.),1.);
       }`
