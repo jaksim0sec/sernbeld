@@ -152,6 +152,7 @@ function runStarterDispatch(jump=1,reload=false){
  a(pickup!==null&&delivery!==null&&saleAt!==null&&saleAt<=600,'T4 bounded scheduled supply chain '+JSON.stringify({pickup,delivery,saleAt}));
  a(loaded&&(!reload||restarted),'T4 cargo presentation authority and requested reload exercised');
  a(count(supplier)===0&&count(carrier)===0&&count(merchant)===2,'T4 no duplicate or stranded supply');
+ a(save.data.npcStates[supplier].relationships[carrier]?.affinity===1&&save.data.npcStates[carrier].relationships[supplier]?.affinity===1&&save.data.npcStates[merchant].relationships[carrier]?.affinity===1,'T5 actual successful handoffs establish persistent mutual peer cooperation');
  a(items.buyDefinition('npc:'+merchant,item).ok&&items.count(item)===1&&count(merchant)===1&&money()===initial,'T4 actual retail with silver conservation');
  return {pickup,delivery,saleAt};
 }
@@ -252,7 +253,19 @@ console.log('PASS NPC-004/T4 kitchen supply and preparation policy');
  a(got!==null&&done!==null&&done<=650&&reloaded,'T4 kitchen actual scheduler completion');
  a(items.count(food,'npc:'+vendor)===1&&items.count(food,'npc:'+cook)===0&&items.count('starter_mushroom_stew','npc:'+cook)===1&&money()===funds,'T4 ingredient transformation and silver conservation');
  a(items.buyDefinition('npc:'+cook,'starter_mushroom_stew').ok&&items.count('starter_mushroom_stew')===1&&money()===funds,'T4 restaurant retail');
- console.log('PASS NPC-004/T4 actual kitchen scheduler with reload',{got,done});
+ // Revenue from the first real sale finances the next market purchase.
+ const walletAfterSale=items.balance('npc:'+cook),vendorAfterSale=items.balance('npc:'+vendor);
+ let second=null;
+ for(let tick=done+1;tick<=710;tick++){
+  clock.hour=(tick+.01)/60;let r;for(let n=0;n<100;n++){r=rt.update();if(!r.ok||!r.pending)break;}
+  if(!r.ok||r.pending)throw Error('T4 second kitchen scheduler '+JSON.stringify(r));
+  if(items.merchantOffers('npc:'+cook).some(o=>o.definitionId==='starter_mushroom_stew'&&o.stockRecordIds.length)){second=tick;break;}
+ }
+ a(second!==null&&items.balance('npc:'+cook)===walletAfterSale-8&&items.balance('npc:'+vendor)===vendorAfterSale+8&&money()===funds,'T4 second meal funded by actual prior service revenue');
+ a(items.count(food,'npc:'+vendor)===0&&items.count(food,'npc:'+cook)===0&&items.count('starter_mushroom_stew','npc:'+cook)===1,'T4 paid procurement transformed second and last ingredient');
+ a(save.data.npcStates[cook].relationships[vendor]?.affinity>=1&&save.data.npcStates[vendor].relationships[cook]?.affinity>=1,'T5 kitchen trade records mutual peer cooperation');
+ a(items.buyDefinition('npc:'+cook,'starter_mushroom_stew').ok&&items.count('starter_mushroom_stew')===2&&money()===funds,'T4 second real sale, no duplicated output or silver');
+ console.log('PASS NPC-004/T4 actual kitchen scheduler with reload and paid second cycle',{got,done,second});
  }
 
 
@@ -289,6 +302,12 @@ import {createNpcParticipation} from '../src/core/npc-participation.js';
  a(choice?.id==='living.group.share','T5 actual group share choice');
  a(participation.execute(save.data,items,group,choice).ok&&topicIds(peer).includes('starter.topic.starter_stock_shortage')&&save.data.npcStates[peer].relationships.player.affinity===1,'T5 information and relation change from explicit participation');
  a(!participation.execute(save.data,items,group,choice).ok,'T5 repeated choice cannot farm affinity');
+ // Same source confidence, distance and event; only an actual peer relation
+ // changes how much weight the recipient assigns to the information.
+ const guardFn=content.societyHandlers.starterShare,request={fromId:merchant,toId:peer};
+ a(guardFn({data:save.data,request,source:{confidence:1}})===.85,'T5 baseline sharing confidence');
+ save.data.npcStates[merchant].relationships[peer]={affinity:1};
+ a(guardFn({data:save.data,request,source:{confidence:1}})===.95,'T5 peer cooperation is consumed by information confidence');
  items.createFor('npc:'+merchant,'roadside_mugwort',2,70);
  save.data.livingWorld.worldTick=545;a(society.evaluateDraft(save.data,items,545).ok&&e.state==='resolved'&&!topicIds(peer).includes('starter.topic.starter_stock_shortage'),'T5 real restock resolves event and hides stale topic');
  save.data.livingWorld.worldTick=1260;a(society.evaluateDraft(save.data,items,1260).ok,'T5 night signal event evaluation');

@@ -1,4 +1,5 @@
 import {createItemRuntime} from './shared-items.js';
+import {applyNpcRelation} from './npc-participation.js';
 import {createNpcBehavior,projectNeeds} from './npc-behavior.js';
 import {validLogicalRoute,positionOnRoute,sampleLogicalRoute,samePosition,gameClockTick} from './npc-movement.js';
 const copy=v=>JSON.parse(JSON.stringify(v));
@@ -128,6 +129,17 @@ export function createNpcScheduler({save,registry,getDefinitions,handlers={},con
   if(result.ok&&j.plan.command){
    const {kind,payload}=j.plan.command;
    result=items.commitOperation({operationId:j.id,actorId:'npc:'+j.npcId,kind,payload:{...payload,tick:at,...(j.plan.reserve?{reservationId:j.id}:{})}});
+   // A registered handler may attach mutual cooperation to a successful
+   // real transaction. It shares the scheduler draft/write rollback boundary.
+   if(result.ok&&handler.peerRelationPolicyId&&['transfer','purchase'].includes(kind)){
+    if(result.operationId!==j.id||result.kind!==kind)throw Error('invalid peer operation');
+    const peers=kind==='transfer'?[payload.recipientId]:[...new Set(payload.allocations.map(a=>a.merchantId))];
+    for(const peer of peers){
+     if(typeof peer!=='string'||!peer.startsWith('npc:'))throw Error('invalid peer actor');
+     const id=peer.slice(4),policy=handler.peerRelationPolicyId;
+     if(!applyNpcRelation(d,registry,j.npcId,policy,id).ok||!applyNpcRelation(d,registry,id,policy,j.npcId).ok)throw Error('invalid peer relation');
+    }
+   }
   }
   if(result.ok&&!j.plan.command){
    for(const [key,delta] of Object.entries(j.plan.needEffects??{})){

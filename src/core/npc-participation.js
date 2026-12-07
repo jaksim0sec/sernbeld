@@ -3,15 +3,22 @@ import {isTopicGraph,ambientTemplate,groupFacts} from './npc-topic.js';
 const fail=reason=>({ok:false,reason});
 const safe=n=>Number.isSafeInteger(n)&&n>=0;
 const sameChoice=(a,b)=>a&&b&&a.id===b.id&&a.itemId===b.itemId&&a.revision===b.revision&&a.quote===b.quote&&JSON.stringify(a.allocations)===JSON.stringify(b.allocations);
-export function applyNpcRelation(data,registry,npcId,policyId){
+export function applyNpcRelation(data,registry,npcId,policyId,otherId='player'){
  if(policyId===undefined)return {ok:true};
- const p=registry.get('relationPolicies',policyId),player=data.npcStates?.[npcId]?.relationships?.player,at=data.livingWorld.worldTick;
- if(!p||!player||typeof player!=='object'||Array.isArray(player))return fail('invalid_relation');
+ const p=registry.get('relationPolicies',policyId),n=data.npcStates?.[npcId],relations=n?.relationships,at=data.livingWorld.worldTick;
+ if(!p||!relations||typeof relations!=='object'||Array.isArray(relations))return fail('invalid_relation');
+ if(otherId!=='player'){
+  const other=data.npcStates?.[otherId];
+  if(otherId===npcId||!registry.get('profiles',otherId)||!other||other.region!==n.region||['constructor','prototype','__proto__'].includes(otherId))return fail('invalid_relation');
+ }
+ const player=Object.hasOwn(relations,otherId)?relations[otherId]:otherId==='player'?null:{};
+ if(!player||typeof player!=='object'||Array.isArray(player))return fail('invalid_relation');
  const old=player.affinity??0,times=player.affinityTicks??{},last=times[p.id];
  if(!Number.isFinite(old)||!times||typeof times!=='object'||Array.isArray(times)||last!==undefined&&(!safe(last)||last>at))return fail('invalid_relation');
  if(last===undefined||at-last>=p.cooldownTicks){
   player.affinity=Math.max(p.min,Math.min(p.max,old+p.delta));
   player.affinityTicks={...times,[p.id]:at};
+  relations[otherId]=player;
  }
  return {ok:true};
 }

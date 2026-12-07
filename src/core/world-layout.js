@@ -254,7 +254,7 @@ function withStarterManagedResidents(content,regionId,logistics){
  const merchant='starter-vendor-01',owner='npc:'+merchant,item='roadside_mugwort',restock='starter_restock_mugwort',offerPolicy='starter:restock_mugwort';
  const supplier='starter-herbalist-01',carrier='starter-worker-farm-05',harvest='starter_harvest_mugwort',handoff='starter_cargo_handoff',wait='starter_cargo_wait',transferPolicy='starter:mugwort_handoff';
  const cook='starter-cook-01',food='wave_cap_mushroom',kitchenNeed='starter_kitchen_supply',provision='starter_kitchen_provision',prepare='starter_kitchen_prepare',foodTransfer='starter:kitchen_provision',foodUse='starter:kitchen_prepare';
- const meal='starter_mushroom_stew',mealRecipe='starter:mushroom_stew',mealOffer='starter:kitchen_menu',menu='starter_kitchen_menu',mealPrice=8;
+ const meal='starter_mushroom_stew',mealRecipe='starter:mushroom_stew',mealOffer='starter:kitchen_menu',menu='starter_kitchen_menu',mealPrice=8,procure='starter_kitchen_purchase',marketPolicy='starter:kitchen_purchase',cooperation='starter_cooperation';
  const kitchenPlace=place=>place==='market'?'kitchen_market':place==='northTrade'?'kitchen_north':null;
  const actor=id=>'npc:'+id,work=(id,at,signals)=>scheduled(byId.get(id),at,signals)[2]==='work';
  const quantity=(items,id,definition=item)=>items.holdingsFor(actor(id)).filter(x=>x.record.definitionId===definition&&x.record.recordType==='lot'&&['inventory','storage'].includes(x.holding.location.kind)).reduce((n,x)=>n+x.record.quantity,0);
@@ -315,7 +315,20 @@ function withStarterManagedResidents(content,regionId,logistics){
     if(!sites||w.scheduler?.some(j=>j.npcId===cook&&j.plan?.route)||!e.records.some(r=>r.id===recordId&&r.definitionId===food&&r.recordType==='lot')||
        !e.offers.some(o=>o.merchantId===owner&&o.definitionId===food&&o.stockRecordIds.includes(recordId)))return false;
     const owned=new Set(e.holdings.filter(h=>h.ownerId===actor(cook)&&h.location?.holderId===h.ownerId&&['inventory','storage'].includes(h.location.kind)).map(h=>h.itemRecordId));
+    // One provisional bootstrap ingredient; subsequent service revenue pays
+    // the supplier through ordinary reserved market purchases.
+    if(e.transactions.some(t=>t.request?.kind==='produce'&&t.request.actorId===actor(cook)&&t.request.payload?.recipeId===mealRecipe&&t.result?.ok))return false;
     return !e.records.some(r=>owned.has(r.id)&&[food,meal].includes(r.definitionId))&&meets(merchant,data.npcStates?.[merchant],data.npcStates?.[cook],sites,adapters);
+   });
+   items.registerMarketPolicy(marketPolicy,(q,data)=>{
+    const p=q.payload,w=data.livingWorld;
+    if(q.actorId!==actor(cook)||!w||!Number.isSafeInteger(p.tick)||!Array.isArray(p.allocations)||p.allocations.length!==1)return false;
+    const allocation=p.allocations[0],e=data.itemEconomy,sites=kitchenSites(p.tick,w.regionSignals?.[regionId]);
+    if(!sites||allocation.merchantId!==owner||allocation.quantity!==1||!e.records.some(r=>r.id===allocation.recordId&&r.definitionId===food)||
+      w.scheduler?.some(j=>j.npcId===merchant&&j.plan?.route))return false;
+    const owned=new Set(e.holdings.filter(h=>h.ownerId===actor(cook)&&h.location?.holderId===h.ownerId&&['inventory','storage'].includes(h.location.kind)).map(h=>h.itemRecordId));
+    if(e.records.some(r=>owned.has(r.id)&&[food,meal].includes(r.definitionId)))return false;
+    return meets(cook,data.npcStates?.[cook],data.npcStates?.[merchant],{from:sites.to,to:sites.from,recipient:merchant},adapters);
    });
    // Retain the former consume policy for already-running legacy saves.
    const kitchenReady=(q,data)=>{
@@ -369,7 +382,8 @@ function withStarterManagedResidents(content,regionId,logistics){
   },
   starterShare({data,request,source}){
    const a=stationary(data,request.fromId),b=stationary(data,request.toId);
-   return a&&b&&dist(a.logicalPosition,b.logicalPosition)<=4?Math.min(source.confidence,.85):0;
+   const trust=a?.relationships?.[request.toId]?.affinity??0;
+   return a&&b&&dist(a.logicalPosition,b.logicalPosition)<=4?Math.min(source.confidence,trust>=1?.95:.85):0;
   }
  };
  const eventTypes=[{id:stockEvent,regionIds:[regionId],evaluateHandlerId:'starterStock',propagationHandlerId:'starterShare',minIntensity:0,maxIntensity:2,factKeys:['missing']},{id:raidEvent,regionIds:[regionId],evaluateHandlerId:'starterRaid',propagationHandlerId:'starterShare',minIntensity:0,maxIntensity:1,factKeys:['warning']}];
@@ -385,7 +399,7 @@ function withStarterManagedResidents(content,regionId,logistics){
   ...[2,3,4].map(size=>({id:'starter.group.neighbours.'+size,topic:'starter.neighbours',regionIds:[regionId],slots:Array.from({length:size},(_,i)=>({id:'n'+i,tags:[residentTag]})),turns:['오늘도 각자 맡은 일이 있겠죠.','일이 끝나면 광장에서 쉬어도 좋겠어요.','길이 좁은 곳에선 서로 비켜 줘요.','그럼 나중에 또 봐요.'].slice(0,size).map((text,i)=>({slotId:'n'+i,text,duration:4}))}))
  ];
  const socialDefs={eventTypes,conversationTemplates:[...named,eventTopic(stockEvent,'missing','약초 재고','길뚝쑥이 {missing}개 부족해요.'),eventTopic(raidEvent,'warning','야간 통행','오늘의 경비 안내는 {warning}예요.'),eventGroup(stockEvent,'missing','starter_stock_witness','길뚝쑥이 {missing}개 부족하네요.','재고가 들어올 때 확인해 볼게요.'),eventGroup(raidEvent,'warning','starter_raid_witness','경비 안내: {warning}.','알려 줘서 고마워요.'),...ordinary],
-  relationPolicies:[...content.definitions.relationPolicies,{id:'starter_information_help',min:-20,max:20,delta:1,cooldownTicks:60}],
+  relationPolicies:[...content.definitions.relationPolicies,{id:'starter_information_help',min:-20,max:20,delta:1,cooldownTicks:60},{id:cooperation,min:0,max:20,delta:1,cooldownTicks:60}],
   participationActions:[{id:'starter.share.'+stockEvent,kind:'share',sourceSlot:'source',targetSlot:'target',factKeys:['missing'],label:'재고 부족 소식을 전달하기',reply:'길뚝쑥 {missing}개가 부족하군요.',relationPolicyId:'starter_information_help'},{id:'starter.share.'+raidEvent,kind:'share',sourceSlot:'source',targetSlot:'target',factKeys:['warning'],label:'야간 안내를 전달하기',reply:'{warning}, 기억해 둘게요.',relationPolicyId:'starter_information_help'}]};
  const action=(id,handlerId,duration,needWeights,baseScore=0)=>({id,handlerId,duration,needWeights,baseScore,interruptPolicy:'pauseable'});
  const definitions={...content.definitions,...(logistics?socialDefs:{}),
@@ -395,9 +409,9 @@ function withStarterManagedResidents(content,regionId,logistics){
   actions:[action('starter_travel','starter_travel',1,{},1000),
    action('starter_rest','starter_rest',20,{[fatigue]:100}),
    action(restock,restock,2,{},200),
-   ...(logistics?[action(harvest,harvest,1,{},240),action(handoff,handoff,1,{},250),action(wait,wait,2,{},180),action(provision,provision,1,{},210),action(prepare,prepare,12,{},220),action(menu,menu,1,{},225)]:[]),
+   ...(logistics?[action(harvest,harvest,1,{},240),action(handoff,handoff,1,{},250),action(wait,wait,2,{},180),action(provision,provision,1,{},210),action(prepare,prepare,12,{},220),action(menu,menu,1,{},225),action(procure,procure,1,{},230)]:[]),
    ...groups.map(g=>action('starter_work_'+g,'starter_work',25,{[duty]:100},35))],
-  roles:groups.map(g=>({id:'starter_'+g,actionIds:['starter_travel','starter_rest','starter_work_'+g,...(g==='trade'?[restock,...(logistics?[provision]:[])]:[]),...(logistics&&g==='service'?[prepare,menu,wait]:[]),...(logistics&&g==='research'?[harvest,handoff,wait]:logistics&&g==='transport'?[handoff,wait]:[])],needWeights:{[duty]:1,[fatigue]:1}})),
+  roles:groups.map(g=>({id:'starter_'+g,actionIds:['starter_travel','starter_rest','starter_work_'+g,...(g==='trade'?[restock,...(logistics?[provision]:[])]:[]),...(logistics&&g==='service'?[prepare,menu,procure,wait]:[]),...(logistics&&g==='research'?[harvest,handoff,wait]:logistics&&g==='transport'?[handoff,wait]:[])],needWeights:{[duty]:1,[fatigue]:1}})),
   profiles:residents.map(n=>{
    const prior=oldProfiles.get(n.id),group=starterOccupation(n),[responsibility,recovery]=starterTemperament[n.id];
    return {...prior,id:n.id,regionId,roleId:'starter_'+group,
@@ -494,7 +508,7 @@ function withStarterManagedResidents(content,regionId,logistics){
      const seed=(input.at*31+Number(t.nodeId.slice(-1))*997)>>>0;
      return {ok:true,plan:{placeId:t.placeId,activity:'work',command:{kind:'gather',payload:{sourceId:regionId+':gather',nodeId:t.nodeId,now:starterGatherNow(input.at),seed}}}};
     }},
-    [handoff]:{canComplete,plan(input){
+    [handoff]:{canComplete,peerRelationPolicyId:cooperation,plan(input){
      const {npcId,npc,at,context,items}=input,sites=transferSites(npcId,at,context.regionSignals);
      if(!sites||!meets(npcId,npc,items.resident?.(sites.recipient),sites,adapters))return fail('handoff_unavailable');
      if(npcId===supplier&&quantity(items,carrier)>0)return fail('cargo_full');
@@ -505,14 +519,23 @@ function withStarterManagedResidents(content,regionId,logistics){
      if(!supply.ok)return fail('no_cargo');
      return {ok:true,plan:{placeId:sites.from,activity:'work',reserve:true,command:{kind:'transfer',payload:{policyId:transferPolicy,recipientId:actor(sites.recipient),allocations:supply.allocations}}}};
     }},
-    [provision]:{canComplete,plan(input){
+    [provision]:{canComplete,peerRelationPolicyId:cooperation,plan(input){
      if(input.npcId!==merchant)return fail('unsupported');
      const sites=kitchenSites(input.at,input.context.regionSignals);
      if(!sites||quantity(input.items,cook,food)>0||quantity(input.items,cook,meal)>0||!meets(merchant,input.npc,input.items.resident?.(cook),sites,adapters))return fail('kitchen_unavailable');
      const stock=input.items.merchantOffers(owner).find(o=>o.definitionId===food);
+     if(stock?.customerBuyPrice!=null&&input.items.balance(actor(cook))>=stock.customerBuyPrice)return fail('paid_procurement');
      const supply=input.items.planSupply({actorId:owner,selector:{definitionId:food},quantity:1});
      if(!supply.ok||!supply.allocations.every(a=>stock?.stockRecordIds.includes(a.recordId)))return fail('no_retail_ingredient');
      return {ok:true,plan:{placeId:sites.from,activity:'work',reserve:true,command:{kind:'transfer',payload:{policyId:foodTransfer,recipientId:actor(cook),allocations:supply.allocations}}}};
+    }},
+    [procure]:{canComplete,peerRelationPolicyId:cooperation,plan(input){
+     if(input.npcId!==cook||quantity(input.items,cook,food)>0||quantity(input.items,cook,meal)>0)return fail('not_needed');
+     const sites=kitchenSites(input.at,input.context.regionSignals);
+     if(!sites||!meets(cook,input.npc,input.items.resident?.(merchant),{from:sites.to,to:sites.from,recipient:merchant},adapters))return fail('market_unavailable');
+     const supply=input.items.planSupply({actorId:actor(cook),selector:{definitionId:food},quantity:1,sourceKinds:['market'],constraints:{accessibleMerchantIds:[owner]}});
+     if(!supply.ok)return fail('no_affordable_ingredient');
+     return {ok:true,plan:{placeId:sites.to,activity:'work',reserve:true,command:{kind:'purchase',payload:{policyId:marketPolicy,allocations:supply.allocations}}}};
     }},
     [prepare]:{canComplete,plan(input){
      if(input.npcId!==cook||quantity(input.items,cook,meal)>0||!work(cook,input.at,input.context.regionSignals))return fail('not_needed');
