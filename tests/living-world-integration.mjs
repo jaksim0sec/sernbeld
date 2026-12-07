@@ -315,3 +315,58 @@ import {createNpcParticipation} from '../src/core/npc-participation.js';
  save.data.livingWorld.worldTick=1440;a(society.evaluateDraft(save.data,items,1440).ok&&!topicIds(guard).includes('starter.topic.starter_night_warning'),'T5 day resolves night warning');
  console.log('PASS NPC-004/T5 real event, 35 named topics, explicit group information, affinity and resolution');
 }
+
+
+ // T5 production registry + actual group bridge; controlled routes and
+ // positions. No fabricated group/hold state is injected.
+ {
+ const region=createStarterRegion({roads:[],landmarks:[],waypoints:[],teleports:[]}),vendor='starter-vendor-01',peer='starter-worker-shop-01',point=x=>({x,y:0,z:0}),spots={market:point(0),work_shop_01:point(2)};
+ const pos=(id,place)=>{const n=region.residents.find(n=>n.id===id),q=region.places[place==='home'?n.homePlace:place];return spots[place]??(q&&{x:q[0]+1000,y:0,z:q[1]+1000})};
+ const residents=region.residents.map(n=>({...n,position:pos(n.id,n.id===vendor?'market':n.id===peer?'work_shop_01':'home')}));
+ const save={data:{v:1,money:50,picked:{}},write:()=>true},clock={day:1,hour:9},defs=extendItemDefinitions({}),items=createItemRuntime(save,()=>defs);
+ const opts={save,getDefinitions:()=>defs,regionId:region.id,clock,residents,places:Object.keys(region.places),content:createStarterLivingContent(region.id,{managedResidents:true,logistics:true}),positionFor:({npcId,placeId})=>pos(npcId,placeId),routeFor:({npcId,from,placeId,metersPerTick})=>{const to=pos(npcId,placeId);return to?buildLogicalRoute({regionId:region.id,from,to,metersPerTick,findPath:()=>[to],validateSegment:()=>true}):{ok:false}},validateRoute:()=>true,conversationPair:()=>true,participationReach:()=>true};
+ const rt=createLivingWorldRuntime(opts);a(rt.ok,'T5 real town runtime');
+ const drain=t=>{clock.day=Math.floor(t/1440)+1;clock.hour=(t%1440+.01)/60;let r;for(let n=0;n<2000;n++){r=rt.update();if(!r.ok||!r.pending)break;}if(!r.ok||r.pending)throw Error('T5 group scheduler '+JSON.stringify(r));};
+ drain(545);
+ a(rt.knownEvents(vendor).some(e=>e.typeId==='starter_stock_shortage')&&!rt.knownEvents(peer).length,'T5 actual scheduler observes privately');
+ const obs=(now,active=true)=>rt.updateConversations({active,player:point(0),now,npcs:[vendor,peer].map(id=>({id,...rt.position(id),stationary:true}))});
+ const view=obs(1);
+ a(view.some(g=>g.templateId==='starter.group.starter_stock_shortage'&&g.npcIds.includes(vendor)&&g.npcIds.includes(peer))&&[vendor,peer].every(id=>rt.activity(id).phase==='paused'),'T5 actual group materializes and holds real jobs');
+ a(rt.beginTalk(vendor),'T5 join actual group');
+ const choice=rt.participationChoices(vendor).find(c=>c.id==='living.group.share');
+ a(choice&&rt.executeParticipation(vendor,choice).ok&&rt.knownEvents(peer).length===1&&save.data.npcStates[peer].relationships.player.affinity===1,'T5 actual group share and player affinity');
+ a(!rt.executeParticipation(vendor,choice).ok,'T5 duplicate participation denied');
+ obs(2,false);
+ a(!rt.groupFor(vendor)&&[vendor,peer].every(id=>rt.activity(id).phase==='running'),'T5 release resumes both jobs');
+ items.createFor('npc:'+vendor,'roadside_mugwort',2,70);drain(550);
+ a(!rt.knownEvents(peer).length,'T5 actual scheduler resolves event after restock');
+ console.log('PASS NPC-004/T5 actual group formation, hold, join, information, affinity, resume and resolution');
+ }
+
+
+ // Existing production Society service selection/execution, with controlled
+ // activity snapshots and non-DOM UI stubs.
+ {
+ const {readFile}=await import('node:fs/promises');
+ const {runNpcAction}=await import('../src/core/npc-dialogue.js');
+ const part=await readFile(new URL('../src/gameplay/gameplay.part.js',import.meta.url),'utf8');
+ const defs=extendItemDefinitions({fixture_sword:{name:'Fixture',kind:'weapon',rarity:'common',value:8,price:8,dmg:1,rate:1,reach:1}});
+ const save={data:{v:1,money:50},write:()=>true},items=createItemRuntime(save,()=>defs),cook={id:'starter-cook-01',role:'folk'},vendor={id:'starter-vendor-01',role:'vendor'},guild={id:'starter-guild-01',role:'guild'},inn={id:'starter-inn-01',role:'inn'},smith={id:'starter-smith-01',role:'smith'},meal='starter_mushroom_stew';
+ items.initialize();items.seedMerchant('npc:'+vendor.id,'vendor');items.seedMerchant('npc:'+smith.id,'smith');items.registerActor('npc:'+cook.id);items.createFor('npc:'+cook.id,meal,1,70);items.registerOfferPolicy('fixture:meal',()=>true);
+ const lot=items.holdingsFor('npc:'+cook.id)[0].record.id;
+ a(items.commitOperation({operationId:'fixture:meal',kind:'offerUpdate',actorId:'npc:'+cook.id,payload:{policyId:'fixture:meal',definitionId:meal,customerBuyPrice:8,customerSellPrice:null,stockRecordIds:[lot],minimumQuality:0,expected:null,tick:540}}).ok,'T4 service fixture real stock');
+ const activities=new Map(),open=(id,place,phase='running',kind='work',travel=false)=>activities.set(id,{placeId:place,phase,kind,travel});
+ const folk={living:{managed:id=>activities.has(id),activity:id=>activities.get(id),requestChoices:()=>[],participationChoices:()=>[]},list:[]};
+ const Society=new Function('Inventory','ITEMS','Guild','INN_PRICE','Save','runNpcAction',part.slice(part.indexOf('var Society = class'),part.indexOf('var COL ='))+'\nreturn Society;')(items,defs,{state:{registered:false},readyList:()=>[]},3,save,runNpcAction);
+ const soc=new Society({ui:{say(){}},clock:{day:1,hour:9},folk,region:{places:{}}});soc.canInteract=()=>true;
+ open(cook.id,'restaurant','paused');const choice=soc.choices(cook).find(c=>c.id==='shop.buy');a(choice?.itemId===meal,'T4 restaurant actual service sale listed');
+ open(cook.id,'kitchen_market');a(!soc.choices(cook).length&&!soc.executeChoice(cook,choice).ok&&items.count(meal,'npc:'+cook.id)===1,'T4 away from service stale denied');
+ open(cook.id,'restaurant','paused');a(soc.executeChoice(cook,choice).ok&&items.count(meal)===1&&items.balance()===42&&items.balance('npc:'+cook.id)===8,'T4 real sale through production Society');
+ a(!soc.executeChoice(cook,choice).ok,'T4 stale sold out choice denied');
+ open(guild.id,'guild');a(soc.choices(guild).some(c=>c.id==='guild.register'),'T4 guild open');
+ open(guild.id,'home','running','rest');a(!soc.choices(guild).length,'T4 guild closed');
+ open(inn.id,'inn');a(soc.choices(inn).some(c=>c.id==='inn.sleep'),'T4 inn open');open(inn.id,'inn','running','rest');a(!soc.choices(inn).length,'T4 inn off-duty');
+ open(vendor.id,'market','running','travel',true);a(!soc.choices(vendor).length,'T4 travel not open');
+ open(smith.id,'workshop');a(soc.choices(smith).some(c=>c.id==='shop.buy'&&c.itemId==='fixture_sword'),'T4 smith existing stock service');
+ console.log('PASS NPC-004/T4 actual Society service choices, stale rejection and real restaurant sale');
+ }

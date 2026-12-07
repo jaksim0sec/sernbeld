@@ -13,7 +13,7 @@
 
 ## P1 · 안정화와 필수 검증
 
-- [ ] **생활형 NPC 통합 (NPC-004)** ([T1~T5 계획](../tasks/active/NPC-004.md)): 실제 공간/행동/모션/경제/사회 연결; 기존 WORLD-002, NPC, RENDER, ITEM 게이트와 점유권 유지 및 착수 전 조정. 계획만 등록, 구현·승인·검증 미착수.
+- [ ] **생활형 NPC 통합 (NPC-004)** ([T1~T5 기록](../tasks/active/NPC-004.md)): 35명 행동 권위·약초/식당 공급망·기존 영업·T5 사건/지식/관계/대화 논리 부분 연결. 실제 지형·모션·모든 직업 경제/그룹·공동 활동·7일/브라우저/실기기·성능 게이트 미완료; 기존 WORLD-002, NPC, RENDER, ITEM 검증 및 점유권 유지. 정식 밸런스/아트 승인 전.
 
 - [ ] **유골족 전투·조우·생태 품질 (BONE-001/T9–T11, 신규 3D 에셋 불필요)**: [T9 재조립·기존 무기 전투](../tasks/active/BONE-001.md#t9-implementation-and-validation-2026-12-05)의 실기기 입력 지연·전투 체감·시각 및 통합 게이트, [T10 지형 기반 군집·첫 조우](../tasks/active/BONE-001.md#t10--a--terrain-aware-placement-and-first-encounter-p0p1-reopens-t8), [T11 목적 기반 집단 행동](../tasks/active/BONE-001.md#t11--a--purpose-driven-population-behavior-p1). T8 실게임 게이트 계승.
 
