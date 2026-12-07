@@ -28,5 +28,5 @@
     "RENDER-001",
     "INFRA-001"
   ],
-  "next": "NPC-004/T4: first herb logistics and real-owned cargo walking projection implemented; actual scheduler/browser route, palm contact/LOD/clock gates, pick/put, second approved chain and functional services pending."
+  "next": "NPC-004/T4: first authored scheduler chain completed in controlled terrain including reload and retail; responsive dispatch and cargo walking implemented; real world route/contact, long-run gates, second approved chain, public services and pick/put pending."
 }

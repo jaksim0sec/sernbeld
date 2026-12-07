@@ -358,10 +358,14 @@ function withStarterManagedResidents(content,regionId,logistics){
       if(t)return {...t,nodeId:node.id};
      }
     }
+    // Keep loaded suppliers available during overlapping dispatch shifts.
+    if(npcId===supplier&&quantity(items,supplier)>0&&quantity(items,carrier)===0&&work(carrier,at,signals))
+     return routeTo(input,'herbalist',false,'dispatch');
     if(npcId===carrier){
      const market=scheduled(byId.get(merchant),at,signals);
      if(quantity(items,carrier)>0&&market[2]==='work'&&dropPlace(market[1]))return routeTo(input,dropPlace(market[1]),false,'drop');
      if(quantity(items,carrier)===0&&quantity(items,supplier)>0&&work(supplier,at,signals))return routeTo(input,'supply_pickup',false,'pickup');
+     if(quantity(items,carrier)===0&&work(supplier,at,signals)&&market[2]==='work')return routeTo(input,entry[1],false,'dispatch');
     }
    }
    const placeId=entry[1],restOnly=placeId==='home'||placeId==='rest'||placeId.startsWith('rest_')||entry[2]==='hide'||(entry[2]==='stand'&&!['guild','guard_gate','guard_hill'].includes(placeId));
@@ -407,9 +411,9 @@ function withStarterManagedResidents(content,regionId,logistics){
      return {ok:true,plan:{placeId:sites.from,activity:'work',reserve:true,command:{kind:'transfer',payload:{policyId:transferPolicy,recipientId:actor(sites.recipient),allocations:supply.allocations}}}};
     }},
     [wait]:{canComplete,plan(input){
-     if(input.npcId!==carrier)return fail('unsupported');
+     if(input.npcId!==carrier&&input.npcId!==supplier)return fail('unsupported');
      const t=target(input);
-     return t?.arrived&&['pickup','drop'].includes(t.logisticsKind)?{ok:true,plan:{placeId:t.placeId,activity:'wait'}}:fail('not_waiting');
+     return t?.arrived&&['pickup','drop','dispatch'].includes(t.logisticsKind)?{ok:true,plan:{placeId:t.placeId,activity:'wait'}}:fail('not_waiting');
     }}
    }:{}),
    starter_travel:{plan(input){const t=target(input);return !t?fail('unreachable'):t.arrived?fail('arrived'):{ok:true,plan:{route:t.route,placeId:t.placeId,activity:'travel',...(logistics&&input.npcId===carrier&&quantity(input.items,carrier)>0?{cargo:item}:{})}}}},

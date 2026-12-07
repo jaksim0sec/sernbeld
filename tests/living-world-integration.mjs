@@ -120,3 +120,41 @@ import {loadResidentCargoRegistry} from '../src/entities/character/gesture-regis
   a(sample.lh.every(Number.isFinite)&&sample.rh.every(Number.isFinite),'T4 carry sample finite');
   console.log('PASS NPC-004/T4 cargo eligibility, isolated asset cache and source sample');
  }
+
+import {createStarterRegion,createStarterLivingContent} from '../src/core/world-layout.js';
+import {buildLogicalRoute} from '../src/core/npc-movement.js';
+// Actual authored scheduler and shared ledger, with controlled route/harvest
+// adapters. This is not a production terrain or browser route gate.
+function runStarterDispatch(jump=1,reload=false){
+ const region=createStarterRegion({roads:[],landmarks:[],waypoints:[],teleports:[]}),supplier='starter-herbalist-01',carrier='starter-worker-farm-05',merchant='starter-vendor-01',item='roadside_mugwort',point=x=>({x,y:0,z:0});
+ const spots={herbalist:point(0),supply_pickup:point(2),market:point(12),supply_market:point(14),northTrade:point(20),supply_north:point(22),work_farm_05:point(30),...Object.fromEntries(region.gatherables.map((n,i)=>['gather_'+n.id,point(-3-i*2)]))};
+ const pos=(id,place)=>{const n=region.residents.find(n=>n.id===id),q=region.places[place==='home'?n.homePlace:place];return spots[place]??(q&&{x:q[0]*.01,y:0,z:q[1]*.01})};
+ const residents=region.residents.map(n=>({...n,position:pos(n.id,n.id===supplier?'herbalist':n.id===carrier?'work_farm_05':n.id===merchant?'market':'home')}));
+ const save={data:{v:1,money:50,picked:{}},write:()=>true},clock={day:1,hour:9},defs=extendItemDefinitions({}),items=createItemRuntime(save,()=>defs);
+ const opts={save,getDefinitions:()=>defs,regionId:region.id,clock,residents,places:Object.keys(region.places),content:createStarterLivingContent(region.id,{managedResidents:true,logistics:true}),
+  positionFor:({npcId,placeId})=>pos(npcId,placeId),
+  routeFor:({npcId,from,placeId,metersPerTick})=>{const to=pos(npcId,placeId);return to?buildLogicalRoute({regionId:region.id,from,to,metersPerTick,findPath:()=>[to],validateSegment:()=>true}):{ok:false}},
+  validateRoute:()=>true,conversationPair:()=>true,
+  configureItems(i){i.registerGatherSource(region.id+':gather',(q,d)=>q.actorId==='npc:'+supplier&&region.gatherables.some(n=>n.id===q.payload.nodeId)&&Math.abs(d.npcStates[supplier].logicalPosition.x-spots['gather_'+q.payload.nodeId].x)<.02?{definitionId:item,quantity:2,quality:70,respawnMs:600000}:null)}};
+ let rt=createLivingWorldRuntime(opts);
+ a(rt.ok&&residents.every(n=>rt.managed(n.id)),'T4 all authored residents active');
+ let pickup=null,delivery=null,loaded=false,restarted=false,saleAt=null;
+ const count=id=>items.count(item,'npc:'+id),money=()=>items.balance()+[supplier,carrier,merchant].reduce((n,id)=>n+items.balance('npc:'+id),0),initial=money();
+ for(let t=540;t<=640;t+=jump){
+  clock.hour=(t+.01)/60;
+  let r;for(let n=0;n<100;n++){r=rt.update();if(!r.ok||!r.pending)break;}
+  if(!r.ok||r.pending)throw Error('T4 scheduler drain: '+JSON.stringify(r));
+  if(count(carrier)>0){pickup??=t;loaded||=rt.activity(carrier)?.cargo===item;
+   if(reload&&!restarted){save.data=JSON.parse(JSON.stringify(save.data));rt=createLivingWorldRuntime(opts);a(rt.ok,'T4 real cargo survives reload');restarted=true;}}
+  if(count(merchant)>0)delivery??=t;
+  if(items.merchantOffers('npc:'+merchant).some(o=>o.definitionId===item&&o.stockRecordIds.length)){saleAt=t;break;}
+ }
+ a(pickup!==null&&delivery!==null&&saleAt!==null&&saleAt<=600,'T4 bounded scheduled supply chain '+JSON.stringify({pickup,delivery,saleAt}));
+ a(loaded&&(!reload||restarted),'T4 cargo presentation authority and requested reload exercised');
+ a(count(supplier)===0&&count(carrier)===0&&count(merchant)===2,'T4 no duplicate or stranded supply');
+ a(items.buyDefinition('npc:'+merchant,item).ok&&items.count(item)===1&&count(merchant)===1&&money()===initial,'T4 actual retail with silver conservation');
+ return {pickup,delivery,saleAt};
+}
+const dispatch=runStarterDispatch(),dispatchReload=runStarterDispatch(1,true),dispatchJump=runStarterDispatch(5);
+a(JSON.stringify(dispatch)===JSON.stringify(dispatchReload),'T4 mid-cargo reload preserves dispatch timeline');
+console.log('PASS NPC-004/T4 actual scheduler dispatch, retail, reload and clock sampling',dispatch,dispatchJump);
