@@ -223,3 +223,29 @@ a(region.places.kitchen_market&&region.places.kitchen_north,'registered distinct
 }
 
 console.log('PASS NPC-004/T4 kitchen supply and preparation policy');
+
+ // Actual scheduler kitchen chain; no manual handler invocation or state
+ // teleport after initialization. Routes and initial ingredient are fixtures.
+ {
+ const region=createStarterRegion({roads:[],landmarks:[],waypoints:[],teleports:[]}),vendor='starter-vendor-01',cook='starter-cook-01',food='wave_cap_mushroom',need='starter_kitchen_supply',point=x=>({x,y:0,z:0}),spots={market:point(0),kitchen_market:point(2),restaurant:point(10)};
+ const pos=(id,place)=>{const n=region.residents.find(n=>n.id===id),q=region.places[place==='home'?n.homePlace:place];return spots[place]??(q&&{x:q[0]*.01,y:0,z:q[1]*.01})};
+ const residents=region.residents.map(n=>({...n,position:pos(n.id,n.id===vendor?'market':n.id===cook?'restaurant':'home')}));
+ const save={data:{v:1,money:50,picked:{}},write:()=>true},clock={day:1,hour:9},defs=extendItemDefinitions({}),items=createItemRuntime(save,()=>defs);
+ const opts={save,getDefinitions:()=>defs,regionId:region.id,clock,residents,places:Object.keys(region.places),content:createStarterLivingContent(region.id,{managedResidents:true,logistics:true}),
+ positionFor:({npcId,placeId})=>pos(npcId,placeId),routeFor:({npcId,from,placeId,metersPerTick})=>{const to=pos(npcId,placeId);return to?buildLogicalRoute({regionId:region.id,from,to,metersPerTick,findPath:()=>[to],validateSegment:()=>true}):{ok:false}},validateRoute:()=>true,conversationPair:()=>true};
+ let rt=createLivingWorldRuntime(opts);a(rt.ok&&residents.every(n=>rt.managed(n.id)),'T4 kitchen actual runtime registered');
+ items.createFor(items.player,food,2,70);a(items.sellDefinition('npc:'+vendor,food).ok&&items.sellDefinition('npc:'+vendor,food).ok,'T4 real retail ingredient stock');
+ const money=()=>items.balance()+items.balance('npc:'+vendor)+items.balance('npc:'+cook),funds=money();
+ let got=null,done=null,reloaded=false;
+ for(let t=540;t<=650;t++){
+  clock.hour=(t+.01)/60;let r;for(let n=0;n<100;n++){r=rt.update();if(!r.ok||!r.pending)break;}
+  if(!r.ok||r.pending)throw Error('T4 kitchen scheduler '+JSON.stringify(r));
+  if(items.count(food,'npc:'+cook)>0&&got===null){
+   got=t;save.data=JSON.parse(JSON.stringify(save.data));rt=createLivingWorldRuntime(opts);a(rt.ok,'T4 kitchen cargo reload');reloaded=true;
+  }
+  if(save.data.npcStates[cook].lastActionResult?.actionId==='starter_kitchen_prepare'&&save.data.npcStates[cook].lastActionResult.ok){done=t;break;}
+ }
+ a(got!==null&&done!==null&&done<=650&&reloaded,'T4 kitchen actual scheduler completion');
+ a(items.count(food,'npc:'+vendor)===1&&items.count(food,'npc:'+cook)===0&&save.data.npcStates[cook].needs[need]===0&&money()===funds,'T4 ingredient consumption and silver conservation');
+ console.log('PASS NPC-004/T4 actual kitchen scheduler with reload',{got,done});
+ }

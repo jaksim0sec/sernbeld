@@ -28,5 +28,5 @@
     "RENDER-001",
     "INFRA-001"
   ],
-  "next": "NPC-004/T4: provisional second chain (player sale → merchant → cook → actual kitchen consumption) direct logic tests PASS; full scheduler cycle, actual world routes, functional services and remaining gates pending."
+  "next": "NPC-004/T4: two actual scheduler supply slices run in controlled terrain (herb retail and ingredient preparation); add actual functional public services, real-world route/contact, long-run and visual gates. Kitchen transfer and balancing provisional."
 }
