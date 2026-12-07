@@ -237,6 +237,7 @@
 @media (orientation:landscape) and (max-height:470px) and (max-width:640px){#bag .bag-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 
 /* World-space resident labels: perspective sizing; development status never displayed. */
-.labels > div { scale: var(--resident-label-scale,1); transform-origin: center bottom; }
+.labels > div { transform:translate(-50%,-100%) scale(var(--resident-label-scale,1)); transform-origin:center bottom; }
 .labels .npc-dev-status { display:none !important; }
 .labels .ambient-utterance { backdrop-filter:none; -webkit-backdrop-filter:none; background:rgba(29,34,43,.88); }
+.labels .ambient-utterance::after { background:rgba(29,34,43,.88); }

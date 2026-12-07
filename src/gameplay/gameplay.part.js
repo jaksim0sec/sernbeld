@@ -6492,7 +6492,7 @@ var Townsfolk = class {
         n.ch.setLOD(lod);
         n.lod = lod;
       }
-      const casts=d < (IS_MOBILE?7:SHADOW);
+      const casts=d < (typeof IS_MOBILE!=='undefined'&&IS_MOBILE?7:SHADOW);
       if(n.castsShadow!==casts){n.ch.setShadow(casts);n.castsShadow=casts;}
       n.ch.speed = n.speed;
       const speaker=this.groupSpeech?.get(n.def.id);
