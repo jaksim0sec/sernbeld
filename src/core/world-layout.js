@@ -288,8 +288,12 @@ function withStarterManagedResidents(content,regionId,logistics){
  }
  function jointPeer(input,{minRemaining=jointDuration,expectedJob=null}={}){
   const {npcId,npc,at,items}=input,p=items?.resident?.(carpenter);
-  if(npcId!==assistant||!work(assistant,at,{})||!work(carpenter,at,{})||p?.region!==regionId||p.phase!=='running'||p.activity!=='work'||p.placeId!=='carpenter'||!p.jobId||expectedJob&&p.jobId!==expectedJob||!Number.isSafeInteger(p.dueTick)||p.dueTick<=at+minRemaining)return null;
+  if(npcId!==assistant||!work(assistant,at,input.context?.regionSignals)||!work(carpenter,at,input.context?.regionSignals)||p?.region!==regionId||p.phase!=='running'||p.activity!=='work'||p.placeId!=='carpenter'||!p.jobId||expectedJob&&p.jobId!==expectedJob||!Number.isSafeInteger(p.dueTick)||p.dueTick<=at+minRemaining)return null;
   return p;
+ }
+ function farmRecipientReady(data){
+  const n=data.npcStates?.[cook],j=data.livingWorld?.scheduler?.find(j=>j.npcId===cook&&j.id===n?.currentAction?.id);
+  return j?.status==='running'&&!j.plan?.route&&j.plan?.activity==='work'&&j.plan?.placeId==='restaurant';
  }
  function farmSites(at,signals){return work(farmer,at,signals)&&work(cook,at,signals)?{from:farmSite,to:'restaurant',recipient:cook}:null;}
  function kitchenSites(at,signals){
@@ -340,7 +344,7 @@ function withStarterManagedResidents(content,regionId,logistics){
     const p=q.payload,w=data.livingWorld,e=data.itemEconomy;
     if(q.actorId!==actor(farmer)||p.recipientId!==actor(cook)||!Number.isSafeInteger(p.tick)||!w||!e||p.allocations?.length!==1||p.allocations[0].quantity!==1)return false;
     const sites=farmSites(p.tick,w.regionSignals?.[regionId]);
-    if(!sites||w.scheduler?.some(j=>j.npcId===cook&&j.plan?.route)||!e.records.some(r=>r.id===p.allocations[0].recordId&&r.definitionId===food&&r.recordType==='lot'))return false;
+    if(!sites||!farmRecipientReady(data)||!e.records.some(r=>r.id===p.allocations[0].recordId&&r.definitionId===food&&r.recordType==='lot'))return false;
     const owned=new Set(e.holdings.filter(h=>h.ownerId===actor(cook)&&h.location?.holderId===h.ownerId&&['inventory','storage'].includes(h.location.kind)).map(h=>h.itemRecordId));
     return !e.records.some(r=>owned.has(r.id)&&[food,meal].includes(r.definitionId))&&meets(farmer,data.npcStates?.[farmer],data.npcStates?.[cook],sites,adapters);
    });
@@ -430,7 +434,9 @@ function withStarterManagedResidents(content,regionId,logistics){
   {id:'work',type:'speak',speakerSlot:'npc',pages:[n.lines.day[0]],next:'end'},{id:'end',type:'end',mode:'topicHub'}]}));
  const eventTopic=(type,key,label,line)=>({id:'starter.personal.'+type,version:1,source:'event',topicId:'starter.topic.'+type,label,priority:50,eligibility:{regionIds:[regionId],conditions:[]},slots:[{id:'npc',kind:'npc'},{id:'player',kind:'player'}],eventBinding:{typeId:type,factRefs:[{alias:key,slotId:'npc',factKey:key}]},entryNode:'intro',memoryPolicy:'completion',nodes:[{id:'intro',type:'speak',speakerSlot:'npc',pages:[line],next:'end'},{id:'end',type:'end',mode:'topicHub'}]});
  const eventGroup=(type,key,tag,line,reply)=>({id:'starter.group.'+type,topic:'starter.topic.'+type,regionIds:[regionId],slots:[{id:'source',tags:[tag]},{id:'target',tags:[residentTag]}],eventTypeId:type,factRefs:[{key,slotId:'source',factKey:key}],turns:[{slotId:'source',text:line,duration:5},{slotId:'target',text:reply,duration:4}],participationIds:['starter.share.'+type]});
+ const roleGroup=(id,tags,lines)=>({id:'starter.group.'+id,topic:'starter.'+id,regionIds:[regionId],slots:tags.map((tag,i)=>({id:'p'+i,tags:['starter_'+tag]})),turns:lines.map((text,i)=>({slotId:'p'+i,text,duration:4}))});
  const ordinary=[
+  ...[["craft_trade",["craft","trade"],["물건을 맡길 때 용도를 알려 주면 작업이 수월하죠.","손님에게도 용도에 맞는 물건인지 먼저 확인해야겠어요."]],["inn_kitchen",["identity_inn","identity_cook"],["손님이 쉬고 싶어 하는지, 식사가 필요한지 먼저 물어보는 게 좋겠어요.","준비된 메뉴가 있는지 확인하고 안내할게요."]],["farm_market",["farm","transport","trade"],["수확물은 상태를 살핀 다음 옮겨야 해요.","짐을 받기 전에 수량과 갈 길을 확인할게.","시장에 닿으면 재고부터 다시 살펴야죠."]],["road_care",["identity_guild","identity_guard"],["길을 떠나는 사람에게 어디로 가는지 확인해요.","경비 안내가 바뀌면 출발 전에 살펴보는 게 좋겠어."]],["community_supply",["farm","transport","trade","identity_cook"],["먹을 재료는 잘 살펴서 보내야죠.","받은 짐은 잃어버리지 않게 확인할게.","가격과 재고도 맞춰 봐야겠네요.","주방에 도착한 재료만 쓸 수 있으니까요."]]].map(([id,tags,lines])=>roleGroup(id,tags,lines)),
   {id:'starter.group.trade',topic:'starter.trade',regionIds:[regionId],slots:[{id:'a',tags:['starter_trade']},{id:'b',tags:['starter_transport']}],turns:[{slotId:'a',text:'시장에 짐이 들어오면 먼저 재고부터 확인해야죠.',duration:4},{slotId:'b',text:'통로가 비어 있으면 옮기기 편해요.',duration:4}]},
   ...[2,3,4].map(size=>({id:'starter.group.neighbours.'+size,topic:'starter.neighbours',regionIds:[regionId],slots:Array.from({length:size},(_,i)=>({id:'n'+i,tags:[residentTag]})),turns:['오늘도 각자 맡은 일이 있겠죠.','일이 끝나면 광장에서 쉬어도 좋겠어요.','길이 좁은 곳에선 서로 비켜 줘요.','그럼 나중에 또 봐요.'].slice(0,size).map((text,i)=>({slotId:'n'+i,text,duration:4}))}))
  ];
@@ -451,7 +457,7 @@ function withStarterManagedResidents(content,regionId,logistics){
   profiles:residents.map(n=>{
    const prior=oldProfiles.get(n.id),group=starterOccupation(n),[responsibility,recovery]=starterTemperament[n.id];
    return {...prior,id:n.id,regionId,roleId:'starter_'+group,
-    tags:[...new Set([...(prior?.tags??[]),n.role,'starter_'+group,...(logistics?[residentTag,...(n.id===merchant?['starter_stock_witness']:n.id===guard?['starter_raid_witness']:[])]:[])])],
+    tags:[...new Set([...(prior?.tags??[]),n.role,'starter_'+group,...(logistics?[residentTag,...(['starter-inn-01','starter-cook-01','starter-guild-01','starter-guard-01'].includes(n.id)?['starter_identity_'+n.id.split('-')[1]]:[]),...(n.id===merchant?['starter_stock_witness']:n.id===guard?['starter_raid_witness']:[])]:[])])],
     name:n.name,personality:n.personality,occupation:n.title,
     needWeights:{...prior?.needWeights,[duty]:responsibility,[fatigue]:recovery,...(logistics&&n.id===cook?{[kitchenNeed]:1}:{})}};
   })
@@ -606,10 +612,13 @@ function withStarterManagedResidents(content,regionId,logistics){
      const t=target(input);if(!t?.arrived||t.logisticsKind!=='farm_harvest')return fail('not_at_crop');
      return {ok:true,plan:{placeId:t.placeId,activity:'work',command:{kind:'gather',payload:{sourceId:regionId+':gather',nodeId:t.nodeId,now:starterGatherNow(input.at),seed:(input.at*31+Number(t.nodeId.slice(-1))*997)>>>0}}}};
     }},
-    [farmDelivery]:{canComplete,plan(input){
+    [farmDelivery]:{peerRelationPolicyId:cooperation,canComplete(input){
+     const sites=farmSites(input.at,input.context.regionSignals),peer=input.items.resident?.(cook);
+     return input.npcId===farmer&&peer?.phase==='running'&&peer.activity==='work'&&peer.placeId==='restaurant'&&meets(farmer,input.npc,peer,sites,adapters)&&canComplete(input);
+    },plan(input){
      if(input.npcId!==farmer)return fail('unsupported');
      const sites=farmSites(input.at,input.context.regionSignals),peer=input.items.resident?.(cook);
-     if(!sites||quantity(input.items,cook,food)>0||quantity(input.items,cook,meal)>0||!meets(farmer,input.npc,peer,sites,adapters))return fail('kitchen_unavailable');
+     if(!sites||peer?.phase!=='running'||peer.activity!=='work'||peer.placeId!=='restaurant'||quantity(input.items,cook,food)>0||quantity(input.items,cook,meal)>0||!meets(farmer,input.npc,peer,sites,adapters))return fail('kitchen_unavailable');
      const supply=input.items.planSupply({actorId:actor(farmer),selector:{definitionId:food},quantity:1});
      if(!supply.ok)return fail('no_crop');
      return {ok:true,plan:{placeId:farmSite,activity:'work',reserve:true,command:{kind:'transfer',payload:{policyId:farmPolicy,recipientId:actor(cook),allocations:supply.allocations}}}};
