@@ -459,7 +459,7 @@ function withStarterManagedResidents(content,regionId,logistics){
     const peer=jointPeer(input);
     if(peer&&(last===undefined||at-last>=60)&&endpoint(carpenter,peer,'carpenter',adapters)){
      const t=routeTo(input,jointPlace,false,'joint');
-     if(t&&(!t.arrived||meets(npcId,npc,peer,{from:jointPlace,to:'carpenter',recipient:carpenter},adapters)))return t;
+     if(t&&(t.arrived?meets(npcId,npc,peer,{from:jointPlace,to:'carpenter',recipient:carpenter},adapters):Number.isSafeInteger(t.route?.duration)&&at+t.route.duration+jointDuration+1<peer.dueTick))return t;
     }
    }
    if(logistics&&items?.pickedAt&&items?.resident&&entry[2]==='work'){
@@ -588,7 +588,7 @@ function withStarterManagedResidents(content,regionId,logistics){
      return t?.arrived&&['pickup','drop','dispatch','kitchen_pickup'].includes(t.logisticsKind)?{ok:true,plan:{placeId:t.placeId,activity:'wait'}}:fail('not_waiting');
     }}
    }:{}),
-   starter_travel:{plan(input){const t=target(input);return !t?fail('unreachable'):t.arrived?fail('arrived'):{ok:true,plan:{route:t.route,placeId:t.placeId,activity:'travel',...(logistics&&input.npcId===carrier&&quantity(input.items,carrier)>0?{cargo:item}:logistics&&input.npcId===cook&&quantity(input.items,cook,food)>0?{cargo:food}:{})}}}},
+   starter_travel:{plan(input){const t=target(input);return !t?fail('unreachable'):t.arrived?fail('arrived'):{ok:true,plan:{route:t.route,placeId:t.placeId,activity:'travel',...(logistics&&[carrier,supplier].includes(input.npcId)&&quantity(input.items,input.npcId)>0?{cargo:item}:logistics&&input.npcId===cook&&quantity(input.items,cook,food)>0?{cargo:food}:{})}}}},
    starter_work:{canComplete,plan(input){const t=target(input);return !t?fail('unreachable'):!t.arrived?fail('not_arrived'):t.restOnly||t.logisticsKind?fail('off_duty'):{ok:true,plan:{placeId:t.placeId,activity:'work',needEffects:{[duty]:-28,[fatigue]:12}}}}},
    starter_rest:{canComplete,plan(input){const t=target(input);return !t?fail('unreachable'):!t.arrived?fail('not_arrived'):{ok:true,plan:{placeId:t.placeId,activity:'rest',needEffects:{[fatigue]:-30}}}}}
   };

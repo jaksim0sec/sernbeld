@@ -105,6 +105,7 @@ import {loadResidentCargoRegistry} from '../src/entities/character/gesture-regis
   const job={jobId:'courier-job',phase:'running',travel:true,cargo:'roadside_mugwort'};
   const selected=selectResidentGesture({activity:job,speed:2,time:1});
   a(selected?.id==='claude.carry.walkBox'&&selected.kind==='cargo','T4 live courier cargo chooses existing walkBox');
+  a(selectResidentGesture({activity:{...job,cargo:'wave_cap_mushroom'},speed:2,time:1})?.id==='claude.carry.walkBox','T4 real kitchen ingredient uses existing transport clip');
   for(const patch of [{cargo:null},{cargo:'unknown'},{phase:'paused'},{travel:false},{jobId:null}]){
    a(selectResidentGesture({activity:{...job,...patch},speed:2})===null,'T4 no cargo presentation for '+JSON.stringify(patch));
   }

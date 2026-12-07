@@ -9,7 +9,7 @@ const smooth=x=>{x=clamp(x);return x*x*(3-2*x)};
 export function selectResidentGesture({activity,social,contact,speed=0,time=0,seed=0}){
  if(!activity)return null;
  // The runtime's live ownership projection is the only cargo authority.
- if(activity.travel)return activity.phase==='running'&&activity.cargo==='roadside_mugwort'&&activity.jobId
+ if(activity.travel)return activity.phase==='running'&&['roadside_mugwort','wave_cap_mushroom'].includes(activity.cargo)&&activity.jobId
   ?{id:'claude.carry.walkBox',time,kind:'cargo'}:null;
  if(speed>.15)return null;
  if(social==='speaker')return {id:seed<.5?'claude.social.talk1':'claude.social.talk2',time,kind:'social'};
