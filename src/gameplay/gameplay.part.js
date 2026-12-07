@@ -4898,6 +4898,9 @@ var CameraRig = class {
   }
 };
 var KEY = "sernbeld.save.v1";
+// Fresh saves start with the smallest purse that still buys one common material at vendor retail (2 x value 1).
+// Legacy saves keep their silver; money beyond this comes from selling gathered goods or, later, quest credit.
+const START_SILVER = 2;
 var fresh = () => ({
   v: 1,
   pos: null,
@@ -4913,7 +4916,7 @@ var fresh = () => ({
   playtime: 0,
   met: {},
   clock: { day: 1, hour: 8 },
-  money: 4,
+  money: START_SILVER,
   guild: { registered: false, merit: 0, done: 0 },
   requests: [],
   board: null,
