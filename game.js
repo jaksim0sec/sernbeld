@@ -48498,6 +48498,21 @@ function createCutstoneBridge(scene, Lm) {
     }
   };
 }
+// Rate-limit complete shadow maps, while keeping moving casters live.
+function createShadowRefreshSchedule(){
+  let lastAt=-Infinity,lastX=0,lastZ=0,lastCut,dirty=true;
+  return {
+    invalidate(){dirty=true;},
+    due(now,interval,cut,x,z,yaw,extent){
+      const cx=x-Math.sin(yaw)*extent*.55,cz=z-Math.cos(yaw)*extent*.55;
+      const limit=extent*.1;
+      const moved=(cx-lastX)**2+(cz-lastZ)**2>=limit*limit;
+      if(!dirty&&cut===lastCut&&!moved&&now>=lastAt&&now-lastAt<interval-1e-6)return false;
+      dirty=false;lastAt=now;lastX=cx;lastZ=cz;lastCut=cut;
+      return true;
+    }
+  };
+}
 var SunShadow = class {
   constructor(scene, sunDir) {
     this.dir = sunDir;
@@ -49129,8 +49144,8 @@ var FADE = 16;
 // Graphics settings never alter interaction reach, collision, or game time.
 var GRAPHICS = Object.freeze({
   high: Object.freeze({dpr:CFG.dprMax, floor:IS_MOBILE ? .85 : 1, terrainSplit:.85, terrainCache:140, trees:1, grass:1, rocks:1, npcRange:105, npcDetail:1, shadowScale:1, shadowMs:IS_MOBILE ? 32 : 0}),
-  medium: Object.freeze({dpr:IS_MOBILE ? 1.25 : 1.5, floor:.75, terrainSplit:.76, terrainCache:120, trees:.86, grass:.85, rocks:.88, npcRange:100, npcDetail:.86, shadowScale:.5, shadowMs:0}),
-  low: Object.freeze({dpr:1, floor:.65, terrainSplit:.65, terrainCache:100, trees:.70, grass:.70, rocks:.75, npcRange:85, npcDetail:.70, shadowScale:.25, shadowMs:0})
+  medium: Object.freeze({dpr:IS_MOBILE ? 1.25 : 1.5, floor:.75, terrainSplit:.76, terrainCache:120, trees:.86, grass:.85, rocks:.88, npcRange:100, npcDetail:.86, shadowScale:.5, shadowMs:50}),
+  low: Object.freeze({dpr:1, floor:.65, terrainSplit:.65, terrainCache:100, trees:.70, grass:.70, rocks:.75, npcRange:85, npcDetail:.70, shadowScale:.25, shadowMs:66})
 });
 function graphicsKey(value) {
   return Object.hasOwn(GRAPHICS, value) ? value : IS_MOBILE ? "medium" : "high";
@@ -56219,6 +56234,27 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
 }
 // Peripheral vision: sample the already display-encoded framebuffer, not a
 // linear render target. This preserves the original painterly colors and MSAA.
+// Inscribe the hole inside the existing .74 discard radius; preserve UVs.
+function peripheralVisionRingData(){
+  const count=64,position=[],uv=[],index=[];
+  for(let i=0;i<count;i++){
+    const a=i*2*Math.PI/count,x=Math.cos(a),y=Math.sin(a);
+    const outer=1/Math.max(Math.abs(x),Math.abs(y));
+    for(const r of [.7399,outer]){
+      const px=x*r,py=y*r;
+      position.push(px,py,0);uv.push((px+1)*.5,(py+1)*.5);
+    }
+    const j=i*2,k=((i+1)%count)*2;
+    index.push(j,j+1,k+1,j,k+1,k);
+  }
+  return {position,uv,index};
+}
+function buildPeripheralVisionGeometry(){
+  const {position,uv,index}=peripheralVisionRingData(),g=new BufferGeometry();
+  g.setAttribute("position",new Float32BufferAttribute(position,3));
+  g.setAttribute("uv",new Float32BufferAttribute(uv,2));
+  g.setIndex(index);return g;
+}
 function createPeripheralVision(renderer,enabled=true){
   if(!enabled)return ()=>{};
   const size=new Vector2(),screen=new Scene(),screenCamera=new OrthographicCamera(-1,1,1,-1,0,1);
@@ -56243,7 +56279,7 @@ function createPeripheralVision(renderer,enabled=true){
         gl_FragColor=vec4(mix(center.rgb,soft,.65*edge),center.a);
       }`
   });
-  const quad=new Mesh(new PlaneGeometry(2,2),material);
+  const quad=new Mesh(buildPeripheralVisionGeometry(),material);
   quad.frustumCulled=false;screen.add(quad);
   return ()=>{
     if(renderer.getRenderTarget()!==null||renderer.getContext().isContextLost())return;
@@ -57072,6 +57108,7 @@ async function boot() {
   // Adaptive resolution: drop pixel ratio in steps when frames run long, recover when fast.
   let quality = GRAPHICS[graphicsKey(Save.data.settings.graphics)];
   const measureResolution=createAdaptiveDpr();
+  const shadowSchedule=createShadowRefreshSchedule();
   let dprCap = Math.min(devicePixelRatio || 1, quality.dpr), dprNow = dprCap;
   function applyGraphics(key, persist = true) {
     key = graphicsKey(key);
@@ -57083,6 +57120,7 @@ async function boot() {
     rocks.setQuality(quality);
     folk.quality = quality;
     sun.setResolution(CFG.shadowSize * quality.shadowScale);
+    shadowSchedule.invalidate();
     dprNow = Math.min(devicePixelRatio || 1, quality.dpr);
     measureResolution.reset();
     resize();
@@ -57147,7 +57185,7 @@ async function boot() {
   else if(!firstLaunch)screens.find(screen=>screen.name===lastScreen)?.restore();
   addEventListener("pagehide",()=>onScreenMutations(screenObserver.takeRecords()));
   rememberScreen();
-  let last = performance.now(), lastShadow = -Infinity, shadowCut = -1, nextGoal = -Infinity;
+  let last = performance.now(), nextGoal = -Infinity;
   // Combat is always framed from behind the character. A first-person player
   // returns to first person a moment after the fight; the saved choice is untouched.
   let cameraTarget={engaged:false,target:null},combatThird=false,calmTime=0;
@@ -57255,11 +57293,9 @@ async function boot() {
     gatherables.update(player.pos);
     explore.update();
     terrain.update(camera.position.x, camera.position.z, camera.position.y);
-    if (now - lastShadow >= quality.shadowMs || shadowCut !== player.teleportId) {
+    if (shadowSchedule.due(now,quality.shadowMs,player.teleportId,camera.position.x,camera.position.z,player.yaw,CFG.shadowExtent)) {
       sun.update(camera.position.x, camera.position.z, player.yaw);
       renderer.shadowMap.needsUpdate = true;
-      lastShadow = now;
-      shadowCut = player.teleportId;
     }
     forest.update(camera.position);
     rocks.update(camera.position);
