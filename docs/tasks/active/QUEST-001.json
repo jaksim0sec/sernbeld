@@ -1,0 +1,16 @@
+{
+  "id": "QUEST-001",
+  "status": "in_progress",
+  "baseline": "24b67c4731ec6325443fe93a804ae60da08b3f64",
+  "detail": "docs/tasks/active/QUEST-001.md",
+  "scope": [
+    "src/core/npc-quests.js",
+    "tests/npc-quests.mjs"
+  ],
+  "contracts": [],
+  "dependencies": [
+    "ITEM-001",
+    "NPC-004"
+  ],
+  "next": "QUEST-001/T2: 대화/Society 선택지, 대여자 콘텐츠, UI 표시 연결과 길드 의뢰판 병합 검토. 이번 기초 단계는 헤드리스. (shared-items.js/npc-scheduler.js 변경은 ITEM-001/NPC-004 점유 범위와 겹치므로 scope에 넣지 않고 상세 문서에 기록.)"
+}

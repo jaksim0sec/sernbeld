@@ -224,6 +224,28 @@ export function createItemRuntime(save,getDefinitions,events){
    w.balance=price;return true;
   });
  }
+ // Silver-only movement between two existing wallets under a registered policy (quest credit accept/repay). The
+ // policy must itself enforce state, amount and revision against the live save; the receipt only gives idempotency.
+ // Receipts can be pruned, so a policy has to be a compare-and-set on its own durable record, never on the receipt.
+ function registerSilverPolicy(id,validatePolicy){
+  if(!validId(id)||typeof validatePolicy!=='function'||silverPolicies.has(id))return fail('invalid');
+  silverPolicies.set(id,validatePolicy);return {ok:true};
+ }
+ function settleSilver(q){
+  if(!q||!validId(q.requestId)||!validId(q.policyId)||!validId(q.fromId)||!validId(q.toId)||q.fromId===q.toId||!safe(q.amount,1))return fail('invalid_request');
+  const prior=state().transactions.find(t=>t.request.requestId===q.requestId);if(prior)return equal(prior.request,q)?clone(prior.result):fail('request_id_conflict');
+  const policy=silverPolicies.get(q.policyId);if(!policy)return fail('unsupported');
+  return change(s=>{
+   const from=wallet(s,q.fromId),to=wallet(s,q.toId);
+   if(!from||!to)return fail('invalid');
+   if(from.balance<q.amount||!safe(to.balance+q.amount))return fail('funds');
+   let ok=false;try{ok=policy(clone(q),save.data)===true}catch{ok=false}
+   if(!ok)return fail('policy');
+   from.balance-=q.amount;to.balance+=q.amount;
+   const result={ok:true,requestId:q.requestId,amount:q.amount};
+   s.transactions.push({request:clone(q),result:clone(result)});return result;
+  });
+ }
  function trade(q){
   if(!q||!validId(q.requestId)||q.actorId===q.counterpartyId||!['buy','sell'].includes(q.action)||!safe(q.quantity,1)||!safe(q.expectedUnitPrice))return fail('invalid_request');
   const prior=state().transactions.find(t=>t.request.requestId===q.requestId);if(prior)return equal(prior.request,q)?clone(prior.result):fail('request_id_conflict');
@@ -307,7 +329,7 @@ export function createItemRuntime(save,getDefinitions,events){
   return change(s=>{if(s.reservations)s.reservations=s.reservations.filter(l=>l.id!==reservationId);return {ok:true}},{persist:true});
  }
  // Trusted code registers policy validators; production data cannot execute arbitrary handlers.
- const requestPolicies=new Map(),transferPolicies=new Map(), consumptionPolicies=new Map(), recipes=new Map(),marketPolicies=new Map(),gatherSources=new Map(),offerPolicies=new Map();
+ const requestPolicies=new Map(),silverPolicies=new Map(),transferPolicies=new Map(), consumptionPolicies=new Map(), recipes=new Map(),marketPolicies=new Map(),gatherSources=new Map(),offerPolicies=new Map();
  function registerGatherSource(id,resolve){
   if(!validId(id)||typeof resolve!=='function'||gatherSources.has(id))return fail('invalid');
   gatherSources.set(id,resolve);return {ok:true};
@@ -545,7 +567,7 @@ export function createItemRuntime(save,getDefinitions,events){
   balance(actor=player){return wallet(state(),actor)?.balance??0},
   credit(n){check(safe(n),'invalid credit');return change(s=>{const w=wallet(s,player);check(safe(w.balance+n),'wallet overflow');return w.balance+=n})},
   spend(n){check(safe(n),'invalid spend');return change(s=>{const w=wallet(s,player);if(w.balance<n)return false;w.balance-=n;return true})},
-  seedMerchant,seedWorkingCapital,trade,equipped,equip,findDefinitions,
+  seedMerchant,seedWorkingCapital,registerSilverPolicy,settleSilver,trade,equipped,equip,findDefinitions,
   registerActor(actor,kind='npc',balance=0){return change(s=>{ensureActor(s,actor,kind,balance);return true})},
   createFor(actor,id,n=1,quality=50){return change(s=>addTo(s,actor,id,n,quality),{persist:true})},
   merchantOffers(actor){return clone(state().offers.filter(o=>o.merchantId===actor))},

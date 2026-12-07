@@ -13,7 +13,7 @@ const clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
 const kinds=['consume','produce','purchase','transfer','gather','offerUpdate'];
 // All economic mutations run against an isolated copy through the existing shared-item runtime.
 // A slice persists exactly once; a failed outer write discards jobs, needs, locks and receipts together.
-export function createNpcScheduler({save,registry,getDefinitions,handlers={},configureItems=()=>{},onCommit=()=>{},validateRoute=()=>false,society=null,requests=null,participation=null,retryTicks=5}){
+export function createNpcScheduler({save,registry,getDefinitions,handlers={},configureItems=()=>{},onCommit=()=>{},validateRoute=()=>false,society=null,requests=null,quests=null,participation=null,retryTicks=5}){
  if(!tick(retryTicks)||retryTicks<1)throw Error('invalid retryTicks');
  const map=new Map(Object.entries(handlers));
  const behavior=createNpcBehavior(registry,map);
@@ -23,6 +23,7 @@ export function createNpcScheduler({save,registry,getDefinitions,handlers={},con
   if(!object(w)||w.version!==1||!tick(w.worldTick)||!tick(w.nextSerial)||w.nextSerial<1||!tick(w.seed)||!Array.isArray(w.scheduler))return false;
   if(society?.enabled()&&!society.valid(data))return false;
   if(requests?.enabled()&&!requests.valid(data))return false;
+  if(quests&&!quests.valid(data))return false;
   const actors=new Set(),jobIds=new Set();
   for(const j of w.scheduler){
    if(!object(j)||typeof j.id!=='string'||!registry.get('profiles',j.npcId)||!Object.hasOwn(data.npcStates??{},j.npcId)||(j.status!=='paused'&&(!tick(j.dueTick)||j.dueTick<w.worldTick))||actors.has(j.npcId)||jobIds.has(j.id)||!['decision','running','paused'].includes(j.status))return false;
@@ -256,6 +257,7 @@ export function createNpcScheduler({save,registry,getDefinitions,handlers={},con
    const socialDue=society?.nextDue(w)??Infinity, requestDue=requests?.nextDue(w)??Infinity;
    const pending=w.scheduler.filter(j=>j.status!=='paused'&&j.dueTick<=target).length+Number(socialDue<=target)+Number(requestDue<=target);
    if(!pending)w.worldTick=target;
+   quests?.sweep(d,w.worldTick);
    const first=w.scheduler[0],nextDue=Math.min(first&&first.status!=='paused'?first.dueTick:Infinity,socialDue,requestDue);
    const settledThrough=pending?Math.max(0,Math.min(w.worldTick,nextDue-1)):target;
    return {ok:true,processed,pending,settledThrough,worldTick:w.worldTick};
@@ -352,7 +354,12 @@ export function createNpcScheduler({save,registry,getDefinitions,handlers={},con
  }
  function requestChoices(npcId){if(!requests?.enabled()||!valid(save.data))return [];const draft=copy(save.data),items=createItemRuntime({data:draft},getDefinitions);return requests.choices(draft,items,npcId)}
  function executeRequest(npcId,choice){return requests?.enabled()?transact((d,items)=>requests.execute(d,items,npcId,choice)):fail('unsupported')}
+ const questCommand=run=>quests?transact((d,items)=>{const r=run(d,items);quests.sweep(d,d.livingWorld.worldTick);return r}):fail('unsupported');
+ function offerCredit(q){return questCommand(d=>quests.offer(d,q))}
+ function acceptCredit(q){return questCommand((d,items)=>quests.accept(d,items,q))}
+ function repayCredit(q){return questCommand((d,items)=>quests.repay(d,items,q))}
+ function questStatus(giverId){return quests&&valid(save.data)?quests.status(save.data,giverId):[]}
  function participationChoices(group){if(!participation||!valid(save.data))return [];const draft=copy(save.data),items=createItemRuntime({data:draft},getDefinitions);return participation.choices(draft,items,group)}
  function executeParticipation(group,choice){return participation?transact((d,items)=>participation.execute(d,items,group,choice)):fail('unsupported')}
- return {advanceTo,advanceClock,logicalPosition,presentationPosition,cancel,pause,resume,shareKnowledge,requestChoices,executeRequest,participationChoices,executeParticipation,snapshot:()=>valid(save.data)?copy(save.data.livingWorld.scheduler):null};
+ return {advanceTo,advanceClock,logicalPosition,presentationPosition,cancel,pause,resume,shareKnowledge,requestChoices,executeRequest,offerCredit,acceptCredit,repayCredit,questStatus,participationChoices,executeParticipation,snapshot:()=>valid(save.data)?copy(save.data.livingWorld.scheduler):null};
 }
