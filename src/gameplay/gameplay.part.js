@@ -2335,6 +2335,17 @@ var _p2 = new Vector3();
 var _s2 = new Vector3();
 var _c = new Color();
 var UP3 = new Vector3(0, 1, 0);
+// Render-only spatial batches: preserve selection order and physics IDs.
+function vegetationQuadrant(x,z,cx,cz){return Number(x>=cx)+2*Number(z>=cz);}
+function refreshVegetationBounds(mesh,pad=0){
+  mesh.visible=mesh.count>0;
+  if(mesh.visible){mesh.computeBoundingSphere();mesh.boundingSphere.radius+=pad;}
+}
+// A billboard turns about Y; its full swept volume is independent of the camera.
+function impostorBounds(t,cell){
+  const r=cell.z*t.s*.5;
+  return [t.x-r,t.y+YOFF*t.s,t.z-r,t.x+r,t.y+(YOFF+cell.w)*t.s,t.z+r];
+}
 var Forest = class {
   constructor(scene, renderer, trees, leafTex) {
     this.trees = trees;
@@ -2347,31 +2358,46 @@ var Forest = class {
     });
     this.bake = bakeImpostors(renderer, this.parts);
     const cap = IS_MOBILE ? 160 : 300, depth = leafDepthMaterial(leafTex);
-    this.near = this.parts.map((p) => {
-      const bark = new InstancedMesh(p.bark, p.barkMat, cap), leaves = new InstancedMesh(p.leaves, p.leafMat, cap);
-      for (const m of [bark, leaves]) {
-        m.castShadow = m.receiveShadow = true;
-        m.frustumCulled = false;
-        m.count = 0;
-        scene.add(m);
-      }
-      leaves.customDepthMaterial = depth;
-      leaves.setColorAt(0, _c.setRGB(1, 1, 1));
-      return { bark, leaves, cap };
-    });
-    const quad = new PlaneGeometry(1, 1).translate(0, 0.5, 0);
-    const geo = new InstancedBufferGeometry().copy(quad);
-    geo.instanceCount = trees.length;
-    const iPos = new Float32Array(trees.length * 4), iData = new Float32Array(trees.length * 4);
-    trees.forEach((t, i) => {
-      iPos.set([t.x, t.y, t.z, t.s], i * 4);
-      iData.set([t.v, t.hue, 0, 0], i * 4);
-    });
-    geo.setAttribute("iPos", new InstancedBufferAttribute(iPos, 4));
-    geo.setAttribute("iData", new InstancedBufferAttribute(iData, 4));
-    this.impostors = new Mesh(geo, impostorMaterial(this.bake));
-    this.impostors.frustumCulled = false;
-    scene.add(this.impostors);
+    this.near = this.parts.map((p) => ({
+      cap,slots:Array.from({length:4},()=>{
+        const bark=new InstancedMesh(p.bark,p.barkMat,cap),leaves=new InstancedMesh(p.leaves,p.leafMat,cap);
+        for(const m of [bark,leaves]){
+          m.castShadow=m.receiveShadow=true;m.count=0;m.visible=false;
+          scene.add(m);
+        }
+        leaves.customDepthMaterial=depth;
+        leaves.setColorAt(0,_c.setRGB(1,1,1));
+        return {bark,leaves};
+      })
+    }));
+    const quad=new PlaneGeometry(1,1).translate(0,.5,0);
+    this.impostorMat=impostorMaterial(this.bake);
+    this.impostors=[];
+    const chunks=new Map();
+    for(const t of trees){
+      const key=Math.floor(t.x/128)+":"+Math.floor(t.z/128);
+      if(!chunks.has(key))chunks.set(key,[]);
+      chunks.get(key).push(t);
+    }
+    for(const list of chunks.values()){
+      const geo=new InstancedBufferGeometry().copy(quad);
+      geo.instanceCount=list.length;
+      const iPos=new Float32Array(list.length*4),iData=new Float32Array(list.length*4);
+      const bounds=new Box3(),lo=new Vector3(),hi=new Vector3();
+      list.forEach((t,i)=>{
+        iPos.set([t.x,t.y,t.z,t.s],i*4);iData.set([t.v,t.hue,0,0],i*4);
+        const b=impostorBounds(t,this.bake.cells[t.v]);
+        bounds.expandByPoint(lo.set(b[0],b[1],b[2]));bounds.expandByPoint(hi.set(b[3],b[4],b[5]));
+      });
+      geo.setAttribute("iPos",new InstancedBufferAttribute(iPos,4));
+      geo.setAttribute("iData",new InstancedBufferAttribute(iData,4));
+      geo.boundingBox=bounds;geo.boundingSphere=bounds.getBoundingSphere(new Sphere());
+      geo.boundingSphere.radius+=.1; // Float32 instance rounding.
+      const mesh=new Mesh(geo,this.impostorMat);
+      mesh.matrixAutoUpdate=false;
+      scene.add(mesh);this.impostors.push(mesh);
+    }
+    quad.dispose();
     for (const [i,t] of trees.entries()) addCyl({ collisionId:(World.region?.id??"legacy-world")+":tree:"+i, x: t.x, z: t.z, r: (t.kind === 1 ? 0.26 : 0.34) * t.s + 0.1, y0: t.y - 1, y1: t.y + 5, climbable:false });
     this.last = [Infinity, Infinity];
     this.nearRange = NEAR;
@@ -2383,32 +2409,37 @@ var Forest = class {
       p.barkMat.uniforms.uFade.value.set(...fade);
       p.leafMat.uniforms.uFade.value.set(...fade);
     }
-    this.impostors.material.uniforms.uFade.value.set(...fade);
+    this.impostorMat.uniforms.uFade.value.set(...fade);
     this.last = [Infinity, Infinity];
   }
   update(cam) {
     if (Math.hypot(cam.x - this.last[0], cam.z - this.last[1]) < 10) return;
     this.last = [cam.x, cam.z];
-    for (const n of this.near) n.bark.count = n.leaves.count = 0;
-    this.grid.query(cam.x, cam.z, this.nearRange + 12, (t) => {
-      const n = this.near[t.v];
-      if (n.bark.count >= n.cap) return;
-      const i = n.bark.count++;
-      n.leaves.count++;
-      _q2.setFromAxisAngle(UP3, t.rot);
-      _m2.compose(_p2.set(t.x, t.y, t.z), _q2, _s2.set(t.s, t.s, t.s));
-      n.bark.setMatrixAt(i, _m2);
-      n.leaves.setMatrixAt(i, _m2);
-      const k = 0.92 + t.hue * 0.14;
-      n.leaves.setColorAt(i, _c.setRGB(k * (0.97 + t.hue * 0.05), k, k * (1.03 - t.hue * 0.08)));
+    const totals=this.near.map(()=>0);
+    for(const n of this.near)for(const slot of n.slots)slot.bark.count=slot.leaves.count=0;
+    this.grid.query(cam.x,cam.z,this.nearRange+12,(t)=>{
+      const n=this.near[t.v];
+      if(totals[t.v]>=n.cap)return;
+      totals[t.v]++;
+      const slot=n.slots[vegetationQuadrant(t.x,t.z,cam.x,cam.z)],i=slot.bark.count++;
+      slot.leaves.count++;
+      _q2.setFromAxisAngle(UP3,t.rot);
+      _m2.compose(_p2.set(t.x,t.y,t.z),_q2,_s2.set(t.s,t.s,t.s));
+      slot.bark.setMatrixAt(i,_m2);slot.leaves.setMatrixAt(i,_m2);
+      const k=.92+t.hue*.14;
+      slot.leaves.setColorAt(i,_c.setRGB(k*(.97+t.hue*.05),k,k*(1.03-t.hue*.08)));
     });
-    for (const n of this.near) {
-      n.bark.instanceMatrix.needsUpdate = n.leaves.instanceMatrix.needsUpdate = true;
-      if (n.leaves.instanceColor) n.leaves.instanceColor.needsUpdate = true;
+    for(const n of this.near)for(const slot of n.slots){
+      // Wind deforms the visible mesh after the CPU bounds are calculated.
+      for(const m of [slot.bark,slot.leaves]){
+        refreshVegetationBounds(m,2);
+        if(m.visible)m.instanceMatrix.needsUpdate=true;
+      }
+      if(slot.leaves.visible&&slot.leaves.instanceColor)slot.leaves.instanceColor.needsUpdate=true;
     }
   }
-  get nearCount() {
-    return this.near.reduce((a, n) => a + n.bark.count, 0);
+  get nearCount(){
+    return this.near.reduce((a,n)=>a+n.slots.reduce((b,slot)=>b+slot.bark.count,0),0);
   }
 };
 function buildGreatTree(L, leafTex) {
@@ -2582,36 +2613,89 @@ var NATURE_GRASS_PRESETS=Object.freeze([
  {tile:72,count:150000,fade:[20,31],flowers:5000},
  {tile:92,count:320000,fade:[28,41],flowers:9000}
 ]);
+// A seed cell can cross the camera-relative torus seam. Return both wrapped
+// intervals rather than culling the part that moved to the opposite edge.
+function grassWrappedSpans(lo,hi,center,tile){
+  lo-=.02;hi+=.02; // conservative Float32/mod rounding at boundaries
+  const half=tile*.5,cut=center-half;
+  const a=Math.floor((lo-cut)/tile),b=Math.floor((hi-cut)/tile);
+  if(a===b)return [[lo-a*tile,hi-a*tile]];
+  if(b===a+1)return [[lo-a*tile,cut+tile],[cut,hi-b*tile]];
+  return [[cut,cut+tile]];
+}
+function grassSeedBuckets(tile,count,rand,divisions=4){
+  const buckets=Array.from({length:divisions*divisions},()=>[]);
+  // Exactly the original RNG stream, with the original Float32 seed values.
+  for(let i=0;i<count;i++){
+    const x=Math.fround((rand()-.5)*tile),z=Math.fround((rand()-.5)*tile),
+      a=Math.fround(rand()),b=Math.fround(rand());
+    const ix=Math.max(0,Math.min(divisions-1,Math.floor((x/tile+.5)*divisions)));
+    const iz=Math.max(0,Math.min(divisions-1,Math.floor((z/tile+.5)*divisions)));
+    buckets[iz*divisions+ix].push(x,z,a,b);
+  }
+  return buckets.filter(a=>a.length).map(a=>{
+    let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity;
+    for(let i=0;i<a.length;i+=4){x0=Math.min(x0,a[i]);x1=Math.max(x1,a[i]);z0=Math.min(z0,a[i+1]);z1=Math.max(z1,a[i+1]);}
+    return {data:new Float32Array(a),x0,x1,z0,z1};
+  });
+}
 var Grass=class{
  constructor(scene){
-  this.scene=scene;this.meshes=[];this.preset=null;this.forward=new Vector3();
+  this.scene=scene;this.meshes=[];this.materials=[];this.preset=null;this.forward=new Vector3();
+  this.frustum=new Frustum();this.viewProjection=new Matrix4();this.bounds=new Box3();
   this.setQuality(GRAPHICS[IS_MOBILE?"medium":"high"]);
  }
  setQuality(q){
   const index=IS_MOBILE?(q.grass>=1?1:0):(q.grass>=1?2:q.grass>=.85?1:0);
   const preset=NATURE_GRASS_PRESETS[index];if(this.preset===preset)return;
-  for(const m of this.meshes){this.scene.remove(m);m.geometry.dispose();m.material.dispose();}
-  this.meshes=[];this.preset=preset;shared.uNatureFade.value.set(...preset.fade);
+  for(const m of this.meshes){this.scene.remove(m);m.geometry.dispose();}
+  for(const material of this.materials)material.dispose();
+  this.meshes=[];this.materials=[];this.preset=preset;shared.uNatureFade.value.set(...preset.fade);
   for(const flower of [false,true]){
    const tile=flower?Math.min(preset.tile,60):preset.tile,count=flower?preset.flowers:preset.count;
-   const geo=new InstancedBufferGeometry(),P=[],I=[];
+   const P=[],I=[];
    if(flower){P.push(-1,-1,0,1,-1,0,1,1,0,-1,1,0);I.push(0,1,2,0,2,3);}
    else{
     for(const t of [0,.28,.55,.8])P.push(-1,t,0,1,t,0);P.push(0,1,0);
     for(let s=0;s<3;s++){const a=s*2;I.push(a,a+1,a+3,a,a+3,a+2);}I.push(6,7,8);
    }
-   geo.setAttribute("position",new Float32BufferAttribute(P,3));geo.setIndex(I);
-   const rand=mulberry32(flower?77:11),a=new Float32Array(count*4);
-   for(let i=0;i<count;i++){a[i*4]=(rand()-.5)*tile;a[i*4+1]=(rand()-.5)*tile;a[i*4+2]=rand();a[i*4+3]=rand();}
-   geo.setAttribute("aInst",new InstancedBufferAttribute(a,4));geo.instanceCount=count;
-   const m=new Mesh(geo,grassMaterial(tile,flower));m.frustumCulled=false;m.receiveShadow=true;
-   this.scene.add(m);this.meshes.push(m);
+   const material=grassMaterial(tile,flower);this.materials.push(material);
+   for(const bucket of grassSeedBuckets(tile,count,mulberry32(flower?77:11))){
+    const geo=new InstancedBufferGeometry();
+    geo.setAttribute("position",new Float32BufferAttribute(P,3));geo.setIndex(I);
+    geo.setAttribute("aInst",new InstancedBufferAttribute(bucket.data,4));geo.instanceCount=bucket.data.length/4;
+    const m=new Mesh(geo,material);
+    // Bounds depend on the toroidal wrap; cull explicitly using all wrapped
+    // intervals and leave the original shader's exact per-blade masks intact.
+    m.frustumCulled=false;m.receiveShadow=true;m.matrixAutoUpdate=false;
+    m.userData.grassCell={x0:bucket.x0,x1:bucket.x1,z0:bucket.z0,z1:bucket.z1,tile};
+    this.scene.add(m);this.meshes.push(m);
+   }
   }
  }
  update(camera){
   camera.getWorldDirection(this.forward);
-  const f=this.forward,len=Math.hypot(f.x,f.z)||1,tile=this.preset.tile;
-  for(const m of this.meshes)m.material.uniforms.uGrassCenter.value.set(camera.position.x+f.x/len*tile*.15,camera.position.z+f.z/len*tile*.15);
+  this.frustum.setFromProjectionMatrix(this.viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+  const f=this.forward,len=Math.hypot(f.x,f.z)||1,tile=this.preset.tile,p=camera.position;
+  const cx=p.x+f.x/len*tile*.15,cz=p.z+f.z/len*tile*.15,fade=this.preset.fade[1],pad=2;
+  for(const material of this.materials)material.uniforms.uGrassCenter.value.set(cx,cz);
+  for(const m of this.meshes){
+    const cell=m.userData.grassCell;
+    let visible=false;
+    for(const [x0,x1] of grassWrappedSpans(cell.x0,cell.x1,cx,cell.tile)){
+      for(const [z0,z1] of grassWrappedSpans(cell.z0,cell.z1,cz,cell.tile)){
+        const dx=Math.max(0,x0-p.x,p.x-x1),dz=Math.max(0,z0-p.z,p.z-z1);
+        if(dx*dx+dz*dz>fade*fade)continue;
+        // Any root accepted by the shader lies within fade metres in 3D.
+        // Add conservative room for wind, height and billboard orientation.
+        this.bounds.min.set(x0-pad,p.y-fade-pad,z0-pad);
+        this.bounds.max.set(x1+pad,p.y+fade+pad,z1+pad);
+        if(this.frustum.intersectsBox(this.bounds)){visible=true;break;}
+      }
+      if(visible)break;
+    }
+    m.visible=visible;
+  }
  }
 };
 var RANGE = IS_MOBILE ? 140 : 200;
@@ -2666,14 +2750,15 @@ var Rocks = class {
   constructor(scene, rocks) {
     this.grid = new Grid2D(rocks, 64);
     const mat2 = rockMaterial(), cap = IS_MOBILE ? 500 : 900;
-    this.meshes = [0, 1, 2, 3].map((k) => {
-      const m = new InstancedMesh(rockGeometry(101 + k * 17), mat2, cap);
-      m.castShadow = m.receiveShadow = true;
-      m.frustumCulled = false;
-      m.count = 0;
-      m.geometry.computeBoundingBox();
-      scene.add(m);
-      return { m, cap };
+    this.meshes=[0,1,2,3].map(k=>{
+      const geometry=rockGeometry(101+k*17);
+      geometry.computeBoundingBox();
+      const slots=Array.from({length:4},()=>{
+        const m=new InstancedMesh(geometry,mat2,cap);
+        m.castShadow=m.receiveShadow=true;m.count=0;m.visible=false;
+        scene.add(m);return m;
+      });
+      return {m:slots[0],slots,cap};
     });
     // Register inexpensive bounds now; materialize exact geometry on query.
     for (const [i,r] of rocks.entries()) if(r.s>.8){
@@ -2699,14 +2784,20 @@ var Rocks = class {
   update(cam) {
     if (Math.hypot(cam.x - this.last[0], cam.z - this.last[1]) < 12) return;
     this.last = [cam.x, cam.z];
-    for (const o of this.meshes) o.m.count = 0;
-    this.grid.query(cam.x, cam.z, this.range, (r) => {
-      if (r.s < 0.6 && (r.x - cam.x) ** 2 + (r.z - cam.z) ** 2 > 70 * 70) return;
-      const o = this.meshes[r.v];
-      if (o.m.count >= o.cap) return;
-      o.m.setMatrixAt(o.m.count++,rockInstanceMatrix(r));
+    const totals=this.meshes.map(()=>0);
+    for(const o of this.meshes)for(const m of o.slots)m.count=0;
+    this.grid.query(cam.x,cam.z,this.range,(r)=>{
+      if(r.s<.6&&(r.x-cam.x)**2+(r.z-cam.z)**2>70*70)return;
+      const o=this.meshes[r.v];
+      if(totals[r.v]>=o.cap)return;
+      totals[r.v]++;
+      const m=o.slots[vegetationQuadrant(r.x,r.z,cam.x,cam.z)];
+      m.setMatrixAt(m.count++,rockInstanceMatrix(r));
     });
-    for (const o of this.meshes) o.m.instanceMatrix.needsUpdate = true;
+    for(const o of this.meshes)for(const m of o.slots){
+      refreshVegetationBounds(m,.1);
+      if(m.visible)m.instanceMatrix.needsUpdate=true;
+    }
   }
 };
 var RANGE2 = 90;

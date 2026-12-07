@@ -14,7 +14,7 @@ const groups = {
   clothing: ['studio-model', 'reference-hair', 'character-assembly', 'schoolyard-ik', 'schoolyard-motion',
     'character-tone', 'shirt-reference', 'shirt-recovery', 'shirt-runtime', 'pants-runtime', 'baker-boy-cap', 'garment-alignment', 'dev-validation']
     .map(name => ['tests/' + name + '.mjs']),
-  world: [['tests/camera-comfort.mjs'], ['tests/player-physics.mjs'], ['tests/world-performance.mjs'], ['tests/living-world-performance.mjs'], ['tests/world-playability.mjs','--no-browser']],
+  world: [['tests/camera-comfort.mjs'], ['tests/player-physics.mjs'], ['tests/world-performance.mjs'], ['tests/vegetation-culling.mjs'], ['tests/living-world-performance.mjs'], ['tests/world-playability.mjs','--no-browser']],
   browser: [
     ['tests/lab-encounter-browser.mjs'], ['tests/serneld-browser.mjs'],
     ['tests/npc-dialogue-browser.mjs'], ['tests/character-assets.mjs'], ['tests/character-webgl.mjs'],

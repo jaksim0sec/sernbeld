@@ -60,3 +60,9 @@ BONE-001, HAIR-11260710, GARMENT-001 및 기타 관련 점유 조정 후, 실제
 
 ### 2026-12-08 — coordinated NPC simulation work
 - User-requested runtime update in owned gameplay/bundle/PWA paths; no material, model or shader change. See NPC-11252115 latest entry for tests and remaining device/visual gates.
+
+
+### 2026-12-08 — Vegetation performance (user T1/T2; NPC excluded)
+- Baseline `ee263ae3b18a01a1afb1f6a66e4991434e916071`. T1: 128m billboard chunks use conservative camera-independent swept bounds; nearby tree and rock instances retain original per-variant selection/caps, transforms, colliders and IDs, with four render-only spatial groups and conservative wind bounds. Main and shadow frusta cull separately; no camera-only visibility restriction on casters.
+- T2: preserve original grass/flower RNG stream, density, toroidal wrapping, shaders and quality counts; split seeds into 4×4 buckets per material and conservatively reject out-of-range/off-frustum wrapped bounds, including both sides of seams. Static height/mask baking deferred pending visual and GPU profiling. More draw calls are a tradeoff; measure actual GPU/frame time before claiming improvement.
+- Validation: source syntax, exact generated suffix parity, isolated regression (all original seed tuples retained, 20,000 randomized wrap cases, quadrant and billboard bounds) PASS in V8. Browser/WebGL visual continuity, actual mobile FPS/CPU/GPU, full CI/deployment NOT RUN. PWA 332. Existing NPC/runtime and rendering quality gates retained. See [regression](../../../tests/vegetation-culling.mjs).
