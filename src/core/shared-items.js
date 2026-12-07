@@ -29,6 +29,8 @@ export const itemDefinitionGrade=rarity=>getGrade(Object.hasOwn(legacyGradeIds,r
 export const tagRegistry=Object.freeze([...new Set(Object.values(herbs).flatMap(h=>h[4]))]);
 export const statRegistry=Object.freeze(['dmg','rate','reach']);
 export const capabilityRegistry=Object.freeze({ingredient:{implementationState:'planned',effectHandlerId:null},equip:{implementationState:'available',effectHandlerId:'equip'}});
+// Has this actor ever completed this recipe? Live receipts plus the folded summary of pruned ones.
+export const hasProduced=(economy,actorId,recipeId)=>(economy?.receiptSummary?.produced?.[actorId]?.[recipeId]??0)>0||economy?.transactions?.some(t=>t.request?.kind==='produce'&&t.request.actorId===actorId&&t.request.payload?.recipeId===recipeId&&t.result?.ok)===true;
 export function extendItemDefinitions(items){
  for(const [id,definition] of Object.entries({"starter_woven_cloth":{"name":"직조 천","desc":"직조 천 · 공방에서 실제 가공한 재료","kind":"material","rarity":"common","value":3,"category":"household","tags":[],"icon":{"svgPath":"M4 4H20V20H4ZM4 8H20M4 12H20M4 16H20M8 4V20M12 4V20M16 4V20"}},"starter_dried_mugwort":{"name":"말린 길뚝쑥","desc":"말린 길뚝쑥 · 공방에서 실제 가공한 재료","kind":"material","rarity":"common","value":3,"category":"household","tags":[],"icon":{"svgPath":"M5 20L18 4M7 17Q2 7 11 9M10 14Q20 17 19 8M13 10Q7 3 15 3"}},"starter_polishing_stone":{"name":"연마석","desc":"연마석 · 공방에서 실제 가공한 재료","kind":"material","rarity":"common","value":3,"category":"household","tags":[],"icon":{"svgPath":"M3 17L7 6L17 4L22 12L19 19L8 21ZM7 6L12 14L22 12M12 14L8 21"}}}))if(!Object.hasOwn(items,id))items[id]=definition;
  // NPC-004/T4 occupation goods. One definition per shop/workshop/stall product; icons are provisional SVG placeholders.
@@ -157,9 +159,24 @@ export function createItemRuntime(save,getDefinitions,events){
   root.itemAcquiredAt={...old,...Object.fromEntries(gained.map(([id])=>[id,stamp]))};
  }
  let writing=false;
+ // Receipt retention. Transactions are idempotency receipts; NPC operation ids are monotonic job ids and player trade ids
+ // include a monotonic receipt count, so a pruned receipt can never be legitimately replayed. Without a bound, an
+ // economy with producing NPCs grew the save by ~140 KB per game day and slowed every scheduler slice. Before dropping,
+ // produce history is folded into `receiptSummary.produced`, which hasProduced() reads together with the live receipts.
+ const RECEIPT_LIMIT=200,RECEIPT_KEEP=120;
+ function compactReceipts(s){
+  if(s.transactions.length<=RECEIPT_LIMIT)return;
+  const drop=s.transactions.length-RECEIPT_KEEP,old=s.transactions.splice(0,drop),sum=s.receiptSummary??={produced:{},pruned:0};
+  for(const t of old)if(t.request?.kind==='produce'&&t.result?.ok&&typeof t.request.actorId==='string'&&typeof t.request.payload?.recipeId==='string'){
+   const by=sum.produced[t.request.actorId]??={};by[t.request.payload.recipeId]=(by[t.request.payload.recipeId]??0)+1;
+  }
+  sum.pruned+=old.length;
+ }
+ const receiptTotal=s=>(s.receiptSummary?.pruned??0)+s.transactions.length;
  function change(fn,{persist=false,event=null,updateRoot=null}={}){
   if(writing)return {ok:false,reason:'busy'};
   const previous=state(),s=clone(previous),res=fn(s);if(res===false||res?.ok===false)return res;
+  compactReceipts(s);
   validate(s);
   const root=save.data, before=persist?clone(root):null;
   try{
@@ -224,7 +241,7 @@ export function createItemRuntime(save,getDefinitions,events){
   const rid=action==='buy'?o?.stockRecordIds.find(rid=>record(s,rid)&&free(s,record(s,rid))>0):s.records.find(r=>free(s,r)>0&&r.definitionId===id&&r.usageType!=='permanent'&&r.quality>=(o?.minimumQuality??0)&&available(holding(s,r.id),player))?.id;
   const price=action==='buy'?o?.customerBuyPrice:o?.customerSellPrice;
   if(!rid||price==null)return fail('unavailable');
-  return trade({requestId:'trade:'+s.nextSerial+':'+s.transactions.length,actorId:player,counterpartyId:merchant,action,itemRecordId:rid,quantity:1,expectedUnitPrice:price});
+  return trade({requestId:'trade:'+s.nextSerial+':'+receiptTotal(s),actorId:player,counterpartyId:merchant,action,itemRecordId:rid,quantity:1,expectedUnitPrice:price});
  }
  // Read-only allocation plan. Market access is explicitly supplied by the caller.
  function planSupply({actorId,selector={},quantity=selector.quantity??1,sourceKinds=['owned'],constraints={}}={}){

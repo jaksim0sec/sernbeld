@@ -1,4 +1,4 @@
-import {createItemRuntime} from './shared-items.js';
+import {createItemRuntime,hasProduced} from './shared-items.js';
 import {applyNpcRelation} from './npc-participation.js';
 import {createNpcBehavior,projectNeeds} from './npc-behavior.js';
 import {validLogicalRoute,positionOnRoute,sampleLogicalRoute,samePosition,gameClockTick} from './npc-movement.js';
@@ -69,7 +69,7 @@ export function createNpcScheduler({save,registry,getDefinitions,handlers={},con
  }
  const readItems=(items,d)=>({planSupply:q=>items.planSupply(q),holdingsFor:a=>items.holdingsFor(a),balance:a=>items.balance(a),merchantOffers:a=>items.merchantOffers(a),
   pickedAt:id=>d.picked?.[id]??null,
-  produced:(id,recipeId)=>d.itemEconomy?.transactions?.some(t=>t.request?.kind==='produce'&&t.request.actorId==='npc:'+id&&t.request.payload?.recipeId===recipeId&&t.result?.ok)===true,
+  produced:(id,recipeId)=>hasProduced(d.itemEconomy,'npc:'+id,recipeId),
   knownEvents:id=>society?.knownEvents(d,id)??[],
   resident(id){
    const n=d.npcStates?.[id],j=d.livingWorld.scheduler.find(j=>j.npcId===id);

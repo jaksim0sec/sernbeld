@@ -1,5 +1,6 @@
 import {serneldRaidHours} from './serneld-content.js';
 import {migrateKaelLocation} from './world-location-migration.js';
+import {hasProduced as ledgerHasProduced} from './shared-items.js';
 
 import {createTownV14Layout,townV14BuildingAnchor,townV14BuildingCandidates} from '../world/town-v14.js';
 function starterResidents(){
@@ -315,7 +316,7 @@ function withStarterManagedResidents(content,regionId,logistics){
  const quantity=(items,id,definition=item)=>items.holdingsFor(actor(id)).filter(x=>x.record.definitionId===definition&&x.record.recordType==='lot'&&['inventory','storage'].includes(x.holding.location.kind)).reduce((n,x)=>n+x.record.quantity,0);
  const batch=2;
  const ownedCount=(data,id,definition)=>{const e=data.itemEconomy,owned=new Set(e.holdings.filter(h=>h.ownerId===actor(id)&&h.location?.holderId===h.ownerId&&['inventory','storage'].includes(h.location.kind)).map(h=>h.itemRecordId));return e.records.filter(r=>owned.has(r.id)&&r.definitionId===definition&&r.recordType==='lot').reduce((a,r)=>a+r.quantity,0)};
- const hasProduced=(data,id,recipe)=>data.itemEconomy.transactions.some(t=>t.request?.kind==='produce'&&t.request.actorId===actor(id)&&t.request.payload?.recipeId===recipe&&t.result?.ok);
+ const hasProduced=(data,id,recipe)=>ledgerHasProduced(data.itemEconomy,actor(id),recipe);
  const peerWorking=(data,id,place)=>{const n=data.npcStates?.[id],j=data.livingWorld?.scheduler?.find(j=>j.npcId===id&&j.id===n?.currentAction?.id);return j?.status==='running'&&!j.plan?.route&&j.plan?.activity==='work'&&j.plan?.placeId===place};
  const craftSites=(id,at,signals)=>{const market=scheduled(byId.get(merchant),at,signals),c=craftById.get(id),to=market[1]==='market'?craftSlotKey('craft_market',c):market[1]==='northTrade'?craftSlotKey('craft_north',c):null;return to&&market[2]==='work'&&work(id,at,signals)?{from:market[1],to,recipient:id}:null};
  const dropPlace=place=>place==='market'?'supply_market':place==='northTrade'?'supply_north':null;
@@ -415,7 +416,7 @@ function withStarterManagedResidents(content,regionId,logistics){
     const owned=new Set(e.holdings.filter(h=>h.ownerId===actor(cook)&&h.location?.holderId===h.ownerId&&['inventory','storage'].includes(h.location.kind)).map(h=>h.itemRecordId));
     // One provisional bootstrap ingredient; subsequent service revenue pays
     // the supplier through ordinary reserved market purchases.
-    if(e.transactions.some(t=>t.request?.kind==='produce'&&t.request.actorId===actor(cook)&&t.request.payload?.recipeId===mealRecipe&&t.result?.ok))return false;
+    if(ledgerHasProduced(e,actor(cook),mealRecipe))return false;
     return !e.records.some(r=>owned.has(r.id)&&[food,meal].includes(r.definitionId))&&meets(merchant,data.npcStates?.[merchant],data.npcStates?.[cook],sites,adapters);
    });
    items.registerMarketPolicy(marketPolicy,(q,data)=>{

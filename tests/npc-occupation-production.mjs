@@ -2,7 +2,7 @@
 // merchant stock -> pickup -> produce -> own shop listing -> player purchase. Geometry is a controlled
 // fixture (positions only); ownership, silver, recipes and offers all go through the shared item runtime.
 import {createLivingWorldRuntime} from '../src/core/living-world-runtime.js';
-import {createItemRuntime,extendItemDefinitions} from '../src/core/shared-items.js';
+import {createItemRuntime,extendItemDefinitions,hasProduced} from '../src/core/shared-items.js';
 import {buildLogicalRoute} from '../src/core/npc-movement.js';
 import {createStarterRegion,createStarterLivingContent,STARTER_CRAFT_JOBS,STARTER_PRODUCTION_PLACES,STARTER_GOODS_NAMES,STARTER_INPUT_NAMES} from '../src/core/world-layout.js';
 import {readFile} from 'node:fs/promises';
@@ -131,5 +131,27 @@ a(!graphs.get('starter-guard-01').nodes.some(n=>n.id==='goods'),'non-producing r
  a(soc.choices(def).some(x=>x.id==='shop.buy'&&x.itemId===c.output),'open stall sells its own product');
  open(c.id,'home');a(!soc.choices(def).some(x=>x.id==='shop.buy'),'closed away from workplace');
  a(!soc.choices({id:'starter-guard-01',role:'folk'}).some(x=>x.id==='shop.buy'),'non-producing resident offers no shop');
+}
+
+// Item ledger retention: receipts are bounded, produce history survives pruning, and player trades never collide.
+{
+ const save={data:{v:1,money:0},write:()=>true},defs=extendItemDefinitions(baseMaterials()),items=createItemRuntime(save,()=>defs);
+ items.initialize();items.seedMerchant('npc:ledger-merchant','vendor');
+ const e=save.data.itemEconomy;
+ for(let i=0;i<260;i++)e.transactions.push({request:{requestId:'fixture:'+i,kind:'produce',actorId:'npc:fixture-maker',payload:{recipeId:'fixture:recipe'}},result:{ok:true}});
+ a(!hasProduced(e,'npc:fixture-maker','fixture:other')&&hasProduced(e,'npc:fixture-maker','fixture:recipe'),'history visible before pruning');
+ items.add('wool',1);
+ a(save.data.itemEconomy.transactions.length<=120,'receipts pruned to the keep window '+save.data.itemEconomy.transactions.length);
+ a(hasProduced(save.data.itemEconomy,'npc:fixture-maker','fixture:recipe')&&save.data.itemEconomy.receiptSummary.pruned>=140,'produce history folded into the summary');
+ a(!hasProduced(save.data.itemEconomy,'npc:fixture-maker','fixture:other')&&!hasProduced(save.data.itemEconomy,'npc:nobody','fixture:recipe'),'summary does not invent history');
+ for(let i=0;i<260;i++){
+  items.createFor(items.player,'wool',1,70);
+  a(items.sellDefinition('npc:ledger-merchant','wool').ok,'trade ids stay unique across pruning (sell '+i+')');
+  save.data.itemEconomy.wallets.find(w=>w.ownerId==='player:local').balance+=10;
+  a(items.buyDefinition('npc:ledger-merchant','wool').ok,'trade ids stay unique across pruning (buy '+i+')');
+ }
+ a(save.data.itemEconomy.transactions.length<=200,'receipts stay bounded under sustained trading');
+ const recent=save.data.itemEconomy.transactions.at(-1);
+ a(JSON.stringify(createItemRuntime(save,()=>defs).snapshot().transactions.at(-1))===JSON.stringify(recent),'recent receipts are retained for idempotent replay');
 }
 console.log('PASS NPC-004/T4 occupation economy: '+checks+' checks, '+STARTER_CRAFT_JOBS.length+' workers listed by tick '+latest+', player purchases '+bought);
