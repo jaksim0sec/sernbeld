@@ -28,5 +28,5 @@
     "RENDER-001",
     "INFRA-001"
   ],
-  "next": "NPC-004/T4: first scheduler supply chain Node PASS, capacity contention direct checks PASS; actual browser terrain/contact, long-run gates, pick/put, second approved supply and services pending."
+  "next": "NPC-004/T4: provisional second chain (player sale → merchant → cook → actual kitchen consumption) direct logic tests PASS; full scheduler cycle, actual world routes, functional services and remaining gates pending."
 }

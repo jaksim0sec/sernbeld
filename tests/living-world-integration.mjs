@@ -190,3 +190,36 @@ console.log('PASS NPC-004/T4 actual scheduler dispatch, retail, reload and clock
  a(items.count(item)+owned(carrier)+owned(merchant)+owned(supplier)===4&&money()===sum,'T4 no item or silver duplication under contention');
  console.log('PASS NPC-004/T4 concurrent player sale and reserved NPC supply (11 checks)');
  }
+
+// NPC-004/T4: provisional kitchen procurement and actual consumption, controlled endpoints.
+
+{
+const region=createStarterRegion({roads:[],landmarks:[],waypoints:[],teleports:[]});
+const id=region.id,cook='starter-cook-01',vendor='starter-vendor-01',food='wave_cap_mushroom',owner='npc:'+vendor,customer='npc:'+cook,need='starter_kitchen_supply';
+const content=createStarterLivingContent(id,{managedResidents:true,logistics:true});
+const spots={market:{x:0,y:0,z:0},kitchen_market:{x:2,y:0,z:0},restaurant:{x:10,y:0,z:0}};
+const save={data:{v:1,money:50,livingWorld:{worldTick:540,regionSignals:{[id]:{}},scheduler:[]},npcStates:{[vendor]:{region:id,logicalPosition:spots.market},[cook]:{region:id,logicalPosition:spots.kitchen_market,needs:{[need]:60}}}},write:()=>true};
+const defs=extendItemDefinitions({}),items=createItemRuntime(save,()=>defs);items.initialize();items.seedMerchant(owner,'vendor');items.registerActor(customer);items.createFor(items.player,food,2,70);
+let blocked=false;const adapters={positionFor:({placeId})=>spots[placeId],routeFor:({from,placeId})=>({ok:true,route:{length:Math.abs(from.x-spots[placeId].x)}}),metersPerTick:2.25,canHandoff:()=>!blocked};
+content.configureItems(items,adapters);
+const handlers=content.bindHandlers(adapters),read={...items,resident:n=>save.data.npcStates[n],pickedAt:()=>null};
+const input=n=>({npcId:n,actorId:'npc:'+n,npc:save.data.npcStates[n],items:read,at:540,context:{regionSignals:{}}});
+const plan=()=>handlers.starter_kitchen_provision.plan(input(vendor));
+const prep=()=>handlers.starter_kitchen_prepare.plan(input(cook));
+const cmd=(n,p,id)=>({operationId:id,actorId:'npc:'+n,kind:p.plan.command.kind,payload:{...p.plan.command.payload,tick:540}});
+const total=()=>items.balance()+items.balance(owner)+items.balance(customer),silver=total();
+a(!plan().ok,'no stock, no provision');a(items.sellDefinition(owner,food).ok,'player sells real ingredient');a(items.sellDefinition(owner,food).ok,'second real ingredient');
+a(plan().ok,'real ingredient provision');let c=cmd(vendor,plan(),'kitchen:dispatch');
+blocked=true;a(!items.canExecute(c).ok,'blocked provision');blocked=false;
+a(items.reserve({operationId:c.operationId,actorId:c.actorId,allocations:c.payload.allocations,expiresAt:542,tick:540,policyId:c.payload.policyId}).ok,'reserve real ingredient');
+a(items.commitOperation({...c,payload:{...c.payload,reservationId:c.operationId}}).ok&&items.count(food,customer)===1,'actual transfer');
+a(!plan().ok,'no duplicate provision');a(!prep().ok,'not at kitchen');
+save.data.npcStates[cook].logicalPosition=spots.restaurant;
+a(prep().ok,'actual prepare');const use=cmd(cook,prep(),'kitchen:use'),before=JSON.stringify(save.data);
+save.write=()=>false;a(!items.commitOperation(use).ok&&JSON.stringify(save.data)===before,'rollback');save.write=()=>true;
+a(items.commitOperation(use).ok&&items.count(food,customer)===0&&save.data.npcStates[cook].needs[need]===0,'real ingredient consumed, need changed');
+a(!prep().ok&&items.count(food,owner)===1&&total()===silver,'no fake goods or silver');
+a(region.places.kitchen_market&&region.places.kitchen_north,'registered distinct pickup locations');
+}
+
+console.log('PASS NPC-004/T4 kitchen supply and preparation policy');
