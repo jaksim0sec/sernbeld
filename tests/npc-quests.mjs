@@ -74,6 +74,12 @@ const at=(x,t)=>x.s.advanceTo(t).ok;
  a(x.items.settleSilver({requestId:'f:2',policyId:'none',fromId:'npc:a',toId:x.items.player,amount:1}).reason==='unsupported','unknown policy');
  a(x.items.settleSilver({requestId:'f:3',policyId:'quest:credit',fromId:x.items.player,toId:'npc:a',amount:999}).reason==='funds','wallet sufficiency enforced by the ledger');
 }
+// A foreign policy already registered under the credit id makes accept fail closed instead of skipping the checks.
+{
+ const x=make({v:1,money:5}),q=x.s.offerCredit(offer).quest,items=createItemRuntime({data:x.save.data,write:()=>true},()=>defs);
+ items.registerSilverPolicy('quest:credit',()=>true);
+ a(quests.accept(x.save.data,items,{questId:q.id,revision:1,requestId:'c:1'}).reason==='policy_conflict'&&x.items.balance()===5,'foreign policy under the credit id fails closed');
+}
 // Lender with no silver: clean refusal, nothing changes.
 {
  const x=make({v:1,money:5},{lender:4}),q=x.s.offerCredit(offer).quest,snap=JSON.stringify(x.save.data);

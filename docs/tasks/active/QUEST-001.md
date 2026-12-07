@@ -13,7 +13,7 @@
 | 대여자 은화 부족, 저장 실패 원자 롤백, 재시작 중간 상태, 레거시 로드 | 위 테스트 | PASS |
 | 원장 정책이 직접 상태·금액·지갑을 강제 | 위조 `settleSilver` 거절 테스트 | PASS |
 
-- 설계: 기록 `{id,kind:'credit',giverId,state,createdAt,dueAt,revision,data:{principal,outstanding,termTicks}}`, 상태 offered/active/repaid/defaulted/expired. 은화 이동은 정책 등록형 원장 연산 `settleSilver` 하나뿐이며 상태 판단은 저장된 quest 기록에서 한다(영수증 정리와 무관). 만료/기한 초과는 `advanceTo` 끝과 모든 퀘스트 명령 뒤에 같은 sweep으로 처리한다(새 tick 필드 없음).
+- 정책 충돌 시 fail-closed(`policy_conflict`). 설계: 기록 `{id,kind:'credit',giverId,state,createdAt,dueAt,revision,data:{principal,outstanding,termTicks}}`, 상태 offered/active/repaid/defaulted/expired. 은화 이동은 정책 등록형 원장 연산 `settleSilver` 하나뿐이며 상태 판단은 저장된 quest 기록에서 한다(영수증 정리와 무관). 만료/기한 초과는 `advanceTo` 끝과 모든 퀘스트 명령 뒤에 같은 sweep으로 처리한다(새 tick 필드 없음).
 - 다음 행동: 대화/Society 선택지 연결, 대여자 콘텐츠(상인 외상 한도), UI 표시, 길드 의뢰판 병합 검토. 이번 라운드는 UI·스타일을 건드리지 않는다.
 
 작업 주소: `QUEST-001/T1`

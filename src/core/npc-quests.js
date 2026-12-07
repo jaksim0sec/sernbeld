@@ -58,9 +58,11 @@ export function createNpcQuests({registry}){
    ?cur.state==='active'&&r.amount<=cur.data.outstanding&&r.toId===lender(cur)
    :cur.state==='offered'&&r.amount===cur.data.principal&&r.fromId===lender(cur)&&r.toId===items.player&&!refuses(root,cur.giverId);
  };
+ const own=new WeakSet();
+ function registerPolicy(items){const r=items.registerSilverPolicy(CREDIT_POLICY,policy(items));if(r.ok)own.add(items);return r}
  function settle(data,items,q,fromId,toId,amount,requestId){
-  const registered=items.registerSilverPolicy(CREDIT_POLICY,policy(items));
-  if(!registered.ok&&registered.reason!=='invalid')return registered;
+  // Fail closed unless this module's own policy is the one registered under the id on this runtime.
+  if(!own.has(items)&&!registerPolicy(items).ok)return fail('policy_conflict');
   return items.settleSilver({requestId,policyId:CREDIT_POLICY,fromId,toId,amount,questId:q.id,revision:q.revision,tick:data.livingWorld.worldTick});
  }
  function accept(data,items,{questId,revision,requestId}){
@@ -89,5 +91,5 @@ export function createNpcQuests({registry}){
   return {ok:true,paid:pay,quest:JSON.parse(JSON.stringify(q))};
  }
  const status=(data,giverId)=>list(data).filter(q=>!giverId||q.giverId===giverId).map(q=>JSON.parse(JSON.stringify(q)));
- return {valid,sweep,offer,accept,repay,status,refuses,registerPolicy:items=>items.registerSilverPolicy(CREDIT_POLICY,policy(items))};
+ return {valid,sweep,offer,accept,repay,status,refuses,registerPolicy};
 }
