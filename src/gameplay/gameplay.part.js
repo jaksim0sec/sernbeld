@@ -6689,7 +6689,7 @@ var Society = class {
         o.push({id:"guild.board",label:"\uC758\uB8B0\uD310 \uBCF4\uAE30"});
       }
     }
-    if(def.role==="smith"&&open(['workshop'])||def.role==="vendor"&&open(['market','northTrade'])||def.id==='starter-cook-01'&&open(['restaurant'])){
+    if(def.role==="smith"&&open(['workshop'])||def.role==="vendor"&&open(['market','northTrade'])||def.id==='starter-cook-01'&&open(['restaurant'])||def.id==='starter-herbalist-01'&&open(['herbalist'])&&Inventory.count('roadside_mugwort','npc:starter-vendor-01')>=2){
       const merchant="npc:"+def.id;
       for(const offer of Inventory.merchantOffers(merchant)){
         const id=offer.definitionId,it=ITEMS[id];

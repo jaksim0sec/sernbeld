@@ -1,0 +1,20 @@
+[
+  {
+    "id": "concept.starter-herbalist-retail",
+    "kind": "concept",
+    "title": "약초상 잉여 재고 직접 판매",
+    "stage": "INTEGRATED",
+    "source": [
+      "src/core/world-layout.js"
+    ],
+    "runtime": "src/gameplay/gameplay.part.js",
+    "approval": "Logic-first provisional surplus policy; visual/balance not approved",
+    "checks": [
+      {
+        "criterion": "Existing stock, central supply priority, on-duty sale and stale rejection",
+        "result": "NOT RUN",
+        "evidence": "docs/tasks/active/NPC-004.md"
+      }
+    ]
+  }
+]
