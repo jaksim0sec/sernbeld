@@ -81,6 +81,11 @@
         "criterion": "Runtime extraction, visual, contact and mobile performance",
         "result": "NOT RUN",
         "evidence": "docs/tasks/active/WORLD-002.md"
+      },
+      {
+        "criterion": "Vendored Three execution of real source triangle extraction (texture stand-ins)",
+        "result": "PASS",
+        "evidence": "tests/architecture-kit.mjs"
       }
     ]
   }

@@ -87,5 +87,5 @@ export function createArchitectureKit(T,gltf){
    assets.set(id,{parts,dimensions:size.toArray(),triangles:spec.parts.reduce((n,p)=>n+p.count,0)});
   }catch(error){for(const p of parts)p.geometry.dispose();console.warn('[Architecture kit fallback]',id,error)}
  }
- return {assets,materials,dispose(){for(const a of assets.values())for(const p of a.parts)p.geometry.dispose();for(const m of materials.values())m.dispose()}};
+ return {assets,materials,dispose({materials:disposeMaterials=true}={}){for(const a of assets.values())for(const p of a.parts)p.geometry.dispose();if(disposeMaterials)for(const m of materials.values())m.dispose()}};
 }
