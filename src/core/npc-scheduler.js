@@ -43,15 +43,28 @@ export function createNpcScheduler({save,registry,getDefinitions,handlers={},con
   const root=save.data,notifications=[];
   const install=value=>{for(const k of Object.keys(root))delete root[k];Object.assign(root,value);save.data=root};
   try{
-   const before=JSON.stringify(root),draft=JSON.parse(before);
+   // Receipts are append-only and never edited in place, so the draft shares their (immutable) objects through a
+   // copied array instead of re-serialising ~100 KB of history every slice. Everything else is deep-copied as before.
+   const ledger=root.itemEconomy,shared=Array.isArray(ledger?.transactions)?ledger.transactions:null;
+   let before;
+   if(shared){ledger.transactions=[];try{before=JSON.stringify(root)}finally{ledger.transactions=shared}}else before=JSON.stringify(root);
+   const draft=JSON.parse(before);
+   if(shared)draft.itemEconomy.transactions=shared.slice();
+   const restore=()=>{const v=JSON.parse(before);if(shared)v.itemEconomy.transactions=shared;return v};
    const items=createItemRuntime({data:draft,write:()=>true},getDefinitions,{emit:(type,detail)=>notifications.push({type,detail})});
    configureItems(items);items.initialize();
    const result=work(draft,items,notifications);
    if(!result.ok)return result;
    if(!valid(draft))return fail('invalid_scheduler');
-   if(JSON.stringify(draft)===before)return result;
+   const unchanged=(()=>{
+    if(!shared)return JSON.stringify(draft)===before;
+    const d=draft.itemEconomy.transactions;
+    if(!Array.isArray(d)||d.length!==shared.length||d.some((t,i)=>t!==shared[i]))return false;
+    draft.itemEconomy.transactions=[];try{return JSON.stringify(draft)===before}finally{draft.itemEconomy.transactions=d}
+   })();
+   if(unchanged)return result;
    try{install(draft);if(typeof save.write!=='function'||save.write()===false)throw Error('save failed')}
-   catch{install(JSON.parse(before));return fail('save_failed')}
+   catch{install(restore());return fail('save_failed')}
    try{onCommit(copy(notifications))}catch(error){console.error('[NPC scheduler notification]',error)}
    return result;
   }catch{return fail('invalid_scheduler')}finally{busy=false}

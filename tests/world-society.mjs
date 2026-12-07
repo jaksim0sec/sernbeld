@@ -48,4 +48,13 @@ const r=make(JSON.parse(JSON.stringify(x.save.data)));a(r.s.shareKnowledge(q).ok
 const one=make({v:1}),split=make({v:1});a(one.s.advanceTo(30,100).ok,'advance whole');
 let n=0,res;do{res=split.s.advanceTo(30,1);if(!res.ok||++n>20)throw Error('budget')}while(res.pending);
 a(JSON.stringify(one.save.data)===JSON.stringify(split.save.data),'budget independence');
+// Policies receive a read-only live view: a handler that writes into it must fail closed and leave the save untouched.
+{
+ const evil=createWorldSociety(registry,{...handlers,signal:({data})=>{data.livingWorld.worldTick=999999;return 0}});
+ const bad={v:1},badSave={data:bad,write(){return true}};
+ a(createLivingWorldState(badSave,registry,()=>defs).initialize().ok,'init');
+ const sch=createNpcScheduler({save:badSave,registry,getDefinitions:()=>defs,society:evil}),before=JSON.stringify(badSave.data);
+ const r=sch.advanceTo(0);
+ a(!r.ok&&JSON.stringify(badSave.data)===before&&badSave.data.livingWorld.worldTick!==999999,'handler write through read-only view is rejected');
+}
 console.log('PASS world society: '+checks+' checks');

@@ -68,3 +68,17 @@ a(unavailable.ok&&!unavailable.resumed&&!lost.save.data.npcStates.a.currentActio
 const failedPause=make(JSON.parse(running));failedPause.save.write=()=>false;
 a(failedPause.scheduler.pause('a',pausedId).reason==='save_failed'&&JSON.stringify(failedPause.save.data)===running,'pause rollback');
 console.log('PASS NPC pause/resume: 9 checks');
+// Receipt sharing: slices share immutable receipt objects but must still roll back as one unit.
+{
+ const ledger=make({v:1}),tx=[{request:{requestId:'t:1',kind:'test'},result:{ok:true}},{request:{requestId:'t:2',kind:'test'},result:{ok:true}}];
+ ledger.save.data.itemEconomy.transactions.push(...tx);
+ const array=ledger.save.data.itemEconomy.transactions,snapshot=JSON.stringify(ledger.save.data);
+ ledger.save.write=()=>{ledger.save.data.itemEconomy.transactions.push({request:{requestId:'t:x'},result:{}});return false};
+ a(ledger.scheduler.advanceTo(0).reason==='save_failed'&&JSON.stringify(ledger.save.data)===snapshot,'receipt-bearing slice rolls back byte-identically');
+ a(ledger.save.data.itemEconomy.transactions===array&&array.length===2&&array[0]===tx[0]&&array[1]===tx[1],'rollback restores the original receipt array and objects');
+ ledger.save.write=()=>true;
+ a(ledger.scheduler.advanceTo(0).ok&&ledger.save.data.itemEconomy.transactions.slice(0,2).every((t,i)=>t===tx[i]||JSON.stringify(t)===JSON.stringify(tx[i])),'commit keeps prior receipts intact');
+ const again=JSON.stringify(ledger.save.data.itemEconomy.transactions.slice(0,2));
+ a(again===JSON.stringify(tx),'prior receipts unchanged after commit');
+ console.log('PASS NPC scheduler receipt sharing and rollback: 4 checks');
+}

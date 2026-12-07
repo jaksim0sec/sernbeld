@@ -1,5 +1,12 @@
 // Persistent facts are independent of rendering and dialogue text.
 const copy=v=>JSON.parse(JSON.stringify(v));
+const views=new WeakMap();
+function readonly(v){
+ if(v===null||typeof v!=='object')return v;
+ let p=views.get(v);if(p)return p;
+ p=new Proxy(v,{get(t,k,r){const x=Reflect.get(t,k,r);return x!==null&&typeof x==='object'?readonly(x):x},set(){throw TypeError('read-only view')},defineProperty(){throw TypeError('read-only view')},deleteProperty(){throw TypeError('read-only view')},setPrototypeOf(){throw TypeError('read-only view')}});
+ views.set(v,p);return p;
+}
 const obj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const tick=v=>Number.isSafeInteger(v)&&v>=0;
 const id=v=>typeof v==='string'&&/^[a-z][a-z0-9_]*(?:[.:/-][a-z0-9_]+)*$/.test(v)&&!['constructor','prototype','__proto__'].includes(v);
@@ -46,11 +53,10 @@ export function createWorldSociety(registry,handlers={}, {interval=5}={}){
   const w=data.livingWorld,changes=[];
   // Read-only view: no item mutation methods or live Save references reach policies.
   const view={holdingsFor:a=>items.holdingsFor(a),balance:a=>items.balance(a),merchantOffers:a=>items.merchantOffers(a)};
-  // Policies receive an isolated copy of the save. Copying the whole save once per handler dominated scheduler cost
-  // (about half of all CPU), so the copy is reused until this evaluation mutates `data`, then taken again. A policy
-  // that writes into its copy can only affect later policies of the same pass, never authoritative state.
-  let snapshot=null;
-  const read=()=>snapshot??=copy(data),dirty=()=>{snapshot=null};
+  // Policies receive a read-only live view instead of a deep copy of the save (copying once per slice was about half of
+  // all scheduler CPU). Writes through the view throw, so a policy can never alter authoritative state; reads see this
+  // evaluation's own mutations, exactly as the former re-taken copy did.
+  const read=()=>readonly(data),dirty=()=>{};
   try{
    for(const t of types())for(const regionId of sortIds(t.regionIds)){
     const active=w.events.filter(e=>e.typeId===t.id&&e.regionId===regionId&&e.state==='active');
