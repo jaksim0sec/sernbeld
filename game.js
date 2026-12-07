@@ -47050,7 +47050,7 @@ import {createSkillCycle,cycleActorFromStats,previewLegacyCycle,validateCycle} f
 import {createSkillWorkbench} from './src/ui/skill-workbench.js';
 import {createOrientationPreference,mountOrientationSetting} from './src/ui/screen-orientation.js';
 import {createLivingWorldRuntime} from './src/core/living-world-runtime.js';
-import {createStarterRegion,stageWorldLocation,stageStarterLivingState,createStarterLivingContent,stageStarterGatherClock,starterGatherNow,isStarterMugwort} from './src/core/world-layout.js';
+import {createStarterRegion,stageWorldLocation,stageStarterLivingState,createStarterLivingContent,stageStarterGatherClock,starterGatherNow,isStarterFarmCrop,isStarterLogicalGather} from './src/core/world-layout.js';
 import {normalizeWorldPlacements,surfacePolicy} from './src/core/world-placement.js';
 import {createNavGridRouteAdapter,residentWalkSpeed,gameClockTick} from './src/core/npc-movement.js';
 import {createRuntimeCollisionBridge} from './src/core/world-collision-runtime.js';
@@ -49925,7 +49925,7 @@ var Gatherables = class {
     this.nextLogicalRespawn = Infinity;
     this.logicalNow = null;
   }
-  nowFor(node,wall=Date.now()){return this.logicalNow&&isStarterMugwort(node.id)?this.logicalNow():wall;}
+  nowFor(node,wall=Date.now()){return this.logicalNow&&isStarterLogicalGather(node.id)?this.logicalNow():wall;}
   setViewport(h, p11) {
     this.points.material.uniforms.uScale.value = h * p11 * 0.5;
   }
@@ -49941,7 +49941,7 @@ var Gatherables = class {
     const picked = this.save.data.picked, near = this.near = [];
     const pos = this.points.geometry.attributes.position, seed = this.points.geometry.attributes.aSeed;
     this.grid.query(cam.x, cam.z, RANGE2, (n) => {
-      const logicalNode=this.logicalNow&&isStarterMugwort(n.id);
+      const logicalNode=this.logicalNow&&isStarterLogicalGather(n.id);
       if (!isAvailable(n, picked, logicalNode?logical:now)) {
         const due=picked[n.id]+GATHER[n.type].respawn*1000+1;
         if(logicalNode)this.nextLogicalRespawn=Math.min(this.nextLogicalRespawn,due);else this.nextRespawn=Math.min(this.nextRespawn,due);
@@ -56454,7 +56454,7 @@ async function boot() {
       items.registerGatherSource(region.id===SERNBELD.id?'kael:gather':region.id+':gather',(q,data)=>{
         const node=nodeById.get(q.payload.nodeId),npc=data.npcStates?.[q.actorId.slice(4)],p=npc?.logicalPosition;
         if(!node||npc?.region!==region.id||!p||Math.hypot(p.x-node.x,p.z-node.z)>REACH||Math.abs(p.y-node.y)>1.8||!validateResidentSegment(p,{x:node.x,y:node.y,z:node.z}))return null;
-        if(isStarterMugwort(node.id)&&(!data.starterGatherClockV1||q.actorId!=='npc:starter-herbalist-01'||!Number.isSafeInteger(q.payload.tick)||![starterGatherNow(q.payload.tick),starterGatherNow(Math.max(0,q.payload.tick-1))].includes(q.payload.now)))return null;
+        if(isStarterLogicalGather(node.id)&&(!data.starterGatherClockV1||q.actorId!==(isStarterFarmCrop(node.id)?'npc:starter-farmer-01':'npc:starter-herbalist-01')||!Number.isSafeInteger(q.payload.tick)||![starterGatherNow(q.payload.tick),starterGatherNow(Math.max(0,q.payload.tick-1))].includes(q.payload.now)))return null;
         const def=GATHER[node.type],item=ITEMS[def.item],rng=mulberry32(q.payload.seed);
         const min=item.yieldMin??(node.type.startsWith('flower')?2:1),max=item.yieldMax??min;
         return {definitionId:def.item,quantity:min+Math.floor(rng()*(max-min+1)),quality:Math.floor(rng()*101),respawnMs:def.respawn*1000};

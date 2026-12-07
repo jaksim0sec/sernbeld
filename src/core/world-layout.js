@@ -87,6 +87,7 @@ function registerTownBuildings(town,residents){
  for(const [key,id] of [['kitchen_market','store_01'],['kitchen_north','shop_04']])place(id,key,-2.4);
  // A visiting craft worker uses a separate, validated workshop frontage.
  place('workshop_01','assist_carpenter',2.4);
+ place('restaurant_01','farm_kitchen',-2.4);
  for(const n of town.gatherables){
   const key='gather_'+n.id,[x,z]=n.position,candidates=[];
   for(const r of [.65,1.25,1.85])for(let k=0;k<8;k++){const a=k*Math.PI/4;candidates.push([x+Math.cos(a)*r,z+Math.sin(a)*r]);}
@@ -104,6 +105,9 @@ function registerTownBuildings(town,residents){
 export const STARTER_LAYOUT_ID = 'starter-v1';
 export const STARTER_MUGWORT_RESPAWN_MS=600000;
 export const isStarterMugwort=id=>/^starter-mugwort-[012]$/.test(id);
+export const isStarterFarmCrop=id=>/^starter-farm-mushroom-[01]$/.test(id);
+export const isStarterLogicalGather=id=>isStarterMugwort(id)||isStarterFarmCrop(id);
+const FARM_RESPAWN_MS=900000;
 const starterGatherEpoch=1000000000000;
 // CLOCK_RATE=60: one logical minute equals one real second at normal speed.
 export function starterGatherNow(tick){
@@ -143,7 +147,7 @@ export function createStarterRegion(terrain) {
     navigationBounds:townV14.bounds,
     terraces:[],stairs:[],buildings:[],skylineBuildings:[],piers:[],
     townV14,placements:[],residents,
-    gatherables:townV14.gatherables.map(n=>({id:n.id,type:'roadside_mugwort',x:n.position[0],z:n.position[1]})),
+    gatherables:townV14.gatherables.map(n=>({id:n.id,type:isStarterFarmCrop(n.id)?'wave_cap_mushroom':'roadside_mugwort',x:n.position[0],z:n.position[1]})),
     encounter:{bounds:{x0:-14,x1:14,z0:-44,z1:-30},opponents:[{archetype:0,id:'starter:rust-warden',x:-7,z:-40},{archetype:1,id:'starter:storm-weaver',x:7,z:-40}]},
     places:townV14.places,
     waypoints:[{name:'시작 지점',x:townV14.waypoint[0],z:townV14.waypoint[1]},...retainedWaypoints],
@@ -258,6 +262,7 @@ function withStarterManagedResidents(content,regionId,logistics){
  const herbRetail='starter_herbalist_retail',herbOffer='starter:herbalist_retail',brief='starter_supply_brief';
  const cook='starter-cook-01',food='wave_cap_mushroom',kitchenNeed='starter_kitchen_supply',provision='starter_kitchen_provision',prepare='starter_kitchen_prepare',foodTransfer='starter:kitchen_provision',foodUse='starter:kitchen_prepare';
  const meal='starter_mushroom_stew',mealRecipe='starter:mushroom_stew',mealOffer='starter:kitchen_menu',menu='starter_kitchen_menu',mealPrice=8,procure='starter_kitchen_purchase',marketPolicy='starter:kitchen_purchase',cooperation='starter_cooperation';
+ const farmer='starter-farmer-01',farmHarvest='starter_farm_harvest',farmDelivery='starter_farm_delivery',farmPolicy='starter:farm_provision',farmSite='farm_kitchen';
  const kitchenPlace=place=>place==='market'?'kitchen_market':place==='northTrade'?'kitchen_north':null;
  const carpenter='starter-carpenter-01',assistant='starter-worker-workshop-03',joint='starter_joint_carpentry',jointPlace='assist_carpenter',jointDuration=8;
  const actor=id=>'npc:'+id,work=(id,at,signals)=>scheduled(byId.get(id),at,signals)[2]==='work';
@@ -286,6 +291,7 @@ function withStarterManagedResidents(content,regionId,logistics){
   if(npcId!==assistant||!work(assistant,at,{})||!work(carpenter,at,{})||p?.region!==regionId||p.phase!=='running'||p.activity!=='work'||p.placeId!=='carpenter'||!p.jobId||expectedJob&&p.jobId!==expectedJob||!Number.isSafeInteger(p.dueTick)||p.dueTick<=at+minRemaining)return null;
   return p;
  }
+ function farmSites(at,signals){return work(farmer,at,signals)&&work(cook,at,signals)?{from:farmSite,to:'restaurant',recipient:cook}:null;}
  function kitchenSites(at,signals){
   const market=scheduled(byId.get(merchant),at,signals),to=kitchenPlace(market[1]);
   return market[2]==='work'&&to&&work(cook,at,signals)?{from:market[1],to,recipient:cook}:null;
@@ -329,6 +335,14 @@ function withStarterManagedResidents(content,regionId,logistics){
     const owned=new Set(e.holdings.filter(h=>h.ownerId===owner&&h.location?.holderId===owner&&['inventory','storage'].includes(h.location.kind)).map(h=>h.itemRecordId));
     const count=e.records.filter(r=>owned.has(r.id)&&r.definitionId===item&&r.recordType==='lot').reduce((sum,r)=>sum+r.quantity,0);
     return count>=batch&&p.stockRecordIds.length>0&&p.stockRecordIds.every(id=>e.records.some(r=>r.id===id&&r.definitionId===item&&r.recordType==='lot'&&r.quality>=p.minimumQuality));
+   });
+   items.registerTransferPolicy(farmPolicy,(q,data)=>{
+    const p=q.payload,w=data.livingWorld,e=data.itemEconomy;
+    if(q.actorId!==actor(farmer)||p.recipientId!==actor(cook)||!Number.isSafeInteger(p.tick)||!w||!e||p.allocations?.length!==1||p.allocations[0].quantity!==1)return false;
+    const sites=farmSites(p.tick,w.regionSignals?.[regionId]);
+    if(!sites||w.scheduler?.some(j=>j.npcId===cook&&j.plan?.route)||!e.records.some(r=>r.id===p.allocations[0].recordId&&r.definitionId===food&&r.recordType==='lot'))return false;
+    const owned=new Set(e.holdings.filter(h=>h.ownerId===actor(cook)&&h.location?.holderId===h.ownerId&&['inventory','storage'].includes(h.location.kind)).map(h=>h.itemRecordId));
+    return !e.records.some(r=>owned.has(r.id)&&[food,meal].includes(r.definitionId))&&meets(farmer,data.npcStates?.[farmer],data.npcStates?.[cook],sites,adapters);
    });
    items.registerTransferPolicy(foodTransfer,(q,data)=>{
     const p=q.payload,w=data.livingWorld;
@@ -431,9 +445,9 @@ function withStarterManagedResidents(content,regionId,logistics){
   actions:[action('starter_travel','starter_travel',1,{},1000),
    action('starter_rest','starter_rest',20,{[fatigue]:100}),
    action(restock,restock,2,{},200),
-   ...(logistics?[action(harvest,harvest,1,{},240),action(handoff,handoff,1,{},250),action(wait,wait,2,{},180),action(provision,provision,1,{},210),action(prepare,prepare,12,{},220),action(menu,menu,1,{},225),action(procure,procure,1,{},230),action(joint,joint,jointDuration,{[duty]:100},120),action(herbRetail,herbRetail,2,{},205),action(brief,brief,1,{},260)]:[]),
+   ...(logistics?[action(harvest,harvest,1,{},240),action(handoff,handoff,1,{},250),action(wait,wait,2,{},180),action(provision,provision,1,{},210),action(prepare,prepare,12,{},220),action(menu,menu,1,{},225),action(procure,procure,1,{},230),action(joint,joint,jointDuration,{[duty]:100},120),action(herbRetail,herbRetail,2,{},205),action(brief,brief,1,{},260),action(farmHarvest,farmHarvest,1,{},240),action(farmDelivery,farmDelivery,1,{},250)]:[]),
    ...groups.map(g=>action('starter_work_'+g,'starter_work',25,{[duty]:100},35))],
-  roles:groups.map(g=>({id:'starter_'+g,actionIds:['starter_travel','starter_rest','starter_work_'+g,...(g==='trade'?[restock,...(logistics?[provision]:[])]:[]),...(logistics&&g==='service'?[prepare,menu,procure,wait]:[]),...(logistics&&g==='craft'?[joint]:[]),...(logistics&&g==='research'?[harvest,handoff,wait,herbRetail]:logistics&&g==='transport'?[handoff,wait,brief]:[])],needWeights:{[duty]:1,[fatigue]:1}})),
+  roles:groups.map(g=>({id:'starter_'+g,actionIds:['starter_travel','starter_rest','starter_work_'+g,...(g==='trade'?[restock,...(logistics?[provision]:[])]:[]),...(logistics&&g==='service'?[prepare,menu,procure,wait]:[]),...(logistics&&g==='craft'?[joint]:[]),...(logistics&&g==='farm'?[farmHarvest,farmDelivery]:[]),...(logistics&&g==='research'?[harvest,handoff,wait,herbRetail]:logistics&&g==='transport'?[handoff,wait,brief]:[])],needWeights:{[duty]:1,[fatigue]:1}})),
   profiles:residents.map(n=>{
    const prior=oldProfiles.get(n.id),group=starterOccupation(n),[responsibility,recovery]=starterTemperament[n.id];
    return {...prior,id:n.id,regionId,roleId:'starter_'+group,
@@ -477,13 +491,24 @@ function withStarterManagedResidents(content,regionId,logistics){
     }
    }
    if(logistics&&items?.pickedAt&&items?.resident&&entry[2]==='work'){
+    if(npcId===farmer){
+     const stock=quantity(items,farmer,food),sites=farmSites(at,signals),peer=items.resident?.(cook);
+     if(stock>0&&sites&&quantity(items,cook,food)===0&&quantity(items,cook,meal)===0&&peer?.phase==='running'&&peer.activity==='work'&&endpoint(cook,peer,'restaurant',adapters)){
+      const t=routeTo(input,farmSite,false,'farm_delivery');if(t)return t;
+     }
+     if(stock===0){for(const node of town.gatherables.filter(n=>isStarterFarmCrop(n.id))){
+      const last=items.pickedAt(node.id),now=starterGatherNow(at);
+      if(last!==null&&(!Number.isSafeInteger(last)||now-last<=FARM_RESPAWN_MS))continue;
+      const t=routeTo(input,'gather_'+node.id,false,'farm_harvest');if(t)return {...t,nodeId:node.id};
+     }}
+    }
     if(npcId===cook&&npc.needs?.[kitchenNeed]>=60&&quantity(items,cook,food)===0&&quantity(items,cook,meal)===0){
      const sites=kitchenSites(at,signals);
      if(sites&&items.merchantOffers(owner).some(o=>o.definitionId===food&&o.stockRecordIds.length))return routeTo(input,sites.to,false,'kitchen_pickup');
     }
     if(npcId===supplier&&quantity(items,supplier)===0&&quantity(items,carrier)===0&&quantity(items,merchant)<2){
      const now=starterGatherNow(at);
-     for(const node of town.gatherables){
+     for(const node of town.gatherables.filter(n=>isStarterMugwort(n.id))){
       const last=items.pickedAt(node.id);
       if(last!==null&&(!Number.isSafeInteger(last)||now-last<=STARTER_MUGWORT_RESPAWN_MS))continue;
       const t=routeTo(input,'gather_'+node.id,false,'harvest');
@@ -576,6 +601,19 @@ function withStarterManagedResidents(content,regionId,logistics){
       return {ok:true,plan:{placeId:jointPlace,activity:'work',peerWork:{npcId:carpenter,jobId:p.jobId},needEffects:{[duty]:-20,[fatigue]:8}}};
      }
     },
+    [farmHarvest]:{canComplete(input){return input.npcId===farmer&&work(farmer,input.at,input.context.regionSignals)&&isStarterFarmCrop(input.plan.command?.payload?.nodeId)&&quantity(input.items,farmer,food)===0&&canComplete(input);},plan(input){
+     if(input.npcId!==farmer)return fail('unsupported');
+     const t=target(input);if(!t?.arrived||t.logisticsKind!=='farm_harvest')return fail('not_at_crop');
+     return {ok:true,plan:{placeId:t.placeId,activity:'work',command:{kind:'gather',payload:{sourceId:regionId+':gather',nodeId:t.nodeId,now:starterGatherNow(input.at),seed:(input.at*31+Number(t.nodeId.slice(-1))*997)>>>0}}}};
+    }},
+    [farmDelivery]:{canComplete,plan(input){
+     if(input.npcId!==farmer)return fail('unsupported');
+     const sites=farmSites(input.at,input.context.regionSignals),peer=input.items.resident?.(cook);
+     if(!sites||quantity(input.items,cook,food)>0||quantity(input.items,cook,meal)>0||!meets(farmer,input.npc,peer,sites,adapters))return fail('kitchen_unavailable');
+     const supply=input.items.planSupply({actorId:actor(farmer),selector:{definitionId:food},quantity:1});
+     if(!supply.ok)return fail('no_crop');
+     return {ok:true,plan:{placeId:farmSite,activity:'work',reserve:true,command:{kind:'transfer',payload:{policyId:farmPolicy,recipientId:actor(cook),allocations:supply.allocations}}}};
+    }},
     [harvest]:{canComplete,plan(input){
      if(input.npcId!==supplier)return fail('unsupported');
      const t=target(input);if(!t?.arrived||t.logisticsKind!=='harvest')return fail('not_at_node');
@@ -633,7 +671,7 @@ function withStarterManagedResidents(content,regionId,logistics){
      return t?.arrived&&['pickup','drop','dispatch','kitchen_pickup'].includes(t.logisticsKind)?{ok:true,plan:{placeId:t.placeId,activity:'wait'}}:fail('not_waiting');
     }}
    }:{}),
-   starter_travel:{plan(input){const t=target(input);return !t?fail('unreachable'):t.arrived?fail('arrived'):{ok:true,plan:{route:t.route,placeId:t.placeId,activity:'travel',...(logistics&&[carrier,supplier].includes(input.npcId)&&quantity(input.items,input.npcId)>0?{cargo:item}:logistics&&input.npcId===cook&&quantity(input.items,cook,food)>0?{cargo:food}:{})}}}},
+   starter_travel:{plan(input){const t=target(input);return !t?fail('unreachable'):t.arrived?fail('arrived'):{ok:true,plan:{route:t.route,placeId:t.placeId,activity:'travel',...(logistics&&[carrier,supplier].includes(input.npcId)&&quantity(input.items,input.npcId)>0?{cargo:item}:logistics&&[cook,farmer].includes(input.npcId)&&quantity(input.items,input.npcId,food)>0?{cargo:food}:{})}}}},
    starter_work:{canComplete,plan(input){const t=target(input);return !t?fail('unreachable'):!t.arrived?fail('not_arrived'):t.restOnly||t.logisticsKind?fail('off_duty'):{ok:true,plan:{placeId:t.placeId,activity:'work',needEffects:{[duty]:-28,[fatigue]:12}}}}},
    starter_rest:{canComplete,plan(input){const t=target(input);return !t?fail('unreachable'):!t.arrived?fail('not_arrived'):{ok:true,plan:{placeId:t.placeId,activity:'rest',needEffects:{[fatigue]:-30}}}}}
   };

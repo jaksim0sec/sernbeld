@@ -1,0 +1,21 @@
+[
+  {
+    "id": "concept.starter-farm-mushroom",
+    "kind": "concept",
+    "title": "하란의 밭 수확 및 식당 공급",
+    "stage": "INTEGRATED",
+    "source": [
+      "src/world/town-v14.js",
+      "src/core/world-layout.js"
+    ],
+    "runtime": "src/gameplay/gameplay.part.js",
+    "approval": "User requested farm production; mushroom crop and unpaid direct provision provisional; art and balance not approved",
+    "checks": [
+      {
+        "criterion": "Visible crop lifecycle, valid route, actual owned harvest, reserved kitchen delivery, save/rollback",
+        "result": "NOT RUN",
+        "evidence": "docs/tasks/active/NPC-004.md"
+      }
+    ]
+  }
+]
