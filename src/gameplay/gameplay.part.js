@@ -6397,7 +6397,7 @@ var Townsfolk = class {
   }
   simulationStats(){return this.simulation?.stats()??{total:this.list.length,active:this.list.length,sleeping:0,rebuilds:0};}
   update(dt, t, hour, player, camPos, camera) {
-    const actors=this.prepareSimulation(player,camPos,hour);
+    const actors=this.living?.presentationBounds?this.prepareSimulation(player,camPos,hour):this.list;
     const facing = camera ? this.facing.set(0, 0, -1).applyQuaternion(camera.quaternion) : null;
     let pendingModel=null,pendingDistance=Infinity;
     // Budget aggregate path work; preserve FIFO and guarantee one job progresses.
@@ -6554,7 +6554,7 @@ var Townsfolk = class {
   // nearest person in front of the player within reach
   candidate(player) {
     let best=null,bd=2.6;
-    for(const n of this.prepareSimulation(player,this.simulationCamera??player.pos)) {
+    for(const n of (this.living?.presentationBounds?this.prepareSimulation(player,this.simulationCamera??player.pos):this.list)) {
       if(!this.canReach(n,player))continue;
       const d=Math.hypot(n.x-player.pos.x,n.z-player.pos.z);
       if(d<bd){best=n;bd=d;}
@@ -6582,7 +6582,7 @@ var Townsfolk = class {
   // Their navigation must not teleport or inject velocity into the player.
   playerContacts(p) {
     const out=[];
-    for(const n of this.prepareSimulation(p,this.simulationCamera??p.pos)){
+    for(const n of (this.living?.presentationBounds?this.prepareSimulation(p,this.simulationCamera??p.pos):this.list)){
       // The physical resident exists independently of its render mesh/LOD.
       if(n.hidden||Math.abs(p.pos.y-n.y)>2||Math.hypot(p.pos.x-n.x,p.pos.z-n.z)>2)continue;
       const scale=n.def.scale??1;
