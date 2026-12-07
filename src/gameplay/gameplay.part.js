@@ -9078,6 +9078,54 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   renderer.setAnimationLoop(tick);
   window.__dev={motionLab:true,boosts:{get state(){return {...boost};},set:setBoost,recover:restoreBoostHealth},placements:worldPlacementAccess(scene,'motion-lab'),statLab,encounterFlow,get opponents(){return opponents;},get encounterSettings(){return {...encounterSettings};},statReport:()=>({result:statResult,progress:castProgress?{...castProgress}:null,stages:statLog.map(s=>({...s}))}),labEntities,trainingTarget,trainingActor,combatResolver:resolver,playerHealth:labHealth,skills:{start:startCustomSkill,actor:()=>skillActorFromStats(player.stats,{physicalControl:3}),library:labSkills,cycleActor:()=>cycleActorFromStats(player.stats,combat.mastery()),validateCycle:cfg=>validateCycle(cfg,cycleActorFromStats(player.stats,combat.mastery()),avatars.authoredContext()),previewLegacy:cfg=>previewLegacyCycle(cfg,cycleActorFromStats(player.stats,combat.mastery()),avatars.authoredContext()),equipCycle:id=>combat.equipCycle(labSkills,id),cycleState:()=>combat.cycleFor(labSkills).state(),castCycle:()=>combat.castCycle(labSkills),basic:()=>combat.attack()},motionExperiment,collision:{stats:()=>WorldCollision?.debugSnapshot(),probe:(x,z,y)=>{const legacy=playerFloor(x,z,y+PLAYER.step),hit=WorldCollision?.support([x,y,z],{radius:PLAYER.radius,height:PLAYER.body},{maxRise:PLAYER.step});return {legacy,hit,difference:hit?hit.point[1]-legacy:null};}},scene,camera,renderer,renderWaterView,player,input,rig,avatars,fixtures,combat,waterLevel,playerTerrain,playerFloor,playerFootSurface,playerContacts,collidersAt,ui,Save:labSave,reset,frame:(now=performance.now())=>tick(now)};
 }
+// Peripheral vision: sample the already display-encoded framebuffer, not a
+// linear render target. This preserves the original painterly colors and MSAA.
+function createPeripheralVision(renderer,enabled=true){
+  if(!enabled)return ()=>{};
+  const size=new Vector2(),screen=new Scene(),screenCamera=new OrthographicCamera(-1,1,1,-1,0,1);
+  let capture=null;
+  const uniforms={uFrame:{value:null},uStep:{value:new Vector2()}};
+  const material=new ShaderMaterial({
+    uniforms,depthTest:false,depthWrite:false,toneMapped:false,
+    vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}`,
+    fragmentShader:`
+      uniform sampler2D uFrame;
+      uniform vec2 uStep;
+      varying vec2 vUv;
+      void main(){
+        float edge=smoothstep(.74,1.28,length((vUv-.5)*2.));
+        if(edge<=0.)discard;
+        vec2 d=uStep*edge;
+        vec4 center=texture2D(uFrame,vUv);
+        vec3 soft=(texture2D(uFrame,vUv+vec2(d.x,d.y)).rgb
+          +texture2D(uFrame,vUv+vec2(-d.x,d.y)).rgb
+          +texture2D(uFrame,vUv+vec2(d.x,-d.y)).rgb
+          +texture2D(uFrame,vUv-vec2(d.x,d.y)).rgb)*.25;
+        gl_FragColor=vec4(mix(center.rgb,soft,.65*edge),center.a);
+      }`
+  });
+  const quad=new Mesh(new PlaneGeometry(2,2),material);
+  quad.frustumCulled=false;screen.add(quad);
+  return ()=>{
+    if(renderer.getRenderTarget()!==null||renderer.getContext().isContextLost())return;
+    renderer.getDrawingBufferSize(size);
+    if(size.x<2||size.y<2)return;
+    if(!capture||capture.image.width!==size.x||capture.image.height!==size.y){
+      capture?.dispose();
+      capture=new FramebufferTexture(size.x,size.y);
+      capture.minFilter=capture.magFilter=LinearFilter;
+      uniforms.uFrame.value=capture;
+    }
+    // Radius is in CSS pixels, independent of adaptive render resolution.
+    const radius=1.65*renderer.getPixelRatio();
+    uniforms.uStep.value.set(radius/size.x,radius/size.y);
+    renderer.copyFramebufferToTexture(capture);
+    const clear=renderer.autoClear,reset=renderer.info.autoReset;
+    renderer.autoClear=false;renderer.info.autoReset=false;
+    try{renderer.render(screen,screenCamera);}
+    finally{renderer.autoClear=clear;renderer.info.autoReset=reset;}
+  };
+}
 async function boot() {
   const screenDirection = createOrientationPreference();
   void screenDirection.restore();
@@ -9099,6 +9147,7 @@ async function boot() {
     shared.uSunDir.value.set(-.45,.63,.63).normalize();
     await bootMotionLab({renderer,scene,camera,canvas2});return;
   }
+  const renderPeripheralVision=createPeripheralVision(renderer,new URLSearchParams(location.search).get("peripheralBlur")!=="0");
   hud.progress(0.01, "\uC9C8\uAC10\uC744 \uADF8\uB9AC\uB294 \uC911");
   await nextFrame2();
   shared.uNoise.value = makeNoiseTexture();
@@ -10081,6 +10130,7 @@ async function boot() {
     waypoints.userData.update(t);
     updateWaterView(camera);
     renderer.render(scene, camera);
+    renderPeripheralVision();
     hud.tick(dt, renderer.info.render, player.pos);
     ui.setClock(clock.label);
     if (now >= nextGoal) {

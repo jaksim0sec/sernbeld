@@ -52,3 +52,7 @@ BONE-001, HAIR-11260710, GARMENT-001 및 기타 관련 점유 조정 후, 실제
 
 ## 2026-12-07 — Starter town lighting hotfix
 - Standard town materials now receive day/night hemispheric fill; four pooled non-shadow point lights follow nearby authored window geometry, and shared lamp uniforms feed painterly terrain. No per-window dynamic lights. Standard sunlight scales with the existing clock. PWA 325. Source/generated suffix parity checked; browser GLSL, visual quality and mobile performance NOT RUN.
+
+## 2026-12-08 — Peripheral vision preview
+- World camera only: after normal rendering, copy the display-encoded framebuffer on GPU and blend four bilinear samples with a soft elliptical mask (center discarded; 1.65 CSS px maximum diagonal offset). Existing color pipeline, MSAA, camera, underwater CSS filter and DOM HUD preserved. No change to motion lab or preview renders. `?peripheralBlur=0` bypasses the effect for A/B. Adaptive DPR resizes the capture texture; render statistics accumulate the extra draw. PWA 326.
+- Exact source/generated suffix parity and isolated JS syntax PASS. Browser shader compilation, actual game visual comparison, mobile GPU cost and deployment NOT RUN; visual acceptance pending.
