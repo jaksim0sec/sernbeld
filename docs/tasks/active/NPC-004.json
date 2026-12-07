@@ -28,5 +28,5 @@
     "RENDER-001",
     "INFRA-001"
   ],
-  "next": "NPC-004/T4: authored herb supplier → reserved courier pickup → validated market delivery → existing shelf/sale wired; actual scheduler/browser route and contact/clock gates, cargo motion, second chain/services pending."
+  "next": "NPC-004/T4: first herb logistics and real-owned cargo walking projection implemented; actual scheduler/browser route, palm contact/LOD/clock gates, pick/put, second approved chain and functional services pending."
 }

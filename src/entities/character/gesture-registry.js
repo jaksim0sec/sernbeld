@@ -7,7 +7,7 @@ const CHANNELS=['hip','yaw','pel','wst','chest','neck','head','lf','rf','kp','lh
 const clamp=x=>Math.min(1,Math.max(0,x));
 const lerp=(a,b,w)=>a+(b-a)*w;
 const mix=(a,b,w)=>a.map((v,i)=>lerp(v,b[i],w));
-let pending,residentPending;
+let pending,residentPending,residentCargoPending;
 const groupReads=new WeakMap();
 function readGestureGroup(fetchImpl,name){
  let cache=groupReads.get(fetchImpl);if(!cache){cache=new Map();groupReads.set(fetchImpl,cache);}
@@ -93,4 +93,13 @@ export function loadResidentGestureRegistry(fetchImpl=fetch){
   if(manifest.version!==1||life.length!==manifest.counts.life||social.length!==manifest.counts.social)throw Error('Incomplete resident gesture library');
   return createGestureRegistry([...life,...social]);
  })().catch(e=>{residentPending=null;throw e;});
+}
+
+// Cargo is loaded on demand only by actual carriers.
+export function loadResidentCargoRegistry(fetchImpl=fetch){
+ return residentCargoPending??=(async()=>{
+  const [manifest,carry]=await Promise.all(['manifest.json','carry.json'].map(name=>readGestureGroup(fetchImpl,name)));
+  if(manifest.version!==1||carry.length!==manifest.counts.carry)throw Error('Incomplete resident cargo library');
+  return createGestureRegistry(carry);
+ })().catch(e=>{residentCargoPending=null;throw e;});
 }

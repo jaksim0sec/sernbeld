@@ -97,3 +97,26 @@ console.log('PASS full living-world integration: '+checks+' cumulative checks (a
 
 // Production regression, not fixture injection.
 import './kael-living-content.mjs';
+
+import {selectResidentGesture,residentClipTime} from '../src/entities/character/resident-gesture.js';
+import {loadResidentCargoRegistry} from '../src/entities/character/gesture-registry.js';
+ // NPC-004/T4: cargo presentation is derived only from live running owned cargo.
+ {
+  const job={jobId:'courier-job',phase:'running',travel:true,cargo:'roadside_mugwort'};
+  const selected=selectResidentGesture({activity:job,speed:2,time:1});
+  a(selected?.id==='claude.carry.walkBox'&&selected.kind==='cargo','T4 live courier cargo chooses existing walkBox');
+  for(const patch of [{cargo:null},{cargo:'unknown'},{phase:'paused'},{travel:false},{jobId:null}]){
+   a(selectResidentGesture({activity:{...job,...patch},speed:2})===null,'T4 no cargo presentation for '+JSON.stringify(patch));
+  }
+  a(selectResidentGesture({activity:job,speed:0})?.kind==='cargo','T4 cargo survives a running route waiting for a render frame');
+  a(residentClipTime({loop:true,duration:1.3},selected,.5,0)===.5,'T4 cargo clock is real time');
+  const {readFile}=await import('node:fs/promises');
+  const requests=[];
+  const fakeFetch=async url=>{requests.push(url.pathname.split('/').at(-1));return {ok:true,json:async()=>JSON.parse(await readFile(url,'utf8'))}};
+  const lib=await loadResidentCargoRegistry(fakeFetch);
+  a(lib.get(selected.id)?.handModes.join(',')==='palm,palm','T4 existing two-palm carry source registered');
+  a((await loadResidentCargoRegistry(fakeFetch))===lib&&requests.length===2&&requests.includes('carry.json')&&!requests.includes('life.json'),'T4 cargo registry shared and loaded independently');
+  const sample=lib.sample(selected.id)(.5);
+  a(sample.lh.every(Number.isFinite)&&sample.rh.every(Number.isFinite),'T4 carry sample finite');
+  console.log('PASS NPC-004/T4 cargo eligibility, isolated asset cache and source sample');
+ }

@@ -1,13 +1,17 @@
 // NPC visual projection of the existing scheduler and actual world affordance.
 // No lab stage, FX, camera, collision, inventory or scheduler ownership.
-import {loadResidentGestureRegistry} from './gesture-registry.js';
+import {loadResidentGestureRegistry,loadResidentCargoRegistry} from './gesture-registry.js';
 import {applyGestureTargets,captureGesturePose,blendGesturePose,gestureRigMetrics,gesturePalmFrame} from './gesture-retarget.js';
 import {mountWeapon} from './avatar-motion.js';
 import {solveGroundHinge,groundLegDistance} from './studio-integration.js';
 const clamp=x=>Math.max(0,Math.min(1,x));
 const smooth=x=>{x=clamp(x);return x*x*(3-2*x)};
 export function selectResidentGesture({activity,social,contact,speed=0,time=0,seed=0}){
- if(!activity||activity.travel||speed>.15)return null;
+ if(!activity)return null;
+ // The runtime's live ownership projection is the only cargo authority.
+ if(activity.travel)return activity.phase==='running'&&activity.cargo==='roadside_mugwort'&&activity.jobId
+  ?{id:'claude.carry.walkBox',time,kind:'cargo'}:null;
+ if(speed>.15)return null;
  if(social==='speaker')return {id:seed<.5?'claude.social.talk1':'claude.social.talk2',time,kind:'social'};
  if(social==='listener')return {id:seed<.5?'claude.social.clasp':'claude.social.crossed',time,kind:'social'};
  if(activity.phase!=='running')return null;
@@ -84,16 +88,43 @@ function readingBook(T,actor){
   group.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(right.negate(),up.negate(),n));group.visible=true;
  },hide(){group.visible=false;},dispose(){group.removeFromParent();for(const g of geos)g.dispose();cover.dispose();paper.dispose();}};
 }
+// Presentation only: no collider, inventory record or lab stage.
+function cargoCrate(T,actor){
+ if(!T.BoxGeometry)return null;
+ const group=new T.Group(),wood=new T.MeshStandardMaterial({color:0x9f8055,roughness:.94}),edge=new T.MeshStandardMaterial({color:0x695137,roughness:.96});
+ const geos=[];
+ const part=(w,h,d,mat,x,y,z)=>{const geo=new T.BoxGeometry(w,h,d);geos.push(geo);const mesh=new T.Mesh(geo,mat);mesh.position.set(x,y,z);group.add(mesh);};
+ part(.48,.28,.32,wood,0,0,0);
+ for(const x of [-.215,.215])for(const z of [-.15,.15])part(.045,.29,.025,edge,x,0,z);
+ for(const y of [-.115,.115])for(const z of [-.163,.163])part(.48,.038,.018,edge,0,y,z);
+ actor.group.add(group);group.name='resident-owned-cargo';group.visible=false;
+ return {update(){
+  const left=actor.group.worldToLocal(gesturePalmFrame(T,actor,'left').position),right=actor.group.worldToLocal(gesturePalmFrame(T,actor,'right').position);
+  const axis=left.clone().sub(right),width=axis.length();
+  if(!Number.isFinite(width)||width<.28||width>.66||Math.abs(axis.x)<.12||Math.abs(axis.y)>.14){group.visible=false;return false;}
+  if(axis.x<0)axis.negate();
+  axis.y=0;axis.normalize();
+  const up=new T.Vector3(0,1,0),forward=new T.Vector3().crossVectors(axis,up).normalize();
+  group.position.copy(left).lerp(right,.5);
+  group.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(axis,up,forward));
+  group.scale.x=width/.48;group.visible=true;return true;
+ },hide(){group.visible=false;},dispose(){group.removeFromParent();for(const g of geos)g.dispose();wood.dispose();edge.dispose();}};
+}
 export function createResidentGestureDriver(T,actor){
- let library=null,loading=null,retryAt=0,active=null,startedAt=0,phaseOffset=0,lastPose=null,fade=0,tools=null,book=null;
+ let active=null,startedAt=0,phaseOffset=0,lastPose=null,fade=0,tools=null,book=null,crate=null;
+ const libraries={life:{value:null,pending:null,retryAt:0},cargo:{value:null,pending:null,retryAt:0}};
  const samplers=new Map();
- function suspend(){tools?.show(false);book?.hide();active=null;lastPose=null;fade=0;actor.residentGestureStatus=null;}
+ function suspend(){tools?.show(false);book?.hide();crate?.hide();active=null;lastPose=null;fade=0;actor.residentGestureStatus=null;}
  function update(dt,t,enabled){
   const input=actor.residentActivity;
   if(!enabled||!input){suspend();return;}
   const social=actor.residentSocial?.mode??'idle',seed=actor.residentSocial?.seed??0;
   const contact=actor.residentWorkContact;
   const selection=selectResidentGesture({activity:input,social,contact,speed:actor.speed,time:t,seed});
+  if(selection?.kind!=='cargo'){
+   crate?.hide();
+   if(active?.startsWith('claude.carry.'))suspend();
+  }
   if(!selection){
    // A full-body seated/working pose must never bleed into live gait.
    if(input.travel||actor.speed>.15){suspend();return;}
@@ -102,11 +133,13 @@ export function createResidentGestureDriver(T,actor){
    if(!fade){active=null;lastPose=null;}
    return;
   }
-  if(!library){
-   if(!loading&&t>=retryAt){loading=loadResidentGestureRegistry().then(v=>{library=v;}).catch(()=>{retryAt=t+10;}).finally(()=>{loading=null;});}
+  const carrying=selection.kind==='cargo',slot=libraries[carrying?'cargo':'life'];
+  if(!slot.value){
+   suspend();
+   if(!slot.pending&&t>=slot.retryAt){slot.pending=(carrying?loadResidentCargoRegistry():loadResidentGestureRegistry()).then(v=>{slot.value=v;}).catch(()=>{slot.retryAt=t+10;}).finally(()=>{slot.pending=null;});}
    return;
   }
-  const record=library.get(selection.id);if(!record){suspend();return;}
+  const library=slot.value,record=library.get(selection.id);if(!record){suspend();return;}
   const activation=[selection.id,input.jobId??'',contact?.id??'',social].join('|');
   if(active!==activation){
    active=activation;startedAt=t;
@@ -138,8 +171,10 @@ export function createResidentGestureDriver(T,actor){
   tools?.show(selection.kind==='hammer');
   if(record.id==='claude.life.read'){book??=readingBook(T,actor);book?.update();}else book?.hide();
   const tip=selection.kind==='hammer'&&tools?tools.face.getWorldPosition(new T.Vector3()):null;
-  actor.residentGestureStatus={clip:record.id,kind:selection.kind,jobId:input.jobId,contactId:selection.kind==='hammer'||seated?contact.id:null,rootDrift:root.distanceTo(actor.group.position),toolVisible:selection.kind==='hammer',bookVisible:record.id==='claude.life.read'&&!!book,tip:tip?.toArray()??null,seatHip:seated?actor.B.pelvis.getWorldPosition(new T.Vector3()).toArray():null};
+  let cargoVisible=false;
+  if(carrying){crate??=cargoCrate(T,actor);cargoVisible=crate?.update()??false;}else crate?.hide();
+  actor.residentGestureStatus={clip:record.id,kind:selection.kind,cargoVisible,jobId:input.jobId,contactId:selection.kind==='hammer'||seated?contact.id:null,rootDrift:root.distanceTo(actor.group.position),toolVisible:selection.kind==='hammer',bookVisible:record.id==='claude.life.read'&&!!book,tip:tip?.toArray()??null,seatHip:seated?actor.B.pelvis.getWorldPosition(new T.Vector3()).toArray():null};
   lastPose=captureGesturePose(actor);
  }
- return {update,suspend,dispose(){suspend();tools?.dispose();book?.dispose();tools=book=null;}};
+ return {update,suspend,dispose(){suspend();tools?.dispose();book?.dispose();crate?.dispose();tools=book=crate=null;}};
 }
