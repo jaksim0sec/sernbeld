@@ -1,0 +1,84 @@
+{
+  "id": "blacksmith-v10",
+  "units": "m",
+  "up": "Y",
+  "pivot": "floor base center; front +Z",
+  "source": "User-approved Sernbeld blacksmith V10 Lite GLB (unmodified)",
+  "byteLength": 9103960,
+  "sha256": "eda4c7038805cf13a28e20a6c56aaf8878835147da88179cace5e8d9c22faa5e",
+  "parts": [
+    {
+      "file": "model.00.part",
+      "bytes": 786432,
+      "gitBlob": "34bbbd84aedeed28a573d258935033b7964883c3"
+    },
+    {
+      "file": "model.01.part",
+      "bytes": 786432,
+      "gitBlob": "786cee331c4f77d5b2860fa8db10c5b19fe0f2c5"
+    },
+    {
+      "file": "model.02.part",
+      "bytes": 786432,
+      "gitBlob": "100fc435742d43bfcdccbef3489fd7ea865e5dc9"
+    },
+    {
+      "file": "model.03.part",
+      "bytes": 786432,
+      "gitBlob": "34eac0f38a0e1e40ac4d72456e30e631328d8d24"
+    },
+    {
+      "file": "model.04.part",
+      "bytes": 786432,
+      "gitBlob": "f3deca1369ed7cc5ebb8ee3f808babd406a3a4d7"
+    },
+    {
+      "file": "model.05.part",
+      "bytes": 786432,
+      "gitBlob": "5862a768fb4846cb01052b7188337d81e69bea70"
+    },
+    {
+      "file": "model.06.part",
+      "bytes": 786432,
+      "gitBlob": "9fdadfc9bc217518da8dd2879b6c876fac132d71"
+    },
+    {
+      "file": "model.07.part",
+      "bytes": 786432,
+      "gitBlob": "c3b648258e194f67d52fb7305f32d6d202fdfc01"
+    },
+    {
+      "file": "model.08.part",
+      "bytes": 786432,
+      "gitBlob": "2a83d11ab6c1817409eb2f2c2d00bd66b3299058"
+    },
+    {
+      "file": "model.09.part",
+      "bytes": 786432,
+      "gitBlob": "ec24a8dad494f7f66e6e1372a19a977473d9afce"
+    },
+    {
+      "file": "model.10.part",
+      "bytes": 786432,
+      "gitBlob": "cb669ada302059af3cca590a7af23e6ae46ad3cc"
+    },
+    {
+      "file": "model.11.part",
+      "bytes": 453208,
+      "gitBlob": "58d17ac6ffe22bb3b46608200a0eb258ed2bb951"
+    }
+  ],
+  "bounds": [
+    [
+      -4.8255,
+      0,
+      -3.575
+    ],
+    [
+      4.8255,
+      7.13,
+      4.415
+    ]
+  ],
+  "lightPolicy": "harvest standard point lights into shared four-slot pool; never attach duplicate active lights"
+}

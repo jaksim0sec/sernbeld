@@ -1,5 +1,6 @@
 // Original v14 authored layout and procedural asset kit, adapted to real-world terrain.
 import {surfacePolicy} from '../core/world-placement.js';
+import {AUTHORED_BUILDINGS,loadAuthoredArchitecture,loadArchitecturePigments,pigmentWithStructure,prepareArchitectureScene} from './architecture-assets.js';
 export const TOWN_V14_REVISION='town-v14';
 export const TOWN_V14_ORIGIN=Object.freeze([-650,550]);
 export const TOWN_V14_YAW=-Math.PI/4;
@@ -42,9 +43,11 @@ export function townV14ContactAnchor(placement,{buildingId,slot,kind,side=1,seat
  const contact=[x,y+h/2,z];
  return {id:buildingId+':'+slot,buildingId,placementId:placement.id,kind,revision:TOWN_V14_REVISION,contact,approaches,capacity:1,clearance:.4,facing:kind==='seat'?yaw+seatFacing:yaw+(side===1?Math.PI:0)};
 }
-export async function createTownV14Visuals(THREE,ground,{anisotropy=4,yieldFrame=async()=>{},progress=()=>{}}={}){
+export async function createTownV14Visuals(THREE,ground,{GLTFLoader=null,anisotropy=4,yieldFrame=async()=>{},progress=()=>{}}={}){
 const H=(x,z)=>ground(...townProject(x,z)),SQH=H(SQ.x,SQ.z);const root=new THREE.Group();root.name='starter-town-v14';root.position.set(ox,0,oz);root.rotation.y=TOWN_V14_YAW;
-const collisions=[],windowAnchors=[];let activeId='',propIndex=0;
+const collisions=[],windowAnchors=[],authoredLights=[],mixers=[];let activeId='',propIndex=0;
+const authored=new Map();let pigment=null;
+if(GLTFLoader){const results=await Promise.allSettled([loadArchitecturePigments(THREE,anisotropy),...Object.entries(AUTHORED_BUILDINGS).map(async ([id,d])=>[id,await loadAuthoredArchitecture(GLTFLoader,d.asset)])]);if(results[0].status==='fulfilled')pigment=results[0].value;else console.error('[Architecture pigment]',results[0].reason);for(const r of results.slice(1)){if(r.status==='fulfilled'&&r.value[1])authored.set(...r.value);else if(r.status==='rejected')console.error('[Architecture asset; legacy fallback]',r.reason)}}
 function propId(kind){return activeId+'-prop-'+kind+'-'+propIndex++}
 function propBox(m,x,y,z,w,h,d,kind,ry=0){if(w>0&&h>0&&d>0)return collisionBox(C(m,x,y,z,ry),0,0,0,w,h,d,propId(kind))}
 function propCylinder(m,x,y,z,r,h,kind){collisionCylinder(m,x,y,z,r,h,propId(kind))}
@@ -94,6 +97,28 @@ mk('plaster',{map:TX.plaster},3);mk('stone',{map:TX.stone},2.2);mk('wood',{map:T
 mk('paint',{roughness:0.8});mk('leaf',{roughness:0.95});mk('iron',{color:'#4f555c',metalness:0.5,roughness:0.5});mk('brass',{color:'#d8b45a',metalness:0.6,roughness:0.35});
 mk('glass',{map:TX.glass,roughness:0.2,emissive:'#000000'},1);mk('cloth',{side:THREE.DoubleSide,roughness:0.95});mk('smoke',{roughness:1});mk('lamp',{color:'#fff1d6',emissive:'#000000'});
 
+// Shared pigment palette: authored tint remains variation, not a second base color.
+// Existing solid false windows are still opaque facade backing; real glTF glass retains Lite.
+const retainedTextures=new Set(Object.values(TX)),pigmentNominal={};
+if(pigment){
+ const attach=(key,family,structure,nominal,brightness=1)=>{
+  const m=MT[key],old=m.map,source=pigment[family];if(!source)return;
+  m.map=structure&&old?pigmentWithStructure(THREE,old,source,anisotropy):source;
+  retainedTextures.add(m.map);m.color.setRGB(brightness,brightness,brightness);m.needsUpdate=true;
+  if(nominal)pigmentNominal[key]=new THREE.Color(nominal);
+ };
+ attach('plaster','plaster',false,'#f6ead0',1);
+ attach('stone','stone',true,'#e3ddd2',.93);
+ attach('wood','wood',false,'#7d5a3e',.68);
+ attach('planks','wood',true,'#b08a62',.85);
+ attach('tile','tile',true,'#d87048',.90);
+ attach('iron','iron',false,'#4f555c',.70);MT.iron.roughness=.68;
+ attach('brass','brass',false,null,.85);MT.brass.color.set('#d8b45a');
+ attach('cloth','cloth',false,null,1);
+ attach('glass','glass',false,null,1);
+}
+// Fountain is water, not a window. Preserve the original water appearance.
+MT.water=new THREE.MeshStandardMaterial({map:TX.glass,roughness:.2,vertexColors:true});MT.water.userData.uv=1;
 /* ---------- batching ---------- */
 let BATCH={};let BASE=0,CUR=null;const _c=new THREE.Color();
 function deformXYZ(p,i){const c=CUR;let x=p.getX(i),y=p.getY(i),z=p.getZ(i);const dx=x-c.x,dz=z-c.z;let lx=dx*c.co-dz*c.si,lz=dx*c.si+dz*c.co;const hy=y-c.base,t=Math.max(0,hy)/c.H,f=Math.pow(Math.min(t,1.6),1.5);
@@ -105,7 +130,7 @@ function add(m,key,geo,local,tint,uvScale){
   if(keep){const u=g.attributes.uv;for(let i=0;i<u.count;i++)u.setXY(i,u.getX(i)*uvScale[0],u.getY(i)*uvScale[1])}
   g.applyMatrix4(local?m.clone().multiply(local):m);if(CUR){const pp=g.attributes.position;for(let i=0;i<pp.count;i++)deformXYZ(pp,i)}const p=g.attributes.position,n=g.attributes.normal,cnt=p.count,sc=MT[key].userData.uv;const cl=new Float32Array(cnt*3);
   if(key==='glass'||key==='lamp'){g.computeBoundingBox();const b=g.boundingBox;if(b.max.y-b.min.y>.3){const center=b.getCenter(new THREE.Vector3()),normal=new THREE.Vector3(0,0,-1).transformDirection(local?m.clone().multiply(local):m);center.addScaledVector(normal,.45);const [x,z]=townProject(center.x,center.z);windowAnchors.push(new THREE.Vector3(x,center.y,z));}}
-  if(tint===undefined||typeof tint==='number'){const v=typeof tint==='number'?tint:1;_c.setRGB(v,v,v)}else _c.set(tint);
+  if(tint===undefined||typeof tint==='number'){const v=typeof tint==='number'?tint:1;_c.setRGB(v,v,v)}else {_c.set(tint);const c=pigmentNominal[key];if(c)_c.setRGB(Math.min(3,_c.r/Math.max(.06,c.r)),Math.min(3,_c.g/Math.max(.06,c.g)),Math.min(3,_c.b/Math.max(.06,c.b)));}
   let uv=keep?null:new Float32Array(cnt*2);
   for(let i=0;i<cnt;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i);if(!keep){const ax=Math.abs(n.getX(i)),ay=Math.abs(n.getY(i)),az=Math.abs(n.getZ(i));let u,v;if(ay>=ax&&ay>=az){u=x;v=z}else if(ax>=az){u=z;v=y}else{u=x;v=y}uv[i*2]=u/sc;uv[i*2+1]=v/sc}
     const ao=0.86+0.14*Math.min(1,Math.max(0,(y-BASE)/1.4));cl[i*3]=_c.r*ao;cl[i*3+1]=_c.g*ao;cl[i*3+2]=_c.b*ao*1.01}
@@ -252,9 +277,28 @@ function plant(m,x,y,z,s=1,fl){if(y===0)y=gy(m,x,z);propCylinder(m,x,y+0.15*s,z,
 
 /* ---------- one builder for every slot ---------- */
 const RECTS=[];let DOORX=0;
+function buildAuthored(b,rad,gltf,d){
+ // Preserve the plot/rotation, fit at original 1m scale. +Z is the public face.
+ const center=C(M(b.x,0,b.z,rad),0,0,d.offsetZ),samples=[];
+ for(const x of [-4.4,-2.2,0,2.2,4.4])for(const z of [-3.15,0,3.15]){const p=new THREE.Vector3(x,0,z).applyMatrix4(center);samples.push(H(p.x,p.z))}
+ const front=new THREE.Vector3(0,0,3.85).applyMatrix4(center),frontH=H(front.x,front.z);
+ const base=Math.max(frontH,...samples)+.015,m=C(center,0,base,0);BASE=base;CUR=null;
+ const minimum=Math.min(frontH,...samples),skirt=base-minimum;
+ if(skirt>.025){collisionBox(m,0,-skirt/2,0,8.8,skirt,6.3,b.id+'-foundation-underfill');bx(m,'stone',0,-skirt/2,0,8.8,skirt,6.3,col('#d8d1c4'))}
+ prepareArchitectureScene(THREE,gltf,root,m,authoredLights,mixers);
+ for(const [id,p,size,slot] of d.boxes){
+  const c=collisionBox(m,...p,...size,b.id+'-asset-'+id);
+  if(slot)c.contactAnchor=townV14ContactAnchor(c,{buildingId:b.id,slot,kind:'work'},()=>base+.316);
+ }
+ for(let i=0;i<d.roofs.length;i++){const r=d.roofs[i];spec(b.id+'-asset-roof-'+i,{type:'profile',sections:r.sections,width:r.width},transform(m,...r.at,r.yaw))}
+ const drop=base+.15-frontH;
+ if(drop>.20){const n=Math.min(10,Math.ceil(drop/.17));for(let i=0;i<n;i++){const h=drop*(n-i)/n,z=3.6+.16+i*.32,y=frontH-base+h/2;collisionBox(m,0,y,z,3.8,h,.32,b.id+'-asset-approach-'+i);bx(m,'stone',0,y,z,3.8,h,.32,col('#ded6c8'))}}
+ if(skirt>.7)console.warn('[Architecture terrain/route review]',b.id,skirt);
+}
 function build(b){
   const t=b.type,rad=b.rot*PI/180;
   const cs=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j])=>{const c=Math.cos(rad),s=Math.sin(rad);return[b.x+c*b.w/2*i+s*b.d/2*j,b.z-s*b.w/2*i+c*b.d/2*j]});
+  if(authored.has(b.id)){RECTS.push({x:b.x,z:b.z,rad,w:b.w,d:b.d});return buildAuthored(b,rad,authored.get(b.id),AUTHORED_BUILDINGS[b.id]);}
   let gmin=1e9,gmax=-1e9;for(const p of cs){const h=H(p[0],p[1]);gmin=Math.min(gmin,h);gmax=Math.max(gmax,h)}
   const base=(t==='stall'?gmax+0.1:H(b.x+Math.sin(rad)*b.d/2,b.z+Math.cos(rad)*b.d/2)+0.25);BASE=base;const m=M(b.x,base,b.z,rad);RECTS.push({x:b.x,z:b.z,rad,w:b.w,d:b.d});
   if(t==='stall')return stall(m,b);
@@ -327,7 +371,7 @@ function stall(m,b){const T=TIMBER();contact(collisionBox(m,0,.45,.45,2.6,.9,.7,
 
 
 function mergeBatch(list){let nv=0,ni=0;for(const g of list){nv+=g.attributes.position.count;ni+=g.index?.count??g.attributes.position.count}const pos=new Float32Array(nv*3),norm=new Float32Array(nv*3),uv=new Float32Array(nv*2),color=new Float32Array(nv*3),idx=new (nv>65535?Uint32Array:Uint16Array)(ni);let v=0,k=0;for(const g of list){const n=g.attributes.position.count;pos.set(g.attributes.position.array,v*3);norm.set(g.attributes.normal.array,v*3);uv.set(g.attributes.uv.array,v*2);color.set(g.attributes.color.array,v*3);if(g.index)for(const i of g.index.array)idx[k++]=v+i;else for(let i=0;i<n;i++)idx[k++]=v+i;v+=n;g.dispose()}const g=new THREE.BufferGeometry();for(const [key,a,size] of [['position',pos,3],['normal',norm,3],['uv',uv,2],['color',color,3]])g.setAttribute(key,new THREE.BufferAttribute(a,size));g.setIndex(new THREE.BufferAttribute(idx,1));g.computeBoundingSphere();return g}
-function flush(){for(const [key,list] of Object.entries(BATCH)){const ms=new THREE.Mesh(mergeBatch(list),MT[key]);ms.castShadow=!['glass','smoke','cloth'].includes(key);ms.receiveShadow=true;root.add(ms)}BATCH={}}
+function flush(){for(const [key,list] of Object.entries(BATCH)){const ms=new THREE.Mesh(mergeBatch(list),MT[key]);ms.castShadow=!['glass','water','smoke','cloth'].includes(key);ms.receiveShadow=true;root.add(ms)}BATCH={}}
 const chunks=new Map();for(const b of L.buildings){const key=Math.floor(b.x/72)+','+Math.floor(b.z/72);if(!chunks.has(key))chunks.set(key,[]);chunks.get(key).push(b)}
 let done=0;for(const bs of chunks.values()){for(const b of bs){activeId=b.id;propIndex=0;rng=mulberry32(([...b.id].reduce((a,c)=>a*31+c.charCodeAt(0),7))>>>0);build(b);done++}flush();progress(done/L.buildings.length);await yieldFrame()}
 rng=mulberry32(99);
@@ -341,7 +385,7 @@ for(const[k,s]of Object.entries(L.streets)){const cv=new THREE.CatmullRomCurve3(
   const ms=new THREE.Mesh(g,s.kind==='dirt'?dirtM:paveM);ms.receiveShadow=true;root.add(ms)}
 function disc(x,z,rx,rz,flat){const g=new THREE.CircleGeometry(1,48);g.rotateX(-PI/2);const p=g.attributes.position,u=g.attributes.uv;for(let i=0;i<p.count;i++){const X=x+p.getX(i)*rx,Z=z+p.getZ(i)*rz;p.setXYZ(i,X,(flat??H(X,Z))+0.08,Z);u.setXY(i,X/2.4,Z/2.4)}g.computeVertexNormals();const ms=new THREE.Mesh(g,paveM);ms.receiveShadow=true;root.add(ms)}
 disc(SQ.x,SQ.z,SQ.rx+0.5,SQ.rz+0.5);for(const o of L.open)disc(o.x,o.z,o.r,o.r);
-{BASE=SQH;const fm=M(SQ.x,SQH,SQ.z);collisionCylinder(fm,0,.37,0,3.1,.75,'fountain');collisionCylinder(fm,0,1.1,0,.5,2.2,'fountain-column');collisionCylinder(fm,0,2.2,0,1.1,.4,'fountain-basin');add(fm,'stone',new THREE.CylinderGeometry(2.9,3.1,0.75,28),M(0,0.37,0),col('#e8e2d8'));add(fm,'glass',new THREE.CylinderGeometry(2.6,2.6,0.05,28),M(0,0.7,0),col('#a8d4e0'));
+{BASE=SQH;const fm=M(SQ.x,SQH,SQ.z);collisionCylinder(fm,0,.37,0,3.1,.75,'fountain');collisionCylinder(fm,0,1.1,0,.5,2.2,'fountain-column');collisionCylinder(fm,0,2.2,0,1.1,.4,'fountain-basin');add(fm,'stone',new THREE.CylinderGeometry(2.9,3.1,0.75,28),M(0,0.37,0),col('#e8e2d8'));add(fm,'water',new THREE.CylinderGeometry(2.6,2.6,0.05,28),M(0,0.7,0),col('#a8d4e0'));
   add(fm,'stone',new THREE.CylinderGeometry(0.35,0.5,2.2,14),M(0,1.1,0),col('#efe9df'));add(fm,'stone',new THREE.CylinderGeometry(1.1,0.5,0.4,18),M(0,2.2,0),col('#efe9df'))}
 for(const f of L.fields){const g=new THREE.PlaneGeometry(f.w,f.d,Math.ceil(f.w/2),Math.ceil(f.d/2));g.rotateX(-PI/2);const p=g.attributes.position,cl=new Float32Array(p.count*3);
   const cc=pick([['#e0c86a','#cdb45a'],['#a6c86a','#92b45c'],['#c8a46a','#b08c58']]);const ca=new THREE.Color(cc[0]),cb=new THREE.Color(cc[1]);const c=Math.cos(f.a),s=Math.sin(f.a);
@@ -353,15 +397,17 @@ const stats={buildings:L.buildings.length,streets:roads.length,fields:L.fields.l
 // A fixed non-shadow-casting light pool keeps the light count stable on mobile.
 const ambient=new THREE.HemisphereLight(0xdceaff,0xc2aa91,.85);root.add(ambient);
 const lights=Array.from({length:4},()=>{const l=new THREE.PointLight(0xffb563,0,10,2);root.add(l);return l});
-const local=new THREE.Vector3(),selected=[];let lastNight,lastPick=-Infinity;
+const local=new THREE.Vector3(),selected=[];let lastNight,lastPick=-Infinity,lastTick=null;
+const windowLights=windowAnchors.map(position=>({position,color:new THREE.Color(0xffb563),intensity:22,range:10,nightOnly:true}));
 return {root,collisions,stats,update(night,day=night?0:1,view=null,now=0,lampUniforms=null){
  ambient.intensity=.18+.67*day;
+ if(root.visible&&lastTick!==null&&now>=lastTick){const dt=Math.min(.1,now-lastTick);for(const mixer of mixers)mixer.update(dt)}lastTick=now;
  if(night!==lastNight){lastNight=night;lastPick=-Infinity;MT.glass.emissive.set(night?'#e3a45d':'#000000');MT.lamp.emissive.set(night?'#ffb55b':'#000000');}
- if(!night||!root.visible||!view){for(let i=0;i<lights.length;i++){lights[i].intensity=0;lampUniforms?.[i]?.set(0,-1e4,0,0)}return;}
+ if(!root.visible||!view){for(let i=0;i<lights.length;i++){lights[i].intensity=0;lampUniforms?.[i]?.set(0,-1e4,0,0)}return;}
  if(now-lastPick<.25)return;lastPick=now;
- selected.length=0;const near=windowAnchors.filter(p=>p.distanceToSquared(view)<24*24).sort((a,b)=>a.distanceToSquared(view)-b.distanceToSquared(view));
- for(const p of near){if(selected.every(q=>q.distanceToSquared(p)>2.25))selected.push(p);if(selected.length===lights.length)break;}
+ selected.length=0;const near=[...authoredLights,...(night?windowLights:[])].filter(p=>p.position.distanceToSquared(view)<24*24).sort((a,b)=>a.position.distanceToSquared(view)-b.position.distanceToSquared(view));
+ for(const p of near){if(selected.every(q=>q.position.distanceToSquared(p.position)>2.25))selected.push(p);if(selected.length===lights.length)break;}
  root.updateWorldMatrix(true,false);
- for(let i=0;i<lights.length;i++){const p=selected[i],l=lights[i];if(p){l.position.copy(root.worldToLocal(local.copy(p)));l.intensity=22;lampUniforms?.[i]?.set(p.x,p.y,p.z,1.2)}else{l.intensity=0;lampUniforms?.[i]?.set(0,-1e4,0,0)}}
- },dispose(){root.traverse(o=>{o.geometry?.dispose();if(o.material&&!Object.values(MT).includes(o.material))o.material.dispose()});Object.values(MT).forEach(m=>m.dispose());Object.values(TX).forEach(t=>t.dispose());root.removeFromParent()}}
+ for(let i=0;i<lights.length;i++){const p=selected[i],l=lights[i];if(p){l.position.copy(root.worldToLocal(local.copy(p.position)));l.color.copy(p.color);l.distance=p.range;l.intensity=p.intensity;lampUniforms?.[i]?.set(p.position.x,p.position.y,p.position.z,Math.min(1.2,p.intensity/18))}else{l.intensity=0;lampUniforms?.[i]?.set(0,-1e4,0,0)}}
+ },dispose(){for(const mixer of mixers)mixer.stopAllAction();const materials=new Set(Object.values(MT)),textures=new Set([...retainedTextures,...Object.values(pigment??{})]);root.traverse(o=>{o.geometry?.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material])if(m){materials.add(m);for(const v of Object.values(m))if(v?.isTexture)textures.add(v)}});materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());root.removeFromParent()}}
 }

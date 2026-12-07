@@ -9201,7 +9201,7 @@ async function boot() {
   scene.add(blockout);
   let townVisual=null;
   if(region.townV14){
-    townVisual=await createTownV14Visuals(three_module_exports,heightfieldTriangle,{anisotropy,yieldFrame:nextFrame2,progress:f=>hud.progress(.96+.012*f,'시작 마을 건축 중')});
+    townVisual=await createTownV14Visuals(three_module_exports,heightfieldTriangle,{GLTFLoader,anisotropy,yieldFrame:nextFrame2,progress:f=>hud.progress(.96+.012*f,'시작 마을 건축 중')});
     scene.add(townVisual.root);
     const collisionMaterial=new MeshStandardMaterial({visible:false});
     mountWorldPlacements(scene,region.id,townVisual.collisions,{'v14-collision':collisionMaterial},false);
@@ -9357,7 +9357,7 @@ async function boot() {
       });
       const valid=options.find(p=>{
         const q=nav.outdoorPoint(...p);
-        return q&&!playerContacts(q.x,q.z,q.y).length&&Math.abs(a.contact[1]-q.y-.76)<.18&&
+        return q&&!playerContacts(q.x,q.z,q.y).length&&a.contact[1]-q.y>=.58&&a.contact[1]-q.y<=1.22&&
           !Object.entries(region.places).some(([k,v])=>k!=='workshop'&&k!=='start'&&Math.hypot(p[0]-v[0],p[1]-v[1])<1.2)&&
           nav.path(...origin,...p)?.length&&nav.path(...home,...p)?.length&&nav.path(...p,...home)?.length;
       });

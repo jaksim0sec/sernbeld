@@ -2,7 +2,7 @@
  * Version changes force a clean install; network-first fetches also refresh unchanged-SW deployments.
  * Never serve cached HTML or JS while the network returns a successful newer response.
  */
-const VERSION = 'sernbeld-pwa-326';
+const VERSION = 'sernbeld-pwa-327';
 const PREFIX = 'sernbeld-pwa-';
 const SHELL = VERSION + '-shell';
 const RUNTIME = VERSION + '-runtime';
@@ -23,7 +23,29 @@ const OFFLINE_FILES = [
   './src/core/npc-scheduler.js', './src/core/npc-movement.js', './src/core/resident-activity.js', './src/core/living-world-runtime.js', './src/core/world-society.js', './src/core/npc-conversation.js',
   './src/core/serneld-content.js', './src/core/serneld-layout.js', './src/core/serneld-runtime.js',
   './src/entities/character/skeleton-rig.js',
-  './src/world/town-v14.js', './src/core/world-placement.js', './src/core/world-layout.js', './src/core/world-location-migration.js',
+  './src/world/town-v14.js',
+  './src/world/architecture-assets.js',
+  './assets/models/buildings/blacksmith-v10/manifest.json',
+  './assets/models/buildings/blacksmith-v10/model.00.part',
+  './assets/models/buildings/blacksmith-v10/model.01.part',
+  './assets/models/buildings/blacksmith-v10/model.02.part',
+  './assets/models/buildings/blacksmith-v10/model.03.part',
+  './assets/models/buildings/blacksmith-v10/model.04.part',
+  './assets/models/buildings/blacksmith-v10/model.05.part',
+  './assets/models/buildings/blacksmith-v10/model.06.part',
+  './assets/models/buildings/blacksmith-v10/model.07.part',
+  './assets/models/buildings/blacksmith-v10/model.08.part',
+  './assets/models/buildings/blacksmith-v10/model.09.part',
+  './assets/models/buildings/blacksmith-v10/model.10.part',
+  './assets/models/buildings/blacksmith-v10/model.11.part',
+  './assets/textures/architecture/broken-color-v1/wood.png',
+  './assets/textures/architecture/broken-color-v1/stone.png',
+  './assets/textures/architecture/broken-color-v1/plaster.png',
+  './assets/textures/architecture/broken-color-v1/tile.png',
+  './assets/textures/architecture/broken-color-v1/cloth.png',
+  './assets/textures/architecture/broken-color-v1/iron.png',
+  './assets/textures/architecture/broken-color-v1/brass.png',
+  './assets/textures/architecture/broken-color-v1/glass.png', './src/core/world-placement.js', './src/core/world-layout.js', './src/core/world-location-migration.js',
   './src/core/world-collision.js', './src/core/world-collision-legacy.js', './src/core/world-collision-runtime.js',
   './src/core/npc-requests.js',
   './src/core/npc-participation.js',

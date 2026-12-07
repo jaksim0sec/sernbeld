@@ -29,3 +29,5 @@
 - NPC 행동·대화 콘텐츠: [NPC-11252115/T6](../tasks/active/NPC-11252115.md), [NPC-11252342/T4](../tasks/active/NPC-11252342.md). 기존 카엘 시절 인원 배치·경비·부두 및 고유 대사는 역사적 기준. 공용 행동/접근/모션·그룹 순환과 등록된 범용 콘텐츠를 현재 지역 및 다인 fixture에서 재검증한다. T4의 24 named/15 group/12 reply 등록 증거는 상세 기록 참조. 새 마을용 배치는 미확정.
 
 - **Starter town architectural candidate (WORLD-002/T3)**: original trade court, hillside housing and guild hall, shared placement, collision and scoped palette; data checks only. Actual gameplay, visual approval, service completeness and device gates remain open.
+
+- **Blacksmith V10 / Broken-color Oil (PARTIAL):** original GLB and shared pigment maps integrated in v14 town source, collision/contact proxies and 4-slot light pool. See [architecture contract](../contracts/ARCHITECTURE_BROKEN_COLOR.md) and [WORLD-002](../tasks/active/WORLD-002.md); runtime/browser/device gates pending.
