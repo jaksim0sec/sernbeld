@@ -52,7 +52,7 @@ export function createLivingWorldRuntime({save,getDefinitions,regionId,residents
   catch{install(before);return fail('save_failed')}
  }
  const scheduler=createNpcScheduler({save,registry,getDefinitions,handlers,validateRoute,society,requests,participation,
-  configureItems(items){configureItems(items);content.configureItems?.(items)},onCommit});
+  configureItems(items){configureItems(items);content.configureItems?.(items,{positionFor,routeFor,metersPerTick:RESIDENT_WALK_SPEED})},onCommit});
  let lastTarget=null,pending=0,lastResult={ok:true,processed:0,pending:0},held=null;
  const conversation=createConversationBridge({registry,scheduler,readState:()=>save.data,managed:id=>managed.has(id),knownEvents:id=>society.knownEvents(save.data,id),canPair:conversationPair,prepareGroup:prepareConversation,settled:()=>lastResult.ok&&!pending,playerHeld:id=>held?.id===id});
  function reachableGroup(group){

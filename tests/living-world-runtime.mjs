@@ -122,3 +122,43 @@ a(residentClipTime(hammerLoop,{kind:'hammer',time:100},.5,2)===2.5,'NPC-004/T3 l
 a(residentClipTime(hammerLoop,{kind:'hammer',time:0},1.5,2)===3.5,'NPC-004/T3 real loop catches up after skipped render frames');
 a(residentClipTime({loop:false,duration:.7},{kind:'hammer',time:.4},5)===.4,'NPC-004/T3 transition retains job phase');
 console.log('PASS NPC-004/T3 real-time loop projection controls');
+
+
+ // NPC-004/T4: actual authored content and shared-item operations, controlled work endpoint.
+ {
+  const vendor='starter-vendor-01',owner='npc:'+vendor,item='roadside_mugwort',action='starter_restock_mugwort',regionId='sernbeld';
+  const point={x:1,y:0,z:2},npc={region:regionId,logicalPosition:point};
+  const content=createStarterLivingContent(regionId,{managedResidents:true});
+  const save={data:{v:1,money:50,npcStates:{[vendor]:npc},livingWorld:{regionSignals:{[regionId]:{}}}},write:()=>true};
+  let blocked=false;
+  const adapters={positionFor:({npcId,placeId})=>!blocked&&npcId===vendor&&placeId==='market'?point:null,metersPerTick:RESIDENT_WALK_SPEED};
+  const items=createItemRuntime(save,()=>defs);items.initialize();items.seedMerchant(owner,'vendor');
+  const offer=()=>items.merchantOffers(owner).find(o=>o.definitionId===item);
+  const total=()=>items.balance()+items.balance(owner);
+  const money=total(),price=offer().customerBuyPrice;
+  items.createFor(items.player,item,2,70);
+  // Real requestComplete ledger operation, fixture authorization of the existing delivery.
+  items.registerRequestPolicy('test:delivery',q=>q.actorId===items.player&&q.payload.recipientId===owner&&q.payload.reward===6);
+  const supply=items.planSupply({actorId:items.player,selector:{definitionId:item,minimumQuality:40},quantity:2});
+  a(supply.ok&&items.commitOperation({operationId:'test:delivery',kind:'requestComplete',actorId:items.player,payload:{policyId:'test:delivery',recipientId:owner,allocations:supply.allocations,reward:6,tick:540}}).ok,'T4 actual ledger delivery');
+  a(items.count(item,owner)===2&&items.count(item)===0&&total()===money&&offer().stockRecordIds.length===0,'T4 delivery conserved stock and silver; starts off shelf');
+  const handler=content.bindHandlers(adapters)[action];
+  a(!!handler,'T4 missing restock handler');
+  content.configureItems(items,adapters);
+  const input={npcId:vendor,actorId:owner,npc,at:540,items,context:{regionSignals:{}}};
+  a(content.definitions.roles.find(r=>r.id==='starter_trade').actionIds.includes(action),'T4 action registered on existing trade role');
+  a(!handler.plan({...input,npcId:'starter-worker-shop-01'}).ok&&!handler.plan({...input,at:120}).ok,'T4 wrong actor and off-duty denied');
+  const planned=handler.plan(input);a(planned.ok&&planned.plan.command.kind==='offerUpdate','T4 eligible real offer command');
+  const cmd={operationId:'test:restock',actorId:owner,kind:planned.plan.command.kind,payload:{...planned.plan.command.payload,tick:542}};
+  a(!items.canExecute({...cmd,payload:{...cmd.payload,customerBuyPrice:price+1}}).ok,'T4 cannot change existing price');
+  blocked=true;a(!handler.canComplete({npcId:vendor,npc,plan:planned.plan})&&!items.canExecute(cmd).ok,'T4 blocked work denied by handler and ledger policy');blocked=false;
+  a(handler.canComplete({npcId:vendor,npc,plan:planned.plan})&&items.canExecute(cmd).ok,'T4 reachable work validates');
+  const before=JSON.stringify(save.data);save.write=()=>false;
+  a(!items.commitOperation(cmd).ok&&JSON.stringify(save.data)===before,'T4 failed write rolls back stock exposure');
+  save.write=()=>true;
+  a(items.commitOperation(cmd).ok&&offer().stockRecordIds.length===1&&offer().customerBuyPrice===price&&items.count(item,owner)===2&&total()===money,'T4 real stock published without fabrication');
+  a(!handler.plan(input).ok&&!items.canExecute({...cmd,operationId:'test:stale'}).ok,'T4 no repeat job or stale quote');
+  const reloaded=createItemRuntime(save,()=>defs);reloaded.initialize();
+  a(reloaded.buyDefinition(owner,item).ok&&items.count(item,owner)===1&&items.count(item)===1&&total()===money,'T4 purchase after reload conserves stock and silver');
+  console.log('PASS NPC-004/T4 authored restock/ledger delivery, rejection, rollback, purchase and reload (fixture endpoint)');
+ }

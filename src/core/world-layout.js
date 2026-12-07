@@ -220,6 +220,29 @@ function withStarterManagedResidents(content,regionId){
  const oldProfiles=new Map(content.definitions.profiles.map(p=>[p.id,p]));
  const duty='starter_duty',fatigue='starter_fatigue';
  const groups=[...new Set(residents.map(starterOccupation))];
+ const merchant='starter-vendor-01',owner='npc:'+merchant,item='roadside_mugwort',restock='starter_restock_mugwort',offerPolicy='starter:restock_mugwort';
+ // Existing approved delivery and existing quoted prices only.
+ function scheduled(n,at,signals={}){
+  const day=n.dayVariants?.find(v=>(signals[v.signal]??0)>=v.minimum)?.day??n.day;
+  let entry=day[0];for(const e of day)if(e[0]<=(at%1440)/60)entry=e;
+  return entry;
+ }
+ function atWork(npc,placeId,{positionFor,routeFor,metersPerTick}){
+  const from=npc?.logicalPosition;if(!from||!placeId)return false;
+  if(positionFor){const p=positionFor({npcId:merchant,placeId});return !!p&&[p.x,p.y,p.z].every(Number.isFinite)&&Math.hypot(p.x-from.x,p.y-from.y,p.z-from.z)<=.02}
+  const r=routeFor?.({npcId:merchant,from,placeId,metersPerTick});
+  return r?.ok===true&&Number.isFinite(r.route?.length)&&r.route.length<=.02;
+ }
+ function configureItems(items,adapters={}){
+  items.registerOfferPolicy(offerPolicy,(q,data)=>{
+   const p=q.payload,prior=p.expected,n=data.npcStates?.[merchant];
+   if(q.actorId!==owner||p.definitionId!==item||!prior||prior.merchantId!==owner||prior.definitionId!==item||prior.customerBuyPrice===null||
+      p.customerBuyPrice!==prior.customerBuyPrice||p.customerSellPrice!==prior.customerSellPrice||p.minimumQuality!==(prior.minimumQuality??0)||
+      !prior.stockRecordIds.every(id=>p.stockRecordIds.includes(id))||p.stockRecordIds.length<=prior.stockRecordIds.length||!Number.isSafeInteger(p.tick))return false;
+   const e=scheduled(byId.get(merchant),p.tick,data.livingWorld?.regionSignals?.[regionId]);
+   return n?.region===regionId&&e[2]==='work'&&['market','northTrade'].includes(e[1])&&atWork(n,e[1],adapters);
+  });
+ }
  const action=(id,handlerId,duration,needWeights,baseScore=0)=>({id,handlerId,duration,needWeights,baseScore,interruptPolicy:'pauseable'});
  const definitions={...content.definitions,
   needs:[...content.definitions.needs,
@@ -227,8 +250,9 @@ function withStarterManagedResidents(content,regionId){
    {id:fatigue,min:0,max:100,initial:15,perTick:.09,threshold:65}],
   actions:[action('starter_travel','starter_travel',1,{},1000),
    action('starter_rest','starter_rest',20,{[fatigue]:100}),
+   action(restock,restock,2,{},200),
    ...groups.map(g=>action('starter_work_'+g,'starter_work',25,{[duty]:100},35))],
-  roles:groups.map(g=>({id:'starter_'+g,actionIds:['starter_travel','starter_rest','starter_work_'+g],needWeights:{[duty]:1,[fatigue]:1}})),
+  roles:groups.map(g=>({id:'starter_'+g,actionIds:['starter_travel','starter_rest','starter_work_'+g,...(g==='trade'?[restock]:[])],needWeights:{[duty]:1,[fatigue]:1}})),
   profiles:residents.map(n=>{
    const prior=oldProfiles.get(n.id),group=starterOccupation(n),[responsibility,recovery]=starterTemperament[n.id];
    return {...prior,id:n.id,regionId,roleId:'starter_'+group,
@@ -245,9 +269,7 @@ function withStarterManagedResidents(content,regionId){
   function target({npcId,npc,at,context}){
    const n=byId.get(npcId);
    if(!n||!npc.logicalPosition)return null;
-   const day=n.dayVariants?.find(v=>(context.regionSignals?.[v.signal]??0)>=v.minimum)?.day??n.day;
-   const hour=(at%1440)/60;
-   let entry=day[0];for(const e of day)if(e[0]<=hour)entry=e;
+   const entry=scheduled(n,at,context.regionSignals);
    const placeId=entry[1],restOnly=placeId==='home'||placeId==='rest'||placeId.startsWith('rest_')||entry[2]==='hide'||(entry[2]==='stand'&&!['guild','guard_gate','guard_hill'].includes(placeId));
    const from=npc.logicalPosition,key=JSON.stringify([at,placeId,from.x,from.y,from.z,!!context.resuming]);
    // A validated exact endpoint avoids a full A* request for every work/rest decision.
@@ -277,10 +299,20 @@ function withStarterManagedResidents(content,regionId){
    return r?.ok===true&&Number.isFinite(r.route?.length)&&r.route.length<=.02;
   }
   return {
+   [restock]:{canComplete,plan(input){
+    if(input.npcId!==merchant)return fail('unsupported');
+    const t=target(input);
+    if(!t?.arrived||t.restOnly||!['market','northTrade'].includes(t.placeId))return fail('off_duty');
+    const prior=input.items.merchantOffers(owner).find(o=>o.definitionId===item);
+    if(!prior||prior.customerBuyPrice===null)return fail('unsupported');
+    const extra=input.items.holdingsFor(owner).filter(({holding,record})=>record.definitionId===item&&record.recordType==='lot'&&record.quality>=(prior.minimumQuality??0)&&['inventory','storage'].includes(holding.location.kind)&&!prior.stockRecordIds.includes(record.id)).map(x=>x.record.id).sort();
+    if(!extra.length)return fail('stock_current');
+    return {ok:true,plan:{placeId:t.placeId,activity:'work',command:{kind:'offerUpdate',payload:{policyId:offerPolicy,definitionId:item,customerBuyPrice:prior.customerBuyPrice,customerSellPrice:prior.customerSellPrice,minimumQuality:prior.minimumQuality??0,stockRecordIds:[...prior.stockRecordIds,...extra],expected:prior}}}};
+   }},
    starter_travel:{plan(input){const t=target(input);return !t?fail('unreachable'):t.arrived?fail('arrived'):{ok:true,plan:{route:t.route,placeId:t.placeId,activity:'travel'}}}},
    starter_work:{canComplete,plan(input){const t=target(input);return !t?fail('unreachable'):!t.arrived?fail('not_arrived'):t.restOnly?fail('off_duty'):{ok:true,plan:{placeId:t.placeId,activity:'work',needEffects:{[duty]:-28,[fatigue]:12}}}}},
    starter_rest:{canComplete,plan(input){const t=target(input);return !t?fail('unreachable'):!t.arrived?fail('not_arrived'):{ok:true,plan:{placeId:t.placeId,activity:'rest',needEffects:{[fatigue]:-30}}}}}
   };
  }
- return {...content,definitions,bindHandlers};
+ return {...content,definitions,bindHandlers,configureItems};
 }
