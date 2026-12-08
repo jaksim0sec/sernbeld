@@ -18,7 +18,7 @@ for(const name of ['walk','diagonal','jump','slope','stairs','swim','sprint','wa
  if(name==='wall')box(1,0,3,.3,10);
  if(name==='low')box(1.2,0,.35,1.2,3,0,false);
  if(name==='ceiling')box(0,0,2.1,4,4,1.95,false);
- if(name==='cylinder')addCyl({x:1,z:0,r:.5,bot:0,top:3,climbable:false});
+ if(name==='cylinder')addCyl({x:1,z:0,r:.5,y0:0,y1:3,climbable:false});
  const p=player(name==='stairs'?-.2:0,0,name==='swim'?-3:null);
  const i=input(name==='ceiling'?0:1,['diagonal','wall'].includes(name)?1:0,name==='sprint');
  i.jump=['jump','ceiling'].includes(name);
