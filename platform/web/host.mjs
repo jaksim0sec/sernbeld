@@ -18,6 +18,8 @@ export async function openAuthority(factory,scene,glb,{seed=[42,0],secret}={}) {
     return Array.from(wasm.HEAPF64.subarray(p/8,p/8+13));
   };
   return {state,
+    contacts(){if(closed)throw Error('closed');const p=wasm._sb_contacts();if(!p)throw Error('contacts unavailable');return Array.from(wasm.HEAPF64.subarray(p/8,p/8+32));},
+    limb(values){if(values.length!==16)throw Error('invalid IK input');const p=upload(new Uint8Array(Float64Array.from(values).buffer));try{const q=wasm._sb_limb_ik(p);return q?Array.from(wasm.HEAPF64.subarray(q/8,q/8+9)):null;}finally{wasm._free(p);}},
     camera(yaw,pitch,aspect,dt,reset=false){if(closed)throw Error('closed');const p=wasm._sb_camera(yaw,pitch,aspect,dt,+reset);if(!p)throw Error('camera unavailable');return Array.from(wasm.HEAPF64.subarray(p/8,p/8+8));},
     step(x,z,run=false,jump=false){
       const p=state();

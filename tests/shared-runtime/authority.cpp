@@ -1,6 +1,7 @@
 #include "game/application/session.hpp"
 #include "game/world/surfaces.hpp"
 #include "game/character/camera.hpp"
+#include "game/character/limb_ik.hpp"
 #include <cmath>
 #include <cstdlib>
 #include <fstream>
@@ -118,9 +119,17 @@ int main(int argc,char** argv) {
     for(int i=0;i<1000;++i){
         CHECK(meshClimber.step({1,meshClimber.tick(),1000,0,false,i==5})==Result::accepted);
         meshGrab|=(meshClimber.movement().climb.source&0x80000000u)!=0;
+        if(meshClimber.movement().climb.source){
+            auto f=traversal_frame(meshWall,meshClimber.movement());CHECK(f.mode==2&&std::abs(f.nx+1)<1e-8);
+            for(auto& h:f.contacts)if(h.weight>.99)CHECK(std::abs(h.point[0]-.55)<.15&&h.normal[0]<-.99);
+        }
         if(meshClimber.movement().ground&&meshClimber.find(1)->y==6000){meshCrest=true;break;}
     }
     CHECK(meshGrab&&meshCrest);std::cout<<"PASS T2 mesh wall latch, climb and crest "<<meshClimber.save();
+    auto ik=solve_limb({0,0,0},{0,.5,0},{0,1,0},{.5,.5,0},{0,0,1},1);
+    CHECK(ik.valid&&ik.error<1e-9);
+    auto far=solve_limb({0,0,0},{0,.5,0},{0,1,0},{3,0,0},{0,0,1},1);
+    CHECK(far.valid&&far.error>2);
     auto snapshot=a.save();Session restored(scene,0,0);
     CHECK(restored.restore(snapshot));CHECK(restored.save()==snapshot);
     CHECK(restored.draw(3,2)==a.draw(3,2));

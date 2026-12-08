@@ -17,7 +17,7 @@ try{
  const ground=new T.Mesh(new T.PlaneGeometry(60,60),new T.MeshStandardMaterial({color:0x82927a}));ground.rotation.x=-Math.PI/2;if(!world)scene.add(ground);
  // Explicit body collision marker, not a replacement character asset.
  const marker=new T.Mesh(new T.CylinderGeometry(.35,.35,1.72,24,1,true),new T.MeshBasicMaterial({color:0xffdd88,wireframe:true}));scene.add(marker);
- const studio=world?await (await import('./studio-preview.mjs')).openStudioPreview(T,scene):null;
+ const studio=world?await (await import('./studio-preview.mjs')).openStudioPreview(T,scene,host):null;
  marker.visible=!studio;
  let orbitYaw=.56,orbitPitch=-.4,drag=null;
  render.domElement.style.touchAction='none';render.domElement.onpointerdown=e=>{render.domElement.setPointerCapture(e.pointerId);drag=[e.pointerId,e.clientX,e.clientY];};

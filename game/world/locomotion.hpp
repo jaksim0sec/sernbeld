@@ -25,6 +25,9 @@ struct Locomotion {
     std::uint32_t grab=0;
     std::int32_t climb_drain=0;
 };
+struct TraversalContact {Point3 point{},normal{};double weight=0;};
+struct TraversalFrame {int mode=0;double phase=0,nx=0,nz=0;std::array<TraversalContact,4> contacts{};};
+TraversalFrame traversal_frame(const Scene&,const Locomotion&);
 constexpr std::int64_t micro=1000000;
 void advance_locomotion(const Scene&,Locomotion&,Move);
 bool valid_locomotion(const Locomotion&);

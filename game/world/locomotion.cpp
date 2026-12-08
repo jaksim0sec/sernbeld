@@ -155,11 +155,11 @@ bool mesh_mantle_path(const Scene& s,const Mantle& a){
     V approach{unquant(a.ax),from.y,unquant(a.az)};
     double rise=to.y-from.y;if(rise<.20||rise>body+.002||!mesh_landing(s,*face,to))return false;
     // The two palms must actually hit the same source near its crest.
-    auto h=wall_hold(s,*face,from,0,std::min(to.y-.03,from.y+1.48));if(!h)return false;
+    auto h=wall_hold(s,*face,approach,0,std::min(to.y-.03,from.y+1.48));if(!h)return false;
     auto gap=(from.x-h->point[0])*n.x+(from.z-h->point[2])*n.z;
-    if(gap<radius-skin||gap>radius+.19+skin||std::hypot(approach.x-h->point[0]-n.x*.368,approach.z-h->point[2]-n.z*.368)>skin*2)return false;
+    if(gap<radius-skin||gap>radius+.19+skin||std::hypot(approach.x-h->point[0]-n.x*.368,approach.z-h->point[2]-n.z*.368)>skin*2||std::abs((approach.x-from.x)*n.z-(approach.z-from.z)*n.x)>.55)return false;
     if(std::hypot(to.x-h->point[0]+n.x*.385,to.z-h->point[2]+n.z*.385)>skin*2)return false;
-    for(double side:{-.195,.195})if(!wall_hold(s,*face,from,side,to.y-.03))return false;
+    for(double side:{-.195,.195})if(!wall_hold(s,*face,approach,side,to.y-.03))return false;
     const int probes=std::max(32,int(std::ceil(duration(a)*60))*2);
     for(int i=0;i<=probes;i++)if(!clear_body(s,mantle_body(a,double(i)/probes)))return false;
     return true;
@@ -216,14 +216,14 @@ bool begin_mantle(const Scene& s,Locomotion& m,V p,double dx,double dz,bool inte
     if(auto hit=s.mesh.hold(0,{p.x,p.y+.24,p.z},{dx,0,dz},radius+.19)){
         const auto& face=s.mesh.faces[hit->feature];auto n=mesh_normal(face);
         if(-(dx*n.x+dz*n.z)>=(intent?.40:.65)){
-            auto h=s.mesh.support(hit->point[0]-n.x*.385,hit->point[2]-n.z*.385,p.y+body);
-            if(h&&h->source==face.source&&h->y-p.y>(m.ground?step+.006:.20)&&h->y-p.y<=body+.002){
-                auto near=wall_hold(s,face,p,0,std::min(h->y-.03,p.y+1.48));
-                if(near){
-                    auto x=near->point[0],z=near->point[2];double gap=(p.x-x)*n.x+(p.z-z)*n.z;
-                    Mantle a{mesh_flag|std::uint32_t(hit->feature+1),0,quant(p.x),quant(p.y),quant(p.z),quant(x+n.x*.368),quant(z+n.z*.368),quant(x-n.x*.385),quant(h->y),quant(z-n.z*.385)};
-                    if(gap<nearest&&mantle_path(s,a)){best=a;nearest=gap;}
-                }
+            for(double shift:{0.,.16,-.16,.32,-.32,.48,-.48}){
+                V aligned{p.x+n.z*shift,p.y,p.z-n.x*shift};
+                auto h=s.mesh.support(hit->point[0]+n.z*shift-n.x*.385,hit->point[2]-n.x*shift-n.z*.385,p.y+body);
+                if(!h||h->source!=face.source||h->y-p.y<=(m.ground?step+.006:.20)||h->y-p.y>body+.002)continue;
+                auto near=wall_hold(s,face,aligned,0,std::min(h->y-.03,p.y+1.48));if(!near)continue;
+                auto x=near->point[0],z=near->point[2];double gap=(p.x-x)*n.x+(p.z-z)*n.z;
+                Mantle a{mesh_flag|std::uint32_t(hit->feature+1),0,quant(p.x),quant(p.y),quant(p.z),quant(x+n.x*.368),quant(z+n.z*.368),quant(x-n.x*.385),quant(h->y),quant(z-n.z*.385)};
+                if(gap<nearest&&mantle_path(s,a)){best=a;nearest=gap;break;}
             }
         }
     }
@@ -374,6 +374,57 @@ SurfaceSample steep_at(const Scene& s,V p,double support){
     return t;
 }
 
+}
+TraversalFrame traversal_frame(const Scene& s,const Locomotion& m){
+    TraversalFrame frame{};
+    auto set=[&](int i,V p,V n,double weight){frame.contacts[i]={{p.x,p.y,p.z},{n.x,n.y,n.z},std::clamp(weight,0.,1.)};};
+    if(m.climb.source){
+        auto& c=m.climb;auto n=climb_normal(s,c);frame.mode=2;frame.nx=n.x;frame.nz=n.z;frame.phase=double(c.elapsed)/c.ticks;
+        auto sample=[&](V p,unsigned lead,int i,bool hand)->std::optional<MeshHold>{
+            int sign=i==0?-1:1;double side=sign*(hand?.195:.110);
+            double y=p.y+(hand?1.46+(sign==(lead?1:-1)?.12:-.10):(sign==(lead?1:-1)?.15:.36));
+            if(auto face=traversal_face(s,c.source)){
+                if(hand){for(double drop:{0.,.14,.28,.42,.56,.70,.84})if(y-drop>=p.y+.72){auto h=wall_hold(s,*face,p,side,y-drop);if(h)return h;}}
+                else for(double dy:{.15,.36,.48,.60}){auto h=wall_hold(s,*face,p,side,p.y+dy);if(h)return h;}
+                return {};
+            }
+            auto b=metres(s.boxes[c.source-1]);auto f=face_point(b,c.face,p);
+            y=hand?std::min(y,b.y1-.03):std::max(y,std::min(b.y0+.03,p.y+.45));
+            return MeshHold{{f.x+n.z*side,y,f.z-n.x*side},{n.x,0,n.z},0};
+        };
+        V from{unquant(c.x),unquant(c.y),unquant(c.z)},to{unquant(c.tx),unquant(c.ty),unquant(c.tz)};
+        for(int i=0;i<2;i++)for(bool hand:{true,false}){
+            auto goal=sample(to,c.lead,i,hand);if(!goal)continue;
+            double weight=1;auto point=goal->point,normal=goal->normal;
+            if(c.ticks==18)weight=hand?ease(i*.04,.83+i*.13,frame.phase):ease(.04+i*.05,.88+i*.10,frame.phase);
+            else if(auto previous=sample(from,1-c.lead,i,hand)){
+                const bool moving=hand?i==int(c.lead):i!=int(c.lead);
+                const auto t=moving?(hand?ease(.035,.55,frame.phase):ease(.36,.94,frame.phase)):ease(.65,1,frame.phase);
+                for(int k=0;k<3;k++){point[k]=previous->point[k]+(goal->point[k]-previous->point[k])*t;normal[k]=previous->normal[k]+(goal->normal[k]-previous->normal[k])*t;}
+                auto l=std::hypot(std::hypot(normal[0],normal[1]),normal[2]);if(l>1e-8)for(auto& v:normal)v/=l;
+                if(moving){auto lift=std::sin(t*3.141592653589793)*(hand?.13:.14);for(int k=0;k<3;k++)point[k]+=normal[k]*lift;}
+            }
+            set((hand?0:2)+i,{point[0],point[1],point[2]},{normal[0],normal[1],normal[2]},weight);
+        }
+    }else if(m.mantle.source){
+        auto& a=m.mantle;V to{unquant(a.tx),unquant(a.ty),unquant(a.tz)},from{unquant(a.x),unquant(a.y),unquant(a.z)},approach{unquant(a.ax),from.y,unquant(a.az)};
+        auto dx=approach.x-to.x,dz=approach.z-to.z,len=std::hypot(dx,dz);if(len<1e-8)return frame;
+        V n{dx/len,0,dz/len};frame.mode=1;frame.nx=n.x;frame.nz=n.z;frame.phase=std::min(1.,a.elapsed*dt/duration(a));
+        for(int i=0;i<2;i++){
+            int sign=i==0?-1:1;double lateral=sign*.195;
+            V h{approach.x-n.x*.393+n.z*lateral,to.y,approach.z-n.z*.393-n.x*lateral};
+            // Lip point is on the committed source's upper surface.
+            if(auto face=traversal_face(s,a.source)){
+                auto top=s.mesh.support(h.x,h.z,to.y+.20);if(!top||top->source!=face->source)continue;h.y=top->y;
+            }
+            set(i,h,{0,1,0},ease(i*.04,.21+i*.04,frame.phase)*(1-ease(.59+i*.038,.79+i*.052,frame.phase)));
+            V start{from.x+n.z*sign*.105,from.y,from.z-n.x*sign*.105},end{to.x+n.z*sign*.105,to.y,to.z-n.x*sign*.105};
+            const auto f=floor_at(s,start.x,start.z,start.y+skin);if(std::isfinite(f))start.y=f;
+            const auto top=floor_at(s,end.x,end.z,end.y+skin);if(std::isfinite(top))end.y=top;
+            const auto t=ease(.38+i*.09,.94+i*.02,frame.phase);
+            set(i+2,{start.x+(end.x-start.x)*t,start.y+(end.y-start.y)*t+std::sin(t*3.141592653589793)*.16,start.z+(end.z-start.z)*t},{0,1,0},1-ease(.95,1,frame.phase));
+        }
+    }return frame;
 }
 std::int32_t millimetres(std::int64_t n){return static_cast<std::int32_t>(n>=0?(n+500)/1000:(n-500)/1000);}
 bool valid_locomotion(const Locomotion& m){

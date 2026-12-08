@@ -11,6 +11,10 @@ int sb_open(const char* scene,size_t scene_len,const void* glb,size_t glb_len,
 int sb_step(uint32_t actor,uint32_t tick,int32_t x,int32_t z,uint32_t flags); // bit 0 run, bit 1 jump
 const double* sb_state(void);
 // Presentation-only eye xyz, target xyz, boom, fallback.
+// Mode, action progress, outward normal X/Z; hands left/right, feet left/right (xyz, normal xyz, weight).
+const double* sb_contacts(void);
+// 16 doubles: root, middle, end, target, pole, weight. 9 result doubles: two rotations and clamp error.
+const double* sb_limb_ik(const double*);
 const double* sb_camera(double yaw,double pitch,double aspect,double dt,int reset);
 const char* sb_save(void); // privileged persistence, not presentation
 int sb_restore(const char* data,size_t length);

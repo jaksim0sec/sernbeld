@@ -1,6 +1,7 @@
 #include "game/application/preview_host.h"
 #include "game/application/session.hpp"
 #include "game/character/camera.hpp"
+#include "game/character/limb_ik.hpp"
 #include <cmath>
 #include <memory>
 #include <sstream>
@@ -8,7 +9,7 @@
 namespace {
 std::unique_ptr<sb::Session> session;
 std::string save_buffer;
-double state[13]{},camera_state[8]{};
+double state[13]{},camera_state[8]{},contacts_state[32]{},ik_state[9]{};
 sb::CameraView camera;
 class MemoryInput:public std::streambuf {
 public:
@@ -41,6 +42,19 @@ extern "C" const double* sb_state() {
     state[0]=m.x/1000000.;state[1]=m.y/1000000.;state[2]=m.z/1000000.;
     state[5]=m.vx/1000000.;state[6]=m.vy/1000000.;state[7]=m.vz/1000000.;state[8]=m.ground?1:0;state[9]=m.stamina/120.;state[10]=m.swimming?1:0;state[11]=m.sliding?1:0;state[12]=m.climb.source?2:m.mantle.source?1:0;
     return state;
+}
+extern "C" const double* sb_contacts(){
+    if(!session)return nullptr;
+    auto f=sb::traversal_frame(session->scene(),session->movement());
+    contacts_state[0]=f.mode;contacts_state[1]=f.phase;contacts_state[2]=f.nx;contacts_state[3]=f.nz;
+    for(int i=0;i<4;++i){for(int k=0;k<3;++k){contacts_state[4+i*7+k]=f.contacts[i].point[k];contacts_state[7+i*7+k]=f.contacts[i].normal[k];}contacts_state[10+i*7]=f.contacts[i].weight;}
+    return contacts_state;
+}
+extern "C" const double* sb_limb_ik(const double* p){
+    if(!p)return nullptr;
+    auto v=[&](int i){return sb::Vec3{p[i],p[i+1],p[i+2]};};
+    auto r=sb::solve_limb(v(0),v(3),v(6),v(9),v(12),p[15]);if(!r.valid)return nullptr;
+    for(int i=0;i<4;++i){ik_state[i]=r.upper[i];ik_state[i+4]=r.lower[i];}ik_state[8]=r.error;return ik_state;
 }
 extern "C" const double* sb_camera(double yaw,double pitch,double aspect,double dt,int reset){
     if(!session||!std::isfinite(yaw)||!std::isfinite(pitch)||!std::isfinite(aspect)||!std::isfinite(dt))return nullptr;
