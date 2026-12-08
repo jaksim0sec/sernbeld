@@ -108,6 +108,19 @@ int main(int argc,char** argv) {
     viewScene.boxes.clear();auto expanded=third_person_camera(viewScene,viewMotion,cam,0,-.4,1.6,1./60,false);
     CHECK(expanded.boom>cam.boom&&expanded.boom<3.1);
     CHECK(std::abs(camera_ray(viewScene,{0,1,0},{0,0,1},3)-3)<1e-9);
+    // Rotated mesh-only wall, with source policy and real face holds.
+    Scene meshWall=scene;meshWall.boxes.clear();meshWall.content=std::string(64,'e');
+    auto add=[&](Point3 a,Point3 b,Point3 c){MeshFace f;f.source=1;f.support=f.traverse=true;f.points={a,b,c};meshWall.mesh.faces.push_back(f);};
+    add({.55,0,4},{.55,0,8},{.55,6,4});add({.55,6,4},{.55,0,8},{.55,6,8});
+    add({.55,6,4},{.55,6,8},{4.55,6,4});add({4.55,6,4},{.55,6,8},{4.55,6,8});
+    CHECK(meshWall.mesh.build());Session meshClimber(meshWall,42,91);
+    bool meshGrab=false,meshCrest=false;
+    for(int i=0;i<1000;++i){
+        CHECK(meshClimber.step({1,meshClimber.tick(),1000,0,false,i==5})==Result::accepted);
+        meshGrab|=(meshClimber.movement().climb.source&0x80000000u)!=0;
+        if(meshClimber.movement().ground&&meshClimber.find(1)->y==6000){meshCrest=true;break;}
+    }
+    CHECK(meshGrab&&meshCrest);std::cout<<"PASS T2 mesh wall latch, climb and crest "<<meshClimber.save();
     auto snapshot=a.save();Session restored(scene,0,0);
     CHECK(restored.restore(snapshot));CHECK(restored.save()==snapshot);
     CHECK(restored.draw(3,2)==a.draw(3,2));

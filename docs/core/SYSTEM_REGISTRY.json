@@ -517,6 +517,11 @@
           "criterion": "Source-derived mesh-only lab blocking",
           "result": "NOT RUN",
           "evidence": "tests/shared-runtime/motion-lab.mjs"
+        },
+        {
+          "criterion": "Source mesh mantle, latch and crest using actual contact rays",
+          "result": "NOT RUN",
+          "evidence": "tests/shared-runtime/motion-lab.mjs and authority.cpp"
         }
       ]
     },
@@ -566,6 +571,11 @@
           "criterion": "Collision boom compression/recovery",
           "result": "NOT RUN",
           "evidence": "tests/shared-runtime/authority.cpp"
+        },
+        {
+          "criterion": "Shared camera and host execution",
+          "result": "PASS",
+          "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47980529459"
         }
       ]
     }

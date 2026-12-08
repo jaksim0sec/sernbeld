@@ -6,7 +6,7 @@ namespace sb {
 // Micrometres and micrometres/sec at the committed boundary; collision uses
 // double precision metres. Stamina units are 1/120, delay is integral ticks.
 struct Mantle {
-    // Immutable scene box index (1-based); zero denotes no action.
+    // Immutable box index, or high-bit tagged mesh feature (1-based); zero means no action.
     std::uint32_t source=0,elapsed=0;
     std::int64_t x=0,y=0,z=0,ax=0,az=0,tx=0,ty=0,tz=0;
 };

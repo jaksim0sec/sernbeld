@@ -23,8 +23,8 @@ try{
  let p;for(let i=0;i<263;i++)p=meshHost.step(1,0,true);
  for(let i=0;i<60;i++)p=meshHost.step(0,0);
  const start=p.slice(0,3);
- for(let i=0;i<240;i++)p=meshHost.step(0,-1);
- // Do not pass through the mesh-only face without a jump or mantle.
- assert(start[0]>30.8&&start[0]<33.2&&p[2]<13&&p[1]<.01,JSON.stringify({start,p}));
- console.log('PASS mesh-only original obstacle blocks cylinder',JSON.stringify(p));
+ let active=false,landed=false;
+ for(let i=0;i<280;i++){p=meshHost.step(0,-1);active||=p[12]===1;landed||=active&&p[8]===1&&Math.abs(p[1]-1)<.002;}
+ assert(start[0]>30.8&&start[0]<33.2&&active&&landed,JSON.stringify({start,p,active,landed}));
+ console.log('PASS original mesh-only ledge mantle and landing',JSON.stringify(p));
 }finally{meshHost.close();}

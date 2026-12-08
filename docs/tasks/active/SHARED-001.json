@@ -43,5 +43,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T2: native Studio, source-derived mesh collision, tall primitive climb and collision-aware common camera implemented; verify integration, then mesh traversal/anchor IK and actual production terrain."
+  "next": "SHARED-001/T2: mesh-source mantle/latch/climb integrated; verify actual lab, original terrain and contact presentation. Full arbitrary geometry parity remains separate from planar face support."
 }

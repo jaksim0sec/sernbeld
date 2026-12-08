@@ -105,6 +105,22 @@ std::vector<MeshContact> MeshCollision::contacts(double x,double z,double y,doub
         out.push_back({normal[0],normal[1],depth,size_t(i)});
     }return out;
 }
+std::optional<MeshHold> MeshCollision::hold(std::uint32_t source,Point3 o,Point3 d,double reach)const{
+    Bounds3 box{};for(int k=0;k<3;k++){auto t=o[k]+reach*d[k];box[k]=std::min(o[k],t)-eps;box[k+3]=std::max(o[k],t)+eps;}
+    std::optional<MeshHold> best;double nearest=reach+eps;
+    auto sub=[](Point3 a,Point3 b){for(int k=0;k<3;k++)a[k]-=b[k];return a;};
+    auto cross3=[](Point3 a,Point3 b){return Point3{a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]};};
+    auto dot=[](Point3 a,Point3 b){return a[0]*b[0]+a[1]*b[1]+a[2]*b[2];};
+    for(auto i:query(box)){
+        const auto& f=faces[i];if(!f.traverse||(source&&f.source!=source)||dot(f.normal,d)>-.1)continue;
+        auto e1=sub(f.points[1],f.points[0]),e2=sub(f.points[2],f.points[0]),h=cross3(d,e2);
+        auto det=dot(e1,h);if(std::abs(det)<eps)continue;
+        auto s=sub(o,f.points[0]);auto u=dot(s,h)/det;if(u< -eps||u>1+eps)continue;
+        auto q=cross3(s,e1);auto v=dot(d,q)/det;if(v< -eps||u+v>1+eps)continue;
+        auto t=dot(e2,q)/det;if(t< -eps||t>=nearest)continue;
+        nearest=t;auto p=o;for(int k=0;k<3;k++)p[k]+=t*d[k];best=MeshHold{p,f.normal,size_t(i)};
+    }return best;
+}
 double MeshCollision::ceiling(double x,double z,double y,double target,double r,double h)const{
     const auto from=y+h-skin,to=target+h;
     for(auto i:query({x-r,from,z-r,x+r,to,z+r})){
