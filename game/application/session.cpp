@@ -10,7 +10,7 @@ namespace {
 bool in_range(std::int32_t v) {return v>=-position_limit&&v<=position_limit;}
 }
 Session::Session(Scene scene,std::uint64_t seed,std::uint64_t secret)
-    :scene_(std::move(scene)),seed_(seed),secret_(secret) {
+    :scene_(std::move(scene)),seed_(seed),secret_(secret),ledger_(scene_.economy) {
     movement_.x=std::int64_t(scene_.spawn_x)*1000;movement_.z=std::int64_t(scene_.spawn_z)*1000;
     movement_.y=std::llround(terrain_at(scene_,scene_.spawn_x/1000.,scene_.spawn_z/1000.).height*micro);
     entities_.put({player_id,0,player_id,1,1,scene_.spawn_x,millimetres(movement_.y),scene_.spawn_z,true});
@@ -29,10 +29,71 @@ Result Session::step(Move m) {
     Entity p=*find(m.actor);
     advance_locomotion(scene_,movement_,m);
     p.x=millimetres(movement_.x);p.y=millimetres(movement_.y);p.z=millimetres(movement_.z);
-    ++tick_;
+    ++tick_;if(scene_.economy.enabled())economy_tick();
     const auto old=find(m.actor);
     if(p.x!=old->x||p.y!=old->y||p.z!=old->z)mark(p);
     return Result::accepted;
+}
+ResidentView Session::target_view(const TownTarget& t)const{
+ const auto& c=scene_.economy;
+ if(t.id!=c.worker||!ledger_.job())return resident_at(scene_,t,tick_);
+ const auto elapsed=tick_-ledger_.job();
+ const auto progress=std::min(c.distance.back(),elapsed*2250/tick_hz);
+ const uint64_t d=ledger_.stage()?c.distance.back()-std::min(c.distance.back(),(elapsed-c.travel_ticks)*2250/tick_hz):progress;
+ size_t k=std::upper_bound(c.distance.begin(),c.distance.end(),d)-c.distance.begin();
+ if(k>=c.route.size())k=c.route.size()-1;
+ const auto& a=c.route[k-1];const auto& b=c.route[k];const double len=double(c.distance[k]-c.distance[k-1]),u=double(d-c.distance[k-1])/len;
+ const double x=(a[0]+(b[0]-a[0])*u)/1000.,z=(a[2]+(b[2]-a[2])*u)/1000.,sign=ledger_.stage()?-1.:1.;
+ return {x,terrain_at(scene_,x,z).height,z,(b[0]-a[0])*2.25*sign/len,(b[2]-a[2])*2.25*sign/len,3,true};
+}
+void Session::economy_tick(){
+ const auto& c=scene_.economy;
+ const auto target=[&](Id id)->const TownTarget&{return *std::find_if(scene_.targets.begin(),scene_.targets.end(),[&](const auto& t){return t.id==id;});};
+ if(ledger_.job()){
+  auto elapsed=tick_-ledger_.job();
+  if(!ledger_.stage()&&elapsed>=c.travel_ticks){
+   auto v=resident_at(scene_,target(c.vendor),tick_);auto p=c.route.back();
+   ledger_.acquire(c,v.mode==2&&std::hypot(v.x-p[0]/1000.,v.z-p[2]/1000.)<=4.);
+  }
+  if(elapsed>=2*c.travel_ticks)ledger_.finish(c);
+  return;
+ }
+ if(tick_%tick_hz||!c.travel_ticks)return;
+ const auto w=resident_at(scene_,target(c.worker),tick_),v=resident_at(scene_,target(c.vendor),tick_);
+ if(w.mode!=2||v.mode!=2)return;
+ const auto a=c.route.front(),b=c.route.back();
+ if(std::hypot(w.x-a[0]/1000.,w.z-a[2]/1000.)>.01||std::hypot(v.x-b[0]/1000.,v.z-b[2]/1000.)>4.)return;
+ constexpr uint64_t day=1440*60;
+ const auto now=(tick_%day+480*60)%day;
+ for(const auto& s:scene_.schedules)if(s.id==c.worker||s.id==c.vendor){
+  auto next=day;for(const auto& e:s.events)if(e.minute*60>now){next=e.minute*60;break;}
+  if(next-now<2*c.travel_ticks)return;
+ }
+ ledger_.start_job(c,tick_);
+}
+Id Session::nearby_gather()const{
+ if(!scene_.economy.enabled()||movement_.swimming||movement_.mantle.source||movement_.climb.source||!movement_.ground)return 0;
+ Id best=0;double nearest=2.600001;
+ for(const auto& n:scene_.economy.nodes)if(ledger_.available(n.id,tick_)){
+  const auto dx=n.p[0]/1000.-movement_.x/double(micro),dz=n.p[2]/1000.-movement_.z/double(micro),dy=n.p[1]/1000.-movement_.y/double(micro);
+  const auto d=std::hypot(dx,dz);if(d>=nearest||std::abs(dy)>1.)continue;
+  Point3 a{movement_.x/double(micro),movement_.y/double(micro)+1.43,movement_.z/double(micro)},dir{dx,dy-.9,dz};
+  const auto len=std::hypot(std::hypot(dir[0],dir[2]),dir[1]);
+  if(len>.01){for(auto& q:dir)q/=len;if(camera_ray(scene_,a,dir,len)<len-.05)continue;}
+  nearest=d;best=n.id;
+ }return best;
+}
+bool Session::economy_command(Id actor,uint64_t tick,uint32_t revision,unsigned op,Id target,uint32_t lot,unsigned quantity,unsigned price){
+ const auto& c=scene_.economy;
+ if(!c.enabled()||actor!=player_id||tick!=tick_||revision!=ledger_.revision())return false;
+ if(op==1){
+  if(lot||quantity||price||target!=nearby_gather()||!target)return false;
+  for(const auto& n:c.nodes)if(n.id==target)return ledger_.gather(n,tick_,secret_);
+  return false;
+ }
+ if((op!=2&&op!=3)||!interact(actor,tick,target))return false;
+ if(target==c.worker&&target_view(*interact(actor,tick,target)).mode!=2)return false;
+ return ledger_.trade(c,target,op==2,lot,quantity,price);
 }
 const TownTarget* Session::interact(Id actor,std::uint64_t tick,Id id)const {
     if(actor!=player_id||tick!=tick_||!find(actor)||!find(id)||movement_.swimming||movement_.climb.source||movement_.mantle.source)return nullptr;

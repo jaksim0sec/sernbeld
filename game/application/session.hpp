@@ -12,6 +12,8 @@ class Session {
     std::uint64_t seed_,secret_,tick_=0,revision_=0,next_id_=4;
     Registry entities_;
     Locomotion movement_;
+    Ledger ledger_;
+    void economy_tick();
     std::map<std::pair<Id,std::uint32_t>,std::uint64_t> counters_;
     void mark(Entity);
 public:
@@ -23,7 +25,10 @@ public:
     const Scene& scene() const {return scene_;}
     const Locomotion& movement() const {return movement_;}
     Result step(Move);
-    ResidentView target_view(const TownTarget& t) const {return resident_at(scene_,t,tick_);}
+    ResidentView target_view(const TownTarget& t) const;
+    const Ledger& ledger()const{return ledger_;}
+    Id nearby_gather()const;
+    bool economy_command(Id actor,uint64_t tick,uint32_t revision,unsigned op,Id target,uint32_t lot,unsigned quantity,unsigned price);
     const TownTarget* nearby_target() const;
     const TownTarget* interact(Id actor,std::uint64_t tick,Id target) const;
     // Trusted world systems only; not part of the untrusted host command ABI.

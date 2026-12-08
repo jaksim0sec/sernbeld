@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 #include "game/world/mesh_collision.hpp"
+#include "game/items/ledger.hpp"
 namespace sb {
 struct Box { std::int32_t minx,miny,minz,maxx,maxy,maxz; bool climbable=false; };
 struct Heightfield {
@@ -28,6 +29,7 @@ struct Scene {
     bool bounded=false;
     std::vector<TownTarget> targets;
     std::vector<ResidentSchedule> schedules;
+    EconomyConfig economy;
 };
 bool read_scene(std::istream&,Scene&,std::string* diagnostic=nullptr);
 bool validate_glb(std::istream&,std::uint32_t expected);

@@ -8,7 +8,7 @@
 #include <streambuf>
 namespace {
 std::unique_ptr<sb::Session> session;
-std::string save_buffer,interaction_buffer,open_error;
+std::string save_buffer,interaction_buffer,open_error,economy_buffer;
 double target_state[1+512*9]{};
 double state[13]{},camera_state[8]{},contacts_state[34]{},ik_state[9]{};
 sb::CameraView camera;
@@ -104,6 +104,22 @@ extern "C" uint32_t sb_nearby(){
 extern "C" const char* sb_interact(uint32_t actor,uint32_t tick,uint32_t id){
     if(!session)return nullptr;const auto* t=session->interact(actor,tick,id);if(!t)return nullptr;
     interaction_buffer=t->name+" — "+t->title+"\n"+t->line;return interaction_buffer.c_str();
+}
+extern "C" const char* sb_economy(){
+ if(!session||!session->scene().economy.enabled())return nullptr;
+ const auto& c=session->scene().economy;const auto& l=session->ledger();
+ std::ostringstream o;o<<"{\"revision\":"<<l.revision()<<",\"silver\":"<<l.balance(sb::player_id)<<",\"gather\":"<<session->nearby_gather()<<",\"vendor\":"<<c.vendor<<",\"worker\":"<<c.worker<<",\"job\":"<<(l.job()?1:0)<<",\"nodes\":[";
+ bool comma=false;for(const auto& n:c.nodes){if(comma)o<<",";comma=true;o<<"["<<n.id<<","<<n.item<<","<<n.p[0]<<","<<n.p[1]<<","<<n.p[2]<<","<<l.available(n.id,session->tick())<<"]";}
+ o<<"],\"lots\":[";comma=false;
+ for(const auto& [id,r]:l.lots()){
+  if(comma)o<<",";comma=true;
+  unsigned price=r.item<=2?c.value[r.item]*(r.owner==c.vendor?2:1):c.product_price;
+  o<<"["<<id<<","<<r.owner<<","<<r.item<<","<<r.quality<<","<<r.quantity<<","<<price<<"]";
+ }
+ o<<"]}";economy_buffer=o.str();return economy_buffer.c_str();
+}
+extern "C" int sb_economy_command(uint32_t actor,uint32_t tick,uint32_t revision,uint32_t op,uint32_t target,uint32_t lot,uint32_t quantity,uint32_t price){
+ return session&&session->economy_command(actor,tick,revision,op,target,lot,quantity,price);
 }
 extern "C" const char* sb_save() {
     if(!session)return nullptr;

@@ -13,7 +13,7 @@ static std::string version1(const std::string& content,std::uint64_t seed,std::u
 }
 std::string Session::save() const {
     auto prefix=version1(scene_.content,seed_,secret_,tick_,revision_,next_id_,changes(0),counters_);
-    prefix.replace(0,7,"SBSAVE5");
+    prefix.replace(0,7,scene_.economy.enabled()?"SBSAVE6":"SBSAVE5");
     const auto& m=movement_;
     std::ostringstream o;o.imbue(std::locale::classic());
     o<<prefix<<m.x<<" "<<m.y<<" "<<m.z<<" "<<m.vx<<" "<<m.vy<<" "<<m.vz<<" "<<m.stamina<<" "<<m.wait<<" "<<m.ground<<" "<<m.exhausted<<" "<<m.swimming<<"\n";
@@ -21,6 +21,7 @@ std::string Session::save() const {
     o<<m.sliding<<" "<<a.source<<" "<<a.elapsed<<" "<<a.x<<" "<<a.y<<" "<<a.z<<" "<<a.ax<<" "<<a.az<<" "<<a.tx<<" "<<a.ty<<" "<<a.tz<<"\n";
     const auto& c=m.climb;
     o<<m.grab<<" "<<m.climb_drain<<" "<<c.source<<" "<<c.face<<" "<<c.elapsed<<" "<<c.ticks<<" "<<c.lead<<" "<<c.boost<<" "<<c.x<<" "<<c.y<<" "<<c.z<<" "<<c.tx<<" "<<c.ty<<" "<<c.tz<<"\n";
+    if(scene_.economy.enabled())ledger_.write(o);
     return o.str();
 }
 bool Session::restore(const std::string& data) {
@@ -28,7 +29,7 @@ bool Session::restore(const std::string& data) {
     std::istringstream in(data);in.imbue(std::locale::classic());
     std::string version,content;
     std::uint64_t seed,secret,tick,revision,next;
-    if(!(in>>version>>content>>seed>>secret>>tick>>revision>>next)||(version!="SBSAVE1"&&version!="SBSAVE2"&&version!="SBSAVE3"&&version!="SBSAVE4"&&version!="SBSAVE5")||content!=scene_.content||next<4||next>4097)return false;
+    if(!(in>>version>>content>>seed>>secret>>tick>>revision>>next)||(version!="SBSAVE1"&&version!="SBSAVE2"&&version!="SBSAVE3"&&version!="SBSAVE4"&&version!="SBSAVE5"&&version!="SBSAVE6")||(scene_.economy.enabled()!=(version=="SBSAVE6"))||content!=scene_.content||next<4||next>4097)return false;
     Session candidate(scene_,seed,secret);
     candidate.tick_=tick;candidate.revision_=revision;candidate.next_id_=next;
     std::size_t n=0;if(!(in>>n)||n>4096||n>revision)return false;
@@ -62,15 +63,16 @@ bool Session::restore(const std::string& data) {
     }else{
         if(!(in>>m.x>>m.y>>m.z>>m.vx>>m.vy>>m.vz>>m.stamina>>m.wait>>m.ground>>m.exhausted)||
            !valid_locomotion(m)||millimetres(m.x)!=p->x||millimetres(m.y)!=p->y||millimetres(m.z)!=p->z)return false;
-        if((version=="SBSAVE3"||version=="SBSAVE4"||version=="SBSAVE5")&&!(in>>m.swimming))return false;
+        if((version=="SBSAVE3"||version=="SBSAVE4"||(version=="SBSAVE5"||version=="SBSAVE6"))&&!(in>>m.swimming))return false;
         auto& a=m.mantle;
-        if((version=="SBSAVE4"||version=="SBSAVE5")&&!(in>>m.sliding>>a.source>>a.elapsed>>a.x>>a.y>>a.z>>a.ax>>a.az>>a.tx>>a.ty>>a.tz))return false;
+        if((version=="SBSAVE4"||(version=="SBSAVE5"||version=="SBSAVE6"))&&!(in>>m.sliding>>a.source>>a.elapsed>>a.x>>a.y>>a.z>>a.ax>>a.az>>a.tx>>a.ty>>a.tz))return false;
         auto& c=m.climb;
-        if(version=="SBSAVE5"&&!(in>>m.grab>>m.climb_drain>>c.source>>c.face>>c.elapsed>>c.ticks>>c.lead>>c.boost>>c.x>>c.y>>c.z>>c.tx>>c.ty>>c.tz))return false;
+        if((version=="SBSAVE5"||version=="SBSAVE6")&&!(in>>m.grab>>m.climb_drain>>c.source>>c.face>>c.elapsed>>c.ticks>>c.lead>>c.boost>>c.x>>c.y>>c.z>>c.tx>>c.ty>>c.tz))return false;
         if(!valid_locomotion(m)||!valid_mantle(scene_,m)||!valid_climb(scene_,m))return false;
+        if(version=="SBSAVE6"&&!candidate.ledger_.read(in,scene_.economy,tick))return false;
         auto canonical=candidate.save();
-        if(version!="SBSAVE5"){canonical.resize(canonical.rfind('\n',canonical.size()-2)+1);canonical.replace(0,7,version);}
-        if(version!="SBSAVE5"&&version!="SBSAVE4"){canonical.resize(canonical.rfind('\n',canonical.size()-2)+1);canonical.replace(0,7,version);}
+        if(version!="SBSAVE5"&&version!="SBSAVE6"){canonical.resize(canonical.rfind('\n',canonical.size()-2)+1);canonical.replace(0,7,version);}
+        if(version!="SBSAVE5"&&version!="SBSAVE6"&&version!="SBSAVE4"){canonical.resize(canonical.rfind('\n',canonical.size()-2)+1);canonical.replace(0,7,version);}
         if(version=="SBSAVE2")canonical.erase(canonical.size()-3,2);
         if(canonical!=data)return false;
     }

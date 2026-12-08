@@ -23,6 +23,8 @@ int sb_chunk(double x0,double z0,double x1,double z1,int active);
 const double* sb_targets(void);
 uint32_t sb_nearby(void);
 const char* sb_interact(uint32_t actor,uint32_t tick,uint32_t id);
+const char* sb_economy(void);
+int sb_economy_command(uint32_t actor,uint32_t tick,uint32_t revision,uint32_t op,uint32_t target,uint32_t lot,uint32_t quantity,uint32_t price);
 const char* sb_save(void); // privileged persistence, not presentation
 int sb_restore(const char* data,size_t length);
 void sb_close(void);
