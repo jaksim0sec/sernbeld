@@ -65,7 +65,14 @@ public final class PreviewSmoke extends Instrumentation {
         TextView v=view(s->s.equals(label));if(v==null)throw new AssertionError("Missing "+label);
         runOnMainSync(v::performClick);
     }
+    private void waitForWindow(){
+        long until=SystemClock.uptimeMillis()+10000;while(SystemClock.uptimeMillis()<until){
+            java.util.concurrent.atomic.AtomicBoolean ready=new java.util.concurrent.atomic.AtomicBoolean();runOnMainSync(()->ready.set(activity.hasWindowFocus()&&activity.getWindow().getDecorView().isShown()));
+            if(ready.get())return;SystemClock.sleep(100);
+        }throw new AssertionError("Activity window did not gain input focus");
+    }
     private void holdPad(float px,float py,long duration) {
+        waitForWindow();
         TextView pad=view(s->s.equals("MOVE"));if(pad==null)throw new AssertionError("Missing MOVE");
         int[] loc=new int[2];float[] point=new float[2];
         runOnMainSync(()->{pad.getLocationOnScreen(loc);point[0]=loc[0]+px*pad.getWidth();point[1]=loc[1]+py*pad.getHeight();});
@@ -77,6 +84,7 @@ public final class PreviewSmoke extends Instrumentation {
         sendPointerSync(event);event.recycle();
     }
     private State holdPadUntil(float px,float py,Predicate<State> test,String why) {
+        waitForWindow();
         TextView pad=view(s->s.equals("MOVE"));if(pad==null)throw new AssertionError("Missing MOVE");
         int[] loc=new int[2];float[] point=new float[2];
         runOnMainSync(()->{pad.getLocationOnScreen(loc);point[0]=loc[0]+px*pad.getWidth();point[1]=loc[1]+py*pad.getHeight();});
@@ -127,7 +135,7 @@ public final class PreviewSmoke extends Instrumentation {
             if(!n.init(scene.getBytes(java.nio.charset.StandardCharsets.UTF_8),glb,91,0,details)||!n.restore(save)||n.nearby()!=smith)
                 throw new AssertionError("Relocated fixture cannot restore against original scene");
         }finally{n.close();}
-        android.util.AtomicFile file=new android.util.AtomicFile(new java.io.File(getTargetContext().getFilesDir(),"authority-town-v5.save"));
+        android.util.AtomicFile file=new android.util.AtomicFile(new java.io.File(getTargetContext().getFilesDir(),"authority-town-v6.save"));
         java.io.FileOutputStream stream=file.startWrite();try{stream.write(save.getBytes(java.nio.charset.StandardCharsets.UTF_8));file.finishWrite(stream);}catch(Exception e){file.failWrite(stream);throw e;}
         return smith;
     }
@@ -164,15 +172,15 @@ public final class PreviewSmoke extends Instrumentation {
             holdPadUntil(.95f,.5f,s->s.x>starter.x+.8,"starter terrain movement");
             closeActivity();
             activity=startActivitySync(new Intent(getTargetContext(),AuthorityActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("sceneMode","town"));
-            State town=await(s->s.tick>=2&&s.message.startsWith("Original town corridor")&&s.message.contains("Studio 47 bones")&&s.message.contains("nearby 0")&&s.message.matches(".* / chunks [1-9][0-9]*/[1-9][0-9]*.*"),"town startup and streamed chunk");
+            State town=await(s->s.tick>=2&&s.message.startsWith("Original town corridor")&&s.message.contains("Studio 47 bones")&&s.message.matches(".* / chunks [1-9][0-9]*/[1-9][0-9]*.*"),"town startup and streamed chunk");
             holdPadUntil(.95f,.5f,s->s.x>town.x+.8,"town movement");
             if(view(s->s.equals("Interact"))==null)throw new AssertionError("Missing town interaction UI");
             closeActivity();
             final int smith=prepareTownResidentSave();
             activity=startActivitySync(new Intent(getTargetContext(),AuthorityActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("sceneMode","town"));
-            await(s->s.tick>=2&&s.message.contains("nearby 0"),"town cold startup");
+            await(s->s.tick>=2&&s.message.startsWith("Original town corridor"),"town cold startup");
             click("Load");
-            State named=await(s->s.message.contains("nearby "+smith)&&s.message.matches(".* / residents [1-2] /.*")&&s.message.matches(".* / interior [12] detail [1-9][0-9]*.*"),"original resident model and actual V10 interior detail upload");
+            State named=await(s->s.message.contains("nearby "+smith)&&s.message.matches(".* / residents [1-4] /.*")&&s.message.matches(".* / interior [12] detail [1-9][0-9]*.*"),"original resident model and actual V10 interior detail upload");
             click("Interact");await(s->s.message.contains("Interacted: "+smith),"source dialogue UI");
             result.putString("stream","PASS Android named resident rendering, dialogue and actual V10 interior detail: "+named.message+"\nPASS Android original town corridor startup and movement\nPASS Android authored lab scene and ledge traversal\nPASS Android authority-contact IK and mantle: "+mantle.message+"\nPASS Android original starter tile\nPASS Android Activity / GLES draw / JNI / held touch / jump / local save and restore\n");
             code=Activity.RESULT_OK;

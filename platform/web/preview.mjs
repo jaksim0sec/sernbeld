@@ -5,7 +5,7 @@ import factory from './generated/authority_preview.mjs';
 const status=document.querySelector('#status');
 try{
  const dir=new URL('./generated/',import.meta.url),mode=new URL(location.href).searchParams.get('scene'),lab=mode==='lab',starter=mode==='starter',town=mode==='town',world=lab||starter||town;
- const content=new URL(town?'town/':starter?'starter/':lab?'lab/':'./',dir),label=town?'Original town corridor':starter?'Original starter terrain / V10 plot':lab?'Original motion-lab subset':'V10 original GLB',saveKey='sernbeld.authority.preview.v1'+(town?'.town.v5':starter?'.starter':lab?'.lab':'');
+ const content=new URL(town?'town/':starter?'starter/':lab?'lab/':'./',dir),label=town?'Original town corridor':starter?'Original starter terrain / V10 plot':lab?'Original motion-lab subset':'V10 original GLB',saveKey='sernbeld.authority.preview.v1'+(town?'.town.v6':starter?'.starter':lab?'.lab':'');
  document.querySelector('#scene-switch').href=town?'?scene=v10':starter?'?scene=town':lab?'?scene=starter':'?scene=lab';document.querySelector('#scene-switch').textContent=town?'Blacksmith':starter?'Town corridor':lab?'Starter terrain':'Motion lab';
  const checked=async url=>{const r=await fetch(url);if(!r.ok)throw Error(url+' '+r.status);return r;};
  const [v,s,g]=await Promise.all([checked(new URL('three-gltf.part.js',dir)).then(r=>r.text()),checked(new URL('scene.txt',content)).then(r=>r.text()),checked(new URL(world?'world.glb':'blacksmith.glb',content)).then(r=>r.arrayBuffer())]);
@@ -27,10 +27,10 @@ try{
 
  const residentViews=new Map();let residentLoading=false,disposed=false;
  const studioModule=world?await import('./studio-preview.mjs'):null;
- // At most two near-resident presentation rigs. Identity/position is owned by
+ // At most four near-resident presentation rigs. Identity/position is owned by
  // C++; each named model uses the original stable appearance profile.
  async function updateResidents(p,dt){
-  const nearby=host.targets().filter(t=>t.kind===4&&t.visible).filter(t=>Math.hypot(t.position[0]-p[0],t.position[2]-p[2])<25).sort((a,b)=>Math.hypot(a.position[0]-p[0],a.position[2]-p[2])-Math.hypot(b.position[0]-p[0],b.position[2]-p[2])).slice(0,2);
+  const nearby=host.targets().filter(t=>t.kind===4&&t.visible).filter(t=>Math.hypot(t.position[0]-p[0],t.position[2]-p[2])<(residentViews.has(t.id)?29:25)).sort((a,b)=>Math.hypot(a.position[0]-p[0],a.position[2]-p[2])-(residentViews.has(a.id)?3:0)-Math.hypot(b.position[0]-p[0],b.position[2]-p[2])+(residentViews.has(b.id)?3:0)).slice(0,4);
   for(const [id,v] of residentViews)if(!nearby.some(t=>t.id===id)){v.actor.dispose();v.actor.group.removeFromParent();residentViews.delete(id);}
   for(const t of nearby){const v=residentViews.get(t.id);if(v)v.update([...t.position,p[3],0,t.vx,0,t.vz,1,100,0,0,0],dt);}
   if(!residentLoading){const t=nearby.find(t=>!residentViews.has(t.id));if(t){residentLoading=true;try{

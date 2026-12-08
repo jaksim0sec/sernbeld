@@ -92,7 +92,7 @@ class AuthorityActivity: Activity() {
         val buttons=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         buttons.addView(Button(this).apply{text="Run";setOnClickListener{controls.run=!controls.run;text=if(controls.run)"Walk" else "Run"}})
         buttons.addView(Button(this).apply{text="Jump";setOnClickListener{controls.jump.set(true)}})
-        val storage=AtomicFile(File(filesDir,if(town)"authority-town-v5.save" else if(starter)"authority-starter-v1.save" else if(lab)"authority-lab-v1.save" else "authority-preview-v1.save"))
+        val storage=AtomicFile(File(filesDir,if(town)"authority-town-v6.save" else if(starter)"authority-starter-v1.save" else if(lab)"authority-lab-v1.save" else "authority-preview-v1.save"))
         buttons.addView(Button(this).apply{text=if(town)"Blacksmith" else if(starter)"Town corridor" else if(lab)"Starter terrain" else "Motion lab";setOnClickListener{intent.putExtra("sceneMode",if(town)"v10" else if(starter)"town" else if(lab)"starter" else "lab");recreate()}})
         if(town)buttons.addView(Button(this).apply{text="Interact";setOnClickListener{
             gl.queueEvent{val id=Native.nearby();val result=Native.interact(id);if(result!=null)renderer.message="Interacted: $id";runOnUiThread{
@@ -233,10 +233,10 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
         if(town){
             val rows=Native.targets()?:doubleArrayOf(0.0)
             residents=(0 until rows[0].toInt()).map{rows.copyOfRange(1+9*it,10+9*it)}.filter{it[1]==4.0&&it[8]>0}
-            // Resident models have independent poses. Only two near models
+            // Resident models have independent poses. Only four near models
             // occupy GL buffers; hysteresis avoids churn at the boundary.
             val near=residents.filter{hypot(it[2]-p[0],it[4]-p[2])<(if(residentModels.containsKey(it[0].toInt()))29 else 25)}
-                .sortedBy{hypot(it[2]-p[0],it[4]-p[2])-(if(residentModels.containsKey(it[0].toInt()))3 else 0)}.take(2)
+                .sortedBy{hypot(it[2]-p[0],it[4]-p[2])-(if(residentModels.containsKey(it[0].toInt()))3 else 0)}.take(4)
             if(now>=nextResidentUpdate){
                 val ids=near.map{it[0].toInt()}.toSet()
                 for(id in residentModels.keys.toList())if(id !in ids)residentModels.remove(id)?.dispose()

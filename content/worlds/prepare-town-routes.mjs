@@ -8,22 +8,45 @@ const game=readFileSync(new URL('../../src/gameplay/gameplay.part.js',import.met
 const begin=game.indexOf('var NavGrid = class'),end=game.indexOf('var NAMED =',begin);
 assert(begin>=0&&end>begin);
 const mm=v=>Math.round(v*1000);
+// Source colliders are boxes, cylinders and extruded profiles. Their
+// projected convex footprint is conservative but does not fill the empty
+// corner of a rotated box's axis-aligned bounds.
+function hull(points){
+ const p=[...new Map(points.map(q=>[q.join(':'),q])).values()].sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+ const cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+ if(p.length<3)return p;
+ const chain=a=>{const h=[];for(const q of a){while(h.length>=2&&cross(h.at(-2),h.at(-1),q)<=0)h.pop();h.push(q);}return h;};
+ return chain(p).slice(0,-1).concat(chain(p.slice().reverse()).slice(0,-1));
+}
+function diskHits(poly,x,z,r){
+ let inside=poly.length>2,min=Infinity;
+ for(let i=0;i<poly.length;i++){
+  const a=poly[i],b=poly[(i+1)%poly.length],dx=b[0]-a[0],dz=b[1]-a[1],l=dx*dx+dz*dz;
+  const u=l?Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/l)):0;
+  min=Math.min(min,Math.hypot(x-a[0]-dx*u,z-a[1]-dz*u));
+  if(dx*(z-a[1])-dz*(x-a[0])<0)inside=false;
+ }return inside||min<r;
+}
 export function compileTownSchedules({region,targets,faces,origin,end:limit,ground}){
  const groups=new Map();
  for(const [id,,,...p] of faces){
-  if(!groups.has(id))groups.set(id,[Infinity,Infinity,Infinity,-Infinity,-Infinity,-Infinity]);
-  const b=groups.get(id);for(let i=0;i<9;i++){const k=i%3;b[k]=Math.min(b[k],p[i]/1000);b[k+3]=Math.max(b[k+3],p[i]/1000);}
+  if(!groups.has(id))groups.set(id,{b:[Infinity,Infinity,Infinity,-Infinity,-Infinity,-Infinity],points:[]});
+  const g=groups.get(id),b=g.b;for(let i=0;i<9;i++){const k=i%3;b[k]=Math.min(b[k],p[i]/1000);b[k+3]=Math.max(b[k+3],p[i]/1000);}
+  for(let i=0;i<9;i+=3)g.points.push([p[i]/1000,p[i+2]/1000]);
  }
  const bins=new Map(),cell=4;
- for(const b of groups.values())for(let x=Math.floor((b[0]-.6)/cell);x<=Math.floor((b[3]+.6)/cell);x++)for(let z=Math.floor((b[2]-.6)/cell);z<=Math.floor((b[5]+.6)/cell);z++){
-  const k=x+':'+z;if(!bins.has(k))bins.set(k,[]);bins.get(k).push(b);
- }
- const occupied=(x,z,y,r)=>x<origin[0]+r||z<origin[1]+r||x>limit[0]-r||z>limit[1]-r||(bins.get(Math.floor(x/cell)+':'+Math.floor(z/cell))??[]).some(b=>b[1]<y+1.72&&b[4]>y+.03&&Math.hypot(Math.max(b[0]-x,0,x-b[3]),Math.max(b[2]-z,0,z-b[5]))<r);
+ for(const g of groups.values()){g.poly=hull(g.points);delete g.points;const b=g.b;for(let x=Math.floor((b[0]-.6)/cell);x<=Math.floor((b[3]+.6)/cell);x++)for(let z=Math.floor((b[2]-.6)/cell);z<=Math.floor((b[5]+.6)/cell);z++){
+  const k=x+':'+z;if(!bins.has(k))bins.set(k,[]);bins.get(k).push(g);
+ }}
+ const occupied=(x,z,y,r)=>x<origin[0]+r||z<origin[1]+r||x>limit[0]-r||z>limit[1]-r||(bins.get(Math.floor(x/cell)+':'+Math.floor(z/cell))??[]).some(({b,poly})=>b[1]<y+1.72&&b[4]>y+.03&&Math.hypot(Math.max(b[0]-x,0,x-b[3]),Math.max(b[2]-z,0,z-b[5]))<r&&diskHits(poly,x,z,r));
  const nav=new (new Function('groundAt','heightfieldTriangle','waterLevel','occupiedAt',game.slice(begin,end)+';return NavGrid;')(ground,ground,()=>0,occupied))(...origin,...limit,2,true);
  // NavGrid constructor takes x0,z0,x1,z1. It already checks every path
  // segment at half-metre spacing. Use conservative closed-source bounds;
  // thin open mesh obstacles cannot be silently ignored.
  const schedules=[];
+ const paths=new Map();
+ const pathBetween=(a,b)=>{const k=[mm(a.x),mm(a.z),mm(b.x),mm(b.z)].join(':');if(!paths.has(k))paths.set(k,nav.path(a.x,a.z,b.x,b.z));return paths.get(k);};
+ const resolvedWork=new Map();
  for(const target of targets.filter(t=>t.kind===4)){
   const n=region.residents.find(n=>n.id===target.identity),events=[],choices=new Map();
   for(const [hour,place,action] of n.day){
@@ -36,18 +59,18 @@ export function compileTownSchedules({region,targets,faces,origin,end:limit,grou
    }
    events.push({minute:Math.round(hour*60),mode:action==='hide'?0:action==='work'?2:1,point:choices.get(key)[0],key});
   }
-  const connected=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)<.001||!!nav.path(a.x,a.z,b.x,b.z);
+  const connected=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)<.001||!!pathBetween(a,b);
   const cycle=()=>events.every((e,i)=>connected(events[(i+events.length-1)%events.length].point,e.point));
   // Preserve the original first valid frontage if its full day connects.
   // If expanded authored obstacles disconnect it, choose another actual
   // source candidate in the same connected outdoor route network.
   if(!cycle()){
    const [rootKey,rootChoices]=choices.entries().next().value;let chosen=null;
-   for(const root of rootChoices.slice(0,16)){
+   for(const root of rootChoices.slice(0,48)){
     const set=new Map([[rootKey,root]]);
     for(const [key,points] of choices){
      if(key===rootKey)continue;
-     const p=points.slice(0,32).find(p=>connected(root,p)&&connected(p,root));
+     const p=points.slice(0,96).find(p=>connected(root,p)&&connected(p,root));
      if(!p)break;set.set(key,p);
     }
     if(set.size===choices.size){for(const e of events)e.point=set.get(e.key);if(cycle()){chosen=set;break;}}
@@ -59,14 +82,25 @@ export function compileTownSchedules({region,targets,faces,origin,end:limit,grou
    const a=events[(i+events.length-1)%events.length].point,b=events[i].point;
    let route=[a];
    if(Math.hypot(a.x-b.x,a.z-b.z)>.001){
-    const path=nav.path(a.x,a.z,b.x,b.z);assert(path,'Unreachable authored daily route '+n.id+' '+events[i].key);
+    const path=pathBetween(a,b);assert(path,'Unreachable authored daily route '+n.id+' '+events[i].key);
     route.push(...path.map(q=>nav.outdoorPoint(...q)));
    }
+   assert(route.every(Boolean));for(let k=1;k<route.length;k++)assert(nav.outdoorSegment(route[k-1],route[k]),'Invalid original route segment '+n.id);
    const pts=[];for(const p of route){assert(p);const q=[mm(p.x),mm(p.y),mm(p.z)];if(!pts.length||q[0]!==pts.at(-1)[0]||q[2]!==pts.at(-1)[2])pts.push(q);}
    events[i].route=pts;
   }
+  const work=events.find(e=>e.key===target.approachKey)?.point;assert(work);
+  resolvedWork.set(target.building,work);target.position=[mm(work.x),mm(work.y),mm(work.z)];
   for(const e of events)delete e.point;
   schedules.push({id:target.id,identity:n.id,events});
+ }
+ // Validate the static facility approach independently of the moving NPC.
+ for(const t of targets.filter(t=>t.kind===2)){
+  const key=t.approachKey,raw=region.places[key],work=resolvedWork.get(t.building);
+  const candidates=[[t.position[0]/1000,t.position[2]/1000],raw,...(region.townV14.approachCandidates[key]??[])];
+  const valid=candidates.map(q=>nav.outdoorPoint(...q)).filter(Boolean).filter(p=>!work||connected(p,work));
+  const p=valid.find(p=>!work||Math.hypot(p.x-work.x,p.z-work.z)>=1.25)??valid[0];assert(p,'No reachable facility approach '+t.identity);
+  t.position=[mm(p.x),mm(p.y),mm(p.z)];
  }
  console.log('PASS source resident daily routes',JSON.stringify(schedules.map(s=>({id:s.identity,events:s.events.length,points:s.events.reduce((n,e)=>n+e.route.length,0)}))));
  return schedules;

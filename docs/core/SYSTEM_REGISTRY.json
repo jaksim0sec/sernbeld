@@ -658,7 +658,7 @@
       ],
       "scope": [
         {
-          "kind": "four original residents daily schedule and routes",
+          "kind": "35 original residents daily schedule and routes",
           "adoption": "계승",
           "evidence": "SHARED-001/T3"
         }
@@ -677,7 +677,7 @@
       "migration": {
         "existing": "src/core/npc-movement.js; src/core/world-layout.js",
         "action": "계승",
-        "state": "Seven original schedules registered (four verified prior; three new routes pending); original full scheduler and work poses pending"
+        "state": "Full 35 original base daily schedules implemented; dynamic utility/economic actions pending"
       },
       "trace": {
         "task": "SHARED-001",
@@ -693,6 +693,11 @@
           "criterion": "Seven original occupation schedule cycles and source approach resolution",
           "result": "PASS",
           "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47999492241 (source routes and Chromium authority job)"
+        },
+        {
+          "criterion": "All 35 original base daily cycles, source facility approaches and distinct resident models",
+          "result": "NOT RUN",
+          "evidence": "tests/shared-runtime/town.mjs and original profile exporter"
         }
       ]
     },

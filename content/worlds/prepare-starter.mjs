@@ -96,21 +96,32 @@ const mesh=doc.meshes.length;doc.meshes.push({name:'original-grid-tile',primitiv
 const terrain=doc.nodes.length;doc.nodes.push({mesh,name:'original-grid-tile'});
 doc.scenes[doc.scene??0].nodes=[terrain,building];
 const chunksManifest=townData?writeTownChunks(townData.meshes,out):[];
-const targets=[],included=['smithy_01','guild_01','inn_01','store_01','herbalist_01','tailor_01','restaurant_01'];
+const targets=[],included=[];
 if(town){
  const catalog=d.region.townV14.buildings,places=d.region.places;
- for(const id of included){
-  const b=catalog.find(b=>b.id===id),n=d.region.residents.find(n=>n.workplaceId===id);
-  assert(b&&n&&b.entryPolicy==='exterior-only');
-  const schedule=n.day.find(e=>e[2]==='work')??n.day.find(e=>e[2]==='stand'),key=schedule[1],p=places[key];assert(p);
-  const candidates=d.region.townV14.approachCandidates[key]??[p];
-  const inside=p=>p[0]>origin[0]+1&&p[0]<end[0]-1&&p[1]>origin[1]+1&&p[1]<end[1]-1;
-  const facility=candidates.find(q=>inside(q)&&Math.hypot(q[0]-p[0],q[1]-p[1])>=1.25)??p;
-  for(const [kind,identity,pos,name,title,line] of [[2,b.id,facility,b.name,b.purpose,'시설 정보 · '+b.purpose],[4,n.id,p,n.name,n.title,n.lines.first]]){
-   assert(inside(pos));targets.push({id:10001+targets.length,kind,identity,position:[mm(pos[0]),mm(d.sample(...pos)),mm(pos[1])],name,title,line,building:id});
+ const first=['smithy_01','guild_01','inn_01','store_01','herbalist_01','tailor_01','restaurant_01'];
+ // Preserve the seven existing facility/resident pairs and their IDs.
+ const ordered=[...first.map(id=>d.region.residents.find(n=>n.workplaceId===id)),...d.region.residents.filter(n=>!first.includes(n.workplaceId))];
+ assert(ordered.every(Boolean)&&new Set(ordered.map(n=>n.id)).size===d.region.residents.length);
+ const inside=p=>p[0]>origin[0]+1&&p[0]<end[0]-1&&p[1]>origin[1]+1&&p[1]<end[1]-1;
+ const add=(kind,identity,p,name,title,line,building,key)=>{
+  assert(p&&inside(p),'Source target outside bounded town '+identity);
+  targets.push({id:10001+targets.length,kind,identity,position:[mm(p[0]),mm(d.sample(...p)),mm(p[1])],name,title,line,building:building??null,approachKey:key});
+ };
+ for(const n of ordered){
+  const b=catalog.find(b=>b.id===n.workplaceId);
+  const event=n.day.find(e=>e[2]==='work')??n.day.find(e=>e[2]==='stand');assert(event,'Missing daily workplace '+n.id);
+  const key=event[1]==='home'?n.homePlace:event[1],p=places[key];assert(p);
+  // Exterior information only; private homes/farms never gain an entry or
+  // service contract by registering their resident.
+  if(b?.entryPolicy==='exterior-only'&&!included.includes(b.id)){
+   const candidates=d.region.townV14.approachCandidates[key]??[p];
+   const q=candidates.find(q=>inside(q)&&Math.hypot(q[0]-p[0],q[1]-p[1])>=1.25)??p;
+   add(2,b.id,q,b.name,b.purpose,'시설 정보 · '+b.purpose,b.id,key);included.push(b.id);
   }
+  add(4,n.id,p,n.name,n.title,Array.isArray(n.lines.first)?n.lines.first[0]:n.lines.first,n.workplaceId,key);
  }
- assert.equal(targets.length,included.length*2);
+ assert.equal(targets.filter(t=>t.kind===4).length,d.region.residents.length);
  assert(included.every(id=>id==='smithy_01'||townData.plots.includes(id)));
 }
 const schedules=town?compileTownSchedules({region:d.region,targets,faces,origin,end,ground:d.sample}):[];
@@ -120,7 +131,7 @@ const bin=Buffer.concat(chunks),h=Buffer.alloc(12),jh=Buffer.alloc(8),bh=Buffer.
 h.writeUInt32LE(0x46546c67);h.writeUInt32LE(2,4);h.writeUInt32LE(12+8+json.length+8+bin.length,8);jh.writeUInt32LE(json.length);jh.writeUInt32LE(0x4e4f534a,4);bh.writeUInt32LE(bin.length);bh.writeUInt32LE(0x004e4942,4);
 const glb=Buffer.concat([h,jh,json,bh,bin]);
 const water=[[...origin.map(mm),...end.map(mm),0]];
-const data={version:town?10:7,region:d.region.id,layout:d.region.layoutId,source:'generated World.H + authored V10 plot',terrainSourceSha256:hash(read('src/world/terrain-runtime.part.js')),assetSha256:hash(sourceGLB),glbSha256:hash(glb),origin:origin.map(mm),size,...(town?{nx,nz}:{}),cell:mm(c),spawn:spawn.map(mm),heights,water,faces,building:{id:plot.id,position:[center[0],baseY,center[1]],yaw},...(town?{targets,schedules,renderChunks:chunksManifest,renderedPlots:['smithy_01',...townData.plots],catalog:d.region.townV14.buildings,residents:d.region.residents,included,geometryFidelity:'source generator geometry; independently streamed source chunks; base colors; fallback kit props'}:{}),excluded:town?['remaining resident schedules','full action scheduler','vegetation','river volumes','road tails beyond bounded town','full region streaming','full material parity']:['other town buildings','vegetation','NPCs','river volumes','full region streaming','full material parity']};
+const data={version:town?10:7,region:d.region.id,layout:d.region.layoutId,source:'generated World.H + authored V10 plot',terrainSourceSha256:hash(read('src/world/terrain-runtime.part.js')),assetSha256:hash(sourceGLB),glbSha256:hash(glb),origin:origin.map(mm),size,...(town?{nx,nz}:{}),cell:mm(c),spawn:spawn.map(mm),heights,water,faces,building:{id:plot.id,position:[center[0],baseY,center[1]],yaw},...(town?{targets,schedules,renderChunks:chunksManifest,renderedPlots:['smithy_01',...townData.plots],catalog:d.region.townV14.buildings,residents:d.region.residents,included,geometryFidelity:'source generator geometry; independently streamed source chunks; base colors; fallback kit props'}:{}),excluded:town?['full action scheduler','vegetation','river volumes','road tails beyond bounded town','full region streaming','full material parity']:['other town buildings','vegetation','NPCs','river volumes','full region streaming','full material parity']};
 const id=hash(JSON.stringify(data));
 mkdirSync(out,{recursive:true});writeFileSync(new URL('world.glb',out),glb);
 if(interior)writeFileSync(new URL('interior.json',out),JSON.stringify(interior));

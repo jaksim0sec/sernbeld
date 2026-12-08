@@ -37,14 +37,15 @@ export async function townGeometry(ground,origin,limit){
   if(!o.isMesh)return;
   const g=o.geometry.clone();g.applyMatrix4(o.matrixWorld);
   const p=g.attributes.position,n=g.attributes.normal,c=g.attributes.color;
-  const color=o.material.color??new T.Color(1,1,1),positions=new Float32Array(p.array),normals=new Float32Array(n.array),colors=new Float32Array(p.count*3);
+  const color=o.material.color??new T.Color(1,1,1);let positions=new Float32Array(p.array),normals=new Float32Array(n.array),colors=new Float32Array(p.count*3);
   for(let i=0;i<p.count;i++){colors[i*3]=Math.max(0,Math.min(1,color.r*(c?c.getX(i):1)));colors[i*3+1]=Math.max(0,Math.min(1,color.g*(c?c.getY(i):1)));colors[i*3+2]=Math.max(0,Math.min(1,color.b*(c?c.getZ(i):1)));}
   let indices=g.index?new Uint32Array(g.index.array):Uint32Array.from({length:p.count},(_,i)=>i);
   const group=o.userData.sourceChunk??'public',isPublic=group==='public';
   if(isPublic){
    const keep=[];
    for(let i=0;i<indices.length;i+=3){const a=indices[i],b=indices[i+1],c=indices[i+2];if([a,b,c].every(k=>inside(positions[k*3],positions[k*3+2])))keep.push(a,b,c);}
-   indices=Uint32Array.from(keep);
+   const used=new Map(),ps=[],ns=[],cs=[];indices=Uint32Array.from(keep,i=>{if(!used.has(i)){used.set(i,used.size);for(let k=0;k<3;k++){ps.push(positions[i*3+k]);ns.push(normals[i*3+k]);cs.push(colors[i*3+k]);}}return used.get(i);});
+   positions=Float32Array.from(ps);normals=Float32Array.from(ns);colors=Float32Array.from(cs);
   }else for(let i=0;i<positions.length;i+=3)assert(inside(positions[i],positions[i+2]),'Building outside town region '+group);
   if(indices.length)meshes.push({positions,normals,colors,indices,chunk:isPublic?'public-'+publicIndex++:group});g.dispose();
  });

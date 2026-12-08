@@ -3,12 +3,12 @@ import {readFileSync} from 'node:fs';
 import factory from '../../native/shared-runtime/build/authority-wasm/authority_preview.mjs';
 import {openAuthority} from '../../platform/web/host.mjs';
 const dir=new URL('../../native/shared-runtime/build/authority-content/town/',import.meta.url),read=p=>readFileSync(new URL(p,dir));
-const data=JSON.parse(read('scene.json')),room=JSON.parse(read('interior.json'));assert(room.nodeIndices.length>0);assert.equal(data.catalog.length,121);assert.equal(data.residents.length,35);assert.equal(data.targets.length,14);assert.equal(data.version,10);assert(data.renderedPlots.length===121&&data.renderChunks.length>7);assert.deepEqual(new Set(data.renderedPlots),new Set(data.catalog.map(b=>b.id)));assert(data.nx>128&&data.heights.length===data.nx*data.nz);assert(data.nx*data.nz<=65536);assert.equal(data.schedules.length,7);
+const data=JSON.parse(read('scene.json')),room=JSON.parse(read('interior.json'));assert(room.nodeIndices.length>0);assert.equal(data.catalog.length,121);assert.equal(data.residents.length,35);assert.equal(data.targets.filter(t=>t.kind===4).length,35);assert.equal(new Set(data.targets.map(t=>t.identity)).size,data.targets.length);assert.equal(data.version,10);assert(data.renderedPlots.length===121&&data.renderChunks.length>7);assert.deepEqual(new Set(data.renderedPlots),new Set(data.catalog.map(b=>b.id)));assert(data.nx>128&&data.heights.length===data.nx*data.nz);assert(data.nx*data.nz<=65536);assert.equal(data.schedules.length,35);
 for(const id of ['starter-herbalist-01','starter-tailor-01','starter-cook-01']){const t=data.targets.find(t=>t.identity===id);assert(t);const s=data.schedules.find(s=>s.id===t.id);assert(s&&s.events.length>=4&&s.events.some(e=>e.mode===2)&&s.events.some(e=>e.mode===0));}
 const host=await openAuthority(factory,read('scene.txt').toString(),read('world.glb'),{secret:[91,0]});
 try{
  assert.equal(host.interact(data.targets[0].id),null,'remote interaction rejected');
- assert.equal(host.interact(99999),null,'unknown target rejected');assert.equal(host.targets().length,14);
+ assert.equal(host.interact(99999),null,'unknown target rejected');assert.equal(host.targets().length,data.targets.length);
  const start=host.state(),save=host.save();assert.equal(host.interior(room),0);
  assert(host.chunk([start[0]-1,start[2]-1,start[0]+1,start[2]+1]));assert(!host.chunk([start[0]+200,start[2]+200,start[0]+210,start[2]+210]));
  assert.equal(host.save(),save,'render residency must not affect logical state');
@@ -53,5 +53,5 @@ try{
  try{relocated.step(.3,0);for(let i=0;i<60;i++)relocated.step(0,0);const saved=relocated.save();
  assert(host.restore(saved));assert.deepEqual(host.state(),relocated.state());}finally{relocated.close();}
  console.log('PASS original V10 interior residency query, detail nodes',room.nodeIndices.length);
- console.log('PASS original town catalog, seven facilities/residents, movement, range-checked dialogue and save');
+ console.log('PASS complete town catalog and 35 original resident daily schedules, movement, range-checked dialogue and save');
 }finally{host.close();}
