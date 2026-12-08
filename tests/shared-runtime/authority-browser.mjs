@@ -86,7 +86,8 @@ try{
   await page.locator('#scene-switch').click();
   await page.waitForFunction(()=>location.search.includes('town')&&['true','false'].includes(document.querySelector('#status').dataset.ready),{},{timeout:90000});
   assert.equal(await status.getAttribute('data-ready'),'true',await status.textContent());
-  const town=await state();assert(town.meshes>starter.meshes&&town.rig===47&&town.drawCalls>2);
+  const town=await state();assert(town.chunkTotal>1&&town.rig===47&&town.drawCalls>2);
+  await wait(()=>Number(document.querySelector('#status').dataset.chunks)>0);
   assert(await page.getByRole('button',{name:'Interact',exact:true}).isDisabled());
   await page.keyboard.down('d');
   await wait(x=>Number(document.querySelector('#status').dataset.x)>x+.8,town.x);
@@ -117,9 +118,9 @@ try{
   assert(fixture,'No source smith interaction fixture');
   const original=await openAuthority(factory,scene,glb,{secret:[91,0]});
   try{assert(original.restore(fixture),'Relocated fixture must restore against unmodified scene');assert.equal(original.nearby(),smith.id);}finally{original.close();}
-  await page.evaluate(save=>localStorage.setItem('sernbeld.authority.preview.v1.town.v2',save),fixture);
+  await page.evaluate(save=>localStorage.setItem('sernbeld.authority.preview.v1.town.v3',save),fixture);
   await page.getByRole('button',{name:'Load',exact:true}).click();
-  try{await page.waitForFunction(id=>{const d=document.querySelector('#status').dataset;return d.ready==='true'&&Number(d.residents)>0&&Number(d.nearby)===id&&Number(d.interior)>0&&d.detailResident==='1';},smith.id,{timeout:90000});}
+  try{await page.waitForFunction(id=>{const d=document.querySelector('#status').dataset;return d.ready==='true'&&Number(d.residents)>0&&Number(d.nearby)===id&&Number(d.interior)>0&&d.detailResident==='1'&&Number(d.chunks)>0;},smith.id,{timeout:90000});}
   catch(e){console.error('Near-resident runtime state',JSON.stringify(await state()),await status.textContent(),errors);throw e;}
   await page.getByRole('button',{name:'Interact · '+smith.name,exact:true}).click();
   assert((await page.locator('#town-dialogue').textContent()).includes(smith.line));

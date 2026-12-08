@@ -736,6 +736,51 @@
           "evidence": "tests/shared-runtime/town.mjs; platform smoke"
         }
       ]
+    },
+    {
+      "id": "game.world.town-chunk-residency",
+      "domain": "A02",
+      "responsibility": "Original town authoring chunk render residency independent from logical collision and resident scheduling; bounded async decode and GPU ownership.",
+      "excludes": [
+        "full world streaming",
+        "distant LOD proxy",
+        "full town coverage"
+      ],
+      "scope": [
+        {
+          "kind": "seventeen original plots, source 72m chunks",
+          "adoption": "계승",
+          "evidence": "SHARED-001/T3"
+        }
+      ],
+      "implementation": "실험",
+      "canonicalSource": "content/worlds/prepare-town-chunks.mjs",
+      "runtimePaths": [
+        "content/worlds/prepare-town-chunks.mjs",
+        "platform/web/town-chunks.mjs",
+        "platform/android/app/src/main/java/dev/sernbeld/authority/TownChunks.kt",
+        "game/application/preview_host.cpp"
+      ],
+      "dependencies": [],
+      "contracts": [
+        "docs/core/DEVELOPMENT_BASE.md"
+      ],
+      "migration": {
+        "existing": "src/world/town-v14.js",
+        "action": "계승",
+        "state": "source-generated independently loaded chunks; broader region lifecycle pending"
+      },
+      "trace": {
+        "task": "SHARED-001",
+        "stage": "T3"
+      },
+      "checks": [
+        {
+          "criterion": "Original chunk export, authority isolation and platform residency",
+          "result": "NOT RUN",
+          "evidence": "tests/shared-runtime/town.mjs and platform smoke"
+        }
+      ]
     }
   ]
 }

@@ -9,7 +9,7 @@ import {createArchitectureKit} from '../../src/world/architecture-kit.js';
 const root=new URL('../../',import.meta.url);
 const source=readFileSync(new URL('src/world/town-v14.js',root),'utf8');
 const T=new Function(readFileSync(new URL('src/vendor/three-gltf.part.js',root),'utf8')+';return three_module_exports;')();
-const selected=new Set(['guild_01','inn_01','store_01','house_m_01','house_m_02','house_m_03','house_s_10']);
+const selected=new Set(['guild_01','inn_01','store_01','house_m_01','house_m_02','house_m_03','house_s_10','herbalist_01','tailor_01','arcane_01','workshop_01','restaurant_01','guard_01','house_s_02','house_s_17','house_m_18','house_m_14']);
 const gradient={addColorStop(){}};
 const ctx=new Proxy({createLinearGradient:()=>gradient,createRadialGradient:()=>gradient},{get(o,k){return k in o?o[k]:(()=>{});}});
 const document={createElement(tag){assert.equal(tag,'canvas');return {width:1,height:1,getContext:()=>ctx};}};
@@ -21,6 +21,11 @@ assert(code.includes(from));code=code.replace(from,'for(const b of L.buildings.f
 const roads=code.indexOf('rng=mulberry32(99);',code.indexOf('const chunks=new Map()'));
 const fields=code.indexOf('flush();\nconst stats=',roads);
 assert(roads>=0&&fields>roads);code=code.slice(0,roads)+code.slice(fields);
+// Original town batches are already partitioned by 72m source layout cells.
+const flush='function flush(){for(const [key,list] of Object.entries(BATCH))';
+assert(code.includes(flush));code=code.replace(flush,'let sourceChunk="shared";function flush(){for(const [key,list] of Object.entries(BATCH))');
+const loop='let done=0;for(const bs of chunks.values()){';assert(code.includes(loop));code=code.replace(loop,'let done=0;for(const [chunkKey,bs] of chunks){sourceChunk=chunkKey;');
+const add='root.add(ms)}BATCH={}}';assert(code.includes(add));code=code.replace(add,'ms.userData.sourceChunk=sourceChunk;root.add(ms)}BATCH={}}');
 const generator=new Function('surfacePolicy','AUTHORED_BUILDINGS','loadAuthoredArchitecture','loadArchitecturePigments','pigmentWithStructure','prepareArchitectureScene','createArchitectureKit','document','selected',code+'\nreturn createTownV14Visuals;')(surfacePolicy,AUTHORED_BUILDINGS,loadAuthoredArchitecture,loadArchitecturePigments,pigmentWithStructure,prepareArchitectureScene,createArchitectureKit,document,selected);
 export async function townGeometry(ground){
  const visual=await generator(T,ground);visual.root.updateMatrixWorld(true);
@@ -29,10 +34,10 @@ export async function townGeometry(ground){
   if(!o.isMesh)return;
   const g=o.geometry.clone();g.applyMatrix4(o.matrixWorld);
   const p=g.attributes.position,n=g.attributes.normal,c=g.attributes.color;
-  const color=o.material.color??new T.Color(1,1,1),positions=Array.from(p.array),normals=Array.from(n.array),colors=[];
-  for(let i=0;i<p.count;i++)colors.push(...[color.r*(c?c.getX(i):1),color.g*(c?c.getY(i):1),color.b*(c?c.getZ(i):1)].map(x=>Math.max(0,Math.min(1,x))));
-  const indices=g.index?Array.from(g.index.array):Array.from({length:p.count},(_,i)=>i);
-  meshes.push({positions,normals,colors,indices});g.dispose();
+  const color=o.material.color??new T.Color(1,1,1),positions=new Float32Array(p.array),normals=new Float32Array(n.array),colors=new Float32Array(p.count*3);
+  for(let i=0;i<p.count;i++){colors[i*3]=Math.max(0,Math.min(1,color.r*(c?c.getX(i):1)));colors[i*3+1]=Math.max(0,Math.min(1,color.g*(c?c.getY(i):1)));colors[i*3+2]=Math.max(0,Math.min(1,color.b*(c?c.getZ(i):1)));}
+  const indices=g.index?new Uint32Array(g.index.array):Uint32Array.from({length:p.count},(_,i)=>i);
+  meshes.push({positions,normals,colors,indices,chunk:o.userData.sourceChunk??'shared'});g.dispose();
  });
  const colliders=visual.collisions.map(s=>{
   const shape=s.shape;let g;
@@ -52,5 +57,5 @@ export async function townGeometry(ground){
  });
  visual.dispose();assert(meshes.length&&colliders.length);
  console.log('Source town geometry',selected.size,'plots',meshes.length,'batches',colliders.length,'colliders');
- return {meshes,colliders};
+ return {meshes,colliders,plots:[...selected]};
 }

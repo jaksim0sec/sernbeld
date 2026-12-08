@@ -10,9 +10,9 @@ static std::vector<float> vertices,detailVertices;
 static std::unordered_set<size_t> detailNodes;
 static cgltf_node* nodeBase=nullptr;
 static std::string error;
-static bool mesh(cgltf_node* node){
+static bool mesh(cgltf_node* node,std::vector<float>& main,std::vector<float>& detail,const std::unordered_set<size_t>& ids,cgltf_node* base){
  if(node->mesh){
-  auto& output=detailNodes.count(size_t(node-nodeBase))?detailVertices:vertices;
+  auto& output=ids.count(size_t(node-base))?detail:main;
   float m[16];cgltf_node_transform_world(node,m);
   for(size_t i=0;i<node->mesh->primitives_count;i++){
    auto& p=node->mesh->primitives[i];if(p.type!=cgltf_primitive_type_triangles)return false;
@@ -20,7 +20,7 @@ static bool mesh(cgltf_node* node){
    for(size_t k=0;k<p.attributes_count;k++){if(p.attributes[k].type==cgltf_attribute_type_position)pos=p.attributes[k].data;else if(p.attributes[k].type==cgltf_attribute_type_color&&p.attributes[k].index==0)vertexColor=p.attributes[k].data;}
    if(!pos||pos->type!=cgltf_type_vec3)return false;
    size_t count=p.indices?p.indices->count:pos->count;
-   if(count%3||count>3000000||(vertices.size()+detailVertices.size())/6+count>3000000)return false;
+   if(count%3||count>3000000||(main.size()+detail.size())/6+count>3000000)return false;
    float color[3]={.75f,.75f,.75f};
    if(p.material&&p.material->has_pbr_metallic_roughness)for(int c=0;c<3;c++)color[c]=p.material->pbr_metallic_roughness.base_color_factor[c];
    for(size_t j=0;j<count;j++){
@@ -32,7 +32,7 @@ static bool mesh(cgltf_node* node){
    }
   }
  }
- for(size_t i=0;i<node->children_count;i++)if(!mesh(node->children[i]))return false;
+ for(size_t i=0;i<node->children_count;i++)if(!mesh(node->children[i],main,detail,ids,base))return false;
  return true;
 }
 
@@ -51,7 +51,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_dev_sernbeld_authority_Native_init(JN
             error="cgltf GLB buffer contract";
             if(ok){auto loaded=cgltf_load_buffers(&opts,data,nullptr);error="cgltf load "+std::to_string(int(loaded));ok=loaded==cgltf_result_success;}
             if(ok){auto valid=cgltf_validate(data);error="cgltf validate "+std::to_string(int(valid));ok=valid==cgltf_result_success;}
-            if(ok){auto* root=data->scene?data->scene:(data->scenes_count?&data->scenes[0]:nullptr);ok=root!=nullptr;error="cgltf root mesh extraction";nodeBase=data->nodes;if(root)for(size_t i=0;ok&&i<root->nodes_count;i++)ok=mesh(root->nodes[i]);if(!detailNodes.empty()&&detailVertices.empty())ok=false;}
+            if(ok){auto* root=data->scene?data->scene:(data->scenes_count?&data->scenes[0]:nullptr);ok=root!=nullptr;error="cgltf root mesh extraction";nodeBase=data->nodes;if(root)for(size_t i=0;ok&&i<root->nodes_count;i++)ok=mesh(root->nodes[i],vertices,detailVertices,detailNodes,nodeBase);if(!detailNodes.empty()&&detailVertices.empty())ok=false;}
             cgltf_free(data);
         }
     }
@@ -83,6 +83,23 @@ extern "C" JNIEXPORT jdoubleArray JNICALL Java_dev_sernbeld_authority_Native_cam
 }
 extern "C" JNIEXPORT jfloatArray JNICALL Java_dev_sernbeld_authority_Native_vertices(JNIEnv* e,jobject){
     auto a=e->NewFloatArray(static_cast<jsize>(vertices.size()));if(a)e->SetFloatArrayRegion(a,0,static_cast<jsize>(vertices.size()),vertices.data());return a;
+}
+extern "C" JNIEXPORT jfloatArray JNICALL Java_dev_sernbeld_authority_Native_decodeChunk(JNIEnv* e,jobject,jbyteArray bytes){
+    if(!bytes||e->GetArrayLength(bytes)>32*1024*1024)return nullptr;
+    auto* g=e->GetByteArrayElements(bytes,nullptr);if(!g)return nullptr;
+    cgltf_options opts{};cgltf_data* data=nullptr;std::vector<float> result,unused;const std::unordered_set<size_t> noDetails;
+    bool ok=cgltf_parse(&opts,g,e->GetArrayLength(bytes),&data)==cgltf_result_success;
+    if(ok){
+        ok=data->file_type==cgltf_file_type_glb&&data->buffers_count==1&&!data->buffers[0].uri&&cgltf_load_buffers(&opts,data,nullptr)==cgltf_result_success&&cgltf_validate(data)==cgltf_result_success;
+        if(ok){auto* root=data->scene?data->scene:(data->scenes_count?&data->scenes[0]:nullptr);ok=root!=nullptr;if(root)for(size_t i=0;ok&&i<root->nodes_count;i++)ok=mesh(root->nodes[i],result,unused,noDetails,data->nodes);}
+        cgltf_free(data);
+    }
+    e->ReleaseByteArrayElements(bytes,g,JNI_ABORT);
+    if(!ok||result.empty())return nullptr;auto a=e->NewFloatArray(jsize(result.size()));if(a)e->SetFloatArrayRegion(a,0,jsize(result.size()),result.data());return a;
+}
+extern "C" JNIEXPORT jboolean JNICALL Java_dev_sernbeld_authority_Native_chunk(JNIEnv* e,jobject,jdoubleArray bounds,jboolean active){
+    if(!bounds||e->GetArrayLength(bounds)!=4)return JNI_FALSE;double b[4];e->GetDoubleArrayRegion(bounds,0,4,b);
+    return sb_chunk(b[0],b[1],b[2],b[3],active?1:0)?JNI_TRUE:JNI_FALSE;
 }
 extern "C" JNIEXPORT jfloatArray JNICALL Java_dev_sernbeld_authority_Native_detailVertices(JNIEnv* e,jobject){
     auto a=e->NewFloatArray(static_cast<jsize>(detailVertices.size()));if(a)e->SetFloatArrayRegion(a,0,static_cast<jsize>(detailVertices.size()),detailVertices.data());return a;

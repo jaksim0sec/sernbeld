@@ -1,10 +1,11 @@
+import {createTownChunks} from './town-chunks.mjs';
 import {createInteriorPreview} from './interior-preview.mjs';
 import {openAuthority} from './host.mjs';
 import factory from './generated/authority_preview.mjs';
 const status=document.querySelector('#status');
 try{
  const dir=new URL('./generated/',import.meta.url),mode=new URL(location.href).searchParams.get('scene'),lab=mode==='lab',starter=mode==='starter',town=mode==='town',world=lab||starter||town;
- const content=new URL(town?'town/':starter?'starter/':lab?'lab/':'./',dir),label=town?'Original town corridor':starter?'Original starter terrain / V10 plot':lab?'Original motion-lab subset':'V10 original GLB',saveKey='sernbeld.authority.preview.v1'+(town?'.town.v2':starter?'.starter':lab?'.lab':'');
+ const content=new URL(town?'town/':starter?'starter/':lab?'lab/':'./',dir),label=town?'Original town corridor':starter?'Original starter terrain / V10 plot':lab?'Original motion-lab subset':'V10 original GLB',saveKey='sernbeld.authority.preview.v1'+(town?'.town.v3':starter?'.starter':lab?'.lab':'');
  document.querySelector('#scene-switch').href=town?'?scene=v10':starter?'?scene=town':lab?'?scene=starter':'?scene=lab';document.querySelector('#scene-switch').textContent=town?'Blacksmith':starter?'Town corridor':lab?'Starter terrain':'Motion lab';
  const checked=async url=>{const r=await fetch(url);if(!r.ok)throw Error(url+' '+r.status);return r;};
  const [v,s,g]=await Promise.all([checked(new URL('three-gltf.part.js',dir)).then(r=>r.text()),checked(new URL('scene.txt',content)).then(r=>r.text()),checked(new URL(world?'world.glb':'blacksmith.glb',content)).then(r=>r.arrayBuffer())]);
@@ -20,6 +21,7 @@ try{
  // Explicit body collision marker, not a replacement character asset.
  const marker=new T.Mesh(new T.CylinderGeometry(.35,.35,1.72,24,1,true),new T.MeshBasicMaterial({color:0xffdd88,wireframe:true}));scene.add(marker);
  const townData=town?await checked(new URL('scene.json',content)).then(r=>r.json()):null,targets=townData?.targets??[];
+ const chunks=town?createTownChunks(Loader,scene,host,content,townData.renderChunks):null;
  const {resolveNpcAppearance}=town?await import('./src/entities/character/appearance.js'):{};
  const profiles=new Map(targets.filter(t=>t.kind===4).map(t=>{const def=townData.residents.find(n=>n.id===t.identity);return [t.id,{profile:resolveNpcAppearance(def.appearanceTitle?{...def,title:def.appearanceTitle}:def).character,scale:def.scale??1,resident:true}];}));
 
@@ -58,9 +60,10 @@ try{
    if(render.domElement.clientWidth!==innerWidth||render.domElement.clientHeight!==innerHeight){render.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();}
    if(town){updateResidents(p,frameDt).catch(e=>{message='Resident presentation: '+String(e);});const id=host.nearby(),target=targets.find(t=>t.id===id);interaction.disabled=!target;interaction.textContent=target?'Interact · '+target.name:'Interact';if(!target)dialogue.style.display='none';}
    const interiorMode=interior?.update(now/1000)??0;
-   render.render(scene,camera);Object.assign(status.dataset,{ready:'true',rig:String(studio?.actor.bones.length??0),clothed:String(studio?1:0),pose:String(pose),residents:String(residentViews.size),nearby:String(town?host.nearby():0),interior:String(interiorMode),detailResident:String(+!!interior?.loaded),detailCount:String(interior?.count??0),ik:String(studio?.contactCount??0),meshes:String(meshes),tick:String(p[3]),x:String(p[0]),y:String(p[1]),z:String(p[2]),ground:String(p[8]),swim:String(p[10]),slide:String(p[11]),mantle:String(p[12]),sp:String(p[9]),drawCalls:String(render.info.render.calls),boom:String(view[6]),message});status.textContent=label+' · C++/WASM · '+(p[12]===2?'climb':p[12]?'mantle':p[11]?'slide':p[10]?'swim':p[8]?'ground':'air')+'\n'+p.slice(0,3).map(n=>n.toFixed(2)).join(', ')+' | SP '+p[9].toFixed(1)+' | tick '+p[3]+' | '+message;
+   chunks?.update(p);if(chunks?.error)message=chunks.error;
+   render.render(scene,camera);Object.assign(status.dataset,{ready:'true',rig:String(studio?.actor.bones.length??0),clothed:String(studio?1:0),pose:String(pose),residents:String(residentViews.size),nearby:String(town?host.nearby():0),chunks:String(chunks?.count??0),chunkTotal:String(chunks?.total??0),interior:String(interiorMode),detailResident:String(+!!interior?.loaded),detailCount:String(interior?.count??0),ik:String(studio?.contactCount??0),meshes:String(meshes),tick:String(p[3]),x:String(p[0]),y:String(p[1]),z:String(p[2]),ground:String(p[8]),swim:String(p[10]),slide:String(p[11]),mantle:String(p[12]),sp:String(p[9]),drawCalls:String(render.info.render.calls),boom:String(view[6]),message});status.textContent=label+' · C++/WASM · '+(p[12]===2?'climb':p[12]?'mantle':p[11]?'slide':p[10]?'swim':p[8]?'ground':'air')+'\n'+p.slice(0,3).map(n=>n.toFixed(2)).join(', ')+' | SP '+p[9].toFixed(1)+' | tick '+p[3]+' | '+message;
    requestAnimationFrame(frame);
   }catch(e){status.dataset.ready='false';status.textContent=String(e);host.close();}
  }
- requestAnimationFrame(frame);addEventListener('pagehide',e=>{if(!e.persisted){disposed=true;interior?.dispose();for(const v of residentViews.values())v.actor.dispose();studio?.actor.dispose();render.dispose();host.close();}});
+ requestAnimationFrame(frame);addEventListener('pagehide',e=>{if(!e.persisted){disposed=true;chunks?.dispose();interior?.dispose();for(const v of residentViews.values())v.actor.dispose();studio?.actor.dispose();render.dispose();host.close();}});
 }catch(e){status.dataset.ready='false';status.textContent=String(e);console.error(e);}

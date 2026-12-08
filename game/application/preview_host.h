@@ -18,6 +18,7 @@ const double* sb_limb_ik(const double*);
 const double* sb_camera(double yaw,double pitch,double aspect,double dt,int reset);
 // Registered target snapshot: count then id, kind, xyz, vx/vz, activity (0 hide,1 stand,2 work,3 walk), visible.
 int sb_interior(double x,double y,double z,double yaw,double hx,double hy,double hz,int active);
+int sb_chunk(double x0,double z0,double x1,double z1,int active);
 const double* sb_targets(void);
 uint32_t sb_nearby(void);
 const char* sb_interact(uint32_t actor,uint32_t tick,uint32_t id);

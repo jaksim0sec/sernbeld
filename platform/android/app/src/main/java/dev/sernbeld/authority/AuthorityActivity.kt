@@ -23,6 +23,8 @@ object Native {
     init { System.loadLibrary("sernbeld_authority_preview") }
     external fun init(scene: ByteArray, glb: ByteArray, low: Int, high: Int, details:IntArray): Boolean
     external fun detailVertices(): FloatArray
+    external fun decodeChunk(bytes:ByteArray): FloatArray?
+    external fun chunk(bounds:DoubleArray,active:Boolean): Boolean
     external fun interior(room:DoubleArray,active:Boolean): Int
     external fun step(x: Int,z: Int,run: Boolean,jump: Boolean): DoubleArray?
     external fun state(): DoubleArray?
@@ -49,13 +51,14 @@ private class Controls {
 class AuthorityActivity: Activity() {
     private lateinit var gl:GLSurfaceView
     private val controls=Controls()
+    private var sceneRenderer:SliceRenderer?=null
     override fun onCreate(state:Bundle?) {
         super.onCreate(state)
         val root=FrameLayout(this)
         val status=TextView(this).apply { text="Loading original V10 model / C++ authority…";setTextColor(-1);setPadding(16,8,16,8);setBackgroundColor(0xAA17221D.toInt()) }
         val mode=intent.getStringExtra("sceneMode")?:if(intent.getBooleanExtra("motionLab",false))"lab" else "v10"
         val lab=mode=="lab";val starter=mode=="starter";val town=mode=="town"
-        val renderer=SliceRenderer(assets,controls,mode){s->runOnUiThread{status.text=s}}
+        val renderer=SliceRenderer(assets,controls,mode){s->runOnUiThread{status.text=s}};sceneRenderer=renderer
         gl=GLSurfaceView(this).apply {
             setEGLContextClientVersion(3);setEGLConfigChooser(8,8,8,8,24,0)
             preserveEGLContextOnPause=true;setRenderer(renderer)
@@ -89,7 +92,7 @@ class AuthorityActivity: Activity() {
         val buttons=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         buttons.addView(Button(this).apply{text="Run";setOnClickListener{controls.run=!controls.run;text=if(controls.run)"Walk" else "Run"}})
         buttons.addView(Button(this).apply{text="Jump";setOnClickListener{controls.jump.set(true)}})
-        val storage=AtomicFile(File(filesDir,if(town)"authority-town-v2.save" else if(starter)"authority-starter-v1.save" else if(lab)"authority-lab-v1.save" else "authority-preview-v1.save"))
+        val storage=AtomicFile(File(filesDir,if(town)"authority-town-v3.save" else if(starter)"authority-starter-v1.save" else if(lab)"authority-lab-v1.save" else "authority-preview-v1.save"))
         buttons.addView(Button(this).apply{text=if(town)"Blacksmith" else if(starter)"Town corridor" else if(lab)"Starter terrain" else "Motion lab";setOnClickListener{intent.putExtra("sceneMode",if(town)"v10" else if(starter)"town" else if(lab)"starter" else "lab");recreate()}})
         if(town)buttons.addView(Button(this).apply{text="Interact";setOnClickListener{
             gl.queueEvent{val id=Native.nearby();val result=Native.interact(id);if(result!=null)renderer.message="Interacted: $id";runOnUiThread{
@@ -119,7 +122,7 @@ class AuthorityActivity: Activity() {
     }
     override fun onPause(){controls.move=Move();controls.jump.set(false);gl.onPause();super.onPause()}
     override fun onResume(){super.onResume();gl.onResume()}
-    override fun onDestroy(){Native.close();super.onDestroy()}
+    override fun onDestroy(){sceneRenderer?.close();Native.close();super.onDestroy()}
 }
 private class SliceRenderer(private val assets:AssetManager,private val controls:Controls,private val mode:String,private val status:(String)->Unit):GLSurfaceView.Renderer {
     private val starter=mode=="starter"
@@ -128,6 +131,8 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
     private val world=lab||starter||town
     private var aspect=1.0
     private var program=0;private var vao=0;private var vbo=0
+    private var townChunks:TownChunks?=null
+    fun close(){townChunks?.close()}
     private var room=DoubleArray(0);private var detailIds=IntArray(0)
     private var detailVao=0;private var detailVbo=0;private var detailCount=0;private var detailMode=0;private var detailLastUsed=0L
     private var studio:StudioPresentation?=null
@@ -152,6 +157,7 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
         try{
             fun read(name:String)=assets.open(name).use{it.readBytes()}
             detailVao=0;detailVbo=0;detailCount=0;detailMode=0;detailLastUsed=0L
+            if(town){if(townChunks==null)townChunks=TownChunks(assets,org.json.JSONArray(read("town/chunks.json").toString(Charsets.UTF_8))) else townChunks?.resetContext()}
             if(town){val d=org.json.JSONObject(read("town/interior.json").toString(Charsets.UTF_8));val pos=d.getJSONArray("position");val half=d.getJSONArray("halfSize");room=doubleArrayOf(pos.getDouble(0),pos.getDouble(1),pos.getDouble(2),d.getDouble("yaw"),half.getDouble(0),half.getDouble(1),half.getDouble(2));val ids=d.getJSONArray("nodeIndices");detailIds=IntArray(ids.length()){ids.getInt(it)}}
             if(!sessionReady){val rng=SecureRandom();check(Native.init(read(if(world)"$mode/scene.txt" else "scene.txt"),read(if(world)"$mode/world.glb" else "blacksmith.glb"),rng.nextInt(),rng.nextInt(),detailIds)){Native.error()};sessionReady=true}
             val original=Native.vertices();check(original.size>(if(lab)300 else 6000)&&original.size%18==0)
@@ -221,6 +227,7 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
         val loc=GL.glGetUniformLocation(program,"mvp");val mode=GL.glGetUniformLocation(program,"diagnostic")
         GL.glUniform1i(mode,0);GL.glUniformMatrix4fv(loc,1,false,mvp,0);GL.glDrawArrays(GL.GL_TRIANGLES,0,sceneCount)
         drawInterior(now)
+        townChunks?.let{it.draw(p[0],p[2]);GL.glBindVertexArray(vao);if(it.error.isNotEmpty())message=it.error}
         if(camera[7]==0.0){if(studio!=null)studio!!.draw(mvp,p,frameDt,if(p[12]>0)Native.contacts() else null) else {mvp.copyInto(markerMvp);Matrix.translateM(markerMvp,0,x,y,z);GL.glUniform1i(mode,1);GL.glUniformMatrix4fv(loc,1,false,markerMvp,0);GL.glDrawArrays(GL.GL_LINES,sceneCount,markerCount)}}
         visibleResidents=0
         if(town){
@@ -252,6 +259,6 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
             val error=GL.glGetError()
             if(error!=GL.GL_NO_ERROR){ready=false;status("Authority GL draw failed: "+error);return}
         }
-        if(now>nextStatus){status(((if(town)"Original town corridor" else if(starter)"Original starter terrain / V10 plot" else if(lab)"Original motion-lab subset" else "Original V10 geometry")+" / C++ authority / "+(if(p[12]==2.0)"climb" else if(p[12]>0)"mantle" else if(p[11]>0)"slide" else if(p[10]>0)"swim" else "ground/air")+(if(studio!=null)" / Studio 47 bones "+studio!!.meshCount+" meshes / IK "+studio!!.contactCount+" err "+String.format(java.util.Locale.ROOT,"%.3f",studio!!.contactError) else "")+(if(town)" / residents "+visibleResidents+" / nearby "+Native.nearby()+" / interior "+detailMode+" detail "+detailCount else "")+" | pos %.2f %.2f %.2f | tick %.0f | SP %.1f | %s").format(java.util.Locale.ROOT,x,y,z,p[3],p[9],message));nextStatus=now+250_000_000L}
+        if(now>nextStatus){status(((if(town)"Original town corridor" else if(starter)"Original starter terrain / V10 plot" else if(lab)"Original motion-lab subset" else "Original V10 geometry")+" / C++ authority / "+(if(p[12]==2.0)"climb" else if(p[12]>0)"mantle" else if(p[11]>0)"slide" else if(p[10]>0)"swim" else "ground/air")+(if(studio!=null)" / Studio 47 bones "+studio!!.meshCount+" meshes / IK "+studio!!.contactCount+" err "+String.format(java.util.Locale.ROOT,"%.3f",studio!!.contactError) else "")+(if(town)" / residents "+visibleResidents+" / nearby "+Native.nearby()+" / interior "+detailMode+" detail "+detailCount+" / chunks "+(townChunks?.count?:0)+"/"+(townChunks?.total?:0) else "")+" | pos %.2f %.2f %.2f | tick %.0f | SP %.1f | %s").format(java.util.Locale.ROOT,x,y,z,p[3],p[9],message));nextStatus=now+250_000_000L}
     }
 }

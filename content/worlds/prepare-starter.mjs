@@ -13,6 +13,7 @@ import {PAINTERLY_GLSL,PAINTERLY_WATER_GLSL,PAINTERLY_PROFILES,createPainterlyEn
 import {TOWN_V14_LAYOUT,TOWN_V14_YAW,townProject} from '../../src/world/town-v14.js';
 import {compileTownSchedules} from './prepare-town-routes.mjs';
 import {smithyInterior} from './prepare-smithy-interior.mjs';
+import {writeTownChunks} from './prepare-town-chunks.mjs';
 import {townGeometry} from './prepare-town-geometry.mjs';
 import {AUTHORED_BUILDINGS} from '../../src/world/architecture-assets.js';
 const root=new URL('../../',import.meta.url),base=new URL('native/shared-runtime/build/authority-content/',root),town=process.argv.includes('--town'),out=new URL(town?'town/':'starter/',base);
@@ -90,10 +91,7 @@ const terrainMat=doc.materials.length;doc.materials.push({name:'starter terrain 
 const mesh=doc.meshes.length;doc.meshes.push({name:'original-grid-tile',primitives:[{attributes:{POSITION:attr(positions,'VEC3'),COLOR_0:attr(colors,'VEC3')},indices:attr(indices,'SCALAR',5125,34963),material:terrainMat,mode:4}]});
 const terrain=doc.nodes.length;doc.nodes.push({mesh,name:'original-grid-tile'});
 doc.scenes[doc.scene??0].nodes=[terrain,building];
-if(townData){
- const mat=doc.materials.length;doc.materials.push({name:'original town vertex color preview',pbrMetallicRoughness:{baseColorFactor:[1,1,1,1],metallicFactor:0,roughnessFactor:1},doubleSided:true});
- for(const m of townData.meshes){const mesh=doc.meshes.length;doc.meshes.push({primitives:[{attributes:{POSITION:attr(m.positions,'VEC3'),NORMAL:attr(m.normals,'VEC3'),COLOR_0:attr(m.colors,'VEC3')},indices:attr(m.indices,'SCALAR',5125,34963),material:mat,mode:4}]});doc.scenes[doc.scene??0].nodes.push(doc.nodes.length);doc.nodes.push({mesh});}
-}
+const chunksManifest=townData?writeTownChunks(townData.meshes,out):[];
 const targets=[],included=['smithy_01','guild_01','inn_01','store_01'];
 if(town){
  const catalog=d.region.townV14.buildings,places=d.region.places;
@@ -117,7 +115,7 @@ const bin=Buffer.concat(chunks),h=Buffer.alloc(12),jh=Buffer.alloc(8),bh=Buffer.
 h.writeUInt32LE(0x46546c67);h.writeUInt32LE(2,4);h.writeUInt32LE(12+8+json.length+8+bin.length,8);jh.writeUInt32LE(json.length);jh.writeUInt32LE(0x4e4f534a,4);bh.writeUInt32LE(bin.length);bh.writeUInt32LE(0x004e4942,4);
 const glb=Buffer.concat([h,jh,json,bh,bin]);
 const water=[[...origin.map(mm),...end.map(mm),0]];
-const data={version:town?9:7,region:d.region.id,layout:d.region.layoutId,source:'generated World.H + authored V10 plot',terrainSourceSha256:hash(read('src/world/terrain-runtime.part.js')),assetSha256:hash(sourceGLB),glbSha256:hash(glb),origin:origin.map(mm),size,...(town?{nx,nz}:{}),cell:mm(c),spawn:spawn.map(mm),heights,water,faces,building:{id:plot.id,position:[center[0],baseY,center[1]],yaw},...(town?{targets,schedules,catalog:d.region.townV14.buildings,residents:d.region.residents,included,geometryFidelity:'source generator geometry; base colors; fallback kit props'}:{}),excluded:town?['remaining town plots','resident-specific appearance and full scheduler','vegetation','river volumes','full region streaming','full material parity']:['other town buildings','vegetation','NPCs','river volumes','full region streaming','full material parity']};
+const data={version:town?9:7,region:d.region.id,layout:d.region.layoutId,source:'generated World.H + authored V10 plot',terrainSourceSha256:hash(read('src/world/terrain-runtime.part.js')),assetSha256:hash(sourceGLB),glbSha256:hash(glb),origin:origin.map(mm),size,...(town?{nx,nz}:{}),cell:mm(c),spawn:spawn.map(mm),heights,water,faces,building:{id:plot.id,position:[center[0],baseY,center[1]],yaw},...(town?{targets,schedules,renderChunks:chunksManifest,renderedPlots:['smithy_01',...townData.plots],catalog:d.region.townV14.buildings,residents:d.region.residents,included,geometryFidelity:'source generator geometry; independently streamed source chunks; base colors; fallback kit props'}:{}),excluded:town?['remaining town plots','resident-specific appearance and full scheduler','vegetation','river volumes','full region streaming','full material parity']:['other town buildings','vegetation','NPCs','river volumes','full region streaming','full material parity']};
 const id=hash(JSON.stringify(data));
 mkdirSync(out,{recursive:true});writeFileSync(new URL('world.glb',out),glb);
 if(interior)writeFileSync(new URL('interior.json',out),JSON.stringify(interior));

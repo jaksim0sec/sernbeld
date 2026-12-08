@@ -3,12 +3,14 @@ import {readFileSync} from 'node:fs';
 import factory from '../../native/shared-runtime/build/authority-wasm/authority_preview.mjs';
 import {openAuthority} from '../../platform/web/host.mjs';
 const dir=new URL('../../native/shared-runtime/build/authority-content/town/',import.meta.url),read=p=>readFileSync(new URL(p,dir));
-const data=JSON.parse(read('scene.json')),room=JSON.parse(read('interior.json'));assert(room.nodeIndices.length>0);assert.equal(data.catalog.length,121);assert.equal(data.residents.length,35);assert.equal(data.targets.length,8);assert.equal(data.schedules.length,4);
+const data=JSON.parse(read('scene.json')),room=JSON.parse(read('interior.json'));assert(room.nodeIndices.length>0);assert.equal(data.catalog.length,121);assert.equal(data.residents.length,35);assert.equal(data.targets.length,8);assert(data.renderedPlots.length>=16&&data.renderChunks.length>1);assert.equal(data.schedules.length,4);
 const host=await openAuthority(factory,read('scene.txt').toString(),read('world.glb'),{secret:[91,0]});
 try{
  assert.equal(host.interact(data.targets[0].id),null,'remote interaction rejected');
  assert.equal(host.interact(99999),null,'unknown target rejected');assert.equal(host.targets().length,8);
- const start=host.state(),save=host.save();assert.equal(host.interior(room),0);for(let i=0;i<120;i++)host.step(1,0);
+ const start=host.state(),save=host.save();assert.equal(host.interior(room),0);
+ assert(host.chunk([start[0]-1,start[2]-1,start[0]+1,start[2]+1]));assert(!host.chunk([start[0]+200,start[2]+200,start[0]+210,start[2]+210]));
+ assert.equal(host.save(),save,'render residency must not affect logical state');for(let i=0;i<120;i++)host.step(1,0);
  assert(host.state()[0]>start[0]+2);assert(host.restore(save));assert.deepEqual(host.state(),start);
  // The actual authored points are exercised through the same scene
  // authority from a content-derived spawn (not a debug teleport command).

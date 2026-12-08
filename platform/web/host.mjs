@@ -28,6 +28,7 @@ export async function openAuthority(factory,scene,glb,{seed=[42,0],secret}={}) {
       return state();
     },
     interior(room,active=false){if(closed)throw Error('closed');return wasm._sb_interior(...room.position,room.yaw,...room.halfSize,+active);},
+    chunk(bounds,active=false){if(closed)throw Error('closed');return !!wasm._sb_chunk(...bounds,+active);},
     targets(){if(closed)throw Error('closed');const p=wasm._sb_targets();if(!p)throw Error('targets unavailable');const i=p/8,n=wasm.HEAPF64[i];return Array.from({length:n},(_,k)=>{const j=i+1+9*k;return {id:wasm.HEAPF64[j],kind:wasm.HEAPF64[j+1],position:Array.from(wasm.HEAPF64.subarray(j+2,j+5)),vx:wasm.HEAPF64[j+5],vz:wasm.HEAPF64[j+6],mode:wasm.HEAPF64[j+7],visible:!!wasm.HEAPF64[j+8]};});},
     nearby(){if(closed)throw Error('closed');return wasm._sb_nearby();},
     interact(id){if(closed)throw Error('closed');const p=wasm._sb_interact(1,state()[3],id);return p?wasm.UTF8ToString(p):null;},

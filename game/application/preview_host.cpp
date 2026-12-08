@@ -79,6 +79,15 @@ extern "C" int sb_interior(double x,double y,double z,double yaw,double hx,doubl
     const auto eye=local(camera.eye[0],camera.eye[1],camera.eye[2]);
     return std::min(distance(v),distance(eye))<=(active?55.:45.)?1:0;
 }
+// Render-only region residency. Keep collision and schedule state independent.
+extern "C" int sb_chunk(double x0,double z0,double x1,double z1,int active){
+    if(!session||!std::isfinite(x0)||!std::isfinite(z0)||!std::isfinite(x1)||!std::isfinite(z1)||x0>x1||z0>z1)return 0;
+    auto distance=[&](double x,double z){return std::hypot(std::max(0.,std::max(x0-x,x-x1)),std::max(0.,std::max(z0-z,z-z1)));};
+    const auto& p=session->movement();
+    const auto d=distance(p.x/1000000.,p.z/1000000.);
+    const auto e=distance(camera.eye[0],camera.eye[2]);
+    return std::min(d,e)<=(active?145.:110.);
+}
 extern "C" const double* sb_targets(){
     if(!session)return nullptr;
     const auto& rows=session->scene().targets;

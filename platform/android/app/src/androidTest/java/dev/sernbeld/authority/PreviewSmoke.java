@@ -127,7 +127,7 @@ public final class PreviewSmoke extends Instrumentation {
             if(!n.init(scene.getBytes(java.nio.charset.StandardCharsets.UTF_8),glb,91,0,details)||!n.restore(save)||n.nearby()!=smith)
                 throw new AssertionError("Relocated fixture cannot restore against original scene");
         }finally{n.close();}
-        android.util.AtomicFile file=new android.util.AtomicFile(new java.io.File(getTargetContext().getFilesDir(),"authority-town-v2.save"));
+        android.util.AtomicFile file=new android.util.AtomicFile(new java.io.File(getTargetContext().getFilesDir(),"authority-town-v3.save"));
         java.io.FileOutputStream stream=file.startWrite();try{stream.write(save.getBytes(java.nio.charset.StandardCharsets.UTF_8));file.finishWrite(stream);}catch(Exception e){file.failWrite(stream);throw e;}
         return smith;
     }
@@ -164,7 +164,7 @@ public final class PreviewSmoke extends Instrumentation {
             holdPadUntil(.95f,.5f,s->s.x>starter.x+.8,"starter terrain movement");
             closeActivity();
             activity=startActivitySync(new Intent(getTargetContext(),AuthorityActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("sceneMode","town"));
-            State town=await(s->s.tick>=2&&s.message.startsWith("Original town corridor")&&s.message.contains("Studio 47 bones")&&s.message.contains("nearby 0"),"town startup");
+            State town=await(s->s.tick>=2&&s.message.startsWith("Original town corridor")&&s.message.contains("Studio 47 bones")&&s.message.contains("nearby 0")&&s.message.matches(".* / chunks [1-9][0-9]*/[1-9][0-9]*.*"),"town startup and streamed chunk");
             holdPadUntil(.95f,.5f,s->s.x>town.x+.8,"town movement");
             if(view(s->s.equals("Interact"))==null)throw new AssertionError("Missing town interaction UI");
             closeActivity();
