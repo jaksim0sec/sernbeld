@@ -392,6 +392,54 @@
           "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47976305460 (2d2fa61)"
         }
       ]
+    },
+    {
+      "id": "game.character.studio-rig",
+      "domain": "B04",
+      "responsibility": "Original studio-v1 model-space 47-bone hierarchy and CPU pose/skin reference",
+      "excludes": [
+        "GPU skinning",
+        "full geometry",
+        "clothing",
+        "appearance",
+        "motion driver",
+        "IK"
+      ],
+      "scope": [
+        {
+          "kind": "original studio-v1 rig",
+          "adoption": "계승",
+          "evidence": "SHARED-001/T2"
+        }
+      ],
+      "implementation": "실험",
+      "canonicalSource": "game/character/rig.cpp",
+      "runtimePaths": [
+        "game/character/rig.cpp",
+        "game/character/rig.hpp",
+        "content/worlds/prepare-rig.mjs"
+      ],
+      "dependencies": [],
+      "contracts": [
+        "docs/contracts/CHARACTER_RIG.md",
+        "docs/core/DEVELOPMENT_BASE.md"
+      ],
+      "migration": {
+        "existing": "src/entities/character/studio-model.js",
+        "action": "계승",
+        "state": "CPU hierarchy and skin reference implemented; presentation pending"
+      },
+      "trace": {
+        "task": "SHARED-001",
+        "stage": "T2"
+      },
+      "checks": [
+        {
+          "criterion": "Native/WASM vs original Three pose and sampled skin",
+          "result": "NOT RUN",
+          "evidence": "tests/shared-runtime/rig.cpp"
+        }
+      ]
     }
   ]
 }

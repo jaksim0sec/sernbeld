@@ -13,7 +13,7 @@ endif()
 
 # Local authority: same translation units on desktop, WASM and Android NDK.
 add_library(sernbeld_authority STATIC
-  game/application/session.cpp game/world/locomotion.cpp game/world/fixture.cpp game/world/surfaces.cpp game/persistence/session_save.cpp)
+  game/application/session.cpp game/world/locomotion.cpp game/world/fixture.cpp game/world/surfaces.cpp game/persistence/session_save.cpp game/character/rig.cpp)
 target_include_directories(sernbeld_authority PUBLIC "${CMAKE_CURRENT_LIST_DIR}")
 target_compile_features(sernbeld_authority PUBLIC cxx_std_17)
 target_compile_options(sernbeld_authority PRIVATE -Wall -Wextra -Wpedantic -fno-fast-math -ffp-contract=off)
@@ -23,6 +23,11 @@ if(EMSCRIPTEN)
   target_link_options(authority_fixture PRIVATE -sALLOW_MEMORY_GROWTH=1 -sEXIT_RUNTIME=1 -sNODERAWFS=1 -sENVIRONMENT=node)
 endif()
 
+add_executable(authority_rig_fixture tests/shared-runtime/rig.cpp)
+target_link_libraries(authority_rig_fixture PRIVATE sernbeld_authority)
+if(EMSCRIPTEN)
+  target_link_options(authority_rig_fixture PRIVATE -sALLOW_MEMORY_GROWTH=1 -sEXIT_RUNTIME=1 -sNODERAWFS=1 -sENVIRONMENT=node)
+endif()
 set_target_properties(sernbeld_authority PROPERTIES POSITION_INDEPENDENT_CODE ON)
 if(EMSCRIPTEN)
   add_executable(authority_preview game/application/preview_host.cpp)

@@ -31,7 +31,8 @@
     "tests/shared-runtime",
     "game/world",
     "content/worlds",
-    "assets/manifest"
+    "assets/manifest",
+    "game/character"
   ],
   "contracts": [
     "docs/core/DEVELOPMENT_BASE.md",
@@ -42,5 +43,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T2: prior platform gates PASS (2d2fa61); verify new primitive mantle/steep slide against original Player, then tall latch/climb and original world/rig integration. Physical S22 remains separate."
+  "next": "SHARED-001/T2: verify primitive traversal event comparison and shared original rig math; remaining tall latch/climb, full production collision, original scene and appearance/skinning/motion/camera host integration."
 }

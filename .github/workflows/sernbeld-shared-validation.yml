@@ -84,6 +84,13 @@ jobs:
       - run: node native/shared-runtime/slice/generate.mjs
       - run: node tests/shared-runtime/legacy-locomotion.mjs
       - run: node tests/shared-runtime/traversal-surfaces.mjs
+      - run: node content/worlds/prepare-rig.mjs
+      - run: |
+          set -euo pipefail
+          cmake --build native/shared-runtime/build/authority-native --target authority_rig_fixture --parallel
+          native/shared-runtime/build/authority-native/authority_rig_fixture native/shared-runtime/build/authority-rig
+          cmake --build native/shared-runtime/build/authority-wasm --target authority_rig_fixture --parallel
+          node native/shared-runtime/build/authority-wasm/authority_rig_fixture.js native/shared-runtime/build/authority-rig
       - run: node platform/web/pack.mjs
       - name: Real Chromium preview smoke
         run: |
