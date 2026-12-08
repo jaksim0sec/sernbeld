@@ -4,6 +4,6 @@ mkdir -p native/shared-runtime/build
 out=native/shared-runtime/build/authority-android-smoke.txt
 adb install -r platform/android/app/build/outputs/apk/debug/app-debug.apk
 adb install -r platform/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-adb shell am instrument -w dev.sernbeld.authority.test/dev.sernbeld.authority.PreviewSmoke | tee "$out"
+adb shell am instrument -w -r dev.sernbeld.authority.test/dev.sernbeld.authority.PreviewSmoke | tee "$out"
 grep -q 'PASS Android Activity / GLES draw / JNI / held touch / jump / local save and restore' "$out"
 grep -q 'INSTRUMENTATION_CODE: -1' "$out"

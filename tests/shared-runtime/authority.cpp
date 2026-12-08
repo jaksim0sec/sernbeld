@@ -1,4 +1,6 @@
 #include "game/application/session.hpp"
+#include "game/world/surfaces.hpp"
+#include <cmath>
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
@@ -41,6 +43,30 @@ int main(int argc,char** argv) {
     // Compatibility with prototype SBSAVE1; old position survives, velocity restarts.
     auto v1=initial.substr(0,initial.rfind('\n',initial.size()-2)+1);v1.replace(0,7,"SBSAVE1");
     Session migrated(scene,0,0);CHECK(migrated.restore(v1));CHECK(migrated.find(1)->z==6000);
+    auto v2=mid;v2.replace(0,7,"SBSAVE2");v2.erase(v2.size()-3,2);
+    Session oldMotion(scene,0,0);CHECK(oldMotion.restore(v2));CHECK(oldMotion.save()==mid);
+    Scene pool=scene;pool.boxes.clear();pool.content=std::string(64,'a');
+    pool.terrain={-10000,-10000,2000,16,16,std::vector<std::int32_t>(256,-3000)};
+    pool.water={{-10000,-10000,20000,20000,0}};
+    CHECK(terrain_at(pool,0,6).height==-3);
+    CHECK(water_at(pool,0,6)->surface==0);
+    Session swimmer(pool,42,91);
+    CHECK(swimmer.find(1)->y==-3000);
+    for(int i=0;i<180;++i)CHECK(swimmer.step({1,swimmer.tick(),0,0,false})==Result::accepted);
+    CHECK(swimmer.movement().swimming&&!swimmer.movement().ground);
+    CHECK(std::abs(swimmer.movement().y+1320000)<80000);
+    auto swimSave=swimmer.save();Session swimReplay(pool,0,0);CHECK(swimReplay.restore(swimSave));
+    for(int i=0;i<90;++i){CHECK(swimmer.step({1,swimmer.tick(),1000,0,true})==Result::accepted);CHECK(swimReplay.step({1,swimReplay.tick(),1000,0,true})==Result::accepted);}
+    CHECK(swimmer.save()==swimReplay.save());CHECK(swimmer.movement().stamina==12000);
+    std::cout<<"PASS T2 water replay "<<swimmer.save();
+    Scene ramp=pool;ramp.water.clear();ramp.content=std::string(64,'b');
+    for(std::size_t i=0;i<ramp.terrain.heights.size();++i)ramp.terrain.heights[i]=static_cast<int>(-4000+800*int(i%16));
+    CHECK(std::abs(terrain_at(ramp,.25,6.5).height-.1)<1e-9);
+    Session walker(ramp,42,91);
+    for(int i=0;i<120;++i)CHECK(walker.step({1,walker.tick(),1000,0,false})==Result::accepted);
+    CHECK(walker.movement().ground&&walker.movement().x>4000000);
+    CHECK(std::abs(walker.movement().y-walker.movement().x*.4)<2000);
+    std::cout<<"PASS T2 triangle ramp "<<walker.save();
     auto snapshot=a.save();Session restored(scene,0,0);
     CHECK(restored.restore(snapshot));CHECK(restored.save()==snapshot);
     CHECK(restored.draw(3,2)==a.draw(3,2));

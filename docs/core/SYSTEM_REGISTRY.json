@@ -187,6 +187,11 @@
           "criterion": "Chromium CI environment",
           "result": "FAIL",
           "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47975061717; unsupported Ubuntu 26.04, browser did not launch; Ubuntu 24.04 fix pending"
+        },
+        {
+          "criterion": "Runtime smoke prior result",
+          "result": "PARTIAL",
+          "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47975470107: Android instrumentation printed PASS, shell result-code gate FAIL; Chromium reached jump step but click binding absent; both fixes pending CI"
         }
       ]
     },
