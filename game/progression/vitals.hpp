@@ -19,6 +19,7 @@ public:
     bool spend(Locomotion&,std::int32_t mana,std::int32_t stamina);
     std::int32_t lose_health(std::int32_t);
     void add_momentum(std::int32_t);
+    void restore_mana(std::int32_t);
     void tick();
     bool pristine()const;
     void write(std::ostream&)const;

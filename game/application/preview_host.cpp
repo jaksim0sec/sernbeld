@@ -148,7 +148,7 @@ extern "C" const double* sb_encounter(){
  const auto t=session->tick();const auto phase=[&](uint64_t start,unsigned duration){return start?double(t-(start-1))/duration:-1.;};
  out[0]=session->vitals().health()/120.;out[1]=session->vitals().mana()/120.;out[2]=session->vitals().momentum()/120.;
  out[3]=c.health/120.;out[4]=d.health/120.;out[5]=e->x/1000.;out[6]=e->y/1000.;out[7]=e->z/1000.;
- out[8]=phase(c.player_start,d.player_duration);out[9]=phase(c.enemy_start,d.duration);
+ out[8]=phase(c.player_start,c.cast_duration(d));out[9]=phase(c.enemy_start,d.duration);
  out[10]=session->ledger().quantity(sb::player_id,sb::encounter_bone_item);
  out[11]=session->encounter_allowed(sb::player_id,t,sb::encounter_actor,1,0);
  out[12]=session->encounter_allowed(sb::player_id,t,sb::encounter_actor,1,4);
@@ -157,6 +157,12 @@ extern "C" const double* sb_encounter(){
 }
 extern "C" int sb_encounter_command(uint32_t actor,uint32_t tick,uint32_t target,uint32_t op,uint32_t mana){
  return session&&session->encounter_command(actor,tick,target,op,mana);
+}
+extern "C" int sb_skill_command(uint32_t actor,uint32_t tick,uint32_t target,uint32_t mana,uint32_t last_only,uint32_t count,const uint32_t* blocks){
+ if(!session||!blocks||!count||count>3||last_only>1)return 0;
+ sb::SkillConfig config;config.count=count;config.mana=mana;config.last_only=last_only;
+ for(unsigned i=0;i<count;++i){const auto* b=blocks+i*7;config.blocks[i]={b[0],b[1],b[2],b[3],b[4],b[5],b[6]};}
+ return session->start_skill(actor,tick,target,config);
 }
 extern "C" const char* sb_save() {
     if(!session)return nullptr;

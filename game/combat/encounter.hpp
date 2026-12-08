@@ -1,5 +1,6 @@
 #pragma once
 #include "game/contracts/authority.hpp"
+#include "game/combat/skill_plan.hpp"
 #include <cstdint>
 #include <string>
 #include <iosfwd>
@@ -24,6 +25,11 @@ struct EncounterState {
     bool player_resolved=false,enemy_resolved=false;
     std::int32_t paid_mana=0;
     bool collected=false;
+    // Empty config preserves SBENCOUNTER1 for the legacy single-thrust UI.
+    // The compiled plan is derived from validated configuration on restore.
+    SkillConfig config;
+    SkillPlan plan;
+    unsigned cast_duration(const EncounterDefinition& d)const{return config.count?plan.duration:d.player_duration;}
     void write(std::ostream&)const;
     bool read(std::istream&,const EncounterDefinition&,std::uint64_t tick);
 };

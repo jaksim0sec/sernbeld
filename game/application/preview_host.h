@@ -28,6 +28,8 @@ int sb_economy_command(uint32_t actor,uint32_t tick,uint32_t revision,uint32_t o
 // HP, MP, momentum, enemy HP/max, xyz, player/enemy phase (-1 idle), loot, allowed thrust/paid thrust/collect, paid mana.
 const double* sb_encounter(void);
 int sb_encounter_command(uint32_t actor,uint32_t tick,uint32_t target,uint32_t op,uint32_t mana);
+// count*7 uint32 words: fragment, share, repeat, quarter-speed, quarter-power, slot, nature.
+int sb_skill_command(uint32_t actor,uint32_t tick,uint32_t target,uint32_t mana,uint32_t last_only,uint32_t count,const uint32_t* blocks);
 const char* sb_save(void); // privileged persistence, not presentation
 int sb_restore(const char* data,size_t length);
 void sb_close(void);

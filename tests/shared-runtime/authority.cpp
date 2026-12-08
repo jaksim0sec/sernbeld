@@ -102,6 +102,23 @@ int main(int argc,char** argv) {
     const auto defeated=stats.save();CHECK(!stats.spend_skill(0,0)&&stats.save()==defeated);
     CHECK(statsReplay.restore(defeated)&&statsReplay.vitals().health()==0);
     std::cout<<"PASS original resource profile / shared locomotion SP / numeric rules / atomic spending / save replay\n";
+    if(std::ifstream(std::string(argv[1])+"/skill-plan-vectors.txt").good()){
+        std::ifstream vectors(std::string(argv[1])+"/skill-plan-vectors.txt");
+        unsigned n;CHECK(bool(vectors>>n)&&n>150&&n<1000);
+        for(unsigned i=0;i<n;++i){
+            SkillActor a;SkillConfig c;bool expected;
+            CHECK(bool(vectors>>a.stamina>>a.mana>>a.max_mana>>a.physical_control>>c.mana>>c.last_only>>c.count>>expected));
+            CHECK(c.count>=1&&c.count<=3);
+            for(unsigned j=0;j<c.count;++j){auto& b=c.blocks[j];CHECK(bool(vectors>>b.fragment>>b.share>>b.repeat>>b.speed>>b.power>>b.slot>>b.nature));}
+            auto p=compile_skill(c,a,encounter_skill_catalog());CHECK(bool(p)==expected);
+            if(p){
+                unsigned duration,stamina,mana,count;CHECK(bool(vectors>>duration>>stamina>>mana>>count));
+                CHECK(p->duration==duration&&p->stamina==stamina&&p->mana==mana&&p->stages.size()==count);
+                for(const auto& s:p->stages){SkillStage x;CHECK(bool(vectors>>x.at>>x.fragment>>x.power>>x.speed>>x.mana>>x.nature>>x.action_index));CHECK(s.at==x.at&&s.fragment==x.fragment&&s.power==x.power&&s.speed==x.speed&&s.mana==x.mana&&s.nature==x.nature&&s.action_index==x.action_index);}
+            }
+        }
+        vectors>>std::ws;CHECK(vectors.eof());std::cout<<"PASS source skill compiler conformance "<<n<<"\n";
+    }
     // Source-world T5.2 end-to-end. Only movement and validated skill/
     // collection commands drive the encounter; no test teleport, raw damage,
     // currency grant or mock collision.
@@ -114,6 +131,37 @@ int main(int argc,char** argv) {
         CHECK(!live.encounter_command(2,0,encounter_actor,1)&&live.save()==initial);
         CHECK(!live.encounter_command(player_id,0,encounter_actor,2)&&live.save()==initial);
         CHECK(!live.encounter_command(player_id,0,encounter_actor,1)&&live.save()==initial);
+        // Independent real source-world cast, not a synthetic stage callback.
+        Session combo(field,42,91),comboReplay(field,0,0);
+        SkillConfig config;config.count=2;config.mana=7;config.blocks[0]={1,50,1,4,3,0,0};config.blocks[1]={1,50,1,3,5,1,0};
+        auto expectedPlan=compile_skill(config,{100,100,100,0},encounter_skill_catalog());CHECK(expectedPlan&&expectedPlan->stages.size()==2);
+        for(unsigned t=0;t<1800&&!combo.encounter_allowed(player_id,combo.tick(),encounter_actor,1,4);++t){
+            auto p=combo.find(player_id);auto enemy=combo.encounter_enemy();
+            double dx=double(enemy->x)-p->x,dz=double(p->z)-enemy->z,dist=std::hypot(dx,dz);
+            auto axis=[&](double n){return dist>0?std::int32_t(std::lround(n/dist*1000)):0;};
+            CHECK(combo.step({player_id,combo.tick(),dist>e.player_range*.90?axis(dx):0,dist>e.player_range*.90?axis(dz):0,false})==Result::accepted);
+        }
+        CHECK(combo.encounter_allowed(player_id,combo.tick(),encounter_actor,1,4));
+        auto beforeCombo=combo.save();auto invalid=config;invalid.blocks[1].repeat=2;
+        CHECK(!combo.start_skill(player_id,combo.tick(),encounter_actor,invalid)&&combo.save()==beforeCombo);
+        auto mp0=combo.vitals().mana(),sp0=combo.movement().stamina;
+        CHECK(combo.start_skill(player_id,combo.tick(),encounter_actor,config));
+        CHECK(combo.vitals().mana()==mp0-7*resource_unit&&combo.movement().stamina==sp0-std::int32_t(expectedPlan->stamina)*resource_unit);
+        auto paidCombo=combo.save();CHECK(paidCombo.find("SBENCOUNTER2 ")!=std::string::npos);
+        CHECK(!combo.start_skill(player_id,combo.tick(),encounter_actor,config)&&combo.save()==paidCombo);
+        CHECK(comboReplay.restore(paidCombo)&&comboReplay.save()==paidCombo);
+        auto health0=combo.encounter().health;
+        for(unsigned t=1;t<=expectedPlan->duration;++t){
+            CHECK(combo.step({player_id,combo.tick(),0,0,false})==Result::accepted);
+            CHECK(comboReplay.step({player_id,comboReplay.tick(),0,0,false})==Result::accepted);
+            CHECK(combo.save()==comboReplay.save());
+            if(t==expectedPlan->stages.front().at){
+                CHECK(combo.encounter().health<health0);
+                const auto partial=combo.save();CHECK(comboReplay.restore(partial)&&comboReplay.save()==partial);
+            }
+        }
+        CHECK(!combo.encounter().player_start&&combo.encounter().health<health0);
+        std::cout<<"PASS live composite skill save and stage replay\n";
         unsigned casts=0;bool replayed=false,paid=false;
         for(unsigned t=0;t<3600&&live.encounter().health;++t){
             CHECK(live.vitals().alive());

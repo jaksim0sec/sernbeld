@@ -17,6 +17,7 @@ std::int32_t PlayerVitals::lose_health(std::int32_t amount){
 void PlayerVitals::add_momentum(std::int32_t amount){
     if(amount>0&&alive())momentum_+=std::min(resource_max-momentum_,amount);
 }
+void PlayerVitals::restore_mana(std::int32_t amount){if(amount>0)mana_+=std::min(resource_max-mana_,amount);}
 void PlayerVitals::tick(){
     if(!alive())return;
     // Original default player: HP 4/s after 6s, MP 5/s after 1.2s,

@@ -29,37 +29,69 @@ bool valid_phase(std::uint64_t start,bool resolved,std::uint64_t tick,unsigned c
 }
 }
 void EncounterState::write(std::ostream& out)const{
-    out<<"SBENCOUNTER1 "<<health<<" "<<player_start<<" "<<player_resolved<<" "<<paid_mana<<" "
+    out<<(config.count?"SBENCOUNTER2 ":"SBENCOUNTER1 ")<<health<<" "<<player_start<<" "<<player_resolved<<" "<<paid_mana<<" "
        <<enemy_start<<" "<<enemy_resolved<<" "<<enemy_ready<<" "<<collected<<"\n";
+    if(config.count){
+        out<<config.count<<" "<<config.mana<<" "<<config.last_only<<"\n";
+        for(unsigned i=0;i<config.count;++i){const auto& b=config.blocks[i];out<<b.fragment<<" "<<b.share<<" "<<b.repeat<<" "<<b.speed<<" "<<b.power<<" "<<b.slot<<" "<<b.nature<<"\n";}
+    }
 }
 bool EncounterState::read(std::istream& in,const EncounterDefinition& d,std::uint64_t tick){
     std::string tag;EncounterState next;
     if(!(in>>tag>>next.health>>next.player_start>>next.player_resolved>>next.paid_mana>>
-         next.enemy_start>>next.enemy_resolved>>next.enemy_ready>>next.collected)||tag!="SBENCOUNTER1"||
+         next.enemy_start>>next.enemy_resolved>>next.enemy_ready>>next.collected)||
+       (tag!="SBENCOUNTER1"&&tag!="SBENCOUNTER2")||
        next.health<0||next.health>d.health||(!next.health&&next.enemy_start)||
        (next.collected&&next.health)||(!next.player_start&&next.paid_mana)||
-       (next.paid_mana!=0&&next.paid_mana!=4*resource_unit)||
-       !valid_phase(next.player_start,next.player_resolved,tick,d.player_contact,d.player_duration)||
        !valid_phase(next.enemy_start,next.enemy_resolved,tick,d.contact,d.duration)||
        (next.enemy_ready>tick&&next.enemy_ready-tick>std::max(d.opening,d.cooldown)))return false;
-    *this=next;return true;
+    if(tag=="SBENCOUNTER2"){
+        auto& c=next.config;
+        if(!next.player_start||!(in>>c.count>>c.mana>>c.last_only)||!c.count||c.count>3)return false;
+        for(unsigned i=0;i<c.count;++i){auto& b=c.blocks[i];if(!(in>>b.fragment>>b.share>>b.repeat>>b.speed>>b.power>>b.slot>>b.nature))return false;}
+        // Current player profile has source-default physical control zero.
+        auto plan=compile_skill(c,{100,100,100,0},encounter_skill_catalog());
+        if(!plan||next.paid_mana!=int(c.mana)*resource_unit||
+           !valid_phase(next.player_start,next.player_resolved,tick,plan->stages.front().at,plan->duration))return false;
+        next.plan=std::move(*plan);
+    }else{
+        if((next.paid_mana!=0&&next.paid_mana!=4*resource_unit)||
+           !valid_phase(next.player_start,next.player_resolved,tick,d.player_contact,d.player_duration))return false;
+        if(next.player_start){
+            auto plan=compile_skill(single_thrust(next.paid_mana/resource_unit),{100,100,100,0},encounter_skill_catalog());
+            if(!plan)return false;next.plan=std::move(*plan);
+        }
+    }
+    *this=std::move(next);return true;
 }
 const Entity* Session::encounter_enemy()const{
     if(!scene_.encounter.enabled())return nullptr;
     auto i=entities_.rows().find(encounter_actor);
     return i==entities_.rows().end()?nullptr:&i->second;
 }
+bool Session::skill_context(Id actor,std::uint64_t tick,Id target)const{
+    return scene_.encounter.enabled()&&actor==player_id&&tick==tick_&&target==encounter_actor&&
+       vitals_.alive()&&movement_.ground&&!movement_.swimming&&!movement_.climb.source&&
+       !movement_.mantle.source&&!movement_.sliding&&tick_!=UINT64_MAX;
+}
 bool Session::encounter_allowed(Id actor,std::uint64_t tick,Id target,unsigned op,unsigned mana)const{
+    if(!skill_context(actor,tick,target))return false;
     const auto& d=scene_.encounter;const auto& c=encounter_;
-    if(!d.enabled()||actor!=player_id||tick!=tick_||target!=encounter_actor||
-       !vitals_.alive()||!movement_.ground||movement_.swimming||movement_.climb.source||
-       movement_.mantle.source||movement_.sliding||tick_==UINT64_MAX)return false;
     const auto* enemy=encounter_enemy();const auto* p=find(player_id);
     if(!p||!enemy)return false;
     if(op==2)return !mana&&!c.health&&!c.collected&&in_melee(scene_,*p,*enemy,1800,d.height);
     return op==1&&(mana==0||mana==4)&&enemy->alive&&!c.player_start&&
       vitals_.mana()>=std::int32_t(mana)*resource_unit&&movement_.stamina>=d.player_cost&&
       in_melee(scene_,*p,*enemy,d.player_range,d.height);
+}
+bool Session::start_skill(Id actor,std::uint64_t tick,Id target,const SkillConfig& config){
+    if(!skill_context(actor,tick,target)||encounter_.player_start)return false;
+    const auto* enemy=encounter_enemy();const auto* p=find(player_id);
+    if(!p||!enemy||!enemy->alive||!in_melee(scene_,*p,*enemy,scene_.encounter.player_range,scene_.encounter.height))return false;
+    auto plan=compile_skill(config,{unsigned(movement_.stamina/resource_unit),unsigned(vitals_.mana()/resource_unit),100,0},encounter_skill_catalog());
+    if(!plan||!spend_skill(plan->mana*resource_unit,plan->stamina*resource_unit))return false;
+    auto& c=encounter_;c.config=config;c.plan=std::move(*plan);c.player_start=tick_+1;c.player_resolved=false;c.paid_mana=config.mana*resource_unit;
+    return true;
 }
 bool Session::encounter_command(Id actor,std::uint64_t tick,Id target,unsigned op,unsigned mana){
     if(!encounter_allowed(actor,tick,target,op,mana))return false;
@@ -68,9 +100,9 @@ bool Session::encounter_command(Id actor,std::uint64_t tick,Id target,unsigned o
         if(!ledger_.collect_encounter_reward(scene_.economy))return false;
         c.collected=true;return true;
     }
-    if(!spend_skill(mana*resource_unit,scene_.encounter.player_cost))return false;
-    c.player_start=tick_+1;c.player_resolved=false;c.paid_mana=mana*resource_unit;
-    return true;
+    if(!start_skill(actor,tick,target,single_thrust(mana)))return false;
+    // Keep the existing single-thrust save representation byte compatible.
+    c.config={};return true;
 }
 void Session::encounter_tick(){
     const auto& d=scene_.encounter;auto& c=encounter_;
@@ -80,22 +112,29 @@ void Session::encounter_tick(){
     Entity enemy=*raw;
     if(c.player_start){
         const auto elapsed=tick_-(c.player_start-1);
-        if(!c.player_resolved&&elapsed>=d.player_contact){
-            c.player_resolved=true;
-            if(vitals_.alive()&&enemy.alive&&movement_.ground&&!movement_.swimming&&
-               !movement_.mantle.source&&!movement_.climb.source&&in_melee(scene_,*player,enemy,d.player_range,d.height)){
-                const auto power=attack_power(d.player_power,c.paid_mana,10,vitals_.momentum());
-                const auto result=power?damage_result(*power,c.health,d.health):std::nullopt;
-                if(result){
-                    if(result->remaining){c.health=result->remaining;}
-                    else if(ledger_.drop_encounter_reward(scene_.economy)){
-                        c.health=0;enemy.alive=false;mark(enemy);
-                        c.enemy_start=0;c.enemy_resolved=false;
+        if(!vitals_.alive()){
+            unsigned remaining=0;for(const auto& s:c.plan.stages)if(s.at>=elapsed)remaining+=s.mana;
+            vitals_.restore_mana(remaining*resource_unit);
+            c.player_start=0;c.player_resolved=false;c.paid_mana=0;c.config={};c.plan={};
+        }else{
+            // One immutable paid stage per fixed tick; misses consume released
+            // mana, and restoring elapsed time cannot issue a stage twice.
+            for(const auto& s:c.plan.stages)if(s.at==elapsed){
+                c.player_resolved=true;
+                if(enemy.alive&&movement_.ground&&!movement_.swimming&&!movement_.sliding&&
+                   !movement_.mantle.source&&!movement_.climb.source&&in_melee(scene_,*player,enemy,d.player_range,d.height)){
+                    const auto power=attack_power(d.player_power*s.power/4,s.mana*resource_unit,10,vitals_.momentum());
+                    const auto result=power?damage_result(*power,c.health,d.health):std::nullopt;
+                    if(result){
+                        if(result->remaining)c.health=result->remaining;
+                        else if(ledger_.drop_encounter_reward(scene_.economy)){
+                            c.health=0;enemy.alive=false;mark(enemy);c.enemy_start=0;c.enemy_resolved=false;
+                        }
                     }
                 }
             }
+            if(elapsed>=c.cast_duration(d)){c.player_start=0;c.player_resolved=false;c.paid_mana=0;c.config={};c.plan={};}
         }
-        if(elapsed>=d.player_duration){c.player_start=0;c.player_resolved=false;c.paid_mana=0;}
     }
     if(!enemy.alive||!vitals_.alive()){c.enemy_start=0;c.enemy_resolved=false;return;}
     if(c.enemy_start){

@@ -36,6 +36,7 @@ export async function openAuthority(factory,scene,glb,{seed=[42,0],secret}={}) {
     economyCommand(revision,op,target,lot=0,quantity=0,price=0){if(closed)throw Error('closed');if(![revision,op,target,lot,quantity,price].every(n=>Number.isInteger(n)&&n>=0&&n<=0xffffffff))return false;return !!wasm._sb_economy_command(1,state()[3],revision,op,target,lot,quantity,price);},
     encounter(){if(closed)throw Error('closed');const p=wasm._sb_encounter();return p?Array.from(wasm.HEAPF64.subarray(p/8,p/8+15)):null;},
     encounterCommand(op,mana=0){if(closed)throw Error('closed');if(![op,mana].every(v=>Number.isInteger(v)&&v>=0&&v<=0xffffffff))return false;return !!wasm._sb_encounter_command(1,state()[3],4,op,mana);},
+    skillCommand({mana=0,lastOnly=false,blocks}={}){if(closed)throw Error('closed');if(!Array.isArray(blocks)||blocks.length<1||blocks.length>3||!Number.isInteger(mana)||mana<0||mana>100||typeof lastOnly!=='boolean'||!blocks.every(b=>Array.isArray(b)&&b.length===7&&b.every(n=>Number.isInteger(n)&&n>=0&&n<=0xffffffff)))return false;const p=upload(new Uint8Array(Uint32Array.from(blocks.flat()).buffer));try{return !!wasm._sb_skill_command(1,state()[3],4,mana,+lastOnly,blocks.length,p);}finally{wasm._free(p);}},
     save(){if(closed)throw Error('closed');return wasm.UTF8ToString(wasm._sb_save());},
     restore(data){
       if(closed)throw Error('closed');

@@ -46,5 +46,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T5.3: verify the source rigid pose exporter, common encounter ABI, actual Chromium and Android input-to-result and save/loot gate. Fix any related failures before scoped M5 closure."
+  "next": "SHARED-001/T5 fidelity: verify source skill compiler oracle and live composite replay; generalize target/contact, register original handlers and address Android lifecycle. T5 remains open."
 }
