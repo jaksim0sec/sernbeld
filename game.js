@@ -47014,7 +47014,7 @@ function collidersAt(x, z, margin = 0) {
   return query(x, z, margin + 1).filter((o) => inside(o, x, z, margin)).map((o) => ({ type: o.type, top: +o.top.toFixed(2), bot: +o.bot.toFixed(2), walk: o.walk, c: [o.cx ?? o.x, o.cz ?? o.z].map((v) => +v.toFixed(1)) }));
 }
 import {createEntityHealthArcs} from './src/ui/entity-health-arcs.js';
-import {createTownV14Visuals,townV14Excludes} from './src/world/town-v14.js';
+import {createTownV14Visuals,townV14Excludes,TOWN_V14_LAYOUT,TOWN_V14_YAW,townProject} from './src/world/town-v14.js';
 import {createSerneldItems,serneldArchive,serneldWeaponAssets,serneldGroupSites,serneldInspectionLabel} from './src/core/serneld-content.js';
 import {isRetiredSerneldInterior,serneldFieldPlacements,createHighlandRuins} from './src/core/serneld-layout.js';
 import {createSerneldRuntime} from './src/core/serneld-runtime.js';
@@ -52953,6 +52953,8 @@ var GameUI = class {
     if (text !== this.clockText) {
       this.clockText = text;
       $2("clock").textContent = text;
+      $2("miniMapTime").textContent = text.match(/\b\d{2}:\d{2}\b/)?.[0] ?? "";
+      $2("hudMapOpen").title = "전체 지도 열기 · " + text;
     }
   }
   setStamina(player, camera, bodyVisible, hudVisible) {
@@ -54933,6 +54935,13 @@ var Minimap = class {
     this.cx = Number.NaN;
     this.cz = Number.NaN;
     this.lastDraw = -Infinity;
+    this.regionLabel=document.getElementById("miniMapRegion");
+    this.townBuildings=region.townV14?TOWN_V14_LAYOUT.buildings.map(b=>{
+      const [x,z]=townProject(b.x,b.z);
+      return {...b,x,z,yaw:TOWN_V14_YAW+b.rot*Math.PI/180};
+    }):[];
+    const kinds={smithy_01:"smith",guild_01:"guild",inn_01:"inn",store_01:"store"};
+    this.landmarks=this.townBuildings.filter(b=>kinds[b.id]).map(b=>({...b,kind:kinds[b.id]}));
   }
   point(x, z) {
     return [(x - this.cx) * this.ppm + this.tileSize / 2, (z - this.cz) * this.ppm + this.tileSize / 2];
@@ -54998,7 +55007,10 @@ var Minimap = class {
     ctx.save();
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
-    for (const road of [...(World.roads || []), ...(World.kaelPaths || [])]) {
+    const roads=this.region.townV14
+      ? [...(World.roads||[]),...this.region.townV14.streets.map(s=>({pts:s.worldPts,width:s.w}))]
+      : [...(World.roads||[]),...(World.kaelPaths||[])];
+    for (const road of roads) {
       if (!road.pts || road.pts.length < 2) continue;
       ctx.beginPath();
       for (let i = 0; i < road.pts.length; i++) {
@@ -55010,7 +55022,7 @@ var Minimap = class {
       ctx.lineWidth = Math.max(1.5, road.width * this.ppm * 0.8);
       ctx.stroke();
     }
-    for (const terrace of TERRACES) {
+    for (const terrace of (this.region.townV14 ? [] : TERRACES)) {
       ctx.beginPath();
       terrace.poly.forEach((p, i) => {
         const q = this.point(p[0], p[1]);
@@ -55024,7 +55036,7 @@ var Minimap = class {
       ctx.lineWidth = 1.6;
       ctx.stroke();
     }
-    for (const building of [...BUILDINGS, ...SKYLINE_BUILDINGS]) {
+    for (const building of (this.region.townV14 ? this.townBuildings : [...BUILDINGS, ...SKYLINE_BUILDINGS])) {
       const p = this.point(building.x, building.z);
       if (p[0] < -16 || p[0] > n + 16 || p[1] < -16 || p[1] > n + 16) continue;
       ctx.save();
@@ -55037,7 +55049,7 @@ var Minimap = class {
       ctx.strokeRect(-building.w * this.ppm / 2, -building.d * this.ppm / 2, building.w * this.ppm, building.d * this.ppm);
       ctx.restore();
     }
-    for (const pier2 of PIERS) {
+    for (const pier2 of (this.region.townV14 ? [] : PIERS)) {
       const a = this.point(pier2.a[0], pier2.a[1]), b = this.point(pier2.b[0], pier2.b[1]);
       ctx.beginPath();
       ctx.moveTo(a[0], a[1]);
@@ -55048,10 +55060,29 @@ var Minimap = class {
     }
     ctx.restore();
   }
+  drawLandmark(ctx,kind,x,y) {
+    ctx.save();ctx.translate(x,y);ctx.fillStyle="rgba(32,47,43,.88)";
+    ctx.beginPath();ctx.arc(0,0,6.5,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle="#fcf7e7";ctx.lineWidth=1.25;ctx.lineCap="round";ctx.lineJoin="round";ctx.beginPath();
+    if(kind==="smith"){
+      ctx.moveTo(-3.7,-1.8);ctx.lineTo(0,-4);ctx.lineTo(3,-1.4);ctx.lineTo(1,0);ctx.lineTo(-2.5,-2.4);ctx.moveTo(.3,-.6);ctx.lineTo(-2.6,3.5);
+    }else if(kind==="guild"){
+      ctx.moveTo(-2.8,3.8);ctx.lineTo(-2.8,-3.8);ctx.lineTo(3,-3.8);ctx.lineTo(1.5,-1.5);ctx.lineTo(3,.6);ctx.lineTo(-2.8,.6);
+    }else if(kind==="inn"){
+      ctx.moveTo(-4,3);ctx.lineTo(-4,-3);ctx.moveTo(-4,1.4);ctx.lineTo(4,1.4);ctx.lineTo(4,3);ctx.moveTo(-4,-.8);ctx.lineTo(-1,-.8);ctx.lineTo(-1,1.4);ctx.moveTo(-1,-.8);ctx.lineTo(3.7,-.8);ctx.lineTo(4,1.4);
+    }else{
+      ctx.moveTo(-3,-1.7);ctx.lineTo(3,-1.7);ctx.lineTo(3.8,3.4);ctx.lineTo(-3.8,3.4);ctx.closePath();ctx.moveTo(-1.6,-1.7);ctx.quadraticCurveTo(-1.6,-5,0,-4);ctx.quadraticCurveTo(1.6,-5,1.6,-1.7);
+    }
+    ctx.stroke();ctx.restore();
+  }
   update(player, now) {
     if (now - this.lastDraw < 90) return;
     this.lastDraw = now;
     const { x, z } = player.pos;
+    const bounds=this.region.townV14?.bounds;
+    const inTown=!!bounds&&x>=bounds.x0&&x<=bounds.x1&&z>=bounds.z0&&z<=bounds.z1;
+    const label=inTown?"시작 마을":this.region.name;
+    if(this.regionLabel.textContent!==label)this.regionLabel.textContent=label;
     if (!Number.isFinite(this.cx) || Math.hypot(x - this.cx, z - this.cz) > 20) this.rebuild(x, z);
     const ctx = this.ctx, n = this.size;
     ctx.clearRect(0, 0, n, n);
@@ -55059,10 +55090,23 @@ var Minimap = class {
     const sy = (this.tileSize - n) / 2 + (z - this.cz) * this.ppm;
     ctx.drawImage(this.tile, sx, sy, n, n, 0, 0, n, n);
     const found = typeof Save !== "undefined" && Array.isArray(Save.data?.waypoints) ? Save.data.waypoints : [];
+    const center=n/2,markerRadius=n*.405;
+    const clearLabel=(px,py)=>Math.abs(px-center)>29||(py>=22&&py<=105);
+    const occupied=[[center,center,11]];
+    let target=null;
+    if(this.target){
+      const dx=(this.target.x-x)*this.ppm,dz=(this.target.z-z)*this.ppm,len=Math.hypot(dx,dz);
+      let r=markerRadius;
+      if(len>0&&Math.abs(dx/len)*r<29)r=Math.min(r,39);
+      const f=Math.min(1,r/Math.max(1,len));
+      target={px:center+dx*f,py:center+dz*f,dx,dz,off:len>r};
+      occupied.push([target.px,target.py,7]);
+    }
     for (const w of this.region.waypoints || []) {
       if (!found.includes(w.name)) continue;
       const px2 = n / 2 + (w.x - x) * this.ppm, py2 = n / 2 + (w.z - z) * this.ppm;
-      if (Math.hypot(px2 - n / 2, py2 - n / 2) > n * 0.44) continue;
+      if(Math.hypot(px2-center,py2-center)>markerRadius||!clearLabel(px2,py2)||occupied.some(([a,b,r])=>Math.hypot(px2-a,py2-b)<r+3.5))continue;
+      occupied.push([px2,py2,3.5]);
       ctx.beginPath();
       ctx.arc(px2, py2, 3.1, 0, Math.PI * 2);
       ctx.fillStyle = "#e3ece6";
@@ -55071,18 +55115,23 @@ var Minimap = class {
       ctx.lineWidth = 1.5;
       ctx.stroke();
     }
-    if (this.target) {
-      const dx = (this.target.x - x) * this.ppm, dz = (this.target.z - z) * this.ppm;
-      const len = Math.hypot(dx, dz), max = n * 0.41;
-      const px2 = n / 2 + dx * Math.min(1, max / Math.max(1, len));
-      const py2 = n / 2 + dz * Math.min(1, max / Math.max(1, len));
+    const nearby=this.landmarks.map(b=>({b,px:center+(b.x-x)*this.ppm,py:center+(b.z-z)*this.ppm}))
+      .filter(p=>Math.hypot(p.px-center,p.py-center)<=markerRadius-5&&clearLabel(p.px,p.py))
+      .sort((a,b)=>Math.hypot(a.px-center,a.py-center)-Math.hypot(b.px-center,b.py-center));
+    for(const {b,px,py} of nearby){
+      if(occupied.some(([a,c,r])=>Math.hypot(px-a,py-c)<r+7.5))continue;
+      this.drawLandmark(ctx,b.kind,px,py);occupied.push([px,py,7]);
+    }
+    if(target){
+      ctx.save();ctx.translate(target.px,target.py);ctx.fillStyle="#f6dc9a";ctx.strokeStyle="#584b31";ctx.lineWidth=1.4;
       ctx.beginPath();
-      ctx.arc(px2, py2, 4.4, 0, Math.PI * 2);
-      ctx.fillStyle = "#a7ebe5";
-      ctx.strokeStyle = "#143b4b";
-      ctx.lineWidth = 2;
-      ctx.fill();
-      ctx.stroke();
+      if(target.off){
+        ctx.rotate(Math.atan2(target.dz,target.dx)+Math.PI/2);
+        ctx.moveTo(0,-6);ctx.lineTo(4,3);ctx.lineTo(0,1);ctx.lineTo(-4,3);
+      }else{
+        ctx.moveTo(0,-4.8);ctx.lineTo(4,0);ctx.lineTo(0,4.8);ctx.lineTo(-4,0);
+      }
+      ctx.closePath();ctx.stroke();ctx.fill();ctx.restore();
     }
     ctx.save();
     ctx.translate(n / 2, n / 2);
@@ -56086,6 +56135,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
   }
   reset();
   $("hudMapOpen").style.display="none";
+  $("hudRail").classList.remove("hud-rail--map");
   $("bagBtn").style.display="none";
   $("atk").hidden=!IS_MOBILE;
   $("sprint").hidden=!IS_MOBILE;
@@ -56513,6 +56563,7 @@ async function boot() {
     if(staged!==Save.data){Object.assign(Save.data,staged);Save.write();}
   }
   const miniMap = new Minimap(document.getElementById("miniMap"), region);
+  $("hudRail").classList.toggle("hud-rail--perf", new URLSearchParams(location.search).get("perf")==="1");
   const rig = new CameraRig(camera);
   const movementCamera = new MovementCameraFollow();
   const ui = new GameUI();
@@ -57113,7 +57164,9 @@ async function boot() {
       heading("독립 테스트 공간");
       body.append(menuButton("모션 테스트 공간",null,()=>{if(player.mode==="walk")persist();location.assign(motionLabURL(true));},"system-menu-link"));
        // Training equipment is supplied inside the isolated motion lab only.
-      body.append(fly);heading("검수용 이동");
+      body.append(fly,menuButton($("hudRail").classList.contains("hud-rail--perf")?"성능 정보 숨기기":"성능 정보 표시",null,()=>{
+        $("hudRail").classList.toggle("hud-rail--perf");ui.close(ui.travel);
+      },"system-menu-link"));heading("검수용 이동");
       for(const t of region.teleports)body.append(menuButton(t.name,null,()=>{teleport(t);ui.close(ui.travel);},"system-menu-link"));
       if(!legacyFixture){
         const status=el("p","system-menu-note");status.setAttribute("role","status");
