@@ -18,5 +18,7 @@ for(const kind of ['skin','hair']){
 const cloth=new Material({uniforms:{},vertexShader:'void main(){gl_Position=vec4(1.);}',fragmentShader:'void main(){gl_FragColor=vec4(1.);\n#include <colorspace_fragment>\n}'});
 applyPainterlyCharacterFinish(T,cloth,env,'cloth');
 assert.equal(cloth.userData.painterly.profile,'cloth');
-assert.equal(cloth.uniforms.uSunDir,sun);
-console.log('Protected human anime surfaces: PASS; cloth finish retained');
+assert.equal(cloth.uniforms.uClothDay,env.uDay);
+assert.equal(cloth.userData.painterly.brightnessOnly,true);
+assert.ok(!cloth.fragmentShader.includes('paintAtmos'));
+console.log('Protected human anime surfaces: PASS; cloth brightness-only finish');

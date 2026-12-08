@@ -29,8 +29,8 @@ void main(){
  vec3 V=normalize(-vPos),N=normalize(vNormal+vec3(0.,0.,.000001));if(dot(N,V)<0.)N=-N;
  vec3 px=dFdx(vPos),py=dFdy(vPos),sx=cross(py,N),sy=cross(N,px);float det=dot(px,sx),hx=dFdx(vDetail.x),hy=dFdy(vDetail.x);
  vec3 C=N;if(abs(det)>1.e-12){vec3 grad=(sx*hx+sy*hy)/det;float len=length(grad);C=normalize(N-grad*(uWrinkleStrength*min(1.,.78/max(len,.00001))));}
- vec3 L=normalize(mat3(viewMatrix)*uCharacterLight);float lit=dot(C,L),band=characterToneBand(lit,uCharacterTone),soft=characterToneValue(lit,uCharacterTone);
- vec3 shade=mix(vec3(.59,.57,.55),vec3(1.01,1.00,.985),band)*(.92+.08*soft);
+ vec3 L=normalize(mat3(viewMatrix)*uCharacterLight);float lit=dot(C,L),band=characterToneBand(lit,uCharacterTone);
+ float shade=mix(.72,1.,band);
  vec3 phase=vRest*1010.,footprint=fwidth(phase),fade=1.-smoothstep(vec3(.55),vec3(2.9),footprint),q=sin(phase)*fade,blend=abs(N);blend/=max(dot(blend,vec3(1.)),.0001);
  float grain=dot(blend,vec3(q.y*q.z,q.x*q.z,q.x*q.y)),crease=clamp(vDetail.y,0.,1.);
  vec3 cloth=vColor*shade*(1.-.22*crease+.025*grain);

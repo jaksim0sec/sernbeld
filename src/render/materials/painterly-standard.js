@@ -233,6 +233,16 @@ void main(){
 // Human skin/face and hair are protected anime surfaces; keep their original shader.
 export function applyPainterlyCharacterFinish(T,material,environment,kind,{position='position',normal='vec3(0.,0.,1.)',local='vec3(0.)',strength='.65'}={}){
  if(!environment||kind==="skin"||kind==="hair")return material;
+ // Authored cloth already computes its own diffuse tone, folds and surface details.
+ // Keep its linear RGB and original output conversion; adapt only neutral intensity.
+ if(kind==='cloth'){
+  const output='#include <colorspace_fragment>';
+  if(!material.fragmentShader.includes(output))throw Error('Unsupported authored cloth shader');
+  material.uniforms.uClothDay=environment.uDay??{value:1};
+  material.fragmentShader='uniform float uClothDay;\n'+material.fragmentShader.replace(output,`gl_FragColor.rgb *= mix(.60,1.,clamp(uClothDay,0.,1.));\n ${output}`);
+  material.userData.painterly={id:PAINTERLY_ID,profile:kind,authoredSurface:true,brightnessOnly:true};
+  material.needsUpdate=true;return material;
+ }
  const profile=PAINTERLY_PROFILES[kind];if(!profile)throw new RangeError('Unknown painterly profile: '+kind);
  if(!material.vertexShader.includes('gl_Position=')||!material.fragmentShader.includes('#include <colorspace_fragment>'))throw Error('Unsupported authored surface shader');
  Object.assign(material.uniforms,environment,{uPaintSurface:{value:new T.Vector4(...profile.light)},uPaintAtmos:{value:new T.Vector2(...profile.atmos)}});
@@ -243,14 +253,9 @@ export function applyPainterlyCharacterFinish(T,material,environment,kind,{posit
  material.fragmentShader='varying vec3 vPainterlyWorld;\nuniform vec4 uPaintSurface;uniform vec2 uPaintAtmos;\n'+finishGLSL+material.fragmentShader.replace('#include <colorspace_fragment>',`
  vec3 paintBase=paintDisplay(gl_FragColor.rgb);
  vec3 paintN=normalize(transpose(mat3(viewMatrix))*normalize(${normal}));
- vec3 paintSurface=${kind==='cloth'?'paintBase*mix(.38,1.,clamp(uDay,0.,1.))':`paintLight(vPainterlyWorld,${local},paintBase,paintN,1.,1.,0.,uPaintSurface)`};
+ vec3 paintSurface=paintLight(vPainterlyWorld,${local},paintBase,paintN,1.,1.,0.,uPaintSurface);
  float paintMix=clamp((${strength})+.20*(1.-uDay),0.,1.);
- vec3 paintLit=${kind==='cloth'?'paintSurface':`mix(paintBase*uSunCol,paintSurface,paintMix)`};
- ${kind==='cloth'?`
- // Keep the garment dye as the dominant chroma while retaining light intensity and relief.
- vec3 paintDye=paintBase*(paintLum(paintLit)/max(paintLum(paintBase),1.e-4));
- paintLit=mix(paintDye,paintLit,.18);
- `:''}
+ vec3 paintLit=mix(paintBase*uSunCol,paintSurface,paintMix);
  gl_FragColor.rgb=clamp(paintAtmos(paintLit,vPainterlyWorld,uPaintAtmos),0.,1.);
  `);
  material.userData.painterly={id:PAINTERLY_ID,profile:kind,authoredSurface:true};material.needsUpdate=true;return material;

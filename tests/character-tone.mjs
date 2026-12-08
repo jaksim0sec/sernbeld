@@ -15,18 +15,21 @@ console.log('Character tone profile / shared direction: PASS');
  const T={Vector4:class {},Vector2:class {}};
  const checkFinish=(fragmentShader)=>{
   const material={uniforms:{},userData:{},vertexShader:'void main(){gl_Position=vec4(1.);}',fragmentShader};
-  applyPainterlyCharacterFinish(T,material,{},'cloth');
-  for(const name of ['characterToneBand','characterToneValue']){
-   assert.equal(material.fragmentShader.split('float '+name+'(').length-1,1,name+' must be defined exactly once');
-  }
-  assert.ok(material.fragmentShader.includes('paintAtmos(paintLit'));
+  const day={value:.5},originalVertex=material.vertexShader;
+  applyPainterlyCharacterFinish(T,material,{uDay:day},'cloth');
+  assert.equal(material.uniforms.uClothDay,day);
+  assert.equal(material.vertexShader,originalVertex);
+  assert.equal(material.fragmentShader,'uniform float uClothDay;\n'+fragmentShader.replace('#include <colorspace_fragment>','gl_FragColor.rgb *= mix(.60,1.,clamp(uClothDay,0.,1.));\n #include <colorspace_fragment>'));
+  assert.ok(!/paintAtmos|paintGrade|paintDisplay|paintLight/.test(material.fragmentShader));
+  assert.equal(material.userData.painterly.brightnessOnly,true);
  };
  for(const file of ['shirt.js','pants.js']){
   const source=readFileSync(new URL('../src/entities/character/clothing/'+file,import.meta.url),'utf8');
   const fragment=source.match(/const fragment=`([\s\S]*?)`;/)?.[1];
   assert.ok(fragment,file+' authored fragment template missing');
+  assert.ok(fragment.includes('float shade=mix(.72,1.,band);'));
   checkFinish(fragment.replace('${CHARACTER_TONE_GLSL}',CHARACTER_TONE_GLSL));
  }
  // Other authored surfaces may not already include the tone helper.
  checkFinish('void main(){gl_FragColor=vec4(1.);\n#include <colorspace_fragment>\n}');
- console.log('Garment/world finish GLSL composition: PASS (shirt, collar, pants, legacy surface)');
+ console.log('Garment neutral brightness and single output conversion: PASS (shirt, collar, pants, legacy surface)');
