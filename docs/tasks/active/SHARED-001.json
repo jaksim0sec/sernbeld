@@ -33,7 +33,9 @@
     "content/worlds",
     "assets/manifest",
     "game/character",
-    "game/items"
+    "game/items",
+    "game/progression",
+    "game/combat"
   ],
   "contracts": [
     "docs/core/DEVELOPMENT_BASE.md",
@@ -44,5 +46,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T4: verify source town autonomous farm and herb logistics, field knowledge and both host gates; distinguish scoped M4 acceptance from later full content/utility scheduling."
+  "next": "SHARED-001/T5.1: verify shared resource ownership and numeric/recovery/save fixture; then T5.2 playable original encounter per recorded three-turn plan."
 }

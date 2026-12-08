@@ -17,7 +17,24 @@ COMPLETE — scoped M2 acceptance verified (see closure below). Actual original 
 COMPLETE — scoped M3 acceptance verified by CI 48004170395 (see closure below). Historical first increment: continuous original starter-town corridor, source-derived guild/inn/store and approved V10 smithy, original building catalog and resident identities, immutable scene registration and shared proximity/visibility interaction. Preserve legacy exterior-only entry policy; do not pretend services are implemented. Remaining: original full layout, resident navigation and schedule lifecycle, indoor facility space, asset residency and platform UI. No M4 economy changes.
 
 ## T4 — Living economy vertical slice (M4)
-IN PROGRESS. Enter at user direction. Source gather nodes, shared quality lots and wallets, range-checked trade, original alchemist supply trip and production, both presentation adapters, and atomic persistence. Broader occupation policies and full progression remain outstanding.
+Scoped M4 implementation and all six CI jobs PASS ([e26ebbc / CI 48046278692](https://github.com/jaksim0sec/sernbeld/actions/runs/48046278692)). Verified original gather/trade/production, concurrent farm/cook and herb/carrier chains, resource-identification mastery, source dialogue and deterministic persistence on both hosts. Full occupation coverage, original utility scheduler and numerical mastery balance remain explicitly outstanding; these are not silently treated as migrated. M5 entered at user direction on the green shared baseline.
+
+## T5 — Combat vertical slice (M5)
+
+IN PROGRESS. User requires an explicit small number of execution turns, with non-negotiable outcomes. The following are sub-increments of the existing T5 address, not new TRACE T addresses. No research-only or test-only increment.
+
+| Turn | Mandatory implementation outcome | Required direct gate |
+| --- | --- | --- |
+| T5.1 | Authoritative HP/MP/SP/momentum profile and source combat numeric rules; atomic trusted skill expenditure; resource recovery and persistence integrated with the session, SP kept in existing locomotion. | Native/WASM parity, source vectors, invalid expenditure leaves state unchanged, save/replay and old save compatibility, T2/T4 regressions. |
+| T5.2 | Headless playable original skeletal encounter: source creature and skill data, stable entity identity, NPC behavior, paid stage execution, game-world collision/target validation, defeat and actual loot through the common ledger; persisted encounter state. | Complete real source-world encounter; cost/stage not duplicated; rejected requests and invalid restore leave state unchanged; reward and save replay; deterministic parity. |
+| T5.3 | Original creature/character presentation, relevant source combat motions and effects, readable feedback, controls and resource HUD on Web and Android; no gameplay duplication in hosts. | Actual Web Chromium and Android emulator input-to-result encounter, source asset trace, mid-encounter restore, final six-job CI; physical device quality remains separately identified if not run. |
+
+Scope: retain C++ as the only authority, original authored content/semantics and local offline sessions, no new production tuning, networking, full skill editor, every enemy class, or all legacy effects. Full original parity outside the scoped encounter remains recorded rather than presumed. A turn is only complete after its required functional result and direct checks; independent next work need not wait on unrelated CI. No T6 expansion before M5's mandatory integration.
+
+### T5.1 first implementation increment
+- Port the default source player profile (100 HP/MP/SP, zero momentum, default attributes 10; health recovery 4/s after 6s, mana 5/s after 1.2s, momentum decay 8/s). SP remains in existing locomotion, including its 48-tick wait and exhaustion; no duplicate stamina state. Trusted executor methods commit both costs atomically, reject invalid/insufficient/dead cases, and expose no raw cost command to hosts.
+- Port source attack-power and reaction/HP-clamp numeric functions with 1/120 unit rounding at the committed boundary; default-attribute vector checks and rejection checks are wired into the existing Native/WASM fixture. This is the identity damage policy subset; critical, shields and full modifiers are not migrated. No player-facing action, encounter, new damage source or defeat movement policy is claimed in this increment.
+- Integrate optional SBVITAL1 before the economy ledger in canonical save; unchanged default states use the exact old save encoding. Nondefault recovery state roundtrips; malformed section rejects transactionally. Original legacy saves, town identity and T4 save namespace unchanged. CI pending at integration. T5.1 direct gate remains open until results confirmed.
 
 ## Verification and blockers
 - Research 47962277714: BVH ordered parity and ARM64 build PASS; synthetic input; desktop benchmark only.

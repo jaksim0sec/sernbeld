@@ -3,6 +3,7 @@
 #include "game/contracts/authority.hpp"
 #include "game/world/locomotion.hpp"
 #include "game/world/resident_schedule.hpp"
+#include "game/progression/vitals.hpp"
 #include <string>
 #include <map>
 #include <utility>
@@ -13,6 +14,7 @@ class Session {
     Registry entities_;
     Locomotion movement_;
     Ledger ledger_;
+    PlayerVitals vitals_;
     void economy_tick();
     std::map<std::pair<Id,std::uint32_t>,std::uint64_t> counters_;
     void mark(Entity);
@@ -24,6 +26,11 @@ public:
     std::vector<Entity> changes(Revision after) const {return entities_.changes(after);}
     const Scene& scene() const {return scene_;}
     const Locomotion& movement() const {return movement_;}
+    const PlayerVitals& vitals() const {return vitals_;}
+    // Trusted executor only; no raw resource mutation in the public host ABI.
+    bool spend_skill(std::int32_t mana,std::int32_t stamina){return vitals_.spend(movement_,mana,stamina);}
+    std::int32_t apply_player_loss(std::int32_t amount){return vitals_.lose_health(amount);}
+    void gain_player_momentum(std::int32_t amount){vitals_.add_momentum(amount);}
     Result step(Move);
     ResidentView target_view(const TownTarget& t) const;
     const Ledger& ledger()const{return ledger_;}

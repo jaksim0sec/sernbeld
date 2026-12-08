@@ -21,6 +21,7 @@ std::string Session::save() const {
     o<<m.sliding<<" "<<a.source<<" "<<a.elapsed<<" "<<a.x<<" "<<a.y<<" "<<a.z<<" "<<a.ax<<" "<<a.az<<" "<<a.tx<<" "<<a.ty<<" "<<a.tz<<"\n";
     const auto& c=m.climb;
     o<<m.grab<<" "<<m.climb_drain<<" "<<c.source<<" "<<c.face<<" "<<c.elapsed<<" "<<c.ticks<<" "<<c.lead<<" "<<c.boost<<" "<<c.x<<" "<<c.y<<" "<<c.z<<" "<<c.tx<<" "<<c.ty<<" "<<c.tz<<"\n";
+    vitals_.write(o);
     if(scene_.economy.enabled())ledger_.write(o);
     return o.str();
 }
@@ -69,6 +70,17 @@ bool Session::restore(const std::string& data) {
         auto& c=m.climb;
         if((version=="SBSAVE5"||version=="SBSAVE6")&&!(in>>m.grab>>m.climb_drain>>c.source>>c.face>>c.elapsed>>c.ticks>>c.lead>>c.boost>>c.x>>c.y>>c.z>>c.tx>>c.ty>>c.tz))return false;
         if(!valid_locomotion(m)||!valid_mantle(scene_,m)||!valid_climb(scene_,m))return false;
+        // Optional canonical extension before the economy ledger. Legacy
+        // saves without a resource section retain their exact encoding.
+        if(version=="SBSAVE5"||version=="SBSAVE6"){
+            in>>std::ws;
+            if(!in.eof()){
+                const auto pos=in.tellg();std::string tag;
+                if(!(in>>tag))return false;
+                if(tag=="SBVITAL1"){if(!candidate.vitals_.read(in))return false;}
+                else {in.clear();in.seekg(pos);if(!in)return false;}
+            }
+        }
         if(version=="SBSAVE6"&&!candidate.ledger_.read(in,scene_.economy,tick))return false;
         auto canonical=candidate.save();
         if(version!="SBSAVE5"&&version!="SBSAVE6"){canonical.resize(canonical.rfind('\n',canonical.size()-2)+1);canonical.replace(0,7,version);}

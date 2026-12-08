@@ -826,7 +826,7 @@
       "migration": {
         "existing": "src/core/shared-items.js; src/core/world-layout.js",
         "action": "계승",
-        "state": "First source harvest/trade/alchemist loop verified; multi-actor farm/herb logistics and committed resource-identification mastery implemented; latest integrated gates pending; broader item and utility scheduling policies outstanding."
+        "state": "Scoped M4 source economy, autonomous farm/herb logistics and resource-identification mastery verified; broader items and utility scheduling remain outstanding."
       },
       "trace": {
         "task": "SHARED-001",
@@ -840,8 +840,105 @@
         },
         {
           "criterion": "Multi-actor production and autonomous farm supply",
+          "result": "PASS",
+          "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/48046278692"
+        },
+        {
+          "criterion": "Autonomous herb supply and resource-identification mastery / both hosts",
+          "result": "PASS",
+          "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/48046278692"
+        }
+      ]
+    },
+    {
+      "id": "game.progression.player-vitals",
+      "domain": "C01",
+      "responsibility": "Canonical player HP, MP and momentum, atomic trusted expenditure against existing locomotion SP, fixed-tick recovery and save state.",
+      "excludes": [
+        "duplicate stamina",
+        "full attribute growth",
+        "host cost commands"
+      ],
+      "scope": [
+        {
+          "kind": "Original default player resource profile",
+          "adoption": "계승",
+          "evidence": "SHARED-001/T5"
+        }
+      ],
+      "implementation": "실험",
+      "canonicalSource": "game/progression/vitals.cpp",
+      "runtimePaths": [
+        "game/progression/vitals.cpp",
+        "game/progression/vitals.hpp",
+        "game/application/session.cpp",
+        "game/persistence/session_save.cpp"
+      ],
+      "dependencies": [
+        "game.world.flat-locomotion"
+      ],
+      "contracts": [
+        "docs/core/DEVELOPMENT_BASE.md"
+      ],
+      "migration": {
+        "existing": "src/core/entity-stats.js",
+        "action": "계승",
+        "state": "Default player resource profile and session persistence implemented; integrated CI pending."
+      },
+      "trace": {
+        "task": "SHARED-001",
+        "stage": "T5"
+      },
+      "checks": [
+        {
+          "criterion": "Native/WASM resource spend and restore parity",
           "result": "NOT RUN",
-          "evidence": "tests/shared-runtime/economy.mjs"
+          "evidence": "tests/shared-runtime/authority.cpp"
+        }
+      ]
+    },
+    {
+      "id": "game.combat.numbers",
+      "domain": "C02",
+      "responsibility": "Pure quantized source attack power, reaction classification and HP-clamped result.",
+      "excludes": [
+        "encounter AI",
+        "collision and paid action executor",
+        "critical and mitigation policies"
+      ],
+      "scope": [
+        {
+          "kind": "Original identity damage numeric subset",
+          "adoption": "계승",
+          "evidence": "SHARED-001/T5"
+        }
+      ],
+      "implementation": "실험",
+      "canonicalSource": "game/combat/numbers.cpp",
+      "runtimePaths": [
+        "game/combat/numbers.cpp",
+        "game/combat/numbers.hpp"
+      ],
+      "dependencies": [
+        "game.progression.player-vitals"
+      ],
+      "contracts": [
+        "docs/core/DEVELOPMENT_BASE.md"
+      ],
+      "migration": {
+        "existing": "src/core/combat-numbers.js",
+        "action": "계승",
+        "state": "Default numeric subset implemented; no live encounter yet."
+      },
+      "trace": {
+        "task": "SHARED-001",
+        "stage": "T5"
+      },
+      "checks": [
+        {
+          "criterion": "Native/WASM source numeric vectors",
+          "result": "NOT RUN",
+          "evidence": "tests/shared-runtime/authority.cpp"
         }
       ]
     }

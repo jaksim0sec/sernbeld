@@ -30,7 +30,7 @@ Result Session::step(Move m) {
     Entity p=*find(m.actor);
     advance_locomotion(scene_,movement_,m);
     p.x=millimetres(movement_.x);p.y=millimetres(movement_.y);p.z=millimetres(movement_.z);
-    ++tick_;if(scene_.economy.enabled())economy_tick();
+    ++tick_;vitals_.tick();if(scene_.economy.enabled())economy_tick();
     const auto old=find(m.actor);
     if(p.x!=old->x||p.y!=old->y||p.z!=old->z)mark(p);
     return Result::accepted;

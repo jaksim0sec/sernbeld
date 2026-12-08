@@ -2,6 +2,7 @@
 #include "game/world/surfaces.hpp"
 #include "game/character/camera.hpp"
 #include "game/character/limb_ik.hpp"
+#include "game/combat/numbers.hpp"
 #include <cmath>
 #include <cstdlib>
 #include <fstream>
@@ -52,6 +53,55 @@ int main(int argc,char** argv) {
     std::istringstream badKnowledge(corruptKnowledge);CHECK(!knownLoaded.read(badKnowledge,logistics,0));CHECK(knownLoaded.gather_count(1)==1);
     std::cout<<"PASS committed player resource identification / old save compatibility / invalid progress rejection\n";
     CHECK(mix(0)==UINT64_C(0xe220a8397b1dcdaf));
+    // Source combat-numbers vectors: no mana, log2 mana factor, momentum,
+    // invalid input, fatigue-dependent reaction thresholds and HP clamp.
+    CHECK(attack_power(1200,0,10,0)==1200);
+    CHECK(attack_power(1200,2400,10,0)==2400);
+    CHECK(attack_power(1200,2400,10,12000)==3000);
+    CHECK(attack_power(1200,1200,10,0)==1902);
+    CHECK(!attack_power(1200,-1,10,0));
+    CHECK(!attack_power(1200,0,10,12001));
+    CHECK(damage_result(1799,12000,12000)->reaction==Reaction::hit);
+    CHECK(damage_result(1800,12000,12000)->reaction==Reaction::heavy);
+    CHECK(damage_result(4200,12000,12000)->reaction==Reaction::blast);
+    CHECK(damage_result(1350,6000,12000)->reaction==Reaction::heavy);
+    CHECK(damage_result(15000,12000,12000)->remaining==0);
+    CHECK(damage_result(15000,12000,12000)->damage==12000);
+    CHECK(damage_result(15000,12000,12000)->reaction==Reaction::fatal);
+    CHECK(!damage_result(1,12001,12000));
+    Session stats(scene,42,91),statsReplay(scene,0,0);
+    const auto pristine=stats.save();
+    CHECK(stats.vitals().health()==12000&&stats.vitals().mana()==12000&&stats.movement().stamina==12000);
+    CHECK(statsReplay.restore(pristine)&&statsReplay.save()==pristine);
+    CHECK(!stats.spend_skill(12001,1)&&stats.save()==pristine);
+    CHECK(!stats.spend_skill(1,12001)&&stats.save()==pristine);
+    CHECK(!stats.spend_skill(-1,1)&&stats.save()==pristine);
+    CHECK(stats.spend_skill(1200,960));
+    CHECK(stats.vitals().mana()==10800&&stats.movement().stamina==11040&&stats.movement().wait==48);
+    CHECK(stats.apply_player_loss(2400)==2400);
+    stats.gain_player_momentum(1200);
+    const auto checkpoint=stats.save();CHECK(statsReplay.restore(checkpoint));CHECK(statsReplay.save()==checkpoint);
+    for(unsigned t=0;t<72;++t){
+        CHECK(stats.step({player_id,stats.tick(),0,0,false})==Result::accepted);
+        CHECK(statsReplay.step({player_id,statsReplay.tick(),0,0,false})==Result::accepted);
+    }
+    CHECK(stats.vitals().mana()==10800&&stats.vitals().health()==9600&&stats.vitals().momentum()==48);
+    CHECK(stats.movement().stamina==12000);
+    CHECK(stats.step({player_id,stats.tick(),0,0,false})==Result::accepted);
+    CHECK(statsReplay.step({player_id,statsReplay.tick(),0,0,false})==Result::accepted);
+    CHECK(stats.vitals().mana()==10810&&stats.save()==statsReplay.save());
+    for(unsigned t=73;t<360;++t)CHECK(stats.step({player_id,stats.tick(),0,0,false})==Result::accepted);
+    CHECK(stats.vitals().health()==9600);
+    CHECK(stats.step({player_id,stats.tick(),0,0,false})==Result::accepted);
+    CHECK(stats.vitals().health()==9608);
+    const auto healthy=stats.save();
+    auto corruptVitals=healthy;const auto at=corruptVitals.find("SBVITAL1 ");CHECK(at!=std::string::npos);
+    corruptVitals.replace(at+9,4,"99999");
+    CHECK(!stats.restore(corruptVitals)&&stats.save()==healthy);
+    CHECK(stats.apply_player_loss(12000)==9608);
+    const auto defeated=stats.save();CHECK(!stats.spend_skill(0,0)&&stats.save()==defeated);
+    CHECK(statsReplay.restore(defeated)&&statsReplay.vitals().health()==0);
+    std::cout<<"PASS original resource profile / shared locomotion SP / numeric rules / atomic spending / save replay\n";
     Session a(scene,42,91),b(scene,42,91),c(scene,42,92);
     CHECK(a.save()==b.save());CHECK(a.find(3)->x==c.find(3)->x);
     auto initial=a.save();
