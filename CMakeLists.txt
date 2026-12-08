@@ -22,3 +22,14 @@ target_link_libraries(authority_fixture PRIVATE sernbeld_authority)
 if(EMSCRIPTEN)
   target_link_options(authority_fixture PRIVATE -sALLOW_MEMORY_GROWTH=1 -sEXIT_RUNTIME=1 -sNODERAWFS=1 -sENVIRONMENT=node)
 endif()
+
+set_target_properties(sernbeld_authority PROPERTIES POSITION_INDEPENDENT_CODE ON)
+if(EMSCRIPTEN)
+  add_executable(authority_preview game/application/preview_host.cpp)
+  target_link_libraries(authority_preview PRIVATE sernbeld_authority)
+  set_target_properties(authority_preview PROPERTIES SUFFIX ".mjs")
+  target_link_options(authority_preview PRIVATE --no-entry -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,node
+    -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=33554432 -sMAXIMUM_MEMORY=268435456
+    "-sEXPORTED_FUNCTIONS=['_malloc','_free','_sb_open','_sb_step','_sb_state','_sb_save','_sb_restore','_sb_close']"
+    "-sEXPORTED_RUNTIME_METHODS=['UTF8ToString']")
+endif()

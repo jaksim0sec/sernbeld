@@ -124,7 +124,10 @@
       "runtimePaths": [
         "game/application/session.cpp",
         "game/application/session.hpp",
-        "game/contracts/authority.hpp"
+        "game/contracts/authority.hpp",
+        "game/application/preview_host.cpp",
+        "platform/web/host.mjs",
+        "platform/web/preview.mjs"
       ],
       "dependencies": [
         "engine.entity.registry"
@@ -144,8 +147,13 @@
       "checks": [
         {
           "criterion": "Native/WASM authority fixture and original V10 preparation",
+          "result": "PASS",
+          "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47970596533 (16afbc3; fixture command succeeded)"
+        },
+        {
+          "criterion": "Web WASM preview command bridge and actual browser",
           "result": "NOT RUN",
-          "evidence": "shared validation workflow; pending"
+          "evidence": "new CI and browser evaluation pending"
         }
       ]
     },

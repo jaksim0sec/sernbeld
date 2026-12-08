@@ -1,0 +1,35 @@
+export async function openAuthority(factory,scene,glb,{seed=[42,0],secret}={}) {
+  if(!secret)secret=Array.from(globalThis.crypto.getRandomValues(new Uint32Array(2)));
+  const wasm=await factory(),enc=new TextEncoder();
+  const upload=bytes=>{
+    const p=wasm._malloc(bytes.length||1);
+    if(!p)throw Error('WASM allocation');
+    wasm.HEAPU8.set(bytes,p);return p;
+  };
+  const arrays=[typeof scene==='string'?enc.encode(scene):new Uint8Array(scene),new Uint8Array(glb)],ptrs=[];
+  try{
+    for(const a of arrays)ptrs.push(upload(a));
+    if(!wasm._sb_open(...ptrs.flatMap((p,i)=>[p,arrays[i].length]),...seed,...secret))throw Error('Invalid authority content');
+  }finally{for(const p of ptrs)wasm._free(p);}
+  let closed=false;
+  const state=()=>{
+    if(closed)throw Error('closed');
+    const p=wasm._sb_state();if(!p)throw Error('authority unavailable');
+    return Array.from(wasm.HEAPF64.subarray(p/8,p/8+5));
+  };
+  return {state,
+    step(x,z,run=false){
+      const p=state();
+      if(!Number.isFinite(x)||!Number.isFinite(z)||Math.abs(x)>1||Math.abs(z)>1||
+         !wasm._sb_step(1,p[3],Math.round(x*1000),Math.round(z*1000),+run))throw Error('Rejected move');
+      return state();
+    },
+    save(){if(closed)throw Error('closed');return wasm.UTF8ToString(wasm._sb_save());},
+    restore(data){
+      if(closed)throw Error('closed');
+      const b=enc.encode(data),p=upload(b);
+      try{return !!wasm._sb_restore(p,b.length);}finally{wasm._free(p);}
+    },
+    close(){if(!closed){wasm._sb_close();closed=true;}}
+  };
+}

@@ -1,0 +1,50 @@
+#include "game/application/preview_host.h"
+#include "game/application/session.hpp"
+#include <memory>
+#include <sstream>
+#include <streambuf>
+namespace {
+std::unique_ptr<sb::Session> session;
+std::string save_buffer;
+double state[5]{};
+class MemoryInput:public std::streambuf {
+public:
+    MemoryInput(const void* bytes,size_t length) {
+        auto* start=const_cast<char*>(static_cast<const char*>(bytes));
+        setg(start,start,start+length);
+    }
+};
+uint64_t join(uint32_t lo,uint32_t hi) {return uint64_t(lo)|(uint64_t(hi)<<32);}
+}
+extern "C" int sb_open(const char* scene,size_t scene_len,const void* glb,size_t glb_len,
+                        uint32_t seed_lo,uint32_t seed_hi,uint32_t secret_lo,uint32_t secret_hi) {
+    if(!scene||!glb||!scene_len||scene_len>65536||glb_len>32u*1024*1024)return 0;
+    MemoryInput sbuf(scene,scene_len),gbuf(glb,glb_len);
+    std::istream si(&sbuf),gi(&gbuf);sb::Scene definition;
+    if(!sb::read_scene(si,definition)||glb_len!=definition.asset_bytes||!sb::validate_glb(gi,definition.asset_bytes))return 0;
+    session=std::make_unique<sb::Session>(std::move(definition),join(seed_lo,seed_hi),join(secret_lo,secret_hi));
+    save_buffer.clear();return 1;
+}
+extern "C" int sb_step(uint32_t actor,uint32_t tick,int32_t x,int32_t z,uint32_t run) {
+    if(!session||run>1||tick==UINT32_MAX)return 0;
+    return session->step({actor,tick,x,z,run!=0})==sb::Result::accepted;
+}
+extern "C" const double* sb_state() {
+    if(!session)return nullptr;
+    auto p=session->find(sb::player_id);if(!p)return nullptr;
+    state[0]=p->x/1000.;state[1]=p->y/1000.;state[2]=p->z/1000.;
+    state[3]=double(session->tick());state[4]=double(session->revision());
+    return state;
+}
+extern "C" const char* sb_save() {
+    if(!session)return nullptr;
+    save_buffer=session->save();return save_buffer.c_str();
+}
+extern "C" int sb_restore(const char* data,size_t length) {
+    if(!session||!data||length>2u*1024*1024)return 0;
+    auto candidate=*session;
+    if(!candidate.restore(std::string(data,length))||candidate.tick()>=UINT32_MAX||
+       candidate.revision()>UINT32_MAX)return 0;
+    *session=std::move(candidate);save_buffer.clear();return 1;
+}
+extern "C" void sb_close(){session.reset();save_buffer.clear();}

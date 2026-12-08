@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import factory from '../../native/shared-runtime/build/authority-wasm/authority_preview.mjs';
+import {openAuthority} from '../../platform/web/host.mjs';
+const dir=new URL('../../native/shared-runtime/build/authority-content/',import.meta.url);
+const scene=readFileSync(new URL('scene.txt',dir),'utf8'),glb=readFileSync(new URL('blacksmith.glb',dir));
+const host=await openAuthority(factory,scene,glb,{secret:[91,0]});
+assert.deepEqual(host.state(),[0,0,6,0,0]);
+for(let i=0;i<150;i++)host.step(0,1);
+const p=host.state();assert(p[2]<3&&p[2]>=1.62);assert.equal(p[1],.316);
+const save=host.save();host.step(-1,0);assert.notDeepEqual(host.state(),p);
+assert(host.restore(save));assert.deepEqual(host.state(),p);assert(!host.restore(save+'junk'));
+assert.throws(()=>host.step(2,0));assert.deepEqual(host.state(),p);
+host.close();assert.throws(()=>host.state());
+console.log('PASS WASM preview command/state/save bridge');

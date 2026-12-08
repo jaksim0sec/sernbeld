@@ -42,5 +42,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T1: verify native/WASM authority fixture CI and Android NDK build; implement interactive Web/Android hosts, V10 mesh loading and legacy movement parity. Core increment exists; M1 PARTIAL."
+  "next": "SHARED-001/T1: verify Web command bridge and browser preview, implement Android JNI/interactive host, actual legacy movement parity. Core authority Native/WASM test passed at 16afbc3."
 }
