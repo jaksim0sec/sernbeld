@@ -245,6 +245,57 @@ int main(int argc,char** argv) {
         CHECK(!resumed.restore(corrupt)&&resumed.save()==collected);
         std::cout<<"PASS source encounter / paid action / defeat / canonical drop pickup / exact replay\n";
     }
+    if(std::ifstream(std::string(argv[1])+"/encounter-group/scene.txt").good()){
+        Scene group;std::ifstream fs(std::string(argv[1])+"/encounter-group/scene.txt"),fg(std::string(argv[1])+"/encounter-group/world.glb",std::ios::binary);
+        CHECK(read_scene(fs,group)&&validate_glb(fg,group.asset_bytes));
+        const auto& d=group.encounter;CHECK(d.others.size()==1&&d.roster_end()==6&&d.identity!=d.others[0].identity);
+        Session live(group,42,91),replay(group,0,0);
+        CHECK(live.encounter_enemy(4)&&live.encounter_enemy(5)&&live.encounter_enemy(5)->alive);
+        CHECK(live.enemy_state(4)->health==d.health&&live.enemy_state(5)->health==d.others[0].health);
+        auto initial=live.save();CHECK(replay.restore(initial)&&replay.save()==initial);
+        CHECK(!live.encounter_command(player_id,0,6,1)&&live.save()==initial);
+        bool mid=false,second=false;unsigned collected=0;
+        for(unsigned i=0;i<3600&&collected<2;++i){
+            CHECK(live.vitals().alive());
+            Id target=live.encounter_focus(2);
+            if(target&&live.encounter_allowed(player_id,live.tick(),target,2)){
+                CHECK(live.encounter_command(player_id,live.tick(),target,2));++collected;
+                auto snapshot=live.save();CHECK(!live.encounter_command(player_id,live.tick(),target,2)&&live.save()==snapshot);
+                CHECK(replay.restore(snapshot)&&replay.save()==snapshot);
+                CHECK(live.ledger().quantity(player_id,encounter_bone_item)==collected*2);
+            }
+            if(collected==2)break;
+            target=live.encounter_focus(1);
+            if(target&&!live.encounter().player_start&&live.encounter_allowed(player_id,live.tick(),target,1)){
+                SkillConfig cfg=single_thrust(std::min(40u,unsigned(live.vitals().mana()/resource_unit)));
+                cfg.blocks[0].power=5;
+                if(live.start_skill(player_id,live.tick(),target,cfg)){
+                    if(target==5)second=true;
+                    if(!mid){
+                        auto snapshot=live.save();CHECK(replay.restore(snapshot)&&replay.save()==snapshot&&replay.cast_target()==target);
+                        for(unsigned j=0;j<d.player_duration;++j){CHECK(live.step({player_id,live.tick(),0,0,false})==Result::accepted);CHECK(replay.step({player_id,replay.tick(),0,0,false})==Result::accepted);CHECK(live.save()==replay.save());}
+                        mid=true;continue;
+                    }
+                }
+            }
+            // Pick up a nearby defeated actor first; otherwise follow the
+            // nearest living registered actor using ordinary movement.
+            auto drop=live.encounter_focus(2);if(drop&&!live.encounter().player_start)target=drop;
+            if(!target)target=drop;
+            auto p=live.find(player_id);auto e=live.encounter_enemy(target);
+            double dx=e?double(e->x)-p->x:0,dz=e?double(p->z)-e->z:0,dist=std::hypot(dx,dz);
+            const auto move=!live.encounter().player_start&&dist>d.player_range*.90;
+            auto axis=[&](double n){return dist>0?std::int32_t(std::lround(n/dist*1000)):0;};
+            CHECK(live.step({player_id,live.tick(),move?axis(dx):0,move?axis(dz):0,false})==Result::accepted);
+        }
+        CHECK(mid&&second&&collected==2&&live.ledger().quantity(player_id,encounter_bone_item)==4);
+        for(Id id=4;id<6;++id)CHECK(!live.encounter_enemy(id)->alive&&!live.enemy_state(id)->health&&live.enemy_state(id)->collected);
+        const auto final=live.save();CHECK(replay.restore(final)&&replay.save()==final);
+        auto corrupt=final;const auto pos=corrupt.find("SBROSTER1 0 1\n5 0 ");
+        CHECK(pos!=std::string::npos);corrupt.replace(pos,17,"SBROSTER1 0 1\n6 0");
+        CHECK(!replay.restore(corrupt)&&replay.save()==final);
+        std::cout<<"PASS original multi-actor encounter / independent defeat / two canonical rewards / replay\n";
+    }
     Session a(scene,42,91),b(scene,42,91),c(scene,42,92);
     CHECK(a.save()==b.save());CHECK(a.find(3)->x==c.find(3)->x);
     auto initial=a.save();

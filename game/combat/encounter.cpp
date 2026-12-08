@@ -24,15 +24,12 @@ bool in_melee(const Scene& s,const Entity& player,const Entity& enemy,int range,
 }
 CombatBody preview_body(const Entity& e,double height,double radius){return {e.id,point(e),height,radius};}
 CombatRay scene_ray(const Scene& s){return [&s](CombatPoint origin,CombatPoint direction,double length){return camera_ray(s,origin,direction,length);};}
-bool thrust_contact(const Scene& scene,const Entity& player,const Entity& enemy,const EncounterDefinition& def){
-    // Original player eye-height minus .18 and original low-rank capsule.
-    // The preview currently has only this one registered hostile. The query
-    // and target ranking are generic; actor enumeration remains a later step.
+Id thrust_contact(const Scene& scene,const Entity& player,const Entity& enemy,const EncounterDefinition& def,const std::vector<CombatBody>& bodies){
+    // Original player eye-height minus .18; all registered living hostile bodies.
     const auto origin=point(player,1.32);
-    const std::vector<CombatBody> bodies{preview_body(enemy,def.height/1000.,.23)};
     const CombatPoint intent{(enemy.x-player.x)/1000.,0,(enemy.z-player.z)/1000.};
     const auto reach=def.player_range/1000.;
-    const auto target=select_combat_target(bodies,origin,intent,reach+3.2,75);
+    const auto target=select_combat_target(bodies,origin,intent,reach+3.2,75,2,enemy.id);
     if(!target)return false;
     auto direction=CombatPoint{target->point[0]-origin[0],target->point[1]-origin[1],target->point[2]-origin[2]};
     const auto n=std::hypot(std::hypot(direction[0],direction[1]),direction[2]);if(n<1e-6)return false;
@@ -40,9 +37,9 @@ bool thrust_contact(const Scene& scene,const Entity& player,const Entity& enemy,
     if(ray(origin,unit,n)<n-.04-target->radius)return false;
     CombatPoint to=origin;for(unsigned i=0;i<3;++i)to[i]+=unit[i]*reach;
     const auto hits=segment_contacts(origin,to,.12,bodies,ray);
-    return !hits.empty()&&hits.front().id==enemy.id;
+    return hits.empty()?0:hits.front().id;
 }
-bool slash_contact(const Scene& scene,const Entity& player,const Entity& enemy,const EncounterDefinition& def){
+bool slash_contact(const Scene& scene,const Entity& player,const Entity& enemy,const EncounterActorDefinition& def){
     // Source authored fallback area policy, not the eventual sampled blade
     // sweep. Player hurtbox uses the canonical locomotion body dimensions.
     const std::vector<CombatBody> bodies{preview_body(player,1.72,.35)};
@@ -56,6 +53,11 @@ bool valid_phase(std::uint64_t start,bool resolved,std::uint64_t tick,unsigned c
     const auto elapsed=tick-(start-1);
     return elapsed<duration&&resolved==(elapsed>=contact);
 }
+}
+bool EncounterEnemyState::valid(const EncounterActorDefinition& d,std::uint64_t tick)const{
+    return health>=0&&health<=d.health&&(!collected||!health)&&(health||!enemy_start)&&
+        valid_phase(enemy_start,enemy_resolved,tick,d.contact,d.duration)&&
+        (enemy_ready<=tick||enemy_ready-tick<=std::max(d.opening,d.cooldown));
 }
 double EncounterState::visual_phase(std::uint64_t tick,const EncounterDefinition& d)const{
     if(!player_start)return -1;
@@ -115,111 +117,134 @@ bool EncounterState::read(std::istream& in,const EncounterDefinition& d,std::uin
     }
     *this=std::move(next);return true;
 }
-const Entity* Session::encounter_enemy()const{
-    if(!scene_.encounter.enabled())return nullptr;
-    auto i=entities_.rows().find(encounter_actor);
-    return i==entities_.rows().end()?nullptr:&i->second;
+const Entity* Session::encounter_enemy(Id id)const{
+    if(!scene_.encounter.definition(id))return nullptr;
+    auto i=entities_.rows().find(id);return i==entities_.rows().end()?nullptr:&i->second;
+}
+const EncounterEnemyState* Session::enemy_state(Id id)const{
+    if(!scene_.encounter.definition(id))return nullptr;
+    if(id==encounter_actor)return &encounter_;
+    auto i=encounter_others_.find(id);return i==encounter_others_.end()?nullptr:&i->second;
+}
+EncounterEnemyState* Session::mutable_enemy_state(Id id){
+    if(id==encounter_actor)return &encounter_;
+    auto i=encounter_others_.find(id);return i==encounter_others_.end()?nullptr:&i->second;
+}
+Id Session::encounter_focus(unsigned op)const{
+    if(op==1&&cast_target_)return cast_target_;
+    const auto* p=find(player_id);if(!p)return 0;
+    Id best=0;double distance=1e12;
+    for(Id id=encounter_actor;id<scene_.encounter.roster_end();++id){
+        auto e=encounter_enemy(id);auto s=enemy_state(id);
+        if(!e||!s||(op==2?(s->health||s->collected):!e->alive))continue;
+        auto n=horizontal(*p,*e);if(n<distance){distance=n;best=id;}
+    }
+    return best;
 }
 bool Session::skill_context(Id actor,std::uint64_t tick,Id target)const{
-    return scene_.encounter.enabled()&&actor==player_id&&tick==tick_&&target==encounter_actor&&
+    return scene_.encounter.definition(target)&&actor==player_id&&tick==tick_&&
        vitals_.alive()&&movement_.ground&&!movement_.swimming&&!movement_.climb.source&&
        !movement_.mantle.source&&!movement_.sliding&&tick_!=UINT64_MAX;
 }
 bool Session::encounter_allowed(Id actor,std::uint64_t tick,Id target,unsigned op,unsigned mana)const{
     if(!skill_context(actor,tick,target))return false;
-    const auto& d=scene_.encounter;const auto& c=encounter_;
-    const auto* enemy=encounter_enemy();const auto* p=find(player_id);
-    if(!p||!enemy)return false;
-    if(op==2)return !mana&&!c.health&&!c.collected&&in_melee(scene_,*p,*enemy,1800,d.height);
-    return op==1&&(mana==0||mana==4)&&enemy->alive&&!c.player_start&&
+    const auto& d=scene_.encounter;const auto* c=enemy_state(target);const auto* def=d.definition(target);
+    const auto* enemy=encounter_enemy(target);const auto* p=find(player_id);
+    if(!p||!enemy||!c||!def)return false;
+    if(op==2)return !mana&&!c->health&&!c->collected&&in_melee(scene_,*p,*enemy,1800,def->height);
+    return op==1&&(mana==0||mana==4)&&enemy->alive&&!encounter_.player_start&&
       vitals_.mana()>=std::int32_t(mana)*resource_unit&&movement_.stamina>=d.player_cost&&
-      in_melee(scene_,*p,*enemy,d.player_range,d.height);
+      in_melee(scene_,*p,*enemy,d.player_range,def->height);
 }
 bool Session::start_skill(Id actor,std::uint64_t tick,Id target,const SkillConfig& config){
     if(!skill_context(actor,tick,target)||encounter_.player_start)return false;
-    const auto* enemy=encounter_enemy();const auto* p=find(player_id);
-    if(!p||!enemy||!enemy->alive||!in_melee(scene_,*p,*enemy,scene_.encounter.player_range,scene_.encounter.height))return false;
+    const auto* enemy=encounter_enemy(target);const auto* p=find(player_id);const auto& d=scene_.encounter;
+    if(!p||!enemy||!enemy->alive||!in_melee(scene_,*p,*enemy,d.player_range,d.definition(target)->height))return false;
     auto plan=compile_skill(config,{unsigned(movement_.stamina/resource_unit),unsigned(vitals_.mana()/resource_unit),100,0},encounter_skill_catalog());
     if(!plan||!spend_skill(plan->mana*resource_unit,plan->stamina*resource_unit))return false;
-    auto& c=encounter_;c.config=config;c.plan=std::move(*plan);c.player_start=tick_+1;c.player_resolved=false;c.paid_mana=config.mana*resource_unit;
+    auto& c=encounter_;c.config=config;c.plan=std::move(*plan);c.player_start=tick_+1;c.player_resolved=false;c.paid_mana=config.mana*resource_unit;cast_target_=target;
     return true;
 }
 bool Session::encounter_command(Id actor,std::uint64_t tick,Id target,unsigned op,unsigned mana){
     if(!encounter_allowed(actor,tick,target,op,mana))return false;
-    auto& c=encounter_;
     if(op==2){
-        if(!ledger_.collect_encounter_reward(scene_.economy))return false;
-        c.collected=true;return true;
+        if(!ledger_.collect_encounter_reward(scene_.economy,target))return false;
+        mutable_enemy_state(target)->collected=true;return true;
     }
     if(!start_skill(actor,tick,target,single_thrust(mana)))return false;
-    // Keep the existing single-thrust save representation byte compatible.
-    c.config={};return true;
+    encounter_.config={};return true;
 }
 void Session::encounter_tick(){
     const auto& d=scene_.encounter;auto& c=encounter_;
     if(!d.enabled())return;
-    const auto* player=find(player_id);const auto* raw=encounter_enemy();
-    if(!player||!raw)return;
-    Entity enemy=*raw;
+    const auto* player=find(player_id);if(!player)return;
+    const auto clear_cast=[&](){c.player_start=0;c.player_resolved=false;c.paid_mana=0;c.config={};c.plan={};cast_target_=0;};
     if(c.player_start){
         const auto elapsed=tick_-(c.player_start-1);
         if(!vitals_.alive()){
             unsigned remaining=0;for(const auto& s:c.plan.stages)if(s.at>=elapsed)remaining+=s.mana;
-            vitals_.restore_mana(remaining*resource_unit);
-            c.player_start=0;c.player_resolved=false;c.paid_mana=0;c.config={};c.plan={};
+            vitals_.restore_mana(remaining*resource_unit);clear_cast();
         }else{
-            // One immutable paid stage per fixed tick; misses consume released
-            // mana, and restoring elapsed time cannot issue a stage twice.
             for(const auto& s:c.plan.stages)if(s.at==elapsed){
                 c.player_resolved=true;
-                if(enemy.alive&&movement_.ground&&!movement_.swimming&&!movement_.sliding&&
-                   !movement_.mantle.source&&!movement_.climb.source&&thrust_contact(scene_,*player,enemy,d)){
-                    const auto power=attack_power(d.player_power*s.power/4,s.mana*resource_unit,10,vitals_.momentum());
-                    const auto result=power?damage_result(*power,c.health,d.health):std::nullopt;
-                    if(result){
-                        if(result->remaining)c.health=result->remaining;
-                        else if(ledger_.drop_encounter_reward(scene_.economy)){
-                            c.health=0;enemy.alive=false;mark(enemy);c.enemy_start=0;c.enemy_resolved=false;
+                auto aim=encounter_enemy(cast_target_);
+                if(aim&&aim->alive&&movement_.ground&&!movement_.swimming&&!movement_.sliding&&
+                   !movement_.mantle.source&&!movement_.climb.source){
+                    std::vector<CombatBody> bodies;
+                    for(Id id=encounter_actor;id<d.roster_end();++id)if(auto e=encounter_enemy(id);e&&e->alive){
+                        const auto& def=*d.definition(id);bodies.push_back(preview_body(*e,def.height/1000.,def.radius/1000.));
+                    }
+                    const Id hit=thrust_contact(scene_,*player,*aim,d,bodies);
+                    if(hit){
+                        auto& state=*mutable_enemy_state(hit);
+                        const auto power=attack_power(d.player_power*s.power/4,s.mana*resource_unit,10,vitals_.momentum());
+                        const auto result=power?damage_result(*power,state.health,d.definition(hit)->health):std::nullopt;
+                        if(result){
+                            if(result->remaining)state.health=result->remaining;
+                            else if(ledger_.drop_encounter_reward(scene_.economy,hit)){
+                                state.health=0;auto row=*encounter_enemy(hit);row.alive=false;mark(row);state.enemy_start=0;state.enemy_resolved=false;
+                            }
                         }
                     }
                 }
             }
-            if(elapsed>=c.cast_duration(d)){c.player_start=0;c.player_resolved=false;c.paid_mana=0;c.config={};c.plan={};}
+            if(elapsed>=c.cast_duration(d))clear_cast();
         }
     }
-    if(!enemy.alive||!vitals_.alive()){c.enemy_start=0;c.enemy_resolved=false;return;}
-    if(c.enemy_start){
-        const auto elapsed=tick_-(c.enemy_start-1);
-        if(!c.enemy_resolved&&elapsed>=d.contact){
-            c.enemy_resolved=true;
-            if(slash_contact(scene_,*player,enemy,d))
-                apply_player_loss(d.power);
+    for(Id id=encounter_actor;id<d.roster_end();++id){
+        const auto& def=*d.definition(id);auto& s=*mutable_enemy_state(id);
+        const auto* raw=encounter_enemy(id);if(!raw)continue;Entity enemy=*raw;
+        if(!enemy.alive||!vitals_.alive()){s.enemy_start=0;s.enemy_resolved=false;continue;}
+        if(s.enemy_start){
+            const auto elapsed=tick_-(s.enemy_start-1);
+            if(!s.enemy_resolved&&elapsed>=def.contact){
+                s.enemy_resolved=true;
+                if(slash_contact(scene_,*player,enemy,def))apply_player_loss(def.power);
+            }
+            if(elapsed>=def.duration){s.enemy_start=0;s.enemy_resolved=false;s.enemy_ready=tick_+std::min<std::uint64_t>(def.cooldown,UINT64_MAX-tick_);}
+            continue;
         }
-        if(elapsed>=d.duration){
-            c.enemy_start=0;c.enemy_resolved=false;
-            c.enemy_ready=tick_+std::min<std::uint64_t>(d.cooldown,UINT64_MAX-tick_);
+        if(player->x<d.minx||player->x>d.maxx||player->z<d.minz||player->z>d.maxz)continue;
+        const auto dist=horizontal(*player,enemy);
+        if(dist<=def.range){
+            if(tick_>=s.enemy_ready&&in_melee(scene_,*player,enemy,def.range,def.height)){s.enemy_start=tick_+1;s.enemy_resolved=false;}
+            continue;
         }
-        return;
+        const double travel=std::min(double(def.speed)/tick_hz,dist-def.range*.90);
+        Entity next=enemy;
+        next.x+=std::lround((player->x-enemy.x)*travel/dist);next.z+=std::lround((player->z-enemy.z)*travel/dist);
+        if(next.x<d.minx||next.x>d.maxx||next.z<d.minz||next.z>d.maxz)continue;
+        const auto h=terrain_at(scene_,next.x/1000.,next.z/1000.);
+        if(h.height<.12||std::hypot(h.gx,h.gz)>.28||std::abs(h.height-enemy.y/1000.)>.12)continue;
+        next.y=std::lround(h.height*1000);
+        if(!visible(scene_,point(enemy,.55),point(next,.55)))continue;
+        bool blocked=false;
+        for(Id peer=encounter_actor;peer<d.roster_end();++peer)if(peer!=id){
+            const auto* other=encounter_enemy(peer);if(!other||!other->alive)continue;
+            const auto limit=def.radius+d.definition(peer)->radius+140;
+            if(horizontal(next,*other)<limit&&horizontal(next,*other)<horizontal(enemy,*other)&&std::abs(next.y-other->y)<std::max(def.height,d.definition(peer)->height)){blocked=true;break;}
+        }
+        if(!blocked&&(next.x!=enemy.x||next.z!=enemy.z||next.y!=enemy.y))mark(next);
     }
-    // Bounded, single-agent source encounter; use existing world terrain and
-    // collision queries, not a renderer or a second authoritative movement engine.
-    if(player->x<d.minx||player->x>d.maxx||player->z<d.minz||player->z>d.maxz)return;
-    const auto dist=horizontal(*player,enemy);
-    if(dist<=d.range){
-        if(tick_>=c.enemy_ready&&in_melee(scene_,*player,enemy,d.range,d.height)){
-            c.enemy_start=tick_+1;c.enemy_resolved=false;
-        }
-        return;
-    }
-    const double travel=std::min(double(d.speed)/tick_hz,dist-d.range*.90);
-    Entity next=enemy;
-    next.x+=std::lround((player->x-enemy.x)*travel/dist);
-    next.z+=std::lround((player->z-enemy.z)*travel/dist);
-    if(next.x<d.minx||next.x>d.maxx||next.z<d.minz||next.z>d.maxz)return;
-    const auto h=terrain_at(scene_,next.x/1000.,next.z/1000.);
-    if(h.height<.12||std::hypot(h.gx,h.gz)>.28||std::abs(h.height-enemy.y/1000.)>.12)return;
-    next.y=std::lround(h.height*1000);
-    if(!visible(scene_,point(enemy,.55),point(next,.55)))return;
-    if(next.x!=enemy.x||next.z!=enemy.z||next.y!=enemy.y)mark(next);
 }
 }

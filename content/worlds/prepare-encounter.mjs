@@ -71,7 +71,19 @@ export function prepareEncounter(d,game,base){
  const glb=Buffer.concat([head,json,bh,bin]),meta={source:'original SERNBELD terrain and source group placement',origin:origin.map(mm),cell:mm(c),size,spawn:[mm(spawn.x),mm(spawn.z)],heights,encounter:e,glbSha256:hash(glb)};
  const identity=hash(JSON.stringify(meta)),out=new URL('encounter/',base);mkdirSync(out,{recursive:true});
  writeFileSync(new URL('world.glb',out),glb);writeFileSync(new URL('scene.json',out),JSON.stringify({...meta,identity},null,2));
- writeFileSync(new URL('scene.txt',out),[['SBSCENE7',identity,glb.length,0].join(' '),[...meta.origin,meta.cell,size,size].join(' '),heights.join(' '),'1',[...meta.origin,...end.map(mm),0].join(' '),[...meta.spawn,0,1].join(' '),'0',
-  ['SBENCOUNTER1',JSON.stringify(e.identity),...e.position,...e.bounds,e.health,e.speed,e.range,e.power,e.height,e.opening,e.contact,e.duration,e.cooldown,e.playerPower,e.playerRange,e.playerCost,e.playerContact,e.playerDuration].join(' ')].join('\n')+'\n');
+ const solo=[['SBSCENE7',identity,glb.length,0].join(' '),[...meta.origin,meta.cell,size,size].join(' '),heights.join(' '),'1',[...meta.origin,...end.map(mm),0].join(' '),[...meta.spawn,0,1].join(' '),'0',
+  ['SBENCOUNTER1',JSON.stringify(e.identity),...e.position,...e.bounds,e.health,e.speed,e.range,e.power,e.height,e.opening,e.contact,e.duration,e.cooldown,e.playerPower,e.playerRange,e.playerCost,e.playerContact,e.playerDuration].join(' ')];
+ writeFileSync(new URL('scene.txt',out),solo.join('\n')+'\n');
+ // Separate original group fixture preserves the solo content hash and saves.
+ const peers=placement.roles.filter(r=>r.id!==actor.id&&r.rank===actor.rank&&r.roleTag===actor.roleTag);
+ assert(peers.length>0,'Original group must supply at least one other compatible actor');
+ const others=peers.map(r=>({...e,identity:r.id,position:[mm(r.x),mm(r.y),mm(r.z)],radius:mm(rank.radius)}));
+ const groupMeta={...meta,others},groupIdentity=hash(JSON.stringify(groupMeta)),groupOut=new URL('encounter-group/',base);
+ mkdirSync(groupOut,{recursive:true});writeFileSync(new URL('world.glb',groupOut),glb);
+ writeFileSync(new URL('scene.json',groupOut),JSON.stringify({...groupMeta,identity:groupIdentity},null,2));
+ const group=[...solo];group[0]=['SBSCENE7',groupIdentity,glb.length,0].join(' ');
+ group.push('SBROSTER1 '+others.length,...others.map(a=>[JSON.stringify(a.identity),...a.position,a.health,a.speed,a.range,a.power,a.height,a.radius,a.opening,a.contact,a.duration,a.cooldown].join(' ')));
+ writeFileSync(new URL('scene.txt',groupOut),group.join('\n')+'\n');
+ console.log('PASS original group roster export',e.identity,...others.map(a=>a.identity));
  console.log('PASS original source encounter export',e.identity,placement.id,motion.id);
 }

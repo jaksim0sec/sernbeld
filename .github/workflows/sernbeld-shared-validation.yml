@@ -91,6 +91,7 @@ jobs:
           grep -F 'PASS source skill compiler conformance' native/shared-runtime/build/authority-native.txt
           grep -F 'PASS live composite skill save and stage replay' native/shared-runtime/build/authority-native.txt
           grep -F 'PASS source contact and targeting conformance' native/shared-runtime/build/authority-native.txt
+          grep -F 'PASS original multi-actor encounter / independent defeat / two canonical rewards / replay' native/shared-runtime/build/authority-native.txt
       - run: cmake --build native/shared-runtime/build/authority-wasm --target authority_preview --parallel
       - run: node tests/shared-runtime/authority-host.mjs
       - run: node native/shared-runtime/slice/generate.mjs

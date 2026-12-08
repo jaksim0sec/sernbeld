@@ -16,6 +16,9 @@ class Session {
     Ledger ledger_;
     PlayerVitals vitals_;
     EncounterState encounter_;
+    std::map<Id,EncounterEnemyState> encounter_others_;
+    Id cast_target_=0;
+    EncounterEnemyState* mutable_enemy_state(Id);
     void encounter_tick();
     void economy_tick();
     std::map<std::pair<Id,std::uint32_t>,std::uint64_t> counters_;
@@ -30,7 +33,10 @@ public:
     const Locomotion& movement() const {return movement_;}
     const PlayerVitals& vitals() const {return vitals_;}
     const EncounterState& encounter()const{return encounter_;}
-    const Entity* encounter_enemy()const;
+    const Entity* encounter_enemy(Id id=encounter_actor)const;
+    const EncounterEnemyState* enemy_state(Id id)const;
+    Id cast_target()const{return cast_target_;}
+    Id encounter_focus(unsigned op=1)const;
     // op 1: registered player skill (mana 0 or 4); op 2: collect source drop.
     bool encounter_command(Id actor,std::uint64_t tick,Id target,unsigned op,unsigned mana=0);
     bool encounter_allowed(Id actor,std::uint64_t tick,Id target,unsigned op,unsigned mana=0) const;

@@ -22,7 +22,13 @@ std::string Session::save() const {
     const auto& c=m.climb;
     o<<m.grab<<" "<<m.climb_drain<<" "<<c.source<<" "<<c.face<<" "<<c.elapsed<<" "<<c.ticks<<" "<<c.lead<<" "<<c.boost<<" "<<c.x<<" "<<c.y<<" "<<c.z<<" "<<c.tx<<" "<<c.ty<<" "<<c.tz<<"\n";
     vitals_.write(o);
-    if(scene_.encounter.enabled())encounter_.write(o);
+    if(scene_.encounter.enabled()){
+        encounter_.write(o);
+        if(!scene_.encounter.others.empty()){
+            o<<"SBROSTER1 "<<cast_target_<<" "<<encounter_others_.size()<<"\n";
+            for(const auto& [id,s]:encounter_others_)o<<id<<" "<<s.health<<" "<<s.enemy_start<<" "<<s.enemy_resolved<<" "<<s.enemy_ready<<" "<<s.collected<<"\n";
+        }
+    }
     if(scene_.economy.persistent())ledger_.write(o);
     return o.str();
 }
@@ -43,7 +49,7 @@ bool Session::restore(const std::string& data) {
            e.x < -position_limit||e.x>position_limit||e.z < -position_limit||e.z>position_limit||
            e.y< -position_limit||e.y>position_limit||e.id==smithy_id||
            (e.id==player_id?(e.definition!=1||e.owner!=player_id||!e.alive):
-            (scene_.encounter.enabled()&&e.id==encounter_actor)?(e.definition!=5||e.owner!=0):(e.definition!=3||e.owner!=0)))return false;
+            scene_.encounter.definition(e.id)?(e.definition!=5||e.owner!=0):(e.definition!=3||e.owner!=0)))return false;
         previous=e.id;if(e.revision>maximum)maximum=e.revision;candidate.entities_.put(e);
     }
     if(maximum!=revision)return false;
@@ -84,17 +90,31 @@ bool Session::restore(const std::string& data) {
             }
         }
         if(scene_.encounter.enabled()){
-            if(next<=encounter_actor||!candidate.encounter_.read(in,scene_.encounter,tick))return false;
-            const auto* enemy=candidate.encounter_enemy();const auto& d=scene_.encounter;
-            if(!enemy||enemy->alive!=(candidate.encounter_.health>0)||enemy->x<d.minx||enemy->x>d.maxx||
-               enemy->z<d.minz||enemy->z>d.maxz)return false;
+            const auto& d=scene_.encounter;
+            if(next<d.roster_end()||!candidate.encounter_.read(in,d,tick))return false;
+            candidate.cast_target_=candidate.encounter_.player_start?encounter_actor:0;
+            if(!d.others.empty()){
+                std::string tag;unsigned count;if(!(in>>tag>>candidate.cast_target_>>count)||tag!="SBROSTER1"||count!=d.others.size()||
+                    (candidate.encounter_.player_start?!d.definition(candidate.cast_target_):candidate.cast_target_!=0))return false;
+                for(Id id=encounter_actor+1;id<d.roster_end();++id){
+                    Id saved;auto& s=candidate.encounter_others_.at(id);
+                    if(!(in>>saved>>s.health>>s.enemy_start>>s.enemy_resolved>>s.enemy_ready>>s.collected)||saved!=id)return false;
+                }
+            }
+            for(Id id=encounter_actor;id<d.roster_end();++id){
+                const auto* enemy=candidate.encounter_enemy(id);const auto* s=candidate.enemy_state(id);
+                if(!enemy||!s||!s->valid(*d.definition(id),tick)||enemy->alive!=(s->health>0)||enemy->x<d.minx||enemy->x>d.maxx||enemy->z<d.minz||enemy->z>d.maxz)return false;
+            }
         }
         if(version=="SBSAVE6"&&!candidate.ledger_.read(in,scene_.economy,tick))return false;
         if(scene_.encounter.enabled()){
-            const auto& encounter=candidate.encounter_;
-            const auto& ledger=candidate.ledger_;
-            if(ledger.quantity(encounter_actor,encounter_bone_item)!=(encounter.health||encounter.collected?0u:2u)||
-               ledger.quantity(player_id,encounter_bone_item)!=(encounter.collected?2u:0u))return false;
+            const auto& ledger=candidate.ledger_;unsigned collected=0;
+            for(Id id=encounter_actor;id<scene_.encounter.roster_end();++id){
+                const auto& s=*candidate.enemy_state(id);
+                if(ledger.quantity(id,encounter_bone_item)!=(s.health||s.collected?0u:2u))return false;
+                if(s.collected)collected+=2;
+            }
+            if(ledger.quantity(player_id,encounter_bone_item)!=collected)return false;
             for(const auto& [id,lot]:ledger.lots())if(lot.item!=encounter_bone_item||lot.quality!=50)return false;
         }
         auto canonical=candidate.save();

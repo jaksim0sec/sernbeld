@@ -164,6 +164,20 @@ bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
            e.player_power<=0||e.player_power>12000||e.player_range<=0||e.player_range>3000||
            e.player_cost<=0||e.player_cost>12000||!e.player_contact||e.player_duration<=e.player_contact||e.player_duration>600)return fail(__LINE__);
         s.economy.reward_owner=encounter_actor;s.economy.item_count=encounter_bone_item;
+        in>>std::ws;
+        if(!in.eof()){
+            unsigned count=0;if(!(in>>extension>>count)||extension!="SBROSTER1"||!count||count>15)return fail(__LINE__);
+            for(unsigned i=0;i<count;++i){
+                EncounterActorDefinition a;
+                if(!(in>>std::quoted(a.identity)>>a.x>>a.y>>a.z>>a.health>>a.speed>>a.range>>a.power>>a.height>>a.radius>>a.opening>>a.contact>>a.duration>>a.cooldown)||
+                   a.identity.rfind("serneld:",0)!=0||a.identity.size()>128||a.identity==e.identity||
+                   a.x<e.minx||a.x>e.maxx||a.z<e.minz||a.z>e.maxz||a.y<120||a.y>1000000||
+                   a.health<=0||a.health>120000||a.speed<=0||a.speed>6000||a.range<=0||a.range>3000||a.power<=0||a.power>12000||a.height<500||a.height>3000||a.radius<=0||a.radius>1000||
+                   a.opening>600||!a.contact||a.duration<=a.contact||a.duration>600||a.cooldown>600)return fail(__LINE__);
+                for(const auto& b:e.others)if(b.identity==a.identity)return fail(__LINE__);
+                e.others.push_back(std::move(a));s.economy.additional_reward_owners.push_back(encounter_actor+1+i);
+            }
+        }
     }
     in>>std::ws;if(!in.eof()) return fail(__LINE__);
     out=std::move(s);return true;

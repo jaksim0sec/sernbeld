@@ -4,27 +4,41 @@
 #include <cstdint>
 #include <string>
 #include <iosfwd>
+#include <vector>
 namespace sb {
 constexpr Id encounter_actor=4;
 constexpr unsigned encounter_bone_item=7;
-// Source-authored single creature and bounded terrain slice. Immutable
-// definition is exported from the original site, profile and motion assets.
-struct EncounterDefinition {
+// Immutable actor definition exported from an original source profile and placement.
+struct EncounterActorDefinition {
     std::string identity;
-    std::int32_t x=0,y=0,z=0,minx=0,minz=0,maxx=0,maxz=0;
+    std::int32_t x=0,y=0,z=0;
     std::int32_t health=0,speed=0,range=0,power=0,height=0;
     std::uint32_t opening=0,contact=0,duration=0,cooldown=0;
+    std::int32_t radius=230;
+};
+struct EncounterDefinition : EncounterActorDefinition {
+    std::int32_t minx=0,minz=0,maxx=0,maxz=0;
+    std::vector<EncounterActorDefinition> others;
     std::int32_t player_power=0,player_range=0,player_cost=0;
     std::uint32_t player_contact=0,player_duration=0;
     bool enabled()const{return !identity.empty();}
+    Id roster_end()const{return enabled()?encounter_actor+1+others.size():encounter_actor;}
+    const EncounterActorDefinition* definition(Id id)const{
+        if(id<encounter_actor||id>=roster_end())return nullptr;
+        return id==encounter_actor?static_cast<const EncounterActorDefinition*>(this):&others[id-encounter_actor-1];
+    }
 };
-struct EncounterState {
+struct EncounterEnemyState {
     std::int32_t health=0;
-    std::uint64_t player_start=0,enemy_start=0,enemy_ready=0;
+    std::uint64_t enemy_start=0,enemy_ready=0;
+    bool enemy_resolved=false,collected=false;
+    bool valid(const EncounterActorDefinition&,std::uint64_t tick)const;
+};
+struct EncounterState : EncounterEnemyState {
+    std::uint64_t player_start=0;
     // Zero means idle; timestamps use tick+1 so tick zero is representable.
-    bool player_resolved=false,enemy_resolved=false;
+    bool player_resolved=false;
     std::int32_t paid_mana=0;
-    bool collected=false;
     // Empty config preserves SBENCOUNTER1 for the legacy single-thrust UI.
     // The compiled plan is derived from validated configuration on restore.
     SkillConfig config;

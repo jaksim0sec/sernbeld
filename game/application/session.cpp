@@ -21,9 +21,12 @@ Session::Session(Scene scene,std::uint64_t seed,std::uint64_t secret)
     entities_.put({3,0,0,3,1,x,0,8000,true});
     for(const auto& t:scene_.targets)entities_.put({t.id,0,0,t.kind,1,t.x,t.y,t.z,true});
     if(scene_.encounter.enabled()){
-        const auto& e=scene_.encounter;next_id_=encounter_actor+1;
-        entities_.put({encounter_actor,0,0,5,1,e.x,e.y,e.z,true});
-        encounter_.health=e.health;encounter_.enemy_ready=e.opening;
+        const auto& e=scene_.encounter;next_id_=e.roster_end();
+        for(Id id=encounter_actor;id<e.roster_end();++id){
+            const auto& def=*e.definition(id);entities_.put({id,0,0,5,1,def.x,def.y,def.z,true});
+            if(id!=encounter_actor)encounter_others_.emplace(id,EncounterEnemyState{});
+            auto& state=*mutable_enemy_state(id);state.health=def.health;state.enemy_ready=def.opening;
+        }
     }
 }
 void Session::mark(Entity row) {row.revision=++revision_;entities_.put(row);}
@@ -31,7 +34,7 @@ Result Session::step(Move m) {
     if(m.actor!=player_id||!find(m.actor))return Result::invalid_actor;
     if(m.tick!=tick_)return Result::stale_tick;
     if(m.x < -axis_scale||m.x>axis_scale||m.z < -axis_scale||m.z>axis_scale)return Result::invalid_input;
-    if(tick_==UINT64_MAX||revision_==UINT64_MAX)return Result::limit;
+    if(tick_==UINT64_MAX||revision_>UINT64_MAX-(1+scene_.encounter.roster_end()-encounter_actor))return Result::limit;
     Entity p=*find(m.actor);
     if(!scene_.encounter.enabled()||vitals_.alive())advance_locomotion(scene_,movement_,m);
     p.x=millimetres(movement_.x);p.y=millimetres(movement_.y);p.z=millimetres(movement_.z);

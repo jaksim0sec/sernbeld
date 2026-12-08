@@ -955,7 +955,7 @@
       ],
       "scope": [
         {
-          "kind": "One original low-rank skeletal actor and source unarmed fragment",
+          "kind": "Original source skeletal actor roster and registered procedural fragment",
           "adoption": "계승",
           "evidence": "SHARED-001/T5"
         }
@@ -985,7 +985,7 @@
       "migration": {
         "existing": "src/core/serneld-content.js; src/core/serneld-runtime.js; src/core/skill-fragments.js",
         "action": "계승",
-        "state": "Source compiler oracle and live composite replay verified; reusable source capsule/area and target-score query integrated into one-actor preview, direct CI pending. Multi-actor lifecycle and authored contact/aim remain."
+        "state": "Source skill/contact and solo dual-host execution verified; actual multi-actor registry, independent lifecycle and canonical rewards implemented, direct group test pending. Group presentation and other action handlers not yet connected."
       },
       "trace": {
         "task": "SHARED-001",
@@ -999,8 +999,8 @@
         },
         {
           "criterion": "Source model/pose and actual Web/Android encounter controls, save and loot",
-          "result": "NOT RUN",
-          "evidence": "tests/shared-runtime/authority-browser.mjs; platform/android/app/src/androidTest/java/dev/sernbeld/authority/PreviewSmoke.java"
+          "result": "PASS",
+          "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/48088860464"
         },
         {
           "criterion": "Source compiler conformance / actual paid composite stage save replay",
@@ -1009,8 +1009,13 @@
         },
         {
           "criterion": "Source contact/targeting conformance and real-world loop",
+          "result": "PASS",
+          "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/48088860464"
+        },
+        {
+          "criterion": "Original source group / independent actor lifecycle and two reward pickups / exact replay",
           "result": "NOT RUN",
-          "evidence": "tests/shared-runtime/contact-oracle.mjs; tests/shared-runtime/authority.cpp"
+          "evidence": "tests/shared-runtime/authority.cpp"
         }
       ]
     }

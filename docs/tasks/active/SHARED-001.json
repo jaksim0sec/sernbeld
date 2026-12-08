@@ -46,5 +46,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T5 fidelity: verify source contact/targeting oracle and both host composite gameplay; migrate actual multi-actor encounter registration, aim/approach, authored action handlers and reactions. T5 remains open."
+  "next": "SHARED-001/T5 fidelity: verify original multi-actor roster lifecycle and save/loot, connect group scene to both hosts, then extend original action handlers and combat reactions. T5 remains open."
 }

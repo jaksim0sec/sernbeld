@@ -24,6 +24,8 @@ struct EconomyConfig {
  Id vendor=0,worker=0,reward_owner=0;unsigned player_silver=0,vendor_silver=0,worker_silver=0;
  std::array<unsigned,8> value{};unsigned product_price=0;
  std::vector<ProductionPlan> plans;
+ std::vector<Id> additional_reward_owners;
+ bool reward_actor(Id id)const;
  unsigned item_count=3;
  std::vector<GatherNode> nodes;
  std::vector<std::array<int32_t,3>> route;
@@ -71,8 +73,8 @@ public:
  bool gather(const GatherNode&,uint64_t,uint64_t,Id actor=player_id);
  // Trusted encounter lifecycle only. The same canonical quality lot is
  // transferred from the defeated actor's drop to the player's inventory.
- bool drop_encounter_reward(const EconomyConfig&);
- bool collect_encounter_reward(const EconomyConfig&);
+ bool drop_encounter_reward(const EconomyConfig&,Id owner=0);
+ bool collect_encounter_reward(const EconomyConfig&,Id owner=0);
  bool trade(const EconomyConfig&,Id,bool,uint32_t,unsigned,unsigned);
  bool start_job(const EconomyConfig&,uint64_t,unsigned plan=0);
  void acquire(const EconomyConfig&,bool,uint64_t tick=0,uint64_t seed=0,Id actor=0);
