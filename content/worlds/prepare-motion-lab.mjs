@@ -9,7 +9,7 @@ const a=block.indexOf('const pool='),b=block.indexOf('const dummy=');assert(a>=0
 const player=region.slice(region.indexOf('var PLAYER ='),region.indexOf('var ring ='));
 const {pool,stairs,ramps,wall,ledges}=new Function(player+block.slice(a,b)+';return {pool,stairs,ramps,wall,ledges};')();
 const hash=x=>createHash('sha256').update(x).digest('hex'),mm=x=>Math.round(x*1000),m=x=>x/1000;
-const boxes=[],patches=[],water=[],primitives=[];
+const boxes=[],patches=[],water=[],primitives=[],faces=[];
 const colors={floor:[.17,.20,.23,1],slope:[.35,.43,.49,1],ledge:[.43,.35,.25,1],step:[.38,.43,.47,1],pool:[.10,.25,.31,1],water:[.03,.31,.45,.64]};
 function quad(p,a,b,c,d){p.push(...a,...b,...c,...a,...c,...d);}
 function primitive(name,color,positions){primitives.push({name,color,positions});}
@@ -50,6 +50,41 @@ const pa=block.indexOf('const poolClimbs='),pb=block.indexOf('for(const {x,z,top
 assert(pa>=0&&pb>pa);
 const poolClimbs=new Function('pool',block.slice(pa,pb)+';return poolClimbs;')(pool);
 for(const {x,z,top} of poolClimbs)solid('pool-climb-'+top,x,z,4,2,top-pool.bottom,pool.bottom);
+// Extract the original mesh-only box and the continuous profile. Use their
+// rendered triangles verbatim for collision, without a primitive proxy.
+const ma=block.indexOf('const mantle='),mb=block.indexOf('const target=',ma);
+const ca=block.indexOf('const curve='),cb=block.indexOf('const curveTriangles=',ca);
+assert(ma>=0&&mb>ma&&ca>=0&&cb>ca);
+const extract=(code,key)=>new Function('place','surfacePolicy','ledgeMat','slopeMat',code+';return '+key+';')((name,mat,shape,position)=>({name,shape,position}),()=>({}),null,null);
+const mantleObject=extract(block.slice(ma,mb),'mantleObject'),curveObject=extract(block.slice(ca,cb),'curveObject');
+function addMesh(name,p,color,source){
+ const clean=[];
+ for(let i=0;i<p.length;i+=9){
+  const q=p.slice(i,i+9).map(mm),a=q.slice(0,3),b=q.slice(3,6),c=q.slice(6,9);
+  const u=b.map((x,k)=>x-a[k]),v=c.map((x,k)=>x-a[k]);
+  if(Math.hypot(u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0])<1)continue;
+  faces.push([source,1,...q]);clean.push(...q.map(m));
+ }
+ primitive(name,color,clean);
+}
+{
+ const {shape,position}=mantleObject,[w,h,d]=shape.size,[x,y,z]=position;
+ solid(mantleObject.name,x,z,w,d,h,y-h/2,true);boxes.pop();
+ const item=primitives.pop();addMesh(item.name,item.positions,item.color,1);
+}
+{
+ const {shape,position}=curveObject,[x,y,z]=position,w=shape.width/2,p=[];
+ for(let i=1;i<shape.sections.length;i++){
+  const [a,ha]=shape.sections[i-1],[b,hb]=shape.sections[i];
+  const A=[x+a,y+ha,z-w],B=[x+b,y+hb,z-w],C=[x+b,y+hb,z+w],D=[x+a,y+ha,z+w];
+  quad(p,A,D,C,B);
+  quad(p,A,B,[B[0],y,B[2]],[A[0],y,A[2]]);
+  quad(p,D,[D[0],y,D[2]],[C[0],y,C[2]],C);
+ }
+ const [last,h]=shape.sections.at(-1);
+ quad(p,[x+last,y,z-w],[x+last,y+h,z-w],[x+last,y+h,z+w],[x+last,y,z+w]);
+ addMesh(curveObject.name,p,colors.slope,2);
+}
 const doc={asset:{version:'2.0',generator:'SERNBELD motion lab subset'},scene:0,scenes:[{nodes:[]}],nodes:[],meshes:[],materials:[],accessors:[],bufferViews:[],buffers:[{byteLength:0}]};
 const chunks=[];let offset=0;
 function attribute(a){
@@ -75,8 +110,8 @@ let json=Buffer.from(JSON.stringify(doc));json=Buffer.concat([json,Buffer.alloc(
 const bin=Buffer.concat(chunks),header=Buffer.alloc(12),jh=Buffer.alloc(8),bh=Buffer.alloc(8);
 header.writeUInt32LE(0x46546c67);header.writeUInt32LE(2,4);header.writeUInt32LE(12+8+json.length+8+bin.length,8);
 jh.writeUInt32LE(json.length);jh.writeUInt32LE(0x4e4f534a,4);bh.writeUInt32LE(bin.length);bh.writeUInt32LE(0x004e4942,4);
-const glb=Buffer.concat([header,jh,json,bh,bin]),data={version:4,source:'src/gameplay/gameplay.part.js#createMotionLabFixtures',sourceSha256:hash(block),glbSha256:hash(glb),spawn:[0,6000],boxes,patches,water};
+const glb=Buffer.concat([header,jh,json,bh,bin]),data={version:5,source:'src/gameplay/gameplay.part.js#createMotionLabFixtures',sourceSha256:hash(block),glbSha256:hash(glb),spawn:[0,6000],boxes,patches,water,faces};
 const id=hash(JSON.stringify(data));mkdirSync(out,{recursive:true});writeFileSync(new URL('world.glb',out),glb);
-writeFileSync(new URL('scene.json',out),JSON.stringify({...data,identity:id,excluded:['irregular rock','continuous curve mesh','mesh-only mantle','training dummy','full production world']},null,2));
-writeFileSync(new URL('scene.txt',out),[['SBSCENE4',id,glb.length,boxes.length].join(' '),...boxes.map(b=>b.join(' ')),'-90000 -90000 90000 3 3','0 0 0 0 0 0 0 0 0',String(water.length),...water.map(w=>w.join(' ')),[...data.spawn,patches.length].join(' '),...patches.map(p=>p.join(' '))].join('\n')+'\n');
+writeFileSync(new URL('scene.json',out),JSON.stringify({...data,identity:id,excluded:['irregular rock','mesh-only mantle traversal','training dummy','full production world']},null,2));
+writeFileSync(new URL('scene.txt',out),[['SBSCENE5',id,glb.length,boxes.length].join(' '),...boxes.map(b=>b.join(' ')),'-90000 -90000 90000 3 3','0 0 0 0 0 0 0 0 0',String(water.length),...water.map(w=>w.join(' ')),[...data.spawn,patches.length].join(' '),...patches.map(p=>p.join(' ')),String(faces.length),...faces.map(f=>f.join(' '))].join('\n')+'\n');
 console.log('Source-derived motion lab',boxes.length,'boxes',patches.length,'patches',glb.length,'bytes',id);

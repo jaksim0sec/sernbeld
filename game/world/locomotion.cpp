@@ -28,6 +28,7 @@ double floor_at(const Scene& s,double x,double z,double max){
     const auto terrain=terrain_at(s,x,z).height;
     double y=terrain<=max+skin?terrain:-std::numeric_limits<double>::infinity();
     for(const auto& box:s.boxes){auto b=metres(box);Hit h{};if(b.y1<=max+skin&&b.y1>y&&contact(b,x,z,h))y=b.y1;}
+    if(auto m=s.mesh.support(x,z,max);m&&m->y>y)y=m->y;
     return y;
 }
 double ceiling(const Scene& s,V p,double target){
@@ -35,13 +36,14 @@ double ceiling(const Scene& s,V p,double target){
         if(b.y0>=p.y+body-skin&&b.y0<=target+body&&contact(b,p.x,p.z,h))
             target=std::min(target,b.y0-body-skin);
     }
-    return std::max(p.y,target);
+    return s.mesh.ceiling(p.x,p.z,p.y,std::max(p.y,target),radius,body);
 }
 std::vector<Hit> contacts(const Scene& s,V p){
     std::vector<Hit> out;
     for(size_t i=0;i<s.boxes.size();++i){auto b=metres(s.boxes[i]);Hit h{0,0,0,i};
         if(b.y1>p.y+skin&&b.y0<p.y+body-skin&&contact(b,p.x,p.z,h))out.push_back(h);
     }
+    for(const auto& h:s.mesh.contacts(p.x,p.z,p.y,radius,body))out.push_back({h.nx,h.nz,h.depth,s.boxes.size()+1+h.feature});
     return out;
 }
 struct Candidate {V p;std::vector<Hit> hits;};
@@ -53,6 +55,7 @@ Candidate candidate(const Scene& s,V p,double dx,double dz,bool ground,bool swim
     const auto maxrise=ground||exit?step:0.;
     const auto t=terrain_at(s,q.x,q.z);
     const auto steep=std::hypot(t.gx,t.gz);
+    if(ground){auto m=s.mesh.support(q.x,q.z,p.y+step+skin);if(m&&m->y>=f-skin){auto k=std::hypot(m->gx,m->gz);if(k>grade&&dx*m->gx+dz*m->gz>1e-8)return {q,{{-m->gx/k,-m->gz/k,std::max(skin,m->y-p.y),s.boxes.size()}}};}}
     if(t.height>p.y+maxrise+skin||
        (ground&&std::abs(t.height-f)<skin&&std::abs(p.y-terrain_at(s,p.x,p.z).height)<.04&&
         steep>grade&&dx*t.gx+dz*t.gz>1e-8)){
@@ -182,6 +185,7 @@ void advance_mantle(const Scene& s,Locomotion& m){
 }
 SurfaceSample steep_at(const Scene& s,V p,double support){
     auto t=terrain_at(s,p.x,p.z);
+    if(auto m=s.mesh.support(p.x,p.z,support+skin);m&&std::abs(m->y-support)<=skin)t={m->y,m->gx,m->gz};
     if(std::abs(t.height-support)>skin||std::hypot(t.gx,t.gz)<=grade)return {};
     return t;
 }
@@ -213,7 +217,7 @@ void advance_locomotion(const Scene& s,Locomotion& m,Move cmd){
     // 1-exp(-12/60) ground / 1-exp(-2.5/60) air, explicitly fixed at 60Hz.
     const double blend=m.swimming?.06449301496838222:m.ground?.18126924692201818:.04081054289086181;
     if(m.sliding){
-        auto t=terrain_at(s,p.x,p.z);const auto k=std::hypot(t.gx,t.gz);
+        auto t=steep_at(s,p,p.y);const auto k=std::hypot(t.gx,t.gz);
         if(k>grade){
             const double ux=t.gx/k,uz=t.gz/k,cx=-uz,cz=ux;
             auto across=v.x*cx+v.z*cz,down=-(v.x*ux+v.z*uz);

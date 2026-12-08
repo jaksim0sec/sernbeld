@@ -13,7 +13,7 @@ endif()
 
 # Local authority: same translation units on desktop, WASM and Android NDK.
 add_library(sernbeld_authority STATIC
-  game/application/session.cpp game/world/locomotion.cpp game/world/fixture.cpp game/world/surfaces.cpp game/persistence/session_save.cpp game/character/rig.cpp)
+  game/application/session.cpp game/world/locomotion.cpp game/world/fixture.cpp game/world/surfaces.cpp game/persistence/session_save.cpp game/character/rig.cpp game/world/mesh_collision.cpp engine/spatial/query.cpp)
 target_include_directories(sernbeld_authority PUBLIC "${CMAKE_CURRENT_LIST_DIR}")
 target_compile_features(sernbeld_authority PUBLIC cxx_std_17)
 target_compile_options(sernbeld_authority PRIVATE -Wall -Wextra -Wpedantic -fno-fast-math -ffp-contract=off)

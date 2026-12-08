@@ -463,6 +463,52 @@
           "evidence": "content/worlds/prepare-studio-presentation.mjs and Android Activity smoke"
         }
       ]
+    },
+    {
+      "id": "game.world.mesh-collision",
+      "domain": "B03",
+      "responsibility": "Immutable authored triangle BVH queries, cylinder overlap, support and ceiling in shared locomotion.",
+      "excludes": [
+        "closed mesh recovery",
+        "full connected sweep",
+        "mesh mantle and latch",
+        "production region lifecycle"
+      ],
+      "scope": [
+        {
+          "kind": "original mesh contact subset",
+          "adoption": "계승",
+          "evidence": "SHARED-001/T2"
+        }
+      ],
+      "implementation": "실험",
+      "canonicalSource": "game/world/mesh_collision.cpp",
+      "runtimePaths": [
+        "game/world/mesh_collision.cpp",
+        "game/world/mesh_collision.hpp",
+        "engine/spatial/query.cpp"
+      ],
+      "dependencies": [],
+      "contracts": [
+        "docs/core/DEVELOPMENT_BASE.md",
+        "docs/contracts/MOTION_INTERACTION.md"
+      ],
+      "migration": {
+        "existing": "src/core/world-collision-runtime.js",
+        "action": "계승",
+        "state": "static triangle support/contact/ceiling attached to authority; full traversal pending"
+      },
+      "trace": {
+        "task": "SHARED-001",
+        "stage": "T2"
+      },
+      "checks": [
+        {
+          "criterion": "Source-derived mesh-only lab blocking",
+          "result": "NOT RUN",
+          "evidence": "tests/shared-runtime/motion-lab.mjs"
+        }
+      ]
     }
   ]
 }

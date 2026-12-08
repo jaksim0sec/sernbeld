@@ -1,0 +1,119 @@
+#include "game/world/mesh_collision.hpp"
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <limits>
+#include <numeric>
+extern "C" int sb_query(const double*,int,const double*,std::int32_t*,int);
+namespace sb {
+namespace {
+constexpr double eps=1e-9,skin=.002,grade=1.19175359259421;
+using P=std::array<double,2>;using Poly=std::vector<Point3>;
+double cross(P a,P b,P c){return (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);}
+double plane(const MeshFace& f,double x,double z){const auto& p=f.points[0];return p[1]-(f.normal[0]*(x-p[0])+f.normal[2]*(z-p[2]))/f.normal[1];}
+bool contains(const MeshFace& f,double x,double z){
+    P p{x,z};bool positive=false,negative=false;
+    for(int i=0;i<3;++i){const auto& a=f.points[i];const auto& b=f.points[(i+1)%3];auto c=cross({a[0],a[2]},{b[0],b[2]},p);positive|=c>eps;negative|=c< -eps;}
+    return !(positive&&negative);
+}
+Poly clip(const Poly& p,double y,bool above){
+    Poly out;
+    for(size_t i=0;i<p.size();++i){auto a=p[i],b=p[(i+1)%p.size()];const double da=a[1]-y,db=b[1]-y;const bool ia=above?da>=0:da<=0,ib=above?db>=0:db<=0;
+        if(ia)out.push_back(a);if(ia!=ib){auto t=da/(da-db);out.push_back({a[0]+(b[0]-a[0])*t,y,a[2]+(b[2]-a[2])*t});}}
+    return out;
+}
+std::vector<P> hull(const Poly& p){
+    std::vector<P> a;for(auto& v:p)a.push_back({v[0],v[2]});
+    std::sort(a.begin(),a.end());a.erase(std::unique(a.begin(),a.end(),[](P x,P y){return std::hypot(x[0]-y[0],x[1]-y[1])<eps;}),a.end());
+    if(a.size()<3)return a;
+    auto half=[](const std::vector<P>& ps){std::vector<P> h;for(auto p:ps){while(h.size()>=2&&cross(h[h.size()-2],h.back(),p)<=eps)h.pop_back();h.push_back(p);}return h;};
+    auto lower=half(a);std::reverse(a.begin(),a.end());auto upper=half(a);lower.pop_back();upper.pop_back();lower.insert(lower.end(),upper.begin(),upper.end());return lower;
+}
+struct Nearest {P point,normal;double distance;bool inside;};
+Nearest closest(const std::vector<P>& p,double x,double z){
+    Nearest r{{x,z},{1,0},std::numeric_limits<double>::infinity(),p.size()>=3};
+    for(size_t i=0;i<p.size();++i){auto a=p[i],b=p[(i+1)%p.size()];double dx=b[0]-a[0],dz=b[1]-a[1],l=dx*dx+dz*dz;
+        const auto t=l?std::clamp(((x-a[0])*dx+(z-a[1])*dz)/l,0.,1.):0.;
+        P q{a[0]+dx*t,a[1]+dz*t};auto d=std::hypot(x-q[0],z-q[1]);
+        if(d<r.distance){r.distance=d;r.point=q;auto len=std::sqrt(l);r.normal=len?P{dz/len,-dx/len}:P{1,0};}
+        if(cross(a,b,{x,z})< -eps)r.inside=false;
+    }
+    return r;
+}
+bool disk(const Poly& poly,double x,double z,double radius){
+    auto h=hull(poly);if(h.empty())return false;auto n=closest(h,x,z);return n.inside||n.distance<=radius+eps;
+}
+}
+bool MeshCollision::build(){
+    nodes.clear();if(faces.size()>100000)return false;
+    for(auto& f:faces){
+        auto a=f.points[0],b=f.points[1],c=f.points[2];Point3 u{},v{};
+        for(int i=0;i<3;++i){u[i]=b[i]-a[i];v[i]=c[i]-a[i];f.bounds[i]=std::min({a[i],b[i],c[i]});f.bounds[i+3]=std::max({a[i],b[i],c[i]});}
+        f.normal={u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]};
+        auto l=std::hypot(std::hypot(f.normal[0],f.normal[1]),f.normal[2]);if(l<eps||!std::isfinite(l))return false;for(auto& n:f.normal)n/=l;
+    }
+    if(faces.empty())return true;
+    std::vector<size_t> ids(faces.size());std::iota(ids.begin(),ids.end(),0);
+    std::function<void(size_t,size_t)> visit=[&](size_t a,size_t b){
+        Bounds3 box=faces[ids[a]].bounds;
+        for(size_t i=a+1;i<b;++i)for(int k=0;k<3;++k){box[k]=std::min(box[k],faces[ids[i]].bounds[k]);box[k+3]=std::max(box[k+3],faces[ids[i]].bounds[k+3]);}
+        size_t at=nodes.size();nodes.insert(nodes.end(),box.begin(),box.end());nodes.push_back(0);nodes.push_back(-1);
+        if(b-a==1)nodes[at+7]=double(ids[a]);else{
+            int axis=0;for(int k=1;k<3;++k)if(box[k+3]-box[k]>box[axis+3]-box[axis])axis=k;
+            auto mid=a+(b-a)/2;std::nth_element(ids.begin()+a,ids.begin()+mid,ids.begin()+b,[&](auto i,auto j){const auto& x=faces[i].bounds;const auto& y=faces[j].bounds;auto ci=x[axis]+x[axis+3],cj=y[axis]+y[axis+3];return ci==cj?i<j:ci<cj;});
+            visit(a,mid);visit(mid,b);
+        }
+        nodes[at+6]=double(nodes.size()/8);
+    };visit(0,ids.size());return true;
+}
+std::vector<std::int32_t> MeshCollision::query(const Bounds3& box)const{
+    if(nodes.empty())return {};
+    // First count grows from a small local buffer only if dense geometry requires it.
+    std::vector<std::int32_t> out(std::min<size_t>(64,faces.size()));
+    int n=sb_query(nodes.data(),int(nodes.size()/8),box.data(),out.data(),int(out.size()));
+    if(n<0){out.resize(faces.size());n=sb_query(nodes.data(),int(nodes.size()/8),box.data(),out.data(),int(out.size()));}
+    if(n<0)return {};out.resize(n);std::sort(out.begin(),out.end());return out;
+}
+std::optional<MeshSupport> MeshCollision::support(double x,double z,double max)const{
+    std::optional<MeshSupport> best;
+    for(auto i:query({x,-1001.,z,x,max+skin,z})){
+        const auto& f=faces[i];if(!f.support||f.normal[1]<=eps||!contains(f,x,z))continue;
+        auto y=plane(f,x,z);auto gx=-f.normal[0]/f.normal[1],gz=-f.normal[2]/f.normal[1];
+        if(y>max+skin)continue;
+        if(!best||y>best->y+eps||(std::abs(y-best->y)<=eps&&std::hypot(gx,gz)>std::hypot(best->gx,best->gz)))best=MeshSupport{y,gx,gz,f.source};
+    }return best;
+}
+std::vector<MeshContact> MeshCollision::contacts(double x,double z,double y,double r,double h)const{
+    std::vector<MeshContact> out;
+    for(auto i:query({x-r,y+skin,z-r,x+r,y+h-skin,z+r})){
+        const auto& f=faces[i];if(f.bounds[4]<=y+skin||f.bounds[1]>=y+h-skin)continue;
+        if(f.support&&f.normal[1]>eps){
+            const auto k=std::hypot(f.normal[0],f.normal[2])/f.normal[1];
+            const auto at=plane(f,x,z);if(y>=at-.004)continue;
+            // Permit a connected walkable seam, not a disconnected shelf.
+            if(k<=grade){auto top=support(x,z,y+.004);if(top&&top->source==f.source&&std::abs(top->y-y)<=.004&&at-y<=grade*r+.004){
+                auto nearest=closest(hull(Poly(f.points.begin(),f.points.end())),x,z);
+                if(nearest.distance<=r&&std::abs(plane(f,nearest.point[0],nearest.point[1])-y)<=grade*nearest.distance+.004)continue;
+            }}
+        }
+        auto poly=clip(clip(Poly(f.points.begin(),f.points.end()),y+skin,true),y+h-skin,false);
+        auto points=hull(poly);if(points.empty())continue;auto n=closest(points,x,z);
+        double depth=n.inside?r+n.distance:r-n.distance;if(depth<=skin)continue;
+        auto normal=n.normal;
+        if(!n.inside&&n.distance>eps)normal={(x-n.point[0])/n.distance,(z-n.point[1])/n.distance};
+        else if(points.size()<3&&std::hypot(f.normal[0],f.normal[2])>eps){auto l=std::hypot(f.normal[0],f.normal[2]);normal={f.normal[0]/l,f.normal[2]/l};}
+        out.push_back({normal[0],normal[1],depth,size_t(i)});
+    }return out;
+}
+double MeshCollision::ceiling(double x,double z,double y,double target,double r,double h)const{
+    const auto from=y+h-skin,to=target+h;
+    for(auto i:query({x-r,from,z-r,x+r,to,z+r})){
+        const auto& f=faces[i];if(f.support?f.normal[1]>=-eps:std::abs(f.normal[1])<eps)continue;
+        auto p=clip(Poly(f.points.begin(),f.points.end()),from,true);
+        auto lo=std::max(from,f.bounds[1]),hi=std::min(target+h,f.bounds[4]);
+        if(hi<lo||!disk(clip(p,hi,false),x,z,r))continue;
+        for(int j=0;j<24;++j){auto mid=(lo+hi)*.5;if(disk(clip(p,mid,false),x,z,r))hi=mid;else lo=mid;}
+        target=std::min(target,hi-h-skin);
+    }return std::max(y,target);
+}
+}

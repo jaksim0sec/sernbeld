@@ -43,5 +43,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T2: native authored clothed Studio GPU presentation implemented; verify actual build and host execution, fix Web startup, then production collision and tall climb/IK/camera."
+  "next": "SHARED-001/T2: native original character and real triangle mesh collision integrated; verify source export, Web/Android presentation and original mesh blocking. Next tall/mesh traversal contacts and authored production world/camera."
 }

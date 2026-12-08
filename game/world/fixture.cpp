@@ -4,7 +4,7 @@
 namespace sb {
 bool read_scene(std::istream& in,Scene& out) {
     Scene s; std::string tag; unsigned n=0;
-    if(!(in>>tag>>s.content>>s.asset_bytes>>n) || (tag!="SBSCENE1"&&tag!="SBSCENE2"&&tag!="SBSCENE3"&&tag!="SBSCENE4") ||
+    if(!(in>>tag>>s.content>>s.asset_bytes>>n) || (tag!="SBSCENE1"&&tag!="SBSCENE2"&&tag!="SBSCENE3"&&tag!="SBSCENE4"&&tag!="SBSCENE5") ||
        s.content.size()!=64 || s.content.find_first_not_of("0123456789abcdef")!=std::string::npos ||
        s.asset_bytes<20 || s.asset_bytes>32u*1024*1024 || (tag=="SBSCENE1"&&n==0) || n>256) return false;
     for(unsigned i=0;i<n;++i) {
@@ -13,7 +13,7 @@ bool read_scene(std::istream& in,Scene& out) {
         const std::int32_t vals[]={b.minx,b.miny,b.minz,b.maxx,b.maxy,b.maxz};
         for(auto v:vals) if(v < -1000000 || v > 1000000) return false;
         if(b.minx>=b.maxx||b.miny>=b.maxy||b.minz>=b.maxz) return false;
-        if((tag=="SBSCENE3"||tag=="SBSCENE4")&&!(in>>b.climbable))return false;
+        if((tag=="SBSCENE3"||tag=="SBSCENE4"||tag=="SBSCENE5")&&!(in>>b.climbable))return false;
         s.boxes.push_back(b);
     }
     if(tag=="SBSCENE2"||tag=="SBSCENE3"||tag=="SBSCENE4"){
@@ -29,7 +29,7 @@ bool read_scene(std::istream& in,Scene& out) {
             w.minx>=w.maxx||w.minz>=w.maxz||w.surface< -1000000||w.surface>1000000)return false;
             s.water.push_back(w);}
     }
-    if(tag=="SBSCENE4"){
+    if(tag=="SBSCENE4"||tag=="SBSCENE5"){
         if(!(in>>s.spawn_x>>s.spawn_z>>n)||n>128||s.spawn_x< -1000000||s.spawn_x>1000000||s.spawn_z< -1000000||s.spawn_z>1000000)return false;
         for(unsigned i=0;i<n;++i){
             SurfacePatch p{};
@@ -39,6 +39,15 @@ bool read_scene(std::istream& in,Scene& out) {
                p.h1< -1000000||p.h1>1000000||p.axis<0||p.axis>1)return false;
             s.patches.push_back(p);
         }
+    }
+    if(tag=="SBSCENE5"){
+        if(!(in>>n)||n>100000)return false;s.mesh.faces.reserve(n);
+        for(unsigned i=0;i<n;++i){
+            MeshFace f{};if(!(in>>f.source>>f.support)||!f.source)return false;
+            for(auto& point:f.points)for(auto& c:point){std::int32_t mm;if(!(in>>mm)||mm< -1000000||mm>1000000)return false;c=mm/1000.;}
+            s.mesh.faces.push_back(f);
+        }
+        if(!s.mesh.build())return false;
     }
     in>>std::ws;if(!in.eof()) return false;
     out=std::move(s);return true;

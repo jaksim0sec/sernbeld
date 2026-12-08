@@ -3,6 +3,7 @@
 #include <istream>
 #include <string>
 #include <vector>
+#include "game/world/mesh_collision.hpp"
 namespace sb {
 struct Box { std::int32_t minx,miny,minz,maxx,maxy,maxz; bool climbable=false; };
 struct Heightfield {
@@ -19,6 +20,7 @@ struct Scene {
     Heightfield terrain;
     std::vector<Water> water;
     std::vector<SurfacePatch> patches;
+    MeshCollision mesh;
     std::int32_t spawn_x=0,spawn_z=6000;
 };
 bool read_scene(std::istream&,Scene&);
