@@ -10,11 +10,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - run: node tests/infra-contract.mjs
       - run: node tools/check-infra.mjs
+      - run: node tools/check-asset-preservation.mjs
   parity:
     runs-on: ubuntu-latest
     steps:

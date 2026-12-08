@@ -53,8 +53,8 @@
         },
         {
           "criterion": "New branch compile and parity",
-          "result": "NOT RUN",
-          "evidence": "sernbeld-shared-validation workflow"
+          "result": "PASS",
+          "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47968621600 (08ced22; desktop synthetic BVH/ARM64 compile)"
         },
         {
           "criterion": "Production collision integration and S22",

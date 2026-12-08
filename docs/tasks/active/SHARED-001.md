@@ -19,3 +19,18 @@ Planned, no implementation: current collision bridge, terrain and traversal pari
 - Research trace retains inherited main scope collisions INFRA-001/WORLD-002 and NPC-004/WORLD-002. New branch checker separates claims, preserves the historical FAIL. New branch checks NOT RUN at preparation.
 - No production web integration, APK for the new authority runtime, or S22 benchmark claimed. Existing legacy web remains usable as reference; current task is not a deployment cutover.
 - Next: inspect new branch CI, correct relevant failures, implement T1 actual shared authority slice. 
+
+## T1 착수 명세 보강 — 최초 공용 기반 구현 단위 (2026-12-08)
+
+기존 T1 주소 유지. [공용 문서 색인](../../core/TRACE_DOCUMENTS.md), [보존 원장](../../core/ASSET_PRESERVATION.md), [공통 개발 기반](../../core/DEVELOPMENT_BASE.md) §9를 읽고 착수한다.
+
+| 구분 | 범위 |
+|---|---|
+| 이미 완료 | 독립 브랜치·CMake·TRACE 경계·BVH 단일 원본. 08ced22의 [CI](https://github.com/jaksim0sec/sernbeld/actions/runs/47968621600) TRACE/Native-WASM parity/ARM64 compile PASS. |
+| 보강 | 기존 문서의 공용 적용 경계, 2D·3D·내장/제작 소스 보존 원장 및 검사, 실제 최초 작업 라우팅. |
+| 미구현 | 헤드리스 로컬 권위 세션, 엔티티 수명·명령·정수 tick/SEED/RNG/변경 상태·저장 복원, 원본 에셋 연결 및 양 플랫폼 실행. |
+| 미해결 | 이전 QuickJS AbortController FAIL, 원본 리그/재질 PARTIAL, S22 NOT RUN. |
+
+첫 실행 결과: game/application 권위 실행기, engine/entity 안정 ID/수명/변경 추적, game/contracts 명령·수치·RNG 경계, game/persistence 저장/복원, content/와 원본 manifest를 필요한 최소 범위에서 실제 구현한다. 기존 대장간 V10과 실제 이동 의미를 사용하는 수직 슬라이스를 Linux Native/WASM/Android에서 실행한다. HTML/Three 제작 환경과 원본은 보존한다. 온라인 전송·서버·DB는 제외한다.
+
+직접 검증: 동일 기준 생성·RNG 격리·유효/무효 명령·생성/삭제/변경 조회·저장 복원·원본 해시·기존 이동 회귀와 대상별 실행. 빌드 성공과 실제 실행·시각 승인·실기기 성능은 분리. M1 완료에는 실행 가능한 통합 결과가 필요하다. 빈 34개 계층을 생성하지 않는다.

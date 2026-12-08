@@ -30,10 +30,11 @@
 - M 이상 신규 콘텐츠의 메타데이터를 [산출물 계약](docs/contracts/DELIVERABLES.md)의 카탈로그에 남긴다. 장기·병렬 작업은 시작할 때 구조화 작업 기록을 추가하고 `node tools/check-infra.mjs`로 범위 중복과 링크를 검사한다. [인프라 명세](docs/core/INFRASTRUCTURE_SPEC.md)는 인프라 자체를 개편할 때 읽는다.
 
 ## 공용 아키텍처 작업 진입
+- [공용 TRACE 문서 색인](docs/core/TRACE_DOCUMENTS.md)에서 공용 계약과 기존 웹 증거를 구분한다. [2D·3D 자산 계승 원장](docs/core/ASSET_PRESERVATION.md)을 확인하고 원본 이동/변환 시 기록한다. 기존 웹 경로는 제작 또는 이식 비교용이다.
 - [공통 개발 기반 명세](docs/core/DEVELOPMENT_BASE.md)의 A~F/34개 영역, §9 채택 결정, M0~M7 및 [시스템 레지스트리](docs/core/SYSTEM_REGISTRY.json)를 우선 확인한다. 기존 웹 코드는 원본과 비교 기준이며 대량 재배치·일괄 번역 금지.
 - [SHARED-001](docs/tasks/active/SHARED-001.md)에서 실제 공용 기반 구현을 재개한다. [브랜치 TRACE 정책](docs/core/TRACE_BRANCH.json)에 명시된 main 및 연구 작업은 원래 상태/근거를 보존하는 외부 기준으로, 신규 브랜치의 경로 점유자가 아니다. 해당 작업의 기존 T 번호를 재사용하거나 완료로 바꾸지 않는다. 이식 작업은 신규 로컬 작업 ID와 명시 범위로 등록한다.
 - C++ 중심 권위 코어, 오프라인 세션, 정수/고정소수점 정책, seed/난수 분리, 부분 상태 조회, 단일 에셋 원본을 준수한다. 온라인 인프라 및 전체 게임 이식은 승인 범위 밖이다. 기존 승인 계약과 충돌하면 합의한다.
-- 신규 브랜치의 기본 검증은 `node tools/check-infra.mjs`, `node tests/infra-contract.mjs`와 [독립 CI](.github/workflows/sernbeld-shared-validation.yml)다. 기존 웹/에셋 테스트는 변경 범위에 따라 추가하며 새 런타임의 검증으로 대체하지 않는다.
+- 신규 브랜치의 기본 검증은 `node tools/check-infra.mjs`, `node tests/infra-contract.mjs`, `node tools/check-asset-preservation.mjs`와 [독립 CI](.github/workflows/sernbeld-shared-validation.yml)다. 기존 웹/에셋 테스트는 변경 범위에 따라 추가하며 새 런타임의 검증으로 대체하지 않는다.
 
 ## 실행 우선 원칙 (Bias towards action)
 

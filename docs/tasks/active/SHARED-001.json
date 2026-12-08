@@ -22,13 +22,25 @@
     "tests/infra-contract.mjs",
     ".github/workflows/sernbeld-shared-validation.yml",
     "docs/tasks/active/SHARED-001.md",
-    "docs/tasks/active/SHARED-001.json"
+    "docs/tasks/active/SHARED-001.json",
+    "docs/core/ASSET_PRESERVATION.md",
+    "docs/core/ASSET_PRESERVATION.json",
+    "docs/core/TRACE_DOCUMENTS.md",
+    "docs/core/TRACE_DOCUMENTS.json",
+    "tools/check-asset-preservation.mjs",
+    "tests/shared-runtime",
+    "game/world",
+    "content/worlds",
+    "assets/manifest"
   ],
   "contracts": [
     "docs/core/DEVELOPMENT_BASE.md",
     "docs/contracts/CHARACTER_RIG.md",
-    "docs/validation/VALIDATION_POLICY.md"
+    "docs/validation/VALIDATION_POLICY.md",
+    "docs/core/ASSET_PRESERVATION.md",
+    "docs/core/TRACE_DOCUMENTS.md",
+    "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T1: verify inherited kernel CI, implement actual headless local authority and source-backed entity/commands/seed/RNG/persistence slice; recover QuickJS portability only if needed; verify Linux/WASM/Android before adoption."
+  "next": "SHARED-001/T1: implement actual platform-neutral local authority (entity/commands, integer tick/SEED/RNG, state query, save/restore), source-backed V10 content and Linux/WASM/Android execution. No multiplayer. Initial BVH CI PASS; QuickJS parity remains FAIL."
 }

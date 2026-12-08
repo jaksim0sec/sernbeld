@@ -1,0 +1,2852 @@
+{
+  "version": 1,
+  "baseline": "b5c3c2740337985613d1a1f490de09863a95a808",
+  "hashType": "git-blob-sha1",
+  "policy": "Retain tracked assets, media, and conservative embedded/authoring source candidates; not an approval list. Record original location explicitly before transformation.",
+  "counts": {
+    "asset-directory": 139,
+    "reference-media": 34,
+    "source-candidate": 168,
+    "legacy-generated-bundle": 1
+  },
+  "files": [
+    {
+      "path": "assets/kael-cutstone-v7.glb.gz",
+      "blob": "cfcdb30d9c772e2e160923a48f8129a2d5835b7c",
+      "bytes": 1610160,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/kael-cutstone-v7.glb.gz"
+    },
+    {
+      "path": "assets/models/buildings/blacksmith-v10/manifest.json",
+      "blob": "d7b47c9a9b72d74175d089f4f0b46753bced0f3e",
+      "bytes": 2055,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/buildings/blacksmith-v10/manifest.json"
+    },
+    {
+      "path": "assets/models/buildings/blacksmith-v10/model.00.part",
+      "blob": "34bbbd84aedeed28a573d258935033b7964883c3",
+      "bytes": 786432,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/buildings/blacksmith-v10/model.00.part"
+    },
+    {
+      "path": "assets/models/buildings/blacksmith-v10/model.01.part",
+      "blob": "786cee331c4f77d5b2860fa8db10c5b19fe0f2c5",
+      "bytes": 786432,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/buildings/blacksmith-v10/model.01.part"
+    },
+    {
+      "path": "assets/models/buildings/blacksmith-v10/model.02.part",
+      "blob": "100fc435742d43bfcdccbef3489fd7ea865e5dc9",
+      "bytes": 786432,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/buildings/blacksmith-v10/model.02.part"
+    },
+    {
+      "path": "assets/models/buildings/blacksmith-v10/model.03.part",
+      "blob": "34eac0f38a0e1e40ac4d72456e30e631328d8d24",
+      "bytes": 786432,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/buildings/blacksmith-v10/model.03.part"
+    },
+    {
+      "path": "assets/models/buildings/blacksmith-v10/model.04.part",
+      "blob": "f3deca1369ed7cc5ebb8ee3f808babd406a3a4d7",
+      "bytes": 786432,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/buildings/blacksmith-v10/model.04.part"
+    },
+    {
+      "path": "assets/models/buildings/blacksmith-v10/model.05.part",
+      "blob": "5862a768fb4846cb01052b7188337d81e69bea70",
+      "bytes": 786432,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/buildings/blacksmith-v10/model.05.part"
+    },
+    {
+      "path": "assets/models/buildings/blacksmith-v10/model.06.part",
+      "blob": "9fdadfc9bc217518da8dd2879b6c876fac132d71",
+      "bytes": 786432,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/buildings/blacksmith-v10/model.06.part"
+    },
+    {
+      "path": "assets/models/buildings/blacksmith-v10/model.07.part",
+      "blob": "c3b648258e194f67d52fb7305f32d6d202fdfc01",
+      "bytes": 786432,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/buildings/blacksmith-v10/model.07.part"
+    },
+    {
+      "path": "assets/models/buildings/blacksmith-v10/model.08.part",
+      "blob": "2a83d11ab6c1817409eb2f2c2d00bd66b3299058",
+      "bytes": 786432,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/buildings/blacksmith-v10/model.08.part"
+    },
+    {
+      "path": "assets/models/buildings/blacksmith-v10/model.09.part",
+      "blob": "ec24a8dad494f7f66e6e1372a19a977473d9afce",
+      "bytes": 786432,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/buildings/blacksmith-v10/model.09.part"
+    },
+    {
+      "path": "assets/models/buildings/blacksmith-v10/model.10.part",
+      "blob": "cb669ada302059af3cca590a7af23e6ae46ad3cc",
+      "bytes": 786432,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/buildings/blacksmith-v10/model.10.part"
+    },
+    {
+      "path": "assets/models/buildings/blacksmith-v10/model.11.part",
+      "blob": "58d17ac6ffe22bb3b46608200a0eb258ed2bb951",
+      "bytes": 453208,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/buildings/blacksmith-v10/model.11.part"
+    },
+    {
+      "path": "assets/models/characters/female-base-v1.mesh.json",
+      "blob": "56756272bea7f8308d8df73a01ead5cd793e3ec7",
+      "bytes": 1359279,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/characters/female-base-v1.mesh.json"
+    },
+    {
+      "path": "assets/models/characters/studio-v1.json.gz",
+      "blob": "482e20fb439c3fbd911d986f0d3ad5fc60160969",
+      "bytes": 9706616,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/characters/studio-v1.json.gz"
+    },
+    {
+      "path": "assets/models/characters/studio-v1.lod.json.gz",
+      "blob": "ed9021ec389d725b88c5ecf73ecce75cbfb0e327",
+      "bytes": 1566611,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/characters/studio-v1.lod.json.gz"
+    },
+    {
+      "path": "assets/models/clothing/baker-boy-cap-v1/README.md",
+      "blob": "3fd45cbddfdbc0919b73fc662595445da6f4dfa8",
+      "bytes": 561,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/baker-boy-cap-v1/README.md"
+    },
+    {
+      "path": "assets/models/clothing/baker-boy-cap-v1/manifest.json",
+      "blob": "d67c1ba5a6c478ac68d91178123fd0d5eb9d8a8a",
+      "bytes": 1108,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/baker-boy-cap-v1/manifest.json"
+    },
+    {
+      "path": "assets/models/clothing/baker-boy-cap-v1/runtime.00.part",
+      "blob": "1a72793f26e39b6434f8f490d62a09e55f485581",
+      "bytes": 400000,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/baker-boy-cap-v1/runtime.00.part"
+    },
+    {
+      "path": "assets/models/clothing/baker-boy-cap-v1/runtime.01.part",
+      "blob": "845c06f09a1483eeda98427a788b8cb4cdc68d91",
+      "bytes": 400000,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/baker-boy-cap-v1/runtime.01.part"
+    },
+    {
+      "path": "assets/models/clothing/baker-boy-cap-v1/runtime.02.part",
+      "blob": "beec64c11e1b67b9f52374eca42d9e589c2fac41",
+      "bytes": 400000,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/baker-boy-cap-v1/runtime.02.part"
+    },
+    {
+      "path": "assets/models/clothing/baker-boy-cap-v1/runtime.03.part",
+      "blob": "958bcdb36d60515be7c65867281ff2b973271838",
+      "bytes": 400000,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/baker-boy-cap-v1/runtime.03.part"
+    },
+    {
+      "path": "assets/models/clothing/baker-boy-cap-v1/runtime.04.part",
+      "blob": "4794eecbb3bf041c1fb3402f963cdde9e5a46492",
+      "bytes": 327308,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/baker-boy-cap-v1/runtime.04.part"
+    },
+    {
+      "path": "assets/models/clothing/pants-v1/manifest.json",
+      "blob": "1d6f945df1153b3fdfe5a2e84bb6ecfa1767bbc5",
+      "bytes": 890,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/pants-v1/manifest.json"
+    },
+    {
+      "path": "assets/models/clothing/pants-v1/pants_female.json.gz",
+      "blob": "fc31dc074a1705fe3ff5f56900be1c4962e9297d",
+      "bytes": 78700,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/pants-v1/pants_female.json.gz"
+    },
+    {
+      "path": "assets/models/clothing/pants-v1/pants_male.json.gz",
+      "blob": "0d22567b8937fbd94e6e92a890687d3d2d1357c7",
+      "bytes": 78821,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/pants-v1/pants_male.json.gz"
+    },
+    {
+      "path": "assets/models/clothing/runtime-bindings-v1.json.gz",
+      "blob": "77d94a53aa770d24555b92c3309b865b1257e186",
+      "bytes": 2145632,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/runtime-bindings-v1.json.gz"
+    },
+    {
+      "path": "assets/models/clothing/shirt-v1/README.md",
+      "blob": "b91377b9234ee9abba1546c658883da06a6dcd62",
+      "bytes": 4774,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/shirt-v1/README.md"
+    },
+    {
+      "path": "assets/models/clothing/shirt-v1/female/indices.u16.b64",
+      "blob": "58d927f37b0612fc726d3f1a31be3602093b60ba",
+      "bytes": 512880,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/shirt-v1/female/indices.u16.b64"
+    },
+    {
+      "path": "assets/models/clothing/shirt-v1/female/meta.json",
+      "blob": "7aac56f86cdb2eaf8f9f9c18dcf28c6692f43570",
+      "bytes": 15026,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/shirt-v1/female/meta.json"
+    },
+    {
+      "path": "assets/models/clothing/shirt-v1/female/positions.f32.b64",
+      "blob": "97f3b492f5323ced962154cd3072cfb7570bbabe",
+      "bytes": 516816,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/shirt-v1/female/positions.f32.b64"
+    },
+    {
+      "path": "assets/models/clothing/shirt-v1/female/reference-body.00.part",
+      "blob": "d762c4e073d53061f5c40f0402640ef58cea8960",
+      "bytes": 450000,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/shirt-v1/female/reference-body.00.part"
+    },
+    {
+      "path": "assets/models/clothing/shirt-v1/female/reference-body.01.part",
+      "blob": "3c87e752ae5922be47835bffba580f3cb573fac3",
+      "bytes": 450000,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/shirt-v1/female/reference-body.01.part"
+    },
+    {
+      "path": "assets/models/clothing/shirt-v1/female/reference-body.02.part",
+      "blob": "e9325ed60f7de652dfa9554a134ae5ae8fb08b93",
+      "bytes": 450000,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/shirt-v1/female/reference-body.02.part"
+    },
+    {
+      "path": "assets/models/clothing/shirt-v1/female/reference-body.03.part",
+      "blob": "bacc64e2dd8aa6064e7ade95cd6a64ea5fce2676",
+      "bytes": 450000,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/shirt-v1/female/reference-body.03.part"
+    },
+    {
+      "path": "assets/models/clothing/shirt-v1/female/reference-body.04.part",
+      "blob": "df91526d073530d17c240bca765e0049671af61e",
+      "bytes": 448016,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/shirt-v1/female/reference-body.04.part"
+    },
+    {
+      "path": "assets/models/clothing/shirt-v1/female/render-patches.json",
+      "blob": "7bb85b962a7252bb744a40aedde1926b41a4caaf",
+      "bytes": 10587,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/shirt-v1/female/render-patches.json"
+    },
+    {
+      "path": "assets/models/clothing/shirt-v1/female/rig.00.part",
+      "blob": "d545d7f0ffab15add01869c97cf0577cce5aa4de",
+      "bytes": 450000,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/shirt-v1/female/rig.00.part"
+    },
+    {
+      "path": "assets/models/clothing/shirt-v1/female/rig.01.part",
+      "blob": "d6a7f049850933be13ce47736aa74caaaf613e3a",
+      "bytes": 450000,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/shirt-v1/female/rig.01.part"
+    },
+    {
+      "path": "assets/models/clothing/shirt-v1/female/rig.02.part",
+      "blob": "999c25e1cbb9cb75af2f8200346cb0804f52e593",
+      "bytes": 52824,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/shirt-v1/female/rig.02.part"
+    },
+    {
+      "path": "assets/models/clothing/shirt-v1/female/runtime.00.part",
+      "blob": "6ed1f9ea28227c7edd5fe176830836ef7e588e82",
+      "bytes": 400000,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/shirt-v1/female/runtime.00.part"
+    },
+    {
+      "path": "assets/models/clothing/shirt-v1/female/runtime.01.part",
+      "blob": "7c4b219412c3587c217f5c8e1996ad0511fde363",
+      "bytes": 400000,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/shirt-v1/female/runtime.01.part"
+    },
+    {
+      "path": "assets/models/clothing/shirt-v1/female/runtime.02.part",
+      "blob": "8ea4c8fad0057d71c7c5a4b1fc3639a726c02d64",
+      "bytes": 400000,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/shirt-v1/female/runtime.02.part"
+    },
+    {
+      "path": "assets/models/clothing/shirt-v1/female/runtime.03.part",
+      "blob": "0ebae11396868481040e8f210d03727a530b1d52",
+      "bytes": 400000,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/shirt-v1/female/runtime.03.part"
+    },
+    {
+      "path": "assets/models/clothing/shirt-v1/female/runtime.04.part",
+      "blob": "7f8476f1d3b816931da58e0bec4be90dc2d3831d",
+      "bytes": 400000,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/shirt-v1/female/runtime.04.part"
+    },
+    {
+      "path": "assets/models/clothing/shirt-v1/female/runtime.05.part",
+      "blob": "c00e4c9ed557f8daee20be51f678c3e0443479a0",
+      "bytes": 400000,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/shirt-v1/female/runtime.05.part"
+    },
+    {
+      "path": "assets/models/clothing/shirt-v1/female/runtime.06.part",
+      "blob": "86217e6b6f200874e2538fe7f9b8c213f84b63b3",
+      "bytes": 61216,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/shirt-v1/female/runtime.06.part"
+    },
+    {
+      "path": "assets/models/clothing/shirt-v1/female/runtime.json",
+      "blob": "bbe9cbd641c391b49ee699c20365e02864f5c93c",
+      "bytes": 3159,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/shirt-v1/female/runtime.json"
+    },
+    {
+      "path": "assets/models/clothing/shirt-v1/male/indices.u16.b64",
+      "blob": "d429c2f50dcf7d6a789f6f52db0952051d289cb5",
+      "bytes": 323456,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/shirt-v1/male/indices.u16.b64"
+    },
+    {
+      "path": "assets/models/clothing/shirt-v1/male/meta.json",
+      "blob": "77f4182d034e6f974ca53222edb4388122048ce6",
+      "bytes": 7533,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/shirt-v1/male/meta.json"
+    },
+    {
+      "path": "assets/models/clothing/shirt-v1/male/positions.f32.b64",
+      "blob": "1df7754349785525f7f70b7478711550763fb4bd",
+      "bytes": 326144,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/shirt-v1/male/positions.f32.b64"
+    },
+    {
+      "path": "assets/models/clothing/shirt-v1/male/reference-body.00.part",
+      "blob": "7ef3841d503152d7aca628b17c8c884cb4c2e777",
+      "bytes": 450000,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/shirt-v1/male/reference-body.00.part"
+    },
+    {
+      "path": "assets/models/clothing/shirt-v1/male/reference-body.01.part",
+      "blob": "924906b721dd260c155f779dce5ebec0db68e670",
+      "bytes": 450000,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/shirt-v1/male/reference-body.01.part"
+    },
+    {
+      "path": "assets/models/clothing/shirt-v1/male/reference-body.02.part",
+      "blob": "2860dd267fc65a1fc303cb25b839cfba74d4dfc6",
+      "bytes": 450000,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/shirt-v1/male/reference-body.02.part"
+    },
+    {
+      "path": "assets/models/clothing/shirt-v1/male/reference-body.03.part",
+      "blob": "c61e637adae94ac0178772407dee96c05e6c2215",
+      "bytes": 450000,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/shirt-v1/male/reference-body.03.part"
+    },
+    {
+      "path": "assets/models/clothing/shirt-v1/male/reference-body.04.part",
+      "blob": "2a7d6336d22deb05b309ecaf6920071742fbc0ae",
+      "bytes": 450000,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/shirt-v1/male/reference-body.04.part"
+    },
+    {
+      "path": "assets/models/clothing/shirt-v1/male/reference-body.05.part",
+      "blob": "638a42db4ff3688f83069f373b68b02793a33d26",
+      "bytes": 450000,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/shirt-v1/male/reference-body.05.part"
+    },
+    {
+      "path": "assets/models/clothing/shirt-v1/male/reference-body.06.part",
+      "blob": "1c7b3569f892c0cb09a95f0241b24ed9b1d66385",
+      "bytes": 100564,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/shirt-v1/male/reference-body.06.part"
+    },
+    {
+      "path": "assets/models/clothing/shirt-v1/male/render-patches.json",
+      "blob": "411b043d35f77de20b16f89b7c39d14069866b25",
+      "bytes": 10654,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/shirt-v1/male/render-patches.json"
+    },
+    {
+      "path": "assets/models/clothing/shirt-v1/male/rig.00.part",
+      "blob": "f3ef55133805b12baea3c70a0ccdcad5858b431f",
+      "bytes": 450000,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/shirt-v1/male/rig.00.part"
+    },
+    {
+      "path": "assets/models/clothing/shirt-v1/male/rig.01.part",
+      "blob": "6cf45d363202d398c0d760bc834d8a7f3b705f88",
+      "bytes": 450000,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/shirt-v1/male/rig.01.part"
+    },
+    {
+      "path": "assets/models/clothing/shirt-v1/male/rig.02.part",
+      "blob": "9d6102207035be3060df406adf62f9607966ed5b",
+      "bytes": 450000,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/shirt-v1/male/rig.02.part"
+    },
+    {
+      "path": "assets/models/clothing/shirt-v1/male/rig.03.part",
+      "blob": "4c2ff0b4d1b736c44129fe8698d9d91bd03b7d6e",
+      "bytes": 105405,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/shirt-v1/male/rig.03.part"
+    },
+    {
+      "path": "assets/models/clothing/shirt-v1/male/runtime.00.part",
+      "blob": "272dbdb7c3478524cd89bd327e8f184d0e485c47",
+      "bytes": 400000,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/shirt-v1/male/runtime.00.part"
+    },
+    {
+      "path": "assets/models/clothing/shirt-v1/male/runtime.01.part",
+      "blob": "3e16a363e2161bbb0a8f35830ace75cedb899d4c",
+      "bytes": 400000,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/shirt-v1/male/runtime.01.part"
+    },
+    {
+      "path": "assets/models/clothing/shirt-v1/male/runtime.02.part",
+      "blob": "f7c63a5aac37e5b63c6d4ea1e116e817e5a95cc4",
+      "bytes": 400000,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/shirt-v1/male/runtime.02.part"
+    },
+    {
+      "path": "assets/models/clothing/shirt-v1/male/runtime.03.part",
+      "blob": "c68656296be15b55e408edcd66834f01a3201368",
+      "bytes": 320144,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/shirt-v1/male/runtime.03.part"
+    },
+    {
+      "path": "assets/models/clothing/shirt-v1/male/runtime.json",
+      "blob": "86a2b4e72277e5245ce870b019afe7412d715854",
+      "bytes": 3019,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/shirt-v1/male/runtime.json"
+    },
+    {
+      "path": "assets/models/clothing/shirt-v1/manifest.json",
+      "blob": "2e11a5bf1e244cd92593455ac3826ef59d8e66e7",
+      "bytes": 3246,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/shirt-v1/manifest.json"
+    },
+    {
+      "path": "assets/models/clothing/shirt-v1/reference-template.html",
+      "blob": "436261e6952e190b5901207ccd9922748899be3d",
+      "bytes": 56090,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/clothing/shirt-v1/reference-template.html"
+    },
+    {
+      "path": "assets/models/ecology-prototypes/beach-morning-glory.glb",
+      "blob": "c4f0d212180939db781ec8c227b1945fa6c9dfd7",
+      "bytes": 117796,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/ecology-prototypes/beach-morning-glory.glb"
+    },
+    {
+      "path": "assets/models/ecology-prototypes/green-thread-moss.glb",
+      "blob": "c75677d1e987a7e06e12ace81dd90eba4f6a4a08",
+      "bytes": 112076,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/ecology-prototypes/green-thread-moss.glb"
+    },
+    {
+      "path": "assets/models/ecology-prototypes/purple-bell.glb",
+      "blob": "92723b3c28bc26ece16964463dbafa49560ff0f3",
+      "bytes": 241776,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/ecology-prototypes/purple-bell.glb"
+    },
+    {
+      "path": "assets/models/ecology-prototypes/roadside-mugwort.glb",
+      "blob": "6f848385cf1b9665ebd3f450d69ebed4634d86c4",
+      "bytes": 107968,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/ecology-prototypes/roadside-mugwort.glb"
+    },
+    {
+      "path": "assets/models/ecology-prototypes/round-clover.glb",
+      "blob": "d93900478ee390a7b43c92e39539fbb2dac05e0b",
+      "bytes": 171472,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/ecology-prototypes/round-clover.glb"
+    },
+    {
+      "path": "assets/models/ecology-prototypes/shade-fern.glb",
+      "blob": "7bd783775a69df60a6db6e8b8d1a0cd9d02dd59b",
+      "bytes": 259160,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/ecology-prototypes/shade-fern.glb"
+    },
+    {
+      "path": "assets/models/ecology-prototypes/spring-cattail.glb",
+      "blob": "7b30220bf91c766f3f20e8c3d2c4fdead2008e21",
+      "bytes": 134584,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/ecology-prototypes/spring-cattail.glb"
+    },
+    {
+      "path": "assets/models/ecology-prototypes/stone-sawgrass.glb",
+      "blob": "f501e29f5a5114ae0080c44b3b299accd8664e97",
+      "bytes": 25700,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/ecology-prototypes/stone-sawgrass.glb"
+    },
+    {
+      "path": "assets/models/ecology-prototypes/water-reed.glb",
+      "blob": "09e787143817ad572b50346b907a9fe439106e80",
+      "bytes": 207156,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/ecology-prototypes/water-reed.glb"
+    },
+    {
+      "path": "assets/models/ecology-prototypes/wave-cap-mushroom.glb",
+      "blob": "3ad3b3e3ba2f33dd9484af622bc020cf84059257",
+      "bytes": 123088,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/ecology-prototypes/wave-cap-mushroom.glb"
+    },
+    {
+      "path": "assets/models/skeleton/skeleton_guard.glb",
+      "blob": "d4c70814a1948bd7b72396d16f4ccda54a600a43",
+      "bytes": 512440,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/skeleton/skeleton_guard.glb"
+    },
+    {
+      "path": "assets/models/skeleton/skeleton_guard_ivory.glb",
+      "blob": "d5796859590ce42fe637bb4c035144bf66d54d91",
+      "bytes": 512576,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/skeleton/skeleton_guard_ivory.glb"
+    },
+    {
+      "path": "assets/models/skeleton/skeleton_high_field.glb",
+      "blob": "385f63bc0cc54e217dc4961bad0c290545a48d67",
+      "bytes": 513220,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/skeleton/skeleton_high_field.glb"
+    },
+    {
+      "path": "assets/models/skeleton/skeleton_low_field.glb",
+      "blob": "61291bcbe21e2ab09447016fa85cf6579e405aed",
+      "bytes": 512612,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/skeleton/skeleton_low_field.glb"
+    },
+    {
+      "path": "assets/models/skeleton/skeleton_mid_field.glb",
+      "blob": "5d6ce56a685b9847a4ba756a6b929bd75d8fcf5d",
+      "bytes": 512800,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/skeleton/skeleton_mid_field.glb"
+    },
+    {
+      "path": "assets/models/weapons/Chojii.glb",
+      "blob": "6708039fb056c6a979f3010f0b76898f94caffe8",
+      "bytes": 338556,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/weapons/Chojii.glb"
+    },
+    {
+      "path": "assets/models/weapons/Windflower.glb",
+      "blob": "da713e189b204073476a584c0939a6ba78e8348a",
+      "bytes": 637520,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/weapons/Windflower.glb"
+    },
+    {
+      "path": "assets/models/weapons/skeleton_archer_bow.glb",
+      "blob": "d3b298c279fe9a606961997beba23eaa3a8f9598",
+      "bytes": 195884,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/weapons/skeleton_archer_bow.glb"
+    },
+    {
+      "path": "assets/models/weapons/skeleton_king_open_grimoire.glb",
+      "blob": "b95358349b4a570337882621afcffba57750ec62",
+      "bytes": 332824,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/weapons/skeleton_king_open_grimoire.glb"
+    },
+    {
+      "path": "assets/models/weapons/skeleton_mage_staff.glb",
+      "blob": "80a7bab05458280a98c85a3c32a7d1e7e3ef38a9",
+      "bytes": 145972,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/weapons/skeleton_mage_staff.glb"
+    },
+    {
+      "path": "assets/models/weapons/skeleton_soldier_sword.glb",
+      "blob": "ac7e2d360f0598bc643776a551bb4158ad5e6aa9",
+      "bytes": 126496,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/weapons/skeleton_soldier_sword.glb"
+    },
+    {
+      "path": "assets/models/weapons/training_bow_v3.glb",
+      "blob": "7aed3322a5ff2b1e8db8cd7261b8b0c54dc95304",
+      "bytes": 1009236,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/weapons/training_bow_v3.glb"
+    },
+    {
+      "path": "assets/models/weapons/training_greatsword_v3.glb",
+      "blob": "bbc340b97e26e599c21dc15aa4648794a13499e5",
+      "bytes": 632896,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/weapons/training_greatsword_v3.glb"
+    },
+    {
+      "path": "assets/models/weapons/training_staff_v3.glb",
+      "blob": "36e8b5ed70d2111889b7d4b3b2470d6ff5ea0ad1",
+      "bytes": 890976,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/weapons/training_staff_v3.glb"
+    },
+    {
+      "path": "assets/models/weapons/training_sword_v2.glb",
+      "blob": "db3472425a5e2c840ea9c968edb1e4ca111e069a",
+      "bytes": 644036,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/models/weapons/training_sword_v2.glb"
+    },
+    {
+      "path": "assets/motions/claude-v1/carry.json",
+      "blob": "20607ab989af2641354f26a1fa5126bc3c9583d4",
+      "bytes": 55086,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/motions/claude-v1/carry.json"
+    },
+    {
+      "path": "assets/motions/claude-v1/combat.json",
+      "blob": "d12b3a8084bfd28cde94034f47c552463aa1f368",
+      "bytes": 69072,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/motions/claude-v1/combat.json"
+    },
+    {
+      "path": "assets/motions/claude-v1/life.json",
+      "blob": "1a5a59fc4baec2ebb00f9661fd2222c6dd4a8f7d",
+      "bytes": 63748,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/motions/claude-v1/life.json"
+    },
+    {
+      "path": "assets/motions/claude-v1/manifest.json",
+      "blob": "3e2a7aaf49deee8903c3141d0e96e5d7d7daa3d6",
+      "bytes": 2785,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/motions/claude-v1/manifest.json"
+    },
+    {
+      "path": "assets/motions/claude-v1/overlays.json",
+      "blob": "f0b6728a5c50a88745b66e7859d2f9edec4d8f5a",
+      "bytes": 18600,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/motions/claude-v1/overlays.json"
+    },
+    {
+      "path": "assets/motions/claude-v1/reactions.json",
+      "blob": "8d8e214364ba5b1b5408eaa7453c0c8e199e152a",
+      "bytes": 228008,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/motions/claude-v1/reactions.json"
+    },
+    {
+      "path": "assets/motions/claude-v1/social.json",
+      "blob": "2df40fae96540529bcb9a86f4b8c1379ea6bd948",
+      "bytes": 34066,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/motions/claude-v1/social.json"
+    },
+    {
+      "path": "assets/motions/claude-v1/stances.json",
+      "blob": "706d305ecbde4f6141f926e0cef447f9dcd2a5d6",
+      "bytes": 7573,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/motions/claude-v1/stances.json"
+    },
+    {
+      "path": "assets/pwa-icon-192.png",
+      "blob": "a9410d5eea440bf5aea2fb4cad2a1bac33e134e2",
+      "bytes": 18716,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/pwa-icon-192.png"
+    },
+    {
+      "path": "assets/pwa-icon-512.png",
+      "blob": "c523251a42efe84bcde3d827ebebd49f2f86a4d9",
+      "bytes": 131686,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/pwa-icon-512.png"
+    },
+    {
+      "path": "assets/pwa-icon.svg",
+      "blob": "0f6c0750ee95a6163c4d63ec8822f177b089a05e",
+      "bytes": 426,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/pwa-icon.svg"
+    },
+    {
+      "path": "assets/textures/architecture/broken-color-v1/brass.png",
+      "blob": "60d78522e9a05791bbb351b373d26224b6842c75",
+      "bytes": 50355,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/textures/architecture/broken-color-v1/brass.png"
+    },
+    {
+      "path": "assets/textures/architecture/broken-color-v1/cloth.png",
+      "blob": "5e95fa00fd2b35e6e1cd504c16b2ff684899fe5d",
+      "bytes": 149225,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/textures/architecture/broken-color-v1/cloth.png"
+    },
+    {
+      "path": "assets/textures/architecture/broken-color-v1/glass.png",
+      "blob": "d759e669f935761b8a20c5bac85f6e8b5c5e98cb",
+      "bytes": 28286,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/textures/architecture/broken-color-v1/glass.png"
+    },
+    {
+      "path": "assets/textures/architecture/broken-color-v1/iron.png",
+      "blob": "13ca500c220d906ff0b5f71da421ac03a938573c",
+      "bytes": 28431,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/textures/architecture/broken-color-v1/iron.png"
+    },
+    {
+      "path": "assets/textures/architecture/broken-color-v1/plaster.png",
+      "blob": "3ef7eeb9320a1d32b5afbb0f113faeb60bc3b64e",
+      "bytes": 36413,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/textures/architecture/broken-color-v1/plaster.png"
+    },
+    {
+      "path": "assets/textures/architecture/broken-color-v1/stone.png",
+      "blob": "6c10ad127928271aeb008b393be38792b5816ffb",
+      "bytes": 33533,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/textures/architecture/broken-color-v1/stone.png"
+    },
+    {
+      "path": "assets/textures/architecture/broken-color-v1/tile.png",
+      "blob": "a22d03fba14fb57fb4d4cbc176ff532ff042bad5",
+      "bytes": 29153,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/textures/architecture/broken-color-v1/tile.png"
+    },
+    {
+      "path": "assets/textures/architecture/broken-color-v1/wood.png",
+      "blob": "ce89e286ba4131475c6cdae2a7fb5b3b788f1a8d",
+      "bytes": 32013,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/textures/architecture/broken-color-v1/wood.png"
+    },
+    {
+      "path": "assets/ui-icons.svg",
+      "blob": "f62d53bb289861124e34c37fd943dc212e919804",
+      "bytes": 10220,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/ui-icons.svg"
+    },
+    {
+      "path": "assets/ui/items/aether_petal.webp",
+      "blob": "9cca5d50c3ee998b541b4f1a701ffe937862541e",
+      "bytes": 708,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/ui/items/aether_petal.webp"
+    },
+    {
+      "path": "assets/ui/items/apprentice_dagger.webp",
+      "blob": "40b4baae8be02f6a83574037be197a6a58750542",
+      "bytes": 1716,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/ui/items/apprentice_dagger.webp"
+    },
+    {
+      "path": "assets/ui/items/clear_crystal.webp",
+      "blob": "f18c0c31df037729ad9bb71c76113858d826c9f1",
+      "bytes": 2706,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/ui/items/clear_crystal.webp"
+    },
+    {
+      "path": "assets/ui/items/field_herb.webp",
+      "blob": "514a38dec8de973fcf9ec76cb88d47443fda7cd2",
+      "bytes": 1484,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/ui/items/field_herb.webp"
+    },
+    {
+      "path": "assets/ui/items/mist_star.webp",
+      "blob": "fa6afc55f1b2c0b5c7481f2ad1025a6eb6ff9df9",
+      "bytes": 1898,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/ui/items/mist_star.webp"
+    },
+    {
+      "path": "assets/ui/items/pine_cap.webp",
+      "blob": "67f689c189d28941418779155c28882581a73dac",
+      "bytes": 2424,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/ui/items/pine_cap.webp"
+    },
+    {
+      "path": "assets/ui/items/river_pebble.webp",
+      "blob": "b75e3a5d74ed99da344f4f9bd4a6a799f385f0b2",
+      "bytes": 1752,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/ui/items/river_pebble.webp"
+    },
+    {
+      "path": "assets/ui/items/roadside_mugwort.webp",
+      "blob": "4d96f6b6fddb711efcb5a58f85b43e18a8216a4e",
+      "bytes": 1408,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/ui/items/roadside_mugwort.webp"
+    },
+    {
+      "path": "assets/ui/items/round_clover.webp",
+      "blob": "e3e9152b8d0fc73ace5a3a7b70b780f5f8bba41c",
+      "bytes": 1486,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/ui/items/round_clover.webp"
+    },
+    {
+      "path": "assets/ui/items/salt_star_herb.webp",
+      "blob": "dcd6faf7af38ca99419f426419c966f96d87ef9c",
+      "bytes": 1802,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/ui/items/salt_star_herb.webp"
+    },
+    {
+      "path": "assets/ui/items/seashell.webp",
+      "blob": "b4e27a9738b2e951487584758b04cf70b87870b8",
+      "bytes": 1756,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/ui/items/seashell.webp"
+    },
+    {
+      "path": "assets/ui/items/skeleton_archer_bow.webp",
+      "blob": "6f8d74f2e38b8bae9fd005afd8c769c08fad797e",
+      "bytes": 2440,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/ui/items/skeleton_archer_bow.webp"
+    },
+    {
+      "path": "assets/ui/items/skeleton_king_open_grimoire.webp",
+      "blob": "4c8c3f42362444723cab5c6526230fc63ef07285",
+      "bytes": 2550,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/ui/items/skeleton_king_open_grimoire.webp"
+    },
+    {
+      "path": "assets/ui/items/skeleton_mage_staff.webp",
+      "blob": "1395abb8416f4d9bffdd5f8d01fed91046d8cece",
+      "bytes": 1896,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/ui/items/skeleton_mage_staff.webp"
+    },
+    {
+      "path": "assets/ui/items/skeleton_soldier_sword.webp",
+      "blob": "ce1219f54e4b3334ece226d16ed16b20f860cbe6",
+      "bytes": 2156,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/ui/items/skeleton_soldier_sword.webp"
+    },
+    {
+      "path": "assets/ui/items/sunpetal.webp",
+      "blob": "b15dc53df5719fe34da921271b203fa863678c74",
+      "bytes": 1842,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/ui/items/sunpetal.webp"
+    },
+    {
+      "path": "assets/ui/items/training_bow.webp",
+      "blob": "2b31cd64ec33171dee06e807e7d5de1a2cc1d5bd",
+      "bytes": 1776,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/ui/items/training_bow.webp"
+    },
+    {
+      "path": "assets/ui/items/training_greatsword.webp",
+      "blob": "f9c938afcd4111d7266cd0b584fb64e6242f73e8",
+      "bytes": 2140,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/ui/items/training_greatsword.webp"
+    },
+    {
+      "path": "assets/ui/items/training_sword.webp",
+      "blob": "07ab896bd3c322ac11fc0f5c131102d830d0ea06",
+      "bytes": 1998,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/ui/items/training_sword.webp"
+    },
+    {
+      "path": "assets/ui/items/training_wand.webp",
+      "blob": "a0d5ed82c5ea5024a473c690880e5d434822019b",
+      "bytes": 1772,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/ui/items/training_wand.webp"
+    },
+    {
+      "path": "assets/ui/items/wave_cap_mushroom.webp",
+      "blob": "00870841e6695e38239393d1ccdeda68eb118ad8",
+      "bytes": 2212,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/ui/items/wave_cap_mushroom.webp"
+    },
+    {
+      "path": "assets/ui/items/wind_blossom.webp",
+      "blob": "c41b407d5beaf4c97c55676eff569bd45168bab1",
+      "bytes": 1834,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/ui/items/wind_blossom.webp"
+    },
+    {
+      "path": "assets/ui/items/woodcutter_axe.webp",
+      "blob": "6ef62089f34a980309a1660d89867edc7a603fca",
+      "bytes": 1344,
+      "kind": "asset-directory",
+      "disposition": "retain",
+      "currentPath": "assets/ui/items/woodcutter_axe.webp"
+    },
+    {
+      "path": "docs/eye-comparison.png",
+      "blob": "a5a9cc6a2a42d2b55530ea5d3f0684ce0ab42e2d",
+      "bytes": 289136,
+      "kind": "reference-media",
+      "disposition": "retain",
+      "currentPath": "docs/eye-comparison.png"
+    },
+    {
+      "path": "docs/references/skeleton-proportions/body-targets.json",
+      "blob": "1553b02f3e4e28775b556ef86d5ff28d6df88c88",
+      "bytes": 3254,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "docs/references/skeleton-proportions/body-targets.json"
+    },
+    {
+      "path": "docs/references/skeleton-proportions/high-annotated-comparison.png",
+      "blob": "41d5bda7356299de582d222ad188ba2a2594bd6f",
+      "bytes": 3111663,
+      "kind": "reference-media",
+      "disposition": "retain",
+      "currentPath": "docs/references/skeleton-proportions/high-annotated-comparison.png"
+    },
+    {
+      "path": "docs/references/skeleton-proportions/high-annotated-pass1.mjs",
+      "blob": "b407f8f8effe6ec108ee10dd3d9d57e8f91b315a",
+      "bytes": 15820,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "docs/references/skeleton-proportions/high-annotated-pass1.mjs"
+    },
+    {
+      "path": "docs/references/skeleton-proportions/high-annotated-refine.mjs",
+      "blob": "f53ac3e27fc74659c2ac3a7d2f73d7eddfff4c9f",
+      "bytes": 15992,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "docs/references/skeleton-proportions/high-annotated-refine.mjs"
+    },
+    {
+      "path": "docs/references/skeleton-proportions/high-eight-head-comparison.png",
+      "blob": "7e5d0ee58036a954fddb2be4b9c40cf874f304fd",
+      "bytes": 1260913,
+      "kind": "reference-media",
+      "disposition": "retain",
+      "currentPath": "docs/references/skeleton-proportions/high-eight-head-comparison.png"
+    },
+    {
+      "path": "docs/references/skeleton-proportions/high-eight-head.mjs",
+      "blob": "725a311a140d99e00230f56ccc17192ee59778bc",
+      "bytes": 10498,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "docs/references/skeleton-proportions/high-eight-head.mjs"
+    },
+    {
+      "path": "docs/references/skeleton-proportions/high-form-comparison.png",
+      "blob": "55779533af1801a08d94fc08619dea63ed6c4631",
+      "bytes": 1485928,
+      "kind": "reference-media",
+      "disposition": "retain",
+      "currentPath": "docs/references/skeleton-proportions/high-form-comparison.png"
+    },
+    {
+      "path": "docs/references/skeleton-proportions/high-form-tier-comparison.png",
+      "blob": "9214a11136cd0c67aadf3692cdcc263cc762a786",
+      "bytes": 1485928,
+      "kind": "reference-media",
+      "disposition": "retain",
+      "currentPath": "docs/references/skeleton-proportions/high-form-tier-comparison.png"
+    },
+    {
+      "path": "docs/references/skeleton-proportions/high-form.mjs",
+      "blob": "ab020580862b1f17ad0b322a6e54f0b56ce01494",
+      "bytes": 12247,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "docs/references/skeleton-proportions/high-form.mjs"
+    },
+    {
+      "path": "docs/references/skeleton-proportions/high-painterly-comparison.png",
+      "blob": "c9b21f980c99690abf6f6ace896f29272a93b770",
+      "bytes": 2080273,
+      "kind": "reference-media",
+      "disposition": "retain",
+      "currentPath": "docs/references/skeleton-proportions/high-painterly-comparison.png"
+    },
+    {
+      "path": "docs/references/skeleton-proportions/high-painterly.mjs",
+      "blob": "9e10b5e95a4570b5c55ae9e336030410a9d99f61",
+      "bytes": 9216,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "docs/references/skeleton-proportions/high-painterly.mjs"
+    },
+    {
+      "path": "docs/references/skeleton-proportions/high-reference-comparison.png",
+      "blob": "96c9bf0986e2cb0851df5775b2283552277068d9",
+      "bytes": 3111663,
+      "kind": "reference-media",
+      "disposition": "retain",
+      "currentPath": "docs/references/skeleton-proportions/high-reference-comparison.png"
+    },
+    {
+      "path": "docs/references/skeleton-proportions/high-reference-pass1.mjs",
+      "blob": "88f891633f0130f3c56388ccea19998ab5a16f55",
+      "bytes": 17176,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "docs/references/skeleton-proportions/high-reference-pass1.mjs"
+    },
+    {
+      "path": "docs/references/skeleton-proportions/high-reference-pass1.png",
+      "blob": "454ad143c8a4964640ff29165af0ee84a9479c42",
+      "bytes": 3111663,
+      "kind": "reference-media",
+      "disposition": "retain",
+      "currentPath": "docs/references/skeleton-proportions/high-reference-pass1.png"
+    },
+    {
+      "path": "docs/references/skeleton-proportions/high-reference-refine.mjs",
+      "blob": "c737e6bacee09c3565ec2ff74b148aeee09f0855",
+      "bytes": 17436,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "docs/references/skeleton-proportions/high-reference-refine.mjs"
+    },
+    {
+      "path": "docs/references/skeleton-proportions/low-mid-minor-comparison.png",
+      "blob": "9efd6f10123aa89d5d13fa37927fbe2be80bea0d",
+      "bytes": 1485928,
+      "kind": "reference-media",
+      "disposition": "retain",
+      "currentPath": "docs/references/skeleton-proportions/low-mid-minor-comparison.png"
+    },
+    {
+      "path": "docs/references/skeleton-proportions/mid-femur-comparison.png",
+      "blob": "9f476d4c613a3b6cca67fe8df0273ff7f2763940",
+      "bytes": 1485928,
+      "kind": "reference-media",
+      "disposition": "retain",
+      "currentPath": "docs/references/skeleton-proportions/mid-femur-comparison.png"
+    },
+    {
+      "path": "docs/references/skeleton-proportions/mid-femur.mjs",
+      "blob": "63306218c69e8c268ba5e2aa1c55b14d1aed5074",
+      "bytes": 9925,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "docs/references/skeleton-proportions/mid-femur.mjs"
+    },
+    {
+      "path": "docs/references/skeleton-proportions/mid-proportion-comparison.png",
+      "blob": "6716641b78ba4d660960c641c175b897eb258bd1",
+      "bytes": 1215698,
+      "kind": "reference-media",
+      "disposition": "retain",
+      "currentPath": "docs/references/skeleton-proportions/mid-proportion-comparison.png"
+    },
+    {
+      "path": "docs/references/skeleton-proportions/mid-proportion.mjs",
+      "blob": "2ed7e3a4d8815d089c71e5ecb7b6d4ee3df63956",
+      "bytes": 5450,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "docs/references/skeleton-proportions/mid-proportion.mjs"
+    },
+    {
+      "path": "docs/references/skeleton-proportions/mid-study-comparison.png",
+      "blob": "a9af9f8042ce4adbe38e84a143c9da604515a1a2",
+      "bytes": 1664053,
+      "kind": "reference-media",
+      "disposition": "retain",
+      "currentPath": "docs/references/skeleton-proportions/mid-study-comparison.png"
+    },
+    {
+      "path": "docs/references/skeleton-proportions/mid-study.mjs",
+      "blob": "7bfb5e1ca122cbb3df86664631ac3eafe6b78973",
+      "bytes": 5672,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "docs/references/skeleton-proportions/mid-study.mjs"
+    },
+    {
+      "path": "docs/references/skeleton-proportions/skeleton_high_annotated.glb",
+      "blob": "08a7da820bd0917b03a37692d47426bf97938b7a",
+      "bytes": 512880,
+      "kind": "reference-media",
+      "disposition": "retain",
+      "currentPath": "docs/references/skeleton-proportions/skeleton_high_annotated.glb"
+    },
+    {
+      "path": "docs/references/skeleton-proportions/skeleton_high_annotated_pass1.glb",
+      "blob": "a5454316cf926bd0e1c67621e8c54592b7957aad",
+      "bytes": 512876,
+      "kind": "reference-media",
+      "disposition": "retain",
+      "currentPath": "docs/references/skeleton-proportions/skeleton_high_annotated_pass1.glb"
+    },
+    {
+      "path": "docs/references/skeleton-proportions/skeleton_high_eight_head.glb",
+      "blob": "1cf90fedd36816f35e9110ad887d375ad96017bb",
+      "bytes": 512940,
+      "kind": "reference-media",
+      "disposition": "retain",
+      "currentPath": "docs/references/skeleton-proportions/skeleton_high_eight_head.glb"
+    },
+    {
+      "path": "docs/references/skeleton-proportions/skeleton_high_form.glb",
+      "blob": "385f63bc0cc54e217dc4961bad0c290545a48d67",
+      "bytes": 513220,
+      "kind": "reference-media",
+      "disposition": "retain",
+      "currentPath": "docs/references/skeleton-proportions/skeleton_high_form.glb"
+    },
+    {
+      "path": "docs/references/skeleton-proportions/skeleton_high_form_pass1.glb",
+      "blob": "c55d0e266f9d05ccae420347b69fa1e81f9f9d8b",
+      "bytes": 513240,
+      "kind": "reference-media",
+      "disposition": "retain",
+      "currentPath": "docs/references/skeleton-proportions/skeleton_high_form_pass1.glb"
+    },
+    {
+      "path": "docs/references/skeleton-proportions/skeleton_high_painterly_1.glb",
+      "blob": "37b13d8f519db528c9d1653f9abd6c5e92bf0b9a",
+      "bytes": 513272,
+      "kind": "reference-media",
+      "disposition": "retain",
+      "currentPath": "docs/references/skeleton-proportions/skeleton_high_painterly_1.glb"
+    },
+    {
+      "path": "docs/references/skeleton-proportions/skeleton_high_painterly_2.glb",
+      "blob": "8a3388f400336b0c1c6cc4f599f826d970ab27fa",
+      "bytes": 513272,
+      "kind": "reference-media",
+      "disposition": "retain",
+      "currentPath": "docs/references/skeleton-proportions/skeleton_high_painterly_2.glb"
+    },
+    {
+      "path": "docs/references/skeleton-proportions/skeleton_high_proportion.glb",
+      "blob": "1047a138a9dac2cfa3260c626b37dc58fc92a1ca",
+      "bytes": 512876,
+      "kind": "reference-media",
+      "disposition": "retain",
+      "currentPath": "docs/references/skeleton-proportions/skeleton_high_proportion.glb"
+    },
+    {
+      "path": "docs/references/skeleton-proportions/skeleton_high_reference.glb",
+      "blob": "bbf91f280f6d1715a78283e8bc27ce434c9f16f9",
+      "bytes": 512768,
+      "kind": "reference-media",
+      "disposition": "retain",
+      "currentPath": "docs/references/skeleton-proportions/skeleton_high_reference.glb"
+    },
+    {
+      "path": "docs/references/skeleton-proportions/skeleton_high_reference_pass1.glb",
+      "blob": "bf52e49cb5e380747f69f206aa71183901ec58ec",
+      "bytes": 512756,
+      "kind": "reference-media",
+      "disposition": "retain",
+      "currentPath": "docs/references/skeleton-proportions/skeleton_high_reference_pass1.glb"
+    },
+    {
+      "path": "docs/references/skeleton-proportions/skeleton_low_minor.glb",
+      "blob": "61291bcbe21e2ab09447016fa85cf6579e405aed",
+      "bytes": 512612,
+      "kind": "reference-media",
+      "disposition": "retain",
+      "currentPath": "docs/references/skeleton-proportions/skeleton_low_minor.glb"
+    },
+    {
+      "path": "docs/references/skeleton-proportions/skeleton_low_proportion.glb",
+      "blob": "870aa9c58c4ff35a11d78bad828dfcf2af6f6b31",
+      "bytes": 512560,
+      "kind": "reference-media",
+      "disposition": "retain",
+      "currentPath": "docs/references/skeleton-proportions/skeleton_low_proportion.glb"
+    },
+    {
+      "path": "docs/references/skeleton-proportions/skeleton_mid_femur.glb",
+      "blob": "5d6ce56a685b9847a4ba756a6b929bd75d8fcf5d",
+      "bytes": 512800,
+      "kind": "reference-media",
+      "disposition": "retain",
+      "currentPath": "docs/references/skeleton-proportions/skeleton_mid_femur.glb"
+    },
+    {
+      "path": "docs/references/skeleton-proportions/skeleton_mid_minor.glb",
+      "blob": "a2460ec6427c7512374cf11ad9e942b4ec55965f",
+      "bytes": 512832,
+      "kind": "reference-media",
+      "disposition": "retain",
+      "currentPath": "docs/references/skeleton-proportions/skeleton_mid_minor.glb"
+    },
+    {
+      "path": "docs/references/skeleton-proportions/skeleton_mid_proportion.glb",
+      "blob": "3869a9d4330f1c30fef616b9209680972da4400f",
+      "bytes": 512752,
+      "kind": "reference-media",
+      "disposition": "retain",
+      "currentPath": "docs/references/skeleton-proportions/skeleton_mid_proportion.glb"
+    },
+    {
+      "path": "docs/references/skeleton-proportions/skeleton_mid_study.glb",
+      "blob": "befac54ea668d95ecdfd8e847afe15c698899ed1",
+      "bytes": 512804,
+      "kind": "reference-media",
+      "disposition": "retain",
+      "currentPath": "docs/references/skeleton-proportions/skeleton_mid_study.glb"
+    },
+    {
+      "path": "docs/references/skeleton-proportions/tier-femur-comparison.png",
+      "blob": "84dd5df6a8c4e364ce71dc188c99237d83e345cc",
+      "bytes": 1485928,
+      "kind": "reference-media",
+      "disposition": "retain",
+      "currentPath": "docs/references/skeleton-proportions/tier-femur-comparison.png"
+    },
+    {
+      "path": "docs/references/skeleton-proportions/tier-minor-comparison.png",
+      "blob": "c2f7af67fe1a03946adaeca0056880a23d54fc67",
+      "bytes": 1485928,
+      "kind": "reference-media",
+      "disposition": "retain",
+      "currentPath": "docs/references/skeleton-proportions/tier-minor-comparison.png"
+    },
+    {
+      "path": "docs/references/skeleton-proportions/tier-minor.mjs",
+      "blob": "45632bfe1d6891c354f77f7aea9f4297705d2e6b",
+      "bytes": 10386,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "docs/references/skeleton-proportions/tier-minor.mjs"
+    },
+    {
+      "path": "docs/references/skeleton-proportions/tier-proportion-comparison.png",
+      "blob": "3cac09e78215f20b11d1f8e5170a2798715850e3",
+      "bytes": 2269078,
+      "kind": "reference-media",
+      "disposition": "retain",
+      "currentPath": "docs/references/skeleton-proportions/tier-proportion-comparison.png"
+    },
+    {
+      "path": "docs/references/skeleton-proportions/tier-proportion.mjs",
+      "blob": "d51c2bb63a3f75d5685a6deacd52f86ca6ab150f",
+      "bytes": 9343,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "docs/references/skeleton-proportions/tier-proportion.mjs"
+    },
+    {
+      "path": "docs/references/training-weapons/concept.png",
+      "blob": "00e24bacb838ec1f713c2d16fb25fbcfa429c17c",
+      "bytes": 1980652,
+      "kind": "reference-media",
+      "disposition": "retain",
+      "currentPath": "docs/references/training-weapons/concept.png"
+    },
+    {
+      "path": "docs/references/training-weapons/manifest.json",
+      "blob": "2e3338d79abbd6feee6d4ce022213bcc0c1f756f",
+      "bytes": 837,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "docs/references/training-weapons/manifest.json"
+    },
+    {
+      "path": "docs/references/training-weapons/sword_comparison.png",
+      "blob": "409abbd54e2fab953457d612c0253dff6670c2e7",
+      "bytes": 233722,
+      "kind": "reference-media",
+      "disposition": "retain",
+      "currentPath": "docs/references/training-weapons/sword_comparison.png"
+    },
+    {
+      "path": "docs/references/training-weapons/v3_preview.png",
+      "blob": "f0d21da62fbb05e52fe3819c6cad964caec55553",
+      "bytes": 219846,
+      "kind": "reference-media",
+      "disposition": "retain",
+      "currentPath": "docs/references/training-weapons/v3_preview.png"
+    },
+    {
+      "path": "docs/references/training-weapons/v3_validation.json",
+      "blob": "606ed036f862fb51e6d8faac7ca2f026e6a2591b",
+      "bytes": 2739,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "docs/references/training-weapons/v3_validation.json"
+    },
+    {
+      "path": "game.js",
+      "blob": "8e4f7025c2ac1644e3d20d936113f7fca11067b7",
+      "bytes": 3101744,
+      "kind": "legacy-generated-bundle",
+      "disposition": "retain",
+      "currentPath": "game.js"
+    },
+    {
+      "path": "index.html",
+      "blob": "1af5ceace49009f63c25d13326d71079356f1621",
+      "bytes": 18544,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "index.html"
+    },
+    {
+      "path": "manifest.webmanifest",
+      "blob": "364935689e39da5b205ec06aad25307b75db45c0",
+      "bytes": 791,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "manifest.webmanifest"
+    },
+    {
+      "path": "pwa.js",
+      "blob": "3f7af63fd51148a0e18e1e10613a8160c3904f6b",
+      "bytes": 6524,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "pwa.js"
+    },
+    {
+      "path": "src/core/combat-actions.js",
+      "blob": "119acbbf09a1dc191bc5a05dc1e1d6eab65381f8",
+      "bytes": 13615,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/core/combat-actions.js"
+    },
+    {
+      "path": "src/core/combat-control.js",
+      "blob": "8b9428d25f36e6f108ef683e3d98aa887e6eafa6",
+      "bytes": 5081,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/core/combat-control.js"
+    },
+    {
+      "path": "src/core/combat-encounter.js",
+      "blob": "002b2eded8a0b33a658d782214777ccca2343f39",
+      "bytes": 2111,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/core/combat-encounter.js"
+    },
+    {
+      "path": "src/core/combat-numbers.js",
+      "blob": "b97de9a390eb1d92a5834604d552fc515e07b6d3",
+      "bytes": 2128,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/core/combat-numbers.js"
+    },
+    {
+      "path": "src/core/combat-resolver.js",
+      "blob": "2195215f979f19985846dfc151be3c29ee94f6cb",
+      "bytes": 16412,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/core/combat-resolver.js"
+    },
+    {
+      "path": "src/core/entity-registry.js",
+      "blob": "1a3ca6094409566786337176684b529451256cdd",
+      "bytes": 2242,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/core/entity-registry.js"
+    },
+    {
+      "path": "src/core/entity-stats.js",
+      "blob": "3d0ce6e88d6fcb122318f783fd82c61c896bb520",
+      "bytes": 8356,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/core/entity-stats.js"
+    },
+    {
+      "path": "src/core/game-events.js",
+      "blob": "37f7fe8bfb3c0bb1fc5962a42d4de5d4bc676fbc",
+      "bytes": 1111,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/core/game-events.js"
+    },
+    {
+      "path": "src/core/inventory.js",
+      "blob": "55a0fb14e02bf3224ea8dff491e63e9551d45cee",
+      "bytes": 4623,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/core/inventory.js"
+    },
+    {
+      "path": "src/core/lab-training-target.js",
+      "blob": "e16ee6d4a97b656aef850143a858ee3983b6daa0",
+      "bytes": 2998,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/core/lab-training-target.js"
+    },
+    {
+      "path": "src/core/living-world-content.js",
+      "blob": "47bc834073ce16c52b70449fd04fa07deda0204e",
+      "bytes": 188816,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/core/living-world-content.js"
+    },
+    {
+      "path": "src/core/living-world-registry.js",
+      "blob": "77ba7f0ccc21e396367e91611d59ab6f964b6c5e",
+      "bytes": 10603,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/core/living-world-registry.js"
+    },
+    {
+      "path": "src/core/living-world-runtime.js",
+      "blob": "96ca1274859b3cbb9eb3ea2ba07e5c06f9255904",
+      "bytes": 11578,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/core/living-world-runtime.js"
+    },
+    {
+      "path": "src/core/living-world-state.js",
+      "blob": "ae3901c8d85bf3c700827590fb37073240e068f9",
+      "bytes": 4536,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/core/living-world-state.js"
+    },
+    {
+      "path": "src/core/mana-natures.js",
+      "blob": "223d87c0b652fbe60b766f7713346fffdd0aadb9",
+      "bytes": 3781,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/core/mana-natures.js"
+    },
+    {
+      "path": "src/core/npc-behavior.js",
+      "blob": "300aa3fb046dcc246456b01326b2d73916d47f90",
+      "bytes": 2396,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/core/npc-behavior.js"
+    },
+    {
+      "path": "src/core/npc-conversation.js",
+      "blob": "b631763828d5fc6cf68359fc65c51488e4d08a47",
+      "bytes": 14519,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/core/npc-conversation.js"
+    },
+    {
+      "path": "src/core/npc-dialogue.js",
+      "blob": "e27369dd1c0eac3d3bb3ec9e81478a43dd4cc29f",
+      "bytes": 14363,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/core/npc-dialogue.js"
+    },
+    {
+      "path": "src/core/npc-movement.js",
+      "blob": "b557d85dbcc5c2feeeefd5e6fede507c4428882d",
+      "bytes": 7024,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/core/npc-movement.js"
+    },
+    {
+      "path": "src/core/npc-participation.js",
+      "blob": "7bdadd31ba3f619066e4e06b1674d702102a3496",
+      "bytes": 5500,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/core/npc-participation.js"
+    },
+    {
+      "path": "src/core/npc-quests.js",
+      "blob": "dc4c05d9a8c50dfc842a83afaf2e035aac007029",
+      "bytes": 5991,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/core/npc-quests.js"
+    },
+    {
+      "path": "src/core/npc-requests.js",
+      "blob": "d45b1f18f80e3f569c66a0d6b906275b2dd7c44f",
+      "bytes": 5928,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/core/npc-requests.js"
+    },
+    {
+      "path": "src/core/npc-scheduler.js",
+      "blob": "b45908ca8c63b560ad3041685a00e88327304a84",
+      "bytes": 24997,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/core/npc-scheduler.js"
+    },
+    {
+      "path": "src/core/npc-topic.js",
+      "blob": "74ac16ac2f2de43e220b9296599d7206abaede02",
+      "bytes": 17278,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/core/npc-topic.js"
+    },
+    {
+      "path": "src/core/region-lifecycle.js",
+      "blob": "600b653a45fbf3570e15066eb9e91a0aa0cc6375",
+      "bytes": 6609,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/core/region-lifecycle.js"
+    },
+    {
+      "path": "src/core/resident-activity.js",
+      "blob": "3d3f7beb1e287f134110a44f09cf5ab7c43ad4b3",
+      "bytes": 6143,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/core/resident-activity.js"
+    },
+    {
+      "path": "src/core/serneld-content.js",
+      "blob": "00a8d3678b0720178d7554f74a23a95bb142f682",
+      "bytes": 13659,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/core/serneld-content.js"
+    },
+    {
+      "path": "src/core/serneld-layout.js",
+      "blob": "281bd8497d685db60b5d6bdd06f0f226b8e387ca",
+      "bytes": 9422,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/core/serneld-layout.js"
+    },
+    {
+      "path": "src/core/serneld-runtime.js",
+      "blob": "31265ee803310a142fe9ed4db8a0945a2f7b44ec",
+      "bytes": 12269,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/core/serneld-runtime.js"
+    },
+    {
+      "path": "src/core/shared-items.js",
+      "blob": "24baaf43dfc0f2ab9cb91d9e4deaed84a1238f67",
+      "bytes": 57772,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/core/shared-items.js"
+    },
+    {
+      "path": "src/core/skill-cycle.js",
+      "blob": "3843743f0b83722dcfef7c9e5135adbd34f41513",
+      "bytes": 6162,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/core/skill-cycle.js"
+    },
+    {
+      "path": "src/core/skill-engine.js",
+      "blob": "00d9f5c831de60290b9ae2270d77a38a0c52f31c",
+      "bytes": 9335,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/core/skill-engine.js"
+    },
+    {
+      "path": "src/core/skill-fragments.js",
+      "blob": "ac31f6e5602ab69e38f7a11c8a559d1a6a72d6e4",
+      "bytes": 19934,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/core/skill-fragments.js"
+    },
+    {
+      "path": "src/core/skill-library.js",
+      "blob": "cda07611eeece6e71d080a375a33e00b0773ed83",
+      "bytes": 5821,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/core/skill-library.js"
+    },
+    {
+      "path": "src/core/skill-runner.js",
+      "blob": "5dc3de91409d0de1df4ce24a5f7ce5c92c4bd311",
+      "bytes": 6667,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/core/skill-runner.js"
+    },
+    {
+      "path": "src/core/world-collision-legacy.js",
+      "blob": "0cdae4964454b6ee40abb67532e39daaca583305",
+      "bytes": 19657,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/core/world-collision-legacy.js"
+    },
+    {
+      "path": "src/core/world-collision-runtime.js",
+      "blob": "8213279992af58680ba9ee650e1095204804e7d5",
+      "bytes": 47951,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/core/world-collision-runtime.js"
+    },
+    {
+      "path": "src/core/world-collision.js",
+      "blob": "0fb4c6587c112b448fb729c3fc2f8f404e9f3b2a",
+      "bytes": 10818,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/core/world-collision.js"
+    },
+    {
+      "path": "src/core/world-layout.js",
+      "blob": "deded4c966d4c8fd30fb7ac73c195da40a0248b8",
+      "bytes": 82086,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/core/world-layout.js"
+    },
+    {
+      "path": "src/core/world-location-migration.js",
+      "blob": "3ed92a8184cedd1e1ac6ae655444ff680b2661eb",
+      "bytes": 1422,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/core/world-location-migration.js"
+    },
+    {
+      "path": "src/core/world-placement.js",
+      "blob": "67813c62bd6e1b0f8c586ae66bff34b3562b1459",
+      "bytes": 3745,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/core/world-placement.js"
+    },
+    {
+      "path": "src/core/world-society.js",
+      "blob": "5d98da0372e4a698f1f6089cd2b4f972b127e465",
+      "bytes": 9789,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/core/world-society.js"
+    },
+    {
+      "path": "src/entities/character/appearance.js",
+      "blob": "9baf7a1fbcdccd2d612642e94807b9a16fca056e",
+      "bytes": 9497,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/appearance.js"
+    },
+    {
+      "path": "src/entities/character/attention-pose.js",
+      "blob": "ee5c1b3c4e421bcb32e582224287c377c369b3d2",
+      "bytes": 1734,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/attention-pose.js"
+    },
+    {
+      "path": "src/entities/character/avatar-motion.js",
+      "blob": "4abbf7b9d462d7aa7dca2332b4db7269583c4c8f",
+      "bytes": 16545,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/avatar-motion.js"
+    },
+    {
+      "path": "src/entities/character/claude-motion-reference.js",
+      "blob": "671c11ae067b3b402378d80849e31f9b1d538804",
+      "bytes": 3558,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/claude-motion-reference.js"
+    },
+    {
+      "path": "src/entities/character/clothing/README.md",
+      "blob": "d8bf84a33ad260a2122a9585c5a9a2b07c62ce1d",
+      "bytes": 7569,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/clothing/README.md"
+    },
+    {
+      "path": "src/entities/character/clothing/baker-boy-cap-source.js",
+      "blob": "15eb3a32c4a178f32026e341a9c6d4d22fce395b",
+      "bytes": 2804,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/clothing/baker-boy-cap-source.js"
+    },
+    {
+      "path": "src/entities/character/clothing/baker-boy-cap.js",
+      "blob": "c10ecb93d8559d063e9d3bbd1c35f3beb732b3f8",
+      "bytes": 6257,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/clothing/baker-boy-cap.js"
+    },
+    {
+      "path": "src/entities/character/clothing/collar.js",
+      "blob": "7b1452dfe5c67096f6b6a0ffc0dfc80de622e13a",
+      "bytes": 13339,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/clothing/collar.js"
+    },
+    {
+      "path": "src/entities/character/clothing/female-collar-fit.js",
+      "blob": "92a97c804b7fb316b289a684c500bbfc548d635a",
+      "bytes": 91464,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/clothing/female-collar-fit.js"
+    },
+    {
+      "path": "src/entities/character/clothing/garment-binding.js",
+      "blob": "81d84a63b927fbf7cd6347b2f388818886f0d0ab",
+      "bytes": 26121,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/clothing/garment-binding.js"
+    },
+    {
+      "path": "src/entities/character/clothing/garment-pose.js",
+      "blob": "737054c69afe261a42386311e9e7dc8f65837c8c",
+      "bytes": 9354,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/clothing/garment-pose.js"
+    },
+    {
+      "path": "src/entities/character/clothing/limb-fit.js",
+      "blob": "97296b0c947d32aed37010a5c81b7496d38ca9ff",
+      "bytes": 8170,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/clothing/limb-fit.js"
+    },
+    {
+      "path": "src/entities/character/clothing/pants-source.js",
+      "blob": "69454edf3fb217c19b8363092ae94cf82b167304",
+      "bytes": 3339,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/clothing/pants-source.js"
+    },
+    {
+      "path": "src/entities/character/clothing/pants.js",
+      "blob": "c93eda778f9b193e1d6ac7aee837718e4edf24ac",
+      "bytes": 7096,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/clothing/pants.js"
+    },
+    {
+      "path": "src/entities/character/clothing/registry.js",
+      "blob": "bdea1e165c22fc1fb57545f96a851d383dba7da1",
+      "bytes": 6418,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/clothing/registry.js"
+    },
+    {
+      "path": "src/entities/character/clothing/shirt-binding.js",
+      "blob": "36eaad6eed9917b65724b0f7d80a219297aa248c",
+      "bytes": 5794,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/clothing/shirt-binding.js"
+    },
+    {
+      "path": "src/entities/character/clothing/shirt-source.js",
+      "blob": "fb3be145143e5623d9a7f72505f839318ba12d8c",
+      "bytes": 4900,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/clothing/shirt-source.js"
+    },
+    {
+      "path": "src/entities/character/clothing/shirt.js",
+      "blob": "29bae80a3ac670149dab852a11db0cdb4d64cad1",
+      "bytes": 4298,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/clothing/shirt.js"
+    },
+    {
+      "path": "src/entities/character/combat-reaction.js",
+      "blob": "4f81dd638bbbe3b979d80be7510c3d7f8877def5",
+      "bytes": 6234,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/combat-reaction.js"
+    },
+    {
+      "path": "src/entities/character/combat-stance.js",
+      "blob": "5a011ad8343e8ffb3223ac7c128674550527d24b",
+      "bytes": 2785,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/combat-stance.js"
+    },
+    {
+      "path": "src/entities/character/female-base.js",
+      "blob": "645956c42b30c3c7118710019ce1fef44c42235b",
+      "bytes": 6048,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/female-base.js"
+    },
+    {
+      "path": "src/entities/character/gesture-lab.js",
+      "blob": "aed63a26f615d3633125afd7b2ba305898669c52",
+      "bytes": 38689,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/gesture-lab.js"
+    },
+    {
+      "path": "src/entities/character/gesture-props.js",
+      "blob": "efde93a7c8fee73e1e629a351e099840fd0a4ecc",
+      "bytes": 209179,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/gesture-props.js"
+    },
+    {
+      "path": "src/entities/character/gesture-registry.js",
+      "blob": "ec123565d8ffdc1536113cb50b45837255d7fd04",
+      "bytes": 6711,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/gesture-registry.js"
+    },
+    {
+      "path": "src/entities/character/gesture-retarget.js",
+      "blob": "582666ef4c00ccdafc19e54c716a5ff6c4b534d4",
+      "bytes": 8342,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/gesture-retarget.js"
+    },
+    {
+      "path": "src/entities/character/hair/README.md",
+      "blob": "5653ef37a04859dc58b179dc8118060a514cbd06",
+      "bytes": 3519,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/hair/README.md"
+    },
+    {
+      "path": "src/entities/character/hair/catalog.js",
+      "blob": "0fcce3de7b177039fe746332c342de3debd5c988",
+      "bytes": 574,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/hair/catalog.js"
+    },
+    {
+      "path": "src/entities/character/hair/fringe.js",
+      "blob": "2e046d0a9ccf9f54fcf0fac976ef7990ee6b9d59",
+      "bytes": 3175,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/hair/fringe.js"
+    },
+    {
+      "path": "src/entities/character/hair/geometry.js",
+      "blob": "20836360d8fdb423440f2006977a1f8ae6e16079",
+      "bytes": 27918,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/hair/geometry.js"
+    },
+    {
+      "path": "src/entities/character/hair/material.js",
+      "blob": "b5645c68b5ce975c535eb6a75e5c7abd00a55c51",
+      "bytes": 8410,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/hair/material.js"
+    },
+    {
+      "path": "src/entities/character/hair/preview-materials.js",
+      "blob": "6c4f788eb4e27478a259bcd10411a7762c068cba",
+      "bytes": 4134,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/hair/preview-materials.js"
+    },
+    {
+      "path": "src/entities/character/hair/runtime.js",
+      "blob": "e1f3d26e06a0faee2dbcb7e58431731c993d0b9b",
+      "bytes": 2874,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/hair/runtime.js"
+    },
+    {
+      "path": "src/entities/character/hair/specimen.js",
+      "blob": "fd8d8b6e3eead84e832038a6176a765accdd5e4d",
+      "bytes": 37422,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/hair/specimen.js"
+    },
+    {
+      "path": "src/entities/character/hair/styles.js",
+      "blob": "2c4781525d0f416d6894b7732fb92b47f3f05b28",
+      "bytes": 13901,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/hair/styles.js"
+    },
+    {
+      "path": "src/entities/character/lab-combatant.js",
+      "blob": "3e74648f7793e0f711426e5ae585e5bbc8b325f6",
+      "bytes": 23692,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/lab-combatant.js"
+    },
+    {
+      "path": "src/entities/character/motion-experiment.js",
+      "blob": "bab64a78e3fa1943f3243738219ebe3c6f6f8dde",
+      "bytes": 17958,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/motion-experiment.js"
+    },
+    {
+      "path": "src/entities/character/presentation-turn.js",
+      "blob": "4ded37201fa2dcd6a336f2f3faec46173cc77be6",
+      "bytes": 2347,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/presentation-turn.js"
+    },
+    {
+      "path": "src/entities/character/reference-eye-contours.js",
+      "blob": "16f36da025dc75ea2e21509fb19cff7a7da6aa59",
+      "bytes": 1777,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/reference-eye-contours.js"
+    },
+    {
+      "path": "src/entities/character/reference-eyes.js",
+      "blob": "d722a6a83b77f13d183ec15189436f7a6774beb2",
+      "bytes": 9750,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/reference-eyes.js"
+    },
+    {
+      "path": "src/entities/character/registry.js",
+      "blob": "112f1ba68dc381c49c3125f64d22239ece14ebb4",
+      "bytes": 1457,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/registry.js"
+    },
+    {
+      "path": "src/entities/character/resident-gesture.js",
+      "blob": "d27c9014ececa5cd689026b0de10bc69f7faeecc",
+      "bytes": 12612,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/resident-gesture.js"
+    },
+    {
+      "path": "src/entities/character/schoolyard-motion.js",
+      "blob": "a5ad5f3f459b33b9acdc1e33027e44ee4a18212c",
+      "bytes": 18353,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/schoolyard-motion.js"
+    },
+    {
+      "path": "src/entities/character/schoolyard-reference-clips.js",
+      "blob": "a0f64b93a6506a007be5af0995d73aaa618a4cde",
+      "bytes": 18304,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/schoolyard-reference-clips.js"
+    },
+    {
+      "path": "src/entities/character/skeleton-rig.js",
+      "blob": "048e5254d236d40b441b70c81534cc7814b1dfab",
+      "bytes": 9079,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/skeleton-rig.js"
+    },
+    {
+      "path": "src/entities/character/studio-geometry.js",
+      "blob": "847f8a4b6fc38603cb67284a31de966ba1fa4e57",
+      "bytes": 24623,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/studio-geometry.js"
+    },
+    {
+      "path": "src/entities/character/studio-integration.js",
+      "blob": "2216a4fa65d8bd6273c7ec25005c1a8dc6e1efa8",
+      "bytes": 80137,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/studio-integration.js"
+    },
+    {
+      "path": "src/entities/character/studio-model.js",
+      "blob": "34dae7ba190955675df8a1583bd24cd2803d394f",
+      "bytes": 16307,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/studio-model.js"
+    },
+    {
+      "path": "src/entities/character/studio-source.js",
+      "blob": "54bdd45ba54cb4e1455b7bc4d31da08fef38db7a",
+      "bytes": 2281,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/studio-source.js"
+    },
+    {
+      "path": "src/entities/character/studio-ui.css",
+      "blob": "366d6c53c49079e11a5d06e576cd647b64dfad63",
+      "bytes": 15393,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/studio-ui.css"
+    },
+    {
+      "path": "src/entities/character/studio.html",
+      "blob": "d67e0b64a5c843977affef1040b19c639395414b",
+      "bytes": 82353,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/studio.html"
+    },
+    {
+      "path": "src/entities/character/training-weapons.js",
+      "blob": "a1c0295e9c591307f1a7ab56a210711612f7d340",
+      "bytes": 8493,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/training-weapons.js"
+    },
+    {
+      "path": "src/entities/character/weapon-carry.js",
+      "blob": "8d7f8d993493e0a6a8191c4c937a7d794535acce",
+      "bytes": 5249,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/weapon-carry.js"
+    },
+    {
+      "path": "src/entities/character/weapon-dissolve.js",
+      "blob": "446e43217bfc0bcf660f57a2acd00ceb46560170",
+      "bytes": 4542,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/entities/character/weapon-dissolve.js"
+    },
+    {
+      "path": "src/gameplay/gameplay.part.js",
+      "blob": "c6ec0cc95b2a69e04acb079e612b96a8b9e61037",
+      "bytes": 563038,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/gameplay/gameplay.part.js"
+    },
+    {
+      "path": "src/render/gltf-world-material.js",
+      "blob": "a098e7250d5e25f1e38859af0ee6b1115202076c",
+      "bytes": 4316,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/render/gltf-world-material.js"
+    },
+    {
+      "path": "src/render/materials/painterly-standard.js",
+      "blob": "330e9451d435357ec280cc7a30770d549b9694e2",
+      "bytes": 14955,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/render/materials/painterly-standard.js"
+    },
+    {
+      "path": "src/render/materials/standard-skin.js",
+      "blob": "d8034d93fb85e6c5cffa3740d203f6f9e2b80ba1",
+      "bytes": 4059,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/render/materials/standard-skin.js"
+    },
+    {
+      "path": "src/render/preview-scene.js",
+      "blob": "981a2b79fc3a0ced6278c81ea7817c8585a3e3eb",
+      "bytes": 2360,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/render/preview-scene.js"
+    },
+    {
+      "path": "src/render/world-render.part.js",
+      "blob": "f51d9e1b53247ac860fda26183e0604337ea375f",
+      "bytes": 58991,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/render/world-render.part.js"
+    },
+    {
+      "path": "src/ui/combat-hud-effects.js",
+      "blob": "6ded2c30e9c8c64e7df419098cb9b0f40e35b702",
+      "bytes": 1688,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/ui/combat-hud-effects.js"
+    },
+    {
+      "path": "src/ui/entity-health-arcs.js",
+      "blob": "520813f598cb685c7ca83a354a32152b69ae8ff7",
+      "bytes": 4720,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/ui/entity-health-arcs.js"
+    },
+    {
+      "path": "src/ui/screen-orientation.js",
+      "blob": "8660df7661948925d08d8e45a4b89ba3b1297a7b",
+      "bytes": 3514,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/ui/screen-orientation.js"
+    },
+    {
+      "path": "src/ui/skill-orbit-model.js",
+      "blob": "92899da5b12e3066337d1ae3fb7cf687abb1078c",
+      "bytes": 3695,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/ui/skill-orbit-model.js"
+    },
+    {
+      "path": "src/ui/skill-workbench.js",
+      "blob": "522d3ec81e27d6d6118c37317f88eec4d33fcc75",
+      "bytes": 32198,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/ui/skill-workbench.js"
+    },
+    {
+      "path": "src/vendor/three-gltf.part.js",
+      "blob": "089e72aa80e3042b6632f0fb63fcc903e0c285a3",
+      "bytes": 1736048,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/vendor/three-gltf.part.js"
+    },
+    {
+      "path": "src/world/architecture-assets.js",
+      "blob": "bd7ae44dfe900e5b51a73b157b919cd26aad7b30",
+      "bytes": 6613,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/world/architecture-assets.js"
+    },
+    {
+      "path": "src/world/architecture-kit.js",
+      "blob": "8abc4980342079f7103dffd114d1f385d8c7f316",
+      "bytes": 5801,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/world/architecture-kit.js"
+    },
+    {
+      "path": "src/world/building-interior.js",
+      "blob": "84aea21fd7dff8409425d196fa4b695a08458f2d",
+      "bytes": 7414,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/world/building-interior.js"
+    },
+    {
+      "path": "src/world/region.part.js",
+      "blob": "9893823c55d2dc4430107e76c109d09a56e8e432",
+      "bytes": 18536,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/world/region.part.js"
+    },
+    {
+      "path": "src/world/terrain-patch.part.js",
+      "blob": "eeca5ee842eb9831a078d1fdf88f2c4f9e51e986",
+      "bytes": 675291,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/world/terrain-patch.part.js"
+    },
+    {
+      "path": "src/world/terrain-runtime.part.js",
+      "blob": "17f246034b6c71b5c3a1c63387cd8e76d975f3f3",
+      "bytes": 49840,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/world/terrain-runtime.part.js"
+    },
+    {
+      "path": "src/world/town-v14.js",
+      "blob": "9183006e8bd27150cf47ffc6759d66399f538bf5",
+      "bytes": 78545,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "src/world/town-v14.js"
+    },
+    {
+      "path": "styles.css",
+      "blob": "651f212aeaa9c9cb3ba1357b379049a0108a7806",
+      "bytes": 236,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "styles.css"
+    },
+    {
+      "path": "styles/combat-hud.css",
+      "blob": "eb279f789d51c29e7a254d1c4875ba4c17a7592e",
+      "bytes": 7523,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "styles/combat-hud.css"
+    },
+    {
+      "path": "styles/hud.css",
+      "blob": "29da31d2b1279e40f3170ecb965e852c5864a153",
+      "bytes": 14689,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "styles/hud.css"
+    },
+    {
+      "path": "styles/main-menu.css",
+      "blob": "566dade0eb542fcfcf1143595a84dcdd89181135",
+      "bytes": 7517,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "styles/main-menu.css"
+    },
+    {
+      "path": "styles/menus-and-overlays.css",
+      "blob": "0c8eb2fe7ec6ab2fc859269eccba94c2c470f519",
+      "bytes": 35943,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "styles/menus-and-overlays.css"
+    },
+    {
+      "path": "styles/responsive.css",
+      "blob": "1df42e9573677f7556548150cb1487c90861222c",
+      "bytes": 3660,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "styles/responsive.css"
+    },
+    {
+      "path": "styles/seed.css",
+      "blob": "97d6e0e4e66abb70ba463d0f1c075d83847f2fda",
+      "bytes": 1567,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "styles/seed.css"
+    },
+    {
+      "path": "styles/skill-workbench.css",
+      "blob": "1d9eeee9456b3600dd7308789f3e956a53700e61",
+      "bytes": 35283,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "styles/skill-workbench.css"
+    },
+    {
+      "path": "styles/tokens.css",
+      "blob": "b8e6af46c72c1dd340ba163d6b080c74c3707d3c",
+      "bytes": 4794,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "styles/tokens.css"
+    },
+    {
+      "path": "styles/world-map.css",
+      "blob": "7093ca784070d2a1adfaf348fc1a2c541f9d9097",
+      "bytes": 6903,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "styles/world-map.css"
+    },
+    {
+      "path": "sw.js",
+      "blob": "126fe74cbcab7e7fe2f2b1327d25d3f4d71b6b00",
+      "bytes": 13774,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "sw.js"
+    },
+    {
+      "path": "tools/bake-garments.mjs",
+      "blob": "8be6706f6c4b941285e0c153008e729f55c061ab",
+      "bytes": 4879,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "tools/bake-garments.mjs"
+    },
+    {
+      "path": "tools/bake-shirt-runtime.mjs",
+      "blob": "87ed4605bfaf51d0fae8093e6d24979d638679de",
+      "bytes": 11567,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "tools/bake-shirt-runtime.mjs"
+    },
+    {
+      "path": "tools/build-ecology-prototypes.mjs",
+      "blob": "32a31f91f86b793eab9403ed124c1180e86232f5",
+      "bytes": 953,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "tools/build-ecology-prototypes.mjs"
+    },
+    {
+      "path": "tools/check-garment.mjs",
+      "blob": "d110651f4c78b1cbd2796661abe2b73864d5034d",
+      "bytes": 5403,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "tools/check-garment.mjs"
+    },
+    {
+      "path": "tools/check-shirt-render-lod.mjs",
+      "blob": "ab7583094ae408270f42a56ff4329f256eaa2528",
+      "bytes": 6174,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "tools/check-shirt-render-lod.mjs"
+    },
+    {
+      "path": "tools/dev/assets.html",
+      "blob": "385695a59140dd61e32399704e4e45cb118ed244",
+      "bytes": 1038,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "tools/dev/assets.html"
+    },
+    {
+      "path": "tools/dev/assets.js",
+      "blob": "c22fc617e0e680e895b2f8cdc4bcda14a45e1bc7",
+      "bytes": 4691,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "tools/dev/assets.js"
+    },
+    {
+      "path": "tools/dev/garments.js",
+      "blob": "6d3c2a588509e39e7fe905187011f0df3050d816",
+      "bytes": 4951,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "tools/dev/garments.js"
+    },
+    {
+      "path": "tools/dev/hair.html",
+      "blob": "90f0f2d3fd858f1046a380eb0861ad97eeb11def",
+      "bytes": 1720,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "tools/dev/hair.html"
+    },
+    {
+      "path": "tools/dev/hair.js",
+      "blob": "68c19baa505c581c2e16513bf4fdf812c4d97357",
+      "bytes": 4908,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "tools/dev/hair.js"
+    },
+    {
+      "path": "tools/dev/index.html",
+      "blob": "97cf76a514914fe0a80032e49e4cc9f28c3a2527",
+      "bytes": 1278,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "tools/dev/index.html"
+    },
+    {
+      "path": "tools/dev/poses.js",
+      "blob": "fe2628797f0709c99c5fe644c7c67fb00129ce54",
+      "bytes": 1237,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "tools/dev/poses.js"
+    },
+    {
+      "path": "tools/dev/sample-garments.js",
+      "blob": "25fc4f697a8cffba58ca71750c750ee63870b78e",
+      "bytes": 4294,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "tools/dev/sample-garments.js"
+    },
+    {
+      "path": "tools/dev/style.css",
+      "blob": "257ba64328c084361b9ba0621a00ad07aa34007e",
+      "bytes": 2032,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "tools/dev/style.css"
+    },
+    {
+      "path": "tools/dev/ui.html",
+      "blob": "da4d3cfcadbe994fb62b3eb841f68cd50d267905",
+      "bytes": 1327,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "tools/dev/ui.html"
+    },
+    {
+      "path": "tools/dev/ui.js",
+      "blob": "f031c8781f3b3e566d9a05403dd075743a487c4a",
+      "bytes": 3376,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "tools/dev/ui.js"
+    },
+    {
+      "path": "tools/dev/viewport.js",
+      "blob": "aab7d82627b479b854cd9ff36bf3f464bfc931f0",
+      "bytes": 4260,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "tools/dev/viewport.js"
+    },
+    {
+      "path": "tools/ecology-prototype-source.mjs",
+      "blob": "90e8122c161e3d26387528c50b2d47649b9e32d3",
+      "bytes": 12421,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "tools/ecology-prototype-source.mjs"
+    },
+    {
+      "path": "tools/export-shirt-reference.mjs",
+      "blob": "48a2f5d696ed7c482d2654f698b3d17ac124fb95",
+      "bytes": 3014,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "tools/export-shirt-reference.mjs"
+    },
+    {
+      "path": "tools/export-skeleton-runtime.py",
+      "blob": "59a6194fe1ca17285e31485f973980fc11084616",
+      "bytes": 4299,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "tools/export-skeleton-runtime.py"
+    },
+    {
+      "path": "tools/extract-garment.mjs",
+      "blob": "1bcb775357e44cea79d14442703974fda2eacdf3",
+      "bytes": 3777,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "tools/extract-garment.mjs"
+    },
+    {
+      "path": "tools/garment-motion-fit.mjs",
+      "blob": "05eda6a1f43fce3733993e14f58db3c7c83f8c0f",
+      "bytes": 10018,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "tools/garment-motion-fit.mjs"
+    },
+    {
+      "path": "tools/garment-quality-search.mjs",
+      "blob": "176fed37a9968364796620ceec6789336ee19c22",
+      "bytes": 39698,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "tools/garment-quality-search.mjs"
+    },
+    {
+      "path": "tools/import-approved-training-assets.py",
+      "blob": "785e7ec8d5506bc53282e657d5bbc38a66670bed",
+      "bytes": 1534,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "tools/import-approved-training-assets.py"
+    },
+    {
+      "path": "tools/optimize-characters.mjs",
+      "blob": "94cd5907ab70f50d8ca83ba74d84da6d4a98a551",
+      "bytes": 11522,
+      "kind": "source-candidate",
+      "disposition": "retain",
+      "currentPath": "tools/optimize-characters.mjs"
+    }
+  ],
+  "catalogs": [
+    {
+      "path": "docs/catalog/baker-boy-cap.json",
+      "blob": "76e20f7eeee6819da4cfe2b1044264e1564f0a59",
+      "bytes": 921
+    },
+    {
+      "path": "docs/catalog/ecology-prototypes.json",
+      "blob": "a7df39ef1a91a4b7ac7576c88ba4e56b68abbff9",
+      "bytes": 9150
+    },
+    {
+      "path": "docs/catalog/existing.json",
+      "blob": "117a1d94520a533a0dbe788c5da4827383983354",
+      "bytes": 3058
+    },
+    {
+      "path": "docs/catalog/hair.json",
+      "blob": "34bae0b403c5dd9454374a6b2d848cfd0947d931",
+      "bytes": 3288
+    },
+    {
+      "path": "docs/catalog/highland-ruins.json",
+      "blob": "5d9c3e07e6e23940361e6458835f649357521275",
+      "bytes": 1078
+    },
+    {
+      "path": "docs/catalog/kael-economy.json",
+      "blob": "9a3d92fa7805c0dcf94ffe346414d11da20626f5",
+      "bytes": 947
+    },
+    {
+      "path": "docs/catalog/kael-living-content.json",
+      "blob": "a84e07a95c9f73134f500a9161b6233c34f6b901",
+      "bytes": 1522
+    },
+    {
+      "path": "docs/catalog/motion-lab.json",
+      "blob": "f0d614a386f15e51d39e32060d815ce2e5f06a60",
+      "bytes": 2248
+    },
+    {
+      "path": "docs/catalog/npc-interaction.json",
+      "blob": "c8f0e21f7a5f42a899f702fdcf02c2dc27d94699",
+      "bytes": 1785
+    },
+    {
+      "path": "docs/catalog/serneld.json",
+      "blob": "6b6053fc3d86dddf6c47d33dac7048546352df2d",
+      "bytes": 7887
+    },
+    {
+      "path": "docs/catalog/skeleton-proportions.json",
+      "blob": "d17782635e14029cd0e504114f55c808231842d5",
+      "bytes": 8396
+    },
+    {
+      "path": "docs/catalog/starter-farm.json",
+      "blob": "585bb28fc22295a132c4efe16b200d609335046f",
+      "bytes": 672
+    },
+    {
+      "path": "docs/catalog/starter-herbalist.json",
+      "blob": "d45ddc3161bb8a28372710e4b9024b13357e5ecf",
+      "bytes": 569
+    },
+    {
+      "path": "docs/catalog/starter-kitchen.json",
+      "blob": "8a6c367695593ee90237e79762321a1651bbb1e9",
+      "bytes": 961
+    },
+    {
+      "path": "docs/catalog/starter-production.json",
+      "blob": "ba49eaf2e49026a36619d52c871d3de62e22f65d",
+      "bytes": 2008
+    },
+    {
+      "path": "docs/catalog/starter-social.json",
+      "blob": "f5d6595d504b8d2d5d8a2d69d8482cd98336198d",
+      "bytes": 1375
+    },
+    {
+      "path": "docs/catalog/starter-town.json",
+      "blob": "311397ff0264e370037937e2c47b8c76d196ea47",
+      "bytes": 3119
+    },
+    {
+      "path": "docs/catalog/training-weapons.json",
+      "blob": "34e869a87d78c50d927eee5c40071efa1caa337f",
+      "bytes": 3746
+    },
+    {
+      "path": "docs/catalog/trial-combat-items.json",
+      "blob": "fe51488c7066f6687ef680d6bfaa4f7768ef205c",
+      "bytes": 3
+    },
+    {
+      "path": "docs/catalog/world-region-design.json",
+      "blob": "6753e460e9c3c9e8822e7d6bece0ee1c4420f775",
+      "bytes": 937
+    }
+  ]
+}

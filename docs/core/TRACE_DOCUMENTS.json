@@ -1,0 +1,641 @@
+{
+  "version": 1,
+  "baseline": "b5c3c2740337985613d1a1f490de09863a95a808",
+  "documents": [
+    {
+      "path": "AGENTS.md",
+      "baselineBlob": "614f88b1efbf877195b83a9da1ad8d6722f745b9",
+      "role": "branch-routed"
+    },
+    {
+      "path": "README.md",
+      "baselineBlob": "0e8cd235dfef6440da0c81e4525a78d007c3f48c",
+      "role": "content-or-reference"
+    },
+    {
+      "path": "docs/CHARACTERS.md",
+      "baselineBlob": "a9e31ec0806a76d73398787d64fbfbe9c7f1e4ab",
+      "role": "portable-reference"
+    },
+    {
+      "path": "docs/CHARACTER_EYES.md",
+      "baselineBlob": "92fa1171bd3c36fa39db43d281a7a14c7e35ef84",
+      "role": "portable-reference"
+    },
+    {
+      "path": "docs/PWA.md",
+      "baselineBlob": "33dec78133d31d4f7b5ad852725aac14c4ffad36",
+      "role": "platform-web"
+    },
+    {
+      "path": "docs/STRUCTURE.md",
+      "baselineBlob": "c550148151740d1c8ac0f4624fb37356be5c4c74",
+      "role": "portable-reference"
+    },
+    {
+      "path": "docs/UI_UX_DESIGN_GUIDELINES.md",
+      "baselineBlob": "9e5198d4fc68d55212d999db961dd2c7b1fad247",
+      "role": "portable-reference"
+    },
+    {
+      "path": "docs/catalog/baker-boy-cap.json",
+      "baselineBlob": "76e20f7eeee6819da4cfe2b1044264e1564f0a59",
+      "role": "historical-catalog"
+    },
+    {
+      "path": "docs/catalog/ecology-prototypes.json",
+      "baselineBlob": "a7df39ef1a91a4b7ac7576c88ba4e56b68abbff9",
+      "role": "historical-catalog"
+    },
+    {
+      "path": "docs/catalog/existing.json",
+      "baselineBlob": "117a1d94520a533a0dbe788c5da4827383983354",
+      "role": "historical-catalog"
+    },
+    {
+      "path": "docs/catalog/hair.json",
+      "baselineBlob": "34bae0b403c5dd9454374a6b2d848cfd0947d931",
+      "role": "historical-catalog"
+    },
+    {
+      "path": "docs/catalog/highland-ruins.json",
+      "baselineBlob": "5d9c3e07e6e23940361e6458835f649357521275",
+      "role": "historical-catalog"
+    },
+    {
+      "path": "docs/catalog/kael-economy.json",
+      "baselineBlob": "9a3d92fa7805c0dcf94ffe346414d11da20626f5",
+      "role": "historical-catalog"
+    },
+    {
+      "path": "docs/catalog/kael-living-content.json",
+      "baselineBlob": "a84e07a95c9f73134f500a9161b6233c34f6b901",
+      "role": "historical-catalog"
+    },
+    {
+      "path": "docs/catalog/motion-lab.json",
+      "baselineBlob": "f0d614a386f15e51d39e32060d815ce2e5f06a60",
+      "role": "historical-catalog"
+    },
+    {
+      "path": "docs/catalog/npc-interaction.json",
+      "baselineBlob": "c8f0e21f7a5f42a899f702fdcf02c2dc27d94699",
+      "role": "historical-catalog"
+    },
+    {
+      "path": "docs/catalog/serneld.json",
+      "baselineBlob": "6b6053fc3d86dddf6c47d33dac7048546352df2d",
+      "role": "historical-catalog"
+    },
+    {
+      "path": "docs/catalog/skeleton-proportions.json",
+      "baselineBlob": "d17782635e14029cd0e504114f55c808231842d5",
+      "role": "historical-catalog"
+    },
+    {
+      "path": "docs/catalog/starter-farm.json",
+      "baselineBlob": "585bb28fc22295a132c4efe16b200d609335046f",
+      "role": "historical-catalog"
+    },
+    {
+      "path": "docs/catalog/starter-herbalist.json",
+      "baselineBlob": "d45ddc3161bb8a28372710e4b9024b13357e5ecf",
+      "role": "historical-catalog"
+    },
+    {
+      "path": "docs/catalog/starter-kitchen.json",
+      "baselineBlob": "8a6c367695593ee90237e79762321a1651bbb1e9",
+      "role": "historical-catalog"
+    },
+    {
+      "path": "docs/catalog/starter-production.json",
+      "baselineBlob": "ba49eaf2e49026a36619d52c871d3de62e22f65d",
+      "role": "historical-catalog"
+    },
+    {
+      "path": "docs/catalog/starter-social.json",
+      "baselineBlob": "f5d6595d504b8d2d5d8a2d69d8482cd98336198d",
+      "role": "historical-catalog"
+    },
+    {
+      "path": "docs/catalog/starter-town.json",
+      "baselineBlob": "311397ff0264e370037937e2c47b8c76d196ea47",
+      "role": "historical-catalog"
+    },
+    {
+      "path": "docs/catalog/training-weapons.json",
+      "baselineBlob": "34e869a87d78c50d927eee5c40071efa1caa337f",
+      "role": "historical-catalog"
+    },
+    {
+      "path": "docs/catalog/trial-combat-items.json",
+      "baselineBlob": "fe51488c7066f6687ef680d6bfaa4f7768ef205c",
+      "role": "historical-catalog"
+    },
+    {
+      "path": "docs/catalog/world-region-design.json",
+      "baselineBlob": "6753e460e9c3c9e8822e7d6bece0ee1c4420f775",
+      "role": "historical-catalog"
+    },
+    {
+      "path": "docs/content/ecology-economy-scope.csv",
+      "baselineBlob": "bc2c11bf50e97058e0133ce8cee110d6022003bf",
+      "role": "content-or-reference"
+    },
+    {
+      "path": "docs/content/ecology-index.csv",
+      "baselineBlob": "281e9233695a860a4bbd6febbfb5cd2ee4219dab",
+      "role": "content-or-reference"
+    },
+    {
+      "path": "docs/content/kael-dialogue/agent-A.md",
+      "baselineBlob": "c4bdb8b88134449c20790d4e5b70172e697d0258",
+      "role": "reference-evidence"
+    },
+    {
+      "path": "docs/content/kael-dialogue/agent-B.md",
+      "baselineBlob": "5c38fcd525ad5fea46116ae47279c114205ae7cc",
+      "role": "reference-evidence"
+    },
+    {
+      "path": "docs/content/kael-dialogue/manifest.json",
+      "baselineBlob": "e0f119bd56b25c2476a1e4f263ec0c12054b047b",
+      "role": "reference-evidence"
+    },
+    {
+      "path": "docs/content/kael-dialogue/received-abc.json",
+      "baselineBlob": "9f8c935c17d98ee8405c9afafa10aeb80dac4ea6",
+      "role": "reference-evidence"
+    },
+    {
+      "path": "docs/content/kael-dialogue/staged-named-group.json",
+      "baselineBlob": "a856f4e8c3be6e47947d4b2013c9cc4de52a84cc",
+      "role": "reference-evidence"
+    },
+    {
+      "path": "docs/content/kael-economy-20261125.md",
+      "baselineBlob": "01393b15a040e84d8433e92097729d0418b08f67",
+      "role": "reference-evidence"
+    },
+    {
+      "path": "docs/content/serneld-highland-architecture.md",
+      "baselineBlob": "cc4424117ed8066894e92f8ba4f87916fd5aab88",
+      "role": "content-or-reference"
+    },
+    {
+      "path": "docs/content/serneld-skeletons.md",
+      "baselineBlob": "0e6ac22ad3f37de226d169913e016a15b045fb86",
+      "role": "content-or-reference"
+    },
+    {
+      "path": "docs/content/world-region-design.md",
+      "baselineBlob": "6e84e796299c9716f56a26fd1c688d5fa23c9879",
+      "role": "content-or-reference"
+    },
+    {
+      "path": "docs/contracts/ARCHITECTURE_BROKEN_COLOR.md",
+      "baselineBlob": "e27ca8e9168ea6c6b99056d9d6177f0dc2f27cb4",
+      "role": "portable-reference"
+    },
+    {
+      "path": "docs/contracts/BUILDING_INTERIOR.md",
+      "baselineBlob": "0c13bb846fe0a567a584089ba35d9b86fb315641",
+      "role": "portable-reference"
+    },
+    {
+      "path": "docs/contracts/CHARACTER_RIG.md",
+      "baselineBlob": "b5a73fca2b97b30451b8f57edcad23c76bfb5bae",
+      "role": "portable-reference"
+    },
+    {
+      "path": "docs/contracts/DELIVERABLES.md",
+      "baselineBlob": "73f7247dcb7d71acfc14c59e1bae4014081b80b5",
+      "role": "portable-reference"
+    },
+    {
+      "path": "docs/contracts/LIVING_WORLD.md",
+      "baselineBlob": "059f5151cd4dfdea201191f2fe7f60145271030f",
+      "role": "portable-reference"
+    },
+    {
+      "path": "docs/contracts/MOTION_INTERACTION.md",
+      "baselineBlob": "f4faaa34b795230621c9b13eb4f43e3c7ccf591e",
+      "role": "portable-reference"
+    },
+    {
+      "path": "docs/contracts/NPC_DIALOGUE.md",
+      "baselineBlob": "2756f4481db5d9249e8b868c6a225f87049fdcf3",
+      "role": "portable-reference"
+    },
+    {
+      "path": "docs/contracts/PAINTERLY_RENDERING.md",
+      "baselineBlob": "a0e8f52c267c480d0e948b6dd1ad1424b4adb24e",
+      "role": "portable-reference"
+    },
+    {
+      "path": "docs/contracts/SHARED_ITEMS.md",
+      "baselineBlob": "da85e3be63d5307adbc95ff7742766718e73fb15",
+      "role": "portable-reference"
+    },
+    {
+      "path": "docs/core/CURRENT_STATE.md",
+      "baselineBlob": "6a54843a98878eeebafaa6bfc5fee35056ff1323",
+      "role": "branch-routed"
+    },
+    {
+      "path": "docs/core/INFRASTRUCTURE_SPEC.md",
+      "baselineBlob": "769ec34a654cce1087cad4f57d6223991132c3c3",
+      "role": "branch-routed"
+    },
+    {
+      "path": "docs/core/TODO.md",
+      "baselineBlob": "25350ac800c85fc475f8863fb43d019d04d6bf1a",
+      "role": "branch-routed"
+    },
+    {
+      "path": "docs/knowledge/INDEX.md",
+      "baselineBlob": "e41a3721a5ed7c7544240f9559113159e3e5a29c",
+      "role": "reference-evidence"
+    },
+    {
+      "path": "docs/knowledge/MOTION_ENGINEERING_RESEARCH.md",
+      "baselineBlob": "c6040dfa73f1a9c25652dc4d9c239a0d54721c79",
+      "role": "reference-evidence"
+    },
+    {
+      "path": "docs/knowledge/MOTION_VIDEO_LESSONS.md",
+      "baselineBlob": "314adec219524f1a3bd1f7cfa907802d010ebef4",
+      "role": "reference-evidence"
+    },
+    {
+      "path": "docs/knowledge/PHYSICS_ENGINE_BASELINE.md",
+      "baselineBlob": "78b9f0482764bc041b442cb6c7fa93585b1a4928",
+      "role": "reference-evidence"
+    },
+    {
+      "path": "docs/knowledge/WORLD_COLLISION_AUDIT.md",
+      "baselineBlob": "cded4d69636eaa2433e208d34f6c0f4f4601b8c2",
+      "role": "reference-evidence"
+    },
+    {
+      "path": "docs/knowledge/WORLD_SURFACE_REFACTOR_PLAN.md",
+      "baselineBlob": "6541b651872f548dbbe18a5271a7723c1fe793fc",
+      "role": "reference-evidence"
+    },
+    {
+      "path": "docs/references/ECOLOGY_PROTOTYPES.md",
+      "baselineBlob": "212b5f8332256542533e7a1c0a6954dc45d1d3df",
+      "role": "reference-evidence"
+    },
+    {
+      "path": "docs/references/INDEX.md",
+      "baselineBlob": "0d456d961812aabce43c8d0b581b29b6f1c7a32b",
+      "role": "reference-evidence"
+    },
+    {
+      "path": "docs/references/TRAINING_WEAPON_ART.md",
+      "baselineBlob": "3d29be4d1f470bef468c89e59f4b4ea91c046789",
+      "role": "reference-evidence"
+    },
+    {
+      "path": "docs/references/skeleton-proportions/README.md",
+      "baselineBlob": "ff84687bbe6c6a6be9dba9ad1a500c3c5a113ab3",
+      "role": "reference-evidence"
+    },
+    {
+      "path": "docs/references/skeleton-proportions/body-targets.json",
+      "baselineBlob": "1553b02f3e4e28775b556ef86d5ff28d6df88c88",
+      "role": "reference-evidence"
+    },
+    {
+      "path": "docs/references/training-weapons/README.md",
+      "baselineBlob": "4aa59f39c66b1937677efd0a16ba3f9eb441187e",
+      "role": "reference-evidence"
+    },
+    {
+      "path": "docs/references/training-weapons/manifest.json",
+      "baselineBlob": "2e3338d79abbd6feee6d4ce022213bcc0c1f756f",
+      "role": "reference-evidence"
+    },
+    {
+      "path": "docs/references/training-weapons/v3_validation.json",
+      "baselineBlob": "606ed036f862fb51e6d8faac7ca2f026e6a2591b",
+      "role": "reference-evidence"
+    },
+    {
+      "path": "docs/superpowers/plans/2026-11-20-world-foundation.md",
+      "baselineBlob": "ca5ffcaa9f508636dceb130da5a6ccce01fbab3e",
+      "role": "reference-evidence"
+    },
+    {
+      "path": "docs/superpowers/plans/2026-11-21-sernbeld-beta1-topdown.md",
+      "baselineBlob": "c77b54e68fe59c043024ed064133705fc9d7f019",
+      "role": "reference-evidence"
+    },
+    {
+      "path": "docs/superpowers/plans/2026-11-23-skill-orbit-workbench.md",
+      "baselineBlob": "ed8ebeb69a63c75da4b780f6666844e88001a42e",
+      "role": "reference-evidence"
+    },
+    {
+      "path": "docs/superpowers/plans/2026-11-25-npc-dialogue-state.md",
+      "baselineBlob": "e26c5bdba113321dc9cc5ec48ae46fc8638ef005",
+      "role": "reference-evidence"
+    },
+    {
+      "path": "docs/superpowers/plans/2026-11-25-npc-dialogue-ui-v2.md",
+      "baselineBlob": "e3851126b995c8ccee81c5bb81409f7c2e42e097",
+      "role": "reference-evidence"
+    },
+    {
+      "path": "docs/superpowers/plans/2026-11-30-stat-system.md",
+      "baselineBlob": "2a328e72870439ada6b896e4a90f9baec27e0aa1",
+      "role": "reference-evidence"
+    },
+    {
+      "path": "docs/superpowers/plans/2026-12-01-combat-continuity-frame-pipeline.md",
+      "baselineBlob": "ff056976f7db1baf3ebe537bb39bab550f801f5b",
+      "role": "reference-evidence"
+    },
+    {
+      "path": "docs/superpowers/specs/2026-11-30-stat-system-design.md",
+      "baselineBlob": "b1ab0ca5dc71fa59210e4f959d17f32fd73d4234",
+      "role": "reference-evidence"
+    },
+    {
+      "path": "docs/tasks/INDEX.md",
+      "baselineBlob": "e689b806b1b56593d0945a215cb537c27a207671",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/tasks/active/BONE-001.json",
+      "baselineBlob": "ee82f4cd80aafaad085d3c481de68bac8710cda6",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/tasks/active/BONE-001.md",
+      "baselineBlob": "a25dcbcede5196ba1a5c3b8c9ebd75a5e00f3689",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/tasks/active/CONTROL-001.json",
+      "baselineBlob": "89cc4086dbc7f53f31f1d195166b586ae75af23a",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/tasks/active/CONTROL-001.md",
+      "baselineBlob": "20f650a40636f4c78e270b575e3490fdf96379fc",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/tasks/active/GARMENT-001.json",
+      "baselineBlob": "64bd35bdd66253652a90fe7da5412ece30889728",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/tasks/active/GARMENT-001.md",
+      "baselineBlob": "22eeb7c112e3a23a32b8eac457d5566cf553f2ce",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/tasks/active/HAIR-11260710.json",
+      "baselineBlob": "74b1a62e6adef1856cef2ad916d18c2665f1ce90",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/tasks/active/HAIR-11260710.md",
+      "baselineBlob": "cc4376784ab881ff1f102e5e2f78ee31c64d38e4",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/tasks/active/INFRA-001.json",
+      "baselineBlob": "d038e182f62f9dbd61480deb5def1cb8f37602f0",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/tasks/active/INFRA-001.md",
+      "baselineBlob": "373e1bc87e4194f9f6a926a1fee04e76749ab2b3",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/tasks/active/ITEM-001.json",
+      "baselineBlob": "133803bc13a19dfee379d17cc21f3fd43ee6cb13",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/tasks/active/ITEM-001.md",
+      "baselineBlob": "72dd1678601c67553f75edd2ef8c8fcab44b6b0b",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/tasks/active/MOVEMENT-002.json",
+      "baselineBlob": "c105492fb84ff020bbce45bc2cd08eee21f3baba",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/tasks/active/MOVEMENT-002.md",
+      "baselineBlob": "de64c49eb948d97fe4e9c0f12462a40316cb0b66",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/tasks/active/NPC-004.json",
+      "baselineBlob": "d6f4a68e7bb6e71a60b2d750b9fa180178785164",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/tasks/active/NPC-004.md",
+      "baselineBlob": "1acb7ba55182b0ee55261b014a7e27a2306203eb",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/tasks/active/NPC-11252115.json",
+      "baselineBlob": "29c9a3e8091f4201dd04396acf722a0adb14c677",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/tasks/active/NPC-11252115.md",
+      "baselineBlob": "57a593a83355204149d1e46444ba1943eeb45741",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/tasks/active/NPC-11252342.json",
+      "baselineBlob": "e0600df6797f84d5ca166d284d121d8698c56fd8",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/tasks/active/NPC-11252342.md",
+      "baselineBlob": "fbe66aa8d2974dca8e1ea3ba752c0268a7123da4",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/tasks/active/PERF-001.json",
+      "baselineBlob": "29c19b5e5d9b33b03b6e86a4baaff2b503b17524",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/tasks/active/PERF-001.md",
+      "baselineBlob": "03d70e398423b4f79818a9146391b4358c026e20",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/tasks/active/QUEST-001.json",
+      "baselineBlob": "2361ca49018f691152b82bd47597141a90e8921e",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/tasks/active/QUEST-001.md",
+      "baselineBlob": "3e8f37fae785d7d159c4291837c9a0a075eda4a2",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/tasks/active/RENDER-001.json",
+      "baselineBlob": "9a9388574d217b359dd373e56ea702ee0aa04913",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/tasks/active/RENDER-001.md",
+      "baselineBlob": "337b0f7d26418cedd6bb718672a0e871d1f8c0f6",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/tasks/active/SKILL-001.json",
+      "baselineBlob": "f6bf9d25f998d6c133235ba4d24f098cf985f82a",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/tasks/active/SKILL-001.md",
+      "baselineBlob": "4b308f66c4675baabfc1c5f3a04cd58ba26e3ad4",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/tasks/active/STAT-001.json",
+      "baselineBlob": "af14dbe7795b0bf56e4f7d9835492862618c9c76",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/tasks/active/STAT-001.md",
+      "baselineBlob": "f90ecab023ef84e8a35460cc0aafc36d0216fd23",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/tasks/active/UI-11260149.json",
+      "baselineBlob": "3ad76868667c50b9c804ab994b06c6db56908cc9",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/tasks/active/UI-11260149.md",
+      "baselineBlob": "8d85246026f54ae476995c6bd881866e81a7aa40",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/tasks/active/WORLD-002.json",
+      "baselineBlob": "3748eb743f5261d9529966654f611aa1359ec1bf",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/tasks/active/WORLD-002.md",
+      "baselineBlob": "43256f6386cdf7e10cbb15c07815eb2cdfc5e5e8",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/tasks/archive/MOTION-11261538-video-bugs.md",
+      "baselineBlob": "8d25de09d86c2bc1b61d4622b9ece502c0fe3172",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/tasks/archive/MOTION-11261538.json",
+      "baselineBlob": "6a9dfdac0a3ab8a76330e38deba21b00c201efa3",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/tasks/archive/MOTION-11261538.md",
+      "baselineBlob": "138b1705e74a7e49a836ae52ff2a3a8275b840ab",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/tasks/archive/MOVEMENT-001.md",
+      "baselineBlob": "b4009fb5117e98f7f46f51c44c562bf19e400bf5",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/tasks/archive/NPC-001.json",
+      "baselineBlob": "9749a08bad0c711bc92b6197697269f8d2b9f823",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/tasks/archive/NPC-001.md",
+      "baselineBlob": "4df00286737db54115a5571177b14e6507713359",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/tasks/archive/NPC-002.json",
+      "baselineBlob": "7f80305b08e6131dc0efc8b91e9d7c32204013a1",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/tasks/archive/NPC-002.md",
+      "baselineBlob": "42a3d4a92d3fb3f355a8a29ca2906a30d0067d3d",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/tasks/archive/NPC-003.json",
+      "baselineBlob": "f5dafb89090dc49fac688a3d79823e3080713b7d",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/tasks/archive/NPC-003.md",
+      "baselineBlob": "843eedba2111e290be4b9a2a6a68059ffd5f5a19",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/tasks/archive/WORLD-001.json",
+      "baselineBlob": "b113cd7a391db3b12362b5347a1c710f6fcb01fb",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/tasks/archive/WORLD-001.md",
+      "baselineBlob": "f5fe82b08f607929f05a313603b6505a1f73a9e9",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/tasks/templates/task.md",
+      "baselineBlob": "b1b9164b856f87c7f5b2bdc119fb3efae8814fd1",
+      "role": "historical-trace"
+    },
+    {
+      "path": "docs/validation/VALIDATION_POLICY.md",
+      "baselineBlob": "ee1289ddcee20d786fc0b01df43890c12ba57a53",
+      "role": "portable-reference"
+    },
+    {
+      "path": "docs/workflows/CLOTHING.md",
+      "baselineBlob": "c11488a784b04510277b3449d3a0c1a159601b95",
+      "role": "portable-reference"
+    },
+    {
+      "path": "docs/workflows/DEBUGGING.md",
+      "baselineBlob": "9eb4cb879e8386b8f38d75872d28b1c8656bf11d",
+      "role": "portable-reference"
+    },
+    {
+      "path": "docs/workflows/LIVING_WORLD_CONTENT.md",
+      "baselineBlob": "d10da508f9bceb5e79be70ff10fe84f8edf47399",
+      "role": "portable-reference"
+    },
+    {
+      "path": "docs/workflows/MODEL_ASSETS.md",
+      "baselineBlob": "93427ac55d7a138c1cbc76db1f52713f9ede67df",
+      "role": "portable-reference"
+    },
+    {
+      "path": "docs/workflows/UI_UX.md",
+      "baselineBlob": "fc146f5068bbb4b370134729437393cd4afba1f1",
+      "role": "portable-reference"
+    },
+    {
+      "path": "세른벨드_게임_컨셉_종합.md",
+      "baselineBlob": "e1d0a0ed9a6d398638820dd15414a5ae1d5acaf6",
+      "role": "content-or-reference"
+    }
+  ]
+}
