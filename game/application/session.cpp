@@ -5,25 +5,6 @@
 namespace sb {
 namespace {
 bool in_range(std::int32_t v) {return v>=-position_limit&&v<=position_limit;}
-std::uint64_t isqrt(std::uint64_t n) {
-    std::uint64_t lo=0,hi=n+1;
-    while(hi-lo>1) {auto m=lo+(hi-lo)/2;if(m<=n/m)lo=m;else hi=m;}
-    return lo;
-}
-bool overlaps(std::int32_t x,std::int32_t z,const Box& b) {
-    constexpr int radius=300;
-    return x+radius>b.minx&&x-radius<b.maxx&&z+radius>b.minz&&z-radius<b.maxz;
-}
-// Bounded flat-ground V10 proxy fixture, not the legacy traversal implementation.
-bool walk(const Scene& s,Entity& p,int x,int z) {
-    if(!in_range(x)||!in_range(z)) return false;
-    int floor=0;
-    for(auto& b:s.boxes)
-        if(overlaps(x,z,b)&&b.maxy<=p.y+350&&b.maxy>floor)floor=b.maxy;
-    for(auto& b:s.boxes)
-        if(overlaps(x,z,b)&&b.maxy>floor&&b.miny<floor+1720)return false;
-    p.x=x;p.z=z;p.y=floor;return true;
-}
 }
 Session::Session(Scene scene,std::uint64_t seed,std::uint64_t secret)
     :scene_(std::move(scene)),seed_(seed),secret_(secret) {
@@ -40,16 +21,8 @@ Result Session::step(Move m) {
     if(m.x < -axis_scale||m.x>axis_scale||m.z < -axis_scale||m.z>axis_scale)return Result::invalid_input;
     if(tick_==UINT64_MAX||revision_==UINT64_MAX)return Result::limit;
     Entity p=*find(m.actor);
-    const auto sum=std::uint64_t(std::int64_t(m.x)*m.x+std::int64_t(m.z)*m.z);
-    auto n=std::max<std::uint64_t>(axis_scale,isqrt(sum)+(isqrt(sum)*isqrt(sum)<sum?1:0));
-    const auto speed=m.run?7500:2600;
-    auto dx=static_cast<int>(std::int64_t(m.x)*speed/(std::int64_t(n)*tick_hz));
-    auto dz=static_cast<int>(-std::int64_t(m.z)*speed/(std::int64_t(n)*tick_hz));
-    // Axis fallback only when full motion is blocked; no claim of acceleration/stamina parity.
-    if(!walk(scene_,p,p.x+dx,p.z+dz)) {
-        walk(scene_,p,p.x+dx,p.z);
-        walk(scene_,p,p.x,p.z+dz);
-    }
+    advance_flat(scene_,movement_,m);
+    p.x=millimetres(movement_.x);p.y=millimetres(movement_.y);p.z=millimetres(movement_.z);
     ++tick_;
     const auto old=find(m.actor);
     if(p.x!=old->x||p.y!=old->y||p.z!=old->z)mark(p);

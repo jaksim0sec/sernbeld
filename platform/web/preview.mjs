@@ -14,18 +14,18 @@ try{
  const ground=new T.Mesh(new T.PlaneGeometry(60,60),new T.MeshStandardMaterial({color:0x82927a}));ground.rotation.x=-Math.PI/2;scene.add(ground);
  // Explicit body collision marker, not a replacement character asset.
  const marker=new T.Mesh(new T.CylinderGeometry(.35,.35,1.72,24,1,true),new T.MeshBasicMaterial({color:0xffdd88,wireframe:true}));scene.add(marker);
- const keys=new Set();let sprint=false,message='';
- addEventListener('keydown',e=>{keys.add(e.key.toLowerCase());});
- addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));addEventListener('blur',()=>{keys.clear();});
+ const keys=new Set();let sprint=false,jump=false,message='';
+ addEventListener('keydown',e=>{keys.add(e.key.toLowerCase());if(e.code==='Space'&&!e.repeat){e.preventDefault();jump=true;}});
+ addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));addEventListener('blur',()=>{keys.clear();jump=false;});
  for(const b of document.querySelectorAll('[data-key]')){b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add(b.dataset.key);};b.onpointerup=b.onpointercancel=()=>keys.delete(b.dataset.key);}
  document.querySelector('#run').onclick=()=>{sprint=!sprint;document.querySelector('#run').textContent=sprint?'Walk':'Run';};document.querySelector('#save').onclick=()=>{try{localStorage.setItem('sernbeld.authority.preview.v1',host.save());message='Saved';}catch(e){message=String(e);}};document.querySelector('#load').onclick=()=>{try{message=host.restore(localStorage.getItem('sernbeld.authority.preview.v1')||'')?'Restored':'No compatible save';}catch(e){message=String(e);}};
  let last=performance.now(),acc=0;
  function frame(now){
   try{acc=Math.min(.1,acc+(now-last)/1000);last=now;let p=host.state();
-   while(acc>=1/60){p=host.step(+keys.has('d')-+keys.has('a'),+keys.has('w')-+keys.has('s'),sprint||keys.has('shift'));acc-=1/60;}
+   while(acc>=1/60){p=host.step(+keys.has('d')-+keys.has('a'),+keys.has('w')-+keys.has('s'),sprint||keys.has('shift'),jump);jump=false;acc-=1/60;}
    marker.position.set(p[0],p[1]+.86,p[2]);camera.position.set(p[0]+5,p[1]+5,p[2]+8);camera.lookAt(p[0],p[1]+1,p[2]);
    if(render.domElement.clientWidth!==innerWidth||render.domElement.clientHeight!==innerHeight){render.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();}
-   render.render(scene,camera);status.textContent='V10 original GLB · C++/WASM · flat proxy movement (diagnostic)\n'+p.slice(0,3).map(n=>n.toFixed(2)).join(', ')+' | tick '+p[3]+' | '+message;
+   render.render(scene,camera);status.textContent='V10 original GLB · C++/WASM · flat locomotion (diagnostic)\n'+p.slice(0,3).map(n=>n.toFixed(2)).join(', ')+' | SP '+p[9].toFixed(1)+' | tick '+p[3]+' | '+message;
    requestAnimationFrame(frame);
   }catch(e){status.textContent=String(e);host.close();}
  }

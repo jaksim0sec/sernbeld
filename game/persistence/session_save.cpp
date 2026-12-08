@@ -2,14 +2,21 @@
 #include <sstream>
 #include <locale>
 namespace sb {
-std::string Session::save() const {
+static std::string version1(const std::string& content,std::uint64_t seed,std::uint64_t secret,std::uint64_t tick,std::uint64_t revision,Id next,const std::vector<Entity>& rows,const std::map<std::pair<Id,std::uint32_t>,std::uint64_t>& counters) {
     std::ostringstream o;o.imbue(std::locale::classic());
-    o<<"SBSAVE1 "<<scene_.content<<" "<<seed_<<" "<<secret_<<" "<<tick_<<" "<<revision_<<" "<<next_id_<<"\n";
-    auto rows=changes(0);
+    o<<"SBSAVE1 "<<content<<" "<<seed<<" "<<secret<<" "<<tick<<" "<<revision<<" "<<next<<"\n";
     o<<rows.size()<<"\n";
     for(const auto& e:rows)o<<e.id<<" "<<e.revision<<" "<<e.owner<<" "<<e.definition<<" "<<e.region<<" "<<e.x<<" "<<e.y<<" "<<e.z<<" "<<e.alive<<"\n";
-    o<<counters_.size()<<"\n";
-    for(const auto& p:counters_)o<<p.first.first<<" "<<p.first.second<<" "<<p.second<<"\n";
+    o<<counters.size()<<"\n";
+    for(const auto& p:counters)o<<p.first.first<<" "<<p.first.second<<" "<<p.second<<"\n";
+    return o.str();
+}
+std::string Session::save() const {
+    auto prefix=version1(scene_.content,seed_,secret_,tick_,revision_,next_id_,changes(0),counters_);
+    prefix.replace(0,7,"SBSAVE2");
+    const auto& m=movement_;
+    std::ostringstream o;o.imbue(std::locale::classic());
+    o<<prefix<<m.x<<" "<<m.y<<" "<<m.z<<" "<<m.vx<<" "<<m.vy<<" "<<m.vz<<" "<<m.stamina<<" "<<m.wait<<" "<<m.ground<<" "<<m.exhausted<<"\n";
     return o.str();
 }
 bool Session::restore(const std::string& data) {
@@ -17,7 +24,7 @@ bool Session::restore(const std::string& data) {
     std::istringstream in(data);in.imbue(std::locale::classic());
     std::string version,content;
     std::uint64_t seed,secret,tick,revision,next;
-    if(!(in>>version>>content>>seed>>secret>>tick>>revision>>next)||version!="SBSAVE1"||content!=scene_.content||next<4||next>4097)return false;
+    if(!(in>>version>>content>>seed>>secret>>tick>>revision>>next)||(version!="SBSAVE1"&&version!="SBSAVE2")||content!=scene_.content||next<4||next>4097)return false;
     Session candidate(scene_,seed,secret);
     candidate.tick_=tick;candidate.revision_=revision;candidate.next_id_=next;
     std::size_t n=0;if(!(in>>n)||n>4096||n>revision)return false;
@@ -40,7 +47,18 @@ bool Session::restore(const std::string& data) {
            !candidate.counters_.emplace(std::make_pair(id,domain),count).second)return false;
     }
     // Canonical text encoding, no trailing data or noncanonical integer forms.
-    if(candidate.save()!=data)return false;
+    auto p=candidate.find(player_id);
+    if(!p)return false;
+    auto& m=candidate.movement_;
+    if(version=="SBSAVE1"){
+        // Prototype v1 did not persist momentum. Preserve its committed
+        // position and restart from rest; never invent lost history.
+        m.x=std::int64_t(p->x)*1000;m.y=std::int64_t(p->y)*1000;m.z=std::int64_t(p->z)*1000;
+        if(version1(content,seed,secret,tick,revision,next,candidate.changes(0),candidate.counters_)!=data)return false;
+    }else{
+        if(!(in>>m.x>>m.y>>m.z>>m.vx>>m.vy>>m.vz>>m.stamina>>m.wait>>m.ground>>m.exhausted)||
+           !valid_locomotion(m)||millimetres(m.x)!=p->x||millimetres(m.y)!=p->y||millimetres(m.z)!=p->z||candidate.save()!=data)return false;
+    }
     *this=std::move(candidate);return true;
 }
 }

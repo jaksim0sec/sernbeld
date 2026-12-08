@@ -12,6 +12,7 @@ import android.content.res.AssetManager
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.SecureRandom
+import java.util.concurrent.atomic.AtomicBoolean
 import android.util.AtomicFile
 import java.io.File
 import javax.microedition.khronos.egl.EGLConfig
@@ -21,7 +22,7 @@ import kotlin.math.*
 object Native {
     init { System.loadLibrary("sernbeld_authority_preview") }
     external fun init(scene: ByteArray, glb: ByteArray, low: Int, high: Int): Boolean
-    external fun step(x: Int,z: Int,run: Boolean): DoubleArray?
+    external fun step(x: Int,z: Int,run: Boolean,jump: Boolean): DoubleArray?
     external fun state(): DoubleArray?
     external fun save(): String?
     external fun restore(value: String): Boolean
@@ -33,6 +34,7 @@ private data class Move(val x:Double=0.0,val z:Double=0.0)
 private class Controls {
     @Volatile var move=Move()
     @Volatile var run=false
+    val jump=AtomicBoolean(false)
 }
 class AuthorityActivity: Activity() {
     private lateinit var gl:GLSurfaceView
@@ -65,6 +67,7 @@ class AuthorityActivity: Activity() {
         root.addView(pad,FrameLayout.LayoutParams(size,size,Gravity.LEFT or Gravity.BOTTOM))
         val buttons=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         buttons.addView(Button(this).apply{text="Run";setOnClickListener{controls.run=!controls.run;text=if(controls.run)"Walk" else "Run"}})
+        buttons.addView(Button(this).apply{text="Jump";setOnClickListener{controls.jump.set(true)}})
         val storage=AtomicFile(File(filesDir,"authority-preview-v1.save"))
         buttons.addView(Button(this).apply{text="Save";setOnClickListener{
             gl.queueEvent{
@@ -86,7 +89,7 @@ class AuthorityActivity: Activity() {
         root.addView(buttons,FrameLayout.LayoutParams(-2,-2,Gravity.RIGHT or Gravity.BOTTOM))
         setContentView(root)
     }
-    override fun onPause(){controls.move=Move();gl.onPause();super.onPause()}
+    override fun onPause(){controls.move=Move();controls.jump.set(false);gl.onPause();super.onPause()}
     override fun onResume(){super.onResume();gl.onResume()}
     override fun onDestroy(){Native.close();super.onDestroy()}
 }
@@ -139,7 +142,7 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
         p=Native.state()?:return
         val now=System.nanoTime();acc=min(.1,acc+if(previous==0L)0.0 else (now-previous)/1e9);previous=now
         while(acc>=1.0/60){
-            val m=controls.move;val next=Native.step((m.x*1000).roundToInt(),(m.z*1000).roundToInt(),controls.run)
+            val m=controls.move;val next=Native.step((m.x*1000).roundToInt(),(m.z*1000).roundToInt(),controls.run,controls.jump.getAndSet(false))
             if(next==null){ready=false;status(Native.error());return};p=next;acc-=1.0/60
         }
         val x=p[0].toFloat();val y=p[1].toFloat();val z=p[2].toFloat()
@@ -148,6 +151,6 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
         val loc=GL.glGetUniformLocation(program,"mvp");val mode=GL.glGetUniformLocation(program,"diagnostic")
         GL.glUniform1i(mode,0);GL.glUniformMatrix4fv(loc,1,false,mvp,0);GL.glDrawArrays(GL.GL_TRIANGLES,0,sceneCount)
         mvp.copyInto(markerMvp);Matrix.translateM(markerMvp,0,x,y,z);GL.glUniform1i(mode,1);GL.glUniformMatrix4fv(loc,1,false,markerMvp,0);GL.glDrawArrays(GL.GL_LINES,sceneCount,markerCount)
-        if(now>nextStatus){status("Original V10 geometry / C++ authority / flat proxy, base-color only | pos %.2f %.2f %.2f | tick %.0f | %s".format(x,y,z,p[3],message));nextStatus=now+250_000_000L}
+        if(now>nextStatus){status("Original V10 geometry / C++ authority / flat locomotion, base-color only | pos %.2f %.2f %.2f | tick %.0f | SP %.1f | %s".format(x,y,z,p[3],p[9],message));nextStatus=now+250_000_000L}
     }
 }

@@ -4,11 +4,11 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-// One local preview session. Serialized calls. State: metres x/y/z, tick, revision.
+// One local preview session. Serialized calls. State: metres x/y/z, tick, revision, vx/vy/vz, grounded, stamina.
 // Diagnostic ABI limits tick/revision to 32 bits; core is 64-bit.
 int sb_open(const char* scene,size_t scene_len,const void* glb,size_t glb_len,
             uint32_t seed_lo,uint32_t seed_hi,uint32_t secret_lo,uint32_t secret_hi);
-int sb_step(uint32_t actor,uint32_t tick,int32_t x,int32_t z,uint32_t run);
+int sb_step(uint32_t actor,uint32_t tick,int32_t x,int32_t z,uint32_t flags); // bit 0 run, bit 1 jump
 const double* sb_state(void);
 const char* sb_save(void); // privileged persistence, not presentation
 int sb_restore(const char* data,size_t length);

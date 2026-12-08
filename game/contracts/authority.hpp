@@ -9,7 +9,7 @@ constexpr std::int32_t position_limit = 1000000;
 constexpr Id player_id = 1, smithy_id = 2;
 enum class Kind : std::uint32_t { player=1, building=2, fixture=3 };
 enum class Result : std::uint32_t { accepted, invalid_actor, invalid_input, stale_tick, limit };
-struct Move { Id actor; std::uint64_t tick; std::int32_t x,z; bool run; };
+struct Move { Id actor; std::uint64_t tick; std::int32_t x,z; bool run; bool jump=false; };
 // SplitMix64 v1: unsigned wraparound is part of the contract.
 constexpr std::uint64_t mix(std::uint64_t x) {
     x += UINT64_C(0x9e3779b97f4a7c15);

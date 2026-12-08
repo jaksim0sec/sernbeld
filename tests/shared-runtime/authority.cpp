@@ -29,6 +29,18 @@ int main(int argc,char** argv) {
     for(int i=0;i<150;++i)CHECK(a.step({player_id,a.tick(),0,1000,false})==Result::accepted);
     CHECK(a.find(player_id)->z<3000);CHECK(a.find(player_id)->y==316);
     CHECK(a.find(player_id)->z>=1620); // anvil proxy stops straight movement
+    // Save mid-motion and replay exact continuation, including jump and stamina.
+    Session moving(scene,42,91);
+    for(int i=0;i<120;++i)CHECK(moving.step({1,moving.tick(),0,-1000,true})==Result::accepted);
+    CHECK(moving.movement().stamina==9000);
+    CHECK(moving.step({1,moving.tick(),0,-1000,false,true})==Result::accepted);
+    CHECK(!moving.movement().ground);
+    auto mid=moving.save();Session replay(scene,0,0);CHECK(replay.restore(mid));
+    for(int i=0;i<90;++i){CHECK(moving.step({1,moving.tick(),0,0,false})==Result::accepted);CHECK(replay.step({1,replay.tick(),0,0,false})==Result::accepted);}
+    CHECK(moving.save()==replay.save());CHECK(moving.movement().ground);
+    // Compatibility with prototype SBSAVE1; old position survives, velocity restarts.
+    auto v1=initial.substr(0,initial.rfind('\n',initial.size()-2)+1);v1.replace(0,7,"SBSAVE1");
+    Session migrated(scene,0,0);CHECK(migrated.restore(v1));CHECK(migrated.find(1)->z==6000);
     auto snapshot=a.save();Session restored(scene,0,0);
     CHECK(restored.restore(snapshot));CHECK(restored.save()==snapshot);
     CHECK(restored.draw(3,2)==a.draw(3,2));

@@ -6,7 +6,7 @@
 namespace {
 std::unique_ptr<sb::Session> session;
 std::string save_buffer;
-double state[5]{};
+double state[10]{};
 class MemoryInput:public std::streambuf {
 public:
     MemoryInput(const void* bytes,size_t length) {
@@ -25,15 +25,18 @@ extern "C" int sb_open(const char* scene,size_t scene_len,const void* glb,size_t
     session=std::make_unique<sb::Session>(std::move(definition),join(seed_lo,seed_hi),join(secret_lo,secret_hi));
     save_buffer.clear();return 1;
 }
-extern "C" int sb_step(uint32_t actor,uint32_t tick,int32_t x,int32_t z,uint32_t run) {
-    if(!session||run>1||tick==UINT32_MAX)return 0;
-    return session->step({actor,tick,x,z,run!=0})==sb::Result::accepted;
+extern "C" int sb_step(uint32_t actor,uint32_t tick,int32_t x,int32_t z,uint32_t flags) {
+    if(!session||flags>3||tick==UINT32_MAX)return 0;
+    return session->step({actor,tick,x,z,(flags&1)!=0,(flags&2)!=0})==sb::Result::accepted;
 }
 extern "C" const double* sb_state() {
     if(!session)return nullptr;
     auto p=session->find(sb::player_id);if(!p)return nullptr;
     state[0]=p->x/1000.;state[1]=p->y/1000.;state[2]=p->z/1000.;
     state[3]=double(session->tick());state[4]=double(session->revision());
+    const auto& m=session->movement();
+    state[0]=m.x/1000000.;state[1]=m.y/1000000.;state[2]=m.z/1000000.;
+    state[5]=m.vx/1000000.;state[6]=m.vy/1000000.;state[7]=m.vz/1000000.;state[8]=m.ground?1:0;state[9]=m.stamina/120.;
     return state;
 }
 extern "C" const char* sb_save() {

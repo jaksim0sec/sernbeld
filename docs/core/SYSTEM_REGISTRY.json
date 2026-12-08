@@ -171,6 +171,11 @@
           "criterion": "Android device execution",
           "result": "NOT RUN",
           "evidence": "requires APK and device"
+        },
+        {
+          "criterion": "Android ARM64 debug APK packaging",
+          "result": "PASS",
+          "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47971488579 (7663102; device NOT RUN)"
         }
       ]
     },
@@ -257,6 +262,54 @@
           "criterion": "Native/WASM authority fixture and original V10 preparation",
           "result": "NOT RUN",
           "evidence": "shared validation workflow; pending"
+        }
+      ]
+    },
+    {
+      "id": "game.world.flat-locomotion",
+      "domain": "B03",
+      "responsibility": "Flat-ground 60 Hz movement, vector clipping, jump, stamina; committed micro-unit state",
+      "excludes": [
+        "terrain",
+        "mantle/climb",
+        "swimming",
+        "dodge",
+        "production collision"
+      ],
+      "scope": [
+        {
+          "kind": "existing Player flat subset",
+          "adoption": "계승",
+          "evidence": "SHARED-001/T1"
+        }
+      ],
+      "implementation": "실험",
+      "canonicalSource": "game/world/locomotion.cpp",
+      "runtimePaths": [
+        "game/world/locomotion.cpp",
+        "game/world/locomotion.hpp"
+      ],
+      "dependencies": [
+        "engine.entity.registry"
+      ],
+      "contracts": [
+        "docs/core/DEVELOPMENT_BASE.md",
+        "docs/contracts/MOTION_INTERACTION.md"
+      ],
+      "migration": {
+        "existing": "src/gameplay/gameplay.part.js",
+        "action": "계승",
+        "state": "flat subset; direct reference check pending"
+      },
+      "trace": {
+        "task": "SHARED-001",
+        "stage": "T1"
+      },
+      "checks": [
+        {
+          "criterion": "Original JS flat locomotion per-tick comparison",
+          "result": "NOT RUN",
+          "evidence": "tests/shared-runtime/legacy-locomotion.mjs"
         }
       ]
     }

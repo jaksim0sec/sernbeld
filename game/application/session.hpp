@@ -1,7 +1,7 @@
 #pragma once
 #include "engine/entity/registry.hpp"
 #include "game/contracts/authority.hpp"
-#include "game/world/fixture.hpp"
+#include "game/world/locomotion.hpp"
 #include <string>
 #include <map>
 #include <utility>
@@ -10,6 +10,7 @@ class Session {
     Scene scene_;
     std::uint64_t seed_,secret_,tick_=0,revision_=0,next_id_=4;
     Registry entities_;
+    Locomotion movement_;
     std::map<std::pair<Id,std::uint32_t>,std::uint64_t> counters_;
     void mark(Entity);
 public:
@@ -18,6 +19,7 @@ public:
     Revision revision() const {return revision_;}
     const Entity* find(Id id) const {return entities_.find(id);}
     std::vector<Entity> changes(Revision after) const {return entities_.changes(after);}
+    const Locomotion& movement() const {return movement_;}
     Result step(Move);
     // Trusted world systems only; not part of the untrusted host command ABI.
     Id spawn_fixture(std::int32_t x,std::int32_t z);

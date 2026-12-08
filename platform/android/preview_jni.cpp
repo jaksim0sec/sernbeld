@@ -50,12 +50,12 @@ extern "C" JNIEXPORT jboolean JNICALL Java_dev_sernbeld_authority_Native_init(JN
 }
 static jdoubleArray snapshot(JNIEnv* e) {
     auto p=sb_state();if(!p)return nullptr;
-    auto a=e->NewDoubleArray(5);if(a)e->SetDoubleArrayRegion(a,0,5,p);return a;
+    auto a=e->NewDoubleArray(10);if(a)e->SetDoubleArrayRegion(a,0,10,p);return a;
 }
 extern "C" JNIEXPORT jdoubleArray JNICALL Java_dev_sernbeld_authority_Native_state(JNIEnv* e,jobject){return snapshot(e);}
-extern "C" JNIEXPORT jdoubleArray JNICALL Java_dev_sernbeld_authority_Native_step(JNIEnv* e,jobject,jint x,jint z,jboolean run){
+extern "C" JNIEXPORT jdoubleArray JNICALL Java_dev_sernbeld_authority_Native_step(JNIEnv* e,jobject,jint x,jint z,jboolean run,jboolean jump){
     auto p=sb_state();
-    if(!p||!sb_step(1,uint32_t(p[3]),x,z,run?1:0)){error="Rejected movement command";return nullptr;}
+    if(!p||!sb_step(1,uint32_t(p[3]),x,z,(run?1:0)|(jump?2:0))){error="Rejected movement command";return nullptr;}
     return snapshot(e);
 }
 extern "C" JNIEXPORT jfloatArray JNICALL Java_dev_sernbeld_authority_Native_vertices(JNIEnv* e,jobject){

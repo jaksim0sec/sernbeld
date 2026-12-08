@@ -15,13 +15,13 @@ export async function openAuthority(factory,scene,glb,{seed=[42,0],secret}={}) {
   const state=()=>{
     if(closed)throw Error('closed');
     const p=wasm._sb_state();if(!p)throw Error('authority unavailable');
-    return Array.from(wasm.HEAPF64.subarray(p/8,p/8+5));
+    return Array.from(wasm.HEAPF64.subarray(p/8,p/8+10));
   };
   return {state,
-    step(x,z,run=false){
+    step(x,z,run=false,jump=false){
       const p=state();
       if(!Number.isFinite(x)||!Number.isFinite(z)||Math.abs(x)>1||Math.abs(z)>1||
-         !wasm._sb_step(1,p[3],Math.round(x*1000),Math.round(z*1000),+run))throw Error('Rejected move');
+         !wasm._sb_step(1,p[3],Math.round(x*1000),Math.round(z*1000),(+run)|((+jump)<<1)))throw Error('Rejected move');
       return state();
     },
     save(){if(closed)throw Error('closed');return wasm.UTF8ToString(wasm._sb_save());},

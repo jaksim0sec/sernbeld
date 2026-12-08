@@ -81,6 +81,8 @@ jobs:
           diff -u native/shared-runtime/build/authority-native.txt native/shared-runtime/build/authority-wasm.txt
       - run: cmake --build native/shared-runtime/build/authority-wasm --target authority_preview --parallel
       - run: node tests/shared-runtime/authority-host.mjs
+      - run: node native/shared-runtime/slice/generate.mjs
+      - run: node tests/shared-runtime/legacy-locomotion.mjs
       - run: node platform/web/pack.mjs
       - uses: actions/upload-artifact@v4
         with:
