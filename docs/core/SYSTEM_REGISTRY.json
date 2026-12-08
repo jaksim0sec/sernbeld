@@ -182,6 +182,11 @@
           "criterion": "Android x86_64 emulator Activity and input path",
           "result": "NOT RUN",
           "evidence": "new instrumentation and CI job; physical ARM64 device separately pending"
+        },
+        {
+          "criterion": "Chromium CI environment",
+          "result": "FAIL",
+          "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47975061717; unsupported Ubuntu 26.04, browser did not launch; Ubuntu 24.04 fix pending"
         }
       ]
     },

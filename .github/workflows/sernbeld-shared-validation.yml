@@ -60,7 +60,7 @@ jobs:
           path: native/shared-runtime/build/arm64/libsernbeld_query.so
 
   authority:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -95,6 +95,7 @@ jobs:
           name: shared-authority-browser-evidence
           path: native/shared-runtime/build/authority-browser.png
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: shared-authority-web-preview
           path: native/shared-runtime/build/authority-preview-web/
@@ -131,7 +132,7 @@ jobs:
           if-no-files-found: error
 
   android-authority-emulator:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
