@@ -39,6 +39,14 @@ try{
  lines[spawnLine]=[Math.round(cx*1000),Math.round(cz*1000),0,1].join(' ');
  const inside=await openAuthority(factory,lines.join('\n'),read('world.glb'),{secret:[91,0]});
  try{const before=inside.save();assert(inside.interior(room)>0);assert.equal(inside.save(),before);}finally{inside.close();}
+ // Regression: moved player from a content-derived test spawn must survive
+ // loading into the unmodified scene, not only the same test session.
+ const smith=host.targets().find(t=>t.id===data.targets.find(t=>t.identity==='starter-smith-01').id);
+ const ss=read('scene.txt').toString().split('\n');
+ ss[spawnLine]=[Math.round(smith.position[0]*1000),Math.round(smith.position[2]*1000),0,1].join(' ');
+ const relocated=await openAuthority(factory,ss.join('\n'),read('world.glb'),{secret:[91,0]});
+ try{relocated.step(.3,0);for(let i=0;i<60;i++)relocated.step(0,0);const saved=relocated.save();
+ assert(host.restore(saved));assert.deepEqual(host.state(),relocated.state());}finally{relocated.close();}
  console.log('PASS original V10 interior residency query, detail nodes',room.nodeIndices.length);
  console.log('PASS original town catalog, four facilities/residents, movement, range-checked dialogue and save');
 }finally{host.close();}

@@ -107,12 +107,20 @@ try{
   for(const [dx,dz] of [[0,0],[.8,0],[-.8,0],[0,.8],[0,-.8]]){
    const lines=scene.split('\n');lines[4+meta.water.length]=[Math.round((row.position[0]+dx)*1000),Math.round((row.position[2]+dz)*1000),0,1].join(' ');
    const probe=await openAuthority(factory,lines.join('\n'),glb,{secret:[91,0]});
-   try{if(probe.nearby()===smith.id){fixture=probe.save();break;}}finally{probe.close();}
+   try{
+    // A zero-revision spawn is not serialized as a changed entity. Move
+    // through real authority and settle before saving a relocated player.
+    probe.step(.3,0);for(let i=0;i<60;i++)probe.step(0,0);
+    if(probe.nearby()===smith.id){fixture=probe.save();break;}
+   }finally{probe.close();}
   }
   assert(fixture,'No source smith interaction fixture');
+  const original=await openAuthority(factory,scene,glb,{secret:[91,0]});
+  try{assert(original.restore(fixture),'Relocated fixture must restore against unmodified scene');assert.equal(original.nearby(),smith.id);}finally{original.close();}
   await page.evaluate(save=>localStorage.setItem('sernbeld.authority.preview.v1.town.v2',save),fixture);
   await page.getByRole('button',{name:'Load',exact:true}).click();
-  await page.waitForFunction(id=>{const d=document.querySelector('#status').dataset;return d.ready==='true'&&Number(d.residents)>0&&Number(d.nearby)===id&&Number(d.interior)>0&&d.detailResident==='1';},smith.id,{timeout:90000});
+  try{await page.waitForFunction(id=>{const d=document.querySelector('#status').dataset;return d.ready==='true'&&Number(d.residents)>0&&Number(d.nearby)===id&&Number(d.interior)>0&&d.detailResident==='1';},smith.id,{timeout:90000});}
+  catch(e){console.error('Near-resident runtime state',JSON.stringify(await state()),await status.textContent(),errors);throw e;}
   await page.getByRole('button',{name:'Interact · '+smith.name,exact:true}).click();
   assert((await page.locator('#town-dialogue').textContent()).includes(smith.line));
   console.log('PASS Chromium named resident rendering, source dialogue and actual interior detail upload',JSON.stringify(await state()));

@@ -118,10 +118,15 @@ public final class PreviewSmoke extends Instrumentation {
             String[] lines=scene.split("\\n",-1);lines[at]=Math.round((x+offset[0])*1000)+" "+Math.round((z+offset[1])*1000)+" 0 1";
             try{
                 if(!n.init(String.join("\n",lines).getBytes(java.nio.charset.StandardCharsets.UTF_8),glb,91,0,details))throw new AssertionError(n.error());
+                n.step(300,0,false,false);for(int i=0;i<60;i++)n.step(0,0,false,false);
                 if(n.nearby()==smith){save=n.save();break;}
             }finally{n.close();}
         }
         if(save==null)throw new AssertionError("Missing source smith interaction fixture");
+        try{
+            if(!n.init(scene.getBytes(java.nio.charset.StandardCharsets.UTF_8),glb,91,0,details)||!n.restore(save)||n.nearby()!=smith)
+                throw new AssertionError("Relocated fixture cannot restore against original scene");
+        }finally{n.close();}
         android.util.AtomicFile file=new android.util.AtomicFile(new java.io.File(getTargetContext().getFilesDir(),"authority-town-v2.save"));
         java.io.FileOutputStream stream=file.startWrite();try{stream.write(save.getBytes(java.nio.charset.StandardCharsets.UTF_8));file.finishWrite(stream);}catch(Exception e){file.failWrite(stream);throw e;}
         return smith;
