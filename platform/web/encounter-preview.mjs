@@ -28,7 +28,7 @@ export async function openEncounterPreview(T,scene,host,content,checked){
  combo.onclick=()=>{hud.dataset.result=host.skillCommand({mana:7,blocks:[[1,50,1,4,3,0,0],[1,50,1,3,5,1,0]]})?'accepted':'rejected';};
  const focus=document.createElement('button');focus.textContent='Focused thrust (40 MP)';focus.hidden=!content.pathname.includes('encounter-group');document.querySelector('#actions').append(focus);
  focus.onclick=()=>{hud.dataset.result=host.skillCommand({mana:40,blocks:[[1,100,1,4,5,0,0]]})?'accepted':'rejected';};
- return {count,swing,update(p,c,dt,roster,active){
+ return {count,swing,update(p,c,dt,roster,active,dodge){
   for(const r of roster){
    const view=actorView(r[0]),{group,meshes,ring}=view;
    const moved=view.last&&Math.hypot(r[3]-view.last[0],r[5]-view.last[1])>.0001;
@@ -41,7 +41,7 @@ export async function openEncounterPreview(T,scene,host,content,checked){
    ring.position.set(r[3],r[4]+.035,r[5]);ring.material.color.set(r[1]===0?0xe8d5a2:0xf5bc74);
   }
   buttons.forEach((b,i)=>b.disabled=!c[11+i]);combo.disabled=!c[11]||c[1]<7||p[9]<12;focus.disabled=!c[11]||c[1]<40||p[9]<10;
-  hud.textContent='HP '+c[0].toFixed(1)+' / 100 · MP '+c[1].toFixed(1)+' / 100 · SP '+p[9].toFixed(1)+'\n유골 검병 '+roster.filter(r=>r[1]>0).length+' / '+roster.length+' · '+c[3].toFixed(1)+' / '+c[4]+'\n'+(c[0]===0?'Defeated':c[10]?'유골 조각 × '+c[10]:c[3]===0?'Loot available':c[8]>=0?'Casting':c[9]>=0?'Enemy action':'Approach');
+  hud.textContent='HP '+c[0].toFixed(1)+' / 100 · MP '+c[1].toFixed(1)+' / 100 · SP '+p[9].toFixed(1)+'\n유골 검병 '+roster.filter(r=>r[1]>0).length+' / '+roster.length+' · '+c[3].toFixed(1)+' / '+c[4]+'\n'+(dodge?.[0]>0?(dodge[1]?'Evading · ':'Dodge recovery · '):'')+(c[0]===0?'Defeated':c[10]?'유골 조각 × '+c[10]:c[3]===0?'Loot available':c[8]>=0?'Casting':c[9]>=0?'Enemy action':'Approach');
   },dispose(){for(const {geometry,material} of parts){geometry.dispose();material.dispose();}for(const v of views.values()){v.group.removeFromParent();v.ring.material.dispose();v.ring.removeFromParent();}ringGeometry.dispose();views.clear();}
  };
 }

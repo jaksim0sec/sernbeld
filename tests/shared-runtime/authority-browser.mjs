@@ -211,6 +211,15 @@ try{
   assert.equal(await status.getAttribute('data-ready'),'true',await status.textContent());
   await wait(()=>Number(document.querySelector('#status').dataset.actorCount)===2);
   const groupStart=await state();assert.equal(groupStart.livingCount,2);
+  await page.evaluate(()=>{document.querySelector('#dodge').click();document.querySelector('#save').click();});
+  const dodgeSave=await page.evaluate(()=>localStorage.getItem('sernbeld.authority.preview.v1.encounter-group.v1'));
+  assert(dodgeSave?.includes('SBDODGE1 '),'queued dodge not saved');
+  await wait(()=>Number(document.querySelector('#status').dataset.sp)<=87);
+  await page.getByRole('button',{name:'Load',exact:true}).click();
+  await wait(()=>document.querySelector('#status').dataset.message==='Restored'&&Number(document.querySelector('#status').dataset.sp)<=87);
+  console.log('PASS Chromium actual dodge UI, resource and queued save replay');
+  await page.reload();await wait(()=>document.querySelector('#status').dataset.ready==='true');
+  await wait(()=>Number(document.querySelector('#status').dataset.actorCount)===2);
   for(let i=0;i<90;i++){
    const p=await state();if(p.loot===4)break;
    // Eligibility can change every simulation tick (movement inertia or an

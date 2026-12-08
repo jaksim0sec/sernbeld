@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync} from 'node:fs';
-import {selectCombatTarget} from '../../src/core/combat-control.js';
+import {selectCombatTarget,DODGE,dodgeSpeed} from '../../src/core/combat-control.js';
 import {serneldRanks} from '../../src/core/serneld-content.js';
 const read=p=>readFileSync(new URL('../../'+p,import.meta.url),'utf8');
 const resolver=read('src/core/combat-resolver.js'),a=resolver.indexOf('const valid=p=>'),b=resolver.indexOf('// Compatibility adapter:',a);
@@ -25,3 +25,11 @@ for(const intent of [vec(0,0,0),vec(1,0,0),vec(-1,0,0),vec(0,0,1)])for(const pre
 }
 writeFileSync(new URL('../../native/shared-runtime/build/authority-content/contact-vectors.txt',import.meta.url),rows.length+'\n'+rows.map(r=>r.join(' ')).join('\n')+'\n');
 console.log('PASS generated',rows.length,'source contact and targeting vectors');
+
+const dodgeRows=[];
+for(let i=0;i<Math.ceil(DODGE.duration*60);i++){
+ const start=i/60,end=Math.min(DODGE.duration,(i+1)/60);
+ dodgeRows.push([60*(end-start)*dodgeSpeed((start+end)/2),+(end<DODGE.evade&&end<DODGE.duration)]);
+}
+writeFileSync(new URL('../../native/shared-runtime/build/authority-content/dodge-vectors.txt',import.meta.url),[DODGE.distance,DODGE.duration,DODGE.evade,DODGE.stamina,DODGE.buffer,DODGE.cooldown,dodgeRows.length].join(' ')+'\n'+dodgeRows.map(r=>r.join(' ')).join('\n')+'\n');
+console.log('PASS original dodge profile and curve export',dodgeRows.length);

@@ -46,5 +46,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T5 fidelity: verify corrected Chromium group and shared dodge fixture; connect actual Web/Android dodge controls and presentation, then source reactions and further handlers."
+  "next": "SHARED-001/T5 fidelity: verify corrected group smoke, shared dodge source oracle and both host actual input/restore. Resolve related failures before extending original reaction locks, pose, aim and additional handlers."
 }

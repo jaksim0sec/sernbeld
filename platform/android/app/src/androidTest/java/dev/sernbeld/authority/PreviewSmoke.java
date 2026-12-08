@@ -275,6 +275,14 @@ public final class PreviewSmoke extends Instrumentation {
             closeActivity();
             activity=startActivitySync(new Intent(getTargetContext(),AuthorityActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("sceneMode","encounter-group"));
             await(s->s.tick>=2&&s.message.startsWith("Original skeletal group")&&s.message.contains(" actors 2 living 2 "),"group startup");
+            click("Dodge");click("Save");
+            await(s->s.message.contains("Saved")&&s.message.matches(".* SP 8[67]\\.\\d+ .*"),"actual dodge cost");
+            android.util.AtomicFile groupFile=new android.util.AtomicFile(new java.io.File(getTargetContext().getFilesDir(),"authority-encounter-group-v1.save"));
+            String dodgeSave=new String(groupFile.readFully(),java.nio.charset.StandardCharsets.UTF_8);
+            if(!dodgeSave.contains("SBDODGE1 "))throw new AssertionError("Dodge not persisted");
+            click("Load");await(s->s.message.contains("Restored"),"dodge restore");
+            closeActivity();activity=startActivitySync(new Intent(getTargetContext(),AuthorityActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("sceneMode","encounter-group"));
+            await(s->s.tick>=2&&s.message.startsWith("Original skeletal group")&&s.message.contains(" actors 2 living 2 "),"fresh group after dodge");
             Pattern dropPattern=Pattern.compile("drop pos (-?\\d+\\.\\d+) (-?\\d+\\.\\d+)");
             Pattern mpPattern=Pattern.compile(" MP (\\d+\\.\\d+)");
             for(int i=0;i<90;i++){
@@ -294,7 +302,7 @@ public final class PreviewSmoke extends Instrumentation {
             await(s->s.message.contains(" loot 4 ")&&s.message.contains(" actors 2 living 0 drops 0 "),"group defeat and independent loot");
             click("Save");await(s->s.message.contains("Saved"),"group save");
             click("Load");await(s->s.message.contains("Restored")&&s.message.contains(" loot 4 "),"group restore");
-            result.putString("stream","PASS Android actual original group and two rewards restore\nPASS Android actual source composite encounter and loot restore\nPASS Android actual gather UI and committed lot save\nPASS Android actual cross-region chunk eviction and reload: "+returned.message+"\nPASS Android named resident rendering, dialogue and actual V10 interior detail: "+named.message+"\nPASS Android original town corridor startup and movement\nPASS Android authored lab scene and ledge traversal\nPASS Android authority-contact IK and mantle: "+mantle.message+"\nPASS Android original starter tile\nPASS Android Activity / GLES draw / JNI / held touch / jump / local save and restore\n");
+            result.putString("stream","PASS Android actual dodge UI, resource and restore\nPASS Android actual original group and two rewards restore\nPASS Android actual source composite encounter and loot restore\nPASS Android actual gather UI and committed lot save\nPASS Android actual cross-region chunk eviction and reload: "+returned.message+"\nPASS Android named resident rendering, dialogue and actual V10 interior detail: "+named.message+"\nPASS Android original town corridor startup and movement\nPASS Android authored lab scene and ledge traversal\nPASS Android authority-contact IK and mantle: "+mantle.message+"\nPASS Android original starter tile\nPASS Android Activity / GLES draw / JNI / held touch / jump / local save and restore\n");
             code=Activity.RESULT_OK;
         }catch(Throwable e){result.putString("stream","FAIL "+e.toString()+"\n");}
         finally{

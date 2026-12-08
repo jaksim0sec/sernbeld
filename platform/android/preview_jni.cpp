@@ -122,6 +122,12 @@ extern "C" JNIEXPORT jdoubleArray JNICALL Java_dev_sernbeld_authority_Native_enc
 extern "C" JNIEXPORT jdoubleArray JNICALL Java_dev_sernbeld_authority_Native_encounterRoster(JNIEnv* e,jobject){
     const auto* p=sb_encounter_roster();if(!p)return nullptr;const int n=1+11*int(p[0]);auto a=e->NewDoubleArray(n);if(a)e->SetDoubleArrayRegion(a,0,n,p);return a;
 }
+extern "C" JNIEXPORT jboolean JNICALL Java_dev_sernbeld_authority_Native_dodge(JNIEnv*,jobject,jint x,jint z){
+    const auto* p=sb_state();return p&&sb_dodge(1,uint32_t(p[3]),x,z);
+}
+extern "C" JNIEXPORT jdoubleArray JNICALL Java_dev_sernbeld_authority_Native_dodgeState(JNIEnv* e,jobject){
+    const auto* p=sb_dodge_state();if(!p)return nullptr;auto a=e->NewDoubleArray(4);if(a)e->SetDoubleArrayRegion(a,0,4,p);return a;
+}
 extern "C" JNIEXPORT jint JNICALL Java_dev_sernbeld_authority_Native_encounterFocus(JNIEnv*,jobject,jint op){return jint(sb_encounter_focus(uint32_t(op)));}
 extern "C" JNIEXPORT jboolean JNICALL Java_dev_sernbeld_authority_Native_encounterCommand(JNIEnv*,jobject,jint op,jint mana){
     auto state=sb_state();return state&&sb_encounter_command(1,uint32_t(state[3]),sb_encounter_focus(uint32_t(op)),uint32_t(op),uint32_t(mana));

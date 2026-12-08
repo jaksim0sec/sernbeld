@@ -183,6 +183,8 @@ int main(int argc,char** argv) {
             CHECK(roll.request_dodge(player_id,0,1000,0));
             auto queued=roll.save();CHECK(rollReplay.restore(queued)&&rollReplay.save()==queued);
             double travel=0;unsigned evade=0;
+            std::ifstream dv(std::string(argv[1])+"/dodge-vectors.txt");
+            if(dv){double distance,duration,immune,stamina,buffer,cooldown;unsigned n;CHECK(bool(dv>>distance>>duration>>immune>>stamina>>buffer>>cooldown>>n));CHECK(distance==3.4&&duration==.32&&immune==.24&&stamina==14&&buffer==.3&&cooldown==.12&&n==20);DodgeState source;source.start(1000,0);for(unsigned i=0;i<n;++i){double speed;bool evading;CHECK(bool(dv>>speed>>evading));CHECK(std::abs(source.speed()-speed)<1e-8);--source.remaining;CHECK(source.evading()==evading);}dv>>std::ws;CHECK(dv.eof());}
             DodgeState profile;profile.start(1000,0);
             while(profile.remaining){travel+=profile.speed()/60.;--profile.remaining;if(profile.evading())++evade;}
             CHECK(std::abs(travel-3.4)<1e-9&&evade==14);
