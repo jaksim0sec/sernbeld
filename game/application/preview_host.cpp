@@ -148,7 +148,7 @@ extern "C" const double* sb_encounter(){
  const auto t=session->tick();const auto phase=[&](uint64_t start,unsigned duration){return start?double(t-(start-1))/duration:-1.;};
  out[0]=session->vitals().health()/120.;out[1]=session->vitals().mana()/120.;out[2]=session->vitals().momentum()/120.;
  out[3]=c.health/120.;out[4]=d.health/120.;out[5]=e->x/1000.;out[6]=e->y/1000.;out[7]=e->z/1000.;
- out[8]=phase(c.player_start,c.cast_duration(d));out[9]=phase(c.enemy_start,d.duration);
+ out[8]=c.visual_phase(t,d);out[9]=phase(c.enemy_start,d.duration);
  out[10]=session->ledger().quantity(sb::player_id,sb::encounter_bone_item);
  out[11]=session->encounter_allowed(sb::player_id,t,sb::encounter_actor,1,0);
  out[12]=session->encounter_allowed(sb::player_id,t,sb::encounter_actor,1,4);

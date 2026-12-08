@@ -122,6 +122,13 @@ extern "C" JNIEXPORT jdoubleArray JNICALL Java_dev_sernbeld_authority_Native_enc
 extern "C" JNIEXPORT jboolean JNICALL Java_dev_sernbeld_authority_Native_encounterCommand(JNIEnv*,jobject,jint op,jint mana){
     auto state=sb_state();return state&&sb_encounter_command(1,uint32_t(state[3]),4,uint32_t(op),uint32_t(mana));
 }
+extern "C" JNIEXPORT jboolean JNICALL Java_dev_sernbeld_authority_Native_skillCommand(JNIEnv* e,jobject,jint mana,jboolean last,jintArray words){
+    if(!words||mana<0)return JNI_FALSE;
+    auto n=e->GetArrayLength(words);if(n<7||n>21||n%7)return JNI_FALSE;
+    jint input[21];e->GetIntArrayRegion(words,0,n,input);uint32_t blocks[21];
+    for(int i=0;i<n;++i){if(input[i]<0)return JNI_FALSE;blocks[i]=uint32_t(input[i]);}
+    auto state=sb_state();return state&&sb_skill_command(1,uint32_t(state[3]),4,uint32_t(mana),last?1:0,n/7,blocks);
+}
 extern "C" JNIEXPORT jstring JNICALL Java_dev_sernbeld_authority_Native_save(JNIEnv* e,jobject){const auto* s=sb_save();return s?e->NewStringUTF(s):nullptr;}
 extern "C" JNIEXPORT jboolean JNICALL Java_dev_sernbeld_authority_Native_restore(JNIEnv* e,jobject,jstring value){
     const auto* s=e->GetStringUTFChars(value,nullptr);if(!s)return JNI_FALSE;

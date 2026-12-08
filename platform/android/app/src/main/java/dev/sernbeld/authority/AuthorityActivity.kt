@@ -35,6 +35,7 @@ object Native {
     external fun economyCommand(revision:Int,op:Int,target:Int,lot:Int,quantity:Int,price:Int):Boolean
     external fun encounter(): DoubleArray?
     external fun encounterCommand(op:Int,mana:Int):Boolean
+    external fun skillCommand(mana:Int,last:Boolean,blocks:IntArray):Boolean
     external fun save(): String?
     external fun restore(value: String): Boolean
     external fun contacts(): DoubleArray?
@@ -99,6 +100,7 @@ class AuthorityActivity: Activity() {
         val storage=AtomicFile(File(filesDir,if(encounter)"authority-encounter-v1.save" else if(town)"authority-town-v9.save" else if(starter)"authority-starter-v1.save" else if(lab)"authority-lab-v1.save" else "authority-preview-v1.save"))
         buttons.addView(Button(this).apply{text=if(encounter)"Blacksmith" else if(town)"Combat encounter" else if(starter)"Town corridor" else if(lab)"Starter terrain" else "Motion lab";setOnClickListener{intent.putExtra("sceneMode",if(encounter)"v10" else if(town)"encounter" else if(starter)"town" else if(lab)"starter" else "lab");recreate()}})
         if(encounter){
+            buttons.addView(Button(this).apply{text="Composite thrust";setOnClickListener{gl.queueEvent{renderer.message=if(Native.skillCommand(7,false,intArrayOf(1,50,1,4,3,0,0,1,50,1,3,5,1,0)))"Composite accepted" else "Composite rejected"}}})
             for((label,op,mana) in listOf(Triple("Thrust",1,0),Triple("Mana thrust",1,4),Triple("Collect loot",2,0))){
                 buttons.addView(Button(this).apply{text=label;setOnClickListener{gl.queueEvent{renderer.message=if(Native.encounterCommand(op,mana))"Action accepted" else "Action rejected"}}})
             }

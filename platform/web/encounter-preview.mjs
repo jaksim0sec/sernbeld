@@ -16,6 +16,10 @@ export async function openEncounterPreview(T,scene,host,content,checked){
  const ring=new T.Mesh(new T.RingGeometry(.25,.30,32),new T.MeshBasicMaterial({color:0xe8d5a2,side:T.DoubleSide,transparent:true,opacity:.8}));ring.rotation.x=-Math.PI/2;scene.add(ring);
  const hud=document.createElement('div');hud.id='combat-hud';Object.assign(hud.style,{position:'fixed',top:'115px',left:'12px',background:'#17221ddd',padding:'10px',whiteSpace:'pre-line'});document.body.append(hud);
  const buttons=[['Thrust',1,0],['Mana thrust',1,4],['Collect loot',2,0]].map(([name,op,mana])=>{const b=document.createElement('button');b.textContent=name;document.querySelector('#actions').append(b);b.onclick=()=>{hud.dataset.result=host.encounterCommand(op,mana)?'accepted':'rejected';};return b;});
+ // Two differently configured source blocks are a preview preset, not a
+ // new balance rule or a replacement for the original skill editor.
+ const combo=document.createElement('button');combo.textContent='Composite thrust';document.querySelector('#actions').append(combo);
+ combo.onclick=()=>{hud.dataset.result=host.skillCommand({mana:7,blocks:[[1,50,1,4,3,0,0],[1,50,1,3,5,1,0]]})?'accepted':'rejected';};
  let last=null,walkPhase=0;
  return {count,swing,update(p,c,dt){
   const moved=last&&Math.hypot(c[5]-last[0],c[7]-last[1])>.0001;
@@ -27,7 +31,7 @@ export async function openEncounterPreview(T,scene,host,content,checked){
   last=[c[5],c[7]];
   ring.visible=c[3]===0&&c[10]===0||c[8]>=.50&&c[8]<=.67||c[9]>=.20&&c[9]<=.40;
   ring.position.set(c[5],c[6]+.035,c[7]);ring.material.color.set(c[3]===0?0xe8d5a2:0xf5bc74);
-  buttons.forEach((b,i)=>b.disabled=!c[11+i]);
+  buttons.forEach((b,i)=>b.disabled=!c[11+i]);combo.disabled=!c[11]||c[1]<7||p[9]<12;
   hud.textContent='HP '+c[0].toFixed(1)+' / 100 · MP '+c[1].toFixed(1)+' / 100 · SP '+p[9].toFixed(1)+'\n유골 검병 '+c[3].toFixed(1)+' / '+c[4]+'\n'+(c[0]===0?'Defeated':c[10]?'유골 조각 × '+c[10]:c[3]===0?'Loot available':c[8]>=0?'Casting':c[9]>=0?'Enemy action':'Approach');
   },dispose(){for(const {mesh} of parts){mesh.geometry.dispose();mesh.material.dispose();}group.removeFromParent();ring.geometry.dispose();ring.material.dispose();ring.removeFromParent();}
  };

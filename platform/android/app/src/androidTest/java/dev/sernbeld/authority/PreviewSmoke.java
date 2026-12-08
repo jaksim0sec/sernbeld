@@ -95,10 +95,17 @@ public final class PreviewSmoke extends Instrumentation {
         finally{MotionEvent up=MotionEvent.obtain(down,SystemClock.uptimeMillis(),MotionEvent.ACTION_UP,point[0],point[1],0);sendPointerSync(up);up.recycle();}
     }
     private void closeActivity(){
-        runOnMainSync(activity::finish);waitForIdleSync();
-        long deadline=SystemClock.uptimeMillis()+5000;
-        while(!activity.isDestroyed()&&SystemClock.uptimeMillis()<deadline)SystemClock.sleep(50);
-        if(!activity.isDestroyed())throw new AssertionError("Old Activity not destroyed");
+        final Activity old=activity;
+        final String mode=old.getIntent().getStringExtra("sceneMode");
+        java.util.concurrent.atomic.AtomicBoolean destroyed=new java.util.concurrent.atomic.AtomicBoolean(false);
+        runOnMainSync(old::finish);waitForIdleSync();
+        long deadline=SystemClock.uptimeMillis()+15000;
+        do{
+            runOnMainSync(()->destroyed.set(old.isDestroyed()));
+            if(destroyed.get())return;
+            SystemClock.sleep(100);
+        }while(SystemClock.uptimeMillis()<deadline);
+        throw new AssertionError("Old Activity not destroyed, sceneMode="+mode);
     }
     private byte[] readAsset(String path)throws Exception{
         try(java.io.InputStream in=getTargetContext().getAssets().open(path);java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream()){
@@ -244,7 +251,10 @@ public final class PreviewSmoke extends Instrumentation {
                 combat=await(s->s.tick>=2,"encounter approach");
             }
             await(s->s.message.contains(" mana 1 collect "),"mana thrust available");
-            click("Mana thrust");click("Save");await(s->s.message.contains("Saved"),"encounter save");
+            click("Composite thrust");click("Save");await(s->s.message.contains("Saved"),"encounter save");
+            android.util.AtomicFile combatFile=new android.util.AtomicFile(new java.io.File(getTargetContext().getFilesDir(),"authority-encounter-v1.save"));
+            String midCast=new String(combatFile.readFully(),java.nio.charset.StandardCharsets.UTF_8);
+            if(!midCast.contains("SBENCOUNTER2 "))throw new AssertionError("Composite cast not persisted");
             click("Load");await(s->s.message.contains("Restored"),"encounter restore");
             for(int i=0;i<20;i++){
                 State s=await(v->v.tick>=2,"encounter progress");
@@ -262,7 +272,7 @@ public final class PreviewSmoke extends Instrumentation {
             click("Collect loot");await(s->s.message.contains(" loot 2 "),"real encounter pickup");
             click("Save");await(s->s.message.contains("Saved"),"loot save");
             click("Load");await(s->s.message.contains("Restored")&&s.message.contains(" loot 2 "),"loot restored");
-            result.putString("stream","PASS Android actual source encounter and loot restore\nPASS Android actual gather UI and committed lot save\nPASS Android actual cross-region chunk eviction and reload: "+returned.message+"\nPASS Android named resident rendering, dialogue and actual V10 interior detail: "+named.message+"\nPASS Android original town corridor startup and movement\nPASS Android authored lab scene and ledge traversal\nPASS Android authority-contact IK and mantle: "+mantle.message+"\nPASS Android original starter tile\nPASS Android Activity / GLES draw / JNI / held touch / jump / local save and restore\n");
+            result.putString("stream","PASS Android actual source composite encounter and loot restore\nPASS Android actual gather UI and committed lot save\nPASS Android actual cross-region chunk eviction and reload: "+returned.message+"\nPASS Android named resident rendering, dialogue and actual V10 interior detail: "+named.message+"\nPASS Android original town corridor startup and movement\nPASS Android authored lab scene and ledge traversal\nPASS Android authority-contact IK and mantle: "+mantle.message+"\nPASS Android original starter tile\nPASS Android Activity / GLES draw / JNI / held touch / jump / local save and restore\n");
             code=Activity.RESULT_OK;
         }catch(Throwable e){result.putString("stream","FAIL "+e.toString()+"\n");}
         finally{

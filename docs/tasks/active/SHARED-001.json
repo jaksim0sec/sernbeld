@@ -46,5 +46,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T5 fidelity: verify source skill compiler oracle and live composite replay; generalize target/contact, register original handlers and address Android lifecycle. T5 remains open."
+  "next": "SHARED-001/T5 fidelity: confirm both host composite tests and Android lifecycle result, then migrate source targeting/contact and further registered action handlers. Do not close T5 on the previous isolated one-enemy gate."
 }

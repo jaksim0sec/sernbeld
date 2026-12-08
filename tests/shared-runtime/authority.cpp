@@ -150,17 +150,17 @@ int main(int argc,char** argv) {
         auto paidCombo=combo.save();CHECK(paidCombo.find("SBENCOUNTER2 ")!=std::string::npos);
         CHECK(!combo.start_skill(player_id,combo.tick(),encounter_actor,config)&&combo.save()==paidCombo);
         CHECK(comboReplay.restore(paidCombo)&&comboReplay.save()==paidCombo);
-        auto health0=combo.encounter().health;
+        auto health0=combo.encounter().health,health1=health0;
         for(unsigned t=1;t<=expectedPlan->duration;++t){
             CHECK(combo.step({player_id,combo.tick(),0,0,false})==Result::accepted);
             CHECK(comboReplay.step({player_id,comboReplay.tick(),0,0,false})==Result::accepted);
             CHECK(combo.save()==comboReplay.save());
             if(t==expectedPlan->stages.front().at){
-                CHECK(combo.encounter().health<health0);
+                CHECK(combo.encounter().health<health0);health1=combo.encounter().health;
                 const auto partial=combo.save();CHECK(comboReplay.restore(partial)&&comboReplay.save()==partial);
             }
         }
-        CHECK(!combo.encounter().player_start&&combo.encounter().health<health0);
+        CHECK(!combo.encounter().player_start&&combo.encounter().health<health1);
         std::cout<<"PASS live composite skill save and stage replay\n";
         unsigned casts=0;bool replayed=false,paid=false;
         for(unsigned t=0;t<3600&&live.encounter().health;++t){

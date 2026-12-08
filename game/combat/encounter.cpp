@@ -28,6 +28,28 @@ bool valid_phase(std::uint64_t start,bool resolved,std::uint64_t tick,unsigned c
     return elapsed<duration&&resolved==(elapsed>=contact);
 }
 }
+double EncounterState::visual_phase(std::uint64_t tick,const EncounterDefinition& d)const{
+    if(!player_start)return -1;
+    const auto elapsed=tick-(player_start-1);
+    if(!config.count)return double(elapsed)/d.player_duration;
+    // Each procedural source stage gets its own windup and recovery pose.
+    // Adjacent repeated stages may overlap in recovery; next windup owns the
+    // pose at that boundary. Gameplay release still comes only from plan.at.
+    const SkillStage* active=nullptr;unsigned begin=0,finish=0;
+    for(const auto& stage:plan.stages){
+        const auto& catalog=encounter_skill_catalog();
+        const auto it=std::find_if(catalog.begin(),catalog.end(),[&](auto f){return f.id==stage.fragment;});
+        if(it==catalog.end())continue;
+        const unsigned wind=(it->start_ms*240+stage.speed*1000-1)/(stage.speed*1000);
+        const unsigned recover=(it->recovery_ms*240+stage.speed*1000-1)/(stage.speed*1000);
+        const auto b=stage.at>=wind?stage.at-wind:0;
+        if(elapsed>=b){active=&stage;begin=b;finish=stage.at+recover;}
+    }
+    if(!active)return 0;
+    constexpr double source_contact=18./33.;
+    if(elapsed<active->at)return source_contact*double(elapsed-begin)/std::max(1u,active->at-begin);
+    return std::min(1.,source_contact+(1-source_contact)*double(elapsed-active->at)/std::max(1u,finish-active->at));
+}
 void EncounterState::write(std::ostream& out)const{
     out<<(config.count?"SBENCOUNTER2 ":"SBENCOUNTER1 ")<<health<<" "<<player_start<<" "<<player_resolved<<" "<<paid_mana<<" "
        <<enemy_start<<" "<<enemy_resolved<<" "<<enemy_ready<<" "<<collected<<"\n";

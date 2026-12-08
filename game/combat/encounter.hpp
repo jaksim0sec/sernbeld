@@ -30,6 +30,7 @@ struct EncounterState {
     SkillConfig config;
     SkillPlan plan;
     unsigned cast_duration(const EncounterDefinition& d)const{return config.count?plan.duration:d.player_duration;}
+    double visual_phase(std::uint64_t tick,const EncounterDefinition&)const;
     void write(std::ostream&)const;
     bool read(std::istream&,const EncounterDefinition&,std::uint64_t tick);
 };

@@ -968,7 +968,9 @@
         "content/worlds/prepare-encounter.mjs",
         "game/application/preview_host.cpp",
         "platform/web/encounter-preview.mjs",
-        "platform/android/app/src/main/java/dev/sernbeld/authority/EncounterPresentation.kt"
+        "platform/android/app/src/main/java/dev/sernbeld/authority/EncounterPresentation.kt",
+        "game/combat/skill_plan.cpp",
+        "game/combat/skill_plan.hpp"
       ],
       "dependencies": [
         "game.progression.player-vitals",
@@ -981,7 +983,7 @@
       "migration": {
         "existing": "src/core/serneld-content.js; src/core/serneld-runtime.js; src/core/skill-fragments.js",
         "action": "계승",
-        "state": "Scoped native/WASM original encounter and canonical loot verified; dual-host presentation connected, latest CI pending."
+        "state": "Scoped Native/WASM encounter and Chromium first loop verified; reopened for fidelity. Source compiler oracle and live composite fixture PASS, both-host multi-stage integration pending. Single target and thrust-only executor remain."
       },
       "trace": {
         "task": "SHARED-001",
@@ -997,6 +999,11 @@
           "criterion": "Source model/pose and actual Web/Android encounter controls, save and loot",
           "result": "NOT RUN",
           "evidence": "tests/shared-runtime/authority-browser.mjs; platform/android/app/src/androidTest/java/dev/sernbeld/authority/PreviewSmoke.java"
+        },
+        {
+          "criterion": "Source compiler conformance / actual paid composite stage save replay",
+          "result": "PASS",
+          "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/48087642237"
         }
       ]
     }

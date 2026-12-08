@@ -183,9 +183,9 @@ try{
    else await page.waitForTimeout(160);
   }
   await wait(()=>Number(document.querySelector('#status').dataset.canMana)===1);
-  await page.evaluate(()=>{[...document.querySelectorAll('button')].find(b=>b.textContent==='Mana thrust').click();document.querySelector('#save').click();});
+  await page.evaluate(()=>{[...document.querySelectorAll('button')].find(b=>b.textContent==='Composite thrust').click();document.querySelector('#save').click();});
   const mid=await page.evaluate(()=>localStorage.getItem('sernbeld.authority.preview.v1.encounter.v1'));
-  assert(mid&&/SBENCOUNTER1 \d+ [1-9]\d* /.test(mid),'mid-action save missing');
+  assert(mid&&/SBENCOUNTER2 \d+ [1-9]\d* /.test(mid),'mid-composite save missing');
   await page.getByRole('button',{name:'Load',exact:true}).click();
   await wait(()=>document.querySelector('#status').dataset.message==='Restored');
   for(let i=0;i<20;i++){
