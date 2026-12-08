@@ -5560,6 +5560,16 @@ function renderSilver(balance=Wallet.get()){
     pill.title="은화 "+amount;
   }
 }
+// Shared camera-space projection and bounded perspective scale for world-facing UI.
+function projectWorldOverlay(camera, x, y, z, width, height, minScale=.52, maxScale=1, referenceDepth=5){
+  const e=camera.matrixWorldInverse.elements, p=camera.projectionMatrix.elements;
+  const vx=e[0]*x+e[4]*y+e[8]*z+e[12], vy=e[1]*x+e[5]*y+e[9]*z+e[13], vz=e[2]*x+e[6]*y+e[10]*z+e[14];
+  const depth=-vz;
+  if(!Number.isFinite(depth)||depth<Math.max(.5,camera.near??0))return null;
+  const cx=(p[0]*vx+p[8]*vz)/depth, cy=(p[5]*vy+p[9]*vz)/depth;
+  if(!Number.isFinite(cx)||!Number.isFinite(cy)||Math.abs(cx)>1||Math.abs(cy)>1)return null;
+  return {x:(cx*.5+.5)*width,y:(.5-cy*.5)*height,scale:Math.max(minScale,Math.min(maxScale,referenceDepth/Math.max(1,depth)))};
+}
 var GameUI = class {
   constructor() {
     this.staminaRing = $2("staminaRing");
@@ -5617,6 +5627,19 @@ var GameUI = class {
       const key = el("kbd"); key.textContent = "E"; key.setAttribute("aria-hidden","true");
       this.prompt.append(key);
     }
+  }
+  updatePromptPlacement(player, camera, bodyVisible) {
+    if(this.prompt.hidden)return;
+    const width=innerWidth,height=innerHeight,side=Math.min(width,height);
+    const pos=player.renderPos??player.pos;
+    const anchor=bodyVisible?projectWorldOverlay(camera,pos.x,pos.y+PLAYER.height*.55,pos.z,width,height,.85,1):null;
+    // Right of the avatar waist; first-person or clipped anchors use a stable fallback.
+    // Coarse-pointer layout overrides this placement and scale to retain the touch target.
+    const x=Math.max(width*.58,Math.min(width*.78,anchor?anchor.x+side*.20:width*.68));
+    const y=Math.max(height*.46,Math.min(height*.70,anchor?anchor.y+side*.035:height*.62));
+    this.prompt.style.setProperty("--prompt-x",x+"px");
+    this.prompt.style.setProperty("--prompt-y",y+"px");
+    this.prompt.style.setProperty("--prompt-scale",String(anchor?.scale??1));
   }
   interactionIcon(kind, itemId) {
     if (kind === "item" && itemId) {
@@ -5948,14 +5971,11 @@ var GameUI = class {
     ring.style.transform = `translate3d(${clamp2(x, 18, innerWidth - 18)}px, ${clamp2(y, 18, innerHeight - 18)}px, 0) translate(-50%, -50%)`;
   }
   setLabels(list, camera) {
-    const box3 = $2("labels"), seen = /* @__PURE__ */ new Set(), v = this._v ?? (this._v = { x: 0, y: 0, z: 0 });
+    const box3 = $2("labels"), seen = /* @__PURE__ */ new Set();
     this._labels ?? (this._labels = /* @__PURE__ */ new Map());
     for (const L of list) {
-      const p = camera.position, e = camera.matrixWorldInverse.elements, P2 = camera.projectionMatrix.elements;
-      const vx = e[0] * L.x + e[4] * L.y + e[8] * L.z + e[12], vy = e[1] * L.x + e[5] * L.y + e[9] * L.z + e[13], vz = e[2] * L.x + e[6] * L.y + e[10] * L.z + e[14];
-      if (vz > -0.5) continue;
-      const cx = (P2[0] * vx + P2[8] * vz) / -vz, cy = (P2[5] * vy + P2[9] * vz) / -vz;
-      if (Math.abs(cx)>1 || Math.abs(cy)>1) continue;
+      const projected=projectWorldOverlay(camera,L.x,L.y,L.z,innerWidth,innerHeight);
+      if(!projected)continue;
       let el2 = this._labels.get(L.id);
       if (!el2) {
         el2 = document.createElement("div");
@@ -5972,11 +5992,11 @@ var GameUI = class {
       const statusText="";
       if(el2.status.textContent!==statusText)el2.status.textContent=statusText;
       el2.status.hidden=!statusText;
-      el2.style.left = (cx * 0.5 + 0.5) * innerWidth + "px";
-      el2.style.top = (-cy * 0.5 + 0.5) * innerHeight + "px";
+      el2.style.left = projected.x + "px";
+      el2.style.top = projected.y + "px";
       el2.style.opacity = String(Math.max(0,Math.min(1, ((L.maxDistance??11) - L.d) / 3)));
       // Projected depth, not player distance, determines the screen-space label size.
-      el2.style.setProperty("--resident-label-scale",String(Math.max(.52,Math.min(1,5/Math.max(1,-vz)))));
+      el2.style.setProperty("--resident-label-scale",String(projected.scale));
       seen.add(L.id);
     }
     for (const [id, el2] of this._labels) if (!seen.has(id)) {
@@ -9264,6 +9284,7 @@ async function bootMotionLab({renderer,scene,camera,canvas2}){
     if(now-shadowAt>=50){shadowAt=now;renderer.shadowMap.needsUpdate=true;}
     hud.tick(dt,renderWaterView(camera),player.pos);
     ui.setStamina(player,camera,avatars.mode==="third"&&avatars.bodyRoot.visible,ui.travel.hidden);
+    ui.updatePromptPlacement(player,camera,avatars.mode==="third"&&avatars.bodyRoot.visible);
     entityHealthArcs.update(camera,'motion-lab',ui.travel.hidden&&!labWorkbench.isOpen()&&!avatars.isOpen,now);
   };
   await avatars.loadAuthored();
@@ -10366,6 +10387,7 @@ async function boot() {
         npcs:regionActive&&ambientAllowed?(folk.simulationActors??folk.list).map(n=>({id:n.def.id,x:n.x,y:n.y,z:n.z,hidden:n.hidden,stationary:!n.path&&!queued.has(n.def.id)&&n.speed<.12&&n.talkT<=0&&(!n.social||n.social.arrived),approaching:!!n.social&&!n.social.returning,available:ui.activeSpeaker!==n.def.id&&!n.social?.returning})):[]});
     }
     folk.groupSpeech=new Map(groupLines.flatMap(line=>line.npcIds.map(id=>[id,line.speakerId])));
+    ui.updatePromptPlacement(player,camera,(avatars.mode === "third" || player.traversal) && avatars.bodyRoot.visible);
     ui.setLabels(regionActive ? folk.labels(camera, player,t,ambientAllowed,groupLines) : [], camera);
     entityHealthArcs.update(camera,region.id,regionActive&&ambientAllowed,now);
   };
