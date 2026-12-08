@@ -145,5 +145,31 @@ try{
   assert((await page.locator('#town-dialogue').textContent()).includes(smith.line));
   console.log('PASS Chromium named resident rendering, source dialogue and actual interior detail upload',JSON.stringify(await state()));
   await page.screenshot({path:resolve(root,'../authority-town.png')});
+  // Actual gather button and inventory rendering against original source nodes.
+  await page.locator('#town-dialogue').click();
+  const {relocateEconomy}=await import('./economy-fixture.mjs');
+  const open=s=>openAuthority(factory,s,glb,{seed:[42,0],secret:[91,0]});
+  const testHost=await open(scene);let gatherSave;
+  try{const n=meta.economy.nodes[0];gatherSave=await relocateEconomy(open,scene,meta,testHost,n.position,h=>h.economy().gather===n.id);}
+  finally{testHost.close();}
+  await loadSave(gatherSave);
+  const gather=page.getByRole('button',{name:/^Gather · /});
+  await gather.waitFor({timeout:30000});await gather.click();
+  await page.waitForFunction(()=>document.querySelector('#status').dataset.message==='Gathered',{},{timeout:30000});
+  await page.getByRole('button',{name:'Inventory / Trade',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('#economy-panel').textContent.includes('길뚝쑥'),{},{timeout:30000});
+  await page.getByRole('button',{name:'Save',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('#status').dataset.message==='Saved',{},{timeout:30000});
+  const inventorySave=await page.evaluate(()=>localStorage.getItem('sernbeld.authority.preview.v1.town.v7'));
+  const inventoryHost=await open(scene);let marketSave;
+  try{
+   assert(inventoryHost.restore(inventorySave));const v=inventoryHost.targets().find(t=>t.id===meta.economy.vendor);
+   marketSave=await relocateEconomy(open,scene,meta,inventoryHost,v.position.map(n=>Math.round(n*1000)),h=>h.nearby()===v.id);
+  }finally{inventoryHost.close();}
+  await loadSave(marketSave);
+  await page.getByRole('button',{name:'Sell 2 silver',exact:true}).first().click({timeout:30000});
+  await page.waitForFunction(()=>document.querySelector('#status').dataset.message==='Trade complete',{},{timeout:30000});
+  assert((await page.locator('#economy-panel').textContent()).includes('Silver 4'));
+  console.log('PASS Chromium actual gather, inventory and source merchant sale');
   assert.equal(errors.length,0,errors.join('\n'));
 }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}

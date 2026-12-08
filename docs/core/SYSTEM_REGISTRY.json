@@ -836,7 +836,7 @@
         {
           "criterion": "Source gather, atomic trade, autonomous production, deterministic restore and hosts",
           "result": "NOT RUN",
-          "evidence": "tests/shared-runtime/town.mjs"
+          "evidence": "tests/shared-runtime/authority.cpp; tests/shared-runtime/economy.mjs; actual host smoke"
         }
       ]
     }

@@ -91,6 +91,7 @@ jobs:
       - run: node tests/shared-runtime/motion-lab.mjs
       - run: node tests/shared-runtime/starter-terrain.mjs
       - run: node tests/shared-runtime/town.mjs
+      - run: node tests/shared-runtime/economy.mjs
       - run: node content/worlds/prepare-rig.mjs
       - run: |
           set -euo pipefail

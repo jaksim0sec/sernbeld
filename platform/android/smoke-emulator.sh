@@ -13,3 +13,5 @@ grep -q 'PASS Android original starter tile' "$out"
 grep -q 'PASS Android original town corridor startup and movement' "$out"
 grep -q 'PASS Android named resident rendering, dialogue and actual V10 interior detail' "$out"
 grep -q 'PASS Android actual cross-region chunk eviction and reload' "$out"
+
+grep -q 'PASS Android actual gather UI and committed lot save' "$out"
