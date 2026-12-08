@@ -1,58 +1,92 @@
 // SERNBELD PWA lifecycle: never force-reload a player during gameplay.
 (() => {
   if (!('serviceWorker' in navigator) || !window.isSecureContext) return;
-  let registration;
-  let refreshing = false;
-  const knownRevisions = new Map();
-  let activationRequested = false;
-  let revisionCheckInFlight = false;
+  let registration, updateNotice, checkedWorker, noticedWorker;
+  let refreshing = false, activationRequested = false, revisionCheckInFlight = false;
   let lastCheck = 0;
-  const REVISION_FILES = ['./src/entities/character/appearance.js','./src/entities/character/avatar-motion.js','./src/entities/character/studio-geometry.js','./src/entities/character/studio-model.js','./src/entities/character/studio-source.js','./src/entities/character/studio-integration.js','./src/entities/character/studio.html','./index.html','./game.js','./src/ui/screen-orientation.js','./src/core/game-events.js',
-    './src/core/entity-registry.js','./src/core/inventory.js','./src/entities/character/reference-eyes.js','./src/entities/character/reference-eye-contours.js','./src/entities/character/combat-stance.js',
-    './src/core/region-lifecycle.js','./styles/tokens.css',
-    './styles/hud.css','./styles/menus-and-overlays.css','./styles/responsive.css',
-    './styles/world-map.css','./assets/ui-icons.svg','./assets/models/clothing/runtime-bindings-v1.json.gz','./src/entities/character/clothing/shirt-source.js','./assets/models/clothing/shirt-v1/male/runtime.json','./assets/models/clothing/shirt-v1/female/runtime.json'];
-  let updateNotice;
-  const notice = () => {
-    if (updateNotice) return updateNotice;
+  const watchedInstallers = new WeakSet();
+  // The installed worker, not a collection of independently cached file headers,
+  // is the release identity. Legacy workers may not answer the version request.
+  const workerVersion = worker => {
+    if (!worker || typeof MessageChannel === 'undefined') return Promise.resolve(null);
+    return new Promise(resolve => {
+      const channel = new MessageChannel();
+      let settled = false;
+      const finish = version => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        channel.port1.close();
+        resolve(/^sernbeld-pwa-\d+$/.test(version || '') ? version : null);
+      };
+      const timer = setTimeout(() => finish(null), 1200);
+      channel.port1.onmessage = e => finish(e.data?.version);
+      try { worker.postMessage({type:'GET_VERSION'}, [channel.port2]); }
+      catch { finish(null); }
+    });
+  };
+  const clearNotice = () => {
+    updateNotice?.remove();
+    updateNotice = undefined;
+    noticedWorker = undefined;
+  };
+  const notice = (worker, current, target) => {
+    if (noticedWorker === worker) return;
+    clearNotice();
     const panel = document.createElement('div');
     panel.id = 'pwaUpdateNotice';
     panel.setAttribute('role', 'status');
     panel.className = 'ui-hud-surface pwa-update-notice';
     const label = document.createElement('span');
-    label.textContent = '새 버전이 준비됐어';
+    const number = version => version?.replace('sernbeld-pwa-', '');
+    label.textContent = target
+      ? (current ? '새 버전 ' + number(current) + ' → ' + number(target) : '새 버전 · ' + number(target))
+      : '업데이트 준비됨 · 버전 미확인';
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = '업데이트';
     button.setAttribute('aria-label', '게임 새 버전 적용');
     button.className = 'pwa-update-action';
     button.addEventListener('click', () => {
-      if (registration?.waiting) {
-        activationRequested = true;
-        button.disabled = true;
-        button.textContent = '적용 중…';
-        registration.waiting.postMessage({type: 'SKIP_WAITING'});
-      } else {
-        // For normal asset-only deployments the SW source may be unchanged;
-        // network-first navigation obtains the latest files directly.
-        location.reload();
-      }
+      if (activationRequested || refreshing) return;
+      if (registration?.waiting !== worker) { watch(); return; }
+      activationRequested = true;
+      button.disabled = true;
+      button.textContent = '적용 중…';
+      worker.postMessage({type:'SKIP_WAITING'});
     });
     panel.append(label, button);
     (document.body || document.documentElement).append(panel);
     updateNotice = panel;
-    return panel;
+    noticedWorker = worker;
   };
-  const watch = () => {
-    if (registration?.waiting && navigator.serviceWorker.controller) notice();
-    registration?.installing?.addEventListener('statechange', () => {
-      if (registration.waiting && navigator.serviceWorker.controller) notice();
-    });
+  const watch = async () => {
+    const installing = registration?.installing;
+    if (installing && !watchedInstallers.has(installing)) {
+      watchedInstallers.add(installing);
+      installing.addEventListener('statechange', watch);
+    }
+    if (activationRequested || refreshing) return;
+    const worker = registration?.waiting;
+    const controller = navigator.serviceWorker.controller;
+    if (!worker || !controller) {
+      checkedWorker = undefined;
+      clearNotice();
+      return;
+    }
+    if (checkedWorker === worker) return;
+    checkedWorker = worker;
+    if (noticedWorker !== worker) clearNotice();
+    const [current,target] = await Promise.all([workerVersion(controller),workerVersion(worker)]);
+    if (registration?.waiting !== worker || checkedWorker !== worker || activationRequested || refreshing) return;
+    if (current && target && current === target) return;
+    notice(worker,current,target);
   };
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (refreshing || !activationRequested) return;
+    if (refreshing) return;
+    if (!activationRequested) { watch(); return; }
     refreshing = true;
-    // Reload only after the user explicitly requests activation, never in the middle of play.
+    // Reload only after the user explicitly requests activation.
     location.reload();
   });
   const check = async () => {
@@ -61,23 +95,13 @@
     revisionCheckInFlight = true;
     lastCheck = Date.now();
     try {
-      // SW installation must not block independent content detection.
-      registration.update().catch(() => {});
-      // Detect deployments even when sw.js itself has not changed.
-      // HEAD avoids downloading the 3 MB game bundle just to inspect freshness.
-      await Promise.allSettled(REVISION_FILES.map(async path => {
-        const response = await fetch(path, {method: 'HEAD', cache: 'no-store'});
-        if (!response.ok) throw new Error('Update check HTTP ' + response.status);
-        const headers = response.headers;
-        const revision = headers.get('etag') || headers.get('last-modified');
-        if (!revision) return;
-        if (knownRevisions.has(path) && knownRevisions.get(path) !== revision) notice();
-        knownRevisions.set(path, revision);
-      }));
+      // Native update detection verifies script bytes; notify only after install.
+      await registration.update();
     } catch {
-      // Don't disrupt play or mark a new deployment while temporarily offline.
+      // Don't disrupt play while temporarily offline.
     } finally {
       revisionCheckInFlight = false;
+      watch();
     }
   };
   window.addEventListener('online', check);

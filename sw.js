@@ -2,7 +2,7 @@
  * Version changes force a clean install; network-first fetches also refresh unchanged-SW deployments.
  * Never serve cached HTML or JS while the network returns a successful newer response.
  */
-const VERSION = 'sernbeld-pwa-337';
+const VERSION = 'sernbeld-pwa-338';
 const PREFIX = 'sernbeld-pwa-';
 const SHELL = VERSION + '-shell';
 const RUNTIME = VERSION + '-runtime';
@@ -168,6 +168,10 @@ self.addEventListener('activate', event => {
   })());
 });
 self.addEventListener('message', event => {
+  if (event.data?.type === 'GET_VERSION') {
+    event.ports?.[0]?.postMessage({version: VERSION});
+    return;
+  }
   if (event.data?.type === 'SKIP_WAITING') {
     event.waitUntil(self.skipWaiting());
   }

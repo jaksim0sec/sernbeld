@@ -32,27 +32,38 @@ assert([...written].some(url=>url.endsWith('/game.js')));
 assert(![...written].some(url=>url.endsWith('skeleton_guard.glb')));
 console.log('PASS PWA shell installs without optional encounter model');
 
-// Update notification uses shared glass and preserves explicit activation/reload.
-async function checkUpdateNotice(waiting){
- const nodes=[],events={},messages=[];let reloads=0,revision='v1',now=10000;
- const element=tag=>({tag,children:[],style:{},setAttribute(k,v){this[k]=v;},addEventListener(k,cb){this[k]=cb;},append(...children){this.children.push(...children);}});
- const reg={active:{},waiting:waiting?{postMessage:m=>messages.push(m.type)}:null,addEventListener(){},update:async()=>{}};
- const serviceWorker={controller:{},getRegistration:async()=>reg,addEventListener:(k,cb)=>events[k]=cb};
- vm.runInNewContext(pwa,{navigator:{serviceWorker,onLine:true},window:{isSecureContext:true,addEventListener:(k,cb)=>events[k]=cb,setInterval(){}},document:{createElement:element,body:{append:n=>nodes.push(n)},getElementById:()=>null,addEventListener(){}},location:{reload:()=>reloads++},setTimeout(){},Date:{now:()=>now},fetch:async()=>({ok:true,headers:{get:()=>revision}}),console});
- for(let i=0;i<12;i++)await Promise.resolve();
- if(!waiting){revision='v2';now+=6000;await events.focus();}
+// Update identity: installed worker version, no per-file header false positives.
+async function checkUpdateNotice(initial,targetVersion,currentVersion='sernbeld-pwa-337'){
+ const nodes=[],events={},messages=[],timeouts=new Map();let reloads=0,now=10000,timerId=0,updates=0;
+ const element=tag=>({tag,children:[],style:{},setAttribute(k,v){this[k]=v;},addEventListener(k,cb){this[k]=cb;},append(...children){this.children.push(...children);},remove(){const i=nodes.indexOf(this);if(i>=0)nodes.splice(i,1);}});
+ class Channel{constructor(){this.port1={close(){}};this.port2={postMessage:data=>this.port1.onmessage?.({data})};}}
+ const makeWorker=version=>({postMessage(m,ports){if(m.type==='GET_VERSION'){if(version)ports[0].postMessage({version});}else messages.push(m.type);}});
+ const target=makeWorker(targetVersion),controller=makeWorker(currentVersion);
+ const reg={active:controller,waiting:initial?target:null,addEventListener(k,cb){events[k]=cb;},update:async()=>{updates++;}};
+ const serviceWorker={controller,getRegistration:async()=>reg,addEventListener:(k,cb)=>events[k]=cb};
+ vm.runInNewContext(pwa,{navigator:{serviceWorker,onLine:true},window:{isSecureContext:true,addEventListener:(k,cb)=>events[k]=cb,setInterval(){}},document:{createElement:element,body:{append:n=>nodes.push(n)},getElementById:()=>null,addEventListener(){}},location:{reload:()=>reloads++},MessageChannel:Channel,setTimeout:(fn,ms)=>{timeouts.set(++timerId,{fn,ms});return timerId;},clearTimeout:id=>timeouts.delete(id),Date:{now:()=>now},fetch:()=>{throw Error('file HEAD detection must not run');},console});
+ const settle=async()=>{for(let i=0;i<15;i++)await Promise.resolve();};
+ await settle();
+ if(!initial){assert.equal(nodes.length,0);now+=6000;await events.focus();await settle();assert.equal(nodes.length,0);reg.waiting=target;await events.updatefound();await settle();}
+ for(const [id,t] of [...timeouts])if(t.ms===1200){timeouts.delete(id);t.fn();}
+ await settle();
+ if(currentVersion&&targetVersion===currentVersion){assert.equal(nodes.length,0);return;}
  assert.equal(nodes.length,1);
  const panel=nodes[0],button=panel.children[1];
  assert.equal(panel.className,'ui-hud-surface pwa-update-notice');
  assert.equal(button.className,'pwa-update-action');
- assert.equal(panel.style.cssText,undefined);
- assert.equal(button.style.cssText,undefined);
- assert.equal(reloads,0);
- events.controllerchange();assert.equal(reloads,0);
- button.click();
- if(waiting){assert.deepEqual(messages,['SKIP_WAITING']);assert.equal(button.disabled,true);assert.equal(button.textContent,'적용 중…');assert.equal(reloads,0);events.controllerchange();events.controllerchange();}
- assert.equal(reloads,1);
+ assert.equal(panel.children[0].textContent,targetVersion?(currentVersion?'새 버전 '+currentVersion.split('-').at(-1)+' → '+targetVersion.split('-').at(-1):'새 버전 · '+targetVersion.split('-').at(-1)):'업데이트 준비됨 · 버전 미확인');
+ now+=6000;await events.focus();await events.updatefound();await settle();
+ assert.equal(nodes.length,1);assert.equal(nodes[0],panel);assert.equal(reloads,0);
+ // Other tabs can activate a worker without reloading this page.
+ if(!initial){reg.waiting=null;events.controllerchange();await settle();assert.equal(nodes.length,0);assert.equal(reloads,0);return;}
+ button.click();button.click();
+ assert.deepEqual(messages,['SKIP_WAITING']);assert.equal(button.disabled,true);assert.equal(reloads,0);
+ events.controllerchange();events.controllerchange();assert.equal(reloads,1);
 }
-await checkUpdateNotice(true);
-await checkUpdateNotice(false);
-console.log('PASS PWA glass notice and explicit activation / revision reload');
+await checkUpdateNotice(true,'sernbeld-pwa-338');
+await checkUpdateNotice(false,'sernbeld-pwa-338');
+await checkUpdateNotice(true,'sernbeld-pwa-337');
+await checkUpdateNotice(true,null);
+await checkUpdateNotice(true,'sernbeld-pwa-338',null);
+console.log('PASS PWA versioned update notice: no file-header triggers, same-version suppression, legacy fallback, explicit activation once');
