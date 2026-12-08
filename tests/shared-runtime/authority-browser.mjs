@@ -213,16 +213,22 @@ try{
   const groupStart=await state();assert.equal(groupStart.livingCount,2);
   for(let i=0;i<90;i++){
    const p=await state();if(p.loot===4)break;
-   if(p.canCollect)await page.getByRole('button',{name:'Collect loot',exact:true}).click();
-   else if(p.canAttack&&p.mp>=40&&p.sp>=10)await page.getByRole('button',{name:'Focused thrust (40 MP)',exact:true}).click();
-   else if(p.canMana)await page.getByRole('button',{name:'Mana thrust',exact:true}).click();
-   else if(p.canAttack)await page.getByRole('button',{name:'Thrust',exact:true}).click();
-   else if(p.playerPhase<0){
+   // Eligibility can change every simulation tick (movement inertia or an
+   // approaching actor). Dispatch an enabled UI command from one snapshot,
+   // never block on a button that was enabled in a previous frame.
+   const acted=await page.evaluate(()=>{
+    const s=document.querySelector('#status').dataset;
+    const label=+s.canCollect?'Collect loot':+s.canAttack&&+s.mp>=40&&+s.sp>=10?'Focused thrust (40 MP)':+s.canMana?'Mana thrust':+s.canAttack?'Thrust':null;
+    const b=label&&[...document.querySelectorAll('#actions button')].find(b=>b.textContent===label);
+    if(!b||b.disabled)return false;b.click();return true;
+   });
+   if(!acted&&p.playerPhase<0){
     const dx=(p.pendingDrop?p.dropX:p.enemyX)-p.x,dz=(p.pendingDrop?p.dropZ:p.enemyZ)-p.z,key=Math.abs(dx)>Math.abs(dz)?(dx>0?'d':'a'):(dz>0?'s':'w');
     if(Math.hypot(dx,dz)>1.18){await page.keyboard.down(key);await page.waitForTimeout(120);await page.keyboard.up(key);}
    }
    await page.waitForTimeout(170);
   }
+  assert.equal((await state()).loot,4,'group pickup loop: '+JSON.stringify(await state()));
   await wait(()=>Number(document.querySelector('#status').dataset.loot)===4&&Number(document.querySelector('#status').dataset.livingCount)===0);
   await page.getByRole('button',{name:'Save',exact:true}).click();
   await page.getByRole('button',{name:'Load',exact:true}).click();

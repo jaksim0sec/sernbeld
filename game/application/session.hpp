@@ -4,6 +4,7 @@
 #include "game/world/locomotion.hpp"
 #include "game/world/resident_schedule.hpp"
 #include "game/progression/vitals.hpp"
+#include "game/combat/evade.hpp"
 #include <string>
 #include <map>
 #include <utility>
@@ -15,6 +16,8 @@ class Session {
     Locomotion movement_;
     Ledger ledger_;
     PlayerVitals vitals_;
+    DodgeState dodge_;
+    void advance_player(Move);
     EncounterState encounter_;
     std::map<Id,EncounterEnemyState> encounter_others_;
     Id cast_target_=0;
@@ -32,6 +35,8 @@ public:
     const Scene& scene() const {return scene_;}
     const Locomotion& movement() const {return movement_;}
     const PlayerVitals& vitals() const {return vitals_;}
+    const DodgeState& dodge()const{return dodge_;}
+    bool request_dodge(Id actor,std::uint64_t tick,int x,int z);
     const EncounterState& encounter()const{return encounter_;}
     const Entity* encounter_enemy(Id id=encounter_actor)const;
     const EncounterEnemyState* enemy_state(Id id)const;

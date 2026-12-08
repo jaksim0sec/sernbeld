@@ -173,6 +173,49 @@ int main(int argc,char** argv) {
         CHECK(!live.encounter_command(2,0,encounter_actor,1)&&live.save()==initial);
         CHECK(!live.encounter_command(player_id,0,encounter_actor,2)&&live.save()==initial);
         CHECK(!live.encounter_command(player_id,0,encounter_actor,1)&&live.save()==initial);
+        // Source dodge: exact committed resource and motion, mid-action
+        // canonical replay, buffer/cooldown and actual incoming contact.
+        {
+            Session roll(field,42,91),rollReplay(field,0,0);
+            auto before=roll.save();CHECK(!roll.request_dodge(2,0,1000,0)&&roll.save()==before);
+            CHECK(!roll.request_dodge(player_id,0,0,0)&&roll.save()==before);
+            CHECK(!roll.request_dodge(player_id,1,1000,0)&&roll.save()==before);
+            CHECK(roll.request_dodge(player_id,0,1000,0));
+            auto queued=roll.save();CHECK(rollReplay.restore(queued)&&rollReplay.save()==queued);
+            double travel=0;unsigned evade=0;
+            DodgeState profile;profile.start(1000,0);
+            while(profile.remaining){travel+=profile.speed()/60.;--profile.remaining;if(profile.evading())++evade;}
+            CHECK(std::abs(travel-3.4)<1e-9&&evade==14);
+            for(unsigned i=0;i<20;++i){
+                CHECK(roll.step({player_id,roll.tick(),0,0,false})==Result::accepted);
+                CHECK(rollReplay.step({player_id,rollReplay.tick(),0,0,false})==Result::accepted);
+                CHECK(roll.save()==rollReplay.save());
+                if(i==0){CHECK(roll.dodge().active()&&roll.dodge().evading()&&roll.movement().stamina==100*resource_unit-14*resource_unit);}
+                if(i==7){auto snapshot=roll.save();CHECK(rollReplay.restore(snapshot)&&rollReplay.save()==snapshot);}
+            }
+            CHECK(!roll.dodge().active()&&roll.dodge().cooldown==8);
+            CHECK(std::hypot(double(roll.find(player_id)->x-field.spawn_x),double(roll.find(player_id)->z-field.spawn_z))>1000);
+            // Approach until a real enemy action is committed, then request
+            // a dodge that overlaps its source contact tick.
+            Session evadeLive(field,42,91);
+            for(unsigned i=0;i<1200&&!evadeLive.encounter().enemy_start;++i){
+                auto p=evadeLive.find(player_id);auto e=evadeLive.encounter_enemy();
+                double dx=e->x-p->x,dz=p->z-e->z,n=std::hypot(dx,dz);
+                auto axis=[&](double v){return n>0?std::int32_t(std::lround(v/n*1000)):0;};
+                CHECK(evadeLive.step({player_id,evadeLive.tick(),n>1100?axis(dx):0,n>1100?axis(dz):0,false})==Result::accepted);
+            }
+            CHECK(evadeLive.encounter().enemy_start);
+            auto phase=evadeLive.tick()-(evadeLive.encounter().enemy_start-1);
+            while(phase+1<e.contact){
+                CHECK(evadeLive.step({player_id,evadeLive.tick(),0,0,false})==Result::accepted);++phase;
+            }
+            const auto hp=evadeLive.vitals().health();auto control=evadeLive;
+            CHECK(evadeLive.request_dodge(player_id,evadeLive.tick(),1000,0));
+            CHECK(evadeLive.step({player_id,evadeLive.tick(),0,0,false})==Result::accepted);
+            CHECK(control.step({player_id,control.tick(),0,0,false})==Result::accepted);
+            CHECK(control.vitals().health()<hp&&evadeLive.vitals().health()==hp&&evadeLive.dodge().evading());
+            std::cout<<"PASS source dodge resource / motion / immunity / exact replay\n";
+        }
         // Independent real source-world cast, not a synthetic stage callback.
         Session combo(field,42,91),comboReplay(field,0,0);
         SkillConfig config;config.count=2;config.mana=7;config.blocks[0]={1,50,1,4,3,0,0};config.blocks[1]={1,50,1,3,5,1,0};

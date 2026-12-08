@@ -143,7 +143,7 @@ Id Session::encounter_focus(unsigned op)const{
 }
 bool Session::skill_context(Id actor,std::uint64_t tick,Id target)const{
     return scene_.encounter.definition(target)&&actor==player_id&&tick==tick_&&
-       vitals_.alive()&&movement_.ground&&!movement_.swimming&&!movement_.climb.source&&
+       vitals_.alive()&&!dodge_.active()&&movement_.ground&&!movement_.swimming&&!movement_.climb.source&&
        !movement_.mantle.source&&!movement_.sliding&&tick_!=UINT64_MAX;
 }
 bool Session::encounter_allowed(Id actor,std::uint64_t tick,Id target,unsigned op,unsigned mana)const{
@@ -219,7 +219,12 @@ void Session::encounter_tick(){
             const auto elapsed=tick_-(s.enemy_start-1);
             if(!s.enemy_resolved&&elapsed>=def.contact){
                 s.enemy_resolved=true;
-                if(slash_contact(scene_,*player,enemy,def))apply_player_loss(def.power);
+                if(slash_contact(scene_,*player,enemy,def)&&!dodge_.evading()){
+                    apply_player_loss(def.power);
+                    if(!vitals_.alive()){
+                        dodge_={};movement_.vx=std::clamp(movement_.vx,std::int64_t(-11500000),std::int64_t(11500000));movement_.vz=std::clamp(movement_.vz,std::int64_t(-11500000),std::int64_t(11500000));
+                    }
+                }
             }
             if(elapsed>=def.duration){s.enemy_start=0;s.enemy_resolved=false;s.enemy_ready=tick_+std::min<std::uint64_t>(def.cooldown,UINT64_MAX-tick_);}
             continue;

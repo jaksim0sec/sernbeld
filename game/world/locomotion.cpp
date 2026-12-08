@@ -427,10 +427,11 @@ TraversalFrame traversal_frame(const Scene& s,const Locomotion& m){
     }return frame;
 }
 std::int32_t millimetres(std::int64_t n){return static_cast<std::int32_t>(n>=0?(n+500)/1000:(n-500)/1000);}
-bool valid_locomotion(const Locomotion& m){
+bool valid_locomotion(const Locomotion& m,bool active_dodge){
     constexpr auto lim=std::int64_t(position_limit)*1000;
+    const auto horizontal_limit=active_dodge?22000000:11500000;
     return m.x>=-lim&&m.x<=lim&&m.z>=-lim&&m.z<=lim&&m.y>=-lim&&m.y<=lim&&
-        m.vx>=-11500000&&m.vx<=11500000&&m.vz>=-11500000&&m.vz<=11500000&&m.vy>=-45000000&&m.vy<=7000000&&
+        m.vx>=-horizontal_limit&&m.vx<=horizontal_limit&&m.vz>=-horizontal_limit&&m.vz<=horizontal_limit&&m.vy>=-45000000&&m.vy<=7000000&&
         m.stamina>=0&&m.stamina<=12000&&m.wait>=0&&m.wait<=48&&(!m.ground||m.vy==0)&&(!m.swimming||!m.ground)&&(!m.sliding||(!m.ground&&!m.swimming));
 }
 bool valid_mantle(const Scene& s,const Locomotion& m){
@@ -450,16 +451,17 @@ bool valid_climb(const Scene& s,const Locomotion& m){
     auto p=climb_body(c,double(c.elapsed)/c.ticks);
     return std::abs(m.x-quant(p.x))<=1&&std::abs(m.y-quant(p.y))<=1&&std::abs(m.z-quant(p.z))<=1;
 }
-void advance_locomotion(const Scene& s,Locomotion& m,Move cmd){
+void advance_locomotion(const Scene& s,Locomotion& m,Move cmd,double forced_speed){
+    const bool dodging=forced_speed>=0;
     if(m.climb.source){advance_climb(s,m,cmd);return;}
     if(m.mantle.source){advance_mantle(s,m);return;}
     V p{unquant(m.x),unquant(m.y),unquant(m.z)},v{unquant(m.vx),unquant(m.vy),unquant(m.vz)};
     const double rawx=cmd.x/1000.,rawz=cmd.z/1000.,mag=std::hypot(rawx,rawz);
-    if(mag<=.24||(!cmd.jump&&m.ground&&!m.sliding))m.grab=0;
+    if(dodging||mag<=.24||(!cmd.jump&&m.ground&&!m.sliding))m.grab=0;
     else if(m.grab)--m.grab;
     if(cmd.jump&&mag>.24)m.grab=36;
-    if(m.grab&&(begin_mantle(s,m,p,rawx,-rawz,true)||latch(s,m,p,rawx,-rawz))){m.grab=0;return;}
-    const bool running=cmd.run&&mag>.1&&(m.swimming||!m.exhausted);
+    if(!dodging&&m.grab&&(begin_mantle(s,m,p,rawx,-rawz,true)||latch(s,m,p,rawx,-rawz))){m.grab=0;return;}
+    const bool running=!dodging&&cmd.run&&mag>.1&&(m.swimming||!m.exhausted);
     const double speed=m.swimming?(running?3.6:2.6):(running?7.5:2.6),n=std::max(1.,mag);
     // 1-exp(-12/60) ground / 1-exp(-2.5/60) air, explicitly fixed at 60Hz.
     const double blend=m.swimming?.06449301496838222:m.ground?.18126924692201818:.04081054289086181;
@@ -472,14 +474,15 @@ void advance_locomotion(const Scene& s,Locomotion& m,Move cmd){
             down=std::clamp(down+24*.9*k/(1+k*k)*dt,0.,8.);
             v.x=cx*across-ux*down;v.z=cz*across-uz*down;
         }else m.sliding=false;
-    }else{v.x+=(rawx/n*speed-v.x)*blend;v.z+=(-rawz/n*speed-v.z)*blend;}
+    }else if(dodging){v.x=mag?rawx/mag*forced_speed:0;v.z=mag?-rawz/mag*forced_speed:0;}
+    else{v.x+=(rawx/n*speed-v.x)*blend;v.z+=(-rawz/n*speed-v.z)*blend;}
     if(mag<.02&&std::hypot(v.x,v.z)<.025)v.x=v.z=0;
     if(cmd.jump&&m.ground&&!m.swimming&&!m.sliding){v.y=7;m.ground=false;}
     const bool sprinted=running&&m.ground&&!m.swimming;const V start=p;
     const int count=std::max(1,static_cast<int>(std::ceil(std::hypot(v.x,v.z)*dt/.09)));
     bool directed=false;
     for(int i=0;i<count;++i)directed|=sweep(s,p,v,v.x*dt/count,v.z*dt/count,m.ground,m.swimming,mag?rawx/mag:0,mag?-rawz/mag:0);
-    if(!cmd.jump&&mag>.24&&directed&&
+    if(!dodging&&!cmd.jump&&mag>.24&&directed&&
        begin_mantle(s,m,p,rawx,-rawz,false))return;
     const auto water=water_at(s,p.x,p.z);
     const auto bottom=water?floor_at(s,p.x,p.z,std::max(p.y+skin,std::min(water->surface-.01,p.y+step))):0.;

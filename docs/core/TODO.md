@@ -140,4 +140,4 @@
 - [x] [SHARED-001/T3](../tasks/active/SHARED-001.md): 원본 시설·주민·실내·지역 자원 수명 연결. 실제 이름별 모델/실내 detail GPU 검증 및 지역 범위, 원본 없는 길드 실내 별도 제작 판단. M4 경제는 별도.
 
 - [x] [SHARED-001/T4](../tasks/active/SHARED-001.md): 생활형 수직 슬라이스의 명시 범위 및 6/6 CI 통과([48046278692](https://github.com/jaksim0sec/sernbeld/actions/runs/48046278692)). 전체 동적 스케줄러·직업 이식 및 정식 숙련 밸런스는 별도 잔여.
-- [ ] [SHARED-001/T5](../tasks/active/SHARED-001.md#t5--combat-vertical-slice-m5): 공용 전투 수직 슬라이스. T5.1 및 원본 스킬/접촉/타깃 검증, 단일 조우 양 호스트 PASS. 원본 다중 개체·독립 전리품·저장 및 양 호스트 그룹 구현, 전체 검증 대기. 추가 핸들러·회피/피격·월드 통합 미완.
+- [ ] [SHARED-001/T5](../tasks/active/SHARED-001.md#t5--combat-vertical-slice-m5): 공용 전투 수직 슬라이스. T5.1·원본 스킬/접촉·다중 개체 저장 Native/WASM PASS, Android 실제 그룹 PASS. Chromium 그룹 버튼 race 수정 및 공용 회피 권한 구현 검증 대기. 양 호스트 회피·추가 핸들러·피격·월드 통합 미완.

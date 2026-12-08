@@ -175,6 +175,11 @@ extern "C" const double* sb_encounter(){
  out[13]=session->encounter_allowed(sb::player_id,t,drop,2,0);out[14]=c.paid_mana/120.;
  return out;
 }
+extern "C" int sb_dodge(uint32_t actor,uint32_t tick,int32_t x,int32_t z){return session&&session->request_dodge(actor,tick,x,z);}
+extern "C" const double* sb_dodge_state(){
+ if(!session)return nullptr;static double out[4];const auto& d=session->dodge();
+ out[0]=d.remaining;out[1]=d.evading();out[2]=d.cooldown;out[3]=d.buffer;return out;
+}
 extern "C" int sb_encounter_command(uint32_t actor,uint32_t tick,uint32_t target,uint32_t op,uint32_t mana){
  return session&&session->encounter_command(actor,tick,target,op,mana);
 }

@@ -30,13 +30,41 @@ Session::Session(Scene scene,std::uint64_t seed,std::uint64_t secret)
     }
 }
 void Session::mark(Entity row) {row.revision=++revision_;entities_.put(row);}
+bool Session::request_dodge(Id actor,std::uint64_t tick,int x,int z){
+    if(!scene_.encounter.enabled()||actor!=player_id||tick!=tick_||!vitals_.alive()||!DodgeState::direction(x,z))return false;
+    dodge_.queue(x,z);return true;
+}
+void Session::advance_player(Move m){
+    if(!scene_.encounter.enabled()){advance_locomotion(scene_,movement_,m);return;}
+    if(!vitals_.alive()){dodge_={};return;}
+    auto& d=dodge_;auto& p=movement_;
+    if(d.cooldown)--d.cooldown;
+    const bool ground=p.ground&&!p.swimming&&!p.sliding&&!p.mantle.source&&!p.climb.source;
+    if(d.active()&&!ground)d.stop();
+    if(d.buffer&&!d.active()&&!d.cooldown&&ground&&!encounter_.player_start&&p.stamina>=14*resource_unit){
+        int x=d.queued_x,z=d.queued_z;
+        if(std::hypot(double(m.x),double(m.z))>300){x=m.x;z=m.z;}
+        if(spend_skill(0,14*resource_unit))d.start(x,z);
+    }
+    if(d.buffer&&!--d.buffer)d.clear_queue();
+    if(d.active()){
+        advance_locomotion(scene_,p,{m.actor,m.tick,d.x,d.z,false,false},d.speed());
+        if(!--d.remaining||!p.ground||p.swimming||p.sliding||p.mantle.source||p.climb.source){
+            d.stop();
+            // Do not carry an out-of-contract high dodge velocity into
+            // ordinary travel after a terrain-driven cancellation.
+            p.vx=std::clamp(p.vx,std::int64_t(-11500000),std::int64_t(11500000));
+            p.vz=std::clamp(p.vz,std::int64_t(-11500000),std::int64_t(11500000));
+        }
+    }else advance_locomotion(scene_,p,m);
+}
 Result Session::step(Move m) {
     if(m.actor!=player_id||!find(m.actor))return Result::invalid_actor;
     if(m.tick!=tick_)return Result::stale_tick;
     if(m.x < -axis_scale||m.x>axis_scale||m.z < -axis_scale||m.z>axis_scale)return Result::invalid_input;
     if(tick_==UINT64_MAX||revision_>UINT64_MAX-(1+scene_.encounter.roster_end()-encounter_actor))return Result::limit;
     Entity p=*find(m.actor);
-    if(!scene_.encounter.enabled()||vitals_.alive())advance_locomotion(scene_,movement_,m);
+    advance_player(m);
     p.x=millimetres(movement_.x);p.y=millimetres(movement_.y);p.z=millimetres(movement_.z);
     ++tick_;vitals_.tick();if(scene_.economy.enabled())economy_tick();
     const auto old=find(m.actor);
