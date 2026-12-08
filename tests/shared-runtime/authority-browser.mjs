@@ -136,11 +136,11 @@ try{
   const verify=await openAuthority(factory,scene,glb,{secret:[91,0]});try{assert(verify.restore(farSave));assert(Math.hypot(verify.state()[0]-row.position[0],verify.state()[2]-row.position[2])>145);}finally{verify.close();}
   const loadSave=async save=>{await page.evaluate(s=>localStorage.setItem('sernbeld.authority.preview.v1.town.v6',s),save);await page.getByRole('button',{name:'Load',exact:true}).click();};
   await loadSave(farSave);
-  await page.waitForFunction(({x,z,evictions})=>{const d=document.querySelector('#status').dataset;return Math.hypot(Number(d.x)-x,Number(d.z)-z)<1&&Number(d.chunkEvictions)>evictions&&d.chunks===d.chunkWanted;},{x:far.position[0],z:far.position[2],evictions:before.chunkEvictions},{timeout:90000});
+  await page.waitForFunction(({x,z,evictions,gpuReleases})=>{const d=document.querySelector('#status').dataset;return Math.hypot(Number(d.x)-x,Number(d.z)-z)<1&&Number(d.chunkEvictions)>evictions&&Number(d.chunkGpuGeometryReleases)>gpuReleases&&d.chunks===d.chunkWanted;},{x:far.position[0],z:far.position[2],evictions:before.chunkEvictions,gpuReleases:before.chunkGpuGeometryReleases},{timeout:90000});
   const farIds=await readIds(),removed=beforeIds.filter(id=>!farIds.includes(id));assert(removed.length>0);
   const farState=await state();await loadSave(fixture);
   await page.waitForFunction(({id,removed,loads})=>{const d=document.querySelector('#status').dataset,ids=d.chunkIds.split(',');return Number(d.nearby)===id&&removed.some(r=>ids.includes(r))&&Number(d.chunkLoads)>loads&&d.chunks===d.chunkWanted;},{id:smith.id,removed,loads:farState.chunkLoads},{timeout:90000});
-  console.log('PASS Chromium actual cross-region chunk eviction and reload',JSON.stringify({before:before.chunks,far:farState.chunks,reloaded:(await readIds()).filter(id=>removed.includes(id)),evictions:(await state()).chunkEvictions}));
+  console.log('PASS Chromium actual cross-region chunk eviction and reload',JSON.stringify({before:before.chunks,far:farState.chunks,reloaded:(await readIds()).filter(id=>removed.includes(id)),evictions:(await state()).chunkEvictions,gpuGeometryReleases:(await state()).chunkGpuGeometryReleases}));
   await page.getByRole('button',{name:'Interact · '+smith.name,exact:true}).click();
   assert((await page.locator('#town-dialogue').textContent()).includes(smith.line));
   console.log('PASS Chromium named resident rendering, source dialogue and actual interior detail upload',JSON.stringify(await state()));

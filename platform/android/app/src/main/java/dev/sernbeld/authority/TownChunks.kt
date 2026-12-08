@@ -26,7 +26,19 @@ internal class TownChunks(private val assets:AssetManager,manifest:org.json.JSON
     val wanted:Int get()=rows.count{it.wanted}
     var loads=0;private set
     var evictions=0;private set
-    private fun release(r:Row){if(r.vao!=0){GL.glDeleteVertexArrays(1,intArrayOf(r.vao),0);GL.glDeleteBuffers(1,intArrayOf(r.vbo),0);r.vao=0;r.vbo=0;r.count=0;evictions++}}
+    private fun release(r:Row){
+        if(r.vao==0&&r.vbo==0)return
+        val vao=r.vao;val vbo=r.vbo
+        if(vao!=0)GL.glDeleteVertexArrays(1,intArrayOf(vao),0)
+        if(vbo!=0)GL.glDeleteBuffers(1,intArrayOf(vbo),0)
+        // Count only confirmed GL name release, not merely a row state change.
+        val vaoGone=vao==0||!GL.glIsVertexArray(vao)
+        val vboGone=vbo==0||!GL.glIsBuffer(vbo)
+        val code=GL.glGetError()
+        r.vao=0;r.vbo=0;r.count=0
+        if(vaoGone&&vboGone&&code==GL.GL_NO_ERROR)evictions++
+        else error="Chunk "+r.id+": GL eviction failed ("+code+")"
+    }
     fun resetContext(){pending?.second?.cancel(true);pending=null;for(r in rows){r.vao=0;r.vbo=0;r.count=0;r.wanted=false};error=""}
     fun close(){pending?.second?.cancel(true);worker.shutdownNow()}
     fun draw(x:Double,z:Double){
