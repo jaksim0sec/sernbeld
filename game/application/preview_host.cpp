@@ -180,6 +180,10 @@ extern "C" const double* sb_dodge_state(){
  if(!session)return nullptr;static double out[4];const auto& d=session->dodge();
  out[0]=d.remaining;out[1]=d.evading();out[2]=d.cooldown;out[3]=d.buffer;return out;
 }
+extern "C" const double* sb_reaction_state(){
+ if(!session)return nullptr;static double out[4];const auto& r=session->reaction();
+ out[0]=unsigned(r.kind);out[1]=r.age_seconds();out[2]=r.duration()/60.;out[3]=r.locked();return out;
+}
 extern "C" int sb_encounter_command(uint32_t actor,uint32_t tick,uint32_t target,uint32_t op,uint32_t mana){
  return session&&session->encounter_command(actor,tick,target,op,mana);
 }

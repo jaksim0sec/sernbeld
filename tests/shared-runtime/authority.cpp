@@ -218,6 +218,48 @@ int main(int argc,char** argv) {
             CHECK(control.vitals().health()<hp&&evadeLive.vitals().health()==hp&&evadeLive.dodge().evading());
             std::cout<<"PASS source dodge resource / motion / immunity / exact replay\n";
         }
+        // Reaction authority uses original authored durations and pure
+        // source policy; stress variants change only immutable fixture power.
+        {
+            std::ifstream rv(std::string(argv[1])+"/reaction-vectors.txt");
+            if(rv){unsigned count;CHECK(bool(rv>>count)&&count==4);for(unsigned i=1;i<=count;++i){
+                unsigned kind,ticks,lock;bool interrupt;double shove;
+                CHECK(bool(rv>>kind>>ticks>>lock>>interrupt>>shove)&&kind==i);
+                CombatReaction r;r.start(Reaction(kind),-1000,0);
+                CHECK(r.duration()==ticks&&r.lock_ticks()==lock&&r.interrupts(r.kind)==interrupt);
+                double total=0;for(unsigned j=0;j<ticks;++j){double expected;CHECK(bool(rv>>expected));const auto next=r.next_age(true);const auto step=r.displacement(next);CHECK(std::abs(step-expected)<1e-8);total+=step;r.advance(next);}
+                CHECK(std::abs(total-shove)<1e-8&&(i==4?r.fatal()&&!r.displacement(r.next_age(true)):!r.active()));
+            }rv>>std::ws;CHECK(rv.eof());}
+            CombatReaction rank;rank.start(Reaction::heavy,1000,0);
+            CHECK(!rank.accepts(Reaction::hit)&&!rank.accepts(Reaction::heavy)&&rank.accepts(Reaction::blast));
+            for(const bool blast:{false,true}){
+                Scene stress=field;stress.encounter.power=(blast?40:20)*resource_unit;
+                Session actual(stress,42,91),restored(stress,0,0);
+                for(unsigned i=0;i<1200&&!actual.encounter().enemy_start;++i){
+                    auto p=actual.find(player_id);auto enemy=actual.encounter_enemy();
+                    double dx=enemy->x-p->x,dz=p->z-enemy->z,n=std::hypot(dx,dz);
+                    auto axis=[&](double v){return n>0?std::int32_t(std::lround(v/n*1000)):0;};
+                    CHECK(actual.step({player_id,actual.tick(),n>1100?axis(dx):0,n>1100?axis(dz):0,false})==Result::accepted);
+                }
+                CHECK(actual.encounter().enemy_start);
+                while(actual.tick()-(actual.encounter().enemy_start-1)+1<e.contact)CHECK(actual.step({player_id,actual.tick(),0,0,false})==Result::accepted);
+                CHECK(actual.encounter_allowed(player_id,actual.tick(),encounter_actor,1,4));
+                const auto hp=actual.vitals().health(),mana=actual.vitals().mana();
+                CHECK(actual.encounter_command(player_id,actual.tick(),encounter_actor,1,4));
+                CHECK(actual.step({player_id,actual.tick(),0,0,false})==Result::accepted);
+                CHECK(actual.vitals().health()<hp);
+                if(blast){
+                    CHECK(actual.reaction().kind==Reaction::blast&&actual.reaction().locked()&&!actual.encounter().player_start);
+                    CHECK(actual.vitals().mana()==mana);
+                    CHECK(!actual.encounter_command(player_id,actual.tick(),encounter_actor,1));
+                    auto snapshot=actual.save();CHECK(restored.restore(snapshot)&&restored.save()==snapshot);
+                    CHECK(actual.request_dodge(player_id,actual.tick(),1000,0)&&restored.request_dodge(player_id,restored.tick(),1000,0));
+                    for(unsigned i=0;i<20;++i){CHECK(actual.step({player_id,actual.tick(),1000,0,false})==Result::accepted);CHECK(restored.step({player_id,restored.tick(),1000,0,false})==Result::accepted);CHECK(actual.save()==restored.save()&&!actual.dodge().active());}
+                    CHECK(actual.reaction().locked()&&!actual.dodge().buffer);
+                }else CHECK(!actual.reaction().active()&&actual.encounter().player_start&&actual.vitals().mana()==mana-4*resource_unit);
+            }
+            std::cout<<"PASS source reaction priority / protected cast / blast refund / lock and replay\n";
+        }
         // Independent real source-world cast, not a synthetic stage callback.
         Session combo(field,42,91),comboReplay(field,0,0);
         SkillConfig config;config.count=2;config.mana=7;config.blocks[0]={1,50,1,4,3,0,0};config.blocks[1]={1,50,1,3,5,1,0};

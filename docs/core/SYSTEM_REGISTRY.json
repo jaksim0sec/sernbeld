@@ -973,7 +973,8 @@
         "game/combat/skill_plan.hpp",
         "game/combat/contact.cpp",
         "game/combat/contact.hpp",
-        "game/combat/evade.hpp"
+        "game/combat/evade.hpp",
+        "game/combat/reaction.hpp"
       ],
       "dependencies": [
         "game.progression.player-vitals",
@@ -986,7 +987,7 @@
       "migration": {
         "existing": "src/core/serneld-content.js; src/core/serneld-runtime.js; src/core/skill-fragments.js",
         "action": "계승",
-        "state": "Source group authority and Android group passed; Chromium group eligibility race correction pending. Shared source dodge authority, collision, cost and persistence added, direct and host gates pending."
+        "state": "Source group authority and Android group passed; shared dodge authority direct gate passed, host/source-oracle gates pending; player reaction authority added, pending tests. Original authored poses and enemy reaction/handlers remain."
       },
       "trace": {
         "task": "SHARED-001",
@@ -1027,6 +1028,11 @@
           "criterion": "Source dodge motion / cost / immunity / canonical replay",
           "result": "NOT RUN",
           "evidence": "tests/shared-runtime/authority.cpp"
+        },
+        {
+          "criterion": "Source player reaction policy / cast protection and cancellation / shove and lock / exact replay",
+          "result": "NOT RUN",
+          "evidence": "tests/shared-runtime/contact-oracle.mjs; tests/shared-runtime/authority.cpp"
         }
       ]
     }

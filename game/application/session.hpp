@@ -5,6 +5,7 @@
 #include "game/world/resident_schedule.hpp"
 #include "game/progression/vitals.hpp"
 #include "game/combat/evade.hpp"
+#include "game/combat/reaction.hpp"
 #include <string>
 #include <map>
 #include <utility>
@@ -17,6 +18,10 @@ class Session {
     Ledger ledger_;
     PlayerVitals vitals_;
     DodgeState dodge_;
+    CombatReaction reaction_;
+    void clear_cast();
+    void cancel_cast_after_release();
+    void receive_encounter_contact(const Entity&,std::int32_t);
     void advance_player(Move);
     EncounterState encounter_;
     std::map<Id,EncounterEnemyState> encounter_others_;
@@ -36,6 +41,7 @@ public:
     const Locomotion& movement() const {return movement_;}
     const PlayerVitals& vitals() const {return vitals_;}
     const DodgeState& dodge()const{return dodge_;}
+    const CombatReaction& reaction()const{return reaction_;}
     bool request_dodge(Id actor,std::uint64_t tick,int x,int z);
     const EncounterState& encounter()const{return encounter_;}
     const Entity* encounter_enemy(Id id=encounter_actor)const;

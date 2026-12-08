@@ -143,7 +143,7 @@ Id Session::encounter_focus(unsigned op)const{
 }
 bool Session::skill_context(Id actor,std::uint64_t tick,Id target)const{
     return scene_.encounter.definition(target)&&actor==player_id&&tick==tick_&&
-       vitals_.alive()&&!dodge_.active()&&movement_.ground&&!movement_.swimming&&!movement_.climb.source&&
+       vitals_.alive()&&!dodge_.active()&&!reaction_.locked()&&movement_.ground&&!movement_.swimming&&!movement_.climb.source&&
        !movement_.mantle.source&&!movement_.sliding&&tick_!=UINT64_MAX;
 }
 bool Session::encounter_allowed(Id actor,std::uint64_t tick,Id target,unsigned op,unsigned mana)const{
@@ -174,11 +174,43 @@ bool Session::encounter_command(Id actor,std::uint64_t tick,Id target,unsigned o
     if(!start_skill(actor,tick,target,single_thrust(mana)))return false;
     encounter_.config={};return true;
 }
+void Session::clear_cast(){
+    auto& c=encounter_;c.player_start=0;c.player_resolved=false;c.paid_mana=0;c.config={};c.plan={};cast_target_=0;
+}
+void Session::cancel_cast_after_release(){
+    auto& c=encounter_;if(!c.player_start)return;
+    // Incoming contacts are processed after this tick's player stage.
+    // Refund only the stages that have not yet released.
+    const auto elapsed=tick_-(c.player_start-1);
+    unsigned remaining=0;for(const auto& s:c.plan.stages)if(s.at>elapsed)remaining+=s.mana;
+    vitals_.restore_mana(remaining*resource_unit);clear_cast();
+}
+void Session::receive_encounter_contact(const Entity& source,std::int32_t damage){
+    if(dodge_.evading()||!vitals_.alive())return;
+    const auto result=damage_result(damage,vitals_.health(),resource_max);
+    if(!result||!result->damage)return;
+    apply_player_loss(result->damage);
+    // Ordinary/heavy contacts still reduce health but do not cancel a
+    // protected cast. Blast/fatal reactions interrupt it.
+    if(encounter_.player_start&&!CombatReaction::interrupts(result->reaction))return;
+    if(!reaction_.accepts(result->reaction))return;
+    const auto* p=find(player_id);if(!p)return;
+    double dx=double(p->x)-source.x,dz=double(source.z)-p->z;
+    const double n=std::hypot(dx,dz);
+    if(n>1){dx=std::lround(dx/n*1000);dz=std::lround(dz/n*1000);}
+    else{dx=0;dz=-1000;}
+    reaction_.start(result->reaction,int(dx),int(dz));dodge_={};
+    movement_.vx=std::clamp(movement_.vx,std::int64_t(-11500000),std::int64_t(11500000));
+    movement_.vz=std::clamp(movement_.vz,std::int64_t(-11500000),std::int64_t(11500000));
+    if(reaction_.launch()&&(movement_.mantle.source||movement_.climb.source)){
+        movement_.mantle={};movement_.climb={};movement_.grab=0;movement_.climb_drain=0;movement_.ground=false;
+    }
+    cancel_cast_after_release();
+}
 void Session::encounter_tick(){
     const auto& d=scene_.encounter;auto& c=encounter_;
     if(!d.enabled())return;
     const auto* player=find(player_id);if(!player)return;
-    const auto clear_cast=[&](){c.player_start=0;c.player_resolved=false;c.paid_mana=0;c.config={};c.plan={};cast_target_=0;};
     if(c.player_start){
         const auto elapsed=tick_-(c.player_start-1);
         if(!vitals_.alive()){
@@ -219,12 +251,7 @@ void Session::encounter_tick(){
             const auto elapsed=tick_-(s.enemy_start-1);
             if(!s.enemy_resolved&&elapsed>=def.contact){
                 s.enemy_resolved=true;
-                if(slash_contact(scene_,*player,enemy,def)&&!dodge_.evading()){
-                    apply_player_loss(def.power);
-                    if(!vitals_.alive()){
-                        dodge_={};movement_.vx=std::clamp(movement_.vx,std::int64_t(-11500000),std::int64_t(11500000));movement_.vz=std::clamp(movement_.vz,std::int64_t(-11500000),std::int64_t(11500000));
-                    }
-                }
+                if(slash_contact(scene_,*player,enemy,def))receive_encounter_contact(enemy,def.power);
             }
             if(elapsed>=def.duration){s.enemy_start=0;s.enemy_resolved=false;s.enemy_ready=tick_+std::min<std::uint64_t>(def.cooldown,UINT64_MAX-tick_);}
             continue;

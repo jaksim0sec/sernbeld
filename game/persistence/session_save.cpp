@@ -29,6 +29,7 @@ std::string Session::save() const {
             o<<"SBROSTER1 "<<cast_target_<<" "<<encounter_others_.size()<<"\n";
             for(const auto& [id,s]:encounter_others_)o<<id<<" "<<s.health<<" "<<s.enemy_start<<" "<<s.enemy_resolved<<" "<<s.enemy_ready<<" "<<s.collected<<"\n";
         }
+        reaction_.write(o);
     }
     if(scene_.economy.persistent())ledger_.write(o);
     return o.str();
@@ -114,6 +115,15 @@ bool Session::restore(const std::string& data) {
                 const auto* enemy=candidate.encounter_enemy(id);const auto* s=candidate.enemy_state(id);
                 if(!enemy||!s||!s->valid(*d.definition(id),tick)||enemy->alive!=(s->health>0)||enemy->x<d.minx||enemy->x>d.maxx||enemy->z<d.minz||enemy->z>d.maxz)return false;
             }
+        }
+        if(scene_.encounter.enabled()){
+            in>>std::ws;const auto pos=in.tellg();std::string tag;
+            if(!(in>>tag))return false;
+            if(tag=="SBREACTION1"){
+                auto& r=candidate.reaction_;
+                if(!r.read(in)||r.fatal()==candidate.vitals_.alive()||
+                   (r.locked()&&(candidate.encounter_.player_start||candidate.dodge_.active())))return false;
+            }else{in.clear();in.seekg(pos);if(!in)return false;}
         }
         if(version=="SBSAVE6"&&!candidate.ledger_.read(in,scene_.economy,tick))return false;
         if(scene_.encounter.enabled()){

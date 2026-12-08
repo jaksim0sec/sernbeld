@@ -36,8 +36,18 @@ bool Session::request_dodge(Id actor,std::uint64_t tick,int x,int z){
 }
 void Session::advance_player(Move m){
     if(!scene_.encounter.enabled()){advance_locomotion(scene_,movement_,m);return;}
-    if(!vitals_.alive()){dodge_={};return;}
     auto& d=dodge_;auto& p=movement_;
+    if(!vitals_.alive()&&!reaction_.active()){dodge_={};return;}
+    if(reaction_.active()){
+        const auto next=reaction_.next_age(p.ground||p.swimming);
+        if(reaction_.locked()){
+            if(d.buffer&&!--d.buffer)d.clear_queue();
+            const auto speed=reaction_.displacement(next)*60.;
+            if(vitals_.alive()||next!=reaction_.age)advance_locomotion(scene_,p,{m.actor,m.tick,reaction_.x,reaction_.z,false,false},speed);
+            reaction_.advance(next);return;
+        }
+        reaction_.advance(next);
+    }
     if(d.cooldown)--d.cooldown;
     const bool ground=p.ground&&!p.swimming&&!p.sliding&&!p.mantle.source&&!p.climb.source;
     if(d.active()&&!ground)d.stop();

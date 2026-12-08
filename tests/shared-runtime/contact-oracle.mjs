@@ -33,3 +33,26 @@ for(let i=0;i<Math.ceil(DODGE.duration*60);i++){
 }
 writeFileSync(new URL('../../native/shared-runtime/build/authority-content/dodge-vectors.txt',import.meta.url),[DODGE.distance,DODGE.duration,DODGE.evade,DODGE.stamina,DODGE.buffer,DODGE.cooldown,dodgeRows.length].join(' ')+'\n'+dodgeRows.map(r=>r.join(' ')).join('\n')+'\n');
 console.log('PASS original dodge profile and curve export',dodgeRows.length);
+
+// Original authored reaction records, including source policy functions.
+// Source module fallback durations are not used to replace the authored clips.
+const reactionSource=await import('../../src/entities/character/combat-reaction.js');
+const reactionRecords=JSON.parse(readFileSync(new URL('../../assets/motions/claude-v1/reactions.json',import.meta.url),'utf8'));
+const reactRows=[];
+for(const [i,name] of ['hit','heavy','blast','fatal'].entries()){
+ const r=reactionSource.startCombatReaction({reaction:name,origin:{x:1,z:0}},{x:0,z:0},0);
+ const records=reactionRecords.filter(x=>x.id.startsWith('claude.reaction.'+(name==='fatal'?'blast':name)+'.')&&x.id.endsWith('.none'));
+ assert(records.length&&records.every(x=>x.duration===records[0].duration));
+ const duration=name==='fatal'?records[0].referencePhases.find(p=>p[2]==='Down')[1]:records[0].duration;
+ const lock=r.launch?duration:r.lock;
+ r.maxAge=duration;r.lock=lock;
+ const ticks=Math.ceil(duration*60),samples=[];
+ for(let t=0;t<ticks;t++){
+  const state={...r,age:Math.min(duration,t/60)};
+  let delta=0;reactionSource.advanceCombatReaction(state,1/60,(x,z)=>delta+=Math.hypot(x,z),{grounded:true});
+  samples.push(delta);
+ }
+ reactRows.push([i+1,ticks,Math.ceil(lock*60),+reactionSource.interruptsPlayerCast({reaction:name}),r.shove,...samples].join(' '));
+}
+writeFileSync(new URL('../../native/shared-runtime/build/authority-content/reaction-vectors.txt',import.meta.url),reactRows.length+'\n'+reactRows.join('\n')+'\n');
+console.log('PASS original reaction policy and authored clip timing export');

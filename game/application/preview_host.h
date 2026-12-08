@@ -33,6 +33,8 @@ uint32_t sb_encounter_focus(uint32_t op);
 int sb_dodge(uint32_t actor,uint32_t tick,int32_t x,int32_t z);
 // Active ticks remaining, invulnerable, cooldown, buffered ticks.
 const double* sb_dodge_state(void);
+// Player reaction enum, age seconds, duration seconds, locked flag.
+const double* sb_reaction_state(void);
 int sb_encounter_command(uint32_t actor,uint32_t tick,uint32_t target,uint32_t op,uint32_t mana);
 // count*7 uint32 words: fragment, share, repeat, quarter-speed, quarter-power, slot, nature.
 int sb_skill_command(uint32_t actor,uint32_t tick,uint32_t target,uint32_t mana,uint32_t last_only,uint32_t count,const uint32_t* blocks);
