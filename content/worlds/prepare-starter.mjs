@@ -12,6 +12,7 @@ import {createStarterRegion,stageWorldLocation} from '../../src/core/world-layou
 import {PAINTERLY_GLSL,PAINTERLY_WATER_GLSL,PAINTERLY_PROFILES,createPainterlyEnvironment} from '../../src/render/materials/painterly-standard.js';
 import {TOWN_V14_LAYOUT,TOWN_V14_YAW,townProject} from '../../src/world/town-v14.js';
 import {compileTownSchedules} from './prepare-town-routes.mjs';
+import {smithyInterior} from './prepare-smithy-interior.mjs';
 import {townGeometry} from './prepare-town-geometry.mjs';
 import {AUTHORED_BUILDINGS} from '../../src/world/architecture-assets.js';
 const root=new URL('../../',import.meta.url),base=new URL('native/shared-runtime/build/authority-content/',root),town=process.argv.includes('--town'),out=new URL(town?'town/':'starter/',base);
@@ -83,6 +84,7 @@ function attr(values,type,componentType=5126,target=34962){
  doc.accessors.push(a);return doc.accessors.length-1;
 }
 const oldNodes=doc.scenes[doc.scene??0].nodes.slice(),building=doc.nodes.length;
+const interior=town?smithyInterior(doc,oldNodes,[center[0],baseY,center[1]],yaw):null;
 doc.nodes.push({name:'starter-smithy-01-original',translation:[center[0],baseY,center[1]],rotation:[0,Math.sin(yaw/2),0,Math.cos(yaw/2)],children:oldNodes});
 const terrainMat=doc.materials.length;doc.materials.push({name:'starter terrain base color',pbrMetallicRoughness:{baseColorFactor:[.35,.45,.25,1],metallicFactor:0,roughnessFactor:1},doubleSided:true});
 const mesh=doc.meshes.length;doc.meshes.push({name:'original-grid-tile',primitives:[{attributes:{POSITION:attr(positions,'VEC3'),COLOR_0:attr(colors,'VEC3')},indices:attr(indices,'SCALAR',5125,34963),material:terrainMat,mode:4}]});
@@ -118,6 +120,7 @@ const water=[[...origin.map(mm),...end.map(mm),0]];
 const data={version:town?9:7,region:d.region.id,layout:d.region.layoutId,source:'generated World.H + authored V10 plot',terrainSourceSha256:hash(read('src/world/terrain-runtime.part.js')),assetSha256:hash(sourceGLB),glbSha256:hash(glb),origin:origin.map(mm),size,...(town?{nx,nz}:{}),cell:mm(c),spawn:spawn.map(mm),heights,water,faces,building:{id:plot.id,position:[center[0],baseY,center[1]],yaw},...(town?{targets,schedules,catalog:d.region.townV14.buildings,residents:d.region.residents,included,geometryFidelity:'source generator geometry; base colors; fallback kit props'}:{}),excluded:town?['remaining town plots','resident-specific appearance and full scheduler','vegetation','river volumes','full region streaming','full material parity']:['other town buildings','vegetation','NPCs','river volumes','full region streaming','full material parity']};
 const id=hash(JSON.stringify(data));
 mkdirSync(out,{recursive:true});writeFileSync(new URL('world.glb',out),glb);
+if(interior)writeFileSync(new URL('interior.json',out),JSON.stringify(interior));
 writeFileSync(new URL('scene.json',out),JSON.stringify({...data,identity:id},null,2));
 writeFileSync(new URL('scene.txt',out),[[town?'SBSCENE9':'SBSCENE7',id,glb.length,0].join(' '),[...data.origin,data.cell,nx,nz].join(' '),heights.join(' '),String(water.length),...water.map(w=>w.join(' ')),[...data.spawn,0,1].join(' '),String(faces.length),...faces.map(f=>f.join(' ')),...(town?[String(targets.length),...targets.map(t=>[t.id,t.kind,...t.position,JSON.stringify(t.identity),JSON.stringify(t.name),JSON.stringify(t.title),JSON.stringify(t.line)].join(' ')),String(schedules.length),...schedules.flatMap(s=>[[s.id,s.events.length].join(' '),...s.events.flatMap(e=>[[e.minute,e.mode,e.route.length].join(' '),...e.route.map(p=>p.join(' '))])])]:[])].join('\n')+'\n');
 // Compare independent production heightfield and committed millimetre tile

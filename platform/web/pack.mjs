@@ -2,11 +2,12 @@ import {mkdirSync,copyFileSync,cpSync,readFileSync} from 'node:fs';
 const root=new URL('../../',import.meta.url),build=new URL('native/shared-runtime/build/',root);
 const out=new URL('authority-preview-web/',build);
 mkdirSync(new URL('generated/',out),{recursive:true});
-for(const f of ['index.html','preview.mjs','host.mjs','studio-preview.mjs','traversal-pose.mjs'])copyFileSync(new URL(f,import.meta.url),new URL(f,out));
+for(const f of ['index.html','preview.mjs','host.mjs','studio-preview.mjs','traversal-pose.mjs','interior-preview.mjs'])copyFileSync(new URL(f,import.meta.url),new URL(f,out));
 for(const f of ['authority_preview.mjs','authority_preview.wasm'])copyFileSync(new URL('authority-wasm/'+f,build),new URL('generated/'+f,out));
 for(const f of ['scene.txt','blacksmith.glb','scene.json'])copyFileSync(new URL('authority-content/'+f,build),new URL('generated/'+f,out));
 for(const mode of ['lab','starter','town']){mkdirSync(new URL('generated/'+mode+'/',out),{recursive:true});
 for(const f of ['scene.txt','world.glb','scene.json'])copyFileSync(new URL('authority-content/'+mode+'/'+f,build),new URL('generated/'+mode+'/'+f,out));}
+copyFileSync(new URL('authority-content/town/interior.json',build),new URL('generated/town/interior.json',out));
 copyFileSync(new URL('src/vendor/three-gltf.part.js',root),new URL('generated/three-gltf.part.js',out));
 // Original browser renderer modules and only the required canonical assets.
 // This is a presentation adapter, not a second authority or a new authoring source.

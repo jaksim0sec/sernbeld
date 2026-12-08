@@ -43,5 +43,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T3: named profiles and independent resident GL lifetime implemented; verify assets/host use; connect actual original interior residency and remaining town lifecycle."
+  "next": "SHARED-001/T3: original named resident profiles and actual open-front smithy interior detail residency; verify final runtime integration, route-to-resident UI and interior entry/exit; preserve exterior-only guild until an authored interior exists. Remaining original town coverage and region lifecycle."
 }

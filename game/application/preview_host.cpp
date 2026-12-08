@@ -64,6 +64,21 @@ extern "C" const double* sb_camera(double yaw,double pitch,double aspect,double 
     for(int i=0;i<3;++i){camera_state[i]=camera.eye[i];camera_state[i+3]=camera.target[i];}
     camera_state[6]=camera.boom;camera_state[7]=camera.fallback?1:0;return camera_state;
 }
+// Read-only presentation query. Local room volume is source-derived; no
+// gameplay, collision or persistence changes on render residency.
+extern "C" int sb_interior(double x,double y,double z,double yaw,double hx,double hy,double hz,int active){
+    if(!session)return 0;
+    for(double v:{x,y,z,yaw,hx,hy,hz})if(!std::isfinite(v))return 0;
+    if(hx<=0||hy<=0||hz<=0||hx>50||hy>50||hz>50)return 0;
+    const auto c=std::cos(yaw),s=std::sin(yaw);
+    auto local=[&](double a,double b,double d){const auto dx=a-x,dz=d-z;return sb::Point3{dx*c-dz*s,b-y,dx*s+dz*c};};
+    const auto& p=session->movement();
+    auto v=local(p.x/1000000.,p.y/1000000.+.85,p.z/1000000.);
+    if(std::abs(v[0])<hx&&std::abs(v[1])<hy&&std::abs(v[2])<hz)return 2;
+    auto distance=[&](sb::Point3 q){return std::hypot(std::hypot(std::max(0.,std::abs(q[0])-hx),std::max(0.,std::abs(q[1])-hy)),std::max(0.,std::abs(q[2])-hz));};
+    const auto eye=local(camera.eye[0],camera.eye[1],camera.eye[2]);
+    return std::min(distance(v),distance(eye))<=(active?55.:45.)?1:0;
+}
 extern "C" const double* sb_targets(){
     if(!session)return nullptr;
     const auto& rows=session->scene().targets;

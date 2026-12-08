@@ -21,7 +21,9 @@ import kotlin.math.*
 
 object Native {
     init { System.loadLibrary("sernbeld_authority_preview") }
-    external fun init(scene: ByteArray, glb: ByteArray, low: Int, high: Int): Boolean
+    external fun init(scene: ByteArray, glb: ByteArray, low: Int, high: Int, details:IntArray): Boolean
+    external fun detailVertices(): FloatArray
+    external fun interior(room:DoubleArray,active:Boolean): Int
     external fun step(x: Int,z: Int,run: Boolean,jump: Boolean): DoubleArray?
     external fun state(): DoubleArray?
     external fun targets(): DoubleArray?
@@ -126,6 +128,8 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
     private val world=lab||starter||town
     private var aspect=1.0
     private var program=0;private var vao=0;private var vbo=0
+    private var room=DoubleArray(0);private var detailIds=IntArray(0)
+    private var detailVao=0;private var detailVbo=0;private var detailCount=0;private var detailMode=0;private var detailLastUsed=0L
     private var studio:StudioPresentation?=null
     private val residentModels=mutableMapOf<Int,StudioPresentation>()
     private var nextResidentUpdate=0L
@@ -147,7 +151,9 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
         ready=false;firstFrame=true;previous=0;acc=0.0
         try{
             fun read(name:String)=assets.open(name).use{it.readBytes()}
-            if(!sessionReady){val rng=SecureRandom();check(Native.init(read(if(world)"$mode/scene.txt" else "scene.txt"),read(if(world)"$mode/world.glb" else "blacksmith.glb"),rng.nextInt(),rng.nextInt())){Native.error()};sessionReady=true}
+            detailVao=0;detailVbo=0;detailCount=0;detailMode=0;detailLastUsed=0L
+            if(town){val d=org.json.JSONObject(read("town/interior.json").toString(Charsets.UTF_8));val pos=d.getJSONArray("position");val half=d.getJSONArray("halfSize");room=doubleArrayOf(pos.getDouble(0),pos.getDouble(1),pos.getDouble(2),d.getDouble("yaw"),half.getDouble(0),half.getDouble(1),half.getDouble(2));val ids=d.getJSONArray("nodeIndices");detailIds=IntArray(ids.length()){ids.getInt(it)}}
+            if(!sessionReady){val rng=SecureRandom();check(Native.init(read(if(world)"$mode/scene.txt" else "scene.txt"),read(if(world)"$mode/world.glb" else "blacksmith.glb"),rng.nextInt(),rng.nextInt(),detailIds)){Native.error()};sessionReady=true}
             val original=Native.vertices();check(original.size>(if(lab)300 else 6000)&&original.size%18==0)
             val extra=ArrayList<Float>()
             fun vertex(x:Float,y:Float,z:Float,r:Float,gc:Float,b:Float){extra.addAll(listOf(x,y,z,r,gc,b))}
@@ -180,6 +186,25 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
             p=Native.state()?:error(Native.error());ready=true
         }catch(e:Exception){Native.close();sessionReady=false;status("Authority initialization failed: "+e.message)}
     }
+    private fun drawInterior(now:Long){
+        if(!town)return
+        detailMode=Native.interior(room,detailMode!=0)
+        if(detailMode==0){
+            if(detailVao!=0&&now-detailLastUsed>=60_000_000_000L){
+                GL.glDeleteVertexArrays(1,intArrayOf(detailVao),0);GL.glDeleteBuffers(1,intArrayOf(detailVbo),0);detailVao=0;detailVbo=0;detailCount=0
+            };return
+        }
+        detailLastUsed=now
+        if(detailVao==0){
+            val data=Native.detailVertices();require(data.isNotEmpty()&&data.size%18==0)
+            val buf=ByteBuffer.allocateDirect(data.size*4).order(ByteOrder.nativeOrder()).asFloatBuffer();buf.put(data);buf.flip()
+            val out=IntArray(1);GL.glGenVertexArrays(1,out,0);detailVao=out[0];GL.glBindVertexArray(detailVao)
+            GL.glGenBuffers(1,out,0);detailVbo=out[0];GL.glBindBuffer(GL.GL_ARRAY_BUFFER,detailVbo);GL.glBufferData(GL.GL_ARRAY_BUFFER,data.size*4,buf,GL.GL_STATIC_DRAW)
+            GL.glEnableVertexAttribArray(0);GL.glVertexAttribPointer(0,3,GL.GL_FLOAT,false,24,0)
+            GL.glEnableVertexAttribArray(1);GL.glVertexAttribPointer(1,3,GL.GL_FLOAT,false,24,12);detailCount=data.size/6
+        }
+        GL.glBindVertexArray(detailVao);GL.glDrawArrays(GL.GL_TRIANGLES,0,detailCount);GL.glBindVertexArray(vao)
+    }
     override fun onSurfaceChanged(g:GL10?,w:Int,h:Int){GL.glViewport(0,0,w,h);aspect=w.toDouble()/max(1,h);Matrix.perspectiveM(projection,0,52f,w.toFloat()/max(1,h),.05f,if(starter||town)320f else 100f)}
     override fun onDrawFrame(g:GL10?){
         if(!ready)return
@@ -195,6 +220,7 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
         GL.glClear(GL.GL_COLOR_BUFFER_BIT or GL.GL_DEPTH_BUFFER_BIT);GL.glUseProgram(program);GL.glBindVertexArray(vao)
         val loc=GL.glGetUniformLocation(program,"mvp");val mode=GL.glGetUniformLocation(program,"diagnostic")
         GL.glUniform1i(mode,0);GL.glUniformMatrix4fv(loc,1,false,mvp,0);GL.glDrawArrays(GL.GL_TRIANGLES,0,sceneCount)
+        drawInterior(now)
         if(camera[7]==0.0){if(studio!=null)studio!!.draw(mvp,p,frameDt,if(p[12]>0)Native.contacts() else null) else {mvp.copyInto(markerMvp);Matrix.translateM(markerMvp,0,x,y,z);GL.glUniform1i(mode,1);GL.glUniformMatrix4fv(loc,1,false,markerMvp,0);GL.glDrawArrays(GL.GL_LINES,sceneCount,markerCount)}}
         visibleResidents=0
         if(town){
@@ -226,6 +252,6 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
             val error=GL.glGetError()
             if(error!=GL.GL_NO_ERROR){ready=false;status("Authority GL draw failed: "+error);return}
         }
-        if(now>nextStatus){status(((if(town)"Original town corridor" else if(starter)"Original starter terrain / V10 plot" else if(lab)"Original motion-lab subset" else "Original V10 geometry")+" / C++ authority / "+(if(p[12]==2.0)"climb" else if(p[12]>0)"mantle" else if(p[11]>0)"slide" else if(p[10]>0)"swim" else "ground/air")+(if(studio!=null)" / Studio 47 bones "+studio!!.meshCount+" meshes / IK "+studio!!.contactCount+" err "+String.format(java.util.Locale.ROOT,"%.3f",studio!!.contactError) else "")+(if(town)" / residents "+visibleResidents+" / nearby "+Native.nearby() else "")+" | pos %.2f %.2f %.2f | tick %.0f | SP %.1f | %s").format(java.util.Locale.ROOT,x,y,z,p[3],p[9],message));nextStatus=now+250_000_000L}
+        if(now>nextStatus){status(((if(town)"Original town corridor" else if(starter)"Original starter terrain / V10 plot" else if(lab)"Original motion-lab subset" else "Original V10 geometry")+" / C++ authority / "+(if(p[12]==2.0)"climb" else if(p[12]>0)"mantle" else if(p[11]>0)"slide" else if(p[10]>0)"swim" else "ground/air")+(if(studio!=null)" / Studio 47 bones "+studio!!.meshCount+" meshes / IK "+studio!!.contactCount+" err "+String.format(java.util.Locale.ROOT,"%.3f",studio!!.contactError) else "")+(if(town)" / residents "+visibleResidents+" / nearby "+Native.nearby()+" / interior "+detailMode+" detail "+detailCount else "")+" | pos %.2f %.2f %.2f | tick %.0f | SP %.1f | %s").format(java.util.Locale.ROOT,x,y,z,p[3],p[9],message));nextStatus=now+250_000_000L}
     }
 }

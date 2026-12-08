@@ -686,8 +686,54 @@
       "checks": [
         {
           "criterion": "Daily schedule transition and deterministic restore",
+          "result": "PASS",
+          "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47996305013"
+        }
+      ]
+    },
+    {
+      "id": "game.world.interior-residency",
+      "domain": "A02",
+      "responsibility": "Source-derived room bounds and conservative detail residency with platform GPU resource ownership, independent from collision and logical state.",
+      "excludes": [
+        "guild interior authoring",
+        "full mapped-window LOD",
+        "shared material/texture eviction",
+        "physical performance approval"
+      ],
+      "scope": [
+        {
+          "kind": "Original open-front V10 smithy",
+          "adoption": "계승",
+          "evidence": "SHARED-001/T3"
+        }
+      ],
+      "implementation": "부분 구현",
+      "canonicalSource": "game/application/preview_host.cpp",
+      "runtimePaths": [
+        "content/worlds/prepare-smithy-interior.mjs",
+        "platform/web/interior-preview.mjs",
+        "platform/android/preview_jni.cpp",
+        "platform/android/app/src/main/java/dev/sernbeld/authority/AuthorityActivity.kt"
+      ],
+      "dependencies": [],
+      "contracts": [
+        "docs/contracts/BUILDING_INTERIOR.md"
+      ],
+      "migration": {
+        "existing": "src/world/building-interior.js",
+        "action": "계승",
+        "state": "Actual source V10 detail membership, near/far query and GPU buffers; full region/room lifecycle pending"
+      },
+      "trace": {
+        "task": "SHARED-001",
+        "stage": "T3"
+      },
+      "checks": [
+        {
+          "criterion": "Source interior detail membership and authority mode, real platform GPU lifecycle",
           "result": "NOT RUN",
-          "evidence": "tests/shared-runtime/town.mjs"
+          "evidence": "tests/shared-runtime/town.mjs; platform smoke"
         }
       ]
     }

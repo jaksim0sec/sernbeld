@@ -12,7 +12,7 @@
 > 2026-12-04 정리: 과거 카엘 전용 배치와 철거한 해골 거점은 실행 대상이 아니다. 기존 승인·실패·미검증 증거는 상세 기록 및 [정리 전 TODO 원본](https://github.com/jaksim0sec/sernbeld/blob/3a833beb73acade39e60172b8b7b238a21b7c4ca/docs/core/TODO.md)에 보존한다. 공용 검증은 동일 조건·SHA의 증거를 공유하되 서로 다른 완료 기준을 면제하지 않는다.
 
 ## sernbeld_main · 현재 최우선
-- [ ] [SHARED-001/T1](../tasks/active/SHARED-001.md): 공용 권위 실행기, 엔티티/명령/정수 RNG/저장과 원본 대장간 연결의 실제 수직 슬라이스; 공통 Linux/WASM/Android 검증. 이전 NATIVE-001 parity 실패와 실제 재질/리그/기기 게이트를 계승한다. [문서 색인](TRACE_DOCUMENTS.md)과 [자산 원장](ASSET_PRESERVATION.md)을 이식 입력으로 활용한다.
+- [x] [SHARED-001/T1](../tasks/active/SHARED-001.md): 공용 권위 실행기, 엔티티/명령/정수 RNG/저장과 원본 대장간 연결의 실제 수직 슬라이스; 공통 Linux/WASM/Android 검증. M1/M2 완료: [CI 47990753587](https://github.com/jaksim0sec/sernbeld/actions/runs/47990753587). 이전 NATIVE-001 parity 실패와 실제 재질/리그/기기 게이트를 계승한다. [문서 색인](TRACE_DOCUMENTS.md)과 [자산 원장](ASSET_PRESERVATION.md)을 이식 입력으로 활용한다.
 - 아래는 기존 main에서 계승한 이식 및 회귀 요구사항이다. 원래 작업의 진행/점유는 [TRACE_BRANCH.json](TRACE_BRANCH.json)에 분리되어 있다. 공용 런타임에 필요한 범위만 신규 로컬 작업으로 등록한다.
 
 ## P1 · 안정화와 필수 검증
@@ -136,3 +136,5 @@
 - [ ] **채집 접근 토큰 A안·월드 오버레이 공용 투영** ([ITEM-001](../tasks/active/ITEM-001.md#2026-12-08--경량-채집-접근-토큰-및-공용-월드-오버레이)): 실게임 PC/모바일·1/3인칭 위치, 이름/아이콘 가독성, 채집 클릭/E, NPC 거리별 말풍선 및 랩 전리품 확인. 전체 빌드/브라우저 미실행.
 
 - [ ] **미니맵 호형 레이블·V14 랜드마크 (S)**: [UI 기준](../UI_UX_DESIGN_GUIDELINES.md#미니맵의-최소-탐험-정보-2026-12-08). 가로/세로, 92~156px 지도 호형 글자, 마을/야외 전환, 실제 건물/도로, 시설 아이콘 중첩, 추적 마름모/화살표, 전체 지도 클릭·모션랩·성능 토글·PWA 확인. 전체 지도 개편 별도. 실제 브라우저/실기기 NOT RUN.
+
+- [ ] [SHARED-001/T3](../tasks/active/SHARED-001.md): 원본 시설·주민·실내·지역 자원 수명 연결. 실제 이름별 모델/실내 detail GPU 검증 및 지역 범위, 원본 없는 길드 실내 별도 제작 판단. M4 경제는 별도.
