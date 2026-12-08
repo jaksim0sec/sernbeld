@@ -43,5 +43,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T3: 17 in-bounds original plots and seven actual resident schedules, hash-checked source chunks; validate new source routes, rendered chunk load/unload and actual Android named resident/dialogue/interior; then extend full region coverage."
+  "next": "SHARED-001/T3: full 121-plot original town, public areas and 2.5m terrain footprint implemented; validate actual source geometry/collision and preserved seven routes, then expand residents and verify chunk eviction/reload."
 }

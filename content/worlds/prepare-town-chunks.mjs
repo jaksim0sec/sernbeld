@@ -7,9 +7,10 @@ const hash=b=>createHash('sha256').update(b).digest('hex');
 export function writeTownChunks(meshes,out){
  const groups=new Map();
  for(const m of meshes){if(!groups.has(m.chunk))groups.set(m.chunk,[]);groups.get(m.chunk).push(m);}
+ const bounded=new Map();for(const [key,parts] of groups){let seq=0,size=0,list=[];for(const m of parts){const bytes=m.positions.byteLength+m.normals.byteLength+m.colors.byteLength+m.indices.byteLength;assert(bytes<24*1024*1024,'single source batch too large '+key);if(list.length&&size+bytes>24*1024*1024){bounded.set(key+'-'+seq++,list);list=[];size=0;}list.push(m);size+=bytes;}if(list.length)bounded.set(key+'-'+seq,list);}
  const manifest=[];
  mkdirSync(new URL('chunks/',out),{recursive:true});
- for(const [key,parts] of groups){
+ for(const [key,parts] of bounded){
   const id='plot-'+key.replace(/-/g,'m').replace(',','_');assert(/^[a-z0-9_-]+$/.test(id));
   const doc={asset:{version:'2.0',generator:'SERNBELD original town geometry adapter'},scene:0,scenes:[{nodes:[]}],nodes:[],meshes:[],materials:[{name:'original town vertex colors',pbrMetallicRoughness:{baseColorFactor:[1,1,1,1],metallicFactor:0,roughnessFactor:1},doubleSided:true}],accessors:[],bufferViews:[],buffers:[{byteLength:0}]};
   const blocks=[];let offset=0,triangles=0;

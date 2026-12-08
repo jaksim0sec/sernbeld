@@ -5,7 +5,7 @@ import factory from './generated/authority_preview.mjs';
 const status=document.querySelector('#status');
 try{
  const dir=new URL('./generated/',import.meta.url),mode=new URL(location.href).searchParams.get('scene'),lab=mode==='lab',starter=mode==='starter',town=mode==='town',world=lab||starter||town;
- const content=new URL(town?'town/':starter?'starter/':lab?'lab/':'./',dir),label=town?'Original town corridor':starter?'Original starter terrain / V10 plot':lab?'Original motion-lab subset':'V10 original GLB',saveKey='sernbeld.authority.preview.v1'+(town?'.town.v4':starter?'.starter':lab?'.lab':'');
+ const content=new URL(town?'town/':starter?'starter/':lab?'lab/':'./',dir),label=town?'Original town corridor':starter?'Original starter terrain / V10 plot':lab?'Original motion-lab subset':'V10 original GLB',saveKey='sernbeld.authority.preview.v1'+(town?'.town.v5':starter?'.starter':lab?'.lab':'');
  document.querySelector('#scene-switch').href=town?'?scene=v10':starter?'?scene=town':lab?'?scene=starter':'?scene=lab';document.querySelector('#scene-switch').textContent=town?'Blacksmith':starter?'Town corridor':lab?'Starter terrain':'Motion lab';
  const checked=async url=>{const r=await fetch(url);if(!r.ok)throw Error(url+' '+r.status);return r;};
  const [v,s,g]=await Promise.all([checked(new URL('three-gltf.part.js',dir)).then(r=>r.text()),checked(new URL('scene.txt',content)).then(r=>r.text()),checked(new URL(world?'world.glb':'blacksmith.glb',content)).then(r=>r.arrayBuffer())]);

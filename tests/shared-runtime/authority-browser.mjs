@@ -118,7 +118,7 @@ try{
   assert(fixture,'No source smith interaction fixture');
   const original=await openAuthority(factory,scene,glb,{secret:[91,0]});
   try{assert(original.restore(fixture),'Relocated fixture must restore against unmodified scene');assert.equal(original.nearby(),smith.id);}finally{original.close();}
-  await page.evaluate(save=>localStorage.setItem('sernbeld.authority.preview.v1.town.v4',save),fixture);
+  await page.evaluate(save=>localStorage.setItem('sernbeld.authority.preview.v1.town.v5',save),fixture);
   await page.getByRole('button',{name:'Load',exact:true}).click();
   try{await page.waitForFunction(id=>{const d=document.querySelector('#status').dataset;return d.ready==='true'&&Number(d.residents)>0&&Number(d.nearby)===id&&Number(d.interior)>0&&d.detailResident==='1'&&Number(d.chunks)>0;},smith.id,{timeout:90000});}
   catch(e){console.error('Near-resident runtime state',JSON.stringify(await state()),await status.textContent(),errors);throw e;}

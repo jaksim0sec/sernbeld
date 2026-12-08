@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import factory from '../../native/shared-runtime/build/authority-wasm/authority_preview.mjs';
 import {openAuthority} from '../../platform/web/host.mjs';
 const dir=new URL('../../native/shared-runtime/build/authority-content/town/',import.meta.url),read=p=>readFileSync(new URL(p,dir));
-const data=JSON.parse(read('scene.json')),room=JSON.parse(read('interior.json'));assert(room.nodeIndices.length>0);assert.equal(data.catalog.length,121);assert.equal(data.residents.length,35);assert.equal(data.targets.length,14);assert(data.renderedPlots.length===17&&data.renderChunks.length>1);assert.equal(data.schedules.length,7);
+const data=JSON.parse(read('scene.json')),room=JSON.parse(read('interior.json'));assert(room.nodeIndices.length>0);assert.equal(data.catalog.length,121);assert.equal(data.residents.length,35);assert.equal(data.targets.length,14);assert.equal(data.version,10);assert(data.renderedPlots.length===121&&data.renderChunks.length>7);assert.deepEqual(new Set(data.renderedPlots),new Set(data.catalog.map(b=>b.id)));assert(data.nx>128&&data.heights.length===data.nx*data.nz);assert(data.nx*data.nz<=65536);assert.equal(data.schedules.length,7);
 for(const id of ['starter-herbalist-01','starter-tailor-01','starter-cook-01']){const t=data.targets.find(t=>t.identity===id);assert(t);const s=data.schedules.find(s=>s.id===t.id);assert(s&&s.events.length>=4&&s.events.some(e=>e.mode===2)&&s.events.some(e=>e.mode===0));}
 const host=await openAuthority(factory,read('scene.txt').toString(),read('world.glb'),{secret:[91,0]});
 try{
@@ -11,7 +11,9 @@ try{
  assert.equal(host.interact(99999),null,'unknown target rejected');assert.equal(host.targets().length,14);
  const start=host.state(),save=host.save();assert.equal(host.interior(room),0);
  assert(host.chunk([start[0]-1,start[2]-1,start[0]+1,start[2]+1]));assert(!host.chunk([start[0]+200,start[2]+200,start[0]+210,start[2]+210]));
- assert.equal(host.save(),save,'render residency must not affect logical state');for(let i=0;i<120;i++)host.step(1,0);
+ assert.equal(host.save(),save,'render residency must not affect logical state');
+ for(const chunk of data.renderChunks){assert(chunk.bytes<=32*1024*1024&&chunk.triangles>0);const b=read(chunk.file);assert.equal(b.length,chunk.bytes);}
+ assert(data.faces.length>1000,'full source collision data missing');for(let i=0;i<120;i++)host.step(1,0);
  assert(host.state()[0]>start[0]+2);assert(host.restore(save));assert.deepEqual(host.state(),start);
  // The actual authored points are exercised through the same scene
  // authority from a content-derived spawn (not a debug teleport command).

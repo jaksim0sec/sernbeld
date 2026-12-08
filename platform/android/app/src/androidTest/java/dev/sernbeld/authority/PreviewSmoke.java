@@ -127,7 +127,7 @@ public final class PreviewSmoke extends Instrumentation {
             if(!n.init(scene.getBytes(java.nio.charset.StandardCharsets.UTF_8),glb,91,0,details)||!n.restore(save)||n.nearby()!=smith)
                 throw new AssertionError("Relocated fixture cannot restore against original scene");
         }finally{n.close();}
-        android.util.AtomicFile file=new android.util.AtomicFile(new java.io.File(getTargetContext().getFilesDir(),"authority-town-v4.save"));
+        android.util.AtomicFile file=new android.util.AtomicFile(new java.io.File(getTargetContext().getFilesDir(),"authority-town-v5.save"));
         java.io.FileOutputStream stream=file.startWrite();try{stream.write(save.getBytes(java.nio.charset.StandardCharsets.UTF_8));file.finishWrite(stream);}catch(Exception e){file.failWrite(stream);throw e;}
         return smith;
     }

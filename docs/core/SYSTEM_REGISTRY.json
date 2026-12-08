@@ -691,8 +691,8 @@
         },
         {
           "criterion": "Seven original occupation schedule cycles and source approach resolution",
-          "result": "NOT RUN",
-          "evidence": "tests/shared-runtime/town.mjs"
+          "result": "PASS",
+          "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47999492241 (source routes and Chromium authority job)"
         }
       ]
     },
@@ -753,7 +753,7 @@
       ],
       "scope": [
         {
-          "kind": "seventeen original plots, source 72m chunks",
+          "kind": "121 original plots and public geometry, source 72m chunks",
           "adoption": "계승",
           "evidence": "SHARED-001/T3"
         }
@@ -773,7 +773,7 @@
       "migration": {
         "existing": "src/world/town-v14.js",
         "action": "계승",
-        "state": "17 bounded original plots independently loaded; full region coverage and host eviction verification pending"
+        "state": "Full original bounded town footprint implemented; final full footprint validation and eviction pending"
       },
       "trace": {
         "task": "SHARED-001",
@@ -782,8 +782,8 @@
       "checks": [
         {
           "criterion": "Original chunk export, authority isolation and platform residency",
-          "result": "NOT RUN",
-          "evidence": "tests/shared-runtime/town.mjs and platform smoke"
+          "result": "PASS",
+          "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47999014749 (initial corridor startup and near-resident actual uploads; eviction test pending)"
         }
       ]
     }
