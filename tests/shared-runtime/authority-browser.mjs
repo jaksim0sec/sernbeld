@@ -83,4 +83,15 @@ try{
   await page.screenshot({path:resolve(root,'../authority-starter.png')});
   assert.equal(errors.length,0,errors.join('\n'));
   console.log('PASS Chromium original starter terrain / V10 plot',JSON.stringify(await state()));
+  await page.locator('#scene-switch').click();
+  await page.waitForFunction(()=>location.search.includes('town')&&['true','false'].includes(document.querySelector('#status').dataset.ready),{},{timeout:90000});
+  assert.equal(await status.getAttribute('data-ready'),'true',await status.textContent());
+  const town=await state();assert(town.meshes>starter.meshes&&town.rig===47&&town.drawCalls>2);
+  assert(await page.getByRole('button',{name:'Interact',exact:true}).isDisabled());
+  await page.keyboard.down('d');
+  await wait(x=>Number(document.querySelector('#status').dataset.x)>x+.8,town.x);
+  await page.keyboard.up('d');
+  await page.screenshot({path:resolve(root,'../authority-town.png')});
+  assert.equal(errors.length,0,errors.join('\n'));
+  console.log('PASS Chromium original town corridor startup, movement and interaction range UI',JSON.stringify(await state()));
 }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
