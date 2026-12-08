@@ -176,7 +176,29 @@
 <div class="hud-vitals" aria-label="플레이어 상태"><span class="hud-vitals-kicker">체력</span><div class="hp" id="hp" aria-label="체력"></div></div>
 <div class="vignette" id="vig"></div>
 <div class="loading" id="loading"><h1>세른벨드</h1><p id="loadText">불러오는 중</p><div class="track"><b id="loadBar"></b></div></div>
-<div class="err" id="err" role="alert"></div>
+<section class="error-panel" id="errorPanel" hidden role="alert" aria-labelledby="errorPanelTitle" aria-describedby="errorPanelHint err">
+  <header class="error-panel__header">
+    <span class="error-panel__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3.5 21 19H3L12 3.5Z"/><path d="M12 9v4.5M12 17h.01"/></svg></span>
+    <div><span class="error-panel__eyebrow">시스템 알림</span><h2 class="error-panel__title" id="errorPanelTitle">문제가 발생했어</h2></div>
+  </header>
+  <p class="error-panel__hint" id="errorPanelHint">게임에 오류가 생겼어. 새로고침으로 다시 시도할 수 있어.</p>
+  <div class="error-panel__detail"><span class="error-panel__detail-label">오류 내용</span><p class="err" id="err"></p></div>
+  <button type="button" class="error-panel__reload" id="errorReload" aria-label="게임 새로고침">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5"/><path d="M19.2 12a7.2 7.2 0 1 1-2.2-5.1L20 9"/></svg><span>새로고침</span>
+  </button>
+</section>
+<script>
+(() => {
+  const error = document.getElementById('err');
+  const panel = document.getElementById('errorPanel');
+  const sync = () => { panel.hidden = error.style.display !== 'block' || !error.textContent.trim(); };
+  new MutationObserver(sync).observe(error, {
+    attributes: true, attributeFilter: ['style'], childList: true, characterData: true, subtree: true
+  });
+  document.getElementById('errorReload').addEventListener('click', () => window.location.reload());
+  sync();
+})();
+</script>
 
 <!-- Three.js and GLTFLoader
 The MIT License
