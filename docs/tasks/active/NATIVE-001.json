@@ -13,5 +13,5 @@
     "docs/validation/VALIDATION_POLICY.md"
   ],
   "dependencies": [],
-  "next": "NATIVE-001/T1: inspect CI APK and trajectory evidence; port registered continuous collision and traversal."
+  "next": "NATIVE-001/T1: device diagnostic handoff; port registered continuous collision and traversal. Then T2 canonical GPU asset export/render. See CI evidence."
 }

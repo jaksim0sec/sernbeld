@@ -8,3 +8,6 @@ The CSV exporter evaluates the actual isolated web test preamble; no duplicated 
 
 ## Remaining
 Production continuous sweeps, mesh boundaries, registered surface policy, exact heightfield/roof adapters, climb anchors/mantles, swim exit and slope seams, camera obstruction and production interpolation. No original character rendering yet: retain source assets unchanged and port packed geometry/47-bone rig, morphs, per-part palettes, material/GLSL dependencies and clothing bakes before making claims about appearance. No generic avatar. Physical Android measurements and visual/behavioral parity are NOT RUN.
+
+## Verified build
+Implementation SHA `b63de2c365b885244ca9e63f793e63f550c1b8bf`: APK and 3 JUnit tests PASS (775 isolated reference ticks across 11 scenarios; 30/120 Hz frame partition; registration lifecycle). [APK](https://github.com/jaksim0sec/sernbeld/actions/runs/47961428640/artifacts/16124046983). TRACE global overlap FAIL (unrelated active task scopes); actual Android launch NOT RUN. See task record for limitations.

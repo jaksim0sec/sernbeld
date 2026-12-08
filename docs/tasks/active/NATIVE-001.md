@@ -1,5 +1,5 @@
 # NATIVE-001 — Isolated Android runtime research
-Baseline `6c11e44dc9adcbe02e9f6d2fc7fde21b69eb27d1`; branch `research/native-android-runtime`. No main merge or production source changes. Scope is isolated native directory and experimental CI. Current implementation: PROTOTYPED; verification NOT RUN at commit preparation.
+Baseline `6c11e44dc9adcbe02e9f6d2fc7fde21b69eb27d1`; branch `research/native-android-runtime`. No main merge or production source changes. Scope is isolated native directory and experimental CI. Current implementation: PROTOTYPED; verification PARTIAL (see CI evidence below).
 
 ## T1 Native simulation and Android foundation
 PARTIAL. Kotlin/JVM simulation owns 60 Hz step and input edge, 32m spatial cells, primitive contacts, projection, terrain/stair support, ceiling, jump, stamina, swim hysteresis and buoyancy. Ported from Player.advance/walk/candidate/tryMove, PLAYER and legacy playerContacts/Floor/Ceiling. The current bridge uses registered support policy, continuous staticSweep, triangle/heightfield/roof surfaces, traversal epochs and limb anchors. These are not equivalent to the legacy endpoint subset. No claim of production collision parity. Diagnostic GLES3 wireframe app has switchable flat/primitives, stairs, slope and water test scenes. Camera is a diagnostic fixed offset. Build and per-tick comparison configured in separate CI jobs; physical hardware NOT RUN. No desktop editor or separate engine. Kotlin selected to avoid a premature JNI boundary.
@@ -10,5 +10,17 @@ NOT RUN. avatar-motion, schoolyard-motion, studio-integration, presentation-turn
 ## T4 Extensibility and measured mobile performance
 NOT RUN. External versioned geometry/material/pose interfaces, asset loading, resource lifecycle, clothing/equipment transforms, scalability and S22 CPU/GPU p50/p95, memory, initialization, sustained thermal performance. No performance claims.
 ## Verification
-- Web/native reference fixture: NOT RUN at commit preparation; CI compares identical isolated inputs per tick. Production bridge tests, full browser regressions, original mesh/pose visual comparisons and physical Android profiling NOT RUN.
+- Web/native isolated reference fixture: PASS; CI compares identical isolated inputs per tick. Production bridge tests, full browser regressions, original mesh/pose visual comparisons and physical Android profiling NOT RUN.
 - No integration into main. Final gate: actual APK + web/native trajectories + canonical character visual comparisons and device profiling.
+
+## CI evidence (2026-12-08)
+Implementation SHA `b63de2c365b885244ca9e63f793e63f550c1b8bf`, [run 47961428640](https://github.com/jaksim0sec/sernbeld/actions/runs/47961428640).
+- PASS: `:app:assembleDebug`; [debug APK ZIP](https://github.com/jaksim0sec/sernbeld/actions/runs/47961428640/artifacts/16124046983), archive size 821407 bytes, SHA256 1fdd9397010f557388d1faa5b443361188a116eef23627620658b276855e0f25. Install/launch on Android remains NOT RUN.
+- PASS: `reference/export.mjs` and `:app:testDebugUnitTest`; 11 scenarios, 775 fixed ticks, position/velocity/grounded/swimming/stamina at 1e-6 absolute tolerance; frame partition (30 vs 120 Hz) and registration/unregistration tests. [Evidence ZIP](https://github.com/jaksim0sec/sernbeld/actions/runs/47961428640/artifacts/16123337633).
+- FAIL: TRACE global check reports existing active-scope intersections INFRA-001 docs/catalog vs WORLD-002 docs/catalog/starter-town.json, and NPC-004 vs WORLD-002 src/world/town-v14.js. Native scope does not intersect these paths. Existing tasks left untouched. TRACE job intentionally remains failing, independently of APK and parity jobs; do not call the entire workflow green.
+- Resolved CI setup failures: sdkmanager unavailable on runner, then obsolete default tools package requested by setup-android; explicitly install platform-tools and SDK 34.
+- PARTIAL: T1 legacy primitive solver only. NOT RUN: production mesh/continuous sweep/traversal, full original character/motion and camera, device runtime/thermal profiling. The diagnostic wireframe is not a replacement character.
+- Main advanced independently by one commit from baseline during this session. No merge/rebase performed; experiment stays pinned to baseline.
+
+## Next executable work
+NATIVE-001/T1: use device feedback on the four diagnostic scenes, port authoritative registered static sweeps and surface/traversal queries. T2: export canonical GPU-ready geometry from the existing createStudioGeometry/createStudioModel path using the Node offline pattern in tools/bake-garments.mjs; preserve raw authoring source and LOD metadata, 47 bone order, byte-normalized weights and global palette mapping, 1.76m height/feet anchor, face morphs, exact material code and dual-quaternion garment bind data. Native renderer consumes versioned data rather than embedding production content; compare full and runtime LOD separately. Static preview cannot establish animation/IK parity. Physical Android validation remains a final gate.
