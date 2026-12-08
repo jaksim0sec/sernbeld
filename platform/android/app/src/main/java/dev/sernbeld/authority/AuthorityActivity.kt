@@ -46,8 +46,9 @@ class AuthorityActivity: Activity() {
         super.onCreate(state)
         val root=FrameLayout(this)
         val status=TextView(this).apply { text="Loading original V10 model / C++ authority…";setTextColor(-1);setPadding(16,8,16,8);setBackgroundColor(0xAA17221D.toInt()) }
-        val lab=intent.getBooleanExtra("motionLab",false)
-        val renderer=SliceRenderer(assets,controls,lab){s->runOnUiThread{status.text=s}}
+        val mode=intent.getStringExtra("sceneMode")?:if(intent.getBooleanExtra("motionLab",false))"lab" else "v10"
+        val lab=mode=="lab";val starter=mode=="starter"
+        val renderer=SliceRenderer(assets,controls,mode){s->runOnUiThread{status.text=s}}
         gl=GLSurfaceView(this).apply {
             setEGLContextClientVersion(3);setEGLConfigChooser(8,8,8,8,24,0)
             preserveEGLContextOnPause=true;setRenderer(renderer)
@@ -81,8 +82,8 @@ class AuthorityActivity: Activity() {
         val buttons=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         buttons.addView(Button(this).apply{text="Run";setOnClickListener{controls.run=!controls.run;text=if(controls.run)"Walk" else "Run"}})
         buttons.addView(Button(this).apply{text="Jump";setOnClickListener{controls.jump.set(true)}})
-        val storage=AtomicFile(File(filesDir,if(lab)"authority-lab-v1.save" else "authority-preview-v1.save"))
-        buttons.addView(Button(this).apply{text=if(lab)"Blacksmith" else "Motion lab";setOnClickListener{intent.putExtra("motionLab",!lab);recreate()}})
+        val storage=AtomicFile(File(filesDir,if(starter)"authority-starter-v1.save" else if(lab)"authority-lab-v1.save" else "authority-preview-v1.save"))
+        buttons.addView(Button(this).apply{text=if(starter)"Blacksmith" else if(lab)"Starter terrain" else "Motion lab";setOnClickListener{intent.putExtra("sceneMode",if(starter)"v10" else if(lab)"starter" else "lab");recreate()}})
         buttons.addView(Button(this).apply{text="Save";setOnClickListener{
             gl.queueEvent{
                 var stream:java.io.FileOutputStream?=null
@@ -107,7 +108,10 @@ class AuthorityActivity: Activity() {
     override fun onResume(){super.onResume();gl.onResume()}
     override fun onDestroy(){Native.close();super.onDestroy()}
 }
-private class SliceRenderer(private val assets:AssetManager,private val controls:Controls,private val lab:Boolean,private val status:(String)->Unit):GLSurfaceView.Renderer {
+private class SliceRenderer(private val assets:AssetManager,private val controls:Controls,private val mode:String,private val status:(String)->Unit):GLSurfaceView.Renderer {
+    private val starter=mode=="starter"
+    private val lab=mode=="lab"
+    private val world=lab||starter
     private var aspect=1.0
     private var program=0;private var vao=0;private var vbo=0
     private var studio:StudioPresentation?=null
@@ -127,16 +131,16 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
         ready=false;firstFrame=true;previous=0;acc=0.0
         try{
             fun read(name:String)=assets.open(name).use{it.readBytes()}
-            if(!sessionReady){val rng=SecureRandom();check(Native.init(read(if(lab)"lab/scene.txt" else "scene.txt"),read(if(lab)"lab/world.glb" else "blacksmith.glb"),rng.nextInt(),rng.nextInt())){Native.error()};sessionReady=true}
+            if(!sessionReady){val rng=SecureRandom();check(Native.init(read(if(world)"$mode/scene.txt" else "scene.txt"),read(if(world)"$mode/world.glb" else "blacksmith.glb"),rng.nextInt(),rng.nextInt())){Native.error()};sessionReady=true}
             val original=Native.vertices();check(original.size>(if(lab)300 else 6000)&&original.size%18==0)
             val extra=ArrayList<Float>()
             fun vertex(x:Float,y:Float,z:Float,r:Float,gc:Float,b:Float){extra.addAll(listOf(x,y,z,r,gc,b))}
             val ground=floatArrayOf(-30f,-.01f,-30f,30f,-.01f,-30f,30f,-.01f,30f,-30f,-.01f,-30f,30f,-.01f,30f,-30f,-.01f,30f)
-            if(!lab)for(i in ground.indices step 3)vertex(ground[i],ground[i+1],ground[i+2],.36f,.43f,.32f)
-            sceneCount=original.size/6+(if(lab)0 else 6)
+            if(!world)for(i in ground.indices step 3)vertex(ground[i],ground[i+1],ground[i+2],.36f,.43f,.32f)
+            sceneCount=original.size/6+(if(world)0 else 6)
             fun point(i:Int,y:Float){val a=i*2*PI/24;vertex((cos(a)*.35).toFloat(),y,(sin(a)*.35).toFloat(),1f,.8f,.28f)}
             for(i in 0 until 24){point(i,0f);point(i+1,0f);point(i,1.72f);point(i+1,1.72f);if(i%6==0){point(i,0f);point(i,1.72f)}}
-            markerCount=extra.size/6-(if(lab)0 else 6)
+            markerCount=extra.size/6-(if(world)0 else 6)
             val bytes=(original.size+extra.size)*4
             val buf=ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder()).asFloatBuffer()
             buf.put(original);for(f in extra)buf.put(f);buf.flip()
@@ -150,11 +154,11 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
             GL.glEnableVertexAttribArray(0);GL.glVertexAttribPointer(0,3,GL.GL_FLOAT,false,24,0)
             GL.glEnableVertexAttribArray(1);GL.glVertexAttribPointer(1,3,GL.GL_FLOAT,false,24,12)
             GL.glEnable(GL.GL_DEPTH_TEST);GL.glClearColor(.60f,.69f,.67f,1f)
-            studio=if(lab)StudioPresentation(read("lab/studio-preview.bin")) else null
+            studio=if(world)StudioPresentation(read("lab/studio-preview.bin")) else null
             p=Native.state()?:error(Native.error());ready=true
         }catch(e:Exception){Native.close();sessionReady=false;status("Authority initialization failed: "+e.message)}
     }
-    override fun onSurfaceChanged(g:GL10?,w:Int,h:Int){GL.glViewport(0,0,w,h);aspect=w.toDouble()/max(1,h);Matrix.perspectiveM(projection,0,52f,w.toFloat()/max(1,h),.05f,100f)}
+    override fun onSurfaceChanged(g:GL10?,w:Int,h:Int){GL.glViewport(0,0,w,h);aspect=w.toDouble()/max(1,h);Matrix.perspectiveM(projection,0,52f,w.toFloat()/max(1,h),.05f,if(starter)320f else 100f)}
     override fun onDrawFrame(g:GL10?){
         if(!ready)return
         p=Native.state()?:return
@@ -175,6 +179,6 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
             val error=GL.glGetError()
             if(error!=GL.GL_NO_ERROR){ready=false;status("Authority GL draw failed: "+error);return}
         }
-        if(now>nextStatus){status(((if(lab)"Original motion-lab subset" else "Original V10 geometry")+" / C++ authority / "+(if(p[12]==2.0)"climb" else if(p[12]>0)"mantle" else if(p[11]>0)"slide" else if(p[10]>0)"swim" else "ground/air")+(if(studio!=null)" / Studio 47 bones "+studio!!.meshCount+" meshes" else "")+" | pos %.2f %.2f %.2f | tick %.0f | SP %.1f | %s").format(java.util.Locale.ROOT,x,y,z,p[3],p[9],message));nextStatus=now+250_000_000L}
+        if(now>nextStatus){status(((if(starter)"Original starter terrain / V10 plot" else if(lab)"Original motion-lab subset" else "Original V10 geometry")+" / C++ authority / "+(if(p[12]==2.0)"climb" else if(p[12]>0)"mantle" else if(p[11]>0)"slide" else if(p[10]>0)"swim" else "ground/air")+(if(studio!=null)" / Studio 47 bones "+studio!!.meshCount+" meshes" else "")+" | pos %.2f %.2f %.2f | tick %.0f | SP %.1f | %s").format(java.util.Locale.ROOT,x,y,z,p[3],p[9],message));nextStatus=now+250_000_000L}
     }
 }

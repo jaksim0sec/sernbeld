@@ -5,8 +5,8 @@ mkdirSync(new URL('generated/',out),{recursive:true});
 for(const f of ['index.html','preview.mjs','host.mjs','studio-preview.mjs'])copyFileSync(new URL(f,import.meta.url),new URL(f,out));
 for(const f of ['authority_preview.mjs','authority_preview.wasm'])copyFileSync(new URL('authority-wasm/'+f,build),new URL('generated/'+f,out));
 for(const f of ['scene.txt','blacksmith.glb','scene.json'])copyFileSync(new URL('authority-content/'+f,build),new URL('generated/'+f,out));
-mkdirSync(new URL('generated/lab/',out),{recursive:true});
-for(const f of ['scene.txt','world.glb','scene.json'])copyFileSync(new URL('authority-content/lab/'+f,build),new URL('generated/lab/'+f,out));
+for(const mode of ['lab','starter']){mkdirSync(new URL('generated/'+mode+'/',out),{recursive:true});
+for(const f of ['scene.txt','world.glb','scene.json'])copyFileSync(new URL('authority-content/'+mode+'/'+f,build),new URL('generated/'+mode+'/'+f,out));}
 copyFileSync(new URL('src/vendor/three-gltf.part.js',root),new URL('generated/three-gltf.part.js',out));
 // Original browser renderer modules and only the required canonical assets.
 // This is a presentation adapter, not a second authority or a new authoring source.

@@ -375,7 +375,8 @@
       "runtimePaths": [
         "game/world/surfaces.cpp",
         "game/world/surfaces.hpp",
-        "content/worlds/prepare-motion-lab.mjs"
+        "content/worlds/prepare-motion-lab.mjs",
+        "content/worlds/prepare-starter.mjs"
       ],
       "dependencies": [],
       "contracts": [
@@ -406,6 +407,11 @@
           "criterion": "Original motion-lab subset interactive integration",
           "result": "NOT RUN",
           "evidence": "tests/shared-runtime/motion-lab.mjs and authority-browser.mjs"
+        },
+        {
+          "criterion": "Original starter heightfield and V10 authored plot shared host slice",
+          "result": "NOT RUN",
+          "evidence": "tests/shared-runtime/starter-terrain.mjs"
         }
       ]
     },

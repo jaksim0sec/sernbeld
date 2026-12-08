@@ -74,6 +74,10 @@ bool Session::restore(const std::string& data) {
         if(version=="SBSAVE2")canonical.erase(canonical.size()-3,2);
         if(canonical!=data)return false;
     }
+    if(scene_.bounded){
+        const auto& t=scene_.terrain;const auto x=candidate.movement_.x,z=candidate.movement_.z;
+        if(x<std::int64_t(t.x+348)*1000||z<std::int64_t(t.z+348)*1000||x>(std::int64_t(t.x)+std::int64_t(t.nx-1)*t.cell-348)*1000||z>(std::int64_t(t.z)+std::int64_t(t.nz-1)*t.cell-348)*1000)return false;
+    }
     *this=std::move(candidate);return true;
 }
 }

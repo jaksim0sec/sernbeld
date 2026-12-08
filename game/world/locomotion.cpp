@@ -49,6 +49,11 @@ std::vector<Hit> contacts(const Scene& s,V p){
 struct Candidate {V p;std::vector<Hit> hits;};
 Candidate candidate(const Scene& s,V p,double dx,double dz,bool ground,bool swimming){
     V q{std::clamp(p.x+dx,-bound,bound),p.y,std::clamp(p.z+dz,-bound,bound)};
+    if(s.bounded){
+        const auto& t=s.terrain;
+        q.x=std::clamp(q.x,t.x/1000.+radius,(t.x+std::int64_t(t.nx-1)*t.cell)/1000.-radius);
+        q.z=std::clamp(q.z,t.z/1000.+radius,(t.z+std::int64_t(t.nz-1)*t.cell)/1000.-radius);
+    }
     auto f=floor_at(s,q.x,q.z,p.y+step+skin);
     const auto water=water_at(s,q.x,q.z);
     const bool exit=swimming&&f>=p.y-skin&&f<=p.y+step+skin&&(!water||water->surface-f<=float_feet);
@@ -111,6 +116,7 @@ bool sweep(const Scene& s,V& p,V& v,double mx,double mz,bool ground,bool swimmin
 // Only exact planar box tops qualify in this first traversal increment.
 // No implicit climbing on V10 proxy boxes, mesh faces or unregistered geometry.
 bool clear_body(const Scene& s,V p){
+    if(s.bounded){const auto& t=s.terrain;if(p.x<t.x/1000.+radius-skin||p.x>(t.x+std::int64_t(t.nx-1)*t.cell)/1000.-radius+skin||p.z<t.z/1000.+radius-skin||p.z>(t.z+std::int64_t(t.nz-1)*t.cell)/1000.-radius+skin)return false;}
     return std::abs(p.x)<bound&&std::abs(p.z)<bound&&p.y>=terrain_at(s,p.x,p.z).height-skin&&contacts(s,p).empty();
 }
 double ease(double a,double b,double t){auto u=std::clamp((t-a)/(b-a),0.,1.);return u*u*(3-2*u);}

@@ -22,6 +22,7 @@ struct Scene {
     std::vector<SurfacePatch> patches;
     MeshCollision mesh;
     std::int32_t spawn_x=0,spawn_z=6000;
+    bool bounded=false;
 };
 bool read_scene(std::istream&,Scene&);
 bool validate_glb(std::istream&,std::uint32_t expected);

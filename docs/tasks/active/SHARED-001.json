@@ -43,5 +43,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T2: mesh-source mantle/latch/climb integrated; verify actual lab, original terrain and contact presentation. Full arbitrary geometry parity remains separate from planar face support."
+  "next": "SHARED-001/T2: original starter terrain tile and actual V10 plot connected to both hosts; verify real terrain and mesh traversal, finish contact-driven presentation."
 }
