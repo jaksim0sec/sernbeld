@@ -27,14 +27,16 @@
   <circle class="stamina-fill" cx="16" cy="16" r="12" pathLength="100" transform="rotate(-90 16 16)"/>
 </svg>
 <aside class="hud-rail hud-rail--map" id="hudRail" aria-label="탐험 정보">
-  <button type="button" class="hud-map hud-map-button" id="hudMapOpen" aria-controls="worldMap" aria-haspopup="dialog" aria-label="전체 지도 열기" title="전체 지도 열기">
-    <canvas id="miniMap" width="128" height="128" aria-hidden="true"></canvas>
-    <svg class="hud-map-labels" viewBox="0 0 128 128" aria-hidden="true" focusable="false">
-      <defs><path id="miniMapTopArc" d="M14 64 A50 50 0 0 1 114 64"/><path id="miniMapBottomArc" d="M10 64 A54 54 0 0 0 118 64"/></defs>
-      <text class="hud-map-region"><textPath id="miniMapRegion" href="#miniMapTopArc" startOffset="50%">세른벨드</textPath></text>
-      <text class="hud-map-time"><textPath id="miniMapTime" href="#miniMapBottomArc" startOffset="50%"></textPath></text>
-    </svg>
-  </button>
+  <div class="hud-map-group">
+    <button type="button" class="hud-map hud-map-button" id="hudMapOpen" aria-controls="worldMap" aria-haspopup="dialog" aria-label="전체 지도 열기" title="전체 지도 열기">
+      <canvas id="miniMap" width="128" height="128" aria-hidden="true"></canvas>
+      <span class="hud-map-north" aria-hidden="true">N</span>
+    </button>
+    <div class="hud-map-meta" aria-hidden="true">
+      <span class="hud-map-region" id="miniMapRegion">세른벨드</span>
+      <span class="hud-map-time"><svg viewBox="0 0 24 24" focusable="false"><use id="miniMapDayIcon" href="./assets/ui-icons.svg#ui-map-sun"></use></svg><span id="miniMapTime"></span></span>
+    </div>
+  </div>
   <div class="hud-context">
     <div class="hud-world" aria-label="월드 시간">
       <span class="hud-world-kicker">세른벨드 · 탐험</span>

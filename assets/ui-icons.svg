@@ -40,4 +40,6 @@
 <mask id="hud-mask-forge" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><rect width="24" height="24" fill="#fff"/><path d="M12 7.2Q12.8 11.2 16.8 12 12.8 12.8 12 16.8 11.2 12.8 7.2 12 11.2 11.2 12 7.2Z" fill="#000"/></mask>
 <symbol id="hud-forge" viewBox="0 0 24 24"><path mask="url(#hud-mask-forge)" d="M12 2.8 19.9 7.4V16.6L12 21.2 4.1 16.6V7.4Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
 <symbol id="hud-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></symbol>
+<symbol id="ui-map-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.28 5.28l1.42 1.42m10.6 10.6 1.42 1.42M18.72 5.28 17.3 6.7M6.7 17.3l-1.42 1.42"/></symbol>
+<symbol id="ui-map-moon" viewBox="0 0 24 24"><path d="M20.5 14.4A8.8 8.8 0 0 1 9.6 3.5 8.8 8.8 0 1 0 20.5 14.4Z"/></symbol>
 </svg>

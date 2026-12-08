@@ -5938,8 +5938,14 @@ var GameUI = class {
     if (text !== this.clockText) {
       this.clockText = text;
       $2("clock").textContent = text;
-      $2("miniMapTime").textContent = text.match(/\b\d{2}:\d{2}\b/)?.[0] ?? "";
+      const mapTime = text.match(/\b\d{2}:\d{2}\b/)?.[0] ?? "";
+      $2("miniMapTime").textContent = mapTime;
+      const hour = Number.parseInt(mapTime.slice(0,2),10);
+      const glyph = "./assets/ui-icons.svg#" + (hour<6||hour>=19?"ui-map-moon":"ui-map-sun");
+      const icon = $2("miniMapDayIcon");
+      if(icon.getAttribute("href")!==glyph)icon.setAttribute("href",glyph);
       $2("hudMapOpen").title = "전체 지도 열기 · " + text;
+      $2("hudMapOpen").setAttribute("aria-label","전체 지도 열기 · " + text);
     }
   }
   setStamina(player, camera, bodyVisible, hudVisible) {
@@ -7915,7 +7921,12 @@ var Minimap = class {
     this.tileSize = 160;
     this.ppm = this.size / 220;
     this.tile = document.createElement("canvas");
-    this.tile.width = this.tile.height = this.tileSize;
+    this.tileScale = 2;
+    this.tile.width = this.tile.height = this.tileSize * this.tileScale;
+    this.terrainTile = document.createElement("canvas");
+    this.terrainTile.width = this.terrainTile.height = this.tileSize;
+    this.terrainCtx = this.terrainTile.getContext("2d", {alpha:false});
+    this.heights = new Float32Array(this.tileSize*this.tileSize);
     this.tctx = this.tile.getContext("2d", { alpha: false });
     this.cx = Number.NaN;
     this.cz = Number.NaN;
@@ -7934,62 +7945,44 @@ var Minimap = class {
   rebuild(x, z) {
     this.cx = Math.round(x / 16) * 16;
     this.cz = Math.round(z / 16) * 16;
-    const ctx = this.tctx, n = this.tileSize, im = ctx.createImageData(n, n), data = im.data;
-    const mask = World.mask, gn = GRID_N, cell = CFG.cell, half = HALF;
-    for (let j = 0; j < n; j++) {
-      const wz = this.cz + (j - n / 2) / this.ppm;
-      for (let i = 0; i < n; i++) {
-        const wx = this.cx + (i - n / 2) / this.ppm;
-        const h = sampleClamped(wx, wz);
-        const gi = Math.min(gn - 1, Math.max(0, Math.round((wx + half) / cell)));
-        const gj = Math.min(gn - 1, Math.max(0, Math.round((wz + half) / cell)));
-        const m = (gj * gn + gi) * 4;
-        let r, g, b;
-        if (h < 0) {
-          r = 33;
-          g = 81;
-          b = 105;
-        } else if (h < 3) {
-          r = 143;
-          g = 149;
-          b = 130;
-        } else if (h < 28) {
-          r = 66;
-          g = 100;
-          b = 79;
-        } else if (h < 76) {
-          r = 88;
-          g = 113;
-          b = 95;
-        } else {
-          r = 120;
-          g = 132;
-          b = 120;
-        }
-        if (mask) {
-          if (mask[m + 3] > 140) {
-            r = 127;
-            g = 137;
-            b = 134;
-          } else if (mask[m + 1] > 145) {
-            r = 159;
-            g = 158;
-            b = 126;
-          } else if (mask[m] > 145) {
-            r = 154;
-            g = 145;
-            b = 117;
-          }
-        }
-        const k = (j * n + i) * 4;
-        data[k] = r;
-        data[k + 1] = g;
-        data[k + 2] = b;
-        data[k + 3] = 255;
-      }
+    const ctx = this.tctx, n = this.tileSize, im = this.terrainCtx.createImageData(n,n), data = im.data;
+    const mask = World.mask, gn = GRID_N, cell = CFG.cell, half = HALF, heights = this.heights;
+    const clampMap=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+    for(let j=0;j<n;j++)for(let i=0;i<n;i++){
+      heights[j*n+i]=sampleClamped(this.cx+(i-n/2)/this.ppm,this.cz+(j-n/2)/this.ppm);
     }
-    ctx.putImageData(im, 0, 0);
+    const ramp=[[0,153,163,128],[3,122,144,105],[28,99,127,91],[76,124,137,111],[150,156,155,137]];
+    for(let j=0;j<n;j++)for(let i=0;i<n;i++){
+      const wx=this.cx+(i-n/2)/this.ppm,wz=this.cz+(j-n/2)/this.ppm,idx=j*n+i,h=heights[idx];
+      const gi=clampMap(Math.round((wx+half)/cell),0,gn-1),gj=clampMap(Math.round((wz+half)/cell),0,gn-1),m=(gj*gn+gi)*4;
+      // Read the terrain provider directly instead of invoking collision queries per texel.
+      let surface=World.surfaceProvider?.waterLevel?.(wx,wz)??CFG.seaLevel;
+      const river=World.F?.river;
+      if(!World.surfaceProvider&&river?.near(wx,wz)&&river.sample(wx,wz)<river.b*1.2&&river.a-h<3.2)surface=Math.max(surface,river.a);
+      const wet=h<surface-.15;
+      let r,g,b;
+      if(wet){
+        const depth=clampMap((surface-h)/18,0,1);
+        r=59-depth*19;g=109-depth*29;b=113-depth*17;
+      }else{
+        let k=0;while(k<ramp.length-2&&h>ramp[k+1][0])k++;
+        const a=ramp[k],b2=ramp[k+1],t=clampMap((h-a[0])/(b2[0]-a[0]),0,1);
+        r=a[1]+(b2[1]-a[1])*t;g=a[2]+(b2[2]-a[2])*t;b=a[3]+(b2[3]-a[3])*t;
+        if(mask&&wx>=-half&&wx<=half&&wz>=-half&&wz<=half){
+          if(mask[m+3]>140){r=r*.35+149*.65;g=g*.35+150*.65;b=b*.35+133*.65;}
+          else if(mask[m+1]>145||mask[m]>145){r=r*.55+164*.45;g=g*.55+155*.45;b=b*.55+119*.45;}
+        }
+        const dx=heights[j*n+Math.min(n-1,i+1)]-heights[j*n+Math.max(0,i-1)];
+        const dz=heights[Math.min(n-1,j+1)*n+i]-heights[Math.max(0,j-1)*n+i];
+        const shade=clampMap((dx+dz)*2.1,-17,17);r+=shade;g+=shade;b+=shade;
+      }
+      const k=idx*4;data[k]=r;data[k+1]=g;data[k+2]=b;data[k+3]=255;
+    }
+    this.terrainCtx.putImageData(im,0,0);
     ctx.save();
+    ctx.setTransform(this.tileScale,0,0,this.tileScale,0,0);
+    ctx.imageSmoothingEnabled=true;
+    ctx.drawImage(this.terrainTile,0,0,n,n);
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
     const roads=this.region.townV14
@@ -8003,8 +7996,12 @@ var Minimap = class {
         if (!i) ctx.moveTo(p[0], p[1]);
         else ctx.lineTo(p[0], p[1]);
       }
-      ctx.strokeStyle = "rgba(227,223,190,.79)";
-      ctx.lineWidth = Math.max(1.5, road.width * this.ppm * 0.8);
+      const width = Math.max(1.25, (Number.isFinite(road.width)?road.width:3) * this.ppm * .82);
+      ctx.strokeStyle = "rgba(91,91,65,.53)";
+      ctx.lineWidth = width + 1.25;
+      ctx.stroke();
+      ctx.strokeStyle = "#d5c7a0";
+      ctx.lineWidth = width;
       ctx.stroke();
     }
     for (const terrace of (this.region.townV14 ? [] : TERRACES)) {
@@ -8027,10 +8024,10 @@ var Minimap = class {
       ctx.save();
       ctx.translate(p[0], p[1]);
       ctx.rotate(-(building.yaw || 0));
-      ctx.fillStyle = "#c3bca8";
+      ctx.fillStyle = "#d4cbb5";
       ctx.fillRect(-building.w * this.ppm / 2, -building.d * this.ppm / 2, building.w * this.ppm, building.d * this.ppm);
-      ctx.strokeStyle = "rgba(32,55,58,.65)";
-      ctx.lineWidth = 0.8;
+      ctx.strokeStyle = "rgba(75,79,63,.78)";
+      ctx.lineWidth = .7;
       ctx.strokeRect(-building.w * this.ppm / 2, -building.d * this.ppm / 2, building.w * this.ppm, building.d * this.ppm);
       ctx.restore();
     }
@@ -8061,28 +8058,35 @@ var Minimap = class {
     ctx.stroke();ctx.restore();
   }
   update(player, now) {
-    if (now - this.lastDraw < 90) return;
+    const pixelSize=Math.min(384,Math.max(this.size,Math.round((this.canvas.clientWidth||this.size)*Math.min(2,globalThis.devicePixelRatio||1))));
+    const resized=this.canvas.width!==pixelSize||this.canvas.height!==pixelSize;
+    if (!resized && now - this.lastDraw < 50) return;
     this.lastDraw = now;
+    if(resized)this.canvas.width=this.canvas.height=pixelSize;
     const { x, z } = player.pos;
+    if(!Number.isFinite(x)||!Number.isFinite(z))return;
     const bounds=this.region.townV14?.bounds;
     const inTown=!!bounds&&x>=bounds.x0&&x<=bounds.x1&&z>=bounds.z0&&z<=bounds.z1;
     const label=inTown?"시작 마을":this.region.name;
     if(this.regionLabel.textContent!==label)this.regionLabel.textContent=label;
     if (!Number.isFinite(this.cx) || Math.hypot(x - this.cx, z - this.cz) > 20) this.rebuild(x, z);
     const ctx = this.ctx, n = this.size;
+    const scale=this.canvas.width/n;
+    ctx.setTransform(scale,0,0,scale,0,0);
+    ctx.imageSmoothingEnabled=true;
     ctx.clearRect(0, 0, n, n);
     const sx = (this.tileSize - n) / 2 + (x - this.cx) * this.ppm;
     const sy = (this.tileSize - n) / 2 + (z - this.cz) * this.ppm;
-    ctx.drawImage(this.tile, sx, sy, n, n, 0, 0, n, n);
+    const tileScale=this.tileScale;
+    ctx.drawImage(this.tile, sx*tileScale, sy*tileScale, n*tileScale, n*tileScale, 0, 0, n, n);
     const found = typeof Save !== "undefined" && Array.isArray(Save.data?.waypoints) ? Save.data.waypoints : [];
-    const center=n/2,markerRadius=n*.405;
-    const clearLabel=(px,py)=>Math.abs(px-center)>29||(py>=22&&py<=105);
-    const occupied=[[center,center,11]];
+    const center=n/2,markerRadius=n*.42;
+    const occupied=[[center,center,9]];
     let target=null;
-    if(this.target){
+    if(this.target&&Number.isFinite(this.target.x)&&Number.isFinite(this.target.z)){
       const dx=(this.target.x-x)*this.ppm,dz=(this.target.z-z)*this.ppm,len=Math.hypot(dx,dz);
       let r=markerRadius;
-      if(len>0&&Math.abs(dx/len)*r<29)r=Math.min(r,39);
+      // North label occupies only the top few pixels; no artificial text-exclusion band.
       const f=Math.min(1,r/Math.max(1,len));
       target={px:center+dx*f,py:center+dz*f,dx,dz,off:len>r};
       occupied.push([target.px,target.py,7]);
@@ -8090,7 +8094,7 @@ var Minimap = class {
     for (const w of this.region.waypoints || []) {
       if (!found.includes(w.name)) continue;
       const px2 = n / 2 + (w.x - x) * this.ppm, py2 = n / 2 + (w.z - z) * this.ppm;
-      if(Math.hypot(px2-center,py2-center)>markerRadius||!clearLabel(px2,py2)||occupied.some(([a,b,r])=>Math.hypot(px2-a,py2-b)<r+3.5))continue;
+      if(Math.hypot(px2-center,py2-center)>markerRadius ||occupied.some(([a,b,r])=>Math.hypot(px2-a,py2-b)<r+3.5))continue;
       occupied.push([px2,py2,3.5]);
       ctx.beginPath();
       ctx.arc(px2, py2, 3.1, 0, Math.PI * 2);
@@ -8101,7 +8105,7 @@ var Minimap = class {
       ctx.stroke();
     }
     const nearby=this.landmarks.map(b=>({b,px:center+(b.x-x)*this.ppm,py:center+(b.z-z)*this.ppm}))
-      .filter(p=>Math.hypot(p.px-center,p.py-center)<=markerRadius-5&&clearLabel(p.px,p.py))
+      .filter(p=>Math.hypot(p.px-center,p.py-center)<=markerRadius-5)
       .sort((a,b)=>Math.hypot(a.px-center,a.py-center)-Math.hypot(b.px-center,b.py-center));
     for(const {b,px,py} of nearby){
       if(occupied.some(([a,c,r])=>Math.hypot(px-a,py-c)<r+7.5))continue;
@@ -8122,14 +8126,15 @@ var Minimap = class {
     ctx.translate(n / 2, n / 2);
     ctx.rotate(-player.yaw);
     ctx.beginPath();
-    ctx.moveTo(0, -10);
-    ctx.lineTo(6, 7);
-    ctx.lineTo(0, 3.8);
-    ctx.lineTo(-6, 7);
+    ctx.moveTo(0, -8);
+    ctx.lineTo(5.1, 6);
+    ctx.lineTo(0, 3);
+    ctx.lineTo(-5.1, 6);
     ctx.closePath();
     ctx.fillStyle = "#f7ffff";
-    ctx.strokeStyle = "rgba(11,44,56,.94)";
-    ctx.lineWidth = 2.3;
+    ctx.strokeStyle = "rgba(28,52,49,.94)";
+    ctx.lineJoin="round";
+    ctx.lineWidth = 1.5;
     ctx.stroke();
     ctx.fill();
     ctx.restore();
