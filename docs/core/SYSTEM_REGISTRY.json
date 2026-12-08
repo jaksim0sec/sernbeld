@@ -826,7 +826,7 @@
       "migration": {
         "existing": "src/core/shared-items.js; src/core/world-layout.js",
         "action": "계승",
-        "state": "source three material definitions, five nodes and single producer route; other item and production policies pending"
+        "state": "First source harvest/trade/alchemist loop verified, additional source workflows implemented; broader item/progression/scheduler policies pending."
       },
       "trace": {
         "task": "SHARED-001",
@@ -834,9 +834,14 @@
       },
       "checks": [
         {
-          "criterion": "Source gather, atomic trade, autonomous production, deterministic restore and hosts",
+          "criterion": "Original harvest, trade, alchemist production, deterministic restore and both hosts",
+          "result": "PASS",
+          "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/48006946686"
+        },
+        {
+          "criterion": "Multi-actor production and autonomous farm supply",
           "result": "NOT RUN",
-          "evidence": "tests/shared-runtime/authority.cpp; tests/shared-runtime/economy.mjs; actual host smoke"
+          "evidence": "tests/shared-runtime/economy.mjs"
         }
       ]
     }

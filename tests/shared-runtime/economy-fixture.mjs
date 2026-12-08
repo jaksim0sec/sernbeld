@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 // is no teleport API in the production runtime.
 export async function relocateEconomy(open,scene,meta,current,position,predicate){
  const offsets=[[0,0],[.65,0],[-.65,0],[0,.65],[0,-.65],[1.25,0],[-1.25,0],[0,1.25],[0,-1.25],[1.2,1.2],[-1.2,1.2],[1.2,-1.2],[-1.2,-1.2]];
- const initial=current.save(),keep=initial.slice(initial.indexOf('SBLEDGER1 ')),clock=initial.split('\n')[0].split(' ')[4];
- assert(keep.startsWith('SBLEDGER1 '));
+ const initial=current.save(),keep=initial.slice(initial.indexOf('SBLEDGER2 ')),clock=initial.split('\n')[0].split(' ')[4];
+ assert(keep.startsWith('SBLEDGER2 '));
  for(const [dx,dz] of offsets){
   const lines=scene.split('\n');lines[4+meta.water.length]=[Math.round(position[0]+dx*1000),Math.round(position[2]+dz*1000),0,1].join(' ');
   const probe=await open(lines.join('\n'));let saved;
@@ -14,7 +14,7 @@ export async function relocateEconomy(open,scene,meta,current,position,predicate
    if(!probe.state()[8]||!probe.state()[4])continue;
    saved=probe.save();
   }finally{probe.close();}
-  const body=saved.slice(0,saved.indexOf('SBLEDGER1 ')).split('\n'),h=body[0].split(' ');h[4]=clock;body[0]=h.join(' ');
+  const body=saved.slice(0,saved.indexOf('SBLEDGER2 ')).split('\n'),h=body[0].split(' ');h[4]=clock;body[0]=h.join(' ');
   if(!current.restore(body.join('\n')+keep))continue;
   if(predicate(current))return current.save();
   assert(current.restore(initial));

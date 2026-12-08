@@ -44,5 +44,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T4: validate shared gathering, quality lots, trade, actual alchemist route/production, save replay and both host UI; extend original scheduler and progression without new economic rules."
+  "next": "SHARED-001/T4: validate multi-actor source production and autonomous farmer/cook chain, then migrate herbalist/carrier supply and progression."
 }

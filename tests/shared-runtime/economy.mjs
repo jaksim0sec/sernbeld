@@ -8,7 +8,7 @@ import {STARTER_CRAFT_JOBS} from '../../src/core/world-layout.js';
 const dir=new URL('../../native/shared-runtime/build/authority-content/town/',import.meta.url);
 const scene=readFileSync(new URL('scene.txt',dir),'utf8'),glb=readFileSync(new URL('world.glb',dir)),meta=JSON.parse(readFileSync(new URL('scene.json',dir),'utf8'));
 const cfg=meta.economy,defs=extendItemDefinitions({}),recipe=STARTER_CRAFT_JOBS.find(x=>x.id==='starter-alchemy-01');
-assert.equal(meta.version,11);assert.equal(cfg.productPrice,recipe.price);assert.deepEqual(cfg.items.map(x=>x.id),[recipe.input,'wave_cap_mushroom',recipe.output]);
+assert.equal(meta.version,12);assert.equal(cfg.productPrice,recipe.price);assert.deepEqual(cfg.items.slice(0,3).map(x=>x.id),[recipe.input,'wave_cap_mushroom',recipe.output]);
 assert.equal(cfg.nodes.length,5);
 for(const n of cfg.nodes){const item=defs[cfg.items[n.item-1].id];assert.equal(n.min,item.yieldMin);assert.equal(n.max,item.yieldMax);assert.equal(n.respawn,n.item===1?36000:54000);}
 const open=s=>openAuthority(factory,s,glb,{seed:[42,0],secret:[91,0]});
@@ -58,8 +58,26 @@ try{
  await relocateEconomy(open,scene,meta,host,worker.position.map(v=>Math.round(v*1000)),h=>!!h.interact(cfg.worker));
  const beforeBuy=host.economy().silver;assert(trade(2,cfg.worker,product,1,cfg.productPrice));
  assert.equal(host.economy().silver,beforeBuy-cfg.productPrice);assert(lot(1,3));assert(!lot(cfg.worker,3));
- const committed=host.save(),lines=committed.split('\n'),at=lines.findIndex(x=>x.startsWith('SBLEDGER1 '));lines[at+2]='1 999999';
+ const committed=host.save(),lines=committed.split('\n'),at=lines.findIndex(x=>x.startsWith('SBLEDGER2 '));lines[at+2]='1 999999';
  assert(!host.restore(lines.join('\n')),'Currency conservation must reject malformed save');assert.equal(host.save(),committed);
  assert(host.restore(committed));assert.equal(host.save(),committed);
  console.log('PASS original harvest / finite vendor inventory / physical alchemist production / customer purchase / mid-trip deterministic restore',JSON.stringify({harvested:total,quality:product[3],tripTicks:ticks,clock:tick(),silver:host.economy().silver}));
+ // A fresh unassisted world must yield a real farm crop and cooked meal
+ // with the original one-time free delivery, then permit a paid sale.
+ const auto=await open(scene);
+ try{
+  const before=auto.economy();assert.equal(before.lots.length,0);
+  let farmQuality=null,meal=null,steps=0,walking=false,delivered=false;
+  while(steps<36000&&!meal){
+   for(let i=0;i<60;i++)auto.step(0,0);steps+=60;
+   const e=auto.economy(),farm=e.lots.find(r=>r[1]===cfg.farmer&&r[2]===2),food=e.lots.find(r=>r[1]===cfg.cook&&r[2]===2);
+   if(farm)farmQuality=farm[3];if(food){delivered=true;assert.equal(food[3],farmQuality);}
+   if(e.jobs.some(j=>j[0]===cfg.farmer)&&auto.targets().find(t=>t.id===cfg.farmer).mode===3)walking=true;
+   meal=e.lots.find(r=>r[1]===cfg.cook&&r[2]===6);
+  }
+  assert(walking&&delivered&&meal,'Autonomous farmer/cook chain incomplete');assert.equal(meal[3],farmQuality);
+  assert.equal(auto.economy().silver,cfg.playerSilver,'No player-funded or minted silver');
+  const save=auto.save();assert(auto.restore(save));assert.equal(auto.save(),save);
+  console.log('PASS autonomous authored farm harvest / first delivery / 12-second cooking / finite product',JSON.stringify({ticks:steps,quality:meal[3]}));
+ }finally{auto.close();}
 }finally{host.close();}

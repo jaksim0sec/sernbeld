@@ -5,7 +5,7 @@ import factory from './generated/authority_preview.mjs';
 const status=document.querySelector('#status');
 try{
  const dir=new URL('./generated/',import.meta.url),mode=new URL(location.href).searchParams.get('scene'),lab=mode==='lab',starter=mode==='starter',town=mode==='town',world=lab||starter||town;
- const content=new URL(town?'town/':starter?'starter/':lab?'lab/':'./',dir),label=town?'Original town corridor':starter?'Original starter terrain / V10 plot':lab?'Original motion-lab subset':'V10 original GLB',saveKey='sernbeld.authority.preview.v1'+(town?'.town.v7':starter?'.starter':lab?'.lab':'');
+ const content=new URL(town?'town/':starter?'starter/':lab?'lab/':'./',dir),label=town?'Original town corridor':starter?'Original starter terrain / V10 plot':lab?'Original motion-lab subset':'V10 original GLB',saveKey='sernbeld.authority.preview.v1'+(town?'.town.v8':starter?'.starter':lab?'.lab':'');
  document.querySelector('#scene-switch').href=town?'?scene=v10':starter?'?scene=town':lab?'?scene=starter':'?scene=lab';document.querySelector('#scene-switch').textContent=town?'Blacksmith':starter?'Town corridor':lab?'Starter terrain':'Motion lab';
  const checked=async url=>{const r=await fetch(url);if(!r.ok)throw Error(url+' '+r.status);return r;};
  const [v,s,g]=await Promise.all([checked(new URL('three-gltf.part.js',dir)).then(r=>r.text()),checked(new URL('scene.txt',content)).then(r=>r.text()),checked(new URL(world?'world.glb':'blacksmith.glb',content)).then(r=>r.arrayBuffer())]);
@@ -36,14 +36,17 @@ try{
   for(const n of e.nodes)gatherMarkers.get(n[0]).visible=!!n[5];
   gatherButton.disabled=!e.gather;gatherButton.textContent=e.gather?'Gather · '+itemName(e.nodes.find(n=>n[0]===e.gather)[1]):'Gather';
   if(economyPanel.style.display==='none')return;
-  const key=JSON.stringify([e.revision,e.vendorReach,e.workerReach]);if(economyPanel.dataset.key===key)return;
+  const key=JSON.stringify([e.revision,e.offers]);if(economyPanel.dataset.key===key)return;
   economyPanel.dataset.key=key;economyPanel.replaceChildren();
   const h=document.createElement('div');h.textContent='Silver '+e.silver+' · Inventory';economyPanel.append(h);
-  for(const [id,owner,item,quality,qty,price] of e.lots){
-   if(owner!==1&&!(owner===e.vendor&&e.vendorReach)&&!(owner===e.worker&&e.workerReach))continue;
+  for(const [id,owner,item,quality,qty] of e.lots){
+   const offers=e.offers.filter(o=>o[1]===item&&o[4]&&(owner===1?o[3]>0:o[0]===owner&&o[2]>0));
+   if(owner!==1&&!offers.length)continue;
    const row=document.createElement('div');row.textContent=itemName(item)+' ×'+qty+' · Q'+quality+' ';
-   const canSell=owner===1&&e.vendorReach&&item<=2,canBuy=(owner===e.vendor&&e.vendorReach&&item<=2)||(owner===e.worker&&e.workerReach&&item===3);
-   if(canSell||canBuy){const b=document.createElement('button');b.textContent=(canBuy?'Buy ':'Sell ')+price+' silver';b.onclick=()=>{message=host.economyCommand(e.revision,canBuy?2:3,canBuy?owner:e.vendor,id,1,price)?'Trade complete':'Trade rejected';economyPanel.dataset.key='';refreshEconomy();};row.append(b);}
+   for(const [npc,,buy,sell] of offers){
+    const buying=owner!==1,price=buying?buy:sell,b=document.createElement('button');
+    b.textContent=(buying?'Buy ':'Sell ')+price+' silver';b.onclick=()=>{message=host.economyCommand(e.revision,buying?2:3,npc,id,1,price)?'Trade complete':'Trade rejected';economyPanel.dataset.key='';refreshEconomy();};row.append(b);
+   }
    economyPanel.append(row);
   }
  }

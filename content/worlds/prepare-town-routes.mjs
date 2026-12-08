@@ -141,5 +141,40 @@ export function compileTownSchedules({region,targets,faces,origin,end:limit,grou
  }
  assert(craftRoute,'No valid original alchemist market supply route');
  schedules.craftRoute=craftRoute;
+ // Compile every additional trip through the existing outdoor path oracle.
+ // All endpoints come from the authored source approach candidates.
+ const workPoint=id=>{
+  const s=schedules.find(s=>s.identity===id);assert(s,id);
+  return s.events.find(e=>e.mode===2).route.at(-1);
+ };
+ const compileTrip=(actor,keys,destination,min,max)=>{
+  const a=workPoint(actor),start={x:a[0]/1000,y:a[1]/1000,z:a[2]/1000};
+  for(const key of keys){
+   const points=region.townV14.approachCandidates[key]??[];
+   for(const q of points.map(p=>nav.outdoorPoint(...p)).filter(Boolean)){
+    const dist=Math.hypot(q.x-destination[0]/1000,q.z-destination[2]/1000);
+    if(dist<min||dist>max)continue;
+    const path=pathBetween(start,q);if(!path)continue;
+    const route=[start,...path.map(v=>nav.outdoorPoint(...v))];
+    if(!route.every(Boolean)||route.some((v,i)=>i&&(!nav.outdoorSegment(route[i-1],v)||!nav.outdoorSegment(v,route[i-1]))))continue;
+    const pts=[];for(const v of route){const t=[mm(v.x),mm(v.y),mm(v.z)];if(!pts.length||t[0]!==pts.at(-1)[0]||t[2]!==pts.at(-1)[2])pts.push(t);}
+    const len=pts.slice(1).reduce((n,p,i)=>n+Math.round(Math.hypot(p[0]-pts[i][0],p[2]-pts[i][2])),0);
+    if(pts.length>1&&len<=810000&&Math.hypot(pts.at(-1)[0]-destination[0],pts.at(-1)[2]-destination[2])<=max*1000)return pts;
+   }
+  }
+  throw Error('No authored economy route: '+actor+' → '+keys.join(','));
+ };
+ const market=['craft_market','craft_market_1','craft_market_2','craft_market_3'];
+ const farmer='starter-farmer-01',cook='starter-cook-01',merchant='starter-vendor-01';
+ const trip={};
+ for(const id of ['starter-worker-workshop-07','starter-worker-stall-04'])trip[id]=compileTrip(id,market,workPoint(merchant),1.2,3.9);
+ for(const n of region.gatherables.filter(n=>n.type==='wave_cap_mushroom')){
+  trip[n.id]=compileTrip(farmer,['gather_'+n.id],[mm(n.x),mm(ground(n.x,n.z)),mm(n.z)],.4,2.5);
+ }
+ trip.farmDelivery=compileTrip(farmer,['farm_kitchen'],workPoint(cook),1,3.9);
+ trip.cookPurchase=compileTrip(cook,['kitchen_farm'],workPoint(farmer),1,3.9);
+ trip.cookWork=[workPoint(cook)];
+ schedules.economyRoutes=trip;
+ console.log('PASS additional source economy routes',Object.fromEntries(Object.entries(trip).map(([k,v])=>[k,v.length])));
  return schedules;
 }

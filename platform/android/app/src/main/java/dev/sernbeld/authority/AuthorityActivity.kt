@@ -94,7 +94,7 @@ class AuthorityActivity: Activity() {
         val buttons=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         buttons.addView(Button(this).apply{text="Run";setOnClickListener{controls.run=!controls.run;text=if(controls.run)"Walk" else "Run"}})
         buttons.addView(Button(this).apply{text="Jump";setOnClickListener{controls.jump.set(true)}})
-        val storage=AtomicFile(File(filesDir,if(town)"authority-town-v7.save" else if(starter)"authority-starter-v1.save" else if(lab)"authority-lab-v1.save" else "authority-preview-v1.save"))
+        val storage=AtomicFile(File(filesDir,if(town)"authority-town-v8.save" else if(starter)"authority-starter-v1.save" else if(lab)"authority-lab-v1.save" else "authority-preview-v1.save"))
         buttons.addView(Button(this).apply{text=if(town)"Blacksmith" else if(starter)"Town corridor" else if(lab)"Starter terrain" else "Motion lab";setOnClickListener{intent.putExtra("sceneMode",if(town)"v10" else if(starter)"town" else if(lab)"starter" else "lab");recreate()}})
         if(town)buttons.addView(Button(this).apply{text="Interact";setOnClickListener{
             gl.queueEvent{val id=Native.nearby();val result=Native.interact(id);if(result!=null)renderer.message="Interacted: $id";runOnUiThread{
@@ -115,14 +115,19 @@ class AuthorityActivity: Activity() {
             buttons.addView(Button(this).apply{text="Inventory / Trade";setOnClickListener{
                 gl.queueEvent{
                     val data=Native.economy()?.let{org.json.JSONObject(it)}?:return@queueEvent
-                    val vendor=data.getInt("vendor");val worker=data.getInt("worker");val vendorReach=data.getInt("vendorReach")!=0;val workerReach=data.getInt("workerReach")!=0;val rows=data.getJSONArray("lots");val labels=ArrayList<String>();val actions=ArrayList<IntArray?>()
+                    val offers=data.getJSONArray("offers");val rows=data.getJSONArray("lots");val labels=ArrayList<String>();val actions=ArrayList<IntArray?>()
                     for(i in 0 until rows.length()){
-                        val r=rows.getJSONArray(i);val id=r.getInt(0);val owner=r.getInt(1);val item=r.getInt(2);val price=r.getInt(5)
-                        if(owner!=1&&!(owner==vendor&&vendorReach)&&!(owner==worker&&workerReach))continue
-                        val sell=owner==1&&vendorReach&&item<=2
-                        val buy=(owner==vendor&&vendorReach&&item<=2)||(owner==worker&&workerReach&&item==3)
-                        labels.add((names[item]?:item.toString())+" ×"+r.getInt(4)+" · Q"+r.getInt(3)+(if(buy)" · Buy "+price else if(sell)" · Sell "+price else ""))
-                        actions.add(if(buy||sell)intArrayOf(data.getInt("revision"),if(buy)2 else 3,if(buy)owner else vendor,id,1,price) else null)
+                        val r=rows.getJSONArray(i);val id=r.getInt(0);val owner=r.getInt(1);val item=r.getInt(2)
+                        val label=(names[item]?:item.toString())+" ×"+r.getInt(4)+" · Q"+r.getInt(3)
+                        var shown=false
+                        for(k in 0 until offers.length()){
+                            val o=offers.getJSONArray(k);val npc=o.getInt(0);val buying=owner!=1
+                            val price=if(buying)o.getInt(2) else o.getInt(3)
+                            if(o.getInt(1)!=item||o.getInt(4)==0||price==0||(buying&&npc!=owner))continue
+                            labels.add(label+(if(buying)" · Buy " else " · Sell ")+price)
+                            actions.add(intArrayOf(data.getInt("revision"),if(buying)2 else 3,npc,id,1,price));shown=true
+                        }
+                        if(!shown&&owner==1){labels.add(label);actions.add(null)}
                     }
                     if(labels.isEmpty()){labels.add("No items");actions.add(null)}
                     runOnUiThread{android.app.AlertDialog.Builder(this@AuthorityActivity).setTitle("Silver "+data.getInt("silver")+" · Inventory / Trade").setItems(labels.toTypedArray()){_,i->

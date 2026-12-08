@@ -67,7 +67,7 @@ bool Ledger::start_job(const EconomyConfig& c,uint64_t tick,unsigned index){
  const auto& p=c.plans[index];if(job(p.actor).start)return false;
  // Source marketplace pickup slots are exclusive. Serialize visits to
  // the same peer, but allow independent farm and craft routes concurrently.
- for(const auto& [actor,j]:jobs_){const auto& other=c.plans[j.plan];if(p.peer&&p.peer==other.peer)return false;}
+ for(const auto& [actor,j]:jobs_){const auto& other=c.plans[j.plan];if((p.peer&&(p.peer==other.peer||p.peer==actor))||other.peer==p.actor)return false;}
  if(p.kind==0){
   if(!stock(p.peer,p.input)||stock(p.actor,p.input)||stock(p.actor,p.output)||balance(p.actor)<p.price)return false;
  }else if(p.kind==1){

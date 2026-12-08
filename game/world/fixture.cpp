@@ -119,7 +119,7 @@ bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
         if(c.route.front()!=work(c.worker)||std::hypot(double(vendor[0])-end[0],double(vendor[2])-end[2])>4000||c.travel_ticks>21600)return fail(__LINE__);
         c.register_primary();
         if(tag=="SBSCENE12"){
-            c.item_count=6;unsigned count=0;
+            c.item_count=6;c.plans.front().work_ticks=12*tick_hz;unsigned count=0;
             if(!(in>>c.value[3]>>c.value[4]>>c.value[5]>>c.value[6]>>count)||count<1||count>32)return fail(__LINE__);
             for(unsigned i=3;i<=6;++i)if(!c.value[i]||c.value[i]>1000)return fail(__LINE__);
             auto resident=[&](Id id){return std::any_of(s.targets.begin(),s.targets.end(),[&](const auto& t){return t.id==id&&t.kind==4;});};
