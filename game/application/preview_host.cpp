@@ -141,18 +141,38 @@ extern "C" const char* sb_economy(){
 extern "C" int sb_economy_command(uint32_t actor,uint32_t tick,uint32_t revision,uint32_t op,uint32_t target,uint32_t lot,uint32_t quantity,uint32_t price){
  return session&&session->economy_command(actor,tick,revision,op,target,lot,quantity,price);
 }
+extern "C" uint32_t sb_encounter_focus(uint32_t op){
+ if(!session||!session->scene().encounter.enabled()||(op!=1&&op!=2))return 0;
+ if(session->scene().encounter.others.empty())return sb::encounter_actor;
+ return uint32_t(session->encounter_focus(op));
+}
+extern "C" const double* sb_encounter_roster(){
+ if(!session||!session->scene().encounter.enabled())return nullptr;
+ static double out[1+16*11];const auto& d=session->scene().encounter;const auto t=session->tick();
+ out[0]=0;
+ for(sb::Id id=sb::encounter_actor;id<d.roster_end();++id){
+  const auto* e=session->encounter_enemy(id);const auto* s=session->enemy_state(id);const auto* def=d.definition(id);if(!e||!s||!def)continue;
+  auto* row=out+1+11*int(out[0]++);row[0]=double(id);row[1]=s->health/120.;row[2]=def->health/120.;
+  row[3]=e->x/1000.;row[4]=e->y/1000.;row[5]=e->z/1000.;row[6]=s->enemy_start?double(t-(s->enemy_start-1))/def->duration:-1.;
+  row[7]=s->collected;for(unsigned i=0;i<3;++i)row[8+i]=session->encounter_allowed(sb::player_id,t,id,i==2?2:1,i==1?4:0);
+ }
+ return out;
+}
 extern "C" const double* sb_encounter(){
  if(!session||!session->scene().encounter.enabled())return nullptr;
  static double out[15];const auto& d=session->scene().encounter;const auto& c=session->encounter();
- const auto* e=session->encounter_enemy();if(!e)return nullptr;
- const auto t=session->tick();const auto phase=[&](uint64_t start,unsigned duration){return start?double(t-(start-1))/duration:-1.;};
+ const auto target=sb_encounter_focus(1),drop=sb_encounter_focus(2);
+ const auto id=target?target:drop?drop:uint32_t(sb::encounter_actor);
+ const auto* e=session->encounter_enemy(id);const auto* s=session->enemy_state(id);const auto* def=d.definition(id);
+ if(!e||!s||!def)return nullptr;
+ const auto t=session->tick();
  out[0]=session->vitals().health()/120.;out[1]=session->vitals().mana()/120.;out[2]=session->vitals().momentum()/120.;
- out[3]=c.health/120.;out[4]=d.health/120.;out[5]=e->x/1000.;out[6]=e->y/1000.;out[7]=e->z/1000.;
- out[8]=c.visual_phase(t,d);out[9]=phase(c.enemy_start,d.duration);
+ out[3]=s->health/120.;out[4]=def->health/120.;out[5]=e->x/1000.;out[6]=e->y/1000.;out[7]=e->z/1000.;
+ out[8]=c.visual_phase(t,d);out[9]=s->enemy_start?double(t-(s->enemy_start-1))/def->duration:-1.;
  out[10]=session->ledger().quantity(sb::player_id,sb::encounter_bone_item);
- out[11]=session->encounter_allowed(sb::player_id,t,sb::encounter_actor,1,0);
- out[12]=session->encounter_allowed(sb::player_id,t,sb::encounter_actor,1,4);
- out[13]=session->encounter_allowed(sb::player_id,t,sb::encounter_actor,2,0);out[14]=c.paid_mana/120.;
+ out[11]=session->encounter_allowed(sb::player_id,t,target,1,0);
+ out[12]=session->encounter_allowed(sb::player_id,t,target,1,4);
+ out[13]=session->encounter_allowed(sb::player_id,t,drop,2,0);out[14]=c.paid_mana/120.;
  return out;
 }
 extern "C" int sb_encounter_command(uint32_t actor,uint32_t tick,uint32_t target,uint32_t op,uint32_t mana){

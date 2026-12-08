@@ -291,8 +291,8 @@ int main(int argc,char** argv) {
         CHECK(mid&&second&&collected==2&&live.ledger().quantity(player_id,encounter_bone_item)==4);
         for(Id id=4;id<6;++id)CHECK(!live.encounter_enemy(id)->alive&&!live.enemy_state(id)->health&&live.enemy_state(id)->collected);
         const auto final=live.save();CHECK(replay.restore(final)&&replay.save()==final);
-        auto corrupt=final;const auto pos=corrupt.find("SBROSTER1 0 1\n5 0 ");
-        CHECK(pos!=std::string::npos);corrupt.replace(pos,17,"SBROSTER1 0 1\n6 0");
+        auto corrupt=final;const auto section=corrupt.find("SBROSTER1 ");CHECK(section!=std::string::npos);
+        const auto pos=corrupt.find("\n5 0 ",section);CHECK(pos!=std::string::npos);corrupt[pos+1]='6';
         CHECK(!replay.restore(corrupt)&&replay.save()==final);
         std::cout<<"PASS original multi-actor encounter / independent defeat / two canonical rewards / replay\n";
     }

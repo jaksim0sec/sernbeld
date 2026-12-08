@@ -46,5 +46,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T5 fidelity: verify original multi-actor roster lifecycle and save/loot, connect group scene to both hosts, then extend original action handlers and combat reactions. T5 remains open."
+  "next": "SHARED-001/T5 fidelity: verify corrected group restore assertion and Web actual group smoke, connect Android group view/control, then extend source handlers and reaction/aim. T5 remains open."
 }

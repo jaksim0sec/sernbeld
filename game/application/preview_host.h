@@ -27,6 +27,9 @@ const char* sb_economy(void);
 int sb_economy_command(uint32_t actor,uint32_t tick,uint32_t revision,uint32_t op,uint32_t target,uint32_t lot,uint32_t quantity,uint32_t price);
 // HP, MP, momentum, enemy HP/max, xyz, player/enemy phase (-1 idle), loot, allowed thrust/paid thrust/collect, paid mana.
 const double* sb_encounter(void);
+// Roster count, then 11 doubles per actor: id, HP/max, xyz, action phase, collected, thrust/mana/pickup allowed.
+const double* sb_encounter_roster(void);
+uint32_t sb_encounter_focus(uint32_t op);
 int sb_encounter_command(uint32_t actor,uint32_t tick,uint32_t target,uint32_t op,uint32_t mana);
 // count*7 uint32 words: fragment, share, repeat, quarter-speed, quarter-power, slot, nature.
 int sb_skill_command(uint32_t actor,uint32_t tick,uint32_t target,uint32_t mana,uint32_t last_only,uint32_t count,const uint32_t* blocks);

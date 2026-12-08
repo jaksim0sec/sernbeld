@@ -4,9 +4,9 @@ import {openAuthority} from './host.mjs';
 import factory from './generated/authority_preview.mjs';
 const status=document.querySelector('#status');
 try{
- const dir=new URL('./generated/',import.meta.url),mode=new URL(location.href).searchParams.get('scene'),lab=mode==='lab',starter=mode==='starter',town=mode==='town',encounter=mode==='encounter',world=lab||starter||town||encounter;
- const content=new URL(encounter?'encounter/':town?'town/':starter?'starter/':lab?'lab/':'./',dir),label=encounter?'Original skeletal encounter':town?'Original town corridor':starter?'Original starter terrain / V10 plot':lab?'Original motion-lab subset':'V10 original GLB',saveKey='sernbeld.authority.preview.v1'+(encounter?'.encounter.v1':town?'.town.v9':starter?'.starter':lab?'.lab':'');
- document.querySelector('#scene-switch').href=encounter?'?scene=v10':town?'?scene=encounter':starter?'?scene=town':lab?'?scene=starter':'?scene=lab';document.querySelector('#scene-switch').textContent=encounter?'Blacksmith':town?'Combat encounter':starter?'Town corridor':lab?'Starter terrain':'Motion lab';
+ const dir=new URL('./generated/',import.meta.url),mode=new URL(location.href).searchParams.get('scene'),lab=mode==='lab',starter=mode==='starter',town=mode==='town',group=mode==='encounter-group',encounter=mode==='encounter'||group,world=lab||starter||town||encounter;
+ const content=new URL(group?'encounter-group/':encounter?'encounter/':town?'town/':starter?'starter/':lab?'lab/':'./',dir),label=group?'Original skeletal group':encounter?'Original skeletal encounter':town?'Original town corridor':starter?'Original starter terrain / V10 plot':lab?'Original motion-lab subset':'V10 original GLB',saveKey='sernbeld.authority.preview.v1'+(group?'.encounter-group.v1':encounter?'.encounter.v1':town?'.town.v9':starter?'.starter':lab?'.lab':'');
+ document.querySelector('#scene-switch').href=group?'?scene=v10':encounter?'?scene=encounter-group':town?'?scene=encounter':starter?'?scene=town':lab?'?scene=starter':'?scene=lab';document.querySelector('#scene-switch').textContent=group?'Blacksmith':encounter?'Combat group':town?'Combat encounter':starter?'Town corridor':lab?'Starter terrain':'Motion lab';
  const checked=async url=>{const r=await fetch(url);if(!r.ok)throw Error(url+' '+r.status);return r;};
  const [v,s,g]=await Promise.all([checked(new URL('three-gltf.part.js',dir)).then(r=>r.text()),checked(new URL('scene.txt',content)).then(r=>r.text()),checked(new URL(world?'world.glb':'blacksmith.glb',content)).then(r=>r.arrayBuffer())]);
  const {T,Loader}=new Function(v+';return {T:three_module_exports,Loader:GLTFLoader};')();
@@ -90,8 +90,8 @@ try{
  function frame(now){
   try{const frameDt=Math.min(.1,(now-last)/1000);acc=Math.min(.1,acc+frameDt);last=now;let p=host.state();
    while(acc>=1/60){p=host.step(+keys.has('d')-+keys.has('a'),+keys.has('w')-+keys.has('s'),sprint||keys.has('shift'),jump);jump=false;acc-=1/60;}
-   const c=combat?host.encounter():null;
-   if(c)combat.update(p,c,frameDt);
+   const c=combat?host.encounter():null,roster=combat?host.encounterRoster():[];
+   if(c)combat.update(p,c,frameDt,roster,host.encounterFocus());
    const pose=studio?.update(p,frameDt,c&&c[8]>=0?combat.swing(c[8]):null,c&&c[8]>=0?Math.atan2(c[5]-p[0],c[7]-p[2]):null)??0;
    marker.position.set(p[0],p[1]+.86,p[2]);const view=host.camera(orbitYaw,orbitPitch,innerWidth/Math.max(1,innerHeight),frameDt);camera.position.set(...view.slice(0,3));camera.lookAt(...view.slice(3,6));if(studio)studio.actor.group.visible=!view[7];else marker.visible=!view[7];
    if(render.domElement.clientWidth!==innerWidth||render.domElement.clientHeight!==innerHeight){render.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();}
@@ -99,7 +99,7 @@ try{
    const interiorMode=interior?.update(now/1000)??0;
    if(town&&now>=nextEconomyRefresh){refreshEconomy();nextEconomyRefresh=now+200;}
    chunks?.update(p);if(chunks?.error)message=chunks.error;
-   if(c)Object.assign(status.dataset,{hp:String(c[0]),mp:String(c[1]),enemyHp:String(c[3]),enemyX:String(c[5]),enemyZ:String(c[7]),playerPhase:String(c[8]),enemyPhase:String(c[9]),loot:String(c[10]),canAttack:String(c[11]),canMana:String(c[12]),canCollect:String(c[13]),enemyMeshes:String(combat.count)});
+   if(c){const drop=roster.find(r=>r[0]===host.encounterFocus(2));Object.assign(status.dataset,{actorCount:String(roster.length),livingCount:String(roster.filter(r=>r[1]>0).length),focusId:String(host.encounterFocus()),dropX:String(drop?.[3]??c[5]),dropZ:String(drop?.[5]??c[7]),pendingDrop:String(roster.filter(r=>r[1]===0&&!r[7]).length),hp:String(c[0]),mp:String(c[1]),enemyHp:String(c[3]),enemyX:String(c[5]),enemyZ:String(c[7]),playerPhase:String(c[8]),enemyPhase:String(c[9]),loot:String(c[10]),canAttack:String(c[11]),canMana:String(c[12]),canCollect:String(c[13]),enemyMeshes:String(combat.count)});}
    render.render(scene,camera);Object.assign(status.dataset,{ready:'true',rig:String(studio?.actor.bones.length??0),clothed:String(studio?1:0),pose:String(pose),residents:String(residentViews.size),nearby:String(town?host.nearby():0),chunks:String(chunks?.count??0),chunkTotal:String(chunks?.total??0),chunkWanted:String(chunks?.wanted??0),chunkLoads:String(chunks?.loads??0),chunkEvictions:String(chunks?.evictions??0),chunkGpuGeometryReleases:String(chunks?.gpuGeometryReleases??0),chunkIds:chunks?.ids??'',interior:String(interiorMode),detailResident:String(+!!interior?.loaded),detailCount:String(interior?.count??0),ik:String(studio?.contactCount??0),meshes:String(meshes),tick:String(p[3]),x:String(p[0]),y:String(p[1]),z:String(p[2]),ground:String(p[8]),swim:String(p[10]),slide:String(p[11]),mantle:String(p[12]),sp:String(p[9]),drawCalls:String(render.info.render.calls),boom:String(view[6]),message});status.textContent=label+' · C++/WASM · '+(p[12]===2?'climb':p[12]?'mantle':p[11]?'slide':p[10]?'swim':p[8]?'ground':'air')+'\n'+p.slice(0,3).map(n=>n.toFixed(2)).join(', ')+' | SP '+p[9].toFixed(1)+' | tick '+p[3]+' | '+message;
    requestAnimationFrame(frame);
   }catch(e){status.dataset.ready='false';status.textContent=String(e);host.close();}
