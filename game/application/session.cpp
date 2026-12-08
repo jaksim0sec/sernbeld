@@ -10,8 +10,9 @@ bool in_range(std::int32_t v) {return v>=-position_limit&&v<=position_limit;}
 }
 Session::Session(Scene scene,std::uint64_t seed,std::uint64_t secret)
     :scene_(std::move(scene)),seed_(seed),secret_(secret) {
-    movement_.y=std::llround(terrain_at(scene_,0,6).height*micro);
-    entities_.put({player_id,0,player_id,1,1,0,millimetres(movement_.y),6000,true});
+    movement_.x=std::int64_t(scene_.spawn_x)*1000;movement_.z=std::int64_t(scene_.spawn_z)*1000;
+    movement_.y=std::llround(terrain_at(scene_,scene_.spawn_x/1000.,scene_.spawn_z/1000.).height*micro);
+    entities_.put({player_id,0,player_id,1,1,scene_.spawn_x,millimetres(movement_.y),scene_.spawn_z,true});
     entities_.put({smithy_id,0,0,2,1,0,0,0,true});
     // Generated diagnostic marker; fixed stable identity and independently keyed world seed.
     auto x=static_cast<int>(random_at(seed_,3,1,0)%2001)-1000;

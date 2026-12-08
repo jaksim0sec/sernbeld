@@ -4,7 +4,7 @@
 namespace sb {
 bool read_scene(std::istream& in,Scene& out) {
     Scene s; std::string tag; unsigned n=0;
-    if(!(in>>tag>>s.content>>s.asset_bytes>>n) || (tag!="SBSCENE1"&&tag!="SBSCENE2"&&tag!="SBSCENE3") ||
+    if(!(in>>tag>>s.content>>s.asset_bytes>>n) || (tag!="SBSCENE1"&&tag!="SBSCENE2"&&tag!="SBSCENE3"&&tag!="SBSCENE4") ||
        s.content.size()!=64 || s.content.find_first_not_of("0123456789abcdef")!=std::string::npos ||
        s.asset_bytes<20 || s.asset_bytes>32u*1024*1024 || (tag=="SBSCENE1"&&n==0) || n>256) return false;
     for(unsigned i=0;i<n;++i) {
@@ -13,10 +13,10 @@ bool read_scene(std::istream& in,Scene& out) {
         const std::int32_t vals[]={b.minx,b.miny,b.minz,b.maxx,b.maxy,b.maxz};
         for(auto v:vals) if(v < -1000000 || v > 1000000) return false;
         if(b.minx>=b.maxx||b.miny>=b.maxy||b.minz>=b.maxz) return false;
-        if(tag=="SBSCENE3"&&!(in>>b.climbable))return false;
+        if((tag=="SBSCENE3"||tag=="SBSCENE4")&&!(in>>b.climbable))return false;
         s.boxes.push_back(b);
     }
-    if(tag=="SBSCENE2"||tag=="SBSCENE3"){
+    if(tag=="SBSCENE2"||tag=="SBSCENE3"||tag=="SBSCENE4"){
         auto& t=s.terrain;
         if(!(in>>t.x>>t.z>>t.cell>>t.nx>>t.nz)||t.cell<10||t.cell>100000||
            t.nx<2||t.nz<2||t.nx>128||t.nz>128||std::uint64_t(t.nx)*t.nz>8192||
@@ -28,6 +28,17 @@ bool read_scene(std::istream& in,Scene& out) {
             w.minx< -1000000||w.minz< -1000000||w.maxx>1000000||w.maxz>1000000||
             w.minx>=w.maxx||w.minz>=w.maxz||w.surface< -1000000||w.surface>1000000)return false;
             s.water.push_back(w);}
+    }
+    if(tag=="SBSCENE4"){
+        if(!(in>>s.spawn_x>>s.spawn_z>>n)||n>128||s.spawn_x< -1000000||s.spawn_x>1000000||s.spawn_z< -1000000||s.spawn_z>1000000)return false;
+        for(unsigned i=0;i<n;++i){
+            SurfacePatch p{};
+            if(!(in>>p.minx>>p.minz>>p.maxx>>p.maxz>>p.h0>>p.h1>>p.axis)||
+               p.minx>=p.maxx||p.minz>=p.maxz||p.minx< -1000000||p.minz< -1000000||
+               p.maxx>1000000||p.maxz>1000000||p.h0< -1000000||p.h0>1000000||
+               p.h1< -1000000||p.h1>1000000||p.axis<0||p.axis>1)return false;
+            s.patches.push_back(p);
+        }
     }
     in>>std::ws;if(!in.eof()) return false;
     out=std::move(s);return true;

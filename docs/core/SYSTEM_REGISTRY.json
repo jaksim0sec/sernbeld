@@ -340,6 +340,11 @@
           "criterion": "Primitive mantle clearance, descent and save replay",
           "result": "NOT RUN",
           "evidence": "tests/shared-runtime/authority.cpp (T2)"
+        },
+        {
+          "criterion": "Direct legacy steep slide and primitive mantle",
+          "result": "PASS",
+          "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47977000265"
         }
       ]
     },
@@ -364,7 +369,8 @@
       "canonicalSource": "game/world/surfaces.cpp",
       "runtimePaths": [
         "game/world/surfaces.cpp",
-        "game/world/surfaces.hpp"
+        "game/world/surfaces.hpp",
+        "content/worlds/prepare-motion-lab.mjs"
       ],
       "dependencies": [],
       "contracts": [
@@ -390,6 +396,11 @@
           "criterion": "Legacy triangle slope, swim and water boundary",
           "result": "PASS",
           "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47976305460 (2d2fa61)"
+        },
+        {
+          "criterion": "Original motion-lab subset interactive integration",
+          "result": "NOT RUN",
+          "evidence": "tests/shared-runtime/motion-lab.mjs and authority-browser.mjs"
         }
       ]
     },
@@ -438,6 +449,11 @@
           "criterion": "Native/WASM vs original Three pose and sampled skin",
           "result": "NOT RUN",
           "evidence": "tests/shared-runtime/rig.cpp"
+        },
+        {
+          "criterion": "All 47 original bones and sampled skin Native/WASM",
+          "result": "PASS",
+          "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47977357125 (male 184/female 136 samples)"
         }
       ]
     }

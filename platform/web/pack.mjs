@@ -5,5 +5,7 @@ mkdirSync(new URL('generated/',out),{recursive:true});
 for(const f of ['index.html','preview.mjs','host.mjs'])copyFileSync(new URL(f,import.meta.url),new URL(f,out));
 for(const f of ['authority_preview.mjs','authority_preview.wasm'])copyFileSync(new URL('authority-wasm/'+f,build),new URL('generated/'+f,out));
 for(const f of ['scene.txt','blacksmith.glb','scene.json'])copyFileSync(new URL('authority-content/'+f,build),new URL('generated/'+f,out));
+mkdirSync(new URL('generated/lab/',out),{recursive:true});
+for(const f of ['scene.txt','world.glb','scene.json'])copyFileSync(new URL('authority-content/lab/'+f,build),new URL('generated/lab/'+f,out));
 copyFileSync(new URL('src/vendor/three-gltf.part.js',root),new URL('generated/three-gltf.part.js',out));
 console.log('Web preview:',out.pathname);

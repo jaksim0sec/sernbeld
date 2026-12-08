@@ -2,6 +2,13 @@
 #include <cmath>
 namespace sb {
 SurfaceSample terrain_at(const Scene& s,double x,double z){
+    for(auto it=s.patches.rbegin();it!=s.patches.rend();++it){
+        const auto& p=*it;
+        if(x<p.minx/1000.||x>=p.maxx/1000.||z<p.minz/1000.||z>=p.maxz/1000.)continue;
+        const auto a=(p.axis?p.minz:p.minx)/1000.,b=(p.axis?p.maxz:p.maxx)/1000.;
+        const auto g=(p.h1-p.h0)/1000./(b-a);
+        return {p.h0/1000.+((p.axis?z:x)-a)*g,p.axis?0:g,p.axis?g:0};
+    }
     const auto& t=s.terrain;
     if(t.nx<2||t.nz<2||t.heights.size()!=std::size_t(t.nx)*t.nz||t.cell<=0)return {};
     const double cell=t.cell/1000.,gx=(x-t.x/1000.)/cell,gz=(z-t.z/1000.)/cell;

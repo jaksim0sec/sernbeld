@@ -43,5 +43,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T2: verify primitive traversal event comparison and shared original rig math; remaining tall latch/climb, full production collision, original scene and appearance/skinning/motion/camera host integration."
+  "next": "SHARED-001/T2: integrate source-derived motion lab in both hosts, verify playable scene; next clothed rig rendering/pose, tall/mesh climb, production world and camera. Avoid isolated test expansion without playable feature."
 }

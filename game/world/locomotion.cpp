@@ -57,6 +57,14 @@ Candidate candidate(const Scene& s,V p,double dx,double dz,bool ground,bool swim
        (ground&&std::abs(t.height-f)<skin&&std::abs(p.y-terrain_at(s,p.x,p.z).height)<.04&&
         steep>grade&&dx*t.gx+dz*t.gz>1e-8)){
         const auto n=std::hypot(dx,dz);
+        for(const auto& r:s.patches){
+            if(q.x>=r.minx/1000.&&q.x<r.maxx/1000.&&q.z>=r.minz/1000.&&q.z<r.maxz/1000.&&t.height>p.y+maxrise+skin){
+                if(p.x<r.minx/1000.)return {q,{{-1,0,t.height-p.y,s.boxes.size()}}};
+                if(p.x>=r.maxx/1000.)return {q,{{1,0,t.height-p.y,s.boxes.size()}}};
+                if(p.z<r.minz/1000.)return {q,{{0,-1,t.height-p.y,s.boxes.size()}}};
+                if(p.z>=r.maxz/1000.)return {q,{{0,1,t.height-p.y,s.boxes.size()}}};
+            }
+        }
         return {q,{{steep>1e-6?-t.gx/steep:(n?-dx/n:0),steep>1e-6?-t.gz/steep:(n?-dz/n:0),
             std::max(skin,t.height-p.y),s.boxes.size()}}};
     }

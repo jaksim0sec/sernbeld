@@ -2,31 +2,33 @@ import {openAuthority} from './host.mjs';
 import factory from './generated/authority_preview.mjs';
 const status=document.querySelector('#status');
 try{
- const dir=new URL('./generated/',import.meta.url);
+ const dir=new URL('./generated/',import.meta.url),lab=new URL(location.href).searchParams.get('scene')==='lab';
+ const content=new URL(lab?'lab/':'./',dir),label=lab?'Original motion-lab subset':'V10 original GLB',saveKey='sernbeld.authority.preview.v1'+(lab?'.lab':'');
+ document.querySelector('#scene-switch').href=lab?'?scene=v10':'?scene=lab';document.querySelector('#scene-switch').textContent=lab?'Blacksmith':'Motion lab';
  const checked=async url=>{const r=await fetch(url);if(!r.ok)throw Error(url+' '+r.status);return r;};
- const [v,s,g]=await Promise.all([checked(new URL('three-gltf.part.js',dir)).then(r=>r.text()),checked(new URL('scene.txt',dir)).then(r=>r.text()),checked(new URL('blacksmith.glb',dir)).then(r=>r.arrayBuffer())]);
+ const [v,s,g]=await Promise.all([checked(new URL('three-gltf.part.js',dir)).then(r=>r.text()),checked(new URL('scene.txt',content)).then(r=>r.text()),checked(new URL(lab?'world.glb':'blacksmith.glb',content)).then(r=>r.arrayBuffer())]);
  const {T,Loader}=new Function(v+';return {T:three_module_exports,Loader:GLTFLoader};')();
  const host=await openAuthority(factory,s,g),scene=new T.Scene();scene.background=new T.Color('#a6b6b1');
  const render=new T.WebGLRenderer({antialias:true});render.setPixelRatio(Math.min(1.5,devicePixelRatio));document.body.prepend(render.domElement);
  const camera=new T.PerspectiveCamera(52,1,.05,100);
  scene.add(new T.HemisphereLight(0xffffff,0x8b8474,2));const sun=new T.DirectionalLight(0xfff0d5,2);sun.position.set(6,10,5);scene.add(sun);
  const model=await new Promise((resolve,reject)=>new Loader().parse(g,'',resolve,reject));scene.add(model.scene);
- let meshes=0;model.scene.traverse(o=>{if(o.isMesh)meshes++;});if(!meshes)throw Error('V10 contains no meshes');
- const ground=new T.Mesh(new T.PlaneGeometry(60,60),new T.MeshStandardMaterial({color:0x82927a}));ground.rotation.x=-Math.PI/2;scene.add(ground);
+ let meshes=0;model.scene.traverse(o=>{if(o.isMesh)meshes++;});if(!meshes)throw Error('World contains no meshes');
+ const ground=new T.Mesh(new T.PlaneGeometry(60,60),new T.MeshStandardMaterial({color:0x82927a}));ground.rotation.x=-Math.PI/2;if(!lab)scene.add(ground);
  // Explicit body collision marker, not a replacement character asset.
  const marker=new T.Mesh(new T.CylinderGeometry(.35,.35,1.72,24,1,true),new T.MeshBasicMaterial({color:0xffdd88,wireframe:true}));scene.add(marker);
  const keys=new Set();let sprint=false,jump=false,message='';
  addEventListener('keydown',e=>{keys.add(e.key.toLowerCase());if(e.code==='Space'&&!e.repeat){e.preventDefault();jump=true;}});
  addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));addEventListener('blur',()=>{keys.clear();jump=false;});
  for(const b of document.querySelectorAll('[data-key]')){b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add(b.dataset.key);};b.onpointerup=b.onpointercancel=()=>keys.delete(b.dataset.key);}
- document.querySelector('#run').onclick=()=>{sprint=!sprint;document.querySelector('#run').textContent=sprint?'Walk':'Run';};document.querySelector('#jump').onclick=()=>{jump=true;};document.querySelector('#save').onclick=()=>{try{localStorage.setItem('sernbeld.authority.preview.v1',host.save());message='Saved';}catch(e){message=String(e);}};document.querySelector('#load').onclick=()=>{try{message=host.restore(localStorage.getItem('sernbeld.authority.preview.v1')||'')?'Restored':'No compatible save';}catch(e){message=String(e);}};
+ document.querySelector('#run').onclick=()=>{sprint=!sprint;document.querySelector('#run').textContent=sprint?'Walk':'Run';};document.querySelector('#jump').onclick=()=>{jump=true;};document.querySelector('#save').onclick=()=>{try{localStorage.setItem(saveKey,host.save());message='Saved';}catch(e){message=String(e);}};document.querySelector('#load').onclick=()=>{try{message=host.restore(localStorage.getItem(saveKey)||'')?'Restored':'No compatible save';}catch(e){message=String(e);}};
  let last=performance.now(),acc=0;
  function frame(now){
   try{acc=Math.min(.1,acc+(now-last)/1000);last=now;let p=host.state();
    while(acc>=1/60){p=host.step(+keys.has('d')-+keys.has('a'),+keys.has('w')-+keys.has('s'),sprint||keys.has('shift'),jump);jump=false;acc-=1/60;}
    marker.position.set(p[0],p[1]+.86,p[2]);camera.position.set(p[0]+5,p[1]+5,p[2]+8);camera.lookAt(p[0],p[1]+1,p[2]);
    if(render.domElement.clientWidth!==innerWidth||render.domElement.clientHeight!==innerHeight){render.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();}
-   render.render(scene,camera);Object.assign(status.dataset,{ready:'true',meshes:String(meshes),tick:String(p[3]),x:String(p[0]),y:String(p[1]),z:String(p[2]),ground:String(p[8]),sp:String(p[9]),drawCalls:String(render.info.render.calls),message});status.textContent='V10 original GLB · C++/WASM · flat locomotion (diagnostic)\n'+p.slice(0,3).map(n=>n.toFixed(2)).join(', ')+' | SP '+p[9].toFixed(1)+' | tick '+p[3]+' | '+message;
+   render.render(scene,camera);Object.assign(status.dataset,{ready:'true',meshes:String(meshes),tick:String(p[3]),x:String(p[0]),y:String(p[1]),z:String(p[2]),ground:String(p[8]),swim:String(p[10]),slide:String(p[11]),mantle:String(p[12]),sp:String(p[9]),drawCalls:String(render.info.render.calls),message});status.textContent=label+' · C++/WASM · '+(p[12]?'mantle':p[11]?'slide':p[10]?'swim':p[8]?'ground':'air')+'\n'+p.slice(0,3).map(n=>n.toFixed(2)).join(', ')+' | SP '+p[9].toFixed(1)+' | tick '+p[3]+' | '+message;
    requestAnimationFrame(frame);
   }catch(e){status.dataset.ready='false';status.textContent=String(e);host.close();}
  }

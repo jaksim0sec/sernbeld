@@ -11,12 +11,15 @@ struct Heightfield {
     std::vector<std::int32_t> heights;
 };
 struct Water {std::int32_t minx,minz,maxx,maxz,surface;};
+struct SurfacePatch {std::int32_t minx,minz,maxx,maxz,h0,h1,axis;};
 struct Scene {
     std::string content;
     std::uint32_t asset_bytes=0;
     std::vector<Box> boxes;
     Heightfield terrain;
     std::vector<Water> water;
+    std::vector<SurfacePatch> patches;
+    std::int32_t spawn_x=0,spawn_z=6000;
 };
 bool read_scene(std::istream&,Scene&);
 bool validate_glb(std::istream&,std::uint32_t expected);

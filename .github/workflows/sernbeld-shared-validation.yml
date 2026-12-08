@@ -70,6 +70,7 @@ jobs:
         with:
           version: '3.1.64'
       - run: node content/worlds/prepare-authority.mjs
+      - run: node content/worlds/prepare-motion-lab.mjs
       - run: |
           set -euo pipefail
           cmake -S . -B native/shared-runtime/build/authority-native -DCMAKE_BUILD_TYPE=Release
@@ -84,6 +85,7 @@ jobs:
       - run: node native/shared-runtime/slice/generate.mjs
       - run: node tests/shared-runtime/legacy-locomotion.mjs
       - run: node tests/shared-runtime/traversal-surfaces.mjs
+      - run: node tests/shared-runtime/motion-lab.mjs
       - run: node content/worlds/prepare-rig.mjs
       - run: |
           set -euo pipefail
@@ -101,7 +103,9 @@ jobs:
         if: always()
         with:
           name: shared-authority-browser-evidence
-          path: native/shared-runtime/build/authority-browser.png
+          path: |
+            native/shared-runtime/build/authority-browser.png
+            native/shared-runtime/build/authority-motion-lab.png
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -132,6 +136,7 @@ jobs:
           gradle-version: '8.7'
       - run: sdkmanager 'platforms;android-34' 'ndk;27.2.12479018' 'cmake;3.22.1'
       - run: node content/worlds/prepare-authority.mjs
+      - run: node content/worlds/prepare-motion-lab.mjs
       - run: gradle -p platform/android assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
@@ -159,6 +164,7 @@ jobs:
           gradle-version: '8.7'
       - run: sdkmanager 'platforms;android-34' 'ndk;27.2.12479018' 'cmake;3.22.1'
       - run: node content/worlds/prepare-authority.mjs
+      - run: node content/worlds/prepare-motion-lab.mjs
       - run: gradle -p platform/android -PauthoritySmokeAbi=x86_64 assembleDebug assembleDebugAndroidTest --no-daemon
       - name: Enable KVM on the hosted runner
         run: |

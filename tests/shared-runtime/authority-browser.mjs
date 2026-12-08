@@ -48,4 +48,14 @@ try{
   assert.equal(errors.length,0,errors.join('\n'));
   await page.screenshot({path:resolve(root,'../authority-browser.png')});
   console.log('PASS real Chromium V10 mesh render, keyboard, held touch, jump, save/restore',JSON.stringify(await state()));
+  await page.locator('#scene-switch').click();
+  await page.waitForFunction(()=>document.querySelector('#status').dataset.ready==='true'&&location.search.includes('lab'),{},{timeout:60000});
+  const lab=await state();assert(lab.meshes>=20&&lab.drawCalls>2);
+  await page.keyboard.down('d');
+  await wait(x=>Number(document.querySelector('#status').dataset.x)>x+1.6,lab.x);await page.keyboard.up('d');
+  await page.keyboard.down('s');
+  await wait(()=>Number(document.querySelector('#status').dataset.y)>.4);await page.keyboard.up('s');
+  await page.screenshot({path:resolve(root,'../authority-motion-lab.png')});
+  assert.equal(errors.length,0,errors.join('\n'));
+  console.log('PASS Chromium authored lab rendering and ledge traversal',JSON.stringify(await state()));
 }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
