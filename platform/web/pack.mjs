@@ -1,4 +1,4 @@
-import {mkdirSync,copyFileSync,cpSync,readdirSync} from 'node:fs';
+import {mkdirSync,copyFileSync,cpSync,readFileSync} from 'node:fs';
 const root=new URL('../../',import.meta.url),build=new URL('native/shared-runtime/build/',root);
 const out=new URL('authority-preview-web/',build);
 mkdirSync(new URL('generated/',out),{recursive:true});
@@ -16,6 +16,8 @@ const copyAsset=p=>{const dest=new URL(p,out);mkdirSync(new URL('.',dest),{recur
 for(const p of ['assets/models/characters/studio-v1.json.gz','assets/models/characters/studio-v1.lod.json.gz','assets/models/clothing/runtime-bindings-v1.json.gz','assets/models/clothing/pants-v1/pants_male.json.gz','assets/models/clothing/pants-v1/pants_female.json.gz'])copyAsset(p);
 for(const body of ['male','female']){
  const base='assets/models/clothing/shirt-v1/'+body+'/';
- for(const file of readdirSync(new URL(base,root)))if(file==='runtime.json'||/^runtime\\.\\d+\\.part$/.test(file))copyAsset(base+file);
+ const manifest=JSON.parse(readFileSync(new URL(base+'runtime.json',root),'utf8'));
+ copyAsset(base+'runtime.json');
+ for(const file of manifest.parts){if(!/^runtime[.]\d+[.]part$/.test(file))throw Error('Invalid shirt part '+file);copyAsset(base+file);}
 }
 console.log('Web preview:',out.pathname);

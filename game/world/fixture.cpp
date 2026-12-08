@@ -16,7 +16,7 @@ bool read_scene(std::istream& in,Scene& out) {
         if((tag=="SBSCENE3"||tag=="SBSCENE4"||tag=="SBSCENE5")&&!(in>>b.climbable))return false;
         s.boxes.push_back(b);
     }
-    if(tag=="SBSCENE2"||tag=="SBSCENE3"||tag=="SBSCENE4"){
+    if(tag=="SBSCENE2"||tag=="SBSCENE3"||tag=="SBSCENE4"||tag=="SBSCENE5"){
         auto& t=s.terrain;
         if(!(in>>t.x>>t.z>>t.cell>>t.nx>>t.nz)||t.cell<10||t.cell>100000||
            t.nx<2||t.nz<2||t.nx>128||t.nz>128||std::uint64_t(t.nx)*t.nz>8192||

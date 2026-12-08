@@ -18,7 +18,7 @@ uint64_t join(uint32_t lo,uint32_t hi) {return uint64_t(lo)|(uint64_t(hi)<<32);}
 }
 extern "C" int sb_open(const char* scene,size_t scene_len,const void* glb,size_t glb_len,
                         uint32_t seed_lo,uint32_t seed_hi,uint32_t secret_lo,uint32_t secret_hi) {
-    if(!scene||!glb||!scene_len||scene_len>65536||glb_len>32u*1024*1024)return 0;
+    if(!scene||!glb||!scene_len||scene_len>16u*1024*1024||glb_len>32u*1024*1024)return 0;
     MemoryInput sbuf(scene,scene_len),gbuf(glb,glb_len);
     std::istream si(&sbuf),gi(&gbuf);sb::Scene definition;
     if(!sb::read_scene(si,definition)||glb_len!=definition.asset_bytes||!sb::validate_glb(gi,definition.asset_bytes))return 0;
@@ -36,7 +36,7 @@ extern "C" const double* sb_state() {
     state[3]=double(session->tick());state[4]=double(session->revision());
     const auto& m=session->movement();
     state[0]=m.x/1000000.;state[1]=m.y/1000000.;state[2]=m.z/1000000.;
-    state[5]=m.vx/1000000.;state[6]=m.vy/1000000.;state[7]=m.vz/1000000.;state[8]=m.ground?1:0;state[9]=m.stamina/120.;state[10]=m.swimming?1:0;state[11]=m.sliding?1:0;state[12]=m.mantle.source?1:0;
+    state[5]=m.vx/1000000.;state[6]=m.vy/1000000.;state[7]=m.vz/1000000.;state[8]=m.ground?1:0;state[9]=m.stamina/120.;state[10]=m.swimming?1:0;state[11]=m.sliding?1:0;state[12]=m.climb.source?2:m.mantle.source?1:0;
     return state;
 }
 extern "C" const char* sb_save() {

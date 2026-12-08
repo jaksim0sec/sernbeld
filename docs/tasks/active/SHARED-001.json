@@ -43,5 +43,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T2: native original character and real triangle mesh collision integrated; verify source export, Web/Android presentation and original mesh blocking. Next tall/mesh traversal contacts and authored production world/camera."
+  "next": "SHARED-001/T2: native Studio presentation, source-derived static mesh collision and primitive tall climb implemented; direct integration verification and original mesh traversal/anchor IK/production world-camera remain."
 }

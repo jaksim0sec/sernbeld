@@ -161,6 +161,6 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
             val error=GL.glGetError()
             if(error!=GL.GL_NO_ERROR){ready=false;status("Authority GL draw failed: "+error);return}
         }
-        if(now>nextStatus){status(((if(lab)"Original motion-lab subset" else "Original V10 geometry")+" / C++ authority / "+(if(p[12]>0)"mantle" else if(p[11]>0)"slide" else if(p[10]>0)"swim" else "ground/air")+(if(studio!=null)" / Studio 47 bones "+studio!!.meshCount+" meshes" else "")+" | pos %.2f %.2f %.2f | tick %.0f | SP %.1f | %s").format(java.util.Locale.ROOT,x,y,z,p[3],p[9],message));nextStatus=now+250_000_000L}
+        if(now>nextStatus){status(((if(lab)"Original motion-lab subset" else "Original V10 geometry")+" / C++ authority / "+(if(p[12]==2.0)"climb" else if(p[12]>0)"mantle" else if(p[11]>0)"slide" else if(p[10]>0)"swim" else "ground/air")+(if(studio!=null)" / Studio 47 bones "+studio!!.meshCount+" meshes" else "")+" | pos %.2f %.2f %.2f | tick %.0f | SP %.1f | %s").format(java.util.Locale.ROOT,x,y,z,p[3],p[9],message));nextStatus=now+250_000_000L}
     }
 }

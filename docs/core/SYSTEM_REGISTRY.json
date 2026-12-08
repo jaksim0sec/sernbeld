@@ -345,6 +345,11 @@
           "criterion": "Direct legacy steep slide and primitive mantle",
           "result": "PASS",
           "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47977000265"
+        },
+        {
+          "criterion": "Tall primitive wall latch/crest and drop/save",
+          "result": "NOT RUN",
+          "evidence": "tests/shared-runtime/authority.cpp"
         }
       ]
     },
@@ -461,6 +466,11 @@
           "criterion": "Native original clothed Studio GPU presentation with sampled legacy locomotion",
           "result": "NOT RUN",
           "evidence": "content/worlds/prepare-studio-presentation.mjs and Android Activity smoke"
+        },
+        {
+          "criterion": "Original Studio export and native APK packaging",
+          "result": "PASS",
+          "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47979428247 (2c3169d; runtime not verified)"
         }
       ]
     },

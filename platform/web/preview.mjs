@@ -31,7 +31,7 @@ try{
    const pose=studio?.update(p,frameDt)??0;
    marker.position.set(p[0],p[1]+.86,p[2]);camera.position.set(p[0]+5,p[1]+5,p[2]+8);camera.lookAt(p[0],p[1]+1,p[2]);
    if(render.domElement.clientWidth!==innerWidth||render.domElement.clientHeight!==innerHeight){render.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();}
-   render.render(scene,camera);Object.assign(status.dataset,{ready:'true',rig:String(studio?.actor.bones.length??0),clothed:String(studio?1:0),pose:String(pose),meshes:String(meshes),tick:String(p[3]),x:String(p[0]),y:String(p[1]),z:String(p[2]),ground:String(p[8]),swim:String(p[10]),slide:String(p[11]),mantle:String(p[12]),sp:String(p[9]),drawCalls:String(render.info.render.calls),message});status.textContent=label+' · C++/WASM · '+(p[12]?'mantle':p[11]?'slide':p[10]?'swim':p[8]?'ground':'air')+'\n'+p.slice(0,3).map(n=>n.toFixed(2)).join(', ')+' | SP '+p[9].toFixed(1)+' | tick '+p[3]+' | '+message;
+   render.render(scene,camera);Object.assign(status.dataset,{ready:'true',rig:String(studio?.actor.bones.length??0),clothed:String(studio?1:0),pose:String(pose),meshes:String(meshes),tick:String(p[3]),x:String(p[0]),y:String(p[1]),z:String(p[2]),ground:String(p[8]),swim:String(p[10]),slide:String(p[11]),mantle:String(p[12]),sp:String(p[9]),drawCalls:String(render.info.render.calls),message});status.textContent=label+' · C++/WASM · '+(p[12]===2?'climb':p[12]?'mantle':p[11]?'slide':p[10]?'swim':p[8]?'ground':'air')+'\n'+p.slice(0,3).map(n=>n.toFixed(2)).join(', ')+' | SP '+p[9].toFixed(1)+' | tick '+p[3]+' | '+message;
    requestAnimationFrame(frame);
   }catch(e){status.dataset.ready='false';status.textContent=String(e);host.close();}
  }

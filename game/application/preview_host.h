@@ -4,7 +4,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-// One local preview session. Serialized calls. State: metres x/y/z, tick, revision, vx/vy/vz, grounded, stamina, swimming, sliding, mantle active.
+// One local preview session. Serialized calls. State: metres x/y/z, tick, revision, vx/vy/vz, grounded, stamina, swimming, sliding, traversal (0 none, 1 mantle, 2 climb).
 // Diagnostic ABI limits tick/revision to 32 bits; core is 64-bit.
 int sb_open(const char* scene,size_t scene_len,const void* glb,size_t glb_len,
             uint32_t seed_lo,uint32_t seed_hi,uint32_t secret_lo,uint32_t secret_hi);

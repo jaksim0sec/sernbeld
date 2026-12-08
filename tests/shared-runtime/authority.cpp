@@ -41,10 +41,12 @@ int main(int argc,char** argv) {
     for(int i=0;i<90;++i){CHECK(moving.step({1,moving.tick(),0,0,false})==Result::accepted);CHECK(replay.step({1,replay.tick(),0,0,false})==Result::accepted);}
     CHECK(moving.save()==replay.save());CHECK(moving.movement().ground);
     // Compatibility with prototype SBSAVE1; old position survives, velocity restarts.
-    auto v3=initial.substr(0,initial.rfind('\n',initial.size()-2)+1);
+    auto v4=initial.substr(0,initial.rfind('\n',initial.size()-2)+1);
+    auto v3=v4.substr(0,v4.rfind('\n',v4.size()-2)+1);
     auto v1=v3.substr(0,v3.rfind('\n',v3.size()-2)+1);v1.replace(0,7,"SBSAVE1");
     Session migrated(scene,0,0);CHECK(migrated.restore(v1));CHECK(migrated.find(1)->z==6000);
-    auto v2=mid.substr(0,mid.rfind('\n',mid.size()-2)+1);v2.replace(0,7,"SBSAVE2");v2.erase(v2.size()-3,2);
+    auto old4=mid.substr(0,mid.rfind('\n',mid.size()-2)+1);
+    auto v2=old4.substr(0,old4.rfind('\n',old4.size()-2)+1);v2.replace(0,7,"SBSAVE2");v2.erase(v2.size()-3,2);
     Session oldMotion(scene,0,0);CHECK(oldMotion.restore(v2));CHECK(oldMotion.save()==mid);
     Scene pool=scene;pool.boxes.clear();pool.content=std::string(64,'a');
     pool.terrain={-10000,-10000,2000,16,16,std::vector<std::int32_t>(256,-3000)};
@@ -85,6 +87,18 @@ int main(int argc,char** argv) {
     Session slider(steep,42,91);bool sliding=false;
     for(int i=0;i<90;++i){CHECK(slider.step({1,slider.tick(),0,0,false})==Result::accepted);sliding|=slider.movement().sliding;}
     CHECK(sliding&&slider.movement().x< -100000);std::cout<<"PASS T2 slide "<<slider.save();
+    Scene wall=scene;wall.content=std::string(64,'d');wall.boxes={{550,0,4500,4550,6000,7500,true}};
+    Session tall(wall,42,91);bool grabbed=false,crest=false;int tick=0;
+    for(;tick<1000;++tick){
+        bool jump=tick==5;CHECK(tall.step({1,tall.tick(),1000,0,false,jump})==Result::accepted);
+        if(tall.movement().climb.source&&!grabbed){
+            grabbed=true;auto saved=tall.save();Session copy(wall,0,0);CHECK(copy.restore(saved));CHECK(copy.save()==saved);
+        }
+        if(tall.movement().ground&&tall.find(1)->y==6000){crest=true;break;}
+    }
+    CHECK(grabbed&&crest&&tall.movement().stamina<12000);std::cout<<"PASS T2 tall wall latch, climb, crest "<<tall.save();
+    Session dropped(wall,42,91);for(int i=0;i<95;++i)CHECK(dropped.step({1,dropped.tick(),1000,0,false,i==5})==Result::accepted);
+    CHECK(dropped.movement().climb.source);CHECK(dropped.step({1,dropped.tick(),-1000,0,false})==Result::accepted);CHECK(!dropped.movement().climb.source&&dropped.movement().vy<0);
     auto snapshot=a.save();Session restored(scene,0,0);
     CHECK(restored.restore(snapshot));CHECK(restored.save()==snapshot);
     CHECK(restored.draw(3,2)==a.draw(3,2));

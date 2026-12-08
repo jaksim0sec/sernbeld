@@ -173,7 +173,99 @@ bool begin_mantle(const Scene& s,Locomotion& m,V p,double dx,double dz,bool inte
     }
     if(!best.source)return false;
     m.x=quant(p.x);m.y=quant(p.y);m.z=quant(p.z);
-    m.vx=m.vy=m.vz=0;m.ground=m.swimming=m.sliding=false;m.mantle=best;return true;
+    m.vx=m.vy=m.vz=0;m.ground=m.swimming=m.sliding=false;m.mantle=best;m.grab=0;return true;
+}
+// Legacy primitive-wall latch and sequential climbs. Explicit grab intent
+// is required for tall walls; each action checks two hands/two feet, body
+// clearance and a bounded path before it can commit.
+V face_normal(unsigned face){return {face==0?-1.:face==1?1.:0.,0,face==2?-1.:face==3?1.:0.};}
+V face_point(const Aabb& b,unsigned face,V p){auto n=face_normal(face);return {n.x<0?b.x0:n.x>0?b.x1:p.x,p.y,n.z<0?b.z0:n.z>0?b.z1:p.z};}
+V climb_body(const Climb& c,double t){
+    auto u=c.ticks==18?ease(0,1,t):ease(.26,1,t);
+    return {(c.x+(c.tx-c.x)*u)/micro,(c.y+(c.ty-c.y)*u)/micro,(c.z+(c.tz-c.z)*u)/micro};
+}
+bool holds(const Aabb& b,unsigned face,V p,unsigned lead){
+    const auto n=face_normal(face),f=face_point(b,face,p);
+    const auto gap=(p.x-f.x)*n.x+(p.z-f.z)*n.z;
+    if(std::abs(gap-.368)>skin)return false;
+    for(int side:{-1,1}){
+        const double reach=1.46+((side==(lead?1:-1))?.12:-.10);
+        const double hand=std::min(p.y+reach,b.y1-.03);
+        const double foot=std::max(p.y+((side==(lead?1:-1))?.15:.36),std::min(b.y0+.03,p.y+.45));
+        if(hand<b.y0||hand<p.y+.72||foot>b.y1-.002||foot<b.y0)return false;
+        const auto inside=[&](double lateral){auto x=f.x+n.z*lateral,z=f.z-n.x*lateral;
+            return x>=b.x0-skin&&x<=b.x1+skin&&z>=b.z0-skin&&z<=b.z1+skin;};
+        if(!inside(side*.195)||!inside(side*.110))return false;
+    }
+    return true;
+}
+bool climb_path(const Scene& s,const Climb& c){
+    if(!c.source||c.source>s.boxes.size()||!s.boxes[c.source-1].climbable||c.face>3||c.lead>1||c.boost>1||
+       (c.ticks!=18&&c.ticks!=28&&c.ticks!=21)||c.elapsed>c.ticks)return false;
+    auto b=metres(s.boxes[c.source-1]);V a{unquant(c.x),unquant(c.y),unquant(c.z)},z{unquant(c.tx),unquant(c.ty),unquant(c.tz)};
+    if(!holds(b,c.face,z,c.lead))return false;
+    if(c.ticks==18){auto n=face_normal(c.face),f=face_point(b,c.face,a);auto gap=(a.x-f.x)*n.x+(a.z-f.z)*n.z;
+        if(gap<radius-skin||gap>radius+.19+skin||std::abs(z.y-a.y)>skin||std::hypot(z.x-a.x,z.z-a.z)>.21)return false;
+    }else{
+        if(!holds(b,c.face,a,1-c.lead)||std::hypot(z.x-a.x,z.z-a.z)>.301||std::abs(z.y-a.y)>(c.boost?.451:.301))return false;
+    }
+    for(unsigned i=0;i<=c.ticks*2;++i)if(!clear_body(s,climb_body(c,double(i)/(c.ticks*2))))return false;
+    return true;
+}
+bool latch(const Scene& s,Locomotion& m,V p,double dx,double dz){
+    if(m.exhausted||m.sliding)return false;
+    auto mag=std::hypot(dx,dz);if(mag<=.24)return false;dx/=mag;dz/=mag;
+    Climb best;double closest=1e9;
+    for(size_t i=0;i<s.boxes.size();++i){
+        if(!s.boxes[i].climbable)continue;auto b=metres(s.boxes[i]);
+        if(b.y1-p.y<=body+.002||b.y0>p.y+.42)continue;
+        for(unsigned face=0;face<4;++face){
+            auto n=face_normal(face),f=face_point(b,face,p);auto gap=(p.x-f.x)*n.x+(p.z-f.z)*n.z;
+            if(gap<radius-skin||gap>radius+.19||gap>=closest||-(dx*n.x+dz*n.z)<.40)continue;
+            Climb c{std::uint32_t(i+1),face,0,18,0,0,quant(p.x),quant(p.y),quant(p.z),quant(f.x+n.x*.368),quant(p.y),quant(f.z+n.z*.368)};
+            if(climb_path(s,c)){best=c;closest=gap;}
+        }
+    }
+    if(!best.source)return false;
+    m.climb=best;m.grab=0;m.ground=m.swimming=m.sliding=false;m.vx=m.vy=m.vz=0;return true;
+}
+void release_climb(Locomotion& m){
+    auto n=face_normal(m.climb.face);m.climb={};m.climb_drain=0;m.grab=0;m.vx=quant(n.x*.9);m.vz=quant(n.z*.9);m.vy=-250000;
+}
+void advance_climb(const Scene& s,Locomotion& m,Move cmd){
+    auto& c=m.climb;auto n=face_normal(c.face);
+    const double dx=cmd.x/1000.,dz=-cmd.z/1000.,up=-(dx*n.x+dz*n.z),side=dx*n.z-dz*n.x;
+    const bool wantBoost=cmd.jump||m.climb_drain>0;
+    if(cmd.jump)m.climb_drain=48;else if(m.climb_drain>0)--m.climb_drain;
+    if(up<-.65&&-up>std::abs(side)&&!wantBoost){release_climb(m);return;}
+    // 6.5 stamina/s = 13 units/tick in the existing 1/120 SP unit.
+    m.stamina=std::max(0,m.stamina-13);m.wait=48;
+    if(!m.stamina){m.exhausted=true;release_climb(m);return;}
+    if(c.elapsed<c.ticks){
+        ++c.elapsed;auto p=climb_body(c,double(c.elapsed)/c.ticks);
+        if(!clear_body(s,p)){release_climb(m);return;}
+        m.x=quant(p.x);m.y=quant(p.y);m.z=quant(p.z);
+        if(c.elapsed<c.ticks)return;
+    }
+    if(std::abs(up)<=.20&&std::abs(side)<=.20&&!wantBoost)return;
+    const V p{unquant(m.x),unquant(m.y),unquant(m.z)};const auto b=metres(s.boxes[c.source-1]);
+    if((up>.20||wantBoost)&&b.y1-p.y<=1.53&&b.y1-p.y>=.20){
+        // Crest is the same fully validated original mantle path.
+        auto old=c;c={};
+        if(begin_mantle(s,m,p,-n.x,-n.z,true)){m.climb_drain=0;return;}
+        c=old;
+    }
+    const bool boost=wantBoost&&up>=-.20&&m.stamina>1225;
+    const double amount=boost?.45:.30;
+    const double mag=std::hypot(up,side);
+    const double rise=boost?amount:std::abs(up)>.20?amount*up/std::max(.20,mag):0.;
+    const double across=boost?0.:std::abs(side)>.20?.30*side/std::max(.20,mag):0.;
+    if(std::abs(rise)<1e-6&&std::abs(across)<1e-6)return;
+    for(double factor:{1.,.6666666667,.4}){
+        V to{p.x+n.z*across*factor,p.y+rise*factor,p.z-n.x*across*factor};
+        Climb next{c.source,c.face,0,boost?21u:28u,1-c.lead,boost?1u:0u,quant(p.x),quant(p.y),quant(p.z),quant(to.x),quant(to.y),quant(to.z)};
+        if(climb_path(s,next)){if(boost){m.stamina-=960;m.climb_drain=0;}c=next;return;}
+    }
 }
 void advance_mantle(const Scene& s,Locomotion& m){
     auto& a=m.mantle;
@@ -207,11 +299,23 @@ bool valid_mantle(const Scene& s,const Locomotion& m){
     auto p=mantle_body(a,a.elapsed*dt/duration(a));
     return std::abs(m.x-quant(p.x))<=1&&std::abs(m.y-quant(p.y))<=1&&std::abs(m.z-quant(p.z))<=1;
 }
+bool valid_climb(const Scene& s,const Locomotion& m){
+    const auto& c=m.climb;
+    if(m.grab>36||m.climb_drain<0||m.climb_drain>48)return false;
+    if(!c.source)return !c.face&&!c.elapsed&&!c.ticks&&!c.lead&&!c.boost&&!c.x&&!c.y&&!c.z&&!c.tx&&!c.ty&&!c.tz&&!m.climb_drain;
+    if(m.mantle.source||m.ground||m.swimming||m.sliding||m.vx||m.vy||m.vz||m.grab||!climb_path(s,c))return false;
+    auto p=climb_body(c,double(c.elapsed)/c.ticks);
+    return std::abs(m.x-quant(p.x))<=1&&std::abs(m.y-quant(p.y))<=1&&std::abs(m.z-quant(p.z))<=1;
+}
 void advance_locomotion(const Scene& s,Locomotion& m,Move cmd){
+    if(m.climb.source){advance_climb(s,m,cmd);return;}
     if(m.mantle.source){advance_mantle(s,m);return;}
     V p{unquant(m.x),unquant(m.y),unquant(m.z)},v{unquant(m.vx),unquant(m.vy),unquant(m.vz)};
     const double rawx=cmd.x/1000.,rawz=cmd.z/1000.,mag=std::hypot(rawx,rawz);
-    if(cmd.jump&&begin_mantle(s,m,p,rawx,-rawz,true))return;
+    if(mag<=.24||(!cmd.jump&&m.ground&&!m.sliding))m.grab=0;
+    else if(m.grab)--m.grab;
+    if(cmd.jump&&mag>.24)m.grab=36;
+    if(m.grab&&(begin_mantle(s,m,p,rawx,-rawz,true)||latch(s,m,p,rawx,-rawz))){m.grab=0;return;}
     const bool running=cmd.run&&mag>.1&&(m.swimming||!m.exhausted);
     const double speed=m.swimming?(running?3.6:2.6):(running?7.5:2.6),n=std::max(1.,mag);
     // 1-exp(-12/60) ground / 1-exp(-2.5/60) air, explicitly fixed at 60Hz.
