@@ -1,5 +1,17 @@
 # 모델 에셋·월드 제작
 
+## 현재 공용 제작·검증 절차
+
+1. A01/A02/A03/A04/F01 기준으로 [건축 아트 계약](../contracts/ARCHITECTURE_BROKEN_COLOR.md), [산출물 계약](../contracts/DELIVERABLES.md), [자산 원장](../core/ASSET_PRESERVATION.md)을 확인한다. 승인 원본·제작 출처·배치 의미·단위·축·피벗·LOD·충돌 정책을 지정한다.
+2. 기존 HTML/Three [assets.html](../../tools/dev/assets.html)은 제작/프리뷰 도구다. GLB/압축·재질·원본 형상 검토 후 exporter로 공용 manifest와 정의를 생성한다. 제작 환경은 게임 코어의 의존성이 아니다.
+3. 실제 월드에 안정 ID로 등록하고 지역/동선/충돌/출입/시설/저장을 권위 시스템에 연결한다. 렌더와 충돌의 좌표를 일치시킨다. 퇴역 카엘 자동 복원 금지.
+4. 원본 해시·참조·생성물, 실제 이동·충돌, Web/Android 시각 비교와 기기 성능을 별도 기록한다.
+
+## 기존 웹 제작 절차 — 계승 원본 및 비교 명령
+
+아래는 분기 시점 제작 환경 및 검증 명령을 보존한 기록이다. 실제 제작/기존 웹 비교에 사용하되 새 공용 런타임의 필수 실행 의존성이나 완료 판정으로 사용하지 않는다. [검증 정책](../validation/VALIDATION_POLICY.md)을 따른다.
+
+
 1. 건축물은 [Broken-color Oil 건축 아트 계약](../contracts/ARCHITECTURE_BROKEN_COLOR.md)을 먼저 확인한다. 승인 원본·공용 재질·조명·동선 검증을 계승한다.
 2. [아트 방향과 세계관](../../세른벨드_게임_컨셉_종합.md#2-아트-디렉션과-세계의-분위기), [기존 선례](../references/INDEX.md), [산출물 계약](../contracts/DELIVERABLES.md)을 확인한다. 생태는 환경, 분포, 우점종과 플레이어가 알아차리는 방식을 먼저 정한다. 이미지, 원본 모델, 적용된 런타임은 개별 상태로 기록한다.
 3. 정적 월드의 미터 단위, Y 위, 배치 피벗을 사용한다. 기존 카엘 GLB는 런타임에 보정이 있는 선례라 새 에셋에 보정값을 복제하지 않는다. 설치·압축 형식은 [카엘 로더](../../src/gameplay/gameplay.part.js)의 `createCutstoneBridge`를 참조한다.

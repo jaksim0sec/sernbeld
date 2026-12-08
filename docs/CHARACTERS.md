@@ -1,5 +1,12 @@
 # Character assets and canonical skin
 
+## sernbeld_main 적용 경계
+
+B02/B04/E04/F01. 원본 남녀 studio-v1, 47본/30 얼굴 조절, 팔레트·피부/외형 프리셋·LOD·의상 바인딩과 프로필 형식을 보존한다. 구형 여성 원본도 유지하되 현재 권위 모델로 승격하지 않는다. HTML/Three 스튜디오는 제작/검수 환경이며 생성 자료와 포즈 의미를 공용 exporter 및 런타임에 연결한다. WebGL 한도 및 PWA는 기존 백엔드의 구현/검증 결과다.
+
+아래 원래 기록의 수치·승인·검증 범위는 그대로 계승한다. 기존 플랫폼 경로/API는 해당 환경의 비교 구현·증거에 한정한다. 위 공용 적용 경계가 신규 실행에 우선한다.
+
+
 Character resources are separate from world shaders and from the monolithic running `game.js`.
 
 For current player and NPC work start at [Active character runtime](#active-character-runtime) and the [rig contract](contracts/CHARACTER_RIG.md). The registered female asset below is the earlier standalone model.

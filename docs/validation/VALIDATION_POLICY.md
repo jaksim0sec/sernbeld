@@ -1,5 +1,12 @@
 # 검증과 통합
 
+## sernbeld_main 적용 경계
+
+V1~V5 및 PASS/FAIL/PARTIAL/NOT RUN, 승인 분리를 유지한다. 공용 데이터/계약은 Linux Native·WASM 비교, 필요 시 ARM64 실행으로 검증한다. 실제 Web/Android 그래픽·입력·저장·앱 수명, S22 성능은 별도 게이트다. 현재 통합 기준은 sernbeld_main이며 [독립 CI](../../.github/workflows/sernbeld-shared-validation.yml)를 사용한다. 기존 main의 브라우저 테스트·Pages 배포는 기존 웹 변경/비교에만 적용한다.
+
+아래 원래 기록의 수치·승인·검증 범위는 그대로 계승한다. 기존 플랫폼 경로/API는 해당 환경의 비교 구현·증거에 한정한다. 위 공용 적용 경계가 신규 실행에 우선한다.
+
+
 | 단계 | 입증 대상 | 실행 예 |
 | --- | --- | --- |
 | V1 데이터 | 산출물 형식, 원본 재현, 생성물 동기화 | `node tools/verify.mjs build`, 의상 원본 검사 |
