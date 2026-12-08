@@ -1,0 +1,114 @@
+// Build-time adapter of the canonical Studio, not a second character authoring source.
+// Export original indexed geometry, coverage, palette influences and sampled
+// bone transforms; Android performs actual GPU skinning, not vertex-frame playback.
+import assert from 'node:assert/strict';
+import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {loadStudioSource,loadStudioLod} from '../../src/entities/character/studio-source.js';
+import {createStudioGeometry} from '../../src/entities/character/studio-geometry.js';
+import {createStudioModel} from '../../src/entities/character/studio-model.js';
+import {normalizeStudioCharacter} from '../../src/entities/character/appearance.js';
+import {animatePlayer,strideLength} from '../../src/entities/character/avatar-motion.js';
+const root=new URL('../../',import.meta.url),out=new URL('native/shared-runtime/build/authority-content/lab/',root);
+globalThis.fetch=async input=>{
+ const url=new URL(input);if(url.protocol!=='file:')throw Error('Unexpected exporter request '+url);
+ url.search='';try{return new Response(readFileSync(url));}catch(e){return new Response(String(e),{status:404});}
+};
+const T=new Function(readFileSync(new URL('src/vendor/three-gltf.part.js',root),'utf8')+';return three_module_exports;')();
+const [source,lod]=await Promise.all([loadStudioSource(),loadStudioLod()]);
+assert(source.garmentBakes&&lod,'Canonical garment/LOD sidecars required');source.lod=lod;
+const actor=createStudioModel(T,createStudioGeometry(source),normalizeStudioCharacter(),{clothing:true});
+assert.equal(actor.bones.length,47);assert(actor.clothing.getEquipped('top')&&actor.clothing.getEquipped('pants'));
+actor.setLOD(1);actor.group.updateMatrixWorld(true);
+const objects=[];actor.group.traverse(o=>{if(o.isMesh&&o.visible)objects.push(o);});
+const v=new T.Vector3(),q=new T.Quaternion(),scale=new T.Vector3(),tmp=new T.Matrix4(),inverse=new T.Matrix4();
+const meshes=objects.map(o=>{
+ const g=o.geometry,a=g.attributes,binding=o.userData.garmentBinding,body=o===actor.mesh;
+ assert(body||binding||o===actor.hair?.mesh,'Unexpected presentation mesh '+o.name);
+ assert(g.index&&a.position&&a.normal);
+ const mode=body?0:binding?1:2,blend=binding?.poseLinearBlend??0,palette=body?47:binding?binding.boneIds.length:1;
+ const model=o.matrixWorld.clone(),vertex=[],indices=Array.from(g.index.array);
+ const skin=o.material.uniforms.uSkinLight?.value,solid=o.material.uniforms.uColor?.value??o.material.uniforms.uHair?.value;
+ // Compact LOD vertices instead of uploading the full source vertex buffer.
+ const remap=new Map(),ix=[];
+ for(const i of indices){
+  if(!remap.has(i)){
+   remap.set(i,remap.size);
+   const color=body?(a.aSkin.getX(i)>.5?skin:new T.Color().fromBufferAttribute(a.color,i)):
+      a.aColor?new T.Color().fromBufferAttribute(a.aColor,i):solid??new T.Color(0xffffff);
+   const cover=body?a.aClothCover.getX(i):a.aLayerCover&&o.material.uniforms.uLayerCover?.value>.5?a.aLayerCover.getX(i):0;
+   const j=body?a.skinIndex:binding?a.aJoint:null,w=body?a.skinWeight:binding?a.aWeight:null;
+   const extraJ=a.aJointExtra,extraW=a.aWeightExtra;
+   const ids=[],weights=[];
+   for(let k=0;k<8;k++){
+    const joint=k<4?j:extraJ,weight=k<4?w:extraW,kk=k%4;
+    ids.push(joint?joint.array[i*4+kk]:0);
+    weights.push(weight?weight.array[i*4+kk]/(weight.normalized?255:1):k===0&&!j?1:0);
+   }
+   assert(ids.every(id=>id>=0&&id<palette));
+   vertex.push(a.position.getX(i),a.position.getY(i),a.position.getZ(i),color.r,color.g,color.b,cover,...ids,...weights);
+  }
+  ix.push(remap.get(i));
+ }
+ assert(vertex.every(Number.isFinite));assert(ix.length%3===0);
+ model.decompose(v,q,scale);assert(Math.abs(scale.x-scale.y)<1e-6&&Math.abs(scale.x-scale.z)<1e-6);
+ // Body and garments retain their authored local coordinate system; model
+ // transform is static. Hair is a rigid mesh attached to the head.
+ const base=mode===2?new T.Matrix4():model;
+ return {o,body,binding,mode,blend,palette,vertex,ix,base,restWorld:model,frames:[]};
+});
+assert(meshes.some(m=>m.body)&&meshes.filter(m=>m.binding).length>=3);
+function dq(matrix){
+ matrix.decompose(v,q,scale);q.normalize();
+ assert(Math.abs(scale.x-1)<1e-4&&Math.abs(scale.y-1)<1e-4&&Math.abs(scale.z-1)<1e-4,'non-rigid skin matrix');
+ return [q.x,q.y,q.z,q.w,.5*(v.x*q.w+v.y*q.z-v.z*q.y),.5*(-v.x*q.z+v.y*q.w+v.z*q.x),.5*(v.x*q.y-v.y*q.x+v.z*q.w),-.5*(v.x*q.x+v.y*q.y+v.z*q.z)];
+}
+function capture(m){
+ const o=m.o;
+ if(m.body){
+   actor.skeleton.update();
+   const inv=o.matrixWorld.clone().invert();
+   return actor.bones.flatMap((b,i)=>dq(tmp.copy(inv).multiply(b.matrixWorld).multiply(actor.skeleton.boneInverses[i]).multiply(o.bindMatrix)));
+ }
+ if(m.binding){
+   o.userData.updateGarmentPose();
+   const {uGarmentReal,uGarmentDual}=o.material.uniforms;
+   return uGarmentReal.value.flatMap((r,i)=>[...r.toArray(),...uGarmentDual.value[i].toArray()]);
+ }
+ // Hair has constant authored scale; use the rest world matrix as base and
+ // apply the bone delta in that frame.
+ return dq(tmp.copy(m.restWorld).invert().multiply(o.matrixWorld));
+}
+for(const m of meshes)if(m.mode===2)m.base=m.restWorld;
+const clips=[
+ {speed:0,ground:true,swim:false,slide:false,duration:2.4},
+ {speed:2.6,ground:true,swim:false,slide:false,duration:strideLength(2.6)/2.6},
+ {speed:7.5,ground:true,swim:false,slide:false,duration:strideLength(7.5)/7.5},
+ {speed:2.6,ground:false,swim:true,slide:false,duration:2*Math.PI/(2.2+1.25)},
+ {speed:2.6,ground:false,swim:false,slide:false,duration:.58},
+ {speed:4,ground:false,swim:false,slide:true,duration:.9}
+];
+const count=32,dt=1/60;
+for(const clip of clips){
+ actor._schoolyardMotion=null;actor.phase=0;
+ const player={vel:{x:0,y:clip.ground||clip.swim?0:-1,z:clip.speed},onGround:clip.ground,swimming:clip.swim,pitch:0,yaw:0,keyboardSteering:false,slide:clip.slide?{ux:0,uz:-1,k:2}:null,stepRise:0};
+ for(let i=0;i<120;i++)animatePlayer(actor,dt,i*dt,player,null,{}, {runSpeed:7.5,gaitSpeed:clip.speed});
+ actor.phase=0;
+ for(let i=0;i<count;i++){
+  const step=clip.duration/count;
+  animatePlayer(actor,step,2+i*step,player,null,{}, {runSpeed:7.5,gaitSpeed:clip.speed});
+  actor.group.updateMatrixWorld(true);
+  for(const m of meshes){const values=capture(m);assert.equal(values.length,m.palette*8);assert(values.every(Number.isFinite));m.frames.push(...values);}
+ }
+}
+const chunks=[],u=n=>{const b=Buffer.alloc(4);b.writeUInt32LE(n);chunks.push(b);},floats=values=>{const b=Buffer.alloc(values.length*4);values.forEach((x,i)=>b.writeFloatLE(x,i*4));chunks.push(b);};
+chunks.push(Buffer.from('SBAV1\0\0\0'));u(meshes.length);u(clips.length);u(count);u(47);floats(clips.map(c=>c.duration));
+for(const m of meshes){
+ u(m.mode);u(m.palette);u(m.vertex.length/23);u(m.ix.length);floats([m.blend]);floats(m.base.elements);
+ floats(m.vertex);const ix=Buffer.alloc(m.ix.length*4);m.ix.forEach((x,i)=>ix.writeUInt32LE(x,i*4));chunks.push(ix);floats(m.frames);
+}
+const bytes=Buffer.concat(chunks);mkdirSync(out,{recursive:true});writeFileSync(new URL('studio-preview.bin',out),bytes);
+const hash=x=>createHash('sha256').update(x).digest('hex');
+writeFileSync(new URL('studio-preview.json',out),JSON.stringify({source:'studio-v1',body:actor.profile.body,bones:47,sourceSha256:hash(readFileSync(new URL('assets/models/characters/studio-v1.json.gz',root))),sha256:hash(bytes),meshes:meshes.map(m=>({name:m.o.name,vertices:m.vertex.length/23,triangles:m.ix.length/3,palette:m.palette,mode:m.mode})),clips:clips.map(c=>({speed:c.speed,ground:c.ground,swim:c.swim,slide:c.slide,duration:c.duration})),samples:count},null,2));
+console.log('PASS exported original clothed Studio presentation',meshes.length,'meshes',bytes.length,'bytes, 47 bones');
+actor.dispose();

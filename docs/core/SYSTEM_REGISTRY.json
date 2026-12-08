@@ -428,7 +428,9 @@
       "runtimePaths": [
         "game/character/rig.cpp",
         "game/character/rig.hpp",
-        "content/worlds/prepare-rig.mjs"
+        "content/worlds/prepare-rig.mjs",
+        "content/worlds/prepare-studio-presentation.mjs",
+        "platform/android/app/src/main/java/dev/sernbeld/authority/StudioPresentation.kt"
       ],
       "dependencies": [],
       "contracts": [
@@ -454,6 +456,11 @@
           "criterion": "All 47 original bones and sampled skin Native/WASM",
           "result": "PASS",
           "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47977357125 (male 184/female 136 samples)"
+        },
+        {
+          "criterion": "Native original clothed Studio GPU presentation with sampled legacy locomotion",
+          "result": "NOT RUN",
+          "evidence": "content/worlds/prepare-studio-presentation.mjs and Android Activity smoke"
         }
       ]
     }

@@ -43,5 +43,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T2: authored lab in both hosts, original clothed Studio model/locomotion on Web; verify actual integration, then native character presentation and traversal anchor/IK, tall/mesh climbing, production world/camera. Do not extend isolated tests beyond direct integration requirements."
+  "next": "SHARED-001/T2: native authored clothed Studio GPU presentation implemented; verify actual build and host execution, fix Web startup, then production collision and tall climb/IK/camera."
 }

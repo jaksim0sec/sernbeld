@@ -96,7 +96,7 @@ public final class PreviewSmoke extends Instrumentation {
             await(s->Math.abs(s.y-restored.y)<.03,"land");
             runOnMainSync(activity::finish);waitForIdleSync();
             activity=startActivitySync(new Intent(getTargetContext(),AuthorityActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("motionLab",true));
-            State lab=await(s->s.tick>=2&&s.message.startsWith("Original motion-lab subset"),"authored lab startup");
+            State lab=await(s->s.tick>=2&&s.message.startsWith("Original motion-lab subset")&&s.message.contains("Studio 47 bones"),"authored lab and native Studio startup");
             holdPad(.95f,.5f,1050);
             await(s->s.x>lab.x+1.4,"lab east movement");
             holdPad(.5f,.95f,3200);

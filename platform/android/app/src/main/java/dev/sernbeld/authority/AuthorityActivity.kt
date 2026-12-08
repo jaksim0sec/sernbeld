@@ -97,6 +97,7 @@ class AuthorityActivity: Activity() {
 }
 private class SliceRenderer(private val assets:AssetManager,private val controls:Controls,private val lab:Boolean,private val status:(String)->Unit):GLSurfaceView.Renderer {
     private var program=0;private var vao=0;private var vbo=0
+    private var studio:StudioPresentation?=null
     private var sceneCount=0;private var markerCount=0
     private var ready=false
     private var firstFrame=true
@@ -136,6 +137,7 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
             GL.glEnableVertexAttribArray(0);GL.glVertexAttribPointer(0,3,GL.GL_FLOAT,false,24,0)
             GL.glEnableVertexAttribArray(1);GL.glVertexAttribPointer(1,3,GL.GL_FLOAT,false,24,12)
             GL.glEnable(GL.GL_DEPTH_TEST);GL.glClearColor(.60f,.69f,.67f,1f)
+            studio=if(lab)StudioPresentation(read("lab/studio-preview.bin")) else null
             p=Native.state()?:error(Native.error());ready=true
         }catch(e:Exception){Native.close();sessionReady=false;status("Authority initialization failed: "+e.message)}
     }
@@ -143,7 +145,7 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
     override fun onDrawFrame(g:GL10?){
         if(!ready)return
         p=Native.state()?:return
-        val now=System.nanoTime();acc=min(.1,acc+if(previous==0L)0.0 else (now-previous)/1e9);previous=now
+        val now=System.nanoTime();val frameDt=min(.05,if(previous==0L)0.0 else (now-previous)/1e9);acc=min(.1,acc+if(previous==0L)0.0 else (now-previous)/1e9);previous=now
         while(acc>=1.0/60){
             val m=controls.move;val next=Native.step((m.x*1000).roundToInt(),(m.z*1000).roundToInt(),controls.run,controls.jump.getAndSet(false))
             if(next==null){ready=false;status(Native.error());return};p=next;acc-=1.0/60
@@ -153,12 +155,12 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
         GL.glClear(GL.GL_COLOR_BUFFER_BIT or GL.GL_DEPTH_BUFFER_BIT);GL.glUseProgram(program);GL.glBindVertexArray(vao)
         val loc=GL.glGetUniformLocation(program,"mvp");val mode=GL.glGetUniformLocation(program,"diagnostic")
         GL.glUniform1i(mode,0);GL.glUniformMatrix4fv(loc,1,false,mvp,0);GL.glDrawArrays(GL.GL_TRIANGLES,0,sceneCount)
-        mvp.copyInto(markerMvp);Matrix.translateM(markerMvp,0,x,y,z);GL.glUniform1i(mode,1);GL.glUniformMatrix4fv(loc,1,false,markerMvp,0);GL.glDrawArrays(GL.GL_LINES,sceneCount,markerCount)
+        if(studio!=null)studio!!.draw(mvp,p,frameDt) else {mvp.copyInto(markerMvp);Matrix.translateM(markerMvp,0,x,y,z);GL.glUniform1i(mode,1);GL.glUniformMatrix4fv(loc,1,false,markerMvp,0);GL.glDrawArrays(GL.GL_LINES,sceneCount,markerCount)}
         if(firstFrame){
             firstFrame=false
             val error=GL.glGetError()
             if(error!=GL.GL_NO_ERROR){ready=false;status("Authority GL draw failed: "+error);return}
         }
-        if(now>nextStatus){status(((if(lab)"Original motion-lab subset" else "Original V10 geometry")+" / C++ authority / "+(if(p[12]>0)"mantle" else if(p[11]>0)"slide" else if(p[10]>0)"swim" else "ground/air")+" | pos %.2f %.2f %.2f | tick %.0f | SP %.1f | %s").format(java.util.Locale.ROOT,x,y,z,p[3],p[9],message));nextStatus=now+250_000_000L}
+        if(now>nextStatus){status(((if(lab)"Original motion-lab subset" else "Original V10 geometry")+" / C++ authority / "+(if(p[12]>0)"mantle" else if(p[11]>0)"slide" else if(p[10]>0)"swim" else "ground/air")+(if(studio!=null)" / Studio 47 bones "+studio!!.meshCount+" meshes" else "")+" | pos %.2f %.2f %.2f | tick %.0f | SP %.1f | %s").format(java.util.Locale.ROOT,x,y,z,p[3],p[9],message));nextStatus=now+250_000_000L}
     }
 }

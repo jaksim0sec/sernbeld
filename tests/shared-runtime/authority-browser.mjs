@@ -24,6 +24,8 @@ try{
   const context=await browser.newContext({viewport:{width:900,height:540},hasTouch:true,isMobile:true,deviceScaleFactor:1});
   const page=await context.newPage();const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
+  page.on('console',m=>{if(m.type()==='error'||m.type()==='warning')console.log('browser '+m.type()+': '+m.text());});
+  page.on('response',r=>{if(r.status()>=400)console.log('HTTP '+r.status()+' '+r.url());});
   await page.goto('http://127.0.0.1:'+server.address().port);
   const status=page.locator('#status');
   await page.waitForFunction(()=>document.querySelector('#status').dataset.ready==='true',{},{timeout:60000});
@@ -49,7 +51,8 @@ try{
   await page.screenshot({path:resolve(root,'../authority-browser.png')});
   console.log('PASS real Chromium V10 mesh render, keyboard, held touch, jump, save/restore',JSON.stringify(await state()));
   await page.locator('#scene-switch').click();
-  await page.waitForFunction(()=>document.querySelector('#status').dataset.ready==='true'&&location.search.includes('lab'),{},{timeout:60000});
+  await page.waitForFunction(()=>['true','false'].includes(document.querySelector('#status').dataset.ready)&&location.search.includes('lab'),{},{timeout:90000});
+  assert.equal(await status.getAttribute('data-ready'),'true',await status.textContent());
   const lab=await state();assert(lab.meshes>=20&&lab.drawCalls>2&&lab.rig===47&&lab.clothed===1);
   await page.keyboard.down('d');
   await wait(x=>Number(document.querySelector('#status').dataset.x)>x+1.6,lab.x);await page.keyboard.up('d');

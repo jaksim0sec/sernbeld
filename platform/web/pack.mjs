@@ -11,6 +11,7 @@ copyFileSync(new URL('src/vendor/three-gltf.part.js',root),new URL('generated/th
 // Original browser renderer modules and only the required canonical assets.
 // This is a presentation adapter, not a second authority or a new authoring source.
 cpSync(new URL('src/',root),new URL('src/',out),{recursive:true});
+// Keep ES modules loadable by the preview's HTTP server; assets remain raw gzip bytes.
 const copyAsset=p=>{const dest=new URL(p,out);mkdirSync(new URL('.',dest),{recursive:true});copyFileSync(new URL(p,root),dest);};
 for(const p of ['assets/models/characters/studio-v1.json.gz','assets/models/characters/studio-v1.lod.json.gz','assets/models/clothing/runtime-bindings-v1.json.gz','assets/models/clothing/pants-v1/pants_male.json.gz','assets/models/clothing/pants-v1/pants_female.json.gz'])copyAsset(p);
 for(const body of ['male','female']){
