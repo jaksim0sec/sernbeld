@@ -31,3 +31,28 @@ install({waitUntil:p=>wait=p});await wait;
 assert([...written].some(url=>url.endsWith('/game.js')));
 assert(![...written].some(url=>url.endsWith('skeleton_guard.glb')));
 console.log('PASS PWA shell installs without optional encounter model');
+
+// Update notification uses shared glass and preserves explicit activation/reload.
+async function checkUpdateNotice(waiting){
+ const nodes=[],events={},messages=[];let reloads=0,revision='v1',now=10000;
+ const element=tag=>({tag,children:[],style:{},setAttribute(k,v){this[k]=v;},addEventListener(k,cb){this[k]=cb;},append(...children){this.children.push(...children);}});
+ const reg={active:{},waiting:waiting?{postMessage:m=>messages.push(m.type)}:null,addEventListener(){},update:async()=>{}};
+ const serviceWorker={controller:{},getRegistration:async()=>reg,addEventListener:(k,cb)=>events[k]=cb};
+ vm.runInNewContext(pwa,{navigator:{serviceWorker,onLine:true},window:{isSecureContext:true,addEventListener:(k,cb)=>events[k]=cb,setInterval(){}},document:{createElement:element,body:{append:n=>nodes.push(n)},getElementById:()=>null,addEventListener(){}},location:{reload:()=>reloads++},setTimeout(){},Date:{now:()=>now},fetch:async()=>({ok:true,headers:{get:()=>revision}}),console});
+ for(let i=0;i<12;i++)await Promise.resolve();
+ if(!waiting){revision='v2';now+=6000;await events.focus();}
+ assert.equal(nodes.length,1);
+ const panel=nodes[0],button=panel.children[1];
+ assert.equal(panel.className,'ui-hud-surface pwa-update-notice');
+ assert.equal(button.className,'pwa-update-action');
+ assert.equal(panel.style.cssText,undefined);
+ assert.equal(button.style.cssText,undefined);
+ assert.equal(reloads,0);
+ events.controllerchange();assert.equal(reloads,0);
+ button.click();
+ if(waiting){assert.deepEqual(messages,['SKIP_WAITING']);assert.equal(button.disabled,true);assert.equal(button.textContent,'적용 중…');assert.equal(reloads,0);events.controllerchange();events.controllerchange();}
+ assert.equal(reloads,1);
+}
+await checkUpdateNotice(true);
+await checkUpdateNotice(false);
+console.log('PASS PWA glass notice and explicit activation / revision reload');

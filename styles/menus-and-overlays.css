@@ -239,3 +239,12 @@
 /* World-space resident labels: perspective sizing; development status never displayed. */
 .labels > div { transform:translate(-50%,-100%) scale(var(--resident-label-scale,1)); transform-origin:center bottom; }
 .labels .npc-dev-status { display:none !important; }
+
+/* PWA update toast: shared world-facing glass, one primary SEED action. */
+.pwa-update-notice{position:fixed;z-index:9999;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 1.125rem);transform:translateX(-50%);display:flex;align-items:center;gap:var(--ui-space-3);width:max-content;max-width:calc(100% - max(12px,env(safe-area-inset-left,0px)) - max(12px,env(safe-area-inset-right,0px)));padding:.35rem .35rem .35rem 1rem;border-radius:var(--seed-radius-pill);font:600 var(--seed-button-size)/var(--seed-line) var(--seed-font);letter-spacing:var(--seed-button-tracking)}
+.pwa-update-notice>span{min-width:0;overflow-wrap:anywhere}
+.pwa-update-notice .pwa-update-action{flex:none;min-height:var(--seed-touch);padding:0 .9rem;border:0;border-radius:var(--seed-radius-pill);background:var(--seed-white);color:var(--seed-black);text-shadow:none;font:var(--seed-button-weight) var(--seed-button-size)/var(--seed-line) var(--seed-font);letter-spacing:var(--seed-button-tracking);cursor:pointer;touch-action:manipulation;transition:background var(--seed-motion-color),transform var(--seed-motion-press)}
+.pwa-update-notice .pwa-update-action:active:not(:disabled){transform:scale(var(--seed-press-scale));background:var(--seed-gray1)}
+.pwa-update-notice .pwa-update-action:disabled{opacity:var(--seed-disabled-opacity);cursor:default}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.pwa-update-notice{background:var(--seed-panel)}}
+@media(prefers-reduced-motion:reduce){.pwa-update-notice .pwa-update-action{transition:none}.pwa-update-notice .pwa-update-action:active{transform:none}}
