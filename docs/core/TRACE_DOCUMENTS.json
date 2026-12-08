@@ -15,12 +15,12 @@
     {
       "path": "docs/CHARACTERS.md",
       "baselineBlob": "a9e31ec0806a76d73398787d64fbfbe9c7f1e4ab",
-      "role": "portable-reference"
+      "role": "portable-with-baseline"
     },
     {
       "path": "docs/CHARACTER_EYES.md",
       "baselineBlob": "92fa1171bd3c36fa39db43d281a7a14c7e35ef84",
-      "role": "portable-reference"
+      "role": "portable-with-baseline"
     },
     {
       "path": "docs/PWA.md",
@@ -30,12 +30,12 @@
     {
       "path": "docs/STRUCTURE.md",
       "baselineBlob": "c550148151740d1c8ac0f4624fb37356be5c4c74",
-      "role": "portable-reference"
+      "role": "portable-with-baseline"
     },
     {
       "path": "docs/UI_UX_DESIGN_GUIDELINES.md",
       "baselineBlob": "9e5198d4fc68d55212d999db961dd2c7b1fad247",
-      "role": "portable-reference"
+      "role": "portable-with-baseline"
     },
     {
       "path": "docs/catalog/baker-boy-cap.json",
@@ -195,47 +195,47 @@
     {
       "path": "docs/contracts/ARCHITECTURE_BROKEN_COLOR.md",
       "baselineBlob": "e27ca8e9168ea6c6b99056d9d6177f0dc2f27cb4",
-      "role": "portable-reference"
+      "role": "portable-with-baseline"
     },
     {
       "path": "docs/contracts/BUILDING_INTERIOR.md",
       "baselineBlob": "0c13bb846fe0a567a584089ba35d9b86fb315641",
-      "role": "portable-reference"
+      "role": "portable-with-baseline"
     },
     {
       "path": "docs/contracts/CHARACTER_RIG.md",
       "baselineBlob": "b5a73fca2b97b30451b8f57edcad23c76bfb5bae",
-      "role": "portable-reference"
+      "role": "portable-with-baseline"
     },
     {
       "path": "docs/contracts/DELIVERABLES.md",
       "baselineBlob": "73f7247dcb7d71acfc14c59e1bae4014081b80b5",
-      "role": "portable-reference"
+      "role": "portable-with-baseline"
     },
     {
       "path": "docs/contracts/LIVING_WORLD.md",
       "baselineBlob": "059f5151cd4dfdea201191f2fe7f60145271030f",
-      "role": "portable-reference"
+      "role": "portable-with-baseline"
     },
     {
       "path": "docs/contracts/MOTION_INTERACTION.md",
       "baselineBlob": "f4faaa34b795230621c9b13eb4f43e3c7ccf591e",
-      "role": "portable-reference"
+      "role": "portable-with-baseline"
     },
     {
       "path": "docs/contracts/NPC_DIALOGUE.md",
       "baselineBlob": "2756f4481db5d9249e8b868c6a225f87049fdcf3",
-      "role": "portable-reference"
+      "role": "portable-with-baseline"
     },
     {
       "path": "docs/contracts/PAINTERLY_RENDERING.md",
       "baselineBlob": "a0e8f52c267c480d0e948b6dd1ad1424b4adb24e",
-      "role": "portable-reference"
+      "role": "portable-with-baseline"
     },
     {
       "path": "docs/contracts/SHARED_ITEMS.md",
       "baselineBlob": "da85e3be63d5307adbc95ff7742766718e73fb15",
-      "role": "portable-reference"
+      "role": "portable-with-baseline"
     },
     {
       "path": "docs/core/CURRENT_STATE.md",
@@ -255,7 +255,7 @@
     {
       "path": "docs/knowledge/INDEX.md",
       "baselineBlob": "e41a3721a5ed7c7544240f9559113159e3e5a29c",
-      "role": "reference-evidence"
+      "role": "portable-index-with-historical-evidence"
     },
     {
       "path": "docs/knowledge/MOTION_ENGINEERING_RESEARCH.md",
@@ -290,7 +290,7 @@
     {
       "path": "docs/references/INDEX.md",
       "baselineBlob": "0d456d961812aabce43c8d0b581b29b6f1c7a32b",
-      "role": "reference-evidence"
+      "role": "portable-index-with-historical-evidence"
     },
     {
       "path": "docs/references/TRAINING_WEAPON_ART.md",
@@ -605,32 +605,32 @@
     {
       "path": "docs/validation/VALIDATION_POLICY.md",
       "baselineBlob": "ee1289ddcee20d786fc0b01df43890c12ba57a53",
-      "role": "portable-reference"
+      "role": "portable-with-baseline"
     },
     {
       "path": "docs/workflows/CLOTHING.md",
       "baselineBlob": "c11488a784b04510277b3449d3a0c1a159601b95",
-      "role": "portable-reference"
+      "role": "portable-workflow"
     },
     {
       "path": "docs/workflows/DEBUGGING.md",
       "baselineBlob": "9eb4cb879e8386b8f38d75872d28b1c8656bf11d",
-      "role": "portable-reference"
+      "role": "portable-workflow"
     },
     {
       "path": "docs/workflows/LIVING_WORLD_CONTENT.md",
       "baselineBlob": "d10da508f9bceb5e79be70ff10fe84f8edf47399",
-      "role": "portable-reference"
+      "role": "portable-workflow"
     },
     {
       "path": "docs/workflows/MODEL_ASSETS.md",
       "baselineBlob": "93427ac55d7a138c1cbc76db1f52713f9ede67df",
-      "role": "portable-reference"
+      "role": "portable-workflow"
     },
     {
       "path": "docs/workflows/UI_UX.md",
       "baselineBlob": "fc146f5068bbb4b370134729437393cd4afba1f1",
-      "role": "portable-reference"
+      "role": "portable-workflow"
     },
     {
       "path": "세른벨드_게임_컨셉_종합.md",

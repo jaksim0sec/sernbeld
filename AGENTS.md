@@ -10,15 +10,15 @@
 
 [전역 TODO](docs/core/TODO.md)는 프로젝트 전체의 남은 일 목록이다. 사용자의 요청을 우선하며, 요청을 완료한 후 작업 여유가 있거나 다음 과제가 없을 때 전역 TODO를 확인한다. 최신 작업 기록과 점유 범위·의존성을 확인하고 처리 가능한 항목만 진행한다. 새 미완료 과제·검증·문제는 작업 종료 전 TODO에 연결하고 완료 근거를 갱신한다. 여유가 없으면 기록만 남기며, 요청 범위 밖의 중대한 변경을 임의로 진행하지 않는다.
 
-| 작업 | 먼저 읽을 문서 | 실제 시작점 |
+| 작업 | 현재 공용 기준 | 제작 원본·이식 증거 |
 | --- | --- | --- |
-| 의상·장착·리그 | [의상 제작](docs/workflows/CLOTHING.md), [기준 리그](docs/contracts/CHARACTER_RIG.md) | [공용 의상 스튜디오](tools/dev/index.html), [장착 계약](src/entities/character/clothing/README.md) |
-| 3D 에셋·생태·건축 | [에셋·월드 제작](docs/workflows/MODEL_ASSETS.md), [산출물 계약](docs/contracts/DELIVERABLES.md) | [에셋 스튜디오](tools/dev/assets.html), [아트·세계관](세른벨드_게임_컨셉_종합.md#2-아트-디렉션과-세계의-분위기) |
-| UI·마법진 | [UI/UX 설계 지침](docs/UI_UX_DESIGN_GUIDELINES.md), [UI 작업과 실행 검증](docs/workflows/UI_UX.md) | [SEED](styles/seed.css), [UI 작업대](tools/dev/ui.html) |
-| 물리·충돌·동선 | [디버깅과 최적화](docs/workflows/DEBUGGING.md), [에셋·월드 제작](docs/workflows/MODEL_ASSETS.md) | [물리 검증](tests/player-physics.mjs), [현재 실월드 검증](tests/world-playability.mjs), [월드 전환 회귀](tests/world-replacement-browser.mjs) |
-| NPC·아이템·스킬·저장·콘텐츠 기획 | [산출물과 등록](docs/contracts/DELIVERABLES.md), [현재 구현](docs/core/CURRENT_STATE.md) | [게임 기획](세른벨드_게임_컨셉_종합.md), [코어 모듈](src/core/) |
-| 최적화·리팩터링 | [디버깅과 최적화](docs/workflows/DEBUGGING.md), [구조](docs/STRUCTURE.md) | 변경 대상의 계약, 실제 성능과 보존 비교 |
-| 빌드·PWA·배포 | [검증·통합](docs/validation/VALIDATION_POLICY.md), [PWA](docs/PWA.md) | [검증 실행기](tools/verify.mjs), [검증·배포 CI](.github/workflows/main-validation.yml) |
+| 공용 기반·데이터·실행 | [개발 기반](docs/core/DEVELOPMENT_BASE.md), [SHARED-001](docs/tasks/active/SHARED-001.md) | [시스템 등록](docs/core/SYSTEM_REGISTRY.json), [기존 연구](native/shared-runtime/README.md) |
+| 의상·장착·리그 | [의상 절차](docs/workflows/CLOTHING.md), [리그](docs/contracts/CHARACTER_RIG.md) | [기존 스튜디오](tools/dev/index.html), [장착 참고](src/entities/character/clothing/README.md) |
+| 3D 에셋·생태·건축 | [모델 제작](docs/workflows/MODEL_ASSETS.md), [산출물](docs/contracts/DELIVERABLES.md) | [자산 원장](docs/core/ASSET_PRESERVATION.md), [에셋 스튜디오](tools/dev/assets.html) |
+| UI·마법진 | [UI/UX](docs/UI_UX_DESIGN_GUIDELINES.md), [UI 제작](docs/workflows/UI_UX.md) | [웹 SEED](styles/seed.css), [UI 작업대](tools/dev/ui.html) |
+| 물리·충돌·동선 | [모션·물리 계약](docs/contracts/MOTION_INTERACTION.md), [디버깅](docs/workflows/DEBUGGING.md) | [기존 물리 회귀](tests/player-physics.mjs), [월드 비교](tests/world-playability.mjs) |
+| NPC·아이템·스킬·저장 | [생활 제작](docs/workflows/LIVING_WORLD_CONTENT.md), [개발 기반](docs/core/DEVELOPMENT_BASE.md) | [기존 코어](src/core/), [콘셉트](세른벨드_게임_컨셉_종합.md) |
+| 검증·플랫폼 | [검증 정책](docs/validation/VALIDATION_POLICY.md), [공용 CI](.github/workflows/sernbeld-shared-validation.yml) | [웹 PWA](docs/PWA.md), [기존 검증](tools/verify.mjs) |
 
 - S(간단 수정)는 관련 규격과 최소 검증만 수행한다. M(새 콘텐츠)은 분야별 작업 흐름을 따른다. L(시스템 변경)은 통합 검증을 하고 [작업 기록](docs/tasks/INDEX.md)을 남긴다. XL(공용 계약 개편)은 영향과 의존 작업을 먼저 조정한다. 주요 디자인이나 비호환 계약 변경은 적용 전에 사용자와 범위를 합의한다.
 - T는 독립적인 기능 결과 단위로만 분할한다. S는 0~1T, M은 1~3T, L은 2~4T가 기본이며 초과 분할은 실제 의존성·위험 근거가 필요하다(XL은 필요에 따라). 조사·구현·검증·커밋·보고만을 별도 T로 분리하지 않는다. [단계 규약](docs/tasks/INDEX.md#t-분할과-진행-기준)을 따른다.

@@ -79,3 +79,6 @@ TRACE의 작업 주소는 `AREA-NNN` 또는 `AREA-NNN/Tn`이다. 작업 ID는 �
 ## sernbeld_main 공용 개발
 [공통 개발 기반](../core/DEVELOPMENT_BASE.md) · [SHARED-001](active/SHARED-001.md) — M0/M1 착수 및 공용 빌드·권위 상태 기반.
 [NATIVE-001](active/NATIVE-001.md) — 연구 브랜치에서 계승한 증거 스냅샷, 원래 T 주소 유지. [TRACE 브랜치 경계](../core/TRACE_BRANCH.json)의 inheritedTasks에 등록된 기존 작업은 이 브랜치에서 참고만 하며 기존 상태를 완료 처리하거나 새 작업 점유로 간주하지 않는다.
+
+### 신규 브랜치 최초 구현 주소
+[SHARED-001/T1](active/SHARED-001.md#t1--executable-shared-foundation-and-authority-slice-m1): 공용 권위 시뮬레이션의 실제 기반 구현. [문서 색인](../core/TRACE_DOCUMENTS.md), [자산 계승](../core/ASSET_PRESERVATION.md)을 먼저 확인한다. 기존 T 번호는 유지한다.

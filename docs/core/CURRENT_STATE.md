@@ -33,3 +33,6 @@
 - **Blacksmith V10 / Broken-color Oil (PARTIAL):** original GLB and shared pigment maps integrated in v14 town source, collision/contact proxies and 4-slot light pool. See [architecture contract](../contracts/ARCHITECTURE_BROKEN_COLOR.md) and [WORLD-002](../tasks/active/WORLD-002.md); runtime/browser/device gates pending.
 
 - **V10 reusable architecture kit (PARTIAL):** original GLB geometry harvested into five reusable modules, connected to v14 barrels/crates/workbenches/window frames and service facade lanterns. See [architecture contract](../contracts/ARCHITECTURE_BROKEN_COLOR.md). Browser appearance/contacts/device performance pending.
+
+## 공용 기반의 현재 진입점
+[SHARED-001/T1](../tasks/active/SHARED-001.md)부터 시작한다. 문서·자산 계승은 [TRACE 문서 색인](TRACE_DOCUMENTS.md)과 [자산 원장](ASSET_PRESERVATION.md)을 참조한다. 초기 08ced22의 TRACE, Native/WASM BVH parity, ARM64 compile은 [CI 47968621600](https://github.com/jaksim0sec/sernbeld/actions/runs/47968621600) PASS; 공용 권위 시뮬레이션과 실제 APK는 미구현이다.
