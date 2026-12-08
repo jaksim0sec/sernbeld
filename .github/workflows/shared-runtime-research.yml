@@ -43,6 +43,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
       - run: sdkmanager 'ndk;27.2.12479018'
       - run: |
           cmake -S native/shared-runtime -B native/shared-runtime/build/arm64 -DCMAKE_BUILD_TYPE=Release \
