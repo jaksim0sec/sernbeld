@@ -127,7 +127,8 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
     private var aspect=1.0
     private var program=0;private var vao=0;private var vbo=0
     private var studio:StudioPresentation?=null
-    private var residentStudio:StudioPresentation?=null
+    private val residentModels=mutableMapOf<Int,StudioPresentation>()
+    private var nextResidentUpdate=0L
     private var residents=emptyList<DoubleArray>()
     private var visibleResidents=0
     private var sceneCount=0;private var markerCount=0
@@ -171,7 +172,7 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
             GL.glEnable(GL.GL_DEPTH_TEST);GL.glClearColor(.60f,.69f,.67f,1f)
             val poseData=if(world)read("lab/studio-preview.bin") else null
             studio=poseData?.let{StudioPresentation(it)}
-            residentStudio=if(town)poseData?.let{StudioPresentation(it)} else null
+            residentModels.clear();nextResidentUpdate=0L
             if(town){
                 val r=Native.targets()?:error("Missing town targets")
                 residents=(0 until r[0].toInt()).map{r.copyOfRange(1+9*it,10+9*it)}.filter{it[1]==4.0}
@@ -196,11 +197,29 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
         GL.glUniform1i(mode,0);GL.glUniformMatrix4fv(loc,1,false,mvp,0);GL.glDrawArrays(GL.GL_TRIANGLES,0,sceneCount)
         if(camera[7]==0.0){if(studio!=null)studio!!.draw(mvp,p,frameDt,if(p[12]>0)Native.contacts() else null) else {mvp.copyInto(markerMvp);Matrix.translateM(markerMvp,0,x,y,z);GL.glUniform1i(mode,1);GL.glUniformMatrix4fv(loc,1,false,markerMvp,0);GL.glDrawArrays(GL.GL_LINES,sceneCount,markerCount)}}
         visibleResidents=0
-        residentStudio?.let{model->
+        if(town){
             val rows=Native.targets()?:doubleArrayOf(0.0)
             residents=(0 until rows[0].toInt()).map{rows.copyOfRange(1+9*it,10+9*it)}.filter{it[1]==4.0&&it[8]>0}
-            val near=residents.filter{hypot(it[2]-p[0],it[4]-p[2])<25}.sortedBy{hypot(it[2]-p[0],it[4]-p[2])}.take(2)
-            for((i,r) in near.withIndex()){val state=doubleArrayOf(r[2],r[3],r[4],p[3],0.0,r[5],0.0,r[6],1.0,100.0,0.0,0.0,0.0);model.draw(mvp,state,if(i==0)frameDt else 0.0,null);visibleResidents++}
+            // Resident models have independent poses. Only two near models
+            // occupy GL buffers; hysteresis avoids churn at the boundary.
+            val near=residents.filter{hypot(it[2]-p[0],it[4]-p[2])<(if(residentModels.containsKey(it[0].toInt()))29 else 25)}
+                .sortedBy{hypot(it[2]-p[0],it[4]-p[2])-(if(residentModels.containsKey(it[0].toInt()))3 else 0)}.take(2)
+            if(now>=nextResidentUpdate){
+                val ids=near.map{it[0].toInt()}.toSet()
+                for(id in residentModels.keys.toList())if(id !in ids)residentModels.remove(id)?.dispose()
+                val missing=near.firstOrNull{!residentModels.containsKey(it[0].toInt())}
+                if(missing!=null){
+                    val id=missing[0].toInt()
+                    try{residentModels[id]=StudioPresentation(assets.open("town/resident-$id.bin").use{it.readBytes()})}
+                    catch(e:Exception){message="Resident asset $id: "+e.message}
+                }
+                nextResidentUpdate=now+200_000_000L
+            }
+            for(r in near){
+                val model=residentModels[r[0].toInt()]?:continue
+                val state=doubleArrayOf(r[2],r[3],r[4],p[3],0.0,r[5],0.0,r[6],1.0,100.0,0.0,0.0,0.0)
+                model.draw(mvp,state,frameDt,null);visibleResidents++
+            }
         }
         if(firstFrame){
             firstFrame=false

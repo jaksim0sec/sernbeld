@@ -17,7 +17,9 @@ try{
  const ground=new T.Mesh(new T.PlaneGeometry(60,60),new T.MeshStandardMaterial({color:0x82927a}));ground.rotation.x=-Math.PI/2;if(!world)scene.add(ground);
  // Explicit body collision marker, not a replacement character asset.
  const marker=new T.Mesh(new T.CylinderGeometry(.35,.35,1.72,24,1,true),new T.MeshBasicMaterial({color:0xffdd88,wireframe:true}));scene.add(marker);
- const targets=town?(await checked(new URL('scene.json',content)).then(r=>r.json())).targets:[];
+ const townData=town?await checked(new URL('scene.json',content)).then(r=>r.json()):null,targets=townData?.targets??[];
+ const {resolveNpcAppearance}=town?await import('./src/entities/character/appearance.js'):{};
+ const profiles=new Map(targets.filter(t=>t.kind===4).map(t=>{const def=townData.residents.find(n=>n.id===t.identity);return [t.id,{profile:resolveNpcAppearance(def.appearanceTitle?{...def,title:def.appearanceTitle}:def).character,scale:def.scale??1,resident:true}];}));
 
  const residentViews=new Map();let residentLoading=false;
  const studioModule=world?await import('./studio-preview.mjs'):null;
@@ -28,7 +30,7 @@ try{
   for(const [id,v] of residentViews)if(!nearby.some(t=>t.id===id)){v.actor.dispose();v.actor.group.removeFromParent();residentViews.delete(id);}
   for(const t of nearby){const v=residentViews.get(t.id);if(v)v.update([...t.position,p[3],0,t.vx,0,t.vz,1,100,0,0,0],dt);}
   if(!residentLoading){const t=nearby.find(t=>!residentViews.has(t.id));if(t){residentLoading=true;try{
-    const v=await studioModule.openStudioPreview(T,scene,host);v.update([...t.position,p[3],0,t.vx,0,t.vz,1,100,0,0,0],0);residentViews.set(t.id,v);
+    const v=await studioModule.openStudioPreview(T,scene,host,profiles.get(t.id));v.update([...t.position,p[3],0,t.vx,0,t.vz,1,100,0,0,0],0);residentViews.set(t.id,v);
    }finally{residentLoading=false;}}}
  }
  const interaction=document.createElement('button');interaction.textContent='Interact';interaction.disabled=true;interaction.hidden=!town;document.querySelector('#actions').append(interaction);

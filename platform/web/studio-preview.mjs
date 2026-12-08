@@ -6,12 +6,12 @@ import {createStudioModel} from './src/entities/character/studio-model.js';
 import {normalizeStudioCharacter} from './src/entities/character/appearance.js';
 import {traversalBase,mantleVisualY} from './traversal-pose.mjs';
 import {animatePlayer,poseSurfaceHand,fitSurfaceHandReach} from './src/entities/character/avatar-motion.js';
-export async function openStudioPreview(T,scene,host){
- const [source,lod]=await Promise.all([loadStudioSource(),loadStudioLod()]);
- if(lod)source.lod=lod;
- const actor=createStudioModel(T,createStudioGeometry(source),normalizeStudioCharacter(),{clothing:true});
+let geometryFactory;
+export async function openStudioPreview(T,scene,host,{profile,scale=1,resident=false}={}){
+ if(!geometryFactory)geometryFactory=Promise.all([loadStudioSource(),loadStudioLod()]).then(([source,lod])=>{if(lod)source.lod=lod;return createStudioGeometry(source);});
+ const actor=createStudioModel(T,await geometryFactory,profile??normalizeStudioCharacter(),{clothing:true,scale});
  if(actor.bones.length!==47||!actor.clothing.getEquipped('top')||!actor.clothing.getEquipped('pants')){actor.dispose();throw Error('Original clothed Studio rig unavailable');}
- actor.setLOD(1);scene.add(actor.group);
+ actor.setLOD(resident?2:1);scene.add(actor.group);
  actor.group.updateMatrixWorld(true);
  const soles=['left','right'].map(side=>Math.max(.035,Math.min(.16,actor.B['foot_'+side].getWorldPosition(new T.Vector3()).y-actor.group.position.y)));
  let yaw=0,previous=null,contactCount=0;

@@ -484,6 +484,11 @@
           "criterion": "Live authority traversal contact frame and two-link skinning adapter",
           "result": "PASS",
           "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47990753587"
+        },
+        {
+          "criterion": "Original distinct named resident profiles and bounded native GL lifetime",
+          "result": "NOT RUN",
+          "evidence": "content/worlds/prepare-studio-presentation.mjs; platform hosts"
         }
       ]
     },

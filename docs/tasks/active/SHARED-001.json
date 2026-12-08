@@ -43,5 +43,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T3: verify original resident routes and active host presentation; next actual smithy interior residency, original resident profiles and work animation, broader town/region lifecycle."
+  "next": "SHARED-001/T3: named profiles and independent resident GL lifetime implemented; verify assets/host use; connect actual original interior residency and remaining town lifecycle."
 }

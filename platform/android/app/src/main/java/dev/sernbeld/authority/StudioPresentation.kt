@@ -51,7 +51,7 @@ void main(){
 precision mediump float;
 in vec3 color,point;in float covered;out vec4 frag;
 void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(point)));float l=.66+.34*abs(dot(n,normalize(vec3(.5,.8,.3))));frag=vec4(pow(clamp(color*l,0.,1.),vec3(.4545)),1.);}"""
-    private data class Mesh(val mode:Int,val palette:Int,val count:Int,val blend:Float,val base:FloatArray,val vao:Int,val data:FloatArray,val boneMap:IntArray,val r:FloatArray=FloatArray(47*4),val d:FloatArray=FloatArray(47*4),val pr:FloatArray=FloatArray(47*4),val pd:FloatArray=FloatArray(47*4),val frame:TraversalMath.Frame=TraversalMath.Frame.of(base))
+    private data class Mesh(val mode:Int,val palette:Int,val count:Int,val blend:Float,val base:FloatArray,val vao:Int,val vbo:Int,val ebo:Int,val data:FloatArray,val boneMap:IntArray,val r:FloatArray=FloatArray(47*4),val d:FloatArray=FloatArray(47*4),val pr:FloatArray=FloatArray(47*4),val pd:FloatArray=FloatArray(47*4),val frame:TraversalMath.Frame=TraversalMath.Frame.of(base))
     private val program:Int
     private val meshes:List<Mesh>
     private val clipCount:Int
@@ -88,11 +88,11 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
             repeat(count){val j=uint();require(j<vertices);ib.put(j)};ib.flip()
             val data=floats(clipCount*samples*palette*8)
             GL.glGenVertexArrays(1,ok,0);val vao=ok[0];GL.glBindVertexArray(vao)
-            GL.glGenBuffers(1,ok,0);GL.glBindBuffer(GL.GL_ARRAY_BUFFER,ok[0]);GL.glBufferData(GL.GL_ARRAY_BUFFER,packed.size*4,buffer(packed),GL.GL_STATIC_DRAW)
-            GL.glGenBuffers(1,ok,0);GL.glBindBuffer(GL.GL_ELEMENT_ARRAY_BUFFER,ok[0]);GL.glBufferData(GL.GL_ELEMENT_ARRAY_BUFFER,count*4,ib,GL.GL_STATIC_DRAW)
+            GL.glGenBuffers(1,ok,0);val vbo=ok[0];GL.glBindBuffer(GL.GL_ARRAY_BUFFER,vbo);GL.glBufferData(GL.GL_ARRAY_BUFFER,packed.size*4,buffer(packed),GL.GL_STATIC_DRAW)
+            GL.glGenBuffers(1,ok,0);val ebo=ok[0];GL.glBindBuffer(GL.GL_ELEMENT_ARRAY_BUFFER,ebo);GL.glBufferData(GL.GL_ELEMENT_ARRAY_BUFFER,count*4,ib,GL.GL_STATIC_DRAW)
             val sizes=intArrayOf(3,3,1,4,4,4,4);var offset=0
             for(i in sizes.indices){GL.glEnableVertexAttribArray(i);GL.glVertexAttribPointer(i,sizes[i],GL.GL_FLOAT,false,92,offset*4);offset+=sizes[i]}
-            Mesh(mode,palette,count,blend,base,vao,data,boneMap)
+            Mesh(mode,palette,count,blend,base,vao,vbo,ebo,data,boneMap)
         }
         require(!b.hasRemaining());GL.glBindVertexArray(0)
     }
@@ -150,13 +150,17 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
             contactCount++;contactError=max(contactError,solved[8])
         }
     }
+    fun dispose(){
+        for(m in meshes){GL.glDeleteVertexArrays(1,intArrayOf(m.vao),0);GL.glDeleteBuffers(2,intArrayOf(m.vbo,m.ebo),0)}
+        GL.glDeleteProgram(program)
+    }
     fun draw(mvp:FloatArray,p:DoubleArray,dt:Double,contacts:DoubleArray?){
         val speed=hypot(p[5],p[7]);val next=when{p[12]==2.0->6;p[12]==1.0->7;p[10]>0->3;p[11]>0->5;p[8]==0.0->4;speed<.15->0;speed>4.5->2;else->1}
         if(previousTick<0||p[3]<previousTick){phase=0.0;transition=1.0}
         previousTick=p[3]
         if(next!=active){active=next;transition=0.0}
         transition=min(1.0,transition+dt*8)
-        phase=(phase+dt/durations[active])%1.0
+        phase=(phase+dt/durations[active]*(if(active==1)(speed/2.6).coerceIn(.1,1.8) else 1.0))%1.0
         if(speed>.12){val target=atan2(p[5],p[7]);heading+=atan2(sin(target-heading),cos(target-heading))*(1-exp(-12*dt))}
         val traversal=contacts?.takeIf{it[0]>0};if(traversal!=null)heading=atan2(-traversal[2],-traversal[3]);
         val visualY=if(traversal?.get(0)==1.0)TraversalMath.visualY(traversal[32],traversal[33],traversal[1]) else p[1]

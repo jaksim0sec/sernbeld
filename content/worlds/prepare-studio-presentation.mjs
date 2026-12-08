@@ -7,7 +7,7 @@ import {createHash} from 'node:crypto';
 import {loadStudioSource,loadStudioLod} from '../../src/entities/character/studio-source.js';
 import {createStudioGeometry} from '../../src/entities/character/studio-geometry.js';
 import {createStudioModel} from '../../src/entities/character/studio-model.js';
-import {normalizeStudioCharacter} from '../../src/entities/character/appearance.js';
+import {normalizeStudioCharacter,resolveNpcAppearance} from '../../src/entities/character/appearance.js';
 import {traversalBase} from '../../platform/web/traversal-pose.mjs';
 import {animatePlayer,strideLength,gripFrame} from '../../src/entities/character/avatar-motion.js';
 const root=new URL('../../',import.meta.url),out=new URL('native/shared-runtime/build/authority-content/lab/',root);
@@ -18,9 +18,11 @@ globalThis.fetch=async input=>{
 const T=new Function(readFileSync(new URL('src/vendor/three-gltf.part.js',root),'utf8')+';return three_module_exports;')();
 const [source,lod]=await Promise.all([loadStudioSource(),loadStudioLod()]);
 assert(source.garmentBakes&&lod,'Canonical garment/LOD sidecars required');source.lod=lod;
-const actor=createStudioModel(T,createStudioGeometry(source),normalizeStudioCharacter(),{clothing:true});
+const factory=createStudioGeometry(source);
+const exportActor=(profile,actorScale,dir,filename,identity=null)=>{
+const actor=createStudioModel(T,factory,profile,{clothing:true,scale:actorScale});
 assert.equal(actor.bones.length,47);assert(actor.clothing.getEquipped('top')&&actor.clothing.getEquipped('pants'));
-actor.setLOD(1);actor.group.updateMatrixWorld(true);
+actor.setLOD(identity?2:1);actor.group.updateMatrixWorld(true);
 const parents=actor.bones.map(b=>actor.bones.indexOf(b.parent));
 const bindInv=actor.mesh.bindMatrix.clone().invert();
 const rest=actor.skeleton.boneInverses.flatMap(m=>{const p=new T.Vector3(),q=new T.Quaternion(),s=new T.Vector3();bindInv.clone().multiply(m.clone().invert()).decompose(p,q,s);return [...p.toArray(),...q.toArray()];});
@@ -120,8 +122,21 @@ for(const m of meshes){
  u(m.mode);u(m.palette);u(m.vertex.length/23);u(m.ix.length);floats([m.blend]);floats(m.base.elements);for(const i of m.boneMap)u(i);
  floats(m.vertex);const ix=Buffer.alloc(m.ix.length*4);m.ix.forEach((x,i)=>ix.writeUInt32LE(x,i*4));chunks.push(ix);floats(m.frames);
 }
-const bytes=Buffer.concat(chunks);mkdirSync(out,{recursive:true});writeFileSync(new URL('studio-preview.bin',out),bytes);
+const bytes=Buffer.concat(chunks);mkdirSync(dir,{recursive:true});writeFileSync(new URL(filename+'.bin',dir),bytes);
 const hash=x=>createHash('sha256').update(x).digest('hex');
-writeFileSync(new URL('studio-preview.json',out),JSON.stringify({source:'studio-v1',body:actor.profile.body,bones:47,sourceSha256:hash(readFileSync(new URL('assets/models/characters/studio-v1.json.gz',root))),sha256:hash(bytes),meshes:meshes.map(m=>({name:m.o.name,vertices:m.vertex.length/23,triangles:m.ix.length/3,palette:m.palette,mode:m.mode})),clips:clips.map(c=>({speed:c.speed,ground:c.ground,swim:c.swim,slide:c.slide,duration:c.duration})),samples:count},null,2));
+writeFileSync(new URL(filename+'.json',dir),JSON.stringify({identity,profile,source:'studio-v1',body:actor.profile.body,bones:47,sourceSha256:hash(readFileSync(new URL('assets/models/characters/studio-v1.json.gz',root))),sha256:hash(bytes),meshes:meshes.map(m=>({name:m.o.name,vertices:m.vertex.length/23,triangles:m.ix.length/3,palette:m.palette,mode:m.mode})),clips:clips.map(c=>({speed:c.speed,ground:c.ground,swim:c.swim,slide:c.slide,duration:c.duration})),samples:count},null,2));
 console.log('PASS exported original clothed Studio presentation',meshes.length,'meshes',bytes.length,'bytes, 47 bones');
-actor.dispose();
+actor.dispose();return hash(bytes);
+};
+exportActor(normalizeStudioCharacter(),1,out,'studio-preview');
+const townDir=new URL('../town/',out),data=JSON.parse(readFileSync(new URL('scene.json',townDir),'utf8'));
+const assets=[];
+for(const t of data.targets.filter(t=>t.kind===4)){
+ const def=data.residents.find(n=>n.id===t.identity);assert(def);
+ const appearance=resolveNpcAppearance(def.appearanceTitle?{...def,title:def.appearanceTitle}:def);
+ const sha256=exportActor(appearance.character,def.scale??1,townDir,'resident-'+t.id,t.identity);
+ assets.push({id:t.id,identity:t.identity,body:appearance.gender,sha256});
+}
+assert.equal(new Set(assets.map(a=>a.sha256)).size,assets.length);
+writeFileSync(new URL('resident-assets.json',townDir),JSON.stringify(assets));
+console.log('PASS distinct source resident profiles',JSON.stringify(assets));
