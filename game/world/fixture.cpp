@@ -93,7 +93,11 @@ bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
                 auto& e=r.events[j];auto& prior=r.events[(j+r.events.size()-1)%r.events.size()];
                 if(e.route.front()!=prior.route.back())return fail(__LINE__);
                 auto next=j+1<r.events.size()?r.events[j+1].minute:1440u;
-                if(e.distance.back()>std::uint64_t(next-e.minute)*2250)return fail(__LINE__);
+                if(e.distance.back()>std::uint64_t(next-e.minute)*2250){
+                    fail(__LINE__);
+                    if(diagnostic)*diagnostic+="; resident="+std::to_string(r.id)+", minute="+std::to_string(e.minute)+", next="+std::to_string(next)+", distance_mm="+std::to_string(e.distance.back());
+                    return false;
+                }
             }
             s.schedules.push_back(std::move(r));
         }

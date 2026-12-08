@@ -5,6 +5,17 @@ import {openAuthority} from '../../platform/web/host.mjs';
 const dir=new URL('../../native/shared-runtime/build/authority-content/town/',import.meta.url),read=p=>readFileSync(new URL(p,dir));
 const data=JSON.parse(read('scene.json')),room=JSON.parse(read('interior.json'));assert(room.nodeIndices.length>0);assert.equal(data.catalog.length,121);assert.equal(data.residents.length,35);assert.equal(data.targets.filter(t=>t.kind===4).length,35);assert.equal(new Set(data.targets.map(t=>t.identity)).size,data.targets.length);assert.equal(data.version,10);assert(data.renderedPlots.length===121&&data.renderChunks.length>7);assert.deepEqual(new Set(data.renderedPlots),new Set(data.catalog.map(b=>b.id)));assert(data.nx>128&&data.heights.length===data.nx*data.nz);assert(data.nx*data.nz<=65536);assert.equal(data.schedules.length,35);
 for(const id of ['starter-herbalist-01','starter-tailor-01','starter-cook-01']){const t=data.targets.find(t=>t.identity===id);assert(t);const s=data.schedules.find(s=>s.id===t.id);assert(s&&s.events.length>=4&&s.events.some(e=>e.mode===2)&&s.events.some(e=>e.mode===0));}
+// Exact original route length and departure budget match the native parser.
+for(const s of data.schedules){
+ assert.equal(s.events[0].minute,0);
+ for(const [i,e] of s.events.entries()){
+  const length=e.route.slice(1).reduce((sum,p,k)=>sum+Math.round(Math.hypot(p[0]-e.route[k][0],p[2]-e.route[k][2])),0);
+  const next=s.events[i+1]?.minute??1440;
+  assert.equal(e.distanceMm,length);assert(e.minute<=e.sourceMinute&&e.minute>=0&&next>e.minute);
+  assert(length<=(next-e.minute)*2250,JSON.stringify({id:s.identity,e,next,length}));
+  assert(e.minute===Math.min(e.sourceMinute,next-Math.max(1,Math.ceil(length/2250))),'Only minimal early departure allowed');
+ }
+}
 const host=await openAuthority(factory,read('scene.txt').toString(),read('world.glb'),{secret:[91,0]});
 try{
  assert.equal(host.interact(data.targets[0].id),null,'remote interaction rejected');

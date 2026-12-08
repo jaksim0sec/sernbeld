@@ -677,7 +677,7 @@
       "migration": {
         "existing": "src/core/npc-movement.js; src/core/world-layout.js",
         "action": "계승",
-        "state": "Full 35 original base daily schedules implemented; dynamic utility/economic actions pending"
+        "state": "All 35 source schedules compiled, exact route travel budget requires minimal earlier departure for long patrol; full authority/runtime validation pending"
       },
       "trace": {
         "task": "SHARED-001",
@@ -698,6 +698,11 @@
           "criterion": "All 35 original base daily cycles, source facility approaches and distinct resident models",
           "result": "NOT RUN",
           "evidence": "tests/shared-runtime/town.mjs and original profile exporter"
+        },
+        {
+          "criterion": "Full original 35 residents, continuous fixed-speed travel budget and original source minute retained",
+          "result": "NOT RUN",
+          "evidence": "tests/shared-runtime/town.mjs"
         }
       ]
     },

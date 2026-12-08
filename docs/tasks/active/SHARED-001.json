@@ -43,5 +43,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T3: all 121 original plots and 35 source daily resident cycles implemented; verify full source generation, actual host integration and chunk eviction/reload. Fix any actual disconnected source destinations without weakening collision."
+  "next": "SHARED-001/T3: verify all 121 original plots and 35 resident schedules after minimal early-departure travel correction; finish actual dual-host eviction/reload and dialogue, then assess M3 exit scope."
 }

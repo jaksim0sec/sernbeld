@@ -90,6 +90,26 @@ export function compileTownSchedules({region,targets,faces,origin,end:limit,grou
    const pts=[];for(const p of route){assert(p);const q=[mm(p.x),mm(p.y),mm(p.z)];if(!pts.length||q[0]!==pts.at(-1)[0]||q[2]!==pts.at(-1)[2])pts.push(q);}
    events[i].route=pts;
   }
+  // The legacy clock compresses one game minute into one real second.
+  // A long patrol can exceed the nominal window between activities.
+  // Preserve the original intended minute as metadata, and advance only
+  // the departure needed to fit the actual route at 2.25 m/s. Work
+  // backwards so a previous leg is never silently truncated.
+  for(const e of events){
+   e.sourceMinute=e.minute;
+   e.distanceMm=e.route.slice(1).reduce((sum,p,k)=>sum+Math.round(Math.hypot(p[0]-e.route[k][0],p[2]-e.route[k][2])),0);
+  }
+  for(let i=events.length-1;i>=0;i--){
+   const e=events[i],next=events[i+1]?.minute??1440;
+   const duration=Math.max(1,Math.ceil(e.distanceMm/2250));
+   e.minute=Math.min(e.sourceMinute,next-duration);
+   assert(e.minute>=0&&(i!==0||e.minute===0),'Original day cannot fit continuous travel '+n.id+' '+e.key);
+   if(e.minute!==e.sourceMinute)console.log('Adjusted source departure for continuous walking',JSON.stringify({id:n.id,key:e.key,nominal:e.sourceMinute,departure:e.minute,distanceMm:e.distanceMm,next}));
+  }
+  for(let i=0;i<events.length;i++){
+   const e=events[i],next=events[i+1]?.minute??1440;
+   assert(e.distanceMm<=(next-e.minute)*2250&&next>e.minute,'Route exceeds exact travel budget '+n.id);
+  }
   const work=events.find(e=>e.key===target.approachKey)?.point;assert(work);
   resolvedWork.set(target.building,work);target.position=[mm(work.x),mm(work.y),mm(work.z)];
   for(const e of events)delete e.point;
