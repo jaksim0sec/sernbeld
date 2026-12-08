@@ -46,5 +46,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T5 fidelity: verify dodge/group host gates and player reaction source oracle, expose reaction state on hosts, migrate source authored poses and enemy reaction/action handlers. T5 stays open."
+  "next": "SHARED-001/T5 fidelity: verify player reaction actual source conformance/lock/cancel and both hosts; migrate authored reaction/dodge poses, enemy reactions and additional registered action handlers. T5 stays open."
 }

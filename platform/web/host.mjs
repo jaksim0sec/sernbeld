@@ -37,6 +37,7 @@ export async function openAuthority(factory,scene,glb,{seed=[42,0],secret}={}) {
     encounter(){if(closed)throw Error('closed');const p=wasm._sb_encounter();return p?Array.from(wasm.HEAPF64.subarray(p/8,p/8+15)):null;},
     encounterRoster(){if(closed)throw Error('closed');const p=wasm._sb_encounter_roster();if(!p)return [];const i=p/8,n=wasm.HEAPF64[i];return Array.from({length:n},(_,k)=>Array.from(wasm.HEAPF64.subarray(i+1+11*k,i+12+11*k)));},
     dodge(x,z){if(closed)throw Error('closed');if(![x,z].every(v=>Number.isFinite(v)&&Math.abs(v)<=1)||!Math.hypot(x,z))return false;return !!wasm._sb_dodge(1,state()[3],Math.round(x*1000),Math.round(z*1000));},
+    reactionState(){if(closed)throw Error('closed');const p=wasm._sb_reaction_state();return p?Array.from(wasm.HEAPF64.subarray(p/8,p/8+4)):null;},
     dodgeState(){if(closed)throw Error('closed');const p=wasm._sb_dodge_state();return p?Array.from(wasm.HEAPF64.subarray(p/8,p/8+4)):null;},
     encounterFocus(op=1){if(closed)throw Error('closed');return wasm._sb_encounter_focus(op);},
     encounterCommand(op,mana=0,target=wasm._sb_encounter_focus(op)){if(closed)throw Error('closed');if(![op,mana,target].every(v=>Number.isInteger(v)&&v>=0&&v<=0xffffffff))return false;return !!wasm._sb_encounter_command(1,state()[3],target,op,mana);},

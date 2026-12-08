@@ -125,6 +125,9 @@ extern "C" JNIEXPORT jdoubleArray JNICALL Java_dev_sernbeld_authority_Native_enc
 extern "C" JNIEXPORT jboolean JNICALL Java_dev_sernbeld_authority_Native_dodge(JNIEnv*,jobject,jint x,jint z){
     const auto* p=sb_state();return p&&sb_dodge(1,uint32_t(p[3]),x,z);
 }
+extern "C" JNIEXPORT jdoubleArray JNICALL Java_dev_sernbeld_authority_Native_reactionState(JNIEnv* e,jobject){
+    const auto* p=sb_reaction_state();if(!p)return nullptr;auto a=e->NewDoubleArray(4);if(a)e->SetDoubleArrayRegion(a,0,4,p);return a;
+}
 extern "C" JNIEXPORT jdoubleArray JNICALL Java_dev_sernbeld_authority_Native_dodgeState(JNIEnv* e,jobject){
     const auto* p=sb_dodge_state();if(!p)return nullptr;auto a=e->NewDoubleArray(4);if(a)e->SetDoubleArrayRegion(a,0,4,p);return a;
 }

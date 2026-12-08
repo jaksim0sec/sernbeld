@@ -987,7 +987,7 @@
       "migration": {
         "existing": "src/core/serneld-content.js; src/core/serneld-runtime.js; src/core/skill-fragments.js",
         "action": "계승",
-        "state": "Source group authority and Android group passed; shared dodge authority direct gate passed, host/source-oracle gates pending; player reaction authority added, pending tests. Original authored poses and enemy reaction/handlers remain."
+        "state": "Original group input/reward restore passed both hosts, source dodge direct and Chromium UI verified, Android dodge UI final pending. Player reaction authority and host state implemented, execution verification pending. Original pose and enemy reaction/handlers remain."
       },
       "trace": {
         "task": "SHARED-001",
@@ -1021,13 +1021,13 @@
         },
         {
           "criterion": "Actual Web/Android original group input-to-result, two independent pickups and restore",
-          "result": "NOT RUN",
-          "evidence": "CI 48184031740 Android PASS, Chromium group FAIL on changing eligibility; corrected group smoke pending."
+          "result": "PASS",
+          "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/48186203831"
         },
         {
           "criterion": "Source dodge motion / cost / immunity / canonical replay",
-          "result": "NOT RUN",
-          "evidence": "tests/shared-runtime/authority.cpp"
+          "result": "PASS",
+          "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/48186478705"
         },
         {
           "criterion": "Source player reaction policy / cast protection and cancellation / shove and lock / exact replay",

@@ -250,6 +250,7 @@ public final class PreviewSmoke extends Instrumentation {
                 }else SystemClock.sleep(180);
                 combat=await(s->s.tick>=2,"encounter approach");
             }
+            await(s->s.message.matches(".* / reaction [1-4] age .*"),"actual incoming contact reaction");
             await(s->s.message.contains(" mana 1 collect "),"mana thrust available");
             click("Composite thrust");click("Save");await(s->s.message.contains("Saved"),"encounter save");
             android.util.AtomicFile combatFile=new android.util.AtomicFile(new java.io.File(getTargetContext().getFilesDir(),"authority-encounter-v1.save"));

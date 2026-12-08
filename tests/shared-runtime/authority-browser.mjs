@@ -182,8 +182,12 @@ try{
    if(Math.hypot(dx,dz)>1.18){await page.keyboard.down(key);await page.waitForTimeout(160);await page.keyboard.up(key);}
    else await page.waitForTimeout(160);
   }
-  await wait(()=>Number(document.querySelector('#status').dataset.canMana)===1);
-  await page.evaluate(()=>{[...document.querySelectorAll('button')].find(b=>b.textContent==='Composite thrust').click();document.querySelector('#save').click();});
+  await wait(()=>{const s=document.querySelector('#status').dataset;return +s.reaction>0&&+s.hp<100;});
+  const hit=await state();assert(hit.reaction>0&&hit.hp<100);
+  console.log('PASS Chromium actual incoming contact and authority reaction',JSON.stringify(hit));
+  // Eligibility may change as a hit lands. Submit and save within one
+  // browser task, using only the real enabled action control.
+  await page.waitForFunction(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.textContent==='Composite thrust');if(!b||b.disabled)return false;b.click();document.querySelector('#save').click();return true;},{},{timeout:30000});
   const mid=await page.evaluate(()=>localStorage.getItem('sernbeld.authority.preview.v1.encounter.v1'));
   assert(mid&&/SBENCOUNTER2 \d+ [1-9]\d* /.test(mid),'mid-composite save missing');
   await page.getByRole('button',{name:'Load',exact:true}).click();
