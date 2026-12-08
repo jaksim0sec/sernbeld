@@ -77,13 +77,15 @@ Candidate candidate(const Scene& s,V p,double dx,double dz,bool ground,bool swim
 }
 // Legacy vector clipping with seven bisection probes and four passes;
 // no axis-wise fallback or injected depenetration velocity.
-void sweep(const Scene& s,V& p,V& v,double mx,double mz,bool ground,bool swimming){
+bool sweep(const Scene& s,V& p,V& v,double mx,double mz,bool ground,bool swimming,double ux,double uz){
+    bool directed=false;
     for(int pass=0;pass<4&&std::hypot(mx,mz)>=1e-7;++pass){
         auto c=candidate(s,p,mx,mz,ground,swimming);
-        if(c.hits.empty()){p=c.p;return;}
+        if(c.hits.empty()){p=c.p;return directed;}
         double lo=0,hi=1;
         for(int j=0;j<7;++j){auto mid=(lo+hi)*.5;if(candidate(s,p,mx*mid,mz*mid,ground,swimming).hits.empty())lo=mid;else hi=mid;}
         auto hit=candidate(s,p,mx*hi,mz*hi,ground,swimming);
+        for(const auto& h:hit.hits)directed|=-(ux*h.x+uz*h.z)>=.65;
         if(lo>1e-4){auto ok=candidate(s,p,mx*lo,mz*lo,ground,swimming);if(ok.hits.empty())p=ok.p;}
         mx*=1-lo;mz*=1-lo;
         auto before=std::hypot(mx,mz);
@@ -93,6 +95,7 @@ void sweep(const Scene& s,V& p,V& v,double mx,double mz,bool ground,bool swimmin
         }
         if(std::hypot(mx,mz)>=before-1e-7)break;
     }
+    return directed;
 }
 // Only exact planar box tops qualify in this first traversal increment.
 // No implicit climbing on V10 proxy boxes, mesh faces or unregistered geometry.
@@ -118,6 +121,19 @@ bool mantle_path(const Scene& s,const Mantle& a){
     if(rise<.20||rise>body+.002||std::abs(to.y-box.y1)>skin||
        to.x<box.x0+radius-skin||to.x>box.x1-radius+skin||to.z<box.z0+radius-skin||to.z>box.z1-radius+skin||
        std::abs(floor_at(s,to.x,to.z,to.y+skin)-to.y)>skin*2)return false;
+    // Bound the saved path to a real face and local reach, not arbitrary world coordinates.
+    const double fx=unquant(a.x),fz=unquant(a.z),ax=unquant(a.ax),az=unquant(a.az);
+    bool faceValid=false;
+    for(int i=0;i<4;++i){
+        const double nx=i==0?-1:i==1?1:0,nz=i==2?-1:i==3?1:0;
+        const double x=nx<0?box.x0:nx>0?box.x1:to.x,z=nz<0?box.z0:nz>0?box.z1:to.z;
+        const auto gap=(fx-x)*nx+(fz-z)*nz;
+        if(gap<radius-skin||gap>radius+.19+skin)continue;
+        if(std::hypot(ax-x-nx*.368,az-z-nz*.368)>1e-5||std::hypot(to.x-x+nx*.385,to.z-z+nz*.385)>1e-5)continue;
+        if(std::abs((fx-x)*nz-(fz-z)*nx)>1e-5)continue;
+        faceValid=true;break;
+    }
+    if(!faceValid)return false;
     const auto count=std::max(16,int(std::ceil(std::hypot(std::hypot(unquant(a.tx-a.x),rise),unquant(a.tz-a.z))/.045)));
     // Validate every committed tick as well as spatial path samples.
     const int probes=std::max(count,int(std::ceil(duration(a)*60))*2);
@@ -202,8 +218,9 @@ void advance_locomotion(const Scene& s,Locomotion& m,Move cmd){
     if(cmd.jump&&m.ground&&!m.swimming&&!m.sliding){v.y=7;m.ground=false;}
     const bool sprinted=running&&m.ground&&!m.swimming;const V start=p;
     const int count=std::max(1,static_cast<int>(std::ceil(std::hypot(v.x,v.z)*dt/.09)));
-    for(int i=0;i<count;++i)sweep(s,p,v,v.x*dt/count,v.z*dt/count,m.ground,m.swimming);
-    if(!cmd.jump&&mag>.24&&std::hypot(p.x-start.x,p.z-start.z)<std::hypot(rawx,rawz)*speed*dt*.5&&
+    bool directed=false;
+    for(int i=0;i<count;++i)directed|=sweep(s,p,v,v.x*dt/count,v.z*dt/count,m.ground,m.swimming,mag?rawx/mag:0,mag?-rawz/mag:0);
+    if(!cmd.jump&&mag>.24&&directed&&
        begin_mantle(s,m,p,rawx,-rawz,false))return;
     const auto water=water_at(s,p.x,p.z);
     const auto bottom=water?floor_at(s,p.x,p.z,std::max(p.y+skin,std::min(water->surface-.01,p.y+step))):0.;

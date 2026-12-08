@@ -72,7 +72,9 @@ int main(int argc,char** argv) {
     Session climber(ledge,42,91);bool mantle=false,landed=false;
     for(int i=0;i<180;++i){
         CHECK(climber.step({1,climber.tick(),1000,0,false})==Result::accepted);
-        if(climber.movement().mantle.source&&!mantle){mantle=true;auto snap=climber.save();Session re(ledge,0,0);CHECK(re.restore(snap));CHECK(re.save()==snap);}
+        if(climber.movement().mantle.source&&!mantle){mantle=true;auto snap=climber.save();Session re(ledge,0,0);CHECK(re.restore(snap));CHECK(re.save()==snap);
+            for(int k=0;k<80;++k){CHECK(re.step({1,re.tick(),1000,0,false})==Result::accepted);}
+            CHECK(re.movement().ground&&!re.movement().mantle.source);}
         landed|=climber.movement().ground&&climber.find(1)->y==650;
     }
     CHECK(mantle&&landed);std::cout<<"PASS T2 mantle "<<climber.save();

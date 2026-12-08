@@ -42,5 +42,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T2: primitive mantle and steep descent implemented; verify direct tests, then tall latch/climb and actual collision/authoring/rig integration. Platform gates remain independent."
+  "next": "SHARED-001/T2: prior platform gates PASS (2d2fa61); verify new primitive mantle/steep slide against original Player, then tall latch/climb and original world/rig integration. Physical S22 remains separate."
 }

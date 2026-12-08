@@ -192,6 +192,11 @@
           "criterion": "Runtime smoke prior result",
           "result": "PARTIAL",
           "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47975470107: Android instrumentation printed PASS, shell result-code gate FAIL; Chromium reached jump step but click binding absent; both fixes pending CI"
+        },
+        {
+          "criterion": "Chromium and Android x86_64 emulator runtime smoke",
+          "result": "PASS",
+          "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47976305460 (2d2fa61, all six jobs PASS; S22 NOT RUN)"
         }
       ]
     },
@@ -380,6 +385,11 @@
           "criterion": "Shared legacy terrain and water fixture",
           "result": "NOT RUN",
           "evidence": "tests/shared-runtime/traversal-surfaces.mjs"
+        },
+        {
+          "criterion": "Legacy triangle slope, swim and water boundary",
+          "result": "PASS",
+          "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47976305460 (2d2fa61)"
         }
       ]
     }

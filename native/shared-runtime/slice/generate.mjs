@@ -42,7 +42,7 @@ const script='(()=>{\nconst assert=(ok,msg)=>{if(!ok)throw Error(msg||"fixture b
   }
   for(const [id,center,size,climbable] of scene.boxes){const [cx,cy,cz]=center,[w,h,d]=size;addBox({cx,cy,cz,hx:w/2,hy:h/2,hz:d/2,walk:true,climbable:climbable!==false});}
   actor=player(scene.start[0],scene.start[2],scene.start[1]);return sbState();};
- globalThis.sbState=function(){return [actor.pos.x,actor.pos.y,actor.pos.z,actor.vel.x,actor.vel.y,actor.vel.z,+actor.onGround,+actor.swimming,actor.stamina];};
+ globalThis.sbState=function(){return [actor.pos.x,actor.pos.y,actor.pos.z,actor.vel.x,actor.vel.y,actor.vel.z,+actor.onGround,+actor.swimming,actor.stamina,+!!actor.slide,actor.traversal?.kind??null];};
  globalThis.sbStep=function(x,z,run,jump){const i=input(x,z,run);i.jump=jump;tick(actor,i);return sbState();};
  })();`;
 writeFileSync(new URL('movement.js',out),script);
