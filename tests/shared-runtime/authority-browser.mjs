@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {createServer} from 'node:http';
-import {createReadStream,statSync} from 'node:fs';
+import {createReadStream,statSync,readFileSync} from 'node:fs';
 import {resolve,extname,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 const require=createRequire(resolve(process.env.SB_BROWSER_PREFIX,'package.json'));
@@ -94,4 +94,28 @@ try{
   await page.screenshot({path:resolve(root,'../authority-town.png')});
   assert.equal(errors.length,0,errors.join('\n'));
   console.log('PASS Chromium original town corridor startup, movement and interaction range UI',JSON.stringify(await state()));
+  // Generate a canonical save from the same authority and source resident
+  // location. The actual browser must consume it through the normal Load UI.
+  // No gameplay teleport API or test-only behavior in the shipped host.
+  const [{openAuthority}, {default:factory}]=await Promise.all([import('../../platform/web/host.mjs'),import('../../native/shared-runtime/build/authority-wasm/authority_preview.mjs')]);
+  const dir=resolve(root,'generated/town'),scene=readFileSync(resolve(dir,'scene.txt'),'utf8'),glb=readFileSync(resolve(dir,'world.glb'));
+  const meta=JSON.parse(readFileSync(resolve(dir,'scene.json'),'utf8'));
+  const base=await openAuthority(factory,scene,glb,{secret:[91,0]});
+  const smith=meta.targets.find(t=>t.identity==='starter-smith-01');
+  const row=base.targets().find(t=>t.id===smith.id);base.close();assert(row.visible);
+  let fixture;
+  for(const [dx,dz] of [[0,0],[.8,0],[-.8,0],[0,.8],[0,-.8]]){
+   const lines=scene.split('\n');lines[4+meta.water.length]=[Math.round((row.position[0]+dx)*1000),Math.round((row.position[2]+dz)*1000),0,1].join(' ');
+   const probe=await openAuthority(factory,lines.join('\n'),glb,{secret:[91,0]});
+   try{if(probe.nearby()===smith.id){fixture=probe.save();break;}}finally{probe.close();}
+  }
+  assert(fixture,'No source smith interaction fixture');
+  await page.evaluate(save=>localStorage.setItem('sernbeld.authority.preview.v1.town.v2',save),fixture);
+  await page.getByRole('button',{name:'Load',exact:true}).click();
+  await page.waitForFunction(id=>{const d=document.querySelector('#status').dataset;return d.ready==='true'&&Number(d.residents)>0&&Number(d.nearby)===id&&Number(d.interior)>0&&d.detailResident==='1';},smith.id,{timeout:90000});
+  await page.getByRole('button',{name:'Interact · '+smith.name,exact:true}).click();
+  assert((await page.locator('#town-dialogue').textContent()).includes(smith.line));
+  console.log('PASS Chromium named resident rendering, source dialogue and actual interior detail upload',JSON.stringify(await state()));
+  await page.screenshot({path:resolve(root,'../authority-town.png')});
+  assert.equal(errors.length,0,errors.join('\n'));
 }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}

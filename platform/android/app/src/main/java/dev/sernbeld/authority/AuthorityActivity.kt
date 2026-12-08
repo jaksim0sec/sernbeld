@@ -92,7 +92,7 @@ class AuthorityActivity: Activity() {
         val storage=AtomicFile(File(filesDir,if(town)"authority-town-v2.save" else if(starter)"authority-starter-v1.save" else if(lab)"authority-lab-v1.save" else "authority-preview-v1.save"))
         buttons.addView(Button(this).apply{text=if(town)"Blacksmith" else if(starter)"Town corridor" else if(lab)"Starter terrain" else "Motion lab";setOnClickListener{intent.putExtra("sceneMode",if(town)"v10" else if(starter)"town" else if(lab)"starter" else "lab");recreate()}})
         if(town)buttons.addView(Button(this).apply{text="Interact";setOnClickListener{
-            gl.queueEvent{val result=Native.interact(Native.nearby());runOnUiThread{
+            gl.queueEvent{val id=Native.nearby();val result=Native.interact(id);if(result!=null)renderer.message="Interacted: $id";runOnUiThread{
                 if(result!=null)android.app.AlertDialog.Builder(this@AuthorityActivity).setMessage(result).setPositiveButton("Close",null).show()
                 else Toast.makeText(this@AuthorityActivity,"No nearby facility or resident",Toast.LENGTH_SHORT).show()
             }}

@@ -92,6 +92,40 @@ public final class PreviewSmoke extends Instrumentation {
         while(!activity.isDestroyed()&&SystemClock.uptimeMillis()<deadline)SystemClock.sleep(50);
         if(!activity.isDestroyed())throw new AssertionError("Old Activity not destroyed");
     }
+    private byte[] readAsset(String path)throws Exception{
+        try(java.io.InputStream in=getTargetContext().getAssets().open(path);java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream()){
+            byte[] b=new byte[16384];int n;while((n=in.read(b))>=0)out.write(b,0,n);return out.toByteArray();
+        }
+    }
+    private int prepareTownResidentSave()throws Exception{
+        // Instrumentation-only fixture through the exact production parser.
+        // The Activity subsequently consumes it through its ordinary Load UI.
+        byte[] glb=readAsset("town/world.glb");
+        String scene=new String(readAsset("town/scene.txt"),java.nio.charset.StandardCharsets.UTF_8);
+        org.json.JSONObject meta=new org.json.JSONObject(new String(readAsset("town/scene.json"),java.nio.charset.StandardCharsets.UTF_8));
+        org.json.JSONArray rows=meta.getJSONArray("targets"),nodes=new org.json.JSONObject(new String(readAsset("town/interior.json"),java.nio.charset.StandardCharsets.UTF_8)).getJSONArray("nodeIndices");
+        int[] details=new int[nodes.length()];for(int i=0;i<details.length;i++)details[i]=nodes.getInt(i);
+        int smith=0;for(int i=0;i<rows.length();i++){org.json.JSONObject t=rows.getJSONObject(i);if(t.getString("identity").equals("starter-smith-01"))smith=t.getInt("id");}
+        if(smith==0)throw new AssertionError("Missing source smith");
+        Native n=Native.INSTANCE;double x=0,z=0;boolean found=false;
+        try{
+            if(!n.init(scene.getBytes(java.nio.charset.StandardCharsets.UTF_8),glb,91,0,details))throw new AssertionError(n.error());
+            double[] snapshot=n.targets();for(int i=1;i<snapshot.length;i+=9)if((int)snapshot[i]==smith&&snapshot[i+8]>0){x=snapshot[i+2];z=snapshot[i+4];found=true;}
+        }finally{n.close();}
+        if(!found)throw new AssertionError("Source smith not visible at start");
+        String save=null;int at=4+meta.getJSONArray("water").length();
+        for(double[] offset:new double[][]{{0,0},{.8,0},{-.8,0},{0,.8},{0,-.8}}){
+            String[] lines=scene.split("\\n",-1);lines[at]=Math.round((x+offset[0])*1000)+" "+Math.round((z+offset[1])*1000)+" 0 1";
+            try{
+                if(!n.init(String.join("\n",lines).getBytes(java.nio.charset.StandardCharsets.UTF_8),glb,91,0,details))throw new AssertionError(n.error());
+                if(n.nearby()==smith){save=n.save();break;}
+            }finally{n.close();}
+        }
+        if(save==null)throw new AssertionError("Missing source smith interaction fixture");
+        android.util.AtomicFile file=new android.util.AtomicFile(new java.io.File(getTargetContext().getFilesDir(),"authority-town-v2.save"));
+        java.io.FileOutputStream stream=file.startWrite();try{stream.write(save.getBytes(java.nio.charset.StandardCharsets.UTF_8));file.finishWrite(stream);}catch(Exception e){file.failWrite(stream);throw e;}
+        return smith;
+    }
     @Override public void onStart() {
         Bundle result=new Bundle();int code=Activity.RESULT_CANCELED;
         try {
@@ -128,7 +162,14 @@ public final class PreviewSmoke extends Instrumentation {
             State town=await(s->s.tick>=2&&s.message.startsWith("Original town corridor")&&s.message.contains("Studio 47 bones")&&s.message.contains("nearby 0"),"town startup");
             holdPadUntil(.95f,.5f,s->s.x>town.x+.8,"town movement");
             if(view(s->s.equals("Interact"))==null)throw new AssertionError("Missing town interaction UI");
-            result.putString("stream","PASS Android original town corridor startup and movement\nPASS Android authored lab scene and ledge traversal\nPASS Android authority-contact IK and mantle: "+mantle.message+"\nPASS Android original starter tile\nPASS Android Activity / GLES draw / JNI / held touch / jump / local save and restore\n");
+            closeActivity();
+            final int smith=prepareTownResidentSave();
+            activity=startActivitySync(new Intent(getTargetContext(),AuthorityActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("sceneMode","town"));
+            await(s->s.tick>=2&&s.message.contains("nearby 0"),"town cold startup");
+            click("Load");
+            State named=await(s->s.message.contains("nearby "+smith)&&s.message.matches(".* / residents [1-2] /.*")&&s.message.matches(".* / interior [12] detail [1-9][0-9]*.*"),"original resident model and actual V10 interior detail upload");
+            click("Interact");await(s->s.message.contains("Interacted: "+smith),"source dialogue UI");
+            result.putString("stream","PASS Android named resident rendering, dialogue and actual V10 interior detail: "+named.message+"\nPASS Android original town corridor startup and movement\nPASS Android authored lab scene and ledge traversal\nPASS Android authority-contact IK and mantle: "+mantle.message+"\nPASS Android original starter tile\nPASS Android Activity / GLES draw / JNI / held touch / jump / local save and restore\n");
             code=Activity.RESULT_OK;
         }catch(Throwable e){result.putString("stream","FAIL "+e.toString()+"\n");}
         finally{

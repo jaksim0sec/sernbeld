@@ -23,20 +23,20 @@ try{
  const {resolveNpcAppearance}=town?await import('./src/entities/character/appearance.js'):{};
  const profiles=new Map(targets.filter(t=>t.kind===4).map(t=>{const def=townData.residents.find(n=>n.id===t.identity);return [t.id,{profile:resolveNpcAppearance(def.appearanceTitle?{...def,title:def.appearanceTitle}:def).character,scale:def.scale??1,resident:true}];}));
 
- const residentViews=new Map();let residentLoading=false;
+ const residentViews=new Map();let residentLoading=false,disposed=false;
  const studioModule=world?await import('./studio-preview.mjs'):null;
  // At most two near-resident presentation rigs. Identity/position is owned by
- // C++; default clothed appearance is temporary until the resident profile port.
+ // C++; each named model uses the original stable appearance profile.
  async function updateResidents(p,dt){
   const nearby=host.targets().filter(t=>t.kind===4&&t.visible).filter(t=>Math.hypot(t.position[0]-p[0],t.position[2]-p[2])<25).sort((a,b)=>Math.hypot(a.position[0]-p[0],a.position[2]-p[2])-Math.hypot(b.position[0]-p[0],b.position[2]-p[2])).slice(0,2);
   for(const [id,v] of residentViews)if(!nearby.some(t=>t.id===id)){v.actor.dispose();v.actor.group.removeFromParent();residentViews.delete(id);}
   for(const t of nearby){const v=residentViews.get(t.id);if(v)v.update([...t.position,p[3],0,t.vx,0,t.vz,1,100,0,0,0],dt);}
   if(!residentLoading){const t=nearby.find(t=>!residentViews.has(t.id));if(t){residentLoading=true;try{
-    const v=await studioModule.openStudioPreview(T,scene,host,profiles.get(t.id));v.update([...t.position,p[3],0,t.vx,0,t.vz,1,100,0,0,0],0);residentViews.set(t.id,v);
+    const v=await studioModule.openStudioPreview(T,scene,host,profiles.get(t.id));if(disposed){v.actor.dispose();return;}v.update([...t.position,p[3],0,t.vx,0,t.vz,1,100,0,0,0],0);residentViews.set(t.id,v);
    }finally{residentLoading=false;}}}
  }
  const interaction=document.createElement('button');interaction.textContent='Interact';interaction.disabled=true;interaction.hidden=!town;document.querySelector('#actions').append(interaction);
- const dialogue=document.createElement('div');Object.assign(dialogue.style,{whiteSpace:'pre-line',background:'#17221dee',color:'white',position:'fixed',left:'12px',right:'12px',bottom:'145px',padding:'14px',display:'none'});document.body.append(dialogue);
+ const dialogue=document.createElement('div');dialogue.id='town-dialogue';Object.assign(dialogue.style,{whiteSpace:'pre-line',background:'#17221dee',color:'white',position:'fixed',left:'12px',right:'12px',bottom:'145px',padding:'14px',display:'none'});document.body.append(dialogue);
  dialogue.onclick=()=>dialogue.style.display='none';interaction.onclick=()=>{const result=host.interact(host.nearby());if(result){dialogue.textContent=result;dialogue.style.display='block';}};
  const studio=world?await studioModule.openStudioPreview(T,scene,host):null;
  marker.visible=!studio;
@@ -58,9 +58,9 @@ try{
    if(render.domElement.clientWidth!==innerWidth||render.domElement.clientHeight!==innerHeight){render.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();}
    if(town){updateResidents(p,frameDt).catch(e=>{message='Resident presentation: '+String(e);});const id=host.nearby(),target=targets.find(t=>t.id===id);interaction.disabled=!target;interaction.textContent=target?'Interact · '+target.name:'Interact';if(!target)dialogue.style.display='none';}
    const interiorMode=interior?.update(now/1000)??0;
-   render.render(scene,camera);Object.assign(status.dataset,{ready:'true',rig:String(studio?.actor.bones.length??0),clothed:String(studio?1:0),pose:String(pose),residents:String(residentViews.size),interior:String(interiorMode),detailResident:String(+!!interior?.loaded),detailCount:String(interior?.count??0),ik:String(studio?.contactCount??0),meshes:String(meshes),tick:String(p[3]),x:String(p[0]),y:String(p[1]),z:String(p[2]),ground:String(p[8]),swim:String(p[10]),slide:String(p[11]),mantle:String(p[12]),sp:String(p[9]),drawCalls:String(render.info.render.calls),boom:String(view[6]),message});status.textContent=label+' · C++/WASM · '+(p[12]===2?'climb':p[12]?'mantle':p[11]?'slide':p[10]?'swim':p[8]?'ground':'air')+'\n'+p.slice(0,3).map(n=>n.toFixed(2)).join(', ')+' | SP '+p[9].toFixed(1)+' | tick '+p[3]+' | '+message;
+   render.render(scene,camera);Object.assign(status.dataset,{ready:'true',rig:String(studio?.actor.bones.length??0),clothed:String(studio?1:0),pose:String(pose),residents:String(residentViews.size),nearby:String(town?host.nearby():0),interior:String(interiorMode),detailResident:String(+!!interior?.loaded),detailCount:String(interior?.count??0),ik:String(studio?.contactCount??0),meshes:String(meshes),tick:String(p[3]),x:String(p[0]),y:String(p[1]),z:String(p[2]),ground:String(p[8]),swim:String(p[10]),slide:String(p[11]),mantle:String(p[12]),sp:String(p[9]),drawCalls:String(render.info.render.calls),boom:String(view[6]),message});status.textContent=label+' · C++/WASM · '+(p[12]===2?'climb':p[12]?'mantle':p[11]?'slide':p[10]?'swim':p[8]?'ground':'air')+'\n'+p.slice(0,3).map(n=>n.toFixed(2)).join(', ')+' | SP '+p[9].toFixed(1)+' | tick '+p[3]+' | '+message;
    requestAnimationFrame(frame);
   }catch(e){status.dataset.ready='false';status.textContent=String(e);host.close();}
  }
- requestAnimationFrame(frame);addEventListener('pagehide',e=>{if(!e.persisted){interior?.dispose();for(const v of residentViews.values())v.actor.dispose();studio?.actor.dispose();render.dispose();host.close();}});
+ requestAnimationFrame(frame);addEventListener('pagehide',e=>{if(!e.persisted){disposed=true;interior?.dispose();for(const v of residentViews.values())v.actor.dispose();studio?.actor.dispose();render.dispose();host.close();}});
 }catch(e){status.dataset.ready='false';status.textContent=String(e);console.error(e);}
