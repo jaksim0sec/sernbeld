@@ -1,5 +1,6 @@
 #include "game/application/session.hpp"
 #include "game/combat/numbers.hpp"
+#include "game/combat/contact.hpp"
 #include "game/character/camera.hpp"
 #include "game/world/surfaces.hpp"
 #include <algorithm>
@@ -20,6 +21,34 @@ bool visible(const Scene& s,Point3 a,Point3 b){
 bool in_melee(const Scene& s,const Entity& player,const Entity& enemy,int range,int height){
     return horizontal(player,enemy)<=range&&std::abs(player.y-enemy.y)<=1000&&
            visible(s,point(player,1.25),point(enemy,height/2000.));
+}
+CombatBody preview_body(const Entity& e,double height,double radius){return {e.id,point(e),height,radius};}
+CombatRay scene_ray(const Scene& s){return [&s](CombatPoint origin,CombatPoint direction,double length){return camera_ray(s,origin,direction,length);};}
+bool thrust_contact(const Scene& scene,const Entity& player,const Entity& enemy,const EncounterDefinition& def){
+    // Original player eye-height minus .18 and original low-rank capsule.
+    // The preview currently has only this one registered hostile. The query
+    // and target ranking are generic; actor enumeration remains a later step.
+    const auto origin=point(player,1.32);
+    const std::vector<CombatBody> bodies{preview_body(enemy,def.height/1000.,.23)};
+    const CombatPoint intent{(enemy.x-player.x)/1000.,0,(enemy.z-player.z)/1000.};
+    const auto reach=def.player_range/1000.;
+    const auto target=select_combat_target(bodies,origin,intent,reach+3.2,75);
+    if(!target)return false;
+    auto direction=CombatPoint{target->point[0]-origin[0],target->point[1]-origin[1],target->point[2]-origin[2]};
+    const auto n=std::hypot(std::hypot(direction[0],direction[1]),direction[2]);if(n<1e-6)return false;
+    const auto ray=scene_ray(scene);auto unit=direction;for(auto& v:unit)v/=n;
+    if(ray(origin,unit,n)<n-.04-target->radius)return false;
+    CombatPoint to=origin;for(unsigned i=0;i<3;++i)to[i]+=unit[i]*reach;
+    const auto hits=segment_contacts(origin,to,.12,bodies,ray);
+    return !hits.empty()&&hits.front().id==enemy.id;
+}
+bool slash_contact(const Scene& scene,const Entity& player,const Entity& enemy,const EncounterDefinition& def){
+    // Source authored fallback area policy, not the eventual sampled blade
+    // sweep. Player hurtbox uses the canonical locomotion body dimensions.
+    const std::vector<CombatBody> bodies{preview_body(player,1.72,.35)};
+    const CombatPoint direction{(player.x-enemy.x)/1000.,0,(player.z-enemy.z)/1000.};
+    const auto hits=area_contacts(point(enemy,.85),def.range/1000.,1.1,bodies,scene_ray(scene),direction,.4);
+    return !hits.empty()&&hits.front().id==player.id;
 }
 bool valid_phase(std::uint64_t start,bool resolved,std::uint64_t tick,unsigned contact,unsigned duration){
     if(!start)return !resolved;
@@ -144,7 +173,7 @@ void Session::encounter_tick(){
             for(const auto& s:c.plan.stages)if(s.at==elapsed){
                 c.player_resolved=true;
                 if(enemy.alive&&movement_.ground&&!movement_.swimming&&!movement_.sliding&&
-                   !movement_.mantle.source&&!movement_.climb.source&&in_melee(scene_,*player,enemy,d.player_range,d.height)){
+                   !movement_.mantle.source&&!movement_.climb.source&&thrust_contact(scene_,*player,enemy,d)){
                     const auto power=attack_power(d.player_power*s.power/4,s.mana*resource_unit,10,vitals_.momentum());
                     const auto result=power?damage_result(*power,c.health,d.health):std::nullopt;
                     if(result){
@@ -163,7 +192,7 @@ void Session::encounter_tick(){
         const auto elapsed=tick_-(c.enemy_start-1);
         if(!c.enemy_resolved&&elapsed>=d.contact){
             c.enemy_resolved=true;
-            if(in_melee(scene_,*player,enemy,d.range,d.height))
+            if(slash_contact(scene_,*player,enemy,d))
                 apply_player_loss(d.power);
         }
         if(elapsed>=d.duration){

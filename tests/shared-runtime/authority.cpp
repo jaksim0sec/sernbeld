@@ -3,6 +3,7 @@
 #include "game/character/camera.hpp"
 #include "game/character/limb_ik.hpp"
 #include "game/combat/numbers.hpp"
+#include "game/combat/contact.hpp"
 #include <cmath>
 #include <cstdlib>
 #include <fstream>
@@ -118,6 +119,47 @@ int main(int argc,char** argv) {
             }
         }
         vectors>>std::ws;CHECK(vectors.eof());std::cout<<"PASS source skill compiler conformance "<<n<<"\n";
+    }
+    if(std::ifstream(std::string(argv[1])+"/contact-vectors.txt").good()){
+        std::ifstream in(std::string(argv[1])+"/contact-vectors.txt");
+        const auto point=[&](CombatPoint& p){return bool(in>>p[0]>>p[1]>>p[2]);};
+        const auto body=[&](CombatBody& b){return bool(in>>b.id)&&point(b.feet)&&bool(in>>b.height>>b.radius);};
+        const auto equal=[](double a,double b){return std::abs(a-b)<1e-8;};
+        unsigned count;CHECK(bool(in>>count)&&count>200&&count<1000);
+        for(unsigned i=0;i<count;++i){
+            unsigned op;CHECK(bool(in>>op));
+            if(op==1){
+                CombatBody b;CombatPoint from,d;double padding,k;bool expected;
+                CHECK(body(b)&&point(from)&&point(d)&&bool(in>>padding>>expected));
+                auto actual=capsule_entry(from,d,b,padding);CHECK(bool(actual)==expected);
+                if(expected){CHECK(bool(in>>k));CHECK(equal(*actual,k));}
+            }else if(op==2){
+                CombatBody b;CombatPoint origin,dir,p;double radius,vertical,min_dot;bool forward,expected;
+                CHECK(body(b)&&point(origin)&&bool(in>>radius>>vertical>>forward)&&point(dir)&&bool(in>>min_dot>>expected));
+                auto actual=area_contact(origin,radius,vertical,b,forward?std::optional<CombatPoint>(dir):std::nullopt,min_dot);
+                CHECK(bool(actual)==expected);if(expected){CHECK(point(p));for(unsigned j=0;j<3;++j)CHECK(equal((*actual)[j],p[j]));}
+            }else if(op==3){
+                CombatPoint origin,intent,p;double range,angle,close,score,distance;Id preferred,id;unsigned n;
+                CHECK(point(origin)&&point(intent)&&bool(in>>range>>angle>>close>>preferred>>n)&&n>0&&n<10);
+                std::vector<CombatBody> candidates(n);for(auto& b:candidates)CHECK(body(b));
+                CHECK(bool(in>>id));auto actual=select_combat_target(candidates,origin,intent,range,angle,close,preferred);
+                CHECK((actual?actual->id:0)==id);
+                if(id){CHECK(bool(in>>score>>distance)&&point(p));CHECK(equal(score,actual->score)&&equal(distance,actual->distance));for(unsigned j=0;j<3;++j)CHECK(equal(p[j],actual->point[j]));}
+            }else CHECK(false);
+        }
+        in>>std::ws;CHECK(in.eof());
+        // Nearest contact is independent of body insertion order; multiple
+        // hurtboxes for one ID do not issue duplicate contact events.
+        std::vector<CombatBody> bodies{{3,{3,0,0},1.72,.35},{2,{2,0,0},1.72,.35},{2,{1.7,0,0},1.72,.35}};
+        const CombatRay clear=[](CombatPoint,CombatPoint,double n){return n;};
+        const CombatRay blocked=[](CombatPoint,CombatPoint,double){return 1.;};
+        const auto hits=segment_contacts({0,.85,0},{4,.85,0},.12,bodies,clear);
+        CHECK(hits.size()==2&&hits[0].id==2&&hits[1].id==3);
+        CHECK(segment_contacts({0,.85,0},{4,.85,0},.12,bodies,blocked).empty());
+        const auto area=area_contacts({0,.85,0},4,1.1,bodies,clear,CombatPoint{1,0,0},.4);
+        CHECK(area.size()==2&&area[0].id==2&&area[1].id==3);
+        CHECK(area_contacts({0,.85,0},4,1.1,bodies,blocked,CombatPoint{1,0,0},.4).empty());
+        std::cout<<"PASS source contact and targeting conformance "<<count<<"\n";
     }
     // Source-world T5.2 end-to-end. Only movement and validated skill/
     // collection commands drive the encounter; no test teleport, raw damage,

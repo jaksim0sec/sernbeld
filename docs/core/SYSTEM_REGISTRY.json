@@ -970,7 +970,9 @@
         "platform/web/encounter-preview.mjs",
         "platform/android/app/src/main/java/dev/sernbeld/authority/EncounterPresentation.kt",
         "game/combat/skill_plan.cpp",
-        "game/combat/skill_plan.hpp"
+        "game/combat/skill_plan.hpp",
+        "game/combat/contact.cpp",
+        "game/combat/contact.hpp"
       ],
       "dependencies": [
         "game.progression.player-vitals",
@@ -983,7 +985,7 @@
       "migration": {
         "existing": "src/core/serneld-content.js; src/core/serneld-runtime.js; src/core/skill-fragments.js",
         "action": "계승",
-        "state": "Scoped Native/WASM encounter and Chromium first loop verified; reopened for fidelity. Source compiler oracle and live composite fixture PASS, both-host multi-stage integration pending. Single target and thrust-only executor remain."
+        "state": "Source compiler oracle and live composite replay verified; reusable source capsule/area and target-score query integrated into one-actor preview, direct CI pending. Multi-actor lifecycle and authored contact/aim remain."
       },
       "trace": {
         "task": "SHARED-001",
@@ -1004,6 +1006,11 @@
           "criterion": "Source compiler conformance / actual paid composite stage save replay",
           "result": "PASS",
           "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/48087642237"
+        },
+        {
+          "criterion": "Source contact/targeting conformance and real-world loop",
+          "result": "NOT RUN",
+          "evidence": "tests/shared-runtime/contact-oracle.mjs; tests/shared-runtime/authority.cpp"
         }
       ]
     }

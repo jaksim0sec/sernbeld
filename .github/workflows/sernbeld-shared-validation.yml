@@ -77,6 +77,7 @@ jobs:
       - run: node content/worlds/prepare-encounter-presentation.mjs
       - run: node content/worlds/prepare-studio-presentation.mjs
       - run: node tests/shared-runtime/skill-plan-oracle.mjs
+      - run: node tests/shared-runtime/contact-oracle.mjs
       - run: |
           set -euo pipefail
           cmake -S . -B native/shared-runtime/build/authority-native -DCMAKE_BUILD_TYPE=Release
@@ -89,6 +90,7 @@ jobs:
           grep -F 'PASS source encounter / paid action / defeat / canonical drop pickup / exact replay' native/shared-runtime/build/authority-native.txt
           grep -F 'PASS source skill compiler conformance' native/shared-runtime/build/authority-native.txt
           grep -F 'PASS live composite skill save and stage replay' native/shared-runtime/build/authority-native.txt
+          grep -F 'PASS source contact and targeting conformance' native/shared-runtime/build/authority-native.txt
       - run: cmake --build native/shared-runtime/build/authority-wasm --target authority_preview --parallel
       - run: node tests/shared-runtime/authority-host.mjs
       - run: node native/shared-runtime/slice/generate.mjs

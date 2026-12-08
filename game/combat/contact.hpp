@@ -1,0 +1,33 @@
+#pragma once
+#include "game/contracts/authority.hpp"
+#include <array>
+#include <functional>
+#include <optional>
+#include <vector>
+namespace sb {
+using CombatPoint=std::array<double,3>;
+// Adapter provides the registered, alive, same-region hostile hurtboxes.
+// Multiple boxes with the same entity ID are one target, not extra damage.
+struct CombatBody {
+    Id id=0;
+    CombatPoint feet{};
+    double height=0,radius=0;
+};
+struct CombatContact {
+    Id id=0;
+    CombatPoint point{};
+    double distance=0;
+};
+struct CombatTarget {
+    Id id=0;
+    CombatPoint point{},feet{};
+    double score=0,distance=0,radius=0;
+};
+// Ray returns clear length in metres; no renderer participation.
+using CombatRay=std::function<double(CombatPoint,CombatPoint,double)>;
+std::optional<double> capsule_entry(CombatPoint from,CombatPoint delta,const CombatBody&,double padding);
+std::optional<CombatPoint> area_contact(CombatPoint origin,double radius,double vertical,const CombatBody&,std::optional<CombatPoint> forward={},double min_dot=-1);
+std::vector<CombatContact> segment_contacts(CombatPoint from,CombatPoint to,double padding,const std::vector<CombatBody>&,const CombatRay&);
+std::vector<CombatContact> area_contacts(CombatPoint origin,double radius,double vertical,const std::vector<CombatBody>&,const CombatRay&,std::optional<CombatPoint> forward={},double min_dot=-1);
+std::optional<CombatTarget> select_combat_target(const std::vector<CombatBody>&,CombatPoint origin,CombatPoint intent,double range,double half_angle,double close_range=2,Id preferred=0);
+}

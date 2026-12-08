@@ -46,5 +46,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T5 fidelity: confirm both host composite tests and Android lifecycle result, then migrate source targeting/contact and further registered action handlers. Do not close T5 on the previous isolated one-enemy gate."
+  "next": "SHARED-001/T5 fidelity: verify source contact/targeting oracle and both host composite gameplay; migrate actual multi-actor encounter registration, aim/approach, authored action handlers and reactions. T5 remains open."
 }

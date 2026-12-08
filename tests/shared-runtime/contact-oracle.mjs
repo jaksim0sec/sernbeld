@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict';
+import {readFileSync,writeFileSync} from 'node:fs';
+import {selectCombatTarget} from '../../src/core/combat-control.js';
+import {serneldRanks} from '../../src/core/serneld-content.js';
+const read=p=>readFileSync(new URL('../../'+p,import.meta.url),'utf8');
+const resolver=read('src/core/combat-resolver.js'),a=resolver.indexOf('const valid=p=>'),b=resolver.indexOf('// Compatibility adapter:',a);
+assert(a>=0&&b>a);
+const {capsule,capsuleEntry,areaContact}=new Function(resolver.slice(a,b)+';return {capsule,capsuleEntry,areaContact};')();
+assert.equal(serneldRanks.low.radius,.23);
+assert(/height:\s*1\.5,/.test(read('src/world/region.part.js'))&&/radius:\s*0\.35,/.test(read('src/world/region.part.js'))&&/body:\s*1\.72,/.test(read('src/world/region.part.js')));
+const vec=(x,y,z)=>({x,y,z}),v=p=>[p.x,p.y,p.z],body=(id,x,y,z,height,radius)=>({id,x,y,z,height,radius}),bv=b=>[b.id,...v(b),b.height,b.radius];
+const rows=[];
+for(const b of [body(1,0,0,0,1.72,.35),body(2,0,.2,0,1.09816,.23),body(3,.2,-.1,-.3,.4,.35)]){
+ for(const from of [vec(-2,.9,0),vec(0,2,0),vec(-2,1.65,0),vec(-2,.5,.6),vec(0,.2,0)])for(const d of [vec(4,0,0),vec(0,-3,0),vec(3,-1,-.5),vec(0,0,0)])for(const padding of [0,.12]){
+  const k=capsuleEntry(from,d,capsule(b),padding);rows.push([1,...bv(b),...v(from),...v(d),padding,+(k!==null),...(k===null?[]:[k])]);
+ }
+ for(const origin of [vec(-1.2,.9,0),vec(-1.4,2,0),vec(.2,-.2,0),vec(0,.9,0)])for(const radius of [.1,1.4])for(const vertical of [0,.4,1.1])for(const direction of [null,vec(1,0,0),vec(-1,0,0)]){
+  const minDot=.4,p=areaContact(origin,radius,vertical,capsule(b),direction,minDot);rows.push([2,...bv(b),...v(origin),radius,vertical,+(direction!==null),...v(direction??vec(0,0,0)),minDot,+(p!==null),...(p===null?[]:v(p))]);
+ }
+}
+const candidates=[body(1,1.3,0,0,1.72,.35),body(2,2.1,0,1,1.1,.23),body(3,-1.1,0,0,1.72,.35),body(4,1,4,0,1.72,.35)];
+for(const intent of [vec(0,0,0),vec(1,0,0),vec(-1,0,0),vec(0,0,1)])for(const preferId of [null,1,2,3])for(const range of [.5,1.4,4.6]){
+ const origin=vec(0,1.32,0),r=selectCombatTarget({candidates,origin,intent,range,halfAngle:75,closeRange:2,preferId});
+ rows.push([3,...v(origin),...v(intent),range,75,2,preferId??0,candidates.length,...candidates.flatMap(bv),r?.id??0,...(r?[r.score,r.distance,...v(r.point)]:[])]);
+}
+writeFileSync(new URL('../../native/shared-runtime/build/authority-content/contact-vectors.txt',import.meta.url),rows.length+'\n'+rows.map(r=>r.join(' ')).join('\n')+'\n');
+console.log('PASS generated',rows.length,'source contact and targeting vectors');
