@@ -42,8 +42,9 @@ export function compileTownSchedules({region,targets,faces,origin,end:limit,grou
     route.push(...path.map(q=>nav.outdoorPoint(...q)));
    }
    const pts=[];for(const p of route){assert(p);const q=[mm(p.x),mm(p.y),mm(p.z)];if(!pts.length||q[0]!==pts.at(-1)[0]||q[2]!==pts.at(-1)[2])pts.push(q);}
-   events[i].route=pts;delete events[i].point;
+   events[i].route=pts;
   }
+  for(const e of events)delete e.point;
   schedules.push({id:target.id,identity:n.id,events});
  }
  console.log('PASS source resident daily routes',JSON.stringify(schedules.map(s=>({id:s.identity,events:s.events.length,points:s.events.reduce((n,e)=>n+e.route.length,0)}))));
