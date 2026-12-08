@@ -94,29 +94,117 @@ void sweep(const Scene& s,V& p,V& v,double mx,double mz,bool ground,bool swimmin
         if(std::hypot(mx,mz)>=before-1e-7)break;
     }
 }
+// Only exact planar box tops qualify in this first traversal increment.
+// No implicit climbing on V10 proxy boxes, mesh faces or unregistered geometry.
+bool clear_body(const Scene& s,V p){
+    return std::abs(p.x)<bound&&std::abs(p.z)<bound&&p.y>=terrain_at(s,p.x,p.z).height-skin&&contacts(s,p).empty();
+}
+double ease(double a,double b,double t){auto u=std::clamp((t-a)/(b-a),0.,1.);return u*u*(3-2*u);}
 double unquant(std::int64_t n){return static_cast<double>(n)/micro;}
 std::int64_t quant(double n){return std::llround(n*micro);}
+double duration(const Mantle& a){return 1.02+(a.ty-a.y)/double(micro)*.17;}
+V mantle_body(const Mantle& a,double t){
+    const V from{unquant(a.x),unquant(a.y),unquant(a.z)},to{unquant(a.tx),unquant(a.ty),unquant(a.tz)};
+    const V approach{unquant(a.ax),from.y,unquant(a.az)};
+    if(t<.25){auto u=ease(0,.25,t);return {from.x+(approach.x-from.x)*u,from.y,from.z+(approach.z-from.z)*u};}
+    const auto cross=ease(.63,.92,t),lift=ease(.25,.63,t),settle=ease(.92,1,t),over=to.y+.045;
+    return {approach.x+(to.x-approach.x)*cross,approach.y+(over-approach.y)*lift+(to.y-over)*settle,approach.z+(to.z-approach.z)*cross};
+}
+bool mantle_path(const Scene& s,const Mantle& a){
+    if(!a.source||a.source>s.boxes.size()||!s.boxes[a.source-1].climbable)return false;
+    const auto box=metres(s.boxes[a.source-1]);
+    const V to{unquant(a.tx),unquant(a.ty),unquant(a.tz)};
+    const double rise=unquant(a.ty-a.y);
+    if(rise<.20||rise>body+.002||std::abs(to.y-box.y1)>skin||
+       to.x<box.x0+radius-skin||to.x>box.x1-radius+skin||to.z<box.z0+radius-skin||to.z>box.z1-radius+skin||
+       std::abs(floor_at(s,to.x,to.z,to.y+skin)-to.y)>skin*2)return false;
+    const auto count=std::max(16,int(std::ceil(std::hypot(std::hypot(unquant(a.tx-a.x),rise),unquant(a.tz-a.z))/.045)));
+    // Validate every committed tick as well as spatial path samples.
+    const int probes=std::max(count,int(std::ceil(duration(a)*60))*2);
+    for(int i=0;i<=probes;++i)if(!clear_body(s,mantle_body(a,double(i)/probes)))return false;
+    return true;
+}
+bool begin_mantle(const Scene& s,Locomotion& m,V p,double dx,double dz,bool intent){
+    auto mag=std::hypot(dx,dz);if(mag<=.24||m.sliding)return false;dx/=mag;dz/=mag;
+    Mantle best;double nearest=1e9;
+    for(size_t i=0;i<s.boxes.size();++i){
+        if(!s.boxes[i].climbable)continue;
+        const auto b=metres(s.boxes[i]);const double rise=b.y1-p.y;
+        if(b.y0>p.y+.42||rise<=(m.ground?step+.006:.20)||rise>body+.002)continue;
+        for(int face=0;face<4;++face){
+            const double nx=face==0?-1:face==1?1:0,nz=face==2?-1:face==3?1:0;
+            const double x=nx<0?b.x0:nx>0?b.x1:p.x,z=nz<0?b.z0:nz>0?b.z1:p.z;
+            const auto gap=(p.x-x)*nx+(p.z-z)*nz;
+            if(gap<radius-skin||gap>radius+.19||gap>=nearest||-(dx*nx+dz*nz)<(intent?.40:.65))continue;
+            // Both palm anchors and full foot ring must fit on this same face.
+            if((nx&&(z<b.z0+radius||z>b.z1-radius))||(nz&&(x<b.x0+radius||x>b.x1-radius)))continue;
+            Mantle a{static_cast<std::uint32_t>(i+1),0,quant(p.x),quant(p.y),quant(p.z),
+                quant(x+nx*.368),quant(z+nz*.368),quant(x-nx*.385),quant(b.y1),quant(z-nz*.385)};
+            if(m.swimming){auto w=water_at(s,unquant(a.tx),unquant(a.tz));if(w&&w->surface-b.y1>swim_out)continue;}
+            if(mantle_path(s,a)){best=a;nearest=gap;}
+        }
+    }
+    if(!best.source)return false;
+    m.x=quant(p.x);m.y=quant(p.y);m.z=quant(p.z);
+    m.vx=m.vy=m.vz=0;m.ground=m.swimming=m.sliding=false;m.mantle=best;return true;
+}
+void advance_mantle(const Scene& s,Locomotion& m){
+    auto& a=m.mantle;
+    const double t=std::min(1.,(++a.elapsed)*dt/duration(a));
+    const auto p=mantle_body(a,t);
+    if(!clear_body(s,p)){a={};m.vy=-250000;return;}
+    m.x=quant(p.x);m.y=quant(p.y);m.z=quant(p.z);
+    if(t>=1){m.ground=true;a={};}
+}
+SurfaceSample steep_at(const Scene& s,V p,double support){
+    auto t=terrain_at(s,p.x,p.z);
+    if(std::abs(t.height-support)>skin||std::hypot(t.gx,t.gz)<=grade)return {};
+    return t;
+}
+
 }
 std::int32_t millimetres(std::int64_t n){return static_cast<std::int32_t>(n>=0?(n+500)/1000:(n-500)/1000);}
 bool valid_locomotion(const Locomotion& m){
     constexpr auto lim=std::int64_t(position_limit)*1000;
     return m.x>=-lim&&m.x<=lim&&m.z>=-lim&&m.z<=lim&&m.y>=-lim&&m.y<=lim&&
-        m.vx>=-7500001&&m.vx<=7500001&&m.vz>=-7500001&&m.vz<=7500001&&m.vy>=-45000000&&m.vy<=7000000&&
-        m.stamina>=0&&m.stamina<=12000&&m.wait>=0&&m.wait<=48&&(!m.ground||m.vy==0)&&(!m.swimming||!m.ground);
+        m.vx>=-11500000&&m.vx<=11500000&&m.vz>=-11500000&&m.vz<=11500000&&m.vy>=-45000000&&m.vy<=7000000&&
+        m.stamina>=0&&m.stamina<=12000&&m.wait>=0&&m.wait<=48&&(!m.ground||m.vy==0)&&(!m.swimming||!m.ground)&&(!m.sliding||(!m.ground&&!m.swimming));
+}
+bool valid_mantle(const Scene& s,const Locomotion& m){
+    const auto& a=m.mantle;
+    if(!a.source)return !a.elapsed&&!a.x&&!a.y&&!a.z&&!a.ax&&!a.az&&!a.tx&&!a.ty&&!a.tz;
+    constexpr auto lim=std::int64_t(position_limit)*1000;
+    for(auto v:{a.x,a.y,a.z,a.ax,a.az,a.tx,a.ty,a.tz})if(v< -lim||v>lim)return false;
+    if(m.ground||m.swimming||m.sliding||m.vx||m.vy||m.vz||!mantle_path(s,a)||a.elapsed*dt>=duration(a))return false;
+    auto p=mantle_body(a,a.elapsed*dt/duration(a));
+    return std::abs(m.x-quant(p.x))<=1&&std::abs(m.y-quant(p.y))<=1&&std::abs(m.z-quant(p.z))<=1;
 }
 void advance_locomotion(const Scene& s,Locomotion& m,Move cmd){
+    if(m.mantle.source){advance_mantle(s,m);return;}
     V p{unquant(m.x),unquant(m.y),unquant(m.z)},v{unquant(m.vx),unquant(m.vy),unquant(m.vz)};
     const double rawx=cmd.x/1000.,rawz=cmd.z/1000.,mag=std::hypot(rawx,rawz);
+    if(cmd.jump&&begin_mantle(s,m,p,rawx,-rawz,true))return;
     const bool running=cmd.run&&mag>.1&&(m.swimming||!m.exhausted);
     const double speed=m.swimming?(running?3.6:2.6):(running?7.5:2.6),n=std::max(1.,mag);
     // 1-exp(-12/60) ground / 1-exp(-2.5/60) air, explicitly fixed at 60Hz.
     const double blend=m.swimming?.06449301496838222:m.ground?.18126924692201818:.04081054289086181;
-    v.x+=(rawx/n*speed-v.x)*blend;v.z+=(-rawz/n*speed-v.z)*blend;
+    if(m.sliding){
+        auto t=terrain_at(s,p.x,p.z);const auto k=std::hypot(t.gx,t.gz);
+        if(k>grade){
+            const double ux=t.gx/k,uz=t.gz/k,cx=-uz,cz=ux;
+            auto across=v.x*cx+v.z*cz,down=-(v.x*ux+v.z*uz);
+            across+=(rawx/n*speed*cx-rawz/n*speed*cz-across)*blend;
+            down=std::clamp(down+24*.9*k/(1+k*k)*dt,0.,8.);
+            v.x=cx*across-ux*down;v.z=cz*across-uz*down;
+        }else m.sliding=false;
+    }else{v.x+=(rawx/n*speed-v.x)*blend;v.z+=(-rawz/n*speed-v.z)*blend;}
     if(mag<.02&&std::hypot(v.x,v.z)<.025)v.x=v.z=0;
-    if(cmd.jump&&m.ground&&!m.swimming){v.y=7;m.ground=false;}
+    if(cmd.jump&&m.ground&&!m.swimming&&!m.sliding){v.y=7;m.ground=false;}
     const bool sprinted=running&&m.ground&&!m.swimming;const V start=p;
     const int count=std::max(1,static_cast<int>(std::ceil(std::hypot(v.x,v.z)*dt/.09)));
     for(int i=0;i<count;++i)sweep(s,p,v,v.x*dt/count,v.z*dt/count,m.ground,m.swimming);
+    if(!cmd.jump&&mag>.24&&std::hypot(p.x-start.x,p.z-start.z)<std::hypot(rawx,rawz)*speed*dt*.5&&
+       begin_mantle(s,m,p,rawx,-rawz,false))return;
     const auto water=water_at(s,p.x,p.z);
     const auto bottom=water?floor_at(s,p.x,p.z,std::max(p.y+skin,std::min(water->surface-.01,p.y+step))):0.;
     const auto depth=water?water->surface-std::max(water->bottom,bottom):0.;
@@ -135,19 +223,21 @@ void advance_locomotion(const Scene& s,Locomotion& m,Move cmd){
         if(next>p.y)p.y=ceiling(s,p,next);
         else{p.y=std::max(next,floor_at(s,p.x,p.z,p.y+skin));if(p.y>next)v.y=0;}
         if(p.y<next-skin)v.y=0;
-        m.ground=false;
+        m.ground=false;m.sliding=false;
     }else{
     const bool was_ground=m.ground;
+    m.sliding=false;
     if(!was_ground)v.y=std::max(-45.,v.y-24*dt);
     if(v.y>0){
         auto next=p.y+v.y*dt;p.y=ceiling(s,p,next);if(p.y<next-skin)v.y=0;m.ground=false;
     }else{
         auto f=floor_at(s,p.x,p.z,p.y+skin),gap=p.y-f;
-        if(was_ground&&gap>=-skin&&gap<=step){p.y=f;v.y=0;m.ground=true;}
+        const auto slope=steep_at(s,p,f);const auto k=std::hypot(slope.gx,slope.gz);
+        if(was_ground&&k<=grade&&gap>=-skin&&gap<=step){p.y=f;v.y=0;m.ground=true;}
         else{
             if(was_ground)v.y=-24*dt;
             auto next=p.y+v.y*dt;
-            if(next<=f&&f<=p.y+skin){p.y=f;v.y=0;m.ground=true;}
+            if(next<=f&&f<=p.y+skin){p.y=f;if(k>grade){const auto ux=slope.gx/k,uz=slope.gz/k,up=v.x*ux+v.z*uz;if(up>0){v.x-=up*ux;v.z-=up*uz;}v.y=std::max(-45.,(v.x*ux+v.z*uz)*k);m.sliding=true;m.ground=false;}else{v.y=0;m.ground=true;}}
             else{p.y=std::max(-bound,next);m.ground=false;}
         }
     }

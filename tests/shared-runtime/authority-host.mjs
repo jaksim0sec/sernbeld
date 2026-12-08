@@ -5,7 +5,7 @@ import {openAuthority} from '../../platform/web/host.mjs';
 const dir=new URL('../../native/shared-runtime/build/authority-content/',import.meta.url);
 const scene=readFileSync(new URL('scene.txt',dir),'utf8'),glb=readFileSync(new URL('blacksmith.glb',dir));
 const host=await openAuthority(factory,scene,glb,{secret:[91,0]});
-assert.deepEqual(host.state(),[0,0,6,0,0,0,0,0,1,100,0]);
+assert.deepEqual(host.state(),[0,0,6,0,0,0,0,0,1,100,0,0,0]);
 for(let i=0;i<150;i++)host.step(0,1);
 const p=host.state();assert(p[2]<3&&p[2]>=1.62);assert(Math.abs(p[1]-.316)<1e-6);
 const save=host.save();host.step(-1,0);assert.notDeepEqual(host.state(),p);

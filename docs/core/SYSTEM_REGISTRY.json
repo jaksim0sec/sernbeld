@@ -287,7 +287,7 @@
       "responsibility": "60 Hz ground and water movement, vector clipping, jump, stamina; committed micro-unit state",
       "excludes": [
         "full terrain traversal",
-        "mantle/climb",
+        "tall latch/climb and mesh traversal",
         "dodge",
         "production mesh collision"
       ],
@@ -330,6 +330,11 @@
           "criterion": "Heightfield and water legacy fixture comparison",
           "result": "NOT RUN",
           "evidence": "tests/shared-runtime/traversal-surfaces.mjs (T2)"
+        },
+        {
+          "criterion": "Primitive mantle clearance, descent and save replay",
+          "result": "NOT RUN",
+          "evidence": "tests/shared-runtime/authority.cpp (T2)"
         }
       ]
     },

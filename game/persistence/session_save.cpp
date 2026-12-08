@@ -13,10 +13,12 @@ static std::string version1(const std::string& content,std::uint64_t seed,std::u
 }
 std::string Session::save() const {
     auto prefix=version1(scene_.content,seed_,secret_,tick_,revision_,next_id_,changes(0),counters_);
-    prefix.replace(0,7,"SBSAVE3");
+    prefix.replace(0,7,"SBSAVE4");
     const auto& m=movement_;
     std::ostringstream o;o.imbue(std::locale::classic());
     o<<prefix<<m.x<<" "<<m.y<<" "<<m.z<<" "<<m.vx<<" "<<m.vy<<" "<<m.vz<<" "<<m.stamina<<" "<<m.wait<<" "<<m.ground<<" "<<m.exhausted<<" "<<m.swimming<<"\n";
+    const auto& a=m.mantle;
+    o<<m.sliding<<" "<<a.source<<" "<<a.elapsed<<" "<<a.x<<" "<<a.y<<" "<<a.z<<" "<<a.ax<<" "<<a.az<<" "<<a.tx<<" "<<a.ty<<" "<<a.tz<<"\n";
     return o.str();
 }
 bool Session::restore(const std::string& data) {
@@ -24,7 +26,7 @@ bool Session::restore(const std::string& data) {
     std::istringstream in(data);in.imbue(std::locale::classic());
     std::string version,content;
     std::uint64_t seed,secret,tick,revision,next;
-    if(!(in>>version>>content>>seed>>secret>>tick>>revision>>next)||(version!="SBSAVE1"&&version!="SBSAVE2"&&version!="SBSAVE3")||content!=scene_.content||next<4||next>4097)return false;
+    if(!(in>>version>>content>>seed>>secret>>tick>>revision>>next)||(version!="SBSAVE1"&&version!="SBSAVE2"&&version!="SBSAVE3"&&version!="SBSAVE4")||content!=scene_.content||next<4||next>4097)return false;
     Session candidate(scene_,seed,secret);
     candidate.tick_=tick;candidate.revision_=revision;candidate.next_id_=next;
     std::size_t n=0;if(!(in>>n)||n>4096||n>revision)return false;
@@ -58,10 +60,13 @@ bool Session::restore(const std::string& data) {
     }else{
         if(!(in>>m.x>>m.y>>m.z>>m.vx>>m.vy>>m.vz>>m.stamina>>m.wait>>m.ground>>m.exhausted)||
            !valid_locomotion(m)||millimetres(m.x)!=p->x||millimetres(m.y)!=p->y||millimetres(m.z)!=p->z)return false;
-        if(version=="SBSAVE3"&&!(in>>m.swimming))return false;
-        if(!valid_locomotion(m))return false;
+        if((version=="SBSAVE3"||version=="SBSAVE4")&&!(in>>m.swimming))return false;
+        auto& a=m.mantle;
+        if(version=="SBSAVE4"&&!(in>>m.sliding>>a.source>>a.elapsed>>a.x>>a.y>>a.z>>a.ax>>a.az>>a.tx>>a.ty>>a.tz))return false;
+        if(!valid_locomotion(m)||!valid_mantle(scene_,m))return false;
         auto canonical=candidate.save();
-        if(version=="SBSAVE2"){canonical.replace(0,7,"SBSAVE2");canonical.erase(canonical.size()-3,2);}
+        if(version!="SBSAVE4"){canonical.resize(canonical.rfind('\n',canonical.size()-2)+1);canonical.replace(0,7,version);}
+        if(version=="SBSAVE2")canonical.erase(canonical.size()-3,2);
         if(canonical!=data)return false;
     }
     *this=std::move(candidate);return true;

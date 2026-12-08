@@ -6,7 +6,7 @@
 namespace {
 std::unique_ptr<sb::Session> session;
 std::string save_buffer;
-double state[11]{};
+double state[13]{};
 class MemoryInput:public std::streambuf {
 public:
     MemoryInput(const void* bytes,size_t length) {
@@ -36,7 +36,7 @@ extern "C" const double* sb_state() {
     state[3]=double(session->tick());state[4]=double(session->revision());
     const auto& m=session->movement();
     state[0]=m.x/1000000.;state[1]=m.y/1000000.;state[2]=m.z/1000000.;
-    state[5]=m.vx/1000000.;state[6]=m.vy/1000000.;state[7]=m.vz/1000000.;state[8]=m.ground?1:0;state[9]=m.stamina/120.;state[10]=m.swimming?1:0;
+    state[5]=m.vx/1000000.;state[6]=m.vy/1000000.;state[7]=m.vz/1000000.;state[8]=m.ground?1:0;state[9]=m.stamina/120.;state[10]=m.swimming?1:0;state[11]=m.sliding?1:0;state[12]=m.mantle.source?1:0;
     return state;
 }
 extern "C" const char* sb_save() {

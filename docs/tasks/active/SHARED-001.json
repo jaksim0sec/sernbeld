@@ -42,5 +42,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T2: terrain/water authority started; run direct legacy fixture comparison, integrate collision bridge and authored world, downhill slide/mantle/latch, original rig/motion/camera. T1 independent browser/emulator/device gates retained."
+  "next": "SHARED-001/T2: primitive mantle and steep descent implemented; verify direct tests, then tall latch/climb and actual collision/authoring/rig integration. Platform gates remain independent."
 }

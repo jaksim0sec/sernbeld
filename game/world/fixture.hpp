@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 namespace sb {
-struct Box { std::int32_t minx,miny,minz,maxx,maxy,maxz; };
+struct Box { std::int32_t minx,miny,minz,maxx,maxy,maxz; bool climbable=false; };
 struct Heightfield {
     std::int32_t x=0,z=0,cell=1000;
     std::uint32_t nx=0,nz=0;

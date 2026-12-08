@@ -4,7 +4,7 @@
 namespace sb {
 bool read_scene(std::istream& in,Scene& out) {
     Scene s; std::string tag; unsigned n=0;
-    if(!(in>>tag>>s.content>>s.asset_bytes>>n) || (tag!="SBSCENE1"&&tag!="SBSCENE2") ||
+    if(!(in>>tag>>s.content>>s.asset_bytes>>n) || (tag!="SBSCENE1"&&tag!="SBSCENE2"&&tag!="SBSCENE3") ||
        s.content.size()!=64 || s.content.find_first_not_of("0123456789abcdef")!=std::string::npos ||
        s.asset_bytes<20 || s.asset_bytes>32u*1024*1024 || (tag=="SBSCENE1"&&n==0) || n>256) return false;
     for(unsigned i=0;i<n;++i) {
@@ -13,9 +13,10 @@ bool read_scene(std::istream& in,Scene& out) {
         const std::int32_t vals[]={b.minx,b.miny,b.minz,b.maxx,b.maxy,b.maxz};
         for(auto v:vals) if(v < -1000000 || v > 1000000) return false;
         if(b.minx>=b.maxx||b.miny>=b.maxy||b.minz>=b.maxz) return false;
+        if(tag=="SBSCENE3"&&!(in>>b.climbable))return false;
         s.boxes.push_back(b);
     }
-    if(tag=="SBSCENE2"){
+    if(tag=="SBSCENE2"||tag=="SBSCENE3"){
         auto& t=s.terrain;
         if(!(in>>t.x>>t.z>>t.cell>>t.nx>>t.nz)||t.cell<10||t.cell>100000||
            t.nx<2||t.nz<2||t.nx>128||t.nz>128||std::uint64_t(t.nx)*t.nz>8192||

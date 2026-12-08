@@ -41,9 +41,10 @@ int main(int argc,char** argv) {
     for(int i=0;i<90;++i){CHECK(moving.step({1,moving.tick(),0,0,false})==Result::accepted);CHECK(replay.step({1,replay.tick(),0,0,false})==Result::accepted);}
     CHECK(moving.save()==replay.save());CHECK(moving.movement().ground);
     // Compatibility with prototype SBSAVE1; old position survives, velocity restarts.
-    auto v1=initial.substr(0,initial.rfind('\n',initial.size()-2)+1);v1.replace(0,7,"SBSAVE1");
+    auto v3=initial.substr(0,initial.rfind('\n',initial.size()-2)+1);
+    auto v1=v3.substr(0,v3.rfind('\n',v3.size()-2)+1);v1.replace(0,7,"SBSAVE1");
     Session migrated(scene,0,0);CHECK(migrated.restore(v1));CHECK(migrated.find(1)->z==6000);
-    auto v2=mid;v2.replace(0,7,"SBSAVE2");v2.erase(v2.size()-3,2);
+    auto v2=mid.substr(0,mid.rfind('\n',mid.size()-2)+1);v2.replace(0,7,"SBSAVE2");v2.erase(v2.size()-3,2);
     Session oldMotion(scene,0,0);CHECK(oldMotion.restore(v2));CHECK(oldMotion.save()==mid);
     Scene pool=scene;pool.boxes.clear();pool.content=std::string(64,'a');
     pool.terrain={-10000,-10000,2000,16,16,std::vector<std::int32_t>(256,-3000)};
@@ -67,6 +68,21 @@ int main(int argc,char** argv) {
     CHECK(walker.movement().ground&&walker.movement().x>4000000);
     CHECK(std::abs(walker.movement().y-walker.movement().x*.4)<2000);
     std::cout<<"PASS T2 triangle ramp "<<walker.save();
+    Scene ledge=scene;ledge.content=std::string(64,'c');ledge.boxes={{550,0,4500,1750,650,7500,true}};
+    Session climber(ledge,42,91);bool mantle=false,landed=false;
+    for(int i=0;i<180;++i){
+        CHECK(climber.step({1,climber.tick(),1000,0,false})==Result::accepted);
+        if(climber.movement().mantle.source&&!mantle){mantle=true;auto snap=climber.save();Session re(ledge,0,0);CHECK(re.restore(snap));CHECK(re.save()==snap);}
+        landed|=climber.movement().ground&&climber.find(1)->y==650;
+    }
+    CHECK(mantle&&landed);std::cout<<"PASS T2 mantle "<<climber.save();
+    Scene blocked=ledge;blocked.boxes.push_back({400,1800,4000,2000,2000,8000,false});
+    Session denied(blocked,42,91);for(int i=0;i<120;++i){CHECK(denied.step({1,denied.tick(),1000,0,false})==Result::accepted);CHECK(!denied.movement().mantle.source);}
+    // Steep support cannot grant a standing/jumping state.
+    Scene steep=ramp;for(std::size_t i=0;i<steep.terrain.heights.size();++i)steep.terrain.heights[i]=static_cast<int>(-20000+4000*int(i%16));
+    Session slider(steep,42,91);bool sliding=false;
+    for(int i=0;i<90;++i){CHECK(slider.step({1,slider.tick(),0,0,false})==Result::accepted);sliding|=slider.movement().sliding;}
+    CHECK(sliding&&slider.movement().x< -100000);std::cout<<"PASS T2 slide "<<slider.save();
     auto snapshot=a.save();Session restored(scene,0,0);
     CHECK(restored.restore(snapshot));CHECK(restored.save()==snapshot);
     CHECK(restored.draw(3,2)==a.draw(3,2));
