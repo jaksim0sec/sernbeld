@@ -72,6 +72,7 @@ jobs:
       - run: node content/worlds/prepare-authority.mjs
       - run: node content/worlds/prepare-motion-lab.mjs
       - run: node content/worlds/prepare-starter.mjs
+      - run: node content/worlds/prepare-starter.mjs --town
       - run: node content/worlds/prepare-studio-presentation.mjs
       - run: |
           set -euo pipefail
@@ -89,6 +90,7 @@ jobs:
       - run: node tests/shared-runtime/traversal-surfaces.mjs
       - run: node tests/shared-runtime/motion-lab.mjs
       - run: node tests/shared-runtime/starter-terrain.mjs
+      - run: node tests/shared-runtime/town.mjs
       - run: node content/worlds/prepare-rig.mjs
       - run: |
           set -euo pipefail
@@ -142,6 +144,7 @@ jobs:
       - run: node content/worlds/prepare-authority.mjs
       - run: node content/worlds/prepare-motion-lab.mjs
       - run: node content/worlds/prepare-starter.mjs
+      - run: node content/worlds/prepare-starter.mjs --town
       - run: node content/worlds/prepare-studio-presentation.mjs
       - run: gradle -p platform/android assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
@@ -172,6 +175,7 @@ jobs:
       - run: node content/worlds/prepare-authority.mjs
       - run: node content/worlds/prepare-motion-lab.mjs
       - run: node content/worlds/prepare-starter.mjs
+      - run: node content/worlds/prepare-starter.mjs --town
       - run: node content/worlds/prepare-studio-presentation.mjs
       - run: gradle -p platform/android -PauthoritySmokeAbi=x86_64 assembleDebug assembleDebugAndroidTest --no-daemon
       - name: Enable KVM on the hosted runner

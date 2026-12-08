@@ -1,5 +1,6 @@
 #include "game/application/session.hpp"
 #include "game/world/surfaces.hpp"
+#include "game/character/camera.hpp"
 #include <cmath>
 #include <algorithm>
 #include <limits>
@@ -17,6 +18,7 @@ Session::Session(Scene scene,std::uint64_t seed,std::uint64_t secret)
     // Generated diagnostic marker; fixed stable identity and independently keyed world seed.
     auto x=static_cast<int>(random_at(seed_,3,1,0)%2001)-1000;
     entities_.put({3,0,0,3,1,x,0,8000,true});
+    for(const auto& t:scene_.targets)entities_.put({t.id,0,0,t.kind,1,t.x,t.y,t.z,true});
 }
 void Session::mark(Entity row) {row.revision=++revision_;entities_.put(row);}
 Result Session::step(Move m) {
@@ -31,6 +33,25 @@ Result Session::step(Move m) {
     const auto old=find(m.actor);
     if(p.x!=old->x||p.y!=old->y||p.z!=old->z)mark(p);
     return Result::accepted;
+}
+const TownTarget* Session::interact(Id actor,std::uint64_t tick,Id id)const {
+    if(actor!=player_id||tick!=tick_||!find(actor)||!find(id)||movement_.swimming||movement_.climb.source||movement_.mantle.source)return nullptr;
+    auto it=std::find_if(scene_.targets.begin(),scene_.targets.end(),[&](const auto& t){return t.id==id;});
+    if(it==scene_.targets.end())return nullptr;
+    const Point3 a{movement_.x/double(micro),movement_.y/double(micro)+1.43,movement_.z/double(micro)};
+    const Point3 q{it->x/1000.,it->y/1000.+1.43,it->z/1000.};
+    Point3 d{q[0]-a[0],q[1]-a[1],q[2]-a[2]};
+    const double distance=std::hypot(std::hypot(d[0],d[2]),d[1]);
+    if(distance>3.0||std::abs(d[1])>1.0)return nullptr;
+    if(distance>.05){for(auto& n:d)n/=distance;if(camera_ray(scene_,a,d,distance)<distance-.05)return nullptr;}
+    return &*it;
+}
+const TownTarget* Session::nearby_target()const{
+    const TownTarget* best=nullptr;double nearest=1e9;
+    for(const auto& t:scene_.targets){
+        const auto d=std::hypot(movement_.x/double(micro)-t.x/1000.,movement_.z/double(micro)-t.z/1000.);
+        if(d<nearest&&interact(player_id,tick_,t.id)){best=&t;nearest=d;}
+    }return best;
 }
 Id Session::spawn_fixture(std::int32_t x,std::int32_t z) {
     if(!in_range(x)||!in_range(z)||next_id_==UINT64_MAX||revision_==UINT64_MAX||entities_.rows().size()>=4096)return 0;

@@ -24,6 +24,8 @@ object Native {
     external fun init(scene: ByteArray, glb: ByteArray, low: Int, high: Int): Boolean
     external fun step(x: Int,z: Int,run: Boolean,jump: Boolean): DoubleArray?
     external fun state(): DoubleArray?
+    external fun nearby(): Int
+    external fun interact(id:Int): String?
     external fun save(): String?
     external fun restore(value: String): Boolean
     external fun contacts(): DoubleArray?
@@ -49,7 +51,7 @@ class AuthorityActivity: Activity() {
         val root=FrameLayout(this)
         val status=TextView(this).apply { text="Loading original V10 model / C++ authority…";setTextColor(-1);setPadding(16,8,16,8);setBackgroundColor(0xAA17221D.toInt()) }
         val mode=intent.getStringExtra("sceneMode")?:if(intent.getBooleanExtra("motionLab",false))"lab" else "v10"
-        val lab=mode=="lab";val starter=mode=="starter"
+        val lab=mode=="lab";val starter=mode=="starter";val town=mode=="town"
         val renderer=SliceRenderer(assets,controls,mode){s->runOnUiThread{status.text=s}}
         gl=GLSurfaceView(this).apply {
             setEGLContextClientVersion(3);setEGLConfigChooser(8,8,8,8,24,0)
@@ -84,8 +86,14 @@ class AuthorityActivity: Activity() {
         val buttons=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         buttons.addView(Button(this).apply{text="Run";setOnClickListener{controls.run=!controls.run;text=if(controls.run)"Walk" else "Run"}})
         buttons.addView(Button(this).apply{text="Jump";setOnClickListener{controls.jump.set(true)}})
-        val storage=AtomicFile(File(filesDir,if(starter)"authority-starter-v1.save" else if(lab)"authority-lab-v1.save" else "authority-preview-v1.save"))
-        buttons.addView(Button(this).apply{text=if(starter)"Blacksmith" else if(lab)"Starter terrain" else "Motion lab";setOnClickListener{intent.putExtra("sceneMode",if(starter)"v10" else if(lab)"starter" else "lab");recreate()}})
+        val storage=AtomicFile(File(filesDir,if(town)"authority-town-v1.save" else if(starter)"authority-starter-v1.save" else if(lab)"authority-lab-v1.save" else "authority-preview-v1.save"))
+        buttons.addView(Button(this).apply{text=if(town)"Blacksmith" else if(starter)"Town corridor" else if(lab)"Starter terrain" else "Motion lab";setOnClickListener{intent.putExtra("sceneMode",if(town)"v10" else if(starter)"town" else if(lab)"starter" else "lab");recreate()}})
+        if(town)buttons.addView(Button(this).apply{text="Interact";setOnClickListener{
+            gl.queueEvent{val result=Native.interact(Native.nearby());runOnUiThread{
+                if(result!=null)android.app.AlertDialog.Builder(this@AuthorityActivity).setMessage(result).setPositiveButton("Close",null).show()
+                else Toast.makeText(this@AuthorityActivity,"No nearby facility or resident",Toast.LENGTH_SHORT).show()
+            }}
+        }})
         buttons.addView(Button(this).apply{text="Save";setOnClickListener{
             gl.queueEvent{
                 var stream:java.io.FileOutputStream?=null
@@ -113,7 +121,8 @@ class AuthorityActivity: Activity() {
 private class SliceRenderer(private val assets:AssetManager,private val controls:Controls,private val mode:String,private val status:(String)->Unit):GLSurfaceView.Renderer {
     private val starter=mode=="starter"
     private val lab=mode=="lab"
-    private val world=lab||starter
+    private val town=mode=="town"
+    private val world=lab||starter||town
     private var aspect=1.0
     private var program=0;private var vao=0;private var vbo=0
     private var studio:StudioPresentation?=null
@@ -160,7 +169,7 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
             p=Native.state()?:error(Native.error());ready=true
         }catch(e:Exception){Native.close();sessionReady=false;status("Authority initialization failed: "+e.message)}
     }
-    override fun onSurfaceChanged(g:GL10?,w:Int,h:Int){GL.glViewport(0,0,w,h);aspect=w.toDouble()/max(1,h);Matrix.perspectiveM(projection,0,52f,w.toFloat()/max(1,h),.05f,if(starter)320f else 100f)}
+    override fun onSurfaceChanged(g:GL10?,w:Int,h:Int){GL.glViewport(0,0,w,h);aspect=w.toDouble()/max(1,h);Matrix.perspectiveM(projection,0,52f,w.toFloat()/max(1,h),.05f,if(starter||town)320f else 100f)}
     override fun onDrawFrame(g:GL10?){
         if(!ready)return
         p=Native.state()?:return
@@ -181,6 +190,6 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
             val error=GL.glGetError()
             if(error!=GL.GL_NO_ERROR){ready=false;status("Authority GL draw failed: "+error);return}
         }
-        if(now>nextStatus){status(((if(starter)"Original starter terrain / V10 plot" else if(lab)"Original motion-lab subset" else "Original V10 geometry")+" / C++ authority / "+(if(p[12]==2.0)"climb" else if(p[12]>0)"mantle" else if(p[11]>0)"slide" else if(p[10]>0)"swim" else "ground/air")+(if(studio!=null)" / Studio 47 bones "+studio!!.meshCount+" meshes / IK "+studio!!.contactCount+" err "+String.format(java.util.Locale.ROOT,"%.3f",studio!!.contactError) else "")+" | pos %.2f %.2f %.2f | tick %.0f | SP %.1f | %s").format(java.util.Locale.ROOT,x,y,z,p[3],p[9],message));nextStatus=now+250_000_000L}
+        if(now>nextStatus){status(((if(town)"Original town corridor" else if(starter)"Original starter terrain / V10 plot" else if(lab)"Original motion-lab subset" else "Original V10 geometry")+" / C++ authority / "+(if(p[12]==2.0)"climb" else if(p[12]>0)"mantle" else if(p[11]>0)"slide" else if(p[10]>0)"swim" else "ground/air")+(if(studio!=null)" / Studio 47 bones "+studio!!.meshCount+" meshes / IK "+studio!!.contactCount+" err "+String.format(java.util.Locale.ROOT,"%.3f",studio!!.contactError) else "")+" | pos %.2f %.2f %.2f | tick %.0f | SP %.1f | %s").format(java.util.Locale.ROOT,x,y,z,p[3],p[9],message));nextStatus=now+250_000_000L}
     }
 }

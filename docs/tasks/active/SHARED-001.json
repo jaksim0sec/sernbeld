@@ -43,5 +43,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T2: integrated original terrain, mesh traversal and live contact rig implemented; check final host/legacy route gates (47990519783), then resolve remaining curved/overhang and motion fidelity differences before claiming full parity. Physical S22/M7 not run."
+  "next": "SHARED-001/T3: original town corridor, canonical facilities/resident identity and proximity interaction; verify first integrated slice, then original resident presentation/schedules, interiors, full layout and region residency."
 }

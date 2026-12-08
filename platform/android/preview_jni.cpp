@@ -12,8 +12,8 @@ static bool mesh(cgltf_node* node){
   float m[16];cgltf_node_transform_world(node,m);
   for(size_t i=0;i<node->mesh->primitives_count;i++){
    auto& p=node->mesh->primitives[i];if(p.type!=cgltf_primitive_type_triangles)return false;
-   cgltf_accessor* pos=nullptr;
-   for(size_t k=0;k<p.attributes_count;k++)if(p.attributes[k].type==cgltf_attribute_type_position)pos=p.attributes[k].data;
+   cgltf_accessor* pos=nullptr;cgltf_accessor* vertexColor=nullptr;
+   for(size_t k=0;k<p.attributes_count;k++){if(p.attributes[k].type==cgltf_attribute_type_position)pos=p.attributes[k].data;else if(p.attributes[k].type==cgltf_attribute_type_color&&p.attributes[k].index==0)vertexColor=p.attributes[k].data;}
    if(!pos||pos->type!=cgltf_type_vec3)return false;
    size_t count=p.indices?p.indices->count:pos->count;
    if(count%3||count>3000000||vertices.size()/6+count>3000000)return false;
@@ -23,7 +23,8 @@ static bool mesh(cgltf_node* node){
     size_t idx=p.indices?cgltf_accessor_read_index(p.indices,j):j;
     float v[3];if(idx>=pos->count||!cgltf_accessor_read_float(pos,idx,v,3))return false;
     for(int k=0;k<3;k++){float x=m[k]*v[0]+m[4+k]*v[1]+m[8+k]*v[2]+m[12+k];if(!std::isfinite(x))return false;vertices.push_back(x);}
-    vertices.insert(vertices.end(),color,color+3);
+    float c[4]={1,1,1,1};if(vertexColor&&!cgltf_accessor_read_float(vertexColor,idx,c,4))return false;
+    for(int k=0;k<3;k++)vertices.push_back(color[k]*c[k]);
    }
   }
  }
@@ -77,6 +78,8 @@ extern "C" JNIEXPORT jdoubleArray JNICALL Java_dev_sernbeld_authority_Native_cam
 extern "C" JNIEXPORT jfloatArray JNICALL Java_dev_sernbeld_authority_Native_vertices(JNIEnv* e,jobject){
     auto a=e->NewFloatArray(static_cast<jsize>(vertices.size()));if(a)e->SetFloatArrayRegion(a,0,static_cast<jsize>(vertices.size()),vertices.data());return a;
 }
+extern "C" JNIEXPORT jint JNICALL Java_dev_sernbeld_authority_Native_nearby(JNIEnv*,jobject){return jint(sb_nearby());}
+extern "C" JNIEXPORT jstring JNICALL Java_dev_sernbeld_authority_Native_interact(JNIEnv* e,jobject,jint id){auto state=sb_state();if(!state)return nullptr;const auto* s=sb_interact(1,uint32_t(state[3]),uint32_t(id));return s?e->NewStringUTF(s):nullptr;}
 extern "C" JNIEXPORT jstring JNICALL Java_dev_sernbeld_authority_Native_save(JNIEnv* e,jobject){const auto* s=sb_save();return s?e->NewStringUTF(s):nullptr;}
 extern "C" JNIEXPORT jboolean JNICALL Java_dev_sernbeld_authority_Native_restore(JNIEnv* e,jobject,jstring value){
     const auto* s=e->GetStringUTFChars(value,nullptr);if(!s)return JNI_FALSE;

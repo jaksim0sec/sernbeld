@@ -16,6 +16,8 @@ const double* sb_contacts(void);
 // 16 doubles: root, middle, end, target, pole, weight. 9 result doubles: two rotations and clamp error.
 const double* sb_limb_ik(const double*);
 const double* sb_camera(double yaw,double pitch,double aspect,double dt,int reset);
+uint32_t sb_nearby(void);
+const char* sb_interact(uint32_t actor,uint32_t tick,uint32_t id);
 const char* sb_save(void); // privileged persistence, not presentation
 int sb_restore(const char* data,size_t length);
 void sb_close(void);

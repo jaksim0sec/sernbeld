@@ -13,6 +13,7 @@ struct Heightfield {
 };
 struct Water {std::int32_t minx,minz,maxx,maxz,surface;};
 struct SurfacePatch {std::int32_t minx,minz,maxx,maxz,h0,h1,axis;};
+struct TownTarget {std::uint32_t id=0,kind=0;std::int32_t x=0,y=0,z=0;std::string identity,name,title,line;};
 struct Scene {
     std::string content;
     std::uint32_t asset_bytes=0;
@@ -23,6 +24,7 @@ struct Scene {
     MeshCollision mesh;
     std::int32_t spawn_x=0,spawn_z=6000;
     bool bounded=false;
+    std::vector<TownTarget> targets;
 };
 bool read_scene(std::istream&,Scene&);
 bool validate_glb(std::istream&,std::uint32_t expected);

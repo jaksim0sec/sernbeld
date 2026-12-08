@@ -22,6 +22,8 @@ public:
     const Scene& scene() const {return scene_;}
     const Locomotion& movement() const {return movement_;}
     Result step(Move);
+    const TownTarget* nearby_target() const;
+    const TownTarget* interact(Id actor,std::uint64_t tick,Id target) const;
     // Trusted world systems only; not part of the untrusted host command ABI.
     Id spawn_fixture(std::int32_t x,std::int32_t z);
     bool erase_fixture(Id);

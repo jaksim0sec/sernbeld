@@ -411,7 +411,7 @@
         {
           "criterion": "Original starter heightfield and V10 authored plot shared host slice",
           "result": "PASS",
-          "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47989856778 (headless terrain spawn/walk/save and content package; final rendered host gate pending)"
+          "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47990753587"
         }
       ]
     },
@@ -453,7 +453,7 @@
       "migration": {
         "existing": "src/entities/character/studio-model.js",
         "action": "계승",
-        "state": "Original rig and clothing integrated into both previews; live contact correction implemented; final host contact validation pending"
+        "state": "Original rig and clothing, shared live contact correction verified on Web and Android; full native motion fidelity remains refinement"
       },
       "trace": {
         "task": "SHARED-001",
@@ -482,8 +482,8 @@
         },
         {
           "criterion": "Live authority traversal contact frame and two-link skinning adapter",
-          "result": "PARTIAL",
-          "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47989856778 (core contact/IK tests and host startup; actual mantle contact presentation gate pending)"
+          "result": "PASS",
+          "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47990753587"
         }
       ]
     },
@@ -589,6 +589,55 @@
           "criterion": "Shared camera and host execution",
           "result": "PASS",
           "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47980529459"
+        }
+      ]
+    },
+    {
+      "id": "game.world.town-interaction",
+      "domain": "B06",
+      "responsibility": "Source-authored facility and resident registration, shared proximity and visibility validation, read-only dialogue/service discovery.",
+      "excludes": [
+        "trade or quest mutation",
+        "full resident scheduler",
+        "interior transitions",
+        "full region residency"
+      ],
+      "scope": [
+        {
+          "kind": "starter-town authored facilities and residents",
+          "adoption": "계승",
+          "evidence": "SHARED-001/T3"
+        }
+      ],
+      "implementation": "부분 구현",
+      "canonicalSource": "game/application/session.cpp",
+      "runtimePaths": [
+        "content/worlds/prepare-town-geometry.mjs",
+        "content/worlds/prepare-starter.mjs",
+        "game/world/fixture.cpp",
+        "game/application/session.cpp",
+        "game/application/preview_host.cpp",
+        "platform/web/preview.mjs",
+        "platform/android/app/src/main/java/dev/sernbeld/authority/AuthorityActivity.kt"
+      ],
+      "dependencies": [],
+      "contracts": [
+        "docs/core/DEVELOPMENT_BASE.md"
+      ],
+      "migration": {
+        "existing": "src/core/world-layout.js; src/world/town-v14.js",
+        "action": "계승",
+        "state": "four facilities and original residents in bounded town corridor; full lifecycle and services pending"
+      },
+      "trace": {
+        "task": "SHARED-001",
+        "stage": "T3"
+      },
+      "checks": [
+        {
+          "criterion": "Source town geometry, target validation and Web/Android interaction",
+          "result": "NOT RUN",
+          "evidence": "tests/shared-runtime/town.mjs"
         }
       ]
     }

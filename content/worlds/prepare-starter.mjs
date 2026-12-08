@@ -11,8 +11,9 @@ import {createRuntimeCollisionBridge} from '../../src/core/world-collision-runti
 import {createStarterRegion,stageWorldLocation} from '../../src/core/world-layout.js';
 import {PAINTERLY_GLSL,PAINTERLY_WATER_GLSL,PAINTERLY_PROFILES,createPainterlyEnvironment} from '../../src/render/materials/painterly-standard.js';
 import {TOWN_V14_LAYOUT,TOWN_V14_YAW,townProject} from '../../src/world/town-v14.js';
+import {townGeometry} from './prepare-town-geometry.mjs';
 import {AUTHORED_BUILDINGS} from '../../src/world/architecture-assets.js';
-const root=new URL('../../',import.meta.url),base=new URL('native/shared-runtime/build/authority-content/',root),out=new URL('starter/',base);
+const root=new URL('../../',import.meta.url),base=new URL('native/shared-runtime/build/authority-content/',root),town=process.argv.includes('--town'),out=new URL(town?'town/':'starter/',base);
 const read=p=>readFileSync(new URL(p,root),'utf8'),hash=x=>createHash('sha256').update(x).digest('hex'),mm=x=>Math.round(x*1000);
 const cut=(s,a,b)=>{const i=s.indexOf(a),j=s.indexOf(b,i);assert(i>=0&&j>i,a);return s.slice(i,j);};
 const game=read('src/gameplay/gameplay.part.js');
@@ -36,17 +37,17 @@ const local=(x,z)=>townProject(plot.x+Math.cos(rad)*x+Math.sin(rad)*(z+auth.offs
 const center=local(0,0),samples=[];
 for(const x of [-4.4,-2.2,0,2.2,4.4])for(const z of [-3.15,0,3.15])samples.push(d.sample(...local(x,z)));
 const frontH=d.sample(...local(0,3.85)),baseY=Math.max(frontH,...samples)+.015;
-const size=81,c=d.cell,mid=spawn.map((x,i)=>(x+center[i])/2),start=mid.map(x=>Math.floor((x+d.half)/c)-Math.floor(size/2));
-const origin=start.map(i=>i*c-d.half),end=origin.map(x=>x+(size-1)*c);
+const size=81,c=d.cell,mid=spawn.map((x,i)=>(x+center[i])/2),nx=town?121:size,nz=town?65:size,start=town?[Math.floor((-895+d.half)/c),Math.floor((450+d.half)/c)]:mid.map(x=>Math.floor((x+d.half)/c)-Math.floor(size/2));
+const origin=start.map(i=>i*c-d.half),end=origin.map((x,i)=>x+((i? nz:nx)-1)*c);
 assert(spawn.every((x,i)=>x>origin[i]+5&&x<end[i]-5)&&center.every((x,i)=>x>origin[i]+10&&x<end[i]-10));
 const heights=[],positions=[],colors=[],indices=[];
-for(let z=0;z<size;z++)for(let x=0;x<size;x++){
+for(let z=0;z<nz;z++)for(let x=0;x<nx;x++){
  const k=(start[1]+z)*d.n+start[0]+x,h=mm(d.H[k]),r=d.mask[k*4]/255,s=d.mask[k*4+1]/255;
  heights.push(h);positions.push(origin[0]+x*c,h/1000,origin[1]+z*c);
  const grass=[.26,.37,.19],road=[.48,.39,.28],sand=[.60,.53,.38];
  colors.push(...grass.map((v,i)=>(v+(road[i]-v)*r)*(1-s)+sand[i]*s));
 }
-for(let z=0;z<size-1;z++)for(let x=0;x<size-1;x++){const a=z*size+x;indices.push(a,a+size,a+1,a+1,a+size,a+size+1);}
+for(let z=0;z<nz-1;z++)for(let x=0;x<nx-1;x++){const a=z*nx+x;indices.push(a,a+nx,a+1,a+1,a+nx,a+nx+1);}
 const faces=[];
 function face(a,b,c,source,support=true,traverse=true){
  const q=[...a,...b,...c].map(mm),u=q.slice(3,6).map((v,i)=>v-q[i]),v=q.slice(6,9).map((v,i)=>v-q[i]);
@@ -65,6 +66,10 @@ for(const roof of auth.roofs){const w=roof.width/2;
   const [a,ha]=roof.sections[i-1],[b,hb]=roof.sections[i];const p=[[a,ha,-w],[a,ha,w],[b,hb,w],[b,hb,-w]].map(v=>transform(v,roof.yaw,roof.at));
   face(p[0],p[1],p[2],source);face(p[0],p[2],p[3],source);
  }source++;}
+const townData=town?await townGeometry(d.sample):null;
+if(townData)for(const c of townData.colliders){
+ for(const [a,b,c1] of c.triangles)face(a,b,c1,source,c.policy.support!==false,c.policy.climb!=='none');source++;
+}
 const sourceGLB=readFileSync(new URL('blacksmith.glb',base));
 const jsLen=sourceGLB.readUInt32LE(12),doc=JSON.parse(sourceGLB.subarray(20,20+jsLen).toString()),binStart=20+jsLen+8;
 assert.equal(sourceGLB.readUInt32LE(binStart-4),0x004e4942);assert.equal(doc.buffers.length,1);
@@ -82,17 +87,37 @@ const terrainMat=doc.materials.length;doc.materials.push({name:'starter terrain 
 const mesh=doc.meshes.length;doc.meshes.push({name:'original-grid-tile',primitives:[{attributes:{POSITION:attr(positions,'VEC3'),COLOR_0:attr(colors,'VEC3')},indices:attr(indices,'SCALAR',5125,34963),material:terrainMat,mode:4}]});
 const terrain=doc.nodes.length;doc.nodes.push({mesh,name:'original-grid-tile'});
 doc.scenes[doc.scene??0].nodes=[terrain,building];
+if(townData){
+ const mat=doc.materials.length;doc.materials.push({name:'original town vertex color preview',pbrMetallicRoughness:{baseColorFactor:[1,1,1,1],metallicFactor:0,roughnessFactor:1},doubleSided:true});
+ for(const m of townData.meshes){const mesh=doc.meshes.length;doc.meshes.push({primitives:[{attributes:{POSITION:attr(m.positions,'VEC3'),NORMAL:attr(m.normals,'VEC3'),COLOR_0:attr(m.colors,'VEC3')},indices:attr(m.indices,'SCALAR',5125,34963),material:mat,mode:4}]});doc.scenes[doc.scene??0].nodes.push(doc.nodes.length);doc.nodes.push({mesh});}
+}
+const targets=[],included=['smithy_01','guild_01','inn_01','store_01'];
+if(town){
+ const catalog=d.region.townV14.buildings,places=d.region.places;
+ for(const id of included){
+  const b=catalog.find(b=>b.id===id),n=d.region.residents.find(n=>n.workplaceId===id);
+  assert(b&&n&&b.entryPolicy==='exterior-only');
+  const schedule=n.day.find(e=>e[2]==='work')??n.day.find(e=>e[2]==='stand'),key=schedule[1],p=places[key];assert(p);
+  const candidates=d.region.townV14.approachCandidates[key]??[p];
+  const inside=p=>p[0]>origin[0]+1&&p[0]<end[0]-1&&p[1]>origin[1]+1&&p[1]<end[1]-1;
+  const facility=candidates.find(q=>inside(q)&&Math.hypot(q[0]-p[0],q[1]-p[1])>=1.25)??p;
+  for(const [kind,identity,pos,name,title,line] of [[2,b.id,facility,b.name,b.purpose,'시설 정보 · '+b.purpose],[4,n.id,p,n.name,n.title,n.lines.first]]){
+   assert(inside(pos));targets.push({id:10001+targets.length,kind,identity,position:[mm(pos[0]),mm(d.sample(...pos)),mm(pos[1])],name,title,line,building:id});
+  }
+ }
+ assert.equal(targets.length,8);
+}
 doc.buffers[0].byteLength=offset;
 let json=Buffer.from(JSON.stringify(doc));json=Buffer.concat([json,Buffer.alloc((4-json.length%4)%4,32)]);
 const bin=Buffer.concat(chunks),h=Buffer.alloc(12),jh=Buffer.alloc(8),bh=Buffer.alloc(8);
 h.writeUInt32LE(0x46546c67);h.writeUInt32LE(2,4);h.writeUInt32LE(12+8+json.length+8+bin.length,8);jh.writeUInt32LE(json.length);jh.writeUInt32LE(0x4e4f534a,4);bh.writeUInt32LE(bin.length);bh.writeUInt32LE(0x004e4942,4);
 const glb=Buffer.concat([h,jh,json,bh,bin]);
 const water=[[...origin.map(mm),...end.map(mm),0]];
-const data={version:7,region:d.region.id,layout:d.region.layoutId,source:'generated World.H + authored V10 plot',terrainSourceSha256:hash(read('src/world/terrain-runtime.part.js')),assetSha256:hash(sourceGLB),glbSha256:hash(glb),origin:origin.map(mm),size,cell:mm(c),spawn:spawn.map(mm),heights,water,faces,building:{id:plot.id,position:[center[0],baseY,center[1]],yaw},excluded:['other town buildings','vegetation','NPCs','river volumes','full region streaming','full material parity']};
+const data={version:town?8:7,region:d.region.id,layout:d.region.layoutId,source:'generated World.H + authored V10 plot',terrainSourceSha256:hash(read('src/world/terrain-runtime.part.js')),assetSha256:hash(sourceGLB),glbSha256:hash(glb),origin:origin.map(mm),size,nx,nz,cell:mm(c),spawn:spawn.map(mm),heights,water,faces,building:{id:plot.id,position:[center[0],baseY,center[1]],yaw},targets,catalog:town?d.region.townV14.buildings:undefined,residents:town?d.region.residents:undefined,excluded:['other town buildings','vegetation','NPCs','river volumes','full region streaming','full material parity']};
 const id=hash(JSON.stringify(data));
 mkdirSync(out,{recursive:true});writeFileSync(new URL('world.glb',out),glb);
 writeFileSync(new URL('scene.json',out),JSON.stringify({...data,identity:id},null,2));
-writeFileSync(new URL('scene.txt',out),[['SBSCENE7',id,glb.length,0].join(' '),[...data.origin,data.cell,size,size].join(' '),heights.join(' '),String(water.length),...water.map(w=>w.join(' ')),[...data.spawn,0,1].join(' '),String(faces.length),...faces.map(f=>f.join(' '))].join('\n')+'\n');
+writeFileSync(new URL('scene.txt',out),[[town?'SBSCENE8':'SBSCENE7',id,glb.length,0].join(' '),[...data.origin,data.cell,nx,nz].join(' '),heights.join(' '),String(water.length),...water.map(w=>w.join(' ')),[...data.spawn,0,1].join(' '),String(faces.length),...faces.map(f=>f.join(' ')),...(town?[String(targets.length),...targets.map(t=>[t.id,t.kind,...t.position,JSON.stringify(t.identity),JSON.stringify(t.name),JSON.stringify(t.title),JSON.stringify(t.line)].join(' '))]:[])].join('\n')+'\n');
 // Compare independent production heightfield and committed millimetre tile
 // at the spawn and each walked reference point.
 const reference=[];
@@ -104,4 +129,4 @@ player.teleport(data.spawn[0]/1000,data.spawn[1]/1000,0);
 const input={move:()=>({x:1,y:0,mag:1}),run:()=>false,consumeJump:()=>false};
 for(let i=0;i<120;i++){player.advance(1/60,input);route.push([player.pos.x,player.pos.y,player.pos.z,+player.onGround]);}
 writeFileSync(new URL('reference.json',out),JSON.stringify({spawn,reference,route}));
-console.log('PASS original starter tile',size*size,'height samples',faces.length,'authored V10 triangles',glb.length,'bytes');
+console.log('PASS original starter tile',nx*nz,'height samples',faces.length,'authored V10 triangles',glb.length,'bytes');

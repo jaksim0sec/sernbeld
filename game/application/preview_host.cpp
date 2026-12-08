@@ -8,7 +8,7 @@
 #include <streambuf>
 namespace {
 std::unique_ptr<sb::Session> session;
-std::string save_buffer;
+std::string save_buffer,interaction_buffer;
 double state[13]{},camera_state[8]{},contacts_state[34]{},ik_state[9]{};
 sb::CameraView camera;
 class MemoryInput:public std::streambuf {
@@ -62,6 +62,13 @@ extern "C" const double* sb_camera(double yaw,double pitch,double aspect,double 
     camera=sb::third_person_camera(session->scene(),session->movement(),camera,yaw,pitch,aspect,dt,reset!=0);
     for(int i=0;i<3;++i){camera_state[i]=camera.eye[i];camera_state[i+3]=camera.target[i];}
     camera_state[6]=camera.boom;camera_state[7]=camera.fallback?1:0;return camera_state;
+}
+extern "C" uint32_t sb_nearby(){
+    if(!session)return 0;const auto* t=session->nearby_target();return t?t->id:0;
+}
+extern "C" const char* sb_interact(uint32_t actor,uint32_t tick,uint32_t id){
+    if(!session)return nullptr;const auto* t=session->interact(actor,tick,id);if(!t)return nullptr;
+    interaction_buffer=t->name+" — "+t->title+"\n"+t->line;return interaction_buffer.c_str();
 }
 extern "C" const char* sb_save() {
     if(!session)return nullptr;
