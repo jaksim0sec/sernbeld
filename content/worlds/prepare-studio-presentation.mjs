@@ -8,7 +8,8 @@ import {loadStudioSource,loadStudioLod} from '../../src/entities/character/studi
 import {createStudioGeometry} from '../../src/entities/character/studio-geometry.js';
 import {createStudioModel} from '../../src/entities/character/studio-model.js';
 import {normalizeStudioCharacter} from '../../src/entities/character/appearance.js';
-import {animatePlayer,strideLength} from '../../src/entities/character/avatar-motion.js';
+import {traversalBase} from '../../platform/web/traversal-pose.mjs';
+import {animatePlayer,strideLength,gripFrame} from '../../src/entities/character/avatar-motion.js';
 const root=new URL('../../',import.meta.url),out=new URL('native/shared-runtime/build/authority-content/lab/',root);
 globalThis.fetch=async input=>{
  const url=new URL(input);if(url.protocol!=='file:')throw Error('Unexpected exporter request '+url);
@@ -20,6 +21,13 @@ assert(source.garmentBakes&&lod,'Canonical garment/LOD sidecars required');sourc
 const actor=createStudioModel(T,createStudioGeometry(source),normalizeStudioCharacter(),{clothing:true});
 assert.equal(actor.bones.length,47);assert(actor.clothing.getEquipped('top')&&actor.clothing.getEquipped('pants'));
 actor.setLOD(1);actor.group.updateMatrixWorld(true);
+const parents=actor.bones.map(b=>actor.bones.indexOf(b.parent));
+const bindInv=actor.mesh.bindMatrix.clone().invert();
+const rest=actor.skeleton.boneInverses.flatMap(m=>{const p=new T.Vector3(),q=new T.Quaternion(),s=new T.Vector3();bindInv.clone().multiply(m.clone().invert()).decompose(p,q,s);return [...p.toArray(),...q.toArray()];});
+const chains=['left','right'].flatMap(side=>['upper_arm_','forearm_','hand_'].map(k=>actor.bones.indexOf(actor.B[k+side]))).concat(['left','right'].flatMap(side=>['thigh_','shin_','foot_'].map(k=>actor.bones.indexOf(actor.B[k+side]))));
+assert(chains.every(i=>i>=0));
+const handFrames=['left','right'].flatMap(side=>{const f=gripFrame(T,actor,side);return [...f.grip.clone().multiplyScalar(actor.units*actor.group.scale.x).toArray(),...f.frameInv.toArray()];});
+const soles=['left','right'].map(side=>actor.B['foot_'+side].getWorldPosition(new T.Vector3()).y);
 const objects=[];actor.group.traverse(o=>{if(o.isMesh&&o.visible)objects.push(o);});
 const v=new T.Vector3(),q=new T.Quaternion(),scale=new T.Vector3(),tmp=new T.Matrix4(),inverse=new T.Matrix4();
 const meshes=objects.map(o=>{
@@ -55,7 +63,8 @@ const meshes=objects.map(o=>{
  // Body and garments retain their authored local coordinate system; model
  // transform is static. Hair is a rigid mesh attached to the head.
  const base=mode===2?new T.Matrix4():model;
- return {o,body,binding,mode,blend,palette,vertex,ix,base,restWorld:model,frames:[]};
+ const boneMap=body?Array.from({length:47},(_,i)=>i):binding?binding.boneIds:[actor.bones.indexOf(actor.B.head)];
+ return {o,body,binding,mode,blend,palette,vertex,ix,base,restWorld:model,boneMap,frames:[]};
 });
 assert(meshes.some(m=>m.body)&&meshes.filter(m=>m.binding).length>=3);
 function dq(matrix){
@@ -86,7 +95,9 @@ const clips=[
  {speed:7.5,ground:true,swim:false,slide:false,duration:strideLength(7.5)/7.5},
  {speed:2.6,ground:false,swim:true,slide:false,duration:2*Math.PI/(2.2+1.25)},
  {speed:2.6,ground:false,swim:false,slide:false,duration:.58},
- {speed:4,ground:false,swim:false,slide:true,duration:.9}
+ {speed:4,ground:false,swim:false,slide:true,duration:.9},
+ {speed:0,ground:false,swim:false,slide:false,duration:.46,traversal:2},
+ {speed:0,ground:false,swim:false,slide:false,duration:1.2,traversal:1}
 ];
 const count=32,dt=1/60;
 for(const clip of clips){
@@ -96,15 +107,17 @@ for(const clip of clips){
  actor.phase=0;
  for(let i=0;i<count;i++){
   const step=clip.duration/count;
-  animatePlayer(actor,step,2+i*step,player,null,{}, {runSpeed:7.5,gaitSpeed:clip.speed});
+  if(clip.traversal)traversalBase(actor,i/(count-1),clip.traversal===1);
+  else animatePlayer(actor,step,2+i*step,player,null,{}, {runSpeed:7.5,gaitSpeed:clip.speed});
   actor.group.updateMatrixWorld(true);
   for(const m of meshes){const values=capture(m);assert.equal(values.length,m.palette*8);assert(values.every(Number.isFinite));m.frames.push(...values);}
  }
 }
 const chunks=[],u=n=>{const b=Buffer.alloc(4);b.writeUInt32LE(n);chunks.push(b);},floats=values=>{const b=Buffer.alloc(values.length*4);values.forEach((x,i)=>b.writeFloatLE(x,i*4));chunks.push(b);};
-chunks.push(Buffer.from('SBAV1\0\0\0'));u(meshes.length);u(clips.length);u(count);u(47);floats(clips.map(c=>c.duration));
+chunks.push(Buffer.from('SBAV2\0\0\0'));u(meshes.length);u(clips.length);u(count);u(47);floats(clips.map(c=>c.duration));
+for(const p of parents)u(p+1);floats(rest);for(const i of chains)u(i);floats(handFrames);floats(soles);
 for(const m of meshes){
- u(m.mode);u(m.palette);u(m.vertex.length/23);u(m.ix.length);floats([m.blend]);floats(m.base.elements);
+ u(m.mode);u(m.palette);u(m.vertex.length/23);u(m.ix.length);floats([m.blend]);floats(m.base.elements);for(const i of m.boneMap)u(i);
  floats(m.vertex);const ix=Buffer.alloc(m.ix.length*4);m.ix.forEach((x,i)=>ix.writeUInt32LE(x,i*4));chunks.push(ix);floats(m.frames);
 }
 const bytes=Buffer.concat(chunks);mkdirSync(out,{recursive:true});writeFileSync(new URL('studio-preview.bin',out),bytes);

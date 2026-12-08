@@ -64,7 +64,7 @@ extern "C" JNIEXPORT jdoubleArray JNICALL Java_dev_sernbeld_authority_Native_ste
     return snapshot(e);
 }
 extern "C" JNIEXPORT jdoubleArray JNICALL Java_dev_sernbeld_authority_Native_contacts(JNIEnv* e,jobject){
-    const auto* p=sb_contacts();if(!p)return nullptr;auto a=e->NewDoubleArray(32);if(a)e->SetDoubleArrayRegion(a,0,32,p);return a;
+    const auto* p=sb_contacts();if(!p)return nullptr;auto a=e->NewDoubleArray(34);if(a)e->SetDoubleArrayRegion(a,0,34,p);return a;
 }
 extern "C" JNIEXPORT jdoubleArray JNICALL Java_dev_sernbeld_authority_Native_limb(JNIEnv* e,jobject,jdoubleArray data){
     if(!data||e->GetArrayLength(data)!=16)return nullptr;double in[16];e->GetDoubleArrayRegion(data,0,16,in);

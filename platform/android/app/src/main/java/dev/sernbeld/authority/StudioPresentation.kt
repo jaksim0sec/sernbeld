@@ -51,12 +51,19 @@ void main(){
 precision mediump float;
 in vec3 color,point;in float covered;out vec4 frag;
 void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(point)));float l=.66+.34*abs(dot(n,normalize(vec3(.5,.8,.3))));frag=vec4(pow(clamp(color*l,0.,1.),vec3(.4545)),1.);}"""
-    private data class Mesh(val mode:Int,val palette:Int,val count:Int,val blend:Float,val base:FloatArray,val vao:Int,val data:FloatArray,val r:FloatArray=FloatArray(47*4),val d:FloatArray=FloatArray(47*4))
+    private data class Mesh(val mode:Int,val palette:Int,val count:Int,val blend:Float,val base:FloatArray,val vao:Int,val data:FloatArray,val boneMap:IntArray,val r:FloatArray=FloatArray(47*4),val d:FloatArray=FloatArray(47*4),val pr:FloatArray=FloatArray(47*4),val pd:FloatArray=FloatArray(47*4),val frame:TraversalMath.Frame=TraversalMath.Frame.of(base))
     private val program:Int
     private val meshes:List<Mesh>
     private val clipCount:Int
     private val samples:Int
     private val durations:FloatArray
+    private val parents:IntArray
+    private val rest:FloatArray
+    private val chains:IntArray
+    private val handFrames:FloatArray
+    private val soles:FloatArray
+    var contactCount=0;private set
+    var contactError=0.0;private set
     private var phase=0.0
     private var heading=0.0
     private var active=0
@@ -66,15 +73,16 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
     val meshCount:Int get()=meshes.size
     var poseSignal=0f;private set
     init{
-        val magic=ByteArray(8);b.get(magic);require(String(magic,Charsets.US_ASCII)=="SBAV1\u0000\u0000\u0000")
-        val n=uint();clipCount=uint();samples=uint();require(uint()==47&&n in 4..12&&clipCount==6&&samples in 16..120)
+        val magic=ByteArray(8);b.get(magic);require(String(magic,Charsets.US_ASCII)=="SBAV2\u0000\u0000\u0000")
+        val n=uint();clipCount=uint();samples=uint();require(uint()==47&&n in 4..12&&clipCount==8&&samples in 16..120)
         durations=floats(clipCount);require(durations.all{it>0})
+        parents=IntArray(47){uint()-1};require(parents.all{it in -1..46});rest=floats(47*7);chains=IntArray(12){uint()};require(chains.all{it in 0..46});handFrames=floats(14);soles=floats(2)
         val vs=shader(GL.GL_VERTEX_SHADER,vertex);val fs=shader(GL.GL_FRAGMENT_SHADER,fragment)
         program=GL.glCreateProgram();GL.glAttachShader(program,vs);GL.glAttachShader(program,fs);GL.glLinkProgram(program)
         val ok=IntArray(1);GL.glGetProgramiv(program,GL.GL_LINK_STATUS,ok,0);check(ok[0]!=0){GL.glGetProgramInfoLog(program)}
         GL.glDeleteShader(vs);GL.glDeleteShader(fs)
         meshes=List(n){
-            val mode=uint();val palette=uint();val vertices=uint();val count=uint();val blend=floats(1)[0];val base=floats(16)
+            val mode=uint();val palette=uint();val vertices=uint();val count=uint();val blend=floats(1)[0];val base=floats(16);val boneMap=IntArray(palette){uint()};require(boneMap.all{it in 0..46})
             require(mode in 0..2&&palette in 1..47&&vertices in 3..150000&&count in 3..900000&&count%3==0&&blend in 0f..1f)
             val packed=floats(vertices*23);val ib=ByteBuffer.allocateDirect(count*4).order(ByteOrder.nativeOrder()).asIntBuffer()
             repeat(count){val j=uint();require(j<vertices);ib.put(j)};ib.flip()
@@ -84,21 +92,77 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
             GL.glGenBuffers(1,ok,0);GL.glBindBuffer(GL.GL_ELEMENT_ARRAY_BUFFER,ok[0]);GL.glBufferData(GL.GL_ELEMENT_ARRAY_BUFFER,count*4,ib,GL.GL_STATIC_DRAW)
             val sizes=intArrayOf(3,3,1,4,4,4,4);var offset=0
             for(i in sizes.indices){GL.glEnableVertexAttribArray(i);GL.glVertexAttribPointer(i,sizes[i],GL.GL_FLOAT,false,92,offset*4);offset+=sizes[i]}
-            Mesh(mode,palette,count,blend,base,vao,data)
+            Mesh(mode,palette,count,blend,base,vao,data,boneMap)
         }
         require(!b.hasRemaining());GL.glBindVertexArray(0)
     }
-    fun draw(mvp:FloatArray,p:DoubleArray,dt:Double){
-        val speed=hypot(p[5],p[7]);val next=when{p[10]>0->3;p[11]>0->5;p[8]==0.0->4;speed<.15->0;speed>4.5->2;else->1}
+    private fun values(a:FloatArray,i:Int,n:Int)=DoubleArray(n){a[i+it].toDouble()}
+    private fun descendant(b:Int,root:Int):Boolean{var i=b;repeat(47){if(i==root)return true;if(i<0)return false;i=parents[i]};return false}
+    private fun joint(body:Mesh,id:Int):DoubleArray{
+        val r=values(body.pr,id*4,4);val d=values(body.pd,id*4,4)
+        return body.frame.point(TraversalMath.transform(r,d,values(rest,id*7,3)))
+    }
+    private fun jointRotation(body:Mesh,id:Int)=TraversalMath.mul(body.frame.rotation,TraversalMath.mul(values(body.pr,id*4,4),values(rest,id*7+3,4)))
+    private fun correct(root:Int,pivot:DoubleArray,rotation:DoubleArray){
+        val mth=TraversalMath
+        for(m in meshes){
+            val localPivot=m.frame.inversePoint(pivot)
+            val q=mth.mul(mth.conj(m.frame.rotation),mth.mul(rotation,m.frame.rotation))
+            val t=mth.add(localPivot,mth.rotate(q,localPivot),-1.0)
+            val translation=doubleArrayOf(t[0]*.5,t[1]*.5,t[2]*.5,0.0)
+            for(j in 0 until m.palette)if(descendant(m.boneMap[j],root)){
+                val r=mth.mul(q,values(m.pr,j*4,4));val d=mth.mul(q,values(m.pd,j*4,4));val shift=mth.mul(translation,r)
+                for(k in 0..3){m.pr[j*4+k]=r[k].toFloat();m.pd[j*4+k]=(d[k]+shift[k]).toFloat()}
+            }
+        }
+    }
+    private fun applyContacts(f:DoubleArray,origin:DoubleArray,yaw:Double){
+        val mth=TraversalMath;val body=meshes.first{it.mode==0}
+        val inverseYaw=doubleArrayOf(0.0,-sin(yaw/2),0.0,cos(yaw/2))
+        fun local(p:DoubleArray)=mth.rotate(inverseYaw,mth.add(p,origin,-1.0))
+        fun dir(p:DoubleArray)=mth.rotate(inverseYaw,p)
+        val outward=dir(doubleArrayOf(f[2],0.0,f[3]));val up=doubleArrayOf(0.0,1.0,0.0);val across=dir(doubleArrayOf(f[3],0.0,-f[2]))
+        for(i in 0..3){
+            val at=4+i*7;val w=f[at+6];if(w<=0)continue
+            val contact=local(f.copyOfRange(at,at+3));val n=mth.unit(dir(f.copyOfRange(at+3,at+6)))
+            val fingers=if(n[1]>.9)mth.scale(outward,-1.0) else mth.unit(mth.add(up,n,-n[1]))
+            val hand=i<2;val sign=if(i%2==0)-1.0 else 1.0
+            val orientation:DoubleArray
+            val goal:DoubleArray
+            val pole:DoubleArray
+            if(hand){
+                val x=mth.scale(n,-sign);val y=mth.scale(mth.unit(mth.add(fingers,x,-mth.dot(fingers,x))),-1.0)
+                orientation=mth.mul(mth.basis(x,y,mth.cross(x,y)),values(handFrames,i*7+3,4))
+                goal=mth.add(mth.add(contact,n,.018),mth.rotate(orientation,values(handFrames,i*7,3)),-1.0)
+                pole=mth.add(mth.add(mth.scale(across,sign*.65),outward,.27),up,-.71)
+            }else{
+                orientation=mth.basis(mth.unit(mth.cross(n,fingers)),n,fingers)
+                goal=mth.add(mth.add(contact,n,if(n[1]>.9)soles[i-2].toDouble().coerceIn(.035,.16) else .115),fingers,-.026)
+                pole=mth.add(mth.scale(outward,-1.0),up,.46)
+            }
+            val a=chains[i*3];val b=chains[i*3+1];val c=chains[i*3+2]
+            val root=joint(body,a);val middle=joint(body,b);val end=joint(body,c)
+            val solved=Native.limb(root+middle+end+goal+pole+doubleArrayOf(w))?:continue
+            correct(a,root,solved.copyOfRange(0,4))
+            correct(b,joint(body,b),solved.copyOfRange(4,8))
+            val endRotation=mth.mul(orientation,mth.conj(jointRotation(body,c)))
+            correct(c,joint(body,c),mth.mixIdentity(endRotation,w))
+            contactCount++;contactError=max(contactError,solved[8])
+        }
+    }
+    fun draw(mvp:FloatArray,p:DoubleArray,dt:Double,contacts:DoubleArray?){
+        val speed=hypot(p[5],p[7]);val next=when{p[12]==2.0->6;p[12]==1.0->7;p[10]>0->3;p[11]>0->5;p[8]==0.0->4;speed<.15->0;speed>4.5->2;else->1}
         if(previousTick<0||p[3]<previousTick){phase=0.0;transition=1.0}
         previousTick=p[3]
         if(next!=active){active=next;transition=0.0}
         transition=min(1.0,transition+dt*8)
         phase=(phase+dt/durations[active])%1.0
         if(speed>.12){val target=atan2(p[5],p[7]);heading+=atan2(sin(target-heading),cos(target-heading))*(1-exp(-12*dt))}
-        Matrix.setIdentityM(world,0);Matrix.translateM(world,0,p[0].toFloat(),p[1].toFloat(),p[2].toFloat());Matrix.rotateM(world,0,(heading*180/PI).toFloat(),0f,1f,0f)
+        val traversal=contacts?.takeIf{it[0]>0};if(traversal!=null)heading=atan2(-traversal[2],-traversal[3]);
+        val visualY=if(traversal?.get(0)==1.0)TraversalMath.visualY(traversal[32],traversal[33],traversal[1]) else p[1]
+        Matrix.setIdentityM(world,0);Matrix.translateM(world,0,p[0].toFloat(),visualY.toFloat(),p[2].toFloat());Matrix.rotateM(world,0,(heading*180/PI).toFloat(),0f,1f,0f)
         GL.glUseProgram(program);GL.glUniformMatrix4fv(GL.glGetUniformLocation(program,"mvp"),1,false,mvp,0)
-        val sample=phase*samples;val a=sample.toInt()%samples;val c=(a+1)%samples;val u=(sample-a).toFloat()
+        val sample=if(traversal!=null)traversal[1].coerceIn(0.0,1.0)*(samples-1) else phase*samples;val a=sample.toInt()%samples;val c=if(traversal!=null)min(samples-1,a+1) else (a+1)%samples;val u=(sample-a).toFloat()
         for(m in meshes){
             for(j in 0 until m.palette){
                 val ia=((active*samples+a)*m.palette+j)*8;val ic=((active*samples+c)*m.palette+j)*8
@@ -115,13 +179,18 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
                 for(k in 0..3){m.r[k0+k]/=len;m.d[k0+k]/=len;orth+=m.r[k0+k]*m.d[k0+k]}
                 for(k in 0..3)m.d[k0+k]-=m.r[k0+k]*orth
             }
-            if(m.mode==0)poseSignal=m.r[4]
+            m.r.copyInto(m.pr);m.d.copyInto(m.pd)
+        }
+        contactCount=0;contactError=0.0
+        if(traversal!=null)applyContacts(traversal,doubleArrayOf(p[0],visualY,p[2]),heading)
+        for(m in meshes){
+            if(m.mode==0)poseSignal=m.pr[4]
             Matrix.multiplyMM(model,0,world,0,m.base,0)
             GL.glUniformMatrix4fv(GL.glGetUniformLocation(program,"model"),1,false,model,0)
             GL.glUniform1i(GL.glGetUniformLocation(program,"mode"),m.mode)
             GL.glUniform1f(GL.glGetUniformLocation(program,"linearMix"),m.blend)
-            GL.glUniform4fv(GL.glGetUniformLocation(program,"realQ[0]"),m.palette,m.r,0)
-            GL.glUniform4fv(GL.glGetUniformLocation(program,"dualQ[0]"),m.palette,m.d,0)
+            GL.glUniform4fv(GL.glGetUniformLocation(program,"realQ[0]"),m.palette,m.pr,0)
+            GL.glUniform4fv(GL.glGetUniformLocation(program,"dualQ[0]"),m.palette,m.pd,0)
             GL.glBindVertexArray(m.vao);GL.glDrawElements(GL.GL_TRIANGLES,m.count,GL.GL_UNSIGNED_INT,0)
         }
     }

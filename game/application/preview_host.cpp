@@ -9,7 +9,7 @@
 namespace {
 std::unique_ptr<sb::Session> session;
 std::string save_buffer;
-double state[13]{},camera_state[8]{},contacts_state[32]{},ik_state[9]{};
+double state[13]{},camera_state[8]{},contacts_state[34]{},ik_state[9]{};
 sb::CameraView camera;
 class MemoryInput:public std::streambuf {
 public:
@@ -48,6 +48,7 @@ extern "C" const double* sb_contacts(){
     auto f=sb::traversal_frame(session->scene(),session->movement());
     contacts_state[0]=f.mode;contacts_state[1]=f.phase;contacts_state[2]=f.nx;contacts_state[3]=f.nz;
     for(int i=0;i<4;++i){for(int k=0;k<3;++k){contacts_state[4+i*7+k]=f.contacts[i].point[k];contacts_state[7+i*7+k]=f.contacts[i].normal[k];}contacts_state[10+i*7]=f.contacts[i].weight;}
+    contacts_state[32]=f.from_y;contacts_state[33]=f.to_y;
     return contacts_state;
 }
 extern "C" const double* sb_limb_ik(const double* p){

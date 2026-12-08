@@ -379,7 +379,7 @@ TraversalFrame traversal_frame(const Scene& s,const Locomotion& m){
     TraversalFrame frame{};
     auto set=[&](int i,V p,V n,double weight){frame.contacts[i]={{p.x,p.y,p.z},{n.x,n.y,n.z},std::clamp(weight,0.,1.)};};
     if(m.climb.source){
-        auto& c=m.climb;auto n=climb_normal(s,c);frame.mode=2;frame.nx=n.x;frame.nz=n.z;frame.phase=double(c.elapsed)/c.ticks;
+        auto& c=m.climb;auto n=climb_normal(s,c);frame.mode=2;frame.from_y=unquant(c.y);frame.to_y=unquant(c.ty);frame.nx=n.x;frame.nz=n.z;frame.phase=double(c.elapsed)/c.ticks;
         auto sample=[&](V p,unsigned lead,int i,bool hand)->std::optional<MeshHold>{
             int sign=i==0?-1:1;double side=sign*(hand?.195:.110);
             double y=p.y+(hand?1.46+(sign==(lead?1:-1)?.12:-.10):(sign==(lead?1:-1)?.15:.36));
@@ -409,7 +409,7 @@ TraversalFrame traversal_frame(const Scene& s,const Locomotion& m){
     }else if(m.mantle.source){
         auto& a=m.mantle;V to{unquant(a.tx),unquant(a.ty),unquant(a.tz)},from{unquant(a.x),unquant(a.y),unquant(a.z)},approach{unquant(a.ax),from.y,unquant(a.az)};
         auto dx=approach.x-to.x,dz=approach.z-to.z,len=std::hypot(dx,dz);if(len<1e-8)return frame;
-        V n{dx/len,0,dz/len};frame.mode=1;frame.nx=n.x;frame.nz=n.z;frame.phase=std::min(1.,a.elapsed*dt/duration(a));
+        V n{dx/len,0,dz/len};frame.mode=1;frame.from_y=from.y;frame.to_y=to.y;frame.nx=n.x;frame.nz=n.z;frame.phase=std::min(1.,a.elapsed*dt/duration(a));
         for(int i=0;i<2;i++){
             int sign=i==0?-1:1;double lateral=sign*.195;
             V h{approach.x-n.x*.393+n.z*lateral,to.y,approach.z-n.z*.393-n.x*lateral};

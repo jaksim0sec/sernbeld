@@ -441,7 +441,11 @@
         "game/character/rig.hpp",
         "content/worlds/prepare-rig.mjs",
         "content/worlds/prepare-studio-presentation.mjs",
-        "platform/android/app/src/main/java/dev/sernbeld/authority/StudioPresentation.kt"
+        "platform/android/app/src/main/java/dev/sernbeld/authority/StudioPresentation.kt",
+        "game/character/limb_ik.cpp",
+        "game/character/limb_ik.hpp",
+        "platform/android/app/src/main/java/dev/sernbeld/authority/TraversalIK.kt",
+        "platform/web/traversal-pose.mjs"
       ],
       "dependencies": [],
       "contracts": [
@@ -477,6 +481,11 @@
           "criterion": "Original Studio export and native APK packaging",
           "result": "PASS",
           "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47979428247 (2c3169d; runtime not verified)"
+        },
+        {
+          "criterion": "Live authority traversal contact frame and two-link skinning adapter",
+          "result": "NOT RUN",
+          "evidence": "tests/shared-runtime/authority.cpp and platform smoke"
         }
       ]
     },
