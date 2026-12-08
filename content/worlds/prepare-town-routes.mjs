@@ -25,14 +25,35 @@ export function compileTownSchedules({region,targets,faces,origin,end:limit,grou
  // thin open mesh obstacles cannot be silently ignored.
  const schedules=[];
  for(const target of targets.filter(t=>t.kind===4)){
-  const n=region.residents.find(n=>n.id===target.identity),events=[];
+  const n=region.residents.find(n=>n.id===target.identity),events=[],choices=new Map();
   for(const [hour,place,action] of n.day){
    const key=place==='home'?n.homePlace:place,raw=region.places[key];
    assert(raw,'Missing source schedule place '+n.id+':'+key);
-   const candidates=[raw,...(region.townV14.approachCandidates[key]??[])];
-   const p=candidates.map(q=>nav.outdoorPoint(...q)).find(Boolean);
-   assert(p,'No walkable schedule destination '+n.id+':'+key);
-   events.push({minute:Math.round(hour*60),mode:action==='hide'?0:action==='work'?2:1,point:p,key});
+   if(!choices.has(key)){
+    const candidates=[raw,...(region.townV14.approachCandidates[key]??[])],unique=new Map();
+    for(const q of candidates){const p=nav.outdoorPoint(...q);if(p)unique.set(mm(p.x)+':'+mm(p.z),p);}
+    const points=[...unique.values()];assert(points.length,'No walkable schedule destination '+n.id+':'+key);choices.set(key,points);
+   }
+   events.push({minute:Math.round(hour*60),mode:action==='hide'?0:action==='work'?2:1,point:choices.get(key)[0],key});
+  }
+  const connected=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)<.001||!!nav.path(a.x,a.z,b.x,b.z);
+  const cycle=()=>events.every((e,i)=>connected(events[(i+events.length-1)%events.length].point,e.point));
+  // Preserve the original first valid frontage if its full day connects.
+  // If expanded authored obstacles disconnect it, choose another actual
+  // source candidate in the same connected outdoor route network.
+  if(!cycle()){
+   const [rootKey,rootChoices]=choices.entries().next().value;let chosen=null;
+   for(const root of rootChoices.slice(0,16)){
+    const set=new Map([[rootKey,root]]);
+    for(const [key,points] of choices){
+     if(key===rootKey)continue;
+     const p=points.slice(0,32).find(p=>connected(root,p)&&connected(p,root));
+     if(!p)break;set.set(key,p);
+    }
+    if(set.size===choices.size){for(const e of events)e.point=set.get(e.key);if(cycle()){chosen=set;break;}}
+   }
+   assert(chosen,'No connected original daily schedule cycle '+n.id);
+   console.log('Resolved alternate original source approach',n.id);
   }
   for(let i=0;i<events.length;i++){
    const a=events[(i+events.length-1)%events.length].point,b=events[i].point;

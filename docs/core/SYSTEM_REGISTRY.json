@@ -677,7 +677,7 @@
       "migration": {
         "existing": "src/core/npc-movement.js; src/core/world-layout.js",
         "action": "계승",
-        "state": "original day schedule with conservative static outdoor routes; economic scheduler pending"
+        "state": "Seven original schedules registered (four verified prior; three new routes pending); original full scheduler and work poses pending"
       },
       "trace": {
         "task": "SHARED-001",
@@ -688,6 +688,11 @@
           "criterion": "Daily schedule transition and deterministic restore",
           "result": "PASS",
           "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47996305013"
+        },
+        {
+          "criterion": "Seven original occupation schedule cycles and source approach resolution",
+          "result": "NOT RUN",
+          "evidence": "tests/shared-runtime/town.mjs"
         }
       ]
     },
@@ -768,7 +773,7 @@
       "migration": {
         "existing": "src/world/town-v14.js",
         "action": "계승",
-        "state": "source-generated independently loaded chunks; broader region lifecycle pending"
+        "state": "17 bounded original plots independently loaded; full region coverage and host eviction verification pending"
       },
       "trace": {
         "task": "SHARED-001",

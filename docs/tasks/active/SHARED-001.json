@@ -43,5 +43,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T3: verify independently streamed original town chunks and expanded 17-plot corridor, real named resident/dialogue/interior host tests; expand remaining source residents and regional coverage without changing authority on render eviction."
+  "next": "SHARED-001/T3: 17 in-bounds original plots and seven actual resident schedules, hash-checked source chunks; validate new source routes, rendered chunk load/unload and actual Android named resident/dialogue/interior; then extend full region coverage."
 }

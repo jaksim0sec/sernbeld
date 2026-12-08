@@ -92,7 +92,7 @@ const mesh=doc.meshes.length;doc.meshes.push({name:'original-grid-tile',primitiv
 const terrain=doc.nodes.length;doc.nodes.push({mesh,name:'original-grid-tile'});
 doc.scenes[doc.scene??0].nodes=[terrain,building];
 const chunksManifest=townData?writeTownChunks(townData.meshes,out):[];
-const targets=[],included=['smithy_01','guild_01','inn_01','store_01'];
+const targets=[],included=['smithy_01','guild_01','inn_01','store_01','herbalist_01','tailor_01','restaurant_01'];
 if(town){
  const catalog=d.region.townV14.buildings,places=d.region.places;
  for(const id of included){
@@ -106,7 +106,8 @@ if(town){
    assert(inside(pos));targets.push({id:10001+targets.length,kind,identity,position:[mm(pos[0]),mm(d.sample(...pos)),mm(pos[1])],name,title,line,building:id});
   }
  }
- assert.equal(targets.length,8);
+ assert.equal(targets.length,included.length*2);
+ assert(included.every(id=>id==='smithy_01'||townData.plots.includes(id)));
 }
 const schedules=town?compileTownSchedules({region:d.region,targets,faces,origin,end,ground:d.sample}):[];
 doc.buffers[0].byteLength=offset;
