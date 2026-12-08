@@ -164,11 +164,6 @@
           "evidence": "preview artifact available; actual browser smoke pending"
         },
         {
-          "criterion": "Android APK build",
-          "result": "FAIL",
-          "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47971230119 SDK setup requested obsolete tools package; compile skipped; fix follows"
-        },
-        {
           "criterion": "Android device execution",
           "result": "NOT RUN",
           "evidence": "requires APK and device"
@@ -177,6 +172,16 @@
           "criterion": "Android ARM64 debug APK packaging",
           "result": "PASS",
           "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47971488579 (7663102; device NOT RUN)"
+        },
+        {
+          "criterion": "Native/WASM state replay including jump and stamina; ARM64 APK",
+          "result": "PASS",
+          "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47974859939 (79fa3dd, five jobs PASS)"
+        },
+        {
+          "criterion": "Android x86_64 emulator Activity and input path",
+          "result": "NOT RUN",
+          "evidence": "new instrumentation and CI job; physical ARM64 device separately pending"
         }
       ]
     },
@@ -307,8 +312,8 @@
       "checks": [
         {
           "criterion": "Original JS flat locomotion per-tick comparison",
-          "result": "NOT RUN",
-          "evidence": "tests/shared-runtime/legacy-locomotion.mjs"
+          "result": "PASS",
+          "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47974859939 (79fa3dd, 1390 ticks; max position 0.000014553580001575028 m, velocity 0.0000028164840544472317 m/s, stamina 8.100187187665142e-13; scoped subset)"
         }
       ]
     }

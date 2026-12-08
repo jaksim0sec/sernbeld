@@ -42,5 +42,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T1: verify original Player flat-locomotion comparison and Chromium preview execution, then resolve failures. Android actual execution still pending."
+  "next": "SHARED-001/T1: direct flat locomotion PASS (79fa3dd). Verify actual Chromium and Android emulator previews; physical ARM64/S22 remains separate. Resolve actual failures before T2; do not claim full traversal parity."
 }

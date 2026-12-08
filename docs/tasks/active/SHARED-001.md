@@ -65,3 +65,7 @@ Planned, no implementation: current collision bridge, terrain and traversal pari
 ### T1 browser execution gate
 - CI executes the packaged static Web preview in actual headless Chromium with original V10 GLB rendering. It checks nonempty decoded mesh/draw calls, keyboard and held touch movement, jump and local save/restore, captures a screenshot, and fails on page errors. Browser evidence is not S22 GPU performance or art approval.
 - Browser gate NOT RUN at integration. Android real device execution remains outstanding independently of the prior successful APK package.
+
+### T1 direct locomotion evidence and Android execution gate
+- [79fa3dd CI 47974859939](https://github.com/jaksim0sec/sernbeld/actions/runs/47974859939) five jobs PASS. Direct legacy JS / WASM comparison 1390 ticks, maximum position error 0.000014553580001575028 m, velocity 0.0000028164840544472317 m/s, stamina 8.100187187665142e-13. Includes flat diagonal walk, stop, jump, sprint exhaustion/recovery and original V10 entrance; excludes automatic mantle, slope, swim, mesh and rig. Linux/WASM saved-state bytes match; ARM64 APK packaged. No device execution claim.
+- Android debug-only x86_64 emulator ABI is opt-in; ARM64 remains the normal APK. A platform Instrumentation runner (no third-party runtime dependency) tests actual Activity startup, first GLES draw, held pad, jump, app-private save and load through JNI. Separate CI job uses emulator; physical device/ARM64 performance remains NOT RUN. New emulator and Chromium smoke results pending.

@@ -97,6 +97,7 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
     private var program=0;private var vao=0;private var vbo=0
     private var sceneCount=0;private var markerCount=0
     private var ready=false
+    private var firstFrame=true
     private var sessionReady=false
     var message=""
     private var previous=0L;private var acc=0.0;private var nextStatus=0L
@@ -107,7 +108,7 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
         val ok=IntArray(1);GL.glGetShaderiv(id,GL.GL_COMPILE_STATUS,ok,0);check(ok[0]!=0){GL.glGetShaderInfoLog(id)};return id
     }
     override fun onSurfaceCreated(g:GL10?,config:EGLConfig?){
-        ready=false;previous=0;acc=0.0
+        ready=false;firstFrame=true;previous=0;acc=0.0
         try{
             fun read(name:String)=assets.open(name).use{it.readBytes()}
             if(!sessionReady){val rng=SecureRandom();check(Native.init(read("scene.txt"),read("blacksmith.glb"),rng.nextInt(),rng.nextInt())){Native.error()};sessionReady=true}
@@ -151,6 +152,11 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
         val loc=GL.glGetUniformLocation(program,"mvp");val mode=GL.glGetUniformLocation(program,"diagnostic")
         GL.glUniform1i(mode,0);GL.glUniformMatrix4fv(loc,1,false,mvp,0);GL.glDrawArrays(GL.GL_TRIANGLES,0,sceneCount)
         mvp.copyInto(markerMvp);Matrix.translateM(markerMvp,0,x,y,z);GL.glUniform1i(mode,1);GL.glUniformMatrix4fv(loc,1,false,markerMvp,0);GL.glDrawArrays(GL.GL_LINES,sceneCount,markerCount)
-        if(now>nextStatus){status("Original V10 geometry / C++ authority / flat locomotion, base-color only | pos %.2f %.2f %.2f | tick %.0f | SP %.1f | %s".format(x,y,z,p[3],p[9],message));nextStatus=now+250_000_000L}
+        if(firstFrame){
+            firstFrame=false
+            val error=GL.glGetError()
+            if(error!=GL.GL_NO_ERROR){ready=false;status("Authority GL draw failed: "+error);return}
+        }
+        if(now>nextStatus){status("Original V10 geometry / C++ authority / flat locomotion, base-color only | pos %.2f %.2f %.2f | tick %.0f | SP %.1f | %s".format(java.util.Locale.ROOT,x,y,z,p[3],p[9],message));nextStatus=now+250_000_000L}
     }
 }

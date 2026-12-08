@@ -1,4 +1,7 @@
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
+// Diagnostic emulator ABI is explicitly opt-in; the default APK stays ARM64.
+val smokeAbi = providers.gradleProperty("authoritySmokeAbi").orElse("arm64-v8a").get()
+require(smokeAbi in setOf("arm64-v8a", "x86_64"))
 android {
     namespace = "dev.sernbeld.authority"
     compileSdk = 34
@@ -9,7 +12,8 @@ android {
         targetSdk = 34
         versionCode = 1
         versionName = "0.1-authority"
-        ndk { abiFilters += "arm64-v8a" }
+        ndk { abiFilters += smokeAbi }
+        testInstrumentationRunner = "dev.sernbeld.authority.PreviewSmoke"
         externalNativeBuild { cmake { arguments += "-DSERNBELD_AUTHORITY_PREVIEW=ON"; targets += "sernbeld_authority_preview" } }
     }
     externalNativeBuild { cmake { path = file("../../../CMakeLists.txt"); version = "3.22.1" } }
