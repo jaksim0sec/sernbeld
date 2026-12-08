@@ -46,5 +46,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T5.1: verify shared resource ownership and numeric/recovery/save fixture; then T5.2 playable original encounter per recorded three-turn plan."
+  "next": "SHARED-001/T5.2: verify the generated original terrain encounter, native/WASM paid stage, defeat/drop collection and save replay; then T5.3 dual-host presentation."
 }

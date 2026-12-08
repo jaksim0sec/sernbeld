@@ -102,6 +102,59 @@ int main(int argc,char** argv) {
     const auto defeated=stats.save();CHECK(!stats.spend_skill(0,0)&&stats.save()==defeated);
     CHECK(statsReplay.restore(defeated)&&statsReplay.vitals().health()==0);
     std::cout<<"PASS original resource profile / shared locomotion SP / numeric rules / atomic spending / save replay\n";
+    // Source-world T5.2 end-to-end. Only movement and validated skill/
+    // collection commands drive the encounter; no test teleport, raw damage,
+    // currency grant or mock collision.
+    if(std::ifstream(std::string(argv[1])+"/encounter/scene.txt").good()){
+        Scene field;std::ifstream fs(std::string(argv[1])+"/encounter/scene.txt"),fg(std::string(argv[1])+"/encounter/world.glb",std::ios::binary);
+        CHECK(read_scene(fs,field));CHECK(validate_glb(fg,field.asset_bytes));CHECK(field.encounter.enabled());
+        Session live(field,42,91),resumed(field,0,0);
+        const auto& e=field.encounter;auto initial=live.save();
+        CHECK(live.encounter_enemy()&&live.encounter_enemy()->alive);
+        CHECK(!live.encounter_command(2,0,encounter_actor,1)&&live.save()==initial);
+        CHECK(!live.encounter_command(player_id,0,encounter_actor,2)&&live.save()==initial);
+        CHECK(!live.encounter_command(player_id,0,encounter_actor,1)&&live.save()==initial);
+        unsigned casts=0;bool replayed=false,paid=false;
+        for(unsigned t=0;t<3600&&live.encounter().health;++t){
+            CHECK(live.vitals().alive());
+            const auto* p=live.find(player_id);const auto* enemy=live.encounter_enemy();
+            const auto distance=std::hypot(double(enemy->x)-p->x,double(enemy->z)-p->z);
+            if(!live.encounter().player_start){
+                const unsigned mana=casts==0?4:0;
+                const auto before=live.save();const auto mp=live.vitals().mana(),sp=live.movement().stamina;
+                if(live.encounter_command(player_id,live.tick(),encounter_actor,1,mana)){
+                    ++casts;CHECK(live.vitals().mana()==mp-std::int32_t(mana)*resource_unit);
+                    CHECK(live.movement().stamina==sp-e.player_cost);
+                    const auto committed=live.save();CHECK(!live.encounter_command(player_id,live.tick(),encounter_actor,1,mana)&&live.save()==committed);
+                    if(mana)paid=true;
+                    if(!replayed){
+                        CHECK(resumed.restore(committed)&&resumed.save()==committed);
+                        for(unsigned j=0;j<e.player_duration;++j){
+                            CHECK(live.step({player_id,live.tick(),0,0,false})==Result::accepted);
+                            CHECK(resumed.step({player_id,resumed.tick(),0,0,false})==Result::accepted);
+                        }
+                        CHECK(live.save()==resumed.save());replayed=true;
+                        continue;
+                    }
+                }else CHECK(live.save()==before);
+            }
+            const auto move=distance>e.player_range*.90&&!live.encounter().player_start;
+            const auto axis=[&](double n){return distance>0?std::int32_t(std::lround(n/distance*1000)):0;};
+            const auto x=move?axis(double(enemy->x)-p->x):0,z=move?axis(double(p->z)-enemy->z):0;
+            CHECK(live.step({player_id,live.tick(),x,z,false})==Result::accepted);
+        }
+        CHECK(casts>1&&paid&&replayed&&live.encounter().health==0);
+        CHECK(!live.encounter_enemy()->alive&&!live.find(encounter_actor));
+        CHECK(live.ledger().quantity(encounter_actor,encounter_bone_item)==2&&live.ledger().quantity(player_id,encounter_bone_item)==0);
+        const auto defeated=live.save();CHECK(resumed.restore(defeated)&&resumed.save()==defeated);
+        CHECK(live.encounter_command(player_id,live.tick(),encounter_actor,2));
+        CHECK(live.ledger().quantity(player_id,encounter_bone_item)==2&&live.ledger().quantity(encounter_actor,encounter_bone_item)==0);
+        const auto collected=live.save();CHECK(!live.encounter_command(player_id,live.tick(),encounter_actor,2)&&live.save()==collected);
+        CHECK(resumed.restore(collected)&&resumed.save()==collected);
+        auto corrupt=collected;auto pos=corrupt.find("SBENCOUNTER1 0 ");CHECK(pos!=std::string::npos);corrupt.replace(pos,15,"SBENCOUNTER1 1 ");
+        CHECK(!resumed.restore(corrupt)&&resumed.save()==collected);
+        std::cout<<"PASS source encounter / paid action / defeat / canonical drop pickup / exact replay\n";
+    }
     Session a(scene,42,91),b(scene,42,91),c(scene,42,92);
     CHECK(a.save()==b.save());CHECK(a.find(3)->x==c.find(3)->x);
     auto initial=a.save();

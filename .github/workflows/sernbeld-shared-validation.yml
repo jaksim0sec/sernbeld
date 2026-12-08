@@ -73,6 +73,7 @@ jobs:
       - run: node content/worlds/prepare-motion-lab.mjs
       - run: node content/worlds/prepare-starter.mjs
       - run: node content/worlds/prepare-starter.mjs --town
+      - run: node content/worlds/prepare-starter.mjs --encounter
       - run: node content/worlds/prepare-studio-presentation.mjs
       - run: |
           set -euo pipefail
@@ -83,6 +84,7 @@ jobs:
           cmake --build native/shared-runtime/build/authority-wasm --target authority_fixture --parallel
           node native/shared-runtime/build/authority-wasm/authority_fixture.js native/shared-runtime/build/authority-content | tee native/shared-runtime/build/authority-wasm.txt
           diff -u native/shared-runtime/build/authority-native.txt native/shared-runtime/build/authority-wasm.txt
+          grep -F 'PASS source encounter / paid action / defeat / canonical drop pickup / exact replay' native/shared-runtime/build/authority-native.txt
       - run: cmake --build native/shared-runtime/build/authority-wasm --target authority_preview --parallel
       - run: node tests/shared-runtime/authority-host.mjs
       - run: node native/shared-runtime/slice/generate.mjs

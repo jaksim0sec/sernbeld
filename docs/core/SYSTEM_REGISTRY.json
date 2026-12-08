@@ -941,6 +941,56 @@
           "evidence": "tests/shared-runtime/authority.cpp"
         }
       ]
+    },
+    {
+      "id": "game.combat.encounter",
+      "domain": "C02",
+      "responsibility": "Bounded source encounter actor lifecycle, fixed-tick registered skill execution and canonical drop collection.",
+      "excludes": [
+        "complete group tactics",
+        "full skill editor",
+        "pose-driven contact parity",
+        "unique equipment drop",
+        "seamless region travel"
+      ],
+      "scope": [
+        {
+          "kind": "One original low-rank skeletal actor and source unarmed fragment",
+          "adoption": "계승",
+          "evidence": "SHARED-001/T5"
+        }
+      ],
+      "implementation": "실험",
+      "canonicalSource": "game/combat/encounter.cpp",
+      "runtimePaths": [
+        "game/combat/encounter.cpp",
+        "game/combat/encounter.hpp",
+        "content/worlds/prepare-encounter.mjs"
+      ],
+      "dependencies": [
+        "game.progression.player-vitals",
+        "game.combat.numbers",
+        "game.items.ledger"
+      ],
+      "contracts": [
+        "docs/core/DEVELOPMENT_BASE.md"
+      ],
+      "migration": {
+        "existing": "src/core/serneld-content.js; src/core/serneld-runtime.js; src/core/skill-fragments.js",
+        "action": "계승",
+        "state": "Bounded source actor and paid action implemented; direct CI pending; host and full semantics outstanding."
+      },
+      "trace": {
+        "task": "SHARED-001",
+        "stage": "T5"
+      },
+      "checks": [
+        {
+          "criterion": "Native/WASM original terrain encounter and canonical loot",
+          "result": "NOT RUN",
+          "evidence": "tests/shared-runtime/authority.cpp"
+        }
+      ]
     }
   ]
 }

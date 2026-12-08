@@ -20,6 +20,11 @@ Session::Session(Scene scene,std::uint64_t seed,std::uint64_t secret)
     auto x=static_cast<int>(random_at(seed_,3,1,0)%2001)-1000;
     entities_.put({3,0,0,3,1,x,0,8000,true});
     for(const auto& t:scene_.targets)entities_.put({t.id,0,0,t.kind,1,t.x,t.y,t.z,true});
+    if(scene_.encounter.enabled()){
+        const auto& e=scene_.encounter;next_id_=encounter_actor+1;
+        entities_.put({encounter_actor,0,0,5,1,e.x,e.y,e.z,true});
+        encounter_.health=e.health;encounter_.enemy_ready=e.opening;
+    }
 }
 void Session::mark(Entity row) {row.revision=++revision_;entities_.put(row);}
 Result Session::step(Move m) {
@@ -28,11 +33,12 @@ Result Session::step(Move m) {
     if(m.x < -axis_scale||m.x>axis_scale||m.z < -axis_scale||m.z>axis_scale)return Result::invalid_input;
     if(tick_==UINT64_MAX||revision_==UINT64_MAX)return Result::limit;
     Entity p=*find(m.actor);
-    advance_locomotion(scene_,movement_,m);
+    if(!scene_.encounter.enabled()||vitals_.alive())advance_locomotion(scene_,movement_,m);
     p.x=millimetres(movement_.x);p.y=millimetres(movement_.y);p.z=millimetres(movement_.z);
     ++tick_;vitals_.tick();if(scene_.economy.enabled())economy_tick();
     const auto old=find(m.actor);
     if(p.x!=old->x||p.y!=old->y||p.z!=old->z)mark(p);
+    if(scene_.encounter.enabled())encounter_tick();
     return Result::accepted;
 }
 ResidentView Session::target_view(const TownTarget& t)const{

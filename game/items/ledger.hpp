@@ -21,14 +21,15 @@ struct ProductionPlan {
  std::vector<uint64_t> distance;
 };
 struct EconomyConfig {
- Id vendor=0,worker=0;unsigned player_silver=0,vendor_silver=0,worker_silver=0;
- std::array<unsigned,7> value{};unsigned product_price=0;
+ Id vendor=0,worker=0,reward_owner=0;unsigned player_silver=0,vendor_silver=0,worker_silver=0;
+ std::array<unsigned,8> value{};unsigned product_price=0;
  std::vector<ProductionPlan> plans;
  unsigned item_count=3;
  std::vector<GatherNode> nodes;
  std::vector<std::array<int32_t,3>> route;
  std::vector<uint64_t> distance;uint64_t travel_ticks=0;
  bool enabled()const{return vendor!=0;}
+ bool persistent()const{return enabled()||reward_owner!=0;}
  void register_primary();
  unsigned quote(Id actor,unsigned item,bool buy)const;
  bool producer(Id actor)const;
@@ -45,7 +46,7 @@ class Ledger {
  std::map<Id,ProductionJob> jobs_;
  std::map<Id,uint64_t> produced_;
  // Successful player gathering, not NPC jobs or attempted commands.
- std::array<uint64_t,7> field_knowledge_{};
+ std::array<uint64_t,8> field_knowledge_{};
  bool add(Id,unsigned,unsigned,unsigned);
  bool take(uint32_t,unsigned);
  bool transfer(uint32_t,Id,unsigned,unsigned);
@@ -68,6 +69,10 @@ public:
  unsigned quantity(Id actor,unsigned item)const;
  bool available(Id,uint64_t)const;
  bool gather(const GatherNode&,uint64_t,uint64_t,Id actor=player_id);
+ // Trusted encounter lifecycle only. The same canonical quality lot is
+ // transferred from the defeated actor's drop to the player's inventory.
+ bool drop_encounter_reward(const EconomyConfig&);
+ bool collect_encounter_reward(const EconomyConfig&);
  bool trade(const EconomyConfig&,Id,bool,uint32_t,unsigned,unsigned);
  bool start_job(const EconomyConfig&,uint64_t,unsigned plan=0);
  void acquire(const EconomyConfig&,bool,uint64_t tick=0,uint64_t seed=0,Id actor=0);

@@ -15,6 +15,7 @@ unsigned EconomyConfig::quote(Id actor,unsigned item,bool buy)const{
 }
 bool EconomyConfig::producer(Id actor)const{return std::any_of(plans.begin(),plans.end(),[&](const auto& p){return p.actor==actor;});}
 Ledger::Ledger(const EconomyConfig& c):primary_(c.worker),item_count_(c.item_count),extended_(c.plans.size()>1){
+ if(c.reward_owner){wallets_={{player_id,c.player_silver},{c.reward_owner,0}};return;}
  if(!c.enabled())return;
  wallets_={{player_id,c.player_silver},{c.vendor,c.vendor_silver},{c.worker,c.worker_silver}};
  for(const auto& p:c.plans){wallets_.emplace(p.actor,p.capital);if(p.peer)wallets_.emplace(p.peer,0);}
@@ -82,6 +83,20 @@ bool Ledger::gather(const GatherNode& n,uint64_t tick,uint64_t seed,Id actor){
   if(learned==UINT64_MAX)return false;
   ++learned;
  }
+ ++draft.revision_;*this=std::move(draft);return true;
+}
+bool Ledger::drop_encounter_reward(const EconomyConfig& c){
+ if(!c.reward_owner||revision_>=UINT32_MAX-100||quantity(c.reward_owner,7)||quantity(player_id,7))return false;
+ auto draft=*this;
+ // Original serneld-runtime reward: two serneld_bone, default quality 50.
+ if(!draft.add(c.reward_owner,7,50,2))return false;
+ ++draft.revision_;*this=std::move(draft);return true;
+}
+bool Ledger::collect_encounter_reward(const EconomyConfig& c){
+ if(!c.reward_owner||revision_>=UINT32_MAX-100||quantity(player_id,7))return false;
+ const auto* lot=stock(c.reward_owner,7);
+ if(!lot||lot->quantity!=2||lot->quality!=50)return false;
+ auto draft=*this;if(!draft.transfer(lot->id,player_id,2,0))return false;
  ++draft.revision_;*this=std::move(draft);return true;
 }
 bool Ledger::trade(const EconomyConfig& c,Id npc,bool buy,uint32_t id,unsigned qty,unsigned price){

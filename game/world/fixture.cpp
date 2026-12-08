@@ -145,6 +145,26 @@ bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
             }
         }
     }
+    in>>std::ws;
+    if(!in.eof()){
+        // Backward compatible optional source encounter on the bounded
+        // terrain-only scene. Existing town and traversal formats unchanged.
+        std::string extension;auto& e=s.encounter;
+        if(tag!="SBSCENE7"||!s.bounded||!(in>>extension)||extension!="SBENCOUNTER1"||
+           !(in>>std::quoted(e.identity)>>e.x>>e.y>>e.z>>e.minx>>e.minz>>e.maxx>>e.maxz>>
+             e.health>>e.speed>>e.range>>e.power>>e.height>>e.opening>>e.contact>>e.duration>>e.cooldown>>
+             e.player_power>>e.player_range>>e.player_cost>>e.player_contact>>e.player_duration)||
+           e.identity.rfind("serneld:",0)!=0||e.identity.size()>128||
+           e.minx<s.terrain.x||e.minz<s.terrain.z||e.maxx>std::int64_t(s.terrain.x)+std::int64_t(s.terrain.nx-1)*s.terrain.cell||
+           e.maxz>std::int64_t(s.terrain.z)+std::int64_t(s.terrain.nz-1)*s.terrain.cell||
+           e.minx>=e.maxx||e.minz>=e.maxz||e.x<e.minx||e.x>e.maxx||e.z<e.minz||e.z>e.maxz||
+           e.y<120||e.y>1000000||e.health<=0||e.health>120000||e.speed<=0||e.speed>6000||
+           e.range<=0||e.range>3000||e.power<=0||e.power>12000||e.height<500||e.height>3000||
+           e.opening>600||!e.contact||e.duration<=e.contact||e.duration>600||e.cooldown>600||
+           e.player_power<=0||e.player_power>12000||e.player_range<=0||e.player_range>3000||
+           e.player_cost<=0||e.player_cost>12000||!e.player_contact||e.player_duration<=e.player_contact||e.player_duration>600)return fail(__LINE__);
+        s.economy.reward_owner=encounter_actor;s.economy.item_count=encounter_bone_item;
+    }
     in>>std::ws;if(!in.eof()) return fail(__LINE__);
     out=std::move(s);return true;
 }

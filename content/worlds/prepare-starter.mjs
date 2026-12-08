@@ -17,6 +17,7 @@ import {smithyInterior} from './prepare-smithy-interior.mjs';
 import {writeTownChunks} from './prepare-town-chunks.mjs';
 import {townGeometry} from './prepare-town-geometry.mjs';
 import {AUTHORED_BUILDINGS} from '../../src/world/architecture-assets.js';
+import {prepareEncounter} from './prepare-encounter.mjs';
 const root=new URL('../../',import.meta.url),base=new URL('native/shared-runtime/build/authority-content/',root),town=process.argv.includes('--town'),out=new URL(town?'town/':'starter/',base);
 const read=p=>readFileSync(new URL(p,root),'utf8'),hash=x=>createHash('sha256').update(x).digest('hex'),mm=x=>Math.round(x*1000);
 const cut=(s,a,b)=>{const i=s.indexOf(a),j=s.indexOf(b,i);assert(i>=0&&j>i,a);return s.slice(i,j);};
@@ -34,6 +35,7 @@ const load=new Function('requestAnimationFrame','createPlayerStats','DODGE','dod
 ].join('\n'));
 const d=await load(queueMicrotask,createPlayerStats,DODGE,dodgeSpeed,followYawRate,framingYawRate,yawToward,createRuntimeCollisionBridge,createStarterRegion,stageWorldLocation,PAINTERLY_GLSL,PAINTERLY_WATER_GLSL,PAINTERLY_PROFILES,createPainterlyEnvironment)();
 assert.equal(d.region.id,'sernbeld-starter');assert.equal(d.cell,2.5);
+if(process.argv.includes('--encounter')){prepareEncounter(d,game,base);process.exit(0);}
 const spawn=[d.region.spawn.x,d.region.spawn.z],plot=TOWN_V14_LAYOUT.buildings.find(x=>x.id==='smithy_01'),auth=AUTHORED_BUILDINGS.smithy_01;
 assert(plot&&auth);
 const rad=plot.rot*Math.PI/180,yaw=rad+TOWN_V14_YAW;

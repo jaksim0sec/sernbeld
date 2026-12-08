@@ -15,6 +15,8 @@ class Session {
     Locomotion movement_;
     Ledger ledger_;
     PlayerVitals vitals_;
+    EncounterState encounter_;
+    void encounter_tick();
     void economy_tick();
     std::map<std::pair<Id,std::uint32_t>,std::uint64_t> counters_;
     void mark(Entity);
@@ -27,6 +29,10 @@ public:
     const Scene& scene() const {return scene_;}
     const Locomotion& movement() const {return movement_;}
     const PlayerVitals& vitals() const {return vitals_;}
+    const EncounterState& encounter()const{return encounter_;}
+    const Entity* encounter_enemy()const;
+    // op 1: registered player skill (mana 0 or 4); op 2: collect source drop.
+    bool encounter_command(Id actor,std::uint64_t tick,Id target,unsigned op,unsigned mana=0);
     // Trusted executor only; no raw resource mutation in the public host ABI.
     bool spend_skill(std::int32_t mana,std::int32_t stamina){return vitals_.spend(movement_,mana,stamina);}
     std::int32_t apply_player_loss(std::int32_t amount){return vitals_.lose_health(amount);}
