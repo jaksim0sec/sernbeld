@@ -1,5 +1,12 @@
 # Building interior runtime — T1 foundation
 
+## sernbeld_main 적용 경계
+
+A02/F01. 실내 논리 활성, 충돌, 표현 가시성, 리소스 수명을 분리한다. 미터·Y-up·yaw·local door/room bounds·포탈·지연 해제 의미를 유지한다. 시야/카메라 질의와 GPU 로딩은 어댑터 책임이다. 기존 JS API는 비교용이며 가시성이 게임 상태를 삭제하지 않는다.
+
+아래 원래 계약의 수치·승인·검증 기록은 그대로 계승한다. 이전 플랫폼의 경로/API와 구현 상태는 기준 구현·증거에 한정한다. 위 적용 경계와 [공통 개발 기반](../core/DEVELOPMENT_BASE.md)이 새 구현의 실행 우선 기준이다.
+
+
 Status: implemented independent manager, no live building registration yet. T2 is guild asset and town adapter. Existing WORLD-002/NPC-004 own town-v14.js; do not modify their files as part of this isolated foundation.
 
 ## Contract

@@ -1,5 +1,12 @@
 # 공용 물리·표면 상호작용 계약 (T1 기반 종결)
 
+## sernbeld_main 적용 경계
+
+B03/B04/E03. 안정 ID+generation, region/revision, m/Y-up/yaw, 표면 정책·normal·one-way·접촉·sweep·등반/수영의 동작 의미를 계승한다. 이동 권위와 포즈/카메라 표현 분리, headless 질의, 고정 tick 및 영역별 허용 오차를 적용한다. 기존 Three/Player API 및 WebGL 테스트는 이식 fixture이며 기존 float 계산은 회귀 보존 조건으로 유지한다. 승인되지 않은 물리값·포즈 변경 금지.
+
+아래 원래 계약의 수치·승인·검증 기록은 그대로 계승한다. 이전 플랫폼의 경로/API와 구현 상태는 기준 구현·증거에 한정한다. 위 적용 경계와 [공통 개발 기반](../core/DEVELOPMENT_BASE.md)이 새 구현의 실행 우선 기준이다.
+
+
 상태: T1 공용 기반 VERIFIED/PASS/DONE (등록/정적 Player 및 terrain/stair/roof 높이 소비). 전체 이관은 T2~T8에서 계속한다. 아래 PARTIAL 메모는 당시의 역사적 기록이며 마지막 절의 확정 범위 및 단계별 책임이 우선한다.
 
 - `src/core/world-collision.js` createWorldCollision: instance ID/region/physics/transform/shapes 등록. m, Y-up, yaw radians, positive scale. box/water half extents, cylinder radius/height(동일 XZ scale), heightfield/roof는 geometryRef 및 local bounds. 비지원 변환·누락된 explicit policy·중복 ID는 거부. 장식은 빈 shapes, water는 비고체 volume. 원본/반환 스냅샷과 내부 데이터 분리.
