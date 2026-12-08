@@ -44,7 +44,7 @@ public final class PreviewSmoke extends Instrumentation {
     private State state() {
         AtomicReference<String> text=new AtomicReference<>("");
         runOnMainSync(()->{
-            TextView v=find(activity.getWindow().getDecorView(),s->s.startsWith("Original V10 geometry")||s.startsWith("Original motion-lab subset")||s.startsWith("Original starter terrain")||s.startsWith("Original town corridor")||s.startsWith("Original skeletal encounter")||s.startsWith("Authority ")||s.startsWith("Loading original"));
+            TextView v=find(activity.getWindow().getDecorView(),s->s.startsWith("Original V10 geometry")||s.startsWith("Original motion-lab subset")||s.startsWith("Original starter terrain")||s.startsWith("Original town corridor")||s.startsWith("Original skeletal encounter")||s.startsWith("Original skeletal group")||s.startsWith("Authority ")||s.startsWith("Loading original"));
             if(v!=null)text.set(v.getText().toString());
         });
         String s=text.get();
@@ -272,7 +272,29 @@ public final class PreviewSmoke extends Instrumentation {
             click("Collect loot");await(s->s.message.contains(" loot 2 "),"real encounter pickup");
             click("Save");await(s->s.message.contains("Saved"),"loot save");
             click("Load");await(s->s.message.contains("Restored")&&s.message.contains(" loot 2 "),"loot restored");
-            result.putString("stream","PASS Android actual source composite encounter and loot restore\nPASS Android actual gather UI and committed lot save\nPASS Android actual cross-region chunk eviction and reload: "+returned.message+"\nPASS Android named resident rendering, dialogue and actual V10 interior detail: "+named.message+"\nPASS Android original town corridor startup and movement\nPASS Android authored lab scene and ledge traversal\nPASS Android authority-contact IK and mantle: "+mantle.message+"\nPASS Android original starter tile\nPASS Android Activity / GLES draw / JNI / held touch / jump / local save and restore\n");
+            closeActivity();
+            activity=startActivitySync(new Intent(getTargetContext(),AuthorityActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("sceneMode","encounter-group"));
+            await(s->s.tick>=2&&s.message.startsWith("Original skeletal group")&&s.message.contains(" actors 2 living 2 "),"group startup");
+            Pattern dropPattern=Pattern.compile("drop pos (-?\\d+\\.\\d+) (-?\\d+\\.\\d+)");
+            Pattern mpPattern=Pattern.compile(" MP (\\d+\\.\\d+)");
+            for(int i=0;i<90;i++){
+                State s=await(v->v.tick>=2,"group progress");if(s.message.contains(" loot 4 "))break;
+                Matcher mp=mpPattern.matcher(s.message);if(!mp.find())throw new AssertionError(s.message);
+                if(s.message.contains(" collect 1 "))click("Collect loot");
+                else if(s.message.contains(" attack 1 ")&&Double.parseDouble(mp.group(1))>=40)click("Focused thrust (40 MP)");
+                else if(s.message.contains(" mana 1 collect "))click("Mana thrust");
+                else if(s.message.contains(" attack 1 "))click("Thrust");
+                else if(s.message.contains("phase -1.000")){
+                    Matcher m=(s.message.contains(" drops 1 ")||s.message.contains(" drops 2 ")?dropPattern:enemy).matcher(s.message);if(!m.find())throw new AssertionError(s.message);
+                    double dx=Double.parseDouble(m.group(1))-s.x,dz=Double.parseDouble(m.group(2))-s.z,len=Math.hypot(dx,dz);
+                    if(len>1.18)holdPad((float)(.5+.43*dx/len),(float)(.5+.43*dz/len),120);
+                }
+                SystemClock.sleep(170);
+            }
+            await(s->s.message.contains(" loot 4 ")&&s.message.contains(" actors 2 living 0 drops 0 "),"group defeat and independent loot");
+            click("Save");await(s->s.message.contains("Saved"),"group save");
+            click("Load");await(s->s.message.contains("Restored")&&s.message.contains(" loot 4 "),"group restore");
+            result.putString("stream","PASS Android actual original group and two rewards restore\nPASS Android actual source composite encounter and loot restore\nPASS Android actual gather UI and committed lot save\nPASS Android actual cross-region chunk eviction and reload: "+returned.message+"\nPASS Android named resident rendering, dialogue and actual V10 interior detail: "+named.message+"\nPASS Android original town corridor startup and movement\nPASS Android authored lab scene and ledge traversal\nPASS Android authority-contact IK and mantle: "+mantle.message+"\nPASS Android original starter tile\nPASS Android Activity / GLES draw / JNI / held touch / jump / local save and restore\n");
             code=Activity.RESULT_OK;
         }catch(Throwable e){result.putString("stream","FAIL "+e.toString()+"\n");}
         finally{

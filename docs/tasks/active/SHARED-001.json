@@ -46,5 +46,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T5 fidelity: verify corrected group restore assertion and Web actual group smoke, connect Android group view/control, then extend source handlers and reaction/aim. T5 remains open."
+  "next": "SHARED-001/T5 fidelity: verify corrected actual group Native/WASM, Web and Android input-to-result and restore; then migrate further original registered action handlers and reactions. T5 remains open."
 }

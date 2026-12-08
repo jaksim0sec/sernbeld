@@ -119,15 +119,19 @@ extern "C" JNIEXPORT jboolean JNICALL Java_dev_sernbeld_authority_Native_economy
 extern "C" JNIEXPORT jdoubleArray JNICALL Java_dev_sernbeld_authority_Native_encounter(JNIEnv* e,jobject){
     const auto* p=sb_encounter();if(!p)return nullptr;auto a=e->NewDoubleArray(15);if(a)e->SetDoubleArrayRegion(a,0,15,p);return a;
 }
+extern "C" JNIEXPORT jdoubleArray JNICALL Java_dev_sernbeld_authority_Native_encounterRoster(JNIEnv* e,jobject){
+    const auto* p=sb_encounter_roster();if(!p)return nullptr;const int n=1+11*int(p[0]);auto a=e->NewDoubleArray(n);if(a)e->SetDoubleArrayRegion(a,0,n,p);return a;
+}
+extern "C" JNIEXPORT jint JNICALL Java_dev_sernbeld_authority_Native_encounterFocus(JNIEnv*,jobject,jint op){return jint(sb_encounter_focus(uint32_t(op)));}
 extern "C" JNIEXPORT jboolean JNICALL Java_dev_sernbeld_authority_Native_encounterCommand(JNIEnv*,jobject,jint op,jint mana){
-    auto state=sb_state();return state&&sb_encounter_command(1,uint32_t(state[3]),4,uint32_t(op),uint32_t(mana));
+    auto state=sb_state();return state&&sb_encounter_command(1,uint32_t(state[3]),sb_encounter_focus(uint32_t(op)),uint32_t(op),uint32_t(mana));
 }
 extern "C" JNIEXPORT jboolean JNICALL Java_dev_sernbeld_authority_Native_skillCommand(JNIEnv* e,jobject,jint mana,jboolean last,jintArray words){
     if(!words||mana<0)return JNI_FALSE;
     auto n=e->GetArrayLength(words);if(n<7||n>21||n%7)return JNI_FALSE;
     jint input[21];e->GetIntArrayRegion(words,0,n,input);uint32_t blocks[21];
     for(int i=0;i<n;++i){if(input[i]<0)return JNI_FALSE;blocks[i]=uint32_t(input[i]);}
-    auto state=sb_state();return state&&sb_skill_command(1,uint32_t(state[3]),4,uint32_t(mana),last?1:0,n/7,blocks);
+    auto state=sb_state();return state&&sb_skill_command(1,uint32_t(state[3]),sb_encounter_focus(1),uint32_t(mana),last?1:0,n/7,blocks);
 }
 extern "C" JNIEXPORT jstring JNICALL Java_dev_sernbeld_authority_Native_save(JNIEnv* e,jobject){const auto* s=sb_save();return s?e->NewStringUTF(s):nullptr;}
 extern "C" JNIEXPORT jboolean JNICALL Java_dev_sernbeld_authority_Native_restore(JNIEnv* e,jobject,jstring value){

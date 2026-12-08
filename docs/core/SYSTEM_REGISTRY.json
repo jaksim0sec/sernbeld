@@ -985,7 +985,7 @@
       "migration": {
         "existing": "src/core/serneld-content.js; src/core/serneld-runtime.js; src/core/skill-fragments.js",
         "action": "계승",
-        "state": "Source skill/contact and solo dual-host execution verified; actual multi-actor registry, independent lifecycle and canonical rewards implemented, direct group test pending. Group presentation and other action handlers not yet connected."
+        "state": "Source compiler/contact and solo dual-host tests verified; original group lifecycle and both-host shared-roster preview implemented, full group gate pending."
       },
       "trace": {
         "task": "SHARED-001",
@@ -1016,6 +1016,11 @@
           "criterion": "Original source group / independent actor lifecycle and two reward pickups / exact replay",
           "result": "NOT RUN",
           "evidence": "tests/shared-runtime/authority.cpp"
+        },
+        {
+          "criterion": "Actual Web/Android original group input-to-result, two independent pickups and restore",
+          "result": "NOT RUN",
+          "evidence": "tests/shared-runtime/authority-browser.mjs; platform/android/app/src/androidTest/java/dev/sernbeld/authority/PreviewSmoke.java"
         }
       ]
     }

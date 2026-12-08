@@ -17,3 +17,5 @@ grep -q 'PASS Android actual cross-region chunk eviction and reload' "$out"
 grep -q 'PASS Android actual gather UI and committed lot save' "$out"
 
 grep -q 'PASS Android actual source composite encounter and loot restore' "$out"
+
+grep -q 'PASS Android actual original group and two rewards restore' "$out"
