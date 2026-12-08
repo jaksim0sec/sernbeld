@@ -5,7 +5,7 @@ import factory from './generated/authority_preview.mjs';
 const status=document.querySelector('#status');
 try{
  const dir=new URL('./generated/',import.meta.url),mode=new URL(location.href).searchParams.get('scene'),lab=mode==='lab',starter=mode==='starter',town=mode==='town',world=lab||starter||town;
- const content=new URL(town?'town/':starter?'starter/':lab?'lab/':'./',dir),label=town?'Original town corridor':starter?'Original starter terrain / V10 plot':lab?'Original motion-lab subset':'V10 original GLB',saveKey='sernbeld.authority.preview.v1'+(town?'.town.v6':starter?'.starter':lab?'.lab':'');
+ const content=new URL(town?'town/':starter?'starter/':lab?'lab/':'./',dir),label=town?'Original town corridor':starter?'Original starter terrain / V10 plot':lab?'Original motion-lab subset':'V10 original GLB',saveKey='sernbeld.authority.preview.v1'+(town?'.town.v7':starter?'.starter':lab?'.lab':'');
  document.querySelector('#scene-switch').href=town?'?scene=v10':starter?'?scene=town':lab?'?scene=starter':'?scene=lab';document.querySelector('#scene-switch').textContent=town?'Blacksmith':starter?'Town corridor':lab?'Starter terrain':'Motion lab';
  const checked=async url=>{const r=await fetch(url);if(!r.ok)throw Error(url+' '+r.status);return r;};
  const [v,s,g]=await Promise.all([checked(new URL('three-gltf.part.js',dir)).then(r=>r.text()),checked(new URL('scene.txt',content)).then(r=>r.text()),checked(new URL(world?'world.glb':'blacksmith.glb',content)).then(r=>r.arrayBuffer())]);
@@ -22,6 +22,34 @@ try{
  const marker=new T.Mesh(new T.CylinderGeometry(.35,.35,1.72,24,1,true),new T.MeshBasicMaterial({color:0xffdd88,wireframe:true}));scene.add(marker);
  const townData=town?await checked(new URL('scene.json',content)).then(r=>r.json()):null,targets=townData?.targets??[];
  const chunks=town?createTownChunks(Loader,scene,host,content,townData.renderChunks,render):null;
+ // Presentation-only markers and inventory. C++ owns every transaction.
+ const economyPanel=document.createElement('div'),economyButton=document.createElement('button'),gatherButton=document.createElement('button'),gatherMarkers=new Map();
+ if(town){
+  economyPanel.id='economy-panel';Object.assign(economyPanel.style,{position:'fixed',top:'70px',right:'12px',maxHeight:'50vh',overflow:'auto',background:'#17221dee',padding:'12px',display:'none',maxWidth:'min(340px,75vw)'});
+  document.body.append(economyPanel);economyButton.textContent='Inventory / Trade';gatherButton.textContent='Gather';gatherButton.disabled=true;
+  document.querySelector('#actions').append(economyButton,gatherButton);
+  for(const n of townData.economy.nodes){const marker=new T.Mesh(new T.SphereGeometry(.23,8,6),new T.MeshStandardMaterial({color:n.item===1?0x769a62:0xa98e75}));marker.position.set(n.position[0]/1000,n.position[1]/1000+.23,n.position[2]/1000);scene.add(marker);gatherMarkers.set(n.id,marker);}
+ }
+ const itemName=id=>townData?.economy.items[id-1]?.name??String(id);
+ function refreshEconomy(){
+  if(!town)return;const e=host.economy();if(!e)return;
+  for(const n of e.nodes)gatherMarkers.get(n[0]).visible=!!n[5];
+  gatherButton.disabled=!e.gather;gatherButton.textContent=e.gather?'Gather · '+itemName(e.nodes.find(n=>n[0]===e.gather)[1]):'Gather';
+  if(economyPanel.style.display==='none')return;
+  const nearby=host.nearby();const key=JSON.stringify([e.revision,nearby]);if(economyPanel.dataset.key===key)return;
+  economyPanel.dataset.key=key;economyPanel.replaceChildren();
+  const h=document.createElement('div');h.textContent='Silver '+e.silver+' · Inventory';economyPanel.append(h);
+  for(const [id,owner,item,quality,qty,price] of e.lots){
+   if(owner!==1&&owner!==nearby)continue;
+   const row=document.createElement('div');row.textContent=itemName(item)+' ×'+qty+' · Q'+quality+' ';
+   const canSell=owner===1&&nearby===e.vendor&&item<=2,canBuy=owner===nearby&&((owner===e.vendor&&item<=2)||(owner===e.worker&&item===3));
+   if(canSell||canBuy){const b=document.createElement('button');b.textContent=(canBuy?'Buy ':'Sell ')+price+' silver';b.onclick=()=>{message=host.economyCommand(e.revision,canBuy?2:3,nearby,id,1,price)?'Trade complete':'Trade rejected';economyPanel.dataset.key='';refreshEconomy();};row.append(b);}
+   economyPanel.append(row);
+  }
+ }
+ economyButton.onclick=()=>{economyPanel.style.display=economyPanel.style.display==='none'?'block':'none';economyPanel.dataset.key='';refreshEconomy();};
+ gatherButton.onclick=()=>{const e=host.economy();if(e?.gather){message=host.economyCommand(e.revision,1,e.gather)?'Gathered':'Gather rejected';refreshEconomy();}};
+ let nextEconomyRefresh=0;
  const {resolveNpcAppearance}=town?await import('./src/entities/character/appearance.js'):{};
  const profiles=new Map(targets.filter(t=>t.kind===4).map(t=>{const def=townData.residents.find(n=>n.id===t.identity);return [t.id,{profile:resolveNpcAppearance(def.appearanceTitle?{...def,title:def.appearanceTitle}:def).character,scale:def.scale??1,resident:true}];}));
 
@@ -60,6 +88,7 @@ try{
    if(render.domElement.clientWidth!==innerWidth||render.domElement.clientHeight!==innerHeight){render.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();}
    if(town){updateResidents(p,frameDt).catch(e=>{message='Resident presentation: '+String(e);});const id=host.nearby(),target=targets.find(t=>t.id===id);interaction.disabled=!target;interaction.textContent=target?'Interact · '+target.name:'Interact';if(!target)dialogue.style.display='none';}
    const interiorMode=interior?.update(now/1000)??0;
+   if(town&&now>=nextEconomyRefresh){refreshEconomy();nextEconomyRefresh=now+200;}
    chunks?.update(p);if(chunks?.error)message=chunks.error;
    render.render(scene,camera);Object.assign(status.dataset,{ready:'true',rig:String(studio?.actor.bones.length??0),clothed:String(studio?1:0),pose:String(pose),residents:String(residentViews.size),nearby:String(town?host.nearby():0),chunks:String(chunks?.count??0),chunkTotal:String(chunks?.total??0),chunkWanted:String(chunks?.wanted??0),chunkLoads:String(chunks?.loads??0),chunkEvictions:String(chunks?.evictions??0),chunkGpuGeometryReleases:String(chunks?.gpuGeometryReleases??0),chunkIds:chunks?.ids??'',interior:String(interiorMode),detailResident:String(+!!interior?.loaded),detailCount:String(interior?.count??0),ik:String(studio?.contactCount??0),meshes:String(meshes),tick:String(p[3]),x:String(p[0]),y:String(p[1]),z:String(p[2]),ground:String(p[8]),swim:String(p[10]),slide:String(p[11]),mantle:String(p[12]),sp:String(p[9]),drawCalls:String(render.info.render.calls),boom:String(view[6]),message});status.textContent=label+' · C++/WASM · '+(p[12]===2?'climb':p[12]?'mantle':p[11]?'slide':p[10]?'swim':p[8]?'ground':'air')+'\n'+p.slice(0,3).map(n=>n.toFixed(2)).join(', ')+' | SP '+p[9].toFixed(1)+' | tick '+p[3]+' | '+message;
    requestAnimationFrame(frame);

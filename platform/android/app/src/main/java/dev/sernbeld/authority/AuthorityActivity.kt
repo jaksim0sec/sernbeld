@@ -31,6 +31,8 @@ object Native {
     external fun targets(): DoubleArray?
     external fun nearby(): Int
     external fun interact(id:Int): String?
+    external fun economy(): String?
+    external fun economyCommand(revision:Int,op:Int,target:Int,lot:Int,quantity:Int,price:Int):Boolean
     external fun save(): String?
     external fun restore(value: String): Boolean
     external fun contacts(): DoubleArray?
@@ -92,7 +94,7 @@ class AuthorityActivity: Activity() {
         val buttons=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         buttons.addView(Button(this).apply{text="Run";setOnClickListener{controls.run=!controls.run;text=if(controls.run)"Walk" else "Run"}})
         buttons.addView(Button(this).apply{text="Jump";setOnClickListener{controls.jump.set(true)}})
-        val storage=AtomicFile(File(filesDir,if(town)"authority-town-v6.save" else if(starter)"authority-starter-v1.save" else if(lab)"authority-lab-v1.save" else "authority-preview-v1.save"))
+        val storage=AtomicFile(File(filesDir,if(town)"authority-town-v7.save" else if(starter)"authority-starter-v1.save" else if(lab)"authority-lab-v1.save" else "authority-preview-v1.save"))
         buttons.addView(Button(this).apply{text=if(town)"Blacksmith" else if(starter)"Town corridor" else if(lab)"Starter terrain" else "Motion lab";setOnClickListener{intent.putExtra("sceneMode",if(town)"v10" else if(starter)"town" else if(lab)"starter" else "lab");recreate()}})
         if(town)buttons.addView(Button(this).apply{text="Interact";setOnClickListener{
             gl.queueEvent{val id=Native.nearby();val result=Native.interact(id);if(result!=null)renderer.message="Interacted: $id";runOnUiThread{
@@ -100,6 +102,34 @@ class AuthorityActivity: Activity() {
                 else Toast.makeText(this@AuthorityActivity,"No nearby facility or resident",Toast.LENGTH_SHORT).show()
             }}
         }})
+        if(town){
+            val names=mapOf(1 to "길뚝쑥",2 to "물결갓버섯",3 to "말린 길뚝쑥")
+            buttons.addView(Button(this).apply{text="Gather";setOnClickListener{
+                gl.queueEvent{
+                    val data=Native.economy()?.let{org.json.JSONObject(it)}
+                    val id=data?.optInt("gather")?:0
+                    renderer.message=if(id!=0&&Native.economyCommand(data!!.getInt("revision"),1,id,0,0,0))"Gathered" else "No available gather node"
+                }
+            }})
+            buttons.addView(Button(this).apply{text="Inventory / Trade";setOnClickListener{
+                gl.queueEvent{
+                    val data=Native.economy()?.let{org.json.JSONObject(it)}?:return@queueEvent
+                    val nearby=Native.nearby();val rows=data.getJSONArray("lots");val labels=ArrayList<String>();val actions=ArrayList<IntArray?>()
+                    for(i in 0 until rows.length()){
+                        val r=rows.getJSONArray(i);val id=r.getInt(0);val owner=r.getInt(1);val item=r.getInt(2);val price=r.getInt(5)
+                        if(owner!=1&&owner!=nearby)continue
+                        val sell=owner==1&&nearby==data.getInt("vendor")&&item<=2
+                        val buy=owner!=1&&owner==nearby&&((owner==data.getInt("vendor")&&item<=2)||(owner==data.getInt("worker")&&item==3))
+                        labels.add((names[item]?:item.toString())+" ×"+r.getInt(4)+" · Q"+r.getInt(3)+(if(buy)" · Buy "+price else if(sell)" · Sell "+price else ""))
+                        actions.add(if(buy||sell)intArrayOf(data.getInt("revision"),if(buy)2 else 3,nearby,id,1,price) else null)
+                    }
+                    if(labels.isEmpty()){labels.add("No items");actions.add(null)}
+                    runOnUiThread{android.app.AlertDialog.Builder(this@AuthorityActivity).setTitle("Silver "+data.getInt("silver")+" · Inventory / Trade").setItems(labels.toTypedArray()){_,i->
+                        val a=actions[i];if(a!=null)gl.queueEvent{renderer.message=if(Native.economyCommand(a[0],a[1],a[2],a[3],a[4],a[5]))"Trade complete" else "Trade rejected"}
+                    }.setNegativeButton("Close",null).show()}
+                }
+            }})
+        }
         buttons.addView(Button(this).apply{text="Save";setOnClickListener{
             gl.queueEvent{
                 var stream:java.io.FileOutputStream?=null
@@ -138,6 +168,8 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
     private var studio:StudioPresentation?=null
     private val residentModels=mutableMapOf<Int,StudioPresentation>()
     private var nextResidentUpdate=0L
+    private var nextGatherUpdate=0L
+    private var gatherNodes=emptyList<DoubleArray>()
     private var residents=emptyList<DoubleArray>()
     private var visibleResidents=0
     private var sceneCount=0;private var markerCount=0
@@ -231,6 +263,14 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
         if(camera[7]==0.0){if(studio!=null)studio!!.draw(mvp,p,frameDt,if(p[12]>0)Native.contacts() else null) else {mvp.copyInto(markerMvp);Matrix.translateM(markerMvp,0,x,y,z);GL.glUniform1i(mode,1);GL.glUniformMatrix4fv(loc,1,false,markerMvp,0);GL.glDrawArrays(GL.GL_LINES,sceneCount,markerCount)}}
         visibleResidents=0
         if(town){
+            if(now>=nextGatherUpdate){
+                val data=Native.economy()?.let{org.json.JSONObject(it)}?.getJSONArray("nodes")
+                gatherNodes=if(data==null)emptyList() else (0 until data.length()).map{data.getJSONArray(it)}.filter{it.getInt(5)>0}.map{doubleArrayOf(it.getDouble(2)/1000,it.getDouble(3)/1000,it.getDouble(4)/1000)}
+                nextGatherUpdate=now+200_000_000L
+            }
+            GL.glUseProgram(program);GL.glBindVertexArray(vao);GL.glUniform1i(mode,1)
+            for(n in gatherNodes){mvp.copyInto(markerMvp);Matrix.translateM(markerMvp,0,n[0].toFloat(),n[1].toFloat(),n[2].toFloat());Matrix.scaleM(markerMvp,0,.5f,.25f,.5f);GL.glUniformMatrix4fv(loc,1,false,markerMvp,0);GL.glDrawArrays(GL.GL_LINES,sceneCount,markerCount)}
+            GL.glUniform1i(mode,0);GL.glUniformMatrix4fv(loc,1,false,mvp,0);
             val rows=Native.targets()?:doubleArrayOf(0.0)
             residents=(0 until rows[0].toInt()).map{rows.copyOfRange(1+9*it,10+9*it)}.filter{it[1]==4.0&&it[8]>0}
             // Resident models have independent poses. Only four near models

@@ -114,6 +114,8 @@ extern "C" JNIEXPORT jdoubleArray JNICALL Java_dev_sernbeld_authority_Native_tar
 }
 extern "C" JNIEXPORT jint JNICALL Java_dev_sernbeld_authority_Native_nearby(JNIEnv*,jobject){return jint(sb_nearby());}
 extern "C" JNIEXPORT jstring JNICALL Java_dev_sernbeld_authority_Native_interact(JNIEnv* e,jobject,jint id){auto state=sb_state();if(!state)return nullptr;const auto* s=sb_interact(1,uint32_t(state[3]),uint32_t(id));return s?e->NewStringUTF(s):nullptr;}
+extern "C" JNIEXPORT jstring JNICALL Java_dev_sernbeld_authority_Native_economy(JNIEnv* e,jobject){const auto* p=sb_economy();return p?e->NewStringUTF(p):nullptr;}
+extern "C" JNIEXPORT jboolean JNICALL Java_dev_sernbeld_authority_Native_economyCommand(JNIEnv*,jobject,jint revision,jint op,jint target,jint lot,jint quantity,jint price){auto state=sb_state();return state&&sb_economy_command(1,uint32_t(state[3]),uint32_t(revision),uint32_t(op),uint32_t(target),uint32_t(lot),uint32_t(quantity),uint32_t(price));}
 extern "C" JNIEXPORT jstring JNICALL Java_dev_sernbeld_authority_Native_save(JNIEnv* e,jobject){const auto* s=sb_save();return s?e->NewStringUTF(s):nullptr;}
 extern "C" JNIEXPORT jboolean JNICALL Java_dev_sernbeld_authority_Native_restore(JNIEnv* e,jobject,jstring value){
     const auto* s=e->GetStringUTFChars(value,nullptr);if(!s)return JNI_FALSE;

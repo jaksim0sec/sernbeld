@@ -118,7 +118,7 @@ try{
   assert(fixture,'No source smith interaction fixture');
   const original=await openAuthority(factory,scene,glb,{secret:[91,0]});
   try{assert(original.restore(fixture),'Relocated fixture must restore against unmodified scene');assert.equal(original.nearby(),smith.id);}finally{original.close();}
-  await page.evaluate(save=>localStorage.setItem('sernbeld.authority.preview.v1.town.v6',save),fixture);
+  await page.evaluate(save=>localStorage.setItem('sernbeld.authority.preview.v1.town.v7',save),fixture);
   await page.getByRole('button',{name:'Load',exact:true}).click();
   try{await page.waitForFunction(id=>{const d=document.querySelector('#status').dataset;return d.ready==='true'&&Number(d.residents)>0&&Number(d.nearby)===id&&Number(d.interior)>0&&d.detailResident==='1'&&Number(d.chunks)>0;},smith.id,{timeout:90000});}
   catch(e){console.error('Near-resident runtime state',JSON.stringify(await state()),await status.textContent(),errors);throw e;}
@@ -134,7 +134,7 @@ try{
   const distant=await openAuthority(factory,distantScene.join('\n'),glb,{secret:[91,0]});let farSave;
   try{distant.step(.3,0);for(let i=0;i<60;i++)distant.step(0,0);farSave=distant.save();}finally{distant.close();}
   const verify=await openAuthority(factory,scene,glb,{secret:[91,0]});try{assert(verify.restore(farSave));assert(Math.hypot(verify.state()[0]-row.position[0],verify.state()[2]-row.position[2])>145);}finally{verify.close();}
-  const loadSave=async save=>{await page.evaluate(s=>localStorage.setItem('sernbeld.authority.preview.v1.town.v6',s),save);await page.getByRole('button',{name:'Load',exact:true}).click();};
+  const loadSave=async save=>{await page.evaluate(s=>localStorage.setItem('sernbeld.authority.preview.v1.town.v7',s),save);await page.getByRole('button',{name:'Load',exact:true}).click();};
   await loadSave(farSave);
   await page.waitForFunction(({x,z,evictions,gpuReleases})=>{const d=document.querySelector('#status').dataset;return Math.hypot(Number(d.x)-x,Number(d.z)-z)<1&&Number(d.chunkEvictions)>evictions&&Number(d.chunkGpuGeometryReleases)>gpuReleases&&d.chunks===d.chunkWanted;},{x:far.position[0],z:far.position[2],evictions:before.chunkEvictions,gpuReleases:before.chunkGpuGeometryReleases},{timeout:90000});
   const farIds=await readIds(),removed=beforeIds.filter(id=>!farIds.includes(id));assert(removed.length>0);

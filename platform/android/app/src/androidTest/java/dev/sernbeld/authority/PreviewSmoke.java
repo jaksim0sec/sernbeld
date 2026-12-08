@@ -107,7 +107,7 @@ public final class PreviewSmoke extends Instrumentation {
     }
     private String nearTownSave,farTownSave;
     private void writeTownSave(String save)throws Exception{
-        android.util.AtomicFile file=new android.util.AtomicFile(new java.io.File(getTargetContext().getFilesDir(),"authority-town-v6.save"));
+        android.util.AtomicFile file=new android.util.AtomicFile(new java.io.File(getTargetContext().getFilesDir(),"authority-town-v7.save"));
         java.io.FileOutputStream stream=file.startWrite();try{stream.write(save.getBytes(java.nio.charset.StandardCharsets.UTF_8));file.finishWrite(stream);}catch(Exception e){file.failWrite(stream);throw e;}
     }
     private int prepareTownResidentSave()throws Exception{

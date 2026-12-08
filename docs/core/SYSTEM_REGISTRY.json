@@ -796,6 +796,49 @@
           "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47999014749 (initial corridor startup and near-resident actual uploads; eviction test pending)"
         }
       ]
+    },
+    {
+      "id": "game.items.ledger",
+      "domain": "C04",
+      "responsibility": "Canonical stable quality lots, silver, source gather cooldowns and atomic trade/production for the M4 slice.",
+      "excludes": [
+        "visual assets",
+        "equipment instances",
+        "full utility scheduler"
+      ],
+      "scope": [
+        {
+          "kind": "Original starter gather and market/alchemist production slice",
+          "adoption": "계승",
+          "evidence": "SHARED-001/T4"
+        }
+      ],
+      "implementation": "실험",
+      "canonicalSource": "game/items/ledger.cpp",
+      "runtimePaths": [
+        "game/items/ledger.cpp",
+        "game/items/ledger.hpp"
+      ],
+      "dependencies": [],
+      "contracts": [
+        "docs/core/DEVELOPMENT_BASE.md"
+      ],
+      "migration": {
+        "existing": "src/core/shared-items.js; src/core/world-layout.js",
+        "action": "계승",
+        "state": "source three material definitions, five nodes and single producer route; other item and production policies pending"
+      },
+      "trace": {
+        "task": "SHARED-001",
+        "stage": "T4"
+      },
+      "checks": [
+        {
+          "criterion": "Source gather, atomic trade, autonomous production, deterministic restore and hosts",
+          "result": "NOT RUN",
+          "evidence": "tests/shared-runtime/town.mjs"
+        }
+      ]
     }
   ]
 }

@@ -124,5 +124,22 @@ export function compileTownSchedules({region,targets,faces,origin,end:limit,grou
   t.position=[mm(p.x),mm(p.y),mm(p.z)];
  }
  console.log('PASS source resident daily routes',JSON.stringify(schedules.map(s=>({id:s.identity,events:s.events.length,points:s.events.reduce((n,e)=>n+e.route.length,0)}))));
+ // Original alchemist supply trip from its own work anchor to a distinct
+ // authored market pickup slot. Reuse the original nav/collision oracle.
+ const worker=schedules.find(s=>s.identity==='starter-alchemy-01'),vendor=schedules.find(s=>s.identity==='starter-vendor-01');
+ const a=worker.events.find(e=>e.mode===2).route.at(-1),b=vendor.events.find(e=>e.mode===2).route.at(-1);
+ const start={x:a[0]/1000,y:a[1]/1000,z:a[2]/1000};
+ const candidates=['craft_market_1','craft_market','craft_market_2','craft_market_3'].flatMap(key=>region.townV14.approachCandidates[key]??[]).map(p=>nav.outdoorPoint(...p)).filter(Boolean);
+ let craftRoute=null;
+ for(const q of candidates){
+  const dist=Math.hypot(q.x-b[0]/1000,q.z-b[2]/1000);if(dist<1.2||dist>3.9)continue;
+  const p=pathBetween(start,q);if(!p)continue;
+  const route=[start,...p.map(v=>nav.outdoorPoint(...v))];if(!route.every(Boolean)||route.some((v,i)=>i&&(!nav.outdoorSegment(route[i-1],v)||!nav.outdoorSegment(v,route[i-1]))))continue;
+  const points=[];for(const v of route){const t=[mm(v.x),mm(v.y),mm(v.z)];if(!points.length||t[0]!==points.at(-1)[0]||t[2]!==points.at(-1)[2])points.push(t);}
+  const length=points.slice(1).reduce((n,p,i)=>n+Math.round(Math.hypot(p[0]-points[i][0],p[2]-points[i][2])),0);
+  if(points.length>1&&Math.hypot(points.at(-1)[0]-b[0],points.at(-1)[2]-b[2])<=4000&&length*2<2250*540){craftRoute=points;break;}
+ }
+ assert(craftRoute,'No valid original alchemist market supply route');
+ schedules.craftRoute=craftRoute;
  return schedules;
 }

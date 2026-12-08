@@ -8,7 +8,8 @@ import {createHash} from 'node:crypto';
 import {createPlayerStats} from '../../src/core/entity-stats.js';
 import {DODGE,dodgeSpeed,followYawRate,framingYawRate,yawToward} from '../../src/core/combat-control.js';
 import {createRuntimeCollisionBridge} from '../../src/core/world-collision-runtime.js';
-import {createStarterRegion,stageWorldLocation} from '../../src/core/world-layout.js';
+import {extendItemDefinitions} from '../../src/core/shared-items.js';
+import {createStarterRegion,stageWorldLocation,STARTER_CRAFT_JOBS,STARTER_MUGWORT_RESPAWN_MS} from '../../src/core/world-layout.js';
 import {PAINTERLY_GLSL,PAINTERLY_WATER_GLSL,PAINTERLY_PROFILES,createPainterlyEnvironment} from '../../src/render/materials/painterly-standard.js';
 import {TOWN_V14_LAYOUT,TOWN_V14_YAW,townProject} from '../../src/world/town-v14.js';
 import {compileTownSchedules} from './prepare-town-routes.mjs';
@@ -125,18 +126,33 @@ if(town){
  assert(included.every(id=>id==='smithy_01'||townData.plots.includes(id)));
 }
 const schedules=town?compileTownSchedules({region:d.region,targets,faces,origin,end,ground:d.sample}):[];
+let economy=null;
+if(town){
+ const defs=extendItemDefinitions({}),items=['roadside_mugwort','wave_cap_mushroom','starter_dried_mugwort'];
+ const vendor=targets.find(t=>t.identity==='starter-vendor-01').id,worker=targets.find(t=>t.identity==='starter-alchemy-01').id;
+ const recipe=STARTER_CRAFT_JOBS.find(c=>c.id==='starter-alchemy-01');assert(recipe.input===items[0]&&recipe.output===items[2]);
+ const silver=Number(game.match(/const START_SILVER = (\d+);/)[1]);assert(Number.isSafeInteger(silver));
+ const nodes=d.region.gatherables.map((n,i)=>{
+  const def=defs[n.type],match=game.match(new RegExp(n.type+':\\{[^\\n]*respawn:(\\d+)'));assert(match);
+  const respawn=Number(match[1])*60;
+  assert(def&&[1,2].includes(items.indexOf(n.type)+1));assert(i>=3||respawn===STARTER_MUGWORT_RESPAWN_MS/1000*60);
+  return {id:20001+i,identity:n.id,item:items.indexOf(n.type)+1,position:[mm(n.x),mm(d.sample(n.x,n.z)),mm(n.z)],min:def.yieldMin,max:def.yieldMax,respawn};
+ });
+ assert.equal(nodes.length,5);
+ economy={items:items.map(id=>({id,name:defs[id].name,value:defs[id].value})),vendor,worker,playerSilver:silver,vendorSilver:100,workerSilver:defs[items[0]].value*2,productPrice:recipe.price,nodes,route:schedules.craftRoute};
+}
 doc.buffers[0].byteLength=offset;
 let json=Buffer.from(JSON.stringify(doc));json=Buffer.concat([json,Buffer.alloc((4-json.length%4)%4,32)]);
 const bin=Buffer.concat(chunks),h=Buffer.alloc(12),jh=Buffer.alloc(8),bh=Buffer.alloc(8);
 h.writeUInt32LE(0x46546c67);h.writeUInt32LE(2,4);h.writeUInt32LE(12+8+json.length+8+bin.length,8);jh.writeUInt32LE(json.length);jh.writeUInt32LE(0x4e4f534a,4);bh.writeUInt32LE(bin.length);bh.writeUInt32LE(0x004e4942,4);
 const glb=Buffer.concat([h,jh,json,bh,bin]);
 const water=[[...origin.map(mm),...end.map(mm),0]];
-const data={version:town?10:7,region:d.region.id,layout:d.region.layoutId,source:'generated World.H + authored V10 plot',terrainSourceSha256:hash(read('src/world/terrain-runtime.part.js')),assetSha256:hash(sourceGLB),glbSha256:hash(glb),origin:origin.map(mm),size,...(town?{nx,nz}:{}),cell:mm(c),spawn:spawn.map(mm),heights,water,faces,building:{id:plot.id,position:[center[0],baseY,center[1]],yaw},...(town?{targets,schedules,renderChunks:chunksManifest,renderedPlots:['smithy_01',...townData.plots],catalog:d.region.townV14.buildings,residents:d.region.residents,included,geometryFidelity:'source generator geometry; independently streamed source chunks; base colors; fallback kit props'}:{}),excluded:town?['full action scheduler','vegetation','river volumes','road tails beyond bounded town','full region streaming','full material parity']:['other town buildings','vegetation','NPCs','river volumes','full region streaming','full material parity']};
+const data={version:town?11:7,region:d.region.id,layout:d.region.layoutId,source:'generated World.H + authored V10 plot',terrainSourceSha256:hash(read('src/world/terrain-runtime.part.js')),assetSha256:hash(sourceGLB),glbSha256:hash(glb),origin:origin.map(mm),size,...(town?{nx,nz}:{}),cell:mm(c),spawn:spawn.map(mm),heights,water,faces,building:{id:plot.id,position:[center[0],baseY,center[1]],yaw},...(town?{economy,targets,schedules,renderChunks:chunksManifest,renderedPlots:['smithy_01',...townData.plots],catalog:d.region.townV14.buildings,residents:d.region.residents,included,geometryFidelity:'source generator geometry; independently streamed source chunks; base colors; fallback kit props'}:{}),excluded:town?['full action scheduler','vegetation','river volumes','road tails beyond bounded town','full region streaming','full material parity']:['other town buildings','vegetation','NPCs','river volumes','full region streaming','full material parity']};
 const id=hash(JSON.stringify(data));
 mkdirSync(out,{recursive:true});writeFileSync(new URL('world.glb',out),glb);
 if(interior)writeFileSync(new URL('interior.json',out),JSON.stringify(interior));
 writeFileSync(new URL('scene.json',out),JSON.stringify({...data,identity:id},null,2));
-writeFileSync(new URL('scene.txt',out),[[town?'SBSCENE10':'SBSCENE7',id,glb.length,0].join(' '),[...data.origin,data.cell,nx,nz].join(' '),heights.join(' '),String(water.length),...water.map(w=>w.join(' ')),[...data.spawn,0,1].join(' '),String(faces.length),...faces.map(f=>f.join(' ')),...(town?[String(targets.length),...targets.map(t=>[t.id,t.kind,...t.position,JSON.stringify(t.identity),JSON.stringify(t.name),JSON.stringify(t.title),JSON.stringify(t.line)].join(' ')),String(schedules.length),...schedules.flatMap(s=>[[s.id,s.events.length].join(' '),...s.events.flatMap(e=>[[e.minute,e.mode,e.route.length].join(' '),...e.route.map(p=>p.join(' '))])])]:[])].join('\n')+'\n');
+writeFileSync(new URL('scene.txt',out),[[town?'SBSCENE11':'SBSCENE7',id,glb.length,0].join(' '),[...data.origin,data.cell,nx,nz].join(' '),heights.join(' '),String(water.length),...water.map(w=>w.join(' ')),[...data.spawn,0,1].join(' '),String(faces.length),...faces.map(f=>f.join(' ')),...(town?[String(targets.length),...targets.map(t=>[t.id,t.kind,...t.position,JSON.stringify(t.identity),JSON.stringify(t.name),JSON.stringify(t.title),JSON.stringify(t.line)].join(' ')),String(schedules.length),...schedules.flatMap(s=>[[s.id,s.events.length].join(' '),...s.events.flatMap(e=>[[e.minute,e.mode,e.route.length].join(' '),...e.route.map(p=>p.join(' '))])]),[economy.vendor,economy.worker,economy.playerSilver,economy.vendorSilver,economy.workerSilver,economy.items[0].value,economy.items[1].value,economy.productPrice].join(' '),String(economy.nodes.length),...economy.nodes.map(n=>[n.id,n.item,...n.position,n.min,n.max,n.respawn].join(' ')),String(economy.route.length),...economy.route.map(p=>p.join(' '))]:[])].join('\n')+'\n');
 // Compare independent production heightfield and committed millimetre tile
 // at the spawn and each walked reference point.
 const reference=[];

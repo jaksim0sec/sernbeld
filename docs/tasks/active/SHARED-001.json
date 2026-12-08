@@ -32,7 +32,8 @@
     "game/world",
     "content/worlds",
     "assets/manifest",
-    "game/character"
+    "game/character",
+    "game/items"
   ],
   "contracts": [
     "docs/core/DEVELOPMENT_BASE.md",
@@ -43,5 +44,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T3: verify all 121 original plots and 35 resident schedules after minimal early-departure travel correction; finish actual dual-host eviction/reload and dialogue, then assess M3 exit scope."
+  "next": "SHARED-001/T4: validate shared gathering, quality lots, trade, actual alchemist route/production, save replay and both host UI; extend original scheduler and progression without new economic rules."
 }
