@@ -74,16 +74,29 @@ try{
  try{
   const before=auto.economy();assert.equal(before.lots.length,0);
   let farmQuality=null,meal=null,steps=0,walking=false,delivered=false;
-  while(steps<36000&&!meal){
+  const deliveredQuality=new Set(),harvestQuality=new Set(),cargoQuality=new Set(),marketQuality=new Set();
+  let restoredCargo=false,restocked=false,herbProduct=false;
+  while(steps<172800&&(!meal||!restocked||!herbProduct)){
    for(let i=0;i<60;i++)auto.step(0,0);steps+=60;
    const e=auto.economy(),farm=e.lots.find(r=>r[1]===cfg.farmer&&r[2]===2),food=e.lots.find(r=>r[1]===cfg.cook&&r[2]===2);
-   if(farm)farmQuality=farm[3];if(food){delivered=true;assert.equal(food[3],farmQuality);}
+   if(farm)farmQuality=farm[3];if(food){delivered=true;deliveredQuality.add(food[3]);}
+   for(const r of e.lots.filter(r=>r[2]===1)){
+    if(r[1]===cfg.herbalist)harvestQuality.add(r[3]);
+    if(r[1]===cfg.carrier){assert(harvestQuality.has(r[3]));cargoQuality.add(r[3]);}
+    if(r[1]===cfg.vendor){assert(cargoQuality.has(r[3]));marketQuality.add(r[3]);restocked=true;}
+   }
+   assert(e.lots.filter(r=>r[1]===cfg.carrier&&r[2]===1).reduce((n,r)=>n+r[4],0)<=2);
+   if(!restoredCargo&&cargoQuality.size&&e.jobs.some(j=>j[0]===cfg.carrier)){
+    const state=auto.save();assert(auto.restore(state));assert.equal(auto.save(),state);restoredCargo=true;
+   }
+   herbProduct||=e.lots.some(r=>[3,4].includes(r[2])&&marketQuality.has(r[3]));
    if(e.jobs.some(j=>j[0]===cfg.farmer)&&auto.targets().find(t=>t.id===cfg.farmer).mode===3)walking=true;
    meal=e.lots.find(r=>r[1]===cfg.cook&&r[2]===6);
   }
-  assert(walking&&delivered&&meal,'Autonomous farmer/cook chain incomplete');assert.equal(meal[3],farmQuality);
+  assert(walking&&delivered&&meal,'Autonomous farmer/cook chain incomplete');assert(deliveredQuality.has(meal[3]));
+  assert(harvestQuality.size&&cargoQuality.size&&restocked&&herbProduct&&restoredCargo,'Autonomous herbalist/carrier/market/production chain incomplete');
   assert.equal(auto.economy().silver,cfg.playerSilver,'No player-funded or minted silver');
   const save=auto.save();assert(auto.restore(save));assert.equal(auto.save(),save);
-  console.log('PASS autonomous authored farm harvest / first delivery / 12-second cooking / finite product',JSON.stringify({ticks:steps,quality:meal[3]}));
+  console.log('PASS autonomous authored farm/cook and herbalist/carrier/market/craft chains',JSON.stringify({ticks:steps,mealQuality:meal[3],marketQualities:[...marketQuality]}));
  }finally{auto.close();}
 }finally{host.close();}

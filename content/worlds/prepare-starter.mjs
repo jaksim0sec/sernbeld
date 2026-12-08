@@ -141,19 +141,25 @@ if(town){
  assert.equal(nodes.length,5);
  const source=read('src/core/world-layout.js'),farmPrice=Number(source.match(/const farmGoods=\{[^}]*price:(\d+)\}/)[1]),mealPrice=Number(source.match(/mealPrice=(\d+)/)[1]);
  const actor=id=>{const t=targets.find(t=>t.identity===id);assert(t,id);return t.id;};
- const farmer=actor('starter-farmer-01'),cook=actor('starter-cook-01'),r=schedules.economyRoutes;
+ const farmer=actor('starter-farmer-01'),cook=actor('starter-cook-01'),herbalist=actor('starter-herbalist-01'),carrier=actor('starter-worker-farm-05'),r=schedules.economyRoutes;
+ assert(/const batch=2;/.test(source),'Original herb cargo capacity changed');
  const plans=[];
  const plan=(a,peer,node,kind,input,output,price,capital,productPrice,workSeconds,route)=>({actor:a,peer,node,kind,input,output,price,capital,productPrice,workTicks:workSeconds*60,route});
  for(const id of ['starter-worker-workshop-07','starter-worker-stall-04']){
   const c=STARTER_CRAFT_JOBS.find(c=>c.id===id),price=defs[c.input].value*2;
   plans.push(plan(actor(id),vendor,0,0,items.indexOf(c.input)+1,items.indexOf(c.output)+1,price,price,c.price,12,r[id]));
  }
+ // Existing herb logistics: gather from finite nodes, collect at the
+ // herbalist, and deliver to the market. Prioritize unloading over pickup.
+ plans.push(plan(carrier,vendor,0,5,1,1,0,0,0,1,r.herbDrop));
+ plans.push(plan(carrier,herbalist,0,4,1,1,0,0,0,1,r.herbPickup));
+ for(const n of nodes.filter(n=>n.item===1))plans.push(plan(herbalist,0,n.id,1,0,1,0,0,0,1,r[n.identity]));
  // First source farm provision is a free one-time transfer, not a grant.
  plans.push(plan(farmer,cook,0,2,2,6,0,0,0,1,r.farmDelivery));
  for(const n of nodes.filter(n=>n.item===2))plans.push(plan(farmer,0,n.id,1,0,2,0,0,farmPrice,1,r[n.identity]));
  plans.push(plan(cook,0,0,3,2,6,0,0,mealPrice,12,r.cookWork));
  plans.push(plan(cook,farmer,0,0,2,6,farmPrice,0,mealPrice,12,r.cookPurchase));
- economy={items:items.map(id=>({id,name:defs[id].name,value:defs[id].value})),vendor,worker,farmer,cook,playerSilver:silver,vendorSilver:100,workerSilver:defs[items[0]].value*2,productPrice:recipe.price,nodes,route:schedules.craftRoute,plans};
+ economy={items:items.map(id=>({id,name:defs[id].name,value:defs[id].value})),vendor,worker,farmer,cook,herbalist,carrier,playerSilver:silver,vendorSilver:100,workerSilver:defs[items[0]].value*2,productPrice:recipe.price,nodes,route:schedules.craftRoute,plans};
 }
 doc.buffers[0].byteLength=offset;
 let json=Buffer.from(JSON.stringify(doc));json=Buffer.concat([json,Buffer.alloc((4-json.length%4)%4,32)]);

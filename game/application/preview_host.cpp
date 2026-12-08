@@ -117,7 +117,7 @@ extern "C" const char* sb_economy(){
   if(t.id!=c.vendor&&!c.producer(t.id))continue;
   const auto* near=session->interact(sb::player_id,session->tick(),t.id);
   const bool reach=near&&(t.id==c.vendor||(session->target_view(t).mode==2&&!l.job(t.id).start));
-  for(unsigned item=1;item<=c.item_count;++item){auto buy=c.quote(t.id,item,true),sell=c.quote(t.id,item,false);if(!buy&&!sell)continue;
+  for(unsigned item=1;item<=c.item_count;++item){auto buy=l.quote(c,t.id,item,true),sell=l.quote(c,t.id,item,false);if(!buy&&!sell)continue;
    if(comma)o<<",";comma=true;o<<"["<<t.id<<","<<item<<","<<buy<<","<<sell<<","<<reach<<"]";}
  }
  o<<"],\"jobs\":[";comma=false;
@@ -125,7 +125,7 @@ extern "C" const char* sb_economy(){
  o<<"],\"lots\":[";comma=false;
  for(const auto& [id,r]:l.lots()){
   if(comma)o<<",";comma=true;
-  unsigned price=r.owner==sb::player_id?c.quote(c.vendor,r.item,false):c.quote(r.owner,r.item,true);
+  unsigned price=r.owner==sb::player_id?l.quote(c,c.vendor,r.item,false):l.quote(c,r.owner,r.item,true);
   o<<"["<<id<<","<<r.owner<<","<<r.item<<","<<r.quality<<","<<r.quantity<<","<<price<<"]";
  }
  o<<"]}";economy_buffer=o.str();return economy_buffer.c_str();

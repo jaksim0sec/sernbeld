@@ -107,7 +107,7 @@ public final class PreviewSmoke extends Instrumentation {
     }
     private String nearTownSave,farTownSave,gatherTownSave;
     private void writeTownSave(String save)throws Exception{
-        android.util.AtomicFile file=new android.util.AtomicFile(new java.io.File(getTargetContext().getFilesDir(),"authority-town-v8.save"));
+        android.util.AtomicFile file=new android.util.AtomicFile(new java.io.File(getTargetContext().getFilesDir(),"authority-town-v9.save"));
         java.io.FileOutputStream stream=file.startWrite();try{stream.write(save.getBytes(java.nio.charset.StandardCharsets.UTF_8));file.finishWrite(stream);}catch(Exception e){file.failWrite(stream);throw e;}
     }
     private int prepareTownResidentSave()throws Exception{
@@ -223,7 +223,7 @@ public final class PreviewSmoke extends Instrumentation {
             click("Gather");await(s->s.message.contains("Gathered"),"real Android gather command");
             if(view(s->s.equals("Inventory / Trade"))==null)throw new AssertionError("Missing economy UI");
             click("Save");await(s->s.message.contains("Saved"),"gather persistence");
-            android.util.AtomicFile file=new android.util.AtomicFile(new java.io.File(getTargetContext().getFilesDir(),"authority-town-v8.save"));
+            android.util.AtomicFile file=new android.util.AtomicFile(new java.io.File(getTargetContext().getFilesDir(),"authority-town-v9.save"));
             String persisted=new String(file.readFully(),java.nio.charset.StandardCharsets.UTF_8);
             String[] ledger=persisted.substring(persisted.indexOf("SBLEDGER2 ")).split("\\n");int wallets=Integer.parseInt(ledger[1]),lotOffset=2+wallets,lotCount=Integer.parseInt(ledger[lotOffset]);boolean found=false;
             for(int i=0;i<lotCount;i++){String[] r=ledger[lotOffset+1+i].split(" ");if(r.length==5&&r[1].equals("1")&&r[2].equals("1")&&Integer.parseInt(r[4])>=1)found=true;}

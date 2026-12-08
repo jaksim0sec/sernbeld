@@ -125,18 +125,21 @@ bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
             auto resident=[&](Id id){return std::any_of(s.targets.begin(),s.targets.end(),[&](const auto& t){return t.id==id&&t.kind==4;});};
             for(unsigned i=0;i<count;++i){
                 ProductionPlan plan;unsigned points=0;
-                if(!(in>>plan.actor>>plan.peer>>plan.node>>plan.kind>>plan.input>>plan.output>>plan.price>>plan.capital>>plan.product_price>>plan.work_ticks>>points)||!resident(plan.actor)||plan.actor==c.vendor||plan.actor==plan.peer||plan.kind>3||plan.input>6||!plan.output||plan.output>6||plan.price>2000||plan.capital>10000||plan.product_price>1000||plan.work_ticks>3600||!points||points>4096)return fail(__LINE__);
+                if(!(in>>plan.actor>>plan.peer>>plan.node>>plan.kind>>plan.input>>plan.output>>plan.price>>plan.capital>>plan.product_price>>plan.work_ticks>>points)||!resident(plan.actor)||plan.actor==c.vendor||plan.actor==plan.peer||plan.kind>5||plan.input>6||!plan.output||plan.output>6||plan.price>2000||plan.capital>10000||plan.product_price>1000||plan.work_ticks>3600||!points||points>4096)return fail(__LINE__);
                 for(unsigned k=0;k<points;++k){std::array<int32_t,3> a{};if(!point(a))return fail(__LINE__);uint64_t length=0;if(k){const auto b=plan.route.back();length=std::llround(std::hypot(double(a[0])-b[0],double(a[2])-b[2]));if(!length||length>400000)return fail(__LINE__);length+=plan.distance.back();}plan.route.push_back(a);plan.distance.push_back(length);}
                 plan.travel_ticks=(plan.distance.back()*tick_hz+2249)/2250;
                 if(plan.route.front()!=work(plan.actor)||plan.travel_ticks>21600||(!plan.travel_ticks&&plan.kind!=3))return fail(__LINE__);
                 const auto dst=plan.route.back();
-                if(plan.kind==0||plan.kind==2){
+                if(plan.kind==0||plan.kind==2||plan.kind==4||plan.kind==5){
                     if(!resident(plan.peer)||!plan.input||plan.node||std::hypot(double(work(plan.peer)[0])-dst[0],double(work(plan.peer)[2])-dst[2])>4000)return fail(__LINE__);
                     if(plan.kind==0&&(!plan.price||plan.input==plan.output||!plan.product_price))return fail(__LINE__);
                     if(plan.kind==2&&plan.price)return fail(__LINE__);
+                    if(plan.kind>=4&&(plan.input!=1||plan.output!=1||plan.price||plan.product_price||
+                        !named(plan.actor,"starter-worker-farm-05")||
+                        (plan.kind==4?!named(plan.peer,"starter-herbalist-01"):plan.peer!=c.vendor)))return fail(__LINE__);
                 }else if(plan.kind==1){
                     auto node=std::find_if(c.nodes.begin(),c.nodes.end(),[&](const auto& g){return g.id==plan.node;});
-                    if(node==c.nodes.end()||node->item!=plan.output||plan.peer||plan.input||plan.price||std::hypot(double(node->p[0])-dst[0],double(node->p[2])-dst[2])>2600)return fail(__LINE__);
+                    if(node==c.nodes.end()||node->item!=plan.output||(plan.output==1&&!named(plan.actor,"starter-herbalist-01"))||plan.peer||plan.input||plan.price||std::hypot(double(node->p[0])-dst[0],double(node->p[2])-dst[2])>2600)return fail(__LINE__);
                 }else if(plan.peer||plan.node||!plan.input||plan.input==plan.output||plan.travel_ticks||!plan.work_ticks||!plan.product_price)return fail(__LINE__);
                 c.plans.push_back(std::move(plan));
             }

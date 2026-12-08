@@ -171,6 +171,13 @@ export function compileTownSchedules({region,targets,faces,origin,end:limit,grou
  for(const n of region.gatherables.filter(n=>n.type==='wave_cap_mushroom')){
   trip[n.id]=compileTrip(farmer,['gather_'+n.id],[mm(n.x),mm(ground(n.x,n.z)),mm(n.z)],.4,2.5);
  }
+ const herbalist='starter-herbalist-01',carrier='starter-worker-farm-05';
+ for(const n of region.gatherables.filter(n=>n.type==='roadside_mugwort')){
+  trip[n.id]=compileTrip(herbalist,['gather_'+n.id],[mm(n.x),mm(ground(n.x,n.z)),mm(n.z)],.4,2.5);
+ }
+ // Keep the original pickup/drop approaches and validate every segment.
+ trip.herbPickup=compileTrip(carrier,['supply_pickup'],workPoint(herbalist),1,3.9);
+ trip.herbDrop=compileTrip(carrier,['supply_market'],workPoint(merchant),1,3.9);
  trip.farmDelivery=compileTrip(farmer,['farm_kitchen'],workPoint(cook),1,3.9);
  trip.cookPurchase=compileTrip(cook,['kitchen_farm'],workPoint(farmer),1,3.9);
  trip.cookWork=[workPoint(cook)];

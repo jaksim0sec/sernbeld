@@ -19,6 +19,27 @@ int main(int argc,char** argv) {
     CHECK(read_scene(source,scene));CHECK(validate_glb(asset,scene.asset_bytes));
     EconomyConfig eco;eco.vendor=10001;eco.worker=10002;eco.player_silver=2;eco.vendor_silver=100;eco.worker_silver=4;eco.value[1]=2;eco.value[2]=4;eco.product_price=6;eco.travel_ticks=60;eco.nodes={{20001,1,{0,0,0},3,3,36000}};eco.register_primary();
     Ledger ledger(eco);CHECK(ledger.gather(eco.nodes[0],0,91));CHECK(!ledger.gather(eco.nodes[0],0,91));auto lot=ledger.lots().begin()->second;CHECK(lot.quantity==3);CHECK(!ledger.trade(eco,eco.vendor,false,lot.id,1,99));CHECK(ledger.trade(eco,eco.vendor,false,lot.id,3,2));CHECK(ledger.balance(1)==8);CHECK(ledger.start_job(eco,1));ledger.acquire(eco,true);CHECK(ledger.balance(eco.worker)==0);ledger.finish(eco);auto product=std::find_if(ledger.lots().begin(),ledger.lots().end(),[&](const auto& r){return r.second.owner==eco.worker&&r.second.item==3;});CHECK(product!=ledger.lots().end()&&product->second.quality==lot.quality);CHECK(ledger.trade(eco,eco.worker,true,product->first,1,6));CHECK(ledger.balance(1)==2);std::ostringstream ls;ledger.write(ls);Ledger loaded;std::istringstream li(ls.str());CHECK(loaded.read(li,eco,121));std::ostringstream lr;loaded.write(lr);CHECK(ls.str()==lr.str());std::cout<<"PASS shared quality ledger gather/trade/production/replay\n"<<ls.str();
+    // Exercise the exact live two-leg, quality-preserving herb policy on
+    // both Native and WASM, including capacity and mid-trip restore.
+    EconomyConfig logistics=eco;
+    ProductionPlan gather;gather.actor=10003;gather.node=20001;gather.kind=1;gather.output=1;gather.travel_ticks=60;gather.work_ticks=60;
+    ProductionPlan pickup;pickup.actor=10004;pickup.peer=10003;pickup.kind=4;pickup.input=pickup.output=1;pickup.travel_ticks=60;pickup.work_ticks=60;
+    ProductionPlan drop=pickup;drop.peer=eco.vendor;drop.kind=5;
+    logistics.plans.push_back(gather);logistics.plans.push_back(pickup);logistics.plans.push_back(drop);
+    Ledger cargo(logistics);
+    CHECK(cargo.start_job(logistics,1,1));cargo.acquire(logistics,true,61,91,10003);cargo.finish(logistics,10003);
+    CHECK(cargo.quantity(10003,1)==3);CHECK(cargo.quantity(10004,1)==0);
+    CHECK(cargo.start_job(logistics,181,2));CHECK(!cargo.start_job(logistics,181,3));
+    std::ostringstream cs;cargo.write(cs);Ledger resumed;std::istringstream cr(cs.str());CHECK(resumed.read(cr,logistics,181));
+    for(auto* l:{&cargo,&resumed}){l->acquire(logistics,true,241,91,10004);l->finish(logistics,10004);}
+    CHECK(cargo.quantity(10003,1)==1&&cargo.quantity(10004,1)==2);
+    std::ostringstream ca,cb;cargo.write(ca);resumed.write(cb);CHECK(ca.str()==cb.str());
+    CHECK(cargo.start_job(logistics,361,3));cargo.acquire(logistics,true,421,91,10004);cargo.finish(logistics,10004);
+    CHECK(cargo.quantity(eco.vendor,1)==2&&cargo.quantity(10004,1)==0);
+    CHECK(cargo.quote(logistics,10003,1,true)==4);CHECK(!cargo.start_job(logistics,541,2));
+    for(const auto& [id,l]:cargo.lots())CHECK(l.quality==lot.quality);
+    CHECK(cargo.balance(eco.vendor)==eco.vendor_silver&&cargo.balance(10004)==0);
+    std::cout<<"PASS finite herb cargo / quality / capacity / deterministic restore\n";
     CHECK(mix(0)==UINT64_C(0xe220a8397b1dcdaf));
     Session a(scene,42,91),b(scene,42,91),c(scene,42,92);
     CHECK(a.save()==b.save());CHECK(a.find(3)->x==c.find(3)->x);

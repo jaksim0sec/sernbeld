@@ -12,7 +12,8 @@ namespace sb {
 // Immutable original definitions: 1 mugwort, 2 mushroom, 3 dried mugwort.
 struct GatherNode {Id id=0;unsigned item=0;std::array<int32_t,3> p{};unsigned min=0,max=0;uint64_t respawn=0;};
 // One reusable execution contract. 0=purchase+craft, 1=harvest,
- // 2=first delivery, 3=local craft. Routes are immutable source geometry.
+ // 2=first delivery, 3=local craft, 4=herb cargo pickup, 5=herb cargo drop.
+ // Routes are immutable source geometry.
 struct ProductionPlan {
  Id actor=0,peer=0,node=0;unsigned kind=0,input=0,output=0,price=0,capital=0,product_price=0;
  uint64_t work_ticks=0,travel_ticks=0;
@@ -46,12 +47,14 @@ class Ledger {
  bool add(Id,unsigned,unsigned,unsigned);
  bool take(uint32_t,unsigned);
  bool transfer(uint32_t,Id,unsigned,unsigned);
+ bool transfer_batch(Id from,Id to,unsigned item,unsigned capacity);
  const Lot* stock(Id,unsigned)const;
 public:
  Ledger()=default;
  explicit Ledger(const EconomyConfig&);
  uint32_t revision()const{return revision_;}
  unsigned balance(Id)const;
+ unsigned quote(const EconomyConfig&,Id actor,unsigned item,bool buy)const;
  const auto& lots()const{return lots_;}
  const auto& harvests()const{return harvests_;}
  uint64_t job()const{return job(primary_).start;}

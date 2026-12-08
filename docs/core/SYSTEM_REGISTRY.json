@@ -826,7 +826,7 @@
       "migration": {
         "existing": "src/core/shared-items.js; src/core/world-layout.js",
         "action": "계승",
-        "state": "First source harvest/trade/alchemist loop verified, additional source workflows implemented; broader item/progression/scheduler policies pending."
+        "state": "First source harvest/trade/alchemist loop verified; multi-actor farm and herb logistics implemented, latest source chains awaiting CI; broader item/progression/scheduler policies pending."
       },
       "trace": {
         "task": "SHARED-001",

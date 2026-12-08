@@ -44,5 +44,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T4: validate multi-actor source production and autonomous farmer/cook chain, then migrate herbalist/carrier supply and progression."
+  "next": "SHARED-001/T4: verify concurrent material conservation and source herbalist/carrier/market plus farm/cook chains; finish scoped mastery and remaining integration."
 }

@@ -2,7 +2,7 @@
 #include <algorithm>
 #include <set>
 namespace sb {
-namespace {constexpr unsigned cap=1000000;constexpr uint32_t max_lots=4096;}
+namespace {constexpr unsigned cap=1000000;constexpr uint32_t max_lots=4096;constexpr unsigned herb_batch=2;}
 void EconomyConfig::register_primary(){
  if(!plans.empty()||!enabled())return;
  ProductionPlan p;p.actor=worker;p.peer=vendor;p.input=1;p.output=3;p.price=value[1]*2;p.capital=worker_silver;p.product_price=product_price;p.travel_ticks=travel_ticks;p.route=route;p.distance=distance;plans.push_back(std::move(p));
@@ -23,6 +23,12 @@ Ledger::Ledger(const EconomyConfig& c):primary_(c.worker),item_count_(c.item_cou
 ProductionJob Ledger::job(Id actor)const{auto i=jobs_.find(actor);return i==jobs_.end()?ProductionJob{}:i->second;}
 uint64_t Ledger::produced(Id actor)const{auto i=produced_.find(actor);return i==produced_.end()?0:i->second;}
 unsigned Ledger::balance(Id id)const{auto i=wallets_.find(id);return i==wallets_.end()?0:i->second;}
+unsigned Ledger::quote(const EconomyConfig& c,Id actor,unsigned item,bool buy)const{
+ if(buy&&item==1&&quantity(c.vendor,1)>=herb_batch&&stock(actor,item)){
+  for(const auto& p:c.plans)if(p.kind==4&&p.peer==actor)return c.value[1]*2;
+ }
+ return c.quote(actor,item,buy);
+}
 unsigned Ledger::quantity(Id id,unsigned item)const{unsigned q=0;for(const auto& [k,l]:lots_)if(l.owner==id&&l.item==item)q+=l.quantity;return q;}
 bool Ledger::available(Id id,uint64_t tick)const{auto i=harvests_.find(id);return i!=harvests_.end()&&tick>=i->second.ready;}
 bool Ledger::add(Id owner,unsigned item,unsigned quality,unsigned qty){
@@ -44,6 +50,21 @@ bool Ledger::transfer(uint32_t id,Id buyer,unsigned qty,unsigned price){
  if(!take(id,qty)||!add(buyer,l.item,l.quality,qty))return false;
  wallets_[buyer]-=unsigned(cost);wallets_[l.owner]+=unsigned(cost);return true;
 }
+bool Ledger::transfer_batch(Id from,Id to,unsigned item,unsigned capacity){
+ const unsigned available=quantity(from,item);
+ if(!capacity||!available)return false;
+ // Original handoff policy fills the remaining batch capacity when possible,
+ // otherwise transfers exactly one. Every source lot retains its quality.
+ unsigned remaining=available>=capacity?capacity:1;
+ auto draft=*this;
+ while(remaining){
+  const auto* l=draft.stock(from,item);if(!l)return false;
+  const auto n=std::min(remaining,l->quantity);
+  if(!draft.transfer(l->id,to,n,0))return false;
+  remaining-=n;
+ }
+ *this=std::move(draft);return true;
+}
 const Lot* Ledger::stock(Id owner,unsigned item)const{for(const auto& [id,l]:lots_)if(l.owner==owner&&l.item==item)return &l;return nullptr;}
 bool Ledger::gather(const GatherNode& n,uint64_t tick,uint64_t seed,Id actor){
  if(revision_>=UINT32_MAX-100||!available(n.id,tick)||tick>UINT64_MAX-n.respawn)return false;
@@ -57,7 +78,7 @@ bool Ledger::gather(const GatherNode& n,uint64_t tick,uint64_t seed,Id actor){
 bool Ledger::trade(const EconomyConfig& c,Id npc,bool buy,uint32_t id,unsigned qty,unsigned price){
  if(revision_>=UINT32_MAX-100||!qty||qty>cap)return false;
  auto it=lots_.find(id);if(it==lots_.end())return false;auto l=it->second;
- unsigned expected=c.quote(npc,l.item,buy);
+ unsigned expected=quote(c,npc,l.item,buy);
  if(!expected||price!=expected||l.owner!=(buy?npc:player_id))return false;
  auto draft=*this;if(!draft.transfer(id,buy?player_id:npc,qty,price))return false;
  ++draft.revision_;*this=std::move(draft);return true;
@@ -72,10 +93,15 @@ bool Ledger::start_job(const EconomyConfig& c,uint64_t tick,unsigned index){
   if(!stock(p.peer,p.input)||stock(p.actor,p.input)||stock(p.actor,p.output)||balance(p.actor)<p.price)return false;
  }else if(p.kind==1){
   if(stock(p.actor,p.output)||!available(p.node,tick))return false;
+  if(p.output==1){for(const auto& pickup:c.plans)if(pickup.kind==4&&pickup.peer==p.actor&&(quantity(c.vendor,1)>=herb_batch||quantity(pickup.actor,1)))return false;}
  }else if(p.kind==2){
   if(!stock(p.actor,p.input)||stock(p.peer,p.input)||stock(p.peer,p.output)||produced(p.peer))return false;
  }else if(p.kind==3){
   if(!stock(p.actor,p.input)||stock(p.actor,p.output))return false;
+ }else if(p.kind==4){
+  if(quantity(p.actor,1)||!quantity(p.peer,1)||quantity(c.vendor,1)>=herb_batch)return false;
+ }else if(p.kind==5){
+  if(!quantity(p.actor,1)||quantity(p.peer,1)>=herb_batch)return false;
  }else return false;
  jobs_[p.actor]={index,tick,p.kind==3?1u:0u};++revision_;return true;
 }
@@ -86,6 +112,12 @@ void Ledger::acquire(const EconomyConfig& c,bool present,uint64_t tick,uint64_t 
  if(present){
   if(p.kind==0){const auto* l=draft.stock(p.peer,p.input);if(l){auto purchase=draft;if(purchase.transfer(l->id,p.actor,1,p.price))draft=std::move(purchase);}}
   if(p.kind==1){const auto n=std::find_if(c.nodes.begin(),c.nodes.end(),[&](const auto& x){return x.id==p.node;});if(n!=c.nodes.end())draft.gather(*n,tick,seed,p.actor);}
+  // Both logistics legs are real visits. Recheck stock and destination
+  // capacity at arrival, including concurrent player sales or purchases.
+  if(p.kind==4&&!draft.quantity(actor,1)&&draft.quantity(c.vendor,1)<herb_batch)
+   draft.transfer_batch(p.peer,actor,1,herb_batch);
+  if(p.kind==5&&draft.quantity(p.peer,1)<herb_batch)
+   draft.transfer_batch(actor,p.peer,1,herb_batch-draft.quantity(p.peer,1));
   if(p.kind==2&&!draft.stock(p.peer,p.input)&&!draft.stock(p.peer,p.output)&&!draft.produced(p.peer)){
    const auto* l=draft.stock(p.actor,p.input);if(l){auto delivery=draft;if(delivery.transfer(l->id,p.peer,1,0))draft=std::move(delivery);}
   }
