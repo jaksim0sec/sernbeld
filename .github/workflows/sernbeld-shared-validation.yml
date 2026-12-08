@@ -84,6 +84,16 @@ jobs:
       - run: node native/shared-runtime/slice/generate.mjs
       - run: node tests/shared-runtime/legacy-locomotion.mjs
       - run: node platform/web/pack.mjs
+      - name: Real Chromium preview smoke
+        run: |
+          npm install --prefix "$RUNNER_TEMP/sb-browser" --no-save playwright@1.51.1
+          "$RUNNER_TEMP/sb-browser/node_modules/.bin/playwright" install --with-deps chromium
+          SB_BROWSER_PREFIX="$RUNNER_TEMP/sb-browser" node tests/shared-runtime/authority-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shared-authority-browser-evidence
+          path: native/shared-runtime/build/authority-browser.png
       - uses: actions/upload-artifact@v4
         with:
           name: shared-authority-web-preview

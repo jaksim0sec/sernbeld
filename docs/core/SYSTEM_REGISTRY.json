@@ -132,7 +132,8 @@
         "platform/android/app/src/main/java/dev/sernbeld/authority/AuthorityActivity.kt"
       ],
       "dependencies": [
-        "engine.entity.registry"
+        "engine.entity.registry",
+        "game.world.flat-locomotion"
       ],
       "contracts": [
         "docs/core/DEVELOPMENT_BASE.md"
@@ -289,9 +290,7 @@
         "game/world/locomotion.cpp",
         "game/world/locomotion.hpp"
       ],
-      "dependencies": [
-        "engine.entity.registry"
-      ],
+      "dependencies": [],
       "contracts": [
         "docs/core/DEVELOPMENT_BASE.md",
         "docs/contracts/MOTION_INTERACTION.md"

@@ -42,5 +42,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T1: verify actual Player flat-locomotion parity, browser rendering and Android preview execution. 7663102 APK build PASS. Full traversal/rig/material is M2 or later; T1 remains PARTIAL pending direct checks."
+  "next": "SHARED-001/T1: verify original Player flat-locomotion comparison and Chromium preview execution, then resolve failures. Android actual execution still pending."
 }

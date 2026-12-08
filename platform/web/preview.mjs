@@ -11,6 +11,7 @@ try{
  const camera=new T.PerspectiveCamera(52,1,.05,100);
  scene.add(new T.HemisphereLight(0xffffff,0x8b8474,2));const sun=new T.DirectionalLight(0xfff0d5,2);sun.position.set(6,10,5);scene.add(sun);
  const model=await new Promise((resolve,reject)=>new Loader().parse(g,'',resolve,reject));scene.add(model.scene);
+ let meshes=0;model.scene.traverse(o=>{if(o.isMesh)meshes++;});if(!meshes)throw Error('V10 contains no meshes');
  const ground=new T.Mesh(new T.PlaneGeometry(60,60),new T.MeshStandardMaterial({color:0x82927a}));ground.rotation.x=-Math.PI/2;scene.add(ground);
  // Explicit body collision marker, not a replacement character asset.
  const marker=new T.Mesh(new T.CylinderGeometry(.35,.35,1.72,24,1,true),new T.MeshBasicMaterial({color:0xffdd88,wireframe:true}));scene.add(marker);
@@ -25,9 +26,9 @@ try{
    while(acc>=1/60){p=host.step(+keys.has('d')-+keys.has('a'),+keys.has('w')-+keys.has('s'),sprint||keys.has('shift'),jump);jump=false;acc-=1/60;}
    marker.position.set(p[0],p[1]+.86,p[2]);camera.position.set(p[0]+5,p[1]+5,p[2]+8);camera.lookAt(p[0],p[1]+1,p[2]);
    if(render.domElement.clientWidth!==innerWidth||render.domElement.clientHeight!==innerHeight){render.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();}
-   render.render(scene,camera);status.textContent='V10 original GLB · C++/WASM · flat locomotion (diagnostic)\n'+p.slice(0,3).map(n=>n.toFixed(2)).join(', ')+' | SP '+p[9].toFixed(1)+' | tick '+p[3]+' | '+message;
+   render.render(scene,camera);Object.assign(status.dataset,{ready:'true',meshes:String(meshes),tick:String(p[3]),x:String(p[0]),y:String(p[1]),z:String(p[2]),ground:String(p[8]),sp:String(p[9]),drawCalls:String(render.info.render.calls),message});status.textContent='V10 original GLB · C++/WASM · flat locomotion (diagnostic)\n'+p.slice(0,3).map(n=>n.toFixed(2)).join(', ')+' | SP '+p[9].toFixed(1)+' | tick '+p[3]+' | '+message;
    requestAnimationFrame(frame);
-  }catch(e){status.textContent=String(e);host.close();}
+  }catch(e){status.dataset.ready='false';status.textContent=String(e);host.close();}
  }
  requestAnimationFrame(frame);addEventListener('pagehide',e=>{if(!e.persisted)host.close();});
-}catch(e){status.textContent=String(e);console.error(e);}
+}catch(e){status.dataset.ready='false';status.textContent=String(e);console.error(e);}
