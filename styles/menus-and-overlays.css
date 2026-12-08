@@ -250,9 +250,9 @@
 @media(prefers-reduced-motion:reduce){.pwa-update-notice .pwa-update-action{transition:none}.pwa-update-notice .pwa-update-action:active{transform:none}}
 
 /* One non-interactive currency indicator at the header control level. */
-.currency-pill.header-currency{height:var(--ui-header-control-size);min-height:var(--ui-header-control-size);min-width:0;max-width:min(13rem,33vw);gap:.45rem;padding:0 .8rem;box-sizing:border-box;flex:0 1 auto;font-size:var(--seed-button-size);font-weight:var(--seed-button-weight);letter-spacing:0;background:var(--ui-glass-wash);border:1px solid var(--ui-glass-rim);color:#fff;box-shadow:var(--ui-glass-shadow);text-shadow:var(--ui-glass-text-shadow);backdrop-filter:var(--ui-glass-filter);-webkit-backdrop-filter:var(--ui-glass-filter);pointer-events:none}
+.currency-pill.header-currency{height:calc(var(--ui-header-control-size)*.75);min-height:calc(var(--ui-header-control-size)*.75);min-width:min(3.6rem,100%);max-width:min(13rem,33vw);justify-content:space-between;gap:.6rem;padding:0 .7rem;box-sizing:border-box;flex:0 1 auto;font-size:var(--seed-button-size);font-weight:var(--seed-button-weight);letter-spacing:0;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18);color:#fff;box-shadow:var(--ui-glass-shadow);text-shadow:var(--ui-glass-text-shadow);backdrop-filter:var(--ui-glass-filter);-webkit-backdrop-filter:var(--ui-glass-filter);pointer-events:none}
 .header-currency::before{width:1.05rem;height:1.05rem}
-.header-currency .currency-amount{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.header-currency .currency-amount{min-width:0;margin-inline-start:auto;text-align:right;overflow:hidden;text-overflow:ellipsis}
 #bag .bag-header{grid-template-columns:minmax(0,1fr) minmax(0,auto) minmax(0,1fr)}
 #bag .bag-header h2{max-width:min(42vw,22rem)}
 @media (max-width:699px) and (orientation:portrait){.bar{gap:.25rem}.bar .header-currency{max-width:calc(100vw - var(--ui-map-size) - 3 * var(--ui-header-control-size) - 2rem);min-width:3.1rem;padding-inline:.45rem;gap:.3rem}.header-currency::before{width:.9rem;height:.9rem}}
