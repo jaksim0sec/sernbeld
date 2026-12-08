@@ -39,8 +39,19 @@ for(const size of [64,1024,8192]){
   const queries=[bounds(-100,-100,-100,200,200,200),bounds(500,500,500,1,1,1),
     {min:triangles[0].bounds.max,max:triangles[0].bounds.max}];
   for(let i=0;i<500;i++)queries.push(bounds((rnd()-.5)*110,rnd()*8,(rnd()-.5)*110,2,2,2));
+  // Same flattened representation as C++ to separate layout benefits from language.
+// This is a benchmark control only, not an additional gameplay implementation.
+  const flatVisit=(q,visit)=>{
+    const b=[...q.min,...q.max],n=packed.nodes;
+    for(let i=0;i<n.length/8;){
+      const k=i*8;
+      if(!(n[k]<=b[3]&&n[k+3]>=b[0]&&n[k+1]<=b[4]&&n[k+4]>=b[1]&&n[k+2]<=b[5]&&n[k+5]>=b[2])){i=n[k+6];continue;}
+      if(n[k+7]>=0)visit(packed.faces[n[k+7]]);
+      i++;
+    }
+  };
   const expected=queries.map(q=>collect(fallback.visit,q));
-  queries.forEach((q,i)=>assert.deepEqual(collect(adapter.visit,q),expected[i]));
+  queries.forEach((q,i)=>{assert.deepEqual(collect(adapter.visit,q),expected[i]);assert.deepEqual(collect(flatVisit,q),expected[i]);});
   const nativeInput=[packed.nodes.length/8,queries.length,packed.faces.length,
     ...packed.nodes,...queries.flatMap(q=>[...q.min,...q.max])].join(' ');
   const native=spawnSync(new URL('./build/native/query_native',import.meta.url).pathname,[],{input:nativeInput,encoding:'utf8',maxBuffer:16*1024*1024});
@@ -51,10 +62,10 @@ for(const size of [64,1024,8192]){
   });
   assert.deepEqual(actual,expected);
   const setupMs=performance.now()-start;
-  const js=timed(fallback.visit,queries),w=timed(adapter.visit,queries);
-  assert.equal(js.checksum,w.checksum);
+  const js=timed(fallback.visit,queries),flatJs=timed(flatVisit,queries),w=timed(adapter.visit,queries);
+  assert.equal(js.checksum,w.checksum);assert.equal(js.checksum,flatJs.checksum);
   console.log(JSON.stringify({faces:triangles.length,queries:queries.length,setupAndParityMs:setupMs,treeBytes:packed.nodes.byteLength,
-    outputCapacityBytes:packed.faces.length*4,js,w,native:native.stderr.trim()}));
+    outputCapacityBytes:packed.faces.length*4,js,flatJs,w,native:native.stderr.trim()}));
   adapter.dispose();assert.throws(()=>adapter.visit(queries[0],()=>{}),/disposed/);
 }
 console.log('PASS: native and WASM ordered candidate parity with actual production BVH; synthetic inputs only');

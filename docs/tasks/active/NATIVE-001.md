@@ -32,3 +32,6 @@ Verification at commit preparation: source implementation PARTIAL; desktop nativ
 Revised roadmap (supersedes historical unstarted stages): T1 shared query kernel parity/feasibility; T2 measured collision/spatial/movement migration; T3 canonical character math/rig/resource processing; T4 graphics, shared JS and HUD/platform research; T5 shared-engine Android APK. Each stage requires parity, measurable benefit, maintenance and visual preservation; no production replacement before gates. Next: inspect CI evidence and fix any failures, then compare flattened JS baseline and realistic query distribution before selecting another kernel.
 
 Concurrent historical diagnostic result commit 9537de591a8d4f8132ada300cd2c67c9e8657723 preserved; shared runtime based on it without replacing prior evidence.
+
+### Independent CI and inherited TRACE conflict
+Commit 3441c1241506110940db2b998a5fc6351e3d21e9 is on the remote research branch. [TRACE run 47962107621](https://github.com/jaksim0sec/sernbeld/actions/runs/47962107621) FAIL: INFRA-001 docs/catalog overlaps WORLD-002 docs/catalog/starter-town.json; NPC-004 and WORLD-002 both own src/world/town-v14.js. These unrelated existing scopes are untouched. Shared CI separates TRACE from parity so a red project-wide gate remains visible but cannot suppress independent experimental evidence. No integration approval.

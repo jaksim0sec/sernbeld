@@ -7,6 +7,14 @@ on:
 permissions:
   contents: read
 jobs:
+  trace:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tools/check-infra.mjs
   parity:
     runs-on: ubuntu-latest
     steps:
@@ -17,7 +25,6 @@ jobs:
       - uses: mymindstorm/setup-emsdk@v14
         with:
           version: '3.1.64'
-      - run: node tools/check-infra.mjs
       - run: cmake -S native/shared-runtime -B native/shared-runtime/build/native -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build native/shared-runtime/build/native --parallel
       - run: bash native/shared-runtime/build-wasm.sh
