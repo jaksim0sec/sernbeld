@@ -108,7 +108,9 @@ extern "C" const char* sb_interact(uint32_t actor,uint32_t tick,uint32_t id){
 extern "C" const char* sb_economy(){
  if(!session||!session->scene().economy.enabled())return nullptr;
  const auto& c=session->scene().economy;const auto& l=session->ledger();
- std::ostringstream o;o<<"{\"revision\":"<<l.revision()<<",\"silver\":"<<l.balance(sb::player_id)<<",\"gather\":"<<session->nearby_gather()<<",\"vendor\":"<<c.vendor<<",\"worker\":"<<c.worker<<",\"job\":"<<(l.job()?1:0)<<",\"nodes\":[";
+ const auto* vendor=session->interact(sb::player_id,session->tick(),c.vendor);const auto* worker=session->interact(sb::player_id,session->tick(),c.worker);
+ const bool workerOpen=worker&&session->target_view(*worker).mode==2;
+ std::ostringstream o;o<<"{\"vendorReach\":"<<(vendor?1:0)<<",\"workerReach\":"<<workerOpen<<",\"revision\":"<<l.revision()<<",\"silver\":"<<l.balance(sb::player_id)<<",\"gather\":"<<session->nearby_gather()<<",\"vendor\":"<<c.vendor<<",\"worker\":"<<c.worker<<",\"job\":"<<(l.job()?1:0)<<",\"nodes\":[";
  bool comma=false;for(const auto& n:c.nodes){if(comma)o<<",";comma=true;o<<"["<<n.id<<","<<n.item<<","<<n.p[0]<<","<<n.p[1]<<","<<n.p[2]<<","<<l.available(n.id,session->tick())<<"]";}
  o<<"],\"lots\":[";comma=false;
  for(const auto& [id,r]:l.lots()){

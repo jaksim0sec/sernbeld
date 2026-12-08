@@ -36,14 +36,14 @@ try{
   for(const n of e.nodes)gatherMarkers.get(n[0]).visible=!!n[5];
   gatherButton.disabled=!e.gather;gatherButton.textContent=e.gather?'Gather · '+itemName(e.nodes.find(n=>n[0]===e.gather)[1]):'Gather';
   if(economyPanel.style.display==='none')return;
-  const nearby=host.nearby();const key=JSON.stringify([e.revision,nearby]);if(economyPanel.dataset.key===key)return;
+  const key=JSON.stringify([e.revision,e.vendorReach,e.workerReach]);if(economyPanel.dataset.key===key)return;
   economyPanel.dataset.key=key;economyPanel.replaceChildren();
   const h=document.createElement('div');h.textContent='Silver '+e.silver+' · Inventory';economyPanel.append(h);
   for(const [id,owner,item,quality,qty,price] of e.lots){
-   if(owner!==1&&owner!==nearby)continue;
+   if(owner!==1&&!(owner===e.vendor&&e.vendorReach)&&!(owner===e.worker&&e.workerReach))continue;
    const row=document.createElement('div');row.textContent=itemName(item)+' ×'+qty+' · Q'+quality+' ';
-   const canSell=owner===1&&nearby===e.vendor&&item<=2,canBuy=owner===nearby&&((owner===e.vendor&&item<=2)||(owner===e.worker&&item===3));
-   if(canSell||canBuy){const b=document.createElement('button');b.textContent=(canBuy?'Buy ':'Sell ')+price+' silver';b.onclick=()=>{message=host.economyCommand(e.revision,canBuy?2:3,nearby,id,1,price)?'Trade complete':'Trade rejected';economyPanel.dataset.key='';refreshEconomy();};row.append(b);}
+   const canSell=owner===1&&e.vendorReach&&item<=2,canBuy=(owner===e.vendor&&e.vendorReach&&item<=2)||(owner===e.worker&&e.workerReach&&item===3);
+   if(canSell||canBuy){const b=document.createElement('button');b.textContent=(canBuy?'Buy ':'Sell ')+price+' silver';b.onclick=()=>{message=host.economyCommand(e.revision,canBuy?2:3,canBuy?owner:e.vendor,id,1,price)?'Trade complete':'Trade rejected';economyPanel.dataset.key='';refreshEconomy();};row.append(b);}
    economyPanel.append(row);
   }
  }
@@ -78,7 +78,7 @@ try{
  addEventListener('keydown',e=>{keys.add(e.key.toLowerCase());if(e.code==='Space'&&!e.repeat){e.preventDefault();jump=true;}});
  addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));addEventListener('blur',()=>{keys.clear();jump=false;});
  for(const b of document.querySelectorAll('[data-key]')){b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add(b.dataset.key);};b.onpointerup=b.onpointercancel=()=>keys.delete(b.dataset.key);}
- document.querySelector('#run').onclick=()=>{sprint=!sprint;document.querySelector('#run').textContent=sprint?'Walk':'Run';};document.querySelector('#jump').onclick=()=>{jump=true;};document.querySelector('#save').onclick=()=>{try{localStorage.setItem(saveKey,host.save());message='Saved';}catch(e){message=String(e);}};document.querySelector('#load').onclick=()=>{try{message=host.restore(localStorage.getItem(saveKey)||'')?'Restored':'No compatible save';}catch(e){message=String(e);}};
+ document.querySelector('#run').onclick=()=>{sprint=!sprint;document.querySelector('#run').textContent=sprint?'Walk':'Run';};document.querySelector('#jump').onclick=()=>{jump=true;};document.querySelector('#save').onclick=()=>{try{localStorage.setItem(saveKey,host.save());message='Saved';}catch(e){message=String(e);}};document.querySelector('#load').onclick=()=>{try{message=host.restore(localStorage.getItem(saveKey)||'')?'Restored':'No compatible save';economyPanel.dataset.key='';refreshEconomy();}catch(e){message=String(e);}};
  let last=performance.now(),acc=0;
  function frame(now){
   try{const frameDt=Math.min(.1,(now-last)/1000);acc=Math.min(.1,acc+frameDt);last=now;let p=host.state();

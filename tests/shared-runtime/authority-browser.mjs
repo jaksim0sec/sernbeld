@@ -164,7 +164,7 @@ try{
   const inventoryHost=await open(scene);let marketSave;
   try{
    assert(inventoryHost.restore(inventorySave));const v=inventoryHost.targets().find(t=>t.id===meta.economy.vendor);
-   marketSave=await relocateEconomy(open,scene,meta,inventoryHost,v.position.map(n=>Math.round(n*1000)),h=>h.nearby()===v.id);
+   marketSave=await relocateEconomy(open,scene,meta,inventoryHost,v.position.map(n=>Math.round(n*1000)),h=>h.economy().vendorReach===1);
   }finally{inventoryHost.close();}
   await loadSave(marketSave);
   await page.getByRole('button',{name:'Sell 2 silver',exact:true}).first().click({timeout:30000});

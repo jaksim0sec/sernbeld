@@ -91,8 +91,9 @@ bool Session::economy_command(Id actor,uint64_t tick,uint32_t revision,unsigned 
   for(const auto& n:c.nodes)if(n.id==target)return ledger_.gather(n,tick_,secret_);
   return false;
  }
- if((op!=2&&op!=3)||!interact(actor,tick,target))return false;
- if(target==c.worker&&target_view(*interact(actor,tick,target)).mode!=2)return false;
+ if(op!=2&&op!=3)return false;
+ const auto* recipient=interact(actor,tick,target);if(!recipient)return false;
+ if(target==c.worker&&target_view(*recipient).mode!=2)return false;
  return ledger_.trade(c,target,op==2,lot,quantity,price);
 }
 const TownTarget* Session::interact(Id actor,std::uint64_t tick,Id id)const {
