@@ -74,6 +74,7 @@ jobs:
       - run: node content/worlds/prepare-starter.mjs
       - run: node content/worlds/prepare-starter.mjs --town
       - run: node content/worlds/prepare-starter.mjs --encounter
+      - run: node content/worlds/prepare-encounter-presentation.mjs
       - run: node content/worlds/prepare-studio-presentation.mjs
       - run: |
           set -euo pipefail
@@ -116,6 +117,7 @@ jobs:
             native/shared-runtime/build/authority-motion-lab.png
             native/shared-runtime/build/authority-starter.png
             native/shared-runtime/build/authority-town.png
+            native/shared-runtime/build/authority-encounter.png
       - uses: actions/upload-artifact@v4
         if: always()
         with:

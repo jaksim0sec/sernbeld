@@ -34,6 +34,8 @@ export async function openAuthority(factory,scene,glb,{seed=[42,0],secret}={}) {
     interact(id){if(closed)throw Error('closed');const p=wasm._sb_interact(1,state()[3],id);return p?wasm.UTF8ToString(p):null;},
     economy(){if(closed)throw Error('closed');const p=wasm._sb_economy();return p?JSON.parse(wasm.UTF8ToString(p)):null;},
     economyCommand(revision,op,target,lot=0,quantity=0,price=0){if(closed)throw Error('closed');if(![revision,op,target,lot,quantity,price].every(n=>Number.isInteger(n)&&n>=0&&n<=0xffffffff))return false;return !!wasm._sb_economy_command(1,state()[3],revision,op,target,lot,quantity,price);},
+    encounter(){if(closed)throw Error('closed');const p=wasm._sb_encounter();return p?Array.from(wasm.HEAPF64.subarray(p/8,p/8+15)):null;},
+    encounterCommand(op,mana=0){if(closed)throw Error('closed');if(![op,mana].every(v=>Number.isInteger(v)&&v>=0&&v<=0xffffffff))return false;return !!wasm._sb_encounter_command(1,state()[3],4,op,mana);},
     save(){if(closed)throw Error('closed');return wasm.UTF8ToString(wasm._sb_save());},
     restore(data){
       if(closed)throw Error('closed');

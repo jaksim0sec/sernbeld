@@ -2,11 +2,12 @@ import {mkdirSync,copyFileSync,cpSync,readFileSync} from 'node:fs';
 const root=new URL('../../',import.meta.url),build=new URL('native/shared-runtime/build/',root);
 const out=new URL('authority-preview-web/',build);
 mkdirSync(new URL('generated/',out),{recursive:true});
-for(const f of ['index.html','preview.mjs','host.mjs','studio-preview.mjs','traversal-pose.mjs','interior-preview.mjs','town-chunks.mjs'])copyFileSync(new URL(f,import.meta.url),new URL(f,out));
+for(const f of ['index.html','preview.mjs','host.mjs','studio-preview.mjs','traversal-pose.mjs','interior-preview.mjs','town-chunks.mjs','encounter-preview.mjs'])copyFileSync(new URL(f,import.meta.url),new URL(f,out));
 for(const f of ['authority_preview.mjs','authority_preview.wasm'])copyFileSync(new URL('authority-wasm/'+f,build),new URL('generated/'+f,out));
 for(const f of ['scene.txt','blacksmith.glb','scene.json'])copyFileSync(new URL('authority-content/'+f,build),new URL('generated/'+f,out));
-for(const mode of ['lab','starter','town']){mkdirSync(new URL('generated/'+mode+'/',out),{recursive:true});
+for(const mode of ['lab','starter','town','encounter']){mkdirSync(new URL('generated/'+mode+'/',out),{recursive:true});
 for(const f of ['scene.txt','world.glb','scene.json'])copyFileSync(new URL('authority-content/'+mode+'/'+f,build),new URL('generated/'+mode+'/'+f,out));}
+for(const f of ['enemy.bin','enemy.json'])copyFileSync(new URL('authority-content/encounter/'+f,build),new URL('generated/encounter/'+f,out));
 for(const f of ['interior.json','chunks.json'])copyFileSync(new URL('authority-content/town/'+f,build),new URL('generated/town/'+f,out));
 cpSync(new URL('authority-content/town/chunks/',build),new URL('generated/town/chunks/',out),{recursive:true});
 copyFileSync(new URL('src/vendor/three-gltf.part.js',root),new URL('generated/three-gltf.part.js',out));
@@ -22,4 +23,5 @@ for(const body of ['male','female']){
  copyAsset(base+'runtime.json');
  for(const file of manifest.parts){if(!/^runtime[.]\d+[.]part$/.test(file))throw Error('Invalid shirt part '+file);copyAsset(base+file);}
 }
+copyFileSync(new URL('content/worlds/encounter-player-pose.mjs',root),new URL('encounter-player-pose.mjs',out));
 console.log('Web preview:',out.pathname);

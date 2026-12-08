@@ -141,6 +141,23 @@ extern "C" const char* sb_economy(){
 extern "C" int sb_economy_command(uint32_t actor,uint32_t tick,uint32_t revision,uint32_t op,uint32_t target,uint32_t lot,uint32_t quantity,uint32_t price){
  return session&&session->economy_command(actor,tick,revision,op,target,lot,quantity,price);
 }
+extern "C" const double* sb_encounter(){
+ if(!session||!session->scene().encounter.enabled())return nullptr;
+ static double out[15];const auto& d=session->scene().encounter;const auto& c=session->encounter();
+ const auto* e=session->encounter_enemy();if(!e)return nullptr;
+ const auto t=session->tick();const auto phase=[&](uint64_t start,unsigned duration){return start?double(t-(start-1))/duration:-1.;};
+ out[0]=session->vitals().health()/120.;out[1]=session->vitals().mana()/120.;out[2]=session->vitals().momentum()/120.;
+ out[3]=c.health/120.;out[4]=d.health/120.;out[5]=e->x/1000.;out[6]=e->y/1000.;out[7]=e->z/1000.;
+ out[8]=phase(c.player_start,d.player_duration);out[9]=phase(c.enemy_start,d.duration);
+ out[10]=session->ledger().quantity(sb::player_id,sb::encounter_bone_item);
+ out[11]=session->encounter_allowed(sb::player_id,t,sb::encounter_actor,1,0);
+ out[12]=session->encounter_allowed(sb::player_id,t,sb::encounter_actor,1,4);
+ out[13]=session->encounter_allowed(sb::player_id,t,sb::encounter_actor,2,0);out[14]=c.paid_mana/120.;
+ return out;
+}
+extern "C" int sb_encounter_command(uint32_t actor,uint32_t tick,uint32_t target,uint32_t op,uint32_t mana){
+ return session&&session->encounter_command(actor,tick,target,op,mana);
+}
 extern "C" const char* sb_save() {
     if(!session)return nullptr;
     save_buffer=session->save();return save_buffer.c_str();

@@ -31,15 +31,16 @@ export async function openStudioPreview(T,scene,host,{profile,scale=1,resident=f
    const orient=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(new T.Vector3().crossVectors(h.normal,fingers).normalize(),h.normal,fingers));foot.quaternion.slerp(foot.parent.getWorldQuaternion(new T.Quaternion()).invert().multiply(orient),h.weight);foot.updateWorldMatrix(false,true);}
  }
  const player={vel:{x:0,y:0,z:0},onGround:true,swimming:false,pitch:0,yaw:0,keyboardSteering:false,slide:null,stepRise:0};
- return {actor,get contactCount(){return contactCount;},update(state,dt){
+ return {actor,get contactCount(){return contactCount;},update(state,dt,swing=null,face=null){
    contactCount=0;
    const speed=Math.hypot(state[5],state[7]);dt=Math.max(0,Math.min(.05,dt));
    if(speed>.12){const target=Math.atan2(state[5],state[7]);yaw+=Math.atan2(Math.sin(target-yaw),Math.cos(target-yaw))*(1-Math.exp(-12*dt));}
+   if(face!==null)yaw=face;
    actor.group.position.set(state[0],state[1],state[2]);actor.group.rotation.y=yaw;
    player.vel.x=state[5];player.vel.y=state[6];player.vel.z=state[7];player.onGround=!!state[8];player.swimming=!!state[10];
    player.yaw=yaw-Math.PI;player.slide=state[11]?{ux:0,uz:0,k:0}:null;
    player.stepRise=previous&&player.onGround?Math.max(0,state[1]-previous[1]):0;
-   animatePlayer(actor,dt,state[3]/60,player,null,{}, {runSpeed:7.5,gaitSpeed:speed});
+   animatePlayer(actor,dt,state[3]/60,player,swing,{}, {runSpeed:7.5,gaitSpeed:speed});
    if(state[12])traversal(state,dt);
    if(actor.bones.some(b=>!b.quaternion.toArray().every(Number.isFinite)))throw Error('Nonfinite Studio joint pose');
    previous=state;

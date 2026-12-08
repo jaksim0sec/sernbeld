@@ -49,23 +49,26 @@ const Entity* Session::encounter_enemy()const{
     auto i=entities_.rows().find(encounter_actor);
     return i==entities_.rows().end()?nullptr:&i->second;
 }
-bool Session::encounter_command(Id actor,std::uint64_t tick,Id target,unsigned op,unsigned mana){
-    const auto& d=scene_.encounter;auto& c=encounter_;
+bool Session::encounter_allowed(Id actor,std::uint64_t tick,Id target,unsigned op,unsigned mana)const{
+    const auto& d=scene_.encounter;const auto& c=encounter_;
     if(!d.enabled()||actor!=player_id||tick!=tick_||target!=encounter_actor||
        !vitals_.alive()||!movement_.ground||movement_.swimming||movement_.climb.source||
        movement_.mantle.source||movement_.sliding||tick_==UINT64_MAX)return false;
     const auto* enemy=encounter_enemy();const auto* p=find(player_id);
     if(!p||!enemy)return false;
+    if(op==2)return !mana&&!c.health&&!c.collected&&in_melee(scene_,*p,*enemy,1800,d.height);
+    return op==1&&(mana==0||mana==4)&&enemy->alive&&!c.player_start&&
+      vitals_.mana()>=std::int32_t(mana)*resource_unit&&movement_.stamina>=d.player_cost&&
+      in_melee(scene_,*p,*enemy,d.player_range,d.height);
+}
+bool Session::encounter_command(Id actor,std::uint64_t tick,Id target,unsigned op,unsigned mana){
+    if(!encounter_allowed(actor,tick,target,op,mana))return false;
+    auto& c=encounter_;
     if(op==2){
-        if(mana||c.health||c.collected||!in_melee(scene_,*p,*enemy,1800,d.height))return false;
         if(!ledger_.collect_encounter_reward(scene_.economy))return false;
         c.collected=true;return true;
     }
-    if(op!=1||(mana!=0&&mana!=4)||!enemy->alive||c.player_start||
-       !in_melee(scene_,*p,*enemy,d.player_range,d.height))return false;
-    // Only this registered source fragment is supported. Hosts cannot specify
-    // raw cost, damage, timings, or directly apply any resource mutations.
-    if(!spend_skill(mana*resource_unit,d.player_cost))return false;
+    if(!spend_skill(mana*resource_unit,scene_.encounter.player_cost))return false;
     c.player_start=tick_+1;c.player_resolved=false;c.paid_mana=mana*resource_unit;
     return true;
 }

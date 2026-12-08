@@ -172,4 +172,38 @@ try{
   assert((await page.locator('#economy-panel').textContent()).includes('Silver 4'));
   console.log('PASS Chromium actual gather, inventory and source merchant sale');
   assert.equal(errors.length,0,errors.join('\n'));
+  await page.goto('http://127.0.0.1:'+server.address().port+'/?scene=encounter');
+  await page.waitForFunction(()=>['true','false'].includes(document.querySelector('#status').dataset.ready),{},{timeout:90000});
+  assert.equal(await status.getAttribute('data-ready'),'true',await status.textContent());
+  assert((await state()).enemyMeshes>5);
+  for(let i=0;i<60;i++){
+   const p=await state();if(p.canMana)break;
+   const dx=p.enemyX-p.x,dz=p.enemyZ-p.z,key=Math.abs(dx)>Math.abs(dz)?(dx>0?'d':'a'):(dz>0?'s':'w');
+   if(Math.hypot(dx,dz)>1.18){await page.keyboard.down(key);await page.waitForTimeout(160);await page.keyboard.up(key);}
+   else await page.waitForTimeout(160);
+  }
+  await wait(()=>Number(document.querySelector('#status').dataset.canMana)===1);
+  await page.evaluate(()=>{[...document.querySelectorAll('button')].find(b=>b.textContent==='Mana thrust').click();document.querySelector('#save').click();});
+  const mid=await page.evaluate(()=>localStorage.getItem('sernbeld.authority.preview.v1.encounter.v1'));
+  assert(mid&&/SBENCOUNTER1 \d+ [1-9]\d* /.test(mid),'mid-action save missing');
+  await page.getByRole('button',{name:'Load',exact:true}).click();
+  await wait(()=>document.querySelector('#status').dataset.message==='Restored');
+  for(let i=0;i<20;i++){
+   const p=await state();if(p.enemyHp===0)break;
+   if(p.canMana)await page.getByRole('button',{name:'Mana thrust',exact:true}).click();
+   else if(p.canAttack)await page.getByRole('button',{name:'Thrust',exact:true}).click();
+   else if(p.playerPhase<0&&Math.hypot(p.enemyX-p.x,p.enemyZ-p.z)>1.3){
+    const dx=p.enemyX-p.x,dz=p.enemyZ-p.z,key=Math.abs(dx)>Math.abs(dz)?(dx>0?'d':'a'):(dz>0?'s':'w');await page.keyboard.down(key);await page.waitForTimeout(120);await page.keyboard.up(key);
+   }
+   await page.waitForTimeout(650);
+  }
+  await wait(()=>Number(document.querySelector('#status').dataset.enemyHp)===0);
+  await page.getByRole('button',{name:'Collect loot',exact:true}).click();
+  await wait(()=>Number(document.querySelector('#status').dataset.loot)===2);
+  await page.getByRole('button',{name:'Save',exact:true}).click();
+  await page.getByRole('button',{name:'Load',exact:true}).click();
+  await wait(()=>document.querySelector('#status').dataset.message==='Restored'&&Number(document.querySelector('#status').dataset.loot)===2);
+  await page.screenshot({path:resolve(root,'../authority-encounter.png')});
+  assert.equal(errors.length,0,errors.join('\n'));
+  console.log('PASS Chromium actual source encounter, mid-action load, loot and restore');
 }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
