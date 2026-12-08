@@ -138,6 +138,9 @@ bool Ledger::read(std::istream& in,const EconomyConfig& c,uint64_t tick){
  if(d.extended_){
   if(!(in>>n)||n>c.plans.size())return false;std::set<Id> peers;
   for(size_t i=0;i<n;++i){Id actor;ProductionJob j;if(!(in>>actor>>j.plan>>j.start>>j.stage)||!valid_job(actor,j)||!d.jobs_.emplace(actor,j).second)return false;auto peer=c.plans[j.plan].peer;if(peer&&!peers.insert(peer).second)return false;}
+  // Match the runtime's exclusive actor/peer reservation rule on restore.
+  // A peer may not simultaneously be away on its own production trip.
+  for(const auto& [actor,j]:d.jobs_)if(peers.count(actor))return false;
   if(!(in>>n)||n>c.plans.size())return false;
   for(size_t i=0;i<n;++i){Id actor;uint64_t count;if(!(in>>actor>>count)||!count||!c.producer(actor)||!d.produced_.emplace(actor,count).second)return false;}
  }

@@ -15,6 +15,10 @@ const open=s=>openAuthority(factory,s,glb,{seed:[42,0],secret:[91,0]});
 const host=await open(scene);
 const lot=(owner,item)=>host.economy().lots.find(r=>r[1]===owner&&r[2]===item);
 const count=item=>host.economy().lots.filter(r=>r[2]===item).reduce((n,r)=>n+r[4],0);
+// Both source mugwort recipes consume one unit and preserve its quality.
+// Check the material balance across every owner and both outputs, rather
+// than requiring that concurrent workers leave all other inputs untouched.
+const mugwortByQuality=()=>{const totals=Array(101).fill(0);for(const r of host.economy().lots)if([1,3,4].includes(r[2]))totals[r[3]]+=r[4];return totals;};
 const tick=()=>host.state()[3];
 const step=n=>{for(let i=0;i<n;i++)host.step(0,0);};
 const trade=(op,npc,r,qty,price)=>host.economyCommand(host.economy().revision,op,npc,r[0],qty,price);
@@ -40,7 +44,7 @@ try{
  assert(!trade(3,cfg.vendor,first,1,999));assert(!trade(3,cfg.vendor,first,first[4]+1,2));assert.equal(host.save(),invalid);
  for(const row of host.economy().lots.filter(r=>r[1]===1&&r[2]===1))assert(trade(3,cfg.vendor,row,row[4],cfg.items[0].value));
  assert.equal(host.economy().silver,cfg.playerSilver+total*cfg.items[0].value);assert.equal(count(1),total);
- const sold=host.save(),stock=lot(cfg.vendor,1);assert(stock);
+ const sold=host.save(),stock=lot(cfg.vendor,1),materialBefore=mugwortByQuality();assert(stock);
  assert(trade(2,cfg.vendor,stock,1,cfg.items[0].value*2));assert.equal(count(1),total);assert(host.restore(sold));
  // Actual source-derived NPC travels to the merchant, spends its own
  // capital, walks home and turns exactly one input into the authored item.
@@ -52,7 +56,9 @@ try{
  const mid=host.save();step(120);const continuation=host.save();assert(host.restore(mid));step(120);assert.equal(host.save(),continuation);
  let ticks=0;while(host.economy().job&&ticks<43200){step(60);ticks+=60;}
  assert(!host.economy().job,'Supply trip did not finish');const product=lot(cfg.worker,3);assert(product,'No finished product');
- assert.equal(product[3],stock[3]);assert.equal(product[4],1);assert.equal(count(1),total-1);
+ assert(materialBefore[product[3]]>0);assert.equal(product[4],1);
+ assert.deepEqual(mugwortByQuality(),materialBefore,'Concurrent source recipes must conserve every input quality');
+ assert.equal(count(1)+count(3)+count(4),total);
  const worker=host.targets().find(x=>x.id===cfg.worker);
  assert.equal(worker.mode,2);
  await relocateEconomy(open,scene,meta,host,worker.position.map(v=>Math.round(v*1000)),h=>!!h.interact(cfg.worker));
