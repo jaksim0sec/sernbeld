@@ -34,18 +34,23 @@ static bool mesh(cgltf_node* node){
 extern "C" JNIEXPORT jboolean JNICALL Java_dev_sernbeld_authority_Native_init(JNIEnv* e,jobject,jbyteArray scene,jbyteArray glb,jint low,jint high) {
     auto* s=e->GetByteArrayElements(scene,nullptr);
     auto* g=e->GetByteArrayElements(glb,nullptr);
-    bool ok=false;vertices.clear();error="Invalid V10 content or mesh";
+    bool ok=false;vertices.clear();error="Authority scene or GLB header rejected";
     if(s&&g&&sb_open(reinterpret_cast<char*>(s),e->GetArrayLength(scene),g,e->GetArrayLength(glb),42,0,uint32_t(low),uint32_t(high))) {
         cgltf_options opts{};cgltf_data* data=nullptr;
-        if(cgltf_parse(&opts,g,e->GetArrayLength(glb),&data)==cgltf_result_success){
-            ok=data->file_type==cgltf_file_type_glb&&data->buffers_count==1&&!data->buffers[0].uri&&cgltf_load_buffers(&opts,data,nullptr)==cgltf_result_success&&cgltf_validate(data)==cgltf_result_success;
-            if(ok){auto* root=data->scene?data->scene:(data->scenes_count?&data->scenes[0]:nullptr);ok=root!=nullptr;if(root)for(size_t i=0;ok&&i<root->nodes_count;i++)ok=mesh(root->nodes[i]);}
+        const auto parsed=cgltf_parse(&opts,g,e->GetArrayLength(glb),&data);
+        error="cgltf parse "+std::to_string(int(parsed));
+        if(parsed==cgltf_result_success){
+            ok=data->file_type==cgltf_file_type_glb&&data->buffers_count==1&&!data->buffers[0].uri;
+            error="cgltf GLB buffer contract";
+            if(ok){auto loaded=cgltf_load_buffers(&opts,data,nullptr);error="cgltf load "+std::to_string(int(loaded));ok=loaded==cgltf_result_success;}
+            if(ok){auto valid=cgltf_validate(data);error="cgltf validate "+std::to_string(int(valid));ok=valid==cgltf_result_success;}
+            if(ok){auto* root=data->scene?data->scene:(data->scenes_count?&data->scenes[0]:nullptr);ok=root!=nullptr;error="cgltf root mesh extraction";if(root)for(size_t i=0;ok&&i<root->nodes_count;i++)ok=mesh(root->nodes[i]);}
             cgltf_free(data);
         }
     }
     if(s)e->ReleaseByteArrayElements(scene,s,JNI_ABORT);
     if(g)e->ReleaseByteArrayElements(glb,g,JNI_ABORT);
-    if(!ok||vertices.empty()){sb_close();vertices.clear();return JNI_FALSE;}
+    if(!ok||vertices.empty()){if(ok)error="No drawable vertices";sb_close();vertices.clear();return JNI_FALSE;}
     return JNI_TRUE;
 }
 static jdoubleArray snapshot(JNIEnv* e) {

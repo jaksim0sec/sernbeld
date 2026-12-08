@@ -95,13 +95,16 @@ public final class PreviewSmoke extends Instrumentation {
             click("Jump");await(s->s.y>restored.y+.15,"jump");
             await(s->Math.abs(s.y-restored.y)<.03,"land");
             runOnMainSync(activity::finish);waitForIdleSync();
+            long closeDeadline=SystemClock.uptimeMillis()+5000;
+            while(!activity.isDestroyed()&&SystemClock.uptimeMillis()<closeDeadline)SystemClock.sleep(50);
+            if(!activity.isDestroyed())throw new AssertionError("Old Activity not destroyed");
             activity=startActivitySync(new Intent(getTargetContext(),AuthorityActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("motionLab",true));
             State lab=await(s->s.tick>=2&&s.message.startsWith("Original motion-lab subset")&&s.message.contains("Studio 47 bones"),"authored lab and native Studio startup");
             holdPad(.95f,.5f,1050);
             await(s->s.x>lab.x+1.4,"lab east movement");
             holdPad(.5f,.95f,3200);
             await(s->s.y>.4,"authored lab ledge");
-            result.putString("stream","PASS Android authored lab scene and ledge traversal\\nPASS Android Activity / GLES draw / JNI / held touch / jump / local save and restore\n");
+            result.putString("stream","PASS Android authored lab scene and ledge traversal\nPASS Android Activity / GLES draw / JNI / held touch / jump / local save and restore\n");
             code=Activity.RESULT_OK;
         }catch(Throwable e){result.putString("stream","FAIL "+e.toString()+"\n");}
         finally{

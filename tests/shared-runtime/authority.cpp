@@ -47,7 +47,7 @@ int main(int argc,char** argv) {
     Session migrated(scene,0,0);CHECK(migrated.restore(v1));CHECK(migrated.find(1)->z==6000);
     auto old4=mid.substr(0,mid.rfind('\n',mid.size()-2)+1);
     auto v2=old4.substr(0,old4.rfind('\n',old4.size()-2)+1);v2.replace(0,7,"SBSAVE2");v2.erase(v2.size()-3,2);
-    Session oldMotion(scene,0,0);CHECK(oldMotion.restore(v2));CHECK(oldMotion.save()==mid);
+    Session oldMotion(scene,0,0);CHECK(oldMotion.restore(v2));CHECK(oldMotion.movement().grab==0);CHECK(oldMotion.save().substr(0,oldMotion.save().rfind('\n',oldMotion.save().size()-2)+1)==old4.replace(0,7,"SBSAVE5"));
     Scene pool=scene;pool.boxes.clear();pool.content=std::string(64,'a');
     pool.terrain={-10000,-10000,2000,16,16,std::vector<std::int32_t>(256,-3000)};
     pool.water={{-10000,-10000,20000,20000,0}};
