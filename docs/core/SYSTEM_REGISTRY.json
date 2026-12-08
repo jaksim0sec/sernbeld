@@ -386,7 +386,7 @@
       "migration": {
         "existing": "src/render/world-render.part.js",
         "action": "계승",
-        "state": "triangle support, rectangular water fixture; direct test pending"
+        "state": "Original source-derived motion lab and bounded production starter terrain/V10 plot; full region lifecycle pending"
       },
       "trace": {
         "task": "SHARED-001",
@@ -395,8 +395,8 @@
       "checks": [
         {
           "criterion": "Shared legacy terrain and water fixture",
-          "result": "NOT RUN",
-          "evidence": "tests/shared-runtime/traversal-surfaces.mjs"
+          "result": "PASS",
+          "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47976305460"
         },
         {
           "criterion": "Legacy triangle slope, swim and water boundary",
@@ -405,27 +405,25 @@
         },
         {
           "criterion": "Original motion-lab subset interactive integration",
-          "result": "NOT RUN",
-          "evidence": "tests/shared-runtime/motion-lab.mjs and authority-browser.mjs"
+          "result": "PASS",
+          "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47989856778"
         },
         {
           "criterion": "Original starter heightfield and V10 authored plot shared host slice",
-          "result": "NOT RUN",
-          "evidence": "tests/shared-runtime/starter-terrain.mjs"
+          "result": "PASS",
+          "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47989856778 (headless terrain spawn/walk/save and content package; final rendered host gate pending)"
         }
       ]
     },
     {
       "id": "game.character.studio-rig",
       "domain": "B04",
-      "responsibility": "Original studio-v1 model-space 47-bone hierarchy and CPU pose/skin reference",
+      "responsibility": "Original 47-bone rig, CPU skin reference, Web/native GPU presentation, source-derived sampled locomotion and live traversal contact adapters",
       "excludes": [
-        "GPU skinning",
-        "full geometry",
-        "clothing",
-        "appearance",
-        "motion driver",
-        "IK"
+        "full appearance controls",
+        "complete native original motion driver",
+        "full arbitrary-surface hinge/pole/torso parity",
+        "visual approval"
       ],
       "scope": [
         {
@@ -455,7 +453,7 @@
       "migration": {
         "existing": "src/entities/character/studio-model.js",
         "action": "계승",
-        "state": "CPU hierarchy and skin reference implemented; presentation pending"
+        "state": "Original rig and clothing integrated into both previews; live contact correction implemented; final host contact validation pending"
       },
       "trace": {
         "task": "SHARED-001",
@@ -464,8 +462,8 @@
       "checks": [
         {
           "criterion": "Native/WASM vs original Three pose and sampled skin",
-          "result": "NOT RUN",
-          "evidence": "tests/shared-runtime/rig.cpp"
+          "result": "PASS",
+          "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47977357125"
         },
         {
           "criterion": "All 47 original bones and sampled skin Native/WASM",
@@ -474,8 +472,8 @@
         },
         {
           "criterion": "Native original clothed Studio GPU presentation with sampled legacy locomotion",
-          "result": "NOT RUN",
-          "evidence": "content/worlds/prepare-studio-presentation.mjs and Android Activity smoke"
+          "result": "PASS",
+          "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47989856778"
         },
         {
           "criterion": "Original Studio export and native APK packaging",
@@ -484,8 +482,8 @@
         },
         {
           "criterion": "Live authority traversal contact frame and two-link skinning adapter",
-          "result": "NOT RUN",
-          "evidence": "tests/shared-runtime/authority.cpp and platform smoke"
+          "result": "PARTIAL",
+          "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47989856778 (core contact/IK tests and host startup; actual mantle contact presentation gate pending)"
         }
       ]
     },
@@ -496,7 +494,7 @@
       "excludes": [
         "closed mesh recovery",
         "full connected sweep",
-        "mesh mantle and latch",
+        "arbitrary curved/overhang transition parity",
         "production region lifecycle"
       ],
       "scope": [
@@ -521,7 +519,7 @@
       "migration": {
         "existing": "src/core/world-collision-runtime.js",
         "action": "계승",
-        "state": "static triangle support/contact/ceiling attached to authority; full traversal pending"
+        "state": "Static triangle support/contact/ceiling, source mesh mantle and sequential latch/climb/crest integrated; arbitrary curved traversal parity pending"
       },
       "trace": {
         "task": "SHARED-001",
@@ -530,13 +528,13 @@
       "checks": [
         {
           "criterion": "Source-derived mesh-only lab blocking",
-          "result": "NOT RUN",
-          "evidence": "tests/shared-runtime/motion-lab.mjs"
+          "result": "PASS",
+          "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47980208589"
         },
         {
           "criterion": "Source mesh mantle, latch and crest using actual contact rays",
-          "result": "NOT RUN",
-          "evidence": "tests/shared-runtime/motion-lab.mjs and authority.cpp"
+          "result": "PASS",
+          "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47989856778"
         }
       ]
     },
@@ -584,8 +582,8 @@
       "checks": [
         {
           "criterion": "Collision boom compression/recovery",
-          "result": "NOT RUN",
-          "evidence": "tests/shared-runtime/authority.cpp"
+          "result": "PASS",
+          "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47980529459"
         },
         {
           "criterion": "Shared camera and host execution",
