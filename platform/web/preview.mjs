@@ -39,6 +39,9 @@ try{
   const key=JSON.stringify([e.revision,e.offers]);if(economyPanel.dataset.key===key)return;
   economyPanel.dataset.key=key;economyPanel.replaceChildren();
   const h=document.createElement('div');h.textContent='Silver '+e.silver+' · Inventory';economyPanel.append(h);
+  for(const [item,count,min,max,regrow] of e.knowledge??[]){
+   const row=document.createElement('div');row.textContent='Field knowledge · '+itemName(item)+' · '+count+' harvests · yield '+min+'–'+max+' · regrowth '+(regrow/60)+'s';economyPanel.append(row);
+  }
   for(const [id,owner,item,quality,qty] of e.lots){
    const offers=e.offers.filter(o=>o[1]===item&&o[4]&&(owner===1?o[3]>0:o[0]===owner&&o[2]>0));
    if(owner!==1&&!offers.length)continue;

@@ -120,6 +120,14 @@ extern "C" const char* sb_economy(){
   for(unsigned item=1;item<=c.item_count;++item){auto buy=l.quote(c,t.id,item,true),sell=l.quote(c,t.id,item,false);if(!buy&&!sell)continue;
    if(comma)o<<",";comma=true;o<<"["<<t.id<<","<<item<<","<<buy<<","<<sell<<","<<reach<<"]";}
  }
+ o<<"],\"knowledge\":[";comma=false;
+ for(unsigned item=1;item<=c.item_count;++item){
+  if(!l.gather_count(item))continue;
+  for(const auto& n:c.nodes)if(n.item==item){
+   if(comma)o<<",";comma=true;
+   o<<"["<<item<<","<<l.gather_count(item)<<","<<n.min<<","<<n.max<<","<<n.respawn<<"]";break;
+  }
+ }
  o<<"],\"jobs\":[";comma=false;
  for(const auto& [actor,j]:l.jobs()){if(comma)o<<",";comma=true;o<<"["<<actor<<","<<j.plan<<","<<j.stage<<"]";}
  o<<"],\"lots\":[";comma=false;

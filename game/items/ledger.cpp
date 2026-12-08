@@ -73,7 +73,16 @@ bool Ledger::gather(const GatherNode& n,uint64_t tick,uint64_t seed,Id actor){
  auto amount=n.min+unsigned(random_at(seed,n.id,5,h.count*2)%(n.max-n.min+1));
  auto quality=unsigned(random_at(seed,n.id,5,h.count*2+1)%101);
  if(!draft.add(actor,n.item,quality,amount))return false;
- h.ready=tick+n.respawn;++h.count;++draft.revision_;*this=std::move(draft);return true;
+ h.ready=tick+n.respawn;++h.count;
+ // The existing concept explicitly permits resource identification as
+ // gathering mastery. Learn only from committed personal work; never from
+ // NPC jobs, invalid commands, or fabricated XP.
+ if(draft.extended_&&actor==player_id){
+  auto& learned=draft.field_knowledge_[n.item];
+  if(learned==UINT64_MAX)return false;
+  ++learned;
+ }
+ ++draft.revision_;*this=std::move(draft);return true;
 }
 bool Ledger::trade(const EconomyConfig& c,Id npc,bool buy,uint32_t id,unsigned qty,unsigned price){
  if(revision_>=UINT32_MAX-100||!qty||qty>cap)return false;
@@ -146,6 +155,13 @@ void Ledger::write(std::ostream& out)const{
  if(extended_){
   out<<jobs_.size()<<"\n";for(const auto& [id,j]:jobs_)out<<id<<" "<<j.plan<<" "<<j.start<<" "<<j.stage<<"\n";
   out<<produced_.size()<<"\n";for(const auto& [id,count]:produced_)out<<id<<" "<<count<<"\n";
+  // Optional canonical extension: old v2 saves with no knowledge section
+  // remain byte-identical. Never invent missing historical progress.
+  const auto n=std::count_if(field_knowledge_.begin(),field_knowledge_.end(),[](auto v){return v!=0;});
+  if(n){
+   out<<"SBKNOW1 "<<n<<"\n";
+   for(unsigned i=1;i<=item_count_;++i)if(field_knowledge_[i])out<<i<<" "<<field_knowledge_[i]<<"\n";
+  }
  }
 }
 bool Ledger::read(std::istream& in,const EconomyConfig& c,uint64_t tick){
@@ -175,6 +191,20 @@ bool Ledger::read(std::istream& in,const EconomyConfig& c,uint64_t tick){
   for(const auto& [actor,j]:d.jobs_)if(peers.count(actor))return false;
   if(!(in>>n)||n>c.plans.size())return false;
   for(size_t i=0;i<n;++i){Id actor;uint64_t count;if(!(in>>actor>>count)||!count||!c.producer(actor)||!d.produced_.emplace(actor,count).second)return false;}
+  in>>std::ws;
+  if(!in.eof()){
+   if(!(in>>tag>>n)||tag!="SBKNOW1"||!n||n>d.item_count_)return false;
+   uint64_t sum=0;
+   for(size_t i=0;i<n;++i){
+    unsigned item;uint64_t count;
+    if(!(in>>item>>count)||!item||item>d.item_count_||!count||count>d.revision_||d.field_knowledge_[item])return false;
+    uint64_t committed=0;
+    for(const auto& node:c.nodes)if(node.item==item)
+     committed=std::min<uint64_t>(d.revision_,committed+d.harvests_.at(node.id).count);
+    if(count>committed||sum+count>d.revision_)return false;
+    d.field_knowledge_[item]=count;sum+=count;
+   }
+  }
  }
  *this=std::move(d);return true;
 }

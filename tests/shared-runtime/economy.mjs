@@ -24,18 +24,21 @@ const step=n=>{for(let i=0;i<n;i++)host.step(0,0);};
 const trade=(op,npc,r,qty,price)=>host.economyCommand(host.economy().revision,op,npc,r[0],qty,price);
 try{
  assert.equal(host.economy().silver,cfg.playerSilver);
- assert.equal(host.economy().lots.length,0);
+ assert.equal(host.economy().lots.length,0);assert.deepEqual(host.economy().knowledge,[]);
+ let harvestCount=0;
  const original=host.save();assert(!host.economyCommand(0,1,99999));assert.equal(host.save(),original);
  for(const n of cfg.nodes.filter(x=>x.item===1)){
   await relocateEconomy(open,scene,meta,host,n.position,h=>h.economy().gather===n.id);
   const before=host.economy(),oldCount=count(1);
   assert(host.economyCommand(before.revision,1,n.id));
   const gained=count(1)-oldCount;assert(gained>=n.min&&gained<=n.max);
+  assert.deepEqual(host.economy().knowledge,[[1,++harvestCount,n.min,n.max,n.respawn]]);
   assert.equal(host.economy().nodes.find(x=>x[0]===n.id)[5],0);
   const harvested=host.save();
   assert(!host.economyCommand(before.revision,1,n.id),'stale command must not commit');
   assert(!host.economyCommand(host.economy().revision,1,n.id),'depleted node cannot gather');
   assert.equal(host.save(),harvested);assert(host.restore(harvested));assert.equal(host.save(),harvested);
+  assert.deepEqual(host.economy().knowledge,[[1,harvestCount,n.min,n.max,n.respawn]]);
  }
  const total=count(1);assert(total>=3);
  const vendor=host.targets().find(x=>x.id===cfg.vendor);
@@ -96,6 +99,7 @@ try{
   assert(walking&&delivered&&meal,'Autonomous farmer/cook chain incomplete');assert(deliveredQuality.has(meal[3]));
   assert(harvestQuality.size&&cargoQuality.size&&restocked&&herbProduct&&restoredCargo,'Autonomous herbalist/carrier/market/production chain incomplete');
   assert.equal(auto.economy().silver,cfg.playerSilver,'No player-funded or minted silver');
+  assert.deepEqual(auto.economy().knowledge,[],'Autonomous NPC work must not award player mastery');
   const save=auto.save();assert(auto.restore(save));assert.equal(auto.save(),save);
   console.log('PASS autonomous authored farm/cook and herbalist/carrier/market/craft chains',JSON.stringify({ticks:steps,mealQuality:meal[3],marketQualities:[...marketQuality]}));
  }finally{auto.close();}

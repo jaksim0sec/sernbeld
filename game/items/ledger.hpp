@@ -44,6 +44,8 @@ class Ledger {
  Id primary_=0;unsigned item_count_=3;bool extended_=false;
  std::map<Id,ProductionJob> jobs_;
  std::map<Id,uint64_t> produced_;
+ // Successful player gathering, not NPC jobs or attempted commands.
+ std::array<uint64_t,7> field_knowledge_{};
  bool add(Id,unsigned,unsigned,unsigned);
  bool take(uint32_t,unsigned);
  bool transfer(uint32_t,Id,unsigned,unsigned);
@@ -62,6 +64,7 @@ public:
  ProductionJob job(Id actor)const;
  const auto& jobs()const{return jobs_;}
  uint64_t produced(Id actor)const;
+ uint64_t gather_count(unsigned item)const{return item<field_knowledge_.size()?field_knowledge_[item]:0;}
  unsigned quantity(Id actor,unsigned item)const;
  bool available(Id,uint64_t)const;
  bool gather(const GatherNode&,uint64_t,uint64_t,Id actor=player_id);

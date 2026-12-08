@@ -28,7 +28,7 @@ int main(int argc,char** argv) {
     logistics.plans.push_back(gather);logistics.plans.push_back(pickup);logistics.plans.push_back(drop);
     Ledger cargo(logistics);
     CHECK(cargo.start_job(logistics,1,1));cargo.acquire(logistics,true,61,91,10003);cargo.finish(logistics,10003);
-    CHECK(cargo.quantity(10003,1)==3);CHECK(cargo.quantity(10004,1)==0);
+    CHECK(cargo.quantity(10003,1)==3);CHECK(cargo.quantity(10004,1)==0);CHECK(cargo.gather_count(1)==0);
     CHECK(cargo.start_job(logistics,181,2));CHECK(!cargo.start_job(logistics,181,3));
     std::ostringstream cs;cargo.write(cs);Ledger resumed;std::istringstream cr(cs.str());CHECK(resumed.read(cr,logistics,181));
     for(auto* l:{&cargo,&resumed}){l->acquire(logistics,true,241,91,10004);l->finish(logistics,10004);}
@@ -40,6 +40,17 @@ int main(int argc,char** argv) {
     for(const auto& [id,l]:cargo.lots())CHECK(l.quality==lot.quality);
     CHECK(cargo.balance(eco.vendor)==eco.vendor_silver&&cargo.balance(10004)==0);
     std::cout<<"PASS finite herb cargo / quality / capacity / deterministic restore\n";
+    Ledger knowledge(logistics);std::ostringstream oldKnowledge;knowledge.write(oldKnowledge);
+    Ledger oldLoaded;std::istringstream oldReader(oldKnowledge.str());CHECK(oldLoaded.read(oldReader,logistics,0));
+    std::ostringstream oldRoundtrip;oldLoaded.write(oldRoundtrip);CHECK(oldKnowledge.str()==oldRoundtrip.str());
+    CHECK(knowledge.gather(logistics.nodes[0],0,91));CHECK(knowledge.gather_count(1)==1);
+    CHECK(!knowledge.gather(logistics.nodes[0],0,91));CHECK(knowledge.gather_count(1)==1);
+    std::ostringstream known;knowledge.write(known);Ledger knownLoaded;std::istringstream knownReader(known.str());
+    CHECK(knownLoaded.read(knownReader,logistics,0));CHECK(knownLoaded.gather_count(1)==1);
+    std::ostringstream knownRoundtrip;knownLoaded.write(knownRoundtrip);CHECK(knownRoundtrip.str()==known.str());
+    auto corruptKnowledge=known.str();corruptKnowledge.replace(corruptKnowledge.find("SBKNOW1 "),std::string("SBKNOW1 1\n1 1\n").size(),"SBKNOW1 1\n1 2\n");
+    std::istringstream badKnowledge(corruptKnowledge);CHECK(!knownLoaded.read(badKnowledge,logistics,0));CHECK(knownLoaded.gather_count(1)==1);
+    std::cout<<"PASS committed player resource identification / old save compatibility / invalid progress rejection\n";
     CHECK(mix(0)==UINT64_C(0xe220a8397b1dcdaf));
     Session a(scene,42,91),b(scene,42,91),c(scene,42,92);
     CHECK(a.save()==b.save());CHECK(a.find(3)->x==c.find(3)->x);

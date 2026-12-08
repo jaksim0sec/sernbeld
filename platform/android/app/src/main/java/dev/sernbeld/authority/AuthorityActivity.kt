@@ -129,6 +129,12 @@ class AuthorityActivity: Activity() {
                         }
                         if(!shown&&owner==1){labels.add(label);actions.add(null)}
                     }
+                    val knowledge=data.optJSONArray("knowledge")
+                    if(knowledge!=null)for(i in 0 until knowledge.length()){
+                        val k=knowledge.getJSONArray(i)
+                        labels.add("Field knowledge · "+(names[k.getInt(0)]?:k.getInt(0).toString())+" · "+k.getLong(1)+" harvests · yield "+k.getInt(2)+"–"+k.getInt(3)+" · regrowth "+(k.getLong(4)/60)+"s")
+                        actions.add(null)
+                    }
                     if(labels.isEmpty()){labels.add("No items");actions.add(null)}
                     runOnUiThread{android.app.AlertDialog.Builder(this@AuthorityActivity).setTitle("Silver "+data.getInt("silver")+" · Inventory / Trade").setItems(labels.toTypedArray()){_,i->
                         val a=actions[i];if(a!=null)gl.queueEvent{renderer.message=if(Native.economyCommand(a[0],a[1],a[2],a[3],a[4],a[5]))"Trade complete" else "Trade rejected"}

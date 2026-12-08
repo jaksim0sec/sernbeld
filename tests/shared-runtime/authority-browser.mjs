@@ -157,13 +157,13 @@ try{
   await gather.waitFor({timeout:30000});await gather.click();
   await page.waitForFunction(()=>document.querySelector('#status').dataset.message==='Gathered',{},{timeout:30000});
   await page.getByRole('button',{name:'Inventory / Trade',exact:true}).click();
-  await page.waitForFunction(()=>document.querySelector('#economy-panel').textContent.includes('길뚝쑥'),{},{timeout:30000});
+  await page.waitForFunction(()=>document.querySelector('#economy-panel').textContent.includes('길뚝쑥')&&document.querySelector('#economy-panel').textContent.includes('Field knowledge'),{},{timeout:30000});
   await page.getByRole('button',{name:'Save',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('#status').dataset.message==='Saved',{},{timeout:30000});
   const inventorySave=await page.evaluate(()=>localStorage.getItem('sernbeld.authority.preview.v1.town.v9'));
   const inventoryHost=await open(scene);let marketSave;
   try{
-   assert(inventoryHost.restore(inventorySave));const v=inventoryHost.targets().find(t=>t.id===meta.economy.vendor);
+   assert(inventoryHost.restore(inventorySave));assert.equal(inventoryHost.economy().knowledge[0][1],1);const v=inventoryHost.targets().find(t=>t.id===meta.economy.vendor);
    marketSave=await relocateEconomy(open,scene,meta,inventoryHost,v.position.map(n=>Math.round(n*1000)),h=>h.economy().vendorReach===1);
   }finally{inventoryHost.close();}
   await loadSave(marketSave);

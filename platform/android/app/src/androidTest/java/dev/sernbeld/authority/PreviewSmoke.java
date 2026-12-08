@@ -228,6 +228,7 @@ public final class PreviewSmoke extends Instrumentation {
             String[] ledger=persisted.substring(persisted.indexOf("SBLEDGER2 ")).split("\\n");int wallets=Integer.parseInt(ledger[1]),lotOffset=2+wallets,lotCount=Integer.parseInt(ledger[lotOffset]);boolean found=false;
             for(int i=0;i<lotCount;i++){String[] r=ledger[lotOffset+1+i].split(" ");if(r.length==5&&r[1].equals("1")&&r[2].equals("1")&&Integer.parseInt(r[4])>=1)found=true;}
             if(!found)throw new AssertionError("Gathered lot not persisted");
+            if(!persisted.contains("SBKNOW1 1\n1 1\n"))throw new AssertionError("Committed gathering knowledge not persisted");
             writeTownSave(nearTownSave);click("Load");await(s->s.message.contains("nearby "+smith)&&s.message.contains("Restored"),"restore original smith");
             click("Interact");await(s->s.message.contains("Interacted: "+smith),"source dialogue UI");
             result.putString("stream","PASS Android actual gather UI and committed lot save\nPASS Android actual cross-region chunk eviction and reload: "+returned.message+"\nPASS Android named resident rendering, dialogue and actual V10 interior detail: "+named.message+"\nPASS Android original town corridor startup and movement\nPASS Android authored lab scene and ledge traversal\nPASS Android authority-contact IK and mantle: "+mantle.message+"\nPASS Android original starter tile\nPASS Android Activity / GLES draw / JNI / held touch / jump / local save and restore\n");
