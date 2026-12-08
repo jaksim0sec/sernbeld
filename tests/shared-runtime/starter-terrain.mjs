@@ -8,7 +8,13 @@ const host=await openAuthority(factory,read('scene.txt').toString(),read('world.
 try{
  let p=host.state();assert.equal(p[0],data.spawn[0]/1000);assert.equal(p[2],data.spawn[1]/1000);assert(Math.abs(p[1]-ref.reference[0][2])<.002);
  const start=p;
- for(let i=0;i<120;i++)p=host.step(1,0);
+ let maxDifference=0;
+ for(let i=0;i<120;i++){
+  p=host.step(1,0);const q=ref.route[i];maxDifference=Math.max(maxDifference,Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2]));
+  assert.equal(p[8],q[3],JSON.stringify({i,p,q}));
+ }
+ assert(maxDifference<.003,'original Player route difference '+maxDifference);
+ console.log('PASS original starter Player 120-tick route comparison',maxDifference);
  assert(Math.hypot(p[0]-start[0],p[2]-start[2])>2&&p[8]===1,JSON.stringify(p));
  // Independent triangle reference at the final state computed from the original
  // Float32 grid, not the rendered mesh or current C++ support result.

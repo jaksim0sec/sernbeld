@@ -24,7 +24,8 @@ const load=new Function('requestAnimationFrame','createPlayerStats','DODGE','dod
  `return async()=>{const region=createStarterRegion(SERNBELD);WorldCollision=createRuntimeCollisionBridge({query,inside,local,playerContact,roofInFoot,roofInOuter,roofSurfaceLocal,stairUV,stairMinV:STAIR_MIN_V,stairMaxV:STAIR_MAX_V});
  WorldCollision.setRegion(region.id);await generateWorld(region,()=>{});
  WorldCollision.terrain({heights:World.H,gridN:GRID_N,cell:CFG.cell,half:CFG.half});
- return {region,H:World.H,mask:World.mask,n:GRID_N,cell:CFG.cell,half:CFG.half,sample:heightfieldTriangle};};`
+ const bounds={center:[0,0,0],half:[BOUND,1000,BOUND]};WorldCollision.water({collisionId:region.id+':sea',bounds,contains:(x,z)=>sample(x,z)<CFG.seaLevel,surfaceAt:()=>CFG.seaLevel,bottomAt:sample});
+ return {region,H:World.H,mask:World.mask,n:GRID_N,cell:CFG.cell,half:CFG.half,sample:heightfieldTriangle,player:new Player()};};`
 ].join('\n'));
 const d=await load(queueMicrotask,createPlayerStats,DODGE,dodgeSpeed,followYawRate,framingYawRate,yawToward,createRuntimeCollisionBridge,createStarterRegion,stageWorldLocation,PAINTERLY_GLSL,PAINTERLY_WATER_GLSL,PAINTERLY_PROFILES,createPainterlyEnvironment)();
 assert.equal(d.region.id,'sernbeld-starter');assert.equal(d.cell,2.5);
@@ -98,5 +99,9 @@ const reference=[];
 for(let i=0;i<=40;i++)for(const [dx,dz] of [[i*.2,0],[0,i*.2],[-i*.2,0],[0,-i*.2]]){
  const x=data.spawn[0]/1000+dx,z=data.spawn[1]/1000+dz;reference.push([x,z,d.sample(x,z)]);
 }
-writeFileSync(new URL('reference.json',out),JSON.stringify({spawn,reference}));
+const player=d.player,route=[];
+player.teleport(data.spawn[0]/1000,data.spawn[1]/1000,0);
+const input={move:()=>({x:1,y:0,mag:1}),run:()=>false,consumeJump:()=>false};
+for(let i=0;i<120;i++){player.advance(1/60,input);route.push([player.pos.x,player.pos.y,player.pos.z,+player.onGround]);}
+writeFileSync(new URL('reference.json',out),JSON.stringify({spawn,reference,route}));
 console.log('PASS original starter tile',size*size,'height samples',faces.length,'authored V10 triangles',glb.length,'bytes');

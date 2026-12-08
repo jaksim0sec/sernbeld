@@ -72,19 +72,22 @@ function addMesh(name,p,color,source){
  solid(mantleObject.name,x,z,w,d,h,y-h/2,true);boxes.pop();
  const item=primitives.pop();addMesh(item.name,item.positions,item.color,1);
 }
-{
- const {shape,position}=curveObject,[x,y,z]=position,w=shape.width/2,p=[];
- for(let i=1;i<shape.sections.length;i++){
-  const [a,ha]=shape.sections[i-1],[b,hb]=shape.sections[i];
-  const A=[x+a,y+ha,z-w],B=[x+b,y+hb,z-w],C=[x+b,y+hb,z+w],D=[x+a,y+ha,z+w];
-  quad(p,A,D,C,B);
-  quad(p,A,B,[B[0],y,B[2]],[A[0],y,A[2]]);
-  quad(p,D,[D[0],y,D[2]],[C[0],y,C[2]],C);
- }
- const [last,h]=shape.sections.at(-1);
- quad(p,[x+last,y,z-w],[x+last,y+h,z-w],[x+last,y+h,z+w],[x+last,y,z+w]);
- addMesh(curveObject.name,p,colors.slope,2);
+// Execute the exact authoring geometry functions, including the legacy
+// Perlin-deformed rock and its nonuniform rotated world transform.
+const vendor=readFileSync(new URL('src/vendor/three-gltf.part.js',root),'utf8');
+const cut=(s,a,b)=>{const i=s.indexOf(a),j=s.indexOf(b,i);assert(i>=0&&j>i,a);return s.slice(i,j);};
+const noise=cut(region,'function mulberry32','function fbm');
+const geometries=new Function(vendor+'\n'+noise+'\n'+cut(src,'function rockGeometry(','function rockMaterial(')+'\n'+cut(src,'function renderedCollisionTriangles(','function curvedLabGeometry(')+'\nreturn {T:three_module_exports,rockGeometry,labProfileGeometry,renderedCollisionTriangles};')();
+const {T,rockGeometry,labProfileGeometry,renderedCollisionTriangles}=geometries;
+function authoredMesh(name,geometry,position,rotation,scale,color,source){
+ const o=new T.Mesh(geometry);o.position.set(...position);o.rotation.set(...rotation);o.scale.set(...scale);o.updateMatrixWorld(true);
+ addMesh(name,renderedCollisionTriangles(geometry,o.matrixWorld).flat(2),color,source);
+ geometry.dispose();
 }
+authoredMesh(curveObject.name,labProfileGeometry(curveObject.shape.sections,curveObject.shape.width),curveObject.position,[0,0,0],[1,1,1],colors.slope,2);
+const rock=new Function(cut(block,'const rock=','const rockObject=')+'return rock;')();
+authoredMesh('motion-lab-irregular-rock',rockGeometry(101+rock.v*17),[rock.x,rock.y,rock.z],[rock.tilt,rock.rot,rock.tilt*.6],[rock.s*1.15,rock.s,rock.s],colors.ledge,3);
+assert(faces.filter(f=>f[0]===3).length>40);
 const doc={asset:{version:'2.0',generator:'SERNBELD motion lab subset'},scene:0,scenes:[{nodes:[]}],nodes:[],meshes:[],materials:[],accessors:[],bufferViews:[],buffers:[{byteLength:0}]};
 const chunks=[];let offset=0;
 function attribute(a){
@@ -112,6 +115,6 @@ header.writeUInt32LE(0x46546c67);header.writeUInt32LE(2,4);header.writeUInt32LE(
 jh.writeUInt32LE(json.length);jh.writeUInt32LE(0x4e4f534a,4);bh.writeUInt32LE(bin.length);bh.writeUInt32LE(0x004e4942,4);
 const glb=Buffer.concat([header,jh,json,bh,bin]),data={version:6,source:'src/gameplay/gameplay.part.js#createMotionLabFixtures',sourceSha256:hash(block),glbSha256:hash(glb),spawn:[0,6000],boxes,patches,water,faces};
 const id=hash(JSON.stringify(data));mkdirSync(out,{recursive:true});writeFileSync(new URL('world.glb',out),glb);
-writeFileSync(new URL('scene.json',out),JSON.stringify({...data,identity:id,excluded:['irregular rock','training dummy','full production world']},null,2));
+writeFileSync(new URL('scene.json',out),JSON.stringify({...data,identity:id,excluded:['training dummy','full production world']},null,2));
 writeFileSync(new URL('scene.txt',out),[['SBSCENE6',id,glb.length,boxes.length].join(' '),...boxes.map(b=>b.join(' ')),'-90000 -90000 90000 3 3','0 0 0 0 0 0 0 0 0',String(water.length),...water.map(w=>w.join(' ')),[...data.spawn,patches.length].join(' '),...patches.map(p=>p.join(' ')),String(faces.length),...faces.map(f=>f.join(' '))].join('\n')+'\n');
 console.log('Source-derived motion lab',boxes.length,'boxes',patches.length,'patches',glb.length,'bytes',id);
