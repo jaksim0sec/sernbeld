@@ -23,7 +23,10 @@ internal class TownChunks(private val assets:AssetManager,manifest:org.json.JSON
     var error="";private set
     val count:Int get()=rows.count{it.vao!=0}
     val total:Int get()=rows.size
-    private fun release(r:Row){if(r.vao!=0){GL.glDeleteVertexArrays(1,intArrayOf(r.vao),0);GL.glDeleteBuffers(1,intArrayOf(r.vbo),0);r.vao=0;r.vbo=0;r.count=0}}
+    val wanted:Int get()=rows.count{it.wanted}
+    var loads=0;private set
+    var evictions=0;private set
+    private fun release(r:Row){if(r.vao!=0){GL.glDeleteVertexArrays(1,intArrayOf(r.vao),0);GL.glDeleteBuffers(1,intArrayOf(r.vbo),0);r.vao=0;r.vbo=0;r.count=0;evictions++}}
     fun resetContext(){pending?.second?.cancel(true);pending=null;for(r in rows){r.vao=0;r.vbo=0;r.count=0;r.wanted=false};error=""}
     fun close(){pending?.second?.cancel(true);worker.shutdownNow()}
     fun draw(x:Double,z:Double){
@@ -37,8 +40,9 @@ internal class TownChunks(private val assets:AssetManager,manifest:org.json.JSON
                     val ids=IntArray(1);GL.glGenVertexArrays(1,ids,0);r.vao=ids[0];GL.glBindVertexArray(r.vao)
                     GL.glGenBuffers(1,ids,0);r.vbo=ids[0];GL.glBindBuffer(GL.GL_ARRAY_BUFFER,r.vbo);GL.glBufferData(GL.GL_ARRAY_BUFFER,data.size*4,b,GL.GL_STATIC_DRAW)
                     GL.glEnableVertexAttribArray(0);GL.glVertexAttribPointer(0,3,GL.GL_FLOAT,false,24,0);GL.glEnableVertexAttribArray(1);GL.glVertexAttribPointer(1,3,GL.GL_FLOAT,false,24,12);r.count=data.size/6
+                    check(GL.glGetError()==GL.GL_NO_ERROR){"GL chunk upload failed"};loads++
                 }
-            }catch(e:Exception){error="Chunk "+r.id+": "+e.message}
+            }catch(e:Exception){release(r);error="Chunk "+r.id+": "+e.message}
             pending=null
         }}
         if(pending==null&&error.isEmpty()){

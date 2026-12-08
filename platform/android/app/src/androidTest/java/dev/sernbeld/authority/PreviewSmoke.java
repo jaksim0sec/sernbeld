@@ -105,6 +105,11 @@ public final class PreviewSmoke extends Instrumentation {
             byte[] b=new byte[16384];int n;while((n=in.read(b))>=0)out.write(b,0,n);return out.toByteArray();
         }
     }
+    private String nearTownSave,farTownSave;
+    private void writeTownSave(String save)throws Exception{
+        android.util.AtomicFile file=new android.util.AtomicFile(new java.io.File(getTargetContext().getFilesDir(),"authority-town-v6.save"));
+        java.io.FileOutputStream stream=file.startWrite();try{stream.write(save.getBytes(java.nio.charset.StandardCharsets.UTF_8));file.finishWrite(stream);}catch(Exception e){file.failWrite(stream);throw e;}
+    }
     private int prepareTownResidentSave()throws Exception{
         // Instrumentation-only fixture through the exact production parser.
         // The Activity subsequently consumes it through its ordinary Load UI.
@@ -115,10 +120,10 @@ public final class PreviewSmoke extends Instrumentation {
         int[] details=new int[nodes.length()];for(int i=0;i<details.length;i++)details[i]=nodes.getInt(i);
         int smith=0;for(int i=0;i<rows.length();i++){org.json.JSONObject t=rows.getJSONObject(i);if(t.getString("identity").equals("starter-smith-01"))smith=t.getInt("id");}
         if(smith==0)throw new AssertionError("Missing source smith");
-        Native n=Native.INSTANCE;double x=0,z=0;boolean found=false;
+        Native n=Native.INSTANCE;double x=0,z=0;boolean found=false;double[] targets=null;
         try{
             if(!n.init(scene.getBytes(java.nio.charset.StandardCharsets.UTF_8),glb,91,0,details))throw new AssertionError(n.error());
-            double[] snapshot=n.targets();for(int i=1;i<snapshot.length;i+=9)if((int)snapshot[i]==smith&&snapshot[i+8]>0){x=snapshot[i+2];z=snapshot[i+4];found=true;}
+            double[] snapshot=n.targets();targets=snapshot;for(int i=1;i<snapshot.length;i+=9)if((int)snapshot[i]==smith&&snapshot[i+8]>0){x=snapshot[i+2];z=snapshot[i+4];found=true;}
         }finally{n.close();}
         if(!found)throw new AssertionError("Source smith not visible at start");
         String save=null;int at=4+meta.getJSONArray("water").length();
@@ -135,10 +140,25 @@ public final class PreviewSmoke extends Instrumentation {
             if(!n.init(scene.getBytes(java.nio.charset.StandardCharsets.UTF_8),glb,91,0,details)||!n.restore(save)||n.nearby()!=smith)
                 throw new AssertionError("Relocated fixture cannot restore against original scene");
         }finally{n.close();}
-        android.util.AtomicFile file=new android.util.AtomicFile(new java.io.File(getTargetContext().getFilesDir(),"authority-town-v6.save"));
-        java.io.FileOutputStream stream=file.startWrite();try{stream.write(save.getBytes(java.nio.charset.StandardCharsets.UTF_8));file.finishWrite(stream);}catch(Exception e){file.failWrite(stream);throw e;}
-        return smith;
+        nearTownSave=save;
+        // Farthest actual visible authored target; no runtime teleport or
+        // altered authority contract. Save is restored in the original scene.
+        double farX=0,farZ=0,dist=0;
+        for(int i=1;i<targets.length;i+=9)if(targets[i+8]>0){double d=Math.hypot(targets[i+2]-x,targets[i+4]-z);if(d>dist){dist=d;farX=targets[i+2];farZ=targets[i+4];}}
+        if(dist<180)throw new AssertionError("No authored far source target");
+        String[] lines=scene.split("\\n",-1);lines[at]=Math.round(farX*1000)+" "+Math.round(farZ*1000)+" 0 1";
+        try{
+            if(!n.init(String.join("\n",lines).getBytes(java.nio.charset.StandardCharsets.UTF_8),glb,91,0,details))throw new AssertionError(n.error());
+            n.step(300,0,false,false);for(int i=0;i<60;i++)n.step(0,0,false,false);farTownSave=n.save();
+        }finally{n.close();}
+        try{
+            if(!n.init(scene.getBytes(java.nio.charset.StandardCharsets.UTF_8),glb,91,0,details)||!n.restore(farTownSave))
+                throw new AssertionError("Far fixture cannot restore against original scene");
+        }finally{n.close();}
+        writeTownSave(nearTownSave);return smith;
     }
+    private int metric(State s,String key){Matcher m=Pattern.compile(key+" (\\d+)").matcher(s.message);return m.find()?Integer.parseInt(m.group(1)):0;}
+    private boolean chunksSettled(State s){Matcher m=Pattern.compile("chunks (\\d+)/\\d+ wanted (\\d+)").matcher(s.message);return m.find()&&Integer.parseInt(m.group(1))>0&&m.group(1).equals(m.group(2));}
     @Override public void onStart() {
         Bundle result=new Bundle();int code=Activity.RESULT_CANCELED;
         try {
@@ -181,8 +201,15 @@ public final class PreviewSmoke extends Instrumentation {
             await(s->s.tick>=2&&s.message.startsWith("Original town corridor"),"town cold startup");
             click("Load");
             State named=await(s->s.message.contains("nearby "+smith)&&s.message.matches(".* / residents [1-4] /.*")&&s.message.matches(".* / interior [12] detail [1-9][0-9]*.*"),"original resident model and actual V10 interior detail upload");
+            final State settled=await(this::chunksSettled,"smith region chunks settled");
+            final int oldEvicted=metric(settled,"evicted");
+            writeTownSave(farTownSave);click("Load");
+            State far=await(s->Math.hypot(s.x-settled.x,s.z-settled.z)>145&&metric(s,"evicted")>oldEvicted&&chunksSettled(s),"actual far region chunk eviction");
+            final int farLoads=metric(far,"loaded");
+            writeTownSave(nearTownSave);click("Load");
+            State returned=await(s->s.message.contains("nearby "+smith)&&metric(s,"loaded")>farLoads&&chunksSettled(s),"actual returning region chunk reload");
             click("Interact");await(s->s.message.contains("Interacted: "+smith),"source dialogue UI");
-            result.putString("stream","PASS Android named resident rendering, dialogue and actual V10 interior detail: "+named.message+"\nPASS Android original town corridor startup and movement\nPASS Android authored lab scene and ledge traversal\nPASS Android authority-contact IK and mantle: "+mantle.message+"\nPASS Android original starter tile\nPASS Android Activity / GLES draw / JNI / held touch / jump / local save and restore\n");
+            result.putString("stream","PASS Android actual cross-region chunk eviction and reload: "+returned.message+"\nPASS Android named resident rendering, dialogue and actual V10 interior detail: "+named.message+"\nPASS Android original town corridor startup and movement\nPASS Android authored lab scene and ledge traversal\nPASS Android authority-contact IK and mantle: "+mantle.message+"\nPASS Android original starter tile\nPASS Android Activity / GLES draw / JNI / held touch / jump / local save and restore\n");
             code=Activity.RESULT_OK;
         }catch(Throwable e){result.putString("stream","FAIL "+e.toString()+"\n");}
         finally{

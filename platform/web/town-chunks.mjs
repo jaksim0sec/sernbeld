@@ -1,13 +1,13 @@
 // Only one asynchronous load at once. Release GL and CPU geometry/material
 // ownership on distance exit. Collision always belongs to C++.
 export function createTownChunks(Loader,scene,host,content,manifest){
- const rows=manifest.map(c=>({...c,object:null,wanted:false}));let loading=false,disposed=false,failed='';
+ const rows=manifest.map(c=>({...c,object:null,wanted:false}));let loading=false,disposed=false,failed='',loads=0,evictions=0;
  const release=o=>{o.removeFromParent();const geos=new Set(),mats=new Set();o.traverse(n=>{if(n.isMesh){geos.add(n.geometry);for(const m of Array.isArray(n.material)?n.material:[n.material])mats.add(m);}});for(const g of geos)g.dispose();for(const m of mats)m.dispose();};
  return {
-  get count(){return rows.filter(r=>r.object).length;},get total(){return rows.length;},get error(){return failed;},
+  get count(){return rows.filter(r=>r.object).length;},get total(){return rows.length;},get error(){return failed;},get loads(){return loads;},get evictions(){return evictions;},get ids(){return rows.filter(r=>r.object).map(r=>r.id).join(',');},get wanted(){return rows.filter(r=>r.wanted).length;},
   update(p){
    if(disposed)return;
-   for(const r of rows){r.wanted=host.chunk(r.bounds,!!r.object);if(!r.wanted&&r.object){release(r.object);r.object=null;}}
+   for(const r of rows){r.wanted=host.chunk(r.bounds,!!r.object);if(!r.wanted&&r.object){release(r.object);r.object=null;evictions++;}}
    if(loading||failed)return;
    const dist=r=>Math.hypot(Math.max(0,r.bounds[0]-p[0],p[0]-r.bounds[2]),Math.max(0,r.bounds[1]-p[2],p[2]-r.bounds[3]));
    const next=rows.filter(r=>r.wanted&&!r.object).sort((a,b)=>dist(a)-dist(b))[0];if(!next)return;
@@ -18,7 +18,7 @@ export function createTownChunks(Loader,scene,host,content,manifest){
     if(sha!==next.sha256)throw Error('Chunk digest '+next.id);
     const model=await new Promise((ok,no)=>new Loader().parse(bytes,'',ok,no));
     if(disposed||!next.wanted){release(model.scene);return;}
-    next.object=model.scene;scene.add(next.object);
+    next.object=model.scene;scene.add(next.object);loads++;
    })().catch(e=>{failed=String(e);console.error(e);}).finally(()=>{loading=false;});
   },
   dispose(){disposed=true;for(const r of rows)if(r.object){release(r.object);r.object=null;}}

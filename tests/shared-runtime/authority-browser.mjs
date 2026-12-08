@@ -103,7 +103,7 @@ try{
   const meta=JSON.parse(readFileSync(resolve(dir,'scene.json'),'utf8'));
   const base=await openAuthority(factory,scene,glb,{secret:[91,0]});
   const smith=meta.targets.find(t=>t.identity==='starter-smith-01');
-  const row=base.targets().find(t=>t.id===smith.id);base.close();assert(row.visible);
+  const available=base.targets().filter(t=>t.visible),row=available.find(t=>t.id===smith.id);base.close();assert(row.visible);
   let fixture;
   for(const [dx,dz] of [[0,0],[.8,0],[-.8,0],[0,.8],[0,-.8]]){
    const lines=scene.split('\n');lines[4+meta.water.length]=[Math.round((row.position[0]+dx)*1000),Math.round((row.position[2]+dz)*1000),0,1].join(' ');
@@ -122,6 +122,25 @@ try{
   await page.getByRole('button',{name:'Load',exact:true}).click();
   try{await page.waitForFunction(id=>{const d=document.querySelector('#status').dataset;return d.ready==='true'&&Number(d.residents)>0&&Number(d.nearby)===id&&Number(d.interior)>0&&d.detailResident==='1'&&Number(d.chunks)>0;},smith.id,{timeout:90000});}
   catch(e){console.error('Near-resident runtime state',JSON.stringify(await state()),await status.textContent(),errors);throw e;}
+  // Exercise real render eviction/reload. Select an existing source
+  // target far enough that at least one smith-side chunk becomes unwanted.
+  const readIds=()=>status.evaluate(e=>(e.dataset.chunkIds||'').split(',').filter(Boolean));
+  await page.waitForFunction(()=>{const d=document.querySelector('#status').dataset;return Number(d.chunks)>0&&d.chunks===d.chunkWanted;},{},{timeout:90000});
+  const beforeIds=await readIds(),before=await state();
+  const distance=(b,p)=>Math.hypot(Math.max(0,b[0]-p[0],p[0]-b[2]),Math.max(0,b[1]-p[2],p[2]-b[3]));
+  const far=available.slice().sort((a,b)=>Math.hypot(b.position[0]-row.position[0],b.position[2]-row.position[2])-Math.hypot(a.position[0]-row.position[0],a.position[2]-row.position[2])).find(t=>beforeIds.some(id=>distance(meta.renderChunks.find(c=>c.id===id).bounds,t.position)>155));
+  assert(far,'No authored far target for eviction test');
+  const distantScene=scene.split('\n');distantScene[4+meta.water.length]=[Math.round(far.position[0]*1000),Math.round(far.position[2]*1000),0,1].join(' ');
+  const distant=await openAuthority(factory,distantScene.join('\n'),glb,{secret:[91,0]});let farSave;
+  try{distant.step(.3,0);for(let i=0;i<60;i++)distant.step(0,0);farSave=distant.save();}finally{distant.close();}
+  const verify=await openAuthority(factory,scene,glb,{secret:[91,0]});try{assert(verify.restore(farSave));assert(Math.hypot(verify.state()[0]-row.position[0],verify.state()[2]-row.position[2])>145);}finally{verify.close();}
+  const loadSave=async save=>{await page.evaluate(s=>localStorage.setItem('sernbeld.authority.preview.v1.town.v6',s),save);await page.getByRole('button',{name:'Load',exact:true}).click();};
+  await loadSave(farSave);
+  await page.waitForFunction(({x,z,evictions})=>{const d=document.querySelector('#status').dataset;return Math.hypot(Number(d.x)-x,Number(d.z)-z)<1&&Number(d.chunkEvictions)>evictions&&d.chunks===d.chunkWanted;},{x:far.position[0],z:far.position[2],evictions:before.chunkEvictions},{timeout:90000});
+  const farIds=await readIds(),removed=beforeIds.filter(id=>!farIds.includes(id));assert(removed.length>0);
+  const farState=await state();await loadSave(fixture);
+  await page.waitForFunction(({id,removed,loads})=>{const d=document.querySelector('#status').dataset,ids=d.chunkIds.split(',');return Number(d.nearby)===id&&removed.some(r=>ids.includes(r))&&Number(d.chunkLoads)>loads&&d.chunks===d.chunkWanted;},{id:smith.id,removed,loads:farState.chunkLoads},{timeout:90000});
+  console.log('PASS Chromium actual cross-region chunk eviction and reload',JSON.stringify({before:before.chunks,far:farState.chunks,reloaded:(await readIds()).filter(id=>removed.includes(id)),evictions:(await state()).chunkEvictions}));
   await page.getByRole('button',{name:'Interact · '+smith.name,exact:true}).click();
   assert((await page.locator('#town-dialogue').textContent()).includes(smith.line));
   console.log('PASS Chromium named resident rendering, source dialogue and actual interior detail upload',JSON.stringify(await state()));
