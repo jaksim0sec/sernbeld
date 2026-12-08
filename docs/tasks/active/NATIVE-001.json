@@ -6,12 +6,14 @@
   "scope": [
     "native/android",
     ".github/workflows/native-android-research.yml",
-    "docs/tasks/active/NATIVE-001.md"
+    "docs/tasks/active/NATIVE-001.md",
+    "native/shared-runtime",
+    ".github/workflows/shared-runtime-research.yml"
   ],
   "contracts": [
     "docs/contracts/CHARACTER_RIG.md",
     "docs/validation/VALIDATION_POLICY.md"
   ],
   "dependencies": [],
-  "next": "NATIVE-001/T1: device diagnostic handoff; port registered continuous collision and traversal. Then T2 canonical GPU asset export/render. See CI evidence."
+  "next": "NATIVE-001/T1: verify desktop/WASM ordered candidate parity and ARM64 compilation; measure realistic BVH workload and transfer overhead before expansion."
 }
