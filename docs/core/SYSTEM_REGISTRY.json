@@ -153,14 +153,24 @@
           "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47970596533 (16afbc3; fixture command succeeded)"
         },
         {
-          "criterion": "Web WASM preview command bridge and actual browser",
-          "result": "NOT RUN",
-          "evidence": "new CI and browser evaluation pending"
+          "criterion": "Web WASM preview command bridge and packaging",
+          "result": "PASS",
+          "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47971081757 (dc574db); repeated at c78f9db"
         },
         {
-          "criterion": "Android JNI/ARM64 diagnostic APK and device execution",
+          "criterion": "Actual browser rendering/touch",
           "result": "NOT RUN",
-          "evidence": "new CI job; device pending"
+          "evidence": "preview artifact available; actual browser smoke pending"
+        },
+        {
+          "criterion": "Android APK build",
+          "result": "FAIL",
+          "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47971230119 SDK setup requested obsolete tools package; compile skipped; fix follows"
+        },
+        {
+          "criterion": "Android device execution",
+          "result": "NOT RUN",
+          "evidence": "requires APK and device"
         }
       ]
     },

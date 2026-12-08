@@ -42,5 +42,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T1: verify latest authority bridge and Android APK build, actual browser/device preview execution, and complete legacy movement semantics/parity. T1 remains PARTIAL."
+  "next": "SHARED-001/T1: verify Android SDK fix/APK, actual browser/device execution and legacy movement semantics. Native/WASM and Web command bridge/packaging PASS; prior APK setup FAIL retained."
 }
