@@ -18,14 +18,23 @@ try{
  // Explicit body collision marker, not a replacement character asset.
  const marker=new T.Mesh(new T.CylinderGeometry(.35,.35,1.72,24,1,true),new T.MeshBasicMaterial({color:0xffdd88,wireframe:true}));scene.add(marker);
  const targets=town?(await checked(new URL('scene.json',content)).then(r=>r.json())).targets:[];
- const residentMarkers=[];
- for(const t of targets.filter(t=>t.kind===4)){
-  const m=new T.Mesh(new T.CylinderGeometry(.35,.35,1.72,16,1,true),new T.MeshBasicMaterial({color:0x7fd6e8,wireframe:true}));m.position.set(t.position[0]/1000,t.position[1]/1000+.86,t.position[2]/1000);scene.add(m);residentMarkers.push(m);
+ const residents=town?host.targets().filter(t=>t.kind===4):[];
+ const residentViews=new Map();let residentLoading=false;
+ const studioModule=world?await import('./studio-preview.mjs'):null;
+ // At most two near-resident presentation rigs. Identity/position is owned by
+ // C++; default clothed appearance is temporary until the resident profile port.
+ async function updateResidents(p,dt){
+  const nearby=residents.filter(t=>Math.hypot(t.position[0]-p[0],t.position[2]-p[2])<25).sort((a,b)=>Math.hypot(a.position[0]-p[0],a.position[2]-p[2])-Math.hypot(b.position[0]-p[0],b.position[2]-p[2])).slice(0,2);
+  for(const [id,v] of residentViews)if(!nearby.some(t=>t.id===id)){v.actor.dispose();v.actor.group.removeFromParent();residentViews.delete(id);}
+  for(const t of nearby){const v=residentViews.get(t.id);if(v)v.update([...t.position,p[3],0,0,0,0,1,100,0,0,0],dt);}
+  if(!residentLoading){const t=nearby.find(t=>!residentViews.has(t.id));if(t){residentLoading=true;try{
+    const v=await studioModule.openStudioPreview(T,scene,host);v.update([...t.position,p[3],0,0,0,0,1,100,0,0,0],0);residentViews.set(t.id,v);
+   }finally{residentLoading=false;}}}
  }
  const interaction=document.createElement('button');interaction.textContent='Interact';interaction.disabled=true;interaction.hidden=!town;document.querySelector('#actions').append(interaction);
  const dialogue=document.createElement('div');Object.assign(dialogue.style,{whiteSpace:'pre-line',background:'#17221dee',color:'white',position:'fixed',left:'12px',right:'12px',bottom:'145px',padding:'14px',display:'none'});document.body.append(dialogue);
  dialogue.onclick=()=>dialogue.style.display='none';interaction.onclick=()=>{const result=host.interact(host.nearby());if(result){dialogue.textContent=result;dialogue.style.display='block';}};
- const studio=world?await (await import('./studio-preview.mjs')).openStudioPreview(T,scene,host):null;
+ const studio=world?await studioModule.openStudioPreview(T,scene,host):null;
  marker.visible=!studio;
  let orbitYaw=.56,orbitPitch=-.4,drag=null;
  render.domElement.style.touchAction='none';render.domElement.onpointerdown=e=>{render.domElement.setPointerCapture(e.pointerId);drag=[e.pointerId,e.clientX,e.clientY];};
@@ -43,8 +52,8 @@ try{
    const pose=studio?.update(p,frameDt)??0;
    marker.position.set(p[0],p[1]+.86,p[2]);const view=host.camera(orbitYaw,orbitPitch,innerWidth/Math.max(1,innerHeight),frameDt);camera.position.set(...view.slice(0,3));camera.lookAt(...view.slice(3,6));if(studio)studio.actor.group.visible=!view[7];else marker.visible=!view[7];
    if(render.domElement.clientWidth!==innerWidth||render.domElement.clientHeight!==innerHeight){render.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();}
-   if(town){const id=host.nearby(),target=targets.find(t=>t.id===id);interaction.disabled=!target;interaction.textContent=target?'Interact · '+target.name:'Interact';if(!target)dialogue.style.display='none';}
-   render.render(scene,camera);Object.assign(status.dataset,{ready:'true',rig:String(studio?.actor.bones.length??0),clothed:String(studio?1:0),pose:String(pose),ik:String(studio?.contactCount??0),meshes:String(meshes),tick:String(p[3]),x:String(p[0]),y:String(p[1]),z:String(p[2]),ground:String(p[8]),swim:String(p[10]),slide:String(p[11]),mantle:String(p[12]),sp:String(p[9]),drawCalls:String(render.info.render.calls),boom:String(view[6]),message});status.textContent=label+' · C++/WASM · '+(p[12]===2?'climb':p[12]?'mantle':p[11]?'slide':p[10]?'swim':p[8]?'ground':'air')+'\n'+p.slice(0,3).map(n=>n.toFixed(2)).join(', ')+' | SP '+p[9].toFixed(1)+' | tick '+p[3]+' | '+message;
+   if(town){updateResidents(p,frameDt).catch(e=>{message='Resident presentation: '+String(e);});const id=host.nearby(),target=targets.find(t=>t.id===id);interaction.disabled=!target;interaction.textContent=target?'Interact · '+target.name:'Interact';if(!target)dialogue.style.display='none';}
+   render.render(scene,camera);Object.assign(status.dataset,{ready:'true',rig:String(studio?.actor.bones.length??0),clothed:String(studio?1:0),pose:String(pose),residents:String(residentViews.size),ik:String(studio?.contactCount??0),meshes:String(meshes),tick:String(p[3]),x:String(p[0]),y:String(p[1]),z:String(p[2]),ground:String(p[8]),swim:String(p[10]),slide:String(p[11]),mantle:String(p[12]),sp:String(p[9]),drawCalls:String(render.info.render.calls),boom:String(view[6]),message});status.textContent=label+' · C++/WASM · '+(p[12]===2?'climb':p[12]?'mantle':p[11]?'slide':p[10]?'swim':p[8]?'ground':'air')+'\n'+p.slice(0,3).map(n=>n.toFixed(2)).join(', ')+' | SP '+p[9].toFixed(1)+' | tick '+p[3]+' | '+message;
    requestAnimationFrame(frame);
   }catch(e){status.dataset.ready='false';status.textContent=String(e);host.close();}
  }

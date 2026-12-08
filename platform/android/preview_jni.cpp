@@ -78,6 +78,9 @@ extern "C" JNIEXPORT jdoubleArray JNICALL Java_dev_sernbeld_authority_Native_cam
 extern "C" JNIEXPORT jfloatArray JNICALL Java_dev_sernbeld_authority_Native_vertices(JNIEnv* e,jobject){
     auto a=e->NewFloatArray(static_cast<jsize>(vertices.size()));if(a)e->SetFloatArrayRegion(a,0,static_cast<jsize>(vertices.size()),vertices.data());return a;
 }
+extern "C" JNIEXPORT jdoubleArray JNICALL Java_dev_sernbeld_authority_Native_targets(JNIEnv* e,jobject){
+    const auto* p=sb_targets();if(!p)return nullptr;auto count=jsize(1+5*p[0]);auto a=e->NewDoubleArray(count);if(a)e->SetDoubleArrayRegion(a,0,count,p);return a;
+}
 extern "C" JNIEXPORT jint JNICALL Java_dev_sernbeld_authority_Native_nearby(JNIEnv*,jobject){return jint(sb_nearby());}
 extern "C" JNIEXPORT jstring JNICALL Java_dev_sernbeld_authority_Native_interact(JNIEnv* e,jobject,jint id){auto state=sb_state();if(!state)return nullptr;const auto* s=sb_interact(1,uint32_t(state[3]),uint32_t(id));return s?e->NewStringUTF(s):nullptr;}
 extern "C" JNIEXPORT jstring JNICALL Java_dev_sernbeld_authority_Native_save(JNIEnv* e,jobject){const auto* s=sb_save();return s?e->NewStringUTF(s):nullptr;}

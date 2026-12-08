@@ -24,6 +24,7 @@ object Native {
     external fun init(scene: ByteArray, glb: ByteArray, low: Int, high: Int): Boolean
     external fun step(x: Int,z: Int,run: Boolean,jump: Boolean): DoubleArray?
     external fun state(): DoubleArray?
+    external fun targets(): DoubleArray?
     external fun nearby(): Int
     external fun interact(id:Int): String?
     external fun save(): String?
@@ -126,6 +127,9 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
     private var aspect=1.0
     private var program=0;private var vao=0;private var vbo=0
     private var studio:StudioPresentation?=null
+    private var residentStudio:StudioPresentation?=null
+    private var residents=emptyList<DoubleArray>()
+    private var visibleResidents=0
     private var sceneCount=0;private var markerCount=0
     private var ready=false
     private var firstFrame=true
@@ -165,7 +169,13 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
             GL.glEnableVertexAttribArray(0);GL.glVertexAttribPointer(0,3,GL.GL_FLOAT,false,24,0)
             GL.glEnableVertexAttribArray(1);GL.glVertexAttribPointer(1,3,GL.GL_FLOAT,false,24,12)
             GL.glEnable(GL.GL_DEPTH_TEST);GL.glClearColor(.60f,.69f,.67f,1f)
-            studio=if(world)StudioPresentation(read("lab/studio-preview.bin")) else null
+            val poseData=if(world)read("lab/studio-preview.bin") else null
+            studio=poseData?.let{StudioPresentation(it)}
+            residentStudio=if(town)poseData?.let{StudioPresentation(it)} else null
+            if(town){
+                val r=Native.targets()?:error("Missing town targets")
+                residents=(0 until r[0].toInt()).map{r.copyOfRange(1+5*it,6+5*it)}.filter{it[1]==4.0}
+            }
             p=Native.state()?:error(Native.error());ready=true
         }catch(e:Exception){Native.close();sessionReady=false;status("Authority initialization failed: "+e.message)}
     }
@@ -185,11 +195,16 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
         val loc=GL.glGetUniformLocation(program,"mvp");val mode=GL.glGetUniformLocation(program,"diagnostic")
         GL.glUniform1i(mode,0);GL.glUniformMatrix4fv(loc,1,false,mvp,0);GL.glDrawArrays(GL.GL_TRIANGLES,0,sceneCount)
         if(camera[7]==0.0){if(studio!=null)studio!!.draw(mvp,p,frameDt,if(p[12]>0)Native.contacts() else null) else {mvp.copyInto(markerMvp);Matrix.translateM(markerMvp,0,x,y,z);GL.glUniform1i(mode,1);GL.glUniformMatrix4fv(loc,1,false,markerMvp,0);GL.glDrawArrays(GL.GL_LINES,sceneCount,markerCount)}}
+        visibleResidents=0
+        residentStudio?.let{model->
+            val near=residents.filter{hypot(it[2]-p[0],it[4]-p[2])<25}.sortedBy{hypot(it[2]-p[0],it[4]-p[2])}.take(2)
+            for((i,r) in near.withIndex()){val state=doubleArrayOf(r[2],r[3],r[4],p[3],0.0,0.0,0.0,0.0,1.0,100.0,0.0,0.0,0.0);model.draw(mvp,state,if(i==0)frameDt else 0.0,null);visibleResidents++}
+        }
         if(firstFrame){
             firstFrame=false
             val error=GL.glGetError()
             if(error!=GL.GL_NO_ERROR){ready=false;status("Authority GL draw failed: "+error);return}
         }
-        if(now>nextStatus){status(((if(town)"Original town corridor" else if(starter)"Original starter terrain / V10 plot" else if(lab)"Original motion-lab subset" else "Original V10 geometry")+" / C++ authority / "+(if(p[12]==2.0)"climb" else if(p[12]>0)"mantle" else if(p[11]>0)"slide" else if(p[10]>0)"swim" else "ground/air")+(if(studio!=null)" / Studio 47 bones "+studio!!.meshCount+" meshes / IK "+studio!!.contactCount+" err "+String.format(java.util.Locale.ROOT,"%.3f",studio!!.contactError) else "")+" | pos %.2f %.2f %.2f | tick %.0f | SP %.1f | %s").format(java.util.Locale.ROOT,x,y,z,p[3],p[9],message));nextStatus=now+250_000_000L}
+        if(now>nextStatus){status(((if(town)"Original town corridor" else if(starter)"Original starter terrain / V10 plot" else if(lab)"Original motion-lab subset" else "Original V10 geometry")+" / C++ authority / "+(if(p[12]==2.0)"climb" else if(p[12]>0)"mantle" else if(p[11]>0)"slide" else if(p[10]>0)"swim" else "ground/air")+(if(studio!=null)" / Studio 47 bones "+studio!!.meshCount+" meshes / IK "+studio!!.contactCount+" err "+String.format(java.util.Locale.ROOT,"%.3f",studio!!.contactError) else "")+(if(town)" / residents "+visibleResidents+" / nearby "+Native.nearby() else "")+" | pos %.2f %.2f %.2f | tick %.0f | SP %.1f | %s").format(java.util.Locale.ROOT,x,y,z,p[3],p[9],message));nextStatus=now+250_000_000L}
     }
 }

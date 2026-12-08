@@ -27,6 +27,7 @@ export async function openAuthority(factory,scene,glb,{seed=[42,0],secret}={}) {
          !wasm._sb_step(1,p[3],Math.round(x*1000),Math.round(z*1000),(+run)|((+jump)<<1)))throw Error('Rejected move');
       return state();
     },
+    targets(){if(closed)throw Error('closed');const p=wasm._sb_targets();if(!p)throw Error('targets unavailable');const i=p/8,n=wasm.HEAPF64[i];return Array.from({length:n},(_,k)=>{const j=i+1+5*k;return {id:wasm.HEAPF64[j],kind:wasm.HEAPF64[j+1],position:Array.from(wasm.HEAPF64.subarray(j+2,j+5))};});},
     nearby(){if(closed)throw Error('closed');return wasm._sb_nearby();},
     interact(id){if(closed)throw Error('closed');const p=wasm._sb_interact(1,state()[3],id);return p?wasm.UTF8ToString(p):null;},
     save(){if(closed)throw Error('closed');return wasm.UTF8ToString(wasm._sb_save());},
