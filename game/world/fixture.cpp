@@ -8,7 +8,7 @@ namespace sb {
 bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
     Scene s; std::string tag; unsigned n=0;
     auto fail=[&](int line){if(diagnostic)*diagnostic="scene "+tag+" rejected at fixture.cpp:"+std::to_string(line)+", count="+std::to_string(n)+", grid="+std::to_string(s.terrain.nx)+"x"+std::to_string(s.terrain.nz)+", faces="+std::to_string(s.mesh.faces.size())+", targets="+std::to_string(s.targets.size())+", schedules="+std::to_string(s.schedules.size());return false;};
-    if(!(in>>tag>>s.content>>s.asset_bytes>>n) || (tag!="SBSCENE1"&&tag!="SBSCENE2"&&tag!="SBSCENE3"&&tag!="SBSCENE4"&&tag!="SBSCENE5"&&tag!="SBSCENE6"&&tag!="SBSCENE7"&&tag!="SBSCENE8"&&tag!="SBSCENE9"&&tag!="SBSCENE10"&&tag!="SBSCENE11") ||
+    if(!(in>>tag>>s.content>>s.asset_bytes>>n) || (tag!="SBSCENE1"&&tag!="SBSCENE2"&&tag!="SBSCENE3"&&tag!="SBSCENE4"&&tag!="SBSCENE5"&&tag!="SBSCENE6"&&tag!="SBSCENE7"&&tag!="SBSCENE8"&&tag!="SBSCENE9"&&tag!="SBSCENE10"&&tag!="SBSCENE11"&&tag!="SBSCENE12") ||
        s.content.size()!=64 || s.content.find_first_not_of("0123456789abcdef")!=std::string::npos ||
        s.asset_bytes<20 || s.asset_bytes>32u*1024*1024 || (tag=="SBSCENE1"&&n==0) || n>256) return fail(__LINE__);
     for(unsigned i=0;i<n;++i) {
@@ -17,13 +17,13 @@ bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
         const std::int32_t vals[]={b.minx,b.miny,b.minz,b.maxx,b.maxy,b.maxz};
         for(auto v:vals) if(v < -1000000 || v > 1000000) return fail(__LINE__);
         if(b.minx>=b.maxx||b.miny>=b.maxy||b.minz>=b.maxz) return fail(__LINE__);
-        if((tag=="SBSCENE3"||tag=="SBSCENE4"||tag=="SBSCENE5"||tag=="SBSCENE6"||tag=="SBSCENE7"||tag=="SBSCENE8"||tag=="SBSCENE9"||(tag=="SBSCENE10"||tag=="SBSCENE11"))&&!(in>>b.climbable))return fail(__LINE__);
+        if((tag=="SBSCENE3"||tag=="SBSCENE4"||tag=="SBSCENE5"||tag=="SBSCENE6"||tag=="SBSCENE7"||tag=="SBSCENE8"||tag=="SBSCENE9"||(tag=="SBSCENE10"||(tag=="SBSCENE11"||tag=="SBSCENE12")))&&!(in>>b.climbable))return fail(__LINE__);
         s.boxes.push_back(b);
     }
-    if(tag=="SBSCENE2"||tag=="SBSCENE3"||tag=="SBSCENE4"||tag=="SBSCENE5"||tag=="SBSCENE6"||tag=="SBSCENE7"||tag=="SBSCENE8"||tag=="SBSCENE9"||(tag=="SBSCENE10"||tag=="SBSCENE11")){
+    if(tag=="SBSCENE2"||tag=="SBSCENE3"||tag=="SBSCENE4"||tag=="SBSCENE5"||tag=="SBSCENE6"||tag=="SBSCENE7"||tag=="SBSCENE8"||tag=="SBSCENE9"||(tag=="SBSCENE10"||(tag=="SBSCENE11"||tag=="SBSCENE12"))){
         auto& t=s.terrain;
         if(!(in>>t.x>>t.z>>t.cell>>t.nx>>t.nz)||t.cell<10||t.cell>100000||
-           t.nx<2||t.nz<2||t.nx>((tag=="SBSCENE10"||tag=="SBSCENE11")?256u:128u)||t.nz>((tag=="SBSCENE10"||tag=="SBSCENE11")?256u:128u)||std::uint64_t(t.nx)*t.nz>((tag=="SBSCENE10"||tag=="SBSCENE11")?65536u:8192u)||
+           t.nx<2||t.nz<2||t.nx>((tag=="SBSCENE10"||(tag=="SBSCENE11"||tag=="SBSCENE12"))?256u:128u)||t.nz>((tag=="SBSCENE10"||(tag=="SBSCENE11"||tag=="SBSCENE12"))?256u:128u)||std::uint64_t(t.nx)*t.nz>((tag=="SBSCENE10"||(tag=="SBSCENE11"||tag=="SBSCENE12"))?65536u:8192u)||
            t.x< -1000000||t.z< -1000000||std::int64_t(t.x)+std::int64_t(t.nx-1)*t.cell>1000000||
            std::int64_t(t.z)+std::int64_t(t.nz-1)*t.cell>1000000)return fail(__LINE__);
         for(std::uint32_t i=0;i<t.nx*t.nz;++i){std::int32_t h;if(!(in>>h)||h< -1000000||h>1000000)return fail(__LINE__);t.heights.push_back(h);}
@@ -33,9 +33,9 @@ bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
             w.minx>=w.maxx||w.minz>=w.maxz||w.surface< -1000000||w.surface>1000000)return fail(__LINE__);
             s.water.push_back(w);}
     }
-    if(tag=="SBSCENE4"||tag=="SBSCENE5"||tag=="SBSCENE6"||tag=="SBSCENE7"||tag=="SBSCENE8"||tag=="SBSCENE9"||(tag=="SBSCENE10"||tag=="SBSCENE11")){
+    if(tag=="SBSCENE4"||tag=="SBSCENE5"||tag=="SBSCENE6"||tag=="SBSCENE7"||tag=="SBSCENE8"||tag=="SBSCENE9"||(tag=="SBSCENE10"||(tag=="SBSCENE11"||tag=="SBSCENE12"))){
         if(!(in>>s.spawn_x>>s.spawn_z>>n)||n>128||s.spawn_x< -1000000||s.spawn_x>1000000||s.spawn_z< -1000000||s.spawn_z>1000000)return fail(__LINE__);
-        if((tag=="SBSCENE7"||tag=="SBSCENE8"||tag=="SBSCENE9"||(tag=="SBSCENE10"||tag=="SBSCENE11"))&&!(in>>s.bounded))return fail(__LINE__);
+        if((tag=="SBSCENE7"||tag=="SBSCENE8"||tag=="SBSCENE9"||(tag=="SBSCENE10"||(tag=="SBSCENE11"||tag=="SBSCENE12")))&&!(in>>s.bounded))return fail(__LINE__);
         if(s.bounded){const auto& t=s.terrain;const auto maxx=std::int64_t(t.x)+std::int64_t(t.nx-1)*t.cell,maxz=std::int64_t(t.z)+std::int64_t(t.nz-1)*t.cell;
             if(s.spawn_x<t.x+350||s.spawn_x>maxx-350||s.spawn_z<t.z+350||s.spawn_z>maxz-350)return fail(__LINE__);}
         for(unsigned i=0;i<n;++i){
@@ -47,17 +47,17 @@ bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
             s.patches.push_back(p);
         }
     }
-    if(tag=="SBSCENE5"||tag=="SBSCENE6"||tag=="SBSCENE7"||tag=="SBSCENE8"||tag=="SBSCENE9"||(tag=="SBSCENE10"||tag=="SBSCENE11")){
+    if(tag=="SBSCENE5"||tag=="SBSCENE6"||tag=="SBSCENE7"||tag=="SBSCENE8"||tag=="SBSCENE9"||(tag=="SBSCENE10"||(tag=="SBSCENE11"||tag=="SBSCENE12"))){
         if(!(in>>n)||n>100000)return fail(__LINE__);s.mesh.faces.reserve(n);
         for(unsigned i=0;i<n;++i){
             MeshFace f{};if(!(in>>f.source>>f.support)||!f.source)return fail(__LINE__);
-            if((tag=="SBSCENE6"||tag=="SBSCENE7"||tag=="SBSCENE8"||tag=="SBSCENE9"||(tag=="SBSCENE10"||tag=="SBSCENE11"))&&!(in>>f.traverse))return fail(__LINE__);
+            if((tag=="SBSCENE6"||tag=="SBSCENE7"||tag=="SBSCENE8"||tag=="SBSCENE9"||(tag=="SBSCENE10"||(tag=="SBSCENE11"||tag=="SBSCENE12")))&&!(in>>f.traverse))return fail(__LINE__);
             for(auto& point:f.points)for(auto& c:point){std::int32_t mm;if(!(in>>mm)||mm< -1000000||mm>1000000)return fail(__LINE__);c=mm/1000.;}
             s.mesh.faces.push_back(f);
         }
         if(!s.mesh.build())return fail(__LINE__);
     }
-    if(tag=="SBSCENE8"||tag=="SBSCENE9"||(tag=="SBSCENE10"||tag=="SBSCENE11")){
+    if(tag=="SBSCENE8"||tag=="SBSCENE9"||(tag=="SBSCENE10"||(tag=="SBSCENE11"||tag=="SBSCENE12"))){
         if(!(in>>n)||n>512||!s.bounded)return fail(__LINE__);
         std::set<std::string> names;
         for(unsigned i=0;i<n;++i){
@@ -70,7 +70,7 @@ bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
             s.targets.push_back(std::move(t));
         }
     }
-    if(tag=="SBSCENE9"||(tag=="SBSCENE10"||tag=="SBSCENE11")){
+    if(tag=="SBSCENE9"||(tag=="SBSCENE10"||(tag=="SBSCENE11"||tag=="SBSCENE12"))){
         if(!(in>>n)||n>512)return fail(__LINE__);
         std::set<std::uint32_t> ids;
         for(unsigned i=0;i<n;++i){
@@ -103,7 +103,7 @@ bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
         }
         if(ids.size()!=std::count_if(s.targets.begin(),s.targets.end(),[](const auto& t){return t.kind==4;}))return fail(__LINE__);
     }
-    if(tag=="SBSCENE11"){
+    if((tag=="SBSCENE11"||tag=="SBSCENE12")){
         auto& c=s.economy;
         if(!(in>>c.vendor>>c.worker>>c.player_silver>>c.vendor_silver>>c.worker_silver>>c.value[1]>>c.value[2]>>c.product_price)||c.vendor==c.worker||c.player_silver>10000||c.vendor_silver>10000||c.worker_silver>10000||!c.value[1]||!c.value[2]||c.value[1]>1000||c.value[2]>1000||!c.product_price||c.product_price>1000)return fail(__LINE__);
         auto named=[&](Id id,const char* name){return std::any_of(s.targets.begin(),s.targets.end(),[&](const auto& t){return t.id==id&&t.kind==4&&t.identity==name;});};
@@ -117,6 +117,30 @@ bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
         auto work=[&](Id id){for(const auto& r:s.schedules)if(r.id==id)for(const auto& e:r.events)if(e.mode==2)return e.route.back();return std::array<int32_t,3>{};};
         const auto vendor=work(c.vendor),end=c.route.back();
         if(c.route.front()!=work(c.worker)||std::hypot(double(vendor[0])-end[0],double(vendor[2])-end[2])>4000||c.travel_ticks>21600)return fail(__LINE__);
+        c.register_primary();
+        if(tag=="SBSCENE12"){
+            c.item_count=6;unsigned count=0;
+            if(!(in>>c.value[3]>>c.value[4]>>c.value[5]>>c.value[6]>>count)||count<1||count>32)return fail(__LINE__);
+            for(unsigned i=3;i<=6;++i)if(!c.value[i]||c.value[i]>1000)return fail(__LINE__);
+            auto resident=[&](Id id){return std::any_of(s.targets.begin(),s.targets.end(),[&](const auto& t){return t.id==id&&t.kind==4;});};
+            for(unsigned i=0;i<count;++i){
+                ProductionPlan plan;unsigned points=0;
+                if(!(in>>plan.actor>>plan.peer>>plan.node>>plan.kind>>plan.input>>plan.output>>plan.price>>plan.capital>>plan.product_price>>plan.work_ticks>>points)||!resident(plan.actor)||plan.actor==c.vendor||plan.actor==plan.peer||plan.kind>3||plan.input>6||!plan.output||plan.output>6||plan.price>2000||plan.capital>10000||plan.product_price>1000||plan.work_ticks>3600||!points||points>4096)return fail(__LINE__);
+                for(unsigned k=0;k<points;++k){std::array<int32_t,3> a{};if(!point(a))return fail(__LINE__);uint64_t length=0;if(k){const auto b=plan.route.back();length=std::llround(std::hypot(double(a[0])-b[0],double(a[2])-b[2]));if(!length||length>400000)return fail(__LINE__);length+=plan.distance.back();}plan.route.push_back(a);plan.distance.push_back(length);}
+                plan.travel_ticks=(plan.distance.back()*tick_hz+2249)/2250;
+                if(plan.route.front()!=work(plan.actor)||plan.travel_ticks>21600||(!plan.travel_ticks&&plan.kind!=3))return fail(__LINE__);
+                const auto dst=plan.route.back();
+                if(plan.kind==0||plan.kind==2){
+                    if(!resident(plan.peer)||!plan.input||plan.node||std::hypot(double(work(plan.peer)[0])-dst[0],double(work(plan.peer)[2])-dst[2])>4000)return fail(__LINE__);
+                    if(plan.kind==0&&(!plan.price||plan.input==plan.output||!plan.product_price))return fail(__LINE__);
+                    if(plan.kind==2&&plan.price)return fail(__LINE__);
+                }else if(plan.kind==1){
+                    auto node=std::find_if(c.nodes.begin(),c.nodes.end(),[&](const auto& g){return g.id==plan.node;});
+                    if(node==c.nodes.end()||node->item!=plan.output||plan.peer||plan.input||plan.price||std::hypot(double(node->p[0])-dst[0],double(node->p[2])-dst[2])>2600)return fail(__LINE__);
+                }else if(plan.peer||plan.node||!plan.input||plan.input==plan.output||plan.travel_ticks||!plan.work_ticks||!plan.product_price)return fail(__LINE__);
+                c.plans.push_back(std::move(plan));
+            }
+        }
     }
     in>>std::ws;if(!in.eof()) return fail(__LINE__);
     out=std::move(s);return true;

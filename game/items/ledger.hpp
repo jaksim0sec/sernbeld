@@ -11,22 +11,38 @@
 namespace sb {
 // Immutable original definitions: 1 mugwort, 2 mushroom, 3 dried mugwort.
 struct GatherNode {Id id=0;unsigned item=0;std::array<int32_t,3> p{};unsigned min=0,max=0;uint64_t respawn=0;};
+// One reusable execution contract. 0=purchase+craft, 1=harvest,
+ // 2=first delivery, 3=local craft. Routes are immutable source geometry.
+struct ProductionPlan {
+ Id actor=0,peer=0,node=0;unsigned kind=0,input=0,output=0,price=0,capital=0,product_price=0;
+ uint64_t work_ticks=0,travel_ticks=0;
+ std::vector<std::array<int32_t,3>> route;
+ std::vector<uint64_t> distance;
+};
 struct EconomyConfig {
  Id vendor=0,worker=0;unsigned player_silver=0,vendor_silver=0,worker_silver=0;
- std::array<unsigned,4> value{};unsigned product_price=0;
+ std::array<unsigned,7> value{};unsigned product_price=0;
+ std::vector<ProductionPlan> plans;
+ unsigned item_count=3;
  std::vector<GatherNode> nodes;
  std::vector<std::array<int32_t,3>> route;
  std::vector<uint64_t> distance;uint64_t travel_ticks=0;
  bool enabled()const{return vendor!=0;}
+ void register_primary();
+ unsigned quote(Id actor,unsigned item,bool buy)const;
+ bool producer(Id actor)const;
 };
 struct Lot {uint32_t id=0;Id owner=0;unsigned item=0,quality=0,quantity=0;};
 struct Harvest {uint64_t ready=0,count=0;};
+struct ProductionJob {unsigned plan=0;uint64_t start=0;unsigned stage=0;};
 class Ledger {
  uint32_t serial_=1,revision_=0;
  std::map<Id,unsigned> wallets_;
  std::map<uint32_t,Lot> lots_;
  std::map<Id,Harvest> harvests_;
- uint64_t job_=0;unsigned stage_=0;
+ Id primary_=0;unsigned item_count_=3;bool extended_=false;
+ std::map<Id,ProductionJob> jobs_;
+ std::map<Id,uint64_t> produced_;
  bool add(Id,unsigned,unsigned,unsigned);
  bool take(uint32_t,unsigned);
  bool transfer(uint32_t,Id,unsigned,unsigned);
@@ -38,14 +54,18 @@ public:
  unsigned balance(Id)const;
  const auto& lots()const{return lots_;}
  const auto& harvests()const{return harvests_;}
- uint64_t job()const{return job_;}
- unsigned stage()const{return stage_;}
+ uint64_t job()const{return job(primary_).start;}
+ unsigned stage()const{return job(primary_).stage;}
+ ProductionJob job(Id actor)const;
+ const auto& jobs()const{return jobs_;}
+ uint64_t produced(Id actor)const;
+ unsigned quantity(Id actor,unsigned item)const;
  bool available(Id,uint64_t)const;
- bool gather(const GatherNode&,uint64_t,uint64_t);
+ bool gather(const GatherNode&,uint64_t,uint64_t,Id actor=player_id);
  bool trade(const EconomyConfig&,Id,bool,uint32_t,unsigned,unsigned);
- bool start_job(const EconomyConfig&,uint64_t);
- void acquire(const EconomyConfig&,bool);
- void finish(const EconomyConfig&);
+ bool start_job(const EconomyConfig&,uint64_t,unsigned plan=0);
+ void acquire(const EconomyConfig&,bool,uint64_t tick=0,uint64_t seed=0,Id actor=0);
+ void finish(const EconomyConfig&,Id actor=0);
  void write(std::ostream&)const;
  bool read(std::istream&,const EconomyConfig&,uint64_t);
 };

@@ -3,18 +3,32 @@
 #include <set>
 namespace sb {
 namespace {constexpr unsigned cap=1000000;constexpr uint32_t max_lots=4096;}
-Ledger::Ledger(const EconomyConfig& c){
+void EconomyConfig::register_primary(){
+ if(!plans.empty()||!enabled())return;
+ ProductionPlan p;p.actor=worker;p.peer=vendor;p.input=1;p.output=3;p.price=value[1]*2;p.capital=worker_silver;p.product_price=product_price;p.travel_ticks=travel_ticks;p.route=route;p.distance=distance;plans.push_back(std::move(p));
+}
+unsigned EconomyConfig::quote(Id actor,unsigned item,bool buy)const{
+ if(actor==vendor&&item>=1&&item<=2)return value[item]*(buy?2:1);
+ if(!buy)return 0;
+ for(const auto& p:plans)if(p.actor==actor&&p.output==item&&p.product_price)return p.product_price;
+ return 0;
+}
+bool EconomyConfig::producer(Id actor)const{return std::any_of(plans.begin(),plans.end(),[&](const auto& p){return p.actor==actor;});}
+Ledger::Ledger(const EconomyConfig& c):primary_(c.worker),item_count_(c.item_count),extended_(c.plans.size()>1){
  if(!c.enabled())return;
  wallets_={{player_id,c.player_silver},{c.vendor,c.vendor_silver},{c.worker,c.worker_silver}};
+ for(const auto& p:c.plans){wallets_.emplace(p.actor,p.capital);if(p.peer)wallets_.emplace(p.peer,0);}
  for(const auto& n:c.nodes)harvests_.emplace(n.id,Harvest{});
 }
+ProductionJob Ledger::job(Id actor)const{auto i=jobs_.find(actor);return i==jobs_.end()?ProductionJob{}:i->second;}
+uint64_t Ledger::produced(Id actor)const{auto i=produced_.find(actor);return i==produced_.end()?0:i->second;}
 unsigned Ledger::balance(Id id)const{auto i=wallets_.find(id);return i==wallets_.end()?0:i->second;}
+unsigned Ledger::quantity(Id id,unsigned item)const{unsigned q=0;for(const auto& [k,l]:lots_)if(l.owner==id&&l.item==item)q+=l.quantity;return q;}
 bool Ledger::available(Id id,uint64_t tick)const{auto i=harvests_.find(id);return i!=harvests_.end()&&tick>=i->second.ready;}
 bool Ledger::add(Id owner,unsigned item,unsigned quality,unsigned qty){
- if(!wallets_.count(owner)||item<1||item>3||quality>100||!qty||qty>cap)return false;
+ if(!wallets_.count(owner)||item<1||item>item_count_||quality>100||!qty||qty>cap)return false;
  for(auto& [id,l]:lots_)if(l.owner==owner&&l.item==item&&l.quality==quality){
-  if(l.quantity>cap-qty)return false;
-  l.quantity+=qty;return true;
+  if(l.quantity>cap-qty)return false;l.quantity+=qty;return true;
  }
  if(lots_.size()>=max_lots||serial_==UINT32_MAX)return false;
  auto id=serial_++;lots_.emplace(id,Lot{id,owner,item,quality,qty});return true;
@@ -31,65 +45,102 @@ bool Ledger::transfer(uint32_t id,Id buyer,unsigned qty,unsigned price){
  wallets_[buyer]-=unsigned(cost);wallets_[l.owner]+=unsigned(cost);return true;
 }
 const Lot* Ledger::stock(Id owner,unsigned item)const{for(const auto& [id,l]:lots_)if(l.owner==owner&&l.item==item)return &l;return nullptr;}
-bool Ledger::gather(const GatherNode& n,uint64_t tick,uint64_t seed){
- if(revision_==UINT32_MAX||!available(n.id,tick)||tick>UINT64_MAX-n.respawn)return false;
+bool Ledger::gather(const GatherNode& n,uint64_t tick,uint64_t seed,Id actor){
+ if(revision_>=UINT32_MAX-100||!available(n.id,tick)||tick>UINT64_MAX-n.respawn)return false;
  auto draft=*this;auto& h=draft.harvests_.at(n.id);
  if(h.count>=UINT64_MAX/2)return false;
  auto amount=n.min+unsigned(random_at(seed,n.id,5,h.count*2)%(n.max-n.min+1));
  auto quality=unsigned(random_at(seed,n.id,5,h.count*2+1)%101);
- if(!draft.add(player_id,n.item,quality,amount))return false;
+ if(!draft.add(actor,n.item,quality,amount))return false;
  h.ready=tick+n.respawn;++h.count;++draft.revision_;*this=std::move(draft);return true;
 }
 bool Ledger::trade(const EconomyConfig& c,Id npc,bool buy,uint32_t id,unsigned qty,unsigned price){
- if(revision_>=UINT32_MAX-2||!qty||qty>cap)return false;
+ if(revision_>=UINT32_MAX-100||!qty||qty>cap)return false;
  auto it=lots_.find(id);if(it==lots_.end())return false;auto l=it->second;
- unsigned expected=0;
- if(npc==c.vendor&&l.item<=2)expected=c.value[l.item]*(buy?2:1);
- else if(npc==c.worker&&buy&&l.item==3)expected=c.product_price;
- else return false;
- if(price!=expected||l.owner!=(buy?npc:player_id))return false;
+ unsigned expected=c.quote(npc,l.item,buy);
+ if(!expected||price!=expected||l.owner!=(buy?npc:player_id))return false;
  auto draft=*this;if(!draft.transfer(id,buy?player_id:npc,qty,price))return false;
  ++draft.revision_;*this=std::move(draft);return true;
 }
-bool Ledger::start_job(const EconomyConfig& c,uint64_t tick){
- if(job_||!tick||revision_>=UINT32_MAX-2||!c.travel_ticks||!stock(c.vendor,1)||stock(c.worker,1)||stock(c.worker,3)||balance(c.worker)<c.value[1]*2)return false;
- job_=tick;stage_=0;++revision_;return true;
+bool Ledger::start_job(const EconomyConfig& c,uint64_t tick,unsigned index){
+ if(index>=c.plans.size()||!tick||revision_>=UINT32_MAX-100)return false;
+ const auto& p=c.plans[index];if(job(p.actor).start)return false;
+ // Source marketplace pickup slots are exclusive. Serialize visits to
+ // the same peer, but allow independent farm and craft routes concurrently.
+ for(const auto& [actor,j]:jobs_){const auto& other=c.plans[j.plan];if(p.peer&&p.peer==other.peer)return false;}
+ if(p.kind==0){
+  if(!stock(p.peer,p.input)||stock(p.actor,p.input)||stock(p.actor,p.output)||balance(p.actor)<p.price)return false;
+ }else if(p.kind==1){
+  if(stock(p.actor,p.output)||!available(p.node,tick))return false;
+ }else if(p.kind==2){
+  if(!stock(p.actor,p.input)||stock(p.peer,p.input)||stock(p.peer,p.output)||produced(p.peer))return false;
+ }else if(p.kind==3){
+  if(!stock(p.actor,p.input)||stock(p.actor,p.output))return false;
+ }else return false;
+ jobs_[p.actor]={index,tick,p.kind==3?1u:0u};++revision_;return true;
 }
-void Ledger::acquire(const EconomyConfig& c,bool present){
- if(!job_||stage_!=0)return;
+void Ledger::acquire(const EconomyConfig& c,bool present,uint64_t tick,uint64_t seed,Id actor){
+ if(!actor)actor=primary_;
+ auto j=job(actor);if(!j.start||j.stage)return;const auto& p=c.plans[j.plan];
  auto draft=*this;
- if(present){const auto* l=draft.stock(c.vendor,1);if(l){auto purchase=draft;if(purchase.transfer(l->id,c.worker,1,c.value[1]*2))draft=std::move(purchase);}}
- draft.stage_=1;if(draft.revision_!=UINT32_MAX)++draft.revision_;*this=std::move(draft);
-}
-void Ledger::finish(const EconomyConfig& c){
- if(!job_||stage_!=1)return;
- auto draft=*this;
- if(const auto* input=draft.stock(c.worker,1)){
-  const auto id=input->id,quality=input->quality;auto production=draft;
-  if(!draft.stock(c.worker,3)&&production.take(id,1)&&production.add(c.worker,3,quality,1))draft=std::move(production);
+ if(present){
+  if(p.kind==0){const auto* l=draft.stock(p.peer,p.input);if(l){auto purchase=draft;if(purchase.transfer(l->id,p.actor,1,p.price))draft=std::move(purchase);}}
+  if(p.kind==1){const auto n=std::find_if(c.nodes.begin(),c.nodes.end(),[&](const auto& x){return x.id==p.node;});if(n!=c.nodes.end())draft.gather(*n,tick,seed,p.actor);}
+  if(p.kind==2&&!draft.stock(p.peer,p.input)&&!draft.stock(p.peer,p.output)&&!draft.produced(p.peer)){
+   const auto* l=draft.stock(p.actor,p.input);if(l){auto delivery=draft;if(delivery.transfer(l->id,p.peer,1,0))draft=std::move(delivery);}
+  }
  }
- draft.job_=0;draft.stage_=0;if(draft.revision_!=UINT32_MAX)++draft.revision_;*this=std::move(draft);
+ draft.jobs_.at(actor).stage=1;++draft.revision_;*this=std::move(draft);
+}
+void Ledger::finish(const EconomyConfig& c,Id actor){
+ if(!actor)actor=primary_;
+ auto j=job(actor);if(!j.start||!j.stage)return;const auto& p=c.plans[j.plan];
+ auto draft=*this;
+ if((p.kind==0||p.kind==3)&&!draft.stock(actor,p.output)){
+  if(const auto* input=draft.stock(actor,p.input)){
+   const auto id=input->id,quality=input->quality;auto production=draft;
+   if(production.take(id,1)&&production.add(actor,p.output,quality,1)&&production.produced(actor)<UINT64_MAX){++production.produced_[actor];draft=std::move(production);}
+  }
+ }
+ draft.jobs_.erase(actor);++draft.revision_;*this=std::move(draft);
 }
 void Ledger::write(std::ostream& out)const{
- out<<"SBLEDGER1 "<<serial_<<" "<<revision_<<" "<<job_<<" "<<stage_<<"\n";
+ // Preserve the old SBSCENE11 ledger serialization for that historical fixture.
+ if(extended_)out<<"SBLEDGER2 "<<serial_<<" "<<revision_<<"\n";
+ else out<<"SBLEDGER1 "<<serial_<<" "<<revision_<<" "<<job()<<" "<<stage()<<"\n";
  out<<wallets_.size()<<"\n";for(const auto& [id,v]:wallets_)out<<id<<" "<<v<<"\n";
  out<<lots_.size()<<"\n";for(const auto& [id,l]:lots_)out<<id<<" "<<l.owner<<" "<<l.item<<" "<<l.quality<<" "<<l.quantity<<"\n";
  out<<harvests_.size()<<"\n";for(const auto& [id,h]:harvests_)out<<id<<" "<<h.ready<<" "<<h.count<<"\n";
+ if(extended_){
+  out<<jobs_.size()<<"\n";for(const auto& [id,j]:jobs_)out<<id<<" "<<j.plan<<" "<<j.start<<" "<<j.stage<<"\n";
+  out<<produced_.size()<<"\n";for(const auto& [id,count]:produced_)out<<id<<" "<<count<<"\n";
+ }
 }
 bool Ledger::read(std::istream& in,const EconomyConfig& c,uint64_t tick){
  Ledger d(c);std::string tag;size_t n=0;
- if(!(in>>tag>>d.serial_>>d.revision_>>d.job_>>d.stage_)||tag!="SBLEDGER1"||!d.serial_||d.stage_>1||(!d.job_&&d.stage_)||d.job_>tick)return false;
- if(d.job_&&(!c.travel_ticks||tick-d.job_>=2*c.travel_ticks||d.stage_!=unsigned(tick-d.job_>=c.travel_ticks)))return false;
+ if(!(in>>tag>>d.serial_>>d.revision_)||tag!=(d.extended_?"SBLEDGER2":"SBLEDGER1")||!d.serial_)return false;
+ auto valid_job=[&](Id actor,const ProductionJob& j){
+  if(j.plan>=c.plans.size()||!j.start||j.start>tick||j.stage>1)return false;
+  const auto& p=c.plans[j.plan];const auto elapsed=tick-j.start;
+  return actor==p.actor&&elapsed<2*p.travel_ticks+p.work_ticks&&j.stage==unsigned(elapsed>=p.travel_ticks);
+ };
+ if(!d.extended_){ProductionJob j;if(!(in>>j.start>>j.stage)||(!j.start&&j.stage))return false;if(j.start){if(!valid_job(c.worker,j))return false;d.jobs_.emplace(c.worker,j);}}
  if(!(in>>n)||n!=d.wallets_.size())return false;
- std::set<Id> seen;uint64_t total=0;
+ std::set<Id> seen;uint64_t total=0,expected=0;for(auto [id,v]:d.wallets_)expected+=v;
  for(size_t i=0;i<n;++i){Id id;unsigned v;if(!(in>>id>>v)||!d.wallets_.count(id)||!seen.insert(id).second||v>cap)return false;d.wallets_[id]=v;total+=v;}
- if(total!=uint64_t(c.player_silver)+c.vendor_silver+c.worker_silver)return false;
+ if(total!=expected)return false;
  if(!(in>>n)||n>max_lots)return false;
  std::set<std::array<uint64_t,3>> unique;
- for(size_t i=0;i<n;++i){Lot l;if(!(in>>l.id>>l.owner>>l.item>>l.quality>>l.quantity)||!l.id||l.id>=d.serial_||!d.wallets_.count(l.owner)||l.item<1||l.item>3||l.quality>100||!l.quantity||l.quantity>cap||!unique.insert({l.owner,l.item,l.quality}).second||!d.lots_.emplace(l.id,l).second)return false;}
+ for(size_t i=0;i<n;++i){Lot l;if(!(in>>l.id>>l.owner>>l.item>>l.quality>>l.quantity)||!l.id||l.id>=d.serial_||!d.wallets_.count(l.owner)||l.item<1||l.item>d.item_count_||l.quality>100||!l.quantity||l.quantity>cap||!unique.insert({l.owner,l.item,l.quality}).second||!d.lots_.emplace(l.id,l).second)return false;}
  if(!(in>>n)||n!=d.harvests_.size())return false;
  seen.clear();
  for(size_t i=0;i<n;++i){Id id;Harvest h;if(!(in>>id>>h.ready>>h.count)||!d.harvests_.count(id)||!seen.insert(id).second||(!h.count)!=(!h.ready)||h.count>UINT64_MAX/2)return false;auto node=std::find_if(c.nodes.begin(),c.nodes.end(),[&](const auto& x){return x.id==id;});if(node==c.nodes.end()||(h.count&&(h.ready<node->respawn||h.ready-node->respawn>tick)))return false;d.harvests_[id]=h;}
+ if(d.extended_){
+  if(!(in>>n)||n>c.plans.size())return false;std::set<Id> peers;
+  for(size_t i=0;i<n;++i){Id actor;ProductionJob j;if(!(in>>actor>>j.plan>>j.start>>j.stage)||!valid_job(actor,j)||!d.jobs_.emplace(actor,j).second)return false;auto peer=c.plans[j.plan].peer;if(peer&&!peers.insert(peer).second)return false;}
+  if(!(in>>n)||n>c.plans.size())return false;
+  for(size_t i=0;i<n;++i){Id actor;uint64_t count;if(!(in>>actor>>count)||!count||!c.producer(actor)||!d.produced_.emplace(actor,count).second)return false;}
+ }
  *this=std::move(d);return true;
 }
 }

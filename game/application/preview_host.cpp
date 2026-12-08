@@ -109,13 +109,23 @@ extern "C" const char* sb_economy(){
  if(!session||!session->scene().economy.enabled())return nullptr;
  const auto& c=session->scene().economy;const auto& l=session->ledger();
  const auto* vendor=session->interact(sb::player_id,session->tick(),c.vendor);const auto* worker=session->interact(sb::player_id,session->tick(),c.worker);
- const bool workerOpen=worker&&session->target_view(*worker).mode==2;
+ const bool workerOpen=worker&&session->target_view(*worker).mode==2&&!l.job(c.worker).start;
  std::ostringstream o;o<<"{\"vendorReach\":"<<(vendor?1:0)<<",\"workerReach\":"<<workerOpen<<",\"revision\":"<<l.revision()<<",\"silver\":"<<l.balance(sb::player_id)<<",\"gather\":"<<session->nearby_gather()<<",\"vendor\":"<<c.vendor<<",\"worker\":"<<c.worker<<",\"job\":"<<(l.job()?1:0)<<",\"nodes\":[";
  bool comma=false;for(const auto& n:c.nodes){if(comma)o<<",";comma=true;o<<"["<<n.id<<","<<n.item<<","<<n.p[0]<<","<<n.p[1]<<","<<n.p[2]<<","<<l.available(n.id,session->tick())<<"]";}
+ o<<"],\"offers\":[";comma=false;
+ for(const auto& t:session->scene().targets){
+  if(t.id!=c.vendor&&!c.producer(t.id))continue;
+  const auto* near=session->interact(sb::player_id,session->tick(),t.id);
+  const bool reach=near&&(t.id==c.vendor||(session->target_view(t).mode==2&&!l.job(t.id).start));
+  for(unsigned item=1;item<=c.item_count;++item){auto buy=c.quote(t.id,item,true),sell=c.quote(t.id,item,false);if(!buy&&!sell)continue;
+   if(comma)o<<",";comma=true;o<<"["<<t.id<<","<<item<<","<<buy<<","<<sell<<","<<reach<<"]";}
+ }
+ o<<"],\"jobs\":[";comma=false;
+ for(const auto& [actor,j]:l.jobs()){if(comma)o<<",";comma=true;o<<"["<<actor<<","<<j.plan<<","<<j.stage<<"]";}
  o<<"],\"lots\":[";comma=false;
  for(const auto& [id,r]:l.lots()){
   if(comma)o<<",";comma=true;
-  unsigned price=r.item<=2?c.value[r.item]*(r.owner==c.vendor?2:1):c.product_price;
+  unsigned price=r.owner==sb::player_id?c.quote(c.vendor,r.item,false):c.quote(r.owner,r.item,true);
   o<<"["<<id<<","<<r.owner<<","<<r.item<<","<<r.quality<<","<<r.quantity<<","<<price<<"]";
  }
  o<<"]}";economy_buffer=o.str();return economy_buffer.c_str();
