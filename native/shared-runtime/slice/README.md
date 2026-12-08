@@ -43,3 +43,5 @@ Serve repo root over HTTP, open /native/shared-runtime/slice/index.html. WASD or
 
 ## Adoption gates
 Keep dependency only if measured benefit and reduced maintenance outweigh build/shader/platform/FFI cost. Compare browser native JS versus QuickJS and future data/C++ path on real gameplay traces; separate parsing/initialization, simulation, copies, rendering and GC; measure p50/p95 on S22, and binary size/raw+compressed, heap/RSS and GPU allocation. Renderer candidate comparison and audio remain research, not installed by default. Require exact behavior, original materials/rig and browser authoring workflow before production rollout.
+
+The same trace also records direct JS (Node/V8) vs embedded QuickJS/WASM per-step p50/p95, including WASM boundary/state copies. This is an un-warmed diagnostic trace, not a mobile benchmark. Script/JSON are NUL-terminated by the C++ host for QuickJS, including JNI input.

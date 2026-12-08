@@ -69,11 +69,13 @@ extern "C" int slice_init(const char* script,size_t script_len,const char* scene
  JS_SetMemoryLimit(rt,48*1024*1024);JS_SetMaxStackSize(rt,512*1024);
  JS_SetInterruptHandler(rt,interrupt,nullptr);ctx=JS_NewContext(rt);if(!ctx)return fail("context allocation");
  // Trusted repository-authored code only. No OS, std, network or browser bindings.
- budget(5000);JSValue loaded=JS_Eval(ctx,script,script_len,"movement.js",JS_EVAL_TYPE_GLOBAL);
+ // QuickJS requires a NUL sentinel even when explicit source length is supplied. JNI byte arrays do not provide one.
+ std::string scriptText(script,script_len),sceneText(scene,scene_len);
+ budget(5000);JSValue loaded=JS_Eval(ctx,scriptText.c_str(),scriptText.size(),"movement.js",JS_EVAL_TYPE_GLOBAL);
  if(JS_IsException(loaded))return exception();JS_FreeValue(ctx,loaded);
  JSValue global=JS_GetGlobalObject(ctx),reset=JS_GetPropertyStr(ctx,global,"sbReset");
  step_fn=JS_GetPropertyStr(ctx,global,"sbStep");JS_FreeValue(ctx,global);
- JSValue arg=JS_ParseJSON(ctx,scene,scene_len,"scene.json");if(JS_IsException(arg)){JS_FreeValue(ctx,reset);return exception();}
+ JSValue arg=JS_ParseJSON(ctx,sceneText.c_str(),sceneText.size(),"scene.json");if(JS_IsException(arg)){JS_FreeValue(ctx,reset);return exception();}
  budget(1000);JSValue result=JS_Call(ctx,reset,JS_UNDEFINED,1,&arg);JS_FreeValue(ctx,arg);JS_FreeValue(ctx,reset);
  return snapshot(result);
 }
