@@ -1,0 +1,29 @@
+#pragma once
+#include "engine/entity/registry.hpp"
+#include "game/contracts/authority.hpp"
+#include "game/world/fixture.hpp"
+#include <string>
+#include <map>
+#include <utility>
+namespace sb {
+class Session {
+    Scene scene_;
+    std::uint64_t seed_,secret_,tick_=0,revision_=0,next_id_=4;
+    Registry entities_;
+    std::map<std::pair<Id,std::uint32_t>,std::uint64_t> counters_;
+    void mark(Entity);
+public:
+    Session(Scene scene,std::uint64_t world_seed,std::uint64_t private_seed);
+    std::uint64_t tick() const {return tick_;}
+    Revision revision() const {return revision_;}
+    const Entity* find(Id id) const {return entities_.find(id);}
+    std::vector<Entity> changes(Revision after) const {return entities_.changes(after);}
+    Result step(Move);
+    // Trusted world systems only; not part of the untrusted host command ABI.
+    Id spawn_fixture(std::int32_t x,std::int32_t z);
+    bool erase_fixture(Id);
+    std::uint64_t draw(Id,std::uint32_t domain);
+    std::string save() const;
+    bool restore(const std::string&);
+};
+}

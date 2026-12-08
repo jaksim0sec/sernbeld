@@ -58,3 +58,29 @@ jobs:
         with:
           name: shared-runtime-android-arm64
           path: native/shared-runtime/build/arm64/libsernbeld_query.so
+
+  authority:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: '3.1.64'
+      - run: node content/worlds/prepare-authority.mjs
+      - run: |
+          set -euo pipefail
+          cmake -S . -B native/shared-runtime/build/authority-native -DCMAKE_BUILD_TYPE=Release
+          cmake --build native/shared-runtime/build/authority-native --target authority_fixture --parallel
+          native/shared-runtime/build/authority-native/authority_fixture native/shared-runtime/build/authority-content | tee native/shared-runtime/build/authority-native.txt
+          emcmake cmake -S . -B native/shared-runtime/build/authority-wasm -DCMAKE_BUILD_TYPE=Release
+          cmake --build native/shared-runtime/build/authority-wasm --target authority_fixture --parallel
+          node native/shared-runtime/build/authority-wasm/authority_fixture.js native/shared-runtime/build/authority-content | tee native/shared-runtime/build/authority-wasm.txt
+          diff -u native/shared-runtime/build/authority-native.txt native/shared-runtime/build/authority-wasm.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shared-authority-evidence
+          path: native/shared-runtime/build/authority-*.txt

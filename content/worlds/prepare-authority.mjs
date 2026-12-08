@@ -1,0 +1,26 @@
+import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import assert from 'node:assert/strict';
+import {AUTHORED_BUILDINGS} from '../../src/world/architecture-assets.js';
+const root=new URL('../../',import.meta.url);
+const dir=new URL('assets/models/buildings/blacksmith-v10/',root);
+const out=new URL('native/shared-runtime/build/authority-content/',root);
+const manifest=JSON.parse(readFileSync(new URL('manifest.json',dir),'utf8'));
+const hash=b=>createHash('sha256').update(b).digest('hex');
+assert.equal(manifest.id,'blacksmith-v10');
+const glb=Buffer.concat(manifest.parts.map(p=>{
+  assert.match(p.file,/^model\.\d{2}\.part$/);
+  const b=readFileSync(new URL(p.file,dir));assert.equal(b.length,p.bytes);return b;
+}));
+assert.equal(glb.length,manifest.byteLength);assert.equal(hash(glb),manifest.sha256);
+assert.equal(glb.readUInt32LE(0),0x46546c67);assert.equal(glb.readUInt32LE(4),2);assert.equal(glb.readUInt32LE(8),glb.length);
+const authored=AUTHORED_BUILDINGS.smithy_01;assert.equal(authored.asset,manifest.id);
+const boxes=authored.boxes.map(([,c,s])=>[...c.map((v,i)=>Math.round((v-s[i]/2)*1000)),...c.map((v,i)=>Math.round((v+s[i]/2)*1000))]);
+for(const b of boxes)assert(b.every(Number.isSafeInteger)&&b.slice(0,3).every((v,i)=>v<b[i+3]));
+const scene={version:1,asset:manifest.id,sha256:manifest.sha256,units:'mm',up:'Y',boxes};
+const identity=hash(JSON.stringify(scene));
+mkdirSync(out,{recursive:true});
+writeFileSync(new URL('blacksmith.glb',out),glb);
+writeFileSync(new URL('scene.txt',out),['SBSCENE1 '+identity+' '+glb.length+' '+boxes.length,...boxes.map(b=>b.join(' '))].join('\n')+'\n');
+writeFileSync(new URL('scene.json',out),JSON.stringify({...scene,identity},null,2));
+console.log('V10 source verified:',glb.length,'bytes,',boxes.length,'proxies,',identity);

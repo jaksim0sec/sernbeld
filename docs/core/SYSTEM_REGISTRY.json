@@ -62,6 +62,178 @@
           "evidence": "M2/M7 pending"
         }
       ]
+    },
+    {
+      "id": "engine.entity.registry",
+      "domain": "B01",
+      "responsibility": "Stable entity identity, current rows and revision/tombstone queries.",
+      "excludes": [
+        "render objects",
+        "network replication"
+      ],
+      "scope": [
+        {
+          "kind": "Stable entity identity, current rows and revision/tombstone queries.",
+          "adoption": "계승",
+          "evidence": "SHARED-001/T1"
+        }
+      ],
+      "implementation": "실험",
+      "canonicalSource": "engine/entity/registry.hpp",
+      "runtimePaths": [
+        "engine/entity/registry.hpp"
+      ],
+      "dependencies": [],
+      "contracts": [
+        "docs/core/DEVELOPMENT_BASE.md"
+      ],
+      "migration": {
+        "existing": "native/shared-runtime/slice/",
+        "action": "계승",
+        "state": "new authority fixture; legacy production parity pending"
+      },
+      "trace": {
+        "task": "SHARED-001",
+        "stage": "T1"
+      },
+      "checks": [
+        {
+          "criterion": "Native/WASM authority fixture and original V10 preparation",
+          "result": "NOT RUN",
+          "evidence": "shared validation workflow; pending"
+        }
+      ]
+    },
+    {
+      "id": "game.application.authority",
+      "domain": "F02",
+      "responsibility": "Local authority, fixed ticks, command validation and separated RNG streams.",
+      "excludes": [
+        "network",
+        "production traversal parity"
+      ],
+      "scope": [
+        {
+          "kind": "Local authority, fixed ticks, command validation and separated RNG streams.",
+          "adoption": "계승",
+          "evidence": "SHARED-001/T1"
+        }
+      ],
+      "implementation": "실험",
+      "canonicalSource": "game/application/session.cpp",
+      "runtimePaths": [
+        "game/application/session.cpp",
+        "game/application/session.hpp",
+        "game/contracts/authority.hpp"
+      ],
+      "dependencies": [
+        "engine.entity.registry"
+      ],
+      "contracts": [
+        "docs/core/DEVELOPMENT_BASE.md"
+      ],
+      "migration": {
+        "existing": "native/shared-runtime/slice/",
+        "action": "계승",
+        "state": "new authority fixture; legacy production parity pending"
+      },
+      "trace": {
+        "task": "SHARED-001",
+        "stage": "T1"
+      },
+      "checks": [
+        {
+          "criterion": "Native/WASM authority fixture and original V10 preparation",
+          "result": "NOT RUN",
+          "evidence": "shared validation workflow; pending"
+        }
+      ]
+    },
+    {
+      "id": "game.persistence.delta-save",
+      "domain": "F03",
+      "responsibility": "Versioned deterministic delta save and transactional restore.",
+      "excludes": [
+        "legacy save migration",
+        "filesystem lifecycle"
+      ],
+      "scope": [
+        {
+          "kind": "Versioned deterministic delta save and transactional restore.",
+          "adoption": "계승",
+          "evidence": "SHARED-001/T1"
+        }
+      ],
+      "implementation": "실험",
+      "canonicalSource": "game/persistence/session_save.cpp",
+      "runtimePaths": [
+        "game/persistence/session_save.cpp"
+      ],
+      "dependencies": [
+        "game.application.authority"
+      ],
+      "contracts": [
+        "docs/core/DEVELOPMENT_BASE.md"
+      ],
+      "migration": {
+        "existing": "native/shared-runtime/slice/",
+        "action": "계승",
+        "state": "new authority fixture; legacy production parity pending"
+      },
+      "trace": {
+        "task": "SHARED-001",
+        "stage": "T1"
+      },
+      "checks": [
+        {
+          "criterion": "Native/WASM authority fixture and original V10 preparation",
+          "result": "NOT RUN",
+          "evidence": "shared validation workflow; pending"
+        }
+      ]
+    },
+    {
+      "id": "game.world.v10-fixture",
+      "domain": "F01",
+      "responsibility": "Source-backed V10 proxy fixture and GLB container validation.",
+      "excludes": [
+        "mesh decoding",
+        "production movement/rendering"
+      ],
+      "scope": [
+        {
+          "kind": "Source-backed V10 proxy fixture and GLB container validation.",
+          "adoption": "계승",
+          "evidence": "SHARED-001/T1"
+        }
+      ],
+      "implementation": "실험",
+      "canonicalSource": "game/world/fixture.cpp",
+      "runtimePaths": [
+        "game/world/fixture.cpp",
+        "game/world/fixture.hpp",
+        "content/worlds/prepare-authority.mjs"
+      ],
+      "dependencies": [],
+      "contracts": [
+        "docs/core/DEVELOPMENT_BASE.md"
+      ],
+      "migration": {
+        "existing": "native/shared-runtime/slice/",
+        "action": "계승",
+        "state": "new authority fixture; legacy production parity pending"
+      },
+      "trace": {
+        "task": "SHARED-001",
+        "stage": "T1"
+      },
+      "checks": [
+        {
+          "criterion": "Native/WASM authority fixture and original V10 preparation",
+          "result": "NOT RUN",
+          "evidence": "shared validation workflow; pending"
+        }
+      ]
     }
   ]
 }

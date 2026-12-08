@@ -1,0 +1,44 @@
+#include "game/application/session.hpp"
+#include <cstdlib>
+#include <fstream>
+#include <iostream>
+#include <string>
+#define CHECK(x) do {if(!(x)){std::cerr<<"FAIL line "<<__LINE__<<": "<<#x<<"\n";return 1;}}while(false)
+int main(int argc,char** argv) {
+    using namespace sb;
+    CHECK(argc==2);
+    Scene scene;
+    std::ifstream source(std::string(argv[1])+"/scene.txt");
+    std::ifstream asset(std::string(argv[1])+"/blacksmith.glb",std::ios::binary);
+    CHECK(read_scene(source,scene));CHECK(validate_glb(asset,scene.asset_bytes));
+    CHECK(mix(0)==UINT64_C(0xe220a8397b1dcdaf));
+    Session a(scene,42,91),b(scene,42,91),c(scene,42,92);
+    CHECK(a.save()==b.save());CHECK(a.find(3)->x==c.find(3)->x);
+    auto initial=a.save();
+    CHECK(a.step({smithy_id,0,0,0,false})==Result::invalid_actor);
+    CHECK(a.step({player_id,1,0,0,false})==Result::stale_tick);
+    CHECK(a.step({player_id,0,1001,0,false})==Result::invalid_input);
+    CHECK(a.save()==initial);
+    CHECK(a.draw(3,2)==b.draw(3,2));
+    (void)a.draw(3,3);(void)a.draw(player_id,2);
+    CHECK(a.draw(3,2)==b.draw(3,2));
+    CHECK(a.draw(3,2)!=c.draw(3,2));
+    auto generated=a.spawn_fixture(10,20);CHECK(generated==4);CHECK(a.erase_fixture(generated));
+    CHECK(!a.find(generated));CHECK(!a.erase_fixture(player_id));
+    CHECK(a.changes(0).size()==1&&!a.changes(0)[0].alive);
+    for(int i=0;i<150;++i)CHECK(a.step({player_id,a.tick(),0,1000,false})==Result::accepted);
+    CHECK(a.find(player_id)->z<3000);CHECK(a.find(player_id)->y==316);
+    CHECK(a.find(player_id)->z>=1620); // anvil proxy stops straight movement
+    auto snapshot=a.save();Session restored(scene,0,0);
+    CHECK(restored.restore(snapshot));CHECK(restored.save()==snapshot);
+    CHECK(restored.draw(3,2)==a.draw(3,2));
+    CHECK(restored.spawn_fixture(1,2)==5);
+    CHECK(a.spawn_fixture(1,2)==5);
+    CHECK(restored.save()==a.save());
+    auto before=restored.save();CHECK(!restored.restore(before+"junk"));CHECK(restored.save()==before);
+    Scene different=scene;different.content=std::string(64,'0');Session wrong(different,1,2);
+    CHECK(!wrong.restore(before));
+    CHECK(a.changes(a.revision()).empty());
+    std::cout<<"PASS authority fixture "<<scene.content<<" tick "<<a.tick()<<" revision "<<a.revision()<<" player "<<a.find(1)->x<<" "<<a.find(1)->y<<" "<<a.find(1)->z<<"\n";
+    std::cout<<a.save(); // test evidence only; never a presentation API
+}

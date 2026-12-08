@@ -10,3 +10,15 @@ if(NOT ANDROID AND NOT EMSCRIPTEN)
   target_compile_features(query_native PRIVATE cxx_std_17)
   target_compile_options(query_native PRIVATE -O3)
 endif()
+
+# Local authority: same translation units on desktop, WASM and Android NDK.
+add_library(sernbeld_authority STATIC
+  game/application/session.cpp game/world/fixture.cpp game/persistence/session_save.cpp)
+target_include_directories(sernbeld_authority PUBLIC "${CMAKE_CURRENT_LIST_DIR}")
+target_compile_features(sernbeld_authority PUBLIC cxx_std_17)
+target_compile_options(sernbeld_authority PRIVATE -Wall -Wextra -Wpedantic -fno-fast-math)
+add_executable(authority_fixture tests/shared-runtime/authority.cpp)
+target_link_libraries(authority_fixture PRIVATE sernbeld_authority)
+if(EMSCRIPTEN)
+  target_link_options(authority_fixture PRIVATE -sALLOW_MEMORY_GROWTH=1 -sEXIT_RUNTIME=1 -sNODERAWFS=1 -sENVIRONMENT=node)
+endif()

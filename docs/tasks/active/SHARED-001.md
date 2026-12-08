@@ -34,3 +34,11 @@ Planned, no implementation: current collision bridge, terrain and traversal pari
 첫 실행 결과: game/application 권위 실행기, engine/entity 안정 ID/수명/변경 추적, game/contracts 명령·수치·RNG 경계, game/persistence 저장/복원, content/와 원본 manifest를 필요한 최소 범위에서 실제 구현한다. 기존 대장간 V10과 실제 이동 의미를 사용하는 수직 슬라이스를 Linux Native/WASM/Android에서 실행한다. HTML/Three 제작 환경과 원본은 보존한다. 온라인 전송·서버·DB는 제외한다.
 
 직접 검증: 동일 기준 생성·RNG 격리·유효/무효 명령·생성/삭제/변경 조회·저장 복원·원본 해시·기존 이동 회귀와 대상별 실행. 빌드 성공과 실제 실행·시각 승인·실기기 성능은 분리. M1 완료에는 실행 가능한 통합 결과가 필요하다. 빈 34개 계층을 생성하지 않는다.
+
+### T1 authority implementation increment
+
+- C++17 local session, stable entity IDs/owner/region, tombstones, revision queries, integer command validation and fixed ticks, independent versioned seed streams, canonical versioned delta saves with transactional restore.
+- Original V10 manifest/parts and authored collision boxes are read by a new build-time content preparation script; original GLB SHA-256 is verified during preparation, and the native fixture consumes GLB container bytes and proxy data. No source asset changes. GLB mesh decoding/rendering is not implemented.
+- Movement is explicitly a diagnostic flat-ground proxy subset (legacy input sign, walk/run speed, step and wall contact); full movement semantics, acceleration/stamina/jump/terrain parity and production collision are not claimed. Do not use it to replace the existing Player.
+- CMake builds the same core and fixture executable for Linux, WASM/Node and Android NDK. Native/WASM exact save/output parity is wired into shared CI; Android build is not an APK or device execution.
+- Verification status at integration: CI NOT RUN/pending; connector environment cannot clone repository or run full TRACE/asset tests. Retain existing historical PASS/FAIL. Remaining T1: verify CI; actual browser and Android interactive host, mesh decoding/presentation and legacy movement parity. T1 remains PARTIAL.
