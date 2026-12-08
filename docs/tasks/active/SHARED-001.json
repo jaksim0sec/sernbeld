@@ -43,5 +43,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T2: integrate source-derived motion lab in both hosts, verify playable scene; next clothed rig rendering/pose, tall/mesh climb, production world and camera. Avoid isolated test expansion without playable feature."
+  "next": "SHARED-001/T2: authored lab in both hosts, original clothed Studio model/locomotion on Web; verify actual integration, then native character presentation and traversal anchor/IK, tall/mesh climbing, production world/camera. Do not extend isolated tests beyond direct integration requirements."
 }

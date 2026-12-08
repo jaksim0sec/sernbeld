@@ -1,11 +1,20 @@
-import {mkdirSync,copyFileSync} from 'node:fs';
+import {mkdirSync,copyFileSync,cpSync,readdirSync} from 'node:fs';
 const root=new URL('../../',import.meta.url),build=new URL('native/shared-runtime/build/',root);
 const out=new URL('authority-preview-web/',build);
 mkdirSync(new URL('generated/',out),{recursive:true});
-for(const f of ['index.html','preview.mjs','host.mjs'])copyFileSync(new URL(f,import.meta.url),new URL(f,out));
+for(const f of ['index.html','preview.mjs','host.mjs','studio-preview.mjs'])copyFileSync(new URL(f,import.meta.url),new URL(f,out));
 for(const f of ['authority_preview.mjs','authority_preview.wasm'])copyFileSync(new URL('authority-wasm/'+f,build),new URL('generated/'+f,out));
 for(const f of ['scene.txt','blacksmith.glb','scene.json'])copyFileSync(new URL('authority-content/'+f,build),new URL('generated/'+f,out));
 mkdirSync(new URL('generated/lab/',out),{recursive:true});
 for(const f of ['scene.txt','world.glb','scene.json'])copyFileSync(new URL('authority-content/lab/'+f,build),new URL('generated/lab/'+f,out));
 copyFileSync(new URL('src/vendor/three-gltf.part.js',root),new URL('generated/three-gltf.part.js',out));
+// Original browser renderer modules and only the required canonical assets.
+// This is a presentation adapter, not a second authority or a new authoring source.
+cpSync(new URL('src/',root),new URL('src/',out),{recursive:true});
+const copyAsset=p=>{const dest=new URL(p,out);mkdirSync(new URL('.',dest),{recursive:true});copyFileSync(new URL(p,root),dest);};
+for(const p of ['assets/models/characters/studio-v1.json.gz','assets/models/characters/studio-v1.lod.json.gz','assets/models/clothing/runtime-bindings-v1.json.gz','assets/models/clothing/pants-v1/pants_male.json.gz','assets/models/clothing/pants-v1/pants_female.json.gz'])copyAsset(p);
+for(const body of ['male','female']){
+ const base='assets/models/clothing/shirt-v1/'+body+'/';
+ for(const file of readdirSync(new URL(base,root)))if(file==='runtime.json'||/^runtime\\.\\d+\\.part$/.test(file))copyAsset(base+file);
+}
 console.log('Web preview:',out.pathname);

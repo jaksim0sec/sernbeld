@@ -44,7 +44,7 @@ public final class PreviewSmoke extends Instrumentation {
     private State state() {
         AtomicReference<String> text=new AtomicReference<>("");
         runOnMainSync(()->{
-            TextView v=find(activity.getWindow().getDecorView(),s->s.startsWith("Original V10 geometry")||s.startsWith("Authority ")||s.startsWith("Loading original"));
+            TextView v=find(activity.getWindow().getDecorView(),s->s.startsWith("Original V10 geometry")||s.startsWith("Original motion-lab subset")||s.startsWith("Authority ")||s.startsWith("Loading original"));
             if(v!=null)text.set(v.getText().toString());
         });
         String s=text.get();
@@ -94,7 +94,14 @@ public final class PreviewSmoke extends Instrumentation {
             if(Math.hypot(restored.x-saved.x,restored.z-saved.z)>.05)throw new AssertionError("restore position");
             click("Jump");await(s->s.y>restored.y+.15,"jump");
             await(s->Math.abs(s.y-restored.y)<.03,"land");
-            result.putString("stream","PASS Android Activity / GLES draw / JNI / held touch / jump / local save and restore\n");
+            runOnMainSync(activity::finish);waitForIdleSync();
+            activity=startActivitySync(new Intent(getTargetContext(),AuthorityActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("motionLab",true));
+            State lab=await(s->s.tick>=2&&s.message.startsWith("Original motion-lab subset"),"authored lab startup");
+            holdPad(.95f,.5f,1050);
+            await(s->s.x>lab.x+1.4,"lab east movement");
+            holdPad(.5f,.95f,3200);
+            await(s->s.y>.4,"authored lab ledge");
+            result.putString("stream","PASS Android authored lab scene and ledge traversal\\nPASS Android Activity / GLES draw / JNI / held touch / jump / local save and restore\n");
             code=Activity.RESULT_OK;
         }catch(Throwable e){result.putString("stream","FAIL "+e.toString()+"\n");}
         finally{

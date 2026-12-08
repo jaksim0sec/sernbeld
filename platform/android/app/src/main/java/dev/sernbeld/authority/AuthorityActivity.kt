@@ -114,7 +114,7 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
         try{
             fun read(name:String)=assets.open(name).use{it.readBytes()}
             if(!sessionReady){val rng=SecureRandom();check(Native.init(read(if(lab)"lab/scene.txt" else "scene.txt"),read(if(lab)"lab/world.glb" else "blacksmith.glb"),rng.nextInt(),rng.nextInt())){Native.error()};sessionReady=true}
-            val original=Native.vertices();check(original.size>6000&&original.size%18==0)
+            val original=Native.vertices();check(original.size>(if(lab)300 else 6000)&&original.size%18==0)
             val extra=ArrayList<Float>()
             fun vertex(x:Float,y:Float,z:Float,r:Float,gc:Float,b:Float){extra.addAll(listOf(x,y,z,r,gc,b))}
             val ground=floatArrayOf(-30f,-.01f,-30f,30f,-.01f,-30f,30f,-.01f,30f,-30f,-.01f,-30f,30f,-.01f,30f,-30f,-.01f,30f)
