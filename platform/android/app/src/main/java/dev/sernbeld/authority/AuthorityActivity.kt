@@ -87,7 +87,7 @@ class AuthorityActivity: Activity() {
         val buttons=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         buttons.addView(Button(this).apply{text="Run";setOnClickListener{controls.run=!controls.run;text=if(controls.run)"Walk" else "Run"}})
         buttons.addView(Button(this).apply{text="Jump";setOnClickListener{controls.jump.set(true)}})
-        val storage=AtomicFile(File(filesDir,if(town)"authority-town-v1.save" else if(starter)"authority-starter-v1.save" else if(lab)"authority-lab-v1.save" else "authority-preview-v1.save"))
+        val storage=AtomicFile(File(filesDir,if(town)"authority-town-v2.save" else if(starter)"authority-starter-v1.save" else if(lab)"authority-lab-v1.save" else "authority-preview-v1.save"))
         buttons.addView(Button(this).apply{text=if(town)"Blacksmith" else if(starter)"Town corridor" else if(lab)"Starter terrain" else "Motion lab";setOnClickListener{intent.putExtra("sceneMode",if(town)"v10" else if(starter)"town" else if(lab)"starter" else "lab");recreate()}})
         if(town)buttons.addView(Button(this).apply{text="Interact";setOnClickListener{
             gl.queueEvent{val result=Native.interact(Native.nearby());runOnUiThread{
@@ -174,7 +174,7 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
             residentStudio=if(town)poseData?.let{StudioPresentation(it)} else null
             if(town){
                 val r=Native.targets()?:error("Missing town targets")
-                residents=(0 until r[0].toInt()).map{r.copyOfRange(1+5*it,6+5*it)}.filter{it[1]==4.0}
+                residents=(0 until r[0].toInt()).map{r.copyOfRange(1+9*it,10+9*it)}.filter{it[1]==4.0}
             }
             p=Native.state()?:error(Native.error());ready=true
         }catch(e:Exception){Native.close();sessionReady=false;status("Authority initialization failed: "+e.message)}
@@ -197,8 +197,10 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
         if(camera[7]==0.0){if(studio!=null)studio!!.draw(mvp,p,frameDt,if(p[12]>0)Native.contacts() else null) else {mvp.copyInto(markerMvp);Matrix.translateM(markerMvp,0,x,y,z);GL.glUniform1i(mode,1);GL.glUniformMatrix4fv(loc,1,false,markerMvp,0);GL.glDrawArrays(GL.GL_LINES,sceneCount,markerCount)}}
         visibleResidents=0
         residentStudio?.let{model->
+            val rows=Native.targets()?:doubleArrayOf(0.0)
+            residents=(0 until rows[0].toInt()).map{rows.copyOfRange(1+9*it,10+9*it)}.filter{it[1]==4.0&&it[8]>0}
             val near=residents.filter{hypot(it[2]-p[0],it[4]-p[2])<25}.sortedBy{hypot(it[2]-p[0],it[4]-p[2])}.take(2)
-            for((i,r) in near.withIndex()){val state=doubleArrayOf(r[2],r[3],r[4],p[3],0.0,0.0,0.0,0.0,1.0,100.0,0.0,0.0,0.0);model.draw(mvp,state,if(i==0)frameDt else 0.0,null);visibleResidents++}
+            for((i,r) in near.withIndex()){val state=doubleArrayOf(r[2],r[3],r[4],p[3],0.0,r[5],0.0,r[6],1.0,100.0,0.0,0.0,0.0);model.draw(mvp,state,if(i==0)frameDt else 0.0,null);visibleResidents++}
         }
         if(firstFrame){
             firstFrame=false

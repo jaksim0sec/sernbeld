@@ -3,7 +3,7 @@ import factory from './generated/authority_preview.mjs';
 const status=document.querySelector('#status');
 try{
  const dir=new URL('./generated/',import.meta.url),mode=new URL(location.href).searchParams.get('scene'),lab=mode==='lab',starter=mode==='starter',town=mode==='town',world=lab||starter||town;
- const content=new URL(town?'town/':starter?'starter/':lab?'lab/':'./',dir),label=town?'Original town corridor':starter?'Original starter terrain / V10 plot':lab?'Original motion-lab subset':'V10 original GLB',saveKey='sernbeld.authority.preview.v1'+(town?'.town':starter?'.starter':lab?'.lab':'');
+ const content=new URL(town?'town/':starter?'starter/':lab?'lab/':'./',dir),label=town?'Original town corridor':starter?'Original starter terrain / V10 plot':lab?'Original motion-lab subset':'V10 original GLB',saveKey='sernbeld.authority.preview.v1'+(town?'.town.v2':starter?'.starter':lab?'.lab':'');
  document.querySelector('#scene-switch').href=town?'?scene=v10':starter?'?scene=town':lab?'?scene=starter':'?scene=lab';document.querySelector('#scene-switch').textContent=town?'Blacksmith':starter?'Town corridor':lab?'Starter terrain':'Motion lab';
  const checked=async url=>{const r=await fetch(url);if(!r.ok)throw Error(url+' '+r.status);return r;};
  const [v,s,g]=await Promise.all([checked(new URL('three-gltf.part.js',dir)).then(r=>r.text()),checked(new URL('scene.txt',content)).then(r=>r.text()),checked(new URL(world?'world.glb':'blacksmith.glb',content)).then(r=>r.arrayBuffer())]);
@@ -18,17 +18,17 @@ try{
  // Explicit body collision marker, not a replacement character asset.
  const marker=new T.Mesh(new T.CylinderGeometry(.35,.35,1.72,24,1,true),new T.MeshBasicMaterial({color:0xffdd88,wireframe:true}));scene.add(marker);
  const targets=town?(await checked(new URL('scene.json',content)).then(r=>r.json())).targets:[];
- const residents=town?host.targets().filter(t=>t.kind===4):[];
+
  const residentViews=new Map();let residentLoading=false;
  const studioModule=world?await import('./studio-preview.mjs'):null;
  // At most two near-resident presentation rigs. Identity/position is owned by
  // C++; default clothed appearance is temporary until the resident profile port.
  async function updateResidents(p,dt){
-  const nearby=residents.filter(t=>Math.hypot(t.position[0]-p[0],t.position[2]-p[2])<25).sort((a,b)=>Math.hypot(a.position[0]-p[0],a.position[2]-p[2])-Math.hypot(b.position[0]-p[0],b.position[2]-p[2])).slice(0,2);
+  const nearby=host.targets().filter(t=>t.kind===4&&t.visible).filter(t=>Math.hypot(t.position[0]-p[0],t.position[2]-p[2])<25).sort((a,b)=>Math.hypot(a.position[0]-p[0],a.position[2]-p[2])-Math.hypot(b.position[0]-p[0],b.position[2]-p[2])).slice(0,2);
   for(const [id,v] of residentViews)if(!nearby.some(t=>t.id===id)){v.actor.dispose();v.actor.group.removeFromParent();residentViews.delete(id);}
-  for(const t of nearby){const v=residentViews.get(t.id);if(v)v.update([...t.position,p[3],0,0,0,0,1,100,0,0,0],dt);}
+  for(const t of nearby){const v=residentViews.get(t.id);if(v)v.update([...t.position,p[3],0,t.vx,0,t.vz,1,100,0,0,0],dt);}
   if(!residentLoading){const t=nearby.find(t=>!residentViews.has(t.id));if(t){residentLoading=true;try{
-    const v=await studioModule.openStudioPreview(T,scene,host);v.update([...t.position,p[3],0,0,0,0,1,100,0,0,0],0);residentViews.set(t.id,v);
+    const v=await studioModule.openStudioPreview(T,scene,host);v.update([...t.position,p[3],0,t.vx,0,t.vz,1,100,0,0,0],0);residentViews.set(t.id,v);
    }finally{residentLoading=false;}}}
  }
  const interaction=document.createElement('button');interaction.textContent='Interact';interaction.disabled=true;interaction.hidden=!town;document.querySelector('#actions').append(interaction);

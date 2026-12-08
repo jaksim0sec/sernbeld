@@ -640,6 +640,51 @@
           "evidence": "tests/shared-runtime/town.mjs"
         }
       ]
+    },
+    {
+      "id": "game.world.resident-schedule",
+      "domain": "B05",
+      "responsibility": "Original daily resident routes and deterministic clock-based logical movement, visible state and interaction location.",
+      "excludes": [
+        "economic decision scheduler",
+        "dynamic avoidance",
+        "work-contact motion",
+        "resident-specific appearance"
+      ],
+      "scope": [
+        {
+          "kind": "four original residents daily schedule and routes",
+          "adoption": "계승",
+          "evidence": "SHARED-001/T3"
+        }
+      ],
+      "implementation": "실험",
+      "canonicalSource": "game/world/resident_schedule.cpp",
+      "runtimePaths": [
+        "game/world/resident_schedule.cpp",
+        "game/world/resident_schedule.hpp",
+        "content/worlds/prepare-town-routes.mjs"
+      ],
+      "dependencies": [],
+      "contracts": [
+        "docs/core/DEVELOPMENT_BASE.md"
+      ],
+      "migration": {
+        "existing": "src/core/npc-movement.js; src/core/world-layout.js",
+        "action": "계승",
+        "state": "original day schedule with conservative static outdoor routes; economic scheduler pending"
+      },
+      "trace": {
+        "task": "SHARED-001",
+        "stage": "T3"
+      },
+      "checks": [
+        {
+          "criterion": "Daily schedule transition and deterministic restore",
+          "result": "NOT RUN",
+          "evidence": "tests/shared-runtime/town.mjs"
+        }
+      ]
     }
   ]
 }

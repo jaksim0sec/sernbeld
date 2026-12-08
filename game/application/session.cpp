@@ -39,7 +39,8 @@ const TownTarget* Session::interact(Id actor,std::uint64_t tick,Id id)const {
     auto it=std::find_if(scene_.targets.begin(),scene_.targets.end(),[&](const auto& t){return t.id==id;});
     if(it==scene_.targets.end())return nullptr;
     const Point3 a{movement_.x/double(micro),movement_.y/double(micro)+1.43,movement_.z/double(micro)};
-    const Point3 q{it->x/1000.,it->y/1000.+1.43,it->z/1000.};
+    const auto v=target_view(*it);if(!v.visible)return nullptr;
+    const Point3 q{v.x,v.y+1.43,v.z};
     Point3 d{q[0]-a[0],q[1]-a[1],q[2]-a[2]};
     const double distance=std::hypot(std::hypot(d[0],d[2]),d[1]);
     if(distance>3.0||std::abs(d[1])>1.0)return nullptr;
@@ -49,7 +50,8 @@ const TownTarget* Session::interact(Id actor,std::uint64_t tick,Id id)const {
 const TownTarget* Session::nearby_target()const{
     const TownTarget* best=nullptr;double nearest=1e9;
     for(const auto& t:scene_.targets){
-        const auto d=std::hypot(movement_.x/double(micro)-t.x/1000.,movement_.z/double(micro)-t.z/1000.);
+        const auto v=target_view(t);if(!v.visible)continue;
+        const auto d=std::hypot(movement_.x/double(micro)-v.x,movement_.z/double(micro)-v.z);
         if(d<nearest&&interact(player_id,tick_,t.id)){best=&t;nearest=d;}
     }return best;
 }

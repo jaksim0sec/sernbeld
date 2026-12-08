@@ -9,7 +9,7 @@ import {createArchitectureKit} from '../../src/world/architecture-kit.js';
 const root=new URL('../../',import.meta.url);
 const source=readFileSync(new URL('src/world/town-v14.js',root),'utf8');
 const T=new Function(readFileSync(new URL('src/vendor/three-gltf.part.js',root),'utf8')+';return three_module_exports;')();
-const selected=new Set(['guild_01','inn_01','store_01']);
+const selected=new Set(['guild_01','inn_01','store_01','house_m_01','house_m_02','house_m_03','house_s_10']);
 const gradient={addColorStop(){}};
 const ctx=new Proxy({createLinearGradient:()=>gradient,createRadialGradient:()=>gradient},{get(o,k){return k in o?o[k]:(()=>{});}});
 const document={createElement(tag){assert.equal(tag,'canvas');return {width:1,height:1,getContext:()=>ctx};}};

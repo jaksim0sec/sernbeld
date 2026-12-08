@@ -2,6 +2,7 @@
 #include "engine/entity/registry.hpp"
 #include "game/contracts/authority.hpp"
 #include "game/world/locomotion.hpp"
+#include "game/world/resident_schedule.hpp"
 #include <string>
 #include <map>
 #include <utility>
@@ -22,6 +23,7 @@ public:
     const Scene& scene() const {return scene_;}
     const Locomotion& movement() const {return movement_;}
     Result step(Move);
+    ResidentView target_view(const TownTarget& t) const {return resident_at(scene_,t,tick_);}
     const TownTarget* nearby_target() const;
     const TownTarget* interact(Id actor,std::uint64_t tick,Id target) const;
     // Trusted world systems only; not part of the untrusted host command ABI.

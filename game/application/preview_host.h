@@ -16,7 +16,7 @@ const double* sb_contacts(void);
 // 16 doubles: root, middle, end, target, pole, weight. 9 result doubles: two rotations and clamp error.
 const double* sb_limb_ik(const double*);
 const double* sb_camera(double yaw,double pitch,double aspect,double dt,int reset);
-// Immutable registered target snapshot: count then repeated id, kind, x/y/z metres.
+// Registered target snapshot: count then id, kind, xyz, vx/vz, activity (0 hide,1 stand,2 work,3 walk), visible.
 const double* sb_targets(void);
 uint32_t sb_nearby(void);
 const char* sb_interact(uint32_t actor,uint32_t tick,uint32_t id);

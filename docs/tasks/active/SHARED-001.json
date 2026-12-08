@@ -43,5 +43,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T3: original town corridor, canonical facilities/resident identity and proximity interaction; verify first integrated slice, then original resident presentation/schedules, interiors, full layout and region residency."
+  "next": "SHARED-001/T3: verify original resident routes and active host presentation; next actual smithy interior residency, original resident profiles and work animation, broader town/region lifecycle."
 }

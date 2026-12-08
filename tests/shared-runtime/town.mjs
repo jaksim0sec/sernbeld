@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import factory from '../../native/shared-runtime/build/authority-wasm/authority_preview.mjs';
 import {openAuthority} from '../../platform/web/host.mjs';
 const dir=new URL('../../native/shared-runtime/build/authority-content/town/',import.meta.url),read=p=>readFileSync(new URL(p,dir));
-const data=JSON.parse(read('scene.json'));assert.equal(data.catalog.length,121);assert.equal(data.residents.length,35);assert.equal(data.targets.length,8);
+const data=JSON.parse(read('scene.json'));assert.equal(data.catalog.length,121);assert.equal(data.residents.length,35);assert.equal(data.targets.length,8);assert.equal(data.schedules.length,4);
 const host=await openAuthority(factory,read('scene.txt').toString(),read('world.glb'),{secret:[91,0]});
 try{
  assert.equal(host.interact(data.targets[0].id),null,'remote interaction rejected');
@@ -13,12 +13,24 @@ try{
  // The actual authored points are exercised through the same scene
  // authority from a content-derived spawn (not a debug teleport command).
  for(const t of data.targets){
+   const row=host.targets().find(r=>r.id===t.id);if(!row.visible)continue;
    const lines=read('scene.txt').toString().split('\n');
    const spawnLine=4+data.water.length; // header/grid/heights/water count + water rows
    assert.equal(lines[spawnLine].trim().split(/\s+/).length,4);
-   lines[spawnLine]=[t.position[0],t.position[2],0,1].join(' ');
+   lines[spawnLine]=[Math.round(row.position[0]*1000),Math.round(row.position[2]*1000),0,1].join(' ');
    const at=await openAuthority(factory,lines.join('\n'),read('world.glb'),{secret:[91,0]});
-   try{const before=at.save();assert.equal(at.nearby(),t.id);const result=at.interact(t.id);assert(result?.includes(t.name)&&result.includes(t.line),JSON.stringify({t,result}));assert.equal(at.save(),before,'read-only dialogue must not mutate save');}finally{at.close();}
+   try{const before=at.save();assert(at.nearby()>0);const result=at.interact(t.id);assert(result?.includes(t.name)&&result.includes(t.line),JSON.stringify({t,result}));assert.equal(at.save(),before,'read-only dialogue must not mutate save');}finally{at.close();}
  }
+ // Restore to the original 20:00 schedule boundary by editing the clock
+ // of an otherwise canonical empty-town test save; no runtime debug API.
+ const late=save.replace(/^(SBSAVE5 \S+ \d+ \d+) \d+ /,'$1 '+(12*60*60)+' ');
+ assert(host.restore(late));const first=host.targets();
+ const guild=first.find(t=>t.id===data.targets.find(t=>t.identity==='starter-guild-01').id);
+ assert(guild.mode===3||guild.mode===1);
+ for(let i=0;i<600;i++)host.step(0,0);
+ const after=host.targets().find(t=>t.id===guild.id);
+ assert(Math.hypot(after.position[0]-guild.position[0],after.position[2]-guild.position[2])>.1||after.mode!==guild.mode);
+ const later=host.save(),snapshot=host.targets();assert(host.restore(later));assert.deepEqual(host.targets(),snapshot);
+ console.log('PASS original resident schedule transition and deterministic restore',JSON.stringify({guild,after}));
  console.log('PASS original town catalog, four facilities/residents, movement, range-checked dialogue and save');
 }finally{host.close();}

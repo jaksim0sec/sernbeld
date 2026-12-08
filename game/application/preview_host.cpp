@@ -9,7 +9,7 @@
 namespace {
 std::unique_ptr<sb::Session> session;
 std::string save_buffer,interaction_buffer;
-double target_state[1+512*5]{};
+double target_state[1+512*9]{};
 double state[13]{},camera_state[8]{},contacts_state[34]{},ik_state[9]{};
 sb::CameraView camera;
 class MemoryInput:public std::streambuf {
@@ -68,7 +68,7 @@ extern "C" const double* sb_targets(){
     if(!session)return nullptr;
     const auto& rows=session->scene().targets;
     target_state[0]=double(rows.size());size_t i=1;
-    for(const auto& t:rows){target_state[i++]=t.id;target_state[i++]=t.kind;target_state[i++]=t.x/1000.;target_state[i++]=t.y/1000.;target_state[i++]=t.z/1000.;}
+    for(const auto& t:rows){const auto v=session->target_view(t);target_state[i++]=t.id;target_state[i++]=t.kind;target_state[i++]=v.x;target_state[i++]=v.y;target_state[i++]=v.z;target_state[i++]=v.vx;target_state[i++]=v.vz;target_state[i++]=v.mode;target_state[i++]=v.visible?1:0;}
     return target_state;
 }
 extern "C" uint32_t sb_nearby(){
