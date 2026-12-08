@@ -55,6 +55,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_dev_sernbeld_authority_Native_init(JN
             cgltf_free(data);
         }
     }
+    if(!ok&&error=="Authority scene or GLB header rejected")error+=std::string(": ")+sb_open_error();
     if(s)e->ReleaseByteArrayElements(scene,s,JNI_ABORT);
     if(g)e->ReleaseByteArrayElements(glb,g,JNI_ABORT);
     if(!ok||vertices.empty()){if(ok)error="No drawable vertices";sb_close();vertices.clear();return JNI_FALSE;}

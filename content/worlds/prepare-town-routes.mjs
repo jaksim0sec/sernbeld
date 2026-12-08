@@ -46,6 +46,7 @@ export function compileTownSchedules({region,targets,faces,origin,end:limit,grou
  const schedules=[];
  const paths=new Map();
  const pathBetween=(a,b)=>{const k=[mm(a.x),mm(a.z),mm(b.x),mm(b.z)].join(':');if(!paths.has(k))paths.set(k,nav.path(a.x,a.z,b.x,b.z));return paths.get(k);};
+ const connected=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)<.001||!!pathBetween(a,b);
  const resolvedWork=new Map();
  for(const target of targets.filter(t=>t.kind===4)){
   const n=region.residents.find(n=>n.id===target.identity),events=[],choices=new Map();
@@ -59,7 +60,7 @@ export function compileTownSchedules({region,targets,faces,origin,end:limit,grou
    }
    events.push({minute:Math.round(hour*60),mode:action==='hide'?0:action==='work'?2:1,point:choices.get(key)[0],key});
   }
-  const connected=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)<.001||!!pathBetween(a,b);
+
   const cycle=()=>events.every((e,i)=>connected(events[(i+events.length-1)%events.length].point,e.point));
   // Preserve the original first valid frontage if its full day connects.
   // If expanded authored obstacles disconnect it, choose another actual

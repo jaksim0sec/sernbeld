@@ -5,18 +5,19 @@
 #include <set>
 #include <cmath>
 namespace sb {
-bool read_scene(std::istream& in,Scene& out) {
+bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
     Scene s; std::string tag; unsigned n=0;
+    auto fail=[&](int line){if(diagnostic)*diagnostic="scene "+tag+" rejected at fixture.cpp:"+std::to_string(line)+", count="+std::to_string(n)+", grid="+std::to_string(s.terrain.nx)+"x"+std::to_string(s.terrain.nz)+", faces="+std::to_string(s.mesh.faces.size())+", targets="+std::to_string(s.targets.size())+", schedules="+std::to_string(s.schedules.size());return false;};
     if(!(in>>tag>>s.content>>s.asset_bytes>>n) || (tag!="SBSCENE1"&&tag!="SBSCENE2"&&tag!="SBSCENE3"&&tag!="SBSCENE4"&&tag!="SBSCENE5"&&tag!="SBSCENE6"&&tag!="SBSCENE7"&&tag!="SBSCENE8"&&tag!="SBSCENE9"&&tag!="SBSCENE10") ||
        s.content.size()!=64 || s.content.find_first_not_of("0123456789abcdef")!=std::string::npos ||
-       s.asset_bytes<20 || s.asset_bytes>32u*1024*1024 || (tag=="SBSCENE1"&&n==0) || n>256) return false;
+       s.asset_bytes<20 || s.asset_bytes>32u*1024*1024 || (tag=="SBSCENE1"&&n==0) || n>256) return fail(__LINE__);
     for(unsigned i=0;i<n;++i) {
         Box b{};
-        if(!(in>>b.minx>>b.miny>>b.minz>>b.maxx>>b.maxy>>b.maxz)) return false;
+        if(!(in>>b.minx>>b.miny>>b.minz>>b.maxx>>b.maxy>>b.maxz)) return fail(__LINE__);
         const std::int32_t vals[]={b.minx,b.miny,b.minz,b.maxx,b.maxy,b.maxz};
-        for(auto v:vals) if(v < -1000000 || v > 1000000) return false;
-        if(b.minx>=b.maxx||b.miny>=b.maxy||b.minz>=b.maxz) return false;
-        if((tag=="SBSCENE3"||tag=="SBSCENE4"||tag=="SBSCENE5"||tag=="SBSCENE6"||tag=="SBSCENE7"||tag=="SBSCENE8"||tag=="SBSCENE9"||tag=="SBSCENE10")&&!(in>>b.climbable))return false;
+        for(auto v:vals) if(v < -1000000 || v > 1000000) return fail(__LINE__);
+        if(b.minx>=b.maxx||b.miny>=b.maxy||b.minz>=b.maxz) return fail(__LINE__);
+        if((tag=="SBSCENE3"||tag=="SBSCENE4"||tag=="SBSCENE5"||tag=="SBSCENE6"||tag=="SBSCENE7"||tag=="SBSCENE8"||tag=="SBSCENE9"||tag=="SBSCENE10")&&!(in>>b.climbable))return fail(__LINE__);
         s.boxes.push_back(b);
     }
     if(tag=="SBSCENE2"||tag=="SBSCENE3"||tag=="SBSCENE4"||tag=="SBSCENE5"||tag=="SBSCENE6"||tag=="SBSCENE7"||tag=="SBSCENE8"||tag=="SBSCENE9"||tag=="SBSCENE10"){
@@ -24,40 +25,40 @@ bool read_scene(std::istream& in,Scene& out) {
         if(!(in>>t.x>>t.z>>t.cell>>t.nx>>t.nz)||t.cell<10||t.cell>100000||
            t.nx<2||t.nz<2||t.nx>(tag=="SBSCENE10"?256u:128u)||t.nz>(tag=="SBSCENE10"?256u:128u)||std::uint64_t(t.nx)*t.nz>(tag=="SBSCENE10"?65536u:8192u)||
            t.x< -1000000||t.z< -1000000||std::int64_t(t.x)+std::int64_t(t.nx-1)*t.cell>1000000||
-           std::int64_t(t.z)+std::int64_t(t.nz-1)*t.cell>1000000)return false;
-        for(std::uint32_t i=0;i<t.nx*t.nz;++i){std::int32_t h;if(!(in>>h)||h< -1000000||h>1000000)return false;t.heights.push_back(h);}
-        if(!(in>>n)||n>64)return false;
+           std::int64_t(t.z)+std::int64_t(t.nz-1)*t.cell>1000000)return fail(__LINE__);
+        for(std::uint32_t i=0;i<t.nx*t.nz;++i){std::int32_t h;if(!(in>>h)||h< -1000000||h>1000000)return fail(__LINE__);t.heights.push_back(h);}
+        if(!(in>>n)||n>64)return fail(__LINE__);
         for(unsigned i=0;i<n;++i){Water w{};if(!(in>>w.minx>>w.minz>>w.maxx>>w.maxz>>w.surface)||
             w.minx< -1000000||w.minz< -1000000||w.maxx>1000000||w.maxz>1000000||
-            w.minx>=w.maxx||w.minz>=w.maxz||w.surface< -1000000||w.surface>1000000)return false;
+            w.minx>=w.maxx||w.minz>=w.maxz||w.surface< -1000000||w.surface>1000000)return fail(__LINE__);
             s.water.push_back(w);}
     }
     if(tag=="SBSCENE4"||tag=="SBSCENE5"||tag=="SBSCENE6"||tag=="SBSCENE7"||tag=="SBSCENE8"||tag=="SBSCENE9"||tag=="SBSCENE10"){
-        if(!(in>>s.spawn_x>>s.spawn_z>>n)||n>128||s.spawn_x< -1000000||s.spawn_x>1000000||s.spawn_z< -1000000||s.spawn_z>1000000)return false;
-        if((tag=="SBSCENE7"||tag=="SBSCENE8"||tag=="SBSCENE9"||tag=="SBSCENE10")&&!(in>>s.bounded))return false;
+        if(!(in>>s.spawn_x>>s.spawn_z>>n)||n>128||s.spawn_x< -1000000||s.spawn_x>1000000||s.spawn_z< -1000000||s.spawn_z>1000000)return fail(__LINE__);
+        if((tag=="SBSCENE7"||tag=="SBSCENE8"||tag=="SBSCENE9"||tag=="SBSCENE10")&&!(in>>s.bounded))return fail(__LINE__);
         if(s.bounded){const auto& t=s.terrain;const auto maxx=std::int64_t(t.x)+std::int64_t(t.nx-1)*t.cell,maxz=std::int64_t(t.z)+std::int64_t(t.nz-1)*t.cell;
-            if(s.spawn_x<t.x+350||s.spawn_x>maxx-350||s.spawn_z<t.z+350||s.spawn_z>maxz-350)return false;}
+            if(s.spawn_x<t.x+350||s.spawn_x>maxx-350||s.spawn_z<t.z+350||s.spawn_z>maxz-350)return fail(__LINE__);}
         for(unsigned i=0;i<n;++i){
             SurfacePatch p{};
             if(!(in>>p.minx>>p.minz>>p.maxx>>p.maxz>>p.h0>>p.h1>>p.axis)||
                p.minx>=p.maxx||p.minz>=p.maxz||p.minx< -1000000||p.minz< -1000000||
                p.maxx>1000000||p.maxz>1000000||p.h0< -1000000||p.h0>1000000||
-               p.h1< -1000000||p.h1>1000000||p.axis<0||p.axis>1)return false;
+               p.h1< -1000000||p.h1>1000000||p.axis<0||p.axis>1)return fail(__LINE__);
             s.patches.push_back(p);
         }
     }
     if(tag=="SBSCENE5"||tag=="SBSCENE6"||tag=="SBSCENE7"||tag=="SBSCENE8"||tag=="SBSCENE9"||tag=="SBSCENE10"){
-        if(!(in>>n)||n>100000)return false;s.mesh.faces.reserve(n);
+        if(!(in>>n)||n>100000)return fail(__LINE__);s.mesh.faces.reserve(n);
         for(unsigned i=0;i<n;++i){
-            MeshFace f{};if(!(in>>f.source>>f.support)||!f.source)return false;
-            if((tag=="SBSCENE6"||tag=="SBSCENE7"||tag=="SBSCENE8"||tag=="SBSCENE9"||tag=="SBSCENE10")&&!(in>>f.traverse))return false;
-            for(auto& point:f.points)for(auto& c:point){std::int32_t mm;if(!(in>>mm)||mm< -1000000||mm>1000000)return false;c=mm/1000.;}
+            MeshFace f{};if(!(in>>f.source>>f.support)||!f.source)return fail(__LINE__);
+            if((tag=="SBSCENE6"||tag=="SBSCENE7"||tag=="SBSCENE8"||tag=="SBSCENE9"||tag=="SBSCENE10")&&!(in>>f.traverse))return fail(__LINE__);
+            for(auto& point:f.points)for(auto& c:point){std::int32_t mm;if(!(in>>mm)||mm< -1000000||mm>1000000)return fail(__LINE__);c=mm/1000.;}
             s.mesh.faces.push_back(f);
         }
-        if(!s.mesh.build())return false;
+        if(!s.mesh.build())return fail(__LINE__);
     }
     if(tag=="SBSCENE8"||tag=="SBSCENE9"||tag=="SBSCENE10"){
-        if(!(in>>n)||n>512||!s.bounded)return false;
+        if(!(in>>n)||n>512||!s.bounded)return fail(__LINE__);
         std::set<std::string> names;
         for(unsigned i=0;i<n;++i){
             TownTarget t;
@@ -65,40 +66,40 @@ bool read_scene(std::istream& in,Scene& out) {
                t.id!=10001+i||(t.kind!=2&&t.kind!=4)||t.identity.empty()||t.identity.size()>128||!names.insert(t.identity).second||
                t.name.empty()||t.name.size()>256||t.title.size()>256||t.line.size()>1024||
                t.x<s.terrain.x||t.z<s.terrain.z||t.x>std::int64_t(s.terrain.x)+std::int64_t(s.terrain.nx-1)*s.terrain.cell||t.z>std::int64_t(s.terrain.z)+std::int64_t(s.terrain.nz-1)*s.terrain.cell||
-               t.y< -1000000||t.y>1000000)return false;
+               t.y< -1000000||t.y>1000000)return fail(__LINE__);
             s.targets.push_back(std::move(t));
         }
     }
     if(tag=="SBSCENE9"||tag=="SBSCENE10"){
-        if(!(in>>n)||n>512)return false;
+        if(!(in>>n)||n>512)return fail(__LINE__);
         std::set<std::uint32_t> ids;
         for(unsigned i=0;i<n;++i){
             ResidentSchedule r;unsigned count;
             if(!(in>>r.id>>count)||count<1||count>48||!ids.insert(r.id).second||
-                std::none_of(s.targets.begin(),s.targets.end(),[&](const auto& t){return t.id==r.id&&t.kind==4;}))return false;
+                std::none_of(s.targets.begin(),s.targets.end(),[&](const auto& t){return t.id==r.id&&t.kind==4;}))return fail(__LINE__);
             for(unsigned j=0;j<count;++j){
                 ResidentEvent e;unsigned points;
                 if(!(in>>e.minute>>e.mode>>points)||e.minute>=1440||e.mode>2||!points||points>4096||
-                    (!j&&e.minute!=0)||(j&&e.minute<=r.events.back().minute))return false;
+                    (!j&&e.minute!=0)||(j&&e.minute<=r.events.back().minute))return fail(__LINE__);
                 for(unsigned k=0;k<points;++k){
                     std::array<std::int32_t,3> p{};
-                    if(!(in>>p[0]>>p[1]>>p[2])||p[0]<s.terrain.x||p[2]<s.terrain.z||p[0]>std::int64_t(s.terrain.x)+std::int64_t(s.terrain.nx-1)*s.terrain.cell||p[2]>std::int64_t(s.terrain.z)+std::int64_t(s.terrain.nz-1)*s.terrain.cell||p[1]< -1000000||p[1]>1000000)return false;
-                    std::uint64_t dist=0;if(k){auto& a=e.route.back();dist=std::llround(std::hypot(double(p[0])-a[0],double(p[2])-a[2]));if(!dist||dist>400000)return false;dist+=e.distance.back();}
+                    if(!(in>>p[0]>>p[1]>>p[2])||p[0]<s.terrain.x||p[2]<s.terrain.z||p[0]>std::int64_t(s.terrain.x)+std::int64_t(s.terrain.nx-1)*s.terrain.cell||p[2]>std::int64_t(s.terrain.z)+std::int64_t(s.terrain.nz-1)*s.terrain.cell||p[1]< -1000000||p[1]>1000000)return fail(__LINE__);
+                    std::uint64_t dist=0;if(k){auto& a=e.route.back();dist=std::llround(std::hypot(double(p[0])-a[0],double(p[2])-a[2]));if(!dist||dist>400000)return fail(__LINE__);dist+=e.distance.back();}
                     e.route.push_back(p);e.distance.push_back(dist);
                 }
                 r.events.push_back(std::move(e));
             }
             for(size_t j=0;j<r.events.size();++j){
                 auto& e=r.events[j];auto& prior=r.events[(j+r.events.size()-1)%r.events.size()];
-                if(e.route.front()!=prior.route.back())return false;
+                if(e.route.front()!=prior.route.back())return fail(__LINE__);
                 auto next=j+1<r.events.size()?r.events[j+1].minute:1440u;
-                if(e.distance.back()>std::uint64_t(next-e.minute)*2250)return false;
+                if(e.distance.back()>std::uint64_t(next-e.minute)*2250)return fail(__LINE__);
             }
             s.schedules.push_back(std::move(r));
         }
-        if(ids.size()!=std::count_if(s.targets.begin(),s.targets.end(),[](const auto& t){return t.kind==4;}))return false;
+        if(ids.size()!=std::count_if(s.targets.begin(),s.targets.end(),[](const auto& t){return t.kind==4;}))return fail(__LINE__);
     }
-    in>>std::ws;if(!in.eof()) return false;
+    in>>std::ws;if(!in.eof()) return fail(__LINE__);
     out=std::move(s);return true;
 }
 bool validate_glb(std::istream& in,std::uint32_t expected) {

@@ -8,7 +8,7 @@
 #include <streambuf>
 namespace {
 std::unique_ptr<sb::Session> session;
-std::string save_buffer,interaction_buffer;
+std::string save_buffer,interaction_buffer,open_error;
 double target_state[1+512*9]{};
 double state[13]{},camera_state[8]{},contacts_state[34]{},ik_state[9]{};
 sb::CameraView camera;
@@ -23,13 +23,16 @@ uint64_t join(uint32_t lo,uint32_t hi) {return uint64_t(lo)|(uint64_t(hi)<<32);}
 }
 extern "C" int sb_open(const char* scene,size_t scene_len,const void* glb,size_t glb_len,
                         uint32_t seed_lo,uint32_t seed_hi,uint32_t secret_lo,uint32_t secret_hi) {
-    if(!scene||!glb||!scene_len||scene_len>16u*1024*1024||glb_len>32u*1024*1024)return 0;
+    open_error.clear();
+    if(!scene||!glb||!scene_len||scene_len>16u*1024*1024||glb_len>32u*1024*1024){open_error="scene/GLB input size limit";return 0;}
     MemoryInput sbuf(scene,scene_len),gbuf(glb,glb_len);
     std::istream si(&sbuf),gi(&gbuf);sb::Scene definition;
-    if(!sb::read_scene(si,definition)||glb_len!=definition.asset_bytes||!sb::validate_glb(gi,definition.asset_bytes))return 0;
+    if(!sb::read_scene(si,definition,&open_error))return 0;
+    if(glb_len!=definition.asset_bytes||!sb::validate_glb(gi,definition.asset_bytes)){open_error="GLB length/container rejected";return 0;}
     session=std::make_unique<sb::Session>(std::move(definition),join(seed_lo,seed_hi),join(secret_lo,secret_hi));
     camera={};save_buffer.clear();return 1;
 }
+extern "C" const char* sb_open_error(){return open_error.c_str();}
 extern "C" int sb_step(uint32_t actor,uint32_t tick,int32_t x,int32_t z,uint32_t flags) {
     if(!session||flags>3||tick==UINT32_MAX)return 0;
     return session->step({actor,tick,x,z,(flags&1)!=0,(flags&2)!=0})==sb::Result::accepted;

@@ -29,6 +29,6 @@ struct Scene {
     std::vector<TownTarget> targets;
     std::vector<ResidentSchedule> schedules;
 };
-bool read_scene(std::istream&,Scene&);
+bool read_scene(std::istream&,Scene&,std::string* diagnostic=nullptr);
 bool validate_glb(std::istream&,std::uint32_t expected);
 }

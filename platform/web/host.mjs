@@ -9,7 +9,7 @@ export async function openAuthority(factory,scene,glb,{seed=[42,0],secret}={}) {
   const arrays=[typeof scene==='string'?enc.encode(scene):new Uint8Array(scene),new Uint8Array(glb)],ptrs=[];
   try{
     for(const a of arrays)ptrs.push(upload(a));
-    if(!wasm._sb_open(...ptrs.flatMap((p,i)=>[p,arrays[i].length]),...seed,...secret))throw Error('Invalid authority content');
+    if(!wasm._sb_open(...ptrs.flatMap((p,i)=>[p,arrays[i].length]),...seed,...secret))throw Error('Invalid authority content: '+wasm.UTF8ToString(wasm._sb_open_error()));
   }finally{for(const p of ptrs)wasm._free(p);}
   let closed=false;
   const state=()=>{
