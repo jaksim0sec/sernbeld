@@ -2,6 +2,54 @@
 import {surfacePolicy} from '../core/world-placement.js';
 import {AUTHORED_BUILDINGS,loadAuthoredArchitecture,loadArchitecturePigments,pigmentWithStructure,prepareArchitectureScene} from './architecture-assets.js';
 import {createArchitectureKit} from './architecture-kit.js';
+// Stable, fixed-size light residency. Never relocate a light while it is emitting.
+export function createTownLightPool(count=4){
+ const slots=Array.from({length:count},()=>({source:null,gain:0}));
+ const desired=new Set();let lastPick=-Infinity;
+ const distance=(a,b)=>Math.sqrt(a.distanceToSquared(b));
+ const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
+ function reset(){for(const s of slots){s.source=null;s.gain=0;}desired.clear();lastPick=-Infinity;}
+ function update(candidates,view,now,dt,nightGain){
+  if(!view){reset();return slots;}
+  if(now<lastPick||now-lastPick>=.2){
+   lastPick=now;
+   const retained=new Set(slots.map(s=>s.source).filter(Boolean));
+   const ranked=[];
+   for(const p of candidates){
+    if(p.nightOnly&&nightGain<=0)continue;
+    const d=distance(p.position,view),limit=Math.max(40,p.range+24);
+    if(d>=limit+(retained.has(p)?4:0))continue;
+    // Prioritize distance to the useful illumination volume, with a retention margin.
+    ranked.push({p,score:d-Math.min(p.range,18)*.5-(retained.has(p)?3:0)});
+   }
+   ranked.sort((a,b)=>a.score-b.score);
+   desired.clear();
+   for(const {p} of ranked){
+    if([...desired].every(q=>q.position.distanceToSquared(p.position)>2.25))desired.add(p);
+    if(desired.size===count)break;
+   }
+  }
+  const step=Math.min(.1,Math.max(0,dt))/.55;
+  for(const s of slots){
+   if(s.source&&!desired.has(s.source)){
+    s.gain=Math.max(0,s.gain-step);
+    if(s.gain===0)s.source=null;
+   }
+  }
+  for(const p of desired){
+   if(slots.some(s=>s.source===p))continue;
+   const free=slots.find(s=>!s.source);if(!free)break;
+   free.source=p;free.gain=0;
+  }
+  for(const s of slots)if(s.source&&desired.has(s.source)){
+   const p=s.source,d=distance(p.position,view),limit=Math.max(40,p.range+24);
+   const target=1-smooth(limit-12,limit,d);
+   s.gain+=Math.max(-step,Math.min(step,target-s.gain));
+  }
+  return slots;
+ }
+ return {update,reset};
+}
 export const TOWN_V14_REVISION='town-v14';
 export const TOWN_V14_ORIGIN=Object.freeze([-650,550]);
 export const TOWN_V14_YAW=-Math.PI/4;
@@ -424,17 +472,32 @@ const stats={buildings:L.buildings.length,streets:roads.length,fields:L.fields.l
 // A fixed non-shadow-casting light pool keeps the light count stable on mobile.
 const ambient=new THREE.HemisphereLight(0xdceaff,0xc2aa91,.85);root.add(ambient);
 const lights=Array.from({length:4},()=>{const l=new THREE.PointLight(0xffb563,0,10,2);root.add(l);return l});
-const local=new THREE.Vector3(),selected=[];let lastNight,lastPick=-Infinity,lastTick=null;
+const local=new THREE.Vector3(),lightPool=createTownLightPool(lights.length);let lastTick=null,nightGain=null;
 const windowLights=windowAnchors.map(position=>({position,color:new THREE.Color(0xffb563),intensity:22,range:10,nightOnly:true}));
+const lightSources=[...authoredLights,...windowLights];
+MT.glass.emissive.set('#e3a45d');MT.lamp.emissive.set('#ffb55b');
 return {root,collisions,stats,update(night,day=night?0:1,view=null,now=0,lampUniforms=null){
  ambient.intensity=.18+.67*day;
- if(root.visible&&lastTick!==null&&now>=lastTick){const dt=Math.min(.1,now-lastTick);for(const mixer of mixers)mixer.update(dt)}lastTick=now;
- if(night!==lastNight){lastNight=night;lastPick=-Infinity;MT.glass.emissive.set(night?'#e3a45d':'#000000');MT.lamp.emissive.set(night?'#ffb55b':'#000000');}
- if(!root.visible||!view){for(let i=0;i<lights.length;i++){lights[i].intensity=0;lampUniforms?.[i]?.set(0,-1e4,0,0)}return;}
- if(now-lastPick<.25)return;lastPick=now;
- selected.length=0;const near=[...authoredLights,...(night?windowLights:[])].filter(p=>(!p.nightOnly||night)&&p.position.distanceToSquared(view)<24*24).sort((a,b)=>a.position.distanceToSquared(view)-b.position.distanceToSquared(view));
- for(const p of near){if(selected.every(q=>q.position.distanceToSquared(p.position)>2.25))selected.push(p);if(selected.length===lights.length)break;}
+ const dt=lastTick!==null&&now>=lastTick?Math.min(.1,now-lastTick):0;lastTick=now;
+ if(root.visible)for(const mixer of mixers)mixer.update(dt);
+ const nightTarget=night?1:0;
+ if(nightGain===null)nightGain=nightTarget;
+ else nightGain+=Math.max(-dt/.8,Math.min(dt/.8,nightTarget-nightGain));
+ MT.glass.emissiveIntensity=nightGain;MT.lamp.emissiveIntensity=nightGain;
+ if(!root.visible||!view){
+  lightPool.reset();
+  for(let i=0;i<lights.length;i++){lights[i].intensity=0;lampUniforms?.[i]?.set(0,-1e4,0,0)}
+  return;
+ }
+ const slots=lightPool.update(lightSources,view,now,dt,nightGain);
  root.updateWorldMatrix(true,false);
- for(let i=0;i<lights.length;i++){const p=selected[i],l=lights[i];if(p){l.position.copy(root.worldToLocal(local.copy(p.position)));l.color.copy(p.color);l.distance=p.range;l.intensity=p.intensity;lampUniforms?.[i]?.set(p.position.x,p.position.y,p.position.z,Math.min(1.2,p.intensity/18))}else{l.intensity=0;lampUniforms?.[i]?.set(0,-1e4,0,0)}}
+ for(let i=0;i<lights.length;i++){
+  const {source:p,gain}=slots[i],l=lights[i];
+  if(p){
+   const strength=gain*(p.nightOnly?nightGain:1);
+   l.position.copy(root.worldToLocal(local.copy(p.position)));l.color.copy(p.color);l.distance=p.range;l.intensity=p.intensity*strength;
+   lampUniforms?.[i]?.set(p.position.x,p.position.y,p.position.z,Math.min(1.2,p.intensity/18)*strength);
+  }else{l.intensity=0;lampUniforms?.[i]?.set(0,-1e4,0,0)}
+ }
  },dispose(){for(const mixer of mixers)mixer.stopAllAction();kit.dispose({materials:false});const materials=new Set(Object.values(MT)),textures=new Set([...retainedTextures,...Object.values(pigment??{})]);root.traverse(o=>{o.geometry?.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material])if(m){materials.add(m);for(const v of Object.values(m))if(v?.isTexture)textures.add(v)}});materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());root.removeFromParent()}}
 }
