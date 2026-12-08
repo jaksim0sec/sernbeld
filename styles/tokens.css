@@ -57,6 +57,7 @@
   /* Dimensions and safe-area aware anchors */
   --ui-touch:var(--seed-touch);
   --ui-control-size:var(--seed-touch);
+  --ui-header-control-size:var(--seed-touch);
   --ui-action-size:58px;
   --ui-left-width:236px;
   --ui-edge:12px;
@@ -107,3 +108,11 @@ canvas#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-ac
 canvas#view:active{cursor:grabbing}
 [hidden]{display:none!important}
 
+
+/* Desktop presentation only; leave touch and small-window density unchanged. */
+@media (pointer:fine) and (min-width:900px) and (min-height:540px){
+ :root{font-size:112.5%;--ui-map-size:136px;--ui-edge:16px;--ui-top:16px;--ui-header-control-size:3rem}
+}
+@media (pointer:fine) and (min-width:1440px) and (min-height:720px){
+ :root{font-size:125%;--ui-map-size:156px;--ui-edge:20px;--ui-top:20px}
+}

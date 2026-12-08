@@ -16,8 +16,8 @@ body > #atk {--hud-size:4.75rem;--hud-right:.8159rem;--hud-bottom:.8159rem;--hud
 body > #skillSatellite {--hud-size:3.75rem;--hud-right:6.5428rem;--hud-bottom:2.4011rem;--hud-icon:46%}
 body > #jump {--hud-size:3.25rem;--hud-right:3.8943rem;--hud-bottom:5.9855rem;--hud-icon:44%}
 body > #sprint {--hud-size:2.875rem;--hud-right:0.6162rem;--hud-bottom:7.9009rem;--hud-icon:46%}
-.bar {gap:.5rem;top:calc(env(safe-area-inset-top,0px) + .75rem);right:calc(env(safe-area-inset-right,0px) + .75rem)}
-.bar > button.hud-btn {width:2.75rem;height:2.75rem;min-width:2.75rem;min-height:2.75rem;position:relative;overflow:hidden}
+.bar {gap:.5rem;top:calc(env(safe-area-inset-top,0px) + var(--ui-top));right:calc(env(safe-area-inset-right,0px) + var(--ui-edge))}
+.bar > button.hud-btn {width:var(--ui-header-control-size);height:var(--ui-header-control-size);min-width:var(--ui-header-control-size);min-height:var(--ui-header-control-size);position:relative;overflow:hidden}
 body > :is(#atk,#jump,#sprint,#skillSatellite) > svg,.bar > button.hud-btn > svg {
   position:relative;z-index:3;width:var(--hud-icon,52%);height:var(--hud-icon,52%);
   fill:currentColor;stroke:none;pointer-events:none;

@@ -277,3 +277,16 @@ console.log('PASS shared loose equipment: seed, migration, region, distance, rol
  check(!migrateTrialWeaponSave(legacy.data,defs),'idempotent');
  console.log('PASS retired apprentice sword migration');
 }
+
+// Player currency observers follow the committed balance, not NPC wallet mutations or rollback.
+{
+ const events=[],defs=extendItemDefinitions({flower:{kind:'material',rarity:'common',name:'flower',value:2}});
+ const save={data:{v:1,money:20,inv:{flower:2}},write:()=>true};
+ const s=createItemRuntime(save,()=>defs,{emit:(...args)=>events.push(args)});
+ s.initialize();s.credit(3);s.spend(4);s.spend(100);s.seedMerchant('npc:vendor','vendor');
+ if(!s.sellDefinition('npc:vendor','flower').ok)throw Error('wallet sale failed');
+ save.write=()=>false;s.sellDefinition('npc:vendor','flower');
+ const balances=events.filter(x=>x[0]==='wallet.changed').map(x=>x[1].balance);
+ if(JSON.stringify(balances)!=='[23,19,21]'||s.balance()!==21)throw Error('wallet events must reflect successful player balance changes only: '+JSON.stringify(balances));
+ console.log('PASS player wallet update notifications');
+}

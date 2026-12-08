@@ -43,6 +43,7 @@
   </section>
 </aside>
 <div class="bar" id="bar">
+  <span class="currency-pill header-currency ui-hud-surface" id="hudMoney" aria-label="은화" hidden><span class="currency-amount">—</span></span>
   <button type="button" class="pill hud-btn" id="skillsBtn" aria-controls="skillWorkbench" aria-haspopup="dialog" aria-label="기술 만들기" title="기술 만들기" hidden><svg class="hud-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="./assets/ui-icons.svg#hud-forge"></use></svg></button>
   <button type="button" class="pill hud-btn" id="bagBtn" aria-controls="bag" aria-label="가방" title="가방"><svg class="hud-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="./assets/ui-icons.svg#hud-bag"></use></svg></button>
   <button type="button" class="pill hud-btn" id="tpBtn" aria-controls="travel" aria-haspopup="dialog" aria-label="메뉴" title="메뉴"><svg class="hud-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="./assets/ui-icons.svg#hud-more"></use></svg></button>
@@ -51,7 +52,7 @@
   <header class="bag-header">
     <button type="button" class="close bag-back" aria-label="돌아가기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg></button>
     <h2><span class="bag-list-title">가방</span><span class="bag-detail-title"></span><span class="bag-preview-title">장비 미리보기</span></h2>
-    <span class="currency-pill" id="bagMoney"></span>
+    <span class="currency-pill header-currency ui-hud-surface" id="bagMoney" aria-label="은화"><span class="currency-amount">—</span></span>
   </header>
   <div class="bag-layout">
     <div class="bag-catalog">
@@ -92,7 +93,7 @@
       <button type="button" class="close system-menu-exit" aria-label="게임으로 돌아가기"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="./assets/ui-icons.svg#ui-back"></use></svg></button>
       <button type="button" class="system-menu-back" id="systemMenuBack" aria-label="메뉴로 돌아가기" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><use href="./assets/ui-icons.svg#ui-back"></use></svg></button>
       <h2 id="systemMenuTitle">메뉴</h2>
-      <span class="coin currency-pill" id="menuMoney" aria-label="은화"></span>
+      <span class="currency-pill header-currency ui-hud-surface" id="menuMoney" aria-label="은화"><span class="currency-amount">—</span></span>
     </header>
     <div class="body system-menu-body"></div>
   </div>

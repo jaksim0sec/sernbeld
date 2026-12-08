@@ -112,3 +112,11 @@ body:has(.speech:not([hidden])) :is(#view,.hud-rail button,.bar button){pointer-
 @media (min-width:46rem){
   .lab-combat-active #motionLabPreviews.lab-collapsed{--lab-panel-left:var(--ui-edge,.8rem);--lab-panel-shift:0%;--lab-panel-width:min(27rem,43vw);--lab-panel-top:2.4rem}
 }
+
+@media (pointer:fine) and (min-width:900px) and (min-height:540px){
+ .hud-rail{width:min(20rem,calc(100vw - 15rem));gap:.6rem}
+ .hud-objective{width:100%}
+ .clock{font-size:.86rem}.goal{font-size:.86rem}.perf{font-size:.69rem}
+ .hud-objective-kicker,.hud-vitals-kicker{font-size:.72rem}
+ .hud-map-north{font-size:.65rem}
+}

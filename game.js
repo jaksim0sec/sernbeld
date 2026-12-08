@@ -52565,6 +52565,16 @@ var el = (tag, cls, html) => {
   return e;
 };
 var $2 = (id) => document.getElementById(id);
+function renderSilver(balance=Wallet.get()){
+  const amount=balance.toLocaleString("ko-KR");
+  for(const id of ["hudMoney","bagMoney","menuMoney"]){
+    const pill=$2(id),label=pill?.querySelector(".currency-amount");
+    if(!label)continue;
+    if(label.textContent!==amount)label.textContent=amount;
+    pill.setAttribute("aria-label","은화 "+amount);
+    pill.title="은화 "+amount;
+  }
+}
 var GameUI = class {
   constructor() {
     this.staminaRing = $2("staminaRing");
@@ -52687,7 +52697,7 @@ var GameUI = class {
   disposeDetailPreview(){this.detailToken++;this.detailDisposer?.();this.detailDisposer=null;}
   renderBag() {
     this.disposeDetailPreview();
-    $2("bagMoney").textContent="은화 "+Wallet.get().toLocaleString("ko-KR");
+    renderSilver();
     const grid=this.bag.querySelector(".grid"),info=this.bag.querySelector(".info"),actions=this.bag.querySelector(".bag-detail .bag-actions");
     const filter=this.bag.dataset.filter||"all";
     const rarityOrder=(a,b)=>RARITY[ITEMS[b[0]].rarity].order-RARITY[ITEMS[a[0]].rarity].order;
@@ -56485,6 +56495,8 @@ async function boot() {
   const rig = new CameraRig(camera);
   const movementCamera = new MovementCameraFollow();
   const ui = new GameUI();
+  renderSilver();$2('hudMoney').hidden=false;
+  GameEvents.on('wallet.changed',()=>renderSilver());
   const yawTo = (x, z, tx, tz) => Math.atan2(-(tx - x), -(tz - z));
   const teleport = (t) => {
     if (t.fly && player.mode !== "fly") player.setMode("fly");
@@ -57016,9 +57028,9 @@ async function boot() {
     ui.menuPage=page;
     try{sessionStorage.setItem(menuPageKey,page);}catch{}
     $("systemMenuTitle").textContent=menuLabels[page];$("systemMenuBack").hidden=page==="home";
-    ui.travel.querySelector(".system-menu-exit").hidden=page!=="home";$("menuMoney").hidden=page!=="home";
+    ui.travel.querySelector(".system-menu-exit").hidden=page!=="home";$("menuMoney").hidden=false;
     ui.travel.dataset.page=page;
-    $("menuMoney").textContent="은화 "+Wallet.get().toLocaleString("ko-KR");
+    renderSilver();
     body.replaceChildren();body.scrollTop=0;
     const row=(name,value)=>{const d=el("div","system-menu-row");const a=el("span");a.textContent=name;const b=el("span","system-menu-value");b.textContent=value;d.append(a,b);return d;};
     const heading=label=>{const h=el("h3","system-menu-section");h.textContent=label;body.append(h);};

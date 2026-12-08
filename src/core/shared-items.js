@@ -193,6 +193,8 @@ export function createItemRuntime(save,getDefinitions,events){
    Object.assign(root,before);save.data=root;
    return {ok:false,reason:'save_failed'};
   }finally{writing=false}
+  const oldBalance=wallet(previous,player)?.balance??0,newBalance=wallet(s,player)?.balance??0;
+  if(oldBalance!==newBalance){try{events?.emit('wallet.changed',{balance:newBalance,previous:oldBalance,currencyId:'silver'})}catch(error){console.error('[wallet notification]',error)}}
   if(event){try{events?.emit('inventory.changed',event)}catch(error){console.error('[item notification]',error)}}return clone(res);
  }
  const fail=reason=>({ok:false,reason});

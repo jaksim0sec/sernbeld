@@ -175,12 +175,12 @@
 #bag[hidden],#bag [hidden]{display:none!important}
 #bag .bag-header{display:grid;grid-template-columns:1fr minmax(0,auto) 1fr;align-items:center;gap:.5rem;height:calc(4.2rem + env(safe-area-inset-top,0px));min-height:0;flex:none;margin:0;padding:env(safe-area-inset-top,0px) 0 0;border:0}
 #bag .bag-header h2{grid-column:2;grid-row:1;display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;color:#fff;font-size:var(--seed-title-size);font-weight:var(--seed-title-weight);letter-spacing:var(--seed-title-tracking)}
-#bag .bag-back{grid-column:1;grid-row:1;justify-self:start;width:3.1rem;height:3.1rem;background:var(--ui-glass-wash);border:1px solid var(--ui-glass-rim);color:#fff;backdrop-filter:var(--ui-glass-filter);-webkit-backdrop-filter:var(--ui-glass-filter);box-shadow:var(--ui-glass-shadow)}
+#bag .bag-back{grid-column:1;grid-row:1;justify-self:start;width:var(--ui-header-control-size);height:var(--ui-header-control-size);min-height:var(--ui-header-control-size);background:var(--ui-glass-wash);border:1px solid var(--ui-glass-rim);color:#fff;backdrop-filter:var(--ui-glass-filter);-webkit-backdrop-filter:var(--ui-glass-filter);box-shadow:var(--ui-glass-shadow)}
 #bag .bag-back::before,#bag .bag-back::after{content:none}
 #bag .bag-back svg{width:1.65rem;height:1.65rem;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
-#bagMoney{grid-column:3;grid-row:1;justify-self:end;max-width:100%;overflow:hidden;text-overflow:ellipsis;background:var(--ui-glass-wash);border:1px solid var(--ui-glass-rim)}
+#bagMoney{grid-column:3;grid-row:1;justify-self:end;max-width:100%}
 #bag .bag-detail-title,#bag .bag-preview-title{display:none}
-#bag[data-page=preview] .bag-list-title,#bag[data-page=preview] #bagMoney{display:none}
+#bag[data-page=preview] .bag-list-title{display:none}
 #bag[data-page=preview] .bag-preview-title{display:inline}
 #bag .bag-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(14rem,32%);gap:clamp(1rem,4vw,3rem);flex:1;min-height:0;width:min(100%,90rem);margin:0 auto}
 #bag .bag-catalog,#bag .bag-detail{display:flex;flex-direction:column;min-height:0;min-width:0}
@@ -227,7 +227,7 @@
  #bag .bag-detail{display:none}
  #bag[data-page=detail] .bag-catalog{display:none}
  #bag[data-page=detail] .bag-detail{display:flex;flex:1}
- #bag[data-page=detail] .bag-list-title,#bag[data-page=detail] #bagMoney{display:none}
+ #bag[data-page=detail] .bag-list-title{display:none}
  #bag[data-page=detail] .bag-detail-title{display:inline}
  #bag[data-page=detail] .bag-info h3{display:none}
  #bag .bag-item-preview{height:min(42dvh,18rem)}
@@ -248,3 +248,11 @@
 .pwa-update-notice .pwa-update-action:disabled{opacity:var(--seed-disabled-opacity);cursor:default}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.pwa-update-notice{background:var(--seed-panel)}}
 @media(prefers-reduced-motion:reduce){.pwa-update-notice .pwa-update-action{transition:none}.pwa-update-notice .pwa-update-action:active{transform:none}}
+
+/* One non-interactive currency indicator at the header control level. */
+.currency-pill.header-currency{height:var(--ui-header-control-size);min-height:var(--ui-header-control-size);min-width:0;max-width:min(13rem,33vw);gap:.45rem;padding:0 .8rem;box-sizing:border-box;flex:0 1 auto;font-size:var(--seed-button-size);font-weight:var(--seed-button-weight);letter-spacing:0;background:var(--ui-glass-wash);border:1px solid var(--ui-glass-rim);color:#fff;box-shadow:var(--ui-glass-shadow);text-shadow:var(--ui-glass-text-shadow);backdrop-filter:var(--ui-glass-filter);-webkit-backdrop-filter:var(--ui-glass-filter);pointer-events:none}
+.header-currency::before{width:1.05rem;height:1.05rem}
+.header-currency .currency-amount{min-width:0;overflow:hidden;text-overflow:ellipsis}
+#bag .bag-header{grid-template-columns:minmax(0,1fr) minmax(0,auto) minmax(0,1fr)}
+#bag .bag-header h2{max-width:min(42vw,22rem)}
+@media (max-width:699px) and (orientation:portrait){.bar{gap:.25rem}.bar .header-currency{max-width:calc(100vw - var(--ui-map-size) - 3 * var(--ui-header-control-size) - 2rem);min-width:3.1rem;padding-inline:.45rem;gap:.3rem}.header-currency::before{width:.9rem;height:.9rem}}
