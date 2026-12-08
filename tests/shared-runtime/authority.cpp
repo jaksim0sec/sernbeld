@@ -1,5 +1,6 @@
 #include "game/application/session.hpp"
 #include "game/world/surfaces.hpp"
+#include "game/character/camera.hpp"
 #include <cmath>
 #include <cstdlib>
 #include <fstream>
@@ -99,6 +100,14 @@ int main(int argc,char** argv) {
     CHECK(grabbed&&crest&&tall.movement().stamina<12000);std::cout<<"PASS T2 tall wall latch, climb, crest "<<tall.save();
     Session dropped(wall,42,91);for(int i=0;i<95;++i)CHECK(dropped.step({1,dropped.tick(),1000,0,false,i==5})==Result::accepted);
     CHECK(dropped.movement().climb.source);CHECK(dropped.step({1,dropped.tick(),-1000,0,false})==Result::accepted);CHECK(!dropped.movement().climb.source&&dropped.movement().vy<0);
+    // Original third-person boom: compress immediately at a wall, recover
+    // smoothly when room opens, and keep presentation outside authority.
+    Scene viewScene;viewScene.boxes={{-3000,0,7500,3000,4000,8000,false}};
+    Locomotion viewMotion;auto cam=third_person_camera(viewScene,viewMotion,{},0,-.4,1.6,1./60,true);
+    CHECK(!cam.fallback&&cam.boom>.85&&cam.boom<1.6);
+    viewScene.boxes.clear();auto expanded=third_person_camera(viewScene,viewMotion,cam,0,-.4,1.6,1./60,false);
+    CHECK(expanded.boom>cam.boom&&expanded.boom<3.1);
+    CHECK(std::abs(camera_ray(viewScene,{0,1,0},{0,0,1},3)-3)<1e-9);
     auto snapshot=a.save();Session restored(scene,0,0);
     CHECK(restored.restore(snapshot));CHECK(restored.save()==snapshot);
     CHECK(restored.draw(3,2)==a.draw(3,2));

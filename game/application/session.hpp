@@ -19,6 +19,7 @@ public:
     Revision revision() const {return revision_;}
     const Entity* find(Id id) const {return entities_.find(id);}
     std::vector<Entity> changes(Revision after) const {return entities_.changes(after);}
+    const Scene& scene() const {return scene_;}
     const Locomotion& movement() const {return movement_;}
     Result step(Move);
     // Trusted world systems only; not part of the untrusted host command ABI.

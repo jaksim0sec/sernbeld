@@ -18,6 +18,7 @@ export async function openAuthority(factory,scene,glb,{seed=[42,0],secret}={}) {
     return Array.from(wasm.HEAPF64.subarray(p/8,p/8+13));
   };
   return {state,
+    camera(yaw,pitch,aspect,dt,reset=false){if(closed)throw Error('closed');const p=wasm._sb_camera(yaw,pitch,aspect,dt,+reset);if(!p)throw Error('camera unavailable');return Array.from(wasm.HEAPF64.subarray(p/8,p/8+8));},
     step(x,z,run=false,jump=false){
       const p=state();
       if(!Number.isFinite(x)||!Number.isFinite(z)||Math.abs(x)>1||Math.abs(z)>1||

@@ -19,6 +19,10 @@ try{
  const marker=new T.Mesh(new T.CylinderGeometry(.35,.35,1.72,24,1,true),new T.MeshBasicMaterial({color:0xffdd88,wireframe:true}));scene.add(marker);
  const studio=lab?await (await import('./studio-preview.mjs')).openStudioPreview(T,scene):null;
  marker.visible=!studio;
+ let orbitYaw=.56,orbitPitch=-.4,drag=null;
+ render.domElement.style.touchAction='none';render.domElement.onpointerdown=e=>{render.domElement.setPointerCapture(e.pointerId);drag=[e.pointerId,e.clientX,e.clientY];};
+ render.domElement.onpointermove=e=>{if(drag?.[0]!==e.pointerId)return;orbitYaw-=(e.clientX-drag[1])*.006;orbitPitch=Math.max(-1.53,Math.min(1.53,orbitPitch-(e.clientY-drag[2])*.006));drag=[e.pointerId,e.clientX,e.clientY];};
+ render.domElement.onpointerup=render.domElement.onpointercancel=()=>drag=null;
  const keys=new Set();let sprint=false,jump=false,message='';
  addEventListener('keydown',e=>{keys.add(e.key.toLowerCase());if(e.code==='Space'&&!e.repeat){e.preventDefault();jump=true;}});
  addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));addEventListener('blur',()=>{keys.clear();jump=false;});
@@ -29,9 +33,9 @@ try{
   try{const frameDt=Math.min(.1,(now-last)/1000);acc=Math.min(.1,acc+frameDt);last=now;let p=host.state();
    while(acc>=1/60){p=host.step(+keys.has('d')-+keys.has('a'),+keys.has('w')-+keys.has('s'),sprint||keys.has('shift'),jump);jump=false;acc-=1/60;}
    const pose=studio?.update(p,frameDt)??0;
-   marker.position.set(p[0],p[1]+.86,p[2]);camera.position.set(p[0]+5,p[1]+5,p[2]+8);camera.lookAt(p[0],p[1]+1,p[2]);
+   marker.position.set(p[0],p[1]+.86,p[2]);const view=host.camera(orbitYaw,orbitPitch,innerWidth/Math.max(1,innerHeight),frameDt);camera.position.set(...view.slice(0,3));camera.lookAt(...view.slice(3,6));if(studio)studio.actor.group.visible=!view[7];else marker.visible=!view[7];
    if(render.domElement.clientWidth!==innerWidth||render.domElement.clientHeight!==innerHeight){render.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();}
-   render.render(scene,camera);Object.assign(status.dataset,{ready:'true',rig:String(studio?.actor.bones.length??0),clothed:String(studio?1:0),pose:String(pose),meshes:String(meshes),tick:String(p[3]),x:String(p[0]),y:String(p[1]),z:String(p[2]),ground:String(p[8]),swim:String(p[10]),slide:String(p[11]),mantle:String(p[12]),sp:String(p[9]),drawCalls:String(render.info.render.calls),message});status.textContent=label+' · C++/WASM · '+(p[12]===2?'climb':p[12]?'mantle':p[11]?'slide':p[10]?'swim':p[8]?'ground':'air')+'\n'+p.slice(0,3).map(n=>n.toFixed(2)).join(', ')+' | SP '+p[9].toFixed(1)+' | tick '+p[3]+' | '+message;
+   render.render(scene,camera);Object.assign(status.dataset,{ready:'true',rig:String(studio?.actor.bones.length??0),clothed:String(studio?1:0),pose:String(pose),meshes:String(meshes),tick:String(p[3]),x:String(p[0]),y:String(p[1]),z:String(p[2]),ground:String(p[8]),swim:String(p[10]),slide:String(p[11]),mantle:String(p[12]),sp:String(p[9]),drawCalls:String(render.info.render.calls),boom:String(view[6]),message});status.textContent=label+' · C++/WASM · '+(p[12]===2?'climb':p[12]?'mantle':p[11]?'slide':p[10]?'swim':p[8]?'ground':'air')+'\n'+p.slice(0,3).map(n=>n.toFixed(2)).join(', ')+' | SP '+p[9].toFixed(1)+' | tick '+p[3]+' | '+message;
    requestAnimationFrame(frame);
   }catch(e){status.dataset.ready='false';status.textContent=String(e);host.close();}
  }

@@ -13,7 +13,7 @@ endif()
 
 # Local authority: same translation units on desktop, WASM and Android NDK.
 add_library(sernbeld_authority STATIC
-  game/application/session.cpp game/world/locomotion.cpp game/world/fixture.cpp game/world/surfaces.cpp game/persistence/session_save.cpp game/character/rig.cpp game/world/mesh_collision.cpp engine/spatial/query.cpp)
+  game/application/session.cpp game/world/locomotion.cpp game/world/fixture.cpp game/world/surfaces.cpp game/persistence/session_save.cpp game/character/rig.cpp game/world/mesh_collision.cpp engine/spatial/query.cpp game/character/camera.cpp)
 target_include_directories(sernbeld_authority PUBLIC "${CMAKE_CURRENT_LIST_DIR}")
 target_compile_features(sernbeld_authority PUBLIC cxx_std_17)
 target_compile_options(sernbeld_authority PRIVATE -Wall -Wextra -Wpedantic -fno-fast-math -ffp-contract=off)
@@ -35,7 +35,7 @@ if(EMSCRIPTEN)
   set_target_properties(authority_preview PROPERTIES SUFFIX ".mjs")
   target_link_options(authority_preview PRIVATE --no-entry -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,node
     -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=33554432 -sMAXIMUM_MEMORY=268435456
-    "-sEXPORTED_FUNCTIONS=['_malloc','_free','_sb_open','_sb_step','_sb_state','_sb_save','_sb_restore','_sb_close']"
+    "-sEXPORTED_FUNCTIONS=['_malloc','_free','_sb_open','_sb_step','_sb_state','_sb_camera','_sb_save','_sb_restore','_sb_close']"
     "-sEXPORTED_RUNTIME_METHODS=['UTF8ToString']")
 endif()
 

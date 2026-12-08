@@ -1,12 +1,15 @@
 #include "game/application/preview_host.h"
 #include "game/application/session.hpp"
+#include "game/character/camera.hpp"
+#include <cmath>
 #include <memory>
 #include <sstream>
 #include <streambuf>
 namespace {
 std::unique_ptr<sb::Session> session;
 std::string save_buffer;
-double state[13]{};
+double state[13]{},camera_state[8]{};
+sb::CameraView camera;
 class MemoryInput:public std::streambuf {
 public:
     MemoryInput(const void* bytes,size_t length) {
@@ -23,7 +26,7 @@ extern "C" int sb_open(const char* scene,size_t scene_len,const void* glb,size_t
     std::istream si(&sbuf),gi(&gbuf);sb::Scene definition;
     if(!sb::read_scene(si,definition)||glb_len!=definition.asset_bytes||!sb::validate_glb(gi,definition.asset_bytes))return 0;
     session=std::make_unique<sb::Session>(std::move(definition),join(seed_lo,seed_hi),join(secret_lo,secret_hi));
-    save_buffer.clear();return 1;
+    camera={};save_buffer.clear();return 1;
 }
 extern "C" int sb_step(uint32_t actor,uint32_t tick,int32_t x,int32_t z,uint32_t flags) {
     if(!session||flags>3||tick==UINT32_MAX)return 0;
@@ -39,6 +42,12 @@ extern "C" const double* sb_state() {
     state[5]=m.vx/1000000.;state[6]=m.vy/1000000.;state[7]=m.vz/1000000.;state[8]=m.ground?1:0;state[9]=m.stamina/120.;state[10]=m.swimming?1:0;state[11]=m.sliding?1:0;state[12]=m.climb.source?2:m.mantle.source?1:0;
     return state;
 }
+extern "C" const double* sb_camera(double yaw,double pitch,double aspect,double dt,int reset){
+    if(!session||!std::isfinite(yaw)||!std::isfinite(pitch)||!std::isfinite(aspect)||!std::isfinite(dt))return nullptr;
+    camera=sb::third_person_camera(session->scene(),session->movement(),camera,yaw,pitch,aspect,dt,reset!=0);
+    for(int i=0;i<3;++i){camera_state[i]=camera.eye[i];camera_state[i+3]=camera.target[i];}
+    camera_state[6]=camera.boom;camera_state[7]=camera.fallback?1:0;return camera_state;
+}
 extern "C" const char* sb_save() {
     if(!session)return nullptr;
     save_buffer=session->save();return save_buffer.c_str();
@@ -48,6 +57,6 @@ extern "C" int sb_restore(const char* data,size_t length) {
     auto candidate=*session;
     if(!candidate.restore(std::string(data,length))||candidate.tick()>=UINT32_MAX||
        candidate.revision()>UINT32_MAX)return 0;
-    *session=std::move(candidate);save_buffer.clear();return 1;
+    *session=std::move(candidate);camera={};save_buffer.clear();return 1;
 }
-extern "C" void sb_close(){session.reset();save_buffer.clear();}
+extern "C" void sb_close(){session.reset();camera={};save_buffer.clear();}

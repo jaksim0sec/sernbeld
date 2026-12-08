@@ -519,6 +519,55 @@
           "evidence": "tests/shared-runtime/motion-lab.mjs"
         }
       ]
+    },
+    {
+      "id": "game.character.preview-camera",
+      "domain": "B04",
+      "responsibility": "Presentation-only shared third-person boom, collision ray and height smoothing",
+      "excludes": [
+        "full first person",
+        "combat camera",
+        "traversal-specific camera recovery",
+        "production terrain ray"
+      ],
+      "scope": [
+        {
+          "kind": "legacy neutral third-person boom",
+          "adoption": "계승",
+          "evidence": "SHARED-001/T2"
+        }
+      ],
+      "implementation": "실험",
+      "canonicalSource": "game/character/camera.cpp",
+      "runtimePaths": [
+        "game/character/camera.cpp",
+        "game/character/camera.hpp",
+        "platform/web/preview.mjs",
+        "platform/android/app/src/main/java/dev/sernbeld/authority/AuthorityActivity.kt"
+      ],
+      "dependencies": [
+        "game.world.mesh-collision"
+      ],
+      "contracts": [
+        "docs/core/DEVELOPMENT_BASE.md",
+        "docs/contracts/MOTION_INTERACTION.md"
+      ],
+      "migration": {
+        "existing": "src/entities/character/studio-integration.js",
+        "action": "계승",
+        "state": "neutral camera integrated; full parity pending"
+      },
+      "trace": {
+        "task": "SHARED-001",
+        "stage": "T2"
+      },
+      "checks": [
+        {
+          "criterion": "Collision boom compression/recovery",
+          "result": "NOT RUN",
+          "evidence": "tests/shared-runtime/authority.cpp"
+        }
+      ]
     }
   ]
 }

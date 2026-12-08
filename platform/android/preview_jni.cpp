@@ -63,6 +63,10 @@ extern "C" JNIEXPORT jdoubleArray JNICALL Java_dev_sernbeld_authority_Native_ste
     if(!p||!sb_step(1,uint32_t(p[3]),x,z,(run?1:0)|(jump?2:0))){error="Rejected movement command";return nullptr;}
     return snapshot(e);
 }
+extern "C" JNIEXPORT jdoubleArray JNICALL Java_dev_sernbeld_authority_Native_camera(JNIEnv* e,jobject,jdouble yaw,jdouble pitch,jdouble aspect,jdouble dt){
+    const auto* p=sb_camera(yaw,pitch,aspect,dt,0);if(!p)return nullptr;
+    auto a=e->NewDoubleArray(8);if(a)e->SetDoubleArrayRegion(a,0,8,p);return a;
+}
 extern "C" JNIEXPORT jfloatArray JNICALL Java_dev_sernbeld_authority_Native_vertices(JNIEnv* e,jobject){
     auto a=e->NewFloatArray(static_cast<jsize>(vertices.size()));if(a)e->SetFloatArrayRegion(a,0,static_cast<jsize>(vertices.size()),vertices.data());return a;
 }

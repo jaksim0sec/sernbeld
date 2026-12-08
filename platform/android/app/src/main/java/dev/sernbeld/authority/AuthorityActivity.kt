@@ -26,6 +26,7 @@ object Native {
     external fun state(): DoubleArray?
     external fun save(): String?
     external fun restore(value: String): Boolean
+    external fun camera(yaw:Double,pitch:Double,aspect:Double,dt:Double): DoubleArray?
     external fun vertices(): FloatArray
     external fun error(): String
     external fun close()
@@ -34,6 +35,8 @@ private data class Move(val x:Double=0.0,val z:Double=0.0)
 private class Controls {
     @Volatile var move=Move()
     @Volatile var run=false
+    @Volatile var yaw=.56
+    @Volatile var pitch=-.4
     val jump=AtomicBoolean(false)
 }
 class AuthorityActivity: Activity() {
@@ -48,6 +51,15 @@ class AuthorityActivity: Activity() {
         gl=GLSurfaceView(this).apply {
             setEGLContextClientVersion(3);setEGLConfigChooser(8,8,8,8,24,0)
             preserveEGLContextOnPause=true;setRenderer(renderer)
+        }
+        var dragX=0f;var dragY=0f
+        gl.setOnTouchListener { _,e ->
+            when(e.actionMasked){
+                MotionEvent.ACTION_DOWN->{dragX=e.x;dragY=e.y;true}
+                MotionEvent.ACTION_MOVE->{controls.yaw-=(e.x-dragX)*.006;controls.pitch=(controls.pitch-(e.y-dragY)*.006).coerceIn(-1.53,1.53);dragX=e.x;dragY=e.y;true}
+                MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->true
+                else->true
+            }
         }
         root.addView(gl,FrameLayout.LayoutParams(-1,-1))
         root.addView(status,FrameLayout.LayoutParams(-1,-2,Gravity.TOP))
@@ -96,6 +108,7 @@ class AuthorityActivity: Activity() {
     override fun onDestroy(){Native.close();super.onDestroy()}
 }
 private class SliceRenderer(private val assets:AssetManager,private val controls:Controls,private val lab:Boolean,private val status:(String)->Unit):GLSurfaceView.Renderer {
+    private var aspect=1.0
     private var program=0;private var vao=0;private var vbo=0
     private var studio:StudioPresentation?=null
     private var sceneCount=0;private var markerCount=0
@@ -141,7 +154,7 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
             p=Native.state()?:error(Native.error());ready=true
         }catch(e:Exception){Native.close();sessionReady=false;status("Authority initialization failed: "+e.message)}
     }
-    override fun onSurfaceChanged(g:GL10?,w:Int,h:Int){GL.glViewport(0,0,w,h);Matrix.perspectiveM(projection,0,52f,w.toFloat()/max(1,h),.05f,100f)}
+    override fun onSurfaceChanged(g:GL10?,w:Int,h:Int){GL.glViewport(0,0,w,h);aspect=w.toDouble()/max(1,h);Matrix.perspectiveM(projection,0,52f,w.toFloat()/max(1,h),.05f,100f)}
     override fun onDrawFrame(g:GL10?){
         if(!ready)return
         p=Native.state()?:return
@@ -151,11 +164,12 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
             if(next==null){ready=false;status(Native.error());return};p=next;acc-=1.0/60
         }
         val x=p[0].toFloat();val y=p[1].toFloat();val z=p[2].toFloat()
-        Matrix.setLookAtM(view,0,x+5,y+5,z+8,x,y+1,z,0f,1f,0f);Matrix.multiplyMM(mvp,0,projection,0,view,0)
+        val camera=Native.camera(controls.yaw,controls.pitch,aspect,frameDt)?:return
+        Matrix.setLookAtM(view,0,camera[0].toFloat(),camera[1].toFloat(),camera[2].toFloat(),camera[3].toFloat(),camera[4].toFloat(),camera[5].toFloat(),0f,1f,0f);Matrix.multiplyMM(mvp,0,projection,0,view,0)
         GL.glClear(GL.GL_COLOR_BUFFER_BIT or GL.GL_DEPTH_BUFFER_BIT);GL.glUseProgram(program);GL.glBindVertexArray(vao)
         val loc=GL.glGetUniformLocation(program,"mvp");val mode=GL.glGetUniformLocation(program,"diagnostic")
         GL.glUniform1i(mode,0);GL.glUniformMatrix4fv(loc,1,false,mvp,0);GL.glDrawArrays(GL.GL_TRIANGLES,0,sceneCount)
-        if(studio!=null)studio!!.draw(mvp,p,frameDt) else {mvp.copyInto(markerMvp);Matrix.translateM(markerMvp,0,x,y,z);GL.glUniform1i(mode,1);GL.glUniformMatrix4fv(loc,1,false,markerMvp,0);GL.glDrawArrays(GL.GL_LINES,sceneCount,markerCount)}
+        if(camera[7]==0.0){if(studio!=null)studio!!.draw(mvp,p,frameDt) else {mvp.copyInto(markerMvp);Matrix.translateM(markerMvp,0,x,y,z);GL.glUniform1i(mode,1);GL.glUniformMatrix4fv(loc,1,false,markerMvp,0);GL.glDrawArrays(GL.GL_LINES,sceneCount,markerCount)}}
         if(firstFrame){
             firstFrame=false
             val error=GL.glGetError()
