@@ -1,0 +1,57 @@
+name: SERNBELD shared development validation
+on:
+  push:
+    branches: [sernbeld_main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tests/infra-contract.mjs
+      - run: node tools/check-infra.mjs
+  parity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: '3.1.64'
+      - run: cmake -S . -B native/shared-runtime/build/native -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build native/shared-runtime/build/native --parallel
+      - run: bash native/shared-runtime/build-wasm.sh
+      - run: |
+          set -o pipefail
+          node native/shared-runtime/verify.mjs | tee native/shared-runtime/build/evidence.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shared-runtime-evidence
+          path: |
+            native/shared-runtime/build/evidence.txt
+            native/shared-runtime/build/query.*
+  android-arm64:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - run: sdkmanager 'ndk;27.2.12479018'
+      - run: |
+          cmake -S . -B native/shared-runtime/build/arm64 -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_HOME/ndk/27.2.12479018/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-24
+          cmake --build native/shared-runtime/build/arm64 --parallel
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shared-runtime-android-arm64
+          path: native/shared-runtime/build/arm64/libsernbeld_query.so

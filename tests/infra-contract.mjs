@@ -12,6 +12,8 @@ function runTests(assert){
  const t={id:"TEST-001",status:"in_progress",baseline:"a".repeat(40),detail:"docs/task.md",next:"test",scope:["src/world"],contracts:["docs/contract.md"],dependencies:[]};
  assert(checkTasks([t],exists).length===0,"valid task");
  assert(checkTasks([t,{...t,id:"TEST-002",scope:["src/world/road.js"]}],exists).some(e=>e.includes("overlapping")),"nested overlap rejected");
+ assert(checkTasks([t,{...t,id:"TEST-002",scope:["src/world/road.js"]}],exists,r=>r.id==="TEST-001").length===0,"independent branch claim excluded");
+ assert(checkTasks([t,{...t,id:"TEST-002",scope:["src/world/road.js"],dependencies:["TEST-999"]}],exists,r=>r.id==="TEST-001").some(e=>e.includes("unknown dependency")),"historical metadata still validated");
  assert(checkTasks([t,{...t,id:"TEST-002",status:"planned",scope:["src/world/road.js"]}],exists).length===0,"planned not a claim");
  assert(checkTasks([t,{...t,id:"TEST-002",scope:["src/world-other"]}],exists).length===0,"similar prefix is not overlap");
  assert(checkTasks([{...t,dependencies:["TEST-999"]}],exists).some(e=>e.includes("unknown dependency")),"unknown dependency rejected");

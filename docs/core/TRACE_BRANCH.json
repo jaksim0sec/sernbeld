@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "branch": "sernbeld_main",
+  "baseline": "b5c3c2740337985613d1a1f490de09863a95a808",
+  "researchBaseline": "697c8657fd1ddc8be2e8b6c1bced240e5c51dba3",
+  "inheritedTasks": {
+    "BONE-001": "main",
+    "CONTROL-001": "main",
+    "GARMENT-001": "main",
+    "HAIR-11260710": "main",
+    "INFRA-001": "main",
+    "ITEM-001": "main",
+    "MOVEMENT-002": "main",
+    "NPC-004": "main",
+    "NPC-11252115": "main",
+    "NPC-11252342": "main",
+    "PERF-001": "main",
+    "QUEST-001": "main",
+    "RENDER-001": "main",
+    "SKILL-001": "main",
+    "STAT-001": "main",
+    "UI-11260149": "main",
+    "WORLD-002": "main",
+    "NATIVE-001": "research/native-android-runtime"
+  }
+}

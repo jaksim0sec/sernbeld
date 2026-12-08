@@ -23,7 +23,7 @@ function checkCatalog(records,exists){
  return errors;
 }
 
-function checkTasks(records,exists){
+function checkTasks(records,exists,ownsScope=()=>true){
  const errors=[],ids=new Set(),claims=[];
  for(const r of records){
   const id=r?.id??"(missing id)",err=m=>errors.push(id+": "+m);
@@ -34,7 +34,7 @@ function checkTasks(records,exists){
   if(!validPath(r?.detail)||!exists(r.detail))err("missing task detail");
   if(typeof r?.next!=="string"||!r.next.trim())err("missing next action");
   if(!Array.isArray(r?.scope)||!r.scope.length||r.scope.some(p=>!validPath(p)))err("invalid scope");
-  else if(["in_progress","blocked"].includes(r.status))for(const p of r.scope)claims.push([id,p]);
+  else if(["in_progress","blocked"].includes(r.status)&&ownsScope(r))for(const p of r.scope)claims.push([id,p]);
   if(!Array.isArray(r?.contracts)||r.contracts.some(p=>!validPath(p)||!exists(p)))err("missing contract");
   if(!Array.isArray(r?.dependencies)||r.dependencies.some(d=>typeof d!=="string"||d===id))err("invalid dependencies");
  }

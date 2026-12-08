@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "systems": [
+    {
+      "id": "engine.spatial.bvh-query",
+      "domain": "B03",
+      "responsibility": "Stable ordered BVH candidate traversal for immutable packed triangle-face trees.",
+      "excludes": [
+        "tree construction",
+        "narrow-phase collision",
+        "movement policy",
+        "entity state ownership",
+        "rendering"
+      ],
+      "scope": [
+        {
+          "kind": "existing triangle BVH candidate query",
+          "adoption": "계승",
+          "evidence": "NATIVE-001/T1"
+        }
+      ],
+      "implementation": "실험",
+      "canonicalSource": "engine/spatial/query.cpp",
+      "runtimePaths": [
+        "engine/spatial/query.cpp",
+        "native/shared-runtime/adapter.mjs"
+      ],
+      "dependencies": [],
+      "contracts": [
+        "docs/core/DEVELOPMENT_BASE.md",
+        "native/shared-runtime/README.md"
+      ],
+      "migration": {
+        "existing": "native/shared-runtime/query.cpp",
+        "action": "계승",
+        "state": "source relocated; production game integration not run"
+      },
+      "trace": {
+        "task": "SHARED-001",
+        "stage": "T1",
+        "predecessor": "NATIVE-001/T1"
+      },
+      "checks": [
+        {
+          "criterion": "Ordered Native/WASM BVH parity, historical fixture",
+          "result": "PASS",
+          "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47962277714"
+        },
+        {
+          "criterion": "ARM64 historical compile",
+          "result": "PASS",
+          "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47962277714"
+        },
+        {
+          "criterion": "New branch compile and parity",
+          "result": "NOT RUN",
+          "evidence": "sernbeld-shared-validation workflow"
+        },
+        {
+          "criterion": "Production collision integration and S22",
+          "result": "NOT RUN",
+          "evidence": "M2/M7 pending"
+        }
+      ]
+    }
+  ]
+}

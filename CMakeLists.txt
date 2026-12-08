@@ -1,0 +1,12 @@
+cmake_minimum_required(VERSION 3.16)
+project(sernbeld_shared LANGUAGES CXX)
+# First inherited kernel. This is not yet the complete simulation.
+add_library(sernbeld_query SHARED "${CMAKE_CURRENT_LIST_DIR}/engine/spatial/query.cpp")
+target_compile_features(sernbeld_query PUBLIC cxx_std_17)
+target_compile_options(sernbeld_query PRIVATE -O3 -fno-fast-math)
+if(NOT ANDROID AND NOT EMSCRIPTEN)
+  add_executable(query_native "${CMAKE_CURRENT_LIST_DIR}/native/shared-runtime/native_main.cpp")
+  target_link_libraries(query_native PRIVATE sernbeld_query)
+  target_compile_features(query_native PRIVATE cxx_std_17)
+  target_compile_options(query_native PRIVATE -O3)
+endif()
