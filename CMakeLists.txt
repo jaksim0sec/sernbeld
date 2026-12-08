@@ -33,3 +33,17 @@ if(EMSCRIPTEN)
     "-sEXPORTED_FUNCTIONS=['_malloc','_free','_sb_open','_sb_step','_sb_state','_sb_save','_sb_restore','_sb_close']"
     "-sEXPORTED_RUNTIME_METHODS=['UTF8ToString']")
 endif()
+
+# Optional native presentation trial; no new core dependency or runtime adoption.
+option(SERNBELD_AUTHORITY_PREVIEW "Build Android diagnostic presentation host" OFF)
+if(ANDROID AND SERNBELD_AUTHORITY_PREVIEW)
+  include(FetchContent)
+  FetchContent_Declare(authority_cgltf URL https://github.com/jkuhlmann/cgltf/archive/refs/tags/v1.15.tar.gz)
+  FetchContent_GetProperties(authority_cgltf)
+  if(NOT authority_cgltf_POPULATED)
+    FetchContent_Populate(authority_cgltf)
+  endif()
+  add_library(sernbeld_authority_preview SHARED game/application/preview_host.cpp platform/android/preview_jni.cpp)
+  target_link_libraries(sernbeld_authority_preview PRIVATE sernbeld_authority)
+  target_include_directories(sernbeld_authority_preview PRIVATE ${authority_cgltf_SOURCE_DIR})
+endif()

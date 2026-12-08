@@ -42,5 +42,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T1: verify Web command bridge and browser preview, implement Android JNI/interactive host, actual legacy movement parity. Core authority Native/WASM test passed at 16afbc3."
+  "next": "SHARED-001/T1: verify latest authority bridge and Android APK build, actual browser/device preview execution, and complete legacy movement semantics/parity. T1 remains PARTIAL."
 }

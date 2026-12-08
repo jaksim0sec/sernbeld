@@ -13,7 +13,7 @@ std::string Session::save() const {
     return o.str();
 }
 bool Session::restore(const std::string& data) {
-    if(data.size()>2*1024*1024)return false;
+    if(data.size()>4*1024*1024)return false;
     std::istringstream in(data);in.imbue(std::locale::classic());
     std::string version,content;
     std::uint64_t seed,secret,tick,revision,next;

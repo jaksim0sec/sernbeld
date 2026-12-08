@@ -46,3 +46,8 @@ Planned, no implementation: current collision bridge, terrain and traversal pari
 ### T1 Web preview connection
 - First authority increment 16afbc3: [CI 47970596533](https://github.com/jaksim0sec/sernbeld/actions/runs/47970596533): authority fixture command succeeded (Native and Node/WASM output diff), TRACE/asset checks PASS, ARM64 build step PASS. Historical movement parity FAIL remains.
 - Shared preview C ABI and browser host submit commands to C++ WASM; original V10 GLB is loaded using inherited Three loader, and position is read from authority. Includes local preview save/load; diagnostic player marker only. Build packages a static preview artifact; serve directory via local HTTP. Browser rendering, touch and Android interactive host are not yet verified; T1 remains PARTIAL.
+
+### T1 Android preview connection
+- New isolated native Activity/GLES3 presentation and JNI bridge use the exact C++ authority preview ABI (no QuickJS). Original V10 GLB decoded by optional cgltf v1.15 candidate, preserving research renderer approach; base-color geometry only, diagnostic marker. Explicit Save/Load uses app-private AtomicFile. Gradle packages original verified content and ARM64 shared authority. CI adds a debug APK artifact job.
+- Save size limit raised to 4 MiB to cover the maximum entity/counter set. No networking or production web replacement.
+- Browser command bridge / APK build pending for this revision; device and browser rendering NOT RUN. Full existing movement/traversal semantics (including previous QuickJS parity failure), original rig and material parity not complete. T1/M1 remains PARTIAL.

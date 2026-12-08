@@ -41,7 +41,7 @@ extern "C" const char* sb_save() {
     save_buffer=session->save();return save_buffer.c_str();
 }
 extern "C" int sb_restore(const char* data,size_t length) {
-    if(!session||!data||length>2u*1024*1024)return 0;
+    if(!session||!data||length>4u*1024*1024)return 0;
     auto candidate=*session;
     if(!candidate.restore(std::string(data,length))||candidate.tick()>=UINT32_MAX||
        candidate.revision()>UINT32_MAX)return 0;

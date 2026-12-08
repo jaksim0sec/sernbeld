@@ -127,7 +127,9 @@
         "game/contracts/authority.hpp",
         "game/application/preview_host.cpp",
         "platform/web/host.mjs",
-        "platform/web/preview.mjs"
+        "platform/web/preview.mjs",
+        "platform/android/preview_jni.cpp",
+        "platform/android/app/src/main/java/dev/sernbeld/authority/AuthorityActivity.kt"
       ],
       "dependencies": [
         "engine.entity.registry"
@@ -154,6 +156,11 @@
           "criterion": "Web WASM preview command bridge and actual browser",
           "result": "NOT RUN",
           "evidence": "new CI and browser evaluation pending"
+        },
+        {
+          "criterion": "Android JNI/ARM64 diagnostic APK and device execution",
+          "result": "NOT RUN",
+          "evidence": "new CI job; device pending"
         }
       ]
     },

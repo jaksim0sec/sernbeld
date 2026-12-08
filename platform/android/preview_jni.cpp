@@ -1,0 +1,70 @@
+#include "game/application/preview_host.h"
+#include <jni.h>
+#define CGLTF_IMPLEMENTATION
+#include <cgltf.h>
+#include <vector>
+#include <cmath>
+#include <string>
+static std::vector<float> vertices;
+static std::string error;
+static bool mesh(cgltf_node* node){
+ if(node->mesh){
+  float m[16];cgltf_node_transform_world(node,m);
+  for(size_t i=0;i<node->mesh->primitives_count;i++){
+   auto& p=node->mesh->primitives[i];if(p.type!=cgltf_primitive_type_triangles)return false;
+   cgltf_accessor* pos=nullptr;
+   for(size_t k=0;k<p.attributes_count;k++)if(p.attributes[k].type==cgltf_attribute_type_position)pos=p.attributes[k].data;
+   if(!pos||pos->type!=cgltf_type_vec3)return false;
+   size_t count=p.indices?p.indices->count:pos->count;
+   if(count%3||count>3000000||vertices.size()/6+count>3000000)return false;
+   float color[3]={.75f,.75f,.75f};
+   if(p.material&&p.material->has_pbr_metallic_roughness)for(int c=0;c<3;c++)color[c]=p.material->pbr_metallic_roughness.base_color_factor[c];
+   for(size_t j=0;j<count;j++){
+    size_t idx=p.indices?cgltf_accessor_read_index(p.indices,j):j;
+    float v[3];if(idx>=pos->count||!cgltf_accessor_read_float(pos,idx,v,3))return false;
+    for(int k=0;k<3;k++){float x=m[k]*v[0]+m[4+k]*v[1]+m[8+k]*v[2]+m[12+k];if(!std::isfinite(x))return false;vertices.push_back(x);}
+    vertices.insert(vertices.end(),color,color+3);
+   }
+  }
+ }
+ for(size_t i=0;i<node->children_count;i++)if(!mesh(node->children[i]))return false;
+ return true;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL Java_dev_sernbeld_authority_Native_init(JNIEnv* e,jobject,jbyteArray scene,jbyteArray glb,jint low,jint high) {
+    auto* s=e->GetByteArrayElements(scene,nullptr);
+    auto* g=e->GetByteArrayElements(glb,nullptr);
+    bool ok=false;vertices.clear();error="Invalid V10 content or mesh";
+    if(s&&g&&sb_open(reinterpret_cast<char*>(s),e->GetArrayLength(scene),g,e->GetArrayLength(glb),42,0,uint32_t(low),uint32_t(high))) {
+        cgltf_options opts{};cgltf_data* data=nullptr;
+        if(cgltf_parse(&opts,g,e->GetArrayLength(glb),&data)==cgltf_result_success){
+            ok=data->file_type==cgltf_file_type_glb&&data->buffers_count==1&&!data->buffers[0].uri&&cgltf_load_buffers(&opts,data,nullptr)==cgltf_result_success&&cgltf_validate(data)==cgltf_result_success;
+            if(ok){auto* root=data->scene?data->scene:(data->scenes_count?&data->scenes[0]:nullptr);ok=root!=nullptr;if(root)for(size_t i=0;ok&&i<root->nodes_count;i++)ok=mesh(root->nodes[i]);}
+            cgltf_free(data);
+        }
+    }
+    if(s)e->ReleaseByteArrayElements(scene,s,JNI_ABORT);
+    if(g)e->ReleaseByteArrayElements(glb,g,JNI_ABORT);
+    if(!ok||vertices.empty()){sb_close();vertices.clear();return JNI_FALSE;}
+    return JNI_TRUE;
+}
+static jdoubleArray snapshot(JNIEnv* e) {
+    auto p=sb_state();if(!p)return nullptr;
+    auto a=e->NewDoubleArray(5);if(a)e->SetDoubleArrayRegion(a,0,5,p);return a;
+}
+extern "C" JNIEXPORT jdoubleArray JNICALL Java_dev_sernbeld_authority_Native_state(JNIEnv* e,jobject){return snapshot(e);}
+extern "C" JNIEXPORT jdoubleArray JNICALL Java_dev_sernbeld_authority_Native_step(JNIEnv* e,jobject,jint x,jint z,jboolean run){
+    auto p=sb_state();
+    if(!p||!sb_step(1,uint32_t(p[3]),x,z,run?1:0)){error="Rejected movement command";return nullptr;}
+    return snapshot(e);
+}
+extern "C" JNIEXPORT jfloatArray JNICALL Java_dev_sernbeld_authority_Native_vertices(JNIEnv* e,jobject){
+    auto a=e->NewFloatArray(static_cast<jsize>(vertices.size()));if(a)e->SetFloatArrayRegion(a,0,static_cast<jsize>(vertices.size()),vertices.data());return a;
+}
+extern "C" JNIEXPORT jstring JNICALL Java_dev_sernbeld_authority_Native_save(JNIEnv* e,jobject){const auto* s=sb_save();return s?e->NewStringUTF(s):nullptr;}
+extern "C" JNIEXPORT jboolean JNICALL Java_dev_sernbeld_authority_Native_restore(JNIEnv* e,jobject,jstring value){
+    const auto* s=e->GetStringUTFChars(value,nullptr);if(!s)return JNI_FALSE;
+    auto ok=sb_restore(s,e->GetStringUTFLength(value));e->ReleaseStringUTFChars(value,s);return ok?JNI_TRUE:JNI_FALSE;
+}
+extern "C" JNIEXPORT jstring JNICALL Java_dev_sernbeld_authority_Native_error(JNIEnv* e,jobject){return e->NewStringUTF(error.c_str());}
+extern "C" JNIEXPORT void JNICALL Java_dev_sernbeld_authority_Native_close(JNIEnv*,jobject){sb_close();std::vector<float>().swap(vertices);}
