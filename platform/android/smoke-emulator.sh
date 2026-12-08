@@ -8,3 +8,5 @@ adb shell am instrument -w -r dev.sernbeld.authority.test/dev.sernbeld.authority
 grep -q 'PASS Android Activity / GLES draw / JNI / held touch / jump / local save and restore' "$out"
 grep -q 'PASS Android authored lab scene and ledge traversal' "$out"
 grep -q 'INSTRUMENTATION_CODE: -1' "$out"
+grep -q 'PASS Android authority-contact IK and mantle' "$out"
+grep -q 'PASS Android original starter tile' "$out"

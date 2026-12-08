@@ -44,7 +44,7 @@ public final class PreviewSmoke extends Instrumentation {
     private State state() {
         AtomicReference<String> text=new AtomicReference<>("");
         runOnMainSync(()->{
-            TextView v=find(activity.getWindow().getDecorView(),s->s.startsWith("Original V10 geometry")||s.startsWith("Original motion-lab subset")||s.startsWith("Authority ")||s.startsWith("Loading original"));
+            TextView v=find(activity.getWindow().getDecorView(),s->s.startsWith("Original V10 geometry")||s.startsWith("Original motion-lab subset")||s.startsWith("Original starter terrain")||s.startsWith("Authority ")||s.startsWith("Loading original"));
             if(v!=null)text.set(v.getText().toString());
         });
         String s=text.get();
@@ -76,6 +76,22 @@ public final class PreviewSmoke extends Instrumentation {
         event=MotionEvent.obtain(down,SystemClock.uptimeMillis(),MotionEvent.ACTION_UP,point[0],point[1],0);
         sendPointerSync(event);event.recycle();
     }
+    private State holdPadUntil(float px,float py,Predicate<State> test,String why) {
+        TextView pad=view(s->s.equals("MOVE"));if(pad==null)throw new AssertionError("Missing MOVE");
+        int[] loc=new int[2];float[] point=new float[2];
+        runOnMainSync(()->{pad.getLocationOnScreen(loc);point[0]=loc[0]+px*pad.getWidth();point[1]=loc[1]+py*pad.getHeight();});
+        long down=SystemClock.uptimeMillis();
+        MotionEvent event=MotionEvent.obtain(down,down,MotionEvent.ACTION_DOWN,point[0],point[1],0);
+        sendPointerSync(event);event.recycle();
+        try{return await(test,why);}
+        finally{MotionEvent up=MotionEvent.obtain(down,SystemClock.uptimeMillis(),MotionEvent.ACTION_UP,point[0],point[1],0);sendPointerSync(up);up.recycle();}
+    }
+    private void closeActivity(){
+        runOnMainSync(activity::finish);waitForIdleSync();
+        long deadline=SystemClock.uptimeMillis()+5000;
+        while(!activity.isDestroyed()&&SystemClock.uptimeMillis()<deadline)SystemClock.sleep(50);
+        if(!activity.isDestroyed())throw new AssertionError("Old Activity not destroyed");
+    }
     @Override public void onStart() {
         Bundle result=new Bundle();int code=Activity.RESULT_CANCELED;
         try {
@@ -100,11 +116,14 @@ public final class PreviewSmoke extends Instrumentation {
             if(!activity.isDestroyed())throw new AssertionError("Old Activity not destroyed");
             activity=startActivitySync(new Intent(getTargetContext(),AuthorityActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("motionLab",true));
             State lab=await(s->s.tick>=2&&s.message.startsWith("Original motion-lab subset")&&s.message.contains("Studio 47 bones"),"authored lab and native Studio startup");
-            holdPad(.95f,.5f,1050);
-            await(s->s.x>lab.x+1.4,"lab east movement");
-            holdPad(.5f,.95f,3200);
-            await(s->s.y>.4,"authored lab ledge");
-            result.putString("stream","PASS Android authored lab scene and ledge traversal\nPASS Android Activity / GLES draw / JNI / held touch / jump / local save and restore\n");
+            holdPadUntil(.95f,.5f,s->s.x>lab.x+7.6,"lab waist ledge approach");
+            State mantle=holdPadUntil(.5f,.95f,s->s.message.contains(" / mantle")&&s.message.matches(".* / IK [2-4] err [0-9]+\\.[0-9]+.*"),"live mantle IK");
+            await(s->s.message.contains("ground/air")&&Math.abs(s.y-.85)<.025,"mantle landing");
+            closeActivity();
+            activity=startActivitySync(new Intent(getTargetContext(),AuthorityActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("sceneMode","starter"));
+            State starter=await(s->s.tick>=2&&s.message.startsWith("Original starter terrain")&&s.message.contains("Studio 47 bones")&&s.x<-800&&s.y>0,"starter terrain startup");
+            holdPadUntil(.95f,.5f,s->s.x>starter.x+.8,"starter terrain movement");
+            result.putString("stream","PASS Android authored lab scene and ledge traversal\nPASS Android authority-contact IK and mantle: "+mantle.message+"\nPASS Android original starter tile\nPASS Android Activity / GLES draw / JNI / held touch / jump / local save and restore\n");
             code=Activity.RESULT_OK;
         }catch(Throwable e){result.putString("stream","FAIL "+e.toString()+"\n");}
         finally{
