@@ -44,7 +44,7 @@ public final class PreviewSmoke extends Instrumentation {
     private State state() {
         AtomicReference<String> text=new AtomicReference<>("");
         runOnMainSync(()->{
-            TextView v=find(activity.getWindow().getDecorView(),s->s.startsWith("Original V10 geometry")||s.startsWith("Original motion-lab subset")||s.startsWith("Original starter terrain")||s.startsWith("Original town corridor")||s.startsWith("Authority ")||s.startsWith("Loading original"));
+            TextView v=find(activity.getWindow().getDecorView(),s->s.startsWith("Original V10 geometry")||s.startsWith("Original motion-lab subset")||s.startsWith("Original starter terrain")||s.startsWith("Original town corridor")||s.startsWith("Original skeletal encounter")||s.startsWith("Authority ")||s.startsWith("Loading original"));
             if(v!=null)text.set(v.getText().toString());
         });
         String s=text.get();
@@ -231,7 +231,38 @@ public final class PreviewSmoke extends Instrumentation {
             if(!persisted.contains("SBKNOW1 1\n1 1\n"))throw new AssertionError("Committed gathering knowledge not persisted");
             writeTownSave(nearTownSave);click("Load");await(s->s.message.contains("nearby "+smith)&&s.message.contains("Restored"),"restore original smith");
             click("Interact");await(s->s.message.contains("Interacted: "+smith),"source dialogue UI");
-            result.putString("stream","PASS Android actual gather UI and committed lot save\nPASS Android actual cross-region chunk eviction and reload: "+returned.message+"\nPASS Android named resident rendering, dialogue and actual V10 interior detail: "+named.message+"\nPASS Android original town corridor startup and movement\nPASS Android authored lab scene and ledge traversal\nPASS Android authority-contact IK and mantle: "+mantle.message+"\nPASS Android original starter tile\nPASS Android Activity / GLES draw / JNI / held touch / jump / local save and restore\n");
+            closeActivity();
+            activity=startActivitySync(new Intent(getTargetContext(),AuthorityActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("sceneMode","encounter"));
+            State combat=await(s->s.tick>=2&&s.message.startsWith("Original skeletal encounter")&&s.message.matches(".* / enemy meshes [1-9][0-9]* /.*"),"encounter startup");
+            Pattern enemy=Pattern.compile("enemy pos (-?\\d+\\.\\d+) (-?\\d+\\.\\d+)");
+            for(int i=0;i<60&&!combat.message.contains(" mana 1 collect ");i++){
+                Matcher m=enemy.matcher(combat.message);if(!m.find())throw new AssertionError(combat.message);
+                double dx=Double.parseDouble(m.group(1))-combat.x,dz=Double.parseDouble(m.group(2))-combat.z;
+                if(Math.hypot(dx,dz)>1.18){
+                    double len=Math.hypot(dx,dz);holdPad((float)(.5+.43*dx/len),(float)(.5+.43*dz/len),180);
+                }else SystemClock.sleep(180);
+                combat=await(s->s.tick>=2,"encounter approach");
+            }
+            await(s->s.message.contains(" mana 1 collect "),"mana thrust available");
+            click("Mana thrust");click("Save");await(s->s.message.contains("Saved"),"encounter save");
+            click("Load");await(s->s.message.contains("Restored"),"encounter restore");
+            for(int i=0;i<20;i++){
+                State s=await(v->v.tick>=2,"encounter progress");
+                if(s.message.contains("enemy HP 0.0"))break;
+                if(s.message.contains(" mana 1 collect "))click("Mana thrust");
+                else if(s.message.contains(" attack 1 "))click("Thrust");
+                else{
+                    Matcher m=enemy.matcher(s.message);if(!m.find())throw new AssertionError(s.message);
+                    double dx=Double.parseDouble(m.group(1))-s.x,dz=Double.parseDouble(m.group(2))-s.z,len=Math.hypot(dx,dz);
+                    if(len>1.4)holdPad((float)(.5+.43*dx/len),(float)(.5+.43*dz/len),120);
+                }
+                SystemClock.sleep(650);
+            }
+            await(s->s.message.contains("enemy HP 0.0")&&s.message.contains(" collect 1 "),"encounter defeat and pickup reach");
+            click("Collect loot");await(s->s.message.contains(" loot 2 "),"real encounter pickup");
+            click("Save");await(s->s.message.contains("Saved"),"loot save");
+            click("Load");await(s->s.message.contains("Restored")&&s.message.contains(" loot 2 "),"loot restored");
+            result.putString("stream","PASS Android actual source encounter and loot restore\nPASS Android actual gather UI and committed lot save\nPASS Android actual cross-region chunk eviction and reload: "+returned.message+"\nPASS Android named resident rendering, dialogue and actual V10 interior detail: "+named.message+"\nPASS Android original town corridor startup and movement\nPASS Android authored lab scene and ledge traversal\nPASS Android authority-contact IK and mantle: "+mantle.message+"\nPASS Android original starter tile\nPASS Android Activity / GLES draw / JNI / held touch / jump / local save and restore\n");
             code=Activity.RESULT_OK;
         }catch(Throwable e){result.putString("stream","FAIL "+e.toString()+"\n");}
         finally{

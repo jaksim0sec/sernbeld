@@ -10,6 +10,7 @@ import {createStudioModel} from '../../src/entities/character/studio-model.js';
 import {normalizeStudioCharacter,resolveNpcAppearance} from '../../src/entities/character/appearance.js';
 import {traversalBase} from '../../platform/web/traversal-pose.mjs';
 import {animatePlayer,strideLength,gripFrame} from '../../src/entities/character/avatar-motion.js';
+import {sourceThrustPoseFactory} from './encounter-player-pose.mjs';
 const root=new URL('../../',import.meta.url),out=new URL('native/shared-runtime/build/authority-content/lab/',root);
 globalThis.fetch=async input=>{
  const url=new URL(input);if(url.protocol!=='file:')throw Error('Unexpected exporter request '+url);
@@ -19,6 +20,7 @@ const T=new Function(readFileSync(new URL('src/vendor/three-gltf.part.js',root),
 const [source,lod]=await Promise.all([loadStudioSource(),loadStudioLod()]);
 assert(source.garmentBakes&&lod,'Canonical garment/LOD sidecars required');source.lod=lod;
 const factory=createStudioGeometry(source);
+const thrust=sourceThrustPoseFactory(readFileSync(new URL('src/gameplay/gameplay.part.js',root),'utf8'));
 const exportActor=(profile,actorScale,dir,filename,identity=null)=>{
 const actor=createStudioModel(T,factory,profile,{clothing:true,scale:actorScale});
 assert.equal(actor.bones.length,47);assert(actor.clothing.getEquipped('top')&&actor.clothing.getEquipped('pants'));
@@ -99,7 +101,8 @@ const clips=[
  {speed:2.6,ground:false,swim:false,slide:false,duration:.58},
  {speed:4,ground:false,swim:false,slide:true,duration:.9},
  {speed:0,ground:false,swim:false,slide:false,duration:.46,traversal:2},
- {speed:0,ground:false,swim:false,slide:false,duration:1.2,traversal:1}
+ {speed:0,ground:false,swim:false,slide:false,duration:1.2,traversal:1},
+ ...(!identity?[{speed:0,ground:true,swim:false,slide:false,duration:.55,thrust:true}]:[])
 ];
 const count=32,dt=1/60;
 for(const clip of clips){
@@ -110,7 +113,7 @@ for(const clip of clips){
  for(let i=0;i<count;i++){
   const step=clip.duration/count;
   if(clip.traversal)traversalBase(actor,i/(count-1),clip.traversal===1);
-  else animatePlayer(actor,step,2+i*step,player,null,{}, {runSpeed:7.5,gaitSpeed:clip.speed});
+  else animatePlayer(actor,step,2+i*step,player,clip.thrust?thrust(i/(count-1)):null,{}, {runSpeed:7.5,gaitSpeed:clip.speed});
   actor.group.updateMatrixWorld(true);
   for(const m of meshes){const values=capture(m);assert.equal(values.length,m.palette*8);assert(values.every(Number.isFinite));m.frames.push(...values);}
  }

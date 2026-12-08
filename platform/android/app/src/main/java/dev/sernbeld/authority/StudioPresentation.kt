@@ -74,7 +74,7 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
     var poseSignal=0f;private set
     init{
         val magic=ByteArray(8);b.get(magic);require(String(magic,Charsets.US_ASCII)=="SBAV2\u0000\u0000\u0000")
-        val n=uint();clipCount=uint();samples=uint();require(uint()==47&&n in 4..12&&clipCount==8&&samples in 16..120)
+        val n=uint();clipCount=uint();samples=uint();require(uint()==47&&n in 4..12&&clipCount in 8..9&&samples in 16..120)
         durations=floats(clipCount);require(durations.all{it>0})
         parents=IntArray(47){uint()-1};require(parents.all{it in -1..46});rest=floats(47*7);chains=IntArray(12){uint()};require(chains.all{it in 0..46});handFrames=floats(14);soles=floats(2)
         val vs=shader(GL.GL_VERTEX_SHADER,vertex);val fs=shader(GL.GL_FRAGMENT_SHADER,fragment)
@@ -154,19 +154,20 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
         for(m in meshes){GL.glDeleteVertexArrays(1,intArrayOf(m.vao),0);GL.glDeleteBuffers(2,intArrayOf(m.vbo,m.ebo),0)}
         GL.glDeleteProgram(program)
     }
-    fun draw(mvp:FloatArray,p:DoubleArray,dt:Double,contacts:DoubleArray?){
-        val speed=hypot(p[5],p[7]);val next=when{p[12]==2.0->6;p[12]==1.0->7;p[10]>0->3;p[11]>0->5;p[8]==0.0->4;speed<.15->0;speed>4.5->2;else->1}
+    fun draw(mvp:FloatArray,p:DoubleArray,dt:Double,contacts:DoubleArray?,action:Double=-1.0,face:Double?=null){
+        val speed=hypot(p[5],p[7]);val next=when{action>=0&&clipCount==9->8;p[12]==2.0->6;p[12]==1.0->7;p[10]>0->3;p[11]>0->5;p[8]==0.0->4;speed<.15->0;speed>4.5->2;else->1}
         if(previousTick<0||p[3]<previousTick){phase=0.0;transition=1.0}
         previousTick=p[3]
         if(next!=active){active=next;transition=0.0}
         transition=min(1.0,transition+dt*8)
         phase=(phase+dt/durations[active]*(if(active==1)(speed/2.6).coerceIn(.1,1.8) else 1.0))%1.0
         if(speed>.12){val target=atan2(p[5],p[7]);heading+=atan2(sin(target-heading),cos(target-heading))*(1-exp(-12*dt))}
+        if(face!=null)heading=face
         val traversal=contacts?.takeIf{it[0]>0};if(traversal!=null)heading=atan2(-traversal[2],-traversal[3]);
         val visualY=if(traversal?.get(0)==1.0)TraversalMath.visualY(traversal[32],traversal[33],traversal[1]) else p[1]
         Matrix.setIdentityM(world,0);Matrix.translateM(world,0,p[0].toFloat(),visualY.toFloat(),p[2].toFloat());Matrix.rotateM(world,0,(heading*180/PI).toFloat(),0f,1f,0f)
         GL.glUseProgram(program);GL.glUniformMatrix4fv(GL.glGetUniformLocation(program,"mvp"),1,false,mvp,0)
-        val sample=if(traversal!=null)traversal[1].coerceIn(0.0,1.0)*(samples-1) else phase*samples;val a=sample.toInt()%samples;val c=if(traversal!=null)min(samples-1,a+1) else (a+1)%samples;val u=(sample-a).toFloat()
+        val sample=if(active==8)action.coerceIn(0.0,1.0)*(samples-1) else if(traversal!=null)traversal[1].coerceIn(0.0,1.0)*(samples-1) else phase*samples;val a=sample.toInt()%samples;val c=if(traversal!=null||active==8)min(samples-1,a+1) else (a+1)%samples;val u=(sample-a).toFloat()
         for(m in meshes){
             for(j in 0 until m.palette){
                 val ia=((active*samples+a)*m.palette+j)*8;val ic=((active*samples+c)*m.palette+j)*8

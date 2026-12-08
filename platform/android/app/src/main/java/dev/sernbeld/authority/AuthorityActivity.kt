@@ -33,6 +33,8 @@ object Native {
     external fun interact(id:Int): String?
     external fun economy(): String?
     external fun economyCommand(revision:Int,op:Int,target:Int,lot:Int,quantity:Int,price:Int):Boolean
+    external fun encounter(): DoubleArray?
+    external fun encounterCommand(op:Int,mana:Int):Boolean
     external fun save(): String?
     external fun restore(value: String): Boolean
     external fun contacts(): DoubleArray?
@@ -59,7 +61,7 @@ class AuthorityActivity: Activity() {
         val root=FrameLayout(this)
         val status=TextView(this).apply { text="Loading original V10 model / C++ authority…";setTextColor(-1);setPadding(16,8,16,8);setBackgroundColor(0xAA17221D.toInt()) }
         val mode=intent.getStringExtra("sceneMode")?:if(intent.getBooleanExtra("motionLab",false))"lab" else "v10"
-        val lab=mode=="lab";val starter=mode=="starter";val town=mode=="town"
+        val lab=mode=="lab";val starter=mode=="starter";val town=mode=="town";val encounter=mode=="encounter"
         val renderer=SliceRenderer(assets,controls,mode){s->runOnUiThread{status.text=s}};sceneRenderer=renderer
         gl=GLSurfaceView(this).apply {
             setEGLContextClientVersion(3);setEGLConfigChooser(8,8,8,8,24,0)
@@ -94,8 +96,13 @@ class AuthorityActivity: Activity() {
         val buttons=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         buttons.addView(Button(this).apply{text="Run";setOnClickListener{controls.run=!controls.run;text=if(controls.run)"Walk" else "Run"}})
         buttons.addView(Button(this).apply{text="Jump";setOnClickListener{controls.jump.set(true)}})
-        val storage=AtomicFile(File(filesDir,if(town)"authority-town-v9.save" else if(starter)"authority-starter-v1.save" else if(lab)"authority-lab-v1.save" else "authority-preview-v1.save"))
-        buttons.addView(Button(this).apply{text=if(town)"Blacksmith" else if(starter)"Town corridor" else if(lab)"Starter terrain" else "Motion lab";setOnClickListener{intent.putExtra("sceneMode",if(town)"v10" else if(starter)"town" else if(lab)"starter" else "lab");recreate()}})
+        val storage=AtomicFile(File(filesDir,if(encounter)"authority-encounter-v1.save" else if(town)"authority-town-v9.save" else if(starter)"authority-starter-v1.save" else if(lab)"authority-lab-v1.save" else "authority-preview-v1.save"))
+        buttons.addView(Button(this).apply{text=if(encounter)"Blacksmith" else if(town)"Combat encounter" else if(starter)"Town corridor" else if(lab)"Starter terrain" else "Motion lab";setOnClickListener{intent.putExtra("sceneMode",if(encounter)"v10" else if(town)"encounter" else if(starter)"town" else if(lab)"starter" else "lab");recreate()}})
+        if(encounter){
+            for((label,op,mana) in listOf(Triple("Thrust",1,0),Triple("Mana thrust",1,4),Triple("Collect loot",2,0))){
+                buttons.addView(Button(this).apply{text=label;setOnClickListener{gl.queueEvent{renderer.message=if(Native.encounterCommand(op,mana))"Action accepted" else "Action rejected"}}})
+            }
+        }
         if(town)buttons.addView(Button(this).apply{text="Interact";setOnClickListener{
             gl.queueEvent{val id=Native.nearby();val result=Native.interact(id);if(result!=null)renderer.message="Interacted: $id";runOnUiThread{
                 if(result!=null)android.app.AlertDialog.Builder(this@AuthorityActivity).setMessage(result).setPositiveButton("Close",null).show()
@@ -170,7 +177,9 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
     private val starter=mode=="starter"
     private val lab=mode=="lab"
     private val town=mode=="town"
-    private val world=lab||starter||town
+    private val encounter=mode=="encounter"
+    private val world=lab||starter||town||encounter
+    private var enemy:EncounterPresentation?=null
     private var aspect=1.0
     private var program=0;private var vao=0;private var vbo=0
     private var townChunks:TownChunks?=null
@@ -228,6 +237,7 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
             GL.glEnable(GL.GL_DEPTH_TEST);GL.glClearColor(.60f,.69f,.67f,1f)
             val poseData=if(world)read("lab/studio-preview.bin") else null
             studio=poseData?.let{StudioPresentation(it)}
+            enemy=if(encounter)EncounterPresentation(read("encounter/enemy.bin")) else null
             residentModels.clear();nextResidentUpdate=0L
             if(town){
                 val r=Native.targets()?:error("Missing town targets")
@@ -272,7 +282,14 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
         GL.glUniform1i(mode,0);GL.glUniformMatrix4fv(loc,1,false,mvp,0);GL.glDrawArrays(GL.GL_TRIANGLES,0,sceneCount)
         drawInterior(now)
         townChunks?.let{it.draw(p[0],p[2]);GL.glBindVertexArray(vao);if(it.error.isNotEmpty())message=it.error}
-        if(camera[7]==0.0){if(studio!=null)studio!!.draw(mvp,p,frameDt,if(p[12]>0)Native.contacts() else null) else {mvp.copyInto(markerMvp);Matrix.translateM(markerMvp,0,x,y,z);GL.glUniform1i(mode,1);GL.glUniformMatrix4fv(loc,1,false,markerMvp,0);GL.glDrawArrays(GL.GL_LINES,sceneCount,markerCount)}}
+        val combat=if(encounter)Native.encounter() else null
+        if(camera[7]==0.0){if(studio!=null)studio!!.draw(mvp,p,frameDt,if(p[12]>0)Native.contacts() else null,combat?.get(8)?:-1.0,combat?.takeIf{it[8]>=0}?.let{atan2(it[5]-p[0],it[7]-p[2])}) else {mvp.copyInto(markerMvp);Matrix.translateM(markerMvp,0,x,y,z);GL.glUniform1i(mode,1);GL.glUniformMatrix4fv(loc,1,false,markerMvp,0);GL.glDrawArrays(GL.GL_LINES,sceneCount,markerCount)}}
+        if(combat!=null){
+            GL.glUseProgram(program);GL.glUniform1i(mode,0);enemy?.draw(mvp,p,combat,frameDt,loc)
+            if((combat[3]==0.0&&combat[10]==0.0)||combat[8] in 0.50..0.67||combat[9] in 0.20..0.40){
+                GL.glBindVertexArray(vao);GL.glUniform1i(mode,1);mvp.copyInto(markerMvp);Matrix.translateM(markerMvp,0,combat[5].toFloat(),combat[6].toFloat(),combat[7].toFloat());Matrix.scaleM(markerMvp,0,.8f,.06f,.8f);GL.glUniformMatrix4fv(loc,1,false,markerMvp,0);GL.glDrawArrays(GL.GL_LINES,sceneCount,markerCount)
+            }
+        }
         visibleResidents=0
         if(town){
             if(now>=nextGatherUpdate){
@@ -311,6 +328,6 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
             val error=GL.glGetError()
             if(error!=GL.GL_NO_ERROR){ready=false;status("Authority GL draw failed: "+error);return}
         }
-        if(now>nextStatus){status(((if(town)"Original town corridor" else if(starter)"Original starter terrain / V10 plot" else if(lab)"Original motion-lab subset" else "Original V10 geometry")+" / C++ authority / "+(if(p[12]==2.0)"climb" else if(p[12]>0)"mantle" else if(p[11]>0)"slide" else if(p[10]>0)"swim" else "ground/air")+(if(studio!=null)" / Studio 47 bones "+studio!!.meshCount+" meshes / IK "+studio!!.contactCount+" err "+String.format(java.util.Locale.ROOT,"%.3f",studio!!.contactError) else "")+(if(town)" / residents "+visibleResidents+" / nearby "+Native.nearby()+" / interior "+detailMode+" detail "+detailCount+" / chunks "+(townChunks?.count?:0)+"/"+(townChunks?.total?:0)+" wanted "+(townChunks?.wanted?:0)+" loaded "+(townChunks?.loads?:0)+" evicted "+(townChunks?.evictions?:0) else "")+" | pos %.2f %.2f %.2f | tick %.0f | SP %.1f | %s").format(java.util.Locale.ROOT,x,y,z,p[3],p[9],message));nextStatus=now+250_000_000L}
+        if(now>nextStatus){status(((if(encounter)"Original skeletal encounter" else if(town)"Original town corridor" else if(starter)"Original starter terrain / V10 plot" else if(lab)"Original motion-lab subset" else "Original V10 geometry")+" / C++ authority / "+(if(p[12]==2.0)"climb" else if(p[12]>0)"mantle" else if(p[11]>0)"slide" else if(p[10]>0)"swim" else "ground/air")+(if(studio!=null)" / Studio 47 bones "+studio!!.meshCount+" meshes / IK "+studio!!.contactCount+" err "+String.format(java.util.Locale.ROOT,"%.3f",studio!!.contactError) else "")+(if(town)" / residents "+visibleResidents+" / nearby "+Native.nearby()+" / interior "+detailMode+" detail "+detailCount+" / chunks "+(townChunks?.count?:0)+"/"+(townChunks?.total?:0)+" wanted "+(townChunks?.wanted?:0)+" loaded "+(townChunks?.loads?:0)+" evicted "+(townChunks?.evictions?:0) else "")+(if(combat!=null)String.format(java.util.Locale.ROOT," / HP %.1f MP %.1f / enemy HP %.1f / enemy pos %.3f %.3f / attack %.0f mana %.0f collect %.0f / loot %.0f / enemy meshes %d / phase %.3f",combat[0],combat[1],combat[3],combat[5],combat[7],combat[11],combat[12],combat[13],combat[10],enemy?.count?:0,combat[8]) else "")+" | pos %.2f %.2f %.2f | tick %.0f | SP %.1f | %s").format(java.util.Locale.ROOT,x,y,z,p[3],p[9],message));nextStatus=now+250_000_000L}
     }
 }
