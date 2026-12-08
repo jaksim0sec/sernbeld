@@ -50,7 +50,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_dev_sernbeld_authority_Native_init(JN
 }
 static jdoubleArray snapshot(JNIEnv* e) {
     auto p=sb_state();if(!p)return nullptr;
-    auto a=e->NewDoubleArray(10);if(a)e->SetDoubleArrayRegion(a,0,10,p);return a;
+    auto a=e->NewDoubleArray(11);if(a)e->SetDoubleArrayRegion(a,0,11,p);return a;
 }
 extern "C" JNIEXPORT jdoubleArray JNICALL Java_dev_sernbeld_authority_Native_state(JNIEnv* e,jobject){return snapshot(e);}
 extern "C" JNIEXPORT jdoubleArray JNICALL Java_dev_sernbeld_authority_Native_step(JNIEnv* e,jobject,jint x,jint z,jboolean run,jboolean jump){

@@ -279,13 +279,12 @@
     {
       "id": "game.world.flat-locomotion",
       "domain": "B03",
-      "responsibility": "Flat-ground 60 Hz movement, vector clipping, jump, stamina; committed micro-unit state",
+      "responsibility": "60 Hz ground and water movement, vector clipping, jump, stamina; committed micro-unit state",
       "excludes": [
-        "terrain",
+        "full terrain traversal",
         "mantle/climb",
-        "swimming",
         "dodge",
-        "production collision"
+        "production mesh collision"
       ],
       "scope": [
         {
@@ -300,7 +299,9 @@
         "game/world/locomotion.cpp",
         "game/world/locomotion.hpp"
       ],
-      "dependencies": [],
+      "dependencies": [
+        "game.world.surface-query"
+      ],
       "contracts": [
         "docs/core/DEVELOPMENT_BASE.md",
         "docs/contracts/MOTION_INTERACTION.md"
@@ -319,6 +320,56 @@
           "criterion": "Original JS flat locomotion per-tick comparison",
           "result": "PASS",
           "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/47974859939 (79fa3dd, 1390 ticks; max position 0.000014553580001575028 m, velocity 0.0000028164840544472317 m/s, stamina 8.100187187665142e-13; scoped subset)"
+        },
+        {
+          "criterion": "Heightfield and water legacy fixture comparison",
+          "result": "NOT RUN",
+          "evidence": "tests/shared-runtime/traversal-surfaces.mjs (T2)"
+        }
+      ]
+    },
+    {
+      "id": "game.world.surface-query",
+      "domain": "B03",
+      "responsibility": "Triangle heightfield support and water surface/bottom query, versioned scene input.",
+      "excludes": [
+        "production terrain extraction",
+        "roof",
+        "mesh",
+        "region index"
+      ],
+      "scope": [
+        {
+          "kind": "legacy triangle and water volume subset",
+          "adoption": "계승",
+          "evidence": "SHARED-001/T2"
+        }
+      ],
+      "implementation": "실험",
+      "canonicalSource": "game/world/surfaces.cpp",
+      "runtimePaths": [
+        "game/world/surfaces.cpp",
+        "game/world/surfaces.hpp"
+      ],
+      "dependencies": [],
+      "contracts": [
+        "docs/core/DEVELOPMENT_BASE.md",
+        "docs/contracts/MOTION_INTERACTION.md"
+      ],
+      "migration": {
+        "existing": "src/render/world-render.part.js",
+        "action": "계승",
+        "state": "triangle support, rectangular water fixture; direct test pending"
+      },
+      "trace": {
+        "task": "SHARED-001",
+        "stage": "T2"
+      },
+      "checks": [
+        {
+          "criterion": "Shared legacy terrain and water fixture",
+          "result": "NOT RUN",
+          "evidence": "tests/shared-runtime/traversal-surfaces.mjs"
         }
       ]
     }

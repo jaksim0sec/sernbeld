@@ -1,4 +1,6 @@
 #include "game/application/session.hpp"
+#include "game/world/surfaces.hpp"
+#include <cmath>
 #include <algorithm>
 #include <limits>
 #include <stdexcept>
@@ -8,7 +10,8 @@ bool in_range(std::int32_t v) {return v>=-position_limit&&v<=position_limit;}
 }
 Session::Session(Scene scene,std::uint64_t seed,std::uint64_t secret)
     :scene_(std::move(scene)),seed_(seed),secret_(secret) {
-    entities_.put({player_id,0,player_id,1,1,0,0,6000,true});
+    movement_.y=std::llround(terrain_at(scene_,0,6).height*micro);
+    entities_.put({player_id,0,player_id,1,1,0,millimetres(movement_.y),6000,true});
     entities_.put({smithy_id,0,0,2,1,0,0,0,true});
     // Generated diagnostic marker; fixed stable identity and independently keyed world seed.
     auto x=static_cast<int>(random_at(seed_,3,1,0)%2001)-1000;
@@ -21,7 +24,7 @@ Result Session::step(Move m) {
     if(m.x < -axis_scale||m.x>axis_scale||m.z < -axis_scale||m.z>axis_scale)return Result::invalid_input;
     if(tick_==UINT64_MAX||revision_==UINT64_MAX)return Result::limit;
     Entity p=*find(m.actor);
-    advance_flat(scene_,movement_,m);
+    advance_locomotion(scene_,movement_,m);
     p.x=millimetres(movement_.x);p.y=millimetres(movement_.y);p.z=millimetres(movement_.z);
     ++tick_;
     const auto old=find(m.actor);

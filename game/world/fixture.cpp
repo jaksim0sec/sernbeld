@@ -4,9 +4,9 @@
 namespace sb {
 bool read_scene(std::istream& in,Scene& out) {
     Scene s; std::string tag; unsigned n=0;
-    if(!(in>>tag>>s.content>>s.asset_bytes>>n) || tag!="SBSCENE1" ||
+    if(!(in>>tag>>s.content>>s.asset_bytes>>n) || (tag!="SBSCENE1"&&tag!="SBSCENE2") ||
        s.content.size()!=64 || s.content.find_first_not_of("0123456789abcdef")!=std::string::npos ||
-       s.asset_bytes<20 || s.asset_bytes>32u*1024*1024 || n==0 || n>256) return false;
+       s.asset_bytes<20 || s.asset_bytes>32u*1024*1024 || (tag=="SBSCENE1"&&n==0) || n>256) return false;
     for(unsigned i=0;i<n;++i) {
         Box b{};
         if(!(in>>b.minx>>b.miny>>b.minz>>b.maxx>>b.maxy>>b.maxz)) return false;
@@ -14,6 +14,19 @@ bool read_scene(std::istream& in,Scene& out) {
         for(auto v:vals) if(v < -1000000 || v > 1000000) return false;
         if(b.minx>=b.maxx||b.miny>=b.maxy||b.minz>=b.maxz) return false;
         s.boxes.push_back(b);
+    }
+    if(tag=="SBSCENE2"){
+        auto& t=s.terrain;
+        if(!(in>>t.x>>t.z>>t.cell>>t.nx>>t.nz)||t.cell<10||t.cell>100000||
+           t.nx<2||t.nz<2||t.nx>128||t.nz>128||std::uint64_t(t.nx)*t.nz>8192||
+           t.x< -1000000||t.z< -1000000||std::int64_t(t.x)+std::int64_t(t.nx-1)*t.cell>1000000||
+           std::int64_t(t.z)+std::int64_t(t.nz-1)*t.cell>1000000)return false;
+        for(std::uint32_t i=0;i<t.nx*t.nz;++i){std::int32_t h;if(!(in>>h)||h< -1000000||h>1000000)return false;t.heights.push_back(h);}
+        if(!(in>>n)||n>64)return false;
+        for(unsigned i=0;i<n;++i){Water w{};if(!(in>>w.minx>>w.minz>>w.maxx>>w.maxz>>w.surface)||
+            w.minx< -1000000||w.minz< -1000000||w.maxx>1000000||w.maxz>1000000||
+            w.minx>=w.maxx||w.minz>=w.maxz||w.surface< -1000000||w.surface>1000000)return false;
+            s.water.push_back(w);}
     }
     in>>std::ws;if(!in.eof()) return false;
     out=std::move(s);return true;

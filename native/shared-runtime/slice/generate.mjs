@@ -29,6 +29,17 @@ const script='(()=>{\nconst assert=(ok,msg)=>{if(!ok)throw Error(msg||"fixture b
  'const files='+JSON.stringify(sources)+';const read=p=>files[p];\n'+fixture.slice(a,b)+
  `let actor;
  globalThis.sbReset=function(scene){clear(); if(scene.version!==1||scene.units!=='m'||scene.up!=='Y')throw Error('scene contract');
+  if(scene.terrain){
+    const t=scene.terrain;
+    terrain=(x,z)=>{
+      const gx=(x-t.x)/t.cell,gz=(z-t.z)/t.cell;
+      if(gx<0||gz<0||gx>=t.nx-1||gz>=t.nz-1)return 0;
+      const i=Math.floor(gx),j=Math.floor(gz),u=gx-i,v=gz-j,k=j*t.nx+i;
+      const [a,b,c,d]=[t.heights[k],t.heights[k+1],t.heights[k+t.nx],t.heights[k+t.nx+1]];
+      return u+v<=1?a+(b-a)*u+(c-a)*v:d+(c-d)*(1-u)+(b-d)*(1-v);
+    };
+    water=(x,z)=>Math.max(-100,...(scene.water||[]).filter(w=>x>=w[0]&&x<w[2]&&z>=w[1]&&z<w[3]).map(w=>w[4]));
+  }
   for(const [id,center,size] of scene.boxes){const [cx,cy,cz]=center,[w,h,d]=size;addBox({cx,cy,cz,hx:w/2,hy:h/2,hz:d/2,walk:true});}
   actor=player(scene.start[0],scene.start[2],scene.start[1]);return sbState();};
  globalThis.sbState=function(){return [actor.pos.x,actor.pos.y,actor.pos.z,actor.vel.x,actor.vel.y,actor.vel.z,+actor.onGround,+actor.swimming,actor.stamina];};

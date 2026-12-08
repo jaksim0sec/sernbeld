@@ -13,10 +13,10 @@ static std::string version1(const std::string& content,std::uint64_t seed,std::u
 }
 std::string Session::save() const {
     auto prefix=version1(scene_.content,seed_,secret_,tick_,revision_,next_id_,changes(0),counters_);
-    prefix.replace(0,7,"SBSAVE2");
+    prefix.replace(0,7,"SBSAVE3");
     const auto& m=movement_;
     std::ostringstream o;o.imbue(std::locale::classic());
-    o<<prefix<<m.x<<" "<<m.y<<" "<<m.z<<" "<<m.vx<<" "<<m.vy<<" "<<m.vz<<" "<<m.stamina<<" "<<m.wait<<" "<<m.ground<<" "<<m.exhausted<<"\n";
+    o<<prefix<<m.x<<" "<<m.y<<" "<<m.z<<" "<<m.vx<<" "<<m.vy<<" "<<m.vz<<" "<<m.stamina<<" "<<m.wait<<" "<<m.ground<<" "<<m.exhausted<<" "<<m.swimming<<"\n";
     return o.str();
 }
 bool Session::restore(const std::string& data) {
@@ -24,7 +24,7 @@ bool Session::restore(const std::string& data) {
     std::istringstream in(data);in.imbue(std::locale::classic());
     std::string version,content;
     std::uint64_t seed,secret,tick,revision,next;
-    if(!(in>>version>>content>>seed>>secret>>tick>>revision>>next)||(version!="SBSAVE1"&&version!="SBSAVE2")||content!=scene_.content||next<4||next>4097)return false;
+    if(!(in>>version>>content>>seed>>secret>>tick>>revision>>next)||(version!="SBSAVE1"&&version!="SBSAVE2"&&version!="SBSAVE3")||content!=scene_.content||next<4||next>4097)return false;
     Session candidate(scene_,seed,secret);
     candidate.tick_=tick;candidate.revision_=revision;candidate.next_id_=next;
     std::size_t n=0;if(!(in>>n)||n>4096||n>revision)return false;
@@ -34,7 +34,7 @@ bool Session::restore(const std::string& data) {
         if(!(in>>e.id>>e.revision>>e.owner>>e.definition>>e.region>>e.x>>e.y>>e.z>>e.alive)||
            e.id<=previous||e.id>=next||!e.revision||e.revision>revision||e.region!=1||
            e.x < -position_limit||e.x>position_limit||e.z < -position_limit||e.z>position_limit||
-           e.y<0||e.y>position_limit||e.id==smithy_id||
+           e.y< -position_limit||e.y>position_limit||e.id==smithy_id||
            (e.id==player_id?(e.definition!=1||e.owner!=player_id||!e.alive):(e.definition!=3||e.owner!=0)))return false;
         previous=e.id;if(e.revision>maximum)maximum=e.revision;candidate.entities_.put(e);
     }
@@ -57,7 +57,12 @@ bool Session::restore(const std::string& data) {
         if(version1(content,seed,secret,tick,revision,next,candidate.changes(0),candidate.counters_)!=data)return false;
     }else{
         if(!(in>>m.x>>m.y>>m.z>>m.vx>>m.vy>>m.vz>>m.stamina>>m.wait>>m.ground>>m.exhausted)||
-           !valid_locomotion(m)||millimetres(m.x)!=p->x||millimetres(m.y)!=p->y||millimetres(m.z)!=p->z||candidate.save()!=data)return false;
+           !valid_locomotion(m)||millimetres(m.x)!=p->x||millimetres(m.y)!=p->y||millimetres(m.z)!=p->z)return false;
+        if(version=="SBSAVE3"&&!(in>>m.swimming))return false;
+        if(!valid_locomotion(m))return false;
+        auto canonical=candidate.save();
+        if(version=="SBSAVE2"){canonical.replace(0,7,"SBSAVE2");canonical.erase(canonical.size()-3,2);}
+        if(canonical!=data)return false;
     }
     *this=std::move(candidate);return true;
 }

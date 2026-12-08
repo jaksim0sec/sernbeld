@@ -15,7 +15,7 @@ export async function openAuthority(factory,scene,glb,{seed=[42,0],secret}={}) {
   const state=()=>{
     if(closed)throw Error('closed');
     const p=wasm._sb_state();if(!p)throw Error('authority unavailable');
-    return Array.from(wasm.HEAPF64.subarray(p/8,p/8+10));
+    return Array.from(wasm.HEAPF64.subarray(p/8,p/8+11));
   };
   return {state,
     step(x,z,run=false,jump=false){

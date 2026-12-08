@@ -83,6 +83,7 @@ jobs:
       - run: node tests/shared-runtime/authority-host.mjs
       - run: node native/shared-runtime/slice/generate.mjs
       - run: node tests/shared-runtime/legacy-locomotion.mjs
+      - run: node tests/shared-runtime/traversal-surfaces.mjs
       - run: node platform/web/pack.mjs
       - name: Real Chromium preview smoke
         run: |

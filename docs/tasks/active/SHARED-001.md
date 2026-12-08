@@ -11,7 +11,7 @@ PROTOTYPED / PARTIAL. Branch setup: copy verified BVH source to engine/spatial (
 Remaining actual feature: local headless authority, entity identity/lifecycle/command verification, seed and separate RNG streams, integer/fixed-point contracts, saved state/restore, original V10 content manifest and asset loading. Connect Web/WASM and Android local host with the same simulation, not an empty demo. Existing legacy float collision exception, source authoring and rig contracts retained. Use domain-specific acceptance and no speculative network transport. Complete only with actual runnable slice and scope-specific checks.
 
 ## T2 — Authoritative traversal and original character (M2)
-Planned, no implementation: current collision bridge, terrain and traversal parity, original 47-bone rig, skinning/appearance, motion and camera. Actual rendering backend and QuickJS adoption remain measured decisions, not approved dependencies. Later M3–M7 follow development base; create local tasks at implementation time, not empty placeholders.
+IN PROGRESS / PARTIAL (user explicitly advanced to T2). Current collision bridge, terrain and traversal parity, original 47-bone rig, skinning/appearance, motion and camera. Actual rendering backend and QuickJS adoption remain measured decisions, not approved dependencies. Later M3–M7 follow development base; create local tasks at implementation time, not empty placeholders.
 
 ## Verification and blockers
 - Research 47962277714: BVH ordered parity and ARM64 build PASS; synthetic input; desktop benchmark only.
@@ -71,3 +71,8 @@ Planned, no implementation: current collision bridge, terrain and traversal pari
 - Android debug-only x86_64 emulator ABI is opt-in; ARM64 remains the normal APK. A platform Instrumentation runner (no third-party runtime dependency) tests actual Activity startup, first GLES draw, held pad, jump, app-private save and load through JNI. Separate CI job uses emulator; physical device/ARM64 performance remains NOT RUN. New emulator and Chromium smoke results pending.
 
 - [521fdb1 CI 47975061717](https://github.com/jaksim0sec/sernbeld/actions/runs/47975061717): Chromium job failed before browser launch because ubuntu-latest was Ubuntu 26.04, unsupported by pinned Playwright. All other jobs PASS including Android APK. Pin authority/browser and emulator runners to Ubuntu 24.04; preserve prior failure as environmental (browser NOT RUN), retain artifact even if smoke fails.
+
+### T2 — terrain and water authority increment
+- T2 begins at user direction; T1's successful 1390-tick baseline is retained and the independent Chromium/emulator/physical device gates remain open. No false T1 completion.
+- SBSCENE2 supports bounded integer-mm heightfields with the original triangle split and explicit water rectangles; SBSCENE1 remains readable and existing V10 data remains unchanged. The C++ controller now consumes surface heights for step/ground/ceiling admission, limits steep uphill admission (50 degrees), handles negative terrain and swim entry/exit, buoyancy, boost and no sprint stamina drain in water. Surface water is not solid ground. Full steep downhill slide and mantle/latch, roof/mesh/region bridge, original world extraction and rig are still pending.
+- SBSAVE3 adds swimming state and reads SBSAVE1/2; preview snapshot extends by one value, same web/Android runtime code. The T2 regression compares actual legacy Player in generated isolated terrain/water fixtures. Not yet a renderable full-world scene: production V10 preview stays unchanged. Direct CI pending.

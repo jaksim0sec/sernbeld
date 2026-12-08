@@ -42,5 +42,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T1: direct flat locomotion PASS (79fa3dd). Verify actual Chromium and Android emulator previews; physical ARM64/S22 remains separate. Resolve actual failures before T2; do not claim full traversal parity."
+  "next": "SHARED-001/T2: terrain/water authority started; run direct legacy fixture comparison, integrate collision bridge and authored world, downhill slide/mantle/latch, original rig/motion/camera. T1 independent browser/emulator/device gates retained."
 }
