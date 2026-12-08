@@ -76,4 +76,4 @@ TRACE의 작업 주소는 `AREA-NNN` 또는 `AREA-NNN/Tn`이다. 작업 ID는 �
 
 [생활형 NPC·모션·경제·사회 통합 (NPC-004)](active/NPC-004.md) — 계획 T1~T5; 기존 작업과 점유 조정 후 T1 착수.
 
-[Native Android runtime research (NATIVE-001)](active/NATIVE-001.md) — experimental branch only; T1 partial.
+[Native Android runtime research (NATIVE-001)](active/NATIVE-001.md) — experimental branch only; T1 shared BVH verified, original-asset scripting slice partial.

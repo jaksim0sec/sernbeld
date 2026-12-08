@@ -133,4 +133,4 @@
 
 - [ ] **미니맵 호형 레이블·V14 랜드마크 (S)**: [UI 기준](../UI_UX_DESIGN_GUIDELINES.md#미니맵의-최소-탐험-정보-2026-12-08). 가로/세로, 92~156px 지도 호형 글자, 마을/야외 전환, 실제 건물/도로, 시설 아이콘 중첩, 추적 마름모/화살표, 전체 지도 클릭·모션랩·성능 토글·PWA 확인. 전체 지도 개편 별도. 실제 브라우저/실기기 NOT RUN.
 
-- [ ] **Native Android runtime research (experimental branch only)**: [NATIVE-001](../tasks/active/NATIVE-001.md); complete production collision parity, canonical character rendering, APK verification and physical S22 measurements before considering integration.
+- [ ] **Native Android runtime research (experimental branch only)**: [NATIVE-001](../tasks/active/NATIVE-001.md); validate shared original-asset QuickJS/cgltf slice, production collision parity, canonical character rendering, APK verification and physical S22 measurements before considering integration.

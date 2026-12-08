@@ -1,0 +1,129 @@
+package dev.sernbeld.slice
+
+import android.app.Activity
+import android.os.Bundle
+import android.opengl.GLSurfaceView
+import android.opengl.GLES30 as GL
+import android.opengl.Matrix
+import android.view.Gravity
+import android.view.MotionEvent
+import android.widget.*
+import android.content.res.AssetManager
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.concurrent.atomic.AtomicBoolean
+import javax.microedition.khronos.egl.EGLConfig
+import javax.microedition.khronos.opengles.GL10
+import kotlin.math.*
+
+object Native {
+    init { System.loadLibrary("sernbeld_slice") }
+    external fun init(script: ByteArray, scene: ByteArray, glb: ByteArray): Boolean
+    external fun step(x: Double,z: Double,run: Boolean,jump: Boolean): DoubleArray?
+    external fun vertices(): FloatArray
+    external fun error(): String
+    external fun close()
+}
+private data class Move(val x:Double=0.0,val z:Double=0.0)
+private class Controls {
+    @Volatile var move=Move()
+    @Volatile var run=false
+    val jump=AtomicBoolean(false)
+}
+class SliceActivity: Activity() {
+    private lateinit var gl:GLSurfaceView
+    private val controls=Controls()
+    override fun onCreate(state:Bundle?) {
+        super.onCreate(state)
+        val root=FrameLayout(this)
+        val status=TextView(this).apply { text="Loading original V10 model / QuickJS…";setTextColor(-1);setPadding(16,8,16,8);setBackgroundColor(0xAA17221D.toInt()) }
+        val renderer=SliceRenderer(assets,controls){s->runOnUiThread{status.text=s}}
+        gl=GLSurfaceView(this).apply {
+            setEGLContextClientVersion(3);setEGLConfigChooser(8,8,8,8,24,0)
+            preserveEGLContextOnPause=true;setRenderer(renderer)
+        }
+        root.addView(gl,FrameLayout.LayoutParams(-1,-1))
+        root.addView(status,FrameLayout.LayoutParams(-1,-2,Gravity.TOP))
+        val pad=TextView(this).apply {
+            text="MOVE";gravity=Gravity.CENTER;setTextColor(-1);setBackgroundColor(0x88495A50.toInt())
+            setOnTouchListener { v,e ->
+                when(e.actionMasked){
+                    MotionEvent.ACTION_DOWN,MotionEvent.ACTION_MOVE->{
+                        val x=(e.x/v.width*2-1).toDouble();val z=(1-e.y/v.height*2).toDouble()
+                        val d=hypot(x,z).coerceAtLeast(1.0);controls.move=Move(x/d,z/d);true
+                    }
+                    MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->{controls.move=Move();true}
+                    else->true
+                }
+            }
+        }
+        val size=(144*resources.displayMetrics.density).toInt()
+        root.addView(pad,FrameLayout.LayoutParams(size,size,Gravity.LEFT or Gravity.BOTTOM))
+        val buttons=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+        buttons.addView(Button(this).apply{text="Run";setOnClickListener{controls.run=!controls.run;text=if(controls.run)"Walk" else "Run"}})
+        buttons.addView(Button(this).apply{text="Jump";setOnClickListener{controls.jump.set(true)}})
+        root.addView(buttons,FrameLayout.LayoutParams(-2,-2,Gravity.RIGHT or Gravity.BOTTOM))
+        setContentView(root)
+    }
+    override fun onPause(){controls.move=Move();controls.jump.set(false);gl.onPause();super.onPause()}
+    override fun onResume(){super.onResume();gl.onResume()}
+    override fun onDestroy(){Native.close();super.onDestroy()}
+}
+private class SliceRenderer(private val assets:AssetManager,private val controls:Controls,private val status:(String)->Unit):GLSurfaceView.Renderer {
+    private var program=0;private var vao=0;private var vbo=0
+    private var sceneCount=0;private var markerCount=0
+    private var ready=false
+    private var previous=0L;private var acc=0.0;private var nextStatus=0L
+    private var p=doubleArrayOf(0.0,0.0,6.0,0.0,0.0,0.0,1.0,0.0,100.0)
+    private val projection=FloatArray(16);private val view=FloatArray(16);private val mvp=FloatArray(16);private val markerMvp=FloatArray(16)
+    private fun shader(type:Int,source:String):Int{
+        val id=GL.glCreateShader(type);GL.glShaderSource(id,source);GL.glCompileShader(id)
+        val ok=IntArray(1);GL.glGetShaderiv(id,GL.GL_COMPILE_STATUS,ok,0);check(ok[0]!=0){GL.glGetShaderInfoLog(id)};return id
+    }
+    override fun onSurfaceCreated(g:GL10?,config:EGLConfig?){
+        ready=false;previous=0;acc=0.0
+        try{
+            fun read(name:String)=assets.open(name).use{it.readBytes()}
+            check(Native.init(read("movement.js"),read("scene.json"),read("blacksmith.glb"))){Native.error()}
+            val original=Native.vertices();check(original.size>6000&&original.size%18==0)
+            val extra=ArrayList<Float>()
+            fun vertex(x:Float,y:Float,z:Float,r:Float,gc:Float,b:Float){extra.addAll(listOf(x,y,z,r,gc,b))}
+            val ground=floatArrayOf(-30f,-.01f,-30f,30f,-.01f,-30f,30f,-.01f,30f,-30f,-.01f,-30f,30f,-.01f,30f,-30f,-.01f,30f)
+            for(i in ground.indices step 3)vertex(ground[i],ground[i+1],ground[i+2],.36f,.43f,.32f)
+            sceneCount=original.size/6+6
+            fun point(i:Int,y:Float){val a=i*2*PI/24;vertex((cos(a)*.35).toFloat(),y,(sin(a)*.35).toFloat(),1f,.8f,.28f)}
+            for(i in 0 until 24){point(i,0f);point(i+1,0f);point(i,1.72f);point(i+1,1.72f);if(i%6==0){point(i,0f);point(i,1.72f)}}
+            markerCount=extra.size/6-6
+            val bytes=(original.size+extra.size)*4
+            val buf=ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder()).asFloatBuffer()
+            buf.put(original);for(f in extra)buf.put(f);buf.flip()
+            val vs=shader(GL.GL_VERTEX_SHADER,"#version 300 es\nlayout(location=0) in vec3 pos;layout(location=1) in vec3 col;uniform mat4 mvp;out vec3 v;out vec3 w;void main(){v=col;w=pos;gl_Position=mvp*vec4(pos,1.);}")
+            val fs=shader(GL.GL_FRAGMENT_SHADER,"#version 300 es\nprecision mediump float;in vec3 v;in vec3 w;uniform int diagnostic;out vec4 frag;void main(){vec3 n=normalize(cross(dFdx(w),dFdy(w)));float l=diagnostic==1?1.:.48+.52*abs(dot(n,normalize(vec3(.5,.8,.3))));frag=vec4(pow(clamp(v*l,0.,1.),vec3(.4545)),1.);}")
+            program=GL.glCreateProgram();GL.glAttachShader(program,vs);GL.glAttachShader(program,fs);GL.glLinkProgram(program)
+            val ok=IntArray(1);GL.glGetProgramiv(program,GL.GL_LINK_STATUS,ok,0);check(ok[0]!=0){GL.glGetProgramInfoLog(program)}
+            GL.glDeleteShader(vs);GL.glDeleteShader(fs)
+            GL.glGenVertexArrays(1,ok,0);vao=ok[0];GL.glGenBuffers(1,ok,0);vbo=ok[0]
+            GL.glBindVertexArray(vao);GL.glBindBuffer(GL.GL_ARRAY_BUFFER,vbo);GL.glBufferData(GL.GL_ARRAY_BUFFER,bytes,buf,GL.GL_STATIC_DRAW)
+            GL.glEnableVertexAttribArray(0);GL.glVertexAttribPointer(0,3,GL.GL_FLOAT,false,24,0)
+            GL.glEnableVertexAttribArray(1);GL.glVertexAttribPointer(1,3,GL.GL_FLOAT,false,24,12)
+            GL.glEnable(GL.GL_DEPTH_TEST);GL.glClearColor(.60f,.69f,.67f,1f)
+            p=Native.step(0.0,0.0,false,false)?:error(Native.error());ready=true
+        }catch(e:Exception){Native.close();status("Slice initialization failed: "+e.message)}
+    }
+    override fun onSurfaceChanged(g:GL10?,w:Int,h:Int){GL.glViewport(0,0,w,h);Matrix.perspectiveM(projection,0,52f,w.toFloat()/max(1,h),.05f,100f)}
+    override fun onDrawFrame(g:GL10?){
+        if(!ready)return
+        val now=System.nanoTime();acc=min(.1,acc+if(previous==0L)0.0 else (now-previous)/1e9);previous=now
+        while(acc>=1.0/60){
+            val m=controls.move;val next=Native.step(m.x,m.z,controls.run,controls.jump.getAndSet(false))
+            if(next==null){ready=false;status(Native.error());return};p=next;acc-=1.0/60
+        }
+        val x=p[0].toFloat();val y=p[1].toFloat();val z=p[2].toFloat()
+        Matrix.setLookAtM(view,0,x+5,y+5,z+8,x,y+1,z,0f,1f,0f);Matrix.multiplyMM(mvp,0,projection,0,view,0)
+        GL.glClear(GL.GL_COLOR_BUFFER_BIT or GL.GL_DEPTH_BUFFER_BIT);GL.glUseProgram(program);GL.glBindVertexArray(vao)
+        val loc=GL.glGetUniformLocation(program,"mvp");val mode=GL.glGetUniformLocation(program,"diagnostic")
+        GL.glUniform1i(mode,0);GL.glUniformMatrix4fv(loc,1,false,mvp,0);GL.glDrawArrays(GL.GL_TRIANGLES,0,sceneCount)
+        mvp.copyInto(markerMvp);Matrix.translateM(markerMvp,0,x,y,z);GL.glUniform1i(mode,1);GL.glUniformMatrix4fv(loc,1,false,markerMvp,0);GL.glDrawArrays(GL.GL_LINES,sceneCount,markerCount)
+        if(now>nextStatus){status("Original V10 geometry / native QuickJS / diagnostic base-color only | pos %.2f %.2f %.2f | SP %.1f".format(x,y,z,p[8]));nextStatus=now+250_000_000L}
+    }
+}

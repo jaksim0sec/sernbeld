@@ -8,12 +8,13 @@
     ".github/workflows/native-android-research.yml",
     "docs/tasks/active/NATIVE-001.md",
     "native/shared-runtime",
-    ".github/workflows/shared-runtime-research.yml"
+    ".github/workflows/shared-runtime-research.yml",
+    ".github/workflows/shared-slice-research.yml"
   ],
   "contracts": [
     "docs/contracts/CHARACTER_RIG.md",
     "docs/validation/VALIDATION_POLICY.md"
   ],
   "dependencies": [],
-  "next": "NATIVE-001/T1: verify desktop/WASM ordered candidate parity and ARM64 compilation; measure realistic BVH workload and transfer overhead before expansion."
+  "next": "NATIVE-001/T1: execute portable QuickJS/cgltf slice on native/WASM and Android, fix parity failures; inspect browser and APK, measure costs before adopting or expanding."
 }
