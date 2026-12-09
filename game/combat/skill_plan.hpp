@@ -21,7 +21,7 @@ struct SkillActor {
     unsigned stamina=0,mana=0,max_mana=0,physical_control=0;
 };
 struct SkillStage {
-    unsigned at=0,fragment=0,power=0,speed=0,mana=0,nature=0,action_index=0;
+    unsigned at=0,fragment=0,power=0,speed=0,mana=0,nature=0,action_index=0,begin=0;
 };
 struct SkillPlan {
     unsigned duration=0,stamina=0,mana=0;

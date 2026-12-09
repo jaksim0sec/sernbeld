@@ -47,7 +47,8 @@ std::optional<SkillPlan> compile_skill(const SkillConfig& c,const SkillActor& ac
             const auto mana=c.last_only?(j+1==b.repeat?alloc[i]:0):alloc[i]/b.repeat+(j<alloc[i]%b.repeat);
             const auto at=ceil_div((offset+(f.start_ms+f.interval_ms*j)*scale)*60,15000);
             if(!p.stages.empty()&&at<=p.stages.back().at)return std::nullopt;
-            p.stages.push_back({at,b.fragment,b.power,b.speed,mana,b.nature,i});
+            const auto begin=ceil_div((offset+f.interval_ms*j*scale)*60,15000);
+            p.stages.push_back({at,b.fragment,b.power,b.speed,mana,b.nature,i,begin});
         }
         offset+=(f.start_ms+f.interval_ms*(b.repeat-1)+f.recovery_ms)*scale;
     }

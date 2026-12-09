@@ -35,7 +35,7 @@ if(EMSCRIPTEN)
   set_target_properties(authority_preview PROPERTIES SUFFIX ".mjs")
   target_link_options(authority_preview PRIVATE --no-entry -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,node
     -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=33554432 -sMAXIMUM_MEMORY=268435456
-    "-sEXPORTED_FUNCTIONS=['_malloc','_free','_sb_open','_sb_open_error','_sb_step','_sb_state','_sb_camera','_sb_contacts','_sb_limb_ik','_sb_interior','_sb_chunk','_sb_targets','_sb_nearby','_sb_interact','_sb_economy','_sb_economy_command','_sb_encounter','_sb_encounter_roster','_sb_encounter_focus','_sb_dodge','_sb_dodge_state','_sb_reaction_state','_sb_encounter_command','_sb_skill_command','_sb_save','_sb_restore','_sb_close']"
+    "-sEXPORTED_FUNCTIONS=['_malloc','_free','_sb_open','_sb_open_error','_sb_step','_sb_state','_sb_camera','_sb_contacts','_sb_limb_ik','_sb_interior','_sb_chunk','_sb_targets','_sb_nearby','_sb_interact','_sb_economy','_sb_economy_command','_sb_encounter','_sb_encounter_roster','_sb_encounter_focus','_sb_dodge','_sb_dodge_state','_sb_reaction_state','_sb_encounter_command','_sb_skill_command','_sb_aimed_skill_command','_sb_aim_input','_sb_aim_state','_sb_save','_sb_restore','_sb_close']"
     "-sEXPORTED_RUNTIME_METHODS=['UTF8ToString']")
 endif()
 

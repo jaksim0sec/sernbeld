@@ -260,6 +260,48 @@ int main(int argc,char** argv) {
             }
             std::cout<<"PASS source reaction priority / protected cast / blast refund / lock and replay\n";
         }
+        // Directional cast on original terrain: approach physically closes
+        // distance, a queued manual turn cannot retarget the current stage,
+        // and the next stage uses the new committed direction.
+        {
+            std::ifstream av(std::string(argv[1])+"/approach-vectors.txt");
+            if(av){unsigned n;CHECK(bool(av>>n)&&n==27);for(unsigned i=0;i<n;++i){double distance,reach,glide,duration;CHECK(bool(av>>distance>>reach>>glide>>duration));CHECK(std::abs(approach_distance(distance,reach)-glide)<1e-9&&std::abs(approach_duration(glide)-duration)<1e-9);}av>>std::ws;CHECK(av.eof());}
+            AimCast curve;curve.active=true;curve.target=4;curve.set_direction(1,0,0);curve.begin_glide(2,0);double moved=0;
+            while(curve.gliding()){moved+=curve.advance()[0];CHECK(curve.valid());}CHECK(std::abs(moved-2)<1e-9);
+            Session aimed(field,42,91),restored(field,0,0);
+            SkillConfig cfg;cfg.count=2;cfg.mana=7;cfg.blocks[0]={1,50,1,4,3,0,0};cfg.blocks[1]={1,50,1,3,5,1,0};
+            bool started=false;
+            for(unsigned i=0;i<1200&&!started;++i){
+                const auto* p=aimed.find(player_id);const auto* enemy=aimed.encounter_enemy();
+                const double dx=double(enemy->x)-p->x,dz=double(enemy->z)-p->z,n=std::hypot(dx,dz);
+                if(n>1700&&n<2600){
+                    auto trial=aimed;
+                    if(trial.start_aimed_skill(player_id,trial.tick(),cfg,{int(std::lround(dx/n*1000000)),0,int(std::lround(dz/n*1000000)),true})&&trial.aim().target==encounter_actor&&trial.aim().gliding()){
+                        aimed=std::move(trial);started=true;break;
+                    }
+                }
+                auto axis=[&](double v){return n>0?std::int32_t(std::lround(v/n*1000)):0;};
+                CHECK(aimed.step({player_id,aimed.tick(),n>2000?axis(dx):0,n>2000?axis(-dz):0,false})==Result::accepted);
+            }
+            CHECK(started);const auto initialDirection=aimed.aim().direction;const auto origin=*aimed.find(player_id);
+            CHECK(aimed.update_aim(player_id,aimed.tick(),{-initialDirection.x,0,-initialDirection.z,false}));
+            const auto paid=aimed.save();CHECK(restored.restore(paid)&&restored.save()==paid);
+            const auto hp=aimed.encounter().health;auto afterFirst=hp;const auto plan=aimed.encounter().plan;
+            for(unsigned i=1;i<=plan.duration;++i){
+                CHECK(aimed.step({player_id,aimed.tick(),0,0,false})==Result::accepted);
+                CHECK(restored.step({player_id,restored.tick(),0,0,false})==Result::accepted);
+                CHECK(aimed.save()==restored.save());
+                if(i<plan.stages[1].begin){CHECK(aimed.aim().direction.x==initialDirection.x&&aimed.aim().direction.z==initialDirection.z);}
+                if(i==plan.stages[0].at){
+                    afterFirst=aimed.encounter().health;
+                    CHECK(afterFirst<hp&&std::hypot(double(aimed.find(player_id)->x)-origin.x,double(aimed.find(player_id)->z)-origin.z)>250);
+                    const auto partial=aimed.save();CHECK(restored.restore(partial)&&restored.save()==partial);
+                }
+                if(i==plan.stages[1].at)CHECK(aimed.aim().stage==1&&aimed.aim().target==0&&aimed.encounter().health==afterFirst);
+            }
+            CHECK(!aimed.aim().active&&!aimed.encounter().player_start&&afterFirst<hp);
+            std::cout<<"PASS source committed aim / approach / stage redirect / exact replay\n";
+        }
         // Independent real source-world cast, not a synthetic stage callback.
         Session combo(field,42,91),comboReplay(field,0,0);
         SkillConfig config;config.count=2;config.mana=7;config.blocks[0]={1,50,1,4,3,0,0};config.blocks[1]={1,50,1,3,5,1,0};

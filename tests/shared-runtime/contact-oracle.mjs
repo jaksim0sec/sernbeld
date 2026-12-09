@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync} from 'node:fs';
-import {selectCombatTarget,DODGE,dodgeSpeed} from '../../src/core/combat-control.js';
+import {selectCombatTarget,DODGE,dodgeSpeed,approachDistance} from '../../src/core/combat-control.js';
 import {serneldRanks} from '../../src/core/serneld-content.js';
 const read=p=>readFileSync(new URL('../../'+p,import.meta.url),'utf8');
 const resolver=read('src/core/combat-resolver.js'),a=resolver.indexOf('const valid=p=>'),b=resolver.indexOf('// Compatibility adapter:',a);
@@ -56,3 +56,11 @@ for(const [i,name] of ['hit','heavy','blast','fatal'].entries()){
 }
 writeFileSync(new URL('../../native/shared-runtime/build/authority-content/reaction-vectors.txt',import.meta.url),reactRows.length+'\n'+reactRows.join('\n')+'\n');
 console.log('PASS original reaction policy and authored clip timing export');
+
+const approachRows=[];
+for(const distance of [0,.1,.5,1.1,1.5,2,3,4.4,8])for(const reach of [.8,1.4,2.2]){
+ const glide=approachDistance(distance,reach),duration=Math.max(.12,Math.min(.24,.1+glide*.045));
+ approachRows.push([distance,reach,glide,duration]);
+}
+writeFileSync(new URL('../../native/shared-runtime/build/authority-content/approach-vectors.txt',import.meta.url),approachRows.length+'\n'+approachRows.map(r=>r.join(' ')).join('\n')+'\n');
+console.log('PASS original approach distance policy vectors',approachRows.length);

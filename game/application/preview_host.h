@@ -38,6 +38,10 @@ const double* sb_reaction_state(void);
 int sb_encounter_command(uint32_t actor,uint32_t tick,uint32_t target,uint32_t op,uint32_t mana);
 // count*7 uint32 words: fragment, share, repeat, quarter-speed, quarter-power, slot, nature.
 int sb_skill_command(uint32_t actor,uint32_t tick,uint32_t target,uint32_t mana,uint32_t last_only,uint32_t count,const uint32_t* blocks);
+int sb_aimed_skill_command(uint32_t actor,uint32_t tick,uint32_t mana,uint32_t last_only,uint32_t count,const uint32_t* blocks,int32_t x,int32_t y,int32_t z,uint32_t assist);
+int sb_aim_input(uint32_t actor,uint32_t tick,int32_t x,int32_t y,int32_t z,uint32_t assist);
+// Active, target, direction xyz, stage index, glide active.
+const double* sb_aim_state(void);
 const char* sb_save(void); // privileged persistence, not presentation
 int sb_restore(const char* data,size_t length);
 void sb_close(void);

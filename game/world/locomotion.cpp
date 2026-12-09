@@ -451,6 +451,14 @@ bool valid_climb(const Scene& s,const Locomotion& m){
     auto p=climb_body(c,double(c.elapsed)/c.ticks);
     return std::abs(m.x-quant(p.x))<=1&&std::abs(m.y-quant(p.y))<=1&&std::abs(m.z-quant(p.z))<=1;
 }
+void displace_combat(const Scene& s,Locomotion& m,double dx,double dz){
+    if(!m.ground||m.swimming||m.sliding||m.climb.source||m.mantle.source)return;
+    const auto distance=std::hypot(dx,dz);if(!std::isfinite(distance)||distance<=1e-8||distance>3.200002)return;
+    V p{unquant(m.x),unquant(m.y),unquant(m.z)},v{unquant(m.vx),unquant(m.vy),unquant(m.vz)};
+    const auto count=std::max(1,int(std::ceil(distance/.09)));
+    for(int i=0;i<count;++i)sweep(s,p,v,dx/count,dz/count,m.ground,m.swimming,dx/distance,dz/distance);
+    m.x=quant(p.x);m.y=quant(p.y);m.z=quant(p.z);m.vx=quant(v.x);m.vz=quant(v.z);
+}
 void advance_locomotion(const Scene& s,Locomotion& m,Move cmd,double forced_speed){
     const bool dodging=forced_speed>=0;
     if(m.climb.source){advance_climb(s,m,cmd);return;}

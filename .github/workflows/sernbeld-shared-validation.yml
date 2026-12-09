@@ -94,6 +94,7 @@ jobs:
           grep -F 'PASS original multi-actor encounter / independent defeat / two canonical rewards / replay' native/shared-runtime/build/authority-native.txt
           grep -F 'PASS source dodge resource / motion / immunity / exact replay' native/shared-runtime/build/authority-native.txt
           grep -F 'PASS source reaction priority / protected cast / blast refund / lock and replay' native/shared-runtime/build/authority-native.txt
+          grep -F 'PASS source committed aim / approach / stage redirect / exact replay' native/shared-runtime/build/authority-native.txt
       - run: cmake --build native/shared-runtime/build/authority-wasm --target authority_preview --parallel
       - run: node tests/shared-runtime/authority-host.mjs
       - run: node native/shared-runtime/slice/generate.mjs

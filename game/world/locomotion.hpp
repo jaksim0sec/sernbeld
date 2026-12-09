@@ -31,6 +31,8 @@ TraversalFrame traversal_frame(const Scene&,const Locomotion&);
 constexpr std::int64_t micro=1000000;
 // Forced horizontal speed is an internal committed action, never host input.
 void advance_locomotion(const Scene&,Locomotion&,Move,double forced_speed=-1);
+// Swept positional displacement, independent of ordinary velocity.
+void displace_combat(const Scene&,Locomotion&,double dx,double dz);
 bool valid_locomotion(const Locomotion&,bool active_dodge=false);
 bool valid_climb(const Scene&,const Locomotion&);
 bool valid_mantle(const Scene&,const Locomotion&);

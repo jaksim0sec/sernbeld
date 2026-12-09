@@ -66,6 +66,8 @@ void Session::advance_player(Move m){
             p.vx=std::clamp(p.vx,std::int64_t(-11500000),std::int64_t(11500000));
             p.vz=std::clamp(p.vz,std::int64_t(-11500000),std::int64_t(11500000));
         }
+    }else if(aim_.active&&encounter_.player_start){
+        advance_aim(m);
     }else advance_locomotion(scene_,p,m);
 }
 Result Session::step(Move m) {

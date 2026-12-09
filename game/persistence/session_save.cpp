@@ -29,6 +29,7 @@ std::string Session::save() const {
             o<<"SBROSTER1 "<<cast_target_<<" "<<encounter_others_.size()<<"\n";
             for(const auto& [id,s]:encounter_others_)o<<id<<" "<<s.health<<" "<<s.enemy_start<<" "<<s.enemy_resolved<<" "<<s.enemy_ready<<" "<<s.collected<<"\n";
         }
+        aim_.write(o);
         reaction_.write(o);
     }
     if(scene_.economy.persistent())ledger_.write(o);
@@ -105,7 +106,7 @@ bool Session::restore(const std::string& data) {
             candidate.cast_target_=candidate.encounter_.player_start?encounter_actor:0;
             if(!d.others.empty()){
                 std::string tag;unsigned count;if(!(in>>tag>>candidate.cast_target_>>count)||tag!="SBROSTER1"||count!=d.others.size()||
-                    (candidate.encounter_.player_start?!d.definition(candidate.cast_target_):candidate.cast_target_!=0))return false;
+                    (candidate.cast_target_&&!d.definition(candidate.cast_target_))||(!candidate.encounter_.player_start&&candidate.cast_target_))return false;
                 for(Id id=encounter_actor+1;id<d.roster_end();++id){
                     Id saved;auto& s=candidate.encounter_others_.at(id);
                     if(!(in>>saved>>s.health>>s.enemy_start>>s.enemy_resolved>>s.enemy_ready>>s.collected)||saved!=id)return false;
@@ -119,11 +120,22 @@ bool Session::restore(const std::string& data) {
         if(scene_.encounter.enabled()){
             in>>std::ws;const auto pos=in.tellg();std::string tag;
             if(!(in>>tag))return false;
+            if(tag=="SBAIM1"){
+                auto& a=candidate.aim_;const auto& c=candidate.encounter_;const auto& d=scene_.encounter;
+                if(!a.read(in)||!c.player_start||!c.config.count||a.stage>=c.plan.stages.size()||
+                   (a.target&&!d.definition(a.target))||(!d.others.empty()&&a.target!=candidate.cast_target_))return false;
+                const auto elapsed=tick-(c.player_start-1);
+                if(c.plan.stages[a.stage].begin>elapsed||(a.stage+1<c.plan.stages.size()&&c.plan.stages[a.stage+1].begin<elapsed))return false;
+                candidate.cast_target_=a.target;
+                const auto after=in.tellg();if(!(in>>tag))return false;
+                if(tag!="SBREACTION1"){in.clear();in.seekg(after);tag.clear();}
+            }
+            if(candidate.encounter_.player_start&&!candidate.aim_.active&&!candidate.cast_target_)return false;
             if(tag=="SBREACTION1"){
                 auto& r=candidate.reaction_;
                 if(!r.read(in)||r.fatal()==candidate.vitals_.alive()||
                    (r.locked()&&(candidate.encounter_.player_start||candidate.dodge_.active())))return false;
-            }else{in.clear();in.seekg(pos);if(!in)return false;}
+            }else if(!tag.empty()){in.clear();in.seekg(pos);if(!in)return false;}
         }
         if(version=="SBSAVE6"&&!candidate.ledger_.read(in,scene_.economy,tick))return false;
         if(scene_.encounter.enabled()){

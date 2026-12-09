@@ -6,6 +6,7 @@
 #include "game/progression/vitals.hpp"
 #include "game/combat/evade.hpp"
 #include "game/combat/reaction.hpp"
+#include "game/combat/aim.hpp"
 #include <string>
 #include <map>
 #include <utility>
@@ -19,6 +20,10 @@ class Session {
     PlayerVitals vitals_;
     DodgeState dodge_;
     CombatReaction reaction_;
+    AimCast aim_;
+    void begin_aim_stage(AimInput,unsigned);
+    void advance_aim(Move);
+    bool can_cast(Id,std::uint64_t)const;
     void clear_cast();
     void cancel_cast_after_release();
     void receive_encounter_contact(const Entity&,std::int32_t);
@@ -42,6 +47,9 @@ public:
     const PlayerVitals& vitals() const {return vitals_;}
     const DodgeState& dodge()const{return dodge_;}
     const CombatReaction& reaction()const{return reaction_;}
+    const AimCast& aim()const{return aim_;}
+    bool start_aimed_skill(Id,std::uint64_t,const SkillConfig&,AimInput);
+    bool update_aim(Id,std::uint64_t,AimInput);
     bool request_dodge(Id actor,std::uint64_t tick,int x,int z);
     const EncounterState& encounter()const{return encounter_;}
     const Entity* encounter_enemy(Id id=encounter_actor)const;

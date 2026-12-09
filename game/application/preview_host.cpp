@@ -193,6 +193,17 @@ extern "C" int sb_skill_command(uint32_t actor,uint32_t tick,uint32_t target,uin
  for(unsigned i=0;i<count;++i){const auto* b=blocks+i*7;config.blocks[i]={b[0],b[1],b[2],b[3],b[4],b[5],b[6]};}
  return session->start_skill(actor,tick,target,config);
 }
+extern "C" int sb_aimed_skill_command(uint32_t actor,uint32_t tick,uint32_t mana,uint32_t last_only,uint32_t count,const uint32_t* blocks,int32_t x,int32_t y,int32_t z,uint32_t assist){
+ if(!session||!blocks||!count||count>3||last_only>1||assist>1)return 0;
+ sb::SkillConfig config;config.count=count;config.mana=mana;config.last_only=last_only;
+ for(unsigned i=0;i<count;++i){const auto* b=blocks+i*7;config.blocks[i]={b[0],b[1],b[2],b[3],b[4],b[5],b[6]};}
+ return session->start_aimed_skill(actor,tick,config,{x,y,z,assist!=0});
+}
+extern "C" int sb_aim_input(uint32_t actor,uint32_t tick,int32_t x,int32_t y,int32_t z,uint32_t assist){return session&&assist<=1&&session->update_aim(actor,tick,{x,y,z,assist!=0});}
+extern "C" const double* sb_aim_state(){
+ if(!session)return nullptr;static double out[7];const auto& a=session->aim();
+ out[0]=a.active;out[1]=double(a.target);out[2]=a.direction.x/1000000.;out[3]=a.direction.y/1000000.;out[4]=a.direction.z/1000000.;out[5]=a.stage;out[6]=a.gliding();return out;
+}
 extern "C" const char* sb_save() {
     if(!session)return nullptr;
     save_buffer=session->save();return save_buffer.c_str();
