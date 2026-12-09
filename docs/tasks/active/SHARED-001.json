@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T2: user regression first. Inspect d4d1eb1 actual authored profile test and latest source pose/portable CI. Fix first true physics divergence, compare actual wrist/sole and torso clearance on slope/rock/crest and stair root smoothing against main. No camera or control redesign. Restore Android visual parity after shared source pose evidence. Resume bounded memo only after these acceptance gaps."
+  "next": "SHARED-001/T2: original closed ramp geometry passes 12 route comparisons; source pose and portable preview built with all seven shared jobs green. Run historical full side-climb, boulder, actual staircase source-rig comparisons and correct first divergence, then Android source-pose parity. Keep camera and bounded memo separate. New artifact from 5caad57 CI 48238468426 is available for user review; final visual parity still open."
 }

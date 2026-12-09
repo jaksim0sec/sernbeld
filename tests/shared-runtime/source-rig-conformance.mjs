@@ -10,6 +10,7 @@ import {createCharacterRuntime} from '../../src/entities/character/studio-integr
 import {createStudioModel} from '../../src/entities/character/studio-model.js';
 import {createStudioGeometry} from '../../src/entities/character/studio-geometry.js';
 import {loadStudioSource,loadStudioLod} from '../../src/entities/character/studio-source.js';
+import {normalizeStudioCharacter} from '../../src/entities/character/appearance.js';
 import {surfaceHandTarget} from '../../src/entities/character/avatar-motion.js';
 const root=new URL('../../',import.meta.url),dir=new URL('native/shared-runtime/build/authority-content/lab/',root);
 const read=p=>readFileSync(new URL(p,root),'utf8');
@@ -67,7 +68,7 @@ for(const body of ['male','female'])for(const c of cases){
  assert.equal(lines[spawn].split(' ').length,3,'spawn row');
  lines[spawn]=[Math.round(p.pos.x*1000),Math.round(p.pos.z*1000),data.patches.length].join(' ');
  const host=await openAuthority(factory,lines.join('\n')+'\n',glb,{secret:[91,0]});
- const preview=await openStudioPreview(T,new T.Scene(),host,{profile:{body}});
+ const preview=await openStudioPreview(T,new T.Scene(),host,{profile:normalizeStudioCharacter({body})});
  const main=createCharacterRuntime({T,scene:new T.Scene(),camera:new T.PerspectiveCamera(),player:p,Save:{data:{character:{body},settings:{view:'third'}},write(){}},getEquipped:()=>null,makeCharacter:profile=>createStudioModel(T,geometry,profile,{clothing:true}),attackPose:()=>null,runSpeed:7.5,groundSurface:(x,z,y)=>{const h=world.env.playerFloor(x,z,y+.48,0);return Number.isFinite(h)?h:null;}});
  const a=stats(),b=stats();let old=host.state(),prevAY=null,prevBY=null,prevRaw=old[1],first=null,latch=false,jumped=false;
  try{
