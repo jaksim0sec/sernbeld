@@ -31,12 +31,23 @@ const load=new Function('requestAnimationFrame','createPlayerStats','DODGE','dod
  WorldCollision.setRegion(region.id);await generateWorld(region,()=>{});
  WorldCollision.terrain({heights:World.H,gridN:GRID_N,cell:CFG.cell,half:CFG.half});
  const bounds={center:[0,0,0],half:[BOUND,1000,BOUND]};WorldCollision.water({collisionId:region.id+':sea',bounds,contains:(x,z)=>sample(x,z)<CFG.seaLevel,surfaceAt:()=>CFG.seaLevel,bottomAt:sample});
- return {region,H:World.H,mask:World.mask,n:GRID_N,cell:CFG.cell,half:CFG.half,sample:heightfieldTriangle,player:new Player()};};`
+ return {region,H:World.H,mask:World.mask,n:GRID_N,cell:CFG.cell,half:CFG.half,sample:heightfieldTriangle,player:new Player(),presentation:{config:{...CFG},sun:World.sun.toArray(),height:World.heightTex.image.data,bake:World.bakeTex.image.data,bakeN:World.bakeTex.image.width}};};`
 ].join('\n'));
 const d=await load(queueMicrotask,createPlayerStats,DODGE,dodgeSpeed,followYawRate,framingYawRate,yawToward,createRuntimeCollisionBridge,createStarterRegion,stageWorldLocation,PAINTERLY_GLSL,PAINTERLY_WATER_GLSL,PAINTERLY_PROFILES,createPainterlyEnvironment)();
 assert.equal(d.region.id,'sernbeld-starter');assert.equal(d.cell,2.5);
 if(process.argv.includes('--encounter')){prepareEncounter(d,game,base);process.exit(0);}
-const spawn=[d.region.spawn.x,d.region.spawn.z],plot=TOWN_V14_LAYOUT.buildings.find(x=>x.id==='smithy_01'),auth=AUTHORED_BUILDINGS.smithy_01;
+// Render-only sidecars are derived from the same source generation pass.
+ // Do not include them in the C++ scene identity or alter any saved geometry.
+ const presentation=new URL('world-presentation/',base);
+ mkdirSync(presentation,{recursive:true});
+ const {config,sun,height,bake,bakeN}=d.presentation;
+ assert.equal(height.length,d.n*d.n);assert.equal(d.mask.length,d.n*d.n*4);assert.equal(bake.length,bakeN*bakeN*4);
+ const h16=Buffer.alloc(height.length*2);for(let i=0;i<height.length;i++)h16.writeUInt16LE(height[i],i*2);
+ const sources={'height.u16':h16,'mask.rgba':Buffer.from(d.mask),'bake.rgba':Buffer.from(bake)};
+ const entries={};for(const [file,bytes] of Object.entries(sources)){writeFileSync(new URL(file,presentation),bytes);entries[file]={bytes:bytes.length,sha256:hash(bytes)};}
+ writeFileSync(new URL('manifest.json',presentation),JSON.stringify({version:1,region:d.region.id,config,gridN:d.n,bakeN,sun,sources:entries},null,2));
+ console.log('PASS original terrain presentation export',JSON.stringify({grid:d.n,bake:bakeN,entries}));
+ const spawn=[d.region.spawn.x,d.region.spawn.z],plot=TOWN_V14_LAYOUT.buildings.find(x=>x.id==='smithy_01'),auth=AUTHORED_BUILDINGS.smithy_01;
 assert(plot&&auth);
 const rad=plot.rot*Math.PI/180,yaw=rad+TOWN_V14_YAW;
 const local=(x,z)=>townProject(plot.x+Math.cos(rad)*x+Math.sin(rad)*(z+auth.offsetZ),plot.z-Math.sin(rad)*x+Math.cos(rad)*(z+auth.offsetZ));

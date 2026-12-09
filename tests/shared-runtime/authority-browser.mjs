@@ -24,7 +24,7 @@ try{
   const context=await browser.newContext({viewport:{width:900,height:540},hasTouch:true,isMobile:true,deviceScaleFactor:1});
   const page=await context.newPage();const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
-  page.on('console',m=>{if(m.type()==='error'||m.type()==='warning')console.log('browser '+m.type()+': '+m.text());});
+  page.on('console',m=>{if(m.type()==='error'||m.type()==='warning')console.log('browser '+m.type()+': '+m.text());if(m.type()==='error'&&/THREE.WebGLProgram|Shader Error|VALIDATE_STATUS|GL_INVALID_OPERATION/.test(m.text()))errors.push(m.text());});
   page.on('response',r=>{if(r.status()>=400)console.log('HTTP '+r.status()+' '+r.url());});
   await page.goto('http://127.0.0.1:'+server.address().port);
   const status=page.locator('#status');
@@ -97,7 +97,7 @@ try{
   await page.locator('#scene-switch').click();
   await page.waitForFunction(()=>location.search.includes('starter')&&['true','false'].includes(document.querySelector('#status').dataset.ready),{},{timeout:90000});
   assert.equal(await status.getAttribute('data-ready'),'true',await status.textContent());
-  const starter=await state();assert(starter.x<-800&&starter.y>0&&starter.rig===47&&starter.drawCalls>2);
+  const starter=await state();assert(starter.x<-800&&starter.y>0&&starter.rig===47&&starter.drawCalls>2);assert.equal(starter.sourceRender,1);assert.equal(starter.sourceTextures,6);assert(Math.abs(starter.worldHour-(8+starter.tick/3600)%24)<1e-8);
   await page.keyboard.down('d');
   await wait(x=>Number(document.querySelector('#status').dataset.x)>x+.8,starter.x);
   await page.keyboard.up('d');
@@ -107,7 +107,7 @@ try{
   await page.locator('#scene-switch').click();
   await page.waitForFunction(()=>location.search.includes('town')&&['true','false'].includes(document.querySelector('#status').dataset.ready),{},{timeout:90000});
   assert.equal(await status.getAttribute('data-ready'),'true',await status.textContent());
-  const town=await state();assert(town.chunkTotal>1&&town.rig===47&&town.drawCalls>2);
+  const town=await state();assert(town.chunkTotal>1&&town.rig===47&&town.drawCalls>2);assert.equal(town.sourceRender,1);assert.equal(town.sourceTextures,6);
   await wait(()=>Number(document.querySelector('#status').dataset.chunks)>0);
   if(town.nearby===0)assert(await page.getByRole('button',{name:'Interact',exact:true}).isDisabled());
   await page.keyboard.down('d');
