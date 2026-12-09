@@ -46,5 +46,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T5.4: verify latest root oracle, Native/WASM authored contacts and actual equipped Nova/Thunder both-host input/restore. Inspect V10 emulator startup failure if recurring; then extend registered action handlers and source equipment ownership. T5.5–7 remain."
+  "next": "SHARED-001/T2: reproduce the recorded starter/synthetic trajectory mismatches at the unchanged 2 mm tolerance, automate first-divergence lockstep and original geometry registration checks, then address measured collision broad-phase regression and original traversal/host input/render parity. Check remaining Chromium/Android gates at the recorded revision. Preserve SHARED-001/T5.4–7 open combat scope and historical evidence."
 }
