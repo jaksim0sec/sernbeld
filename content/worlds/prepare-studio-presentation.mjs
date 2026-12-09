@@ -32,6 +32,14 @@ const chains=['left','right'].flatMap(side=>['upper_arm_','forearm_','hand_'].ma
 assert(chains.every(i=>i>=0));
 const handFrames=['left','right'].flatMap(side=>{const f=gripFrame(T,actor,side);return [...f.grip.clone().multiplyScalar(actor.units*actor.group.scale.x).toArray(),...f.frameInv.toArray()];});
 const soles=['left','right'].map(side=>actor.B['foot_'+side].getWorldPosition(new T.Vector3()).y);
+// Preserve the source pose's actual local axes, ordered bone identities and
+// finger flexion metadata. No independent rig definition is authored.
+const poseNames=['waist','ribcage','neck','head','thigh_left','shin_left','thigh_right','shin_right','upper_arm_left','forearm_left','upper_arm_right','forearm_right'];
+const poseBones=poseNames.map(name=>actor.bones.indexOf(actor.B[name]));assert(poseBones.every(i=>i>=0));
+const poseAxes=actor.data.bones.map(b=>b.axes.map(a=>a.d));assert.equal(poseAxes.length,47);
+const gripBones=actor.data.hands.flatMap(h=>h.fingers.flatMap(f=>f.joints.map((id,i)=>{
+ const b=actor.data.bones.find(b=>b.id===id);return [actor.bones.indexOf(actor.B[id]),h.id.endsWith('_right')?1:0,f.flex[i],b.axes[0].min,b.axes[0].max];
+})));assert(gripBones.every(x=>x[0]>=0));
 const objects=[];actor.group.traverse(o=>{if(o.isMesh&&o.visible)objects.push(o);});
 const v=new T.Vector3(),q=new T.Quaternion(),scale=new T.Vector3(),tmp=new T.Matrix4(),inverse=new T.Matrix4();
 const meshes=objects.map(o=>{
@@ -119,8 +127,11 @@ for(const clip of clips){
  }
 }
 const chunks=[],u=n=>{const b=Buffer.alloc(4);b.writeUInt32LE(n);chunks.push(b);},floats=values=>{const b=Buffer.alloc(values.length*4);values.forEach((x,i)=>b.writeFloatLE(x,i*4));chunks.push(b);};
-chunks.push(Buffer.from('SBAV2\0\0\0'));u(meshes.length);u(clips.length);u(count);u(47);floats(clips.map(c=>c.duration));
+chunks.push(Buffer.from('SBAV3\0\0\0'));u(meshes.length);u(clips.length);u(count);u(47);floats(clips.map(c=>c.duration));
 for(const p of parents)u(p+1);floats(rest);for(const i of chains)u(i);floats(handFrames);floats(soles);
+for(const i of poseBones)u(i);
+for(const axes of poseAxes){u(axes.length);for(const axis of axes)floats(axis);}
+u(gripBones.length);for(const [id,side,flex,min,max] of gripBones){u(id);u(side);floats([flex,min,max]);}
 for(const m of meshes){
  u(m.mode);u(m.palette);u(m.vertex.length/23);u(m.ix.length);floats([m.blend]);floats(m.base.elements);for(const i of m.boneMap)u(i);
  floats(m.vertex);const ix=Buffer.alloc(m.ix.length*4);m.ix.forEach((x,i)=>ix.writeUInt32LE(x,i*4));chunks.push(ix);floats(m.frames);

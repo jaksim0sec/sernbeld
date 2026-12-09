@@ -62,6 +62,11 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
     private val chains:IntArray
     private val handFrames:FloatArray
     private val soles:FloatArray
+    private val poseBones:IntArray
+    private val poseAxes:Array<Array<DoubleArray>>
+    private val grips:Array<NativeRigPose.Grip>
+    private val restPivots:Array<DoubleArray>
+    private val restRotations:Array<DoubleArray>
     var rawPose=false;private set
     var contactCount=0;private set
     var contactError=0.0;private set
@@ -81,10 +86,14 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
     val meshCount:Int get()=meshes.size
     var poseSignal=0f;private set
     init{
-        val magic=ByteArray(8);b.get(magic);require(String(magic,Charsets.US_ASCII)=="SBAV2\u0000\u0000\u0000")
+        val magic=ByteArray(8);b.get(magic);require(String(magic,Charsets.US_ASCII)=="SBAV3\u0000\u0000\u0000")
         val n=uint();clipCount=uint();samples=uint();require(uint()==47&&n in 4..12&&clipCount in 8..9&&samples in 16..120)
         durations=floats(clipCount);require(durations.all{it>0})
         parents=IntArray(47){uint()-1};require(parents.all{it in -1..46});rest=floats(47*7);chains=IntArray(12){uint()};require(chains.all{it in 0..46});handFrames=floats(14);soles=floats(2)
+        poseBones=IntArray(12){uint()};require(poseBones.all{it in 0..46})
+        poseAxes=Array(47){val n=uint();require(n<=4);Array(n){floats(3).map{it.toDouble()}.toDoubleArray()}}
+        val gripCount=uint();require(gripCount<=47)
+        grips=Array(gripCount){val bone=uint();val side=uint();require(bone in 0..46&&side in 0..1);val v=floats(3);NativeRigPose.Grip(bone,side,v[0].toDouble(),v[1].toDouble(),v[2].toDouble())}
         val vs=shader(GL.GL_VERTEX_SHADER,vertex);val fs=shader(GL.GL_FRAGMENT_SHADER,fragment)
         program=GL.glCreateProgram();GL.glAttachShader(program,vs);GL.glAttachShader(program,fs);GL.glLinkProgram(program)
         val ok=IntArray(1);GL.glGetProgramiv(program,GL.GL_LINK_STATUS,ok,0);check(ok[0]!=0){GL.glGetProgramInfoLog(program)}
@@ -103,6 +112,9 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
             Mesh(mode,palette,count,blend,base,vao,vbo,ebo,data,boneMap)
         }
         require(!b.hasRemaining());GL.glBindVertexArray(0)
+        val body=meshes.first{it.mode==0}
+        restPivots=Array(47){body.frame.point(values(rest,it*7,3))}
+        restRotations=Array(47){TraversalMath.mul(body.frame.rotation,values(rest,it*7+3,4))}
     }
     private fun values(a:FloatArray,i:Int,n:Int)=DoubleArray(n){a[i+it].toDouble()}
     private fun descendant(b:Int,root:Int):Boolean{var i=b;repeat(47){if(i==root)return true;if(i<0)return false;i=parents[i]};return false}
@@ -122,6 +134,17 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
                 val r=mth.mul(q,values(m.pr,j*4,4));val d=mth.mul(q,values(m.pd,j*4,4));val shift=mth.mul(translation,r)
                 for(k in 0..3){m.pr[j*4+k]=r[k].toFloat();m.pd[j*4+k]=(d[k]+shift[k]).toFloat()}
             }
+        }
+    }
+    private fun authoredBase(raw:NativeTraversalPose,tread:NativeTraversalPose.Tread?){
+        val angles=Array(47){DoubleArray(0)}
+        val authored=raw.jointAngles(tread)
+        for(i in poseBones.indices)angles[poseBones[i]]=authored[i]
+        for(g in grips)angles[g.bone]=doubleArrayOf((g.flex*raw.grip(g.side)).coerceIn(g.min,g.max))
+        val deltas=NativeRigPose.solve(parents,restPivots,restRotations,poseAxes,angles)
+        for(m in meshes)for(j in 0 until m.palette){
+            val d=NativeRigPose.palette(deltas[m.boneMap[j]],m.frame)
+            for(k in 0..3){m.pr[j*4+k]=d[k].toFloat();m.pd[j*4+k]=d[k+4].toFloat()}
         }
     }
     private fun applyContacts(f:DoubleArray,origin:DoubleArray,yaw:Double,raw:NativeTraversalPose?,tread:NativeTraversalPose.Tread?,lean:Double){
@@ -249,6 +272,7 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
             m.r.copyInto(m.pr);m.d.copyInto(m.pd)
         }
         contactCount=0;contactError=0.0
+        if(raw!=null)authoredBase(raw,tread)
         if(traversal!=null)applyContacts(traversal,origin,heading,raw,tread,visualLean)
         else if(player){
             val mth=TraversalMath;val body=meshes.first{it.mode==0}

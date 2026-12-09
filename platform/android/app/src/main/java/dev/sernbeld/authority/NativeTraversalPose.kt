@@ -58,6 +58,26 @@ internal class NativeTraversalPose private constructor(private val v:DoubleArray
         if(kind==2&&v[81]!=0.0)return entry(to,t)
         return mix(from,to,phase(if(kind==3).26 else 0.0,1.0))
     }
+    /** Same authored base pose before source reach/hinge corrections. */
+    fun jointAngles(tread:Tread?):Array<DoubleArray>{
+        val mantle=kind==1;val crest=kind==4
+        val settle=phase(.77,1.0);val reach=phase(0.0,.25);val pull=phase(.24,.66)
+        val crouch=when{mantle->max(((1.31-rise)/.85).coerceIn(0.0,1.0)*reach,.82*pull)*(1-settle);crest->.30*sin(t*PI);else->0.0}
+        val curl=if(mantle)phase(.3,.68)*(1-settle)*(if(tread?.low==true).38 else 1.0) else 0.0
+        val turn=if(!mantle&&!crest)(if(moving==0)-1.0 else 1.0)*sin(t*PI) else 0.0
+        val transfer=if(!mantle&&!crest)0.0 else if(previous)phase(0.0,.24) else 1.0
+        fun a(from:Double,to:Double)=from+(to-from)*transfer
+        return arrayOf(
+            doubleArrayOf(-a(4.0,if(mantle)9+41*crouch else 4.0),turn*5),
+            doubleArrayOf(-a(3.0,if(mantle)10*crouch else 3.0),turn*8),
+            doubleArrayOf(a(6.0,if(mantle)crouch*16 else 6.0)),
+            doubleArrayOf(0.0,a(7.0,if(mantle)crouch*10 else 7.0)),
+            doubleArrayOf(a(28.0,14+curl*84),2.0),doubleArrayOf(a(43.0,13+curl*84)),
+            doubleArrayOf(a(32.0,10+curl*66),2.0),doubleArrayOf(a(48.0,13+curl*78)),
+            doubleArrayOf(a(42.0,if(mantle)22+22*pull else 42.0),8.0),doubleArrayOf(36.0,0.0),
+            doubleArrayOf(a(42.0,if(mantle)17+22*pull else 42.0),8.0),doubleArrayOf(36.0,0.0))
+    }
+    fun grip(side:Int):Double=contact(side)?.let{.055+.095*it.hold.lip}?:.08
     fun lean():Double{
         val old=if(previous)v[5] else 0.0
         if(kind==1)return old*(1-phase(0.0,.25))
