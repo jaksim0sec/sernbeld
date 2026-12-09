@@ -18,7 +18,9 @@ export function createTownChunks(Loader,scene,host,content,manifest,renderer,pre
     if(sha!==next.sha256)throw Error('Chunk digest '+next.id);
     const model=await new Promise((ok,no)=>new Loader().parse(bytes,'',ok,no));
     if(disposed||!next.wanted){release(model.scene);return;}
-    prepare?.(model.scene);next.object=model.scene;scene.add(next.object);loads++;
+    try{await prepare?.(model,next);}catch(e){release(model.scene);throw e;}
+    if(disposed||!next.wanted){release(model.scene);return;}
+    next.object=model.scene;scene.add(next.object);loads++;
    })().catch(e=>{failed=String(e);console.error(e);}).finally(()=>{loading=false;});
   },
   dispose(){disposed=true;for(const r of rows)if(r.object){release(r.object);r.object=null;}}

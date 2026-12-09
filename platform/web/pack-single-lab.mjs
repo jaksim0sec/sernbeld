@@ -14,7 +14,7 @@ const copy=(from,to)=>{mkdirSync(resolve(to,'..'),{recursive:true});copyFileSync
 const asset=p=>copy(resolve(root,p),resolve(stage,p));
 const sha=b=>createHash('sha256').update(b).digest('hex');
 try{
- for(const f of ['preview.mjs','host.mjs','studio-preview.mjs','source-pose.mjs','traversal-pose.mjs','interior-preview.mjs','town-chunks.mjs','encounter-preview.mjs','world-presentation.mjs'])copy(resolve(source,f),resolve(stage,f));
+ for(const f of ['preview.mjs','host.mjs','studio-preview.mjs','source-pose.mjs','traversal-pose.mjs','interior-preview.mjs','town-chunks.mjs','encounter-preview.mjs','world-presentation.mjs','town-surfaces.mjs'])copy(resolve(source,f),resolve(stage,f));
  cpSync(resolve(root,'src'),resolve(stage,'src'),{recursive:true});
  copy(resolve(root,'content/worlds/encounter-player-pose.mjs'),resolve(stage,'encounter-player-pose.mjs'));
  for(const f of ['authority_preview.mjs','authority_preview.wasm'])copy(resolve(build,'authority-wasm',f),resolve(stage,'generated',f));

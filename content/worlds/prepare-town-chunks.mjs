@@ -8,8 +8,8 @@ export function writeTownChunks(meshes,out){
  const groups=new Map();
  for(const m of meshes){if(!groups.has(m.chunk))groups.set(m.chunk,[]);groups.get(m.chunk).push(m);}
  const bounded=new Map();for(const [key,parts] of groups){let seq=0,size=0,list=[];for(const m of parts){const bytes=m.positions.byteLength+m.normals.byteLength+m.colors.byteLength+m.indices.byteLength;assert(bytes<24*1024*1024,'single source batch too large '+key);if(list.length&&size+bytes>24*1024*1024){bounded.set(key+'-'+seq++,list);list=[];size=0;}list.push(m);size+=bytes;}if(list.length)bounded.set(key+'-'+seq,list);}
- const manifest=[];
- mkdirSync(new URL('chunks/',out),{recursive:true});
+ const manifest=[],surfaces=[];
+ mkdirSync(new URL('chunks/',out),{recursive:true});mkdirSync(new URL('surfaces/',out),{recursive:true});
  for(const [key,parts] of bounded){
   const id='plot-'+key.replace(/-/g,'m').replace(',','_');assert(/^[a-z0-9_-]+$/.test(id));
   const doc={asset:{version:'2.0',generator:'SERNBELD original town geometry adapter'},scene:0,scenes:[{nodes:[]}],nodes:[],meshes:[],materials:[{name:'original town vertex colors',pbrMetallicRoughness:{baseColorFactor:[1,1,1,1],metallicFactor:0,roughnessFactor:1},doubleSided:true}],accessors:[],bufferViews:[],buffers:[{byteLength:0}]};
@@ -39,8 +39,21 @@ export function writeTownChunks(meshes,out){
   const glb=Buffer.concat([header,jh,json,bh,...blocks]);assert(glb.length<32*1024*1024&&triangles<1000000);
   const file='chunks/'+id+'.glb';writeFileSync(new URL(file,out),glb);
   manifest.push({id,file,bounds,triangles,meshes:parts.length,bytes:glb.length,sha256:hash(glb)});
+  // Independent appearance sidecar; preserve the legacy GLB bytes and the
+  // C++ scene's render-chunk digest, collision and save identity.
+  const surfaceRows=[],surfaceBlocks=[];let surfaceOffset=0;
+  for(const p of parts){
+   const n=p.positions.length/3;assert.equal(p.uv.length,n*2);assert.equal(p.painted.length,n*3);
+   const a=Buffer.from(p.uv.buffer,p.uv.byteOffset,p.uv.byteLength),b=Buffer.from(p.painted.buffer,p.painted.byteOffset,p.painted.byteLength);
+   surfaceRows.push({count:n,offset:surfaceOffset,material:p.sourceMaterial,castShadow:p.castShadow,receiveShadow:p.receiveShadow});
+   surfaceBlocks.push(a,b);surfaceOffset+=a.length+b.length;
+  }
+  const surface=Buffer.concat(surfaceBlocks),surfaceFile='surfaces/'+id+'.bin';
+  writeFileSync(new URL(surfaceFile,out),surface);
+  surfaces.push({id,file:surfaceFile,bytes:surface.length,sha256:hash(surface),rows:surfaceRows});
+
  }
- assert(manifest.length>1);writeFileSync(new URL('chunks.json',out),JSON.stringify(manifest));
+ assert(manifest.length>1);writeFileSync(new URL('chunks.json',out),JSON.stringify(manifest));writeFileSync(new URL('surfaces.json',out),JSON.stringify({version:1,chunks:surfaces}));
  console.log('PASS original town chunk export',JSON.stringify({chunks:manifest.length,meshes:manifest.reduce((n,c)=>n+c.meshes,0),triangles:manifest.reduce((n,c)=>n+c.triangles,0),bytes:manifest.reduce((n,c)=>n+c.bytes,0)}));
  return manifest;
 }

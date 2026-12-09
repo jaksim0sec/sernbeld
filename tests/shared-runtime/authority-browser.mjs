@@ -107,8 +107,8 @@ try{
   await page.locator('#scene-switch').click();
   await page.waitForFunction(()=>location.search.includes('town')&&['true','false'].includes(document.querySelector('#status').dataset.ready),{},{timeout:90000});
   assert.equal(await status.getAttribute('data-ready'),'true',await status.textContent());
-  const town=await state();assert(town.chunkTotal>1&&town.rig===47&&town.drawCalls>2);assert.equal(town.sourceRender,1);assert.equal(town.sourceTextures,6);
-  await wait(()=>Number(document.querySelector('#status').dataset.chunks)>0);
+  const town=await state();assert(town.chunkTotal>1&&town.rig===47&&town.drawCalls>2);assert.equal(town.sourceRender,1);assert.equal(town.sourceTextures,6);assert(town.sourceTownMaterials>=12&&town.worldLightSources>4&&town.worldActiveLights<=4);
+  await wait(()=>Number(document.querySelector('#status').dataset.chunks)>0);assert((await state()).sourceTownApplied>0);
   if(town.nearby===0)assert(await page.getByRole('button',{name:'Interact',exact:true}).isDisabled());
   await page.keyboard.down('d');
   await wait(x=>Number(document.querySelector('#status').dataset.x)>x+.8,town.x);

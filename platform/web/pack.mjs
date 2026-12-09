@@ -2,14 +2,15 @@ import {mkdirSync,copyFileSync,cpSync,readFileSync} from 'node:fs';
 const root=new URL('../../',import.meta.url),build=new URL('native/shared-runtime/build/',root);
 const out=new URL('authority-preview-web/',build);
 mkdirSync(new URL('generated/',out),{recursive:true});
-for(const f of ['index.html','preview.mjs','host.mjs','studio-preview.mjs','source-pose.mjs','traversal-pose.mjs','interior-preview.mjs','town-chunks.mjs','encounter-preview.mjs','world-presentation.mjs'])copyFileSync(new URL(f,import.meta.url),new URL(f,out));
+for(const f of ['index.html','preview.mjs','host.mjs','studio-preview.mjs','source-pose.mjs','traversal-pose.mjs','interior-preview.mjs','town-chunks.mjs','encounter-preview.mjs','world-presentation.mjs','town-surfaces.mjs'])copyFileSync(new URL(f,import.meta.url),new URL(f,out));
 for(const f of ['authority_preview.mjs','authority_preview.wasm'])copyFileSync(new URL('authority-wasm/'+f,build),new URL('generated/'+f,out));
 for(const f of ['scene.txt','blacksmith.glb','scene.json'])copyFileSync(new URL('authority-content/'+f,build),new URL('generated/'+f,out));
 for(const mode of ['lab','starter','town','encounter','encounter-group','encounter-wand']){mkdirSync(new URL('generated/'+mode+'/',out),{recursive:true});
 for(const f of ['scene.txt','world.glb','scene.json'])copyFileSync(new URL('authority-content/'+mode+'/'+f,build),new URL('generated/'+mode+'/'+f,out));}
 for(const f of ['enemy.bin','enemy.json'])copyFileSync(new URL('authority-content/encounter/'+f,build),new URL('generated/encounter/'+f,out));
-for(const f of ['interior.json','chunks.json'])copyFileSync(new URL('authority-content/town/'+f,build),new URL('generated/town/'+f,out));
+for(const f of ['interior.json','chunks.json','surfaces.json','lights.json'])copyFileSync(new URL('authority-content/town/'+f,build),new URL('generated/town/'+f,out));
 cpSync(new URL('authority-content/town/chunks/',build),new URL('generated/town/chunks/',out),{recursive:true});
+cpSync(new URL('authority-content/town/surfaces/',build),new URL('generated/town/surfaces/',out),{recursive:true});
 cpSync(new URL('authority-content/world-presentation/',build),new URL('generated/world-presentation/',out),{recursive:true});
 copyFileSync(new URL('src/vendor/three-gltf.part.js',root),new URL('generated/three-gltf.part.js',out));
 // Original browser renderer modules and only the required canonical assets.
@@ -18,6 +19,7 @@ cpSync(new URL('src/',root),new URL('src/',out),{recursive:true});
 // Keep ES modules loadable by the preview's HTTP server; assets remain raw gzip bytes.
 const copyAsset=p=>{const dest=new URL(p,out);mkdirSync(new URL('.',dest),{recursive:true});copyFileSync(new URL(p,root),dest);};
 for(const p of ['assets/models/characters/studio-v1.json.gz','assets/models/characters/studio-v1.lod.json.gz','assets/models/clothing/runtime-bindings-v1.json.gz','assets/models/clothing/pants-v1/pants_male.json.gz','assets/models/clothing/pants-v1/pants_female.json.gz'])copyAsset(p);
+for(const family of ['wood','stone','plaster','tile','cloth','iron','brass','glass'])copyAsset('assets/textures/architecture/broken-color-v1/'+family+'.png');
 for(const body of ['male','female']){
  const base='assets/models/clothing/shirt-v1/'+body+'/';
  const manifest=JSON.parse(readFileSync(new URL(base+'runtime.json',root),'utf8'));

@@ -1,5 +1,6 @@
 // Reuse the source environment shaders verbatim on the registered C++ world.
 // No new physics, independently advancing clock, or change to the approved lab.
+import {createTownLightPool} from './src/world/town-v14.js';
 import {PAINTERLY_GLSL,PAINTERLY_WATER_GLSL,PAINTERLY_PROFILES,createPainterlyEnvironment} from './src/render/materials/painterly-standard.js';
 function cut(s,a,b){
  const i=s.indexOf(a),j=s.indexOf(b,i);if(i<0||j<=i)throw Error('Original rendering source boundary: '+a);return s.slice(i,j);
@@ -67,13 +68,24 @@ export async function openWorldPresentation(T,scene,renderer,camera,model,host,c
   for(const m of mats)if(m.transparent)m.depthWrite=false;
  }});
  mark(model.scene);
+ // The actual source V10 punctual lights and source facade window anchors
+ // compete for the same four stable slots. No duplicate active GLB lights.
+ const candidates=[],detached=[];
+ model.scene.updateMatrixWorld(true);
+ model.scene.traverse(o=>{if(o.isPointLight){candidates.push({position:o.getWorldPosition(new T.Vector3()),color:o.color.clone(),intensity:o.intensity,range:o.distance||10,nightOnly:false});detached.push(o);}});
+ for(const o of detached)o.removeFromParent();
+ const slots=Array.from({length:4},()=>{const l=new T.PointLight(0xffb563,0,10,2);scene.add(l);return l;});
+ const lightPool=createTownLightPool(4);let lastLightTick=null,nightGain=null;
+ let surfaces=null;
+ function attachTown(surface){surfaces=surface;for(const l of surface.lights)candidates.push({...l,position:new T.Vector3().fromArray(l.position),color:new T.Color().fromArray(l.color)});}
+
  renderer.toneMapping=T.NoToneMapping;renderer.shadowMap.enabled=true;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.type=T.PCFSoftShadowMap;
  const mobile=matchMedia('(pointer:coarse)').matches||Math.min(innerWidth,innerHeight)<600;
  const E=mobile?74:100;
  sun.castShadow=true;sun.shadow.mapSize.setScalar(mobile?1024:2048);
  const sc=sun.shadow.camera;Object.assign(sc,{left:-E,right:E,top:E,bottom:-E,near:1,far:1050});sc.updateProjectionMatrix();
  sun.shadow.bias=-22e-5;sun.shadow.normalBias=mobile?.26:.16;scene.add(sun.target);
- hemisphere.color.setHex(0xffffff);hemisphere.groundColor.setHex(0x777777);
+ hemisphere.color.setHex(0xdceaff);hemisphere.groundColor.setHex(0xc2aa91);
  const dir=shared.uSunDir.value,right=new T.Vector3().crossVectors(new T.Vector3(0,1,0),dir).normalize(),up=new T.Vector3().crossVectors(dir,right).normalize(),center=new T.Vector3();
  const clock=new api.GameClock(1,8);let lastShadow=-Infinity,lastTick=-1,lastChunk=-1,dirty=true;
  // Time is derived from the C++ schedule clock (60 ticks/minute). Restore
@@ -81,7 +93,17 @@ export async function openWorldPresentation(T,scene,renderer,camera,model,host,c
  function update(p,yaw,chunkCount){
   const tick=p[3];clock.hour=(8+tick/3600)%24;clock.day=1+Math.floor((8+tick/3600)/24);clock.apply();shared.uTime.value=tick/60;
   sky.position.copy(camera.position);
-  sun.intensity=.15+.85*shared.uDay.value;
+  sun.intensity=.15+.85*shared.uDay.value;hemisphere.intensity=.18+.67*shared.uDay.value;
+  const dt=lastLightTick===null||tick<lastLightTick?0:Math.min(.1,(tick-lastLightTick)/60);if(lastLightTick!==null&&tick<lastLightTick){lightPool.reset();nightGain=null;}lastLightTick=tick;
+  const night=clock.hour<6||clock.hour>=19,goal=night?1:0;
+  nightGain=nightGain===null?goal:nightGain+Math.max(-dt/.8,Math.min(dt/.8,goal-nightGain));
+  const selected=lightPool.update(candidates,camera.position,tick/60,dt,nightGain);
+  for(let i=0;i<4;i++){
+   const {source:p,gain}=selected[i],l=slots[i];
+   if(p){const strength=gain*(p.nightOnly?nightGain:1);l.position.copy(p.position);l.color.copy(p.color);l.distance=p.range;l.intensity=p.intensity*strength;shared.uLamp.value[i].set(p.position.x,p.position.y,p.position.z,Math.min(1.2,p.intensity/18)*strength);}
+   else{l.intensity=0;shared.uLamp.value[i].set(0,-1e4,0,0);}
+  }
+  surfaces?.update(nightGain);
   shared.uUnderwaterSurface.value=camera.position.y<meta.config.seaLevel?meta.config.seaLevel:-1e6;
   if(tick<lastTick||chunkCount!==lastChunk)dirty=true;
   if(dirty||tick-lastShadow>=15){
@@ -94,10 +116,10 @@ export async function openWorldPresentation(T,scene,renderer,camera,model,host,c
   }
   lastChunk=chunkCount;lastTick=tick;
  }
- return {mark,update,get hour(){return clock.hour;},get day(){return shared.uDay.value;},get textures(){return 6;},dispose(){
+ return {mark,update,attachTown,get lights(){return slots.filter(l=>l.intensity>0).length;},get lightSources(){return candidates.length;},get hour(){return clock.hour;},get day(){return shared.uDay.value;},get textures(){return 6;},dispose(){
   terrain.material=oldTerrainMaterial;terrainMaterial.dispose();sky.removeFromParent();sky.geometry.dispose();sky.material.dispose();
   ocean.removeFromParent();ocean.geometry.dispose();ocean.material.dispose();
   for(const k of ['uHeight','uMask','uBake','uNoise','uNatureNoise','uStroke'])shared[k].value.dispose();
-  sun.shadow.map?.dispose();
+  for(const l of slots)l.removeFromParent();lightPool.reset();sun.shadow.map?.dispose();
  }};
 }

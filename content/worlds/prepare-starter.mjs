@@ -110,6 +110,7 @@ const mesh=doc.meshes.length;doc.meshes.push({name:'original-grid-tile',primitiv
 const terrain=doc.nodes.length;doc.nodes.push({mesh,name:'original-grid-tile'});
 doc.scenes[doc.scene??0].nodes=[terrain,building];
 const chunksManifest=townData?writeTownChunks(townData.meshes,out):[];
+if(townData)writeFileSync(new URL('lights.json',out),JSON.stringify(townData.lights));
 const targets=[],included=[];
 if(town){
  const catalog=d.region.townV14.buildings,places=d.region.places;
