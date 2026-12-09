@@ -46,5 +46,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T2: inspect corrected mesh planner compile and full-action original Player comparison, fix first real mismatch (including source retry/memo and retained-anchor semantics), verify save/Native-WASM/legacy gates; complete coplanar/overhead/terrain/primitive traversal and actual host pose/input/follow. Preserve native 540-route and ordered collision/performance evidence."
+  "next": "SHARED-001/T2: fca06d7 full original rock/mesh mantle routes and Native/WASM authority/save gate PASS. Inspect latest adjacent-mesh coplanar handoff/release oracle and platform results; fix any first mismatch. Complete mixed-shape/overhead/terrain traversal and original held-lateral/memo behavior, then camera-relative input/follow, presentation smoothing and pose/IK. Keep 540-route, ordered query, physical-device performance and user regression gates."
 }

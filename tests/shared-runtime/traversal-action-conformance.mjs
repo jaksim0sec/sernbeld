@@ -3,6 +3,9 @@
 // are independent of the candidate implementation.
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
+import {writeFileSync,mkdtempSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {createOriginalWorld} from './original-world.mjs';
 const [probe,content]=process.argv.slice(2);
 const scene=content+'/lab/scene.txt';
@@ -53,3 +56,33 @@ console.log('TRAVERSAL_ACTION_RESULT '+JSON.stringify({cases:cases.length,refere
 assert(referenceRock>0,'no original automatic rock latch on selected cases');
 assert(candidateRock>0,'no integrated automatic rock latch on selected cases');
 assert.equal(failures,0,'full source traversal parity remains incomplete');
+
+// Adjacent independently registered wall segments. Traverse sideways across
+// the seam with a retained hand/foot, then explicitly release.
+{
+ const dir=mkdtempSync(join(tmpdir(),'sb-coplanar-')),file=join(dir,'scene.txt'),faces=[];
+ for(const [id,z0,z1] of [[1,4,6.4],[2,6.4,9.6]]){
+  const add=(a,b,c)=>faces.push([id,1,1,...a,...b,...c].map((x,i)=>i<3?x:Math.round(x*1000)));
+  add([.55,0,z0],[.55,0,z1],[.55,6,z0]);add([.55,6,z0],[.55,0,z1],[.55,6,z1]);
+  add([.55,6,z0],[.55,6,z1],[4.55,6,z0]);add([4.55,6,z0],[.55,6,z1],[4.55,6,z1]);
+ }
+ writeFileSync(file,['SBSCENE6 '+'d'.repeat(64)+' 64 0','-20000 -20000 20000 3 3','0 0 0 0 0 0 0 0 0','0','0 6000 0',String(faces.length),...faces.map(f=>f.join(' '))].join('\n')+'\n');
+ const query=cmd=>JSON.parse(execFileSync(probe,[file],{input:cmd+'\n',encoding:'utf8',maxBuffer:128*1024*1024}));
+ const world=createOriginalWorld(query('dump'),{authoredTraversal:true}),p=world.player(.12,null,5.6),start=vec(p.pos);
+ const moves=Array.from({length:260},(_,i)=>i<18?[1,0,0,+(i===0)]:i<190?[0,-1,0,0]:i<220?[-1,0,0,0]:[0,0,0,0]);
+ const cpp=query(`V ${start.join(' ')} ${+p.onGround} ${moves.length} `+moves.map(a=>a.join(' ')).join(' '));
+ let first=null,maxRoot=0,jsSources=[],cppSources=[],jsRelease=false,cppRelease=false,jsCrossed=false,cppCrossed=false;
+ for(const [i,m] of moves.entries()){
+  p.advance(1/60,world.input(m[0],m[1],false,!!m[3]),[]);
+  const a=p.traversal,js=a?.surface.meshId?{kind:kind(a),source:Number(a.surface.meshId.split(':')[1]),to:vec(a.to),holds:[...(a.hands??[]),...(a.feet??[])].map(h=>h?vec(h.point):null)}:null;
+  const b=cpp[i].action,err=distance(vec(p.pos),cpp[i].root);maxRoot=Math.max(maxRoot,err);
+  if(js&&jsSources.at(-1)!==js.source)jsSources.push(js.source);
+  if(b&&cppSources.at(-1)!==b.source)cppSources.push(b.source);
+  jsCrossed||=jsSources.includes(1)&&jsSources.includes(2);cppCrossed||=cppSources.includes(1)&&cppSources.includes(2);
+  jsRelease||=i>=190&&jsCrossed&&!js;cppRelease||=i>=190&&cppCrossed&&!b;
+  const same=(!js&&!b)||(js&&b&&js.kind===b.kind&&js.source===b.source&&distance(js.to,b.to)<=.002&&js.holds.every((h,j)=>!h||(b.holds[j]&&distance(h,b.holds[j])<=.002)));
+  if(!first&&(!same||err>.002||+p.onGround!==cpp[i].ground))first={tick:i,err,js,cpp:b,rootJS:vec(p.pos),rootCPP:cpp[i].root,groundJS:+p.onGround,groundCPP:cpp[i].ground};
+ }
+ console.log('COPLANAR_ACTION_RESULT '+JSON.stringify({jsSources,cppSources,jsCrossed,cppCrossed,jsRelease,cppRelease,maxRoot,first}));
+ assert(jsCrossed&&cppCrossed&&jsRelease&&cppRelease&&!first,'adjacent mesh source handoff/release parity incomplete');
+}
