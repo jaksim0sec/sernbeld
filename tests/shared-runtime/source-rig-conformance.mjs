@@ -6,7 +6,7 @@ import factory from '../../native/shared-runtime/build/authority-wasm/authority_
 import {openAuthority} from '../../platform/web/host.mjs';
 import {openStudioPreview} from '../../native/shared-runtime/build/authority-preview-web/studio-preview.mjs';
 import {decodePoseAction} from '../../native/shared-runtime/build/authority-preview-web/source-pose.mjs';
-import {createCharacterRuntime} from '../../src/entities/character/studio-integration.js';
+import {footSoleOffsets,createCharacterRuntime} from '../../src/entities/character/studio-integration.js';
 import {createStudioModel} from '../../src/entities/character/studio-model.js';
 import {createStudioGeometry} from '../../src/entities/character/studio-geometry.js';
 import {loadStudioSource,loadStudioLod} from '../../src/entities/character/studio-source.js';
@@ -33,8 +33,23 @@ const ray=new Vector3(1,.123,.234),triangles=data.faces.filter(f=>f[0]===3).map(
 });
 function insideRock(point){let hits=0;for(const {a,b,c,cross,den} of triangles){if(Math.abs(den)<1e-10)continue;const delta=point.clone().sub(a),u=delta.dot(cross)/den;if(u<0||u>1)continue;const q=delta.cross(b),v=ray.dot(q)/den;if(v>=0&&u+v<=1&&c.dot(q)/den>1e-8)hits++;}return hits%2===1;}
 const torso=['pelvis','waist','ribcage','neck','head','upper_arm_left','upper_arm_right'];
-const stats=()=>({planted:0,lip:0,wristGap:0,ankleGap:0,lipGap:0,overlaps:0,backwardKick:0,maxRise:0,maxHeight:0,rawRise:0,landed:false});
+const stats=()=>({planted:0,lip:0,wristGap:0,ankleGap:0,lipGap:0,overlaps:0,backwardKick:0,maxRise:0,maxHeight:0,rawRise:0,landed:false,maxArmStep:0,soleOverlap:0,soleSamples:0});
+const armNames=['upper_arm_left','forearm_left','upper_arm_right','forearm_right'];
+const priorArms=new WeakMap(),soleCache=new WeakMap();
+function measurePolish(actor,render,contacts,isRock){
+ const arms=armNames.map(id=>actor.B[id].quaternion.clone()),prior=priorArms.get(actor);
+ if(render&&prior?.active)contacts.maxArmStep=Math.max(contacts.maxArmStep,...arms.map((q,i)=>q.angleTo(prior.arms[i])));
+ priorArms.set(actor,{arms,active:!!render});
+ if(!isRock||render?.action.kind!=='mantle'||render.t<=.64)return;
+ let offsets=soleCache.get(actor);
+ if(!offsets){offsets=Object.fromEntries(['left','right'].map(side=>[side,footSoleOffsets(T,actor,side)]));soleCache.set(actor,offsets);}
+ for(const side of ['left','right'])for(const offset of offsets[side]){
+  contacts.soleSamples++;
+  if(insideRock(actor.B['foot_'+side].localToWorld(offset.clone())))contacts.soleOverlap++;
+ }
+}
 function measure(actor,render,contacts,isRock){
+ measurePolish(actor,render,contacts,isRock);
  if(!render)return;
  const {action,t}=render,climbing=action.kind==='climb',mantling=action.kind==='mantle'&&t>=.25&&t<=.59;
  if(isRock){
@@ -61,7 +76,7 @@ function measure(actor,render,contacts,isRock){
  }
 }
 const cases=[...[-1,1].map(side=>({name:'ramp-side-'+side,x:ramp.x+side*(ramp.width/2+.7),z:ramp.z-ramp.run*.6,side,top:6,n:930})),{name:'ramp-front',x:ramp.x,z:ramp.z+1.2,dx:0,dz:1,top:6,n:650},{name:'curve',x:30.8,z:.45,dx:1,dz:0,top:4.6,n:500},...Array.from({length:8},(_,i)=>{const a=(90-i*45)*Math.PI/180;return {name:'rock-'+i*45,x:rock.x+Math.sin(a)*5,z:rock.z+Math.cos(a)*5,dx:Math.round(-Math.sin(a)*1000)/1000,dz:Math.round(Math.cos(a)*1000)/1000,top:1.7,n:550,rock:true};}),{name:'stairs',x:-12,z:10.7,dx:0,dz:-1,top:2.64,n:340,stairs:true}];
-const failures=[];
+const failures=[],polish=new Map();
 for(const body of ['male','female'])for(const c of cases){
  const p=world.player(Math.round(c.x*1000)/1000,null,Math.round(c.z*1000)/1000);
  const lines=scene.trimEnd().split('\n'),spawn=1+data.boxes.length+3+data.water.length;
@@ -100,7 +115,21 @@ for(const body of ['male','female'])for(const c of cases){
   // Preserve the historical main contact thresholds, and reject vacuous passes.
   const bad=!a.landed||!b.landed||first||(c.stairs?(b.rawRise<.20||b.maxRise>=b.rawRise*.65):c.side?(!b.planted||!b.lip||Math.max(b.wristGap,b.ankleGap,b.lipGap)>.03):c.rock?(b.overlaps||b.backwardKick>.12||c.name==='rock-0'&&(!b.planted||Math.max(b.wristGap,b.ankleGap)>.03)):false);
   if(bad)failures.push(row);
+  // Compare the intentionally adjusted free-hand swing and unguarded
+  // mantle arc to the independent source rig. Do not weaken existing gates.
+  if(c.name==='curve'){
+   if(!(a.maxArmStep>0&&b.maxArmStep<a.maxArmStep))failures.push({polish:'curve swing peak',...row});
+  }
+  if(c.rock&&a.soleSamples&&b.soleSamples){
+   const v=polish.get(body)??{main:0,wasm:0,mainSamples:0,wasmSamples:0};
+   v.main+=a.soleOverlap;v.wasm+=b.soleOverlap;v.mainSamples+=a.soleSamples;v.wasmSamples+=b.soleSamples;polish.set(body,v);
+  }
  }finally{main.actor.dispose();preview.actor.dispose();host.close();}
+}
+for(const body of ['male','female']){
+ const v=polish.get(body);
+ console.log('SOURCE_RIG_POLISH '+JSON.stringify({body,...v}));
+ if(!v||!v.mainSamples||!v.wasmSamples||v.wasm/v.wasmSamples>=v.main/v.mainSamples)failures.push({polish:'rock sole overlap fraction',body,...v});
 }
 assert.equal(failures.length,0,JSON.stringify(failures));
 console.log('PASS original and packed source rig / ramp side top-out / boulder / actual stair root continuity');
