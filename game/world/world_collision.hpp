@@ -47,6 +47,8 @@ struct MantlePlan {std::uint32_t source=0;double toi=0,nx=0,nz=0,over=0;MantlePo
 std::vector<MeshEntry> mesh_traversal_entries(const Scene&,double x,double z,double y,double dx,double dz,double radius,double height,double reach,double alignment);
 std::optional<ClimbFace> mesh_climb_face(const Scene&,std::uint32_t source,double x,double z,double y,double dx,double dz,double lo,double hi);
 std::vector<MantlePlan> mesh_mantle_plans(const Scene&,const MeshEntry&,double x,double z,double y,double dx,double dz,double radius,double height,double step,double reach);
+// Exact source meshSupport selection for traversal (includes feature/normal).
+std::optional<MantlePoint> mesh_traversal_support(const Scene&,double x,double z,double maximum,double minimum);
 // Exposed for conformance tests only.
 std::optional<Contact> interior(const Scene&,std::size_t source,double x,double z,double y,double radius,double height);
 }

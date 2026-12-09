@@ -520,4 +520,14 @@ std::vector<MantlePlan> mesh_mantle_plans(const Scene& s,const MeshEntry& entry,
     }
     return out;
 }
+std::optional<MantlePoint> mesh_traversal_support(const Scene& s,double x,double z,double maximum,double minimum){
+    std::optional<MantlePoint> best;
+    each_face(s,{x,minimum-.002,z,x,maximum+.002,z},true,[&](std::int32_t i,std::size_t){
+        const auto& f=s.mesh.faces[i];if(f.normal[1]<=1e-9)return;
+        auto y=face_point_y(f,x,z);if(!y||*y>maximum+.002||*y<minimum-.002)return;
+        if(!best||*y>best->point[1]+1e-8||(std::abs(*y-best->point[1])<=1e-8&&f.normal[1]<best->normal[1]))
+            best=MantlePoint{{x,*y,z},f.normal,std::size_t(i)};
+    });
+    return best;
+}
 }

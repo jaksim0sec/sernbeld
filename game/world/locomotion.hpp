@@ -19,6 +19,21 @@ struct Climb {
     std::uint32_t source=0,face=0,elapsed=0,ticks=0,lead=0,boost=0;
     std::int64_t x=0,y=0,z=0,tx=0,ty=0,tz=0;
 };
+// Immutable mesh-action authority. The legacy Mantle/Climb rows remain
+// compatibility projections; do not regenerate planted anchors every frame.
+struct MeshAnchor {
+    std::uint32_t feature=0; // one-based immutable triangle index, zero = absent
+    Point3 point{},normal{};
+};
+struct MeshTraversal {
+    // 1 mantle, 2 latch, 3 climb, 4 crest.
+    unsigned kind=0,moving=0;
+    std::uint32_t feature=0;
+    bool steep_side=false,lift_first=false,boost=false;
+    double x=0,z=0,nx=0,nz=0,along=0,tilt=0,old_tilt=0,over=0,duration=0;
+    Point3 from{},to{};
+    std::array<MeshAnchor,4> holds{},previous{};
+};
 struct Locomotion {
     std::int64_t x=0,y=0,z=6000000,vx=0,vy=0,vz=0;
     std::int32_t stamina=12000,wait=0;
@@ -30,6 +45,9 @@ struct Locomotion {
     // Absent for legacy saves and integer-authored traversal. Present for
     // ordinary movement, including swimming and combat displacement.
     std::optional<std::array<double,6>> continuous;
+    std::optional<MeshTraversal> mesh_action;
+    unsigned auto_retry=0;
+    bool auto_suppressed=false;
     Point3 position_metres()const{return continuous?Point3{(*continuous)[0],(*continuous)[1],(*continuous)[2]}:Point3{x/double(micro),y/double(micro),z/double(micro)};}
     Point3 velocity_metres()const{return continuous?Point3{(*continuous)[3],(*continuous)[4],(*continuous)[5]}:Point3{vx/double(micro),vy/double(micro),vz/double(micro)};}
 };
@@ -42,6 +60,7 @@ void advance_locomotion(const Scene&,Locomotion&,Move,double forced_speed=-1);
 void displace_combat(const Scene&,Locomotion&,double dx,double dz);
 bool valid_locomotion(const Locomotion&,bool active_dodge=false);
 bool valid_continuous(const Scene&,const Locomotion&);
+bool valid_mesh_traversal(const Scene&,const Locomotion&);
 void limit_horizontal_velocity(Locomotion&,double metres_per_second);
 bool valid_climb(const Scene&,const Locomotion&);
 bool valid_mantle(const Scene&,const Locomotion&);

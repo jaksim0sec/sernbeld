@@ -31,6 +31,17 @@ std::string Session::save() const {
     // Optional extension in SBSAVE5/6, before the existing subsystem tags.
     // Old canonical saves contain no extension and retain their exact bytes.
     if(m.continuous){o<<"SBMOTION1";for(double value:*m.continuous)o<<" "<<motion_bits(value);o<<"\n";}
+    if(m.mesh_action||m.auto_retry||m.auto_suppressed){
+        o<<"SBTRAVERSE1 "<<m.auto_retry<<" "<<m.auto_suppressed<<" "<<bool(m.mesh_action);
+        if(m.mesh_action){
+            const auto& a=*m.mesh_action;
+            o<<" "<<a.kind<<" "<<a.feature<<" "<<a.moving<<" "<<a.steep_side<<" "<<a.lift_first<<" "<<a.boost;
+            for(double x:{a.x,a.z,a.nx,a.nz,a.along,a.tilt,a.old_tilt,a.over,a.duration})o<<" "<<motion_bits(x);
+            for(auto p:{a.from,a.to})for(double x:p)o<<" "<<motion_bits(x);
+            for(const auto& set:{a.holds,a.previous})for(const auto& h:set){o<<" "<<h.feature;for(auto p:{h.point,h.normal})for(double x:p)o<<" "<<motion_bits(x);}
+        }
+        o<<"\n";
+    }
     dodge_.write(o);
     vitals_.write(o);
     if(scene_.encounter.enabled()){
@@ -90,7 +101,7 @@ bool Session::restore(const std::string& data) {
         if((version=="SBSAVE4"||(version=="SBSAVE5"||version=="SBSAVE6"))&&!(in>>m.sliding>>a.source>>a.elapsed>>a.x>>a.y>>a.z>>a.ax>>a.az>>a.tx>>a.ty>>a.tz))return false;
         auto& c=m.climb;
         if((version=="SBSAVE5"||version=="SBSAVE6")&&!(in>>m.grab>>m.climb_drain>>c.source>>c.face>>c.elapsed>>c.ticks>>c.lead>>c.boost>>c.x>>c.y>>c.z>>c.tx>>c.ty>>c.tz))return false;
-        if(!valid_locomotion(m,scene_.encounter.enabled())||!valid_mantle(scene_,m)||!valid_climb(scene_,m))return false;
+        if(!valid_locomotion(m,scene_.encounter.enabled()))return false;
         // Read the optional continuous state without consuming legacy tags.
         if(version=="SBSAVE5"||version=="SBSAVE6"){
             in>>std::ws;
@@ -105,6 +116,25 @@ bool Session::restore(const std::string& data) {
                 }else{in.clear();in.seekg(pos);if(!in)return false;}
             }
         }
+        if(version=="SBSAVE5"||version=="SBSAVE6"){
+            in>>std::ws;
+            if(!in.eof()){
+                const auto pos=in.tellg();std::string tag;if(!(in>>tag))return false;
+                if(tag=="SBTRAVERSE1"){
+                    bool action=false;if(!(in>>m.auto_retry>>m.auto_suppressed>>action)||m.auto_retry>8)return false;
+                    if(action){
+                        MeshTraversal a;
+                        if(!(in>>a.kind>>a.feature>>a.moving>>a.steep_side>>a.lift_first>>a.boost))return false;
+                        auto read=[&](double& x){std::uint64_t b;if(!(in>>b))return false;x=motion_value(b);return true;};
+                        for(auto* x:{&a.x,&a.z,&a.nx,&a.nz,&a.along,&a.tilt,&a.old_tilt,&a.over,&a.duration})if(!read(*x))return false;
+                        for(auto* p:{&a.from,&a.to})for(double& x:*p)if(!read(x))return false;
+                        for(auto* set:{&a.holds,&a.previous})for(auto& h:*set){if(!(in>>h.feature))return false;for(auto* p:{&h.point,&h.normal})for(double& x:*p)if(!read(x))return false;}
+                        m.mesh_action=a;
+                    }
+                }else{in.clear();in.seekg(pos);if(!in)return false;}
+            }
+        }
+        if(!valid_mesh_traversal(scene_,m)||(!m.mesh_action&&(!valid_mantle(scene_,m)||!valid_climb(scene_,m))))return false;
         // Optional canonical extension before the economy ledger. Legacy
         // saves without a resource section retain their exact encoding.
         if(version=="SBSAVE5"||version=="SBSAVE6"){

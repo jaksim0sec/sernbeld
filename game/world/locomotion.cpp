@@ -278,7 +278,7 @@ bool mantle_path(const Scene& s,const Mantle& a){
     for(int i=0;i<=probes;++i)if(!clear_body(s,mantle_body(a,double(i)/probes)))return false;
     return true;
 }
-bool begin_mantle(const Scene& s,Locomotion& m,V p,double dx,double dz,bool intent){
+bool begin_mantle(const Scene& s,Locomotion& m,V p,double dx,double dz,bool intent,bool legacy_mesh=true,double* distance=nullptr){
     auto mag=std::hypot(dx,dz);if(mag<=.24||m.sliding)return false;dx/=mag;dz/=mag;
     Mantle best;double nearest=1e9;
     for(size_t i=0;i<s.boxes.size();++i){
@@ -299,7 +299,7 @@ bool begin_mantle(const Scene& s,Locomotion& m,V p,double dx,double dz,bool inte
         }
     }
     // Mesh-only ledges use the actual hit feature, not a generated box.
-    if(auto hit=s.mesh.hold(0,{p.x,p.y+.24,p.z},{dx,0,dz},radius+.19)){
+    if(legacy_mesh)if(auto hit=s.mesh.hold(0,{p.x,p.y+.24,p.z},{dx,0,dz},radius+.19)){
         const auto& face=s.mesh.faces[hit->feature];auto n=mesh_normal(face);
         if(-(dx*n.x+dz*n.z)>=(intent?.40:.65)){
             for(double shift:{0.,.16,-.16,.32,-.32,.48,-.48}){
@@ -314,6 +314,7 @@ bool begin_mantle(const Scene& s,Locomotion& m,V p,double dx,double dz,bool inte
         }
     }
     if(!best.source)return false;
+    if(distance)*distance=nearest;
     m.x=quant(p.x);m.y=quant(p.y);m.z=quant(p.z);
     m.continuous.reset();m.vx=m.vy=m.vz=0;m.ground=m.swimming=m.sliding=false;m.mantle=best;m.grab=0;return true;
 }
@@ -377,7 +378,7 @@ bool climb_path(const Scene& s,const Climb& c){
     for(unsigned i=0;i<=c.ticks*2;++i)if(!clear_body(s,climb_body(c,double(i)/(c.ticks*2))))return false;
     return true;
 }
-bool latch(const Scene& s,Locomotion& m,V p,double dx,double dz){
+bool latch(const Scene& s,Locomotion& m,V p,double dx,double dz,bool legacy_mesh=true,double* distance=nullptr){
     if(m.exhausted||m.sliding)return false;
     auto mag=std::hypot(dx,dz);if(mag<=.24)return false;dx/=mag;dz/=mag;
     Climb best;double closest=1e9;
@@ -391,7 +392,7 @@ bool latch(const Scene& s,Locomotion& m,V p,double dx,double dz){
             if(climb_path(s,c)){best=c;closest=gap;}
         }
     }
-    if(auto hit=s.mesh.hold(0,{p.x,p.y+.20,p.z},{dx,0,dz},radius+.19)){
+    if(legacy_mesh)if(auto hit=s.mesh.hold(0,{p.x,p.y+.20,p.z},{dx,0,dz},radius+.19)){
         const auto& face=s.mesh.faces[hit->feature];auto n=mesh_normal(face);
         auto gap=(p.x-hit->point[0])*n.x+(p.z-hit->point[2])*n.z;
         if(gap>=radius-skin&&gap<=radius+.19&&gap<closest&&-(dx*n.x+dz*n.z)>=.40){
@@ -400,6 +401,8 @@ bool latch(const Scene& s,Locomotion& m,V p,double dx,double dz){
         }
     }
     if(!best.source)return false;
+    if(distance)*distance=closest;
+    m.x=quant(p.x);m.y=quant(p.y);m.z=quant(p.z);
     m.continuous.reset();m.climb=best;m.grab=0;m.ground=m.swimming=m.sliding=false;m.vx=m.vy=m.vz=0;return true;
 }
 void release_climb(const Scene& s,Locomotion& m){
@@ -456,6 +459,339 @@ void advance_mantle(const Scene& s,Locomotion& m){
     m.x=quant(p.x);m.y=quant(p.y);m.z=quant(p.z);
     if(t>=1){m.ground=true;a={};}
 }
+
+// Original source mesh planner, against immutable registered geometry.
+// The source's mutable registration/revision and bounded memo continuation
+// are separate from these geometric/action semantics (see TRACE).
+constexpr double wall_gap=.368,reach=.19,cos_slide=.6427876096865394;
+constexpr double infinite=std::numeric_limits<double>::infinity();
+V v3(const Point3& p){return {p[0],p[1],p[2]};}
+Point3 point(V p){return {p.x,p.y,p.z};}
+Point3 across(const MeshTraversal& a,double side,double along,double y){
+    return {a.x+a.nz*side-a.nx*along,y,a.z-a.nx*side-a.nz*along};
+}
+std::uint32_t mesh_source(const Scene& s,const MeshTraversal& a){
+    return a.feature&&a.feature<=s.mesh.faces.size()?s.mesh.faces[a.feature-1].source:0;
+}
+std::optional<collision::ClimbFace> face_at(const Scene& s,const MeshTraversal& a,double side,double y,double hint){
+    const auto q=across(a,side,0,y);
+    return collision::mesh_climb_face(s,mesh_source(s,a),q[0],q[2],y,-a.nx,-a.nz,hint-.65,hint+1.55);
+}
+MeshAnchor anchor(const collision::ClimbFace& h){return {std::uint32_t(h.feature+1),h.point,h.normal};}
+MeshAnchor anchor(const collision::MantlePoint& h){return {std::uint32_t(h.feature+1),h.point,h.normal};}
+double horizontal(const Point3& a,const Point3& b){return std::hypot(a[0]-b[0],a[2]-b[2]);}
+double distance3(const Point3& a,const Point3& b){return std::hypot(horizontal(a,b),a[1]-b[1]);}
+bool inclined_reach(const MeshTraversal& a,const Point3& root,const MeshAnchor& hold,double tilt,bool retained=false){
+    const double dx=hold.point[0]-root[0],dy=hold.point[1]-root[1],dz=hold.point[2]-root[2];
+    const double sn=std::sin(tilt),cs=std::cos(tilt),outward=dx*a.nx+dz*a.nz;
+    if(hold.normal[1]>cos_slide&&std::hypot(dx,dz)>.85)return false;
+    return dy*cs-outward*sn>=(retained?.80:1.10)&&
+           std::hypot(dx+a.nx*1.35*sn,dz+a.nz*1.35*sn)<=.85;
+}
+bool mesh_contacts_at(const Scene& s,MeshTraversal& a,int lead,int moving=-1){
+    const auto& root=a.to;const double y=root[1],scale=std::cos(a.tilt);
+    const bool inclined=std::abs(a.tilt)>1e-6;
+    for(int i=0;i<2;++i){
+        const int sign=i==0?-1:1;const bool hand=moving<0||moving==i,foot=moving<0||moving!=i;
+        if(hand){
+            const double want=y+(1.46+(sign==lead?.12:-.10))*scale;
+            MeshAnchor h{};
+            for(double drop:{0.,.14,.28,.42,.56,.70,.84,.98}){
+                if(a.steep_side&&want-drop<y+.94)break;
+                auto f=face_at(s,a,sign*.195,want-drop,a.along);if(!f)continue;
+                auto c=anchor(*f);
+                if(inclined?inclined_reach(a,root,c,a.tilt):horizontal(root,c.point)<=.85){h=c;break;}
+            }
+            if(!h.feature)return false;a.holds[i]=h;
+        }
+        if(foot){
+            const double want=y+(a.steep_side?(sign==lead?.46:.52):(sign==lead?.15:.36))*scale;
+            MeshAnchor h{};
+            for(double offset:{0.,.12,.24,-.12,.36}){
+                auto f=face_at(s,a,sign*.110,want+offset,a.along);
+                if(f&&horizontal(root,f->point)<=.85){h=anchor(*f);break;}
+            }
+            if(!h.feature)return false;a.holds[2+i]=h;
+        }
+    }
+    return true;
+}
+V mesh_action_body(const MeshTraversal& a,double t){
+    const auto from=v3(a.from),to=v3(a.to);
+    if(a.kind==1){
+        if(t<.25)return from;
+        const auto lift=ease(.25,.63,t),cross=ease(.63,.92,t),settle=ease(.92,1,t);
+        return {from.x+(to.x-from.x)*cross,from.y+(a.over-from.y)*lift+(to.y-a.over)*settle,from.z+(to.z-from.z)*cross};
+    }
+    if(a.kind==4){
+        const auto u=ease(a.lift_first?.53:.31,1,t);
+        return {from.x+(to.x-from.x)*u,from.y+(a.over-from.y)*ease(0,a.lift_first?.51:.67,t)-(a.over-to.y)*ease(a.lift_first?.91:.75,1,t),from.z+(to.z-from.z)*u};
+    }
+    const auto u=a.kind==3?ease(.26,1,t):ease(0,1,t);
+    return {from.x+(to.x-from.x)*u,from.y+(to.y-from.y)*u,from.z+(to.z-from.z)*u};
+}
+bool mesh_action_landing(const Scene& s,const MeshTraversal& a){
+    const auto p=v3(a.to);
+    const auto h=floor_at(s,p.x,p.z,p.y+skin);
+    return std::isfinite(h)&&std::abs(h-p.y)<=skin*2&&!steep_ground(s,p.x,p.z,p.y).steep;
+}
+bool mesh_action_path(const Scene& s,const MeshTraversal& a){
+    const int n=std::max(16,int(std::ceil(distance3(a.from,a.to)/.045)));
+    for(int i=1;i<=n;++i)if(!clear_body(s,mesh_action_body(a,double(i)/n)))return false;
+    // Also validate actual 60 Hz positions, not just spatial samples.
+    for(unsigned i=1;i<=unsigned(std::ceil(a.duration/dt));++i)
+        if(!clear_body(s,mesh_action_body(a,std::min(1.,i*dt/a.duration))))return false;
+    return (a.kind!=1&&a.kind!=4)||mesh_action_landing(s,a);
+}
+bool retained_pair(const MeshTraversal& a){
+    const int moving=int(a.moving),hand=1-moving,foot=2+moving;
+    const bool inclined=std::abs(a.tilt)>1e-6;
+    if(inclined&&!inclined_reach(a,a.to,a.holds[hand],a.tilt,true))return false;
+    if((!inclined&&horizontal(a.to,a.holds[hand].point)>.85)||horizontal(a.to,a.holds[foot].point)>.85)return false;
+    if(a.steep_side){
+        const auto& h=a.holds[hand].point;
+        const double side=(h[0]-a.to[0])*a.nz-(h[2]-a.to[2])*a.nx;
+        if(h[1]<a.to[1]+.91||std::abs(side-(moving==0?.14:-.14))>.31)return false;
+    }
+    return true;
+}
+std::optional<MeshTraversal> mesh_pose(const Scene& s,MeshTraversal frame,const collision::ClimbFace& face,double y,int lead,int moving=-1){
+    frame.along=face.along;
+    const double base=std::atan(1/face.grade);double profile=base;
+    if(!frame.steep_side)for(double height:{1.26,1.10,.94}){
+        if(auto upper=face_at(s,frame,0,y+height,frame.along)){
+            profile=std::clamp(std::atan2(upper->along-frame.along,height),-.38,.75);break;
+        }
+    }
+    for(double gap:{wall_gap,wall_gap+.08,wall_gap+.16,wall_gap+.24,wall_gap+.32}){
+        auto a=frame;a.to={face.point[0]+a.nx*gap,y,face.point[2]+a.nz*gap};
+        if(!clear_body(s,v3(a.to)))continue;
+        a.tilt=base;
+        if(profile!=base)for(double mix:{1.,.75,.50,.25}){
+            const double candidate=base+mix*(profile-base);bool safe=true;
+            for(double h:{.63,.91,1.19,1.48,1.63}){
+                const double rise=h*std::cos(candidate),lean=h*std::sin(candidate);
+                const auto hits=collision::contacts(s,a.to[0]-a.nx*lean,a.to[2]-a.nz*lean,y+rise-.12,.15,.24);
+                if(std::any_of(hits.begin(),hits.end(),[](const auto& c){return c.collider.kind!=collision::Kind::box;})){safe=false;break;}
+            }
+            if(safe){a.tilt=candidate;break;}
+        }
+        if(mesh_contacts_at(s,a,lead,moving)&&(moving<0||retained_pair(a))&&mesh_action_path(s,a))return a;
+    }
+    return {};
+}
+std::optional<MeshTraversal> mesh_latch(const Scene& s,V p,const collision::MeshEntry& e,double dx,double dz,bool automatic){
+    MeshTraversal a;a.kind=2;a.feature=std::uint32_t(e.face+1);a.from=point(p);a.x=p.x;a.z=p.z;a.duration=.30;a.moving=1;
+    const bool vertical=std::abs(e.normal[1])<1e-8;
+    const double h=std::hypot(e.normal[0],e.normal[2]);if(h<1e-8)return {};
+    a.nx=vertical?e.normal[0]:-dx;a.nz=vertical?e.normal[2]:-dz;
+    bool sloped_top=false;
+    if(vertical){
+        const auto q=across(a,0,radius+reach+skin,p.y);
+        auto top=collision::mesh_traversal_support(s,q[0],q[2],infinite,-infinite);
+        if(top&&s.mesh.faces[top->feature].source==e.source){
+            sloped_top=top->normal[1]<.9999;a.steep_side=top->normal[1]<cos_slide;
+        }
+    }
+    auto attempt=[&](MeshTraversal frame)->std::optional<MeshTraversal>{
+        for(double rise:{.12,.24,.36,.48,.60}){
+            auto f=face_at(s,frame,0,p.y+rise,0);
+            if(!f||f->grade<grade-.04||(automatic&&!sloped_top&&std::abs(f->normal[1])<.17364817766693041)||f->along<0||f->along>radius+reach+.3)continue;
+            if(auto pose=mesh_pose(s,frame,*f,p.y+rise,1))return pose;
+        }
+        return {};
+    };
+    const double incidence=-(e.normal[0]*dx+e.normal[2]*dz)/h;
+    if(!automatic&&!vertical&&incidence>=.40&&incidence<.98){
+        auto b=a;b.nx=e.normal[0]/h;b.nz=e.normal[2]/h;if(auto pose=attempt(b))return pose;
+    }
+    return attempt(a);
+}
+std::optional<MeshTraversal> mesh_mantle(const Scene& s,V p,const collision::MeshEntry& e,double dx,double dz,double min_rise,bool swimming){
+    for(const auto& plan:collision::mesh_mantle_plans(s,e,p.x,p.z,p.y,dx,dz,radius,body,min_rise,reach)){
+        MeshTraversal a;a.kind=1;a.feature=std::uint32_t(e.face+1);a.x=p.x;a.z=p.z;a.nx=plan.nx;a.nz=plan.nz;
+        a.from=point(p);a.to=plan.stand.point;a.over=plan.over;a.duration=1.02+(a.to[1]-p.y)*.17;
+        for(int i=0;i<2;++i)a.holds[i]=anchor(plan.hands[i]);
+        if(swimming){auto w=water_at(s,a.to[0],a.to[2]);if(w&&w->surface-a.to[1]>swim_out)continue;}
+        if(mesh_action_path(s,a))return a;
+    }
+    return {};
+}
+void project_mesh_action(Locomotion& m,const MeshTraversal& a,unsigned elapsed){
+    const auto tag=mesh_flag|a.feature;
+    if(a.kind==1||a.kind==4){
+        m.climb={};m.climb_drain=0;
+        m.mantle={tag,elapsed,quant(a.from[0]),quant(a.from[1]),quant(a.from[2]),quant(a.from[0]),quant(a.from[2]),quant(a.to[0]),quant(a.to[1]),quant(a.to[2])};
+    }else{
+        m.mantle={};
+        m.climb={tag,0,elapsed,unsigned(std::ceil(a.duration/dt)),a.moving,unsigned(a.boost),quant(a.from[0]),quant(a.from[1]),quant(a.from[2]),quant(a.to[0]),quant(a.to[1]),quant(a.to[2])};
+    }
+}
+void commit_mesh_action(Locomotion& m,MeshTraversal a){
+    m.x=quant(a.from[0]);m.y=quant(a.from[1]);m.z=quant(a.from[2]);
+    m.vx=m.vy=m.vz=0;m.ground=m.swimming=m.sliding=false;m.grab=0;m.continuous.reset();
+    project_mesh_action(m,a,0);m.mesh_action=std::move(a);
+}
+bool mesh_entry(const Scene& s,Locomotion& m,V p,double dx,double dz,bool automatic,bool mantle_only=false){
+    const double mag=std::hypot(dx,dz);if(mag<=.24)return false;
+    dx/=mag;dz/=mag;
+    const auto entries=collision::mesh_traversal_entries(s,p.x,p.z,p.y,dx,dz,radius,body,reach,automatic?.65:.40);
+    // Primitive adapter remains the existing validated implementation.
+    // Compare its accepted distance with the source's mesh candidate order.
+    Locomotion primitive=m;double primitive_distance=infinite;
+    bool prim=begin_mantle(s,primitive,p,dx,dz,!automatic,false,&primitive_distance);
+    if(!automatic&&!mantle_only&&!m.exhausted){
+        Locomotion c=m;double d=infinite;
+        if(latch(s,c,p,dx,dz,false,&d)&&d<primitive_distance){primitive=std::move(c);primitive_distance=d;prim=true;}
+    }
+    struct Choice{double d;std::size_t index;bool latch;};
+    std::vector<Choice> choices;
+    for(std::size_t i=0;i<entries.size();++i)choices.push_back({radius+entries[i].toi*reach,i,false});
+    if(!mantle_only&&!m.exhausted)for(std::size_t i=0;i<entries.size();++i)choices.push_back({radius+entries[i].toi*reach+.001,i,true});
+    std::stable_sort(choices.begin(),choices.end(),[](auto a,auto b){return a.d<b.d;});
+    for(auto c:choices){
+        if(prim&&(primitive_distance<c.d||(c.latch&&primitive_distance==c.d)))break;
+        auto a=c.latch?mesh_latch(s,p,entries[c.index],dx,dz,automatic):
+                       mesh_mantle(s,p,entries[c.index],dx,dz,m.ground&&!m.sliding?step+.006:.20,m.swimming);
+        if(a){commit_mesh_action(m,*a);return true;}
+    }
+    if(prim){m=std::move(primitive);return true;}
+    return false;
+}
+std::optional<MeshTraversal> mesh_step(const Scene& s,const MeshTraversal& old,double rise,double side,int lead,bool boost=false){
+    auto a=old;a.kind=3;a.from=old.to;a.previous=old.holds;a.old_tilt=old.tilt;a.moving=1-old.moving;a.boost=boost;a.duration=boost?.34:.46;
+    a.x+=a.nz*side;a.z-=a.nx*side;
+    const double y=a.from[1]+rise;
+    auto face=face_at(s,a,0,y,old.along);if(!face)return {};
+    if(side!=0){
+        const double h=std::hypot(face->normal[0],face->normal[2]);if(h<1e-8)return {};
+        const double agreement=(face->normal[0]*old.nx+face->normal[2]*old.nz)/h;
+        if(agreement<.60||std::abs(face->along-old.along)>std::abs(side)+.025)return {};
+        if(agreement<.999){a.x=face->point[0];a.z=face->point[2];a.nx=face->normal[0]/h;a.nz=face->normal[2]/h;face->along=0;face->grade=h/std::max(face->normal[1],1e-8);}
+    }
+    return mesh_pose(s,a,*face,y,lead,int(a.moving));
+}
+std::optional<MeshTraversal> mesh_crest(const Scene& s,const MeshTraversal& old,double side){
+    const auto source=mesh_source(s,old),p=old.to;
+    const double spread=radius*.8*grade+.005;
+    for(double d:{.28,.42,.56,.70,.84,.98,1.12}){
+        auto q=across(old,side,old.along+d,p[1]);
+        auto hit=collision::mesh_traversal_support(s,q[0],q[2],p[1]+1.53,p[1]-.13);
+        if(!hit||s.mesh.faces[hit->feature].source!=source||hit->point[1]<p[1]-.13||steep_ground(s,q[0],q[2],hit->point[1]).steep)continue;
+        const double y=hit->point[1];if(y-p[1]>1.2&&hit->normal[1]<.9999)continue;
+        auto gr=[](const auto& h){return std::hypot(h.normal[0],h.normal[2])/h.normal[1];};
+        double high=y,maxgrade=gr(*hit);bool supported=true;
+        for(int i=0;i<8;++i){
+            const double t=i*3.141592653589793/4;
+            auto h=collision::mesh_traversal_support(s,q[0]+std::cos(t)*radius*.8,q[2]+std::sin(t)*radius*.8,y+spread,y-spread);
+            if(!h||s.mesh.faces[h->feature].source!=source||std::abs(h->point[1]-y)>spread||h->normal[1]<cos_slide){supported=false;break;}
+            high=std::max(high,h->point[1]);maxgrade=std::max(maxgrade,gr(*h));
+        }
+        if(!supported)continue;
+        MeshTraversal a=old;a.from=p;a.to=hit->point;a.previous=old.holds;a.holds={};a.tilt=0;a.old_tilt=old.tilt;a.boost=false;
+        if(hit->normal[1]>=.9999&&y-p[1]>=.20&&y-p[1]<=1.53){
+            bool hands=true;
+            for(int i=0;i<2;++i){
+                const double lateral=(i==0?-.195:.195)+side*.45;
+                auto hq=across(old,lateral,old.along+.025,y);
+                auto lip=collision::mesh_traversal_support(s,hq[0],hq[2],y+.008,y-.32);
+                auto hold=lip?face_at(s,old,lateral,lip->point[1]-.003,old.along):std::nullopt;
+                if(!lip||s.mesh.faces[lip->feature].source!=source||!hold||std::abs(hold->normal[1])>1e-8||horizontal(p,hold->point)>.66){hands=false;break;}
+                // Preserve exact vertical hold feature; use the source lip
+                // normal for presentation (point lies 3 mm above face query).
+                a.holds[i]=anchor(*hold);a.holds[i].point[1]=lip->point[1];a.holds[i].normal=lip->normal;
+            }
+            if(hands){a.kind=1;a.over=y+.045;a.duration=1.02+(y-p[1])*.17;if(mesh_action_path(s,a))return a;}
+        }
+        a.holds={};a.kind=4;a.duration=.72;
+        for(bool lift:{false,true}){
+            a.lift_first=lift;a.over=(lift?high+radius*.2*maxgrade:y)+.06;
+            if(mesh_action_path(s,a))return a;
+        }
+    }
+    return {};
+}
+std::optional<MeshTraversal> mesh_next(const Scene& s,const MeshTraversal& old,bool boost){
+    if(auto crest=mesh_crest(s,old,0))return crest;
+    const int lead=old.moving==0?1:-1;
+    const auto rises=boost?std::vector<double>{.45,.30,.20,.12}:std::vector<double>{.30,.20,.12};
+    for(double rise:rises)if(auto a=mesh_step(s,old,rise,0,lead,boost))return a;
+    for(double side:{.18,-.18,.34,-.34})if(auto a=mesh_crest(s,old,side))return a;
+    const auto edge=across(old,0,old.along+.16,old.to[1]);
+    auto here=collision::mesh_traversal_support(s,edge[0],edge[2],infinite,-infinite);
+    if(here&&s.mesh.faces[here->feature].source==mesh_source(s,old)&&here->point[1]-old.to[1]<1.68){
+        double high=here->point[1];int dir=0;
+        for(int sign:{-1,1}){auto q=across(old,sign*.32,old.along+.16,old.to[1]);auto top=collision::mesh_traversal_support(s,q[0],q[2],infinite,-infinite);
+            if(top&&s.mesh.faces[top->feature].source==mesh_source(s,old)&&top->point[1]>high+.035){high=top->point[1];dir=sign;}}
+        if(dir)for(double rise:{.12,0.})for(double stride:{.30,.16,.09})if(auto a=mesh_step(s,old,rise,dir*stride,dir))return a;
+    }
+    return {};
+}
+void advance_mesh_action(const Scene& s,Locomotion& m,Move cmd){
+    auto a=*m.mesh_action;const bool climbing=a.kind==2||a.kind==3;
+    unsigned elapsed=climbing?m.climb.elapsed:m.mantle.elapsed;
+    const double dx=cmd.x/1000.,dz=-cmd.z/1000.,up=-(dx*a.nx+dz*a.nz),side=dx*a.nz-dz*a.nx;
+    if(climbing){
+        if(cmd.jump)m.climb_drain=47;else if(m.climb_drain>0)--m.climb_drain;
+        m.stamina=std::max(0,m.stamina-13);m.wait=48;if(!m.stamina)m.exhausted=true;
+        if((up<-.65&&-up>std::abs(side)&&!m.climb_drain&&!(a.boost&&elapsed*dt<a.duration))||m.exhausted){
+            if(!m.exhausted)m.auto_suppressed=true;
+            m.mesh_action.reset();m.climb={};m.climb_drain=0;m.vx=quant(a.nx*.9);m.vz=quant(a.nz*.9);m.vy=-250000;return;
+        }
+    }
+    elapsed=std::min(elapsed+1,unsigned(std::ceil(a.duration/dt)));
+    const double t=std::min(1.,elapsed*dt/a.duration);
+    const auto p=mesh_action_body(a,t);
+    if(!clear_body(s,p)){m.mesh_action.reset();m.climb={};m.mantle={};m.climb_drain=0;m.vy=-250000;return;}
+    m.x=quant(p.x);m.y=quant(p.y);m.z=quant(p.z);project_mesh_action(m,a,elapsed);
+    if(t<1)return;
+    if(!climbing){
+        m.mesh_action.reset();m.mantle={};m.ground=mesh_action_landing(s,a);
+        m.vy=m.ground?0:-250000;
+        m.continuous=std::array<double,6>{p.x,p.y,p.z,0,m.ground?0.:-.25,0};
+        // Maintain the ordinary position projection contract.
+        return;
+    }
+    if(m.climb_drain&&m.stamina>1225){
+        auto next=mesh_next(s,a,true);m.climb_drain=0;
+        if(next){m.stamina-=960;commit_mesh_action(m,*next);return;}
+    }
+    auto lateral=[&](int dir)->std::optional<MeshTraversal>{for(double stride:{.30,.16,.09})if(auto step=mesh_step(s,a,0,dir*stride,dir))return step;return {};};
+    const double vertical=std::abs(up)>.20?up:0;
+    auto vert=[&]()->std::optional<MeshTraversal>{return vertical>0?mesh_next(s,a,false):mesh_step(s,a,-.30,0,a.moving==0?1:-1);};
+    std::optional<MeshTraversal> next;
+    if(vertical&&std::abs(side)>.20){
+        const double pi=3.141592653589793,angle=std::round(std::atan2(std::abs(side),std::abs(vertical))*12/pi)*pi/12;
+        const int dir=side>0?1:-1;const double stride=.30*std::sin(angle),rise=(vertical>0?1:-1)*.30*std::cos(angle);
+        for(double scale:{1.,.65,.4}){next=mesh_step(s,a,rise*scale,dir*stride*scale,dir);if(next)break;}
+        if(!next){next=angle>pi/4?lateral(dir):vert();if(!next)next=angle>pi/4?vert():lateral(dir);}
+    }else if(std::abs(side)>.35&&std::abs(side)>up)next=lateral(side>0?1:-1);
+    else if(vertical)next=vert();
+    if(next)commit_mesh_action(m,*next);
+}
+bool anchor_valid(const Scene& s,const MeshAnchor& h,std::uint32_t source){
+    if(!h.feature)return h.point==Point3{}&&h.normal==Point3{};
+    if(h.feature>s.mesh.faces.size())return false;
+    const auto& f=s.mesh.faces[h.feature-1];if(f.source!=source||!f.traverse)return false;
+    for(double x:h.point)if(!std::isfinite(x)||std::abs(x)>bound+.01)return false;
+    for(double x:h.normal)if(!std::isfinite(x)||std::abs(x)>1.000001)return false;
+    const double len=std::hypot(std::hypot(h.normal[0],h.normal[1]),h.normal[2]);if(std::abs(len-1)>1e-6)return false;
+    // A crest palm is 3 mm above its vertical hold query; all other
+    // contacts lie on their actual feature. Do not trust arbitrary anchors.
+    Point3 p=h.point;
+    const bool lip=h.normal!=f.normal;
+    if(lip){if(std::abs(f.normal[1])>1e-8||h.normal[1]<.35)return false;p[1]-=.003;}
+    double plane=0;for(int i=0;i<3;++i)plane+=(p[i]-f.points[0][i])*f.normal[i];
+    if(std::abs(plane)>1e-6)return false;
+    for(int i=0;i<3;++i){
+        const auto& a=f.points[i];const auto& b=f.points[(i+1)%3];
+        const Point3 u{b[0]-a[0],b[1]-a[1],b[2]-a[2]},v{p[0]-a[0],p[1]-a[1],p[2]-a[2]};
+        const Point3 c{u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]};
+        if(c[0]*f.normal[0]+c[1]*f.normal[1]+c[2]*f.normal[2]<-1e-7)return false;
+    }
+    return true;
+}
+
 // Commit a continuous position to the micrometre state contract without
 // rounding the body into an obstacle it was resolved clear of: if the nearest
 // micrometre point overlaps where the continuous point did not, use the first
@@ -481,6 +817,26 @@ SurfaceSample steep_at(const Scene& s,V p,double support){
 TraversalFrame traversal_frame(const Scene& s,const Locomotion& m){
     TraversalFrame frame{};
     auto set=[&](int i,V p,V n,double weight){frame.contacts[i]={{p.x,p.y,p.z},{n.x,n.y,n.z},std::clamp(weight,0.,1.)};};
+    if(m.mesh_action){
+        const auto& a=*m.mesh_action;const bool climbing=a.kind==2||a.kind==3;
+        frame.mode=climbing?2:1;frame.nx=a.nx;frame.nz=a.nz;frame.from_y=a.from[1];frame.to_y=a.to[1];
+        frame.phase=std::min(1.,(climbing?m.climb.elapsed:m.mantle.elapsed)*dt/a.duration);
+        for(int i=0;i<4;++i){
+            if(!a.holds[i].feature)continue;
+            auto p=a.holds[i].point,n=a.holds[i].normal;double weight=1;
+            const bool hand=i<2;
+            if(a.kind==2)weight=hand?ease((i%2)*.04,.83+(i%2)*.13,frame.phase):ease(.04+(i%2)*.05,.88+(i%2)*.10,frame.phase);
+            else if(a.kind==3&&a.previous[i].feature){
+                const bool moving=hand?i==int(a.moving):i-2!=int(a.moving);
+                const double t=moving?(hand?ease(.035,.55,frame.phase):ease(.36,.94,frame.phase)):0.;
+                for(int k=0;k<3;++k){p[k]=a.previous[i].point[k]+(p[k]-a.previous[i].point[k])*t;n[k]=a.previous[i].normal[k]+(n[k]-a.previous[i].normal[k])*t;}
+                const double l=std::hypot(std::hypot(n[0],n[1]),n[2]);if(l>1e-8)for(double& x:n)x/=l;
+                if(moving)for(int k=0;k<3;++k)p[k]+=n[k]*std::sin(t*3.141592653589793)*(hand?.13:.14);
+            }else if(a.kind==1)weight=ease((i%2)*.04,.21+(i%2)*.04,frame.phase)*(1-ease(.59+(i%2)*.038,.79+(i%2)*.052,frame.phase));
+            set(i,v3(p),v3(n),weight);
+        }
+        return frame;
+    }
     if(m.climb.source){
         auto& c=m.climb;auto n=climb_normal(s,c);frame.mode=2;frame.from_y=unquant(c.y);frame.to_y=unquant(c.ty);frame.nx=n.x;frame.nz=n.z;frame.phase=double(c.elapsed)/c.ticks;
         auto sample=[&](V p,unsigned lead,int i,bool hand)->std::optional<MeshHold>{
@@ -538,6 +894,7 @@ bool valid_locomotion(const Locomotion& m,bool active_dodge){
         m.stamina>=0&&m.stamina<=12000&&m.wait>=0&&m.wait<=48&&(!m.ground||m.vy==0)&&(!m.swimming||!m.ground)&&(!m.sliding||(!m.ground&&!m.swimming));
 }
 bool valid_mantle(const Scene& s,const Locomotion& m){
+    if(m.mesh_action)return valid_mesh_traversal(s,m);
     const auto& a=m.mantle;
     if(!a.source)return !a.elapsed&&!a.x&&!a.y&&!a.z&&!a.ax&&!a.az&&!a.tx&&!a.ty&&!a.tz;
     constexpr auto lim=std::int64_t(position_limit)*1000;
@@ -547,12 +904,39 @@ bool valid_mantle(const Scene& s,const Locomotion& m){
     return std::abs(m.x-quant(p.x))<=1&&std::abs(m.y-quant(p.y))<=1&&std::abs(m.z-quant(p.z))<=1;
 }
 bool valid_climb(const Scene& s,const Locomotion& m){
+    if(m.mesh_action)return valid_mesh_traversal(s,m);
     const auto& c=m.climb;
     if(m.grab>36||m.climb_drain<0||m.climb_drain>48)return false;
     if(!c.source)return !c.face&&!c.elapsed&&!c.ticks&&!c.lead&&!c.boost&&!c.x&&!c.y&&!c.z&&!c.tx&&!c.ty&&!c.tz&&!m.climb_drain;
     if(m.mantle.source||m.ground||m.swimming||m.sliding||m.vx||m.vy||m.vz||m.grab||!climb_path(s,c))return false;
     auto p=climb_body(c,double(c.elapsed)/c.ticks);
     return std::abs(m.x-quant(p.x))<=1&&std::abs(m.y-quant(p.y))<=1&&std::abs(m.z-quant(p.z))<=1;
+}
+bool valid_mesh_traversal(const Scene& s,const Locomotion& m){
+    if(m.auto_retry>8)return false;
+    if(!m.mesh_action)return true;
+    const auto& a=*m.mesh_action;const auto source=mesh_source(s,a);
+    if(!source||!s.mesh.faces[a.feature-1].traverse||!s.mesh.faces[a.feature-1].support||a.kind<1||a.kind>4||a.moving>1||m.ground||m.swimming||m.sliding||m.vx||m.vy||m.vz||m.grab||m.continuous||m.climb_drain<0||m.climb_drain>48)return false;
+    for(double n:{a.x,a.z,a.nx,a.nz,a.along,a.tilt,a.old_tilt,a.over,a.duration})if(!std::isfinite(n))return false;
+    for(auto p:{a.from,a.to})for(double n:p)if(!std::isfinite(n)||std::abs(n)>bound)return false;
+    if(std::abs(a.x)>bound||std::abs(a.z)>bound||std::abs(std::hypot(a.nx,a.nz)-1)>1e-6||std::abs(a.along)>4||std::abs(a.tilt)>1.6||std::abs(a.old_tilt)>1.6||std::abs(a.over)>bound+2||distance3(a.from,a.to)>3.1)return false;
+    const bool climbing=a.kind==2||a.kind==3;
+    const double duration=a.kind==1?1.02+(a.to[1]-a.from[1])*.17:a.kind==2?.30:a.kind==3?(a.boost?.34:.46):.72;
+    if(a.duration!=duration||duration<=0||duration>1.4||(!climbing&&m.climb_drain))return false;
+    for(int i=0;i<4;++i){
+        if(!anchor_valid(s,a.holds[i],source)||!anchor_valid(s,a.previous[i],source))return false;
+        if((climbing||(a.kind==1&&i<2))&&!a.holds[i].feature)return false;
+        if(a.kind==3&&!a.previous[i].feature)return false;
+    }
+    if(a.kind==3&&(!retained_pair(a)||a.holds[1-a.moving].point!=a.previous[1-a.moving].point||a.holds[2+a.moving].point!=a.previous[2+a.moving].point))return false;
+    const auto elapsed=climbing?m.climb.elapsed:m.mantle.elapsed;
+    if(elapsed>unsigned(std::ceil(duration/dt))||(!climbing&&elapsed*dt>=duration))return false;
+    Locomotion expected;project_mesh_action(expected,a,elapsed);
+    const auto& c=m.climb;const auto& d=expected.climb;const auto& b=m.mantle;const auto& e=expected.mantle;
+    if(c.source!=d.source||c.face!=d.face||c.elapsed!=d.elapsed||c.ticks!=d.ticks||c.lead!=d.lead||c.boost!=d.boost||c.x!=d.x||c.y!=d.y||c.z!=d.z||c.tx!=d.tx||c.ty!=d.ty||c.tz!=d.tz||
+       b.source!=e.source||b.elapsed!=e.elapsed||b.x!=e.x||b.y!=e.y||b.z!=e.z||b.ax!=e.ax||b.az!=e.az||b.tx!=e.tx||b.ty!=e.ty||b.tz!=e.tz)return false;
+    const auto p=mesh_action_body(a,std::min(1.,elapsed*dt/duration));
+    return m.x==quant(p.x)&&m.y==quant(p.y)&&m.z==quant(p.z)&&mesh_action_path(s,a);
 }
 // Validate the saved physical state before it can become authoritative.
 bool valid_continuous(const Scene& s,const Locomotion& m){
@@ -584,6 +968,7 @@ void displace_combat(const Scene& s,Locomotion& m,double dx,double dz){
 }
 void advance_locomotion(const Scene& s,Locomotion& m,Move cmd,double forced_speed){
     const bool dodging=forced_speed>=0;
+    if(m.mesh_action){advance_mesh_action(s,m,cmd);return;}
     if(m.climb.source){advance_climb(s,m,cmd);return;}
     if(m.mantle.source){advance_mantle(s,m);return;}
     const auto root=m.position_metres(),velocity=m.velocity_metres();
@@ -599,7 +984,12 @@ void advance_locomotion(const Scene& s,Locomotion& m,Move cmd,double forced_spee
     if(dodging||mag<=.24||(!cmd.jump&&m.ground&&!m.sliding))m.grab=0;
     else if(m.grab)--m.grab;
     if(cmd.jump&&mag>.24)m.grab=36;
-    if(!dodging&&m.grab&&(begin_mantle(s,m,p,rawx,-rawz,true)||latch(s,m,p,rawx,-rawz))){m.grab=0;return;}
+    bool legacy_control=false;
+#ifdef SB_LOCOMOTION_DIAGNOSTICS
+    legacy_control=diagnostic_continuous!=nullptr;
+#endif
+    if(!legacy_control){if(m.auto_retry)--m.auto_retry;if(mag<=.24){m.auto_retry=0;m.auto_suppressed=false;}}
+    if(!dodging&&m.grab&&(legacy_control?(begin_mantle(s,m,p,rawx,-rawz,true)||latch(s,m,p,rawx,-rawz)):mesh_entry(s,m,p,rawx,-rawz,false))){m.grab=0;return;}
     const bool running=!dodging&&cmd.run&&mag>.1&&(m.swimming||!m.exhausted);
     const double speed=m.swimming?(running?3.6:2.6):(running?7.5:2.6),n=std::max(1.,mag);
     // 1-exp(-12/60) ground / 1-exp(-2.5/60) air, explicitly fixed at 60Hz.
@@ -621,8 +1011,17 @@ void advance_locomotion(const Scene& s,Locomotion& m,Move cmd,double forced_spee
     const int count=std::max(1,static_cast<int>(std::ceil(std::hypot(v.x,v.z)*dt/.09)));
     bool directed=false;
     for(int i=0;i<count;++i)directed|=sweep(s,p,v,v.x*dt/count,v.z*dt/count,m.ground,m.swimming,mag?rawx/mag:0,mag?-rawz/mag:0);
-    if(!dodging&&!cmd.jump&&mag>.24&&directed&&
-       begin_mantle(s,m,p,rawx,-rawz,false))return;
+    if(legacy_control){
+        if(!dodging&&!cmd.jump&&mag>.24&&directed&&begin_mantle(s,m,p,rawx,-rawz,false))return;
+    }else if(!dodging&&!m.auto_suppressed&&!m.auto_retry&&mag>.24){
+        const auto slope=m.sliding?steep_at(s,p,p.y):SurfaceSample{};
+        const double k=std::hypot(slope.gx,slope.gz);
+        const bool uphill=m.sliding&&k>grade&&(rawx*slope.gx-rawz*slope.gz)/(mag*k)>=.65;
+        if((m.swimming&&directed)||(!cmd.jump&&!m.swimming&&(directed||uphill))){
+            m.auto_retry=8;
+            if(mesh_entry(s,m,p,rawx,-rawz,m.swimming||m.ground||m.sliding,m.swimming))return;
+        }
+    }
     const auto water=water_at(s,p.x,p.z);
     const auto bottom=water?floor_at(s,p.x,p.z,std::max(p.y+skin,std::min(water->surface-.01,p.y+step))):0.;
     const auto depth=water?water->surface-std::max(water->bottom,bottom):0.;

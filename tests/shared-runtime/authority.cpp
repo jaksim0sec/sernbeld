@@ -590,17 +590,25 @@ int main(int argc,char** argv) {
     add({.55,0,4},{.55,0,8},{.55,6,4});add({.55,6,4},{.55,0,8},{.55,6,8});
     add({.55,6,4},{.55,6,8},{4.55,6,4});add({4.55,6,4},{.55,6,8},{4.55,6,8});
     CHECK(meshWall.mesh.build());Session meshClimber(meshWall,42,91);
-    bool meshGrab=false,meshCrest=false;
+    bool meshGrab=false,meshCrest=false,meshReplayChecked=false;
     for(int i=0;i<1000;++i){
         CHECK(meshClimber.step({1,meshClimber.tick(),1000,0,false,i==5})==Result::accepted);
         meshGrab|=(meshClimber.movement().climb.source&0x80000000u)!=0;
+        if(meshClimber.movement().mesh_action&&!meshReplayChecked){
+            const auto snapshot=meshClimber.save();CHECK(snapshot.find("SBTRAVERSE1 ")!=std::string::npos);
+            Session resumed(meshWall,0,0),control=meshClimber;
+            CHECK(resumed.restore(snapshot)&&resumed.save()==snapshot);
+            for(int j=0;j<45;++j){CHECK(resumed.step({1,resumed.tick(),1000,0,false})==Result::accepted);CHECK(control.step({1,control.tick(),1000,0,false})==Result::accepted);CHECK(resumed.save()==control.save());}
+            auto bad=snapshot;auto at=bad.find("SBTRAVERSE1 ");bad.insert(at,"SBTRAVERSE1 9 0 0\n");CHECK(!resumed.restore(bad));
+            meshReplayChecked=true;
+        }
         if(meshClimber.movement().climb.source){
             auto f=traversal_frame(meshWall,meshClimber.movement());CHECK(f.mode==2&&std::abs(f.nx+1)<1e-8);
             for(auto& h:f.contacts)if(h.weight>.99)CHECK(std::abs(h.point[0]-.55)<.15&&h.normal[0]<-.99);
         }
         if(meshClimber.movement().ground&&meshClimber.find(1)->y==6000){meshCrest=true;break;}
     }
-    CHECK(meshGrab&&meshCrest);std::cout<<"PASS T2 mesh wall latch, climb and crest "<<meshClimber.save();
+    CHECK(meshGrab&&meshCrest&&meshReplayChecked);std::cout<<"PASS T2 mesh wall latch, climb and crest "<<meshClimber.save();
     auto ik=solve_limb({0,0,0},{0,.5,0},{0,1,0},{.5,.5,0},{0,0,1},1);
     CHECK(ik.valid&&ik.error<1e-9);
     auto far=solve_limb({0,0,0},{0,.5,0},{0,1,0},{3,0,0},{0,0,1},1);
