@@ -8,7 +8,7 @@ import {createRuntimeCollisionBridge} from '../../src/core/world-collision-runti
 const read=p=>readFileSync(new URL('../../'+p,import.meta.url),'utf8');
 const part=(s,a,b)=>{const i=s.indexOf(a),j=s.indexOf(b,i);if(i<0||j<=i)throw Error('original source boundary changed: '+a);return s.slice(i,j);};
 
-export function createOriginalWorld(dump,{diagnostics=false}={}){
+export function createOriginalWorld(dump,{diagnostics=false,authoredTraversal=false}={}){
   const game=read('src/gameplay/gameplay.part.js'),render=read('src/render/world-render.part.js'),region=read('src/world/region.part.js');
   const T=new Function(read('src/vendor/three-gltf.part.js')+';return three_module_exports;')();
   const m=v=>v/1000;
@@ -63,7 +63,7 @@ export function createOriginalWorld(dump,{diagnostics=false}={}){
   };
   WC.analyticalGround({collisionId:'ground',bounds:{min:[-1e5,-1e4,-1e5],max:[1e5,1e4,1e5]},sample:(x,z)=>{
     const [gx,gz,featureId]=gradient(x,z),l=Math.hypot(gx,1,gz);return {point:[x,terrain(x,z),z],featureId,geometricNormal:[-gx/l,1/l,-gz/l]};}});
-  const boxes=dump.boxes.map(([x0,y0,z0,x1,y1,z1])=>env.addBox({cx:m(x0+x1)/2,cy:m(y0+y1)/2,cz:m(z0+z1)/2,hx:m(x1-x0)/2,hy:m(y1-y0)/2,hz:m(z1-z0)/2,walk:true}));
+  const boxes=dump.boxes.map(([x0,y0,z0,x1,y1,z1,climbable])=>env.addBox({cx:m(x0+x1)/2,cy:m(y0+y1)/2,cz:m(z0+z1)/2,hx:m(x1-x0)/2,hy:m(y1-y0)/2,hz:m(z1-z0)/2,walk:true,...(authoredTraversal?{climbable:!!climbable}:{})}));
   // One original triangleMesh registration per authored source, faces in file order.
   const sources=new Map(),faceKey=[];
   dump.faces.forEach(([source,support,traverse,...p],i)=>{

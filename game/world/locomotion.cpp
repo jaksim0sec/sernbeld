@@ -672,7 +672,7 @@ std::optional<MeshTraversal> mesh_step(const Scene& s,const MeshTraversal& old,d
     return mesh_pose(s,a,*face,y,lead,int(a.moving));
 }
 std::optional<MeshTraversal> mesh_crest(const Scene& s,const MeshTraversal& old,double side){
-    const auto source=mesh_source(s,old),p=old.to;
+    const auto source=mesh_source(s,old);const auto p=old.to;
     const double spread=radius*.8*grade+.005;
     for(double d:{.28,.42,.56,.70,.84,.98,1.12}){
         auto q=across(old,side,old.along+d,p[1]);
@@ -727,6 +727,7 @@ std::optional<MeshTraversal> mesh_next(const Scene& s,const MeshTraversal& old,b
     }
     return {};
 }
+void commit_position(const Scene& s,Locomotion& m,V p);
 void advance_mesh_action(const Scene& s,Locomotion& m,Move cmd){
     auto a=*m.mesh_action;const bool climbing=a.kind==2||a.kind==3;
     unsigned elapsed=climbing?m.climb.elapsed:m.mantle.elapsed;
@@ -748,7 +749,7 @@ void advance_mesh_action(const Scene& s,Locomotion& m,Move cmd){
     if(!climbing){
         m.mesh_action.reset();m.mantle={};m.ground=mesh_action_landing(s,a);
         m.vy=m.ground?0:-250000;
-        m.continuous=std::array<double,6>{p.x,p.y,p.z,0,m.ground?0.:-.25,0};
+        commit_position(s,m,p);m.continuous=std::array<double,6>{p.x,p.y,p.z,0,m.ground?0.:-.25,0};
         // Maintain the ordinary position projection contract.
         return;
     }

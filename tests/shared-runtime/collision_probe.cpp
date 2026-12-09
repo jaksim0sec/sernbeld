@@ -80,6 +80,31 @@ int main(int argc,char** argv){
             }
             std::printf("]\n");
         }
+        else if(op=="V"){
+            // Full integrated traversal trace, including root, source identity,
+            // signed surface frame and actual stored anchor points.
+            double x,y,z;int g,n;q>>x>>y>>z>>g>>n;
+            if(!q||n<1||n>3000)return 2;
+            Locomotion m;m.x=std::llround(x*micro);m.y=std::llround(y*micro);m.z=std::llround(z*micro);
+            m.ground=g;m.continuous=std::array<double,6>{x,y,z,0,0,0};
+            std::printf("[");
+            for(int i=0;i<n;++i){
+                double mx,mz;int run,jump;q>>mx>>mz>>run>>jump;if(!q)return 2;
+                advance_locomotion(s,m,Move{1,std::uint64_t(i),std::int32_t(std::lround(mx*1000)),std::int32_t(std::lround(mz*1000)),bool(run),bool(jump)});
+                std::printf("%s{\"root\":",i?",":"");print_point(m.position_metres());
+                std::printf(",\"ground\":%d,\"stamina\":%d,\"action\":",int(m.ground),m.stamina);
+                if(!m.mesh_action)std::printf("null");
+                else{
+                    const auto& a=*m.mesh_action;auto f=traversal_frame(s,m);
+                    std::printf("{\"kind\":%u,\"source\":%u,\"phase\":%.17g,\"nx\":%.17g,\"nz\":%.17g,\"along\":%.17g,\"tilt\":%.17g,\"to\":",a.kind,s.mesh.faces[a.feature-1].source,f.phase,a.nx,a.nz,a.along,a.tilt);
+                    print_point(a.to);std::printf(",\"holds\":[");
+                    for(int j=0;j<4;++j){if(j)std::printf(",");const auto& h=a.holds[j];if(!h.feature)std::printf("null");else print_point(h.point);}
+                    std::printf("]}");
+                }
+                std::printf("}");
+            }
+            std::printf("]\n");
+        }
         else if(op=="U"){
             // Ordinary movement only, with selective raw-state carry. Stop
             // at traversal entry; this does not replace the production gate.

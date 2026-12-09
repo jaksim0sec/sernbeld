@@ -46,5 +46,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T2: verify integrated source mesh traversal action and save extension (latest CI), compare full actual original Player entry, hold/step, crest and release on lab rock/curve/mesh ledge; resolve mismatch and complete source handoff/overhead/terrain/primitive planner, retry budget and host pose. Native/WASM stack gate resolved at 1d547d4; preserve 540-route and ordered collision/performance gates. Continue camera-relative input/follow/interpolation/IK after relevant dependencies."
+  "next": "SHARED-001/T2: inspect corrected mesh planner compile and full-action original Player comparison, fix first real mismatch (including source retry/memo and retained-anchor semantics), verify save/Native-WASM/legacy gates; complete coplanar/overhead/terrain/primitive traversal and actual host pose/input/follow. Preserve native 540-route and ordered collision/performance evidence."
 }
