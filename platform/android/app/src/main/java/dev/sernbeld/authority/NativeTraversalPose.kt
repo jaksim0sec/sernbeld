@@ -28,6 +28,43 @@ internal class NativeTraversalPose private constructor(private val v:DoubleArray
         return Hold(v.copyOfRange(at,at+3),v.copyOfRange(at+3,at+6),if(i<2&&kind==1&&!old)1.0 else 0.0)
     }
     private fun phase(a:Double,b:Double)=m.ease(a,b,t)
+    val key get()=listOf(v[0],v[71],v[9],v[10],v[11],v[12],v[13],v[14],v[6])
+    fun atRender(alpha:Double):NativeTraversalPose{
+        val a=v.copyOf();a[1]=(t-(1-alpha.coerceIn(0.0,1.0))/(60*v[72])).coerceIn(0.0,1.0)
+        return NativeTraversalPose(a)
+    }
+    private fun mix(a:DoubleArray,b:DoubleArray,u:Double)=m.add(a,m.add(b,a,-1.0),u)
+    private fun entry(target:DoubleArray,u:Double):DoubleArray{
+        if(v[81]==0.0)return mix(from,target,u)
+        val via=v.copyOfRange(78,81);val a=m.norm(m.add(via,from,-1.0));val b=m.norm(m.add(target,via,-1.0))
+        if(a+b<1e-12)return target.copyOf()
+        val split=a/(a+b)
+        return if(u<split)mix(from,via,m.ease(0.0,split,u)) else if(split>=1)via else mix(via,target,m.ease(split,1.0,u))
+    }
+    fun body():DoubleArray{
+        if(kind==4){
+            val lift=v[73]!=0.0;val q=mix(from,to,phase(if(lift).53 else .31,1.0));val over=v[74]
+            q[1]=from[1]+(over-from[1])*phase(0.0,if(lift).51 else .67)-(over-to[1])*phase(if(lift).91 else .75,1.0)
+            return q
+        }
+        if(kind==1){
+            val a=v.copyOfRange(75,78)
+            if(t<.25){
+                val q=entry(a,phase(if(a[1]<from[1]).06 else 0.0,.25));q[1]=from[1]+(a[1]-from[1])*phase(0.0,.10);return q
+            }
+            val q=mix(a,to,phase(.63,.92))
+            q[1]=a[1]+(v[74]-a[1])*phase(.25,.63)+(to[1]-v[74])*phase(.92,1.0);return q
+        }
+        if(kind==2&&v[81]!=0.0)return entry(to,t)
+        return mix(from,to,phase(if(kind==3).26 else 0.0,1.0))
+    }
+    fun lean():Double{
+        val old=if(previous)v[5] else 0.0
+        if(kind==1)return old*(1-phase(0.0,.25))
+        if(kind==4)return old*(1-phase(.14,.84))
+        val u=phase(if(kind==2)0.0 else .26,1.0)
+        return v[4]*u+v[5]*(1-u)
+    }
     private fun swing(a:Hold,b:Hold,u:Double,clearance:Double):Hold{
         val n=m.unit(m.add(a.normal,m.add(b.normal,a.normal,-1.0),u))
         val p=m.add(a.point,m.add(b.point,a.point,-1.0),u)
