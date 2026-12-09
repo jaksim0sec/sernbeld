@@ -46,5 +46,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T2: read the 540-route precision experiment; select a demonstrated compatible fixed-point resolution correction with backward save compatibility, then verify the unchanged 2 mm trajectory gate and Native/WASM parity. Quantization cause proven on three recorded routes (450 ticks). Original registration, broad-phase cost, traversal and user-reported host parity remain open. Preserve T5.4–7 scope."
+  "next": "SHARED-001/T2: inspect completed 540-route precision experiment on 7f8ad61; implement only evidence-backed compatible numeric correction and verify 2 mm/Native-WASM/save gates. Independently inspect broad-phase same-runner baseline and ordered native output checks, then address residual measured costs. Preserve registration, traversal, host regressions and T5 scope."
 }

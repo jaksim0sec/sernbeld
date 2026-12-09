@@ -55,6 +55,15 @@ std::optional<Contact> sweep_prim(const Prim& o,double x,double z,double y,doubl
     for(int i=0;i<20;++i){const double mid=(lo+hi)/2;if(auto p=touch(o,x+dx*mid,z+dz*mid,radius)){hi=mid;c=p;}else lo=mid;}
     Contact out;out.nx=c->nx;out.nz=c->nz;out.depth=c->depth;out.toi=hi;return out;
 }
+// Conservative XZ broad phase for immutable axis-aligned boxes. Keep a
+// margin for floating-point reconstruction of center/half-extent; never
+// use the collision skin as a broad-phase exclusion. Registration order
+// and all narrow-phase decisions for surviving boxes remain unchanged.
+bool box_may_touch(const Box& b,double minx,double minz,double maxx,double maxz){
+    constexpr double margin=1e-7;
+    return b.minx/1000.<=maxx+margin&&b.maxx/1000.>=minx-margin&&
+           b.minz/1000.<=maxz+margin&&b.maxz/1000.>=minz-margin;
+}
 Prim box_prim(const Box& b){
     Prim o;o.cx=(b.minx+b.maxx)/2000.;o.cz=(b.minz+b.maxz)/2000.;o.hx=(b.maxx-b.minx)/2000.;o.hz=(b.maxz-b.minz)/2000.;o.bot=b.miny/1000.;o.top=b.maxy/1000.;return o;
 }
@@ -264,6 +273,7 @@ std::optional<Contact> interior(const Scene& s,std::size_t k,double x,double z,d
 std::vector<Contact> contacts(const Scene& s,double x,double z,double y,double radius,double height,const double* from){
     std::vector<Contact> out;
     for(size_t i=0;i<s.boxes.size();++i){
+        if(!box_may_touch(s.boxes[i],x-radius,z-radius,x+radius,z+radius))continue;
         auto o=box_prim(s.boxes[i]);if(o.top<=y+skin||o.bot>=y+height-skin)continue;
         if(auto c=touch(o,x,z,radius)){Contact h;h.nx=c->nx;h.nz=c->nz;h.depth=c->depth;h.collider={Kind::box,std::uint32_t(i)};out.push_back(h);}
     }
@@ -329,7 +339,14 @@ std::vector<Contact> boundary_sweep(const Scene& s,double x,double z,double y,do
 std::vector<Contact> static_sweep(const Scene& s,double x,double z,double y,double dx,double dz,double radius,double height){
     if(std::hypot(dx,dz)<1e-9)return {};
     std::vector<Contact> hits;
-    for(size_t i=0;i<s.boxes.size();++i)if(auto c=sweep_prim(box_prim(s.boxes[i]),x,z,y,dx,dz,radius,height)){c->collider={Kind::box,std::uint32_t(i)};hits.push_back(*c);}
+    const double minx=std::min(x,x+dx)-radius,minz=std::min(z,z+dz)-radius;
+    const double maxx=std::max(x,x+dx)+radius,maxz=std::max(z,z+dz)+radius;
+    for(size_t i=0;i<s.boxes.size();++i){
+        if(!box_may_touch(s.boxes[i],minx,minz,maxx,maxz))continue;
+        if(auto c=sweep_prim(box_prim(s.boxes[i]),x,z,y,dx,dz,radius,height)){
+            c->collider={Kind::box,std::uint32_t(i)};hits.push_back(*c);
+        }
+    }
     if(hits.empty())return hits;
     std::stable_sort(hits.begin(),hits.end(),[](const Contact& a,const Contact& c){return a.toi<c.toi;});
     std::vector<Contact> out;for(auto& h:hits)if(h.toi<=hits[0].toi+1e-6)out.push_back(h);
@@ -358,6 +375,7 @@ double ceiling(const Scene& s,double x,double z,double y,double target,double ra
     // Box sampleCeiling: limit shrinks to each successive blocking underside.
     double limit=target;std::optional<double> box;
     for(const auto& b:s.boxes){
+        if(!box_may_touch(b,x-radius,z-radius,x+radius,z+radius))continue;
         auto o=box_prim(b);
         if(o.bot<y+height-skin||o.bot>limit+height||!touch(o,x,z,radius))continue;
         box=o.bot;limit=o.bot-height-skin;

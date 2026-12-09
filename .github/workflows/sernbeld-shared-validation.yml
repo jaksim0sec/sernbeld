@@ -233,12 +233,22 @@ jobs:
         run: |
           cmake -S . -B native/shared-runtime/build/collision-native -DCMAKE_BUILD_TYPE=Release
           cmake --build native/shared-runtime/build/collision-native --target collision_probe --parallel
-      - name: Independent collision regression and timing
+      - name: Independent collision regression and same-runner baseline timing
         run: |
           set -euo pipefail
           b=native/shared-runtime/build/collision-native
+          # Only replace the changed translation unit; identical other sources,
+          # compiler flags, machine and fixture for baseline and candidate.
+          git fetch --no-tags --depth=1 origin 7f8ad6109d2223105b2e5ac61ec235951c079241
+          git show 7f8ad6109d2223105b2e5ac61ec235951c079241:game/world/world_collision.cpp > "$b/world_collision_baseline.cpp"
+          c++ -std=c++17 -O3 -DNDEBUG -I. -fno-fast-math -ffp-contract=off -c "$b/world_collision_baseline.cpp" -o "$b/world_collision_baseline.o"
           c++ -std=c++17 -O2 -I. -fno-fast-math -ffp-contract=off tests/shared-runtime/collision-regression.cpp "$b/libsernbeld_authority.a" -o "$b/collision_regression"
+          c++ -std=c++17 -O2 -I. -fno-fast-math -ffp-contract=off tests/shared-runtime/collision-regression.cpp "$b/world_collision_baseline.o" "$b/libsernbeld_authority.a" -o "$b/collision_regression_baseline"
+          c++ -std=c++17 -O3 -DNDEBUG -DSB_LOCOMOTION_DIAGNOSTICS -I. -fno-fast-math -ffp-contract=off tests/shared-runtime/collision_probe.cpp game/world/locomotion.cpp "$b/world_collision_baseline.o" "$b/libsernbeld_authority.a" -o "$b/collision_probe_baseline"
+          "$b/collision_regression_baseline" | tee "$b/regression-baseline.txt"
           "$b/collision_regression" | tee "$b/regression.txt"
+          diff <(grep -v '^BENCH ' "$b/regression-baseline.txt") <(grep -v '^BENCH ' "$b/regression.txt")
+          echo "SB_BASELINE_PROBE=$b/collision_probe_baseline" >> "$GITHUB_ENV"
       - name: Original WorldCollision, trajectory diagnostics and precision experiment
         run: |
           set -uo pipefail
@@ -246,13 +256,13 @@ jobs:
           c=native/shared-runtime/build/authority-content
           status=0
           node tests/shared-runtime/trajectory-diagnostic.mjs "$b/collision_probe" "$c" 2>&1 | tee "$b/trajectory-diagnostic.txt" || status=1
-          node tests/shared-runtime/trajectory-precision.mjs "$b/collision_probe" "$c" 2>&1 | tee "$b/trajectory-precision.txt" || status=1
           for seed in 0x5eed1234 0x51a7e 0x9e3779b9; do
             SB_SEED="$seed" SB_QUERIES=20000 node tests/shared-runtime/world-collision-conformance.mjs "$b/collision_probe" "$c" 2>&1 | tee "$b/query-$seed.txt" || status=1
           done
           for seed in 0x51a7e 0x5eed1234 0x9e3779b9; do
             SB_SEED="$seed" SB_ROUTES=60 node tests/shared-runtime/locomotion-conformance.mjs "$b/collision_probe" "$c" 2>&1 | tee "$b/trajectory-$seed.txt" || status=1
           done
+          node tests/shared-runtime/trajectory-precision.mjs "$b/collision_probe" "$c" 2>&1 | tee "$b/trajectory-precision.txt" || status=1
           exit "$status"
       - uses: actions/upload-artifact@v4
         if: always()

@@ -13,7 +13,19 @@ const scenes=names.length?names:['synthetic','lab','starter'];
 let seed=Number(process.env.SB_SEED??0x5eed1234)>>>0||1;
 const rand=()=>{seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;return (seed>>>0)/4294967296;};
 const between=(a,b)=>a+(b-a)*rand();
-const run=(scene,lines)=>execFileSync(probe,[scene],{input:lines.join('\n')+'\n',maxBuffer:1<<28}).toString().trim().split('\n');
+const run=(scene,lines)=>{
+  const options={input:lines.join('\n')+'\n',maxBuffer:1<<28};
+  const result=execFileSync(probe,[scene],options).toString();
+  if(process.env.SB_BASELINE_PROBE){
+    const baseline=execFileSync(process.env.SB_BASELINE_PROBE,[scene],options).toString();
+    if(result!==baseline){
+      const a=baseline.split('\n'),b=result.split('\n'),i=a.findIndex((v,j)=>v!==b[j]);
+      throw Error('ordered native baseline mismatch '+scene+' command '+i+' '+lines[i]+'\nBASE '+a[i]+'\nCAND '+b[i]);
+    }
+    if(lines[0]!=='dump')console.log('PASS byte-exact ordered native baseline',scene,lines.length);
+  }
+  return result.trim().split('\n');
+};
 const close=(a,b,eps=1e-6)=>Math.abs(a-b)<=eps*Math.max(1,Math.abs(a),Math.abs(b));
 const summary={};
 for(const name of scenes){
