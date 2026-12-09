@@ -5,6 +5,7 @@ import {mkdirSync,writeFileSync,readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {serneldProfiles,serneldRanks,serneldGroupSites,placeSerneldGroup,serneldInspectionPoint,createSerneldItems,serneldCombatActions} from '../../src/core/serneld-content.js';
 import {skillFragments,fragmentStaminaCost} from '../../src/core/skill-fragments.js';
+import {createTrainingDefinitions} from '../../src/entities/character/training-weapons.js';
 const mm=x=>Math.round(x*1000),ticks=x=>Math.ceil(x*60),units=x=>Math.round(x*120);
 const hash=x=>createHash('sha256').update(x).digest('hex');
 export function prepareEncounter(d,game,base){
@@ -84,6 +85,17 @@ export function prepareEncounter(d,game,base){
  const group=[...solo];group[0]=['SBSCENE7',groupIdentity,glb.length,0].join(' ');
  group.push('SBROSTER1 '+others.length,...others.map(a=>[JSON.stringify(a.identity),...a.position,a.health,a.speed,a.range,a.power,a.height,a.radius,a.opening,a.contact,a.duration,a.cooldown].join(' ')));
  writeFileSync(new URL('scene.txt',groupOut),group.join('\n')+'\n');
+ // An isolated equipped version of the same original group, with a distinct
+ // content identity. This is not an inventory grant or a new item definition.
+ const wand=createTrainingDefinitions().training_wand;
+ const equipped={...groupMeta,equipment:{id:'training_wand',profile:1,power:units(wand.dmg),reach:mm(wand.reach),asset:wand.asset}};
+ const wandIdentity=hash(JSON.stringify(equipped)),wandOut=new URL('encounter-wand/',base);
+ mkdirSync(wandOut,{recursive:true});writeFileSync(new URL('world.glb',wandOut),glb);
+ writeFileSync(new URL('scene.json',wandOut),JSON.stringify({...equipped,identity:wandIdentity},null,2));
+ const equippedScene=[...group];equippedScene[0]=['SBSCENE7',wandIdentity,glb.length,0].join(' ');
+ equippedScene[7]=['SBENCOUNTER1',JSON.stringify(e.identity),...e.position,...e.bounds,e.health,e.speed,e.range,e.power,e.height,e.opening,e.contact,e.duration,e.cooldown,units(wand.dmg),mm(wand.reach),e.playerCost,e.playerContact,e.playerDuration].join(' ');
+ equippedScene.push('SBEQUIP1 1');writeFileSync(new URL('scene.txt',wandOut),equippedScene.join('\n')+'\n');
+ console.log('PASS original equipped wand fixture',wand.asset);
  console.log('PASS original group roster export',e.identity,...others.map(a=>a.identity));
  console.log('PASS original source encounter export',e.identity,placement.id,motion.id);
 }

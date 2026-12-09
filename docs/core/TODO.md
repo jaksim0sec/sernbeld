@@ -140,4 +140,4 @@
 - [x] [SHARED-001/T3](../tasks/active/SHARED-001.md): 원본 시설·주민·실내·지역 자원 수명 연결. 실제 이름별 모델/실내 detail GPU 검증 및 지역 범위, 원본 없는 길드 실내 별도 제작 판단. M4 경제는 별도.
 
 - [x] [SHARED-001/T4](../tasks/active/SHARED-001.md): 생활형 수직 슬라이스의 명시 범위 및 6/6 CI 통과([48046278692](https://github.com/jaksim0sec/sernbeld/actions/runs/48046278692)). 전체 동적 스케줄러·직업 이식 및 정식 숙련 밸런스는 별도 잔여.
-- [ ] [SHARED-001/T5](../tasks/active/SHARED-001.md#t5--combat-vertical-slice-m5): 공용 전투 수직 슬라이스. T5.1~3 원본 스킬/접촉·그룹·회피·플레이어 피격 및 양 호스트 6/6 PASS. T5.4 방향 고정/접근/다단계 재조준 및 저장 Native/WASM PASS, 양 호스트 검증 대기; 무기별 실행 미완. T5.5 적 반응, T5.6 원본 표현, T5.7 실제 월드 및 최종 통합.
+- [ ] [SHARED-001/T5](../tasks/active/SHARED-001.md#t5--combat-vertical-slice-m5): 공용 전투 수직 슬라이스. T5.1~4 방향 조준·접근 및 양 호스트 6/6 PASS. T5.4 첫 원본 장착 마법 Nova/Thunder 실행·저장 구현, 검증 대기. 원본 루트 모션/표현·장착 연동·기타 핸들러 미완. T5.5 적 반응, T5.6 표현, T5.7 실제 월드.

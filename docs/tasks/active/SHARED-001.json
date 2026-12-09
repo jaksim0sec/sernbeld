@@ -46,5 +46,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T5.4: verify directional authority and actual host aimed cast/restore; then register original weapon-specific execution handlers without replacing authored action semantics. T5.5 enemy behavior, T5.6 presentation, T5.7 actual world/final gate remain."
+  "next": "SHARED-001/T5.4: verify authored Nova/Thunder original source compilation and actual group execution/replay, finish authored root/ground cue and equip/host integration, then other registered handlers. T5.5–7 remain."
 }

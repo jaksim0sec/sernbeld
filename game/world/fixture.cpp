@@ -178,6 +178,11 @@ bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
                 e.others.push_back(std::move(a));s.economy.additional_reward_owners.push_back(encounter_actor+1+i);
             }
         }
+        in>>std::ws;
+        if(!in.eof()){
+            // Dedicated source-equipment preview. No host can alter this loadout.
+            if(!(in>>extension>>e.equipment)||extension!="SBEQUIP1"||e.equipment!=training_wand_profile)return fail(__LINE__);
+        }
     }
     in>>std::ws;if(!in.eof()) return fail(__LINE__);
     out=std::move(s);return true;

@@ -1,7 +1,7 @@
-import {writeFileSync} from 'node:fs';
+import {readFileSync,writeFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {compileSkill,validateSkill} from '../../src/core/skill-engine.js';
-import {skillFragments} from '../../src/core/skill-fragments.js';
+import {skillFragments,playerMotionDuration} from '../../src/core/skill-fragments.js';
 const out=new URL('../../native/shared-runtime/build/authority-content/skill-plan-vectors.txt',import.meta.url);
 const f=skillFragments.get('thrust');assert.deepEqual(f.timing,{mode:'procedural',start:.3,interval:.45,recovery:.25});assert.equal(f.staminaBase,8);
 const cases=[],actor=(control=0,stamina=100,mana=100)=>({physicalControl:control,magicControl:0,stamina,mana,maxMana:100});
@@ -28,3 +28,22 @@ add(actor(0),4,[block(50,1,1,1,0),block(50,1,1,1,0)]);
 add(actor(0),4,[{...block(100,1,1,1),action:'sword.slash'}]);
 writeFileSync(out,cases.length+'\n'+cases.join('\n')+'\n');
 console.log('PASS generated',cases.length,'original skill compiler conformance cases');
+
+const records=JSON.parse(readFileSync(new URL('../../assets/motions/claude-v1/combat.json',import.meta.url),'utf8'));
+const props=readFileSync(new URL('../../src/entities/character/gesture-props.js',import.meta.url),'utf8');
+const nova=props.slice(props.indexOf("block('nova',"),props.indexOf("block('nova',")+3500);
+assert(nova.includes("t: 0.41")&&nova.includes("radius:1.6+1.4*m")&&props.includes('thunderStrike=.42')&&props.includes('radius:1.2+m'));
+const context={weaponType:'wand',motionRegistry:new Map(records.map(r=>[r.id,r])),canExecute:f=>['wand.nova','wand.thunder','thrust'].includes(f.id)};
+const rows=[];
+for(const action of ['wand.nova','wand.thunder'])for(const mana of [0,1,9,25,100])for(const speed of [.75,1]){
+ const config={discipline:'physical',manaInjection:mana,actions:[{action,share:100,repeat:1,speed,power:1,slot:0}]};
+ const validation=validateSkill(config,actor(),context);const id=action==='wand.nova'?2:3;
+ const row=[id,mana,speed*4,+validation.ok];
+ if(validation.ok){const p=compileSkill(config,actor(),context),release=id===2?.41:.42;
+  assert.equal(p.steps[0].at,0);
+  row.push(Math.ceil(p.duration*60-1e-9),Math.ceil(release/speed*60-1e-9),p.cost.stamina,p.cost.mana,Math.min(3,.5+mana/25));
+ }
+ rows.push(row.join(' '));
+}
+writeFileSync(new URL('authored-area-vectors.txt',out),rows.length+'\n'+rows.join('\n')+'\n');
+console.log('PASS source authored area compiler / event vectors',rows.length);

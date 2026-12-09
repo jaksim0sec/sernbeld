@@ -68,7 +68,7 @@ double EncounterState::visual_phase(std::uint64_t tick,const EncounterDefinition
     // pose at that boundary. Gameplay release still comes only from plan.at.
     const SkillStage* active=nullptr;unsigned begin=0,finish=0;
     for(const auto& stage:plan.stages){
-        const auto& catalog=encounter_skill_catalog();
+        const auto& catalog=encounter_skill_catalog(d.equipment);
         const auto it=std::find_if(catalog.begin(),catalog.end(),[&](auto f){return f.id==stage.fragment;});
         if(it==catalog.end())continue;
         const unsigned wind=(it->start_ms*240+stage.speed*1000-1)/(stage.speed*1000);
@@ -103,7 +103,7 @@ bool EncounterState::read(std::istream& in,const EncounterDefinition& d,std::uin
         if(!next.player_start||!(in>>c.count>>c.mana>>c.last_only)||!c.count||c.count>3)return false;
         for(unsigned i=0;i<c.count;++i){auto& b=c.blocks[i];if(!(in>>b.fragment>>b.share>>b.repeat>>b.speed>>b.power>>b.slot>>b.nature))return false;}
         // Current player profile has source-default physical control zero.
-        auto plan=compile_skill(c,{100,100,100,0},encounter_skill_catalog());
+        auto plan=compile_skill(c,{100,100,100,0},encounter_skill_catalog(d.equipment));
         if(!plan||next.paid_mana!=int(c.mana)*resource_unit||
            !valid_phase(next.player_start,next.player_resolved,tick,plan->stages.front().at,plan->duration))return false;
         next.plan=std::move(*plan);
@@ -159,29 +159,51 @@ bool Session::encounter_allowed(Id actor,std::uint64_t tick,Id target,unsigned o
 }
 void Session::begin_aim_stage(AimInput input,unsigned stage){
     auto& a=aim_;const auto& d=scene_.encounter;const auto* p=find(player_id);if(!p)return;
-    a.stage=stage;a.set_direction(input.x,input.y,input.z);a.begin_glide(0,0);
+    a.stage=stage;a.set_direction(input.x,input.y,input.z);a.begin_glide(0,0);a.clear_mark();
+    const auto& skill=encounter_.plan.stages[stage];const bool targeted=skill.fragment==thunder_fragment;
+    const bool melee=skill.fragment==1||skill.fragment==nova_fragment;
     const Id preferred=a.target;a.target=0;cast_target_=0;
-    if(!input.assist)return;
-    const auto origin=point(*p,1.32);const double reach=d.player_range/1000.;
+    const auto origin=point(*p,skill.fragment==1?1.32:.9);const double reach=d.player_range/1000.;
+    const double range=targeted?14.:reach+3.2;
+    const double angle=targeted?38.:75.;
     std::vector<CombatBody> candidates;
-    for(Id id=encounter_actor;id<d.roster_end();++id)if(const auto* e=encounter_enemy(id);e&&e->alive){
+    if(input.assist)for(Id id=encounter_actor;id<d.roster_end();++id)if(const auto* e=encounter_enemy(id);e&&e->alive){
         const auto& def=*d.definition(id);const auto b=preview_body(*e,def.height/1000.,def.radius/1000.);
         CombatPoint delta{b.feet[0]-origin[0],b.feet[1]+b.height*.52-origin[1],b.feet[2]-origin[2]};
         const double length=std::hypot(std::hypot(delta[0],delta[1]),delta[2]);
-        if(length>reach+3.2+b.radius+3)continue;
+        if(length>range+b.radius+3)continue;
         if(length>.05){auto u=delta;for(auto& v:u)v/=length;if(camera_ray(scene_,origin,u,length)<length-.04-b.radius)continue;}
         candidates.push_back(b);
     }
-    const auto target=select_combat_target(candidates,origin,{double(input.x),0,double(input.z)},reach+3.2,75,2,preferred);
-    if(!target)return;
-    const double dx=target->point[0]-origin[0],dy=target->point[1]-origin[1],dz=target->point[2]-origin[2],flat=std::hypot(dx,dz);
-    a.target=cast_target_=target->id;a.set_direction(dx,dy,dz);
-    const double distance=approach_distance(target->distance,reach);
-    if(flat>1e-6&&distance>0)a.begin_glide(dx/flat*distance,dz/flat*distance);
+    const auto target=select_combat_target(candidates,origin,{double(input.x),0,double(input.z)},range,angle,2,preferred);
+    if(target){
+        const double dx=target->point[0]-origin[0],dy=target->point[1]-origin[1],dz=target->point[2]-origin[2],flat=std::hypot(dx,dz);
+        a.target=cast_target_=target->id;a.set_direction(dx,dy,dz);
+        // Source authored melee glide subtracts the forward root endpoint.
+        const double distance=approach_distance(target->distance,reach)-(skill.fragment==nova_fragment?.04:0.);
+        if(melee&&flat>1e-6&&distance>0)a.begin_glide(dx/flat*distance,dz/flat*distance);
+    }
+    if(targeted){
+        // Source Thunder ground placement: acquired feet or forward fallback,
+        // clipped by the world ray with the source .06 clearance.
+        double dx=a.direction.x,dz=a.direction.z,n=std::hypot(dx,dz);
+        if(n<1e-6){dx=0;dz=1;n=1;}
+        const double reach=2.6+.3*authored_mana_scale(skill.mana);
+        auto to=target?target->feet:CombatPoint{origin[0]+dx/n*reach,0,origin[2]+dz/n*reach};
+        to[0]=std::clamp(to[0],d.minx/1000.,d.maxx/1000.);
+        to[2]=std::clamp(to[2],d.minz/1000.,d.maxz/1000.);
+        to[1]=terrain_at(scene_,to[0],to[2]).height+.8;
+        auto from=point(*p,.9);CombatPoint ray{to[0]-from[0],to[1]-from[1],to[2]-from[2]};
+        const double length=std::hypot(std::hypot(ray[0],ray[1]),ray[2]);
+        if(length>1e-6){for(auto& v:ray)v/=length;const double clipped=std::clamp(camera_ray(scene_,from,ray,length)-.06,0.,length);
+            to[0]=from[0]+ray[0]*clipped;to[2]=from[2]+ray[2]*clipped;}
+        a.ground_mark=true;a.mark_x=std::lround(to[0]*1000);a.mark_z=std::lround(to[2]*1000);
+        a.mark_y=std::lround((terrain_at(scene_,to[0],to[2]).height+.825)*1000);
+    }
 }
 bool Session::start_aimed_skill(Id actor,std::uint64_t tick,const SkillConfig& config,AimInput input){
     if(!can_cast(actor,tick)||encounter_.player_start||!input.valid())return false;
-    auto plan=compile_skill(config,{unsigned(movement_.stamina/resource_unit),unsigned(vitals_.mana()/resource_unit),100,0},encounter_skill_catalog());
+    auto plan=compile_skill(config,{unsigned(movement_.stamina/resource_unit),unsigned(vitals_.mana()/resource_unit),100,0},encounter_skill_catalog(scene_.encounter.equipment));
     if(!plan||!spend_skill(plan->mana*resource_unit,plan->stamina*resource_unit))return false;
     auto& c=encounter_;c.config=config;c.plan=std::move(*plan);c.player_start=tick_+1;c.player_resolved=false;c.paid_mana=config.mana*resource_unit;
     aim_={};aim_.active=true;begin_aim_stage(input,0);return true;
@@ -198,7 +220,7 @@ void Session::advance_aim(Move m){
         const bool held=std::hypot(double(m.x),double(m.z))>300;
         if(a.has_pending){auto input=a.pending;a.pending={};a.has_pending=false;begin_aim_stage(input,a.stage+1);}
         else if(held)begin_aim_stage({m.x*1000,0,-m.z*1000,true},a.stage+1);
-        else{++a.stage;a.begin_glide(0,0);}
+        else{auto input=a.direction;begin_aim_stage(input,a.stage+1);}
     }
     // The cast owns horizontal locomotion. A glide is a bounded displacement,
     // not an artificial sprint or enlarged contact shape.
@@ -276,15 +298,22 @@ void Session::encounter_tick(){
                     for(Id id=encounter_actor;id<d.roster_end();++id)if(auto e=encounter_enemy(id);e&&e->alive){
                         const auto& def=*d.definition(id);bodies.push_back(preview_body(*e,def.height/1000.,def.radius/1000.));
                     }
-                    Id hit=0;
-                    if(aim_.active){
+                    std::vector<Id> hit_ids;
+                    if(aim_.active&&s.fragment!=1){
+                        const double m=authored_mana_scale(s.mana);CombatPoint origin{};double radius=0;
+                        if(s.fragment==nova_fragment){
+                            const auto& dir=aim_.direction;const auto n=std::hypot(double(dir.x),double(dir.z));
+                            origin=point(*player,.83);if(n>1e-6){origin[0]+=.1*dir.x/n;origin[2]+=.1*dir.z/n;}radius=1.6+1.4*m;
+                        }else if(s.fragment==thunder_fragment&&aim_.ground_mark){origin={aim_.mark_x/1000.,aim_.mark_y/1000.,aim_.mark_z/1000.};radius=1.2+m;}
+                        if(radius>0){for(const auto& h:area_contacts(origin,radius,1.1,bodies,scene_ray(scene_)))hit_ids.push_back(h.id);}
+                    }else if(aim_.active){
                         const auto origin=point(*player,1.32);auto to=origin;
                         const auto& dir=aim_.direction;const double reach=d.player_range/1000.;
                         to[0]+=dir.x/1000000.*reach;to[1]+=dir.y/1000000.*reach;to[2]+=dir.z/1000000.*reach;
                         const auto hits=segment_contacts(origin,to,.12,bodies,scene_ray(scene_));
-                        if(!hits.empty())hit=hits.front().id;
-                    }else hit=thrust_contact(scene_,*player,*aim,d,bodies);
-                    if(hit){
+                        if(!hits.empty())hit_ids.push_back(hits.front().id);
+                    }else if(auto hit=thrust_contact(scene_,*player,*aim,d,bodies))hit_ids.push_back(hit);
+                    for(Id hit:hit_ids){
                         auto& state=*mutable_enemy_state(hit);
                         const auto power=attack_power(d.player_power*s.power/4,s.mana*resource_unit,10,vitals_.momentum());
                         const auto result=power?damage_result(*power,state.health,d.definition(hit)->health):std::nullopt;

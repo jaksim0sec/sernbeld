@@ -374,6 +374,57 @@ int main(int argc,char** argv) {
         CHECK(!resumed.restore(corrupt)&&resumed.save()==collected);
         std::cout<<"PASS source encounter / paid action / defeat / canonical drop pickup / exact replay\n";
     }
+    {
+        std::ifstream v(std::string(argv[1])+"/authored-area-vectors.txt");
+        if(v){
+            unsigned n;CHECK(bool(v>>n)&&n==20);
+            for(unsigned i=0;i<n;++i){
+                unsigned fragment,mana,speed;bool valid;CHECK(bool(v>>fragment>>mana>>speed>>valid));
+                auto cfg=single_thrust(mana);cfg.blocks[0].fragment=fragment;cfg.blocks[0].speed=speed;
+                CHECK(!compile_skill(cfg,{100,100,100,0},encounter_skill_catalog()));
+                auto plan=compile_skill(cfg,{100,100,100,0},encounter_skill_catalog(training_wand_profile));
+                CHECK(bool(plan)==valid);
+                if(valid){unsigned duration,release,sp,mp;double scale;CHECK(bool(v>>duration>>release>>sp>>mp>>scale));
+                    CHECK(plan->duration==duration&&plan->stages[0].begin==0&&plan->stages[0].at==release&&plan->stamina==sp&&plan->mana==mp&&std::abs(authored_mana_scale(mana)-scale)<1e-9);}
+            }v>>std::ws;CHECK(v.eof());
+        }
+    }
+    if(std::ifstream(std::string(argv[1])+"/encounter-wand/scene.txt").good()){
+        Scene field;std::ifstream fs(std::string(argv[1])+"/encounter-wand/scene.txt"),fg(std::string(argv[1])+"/encounter-wand/world.glb",std::ios::binary);
+        CHECK(read_scene(fs,field)&&validate_glb(fg,field.asset_bytes)&&field.encounter.equipment==training_wand_profile);
+        for(unsigned fragment:{nova_fragment,thunder_fragment}){
+            Session live(field,42,91),replay(field,0,0);auto cfg=single_thrust(25);cfg.blocks[0].fragment=fragment;
+            auto rejected=cfg;rejected.mana=0;auto before=live.save();
+            CHECK(!live.start_aimed_skill(player_id,0,rejected,{1000000,0,0,true})&&live.save()==before);
+            bool started=false;
+            for(unsigned i=0;i<1200&&!started;++i){
+                auto p=live.find(player_id);auto target=live.encounter_enemy();double dx=target->x-p->x,dz=target->z-p->z,n=std::hypot(dx,dz);
+                // Stay within original area and ensure both group actors have
+                // approached; do not teleport or modify their health.
+                auto second=live.encounter_enemy(5);const double n2=std::hypot(double(second->x)-p->x,double(second->z)-p->z);
+                if(n<2200&&n2<2600&&n>500){
+                    auto trial=live;
+                    if(trial.start_aimed_skill(player_id,trial.tick(),cfg,{int(std::lround(dx/n*1e6)),0,int(std::lround(dz/n*1e6)),true})&&trial.aim().target){
+                        live=std::move(trial);started=true;break;
+                    }
+                }
+                auto axis=[&](double x){return n>0?std::int32_t(std::lround(x/n*1000)):0;};
+                CHECK(live.step({player_id,live.tick(),n>1700?axis(dx):0,n>1700?axis(-dz):0,false})==Result::accepted);
+            }
+            CHECK(started&&live.aim().ground_mark==(fragment==thunder_fragment));
+            const auto initial=live.save();CHECK(replay.restore(initial)&&replay.save()==initial);
+            const auto plan=live.encounter().plan;auto hp4=live.enemy_state(4)->health,hp5=live.enemy_state(5)->health;
+            for(unsigned i=1;i<=plan.duration;++i){
+                CHECK(live.step({player_id,live.tick(),0,0,false})==Result::accepted);
+                CHECK(replay.step({player_id,replay.tick(),0,0,false})==Result::accepted);
+                CHECK(live.save()==replay.save());
+                if(i<plan.stages[0].at)CHECK(live.enemy_state(4)->health==hp4&&live.enemy_state(5)->health==hp5);
+                if(i==plan.stages[0].at){CHECK(live.enemy_state(4)->health<hp4&&live.enemy_state(5)->health<hp5);auto s=live.save();CHECK(replay.restore(s)&&replay.save()==s);}
+            }
+            CHECK(!live.aim().active&&!live.encounter().player_start);
+        }
+        std::cout<<"PASS equipped original Nova and Thunder multi-actor contact / cost / replay\n";
+    }
     if(std::ifstream(std::string(argv[1])+"/encounter-group/scene.txt").good()){
         Scene group;std::ifstream fs(std::string(argv[1])+"/encounter-group/scene.txt"),fg(std::string(argv[1])+"/encounter-group/world.glb",std::ios::binary);
         CHECK(read_scene(fs,group)&&validate_glb(fg,group.asset_bytes));

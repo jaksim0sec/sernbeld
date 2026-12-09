@@ -5,12 +5,17 @@ namespace sb {
 namespace {
 unsigned ceil_div(unsigned n,unsigned d){return (n+d-1)/d;}
 }
-const std::vector<SkillFragment>& encounter_skill_catalog(){
+const std::vector<SkillFragment>& encounter_skill_catalog(unsigned equipment){
     // Current registered procedural executor only. Source conformance fixture
     // checks these definitions against skill-fragments.js / skill-engine.js.
     static const std::vector<SkillFragment> catalog{{1,8,300,450,250,0}};
-    return catalog;
+    // Source authored duration = Recover start + remainder / 1.25.
+    // At is the effect release event; begin is the original runner's step.
+    // Interval and start+recovery both equal the compressed clip duration.
+    static const std::vector<SkillFragment> wand{{1,8,300,450,250,0},{nova_fragment,8,410,1284,874,1},{thunder_fragment,8,420,1160,740,1}};
+    return equipment==training_wand_profile?wand:catalog;
 }
+double authored_mana_scale(unsigned mana){return mana?std::min(3.,.5+mana/25.):0.;}
 SkillConfig single_thrust(unsigned mana){
     SkillConfig c;c.count=1;c.mana=mana;c.blocks[0]={1,100,1,4,4,0,0};return c;
 }

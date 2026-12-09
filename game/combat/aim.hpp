@@ -29,6 +29,9 @@ struct AimCast {
     Id target=0;
     int glide_x=0,glide_z=0; // micrometres
     unsigned duration_us=0;
+    bool ground_mark=false;
+    int mark_x=0,mark_y=0,mark_z=0; // millimetres, committed area center
+    void clear_mark(){ground_mark=false;mark_x=mark_y=mark_z=0;}
     void set_direction(double x,double y,double z){
         const auto n=std::hypot(std::hypot(x,y),z);
         if(n>1e-9)direction={int(std::lround(x/n*1000000)),int(std::lround(y/n*1000000)),int(std::lround(z/n*1000000)),false};
@@ -50,6 +53,7 @@ struct AimCast {
         return {glide_x/1000000.*f,glide_z/1000000.*f};
     }
     bool valid()const{
+        if((!ground_mark&&(mark_x||mark_y||mark_z))||(ground_mark&&(std::abs(double(mark_x))>1000000||std::abs(double(mark_z))>1000000||mark_y<-1000000||mark_y>1000000)))return false;
         if(!active||!direction.valid()||direction.assist||stage>=9||elapsed>15||
            (has_pending?!pending.valid():(pending.x||pending.y||pending.z||pending.assist)))return false;
         const double n=std::hypot(std::hypot(double(direction.x),double(direction.y)),double(direction.z));
@@ -61,14 +65,17 @@ struct AimCast {
             elapsed<=unsigned(std::ceil(duration_us*60./1000000.));
     }
     void write(std::ostream& o)const{
-        if(active)o<<"SBAIM1 "<<stage<<" "<<target<<" "<<direction.x<<" "<<direction.y<<" "<<direction.z<<" "
+        if(active)o<<(ground_mark?"SBAIM2 ":"SBAIM1 ")<<stage<<" "<<target<<" "<<direction.x<<" "<<direction.y<<" "<<direction.z<<" "
           <<glide_x<<" "<<glide_z<<" "<<duration_us<<" "<<elapsed<<" "<<has_pending<<" "
-          <<pending.x<<" "<<pending.y<<" "<<pending.z<<" "<<pending.assist<<"\n";
+          <<pending.x<<" "<<pending.y<<" "<<pending.z<<" "<<pending.assist;
+        if(active){if(ground_mark)o<<" "<<mark_x<<" "<<mark_y<<" "<<mark_z;o<<"\n";}
     }
-    bool read(std::istream& in){
+    bool read(std::istream& in,bool marked=false){
         AimCast a;a.active=true;
         if(!(in>>a.stage>>a.target>>a.direction.x>>a.direction.y>>a.direction.z>>a.glide_x>>a.glide_z>>a.duration_us>>a.elapsed
-             >>a.has_pending>>a.pending.x>>a.pending.y>>a.pending.z>>a.pending.assist)||!a.valid())return false;
+             >>a.has_pending>>a.pending.x>>a.pending.y>>a.pending.z>>a.pending.assist))return false;
+        a.ground_mark=marked;if(marked&&!(in>>a.mark_x>>a.mark_y>>a.mark_z))return false;
+        if(!a.valid())return false;
         *this=a;return true;
     }
 };

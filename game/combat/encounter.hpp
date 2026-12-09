@@ -21,6 +21,8 @@ struct EncounterDefinition : EncounterActorDefinition {
     std::vector<EncounterActorDefinition> others;
     std::int32_t player_power=0,player_range=0,player_cost=0;
     std::uint32_t player_contact=0,player_duration=0;
+    // Immutable preview loadout; production inventory integration remains separate.
+    unsigned equipment=0;
     bool enabled()const{return !identity.empty();}
     Id roster_end()const{return enabled()?encounter_actor+1+others.size():encounter_actor;}
     const EncounterActorDefinition* definition(Id id)const{

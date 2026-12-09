@@ -988,7 +988,7 @@
       "migration": {
         "existing": "src/core/serneld-content.js; src/core/serneld-runtime.js; src/core/skill-fragments.js",
         "action": "계승",
-        "state": "Source group, dodge and player reaction verified across hosts. T5.4 directional execution and approach implemented; direct Native/WASM gate passed, dual-host gates pending. Legacy target-at-contact path remains for compatibility. Weapon handlers, enemy reactions, full pose/effect and world integration remain."
+        "state": "Directional execution and both-host gates PASS; first equipped authored area handlers Nova and Thunder implemented with direct source and group test pending. Root/pose/effects, inventory equipment and other handlers remain."
       },
       "trace": {
         "task": "SHARED-001",
@@ -1037,8 +1037,13 @@
         },
         {
           "criterion": "Committed source aim / bounded swept approach / stage redirect / canonical replay / dual-host input",
+          "result": "PASS",
+          "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/48210335944"
+        },
+        {
+          "criterion": "Source equipped authored Nova and Thunder timing / multiple actor contacts / exact replay",
           "result": "NOT RUN",
-          "evidence": "tests/shared-runtime/authority.cpp; tests/shared-runtime/authority-browser.mjs; PreviewSmoke.java"
+          "evidence": "tests/shared-runtime/skill-plan-oracle.mjs; tests/shared-runtime/authority.cpp"
         }
       ]
     }

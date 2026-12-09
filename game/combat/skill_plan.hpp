@@ -29,5 +29,9 @@ struct SkillPlan {
 };
 std::optional<SkillPlan> compile_skill(const SkillConfig&,const SkillActor&,const std::vector<SkillFragment>&);
 SkillConfig single_thrust(unsigned mana);
-const std::vector<SkillFragment>& encounter_skill_catalog();
+// Stable IDs: 1 procedural thrust; 2 authored Nova; 3 authored Thunder.
+// A nonzero equipment profile is provided by immutable scene data, not a cast.
+const std::vector<SkillFragment>& encounter_skill_catalog(unsigned equipment=0);
+inline constexpr unsigned training_wand_profile=1,nova_fragment=2,thunder_fragment=3;
+double authored_mana_scale(unsigned mana);
 }

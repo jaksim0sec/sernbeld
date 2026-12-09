@@ -120,17 +120,22 @@ bool Session::restore(const std::string& data) {
         if(scene_.encounter.enabled()){
             in>>std::ws;const auto pos=in.tellg();std::string tag;
             if(!(in>>tag))return false;
-            if(tag=="SBAIM1"){
+            if(tag=="SBAIM1"||tag=="SBAIM2"){
                 auto& a=candidate.aim_;const auto& c=candidate.encounter_;const auto& d=scene_.encounter;
-                if(!a.read(in)||!c.player_start||!c.config.count||a.stage>=c.plan.stages.size()||
+                if(!a.read(in,tag=="SBAIM2")||!c.player_start||!c.config.count||a.stage>=c.plan.stages.size()||
                    (a.target&&!d.definition(a.target))||(!d.others.empty()&&a.target!=candidate.cast_target_))return false;
+                if(a.ground_mark!=(c.plan.stages[a.stage].fragment==thunder_fragment)||
+                   (a.ground_mark&&(a.mark_x<d.minx||a.mark_x>d.maxx||a.mark_z<d.minz||a.mark_z>d.maxz)))return false;
                 const auto elapsed=tick-(c.player_start-1);
                 if(c.plan.stages[a.stage].begin>elapsed||(a.stage+1<c.plan.stages.size()&&c.plan.stages[a.stage+1].begin<elapsed))return false;
                 candidate.cast_target_=a.target;
                 const auto after=in.tellg();if(!(in>>tag))return false;
                 if(tag!="SBREACTION1"){in.clear();in.seekg(after);tag.clear();}
             }
-            if(candidate.encounter_.player_start&&!candidate.aim_.active&&!candidate.cast_target_)return false;
+            if(candidate.encounter_.player_start&&!candidate.aim_.active){
+                if(!candidate.cast_target_)return false;
+                for(const auto& s:candidate.encounter_.plan.stages)if(s.fragment!=1)return false;
+            }
             if(tag=="SBREACTION1"){
                 auto& r=candidate.reaction_;
                 if(!r.read(in)||r.fatal()==candidate.vitals_.alive()||
