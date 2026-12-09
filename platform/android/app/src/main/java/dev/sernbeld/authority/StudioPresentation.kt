@@ -89,6 +89,7 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
     private var reachOffset=DoubleArray(3)
     private val ankleAngle=DoubleArray(2){Double.NaN}
     private val legPoles=arrayOfNulls<DoubleArray>(2)
+    private val arms=Array(2){NativeArmPose.Motion()}
     private val gaitFeet=arrayOfNulls<NativeFootSupport.Anchor>(2)
     private val treadFeet=DoubleArray(2){Double.NaN}
     private var actorRotation=TraversalMath.identity()
@@ -101,7 +102,7 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
     private var lastTraversal=false
     private data class Boundary(val offset:DoubleArray,val rotation:DoubleArray?,val locals:Array<DoubleArray>,val pelvis:DoubleArray,val duration:Double,var elapsed:Double=0.0)
     private var boundary:Boundary?=null
-    private fun resetContactFit(){reachOffset.fill(0.0);ankleAngle.fill(Double.NaN);legPoles.fill(null);legLean=0.0;legDrop=0.0;legLeanFrom=0.0;legDropFrom=0.0}
+    private fun resetContactFit(){for(i in arms.indices)arms[i]=NativeArmPose.Motion();reachOffset.fill(0.0);ankleAngle.fill(Double.NaN);legPoles.fill(null);legLean=0.0;legDrop=0.0;legLeanFrom=0.0;legDropFrom=0.0}
     fun resetPresentation(){resetContactFit();posedFrames=0;maxHingeError=0.0;maxHingeLimit=0.0;gaitFeet.fill(null);treadFeet.fill(Double.NaN);boundary=null;lastLocals=null;lastVisualRoot=null;lastTraversal=false;visual.reset();traversalKey=null;previousTick=-1.0;phase=0.0;transition=1.0}
     private val world=FloatArray(16);private val model=FloatArray(16)
     val meshCount:Int get()=meshes.size
@@ -302,6 +303,21 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
         }
         return q
     }
+    private fun solveArm(body:Mesh,side:Int,target:DoubleArray,orientation:DoubleArray,pole:DoubleArray,weight:Double,dt:Double){
+        val m=TraversalMath
+        val a=chains[side*3];val b=chains[side*3+1];val c=chains[side*3+2]
+        val before=arrayOf(localRotation(body,a),localRotation(body,b),localRotation(body,c))
+        val parent=parents[a];val parentQ=if(parent<0)body.frame.rotation else jointRotation(body,parent)
+        val upper=m.rotate(m.conj(restRotations[a]),m.add(restPivots[b],restPivots[a],-1.0))
+        val lower=m.rotate(m.conj(restRotations[b]),m.add(restPivots[c],restPivots[b],-1.0))
+        val end=joint(body,c)
+        val wrist=m.add(end,m.add(target,end,-1.0),weight)
+        val handQ=NativeContactFit.slerp(jointRotation(body,c),orientation,weight)
+        val range=limits[b][1]
+        val solved=NativeArmPose.solve(joint(body,a),wrist,handQ,pole,upper,lower,parentQ,actorRotation,range[0],range[1],arms[side],dt)
+        val blend=m.ease(0.0,.55,weight)
+        for((i,id) in intArrayOf(a,b,c).withIndex())setLocal(body,id,NativeContactFit.slerp(before[i],listOf(solved.upper,solved.lower,solved.hand)[i],blend))
+    }
     private fun applyContacts(f:DoubleArray,origin:DoubleArray,yaw:Double,raw:NativeTraversalPose?,tread:NativeTraversalPose.Tread?,lean:Double,dt:Double){
         val mth=TraversalMath;val body=meshes.first{it.mode==0}
         val inverseYaw=mth.conj(actorRotation)
@@ -343,6 +359,10 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
             val a=chains[i*3];val b=chains[i*3+1];val c=chains[i*3+2]
             val root=joint(body,a);val middle=joint(body,b);val end=joint(body,c)
             val bend=if(raw!=null&&!hand)mth.cross(doubleArrayOf(-1.0,0.0,0.0),mth.add(goal,root,-1.0)) else pole
+            if(raw!=null&&hand){
+                solveArm(body,i,goal,orientation,pole,w,dt)
+                contactCount++;contactError=max(contactError,mth.norm(mth.add(joint(body,c),goal,-1.0)));continue
+            }
             if(raw!=null&&!hand){
                 val target=mth.add(end,mth.add(goal,end,-1.0),w)
                 val rotation=NativeContactFit.slerp(jointRotation(body,c),orientation,w)
