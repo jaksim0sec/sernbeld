@@ -256,10 +256,35 @@ public final class PreviewSmoke extends Instrumentation {
         near(plant.getArc(),0,"crest arc not applied twice");
         android.util.Log.i("SERNBELD","PASS native source traversal contact and landing schedule");
     }
+    private static void checkVisualRoot(){
+        double[] before=new double[13],after=new double[13];
+        before[3]=10;after[3]=11;after[0]=.04;after[1]=.22;
+        NativeVisualRoot root=new NativeVisualRoot();
+        near(root.root(after,before,.25,1.0/120,null,(x,z,y)->-Double.POSITIVE_INFINITY)[0],.01,"sub-tick position");
+        after[8]=1;
+        near(root.root(after,before,.25,1.0/120,null,(x,z,y)->.22)[1],.22,"exact floor clamp");
+        root.reset();after[3]=4;after[0]=5;
+        near(root.root(after,before,.25,1.0/120,null,(x,z,y)->0.0)[0],5,"rewind discontinuity");
+        NativeVisualRoot.Support support=NativeVisualRoot.Companion.sample(new double[]{0,.22,0},.22,2.6,0,(x,z,y)->x<0?0.0:.22);
+        near(support.getY(),.132,"five-sample tread support");
+        if(!support.getStepped())throw new AssertionError("Tread support must mark step");
+        near(NativeVisualRoot.Companion.correction(java.util.Arrays.asList(-.12,.2),true),.04,"mixed body support");
+        NativeVisualRoot.Height y=NativeVisualRoot.Companion.smooth(0,0,.22,1.0/60,2.6);
+        if(y.getY()<=0||y.getY()>.04+1e-9)throw new AssertionError("Critically damped step height "+y.getY());
+        double[] v=rawPose(3,.7);v[4]=.4;v[5]=.2;
+        NativeTraversalPose raw=NativeTraversalPose.Companion.decode(v).atRender(0.0);
+        near(raw.getT(),.7-1.0/60,"interpolated action phase");
+        double u=(raw.getT()-.26)/.74;u=u*u*(3-2*u);
+        near(raw.body()[0],v[9]+(v[12]-v[9])*u,"source climb root");
+        near(raw.lean(),.2+.2*u,"source lean");
+        double[][] angles=raw.jointAngles(null);
+        near(angles[0][0],-4,"source waist");
+        near(angles[0][1],-Math.sin(raw.getT()*Math.PI)*5,"source waist twist");
+    }
     @Override public void onStart() {
         Bundle result=new Bundle();int code=Activity.RESULT_CANCELED;
         try {
-            checkRawPoseSchedule();
+            checkRawPoseSchedule();checkVisualRoot();NativePoseCheck.verify(getTargetContext());
             Intent intent=new Intent(getTargetContext(),AuthorityActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             activity=startActivitySync(intent);
             State start=await(s->s.tick>=2,"GLES/JNI startup");
@@ -305,6 +330,14 @@ public final class PreviewSmoke extends Instrumentation {
             holdPadUntil(.95f,.5f,s->s.x>lab.x+7.6,"lab waist ledge approach");
             State mantle=holdPadUntil(.5f,.95f,s->s.message.contains(" / mantle")&&s.message.contains(" / raw pose 1")&&s.message.matches(".* / IK [2-4] err [0-9]+\\.[0-9]+.*"),"live raw-action mantle IK");
             await(s->s.message.contains("ground/air")&&Math.abs(s.y-.85)<.025,"mantle landing");
+            closeActivity();
+            activity=startActivitySync(new Intent(getTargetContext(),AuthorityActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("motionLab",true));
+            await(s->s.tick>=2&&s.message.contains(" / visual "),"native visual root startup");
+            holdPadUntil(.05f,.5f,s->s.x<-11.55,"original stairs approach");
+            State stair=holdPadUntil(.5f,.95f,s->s.y>2.60&&s.z>18.2,"original 12-step stairs");
+            State stairRest=await(s->s.tick>stair.tick+60&&s.y>2.60,"stair stationary support");
+            Matcher visual=Pattern.compile("visual (-?\\d+\\.\\d+) (-?\\d+\\.\\d+) (-?\\d+\\.\\d+) renderY (-?\\d+\\.\\d+)").matcher(stairRest.message);
+            if(!visual.find()||Math.abs(Double.parseDouble(visual.group(4))-stairRest.y)>.02||Math.abs(Double.parseDouble(visual.group(2))-stairRest.y)>.25)throw new AssertionError("Invalid rendered stair support: "+stairRest.message);
             closeActivity();
             activity=startActivitySync(new Intent(getTargetContext(),AuthorityActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("sceneMode","starter"));
             State starter=await(s->s.tick>=2&&s.message.startsWith("Original starter terrain")&&s.message.contains("Studio 47 bones")&&s.x<-800&&s.y>0,"starter terrain startup");
@@ -465,7 +498,7 @@ public final class PreviewSmoke extends Instrumentation {
                 await(s->{Matcher m=totalHp.matcher(s.message);return m.find()&&Double.parseDouble(m.group(1))<hp;},"equipped contact "+spell);
                 await(s->s.message.contains(" / aim 0 target 0 stage 0 approach 0"),"equipped recovery "+spell);
             }
-            result.putString("stream","PASS native source traversal contact and landing schedule / live raw-action mantle IK\nPASS Android actual equipped Nova and Thunder and restore\nPASS Android aimed combo control and canonical restore\nPASS Android actual dodge UI, resource and restore\nPASS Android actual original group and two rewards restore\nPASS Android actual source composite encounter and loot restore\nPASS Android actual gather UI and committed lot save\nPASS Android actual cross-region chunk eviction and reload: "+returned.message+"\nPASS Android named resident rendering, dialogue and actual V10 interior detail: "+named.message+"\nPASS Android original town corridor startup and movement\nPASS Android authored lab scene and ledge traversal\nPASS Android authority-contact IK and mantle: "+mantle.message+"\nPASS Android original starter tile\nPASS Android Activity / GLES draw / JNI / held touch / jump / local save and restore\n");
+            result.putString("stream","PASS native source traversal contact, authored rig matrices, visual root and actual stair support\nPASS Android actual equipped Nova and Thunder and restore\nPASS Android aimed combo control and canonical restore\nPASS Android actual dodge UI, resource and restore\nPASS Android actual original group and two rewards restore\nPASS Android actual source composite encounter and loot restore\nPASS Android actual gather UI and committed lot save\nPASS Android actual cross-region chunk eviction and reload: "+returned.message+"\nPASS Android named resident rendering, dialogue and actual V10 interior detail: "+named.message+"\nPASS Android original town corridor startup and movement\nPASS Android authored lab scene and ledge traversal\nPASS Android authority-contact IK and mantle: "+mantle.message+"\nPASS Android original starter tile\nPASS Android Activity / GLES draw / JNI / held touch / jump / local save and restore\n");
             code=Activity.RESULT_OK;
         }catch(Throwable e){result.putString("stream","FAIL "+e.toString()+"\n");}
         finally{

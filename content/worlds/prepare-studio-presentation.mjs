@@ -101,6 +101,36 @@ function capture(m){
  return dq(tmp.copy(m.restWorld).invert().multiply(o.matrixWorld));
 }
 for(const m of meshes)if(m.mode===2)m.base=m.restWorld;
+// Independent source-base FK oracle, generated from the approved Web
+// expression itself, before any runtime hand/foot reach fitting.
+if(!identity){
+ const src=readFileSync(new URL('platform/web/source-pose.mjs',root),'utf8');
+ const phase=src.slice(src.indexOf('const clamp01='),src.indexOf('const traversalEase='));
+ const pose=src.slice(src.indexOf(' function poseTraversal('));
+ const body=pose.slice(pose.indexOf('  const settle='),pose.indexOf('  actor.group.quaternion.copy'));
+ const expr=pose.slice(pose.indexOf('  const curl='),pose.indexOf('  actor.group.updateWorldMatrix'));
+ const base=new Function('actor','action','t','startFloor',phase+'\nconst {kind,previous}=action,mantle=kind==="mantle",crest=kind==="crest",rise=action.to.y-action.from.y,lowStep=startFloor!==null&&rise<=1.10,root=actor.group.position;\n'+body+'\n'+expr);
+ const fixtures=[];
+ for(const kind of [1,2,3,4])for(const t of [0,.21,.5,.84,1]){
+  const raw=Array(82).fill(0);raw[0]=kind;raw[1]=t;raw[2]=-1;raw[6]=kind%2;raw[12]=.9;raw[13]=.85;raw[72]=1;raw[74]=.92;
+  for(let i=0;i<4;i++){
+   raw[15+7*i]=.55;raw[16+7*i]=1.4-i*.25;raw[18+7*i]=kind===1?0:-1;raw[19+7*i]=kind===1?1:0;raw[21+7*i]=1;
+   if(kind!==2){raw[43+7*i]=.55;raw[44+7*i]=1-i*.25;raw[46+7*i]=-1;raw[49+7*i]=1;}
+  }
+  if(kind===1&&t<=.5)raw.fill(0,43,71);
+  const previous=kind!==2&&raw[49]!==0&&kind!==3?{tilt:0}:null,low=kind===1&&!previous;
+  actor.group.position.set(0,0,0);actor.group.quaternion.identity();
+  base(actor,{kind:['','mantle','latch','climb','crest'][kind],from:{y:0},to:{y:.85},moving:raw[6],tilt:0,oldTilt:0,previous},t,low?0:null);
+  // Lip blending on mantle has the same original reach phase.
+  const u=Math.max(0,Math.min(1,t/.25)),lip=kind===1?(previous?u*u*(3-2*u):1):0;
+  for(const side of ['left','right'])actor.grip(side,.055+.095*lip);
+  actor.group.position.set(0,0,0);actor.group.quaternion.identity();actor.group.updateMatrixWorld(true);
+  const expected=meshes.map(m=>capture(m));
+  fixtures.push({raw,floor:low?0:null,expected});
+ }
+ actor.pose({});actor.group.position.set(0,0,0);actor.group.quaternion.identity();actor.group.updateMatrixWorld(true);
+ writeFileSync(new URL('studio-pose-reference.json',dir),JSON.stringify({fixtures}));
+}
 const clips=[
  {speed:0,ground:true,swim:false,slide:false,duration:2.4},
  {speed:2.6,ground:true,swim:false,slide:false,duration:strideLength(2.6)/2.6},
