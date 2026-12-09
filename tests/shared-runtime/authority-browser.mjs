@@ -256,4 +256,29 @@ try{
   await page.getByRole('button',{name:'Load',exact:true}).click();
   await wait(()=>document.querySelector('#status').dataset.message==='Restored'&&Number(document.querySelector('#status').dataset.loot)===4);
   assert.equal(errors.length,0,errors.join('\n'));console.log('PASS Chromium actual original group / two rewards / restore');
+  await page.goto('http://127.0.0.1:'+server.address().port+'/?scene=encounter-wand');
+  await wait(()=>document.querySelector('#status').dataset.ready==='true');
+  await wait(()=>Number(document.querySelector('#status').dataset.actorCount)===2);
+  for(const [id,label,tag] of [[2,'Nova (25 MP)','SBAIM1 '],[3,'Thunder (25 MP)','SBAIM2 ']]){
+   for(let i=0;i<65;i++){
+    const p=await state();if(p.canMana)break;
+    const dx=p.enemyX-p.x,dz=p.enemyZ-p.z,key=Math.abs(dx)>Math.abs(dz)?(dx>0?'d':'a'):(dz>0?'s':'w');
+    if(Math.hypot(dx,dz)>1.35){await page.keyboard.down(key);await page.waitForTimeout(150);await page.keyboard.up(key);}
+    else await page.waitForTimeout(150);
+   }
+   await wait(()=>+document.querySelector('#status').dataset.canMana===1);
+   const hp=(await state()).enemyTotalHp;
+   await wait(label=>{const s=document.querySelector('#status').dataset;if(+s.canMana!==1)return false;
+    const b=[...document.querySelectorAll('#actions button')].find(b=>b.textContent===label);
+    if(!b||b.disabled)return false;b.click();document.querySelector('#save').click();return true;
+   },label);
+   const saved=await page.evaluate(()=>localStorage.getItem('sernbeld.authority.preview.v1.encounter-wand.v1'));
+   assert(saved?.includes(tag)&&saved.includes('SBENCOUNTER2 '),'missing authored cast '+label);
+   await page.getByRole('button',{name:'Load',exact:true}).click();
+   await wait(()=>document.querySelector('#status').dataset.message==='Restored');
+   await wait(hp=>+document.querySelector('#status').dataset.enemyTotalHp<hp,hp);
+   await wait(()=>+document.querySelector('#status').dataset.aimActive===0);
+   console.log('PASS Chromium equipped authored action and restore',id,label);
+  }
+  assert.equal(errors.length,0,errors.join('\n'));
 }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}

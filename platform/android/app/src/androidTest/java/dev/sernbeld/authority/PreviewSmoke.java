@@ -44,7 +44,7 @@ public final class PreviewSmoke extends Instrumentation {
     private State state() {
         AtomicReference<String> text=new AtomicReference<>("");
         runOnMainSync(()->{
-            TextView v=find(activity.getWindow().getDecorView(),s->s.startsWith("Original V10 geometry")||s.startsWith("Original motion-lab subset")||s.startsWith("Original starter terrain")||s.startsWith("Original town corridor")||s.startsWith("Original skeletal encounter")||s.startsWith("Original skeletal group")||s.startsWith("Authority ")||s.startsWith("Loading original"));
+            TextView v=find(activity.getWindow().getDecorView(),s->s.startsWith("Original V10 geometry")||s.startsWith("Original motion-lab subset")||s.startsWith("Original starter terrain")||s.startsWith("Original town corridor")||s.startsWith("Original skeletal encounter")||s.startsWith("Original skeletal group")||s.startsWith("Original equipped wand group")||s.startsWith("Authority ")||s.startsWith("Loading original"));
             if(v!=null)text.set(v.getText().toString());
         });
         String s=text.get();
@@ -312,7 +312,31 @@ public final class PreviewSmoke extends Instrumentation {
             await(s->s.message.contains(" loot 4 ")&&s.message.contains(" actors 2 living 0 drops 0 "),"group defeat and independent loot");
             click("Save");await(s->s.message.contains("Saved"),"group save");
             click("Load");await(s->s.message.contains("Restored")&&s.message.contains(" loot 4 "),"group restore");
-            result.putString("stream","PASS Android aimed combo control and canonical restore\nPASS Android actual dodge UI, resource and restore\nPASS Android actual original group and two rewards restore\nPASS Android actual source composite encounter and loot restore\nPASS Android actual gather UI and committed lot save\nPASS Android actual cross-region chunk eviction and reload: "+returned.message+"\nPASS Android named resident rendering, dialogue and actual V10 interior detail: "+named.message+"\nPASS Android original town corridor startup and movement\nPASS Android authored lab scene and ledge traversal\nPASS Android authority-contact IK and mantle: "+mantle.message+"\nPASS Android original starter tile\nPASS Android Activity / GLES draw / JNI / held touch / jump / local save and restore\n");
+            closeActivity();
+            activity=startActivitySync(new Intent(getTargetContext(),AuthorityActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("sceneMode","encounter-wand"));
+            await(s->s.tick>=2&&s.message.startsWith("Original equipped wand group")&&s.message.contains(" actors 2 living 2 "),"equipped wand startup");
+            Pattern totalHp=Pattern.compile("total enemy HP (\\d+\\.\\d+)");
+            for(String spell:new String[]{"Nova (25 MP)","Thunder (25 MP)"}){
+                State wandState=await(s->s.tick>=2,"equipped action approach");
+                for(int i=0;i<65&&!wandState.message.contains(" mana 1 collect ");i++){
+                    Matcher m=enemy.matcher(wandState.message);if(!m.find())throw new AssertionError(wandState.message);
+                    double dx=Double.parseDouble(m.group(1))-wandState.x,dz=Double.parseDouble(m.group(2))-wandState.z,len=Math.hypot(dx,dz);
+                    if(len>1.35)holdPad((float)(.5+.43*dx/len),(float)(.5+.43*dz/len),150);
+                    else SystemClock.sleep(150);
+                    wandState=await(s->s.tick>=2,"equipped action progress");
+                }
+                wandState=await(s->s.message.contains(" mana 1 collect "),"equipped action eligible");
+                Matcher hpMatcher=totalHp.matcher(wandState.message);if(!hpMatcher.find())throw new AssertionError(wandState.message);
+                final double hp=Double.parseDouble(hpMatcher.group(1));
+                click(spell);click("Save");await(s->s.message.contains("Saved"),"equipped cast save "+spell);
+                android.util.AtomicFile wandFile=new android.util.AtomicFile(new java.io.File(getTargetContext().getFilesDir(),"authority-encounter-wand-v1.save"));
+                String cast=new String(wandFile.readFully(),java.nio.charset.StandardCharsets.UTF_8);
+                if(!cast.contains(spell.startsWith("Nova")?"SBAIM1 ":"SBAIM2 ")||!cast.contains("SBENCOUNTER2 "))throw new AssertionError("Authored cast not persisted "+spell);
+                click("Load");await(s->s.message.contains("Restored"),"equipped cast restore "+spell);
+                await(s->{Matcher m=totalHp.matcher(s.message);return m.find()&&Double.parseDouble(m.group(1))<hp;},"equipped contact "+spell);
+                await(s->s.message.contains(" / aim 0 target 0 stage 0 approach 0"),"equipped recovery "+spell);
+            }
+            result.putString("stream","PASS Android actual equipped Nova and Thunder and restore\nPASS Android aimed combo control and canonical restore\nPASS Android actual dodge UI, resource and restore\nPASS Android actual original group and two rewards restore\nPASS Android actual source composite encounter and loot restore\nPASS Android actual gather UI and committed lot save\nPASS Android actual cross-region chunk eviction and reload: "+returned.message+"\nPASS Android named resident rendering, dialogue and actual V10 interior detail: "+named.message+"\nPASS Android original town corridor startup and movement\nPASS Android authored lab scene and ledge traversal\nPASS Android authority-contact IK and mantle: "+mantle.message+"\nPASS Android original starter tile\nPASS Android Activity / GLES draw / JNI / held touch / jump / local save and restore\n");
             code=Activity.RESULT_OK;
         }catch(Throwable e){result.putString("stream","FAIL "+e.toString()+"\n");}
         finally{

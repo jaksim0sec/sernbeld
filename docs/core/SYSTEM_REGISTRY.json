@@ -988,7 +988,7 @@
       "migration": {
         "existing": "src/core/serneld-content.js; src/core/serneld-runtime.js; src/core/skill-fragments.js",
         "action": "계승",
-        "state": "Directional execution and both-host gates PASS; first equipped authored area handlers Nova and Thunder implemented with direct source and group test pending. Root/pose/effects, inventory equipment and other handlers remain."
+        "state": "Directional authority/hosts PASS; equipped Nova and Thunder source compiler and Native/WASM group/replay PASS. Source root and equipped UI smoke added, newest tests pending; older emulator V10 startup failed at tick zero. Production equipment/pose/effect and remaining handlers open."
       },
       "trace": {
         "task": "SHARED-001",
@@ -1042,8 +1042,13 @@
         },
         {
           "criterion": "Source equipped authored Nova and Thunder timing / multiple actor contacts / exact replay",
+          "result": "PASS",
+          "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/48212025120"
+        },
+        {
+          "criterion": "Authored spell source root curve and both-host equipped input/contact/save/restore",
           "result": "NOT RUN",
-          "evidence": "tests/shared-runtime/skill-plan-oracle.mjs; tests/shared-runtime/authority.cpp"
+          "evidence": "tests/shared-runtime/skill-plan-oracle.mjs; authority-browser.mjs; PreviewSmoke.java"
         }
       ]
     }

@@ -46,5 +46,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T5.4: verify authored root oracle, equipped preview controls and original multi-contact save/replay, add actual equipped UI smoke and expand registered weapon handlers; T5.5–7 remain."
+  "next": "SHARED-001/T5.4: verify latest root oracle, Native/WASM authored contacts and actual equipped Nova/Thunder both-host input/restore. Inspect V10 emulator startup failure if recurring; then extend registered action handlers and source equipment ownership. T5.5–7 remain."
 }
