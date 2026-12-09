@@ -9,12 +9,13 @@ import kotlin.math.*
 object NativePoseCheck {
     @JvmStatic fun verify(context:Context){
         val b=ByteBuffer.wrap(context.assets.open("lab/studio-preview.bin").use{it.readBytes()}).order(ByteOrder.LITTLE_ENDIAN)
-        val magic=ByteArray(8);b.get(magic);check(String(magic,Charsets.US_ASCII)=="SBAV4\u0000\u0000\u0000")
+        val magic=ByteArray(8);b.get(magic);check(String(magic,Charsets.US_ASCII)=="SBAV5\u0000\u0000\u0000")
         fun floats(n:Int)=FloatArray(n){b.float}
         val n=b.int;val clips=b.int;val samples=b.int;check(b.int==47);floats(clips)
         val parents=IntArray(47){b.int-1};val rest=floats(47*7);repeat(12){b.int};floats(14);floats(2)
         val names=IntArray(12){b.int}
         val axes=Array(47){Array(b.int){floats(3).map{it.toDouble()}.toDoubleArray()}}
+        for(a in axes)floats(a.size*2)
         val grips=Array(b.int){val bone=b.int;val side=b.int;val a=floats(3);NativeRigPose.Grip(bone,side,a[0].toDouble(),a[1].toDouble(),a[2].toDouble())}
         data class Mesh(val mode:Int,val map:IntArray,val frame:TraversalMath.Frame,val reference:FloatArray)
         val meshes=List(n){

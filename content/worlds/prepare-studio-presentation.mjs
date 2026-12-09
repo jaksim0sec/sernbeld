@@ -161,10 +161,11 @@ for(const clip of clips){
  }
 }
 const chunks=[],u=n=>{const b=Buffer.alloc(4);b.writeUInt32LE(n);chunks.push(b);},floats=values=>{const b=Buffer.alloc(values.length*4);values.forEach((x,i)=>b.writeFloatLE(x,i*4));chunks.push(b);};
-chunks.push(Buffer.from('SBAV4\0\0\0'));u(meshes.length);u(clips.length);u(count);u(47);floats(clips.map(c=>c.duration));
+chunks.push(Buffer.from('SBAV5\0\0\0'));u(meshes.length);u(clips.length);u(count);u(47);floats(clips.map(c=>c.duration));
 for(const p of parents)u(p+1);floats(rest);for(const i of chains)u(i);floats(handFrames);floats(soles);
 for(const i of poseBones)u(i);
 for(const axes of poseAxes){u(axes.length);for(const axis of axes)floats(axis);}
+for(const b of actor.data.bones)for(const a of b.axes)floats([a.min,a.max]);
 u(gripBones.length);for(const [id,side,flex,min,max] of gripBones){u(id);u(side);floats([flex,min,max]);}
 for(const m of meshes){
  u(m.mode);u(m.palette);u(m.vertex.length/23);u(m.ix.length);floats([m.blend]);floats(m.base.elements);for(const i of m.boneMap)u(i);floats(m.reference);
