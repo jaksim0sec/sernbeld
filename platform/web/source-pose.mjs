@@ -8,6 +8,15 @@ import {poseSurfaceHand,fitSurfaceHandReach,guideSurfacePole,surfaceHandTarget} 
 const clamp01=x=>Math.max(0,Math.min(1,x));
 const phase=(from,to,t)=>{const u=clamp01((t-from)/(to-from));return u*u*(3-2*u);};
 const traversalEase=phase;
+// Keep the source swing interval but spread velocity through its middle.
+// The anchored limb and authoritative traversal clock remain unchanged.
+const swingPhase=(from,to,t)=>{
+ const u=clamp01((t-from)/(to-from)),edge=.25;
+ const dist=x=>x*x*(1-x/3); // integrated quadratic velocity ramp
+ if(u<edge)return edge*dist(u/edge)/(1-edge*2/3);
+ if(u>1-edge)return 1-edge*dist((1-u)/edge)/(1-edge*2/3);
+ return (u-edge/3)/(1-edge*2/3);
+};
 function traversalEntryBody(action,target,t,out) {
   const {from,entryVia}=action;
   if(!entryVia)return out.copy(from).lerp(target,t);
@@ -403,7 +412,7 @@ export function createSourcePose(T,actor,host,player){
     handWeight=phase(i*.04,.83+i*.13,t);
     footWeight=phase(.04+i*.05,.88+i*.10,t);
    }else if(kind==='climb'){
-    if(i===action.moving)hand=swing(action.oldHand,hand,phase(.035,.55,t),.13);
+    if(i===action.moving)hand=swing(action.oldHand,hand,swingPhase(.035,.55,t),.13);
     else foot=swing(action.oldFoot,foot,phase(.36,.94,t),.14);
    }else if(mantle){
     if(previous)hand=swing(previous.hands[i],hand,reach,.07);
@@ -487,8 +496,13 @@ export function createSourcePose(T,actor,host,player){
     if(plant>0){
      const target=action.to.clone().addScaledVector(across,sign*.125).addScaledVector(uphill,i===0?.125:-.055);
      target.y=(groundSurface?.(target.x,target.z,action.to.y)??action.to.y)+sole;
-     target.y+=Math.sin(plant*Math.PI)*.13;
+     const lift=Math.sin(plant*Math.PI)*.13;
+     // Lift the free ankle before the body finishes crossing the lip.
+     // Applying the arc to the target before interpolation attenuates the
+     // early lift by plant a second time, dragging the foot along the face.
+     if(!mantle)target.y+=lift;
      const blend=footBone.getWorldPosition(new T.Vector3()).lerp(target,plant);
+     if(mantle)blend.y+=lift;
      solveFoot(actor,side,blend,footBone.getWorldQuaternion(new T.Quaternion()).slerp(traversalYaw,plant),
       kneePole,bodyAnchors().kneeFlex[side],phase(0,.55,plant),surfaceMotion[side].leg,dt);
     }
