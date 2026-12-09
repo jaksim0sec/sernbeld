@@ -1,7 +1,7 @@
 // A portable evaluation artifact, not a second simulation or a production host.
 import {readFileSync,writeFileSync,mkdirSync,cpSync,copyFileSync,mkdtempSync,rmSync,readdirSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {resolve,relative,extname,sep} from 'node:path';
+import {resolve,relative,extname,sep,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
 import {createHash} from 'node:crypto';
@@ -60,7 +60,7 @@ try{
     js=js.replace("drawCalls:String(render.info.render.calls)","fps:String(1/Math.max(frameDt,.000001)),drawCalls:String(render.info.render.calls)");
     js=js.replace("+' | tick '+p[3]+' | '+message","+' | FPS '+Math.round(1/Math.max(frameDt,.000001))+' | tick '+p[3]+' | '+message");
    }
-   return {contents:js,loader:'js'};
+   return {contents:js,loader:'js',resolveDir:dirname(args.path)};
   });
  }}]});
  const assets=JSON.stringify(files).replace(/</g,'\\u003c');
@@ -85,7 +85,7 @@ try{
  const marker='<script type="module" src="preview.mjs"></script>';
  if(!html.includes(marker))throw Error('Preview HTML entry changed');
  const js=code.outputFiles[0].text.replace(/<\/script/gi,'<\\/script');
- html=html.replace(marker,'<aside style="position:fixed;top:12px;right:12px;max-width:44%;background:#17221ddd;padding:8px;pointer-events:none">C++ / WASM · offline physics lab<br>Current preview controls; camera parity pending<br>Build '+revision.slice(0,12)+'</aside><script id="sb-assets" type="application/json">'+assets+'</script><script>'+boot+'</script><script type="module">'+js+'</script>');
+ html=html.replace(marker,()=>'<aside style="position:fixed;top:12px;right:12px;max-width:44%;background:#17221ddd;padding:8px;pointer-events:none">C++ / WASM · offline physics lab<br>Current preview controls; camera parity pending<br>Build '+revision.slice(0,12)+'</aside><script id="sb-assets" type="application/json">'+assets+'</script><script>'+boot+'</script><script type="module">'+js+'</script>');
  mkdirSync(out,{recursive:true});const path=resolve(out,'sernbeld-physics-lab.html');writeFileSync(path,html);
  console.log('PORTABLE_HTML',JSON.stringify({revision,bytes:Buffer.byteLength(html),sha256:sha(html),assets:Object.keys(files).length,wasmSha256:files['generated/authority_preview.wasm'].sha256}));
 }finally{rmSync(stage,{recursive:true,force:true});}
