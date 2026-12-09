@@ -204,8 +204,10 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
         if(next!=active){active=next;transition=0.0}
         transition=min(1.0,transition+dt*8)
         phase=(phase+dt/durations[active]*(if(active==1)(speed/2.6).coerceIn(.1,1.8) else 1.0))%1.0
-        if(speed>.12){val target=atan2(p[5],p[7]);heading+=atan2(sin(target-heading),cos(target-heading))*(1-exp(-12*dt))}
-        if(face!=null)heading=face
+        if(rawAction==null){
+            if(speed>.12){val target=atan2(p[5],p[7]);heading+=atan2(sin(target-heading),cos(target-heading))*(1-exp(-12*dt))}
+            if(face!=null)heading=face
+        }
         val traversal=contacts?.takeIf{it[0]>0}
         val raw=NativeTraversalPose.decode(rawAction)?.atRender(alpha)
         rawPose=raw!=null
