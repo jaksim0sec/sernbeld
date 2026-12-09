@@ -473,7 +473,32 @@ Point3 across(const MeshTraversal& a,double side,double along,double y){
 std::uint32_t mesh_source(const Scene& s,const MeshTraversal& a){
     return a.feature&&a.feature<=s.mesh.faces.size()?s.mesh.faces[a.feature-1].source:0;
 }
+double terrain_grade(const Scene& s,const MeshTraversal& a,double along,double side=0){
+    const auto near=across(a,side,along-.055,0),far=across(a,side,along+.055,0);
+    return (terrain_at(s,far[0],far[2]).height-terrain_at(s,near[0],near[2]).height)/.11;
+}
+// Original traversalFaceAtUncached terrain adapter: directed horizontal
+// ray, 24 intervals, ten bisections, then local grade rejection. Do not
+// replace the authored heightfield with a generated wall or mesh proxy.
+std::optional<collision::ClimbFace> terrain_face(const Scene& s,const MeshTraversal& a,double side,double y,double hint){
+    const auto height=[&](double along){const auto p=across(a,side,along,0);return terrain_at(s,p[0],p[2]).height;};
+    double lo=hint-.48,low=height(lo);
+    for(int i=1;i<=24;++i){
+        double hi=hint-.48+i*.12,high=height(hi);
+        if(low<=y&&high>=y&&high-low>.02){
+            for(int j=0;j<10;++j){const double mid=(lo+hi)*.5;if(height(mid)<y)lo=mid;else hi=mid;}
+            const double along=(lo+hi)*.5,g=terrain_grade(s,a,along,side);
+            if(g<grade-.04)return {};
+            const double l=std::hypot(g,1.);
+            auto p=across(a,side,along,height(along));
+            return collision::ClimbFace{p,{a.nx*g/l,1/l,a.nz*g/l},along,g,std::size_t(terrain_traversal_feature-1)};
+        }
+        lo=hi;low=high;
+    }
+    return {};
+}
 std::optional<collision::ClimbFace> face_at(const Scene& s,const MeshTraversal& a,double side,double y,double hint){
+    if(a.feature==terrain_traversal_feature)return terrain_face(s,a,side,y,hint);
     const auto q=across(a,side,0,y);
     return collision::mesh_climb_face(s,mesh_source(s,a),q[0],q[2],y,-a.nx,-a.nz,hint-.65,hint+1.55);
 }
@@ -515,6 +540,7 @@ std::optional<collision::ClimbFace> mesh_coplanar_at(const Scene& s,double x,dou
 }
 bool mesh_contacts_at(const Scene& s,MeshTraversal& a,int lead,int moving=-1,bool* crossed=nullptr,std::uint32_t old_source=0){
     const auto& root=a.to;const double y=root[1],scale=std::cos(a.tilt);
+    const bool terrain=a.feature==terrain_traversal_feature;
     const bool inclined=std::abs(a.tilt)>1e-6;
     const auto resolve=[&](double side,double y){
         if(!crossed)return face_at(s,a,side,y,a.along);
@@ -532,7 +558,7 @@ bool mesh_contacts_at(const Scene& s,MeshTraversal& a,int lead,int moving=-1,boo
                 if(a.steep_side&&want-drop<y+.94)break;
                 auto f=resolve(sign*.195,want-drop);if(!f)continue;
                 auto c=anchor(*f);
-                if(inclined?inclined_reach(a,root,c,a.tilt):horizontal(root,c.point)<=.85){h=c;break;}
+                if(inclined?inclined_reach(a,root,c,a.tilt):terrain||horizontal(root,c.point)<=.85){h=c;break;}
             }
             if(!h.feature)return false;a.holds[i]=h;
         }
@@ -540,8 +566,9 @@ bool mesh_contacts_at(const Scene& s,MeshTraversal& a,int lead,int moving=-1,boo
             const double want=y+(a.steep_side?(sign==lead?.46:.52):(sign==lead?.15:.36))*scale;
             MeshAnchor h{};
             for(double offset:{0.,.12,.24,-.12,.36}){
+                if(terrain&&offset!=0)break;
                 auto f=resolve(sign*.110,want+offset);
-                if(f&&horizontal(root,f->point)<=.85){h=anchor(*f);break;}
+                if(f&&(terrain||horizontal(root,f->point)<=.85)){h=anchor(*f);break;}
             }
             if(!h.feature)return false;a.holds[2+i]=h;
         }
@@ -579,7 +606,7 @@ bool retained_pair(const MeshTraversal& a){
     const int moving=int(a.moving),hand=1-moving,foot=2+moving;
     const bool inclined=std::abs(a.tilt)>1e-6;
     if(inclined&&!inclined_reach(a,a.to,a.holds[hand],a.tilt,true))return false;
-    if((!inclined&&horizontal(a.to,a.holds[hand].point)>.85)||horizontal(a.to,a.holds[foot].point)>.85)return false;
+    if(a.feature!=terrain_traversal_feature&&((!inclined&&horizontal(a.to,a.holds[hand].point)>.85)||horizontal(a.to,a.holds[foot].point)>.85))return false;
     if(a.steep_side){
         const auto& h=a.holds[hand].point;
         const double side=(h[0]-a.to[0])*a.nz-(h[2]-a.to[2])*a.nx;
@@ -688,6 +715,21 @@ bool mesh_entry(const Scene& s,Locomotion& m,V p,double dx,double dz,bool automa
         if(a){commit_mesh_action(m,*a);return true;}
     }
     if(prim){m=std::move(primitive);return true;}
+    // Original analytical terrain fallback, after all solid candidates.
+    // Sliding uphill is a valid entry, whereas near-vertical automatic
+    // terrain latches are excluded by the original 80 degree threshold.
+    if(!mantle_only&&!m.exhausted){
+        MeshTraversal a;a.kind=2;a.feature=terrain_traversal_feature;a.from=point(p);
+        a.x=p.x;a.z=p.z;a.nx=-dx;a.nz=-dz;a.along=.16;a.duration=.30;a.moving=1;
+        const auto g=terrain_grade(s,a,a.along);
+        if(g>=grade&&(!automatic||g<std::tan(80*3.141592653589793/180))){
+            const auto foot=across(a,0,a.along,0);const double y=terrain_at(s,foot[0],foot[2]).height;
+            if(y-p.y>=.09&&y-p.y<=.65){
+                a.tilt=std::atan(1/g);a.to={foot[0]+a.nx*wall_gap,y,foot[2]+a.nz*wall_gap};
+                if(mesh_contacts_at(s,a,1)&&mesh_action_path(s,a)){commit_mesh_action(m,a);return true;}
+            }
+        }
+    }
     return false;
 }
 std::optional<MeshTraversal> mesh_step(const Scene& s,const MeshTraversal& old,double rise,double side,int lead,bool boost=false){
@@ -695,6 +737,12 @@ std::optional<MeshTraversal> mesh_step(const Scene& s,const MeshTraversal& old,d
     a.x+=a.nz*side;a.z-=a.nx*side;
     const double y=a.from[1]+rise;
     auto face=face_at(s,a,0,y,old.along);if(!face)return {};
+    if(a.feature==terrain_traversal_feature){
+        a.along=face->along;a.tilt=std::atan(1/face->grade);
+        a.to={face->point[0]+a.nx*wall_gap,face->point[1],face->point[2]+a.nz*wall_gap};
+        if(mesh_contacts_at(s,a,lead,int(a.moving))&&retained_pair(a)&&mesh_action_path(s,a))return a;
+        return {};
+    }
     if(side!=0){
         const double h=std::hypot(face->normal[0],face->normal[2]);if(h<1e-8)return {};
         const double agreement=(face->normal[0]*old.nx+face->normal[2]*old.nz)/h;
@@ -704,7 +752,7 @@ std::optional<MeshTraversal> mesh_step(const Scene& s,const MeshTraversal& old,d
     return mesh_pose(s,a,*face,y,lead,int(a.moving));
 }
 std::optional<MeshTraversal> mesh_coplanar_step(const Scene& s,const MeshTraversal& old,double rise,double side,int lead,bool boost=false){
-    if(std::abs(old.tilt)>.025)return {};
+    if(old.feature==terrain_traversal_feature||std::abs(old.tilt)>.025)return {};
     const auto origin=across(old,0,old.along,old.to[1]);
     const double dx=old.nz*side,dz=-old.nx*side;
     const int count=std::max(1,int(std::ceil(std::hypot(side,rise)/.025)));
@@ -768,6 +816,28 @@ std::optional<MeshTraversal> mesh_crest(const Scene& s,const MeshTraversal& old,
     return {};
 }
 std::optional<MeshTraversal> mesh_next(const Scene& s,const MeshTraversal& old,bool boost){
+    if(old.feature==terrain_traversal_feature){
+        const auto p=old.to;
+        for(double ahead:{.28,.42,.56,.70,.84,.98}){
+            const double at=old.along+ahead;const auto q=across(old,0,at,p[1]);
+            const auto top=floor_at(s,q[0],q[2],p[1]+.96);
+            if(!std::isfinite(top)||top<p[1]-.13||top>p[1]+.96||steep_ground(s,q[0],q[2],top).steep)continue;
+            bool flat=false;
+            for(const auto& box:s.boxes){const auto b=metres(box);if(q[0]>=b.x0&&q[0]<=b.x1&&q[2]>=b.z0&&q[2]<=b.z1&&std::abs(b.y1-top)<=skin){flat=true;break;}}
+            if(!flat){
+                bool steep=false;
+                for(double offset:{-.10,0.,.10})if(std::abs(terrain_grade(s,old,at+offset))>grade-.06){steep=true;break;}
+                if(steep)continue;
+            }
+            auto a=old;a.kind=4;a.from=p;a.to={q[0],top,q[2]};a.previous=old.holds;a.holds={};
+            a.old_tilt=old.tilt;a.tilt=0;a.boost=false;a.duration=.56;a.lift_first=false;a.over=top+.06;
+            if(mesh_action_path(s,a))return a;
+            if(flat){a.duration=.72;a.lift_first=true;if(mesh_action_path(s,a))return a;}
+        }
+        const auto rises=boost?std::vector<double>{.45,.30,.20,.12}:std::vector<double>{.30,.20,.12};
+        for(double rise:rises)if(auto a=mesh_step(s,old,rise,0,old.moving==0?1:-1,boost))return a;
+        return {};
+    }
     if(auto crest=mesh_crest(s,old,0))return crest;
     const int lead=old.moving==0?1:-1;
     const auto rises=boost?std::vector<double>{.45,.30,.20,.12}:std::vector<double>{.30,.20,.12};
@@ -828,11 +898,18 @@ void advance_mesh_action(const Scene& s,Locomotion& m,Move cmd){
 }
 bool anchor_valid(const Scene& s,const MeshAnchor& h,std::uint32_t source){
     if(!h.feature)return h.point==Point3{}&&h.normal==Point3{};
-    if(h.feature>s.mesh.faces.size())return false;
-    const auto& f=s.mesh.faces[h.feature-1];if((source&&f.source!=source)||!f.traverse)return false;
     for(double x:h.point)if(!std::isfinite(x)||std::abs(x)>bound+.01)return false;
     for(double x:h.normal)if(!std::isfinite(x)||std::abs(x)>1.000001)return false;
     const double len=std::hypot(std::hypot(h.normal[0],h.normal[1]),h.normal[2]);if(std::abs(len-1)>1e-6)return false;
+    if(h.feature==terrain_traversal_feature){
+        if(source||h.normal[1]<=0||std::abs(terrain_at(s,h.point[0],h.point[2]).height-h.point[1])>1e-7)return false;
+        const double horizontal=std::hypot(h.normal[0],h.normal[2]);if(horizontal<1e-8)return false;
+        MeshTraversal a;a.x=h.point[0];a.z=h.point[2];a.nx=h.normal[0]/horizontal;a.nz=h.normal[2]/horizontal;
+        const double g=terrain_grade(s,a,0);
+        return g>=grade-.04&&std::abs(g-horizontal/h.normal[1])<1e-6;
+    }
+    if(h.feature>s.mesh.faces.size())return false;
+    const auto& f=s.mesh.faces[h.feature-1];if((source&&f.source!=source)||!f.traverse)return false;
     // A crest palm is 3 mm above its vertical hold query; all other
     // contacts lie on their actual feature. Do not trust arbitrary anchors.
     Point3 p=h.point;
@@ -973,23 +1050,25 @@ bool valid_mesh_traversal(const Scene& s,const Locomotion& m){
     if(m.auto_retry>8)return false;
     if(!m.mesh_action)return true;
     const auto& a=*m.mesh_action;const auto source=mesh_source(s,a);
-    if(!source||!s.mesh.faces[a.feature-1].traverse||!s.mesh.faces[a.feature-1].support||a.kind<1||a.kind>4||a.moving>1||m.ground||m.swimming||m.sliding||m.vx||m.vy||m.vz||m.grab||m.continuous||m.climb_drain<0||m.climb_drain>48)return false;
+    const bool terrain=a.feature==terrain_traversal_feature;
+    if((!terrain&&(!source||!s.mesh.faces[a.feature-1].traverse||!s.mesh.faces[a.feature-1].support))||(terrain&&a.kind==1)||a.kind<1||a.kind>4||a.moving>1||m.ground||m.swimming||m.sliding||m.vx||m.vy||m.vz||m.grab||m.continuous||m.climb_drain<0||m.climb_drain>48)return false;
     for(double n:{a.x,a.z,a.nx,a.nz,a.along,a.tilt,a.old_tilt,a.over,a.duration})if(!std::isfinite(n))return false;
     for(auto p:{a.from,a.to})for(double n:p)if(!std::isfinite(n)||std::abs(n)>bound)return false;
     if(std::abs(a.x)>bound||std::abs(a.z)>bound||std::abs(std::hypot(a.nx,a.nz)-1)>1e-6||std::abs(a.along)>4||std::abs(a.tilt)>1.6||std::abs(a.old_tilt)>1.6||std::abs(a.over)>bound+2||distance3(a.from,a.to)>3.1)return false;
     const bool climbing=a.kind==2||a.kind==3;
-    const double duration=a.kind==1?1.02+(a.to[1]-a.from[1])*.17:a.kind==2?.30:a.kind==3?(a.boost?.34:.46):.72;
+    const double duration=a.kind==1?1.02+(a.to[1]-a.from[1])*.17:a.kind==2?.30:a.kind==3?(a.boost?.34:.46):terrain&&!a.lift_first?.56:.72;
     if(a.duration!=duration||duration<=0||duration>1.4||(!climbing&&m.climb_drain))return false;
     for(int i=0;i<4;++i){
+        if((a.holds[i].feature&&(a.holds[i].feature==terrain_traversal_feature)!=terrain)||(a.previous[i].feature&&(a.previous[i].feature==terrain_traversal_feature)!=terrain))return false;
         if(!anchor_valid(s,a.holds[i],climbing?0:source)||!anchor_valid(s,a.previous[i],0))return false;
         if(a.previous[i].feature&&distance3(a.from,a.previous[i].point)>2.7)return false;
         if(climbing&&a.holds[i].feature){
             const auto& h=a.holds[i];
             const bool hand=i<2,retained=a.kind==3&&(hand?i==int(1-a.moving):i-2==int(a.moving));
             if(hand&&std::abs(a.tilt)>1e-6){if(!inclined_reach(a,a.to,h,a.tilt,retained))return false;}
-            else if(horizontal(a.to,h.point)>.85)return false;
+            else if(!terrain&&horizontal(a.to,h.point)>.85)return false;
             if(distance3(a.to,h.point)>2.7)return false;
-            if(s.mesh.faces[h.feature-1].source!=source&&!retained){
+            if(!terrain&&s.mesh.faces[h.feature-1].source!=source&&!retained){
                 if(a.kind!=3||std::abs(a.tilt)>.025||std::abs(h.normal[1])>1e-6||h.normal[0]*a.nx+h.normal[2]*a.nz<.9999)return false;
                 const auto center=across(a,0,a.along,h.point[1]);
                 if(std::abs((h.point[0]-center[0])*a.nx+(h.point[2]-center[2])*a.nz)>.006)return false;

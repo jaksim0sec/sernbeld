@@ -86,3 +86,23 @@ assert.equal(failures,0,'full source traversal parity remains incomplete');
  console.log('COPLANAR_ACTION_RESULT '+JSON.stringify({jsSources,cppSources,jsCrossed,cppCrossed,jsRelease,cppRelease,maxRoot,first}));
  assert(jsCrossed&&cppCrossed&&jsRelease&&cppRelease&&!first,'adjacent mesh source handoff/release parity incomplete');
 }
+
+// Authored 60-degree heightfield ramp, not a triangle mesh or wall proxy.
+// Continue through the actual terrain latch, alternating holds and crest.
+{
+ const p=w.player(6,null,-14),start=vec(p.pos);
+ const moves=Array.from({length:660},(_,i)=>[0,i<540?1:0,0,0]);
+ const cpp=query(`V ${start.join(' ')} ${+p.onGround} ${moves.length} `+moves.map(a=>a.join(' ')).join(' '));
+ let first=null,maxRoot=0,jsKinds=[],cppKinds=[],firstJS=null,firstCPP=null;
+ for(const [i,m] of moves.entries()){
+  p.advance(1/60,w.input(m[0],m[1],false,false),[]);
+  const a=p.traversal,js=a&&!a.surface.meshId&&!a.surface.box?{kind:kind(a),source:0,to:vec(a.to),holds:[...(a.hands??[]),...(a.feet??[])].map(h=>h?vec(h.point):null)}:null;
+  const b=cpp[i].action,err=distance(vec(p.pos),cpp[i].root);maxRoot=Math.max(maxRoot,err);
+  if(js){if(firstJS===null)firstJS=i;if(jsKinds.at(-1)!==js.kind)jsKinds.push(js.kind);}
+  if(b){if(firstCPP===null)firstCPP=i;if(cppKinds.at(-1)!==b.kind)cppKinds.push(b.kind);}
+  const same=(!js&&!b)||(js&&b&&js.kind===b.kind&&b.source===0&&distance(js.to,b.to)<=.002&&js.holds.every((h,j)=>!h||(b.holds[j]&&distance(h,b.holds[j])<=.002)));
+  if(!first&&(!same||err>.002||+p.onGround!==cpp[i].ground))first={tick:i,err,js,cpp:b,rootJS:vec(p.pos),rootCPP:cpp[i].root,groundJS:+p.onGround,groundCPP:cpp[i].ground};
+ }
+ console.log('TERRAIN_ACTION_RESULT '+JSON.stringify({firstJS,firstCPP,jsKinds,cppKinds,maxRoot,first}));
+ assert(jsKinds.includes(2)&&jsKinds.includes(3)&&cppKinds.includes(2)&&cppKinds.includes(3)&&!first,'authored terrain traversal parity incomplete');
+}

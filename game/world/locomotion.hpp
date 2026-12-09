@@ -19,10 +19,13 @@ struct Climb {
     std::uint32_t source=0,face=0,elapsed=0,ticks=0,lead=0,boost=0;
     std::int64_t x=0,y=0,z=0,tx=0,ty=0,tz=0;
 };
-// Immutable mesh-action authority. The legacy Mantle/Climb rows remain
+// Immutable surface-action authority (mesh and heightfield terrain). The legacy Mantle/Climb rows remain
 // compatibility projections; do not regenerate planted anchors every frame.
+// Reserved outside the bounded triangle index space. The scene content
+// identity binds the immutable terrain geometry, not a synthetic triangle.
+constexpr std::uint32_t terrain_traversal_feature=0x7fffffffu;
 struct MeshAnchor {
-    std::uint32_t feature=0; // one-based immutable triangle index, zero = absent
+    std::uint32_t feature=0; // one-based triangle index, terrain sentinel, or zero
     Point3 point{},normal{};
 };
 struct MeshTraversal {

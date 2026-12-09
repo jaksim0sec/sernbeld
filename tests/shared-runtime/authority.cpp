@@ -609,6 +609,22 @@ int main(int argc,char** argv) {
         if(meshClimber.movement().ground&&meshClimber.find(1)->y==6000){meshCrest=true;break;}
     }
     CHECK(meshGrab&&meshCrest&&meshReplayChecked);std::cout<<"PASS T2 mesh wall latch, climb and crest "<<meshClimber.save();
+    // Same immutable terrain state survives a real mid-latch save/restore.
+    Scene terrainWall=scene;terrainWall.boxes.clear();terrainWall.mesh={};terrainWall.patches.clear();terrainWall.water.clear();
+    terrainWall.content=std::string(64,'f');terrainWall.spawn_x=0;terrainWall.spawn_z=6000;
+    terrainWall.patches.push_back({500,4000,3500,8000,0,5200,0});
+    terrainWall.patches.push_back({3500,4000,9000,8000,5200,5200,0});
+    Session terrainClimber(terrainWall,42,91);bool terrainReplay=false;
+    for(int i=0;i<500&&!terrainReplay;++i){
+        CHECK(terrainClimber.step({1,terrainClimber.tick(),1000,0,false})==Result::accepted);
+        if(terrainClimber.movement().mesh_action&&terrainClimber.movement().mesh_action->feature==terrain_traversal_feature){
+            auto save=terrainClimber.save();Session restore(terrainWall,0,0);
+            CHECK(restore.restore(save)&&restore.save()==save);
+            for(int j=0;j<40;++j){CHECK(terrainClimber.step({1,terrainClimber.tick(),1000,0,false})==Result::accepted);CHECK(restore.step({1,restore.tick(),1000,0,false})==Result::accepted);CHECK(restore.save()==terrainClimber.save());}
+            terrainReplay=true;
+        }
+    }
+    CHECK(terrainReplay);std::cout<<"PASS terrain action exact save replay "<<terrainClimber.save();
     auto ik=solve_limb({0,0,0},{0,.5,0},{0,1,0},{.5,.5,0},{0,0,1},1);
     CHECK(ik.valid&&ik.error<1e-9);
     auto far=solve_limb({0,0,0},{0,.5,0},{0,1,0},{3,0,0},{0,0,1},1);

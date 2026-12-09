@@ -336,13 +336,13 @@ public final class PreviewSmoke extends Instrumentation {
                 wandState=await(s->s.message.contains(" mana 1 collect "),"equipped action eligible");
                 Matcher hpMatcher=totalHp.matcher(wandState.message);if(!hpMatcher.find())throw new AssertionError(wandState.message);
                 final double hp=Double.parseDouble(hpMatcher.group(1));
-                clickTogether(spell,"Save");State saved=await(s->s.message.contains("Saved"),"equipped cast save "+spell);
+                clickTogether(spell,"Save");State castSaved=await(s->s.message.contains("Saved"),"equipped cast save "+spell);
                 android.util.AtomicFile wandFile=new android.util.AtomicFile(new java.io.File(getTargetContext().getFilesDir(),"authority-encounter-wand-v1.save"));
                 String cast=new String(wandFile.readFully(),java.nio.charset.StandardCharsets.UTF_8);
                 if(!cast.contains(spell.startsWith("Nova")?"SBAIM1 ":"SBAIM2 ")||!cast.contains("SBENCOUNTER2 ")){
                     StringBuilder tags=new StringBuilder();
                     for(String row:cast.split("\\n"))if(row.startsWith("SB"))tags.append(row.split(" ",2)[0]).append(' ');
-                    throw new AssertionError("Authored cast not persisted "+spell+"; eligible="+wandState.message+"; saved="+saved.message+"; tags="+tags);
+                    throw new AssertionError("Authored cast not persisted "+spell+"; eligible="+wandState.message+"; saved="+castSaved.message+"; tags="+tags);
                 }
                 click("Load");await(s->s.message.contains("Restored"),"equipped cast restore "+spell);
                 await(s->{Matcher m=totalHp.matcher(s.message);return m.find()&&Double.parseDouble(m.group(1))<hp;},"equipped contact "+spell);
