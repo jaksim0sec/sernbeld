@@ -285,7 +285,7 @@ public final class PreviewSmoke extends Instrumentation {
         Bundle result=new Bundle();int code=Activity.RESULT_CANCELED;
         try {
             checkRawPoseSchedule();checkVisualRoot();NativePoseCheck.verify(getTargetContext());
-            Intent intent=new Intent(getTargetContext(),AuthorityActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("profilePose",true);
+            Intent intent=new Intent(getTargetContext(),AuthorityActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             activity=startActivitySync(intent);
             State start=await(s->s.tick>=2,"GLES/JNI startup");
             {
@@ -307,8 +307,6 @@ public final class PreviewSmoke extends Instrumentation {
                 if(Math.hypot(stillStick.x-stickSettled.x,stillStick.z-stickSettled.z)>.04)throw new AssertionError("Floating stick remained held");
                 android.util.Log.i("SERNBELD","PASS Android real rotated fixed pad and floating stick");
             }
-            State turnEvidence=await(s->metric(s,"pivot")>0,"actual movement-driven pivot");
-            android.util.Log.i("SERNBELD","PASS actual pivot / profile "+turnEvidence.message);
             closeActivity();activity=startActivitySync(intent);
             State flatStart=await(s->s.tick>=2,"fresh unrotated preview");
             holdPad(.5f,.95f,900);
@@ -327,6 +325,15 @@ public final class PreviewSmoke extends Instrumentation {
             long closeDeadline=SystemClock.uptimeMillis()+5000;
             while(!activity.isDestroyed()&&SystemClock.uptimeMillis()<closeDeadline)SystemClock.sleep(50);
             if(!activity.isDestroyed())throw new AssertionError("Old Activity not destroyed");
+            activity=startActivitySync(new Intent(getTargetContext(),AuthorityActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("motionLab",true).putExtra("profilePose",true));
+            await(s->s.tick>=2&&s.message.contains("Studio 47 bones"),"native pivot fixture startup");
+            // V10 is a geometry-only preview. Exercise the actual avatar in
+            // the authored lab using low-amplitude real analog input (<.55 m/s).
+            holdPad(.57f,.5f,1000);
+            holdPad(.43f,.5f,1000);
+            State turnEvidence=await(s->metric(s,"pivot")>0,"actual movement-driven pivot on authored native rig");
+            android.util.Log.i("SERNBELD","PASS actual pivot / profile "+turnEvidence.message);
+            closeActivity();
             activity=startActivitySync(new Intent(getTargetContext(),AuthorityActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("motionLab",true).putExtra("profilePose",true));
             State lab=await(s->s.tick>=2&&s.message.startsWith("Original motion-lab subset")&&s.message.contains("Studio 47 bones"),"authored lab and native Studio startup");
             holdPadUntil(.95f,.5f,s->s.x>lab.x+7.6,"lab waist ledge approach");
