@@ -1275,6 +1275,7 @@ SurfaceSample steep_at(const Scene& s,V p,double support){
 }
 
 }
+double presentation_floor(const Scene& s,double x,double z,double maximum){return point_floor(s,x,z,maximum);}
 TraversalFrame traversal_frame(const Scene& s,const Locomotion& m){
     TraversalFrame frame{};
     auto set=[&](int i,V p,V n,double weight){frame.contacts[i]={{p.x,p.y,p.z},{n.x,n.y,n.z},std::clamp(weight,0.,1.)};};

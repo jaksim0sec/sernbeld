@@ -14,6 +14,9 @@ const double* sb_state(void);
 // Presentation-only eye xyz, target xyz, boom, fallback.
 // Mode, action progress, outward normal X/Z; hands left/right, feet left/right (xyz, normal xyz, weight), from/to feet heights.
 const double* sb_contacts(void);
+// Raw action pose snapshot, 82 doubles. Null when no committed surface action.
+const double* sb_pose_action(void);
+double sb_presentation_floor(double x,double z,double maximum);
 // 16 doubles: root, middle, end, target, pole, weight. 9 result doubles: two rotations and clamp error.
 const double* sb_limb_ik(const double*);
 const double* sb_camera(double yaw,double pitch,double aspect,double dt,int reset);

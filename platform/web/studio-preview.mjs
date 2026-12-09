@@ -5,6 +5,7 @@ import {createStudioGeometry} from './src/entities/character/studio-geometry.js'
 import {createStudioModel} from './src/entities/character/studio-model.js';
 import {normalizeStudioCharacter} from './src/entities/character/appearance.js';
 import {traversalBase,mantleVisualY} from './traversal-pose.mjs';
+import {createSourcePose} from './source-pose.mjs';
 import {animatePlayer,poseSurfaceHand,fitSurfaceHandReach} from './src/entities/character/avatar-motion.js';
 let geometryFactory;
 export async function openStudioPreview(T,scene,host,{profile,scale=1,resident=false}={}){
@@ -30,18 +31,25 @@ export async function openStudioPreview(T,scene,host,{profile,scale=1,resident=f
   for(const [i,side] of ['left','right'].entries()){const h=hold(i+2);if(!h.weight)continue;const fingers=h.normal.y>.9?n.clone().negate():up.clone().addScaledVector(h.normal,-h.normal.y).normalize();const ankle=h.point.clone().addScaledVector(h.normal,h.normal.y>.9?soles[i]:.115).addScaledVector(fingers,-.026);const hip=actor.B['thigh_'+side],knee=actor.B['shin_'+side],foot=actor.B['foot_'+side],pole=n.clone().negate().addScaledVector(up,.46);limb(hip,knee,foot,ankle,pole,h.weight);
    const orient=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(new T.Vector3().crossVectors(h.normal,fingers).normalize(),h.normal,fingers));foot.quaternion.slerp(foot.parent.getWorldQuaternion(new T.Quaternion()).invert().multiply(orient),h.weight);foot.updateWorldMatrix(false,true);}
  }
- const player={vel:{x:0,y:0,z:0},onGround:true,swimming:false,pitch:0,yaw:0,keyboardSteering:false,slide:null,stepRise:0};
- return {actor,get contactCount(){return contactCount;},update(state,dt,swing=null,face=null){
+ const player={pos:new T.Vector3(),vel:{x:0,y:0,z:0},onGround:true,swimming:false,pitch:0,yaw:0,keyboardSteering:false,slide:null,stepRise:0};
+ const sourcePose=createSourcePose(T,actor,host,player);let diagnostics={};
+ return {actor,get contactCount(){return contactCount;},get diagnostics(){return diagnostics;},reset(){previous=null;sourcePose.reset();},update(state,dt,swing=null,face=null,previousSim=null,alpha=1){
    contactCount=0;
    const speed=Math.hypot(state[5],state[7]);dt=Math.max(0,Math.min(.05,dt));
    if(speed>.12){const target=Math.atan2(state[5],state[7]);yaw+=Math.atan2(Math.sin(target-yaw),Math.cos(target-yaw))*(1-Math.exp(-12*dt));}
    if(face!==null)yaw=face;
-   actor.group.position.set(state[0],state[1],state[2]);actor.group.rotation.y=yaw;
    player.vel.x=state[5];player.vel.y=state[6];player.vel.z=state[7];player.onGround=!!state[8];player.swimming=!!state[10];
    player.yaw=yaw-Math.PI;player.slide=state[11]?{ux:0,uz:0,k:0}:null;
    player.stepRise=previous&&player.onGround?Math.max(0,state[1]-previous[1]):0;
-   animatePlayer(actor,dt,state[3]/60,player,swing,{}, {runSpeed:7.5,gaitSpeed:speed});
-   if(state[12])traversal(state,dt);
+   const animate=gaitSpeed=>animatePlayer(actor,dt,state[3]/60,player,swing,{}, {runSpeed:7.5,gaitSpeed});
+   // Legacy action rows remain readable; new surface actions use the
+   // original full pose and real support queries, not the old flat proxy.
+   if(!resident&&(!state[12]||host.poseAction())){
+    diagnostics=sourcePose.update(state,previousSim,alpha,dt,yaw,animate);yaw=diagnostics.yaw;contactCount=diagnostics.contacts;
+   }else{
+    actor.group.position.set(state[0],state[1],state[2]);actor.group.rotation.set(0,yaw,0);
+    animate(speed);if(state[12])traversal(state,dt);
+   }
    if(actor.bones.some(b=>!b.quaternion.toArray().every(Number.isFinite)))throw Error('Nonfinite Studio joint pose');
    previous=state;
    return actor.B.thigh_left.quaternion.x;

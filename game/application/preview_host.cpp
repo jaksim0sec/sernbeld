@@ -10,7 +10,7 @@ namespace {
 std::unique_ptr<sb::Session> session;
 std::string save_buffer,interaction_buffer,open_error,economy_buffer;
 double target_state[1+512*9]{};
-double state[13]{},camera_state[8]{},contacts_state[34]{},ik_state[9]{};
+double state[13]{},camera_state[8]{},contacts_state[34]{},ik_state[9]{},pose_action_state[82]{};
 sb::CameraView camera;
 class MemoryInput:public std::streambuf {
 public:
@@ -55,6 +55,28 @@ extern "C" const double* sb_contacts(){
     for(int i=0;i<4;++i){for(int k=0;k<3;++k){contacts_state[4+i*7+k]=f.contacts[i].point[k];contacts_state[7+i*7+k]=f.contacts[i].normal[k];}contacts_state[10+i*7]=f.contacts[i].weight;}
     contacts_state[32]=f.from_y;contacts_state[33]=f.to_y;
     return contacts_state;
+}
+// Raw committed action, not a reconstructed pose from current body position.
+// Keep sb_contacts (34 doubles) ABI compatible with the existing Android host.
+extern "C" const double* sb_pose_action(){
+    if(!session)return nullptr;
+    const auto& m=session->movement();if(!m.mesh_action)return nullptr;
+    const auto& a=*m.mesh_action;auto* v=pose_action_state;
+    v[0]=a.kind;v[1]=sb::traversal_frame(session->scene(),m).phase;
+    v[2]=a.nx;v[3]=a.nz;v[4]=a.tilt;v[5]=a.old_tilt;v[6]=a.moving;v[7]=a.pull;
+    v[8]=a.feature!=sb::terrain_traversal_feature&&!sb::box_traversal_feature(a.feature);
+    for(int i=0;i<3;++i){v[9+i]=a.from[i];v[12+i]=a.to[i];}
+    for(int i=0;i<4;++i)for(int previous=0;previous<2;++previous){
+        const auto& h=previous?a.previous[i]:a.holds[i];auto* q=v+15+previous*28+i*7;
+        for(int k=0;k<3;++k){q[k]=h.point[k];q[3+k]=h.normal[k];}q[6]=h.feature;
+    }
+    v[71]=a.feature;v[72]=a.duration;v[73]=a.lift_first;v[74]=a.over;
+    for(int i=0;i<3;++i){v[75+i]=a.approach?(*a.approach)[i]:a.from[i];v[78+i]=a.entry_via?(*a.entry_via)[i]:0;}
+    v[81]=bool(a.entry_via);return v;
+}
+extern "C" double sb_presentation_floor(double x,double z,double maximum){
+    if(!session||!std::isfinite(x)||!std::isfinite(z)||!std::isfinite(maximum))return -INFINITY;
+    return sb::presentation_floor(session->scene(),x,z,maximum);
 }
 extern "C" const double* sb_limb_ik(const double* p){
     if(!p)return nullptr;

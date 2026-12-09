@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T2: user video regression takes precedence. Verify closed original ramp mesh export, actual main profile geometry/route comparisons and portable rebuild, fix first divergent behavior. Restore original torso tilt/contact rig/crest handoff and stair body support smoothing without altering authority or prematurely redesigning camera. Verify actual posed wrist/sole contact and clearance on source routes, distinguish stamina/release/landing, preserve native/WASM save and previous gates. Resume bounded memo after user regressions."
+  "next": "SHARED-001/T2: user regression first. Inspect d4d1eb1 actual authored profile test and latest source pose/portable CI. Fix first true physics divergence, compare actual wrist/sole and torso clearance on slope/rock/crest and stair root smoothing against main. No camera or control redesign. Restore Android visual parity after shared source pose evidence. Resume bounded memo only after these acceptance gaps."
 }
