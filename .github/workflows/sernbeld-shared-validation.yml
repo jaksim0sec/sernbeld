@@ -269,7 +269,7 @@ jobs:
           current = Path('game/world/world_collision.cpp').read_text()
           marker = 'std::vector<MeshEntry> mesh_traversal_entries('
           assert original.endswith('}\n') and marker in current
-          baseline.write_text(original[:-2] + current[current.index(marker):])
+          baseline.write_text('#include "game/world/traversal_search.hpp"\n' + original[:-2] + current[current.index(marker):])
           PY
           c++ -std=c++17 -O3 -DNDEBUG -I. -fno-fast-math -ffp-contract=off -c "$b/world_collision_baseline.cpp" -o "$b/world_collision_baseline.o"
           c++ -std=c++17 -O2 -I. -fno-fast-math -ffp-contract=off tests/shared-runtime/collision-regression.cpp "$b/libsernbeld_authority.a" -o "$b/collision_regression"
