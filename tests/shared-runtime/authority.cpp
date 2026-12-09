@@ -513,6 +513,8 @@ int main(int argc,char** argv) {
     const auto motionAt=mid.find("SBMOTION1 ");CHECK(motionAt!=std::string::npos);
     const auto motionEnd=mid.find('\n',motionAt);CHECK(motionEnd!=std::string::npos);
     auto oldMid=mid;oldMid.erase(motionAt,motionEnd-motionAt+1);
+    // Genuine pre-scheduler saves do not contain a search extension.
+    if(auto at=oldMid.find("SBSEARCH1 ");at!=std::string::npos)oldMid.erase(at,oldMid.find('\n',at)-at+1);
     Session old5(scene,0,0);CHECK(old5.restore(oldMid)&&old5.save()==oldMid&&!old5.movement().continuous);
     CHECK(old5.step({1,old5.tick(),0,0,false})==Result::accepted);
     CHECK(old5.movement().continuous.has_value());
@@ -522,11 +524,7 @@ int main(int argc,char** argv) {
     CHECK(!replay.restore(wrongMotion)&&replay.save()==beforeReject);
     CHECK(moving.movement().continuous==replay.movement().continuous);
     std::cout<<"PASS binary64 motion exact save replay / old SBSAVE5 migration / corrupt state rejection\n";
-    // SBSAVE2/4 predate traversal scheduler state. Remove that named
-    // extension explicitly before constructing the historical fixture.
-    auto historical=oldMid;
-    if(auto at=historical.find("SBSEARCH1 ");at!=std::string::npos)historical.erase(at,historical.find('\n',at)-at+1);
-    auto old4=historical.substr(0,historical.rfind('\n',historical.size()-2)+1);
+    auto old4=oldMid.substr(0,oldMid.rfind('\n',oldMid.size()-2)+1);
     auto v2=old4.substr(0,old4.rfind('\n',old4.size()-2)+1);v2.replace(0,7,"SBSAVE2");v2.erase(v2.size()-3,2);
     Session oldMotion(scene,0,0);CHECK(oldMotion.restore(v2));CHECK(oldMotion.movement().grab==0);CHECK(oldMotion.save().substr(0,oldMotion.save().rfind('\n',oldMotion.save().size()-2)+1)==old4.replace(0,7,"SBSAVE5"));
     // Same authored dense-boundary geometry as the independent JS oracle.
