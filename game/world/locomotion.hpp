@@ -3,8 +3,11 @@
 #include "game/contracts/authority.hpp"
 namespace sb {
 // Existing Player ground/water subset; mantle, full mesh and rig pending.
-// Micrometres and micrometres/sec at the committed boundary; collision uses
-// double precision metres. Stamina units are 1/120, delay is integral ticks.
+// Ordinary physics retains binary64 metres and metres/sec across ticks.
+// The existing integer fields are the micrometre compatibility projection;
+// traversal anchors remain integer until their planner is migrated.
+// Stamina units are 1/120, delay is integral ticks.
+constexpr std::int64_t micro=1000000;
 struct Mantle {
     // Immutable box index, or high-bit tagged mesh feature (1-based); zero means no action.
     std::uint32_t source=0,elapsed=0;
@@ -24,16 +27,22 @@ struct Locomotion {
     Climb climb;
     std::uint32_t grab=0;
     std::int32_t climb_drain=0;
+    // Absent for legacy saves and integer-authored traversal. Present for
+    // ordinary movement, including swimming and combat displacement.
+    std::optional<std::array<double,6>> continuous;
+    Point3 position_metres()const{return continuous?Point3{(*continuous)[0],(*continuous)[1],(*continuous)[2]}:Point3{x/double(micro),y/double(micro),z/double(micro)};}
+    Point3 velocity_metres()const{return continuous?Point3{(*continuous)[3],(*continuous)[4],(*continuous)[5]}:Point3{vx/double(micro),vy/double(micro),vz/double(micro)};}
 };
 struct TraversalContact {Point3 point{},normal{};double weight=0;};
 struct TraversalFrame {int mode=0;double phase=0,nx=0,nz=0,from_y=0,to_y=0;std::array<TraversalContact,4> contacts{};};
 TraversalFrame traversal_frame(const Scene&,const Locomotion&);
-constexpr std::int64_t micro=1000000;
 // Forced horizontal speed is an internal committed action, never host input.
 void advance_locomotion(const Scene&,Locomotion&,Move,double forced_speed=-1);
 // Swept positional displacement, independent of ordinary velocity.
 void displace_combat(const Scene&,Locomotion&,double dx,double dz);
 bool valid_locomotion(const Locomotion&,bool active_dodge=false);
+bool valid_continuous(const Scene&,const Locomotion&);
+void limit_horizontal_velocity(Locomotion&,double metres_per_second);
 bool valid_climb(const Scene&,const Locomotion&);
 bool valid_mantle(const Scene&,const Locomotion&);
 std::int32_t millimetres(std::int64_t);

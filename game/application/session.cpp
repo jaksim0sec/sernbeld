@@ -13,7 +13,9 @@ Session::Session(Scene scene,std::uint64_t seed,std::uint64_t secret)
     :scene_(std::move(scene)),seed_(seed),secret_(secret) {
     scene_.economy.register_primary();ledger_=Ledger(scene_.economy);
     movement_.x=std::int64_t(scene_.spawn_x)*1000;movement_.z=std::int64_t(scene_.spawn_z)*1000;
-    movement_.y=std::llround(terrain_at(scene_,scene_.spawn_x/1000.,scene_.spawn_z/1000.).height*micro);
+    const double spawn_y=terrain_at(scene_,scene_.spawn_x/1000.,scene_.spawn_z/1000.).height;
+    movement_.y=std::llround(spawn_y*micro);
+    if(spawn_y!=movement_.y/double(micro))movement_.continuous=std::array<double,6>{scene_.spawn_x/1000.,spawn_y,scene_.spawn_z/1000.,0,0,0};
     entities_.put({player_id,0,player_id,1,1,scene_.spawn_x,millimetres(movement_.y),scene_.spawn_z,true});
     entities_.put({smithy_id,0,0,2,1,0,0,0,true});
     // Generated diagnostic marker; fixed stable identity and independently keyed world seed.
@@ -63,8 +65,7 @@ void Session::advance_player(Move m){
             d.stop();
             // Do not carry an out-of-contract high dodge velocity into
             // ordinary travel after a terrain-driven cancellation.
-            p.vx=std::clamp(p.vx,std::int64_t(-11500000),std::int64_t(11500000));
-            p.vz=std::clamp(p.vz,std::int64_t(-11500000),std::int64_t(11500000));
+            limit_horizontal_velocity(p,11.5);
         }
     }else if(aim_.active&&encounter_.player_start){
         advance_aim(m);

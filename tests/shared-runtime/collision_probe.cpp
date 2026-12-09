@@ -74,6 +74,7 @@ int main(int argc,char** argv){
             // Independent full-state trajectory; explicit state for subsequent lockstep.
             double x,y,z;int n;q>>x>>y>>z>>n;Locomotion m;
             m.x=std::llround(x*micro);m.y=std::llround(y*micro);m.z=std::llround(z*micro);
+            double fixed_control[6]={};set_locomotion_continuous_state(fixed_control,0);
             print_state(m);
             for(int i=0;i<n;++i){
                 double mx,mz;int run,jump;q>>mx>>mz>>run>>jump;
@@ -82,7 +83,7 @@ int main(int argc,char** argv){
                 print_state(m);
                 if(m.mantle.source||m.climb.source)break;
             }
-            set_locomotion_diagnostic_tick(-1);
+            set_locomotion_continuous_state(nullptr,0);set_locomotion_diagnostic_tick(-1);
         }
         else if(op=="Q"){
             // Explicit non-traversal state, then one command. No hidden prior native state.
@@ -92,9 +93,9 @@ int main(int argc,char** argv){
             Locomotion m;m.x=std::llround(x*micro);m.y=std::llround(y*micro);m.z=std::llround(z*micro);
             m.vx=std::llround(vx*micro);m.vy=std::llround(vy*micro);m.vz=std::llround(vz*micro);
             m.ground=g;m.swimming=sw;m.sliding=sl;m.stamina=st;m.wait=wait;m.exhausted=ex;m.grab=grab;
-            set_locomotion_diagnostic_tick(-1);
+            set_locomotion_diagnostic_tick(-1);double fixed_control[6]={};set_locomotion_continuous_state(fixed_control,0);
             advance_locomotion(s,m,Move{1,tick,std::int32_t(std::lround(mx*1000)),std::int32_t(std::lround(mz*1000)),bool(run),bool(jump)});
-            print_state(m);
+            set_locomotion_continuous_state(nullptr,0);print_state(m);
         }
         else if(op=="P"){
             // One tick from an explicit state: x y z vx vy vz ground swim slide stamina mx mz run jump tick
@@ -107,9 +108,11 @@ int main(int argc,char** argv){
         else if(op=="R"){
             // R x y z n  followed by n moves "mx mz run jump" on the same line.
             double x,y,z;int n;q>>x>>y>>z>>n;Locomotion m;m.x=std::llround(x*micro);m.y=std::llround(y*micro);m.z=std::llround(z*micro);m.ground=true;
+            m.continuous=std::array<double,6>{x,y,z,0,0,0};
             for(int i=0;i<n;++i){double mx,mz;int run,jump;q>>mx>>mz>>run>>jump;
                 advance_locomotion(s,m,Move{1,std::uint64_t(i),std::int32_t(std::lround(mx*1000)),std::int32_t(std::lround(mz*1000)),bool(run),bool(jump)});
-                std::printf("%s%.9g %.9g %.9g %d %d %d %d",i?" ":"",m.x/1e6,m.y/1e6,m.z/1e6,int(m.ground),int(m.swimming),int(m.sliding),m.mantle.source?1:m.climb.source?2:0);
+                const auto root=m.position_metres();
+                std::printf("%s%.17g %.17g %.17g %d %d %d %d",i?" ":"",root[0],root[1],root[2],int(m.ground),int(m.swimming),int(m.sliding),m.mantle.source?1:m.climb.source?2:0);
             }
             std::printf("\n");
         }

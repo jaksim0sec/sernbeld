@@ -40,7 +40,7 @@ double camera_ray(const Scene& s,Point3 o,Point3 d,double length){
 }
 CameraView third_person_camera(const Scene& s,const Locomotion& m,CameraView prev,double yaw,double pitch,double aspect,double dt,bool reset){
  CameraView v;v.initialized=true;reset|=!prev.initialized;
- const Point3 feet{m.x/double(micro),m.y/double(micro),m.z/double(micro)};
+ const Point3 feet=m.position_metres();
  const double y=feet[1],rate=m.ground&&!m.swimming?8.:14.;
  dt=std::clamp(dt,0.,.1);pitch=std::clamp(pitch,-1.53,1.53);aspect=std::clamp(aspect,.5,4.);
  v.aim_y=reset?y:std::clamp(y+(prev.aim_y-y)*std::exp(-dt*rate),y-.42,y+.42);

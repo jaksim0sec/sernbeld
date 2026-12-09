@@ -1,7 +1,14 @@
 #include "game/application/session.hpp"
 #include <sstream>
 #include <locale>
+#include <cstring>
+#include <limits>
 namespace sb {
+// Exact IEEE-754 payload encoded as canonical unsigned decimal integers.
+// No locale-dependent decimal float parser and no loss on save/replay.
+static_assert(sizeof(double)==sizeof(std::uint64_t)&&std::numeric_limits<double>::is_iec559);
+static std::uint64_t motion_bits(double value){std::uint64_t bits;std::memcpy(&bits,&value,sizeof(bits));return bits;}
+static double motion_value(std::uint64_t bits){double value;std::memcpy(&value,&bits,sizeof(value));return value;}
 static std::string version1(const std::string& content,std::uint64_t seed,std::uint64_t secret,std::uint64_t tick,std::uint64_t revision,Id next,const std::vector<Entity>& rows,const std::map<std::pair<Id,std::uint32_t>,std::uint64_t>& counters) {
     std::ostringstream o;o.imbue(std::locale::classic());
     o<<"SBSAVE1 "<<content<<" "<<seed<<" "<<secret<<" "<<tick<<" "<<revision<<" "<<next<<"\n";
@@ -21,6 +28,9 @@ std::string Session::save() const {
     o<<m.sliding<<" "<<a.source<<" "<<a.elapsed<<" "<<a.x<<" "<<a.y<<" "<<a.z<<" "<<a.ax<<" "<<a.az<<" "<<a.tx<<" "<<a.ty<<" "<<a.tz<<"\n";
     const auto& c=m.climb;
     o<<m.grab<<" "<<m.climb_drain<<" "<<c.source<<" "<<c.face<<" "<<c.elapsed<<" "<<c.ticks<<" "<<c.lead<<" "<<c.boost<<" "<<c.x<<" "<<c.y<<" "<<c.z<<" "<<c.tx<<" "<<c.ty<<" "<<c.tz<<"\n";
+    // Optional extension in SBSAVE5/6, before the existing subsystem tags.
+    // Old canonical saves contain no extension and retain their exact bytes.
+    if(m.continuous){o<<"SBMOTION1";for(double value:*m.continuous)o<<" "<<motion_bits(value);o<<"\n";}
     dodge_.write(o);
     vitals_.write(o);
     if(scene_.encounter.enabled()){
@@ -66,7 +76,7 @@ bool Session::restore(const std::string& data) {
     // Canonical text encoding, no trailing data or noncanonical integer forms.
     auto p=candidate.find(player_id);
     if(!p)return false;
-    auto& m=candidate.movement_;
+    auto& m=candidate.movement_;m.continuous.reset();
     if(version=="SBSAVE1"){
         // Prototype v1 did not persist momentum. Preserve its committed
         // position and restart from rest; never invent lost history.
@@ -81,6 +91,20 @@ bool Session::restore(const std::string& data) {
         auto& c=m.climb;
         if((version=="SBSAVE5"||version=="SBSAVE6")&&!(in>>m.grab>>m.climb_drain>>c.source>>c.face>>c.elapsed>>c.ticks>>c.lead>>c.boost>>c.x>>c.y>>c.z>>c.tx>>c.ty>>c.tz))return false;
         if(!valid_locomotion(m,scene_.encounter.enabled())||!valid_mantle(scene_,m)||!valid_climb(scene_,m))return false;
+        // Read the optional continuous state without consuming legacy tags.
+        if(version=="SBSAVE5"||version=="SBSAVE6"){
+            in>>std::ws;
+            if(!in.eof()){
+                const auto pos=in.tellg();std::string tag;
+                if(!(in>>tag))return false;
+                if(tag=="SBMOTION1"){
+                    std::array<double,6> state{};
+                    for(double& value:state){std::uint64_t bits;if(!(in>>bits))return false;value=motion_value(bits);}
+                    m.continuous=state;
+                    if(!valid_continuous(scene_,m))return false;
+                }else{in.clear();in.seekg(pos);if(!in)return false;}
+            }
+        }
         // Optional canonical extension before the economy ledger. Legacy
         // saves without a resource section retain their exact encoding.
         if(version=="SBSAVE5"||version=="SBSAVE6"){

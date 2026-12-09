@@ -315,7 +315,7 @@ bool begin_mantle(const Scene& s,Locomotion& m,V p,double dx,double dz,bool inte
     }
     if(!best.source)return false;
     m.x=quant(p.x);m.y=quant(p.y);m.z=quant(p.z);
-    m.vx=m.vy=m.vz=0;m.ground=m.swimming=m.sliding=false;m.mantle=best;m.grab=0;return true;
+    m.continuous.reset();m.vx=m.vy=m.vz=0;m.ground=m.swimming=m.sliding=false;m.mantle=best;m.grab=0;return true;
 }
 // Legacy primitive-wall latch and sequential climbs. Explicit grab intent
 // is required for tall walls; each action checks two hands/two feet, body
@@ -400,12 +400,14 @@ bool latch(const Scene& s,Locomotion& m,V p,double dx,double dz){
         }
     }
     if(!best.source)return false;
-    m.climb=best;m.grab=0;m.ground=m.swimming=m.sliding=false;m.vx=m.vy=m.vz=0;return true;
+    m.continuous.reset();m.climb=best;m.grab=0;m.ground=m.swimming=m.sliding=false;m.vx=m.vy=m.vz=0;return true;
 }
 void release_climb(const Scene& s,Locomotion& m){
+    m.continuous.reset();
     auto n=climb_normal(s,m.climb);m.climb={};m.climb_drain=0;m.grab=0;m.vx=quant(n.x*.9);m.vz=quant(n.z*.9);m.vy=-250000;
 }
 void advance_climb(const Scene& s,Locomotion& m,Move cmd){
+    m.continuous.reset();
     auto& c=m.climb;auto n=climb_normal(s,c);
     const double dx=cmd.x/1000.,dz=-cmd.z/1000.,up=-(dx*n.x+dz*n.z),side=dx*n.z-dz*n.x;
     const bool wantBoost=cmd.jump||m.climb_drain>0;
@@ -446,6 +448,7 @@ void advance_climb(const Scene& s,Locomotion& m,Move cmd){
     }
 }
 void advance_mantle(const Scene& s,Locomotion& m){
+    m.continuous.reset();
     auto& a=m.mantle;
     const double t=std::min(1.,(++a.elapsed)*dt/duration(a));
     const auto p=mantle_body(a,t);
@@ -551,24 +554,45 @@ bool valid_climb(const Scene& s,const Locomotion& m){
     auto p=climb_body(c,double(c.elapsed)/c.ticks);
     return std::abs(m.x-quant(p.x))<=1&&std::abs(m.y-quant(p.y))<=1&&std::abs(m.z-quant(p.z))<=1;
 }
+// Validate the saved physical state before it can become authoritative.
+bool valid_continuous(const Scene& s,const Locomotion& m){
+    if(!m.continuous)return true;
+    if(m.climb.source||m.mantle.source)return false;
+    const auto& a=*m.continuous;
+    for(double x:a)if(!std::isfinite(x))return false;
+    for(int i=0;i<3;++i)if(std::abs(a[i])>bound+1e-6)return false;
+    if(std::abs(a[3])>22.000001||std::abs(a[5])>22.000001||a[4]<-45.000001||a[4]>7.000001||(m.ground&&a[4]!=0))return false;
+    Locomotion projected=m;commit_position(s,projected,{a[0],a[1],a[2]});
+    return projected.x==m.x&&projected.y==m.y&&projected.z==m.z&&
+           quant(a[3])==m.vx&&quant(a[4])==m.vy&&quant(a[5])==m.vz;
+}
+void limit_horizontal_velocity(Locomotion& m,double limit){
+    auto v=m.velocity_metres();
+    v[0]=std::clamp(v[0],-limit,limit);v[2]=std::clamp(v[2],-limit,limit);
+    m.vx=quant(v[0]);m.vz=quant(v[2]);
+    if(m.continuous){(*m.continuous)[3]=v[0];(*m.continuous)[5]=v[2];}
+}
 void displace_combat(const Scene& s,Locomotion& m,double dx,double dz){
     if(!m.ground||m.swimming||m.sliding||m.climb.source||m.mantle.source)return;
     const auto distance=std::hypot(dx,dz);if(!std::isfinite(distance)||distance<=1e-8||distance>3.200002)return;
-    V p{unquant(m.x),unquant(m.y),unquant(m.z)},v{unquant(m.vx),unquant(m.vy),unquant(m.vz)};
+    const auto root=m.position_metres(),velocity=m.velocity_metres();
+    V p{root[0],root[1],root[2]},v{velocity[0],velocity[1],velocity[2]};
     const auto count=std::max(1,int(std::ceil(distance/.09)));
     for(int i=0;i<count;++i)sweep(s,p,v,dx/count,dz/count,m.ground,m.swimming,dx/distance,dz/distance);
-    commit_position(s,m,p);m.vx=quant(v.x);m.vz=quant(v.z);
+    commit_position(s,m,p);m.vx=quant(v.x);m.vy=quant(v.y);m.vz=quant(v.z);
+    m.continuous=std::array<double,6>{p.x,p.y,p.z,v.x,v.y,v.z};
 }
 void advance_locomotion(const Scene& s,Locomotion& m,Move cmd,double forced_speed){
     const bool dodging=forced_speed>=0;
     if(m.climb.source){advance_climb(s,m,cmd);return;}
     if(m.mantle.source){advance_mantle(s,m);return;}
-    V p{unquant(m.x),unquant(m.y),unquant(m.z)},v{unquant(m.vx),unquant(m.vy),unquant(m.vz)};
+    const auto root=m.position_metres(),velocity=m.velocity_metres();
+    V p{root[0],root[1],root[2]},v{velocity[0],velocity[1],velocity[2]};
 #ifdef SB_LOCOMOTION_DIAGNOSTICS
     if(diagnostic_continuous){
         auto* d=diagnostic_continuous;
-        if(diagnostic_continuous_mask&1u)p={d[0],d[1],d[2]};
-        if(diagnostic_continuous_mask&2u)v={d[3],d[4],d[5]};
+        p=diagnostic_continuous_mask&1u?V{d[0],d[1],d[2]}:V{unquant(m.x),unquant(m.y),unquant(m.z)};
+        v=diagnostic_continuous_mask&2u?V{d[3],d[4],d[5]}:V{unquant(m.vx),unquant(m.vy),unquant(m.vz)};
     }
 #endif
     const double rawx=cmd.x/1000.,rawz=cmd.z/1000.,mag=std::hypot(rawx,rawz);
@@ -660,6 +684,7 @@ void advance_locomotion(const Scene& s,Locomotion& m,Move cmd,double forced_spee
         if(m.stamina>=3600)m.exhausted=false;
     }
     commit_position(s,m,p);m.vx=quant(v.x);m.vy=quant(v.y);m.vz=quant(v.z);
+    m.continuous=std::array<double,6>{p.x,p.y,p.z,v.x,v.y,v.z};
 #ifdef SB_LOCOMOTION_DIAGNOSTICS
     if(diagnostic_continuous){
         auto* d=diagnostic_continuous;

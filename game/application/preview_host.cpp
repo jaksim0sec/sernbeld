@@ -43,8 +43,9 @@ extern "C" const double* sb_state() {
     state[0]=p->x/1000.;state[1]=p->y/1000.;state[2]=p->z/1000.;
     state[3]=double(session->tick());state[4]=double(session->revision());
     const auto& m=session->movement();
-    state[0]=m.x/1000000.;state[1]=m.y/1000000.;state[2]=m.z/1000000.;
-    state[5]=m.vx/1000000.;state[6]=m.vy/1000000.;state[7]=m.vz/1000000.;state[8]=m.ground?1:0;state[9]=m.stamina/120.;state[10]=m.swimming?1:0;state[11]=m.sliding?1:0;state[12]=m.climb.source?2:m.mantle.source?1:0;
+    const auto root=m.position_metres(),velocity=m.velocity_metres();
+    state[0]=root[0];state[1]=root[1];state[2]=root[2];
+    state[5]=velocity[0];state[6]=velocity[1];state[7]=velocity[2];state[8]=m.ground?1:0;state[9]=m.stamina/120.;state[10]=m.swimming?1:0;state[11]=m.sliding?1:0;state[12]=m.climb.source?2:m.mantle.source?1:0;
     return state;
 }
 extern "C" const double* sb_contacts(){

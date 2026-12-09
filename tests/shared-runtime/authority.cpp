@@ -509,7 +509,20 @@ int main(int argc,char** argv) {
     auto v3=v4.substr(0,v4.rfind('\n',v4.size()-2)+1);
     auto v1=v3.substr(0,v3.rfind('\n',v3.size()-2)+1);v1.replace(0,7,"SBSAVE1");
     Session migrated(scene,0,0);CHECK(migrated.restore(v1));CHECK(migrated.find(1)->z==6000);
-    auto old4=mid.substr(0,mid.rfind('\n',mid.size()-2)+1);
+    // A pre-extension SBSAVE5 must still restore and re-encode byte for byte.
+    const auto motionAt=mid.find("SBMOTION1 ");CHECK(motionAt!=std::string::npos);
+    const auto motionEnd=mid.find('\n',motionAt);CHECK(motionEnd!=std::string::npos);
+    auto oldMid=mid;oldMid.erase(motionAt,motionEnd-motionAt+1);
+    Session old5(scene,0,0);CHECK(old5.restore(oldMid)&&old5.save()==oldMid&&!old5.movement().continuous);
+    CHECK(old5.step({1,old5.tick(),0,0,false})==Result::accepted);
+    CHECK(old5.movement().continuous.has_value());
+    auto corruptMotion=mid;corruptMotion.replace(motionAt,motionEnd-motionAt,"SBMOTION1 9221120237041090560 0 0 0 0 0");
+    const auto beforeReject=replay.save();CHECK(!replay.restore(corruptMotion)&&replay.save()==beforeReject);
+    auto wrongMotion=mid;wrongMotion.replace(motionAt,motionEnd-motionAt,"SBMOTION1 0 0 0 0 0 0");
+    CHECK(!replay.restore(wrongMotion)&&replay.save()==beforeReject);
+    CHECK(moving.movement().continuous==replay.movement().continuous);
+    std::cout<<"PASS binary64 motion exact save replay / old SBSAVE5 migration / corrupt state rejection\n";
+    auto old4=oldMid.substr(0,oldMid.rfind('\n',oldMid.size()-2)+1);
     auto v2=old4.substr(0,old4.rfind('\n',old4.size()-2)+1);v2.replace(0,7,"SBSAVE2");v2.erase(v2.size()-3,2);
     Session oldMotion(scene,0,0);CHECK(oldMotion.restore(v2));CHECK(oldMotion.movement().grab==0);CHECK(oldMotion.save().substr(0,oldMotion.save().rfind('\n',oldMotion.save().size()-2)+1)==old4.replace(0,7,"SBSAVE5"));
     Scene pool=scene;pool.boxes.clear();pool.content=std::string(64,'a');

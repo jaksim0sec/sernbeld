@@ -277,8 +277,7 @@ void Session::receive_encounter_contact(const Entity& source,std::int32_t damage
     if(n>1){dx=std::lround(dx/n*1000);dz=std::lround(dz/n*1000);}
     else{dx=0;dz=-1000;}
     reaction_.start(result->reaction,int(dx),int(dz));dodge_={};
-    movement_.vx=std::clamp(movement_.vx,std::int64_t(-11500000),std::int64_t(11500000));
-    movement_.vz=std::clamp(movement_.vz,std::int64_t(-11500000),std::int64_t(11500000));
+    limit_horizontal_velocity(movement_,11.5);
     if(reaction_.launch()&&(movement_.mantle.source||movement_.climb.source)){
         movement_.mantle={};movement_.climb={};movement_.grab=0;movement_.climb_drain=0;movement_.ground=false;
     }
