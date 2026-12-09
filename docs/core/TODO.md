@@ -12,7 +12,8 @@
 > 2026-12-04 정리: 과거 카엘 전용 배치와 철거한 해골 거점은 실행 대상이 아니다. 기존 승인·실패·미검증 증거는 상세 기록 및 [정리 전 TODO 원본](https://github.com/jaksim0sec/sernbeld/blob/3a833beb73acade39e60172b8b7b238a21b7c4ca/docs/core/TODO.md)에 보존한다. 공용 검증은 동일 조건·SHA의 증거를 공유하되 서로 다른 완료 기준을 면제하지 않는다.
 
 ## sernbeld_main · 현재 최우선
-- [x] [SHARED-001/T1](../tasks/active/SHARED-001.md): 공용 권위 실행기, 엔티티/명령/정수 RNG/저장과 원본 대장간 연결의 실제 수직 슬라이스; 공통 Linux/WASM/Android 검증. M1/M2 완료: [CI 47990753587](https://github.com/jaksim0sec/sernbeld/actions/runs/47990753587). 이전 NATIVE-001 parity 실패와 실제 재질/리그/기기 게이트를 계승한다. [문서 색인](TRACE_DOCUMENTS.md)과 [자산 원장](ASSET_PRESERVATION.md)을 이식 입력으로 활용한다.
+- [x] [SHARED-001/T1](../tasks/active/SHARED-001.md): 공용 권위 실행기, 엔티티/명령/정수 RNG/저장과 원본 대장간 연결의 실제 수직 슬라이스; 공통 Linux/WASM/Android 검증. M1 완료(과거 M2 범위 검증 기록, 현재 T2 재개): [CI 47990753587](https://github.com/jaksim0sec/sernbeld/actions/runs/47990753587). 이전 NATIVE-001 parity 실패와 실제 재질/리그/기기 게이트를 계승한다. [문서 색인](TRACE_DOCUMENTS.md)과 [자산 원장](ASSET_PRESERVATION.md)을 이식 입력으로 활용한다.
+- [ ] **[SHARED-001/T2 재개](../tasks/active/SHARED-001.md#t2-re-open--2026-12-09-collision-inheritance-correction)**: 충돌 후보 패치 원격 적용·원본 비교 및 전체 Native/WASM/Chromium/Android 회귀, starter 궤적 오차와 대규모 충돌 성능 회귀 해결, 등반 플래너·카메라 기준 입력·렌더 보간/계단 완화·지형 경계·원본 모션 계승. 후보 격리 검증 PASS는 전체 T2 완료가 아님.
 - 아래는 기존 main에서 계승한 이식 및 회귀 요구사항이다. 원래 작업의 진행/점유는 [TRACE_BRANCH.json](TRACE_BRANCH.json)에 분리되어 있다. 공용 런타임에 필요한 범위만 신규 로컬 작업으로 등록한다.
 
 ## P1 · 안정화와 필수 검증
