@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T2: portable lab verified and delivered from fafac3b CI 48235214416. Continue independently: verify dense original 384-query deferral/resumption oracle, port actual deterministic bounded memo with exact save/replay and query-key invalidation, verify source geometry registration and representative performance. Preserve 12 full action cases, 540 ordinary routes and platform evidence; defer final camera as agreed. User feedback on physical preview may affect remaining acceptance."
+  "next": "SHARED-001/T2: portable HTML already verified/delivered. Dense original 384-query defer/resume test PASS; read integrated dense native vs original baseline and implement source-equivalent bounded memo/retry (exact key, pose/command/scene identity, deferred and failed-cooldown distinction), with exact save/replay. Enable strict integrated budget acceptance after actual implementation. Preserve all existing 12 full actions, 540 routes, ordered queries, platform gates; original geometry/representative performance remain open. Physics first, original controls next, unified camera after relevant gameplay states."
 }

@@ -284,6 +284,8 @@ jobs:
           node tests/shared-runtime/trajectory-continuous.mjs "$b/collision_probe" "$c" 2>&1 | tee "$b/trajectory-continuous.txt" || status=1
           node tests/shared-runtime/traversal-query-conformance.mjs "$b/collision_probe" "$c" 2>&1 | tee "$b/traversal-query.txt" || status=1
           node tests/shared-runtime/traversal-action-conformance.mjs "$b/collision_probe" "$c" 2>&1 | tee "$b/traversal-action.txt" || status=1
+          # Diagnostic baseline until the bounded scheduler is actually ported.
+          node tests/shared-runtime/traversal-budget-source.mjs "$b/collision_probe" 2>&1 | tee "$b/traversal-budget.txt" || status=1
           for seed in 0x5eed1234 0x51a7e 0x9e3779b9; do
             SB_SEED="$seed" SB_QUERIES=20000 node tests/shared-runtime/world-collision-conformance.mjs "$b/collision_probe" "$c" 2>&1 | tee "$b/query-$seed.txt" || status=1
           done
