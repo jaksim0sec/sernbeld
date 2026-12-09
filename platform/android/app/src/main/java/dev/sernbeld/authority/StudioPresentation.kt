@@ -77,6 +77,11 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
     var contactError=0.0;private set
     private var phase=0.0
     private var heading=0.0
+    private var headingTarget:Double?=null
+    private val turn=NativeTurnPose()
+    private val turnFeet=arrayOfNulls<NativeTurnPose.Foot>(2)
+    var pivotFrames=0;private set
+    var pivotWeight=0.0;private set
     private var active=0
     private var transition=1.0
     private var previousTick=-1.0
@@ -103,7 +108,7 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
     private data class Boundary(val offset:DoubleArray,val rotation:DoubleArray?,val locals:Array<DoubleArray>,val pelvis:DoubleArray,val duration:Double,var elapsed:Double=0.0)
     private var boundary:Boundary?=null
     private fun resetContactFit(){for(i in arms.indices)arms[i]=NativeArmPose.Motion();reachOffset.fill(0.0);ankleAngle.fill(Double.NaN);legPoles.fill(null);legLean=0.0;legDrop=0.0;legLeanFrom=0.0;legDropFrom=0.0}
-    fun resetPresentation(){resetContactFit();posedFrames=0;maxHingeError=0.0;maxHingeLimit=0.0;gaitFeet.fill(null);treadFeet.fill(Double.NaN);boundary=null;lastLocals=null;lastVisualRoot=null;lastTraversal=false;visual.reset();traversalKey=null;previousTick=-1.0;phase=0.0;transition=1.0}
+    fun resetPresentation(){headingTarget=null;turn.reset();turnFeet.fill(null);pivotFrames=0;pivotWeight=0.0;resetContactFit();posedFrames=0;maxHingeError=0.0;maxHingeLimit=0.0;gaitFeet.fill(null);treadFeet.fill(Double.NaN);boundary=null;lastLocals=null;lastVisualRoot=null;lastTraversal=false;visual.reset();traversalKey=null;previousTick=-1.0;phase=0.0;transition=1.0}
     private val world=FloatArray(16);private val model=FloatArray(16)
     val meshCount:Int get()=meshes.size
     var poseSignal=0f;private set
@@ -413,10 +418,15 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
         if(next!=active){active=next;transition=0.0}
         transition=min(1.0,transition+dt*8)
         phase=(phase+dt/durations[active]*(if(active==1)(speed/2.6).coerceIn(.1,1.8) else 1.0))%1.0
+        val previousHeading=heading
         if(rawAction==null){
-            if(speed>.12){val target=atan2(p[5],p[7]);heading+=atan2(sin(target-heading),cos(target-heading))*(1-exp(-12*dt))}
-            if(face!=null)heading=face
-        }
+            if(speed>.12)headingTarget=atan2(p[5],p[7])
+            // Continue the existing movement heading's convergence after
+            // releasing input; this is presentation, not automatic camera yaw.
+            if(speed>.12||player&&p[8]!=0.0&&p[10]==0.0&&p[11]==0.0&&action<0&&face==null)
+                headingTarget?.let{target->heading+=NativeContactFit.wrap(target-heading)*(1-exp(-12*dt))}
+            if(face!=null){heading=face;headingTarget=null}
+        }else{headingTarget=null;turn.reset();turnFeet.fill(null)}
         val traversal=contacts?.takeIf{it[0]>0}
         val raw=NativeTraversalPose.decode(rawAction)?.atRender(alpha)
         rawPose=raw!=null
@@ -437,6 +447,10 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
             visual.resetBody()
             if(traversal[0]==1.0&&raw?.kind!=4)origin[1]=TraversalMath.visualY(traversal[32],traversal[33],raw?.t?:traversal[1],raw?.let{tread?.low==true})
         }else if(player)visual.speed(speed,dt)
+        val turnRate=if(dt>0)NativeContactFit.wrap(heading-previousHeading)/max(dt,.001) else 0.0
+        turn.update(dt,turnRate,visual.gaitSpeed,ground&&action<0&&face==null&&p[11]==0.0)
+        pivotWeight=turn.weight
+        if(turn.weight>0){pivotFrames++;gaitFeet.fill(null);treadFeet.fill(Double.NaN)}else turnFeet.fill(null)
         GL.glUseProgram(program);GL.glUniformMatrix4fv(GL.glGetUniformLocation(program,"mvp"),1,false,mvp,0)
         val sample=if(active==8)action.coerceIn(0.0,1.0)*(samples-1) else if(traversal!=null)(raw?.t?:traversal[1]).coerceIn(0.0,1.0)*(samples-1) else phase*samples;val a=sample.toInt()%samples;val c=if(traversal!=null||active==8)min(samples-1,a+1) else (a+1)%samples;val u=(sample-a).toFloat()
         for(m in meshes){
@@ -468,7 +482,20 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
             val mth=TraversalMath;val body=meshes.first{it.mode==0}
             val yaw=doubleArrayOf(0.0,sin(heading/2),0.0,cos(heading/2))
             val sole=soles.minOrNull()!!.toDouble()
-            val gait=if(p[11]==0.0)((visual.gaitSpeed-.15)/.5).coerceIn(0.0,1.0) else 0.0
+            val gait=if(p[11]==0.0&&turn.weight<.005)((visual.gaitSpeed-.15)/.5).coerceIn(0.0,1.0) else 0.0
+            if(turn.weight>0){
+                // Blend the source pivot channels into the existing sampled
+                // gait. The source controller enables this only on slow turns.
+                for(i in 0..1){
+                    val p=(turn.phase+i*PI)%(2*PI);val lift=if(p<PI)sin(p) else 0.0
+                    val ids=intArrayOf(chains[(i+2)*3],chains[(i+2)*3+1],chains[(i+2)*3+2])
+                    val values=arrayOf(doubleArrayOf(8+22*lift,4+5*lift),doubleArrayOf(7+32*lift),doubleArrayOf(4*lift))
+                    for(j in ids.indices){val id=ids[j];val angles=DoubleArray(values[j].size){k->values[j][k].coerceIn(limits[id][k][0],limits[id][k][1])}
+                        val desired=NativeRigPose.rotation(poseAxes[id],angles)
+                        setLocal(body,id,NativeContactFit.slerp(localRotation(body,id),desired,turn.weight))
+                    }
+                }
+            }
             val errors=mutableListOf<Double>()
             if(ground&&action<0)for(i in 0..1){
                 val foot=mth.rotate(yaw,joint(body,chains[(i+2)*3+2]))
@@ -482,7 +509,19 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
                 val hip=joint(body,a);val knee=joint(body,b);val ankle=joint(body,c)
                 val f=mth.add(origin,mth.rotate(yaw,ankle))
                 val floor:(Double,Double,Double)->Double={x,z,y->Native.presentationFloor(x,z,y+.48)}
-                val useGait=visual.gaitSpeed>.15
+                if(turn.weight>=.005){
+                    val neutral=mth.add(origin,mth.rotate(yaw,restPivots[c]))
+                    val step=turn.foot(turnFeet[i],i,f,neutral);turnFeet[i]=step.state
+                    val surface=floor(step.x,step.z,p[1])
+                    if(surface.isFinite()&&abs(surface-p[1])<=.5){
+                        val goal=mth.rotate(mth.conj(yaw),mth.add(doubleArrayOf(step.x,f[1]+(surface+sole-f[1])*turn.weight+step.lift,step.z),origin,-1.0))
+                        val dir=mth.unit(mth.add(goal,hip,-1.0))
+                        val pole=mth.cross(doubleArrayOf(-1.0,0.0,0.0),dir)
+                        if(solveLeg(body,i,goal,pole,jointRotation(body,c),1.0,false,dt))continue
+                    }
+                    turnFeet[i]=null
+                }
+                val useGait=visual.gaitSpeed>.15&&turn.weight<.005
                 val contact=if(useGait)NativeFootSupport.gait(gaitFeet[i],i,phase*2*PI,visual.gaitSpeed,f,sole,p[1],dt,floor) else null
                 gaitFeet[i]=contact?.state
                 val x=contact?.x?:f[0];val z=contact?.z?:f[2];val h=floor(x,z,p[1])
