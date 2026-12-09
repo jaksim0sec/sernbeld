@@ -22,8 +22,10 @@ target_link_libraries(authority_fixture PRIVATE sernbeld_authority)
 if(EMSCRIPTEN)
   # A budget exhaustion unwinds only the active synchronous planner. Keep
   # its C++ exception handling identical to native/Android.
-  target_compile_options(sernbeld_authority PUBLIC -fexceptions)
-  target_link_options(sernbeld_authority INTERFACE -fexceptions)
+  # Use native WebAssembly unwinding rather than JS invoke wrappers on
+  # ordinary hot collision calls. Native and Android remain unchanged.
+  target_compile_options(sernbeld_authority PUBLIC -fwasm-exceptions)
+  target_link_options(sernbeld_authority INTERFACE -fwasm-exceptions)
   # The monolithic test fixture holds many Session copies in one main frame.
   # Diagnose stack use explicitly; do not alter the production preview heap/stack.
   set(SB_AUTHORITY_FIXTURE_STACK 1048576 CACHE STRING "WASM test fixture stack in bytes")
