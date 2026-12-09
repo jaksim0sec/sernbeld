@@ -102,6 +102,26 @@ public final class PreviewSmoke extends Instrumentation {
         try{return await(test,why);}
         finally{MotionEvent up=MotionEvent.obtain(down,SystemClock.uptimeMillis(),MotionEvent.ACTION_UP,point[0],point[1],0);sendPointerSync(up);up.recycle();}
     }
+    private android.opengl.GLSurfaceView findGL(View v){
+        if(v instanceof android.opengl.GLSurfaceView)return (android.opengl.GLSurfaceView)v;
+        if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++){android.opengl.GLSurfaceView r=findGL(g.getChildAt(i));if(r!=null)return r;}}
+        return null;
+    }
+    private double dragView(boolean look,boolean reverse,boolean hold){
+        waitForWindow();
+        float[] p=new float[4];runOnMainSync(()->{
+            View v=findGL(activity.getWindow().getDecorView());if(v==null)throw new AssertionError("Missing GL input surface");
+            int[] xy=new int[2];v.getLocationOnScreen(xy);
+            p[0]=xy[0]+v.getWidth()*(look?.55f:.30f);p[1]=xy[1]+v.getHeight()*.48f;
+            p[2]=p[0]+(look?Math.min(262f,v.getWidth()*.30f):44f*activity.getResources().getDisplayMetrics().density);p[3]=p[1];
+        });
+        if(reverse){float temp=p[0];p[0]=p[2];p[2]=temp;}
+        long down=SystemClock.uptimeMillis();MotionEvent event=MotionEvent.obtain(down,down,MotionEvent.ACTION_DOWN,p[0],p[1],0);sendPointerSync(event);event.recycle();
+        event=MotionEvent.obtain(down,SystemClock.uptimeMillis(),MotionEvent.ACTION_MOVE,p[2],p[3],0);sendPointerSync(event);event.recycle();
+        if(hold)SystemClock.sleep(750);
+        event=MotionEvent.obtain(down,SystemClock.uptimeMillis(),MotionEvent.ACTION_UP,p[2],p[3],0);sendPointerSync(event);event.recycle();
+        return -.006*(p[2]-p[0]);
+    }
     private void closeActivity(){
         final Activity old=activity;
         final String mode=old.getIntent().getStringExtra("sceneMode");
@@ -190,8 +210,27 @@ public final class PreviewSmoke extends Instrumentation {
             Intent intent=new Intent(getTargetContext(),AuthorityActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             activity=startActivitySync(intent);
             State start=await(s->s.tick>=2,"GLES/JNI startup");
+            // The real camera gesture re-bases both the fixed pad and the
+            // floating stick. Measure displacement on the committed authority.
+            final double yaw=dragView(true,false,false);
+            final State origin=await(s->s.tick>start.tick+10,"rotated camera");
+            holdPad(.5f,.05f,750);
+            final State forward=await(s->Math.hypot(s.x-origin.x,s.z-origin.z)>.35,"rotated forward pad");
+            double dx=forward.x-origin.x,dz=forward.z-origin.z;
+            if(dx*(-Math.sin(yaw))+dz*(-Math.cos(yaw))<.30||Math.abs(dx*Math.cos(yaw)-dz*Math.sin(yaw))>.15)throw new AssertionError("Camera-relative forward: "+dx+","+dz+" yaw "+yaw);
+            final State stickOrigin=await(s->s.tick>forward.tick+60,"pad release");
+            dragView(false,false,true);
+            final State stickEnd=await(s->Math.hypot(s.x-stickOrigin.x,s.z-stickOrigin.z)>.35,"floating stick move");
+            dx=stickEnd.x-stickOrigin.x;dz=stickEnd.z-stickOrigin.z;
+            if(dx*Math.cos(yaw)-dz*Math.sin(yaw)<.30||Math.abs(dx*Math.sin(yaw)+dz*Math.cos(yaw))>.15)throw new AssertionError("Camera-relative floating stick: "+dx+","+dz+" yaw "+yaw);
+            final State stickSettled=await(s->s.tick>stickEnd.tick+60,"stick release");
+            State stillStick=await(s->s.tick>stickSettled.tick+30,"stick idle");
+            if(Math.hypot(stillStick.x-stickSettled.x,stillStick.z-stickSettled.z)>.04)throw new AssertionError("Floating stick remained held");
+            android.util.Log.i("SERNBELD","PASS Android real rotated fixed pad and floating stick");
+            closeActivity();activity=startActivitySync(intent);
+            State flatStart=await(s->s.tick>=2,"fresh unrotated preview");
             holdPad(.5f,.95f,900);
-            State moved=await(s->s.z>start.z+.20,"held touch did not move");
+            State moved=await(s->s.z>flatStart.z+.20,"held touch did not move");
             State still=await(s->s.tick>=moved.tick+60,"settle");
             click("Save");State saved=await(s->s.message.contains("Saved"),"save");
             holdPad(.95f,.5f,900);

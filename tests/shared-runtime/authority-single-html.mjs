@@ -17,6 +17,27 @@ try{
  await wait(()=>['true','false'].includes(document.querySelector('#status').dataset.ready));
  assert.equal(await status.getAttribute('data-ready'),'true',await status.textContent());
  const state=()=>status.evaluate(e=>Object.fromEntries(Object.entries(e.dataset).map(([k,v])=>[k,k==='message'||k==='ready'?v:Number(v)])));
+ // The initial original yaw is zero. Rotate through real canvas pointer events,
+ // then verify the actual command's displacement, not a synthetic DOM value.
+ await page.mouse.move(320,260);await page.mouse.down();await page.mouse.move(582,260,{steps:6});await page.mouse.up();
+ await wait(()=>Math.abs(+document.querySelector('#status').dataset.yaw+1.572)<.01);
+ const rotated=await state();
+ await page.keyboard.down('w');
+ await wait(({x,z})=>{const d=document.querySelector('#status').dataset;return +d.x>x+.5&&Math.abs(+d.z-z)<.12;},rotated);
+ await page.keyboard.up('w');
+ await wait(t=>+document.querySelector('#status').dataset.tick>=t+60,(await state()).tick);
+ const stickStart=await state(),touch=await context.newCDPSession(page);
+ await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:220,y:260}]});
+ await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:260,y:260}]});
+ await wait(({x,z})=>{const d=document.querySelector('#status').dataset;return +d.z>z+.4&&Math.abs(+d.x-x)<.12;},stickStart);
+ await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+ await wait(t=>+document.querySelector('#status').dataset.tick>=t+60,(await state()).tick);
+ const released=await state();
+ await wait(t=>+document.querySelector('#status').dataset.tick>=t+30,released.tick);
+ const settled=await state();assert(Math.hypot(settled.x-released.x,settled.z-released.z)<.05,'touch release left movement active');
+ await touch.detach();
+ console.log('PASS rotated WASD and original floating touch stick on real preview',JSON.stringify(settled));
+ await page.reload();await wait(()=>document.querySelector('#status').dataset.ready==='true');
  const start=await state();assert(start.rig===47&&start.clothed===1&&start.meshes>=20&&start.drawCalls>2);
  await page.keyboard.down('d');await wait(x=>+document.querySelector('#status').dataset.x>x+1.6,start.x);await page.keyboard.up('d');
  await page.keyboard.down('s');await wait(()=>+document.querySelector('#status').dataset.y>.4);await page.keyboard.up('s');

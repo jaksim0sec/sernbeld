@@ -42,7 +42,7 @@ std::array<double,2> view_direction(double yaw,double right,double forward){
  const double n=std::max(1.,std::hypot(right,forward));
  right/=n;forward/=n;
  const double sy=std::sin(yaw),cy=std::cos(yaw);
- return {cy*right-sy*forward,-sy*right-cy*forward};
+ return {std::clamp(cy*right-sy*forward,-1.,1.),std::clamp(-sy*right-cy*forward,-1.,1.)};
 }
 CameraView third_person_camera(const Scene& s,const Locomotion& m,CameraView prev,double yaw,double pitch,double aspect,double dt,bool reset){
  CameraView v;v.initialized=true;reset|=!prev.initialized;
