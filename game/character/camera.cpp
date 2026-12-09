@@ -38,6 +38,12 @@ double camera_ray(const Scene& s,Point3 o,Point3 d,double length){
  for(int i=1;i<=n;++i){const auto t=room*i/n;if(!clear(t)){double lo=last,hi=t;for(int j=0;j<12;++j){auto mid=(lo+hi)*.5;if(clear(mid))lo=mid;else hi=mid;}return hi;}last=t;}
  return room;
 }
+std::array<double,2> view_direction(double yaw,double right,double forward){
+ const double n=std::max(1.,std::hypot(right,forward));
+ right/=n;forward/=n;
+ const double sy=std::sin(yaw),cy=std::cos(yaw);
+ return {cy*right-sy*forward,-sy*right-cy*forward};
+}
 CameraView third_person_camera(const Scene& s,const Locomotion& m,CameraView prev,double yaw,double pitch,double aspect,double dt,bool reset){
  CameraView v;v.initialized=true;reset|=!prev.initialized;
  const Point3 feet=m.position_metres();

@@ -78,6 +78,10 @@ extern "C" JNIEXPORT jdoubleArray JNICALL Java_dev_sernbeld_authority_Native_lim
     if(!data||e->GetArrayLength(data)!=16)return nullptr;double in[16];e->GetDoubleArrayRegion(data,0,16,in);
     const auto* p=sb_limb_ik(in);if(!p)return nullptr;auto a=e->NewDoubleArray(9);if(a)e->SetDoubleArrayRegion(a,0,9,p);return a;
 }
+extern "C" JNIEXPORT jdoubleArray JNICALL Java_dev_sernbeld_authority_Native_viewDirection(JNIEnv* e,jobject,jdouble yaw,jdouble right,jdouble forward){
+    const auto* p=sb_view_direction(yaw,right,forward);if(!p)return nullptr;
+    auto a=e->NewDoubleArray(2);if(a)e->SetDoubleArrayRegion(a,0,2,p);return a;
+}
 extern "C" JNIEXPORT jdoubleArray JNICALL Java_dev_sernbeld_authority_Native_camera(JNIEnv* e,jobject,jdouble yaw,jdouble pitch,jdouble aspect,jdouble dt){
     const auto* p=sb_camera(yaw,pitch,aspect,dt,0);if(!p)return nullptr;
     auto a=e->NewDoubleArray(8);if(a)e->SetDoubleArrayRegion(a,0,8,p);return a;

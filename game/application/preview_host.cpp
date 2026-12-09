@@ -84,6 +84,11 @@ extern "C" const double* sb_limb_ik(const double* p){
     auto r=sb::solve_limb(v(0),v(3),v(6),v(9),v(12),p[15]);if(!r.valid)return nullptr;
     for(int i=0;i<4;++i){ik_state[i]=r.upper[i];ik_state[i+4]=r.lower[i];}ik_state[8]=r.error;return ik_state;
 }
+extern "C" const double* sb_view_direction(double yaw,double right,double forward){
+    if(!std::isfinite(yaw)||!std::isfinite(right)||!std::isfinite(forward)||std::abs(right)>2||std::abs(forward)>2)return nullptr;
+    static std::array<double,2> out;
+    out=sb::view_direction(yaw,right,forward);return out.data();
+}
 extern "C" const double* sb_camera(double yaw,double pitch,double aspect,double dt,int reset){
     if(!session||!std::isfinite(yaw)||!std::isfinite(pitch)||!std::isfinite(aspect)||!std::isfinite(dt))return nullptr;
     camera=sb::third_person_camera(session->scene(),session->movement(),camera,yaw,pitch,aspect,dt,reset!=0);

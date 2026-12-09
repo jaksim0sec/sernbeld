@@ -77,24 +77,51 @@ try{
  const studio=world?await studioModule.openStudioPreview(T,scene,host):null;
  const combat=encounter?await (await import('./encounter-preview.mjs')).openEncounterPreview(T,scene,host,content,checked):null;
  marker.visible=!studio;
- let orbitYaw=.56,orbitPitch=-.4,drag=null;
- render.domElement.style.touchAction='none';render.domElement.onpointerdown=e=>{render.domElement.setPointerCapture(e.pointerId);drag=[e.pointerId,e.clientX,e.clientY];};
- render.domElement.onpointermove=e=>{if(drag?.[0]!==e.pointerId)return;orbitYaw-=(e.clientX-drag[1])*.006;orbitPitch=Math.max(-1.53,Math.min(1.53,orbitPitch-(e.clientY-drag[2])*.006));drag=[e.pointerId,e.clientX,e.clientY];if(encounter)host.aimInput(currentAim(false),aimAssist);};
- render.domElement.onpointerup=render.domElement.onpointercancel=()=>drag=null;
- const keys=new Set();let sprint=false,jump=false,message='',aimAssist=true;
- function currentAim(held=true){const x=+keys.has('d')-+keys.has('a'),z=+keys.has('s')-+keys.has('w');const n=Math.hypot(x,z);if(held&&n)return [x/n,0,z/n];const pitch=Math.max(-1.2,Math.min(1.2,orbitPitch+.4)),cp=Math.cos(pitch);return [-Math.sin(orbitYaw)*cp,Math.sin(pitch),-Math.cos(orbitYaw)*cp];}
+ // Initial diagnostic heading matches the original Player's yaw=0.
+ // Keep view direction out of persistent authority state.
+ let orbitYaw=0,orbitPitch=-.4,drag=null,moveTouch=null,stickX=0,stickY=0;
+ const keys=new Set(),padPointers=new Map();let sprint=false,jump=false,message='',aimAssist=true;
+ const held=(key,arrow)=>keys.has(key)||keys.has(arrow)||[...padPointers.values()].includes(key);
+ const localMove=()=>[+held('d','arrowright')-+held('a','arrowleft')+stickX,+held('w','arrowup')-+held('s','arrowdown')+stickY];
+ const worldMove=()=>host.viewDirection(orbitYaw,...localMove());
+ const stick=document.createElement('div'),knob=document.createElement('div');
+ Object.assign(stick.style,{position:'fixed',width:'88px',height:'88px',border:'1px solid #fff8',borderRadius:'50%',background:'#17221d66',transform:'translate(-50%,-50%)',pointerEvents:'none',display:'none'});
+ Object.assign(knob.style,{position:'absolute',width:'30px',height:'30px',left:'29px',top:'29px',borderRadius:'50%',background:'#fffc'});stick.append(knob);document.body.append(stick);
+ const clearStick=()=>{moveTouch=null;stickX=stickY=0;stick.style.display='none';};
+ render.domElement.style.touchAction='none';
+ render.domElement.onpointerdown=e=>{
+  render.domElement.setPointerCapture(e.pointerId);
+  if(e.pointerType==='touch'&&e.clientX<innerWidth*.5&&!moveTouch){
+   moveTouch=[e.pointerId,e.clientX,e.clientY];stick.style.left=e.clientX+'px';stick.style.top=e.clientY+'px';knob.style.transform='';stick.style.display='block';
+  }else if(!drag)drag=[e.pointerId,e.clientX,e.clientY];
+ };
+ render.domElement.onpointermove=e=>{
+  if(moveTouch?.[0]===e.pointerId){
+   const dx=e.clientX-moveTouch[1],dy=e.clientY-moveTouch[2],len=Math.hypot(dx,dy);
+   const mag=Math.max(0,Math.min(1,(len-5)/39)),gain=len?mag/len:0,visual=len?Math.min(1,44/len):0;
+   stickX=dx*gain;stickY=-dy*gain;knob.style.transform='translate('+dx*visual+'px,'+dy*visual+'px)';return;
+  }
+  if(drag?.[0]!==e.pointerId)return;
+  orbitYaw-=(e.clientX-drag[1])*.006;orbitPitch=Math.max(-1.53,Math.min(1.53,orbitPitch-(e.clientY-drag[2])*.006));
+  drag=[e.pointerId,e.clientX,e.clientY];if(encounter)host.aimInput(currentAim(false),aimAssist);
+ };
+ const endPointer=e=>{if(moveTouch?.[0]===e.pointerId)clearStick();if(drag?.[0]===e.pointerId)drag=null;};
+ render.domElement.onpointerup=render.domElement.onpointercancel=render.domElement.onlostpointercapture=endPointer;
+ function currentAim(held=true){const [x,z]=worldMove(),n=Math.hypot(x,z);if(held&&n>.3)return [x/n,0,z/n];const pitch=Math.max(-1.2,Math.min(1.2,orbitPitch+.4)),cp=Math.cos(pitch),[fx,fz]=host.viewDirection(orbitYaw,0,1);return [fx*cp,Math.sin(pitch),fz*cp];}
  if(wand){for(const [fragment,name] of [[2,'Nova (25 MP)'],[3,'Thunder (25 MP)']]){const b=document.createElement('button');b.textContent=name;b.onclick=()=>{message=host.aimedSkillCommand({mana:25,blocks:[[fragment,100,1,4,4,0,0]],direction:currentAim(),assist:aimAssist})?name+' accepted':name+' rejected';};document.querySelector('#actions').append(b);}}
  if(encounter){const b=document.createElement('button');b.id='aimed-combo';b.textContent='Aimed combo';b.onclick=()=>{message=host.aimedSkillCommand({blocks:[[1,50,1,4,3,0,0],[1,50,1,3,5,1,0]],direction:currentAim(),assist:aimAssist})?'Aimed accepted':'Aimed rejected';};document.querySelector('#actions').append(b);const assist=document.createElement('button');assist.textContent='Aim assist: On';assist.onclick=()=>{aimAssist=!aimAssist;assist.textContent='Aim assist: '+(aimAssist?'On':'Off');host.aimInput(currentAim(false),aimAssist);};document.querySelector('#actions').append(assist);}
- const requestDodge=()=>{const x=+keys.has('d')-+keys.has('a'),z=+keys.has('w')-+keys.has('s');return host.dodge(x||z?x:Math.sin(orbitYaw),x||z?z:-Math.cos(orbitYaw));};
+ const requestDodge=()=>{let [x,z]=worldMove();if(Math.hypot(x,z)<=.3)[x,z]=host.viewDirection(orbitYaw,0,-1);return host.dodge(x,-z);};
  if(encounter){const b=document.createElement('button');b.id='dodge';b.textContent='Dodge';b.onclick=()=>{message=requestDodge()?'Dodge requested':'Dodge rejected';};document.querySelector('#actions').append(b);}
- addEventListener('keydown',e=>{keys.add(e.key.toLowerCase());if(e.code==='Space'&&!e.repeat){e.preventDefault();jump=true;}if(encounter&&(e.code==='ShiftLeft'||e.code==='ShiftRight')&&!e.repeat)requestDodge();});
- addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));addEventListener('blur',()=>{keys.clear();jump=false;});
- for(const b of document.querySelectorAll('[data-key]')){b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add(b.dataset.key);};b.onpointerup=b.onpointercancel=()=>keys.delete(b.dataset.key);}
+ addEventListener('keydown',e=>{const key=e.key.toLowerCase();keys.add(key);if(key.startsWith('arrow'))e.preventDefault();if(e.code==='Space'&&!e.repeat){e.preventDefault();jump=true;}if(encounter&&(e.code==='ShiftLeft'||e.code==='ShiftRight')&&!e.repeat)requestDodge();});
+ addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
+ const releaseInput=()=>{keys.clear();padPointers.clear();jump=false;drag=null;clearStick();};
+ addEventListener('blur',releaseInput);document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseInput();});
+ for(const b of document.querySelectorAll('[data-key]')){b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);padPointers.set(e.pointerId,b.dataset.key);};b.onpointerup=b.onpointercancel=b.onlostpointercapture=e=>padPointers.delete(e.pointerId);}
  document.querySelector('#run').onclick=()=>{sprint=!sprint;document.querySelector('#run').textContent=sprint?'Walk':'Run';};document.querySelector('#jump').onclick=()=>{jump=true;};document.querySelector('#save').onclick=()=>{try{localStorage.setItem(saveKey,host.save());message='Saved';}catch(e){message=String(e);}};document.querySelector('#load').onclick=()=>{try{const restored=host.restore(localStorage.getItem(saveKey)||'');message=restored?'Restored':'No compatible save';if(restored){studio?.reset();previousSim=null;acc=0;}economyPanel.dataset.key='';refreshEconomy();}catch(e){message=String(e);}};
  let last=performance.now(),acc=0,previousSim=null;
  function frame(now){
   try{const frameDt=Math.min(.1,(now-last)/1000);acc=Math.min(.1,acc+frameDt);last=now;let p=host.state();
-   while(acc>=1/60){previousSim=p;p=host.step(+keys.has('d')-+keys.has('a'),+keys.has('w')-+keys.has('s'),sprint||keys.has('shift'),jump);jump=false;acc-=1/60;}
+   while(acc>=1/60){previousSim=p;const [mx,mz]=worldMove();p=host.step(mx,-mz,sprint||keys.has('shift'),jump);jump=false;acc-=1/60;}
    const c=combat?host.encounter():null,roster=combat?host.encounterRoster():[];
    const dodge=encounter?host.dodgeState():null,reaction=encounter?host.reactionState():null,aim=encounter?host.aimState():null;
    if(c)combat.update(p,c,frameDt,roster,host.encounterFocus(),dodge,reaction);
@@ -106,7 +133,7 @@ try{
    if(town&&now>=nextEconomyRefresh){refreshEconomy();nextEconomyRefresh=now+200;}
    chunks?.update(p);if(chunks?.error)message=chunks.error;
    if(c){Object.assign(status.dataset,{aimActive:String(aim?.[0]??0),aimTarget:String(aim?.[1]??0),aimStage:String(aim?.[5]??0),approach:String(aim?.[6]??0),fragment:String(aim?.[7]??0),enemyTotalHp:String(roster.reduce((n,r)=>n+r[1],0)),reaction:String(reaction?.[0]??0),reactionAge:String(reaction?.[1]??0),reactionLocked:String(reaction?.[3]??0),dodgeTicks:String(dodge?.[0]??0),evading:String(dodge?.[1]??0),dodgeCooldown:String(dodge?.[2]??0),dodgeBuffer:String(dodge?.[3]??0)});const drop=roster.find(r=>r[0]===host.encounterFocus(2));Object.assign(status.dataset,{actorCount:String(roster.length),livingCount:String(roster.filter(r=>r[1]>0).length),focusId:String(host.encounterFocus()),dropX:String(drop?.[3]??c[5]),dropZ:String(drop?.[5]??c[7]),pendingDrop:String(roster.filter(r=>r[1]===0&&!r[7]).length),hp:String(c[0]),mp:String(c[1]),enemyHp:String(c[3]),enemyX:String(c[5]),enemyZ:String(c[7]),playerPhase:String(c[8]),enemyPhase:String(c[9]),loot:String(c[10]),canAttack:String(c[11]),canMana:String(c[12]),canCollect:String(c[13]),enemyMeshes:String(combat.count)});}
-   render.render(scene,camera);Object.assign(status.dataset,{ready:'true',rig:String(studio?.actor.bones.length??0),clothed:String(studio?1:0),pose:String(pose),visualY:String(studio?.diagnostics.visualY??p[1]),renderY:String(studio?.diagnostics.renderY??p[1]),wristGap:String(studio?.diagnostics.wristGap??0),plantedHands:String(studio?.diagnostics.plantedHands??0),tilt:String(studio?.diagnostics.tilt??0),traversalKind:studio?.diagnostics.kind??'',residents:String(residentViews.size),nearby:String(town?host.nearby():0),chunks:String(chunks?.count??0),chunkTotal:String(chunks?.total??0),chunkWanted:String(chunks?.wanted??0),chunkLoads:String(chunks?.loads??0),chunkEvictions:String(chunks?.evictions??0),chunkGpuGeometryReleases:String(chunks?.gpuGeometryReleases??0),chunkIds:chunks?.ids??'',interior:String(interiorMode),detailResident:String(+!!interior?.loaded),detailCount:String(interior?.count??0),ik:String(studio?.contactCount??0),meshes:String(meshes),tick:String(p[3]),x:String(p[0]),y:String(p[1]),z:String(p[2]),ground:String(p[8]),swim:String(p[10]),slide:String(p[11]),mantle:String(p[12]),sp:String(p[9]),drawCalls:String(render.info.render.calls),boom:String(view[6]),message});status.textContent=label+' · C++/WASM · '+(p[12]===2?'climb':p[12]?'mantle':p[11]?'slide':p[10]?'swim':p[8]?'ground':'air')+'\n'+p.slice(0,3).map(n=>n.toFixed(2)).join(', ')+' | SP '+p[9].toFixed(1)+' | tick '+p[3]+' | '+message;
+   render.render(scene,camera);Object.assign(status.dataset,{ready:'true',rig:String(studio?.actor.bones.length??0),clothed:String(studio?1:0),pose:String(pose),visualY:String(studio?.diagnostics.visualY??p[1]),renderY:String(studio?.diagnostics.renderY??p[1]),wristGap:String(studio?.diagnostics.wristGap??0),plantedHands:String(studio?.diagnostics.plantedHands??0),tilt:String(studio?.diagnostics.tilt??0),traversalKind:studio?.diagnostics.kind??'',residents:String(residentViews.size),nearby:String(town?host.nearby():0),chunks:String(chunks?.count??0),chunkTotal:String(chunks?.total??0),chunkWanted:String(chunks?.wanted??0),chunkLoads:String(chunks?.loads??0),chunkEvictions:String(chunks?.evictions??0),chunkGpuGeometryReleases:String(chunks?.gpuGeometryReleases??0),chunkIds:chunks?.ids??'',interior:String(interiorMode),detailResident:String(+!!interior?.loaded),detailCount:String(interior?.count??0),ik:String(studio?.contactCount??0),meshes:String(meshes),tick:String(p[3]),x:String(p[0]),y:String(p[1]),z:String(p[2]),ground:String(p[8]),swim:String(p[10]),slide:String(p[11]),mantle:String(p[12]),sp:String(p[9]),drawCalls:String(render.info.render.calls),boom:String(view[6]),yaw:String(orbitYaw),message});status.textContent=label+' · C++/WASM · '+(p[12]===2?'climb':p[12]?'mantle':p[11]?'slide':p[10]?'swim':p[8]?'ground':'air')+'\n'+p.slice(0,3).map(n=>n.toFixed(2)).join(', ')+' | SP '+p[9].toFixed(1)+' | tick '+p[3]+' | '+message;
    requestAnimationFrame(frame);
   }catch(e){status.dataset.ready='false';status.textContent=String(e);host.close();}
  }

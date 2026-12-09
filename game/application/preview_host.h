@@ -19,6 +19,8 @@ const double* sb_pose_action(void);
 double sb_presentation_floor(double x,double z,double maximum);
 // 16 doubles: root, middle, end, target, pole, weight. 9 result doubles: two rotations and clamp error.
 const double* sb_limb_ik(const double*);
+// Two doubles, world X/Z; view-local input right/forward, yaw in radians.
+const double* sb_view_direction(double yaw,double right,double forward);
 const double* sb_camera(double yaw,double pitch,double aspect,double dt,int reset);
 // Registered target snapshot: count then id, kind, xyz, vx/vz, activity (0 hide,1 stand,2 work,3 walk), visible.
 int sb_interior(double x,double y,double z,double yaw,double hx,double hy,double hz,int active);

@@ -48,6 +48,7 @@ object Native {
     external fun restore(value: String): Boolean
     external fun contacts(): DoubleArray?
     external fun limb(data: DoubleArray): DoubleArray?
+    external fun viewDirection(yaw:Double,right:Double,forward:Double): DoubleArray?
     external fun camera(yaw:Double,pitch:Double,aspect:Double,dt:Double): DoubleArray?
     external fun vertices(): FloatArray
     external fun error(): String
@@ -56,15 +57,23 @@ object Native {
 private data class Move(val x:Double=0.0,val z:Double=0.0)
 private class Controls {
     @Volatile var move=Move()
+    @Volatile var gestureMove=Move()
     @Volatile var run=false
-    @Volatile var yaw=.56
+    @Volatile var yaw=0.0
     @Volatile var pitch=-.4
     @Volatile var aimAssist=true
+    // Native view mapping is shared with Web. Call from the serialized GL
+    // thread; the returned axes are world X/Z, not the forward-positive command.
+    fun worldMove():DoubleArray {
+        val m=move;val g=gestureMove
+        return Native.viewDirection(yaw,m.x+g.x,m.z+g.z)?:error("Invalid view input")
+    }
     fun aim(held:Boolean):IntArray {
-        val m=move;val n=hypot(m.x,m.z)
-        if(held&&n>.3)return intArrayOf((m.x/n*1e6).roundToInt(),0,(-m.z/n*1e6).roundToInt())
+        val m=worldMove();val n=hypot(m[0],m[1])
+        if(held&&n>.3)return intArrayOf((m[0]/n*1e6).roundToInt(),0,(m[1]/n*1e6).roundToInt())
         val a=(pitch+.4).coerceIn(-1.2,1.2);val cp=cos(a)
-        return intArrayOf((-sin(yaw)*cp*1e6).roundToInt(),(sin(a)*1e6).roundToInt(),(-cos(yaw)*cp*1e6).roundToInt())
+        val f=Native.viewDirection(yaw,0.0,1.0)?:error("Invalid view heading")
+        return intArrayOf((f[0]*cp*1e6).roundToInt(),(sin(a)*1e6).roundToInt(),(f[1]*cp*1e6).roundToInt())
     }
     val jump=AtomicBoolean(false)
 }
@@ -83,12 +92,31 @@ class AuthorityActivity: Activity() {
             setEGLContextClientVersion(3);setEGLConfigChooser(8,8,8,8,24,0)
             preserveEGLContextOnPause=true;setRenderer(renderer)
         }
-        var dragX=0f;var dragY=0f
-        gl.setOnTouchListener { _,e ->
+        var dragX=0f;var dragY=0f;var lookId=-1;var moveId=-1;var moveX=0f;var moveY=0f
+        val density=resources.displayMetrics.density
+        gl.setOnTouchListener { v,e ->
             when(e.actionMasked){
-                MotionEvent.ACTION_DOWN->{dragX=e.x;dragY=e.y;true}
-                MotionEvent.ACTION_MOVE->{controls.yaw-=(e.x-dragX)*.006;controls.pitch=(controls.pitch-(e.y-dragY)*.006).coerceIn(-1.53,1.53);dragX=e.x;dragY=e.y;if(encounter){val a=controls.aim(false);val assist=controls.aimAssist;gl.queueEvent{Native.aimInput(a[0],a[1],a[2],assist)}};true}
-                MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->true
+                MotionEvent.ACTION_DOWN,MotionEvent.ACTION_POINTER_DOWN->{
+                    val i=e.actionIndex;val id=e.getPointerId(i)
+                    if(e.getX(i)<v.width*.5&&moveId<0){moveId=id;moveX=e.getX(i);moveY=e.getY(i);controls.gestureMove=Move()}
+                    else if(lookId<0){lookId=id;dragX=e.getX(i);dragY=e.getY(i)}
+                    true
+                }
+                MotionEvent.ACTION_MOVE->{
+                    val m=e.findPointerIndex(moveId)
+                    if(m>=0){val dx=(e.getX(m)-moveX)/density;val dy=(e.getY(m)-moveY)/density
+                        val len=hypot(dx.toDouble(),dy.toDouble());val gain=if(len>0)((len-5)/39).coerceIn(0.0,1.0)/len else 0.0
+                        controls.gestureMove=Move(dx*gain,-dy*gain)
+                    }
+                    val l=e.findPointerIndex(lookId)
+                    if(l>=0){
+                        controls.yaw-=(e.getX(l)-dragX)*.006;controls.pitch=(controls.pitch-(e.getY(l)-dragY)*.006).coerceIn(-1.53,1.53)
+                        dragX=e.getX(l);dragY=e.getY(l)
+                        if(encounter)gl.queueEvent{val a=controls.aim(false);Native.aimInput(a[0],a[1],a[2],controls.aimAssist)}
+                    };true
+                }
+                MotionEvent.ACTION_UP,MotionEvent.ACTION_POINTER_UP->{val id=e.getPointerId(e.actionIndex);if(id==moveId){moveId=-1;controls.gestureMove=Move()};if(id==lookId)lookId=-1;true}
+                MotionEvent.ACTION_CANCEL->{moveId=-1;lookId=-1;controls.gestureMove=Move();true}
                 else->true
             }
         }
@@ -127,12 +155,12 @@ class AuthorityActivity: Activity() {
             }}})
             buttons.addView(Button(this).apply{text="Aim assist: On";setOnClickListener{
                 controls.aimAssist=!controls.aimAssist;text=if(controls.aimAssist)"Aim assist: On" else "Aim assist: Off"
-                val a=controls.aim(false);val assist=controls.aimAssist;gl.queueEvent{Native.aimInput(a[0],a[1],a[2],assist)}
+                gl.queueEvent{val a=controls.aim(false);Native.aimInput(a[0],a[1],a[2],controls.aimAssist)}
             }})
             buttons.addView(Button(this).apply{text="Dodge";setOnClickListener{gl.queueEvent{
-                val m=controls.move;val held=hypot(m.x,m.z)>.3
-                val dx=if(held)m.x else sin(controls.yaw);val dz=if(held)m.z else -cos(controls.yaw)
-                renderer.message=if(Native.dodge((dx*1000).roundToInt(),(dz*1000).roundToInt()))"Dodge requested" else "Dodge rejected"
+                val m=controls.worldMove()
+                val dir=if(hypot(m[0],m[1])>.3)m else Native.viewDirection(controls.yaw,0.0,-1.0)?:error("Invalid view heading")
+                renderer.message=if(Native.dodge((dir[0]*1000).roundToInt(),(-dir[1]*1000).roundToInt()))"Dodge requested" else "Dodge rejected"
             }}})
             if(group)buttons.addView(Button(this).apply{text="Focused thrust (40 MP)";setOnClickListener{gl.queueEvent{renderer.message=if(Native.skillCommand(40,false,intArrayOf(1,100,1,4,5,0,0)))"Focused accepted" else "Focused rejected"}}})
             buttons.addView(Button(this).apply{text="Composite thrust";setOnClickListener{gl.queueEvent{renderer.message=if(Native.skillCommand(7,false,intArrayOf(1,50,1,4,3,0,0,1,50,1,3,5,1,0)))"Composite accepted" else "Composite rejected"}}})
@@ -206,7 +234,7 @@ class AuthorityActivity: Activity() {
         root.addView(buttons,FrameLayout.LayoutParams(-2,-2,Gravity.RIGHT or Gravity.BOTTOM))
         setContentView(root)
     }
-    override fun onPause(){controls.move=Move();controls.jump.set(false);gl.onPause();super.onPause()}
+    override fun onPause(){controls.move=Move();controls.gestureMove=Move();controls.jump.set(false);gl.onPause();super.onPause()}
     override fun onResume(){super.onResume();gl.onResume()}
     override fun onDestroy(){sceneRenderer?.close();Native.close();super.onDestroy()}
 }
@@ -310,7 +338,7 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
         p=Native.state()?:return
         val now=System.nanoTime();val frameDt=min(.05,if(previous==0L)0.0 else (now-previous)/1e9);acc=min(.1,acc+if(previous==0L)0.0 else (now-previous)/1e9);previous=now
         while(acc>=1.0/60){
-            val m=controls.move;val next=Native.step((m.x*1000).roundToInt(),(m.z*1000).roundToInt(),controls.run,controls.jump.getAndSet(false))
+            val m=controls.worldMove();val next=Native.step((m[0]*1000).roundToInt(),(-m[1]*1000).roundToInt(),controls.run,controls.jump.getAndSet(false))
             if(next==null){ready=false;status(Native.error());return};p=next;acc-=1.0/60
         }
         val x=p[0].toFloat();val y=p[1].toFloat();val z=p[2].toFloat()
