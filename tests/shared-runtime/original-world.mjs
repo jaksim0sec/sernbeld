@@ -8,7 +8,7 @@ import {createRuntimeCollisionBridge} from '../../src/core/world-collision-runti
 const read=p=>readFileSync(new URL('../../'+p,import.meta.url),'utf8');
 const part=(s,a,b)=>{const i=s.indexOf(a),j=s.indexOf(b,i);if(i<0||j<=i)throw Error('original source boundary changed: '+a);return s.slice(i,j);};
 
-export function createOriginalWorld(dump){
+export function createOriginalWorld(dump,{diagnostics=false}={}){
   const game=read('src/gameplay/gameplay.part.js'),render=read('src/render/world-render.part.js'),region=read('src/world/region.part.js');
   const T=new Function(read('src/vendor/three-gltf.part.js')+';return three_module_exports;')();
   const m=v=>v/1000;
@@ -25,10 +25,28 @@ export function createOriginalWorld(dump){
     const a=m(H[k]),b=m(H[k+1]),c=m(H[k+t.nx]),d=m(H[k+t.nx+1]);
     return u+v<=1?a+(b-a)*u+(c-a)*v:d+(c-d)*(1-u)+(b-d)*(1-v);
   };
+  let playerSource=part(game,'var _n =','var CameraRig =');
+  if(diagnostics){
+    // Instrument the real extracted source, not a second implementation.
+    const a=playerSource.indexOf('  candidate(dx,dz){'),b=playerSource.indexOf('  blocked(',a);
+    if(a<0||b<0)throw Error('Player.candidate source boundary changed');
+    let candidate=playerSource.slice(a,b);
+    const anchor='let floor=playerFloor(x,z,limit,PLAYER.radius,this.solids);';
+    if(!candidate.includes(anchor))throw Error('candidate floor anchor changed');
+    candidate=candidate.replace(anchor,anchor+'\n    const record=(reason,result)=>{this.__candidateDiagnostic?.({reason,origin:[p.x,p.y,p.z],delta:[dx,dz],limit,terrain,floor,target:[result.x,result.y,result.z],contacts:result.contacts});return result;};');
+    const reasons=['boundary','terrain','mesh-grade','ground-grade','rise','ceiling','overlap','static-sweep','clear'];
+    let i=0;
+    candidate=candidate.replace(/return (\{(?:contacts:|x,z,y,contacts:)[^;\n]+\});/g,(_,result)=>'return record('+JSON.stringify(reasons[i++])+','+result+');');
+    if(i!==reasons.length)throw Error('unexpected Player.candidate return count '+i);
+    playerSource=playerSource.slice(0,a)+candidate+playerSource.slice(b);
+    const hit='const hit=this.candidate(mx*hi,mz*hi);';
+    if(!playerSource.includes(hit))throw Error('Player.tryMove bisection anchor changed');
+    playerSource=playerSource.replace(hit,'this.__bisectDiagnostic?.(lo,hi);'+hit);
+  }
   const env=new Function('Vector3','Vector2','sample','stairSurface','waterLevel','normalAt','World','HALF','GRID_N','CFG','clamp2','createPlayerStats','DODGE','dodgeSpeed','followYawRate','framingYawRate','yawToward','neutralMove','createRuntimeCollisionBridge',
-    part(region,'var PLAYER =','var ring =')+part(render,'var CELL =','function occupiedAt')+part(game,'var _n =','var CameraRig =')+
+    part(region,'var PLAYER =','var ring =')+part(render,'var CELL =','function occupiedAt')+playerSource+
     'WorldCollision=createRuntimeCollisionBridge({query,inside,local,playerContact,roofInFoot,roofInOuter,roofSurfaceLocal,stairUV:()=>[-1,0,1],stairMinV:.02,stairMaxV:1});'+
-    'return {Player,PLAYER,addBox,playerContacts,playerFloor,playerCeiling,WorldCollision,query};'
+    'return {Player,PLAYER,addBox,playerContacts,playerFloor,playerCeiling,playerSteepGround,WorldCollision,query};'
   )(T.Vector3,T.Vector2,terrain,()=>null,()=>-100,(x,z,v)=>v.set(0,1,0),{},0,0,{cell:2.5,seaLevel:0},(x,a,b)=>Math.max(a,Math.min(b,x)),createPlayerStats,DODGE,dodgeSpeed,followYawRate,framingYawRate,yawToward,{x:0,y:0,mag:0},createRuntimeCollisionBridge);
   const WC=env.WorldCollision;
   // Register the ground as an exact analytical surface (as the original lab

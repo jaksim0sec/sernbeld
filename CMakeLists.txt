@@ -55,6 +55,10 @@ endif()
 
 # Original WorldCollision / Player conformance probe (test-only, native).
 if(NOT ANDROID AND NOT EMSCRIPTEN)
-  add_executable(collision_probe tests/shared-runtime/collision_probe.cpp)
+  # Compile the actual locomotion source with diagnostics only in this test executable.
+  # The normal authority library remains uninstrumented.
+  add_executable(collision_probe tests/shared-runtime/collision_probe.cpp game/world/locomotion.cpp)
+  target_compile_definitions(collision_probe PRIVATE SB_LOCOMOTION_DIAGNOSTICS)
+  target_compile_options(collision_probe PRIVATE -fno-fast-math -ffp-contract=off)
   target_link_libraries(collision_probe PRIVATE sernbeld_authority)
 endif()

@@ -239,6 +239,13 @@ jobs:
           b=native/shared-runtime/build/collision-native
           c++ -std=c++17 -O2 -I. -fno-fast-math -ffp-contract=off tests/shared-runtime/collision-regression.cpp "$b/libsernbeld_authority.a" -o "$b/collision_regression"
           "$b/collision_regression" | tee "$b/regression.txt"
+      - name: A/B/C/D trajectory diagnostics and full-state lockstep
+        run: |
+          set -o pipefail
+          b=native/shared-runtime/build/collision-native
+          c=native/shared-runtime/build/authority-content
+          node tests/shared-runtime/trajectory-diagnostic.mjs "$b/collision_probe" "$c" | tee "$b/trajectory-diagnostic.txt"
+        continue-on-error: true
       - name: Original WorldCollision and Player comparison
         run: |
           set -uo pipefail

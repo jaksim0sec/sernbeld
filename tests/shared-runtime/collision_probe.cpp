@@ -12,6 +12,12 @@
 #include <sstream>
 #include <string>
 using namespace sb;
+namespace sb { void set_locomotion_diagnostic_tick(int); }
+static void print_state(const Locomotion& m){
+    std::printf("%.17g %.17g %.17g %.17g %.17g %.17g %d %d %d %d %d %d %u %d\n",
+        m.x/1e6,m.y/1e6,m.z/1e6,m.vx/1e6,m.vy/1e6,m.vz/1e6,int(m.ground),int(m.swimming),int(m.sliding),
+        m.stamina,m.wait,int(m.exhausted),m.grab,m.mantle.source?1:m.climb.source?2:0);
+}
 static void print(const std::vector<collision::Contact>& v){
     std::printf("%zu",v.size());
     for(auto& c:v)std::printf(" %.17g %.17g %.17g %.17g %d %u",c.nx,c.nz,c.depth,c.toi,int(c.collider.kind),c.collider.index);
@@ -45,6 +51,32 @@ int main(int argc,char** argv){
         else if(op=="D"){double x,z,y,t;q>>x>>z>>y>>t;auto r=collision::mesh_descent(s,x,z,y,t,.35);if(r)std::printf("1 %.17g\n",*r);else std::printf("0\n");}
         else if(op=="H"){double x,z,y,t;q>>x>>z>>y>>t;std::printf("%.17g\n",collision::ceiling(s,x,z,y,t,.35,1.72));}
         else if(op=="L"){double x,z,f;q>>x>>z>>f;auto m=collision::mesh_slope(s,x,z,f);std::printf("%d %d %.17g %.17g %.17g\n",int(m.present),int(m.walk),m.slope.ux,m.slope.uz,m.slope.k);}
+        else if(op=="F"){
+            // Independent full-state trajectory; explicit state for subsequent lockstep.
+            double x,y,z;int n;q>>x>>y>>z>>n;Locomotion m;
+            m.x=std::llround(x*micro);m.y=std::llround(y*micro);m.z=std::llround(z*micro);
+            print_state(m);
+            for(int i=0;i<n;++i){
+                double mx,mz;int run,jump;q>>mx>>mz>>run>>jump;
+                set_locomotion_diagnostic_tick(i);
+                advance_locomotion(s,m,Move{1,std::uint64_t(i),std::int32_t(std::lround(mx*1000)),std::int32_t(std::lround(mz*1000)),bool(run),bool(jump)});
+                print_state(m);
+                if(m.mantle.source||m.climb.source)break;
+            }
+            set_locomotion_diagnostic_tick(-1);
+        }
+        else if(op=="Q"){
+            // Explicit non-traversal state, then one command. No hidden prior native state.
+            double x,y,z,vx,vy,vz,mx,mz;int g,sw,sl,st,wait,ex,run,jump;unsigned grab;unsigned long long tick;
+            q>>x>>y>>z>>vx>>vy>>vz>>g>>sw>>sl>>st>>wait>>ex>>grab>>mx>>mz>>run>>jump>>tick;
+            if(!q){std::cerr<<"malformed Q command\n";return 2;}
+            Locomotion m;m.x=std::llround(x*micro);m.y=std::llround(y*micro);m.z=std::llround(z*micro);
+            m.vx=std::llround(vx*micro);m.vy=std::llround(vy*micro);m.vz=std::llround(vz*micro);
+            m.ground=g;m.swimming=sw;m.sliding=sl;m.stamina=st;m.wait=wait;m.exhausted=ex;m.grab=grab;
+            set_locomotion_diagnostic_tick(-1);
+            advance_locomotion(s,m,Move{1,tick,std::int32_t(std::lround(mx*1000)),std::int32_t(std::lround(mz*1000)),bool(run),bool(jump)});
+            print_state(m);
+        }
         else if(op=="P"){
             // One tick from an explicit state: x y z vx vy vz ground swim slide stamina mx mz run jump tick
             double x,y,z,vx,vy,vz,mx,mz;int g,sw,sl,st,run,jump;unsigned long long tick;q>>x>>y>>z>>vx>>vy>>vz>>g>>sw>>sl>>st>>mx>>mz>>run>>jump>>tick;

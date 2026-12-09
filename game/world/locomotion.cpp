@@ -5,7 +5,14 @@
 #include <algorithm>
 #include <cmath>
 #include <vector>
+#ifdef SB_LOCOMOTION_DIAGNOSTICS
+#include <cstdio>
+#endif
 namespace sb {
+#ifdef SB_LOCOMOTION_DIAGNOSTICS
+static int diagnostic_tick=-1;
+void set_locomotion_diagnostic_tick(int tick){diagnostic_tick=tick;}
+#endif
 namespace {
 constexpr double dt=1./60., radius=.35, body=1.72, skin=.002, step=.48;
 constexpr double grade=1.19175359259421, swim_in=1.3, swim_out=1.05, float_feet=1.32;
@@ -70,6 +77,27 @@ std::optional<double> swim_exit(const Scene& s,double x,double z,double y){
     return {};
 }
 struct Candidate {V p;std::vector<collision::Contact> hits;};
+#ifdef SB_LOCOMOTION_DIAGNOSTICS
+void diag_number(double n){if(std::isfinite(n))std::fprintf(stderr,"%.17g",n);else std::fprintf(stderr,"null");}
+Candidate trace_candidate(const char* reason,V p,double dx,double dz,double limit,double terrain,double f,Candidate result){
+    if(diagnostic_tick>=0){
+        std::fprintf(stderr,"SB_DIAG {\"tick\":%d,\"kind\":\"candidate\",\"reason\":\"%s\",\"origin\":[%.17g,%.17g,%.17g],\"delta\":[%.17g,%.17g],\"limit\":",diagnostic_tick,reason,p.x,p.y,p.z,dx,dz);
+        diag_number(limit);std::fprintf(stderr,",\"terrain\":");diag_number(terrain);std::fprintf(stderr,",\"floor\":");diag_number(f);
+        std::fprintf(stderr,",\"target\":[%.17g,%.17g,%.17g],\"contacts\":[",result.p.x,result.p.y,result.p.z);
+        for(size_t i=0;i<result.hits.size();++i){
+            const auto& h=result.hits[i];
+            std::fprintf(stderr,"%s{\"kind\":%d,\"index\":%u,\"nx\":%.17g,\"nz\":%.17g,\"depth\":%.17g,\"toi\":%.17g}",i?",":"",int(h.collider.kind),h.collider.index,h.nx,h.nz,h.depth,h.toi);
+        }
+        std::fprintf(stderr,"]}\n");
+    }
+    return result;
+}
+#define SB_CANDIDATE(reason,...) trace_candidate(reason,p,dx,dz,limit,terrain,f,__VA_ARGS__)
+#define SB_BISECT(lo,hi) do { if(diagnostic_tick>=0)std::fprintf(stderr,"SB_DIAG {\"tick\":%d,\"kind\":\"bisect\",\"lo\":%.17g,\"hi\":%.17g}\n",diagnostic_tick,lo,hi); }while(false)
+#else
+#define SB_CANDIDATE(reason,...) (__VA_ARGS__)
+#define SB_BISECT(lo,hi) do {}while(false)
+#endif
 collision::Contact blocker(double nx,double nz,double depth){collision::Contact c;c.nx=nx;c.nz=nz;c.depth=depth;return c;}
 // Port of Player.candidate() (gameplay.part.js) in its original order:
 // pre-rise mesh boundary sweep, terrain barrier, step admission (mesh grade,
@@ -90,39 +118,39 @@ Candidate candidate(const Scene& s,V p,double dx,double dz,bool ground,bool swim
     const double f=floor_at(s,q.x,q.z,limit);
     collision::MoveContext move{maxrise>0,f,std::isfinite(f)};
     auto side=collision::boundary_sweep(s,p.x,p.z,p.y,mx,mz,radius,body,&move);
-    if(!side.empty())return {q,std::move(side)};
+    if(!side.empty())return SB_CANDIDATE("boundary",Candidate{q,std::move(side)});
     if(terrain>limit){
         // Authored lab patch edges stand in for original vertical boundary faces.
         for(const auto& r:s.patches){
             if(q.x>=r.minx/1000.&&q.x<r.maxx/1000.&&q.z>=r.minz/1000.&&q.z<r.maxz/1000.){
-                if(p.x<r.minx/1000.)return {q,{blocker(-1,0,terrain-limit)}};
-                if(p.x>=r.maxx/1000.)return {q,{blocker(1,0,terrain-limit)}};
-                if(p.z<r.minz/1000.)return {q,{blocker(0,-1,terrain-limit)}};
-                if(p.z>=r.maxz/1000.)return {q,{blocker(0,1,terrain-limit)}};
+                if(p.x<r.minx/1000.)return SB_CANDIDATE("terrain-edge",Candidate{q,{blocker(-1,0,terrain-limit)}});
+                if(p.x>=r.maxx/1000.)return SB_CANDIDATE("terrain-edge",Candidate{q,{blocker(1,0,terrain-limit)}});
+                if(p.z<r.minz/1000.)return SB_CANDIDATE("terrain-edge",Candidate{q,{blocker(0,-1,terrain-limit)}});
+                if(p.z>=r.maxz/1000.)return SB_CANDIDATE("terrain-edge",Candidate{q,{blocker(0,1,terrain-limit)}});
             }
         }
         const double len=std::hypot(dx,dz),ex=.07;
         auto T=[&](double x,double z){return terrain_at(s,x,z).height;};
         double nx=T(q.x-ex,q.z)-T(q.x+ex,q.z),nz=T(q.x,q.z-ex)-T(q.x,q.z+ex),n=std::hypot(nx,nz);
         if(n<1e-6){nx=-dx;nz=-dz;n=len?len:1;}
-        return {q,{blocker(nx/n,nz/n,terrain-limit)}};
+        return SB_CANDIDATE("terrain",Candidate{q,{blocker(nx/n,nz/n,terrain-limit)}});
     }
     double y=p.y;
     if(maxrise>0&&f>y+skin){
         const double rise=f-y,len=std::hypot(dx,dz);
         auto mesh=collision::mesh_slope(s,q.x,q.z,f);
-        if(mesh.present&&!mesh.walk&&dx*mesh.slope.ux+dz*mesh.slope.uz>1e-8)return {q,{blocker(-mesh.slope.ux,-mesh.slope.uz,rise)}};
+        if(mesh.present&&!mesh.walk&&dx*mesh.slope.ux+dz*mesh.slope.uz>1e-8)return SB_CANDIDATE("mesh-grade",Candidate{q,{blocker(-mesh.slope.ux,-mesh.slope.uz,rise)}});
         const double current=terrain_at(s,p.x,p.z).height;
         if(std::abs(f-terrain)<skin&&std::abs(p.y-current)<.04){
             auto exact=ground_slope(s,q.x,q.z,f);
-            if(exact.steep&&dx*exact.ux+dz*exact.uz>1e-8)return {q,{blocker(-exact.ux,-exact.uz,rise)}};
+            if(exact.steep&&dx*exact.ux+dz*exact.uz>1e-8)return SB_CANDIDATE("ground-grade",Candidate{q,{blocker(-exact.ux,-exact.uz,rise)}});
             if(rise>len*grade+1e-5){
                 const double e=.035;auto T=[&](double x,double z){return terrain_at(s,x,z).height;};
                 const double gx=T(q.x-e,q.z)-T(q.x+e,q.z),gz=T(q.x,q.z-e)-T(q.x,q.z+e),n=std::hypot(gx,gz),l=len?len:1;
-                return {q,{blocker(n>1e-6?gx/n:-dx/l,n>1e-6?gz/n:-dz/l,rise)}};
+                return SB_CANDIDATE("rise",Candidate{q,{blocker(n>1e-6?gx/n:-dx/l,n>1e-6?gz/n:-dz/l,rise)}});
             }
         }
-        if(ceiling(s,p,f)<f-skin){const double l=len?len:1;return {q,{blocker(-dx/l,-dz/l,rise)}};}
+        if(ceiling(s,p,f)<f-skin){const double l=len?len:1;return SB_CANDIDATE("ceiling",Candidate{q,{blocker(-dx/l,-dz/l,rise)}});}
         y=f;
     }
     q.y=y;
@@ -133,12 +161,12 @@ Candidate candidate(const Scene& s,V p,double dx,double dz,bool ground,bool swim
         hits.erase(std::remove_if(hits.begin(),hits.end(),[&](const collision::Contact& h){
             return std::any_of(prior.begin(),prior.end(),[&](const collision::Contact& a){return a.collider==h.collider&&h.depth<a.depth-1e-5;});
         }),hits.end());
-        if(!hits.empty())return {q,std::move(hits)};
+        if(!hits.empty())return SB_CANDIDATE("overlap",Candidate{q,std::move(hits)});
     }
     // A grazing corner may have been crossed even though the endpoint is clear.
     auto swept=collision::static_sweep(s,p.x,p.z,y,mx,mz,radius,body);
-    if(!swept.empty())return {q,std::move(swept)};
-    return {q,{}};
+    if(!swept.empty())return SB_CANDIDATE("static-sweep",Candidate{q,std::move(swept)});
+    return SB_CANDIDATE("clear",Candidate{q,{}});
 }
 // Legacy vector clipping with seven bisection probes and four passes;
 // no axis-wise fallback or injected depenetration velocity.
@@ -149,6 +177,7 @@ bool sweep(const Scene& s,V& p,V& v,double mx,double mz,bool ground,bool swimmin
         if(c.hits.empty()){p=c.p;return directed;}
         double lo=0,hi=1;
         for(int j=0;j<7;++j){auto mid=(lo+hi)*.5;if(candidate(s,p,mx*mid,mz*mid,ground,swimming).hits.empty())lo=mid;else hi=mid;}
+        SB_BISECT(lo,hi);
         auto hit=candidate(s,p,mx*hi,mz*hi,ground,swimming);
         for(const auto& h:hit.hits)directed|=-(ux*h.nx+uz*h.nz)>=.65;
         if(lo>1e-4){auto ok=candidate(s,p,mx*lo,mz*lo,ground,swimming);if(ok.hits.empty())p=ok.p;}
@@ -616,5 +645,8 @@ void advance_locomotion(const Scene& s,Locomotion& m,Move cmd,double forced_spee
         if(m.stamina>=3600)m.exhausted=false;
     }
     commit_position(s,m,p);m.vx=quant(v.x);m.vy=quant(v.y);m.vz=quant(v.z);
+#ifdef SB_LOCOMOTION_DIAGNOSTICS
+    if(diagnostic_tick>=0)std::fprintf(stderr,"SB_DIAG {\"tick\":%d,\"kind\":\"commit\",\"raw\":[%.17g,%.17g,%.17g],\"committed\":[%.17g,%.17g,%.17g]}\n",diagnostic_tick,p.x,p.y,p.z,unquant(m.x),unquant(m.y),unquant(m.z));
+#endif
 }
 }

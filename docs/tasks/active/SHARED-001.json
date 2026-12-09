@@ -46,5 +46,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T2: reproduce the recorded starter/synthetic trajectory mismatches at the unchanged 2 mm tolerance, automate first-divergence lockstep and original geometry registration checks, then address measured collision broad-phase regression and original traversal/host input/render parity. Check remaining Chromium/Android gates at the recorded revision. Preserve SHARED-001/T5.4–7 open combat scope and historical evidence."
+  "next": "SHARED-001/T2: inspect integrated A/B/C/D diagnostic CI evidence for the three recorded routes; establish first divergent candidate/threshold/order and same-state lockstep results before changing runtime semantics. Keep 2 mm threshold and existing representation/save format. Then address measured collision cost and original traversal/host fidelity; retain T5.4–7 scope."
 }
