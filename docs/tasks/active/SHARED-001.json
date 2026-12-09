@@ -46,5 +46,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T5 fidelity: verify player reaction actual source conformance/lock/cancel and both hosts; migrate authored reaction/dodge poses, enemy reactions and additional registered action handlers. T5 stays open."
+  "next": "SHARED-001/T5.4: verify directional authority and actual host aimed cast/restore; then register original weapon-specific execution handlers without replacing authored action semantics. T5.5 enemy behavior, T5.6 presentation, T5.7 actual world/final gate remain."
 }

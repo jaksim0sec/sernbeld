@@ -974,7 +974,8 @@
         "game/combat/contact.cpp",
         "game/combat/contact.hpp",
         "game/combat/evade.hpp",
-        "game/combat/reaction.hpp"
+        "game/combat/reaction.hpp",
+        "game/combat/aim.hpp"
       ],
       "dependencies": [
         "game.progression.player-vitals",
@@ -987,7 +988,7 @@
       "migration": {
         "existing": "src/core/serneld-content.js; src/core/serneld-runtime.js; src/core/skill-fragments.js",
         "action": "계승",
-        "state": "Original group input/reward restore passed both hosts, source dodge direct and Chromium UI verified, Android dodge UI final pending. Player reaction authority and host state implemented, execution verification pending. Original pose and enemy reaction/handlers remain."
+        "state": "Source group, dodge and player reaction verified across hosts. T5.4 directional execution and approach implemented; direct Native/WASM gate passed, dual-host gates pending. Legacy target-at-contact path remains for compatibility. Weapon handlers, enemy reactions, full pose/effect and world integration remain."
       },
       "trace": {
         "task": "SHARED-001",
@@ -1031,8 +1032,13 @@
         },
         {
           "criterion": "Source player reaction policy / cast protection and cancellation / shove and lock / exact replay",
+          "result": "PASS",
+          "evidence": "https://github.com/jaksim0sec/sernbeld/actions/runs/48187549899"
+        },
+        {
+          "criterion": "Committed source aim / bounded swept approach / stage redirect / canonical replay / dual-host input",
           "result": "NOT RUN",
-          "evidence": "tests/shared-runtime/contact-oracle.mjs; tests/shared-runtime/authority.cpp"
+          "evidence": "tests/shared-runtime/authority.cpp; tests/shared-runtime/authority-browser.mjs; PreviewSmoke.java"
         }
       ]
     }

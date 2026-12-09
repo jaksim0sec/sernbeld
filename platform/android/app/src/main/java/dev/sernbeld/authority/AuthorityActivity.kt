@@ -41,6 +41,9 @@ object Native {
     external fun encounterFocus(op:Int):Int
     external fun encounterCommand(op:Int,mana:Int):Boolean
     external fun skillCommand(mana:Int,last:Boolean,blocks:IntArray):Boolean
+    external fun aimedSkill(mana:Int,last:Boolean,blocks:IntArray,x:Int,y:Int,z:Int,assist:Boolean):Boolean
+    external fun aimInput(x:Int,y:Int,z:Int,assist:Boolean):Boolean
+    external fun aimState():DoubleArray?
     external fun save(): String?
     external fun restore(value: String): Boolean
     external fun contacts(): DoubleArray?
@@ -56,6 +59,13 @@ private class Controls {
     @Volatile var run=false
     @Volatile var yaw=.56
     @Volatile var pitch=-.4
+    @Volatile var aimAssist=true
+    fun aim(held:Boolean):IntArray {
+        val m=move;val n=hypot(m.x,m.z)
+        if(held&&n>.3)return intArrayOf((m.x/n*1e6).roundToInt(),0,(-m.z/n*1e6).roundToInt())
+        val a=(pitch+.4).coerceIn(-1.2,1.2);val cp=cos(a)
+        return intArrayOf((-sin(yaw)*cp*1e6).roundToInt(),(sin(a)*1e6).roundToInt(),(-cos(yaw)*cp*1e6).roundToInt())
+    }
     val jump=AtomicBoolean(false)
 }
 class AuthorityActivity: Activity() {
@@ -77,7 +87,7 @@ class AuthorityActivity: Activity() {
         gl.setOnTouchListener { _,e ->
             when(e.actionMasked){
                 MotionEvent.ACTION_DOWN->{dragX=e.x;dragY=e.y;true}
-                MotionEvent.ACTION_MOVE->{controls.yaw-=(e.x-dragX)*.006;controls.pitch=(controls.pitch-(e.y-dragY)*.006).coerceIn(-1.53,1.53);dragX=e.x;dragY=e.y;true}
+                MotionEvent.ACTION_MOVE->{controls.yaw-=(e.x-dragX)*.006;controls.pitch=(controls.pitch-(e.y-dragY)*.006).coerceIn(-1.53,1.53);dragX=e.x;dragY=e.y;if(encounter){val a=controls.aim(false);val assist=controls.aimAssist;gl.queueEvent{Native.aimInput(a[0],a[1],a[2],assist)}};true}
                 MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->true
                 else->true
             }
@@ -105,6 +115,14 @@ class AuthorityActivity: Activity() {
         val storage=AtomicFile(File(filesDir,if(group)"authority-encounter-group-v1.save" else if(encounter)"authority-encounter-v1.save" else if(town)"authority-town-v9.save" else if(starter)"authority-starter-v1.save" else if(lab)"authority-lab-v1.save" else "authority-preview-v1.save"))
         buttons.addView(Button(this).apply{text=if(group)"Blacksmith" else if(encounter)"Combat group" else if(town)"Combat encounter" else if(starter)"Town corridor" else if(lab)"Starter terrain" else "Motion lab";setOnClickListener{intent.putExtra("sceneMode",if(group)"v10" else if(encounter)"encounter-group" else if(town)"encounter" else if(starter)"town" else if(lab)"starter" else "lab");recreate()}})
         if(encounter){
+            buttons.addView(Button(this).apply{text="Aimed combo";setOnClickListener{gl.queueEvent{
+                val a=controls.aim(true)
+                renderer.message=if(Native.aimedSkill(0,false,intArrayOf(1,50,1,4,3,0,0,1,50,1,3,5,1,0),a[0],a[1],a[2],controls.aimAssist))"Aimed accepted" else "Aimed rejected"
+            }}})
+            buttons.addView(Button(this).apply{text="Aim assist: On";setOnClickListener{
+                controls.aimAssist=!controls.aimAssist;text=if(controls.aimAssist)"Aim assist: On" else "Aim assist: Off"
+                val a=controls.aim(false);val assist=controls.aimAssist;gl.queueEvent{Native.aimInput(a[0],a[1],a[2],assist)}
+            }})
             buttons.addView(Button(this).apply{text="Dodge";setOnClickListener{gl.queueEvent{
                 val m=controls.move;val held=hypot(m.x,m.z)>.3
                 val dx=if(held)m.x else sin(controls.yaw);val dz=if(held)m.z else -cos(controls.yaw)
@@ -299,7 +317,8 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
         val combat=if(encounter)Native.encounter() else null
         val dodge=if(encounter)Native.dodgeState() else null
         val reaction=if(encounter)Native.reactionState() else null
-        if(camera[7]==0.0){if(studio!=null)studio!!.draw(mvp,p,frameDt,if(p[12]>0)Native.contacts() else null,combat?.get(8)?:-1.0,combat?.takeIf{it[8]>=0}?.let{atan2(it[5]-p[0],it[7]-p[2])}) else {mvp.copyInto(markerMvp);Matrix.translateM(markerMvp,0,x,y,z);GL.glUniform1i(mode,1);GL.glUniformMatrix4fv(loc,1,false,markerMvp,0);GL.glDrawArrays(GL.GL_LINES,sceneCount,markerCount)}}
+        val aim=if(encounter)Native.aimState() else null
+        if(camera[7]==0.0){if(studio!=null)studio!!.draw(mvp,p,frameDt,if(p[12]>0)Native.contacts() else null,combat?.get(8)?:-1.0,aim?.takeIf{it[0]>0}?.let{atan2(it[2],it[4])}?:combat?.takeIf{it[8]>=0}?.let{atan2(it[5]-p[0],it[7]-p[2])}) else {mvp.copyInto(markerMvp);Matrix.translateM(markerMvp,0,x,y,z);GL.glUniform1i(mode,1);GL.glUniformMatrix4fv(loc,1,false,markerMvp,0);GL.glDrawArrays(GL.GL_LINES,sceneCount,markerCount)}}
         val roster=if(combat!=null)Native.encounterRoster() else null
         var living=0;var pendingDrops=0;var dropX=0.0;var dropZ=0.0
         if(combat!=null&&roster!=null){
@@ -354,6 +373,6 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
             val error=GL.glGetError()
             if(error!=GL.GL_NO_ERROR){ready=false;status("Authority GL draw failed: "+error);return}
         }
-        if(now>nextStatus){status(((if(group)"Original skeletal group" else if(encounter)"Original skeletal encounter" else if(town)"Original town corridor" else if(starter)"Original starter terrain / V10 plot" else if(lab)"Original motion-lab subset" else "Original V10 geometry")+" / C++ authority / "+(if(p[12]==2.0)"climb" else if(p[12]>0)"mantle" else if(p[11]>0)"slide" else if(p[10]>0)"swim" else "ground/air")+(if(studio!=null)" / Studio 47 bones "+studio!!.meshCount+" meshes / IK "+studio!!.contactCount+" err "+String.format(java.util.Locale.ROOT,"%.3f",studio!!.contactError) else "")+(if(town)" / residents "+visibleResidents+" / nearby "+Native.nearby()+" / interior "+detailMode+" detail "+detailCount+" / chunks "+(townChunks?.count?:0)+"/"+(townChunks?.total?:0)+" wanted "+(townChunks?.wanted?:0)+" loaded "+(townChunks?.loads?:0)+" evicted "+(townChunks?.evictions?:0) else "")+(if(combat!=null)String.format(java.util.Locale.ROOT," / HP %.1f MP %.1f / enemy HP %.1f / enemy pos %.3f %.3f / attack %.0f mana %.0f collect %.0f / loot %.0f / enemy meshes %d / phase %.3f",combat[0],combat[1],combat[3],combat[5],combat[7],combat[11],combat[12],combat[13],combat[10],enemy?.count?:0,combat[8]) else "")+(if(group&&roster!=null)String.format(java.util.Locale.ROOT," / actors %d living %d drops %d drop pos %.3f %.3f",roster[0].toInt(),living,pendingDrops,dropX,dropZ) else "")+(if(dodge!=null)String.format(java.util.Locale.ROOT," / dodge %.0f evade %.0f cooldown %.0f buffer %.0f",dodge[0],dodge[1],dodge[2],dodge[3]) else "")+(if(reaction!=null)String.format(java.util.Locale.ROOT," / reaction %.0f age %.3f locked %.0f",reaction[0],reaction[1],reaction[3]) else "")+" | pos %.2f %.2f %.2f | tick %.0f | SP %.1f | %s").format(java.util.Locale.ROOT,x,y,z,p[3],p[9],message));nextStatus=now+250_000_000L}
+        if(now>nextStatus){status(((if(group)"Original skeletal group" else if(encounter)"Original skeletal encounter" else if(town)"Original town corridor" else if(starter)"Original starter terrain / V10 plot" else if(lab)"Original motion-lab subset" else "Original V10 geometry")+" / C++ authority / "+(if(p[12]==2.0)"climb" else if(p[12]>0)"mantle" else if(p[11]>0)"slide" else if(p[10]>0)"swim" else "ground/air")+(if(studio!=null)" / Studio 47 bones "+studio!!.meshCount+" meshes / IK "+studio!!.contactCount+" err "+String.format(java.util.Locale.ROOT,"%.3f",studio!!.contactError) else "")+(if(town)" / residents "+visibleResidents+" / nearby "+Native.nearby()+" / interior "+detailMode+" detail "+detailCount+" / chunks "+(townChunks?.count?:0)+"/"+(townChunks?.total?:0)+" wanted "+(townChunks?.wanted?:0)+" loaded "+(townChunks?.loads?:0)+" evicted "+(townChunks?.evictions?:0) else "")+(if(combat!=null)String.format(java.util.Locale.ROOT," / HP %.1f MP %.1f / enemy HP %.1f / enemy pos %.3f %.3f / attack %.0f mana %.0f collect %.0f / loot %.0f / enemy meshes %d / phase %.3f",combat[0],combat[1],combat[3],combat[5],combat[7],combat[11],combat[12],combat[13],combat[10],enemy?.count?:0,combat[8]) else "")+(if(group&&roster!=null)String.format(java.util.Locale.ROOT," / actors %d living %d drops %d drop pos %.3f %.3f",roster[0].toInt(),living,pendingDrops,dropX,dropZ) else "")+(if(dodge!=null)String.format(java.util.Locale.ROOT," / dodge %.0f evade %.0f cooldown %.0f buffer %.0f",dodge[0],dodge[1],dodge[2],dodge[3]) else "")+(if(reaction!=null)String.format(java.util.Locale.ROOT," / reaction %.0f age %.3f locked %.0f",reaction[0],reaction[1],reaction[3]) else "")+(if(aim!=null)String.format(java.util.Locale.ROOT," / aim %.0f target %.0f stage %.0f approach %.0f",aim[0],aim[1],aim[5],aim[6]) else "")+" | pos %.2f %.2f %.2f | tick %.0f | SP %.1f | %s").format(java.util.Locale.ROOT,x,y,z,p[3],p[9],message));nextStatus=now+250_000_000L}
     }
 }
