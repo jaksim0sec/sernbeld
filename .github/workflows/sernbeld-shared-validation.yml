@@ -249,20 +249,20 @@ jobs:
           "$b/collision_regression" | tee "$b/regression.txt"
           diff <(grep -v '^BENCH ' "$b/regression-baseline.txt") <(grep -v '^BENCH ' "$b/regression.txt")
           echo "SB_BASELINE_PROBE=$b/collision_probe_baseline" >> "$GITHUB_ENV"
-      - name: Original WorldCollision, trajectory diagnostics and precision experiment
+      - name: Original WorldCollision, trajectory diagnostics and continuous-state experiment
         run: |
           set -uo pipefail
           b=native/shared-runtime/build/collision-native
           c=native/shared-runtime/build/authority-content
           status=0
           node tests/shared-runtime/trajectory-diagnostic.mjs "$b/collision_probe" "$c" 2>&1 | tee "$b/trajectory-diagnostic.txt" || status=1
+          node tests/shared-runtime/trajectory-continuous.mjs "$b/collision_probe" "$c" 2>&1 | tee "$b/trajectory-continuous.txt" || status=1
           for seed in 0x5eed1234 0x51a7e 0x9e3779b9; do
             SB_SEED="$seed" SB_QUERIES=20000 node tests/shared-runtime/world-collision-conformance.mjs "$b/collision_probe" "$c" 2>&1 | tee "$b/query-$seed.txt" || status=1
           done
           for seed in 0x51a7e 0x5eed1234 0x9e3779b9; do
             SB_SEED="$seed" SB_ROUTES=60 node tests/shared-runtime/locomotion-conformance.mjs "$b/collision_probe" "$c" 2>&1 | tee "$b/trajectory-$seed.txt" || status=1
           done
-          node tests/shared-runtime/trajectory-precision.mjs "$b/collision_probe" "$c" 2>&1 | tee "$b/trajectory-precision.txt" || status=1
           exit "$status"
       - uses: actions/upload-artifact@v4
         if: always()

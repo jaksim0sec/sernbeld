@@ -12,7 +12,7 @@
 #include <sstream>
 #include <string>
 using namespace sb;
-namespace sb { void set_locomotion_diagnostic_tick(int); }
+namespace sb { void set_locomotion_diagnostic_tick(int); void set_locomotion_continuous_state(double*,unsigned); }
 static void print_state(const Locomotion& m){
     std::printf("%.17g %.17g %.17g %.17g %.17g %.17g %d %d %d %d %d %d %u %d\n",
         m.x/1e6,m.y/1e6,m.z/1e6,m.vx/1e6,m.vy/1e6,m.vz/1e6,int(m.ground),int(m.swimming),int(m.sliding),
@@ -51,6 +51,25 @@ int main(int argc,char** argv){
         else if(op=="D"){double x,z,y,t;q>>x>>z>>y>>t;auto r=collision::mesh_descent(s,x,z,y,t,.35);if(r)std::printf("1 %.17g\n",*r);else std::printf("0\n");}
         else if(op=="H"){double x,z,y,t;q>>x>>z>>y>>t;std::printf("%.17g\n",collision::ceiling(s,x,z,y,t,.35,1.72));}
         else if(op=="L"){double x,z,f;q>>x>>z>>f;auto m=collision::mesh_slope(s,x,z,f);std::printf("%d %d %.17g %.17g %.17g\n",int(m.present),int(m.walk),m.slope.ux,m.slope.uz,m.slope.k);}
+        else if(op=="U"){
+            // Ordinary movement only, with selective raw-state carry. Stop
+            // at traversal entry; this does not replace the production gate.
+            unsigned mask;double state[6]={};int n;
+            q>>mask>>state[0]>>state[1]>>state[2]>>n;
+            if(!q||mask>3||n<1||n>10000)return 2;
+            Locomotion m;m.x=std::llround(state[0]*micro);m.y=std::llround(state[1]*micro);m.z=std::llround(state[2]*micro);
+            set_locomotion_diagnostic_tick(-1);
+            for(int i=0;i<n;++i){
+                double mx,mz;int run,jump;q>>mx>>mz>>run>>jump;if(!q)return 2;
+                set_locomotion_continuous_state(state,mask);
+                advance_locomotion(s,m,Move{1,std::uint64_t(i),std::int32_t(std::lround(mx*1000)),std::int32_t(std::lround(mz*1000)),bool(run),bool(jump)});
+                if(!(mask&1u)||m.mantle.source||m.climb.source){state[0]=m.x/1e6;state[1]=m.y/1e6;state[2]=m.z/1e6;}
+                if(!(mask&2u)||m.mantle.source||m.climb.source){state[3]=m.vx/1e6;state[4]=m.vy/1e6;state[5]=m.vz/1e6;}
+                std::printf("%s%.17g %.17g %.17g %.17g %.17g %.17g %d %d %d %d",i?" ":"",state[0],state[1],state[2],state[3],state[4],state[5],int(m.ground),int(m.swimming),int(m.sliding),m.mantle.source?1:m.climb.source?2:0);
+                if(m.mantle.source||m.climb.source)break;
+            }
+            set_locomotion_continuous_state(nullptr,0);std::printf("\n");
+        }
         else if(op=="F"){
             // Independent full-state trajectory; explicit state for subsequent lockstep.
             double x,y,z;int n;q>>x>>y>>z>>n;Locomotion m;

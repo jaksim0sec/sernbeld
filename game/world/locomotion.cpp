@@ -11,6 +11,14 @@
 namespace sb {
 #ifdef SB_LOCOMOTION_DIAGNOSTICS
 static int diagnostic_tick=-1;
+// Probe-only experiment: use the same production solver but carry its raw
+// binary64 result into the next ordinary tick instead of the integer projection.
+// Mask 1=position, 2=velocity; never enabled in production builds.
+static double* diagnostic_continuous=nullptr;
+static unsigned diagnostic_continuous_mask=0;
+void set_locomotion_continuous_state(double* state,unsigned mask){
+    diagnostic_continuous=state;diagnostic_continuous_mask=mask;
+}
 void set_locomotion_diagnostic_tick(int tick){diagnostic_tick=tick;}
 #endif
 namespace {
@@ -556,6 +564,13 @@ void advance_locomotion(const Scene& s,Locomotion& m,Move cmd,double forced_spee
     if(m.climb.source){advance_climb(s,m,cmd);return;}
     if(m.mantle.source){advance_mantle(s,m);return;}
     V p{unquant(m.x),unquant(m.y),unquant(m.z)},v{unquant(m.vx),unquant(m.vy),unquant(m.vz)};
+#ifdef SB_LOCOMOTION_DIAGNOSTICS
+    if(diagnostic_continuous){
+        auto* d=diagnostic_continuous;
+        if(diagnostic_continuous_mask&1u)p={d[0],d[1],d[2]};
+        if(diagnostic_continuous_mask&2u)v={d[3],d[4],d[5]};
+    }
+#endif
     const double rawx=cmd.x/1000.,rawz=cmd.z/1000.,mag=std::hypot(rawx,rawz);
     if(dodging||mag<=.24||(!cmd.jump&&m.ground&&!m.sliding))m.grab=0;
     else if(m.grab)--m.grab;
@@ -646,6 +661,10 @@ void advance_locomotion(const Scene& s,Locomotion& m,Move cmd,double forced_spee
     }
     commit_position(s,m,p);m.vx=quant(v.x);m.vy=quant(v.y);m.vz=quant(v.z);
 #ifdef SB_LOCOMOTION_DIAGNOSTICS
+    if(diagnostic_continuous){
+        auto* d=diagnostic_continuous;
+        d[0]=p.x;d[1]=p.y;d[2]=p.z;d[3]=v.x;d[4]=v.y;d[5]=v.z;
+    }
     if(diagnostic_tick>=0)std::fprintf(stderr,"SB_DIAG {\"tick\":%d,\"kind\":\"commit\",\"raw\":[%.17g,%.17g,%.17g],\"committed\":[%.17g,%.17g,%.17g]}\n",diagnostic_tick,p.x,p.y,p.z,unquant(m.x),unquant(m.y),unquant(m.z));
 #endif
 }
