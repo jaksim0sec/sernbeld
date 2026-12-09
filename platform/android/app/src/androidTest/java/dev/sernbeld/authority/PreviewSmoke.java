@@ -204,9 +204,62 @@ public final class PreviewSmoke extends Instrumentation {
     }
     private int metric(State s,String key){Matcher m=Pattern.compile(key+" (\\d+)").matcher(s.message);return m.find()?Integer.parseInt(m.group(1)):0;}
     private boolean chunksSettled(State s){Matcher m=Pattern.compile("chunks (\\d+)/\\d+ wanted (\\d+)").matcher(s.message);return m.find()&&Integer.parseInt(m.group(1))>0&&m.group(1).equals(m.group(2));}
+    // Independent numerical checkpoints from the accepted source-pose schedule.
+    private static void near(double actual,double expected,String label){
+        if(!Double.isFinite(actual)||Math.abs(actual-expected)>1e-9)throw new AssertionError(label+": "+actual+" != "+expected);
+    }
+    private static double[] rawPose(int kind,double t){
+        double[] v=new double[82];v[0]=kind;v[1]=t;v[2]=-1;v[6]=0;v[8]=1;
+        v[9]=.12;v[11]=6;v[12]=.84;v[13]=.85;v[14]=6;v[72]=1.0;
+        for(int i=0;i<4;i++){
+            int a=15+7*i,b=43+7*i;
+            v[a]=v[b]=.55;v[a+1]=1.4-i*.25;v[b+1]=1.0-i*.25;v[a+2]=v[b+2]=6+(i%2==0?-.195:.195);
+            v[a+3]=v[b+3]=-1;v[a+6]=v[b+6]=1;
+        }
+        return v;
+    }
+    private static void checkRawPoseSchedule(){
+        double[] v=rawPose(3,.035+(.55-.035)*.25);
+        NativeTraversalPose pose=NativeTraversalPose.Companion.decode(v);
+        near(pose.contact(0).getHold().getPoint()[0],.55-.13*Math.sin(.2*Math.PI),"moving palm clearance");
+        near(pose.contact(0).getHold().getPoint()[1],1.08,"moving palm progress");
+        near(pose.contact(1).getHold().getPoint()[1],v[23],"retained palm target");
+        near(pose.contact(0).getWeight(),1,"moving contact weight");
+        near(pose.contact(3).getHold().getPoint()[1],v[65],"moving foot before swing");
+        near(v[16],1.4,"immutable raw holds");
+        pose=NativeTraversalPose.Companion.decode(rawPose(2,0));
+        near(pose.contact(0).getWeight(),0,"latch begins with zero weight");
+        pose=NativeTraversalPose.Companion.decode(rawPose(2,1));
+        near(pose.contact(3).getWeight(),1,"latch completes with both feet");
+        v=rawPose(1,.75);
+        for(int i=43;i<71;i++)v[i]=0;
+        for(int i=0;i<2;i++){int a=15+i*7;v[a+3]=0;v[a+4]=1;}
+        for(int i=2;i<4;i++)v[15+i*7+6]=0;
+        pose=NativeTraversalPose.Companion.decode(v);
+        near(pose.contact(0).getWeight(),.104,"mantle palm release");
+        NativeTraversalPose.Plant plant=pose.plant(0,.1,2.0,null,(x,z,y)->.85);
+        near(plant.getBlend(),.5,"mantle plant progress");
+        near(plant.getAnkle()[1],.95,"mantle target actual floor");
+        near(plant.getArc(),.13,"mantle arc added after interpolation");
+        v[1]=.5;pose=NativeTraversalPose.Companion.decode(v);
+        NativeTraversalPose.Tread tread=pose.tread(0.0);
+        if(tread==null||!tread.getGuarded()||!tread.getWaist())throw new AssertionError("Source guarded waist tread");
+        plant=pose.plant(0,.1,.6,tread,(x,z,y)->x>.55?.85:0.0);
+        if(plant.getAnkle()[1]>.46+1e-9)throw new AssertionError("Ankle exceeded guarded hip clearance");
+        v=rawPose(4,.75);
+        for(int i=15;i<43;i++)v[i]=0;
+        pose=NativeTraversalPose.Companion.decode(v);
+        near(pose.contact(0).getWeight(),0,"crest releases previous palm");
+        near(pose.contact(3).getWeight(),0,"crest releases previous foot");
+        plant=pose.plant(0,.1,2.0,null,(x,z,y)->.85);
+        near(plant.getAnkle()[1],1.08,"crest arc on destination");
+        near(plant.getArc(),0,"crest arc not applied twice");
+        android.util.Log.i("SERNBELD","PASS native source traversal contact and landing schedule");
+    }
     @Override public void onStart() {
         Bundle result=new Bundle();int code=Activity.RESULT_CANCELED;
         try {
+            checkRawPoseSchedule();
             Intent intent=new Intent(getTargetContext(),AuthorityActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             activity=startActivitySync(intent);
             State start=await(s->s.tick>=2,"GLES/JNI startup");
@@ -250,7 +303,7 @@ public final class PreviewSmoke extends Instrumentation {
             activity=startActivitySync(new Intent(getTargetContext(),AuthorityActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("motionLab",true));
             State lab=await(s->s.tick>=2&&s.message.startsWith("Original motion-lab subset")&&s.message.contains("Studio 47 bones"),"authored lab and native Studio startup");
             holdPadUntil(.95f,.5f,s->s.x>lab.x+7.6,"lab waist ledge approach");
-            State mantle=holdPadUntil(.5f,.95f,s->s.message.contains(" / mantle")&&s.message.matches(".* / IK [2-4] err [0-9]+\\.[0-9]+.*"),"live mantle IK");
+            State mantle=holdPadUntil(.5f,.95f,s->s.message.contains(" / mantle")&&s.message.contains(" / raw pose 1")&&s.message.matches(".* / IK [2-4] err [0-9]+\\.[0-9]+.*"),"live raw-action mantle IK");
             await(s->s.message.contains("ground/air")&&Math.abs(s.y-.85)<.025,"mantle landing");
             closeActivity();
             activity=startActivitySync(new Intent(getTargetContext(),AuthorityActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("sceneMode","starter"));
@@ -389,7 +442,7 @@ public final class PreviewSmoke extends Instrumentation {
                 await(s->{Matcher m=totalHp.matcher(s.message);return m.find()&&Double.parseDouble(m.group(1))<hp;},"equipped contact "+spell);
                 await(s->s.message.contains(" / aim 0 target 0 stage 0 approach 0"),"equipped recovery "+spell);
             }
-            result.putString("stream","PASS Android actual equipped Nova and Thunder and restore\nPASS Android aimed combo control and canonical restore\nPASS Android actual dodge UI, resource and restore\nPASS Android actual original group and two rewards restore\nPASS Android actual source composite encounter and loot restore\nPASS Android actual gather UI and committed lot save\nPASS Android actual cross-region chunk eviction and reload: "+returned.message+"\nPASS Android named resident rendering, dialogue and actual V10 interior detail: "+named.message+"\nPASS Android original town corridor startup and movement\nPASS Android authored lab scene and ledge traversal\nPASS Android authority-contact IK and mantle: "+mantle.message+"\nPASS Android original starter tile\nPASS Android Activity / GLES draw / JNI / held touch / jump / local save and restore\n");
+            result.putString("stream","PASS native source traversal contact and landing schedule / live raw-action mantle IK\nPASS Android actual equipped Nova and Thunder and restore\nPASS Android aimed combo control and canonical restore\nPASS Android actual dodge UI, resource and restore\nPASS Android actual original group and two rewards restore\nPASS Android actual source composite encounter and loot restore\nPASS Android actual gather UI and committed lot save\nPASS Android actual cross-region chunk eviction and reload: "+returned.message+"\nPASS Android named resident rendering, dialogue and actual V10 interior detail: "+named.message+"\nPASS Android original town corridor startup and movement\nPASS Android authored lab scene and ledge traversal\nPASS Android authority-contact IK and mantle: "+mantle.message+"\nPASS Android original starter tile\nPASS Android Activity / GLES draw / JNI / held touch / jump / local save and restore\n");
             code=Activity.RESULT_OK;
         }catch(Throwable e){result.putString("stream","FAIL "+e.toString()+"\n");}
         finally{
