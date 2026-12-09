@@ -28,7 +28,8 @@ object NativePoseCheck {
         val body=meshes.first{it.mode==0};val m=TraversalMath
         val pivots=Array(47){i->body.frame.point(DoubleArray(3){rest[i*7+it].toDouble()})}
         val rotations=Array(47){i->m.mul(body.frame.rotation,DoubleArray(4){rest[i*7+3+it].toDouble()})}
-        val ref=JSONObject(context.assets.open("lab/studio-pose-reference.json").bufferedReader().use{it.readText()}).getJSONArray("fixtures")
+        val oracle=JSONObject(context.assets.open("lab/studio-pose-reference.json").bufferedReader().use{it.readText()})
+        val ref=oracle.getJSONArray("fixtures")
         var max=0.0;var count=0
         for(i in 0 until ref.length()){
             val f=ref.getJSONObject(i);val raw=f.getJSONArray("raw")
@@ -52,5 +53,34 @@ object NativePoseCheck {
             }
         }
         android.util.Log.i("SERNBELD","PASS actual source rig base matrices: ${ref.length()} fixtures, $count palettes, max error $max")
+        var maxHinge=0.0
+        fun near(a:Double,b:Double,label:String){val e=abs(a-b);maxHinge=max(maxHinge,e);check(e.isFinite()&&e<1e-7){"$label: $a != $b"}}
+        val hinges=oracle.getJSONArray("hinges")
+        check(hinges.length()==24)
+        for(i in 0 until hinges.length()){
+            val f=hinges.getJSONObject(i)
+            fun v(k:String):DoubleArray{val a=f.getJSONArray(k);return DoubleArray(a.length()){a.getDouble(it)}}
+            val upper=v("upper");val lower=v("lower");val lo=f.getDouble("lo");val hi=f.getDouble("hi")
+            val distance=NativeContactFit.legDistance(m.norm(upper),m.norm(lower),f.getDouble("length"),hi)
+            val q=NativeContactFit.hinge(upper,lower,v("axis"),lo,hi,distance,v("authored"),v("dir"),v("pole"))!!
+            near(q.angle,f.getDouble("angle"),"source knee angle")
+            near(q.reach,f.getDouble("reach"),"source constrained reach")
+            check(q.angle in (lo*PI/180-1e-9)..(hi*PI/180+1e-9))
+            val ankle=m.rotate(q.hip,m.add(upper,m.rotate(q.knee,lower)))
+            for(j in 0..2)near(ankle[j],v("ankle")[j],"actual posed ankle")
+            for((actual,expected) in listOf(q.hip to v("hip"),q.knee to v("knee"))){
+                val sign=if(m.dot(actual,expected)<0)-1 else 1
+                for(j in 0..3)near(actual[j]*sign,expected[j],"source pose quaternion")
+            }
+        }
+        val reaches=oracle.getJSONArray("reaches")
+        check(reaches.length()==27)
+        for(i in 0 until reaches.length()){
+            val f=reaches.getJSONObject(i);val h=f.getJSONArray("holds")
+            val holds=List(h.length()){val a=h.getJSONObject(it);NativeContactFit.Reach(a.getDouble("x"),a.getDouble("y"),a.getDouble("lateral"),a.getDouble("min"),a.getDouble("max"),a.getDouble("weight"))}
+            val actual=NativeContactFit.reach(holds);val expected=f.getJSONObject("expected")
+            near(actual[0],expected.getDouble("outward"),"source reach offset");near(actual[1],expected.getDouble("vertical"),"source reach offset")
+        }
+        android.util.Log.i("SERNBELD","PASS source anatomical hinge / reach: ${hinges.length()} posed limb cases, ${reaches.length()} reach cases, max error $maxHinge")
     }
 }

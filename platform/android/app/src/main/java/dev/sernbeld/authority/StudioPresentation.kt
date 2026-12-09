@@ -70,6 +70,9 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
     private val restPivots:Array<DoubleArray>
     private val restRotations:Array<DoubleArray>
     var rawPose=false;private set
+    var posedFrames=0;private set
+    var maxHingeError=0.0;private set
+    var maxHingeLimit=0.0;private set
     var contactCount=0;private set
     var contactError=0.0;private set
     private var phase=0.0
@@ -94,11 +97,12 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
     private var lastVisualRoot:DoubleArray?=null
     private var lastVisualRotation=TraversalMath.identity()
     private var lastLocals:Array<DoubleArray>?=null
+    private var lastPelvis=DoubleArray(3)
     private var lastTraversal=false
-    private data class Boundary(val offset:DoubleArray,val rotation:DoubleArray?,val locals:Array<DoubleArray>,val duration:Double,var elapsed:Double=0.0)
+    private data class Boundary(val offset:DoubleArray,val rotation:DoubleArray?,val locals:Array<DoubleArray>,val pelvis:DoubleArray,val duration:Double,var elapsed:Double=0.0)
     private var boundary:Boundary?=null
     private fun resetContactFit(){reachOffset.fill(0.0);ankleAngle.fill(Double.NaN);legPoles.fill(null);legLean=0.0;legDrop=0.0;legLeanFrom=0.0;legDropFrom=0.0}
-    fun resetPresentation(){resetContactFit();gaitFeet.fill(null);treadFeet.fill(Double.NaN);boundary=null;lastLocals=null;lastVisualRoot=null;lastTraversal=false;visual.reset();traversalKey=null;previousTick=-1.0;phase=0.0;transition=1.0}
+    fun resetPresentation(){resetContactFit();posedFrames=0;maxHingeError=0.0;maxHingeLimit=0.0;gaitFeet.fill(null);treadFeet.fill(Double.NaN);boundary=null;lastLocals=null;lastVisualRoot=null;lastTraversal=false;visual.reset();traversalKey=null;previousTick=-1.0;phase=0.0;transition=1.0}
     private val world=FloatArray(16);private val model=FloatArray(16)
     val meshCount:Int get()=meshes.size
     var poseSignal=0f;private set
@@ -155,6 +159,23 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
                 for(k in 0..3){m.pr[j*4+k]=r[k].toFloat();m.pd[j*4+k]=(d[k]+shift[k]).toFloat()}
             }
         }
+    }
+    private fun translateBone(root:Int,delta:DoubleArray){
+        val mth=TraversalMath
+        for(m in meshes){
+            val t=TraversalMath.scale(mth.rotate(mth.conj(m.frame.rotation),delta),.5/m.frame.scale)
+            val q=doubleArrayOf(t[0],t[1],t[2],0.0)
+            for(j in 0 until m.palette)if(descendant(m.boneMap[j],root)){
+                val shift=mth.mul(q,values(m.pr,j*4,4))
+                for(k in 0..3)m.pd[j*4+k]=(m.pd[j*4+k]+shift[k]).toFloat()
+            }
+        }
+    }
+    private fun pelvisLocal(body:Mesh):DoubleArray{
+        val pelvis=parents[poseBones[0]]
+        if(pelvis<0)return DoubleArray(3)
+        val p=parents[pelvis]
+        return if(p<0)joint(body,pelvis) else TraversalMath.rotate(TraversalMath.conj(jointRotation(body,p)),TraversalMath.add(joint(body,pelvis),joint(body,p),-1.0))
     }
     private fun authoredBase(raw:NativeTraversalPose,tread:NativeTraversalPose.Tread?){
         val angles=Array(47){DoubleArray(0)}
@@ -259,7 +280,7 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
     private fun blendBoundary(body:Mesh,raw:NativeTraversalPose?,root:DoubleArray,origin:DoubleArray,rotation:DoubleArray,dt:Double):DoubleArray{
         val m=TraversalMath;val traversing=raw!=null
         if(lastLocals!=null&&lastVisualRoot!=null&&traversing!=lastTraversal){
-            boundary=Boundary(m.add(visualPosition,lastVisualRoot!!,-1.0),if(traversing)lastVisualRotation else null,lastLocals!!,if(traversing){if(raw!!.kind==1).19 else .20}else .26)
+            boundary=Boundary(m.add(visualPosition,lastVisualRoot!!,-1.0),if(traversing)lastVisualRotation else null,lastLocals!!,lastPelvis.copyOf(),if(traversing){if(raw!!.kind==1).19 else .20}else .26)
         }
         lastTraversal=traversing;lastVisualRoot=root.copyOf()
         var q=rotation
@@ -275,6 +296,8 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
                 val done=BooleanArray(47)
                 fun apply(i:Int){if(done[i])return;if(parents[i]>=0)apply(parents[i]);setLocal(body,i,locals[i]);done[i]=true}
                 for(i in 0..46)apply(i)
+                val pelvis=parents[poseBones[0]]
+                if(pelvis>=0){val p=parents[pelvis];val localDelta=m.scale(m.add(b.pelvis,pelvisLocal(body),-1.0),w);translateBone(pelvis,if(p<0)localDelta else m.rotate(jointRotation(body,p),localDelta))}
             }
         }
         return q
@@ -500,7 +523,18 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
                     if(solveLeg(body,i,goal,pole,footQ,1.0,false,0.0,flex))limitHinge(body,c,i,0.0,false)
                 }
             }
-            lastLocals=Array(47){localRotation(body,it)};lastVisualRotation=rotation
+            if(raw!=null){
+                posedFrames++
+                for(i in 0..1)for(id in intArrayOf(chains[(i+2)*3+1],chains[(i+2)*3+2])){
+                    val axis=mth.unit(poseAxes[id][0]);val q=mth.unit(localRotation(body,id))
+                    val angle=NativeContactFit.wrap(NativeContactFit.signed(q,axis))
+                    val projected=NativeContactFit.axisAngle(axis,angle)
+                    val e=2*acos(abs(mth.dot(q,projected)).coerceIn(0.0,1.0))
+                    val range=limits[id][0];val beyond=max(0.0,max(range[0]*PI/180-angle,angle-range[1]*PI/180))
+                    maxHingeError=max(maxHingeError,e);maxHingeLimit=max(maxHingeLimit,beyond)
+                }
+            }
+            lastLocals=Array(47){localRotation(body,it)};lastVisualRotation=rotation;lastPelvis=pelvisLocal(body)
         }
         visualPosition=origin.copyOf()
         Matrix.setIdentityM(world,0);Matrix.translateM(world,0,origin[0].toFloat(),origin[1].toFloat(),origin[2].toFloat())

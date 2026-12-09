@@ -140,7 +140,33 @@ if(!identity){
   fixtures.push({raw,floor:low?0:null,expected});
  }
  actor.pose({});actor.group.position.set(0,0,0);actor.group.quaternion.identity();actor.group.updateMatrixWorld(true);
- writeFileSync(new URL('studio-pose-reference.json',dir),JSON.stringify({fixtures}));
+ // Independent source constrained-knee oracle on actual authored limb vectors.
+ const sourceFn=(source,name)=>{const i=source.indexOf('function '+name+'(');assert(i>=0);return source.slice(i,source.indexOf('\n}',i)+2);};
+ const solver=new Function('T', ['hingeReachAngle','groundLegDistance','hingeSignedAngle','solveGroundHinge'].map(n=>sourceFn(studioSource,n)).join('\n')+'\nreturn {groundLegDistance,solveGroundHinge};')(T);
+ const armSource=readFileSync(new URL('src/entities/character/avatar-motion.js',root),'utf8');
+ const reachFn=new Function('const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));\n'+sourceFn(armSource,'fitSurfaceReachOffset')+'\nreturn fitSurfaceReachOffset;')();
+ const hinges=[];
+ for(const side of ['left','right']){
+  const upper=actor.B['shin_'+side].position.clone().multiplyScalar(actor.units*actorScale);
+  const lower=actor.B['foot_'+side].position.clone().multiplyScalar(actor.units*actorScale);
+  const spec=actor.data.bones.find(b=>b.id==='shin_'+side).axes[0];
+  const axis=new T.Vector3(...spec.d).normalize();
+  for(const length of [.08,.25,.42,.62,.79,1.1])for(const flex of [0,24]){
+   const authored=new T.Quaternion().setFromAxisAngle(axis,.7);
+   const dir=new T.Vector3(.12,-.87,.36).normalize(),pole=new T.Vector3(0,0,1).addScaledVector(dir,-dir.z).normalize();
+   const d=solver.groundLegDistance(upper.length(),lower.length(),length,spec.max);
+   const lo=Math.max(flex,spec.min);
+   const solved=solver.solveGroundHinge(T,upper,lower,{...spec,min:lo},d,authored,dir,pole);assert(solved);
+   const ankle=upper.clone().add(lower.clone().applyQuaternion(solved.knee)).applyQuaternion(solved.hip);
+   hinges.push({upper:upper.toArray(),lower:lower.toArray(),axis:axis.toArray(),lo,hi:spec.max,length,authored:authored.toArray(),dir:dir.toArray(),pole:pole.toArray(),angle:solved.angle,reach:solved.reach,hip:solved.hip.toArray(),knee:solved.knee.toArray(),ankle:ankle.toArray()});
+  }
+ }
+ const reaches=[];
+ for(const x of [-.18,-.02,.14])for(const y of [.21,.55,.86])for(const w of [0,.35,1]){
+  const holds=[{x,y,lateral:.05,min:.22,max:.57,weight:w},{x:x+.035,y:y-.08,lateral:.08,min:.22,max:.57,weight:1}];
+  reaches.push({holds,expected:reachFn(holds)});
+ }
+ writeFileSync(new URL('studio-pose-reference.json',dir),JSON.stringify({fixtures,hinges,reaches}));
 }
 const clips=[
  {speed:0,ground:true,swim:false,slide:false,duration:2.4},
