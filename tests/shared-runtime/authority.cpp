@@ -375,6 +375,8 @@ int main(int argc,char** argv) {
         std::cout<<"PASS source encounter / paid action / defeat / canonical drop pickup / exact replay\n";
     }
     {
+        std::ifstream root(std::string(argv[1])+"/authored-root-vectors.txt");
+        if(root){unsigned n;CHECK(bool(root>>n)&&n>400);for(unsigned i=0;i<n;++i){unsigned fragment,tick,speed;double expected;CHECK(bool(root>>fragment>>tick>>speed>>expected));CHECK(std::abs(authored_root_distance(fragment,tick,speed)-expected)<1e-8);}root>>std::ws;CHECK(root.eof());}
         std::ifstream v(std::string(argv[1])+"/authored-area-vectors.txt");
         if(v){
             unsigned n;CHECK(bool(v>>n)&&n==20);

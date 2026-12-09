@@ -201,8 +201,8 @@ extern "C" int sb_aimed_skill_command(uint32_t actor,uint32_t tick,uint32_t mana
 }
 extern "C" int sb_aim_input(uint32_t actor,uint32_t tick,int32_t x,int32_t y,int32_t z,uint32_t assist){return session&&assist<=1&&session->update_aim(actor,tick,{x,y,z,assist!=0});}
 extern "C" const double* sb_aim_state(){
- if(!session)return nullptr;static double out[7];const auto& a=session->aim();
- out[0]=a.active;out[1]=double(a.target);out[2]=a.direction.x/1000000.;out[3]=a.direction.y/1000000.;out[4]=a.direction.z/1000000.;out[5]=a.stage;out[6]=a.gliding();return out;
+ if(!session)return nullptr;static double out[8];const auto& a=session->aim();
+ out[0]=a.active;out[1]=double(a.target);out[2]=a.direction.x/1000000.;out[3]=a.direction.y/1000000.;out[4]=a.direction.z/1000000.;out[5]=a.stage;out[6]=a.gliding();out[7]=a.active?session->encounter().plan.stages[a.stage].fragment:0;return out;
 }
 extern "C" const char* sb_save() {
     if(!session)return nullptr;

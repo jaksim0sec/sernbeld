@@ -34,4 +34,6 @@ SkillConfig single_thrust(unsigned mana);
 const std::vector<SkillFragment>& encounter_skill_catalog(unsigned equipment=0);
 inline constexpr unsigned training_wand_profile=1,nova_fragment=2,thunder_fragment=3;
 double authored_mana_scale(unsigned mana);
+// Source authored forward root progress, sampled in committed tick time.
+double authored_root_distance(unsigned fragment,unsigned tick,unsigned speed);
 }

@@ -153,7 +153,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_dev_sernbeld_authority_Native_aimInpu
     auto state=sb_state();return state&&sb_aim_input(1,uint32_t(state[3]),x,y,z,assist?1:0);
 }
 extern "C" JNIEXPORT jdoubleArray JNICALL Java_dev_sernbeld_authority_Native_aimState(JNIEnv* e,jobject){
-    const auto* p=sb_aim_state();if(!p)return nullptr;auto a=e->NewDoubleArray(7);if(a)e->SetDoubleArrayRegion(a,0,7,p);return a;
+    const auto* p=sb_aim_state();if(!p)return nullptr;auto a=e->NewDoubleArray(8);if(a)e->SetDoubleArrayRegion(a,0,8,p);return a;
 }
 extern "C" JNIEXPORT jstring JNICALL Java_dev_sernbeld_authority_Native_save(JNIEnv* e,jobject){const auto* s=sb_save();return s?e->NewStringUTF(s):nullptr;}
 extern "C" JNIEXPORT jboolean JNICALL Java_dev_sernbeld_authority_Native_restore(JNIEnv* e,jobject,jstring value){

@@ -224,7 +224,12 @@ void Session::advance_aim(Move m){
     }
     // The cast owns horizontal locomotion. A glide is a bounded displacement,
     // not an artificial sprint or enlarged contact shape.
-    auto step=a.advance();displace_combat(scene_,p,step[0],step[1]);
+    auto step=a.advance();const auto& stage=c.plan.stages[a.stage];
+    const unsigned local=elapsed>=stage.begin?unsigned(elapsed-stage.begin):0;
+    const double root=authored_root_distance(stage.fragment,local+1,stage.speed)-authored_root_distance(stage.fragment,local,stage.speed);
+    const auto n=std::hypot(double(a.direction.x),double(a.direction.z));
+    if(n>1e-6){step[0]+=root*a.direction.x/n;step[1]+=root*a.direction.z/n;}
+    displace_combat(scene_,p,step[0],step[1]);
     advance_locomotion(scene_,p,{m.actor,m.tick,0,0,false,false},0);
     if(!p.ground||p.swimming||p.sliding||p.mantle.source||p.climb.source){a.begin_glide(0,0);}
 }

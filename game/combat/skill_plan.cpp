@@ -16,6 +16,40 @@ const std::vector<SkillFragment>& encounter_skill_catalog(unsigned equipment){
     return equipment==training_wand_profile?wand:catalog;
 }
 double authored_mana_scale(unsigned mana){return mana?std::min(3.,.5+mana/25.):0.;}
+namespace {
+struct RootKey {double t,z;unsigned ease;};
+constexpr RootKey nova_keys[]={{0,0,1},{.28,0,1},{.4,.06,0},{.62,.06,2},{1.05,.04,1},{1.45,.04,1}};
+constexpr RootKey thunder_keys[]={{0,0,1},{.3,-.02,1},{.42,.1,0},{.58,.11,2},{1.3,.12,1}};
+double sample_root(const RootKey* k,unsigned n,double t){
+    if(t<=k[0].t)return k[0].z;if(t>=k[n-1].t)return k[n-1].z;
+    unsigned i=0;while(i<n-2&&t>k[i+1].t)++i;
+    const auto& a=k[i?i-1:i];const auto& b=k[i];const auto& c=k[i+1];const auto& d=k[std::min(i+2,n-1)];
+    const double dt=c.t-b.t;double u=(t-b.t)/dt;
+    if(c.ease==1)u=u*u*(3-2*u);else if(c.ease==2)u=1-(1-u)*(1-u);
+    double m1=&a==&b?0:(c.z-a.z)/(c.t-a.t)*dt,m2=&d==&c?0:(d.z-b.z)/(d.t-b.t)*dt;
+    if((b.z-a.z)*(c.z-b.z)<=0)m1=0;
+    if((c.z-b.z)*(d.z-c.z)<=0)m2=0;
+    const double u2=u*u,u3=u2*u;
+    return (2*u3-3*u2+1)*b.z+(u3-2*u2+u)*m1+(-2*u3+3*u2)*c.z+(u3-u2)*m2;
+}
+}
+double authored_root_distance(unsigned fragment,unsigned tick,unsigned speed){
+    if((fragment!=nova_fragment&&fragment!=thunder_fragment)||speed<3||speed>5||!tick)return 0;
+    const bool nova=fragment==nova_fragment;const auto* keys=nova?nova_keys:thunder_keys;
+    const unsigned count=nova?6:5;const double duration=nova?1.45:1.3,recovery=nova?.62:.6,end=nova?.04:.12;
+    // Monotonic projection of the original hip track onto referenceEnd.
+    // Recompute from the bounded authored clock, so no mutable pose-dependent
+    // state or additional save field is needed. Hip lag is -.035 seconds.
+    const double effective=recovery+(duration-recovery)/1.25;
+    if(tick*speed/240.>=effective)return end;
+    double progress=0;
+    for(unsigned i=1;i<=tick;++i){
+        double t=i*speed/240.;
+        if(t>recovery)t=recovery+(t-recovery)*1.25;
+        progress=std::max(progress,std::clamp(sample_root(keys,count,std::min(duration,t+.035)),0.,end));
+    }
+    return progress;
+}
 SkillConfig single_thrust(unsigned mana){
     SkillConfig c;c.count=1;c.mana=mana;c.blocks[0]={1,100,1,4,4,0,0};return c;
 }

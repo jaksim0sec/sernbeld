@@ -1,7 +1,8 @@
 import {readFileSync,writeFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {compileSkill,validateSkill} from '../../src/core/skill-engine.js';
-import {skillFragments,playerMotionDuration} from '../../src/core/skill-fragments.js';
+import {skillFragments,playerMotionDuration,motionRecoveryStart} from '../../src/core/skill-fragments.js';
+import {createReferenceSampler} from '../../src/entities/character/claude-motion-reference.js';
 const out=new URL('../../native/shared-runtime/build/authority-content/skill-plan-vectors.txt',import.meta.url);
 const f=skillFragments.get('thrust');assert.deepEqual(f.timing,{mode:'procedural',start:.3,interval:.45,recovery:.25});assert.equal(f.staminaBase,8);
 const cases=[],actor=(control=0,stamina=100,mana=100)=>({physicalControl:control,magicControl:0,stamina,mana,maxMana:100});
@@ -47,3 +48,16 @@ for(const action of ['wand.nova','wand.thunder'])for(const mana of [0,1,9,25,100
 }
 writeFileSync(new URL('authored-area-vectors.txt',out),rows.length+'\n'+rows.join('\n')+'\n');
 console.log('PASS source authored area compiler / event vectors',rows.length);
+
+const rootRows=[];
+for(const [id,name] of [[2,'nova'],[3,'thunder']])for(const speed of [3,4,5]){
+ const r=records.find(r=>r.id==='claude.combat.'+name),sample=createReferenceSampler(r),end=r.referenceEnd[1],start=sample(0,0).hip[2],recovery=motionRecoveryStart(r);
+ const ticks=Math.ceil(playerMotionDuration(r)*240/speed-1e-9);let progress=0;
+ for(let i=0;i<=ticks;i++){
+  let t=i*speed/240;if(t>recovery)t=recovery+(t-recovery)*1.25;
+  if(i)progress=t>=r.duration-1e-9?1:Math.max(progress,Math.min(1,(sample(t).hip[2]-start)/end));
+  rootRows.push([id,i,speed,progress*end]);
+ }
+}
+writeFileSync(new URL('authored-root-vectors.txt',out),rootRows.length+'\n'+rootRows.map(r=>r.join(' ')).join('\n')+'\n');
+console.log('PASS original authored forward root vectors',rootRows.length);

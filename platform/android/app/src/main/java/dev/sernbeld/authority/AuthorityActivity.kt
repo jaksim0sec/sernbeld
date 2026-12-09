@@ -77,7 +77,7 @@ class AuthorityActivity: Activity() {
         val root=FrameLayout(this)
         val status=TextView(this).apply { text="Loading original V10 model / C++ authority…";setTextColor(-1);setPadding(16,8,16,8);setBackgroundColor(0xAA17221D.toInt()) }
         val mode=intent.getStringExtra("sceneMode")?:if(intent.getBooleanExtra("motionLab",false))"lab" else "v10"
-        val lab=mode=="lab";val starter=mode=="starter";val town=mode=="town";val group=mode=="encounter-group";val encounter=mode=="encounter"||group
+        val lab=mode=="lab";val starter=mode=="starter";val town=mode=="town";val wand=mode=="encounter-wand";val group=mode=="encounter-group"||wand;val encounter=mode=="encounter"||group
         val renderer=SliceRenderer(assets,controls,mode){s->runOnUiThread{status.text=s}};sceneRenderer=renderer
         gl=GLSurfaceView(this).apply {
             setEGLContextClientVersion(3);setEGLConfigChooser(8,8,8,8,24,0)
@@ -112,9 +112,15 @@ class AuthorityActivity: Activity() {
         val buttons=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         buttons.addView(Button(this).apply{text="Run";setOnClickListener{controls.run=!controls.run;text=if(controls.run)"Walk" else "Run"}})
         buttons.addView(Button(this).apply{text="Jump";setOnClickListener{controls.jump.set(true)}})
-        val storage=AtomicFile(File(filesDir,if(group)"authority-encounter-group-v1.save" else if(encounter)"authority-encounter-v1.save" else if(town)"authority-town-v9.save" else if(starter)"authority-starter-v1.save" else if(lab)"authority-lab-v1.save" else "authority-preview-v1.save"))
-        buttons.addView(Button(this).apply{text=if(group)"Blacksmith" else if(encounter)"Combat group" else if(town)"Combat encounter" else if(starter)"Town corridor" else if(lab)"Starter terrain" else "Motion lab";setOnClickListener{intent.putExtra("sceneMode",if(group)"v10" else if(encounter)"encounter-group" else if(town)"encounter" else if(starter)"town" else if(lab)"starter" else "lab");recreate()}})
+        val storage=AtomicFile(File(filesDir,if(wand)"authority-encounter-wand-v1.save" else if(group)"authority-encounter-group-v1.save" else if(encounter)"authority-encounter-v1.save" else if(town)"authority-town-v9.save" else if(starter)"authority-starter-v1.save" else if(lab)"authority-lab-v1.save" else "authority-preview-v1.save"))
+        buttons.addView(Button(this).apply{text=if(wand)"Blacksmith" else if(group)"Wand encounter" else if(encounter)"Combat group" else if(town)"Combat encounter" else if(starter)"Town corridor" else if(lab)"Starter terrain" else "Motion lab";setOnClickListener{intent.putExtra("sceneMode",if(wand)"v10" else if(group)"encounter-wand" else if(encounter)"encounter-group" else if(town)"encounter" else if(starter)"town" else if(lab)"starter" else "lab");recreate()}})
         if(encounter){
+            if(wand)for((fragment,label) in listOf(2 to "Nova (25 MP)",3 to "Thunder (25 MP)")){
+                buttons.addView(Button(this).apply{text=label;setOnClickListener{gl.queueEvent{
+                    val a=controls.aim(true)
+                    renderer.message=if(Native.aimedSkill(25,false,intArrayOf(fragment,100,1,4,4,0,0),a[0],a[1],a[2],controls.aimAssist))"$label accepted" else "$label rejected"
+                }}})
+            }
             buttons.addView(Button(this).apply{text="Aimed combo";setOnClickListener{gl.queueEvent{
                 val a=controls.aim(true)
                 renderer.message=if(Native.aimedSkill(0,false,intArrayOf(1,50,1,4,3,0,0,1,50,1,3,5,1,0),a[0],a[1],a[2],controls.aimAssist))"Aimed accepted" else "Aimed rejected"
@@ -208,7 +214,8 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
     private val starter=mode=="starter"
     private val lab=mode=="lab"
     private val town=mode=="town"
-    private val group=mode=="encounter-group"
+    private val wand=mode=="encounter-wand"
+    private val group=mode=="encounter-group"||wand
     private val encounter=mode=="encounter"||group
     private val world=lab||starter||town||encounter
     private var enemy:EncounterPresentation?=null
@@ -318,16 +325,16 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
         val dodge=if(encounter)Native.dodgeState() else null
         val reaction=if(encounter)Native.reactionState() else null
         val aim=if(encounter)Native.aimState() else null
-        if(camera[7]==0.0){if(studio!=null)studio!!.draw(mvp,p,frameDt,if(p[12]>0)Native.contacts() else null,combat?.get(8)?:-1.0,aim?.takeIf{it[0]>0}?.let{atan2(it[2],it[4])}?:combat?.takeIf{it[8]>=0}?.let{atan2(it[5]-p[0],it[7]-p[2])}) else {mvp.copyInto(markerMvp);Matrix.translateM(markerMvp,0,x,y,z);GL.glUniform1i(mode,1);GL.glUniformMatrix4fv(loc,1,false,markerMvp,0);GL.glDrawArrays(GL.GL_LINES,sceneCount,markerCount)}}
+        if(camera[7]==0.0){if(studio!=null)studio!!.draw(mvp,p,frameDt,if(p[12]>0)Native.contacts() else null,(if(aim!=null&&aim[0]>0&&aim[7]!=1.0)-1.0 else combat?.get(8)?:-1.0),aim?.takeIf{it[0]>0}?.let{atan2(it[2],it[4])}?:combat?.takeIf{it[8]>=0}?.let{atan2(it[5]-p[0],it[7]-p[2])}) else {mvp.copyInto(markerMvp);Matrix.translateM(markerMvp,0,x,y,z);GL.glUniform1i(mode,1);GL.glUniformMatrix4fv(loc,1,false,markerMvp,0);GL.glDrawArrays(GL.GL_LINES,sceneCount,markerCount)}}
         val roster=if(combat!=null)Native.encounterRoster() else null
-        var living=0;var pendingDrops=0;var dropX=0.0;var dropZ=0.0
+        var living=0;var pendingDrops=0;var dropX=0.0;var dropZ=0.0;var enemyTotalHp=0.0
         if(combat!=null&&roster!=null){
             val focus=Native.encounterFocus(1);val drop=Native.encounterFocus(2)
             GL.glUseProgram(program)
             for(i in 0 until roster[0].toInt()){
                 val j=1+11*i;val id=roster[j].toInt()
                 val hp=roster[j+1];val ex=roster[j+3];val ey=roster[j+4];val ez=roster[j+5];val phase=roster[j+6];val collected=roster[j+7]!=0.0
-                if(hp>0)living++ else if(!collected)pendingDrops++
+                enemyTotalHp+=hp;if(hp>0)living++ else if(!collected)pendingDrops++
                 if(id==drop){dropX=ex;dropZ=ez}
                 GL.glUniform1i(mode,0);enemy?.draw(mvp,p,id,hp,ex,ey,ez,phase,frameDt,loc)
                 if((hp==0.0&&!collected)||(id==focus&&combat[8] in 0.50..0.67)||phase in 0.20..0.40){
@@ -373,6 +380,6 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
             val error=GL.glGetError()
             if(error!=GL.GL_NO_ERROR){ready=false;status("Authority GL draw failed: "+error);return}
         }
-        if(now>nextStatus){status(((if(group)"Original skeletal group" else if(encounter)"Original skeletal encounter" else if(town)"Original town corridor" else if(starter)"Original starter terrain / V10 plot" else if(lab)"Original motion-lab subset" else "Original V10 geometry")+" / C++ authority / "+(if(p[12]==2.0)"climb" else if(p[12]>0)"mantle" else if(p[11]>0)"slide" else if(p[10]>0)"swim" else "ground/air")+(if(studio!=null)" / Studio 47 bones "+studio!!.meshCount+" meshes / IK "+studio!!.contactCount+" err "+String.format(java.util.Locale.ROOT,"%.3f",studio!!.contactError) else "")+(if(town)" / residents "+visibleResidents+" / nearby "+Native.nearby()+" / interior "+detailMode+" detail "+detailCount+" / chunks "+(townChunks?.count?:0)+"/"+(townChunks?.total?:0)+" wanted "+(townChunks?.wanted?:0)+" loaded "+(townChunks?.loads?:0)+" evicted "+(townChunks?.evictions?:0) else "")+(if(combat!=null)String.format(java.util.Locale.ROOT," / HP %.1f MP %.1f / enemy HP %.1f / enemy pos %.3f %.3f / attack %.0f mana %.0f collect %.0f / loot %.0f / enemy meshes %d / phase %.3f",combat[0],combat[1],combat[3],combat[5],combat[7],combat[11],combat[12],combat[13],combat[10],enemy?.count?:0,combat[8]) else "")+(if(group&&roster!=null)String.format(java.util.Locale.ROOT," / actors %d living %d drops %d drop pos %.3f %.3f",roster[0].toInt(),living,pendingDrops,dropX,dropZ) else "")+(if(dodge!=null)String.format(java.util.Locale.ROOT," / dodge %.0f evade %.0f cooldown %.0f buffer %.0f",dodge[0],dodge[1],dodge[2],dodge[3]) else "")+(if(reaction!=null)String.format(java.util.Locale.ROOT," / reaction %.0f age %.3f locked %.0f",reaction[0],reaction[1],reaction[3]) else "")+(if(aim!=null)String.format(java.util.Locale.ROOT," / aim %.0f target %.0f stage %.0f approach %.0f",aim[0],aim[1],aim[5],aim[6]) else "")+" | pos %.2f %.2f %.2f | tick %.0f | SP %.1f | %s").format(java.util.Locale.ROOT,x,y,z,p[3],p[9],message));nextStatus=now+250_000_000L}
+        if(now>nextStatus){status(((if(wand)"Original equipped wand group" else if(group)"Original skeletal group" else if(encounter)"Original skeletal encounter" else if(town)"Original town corridor" else if(starter)"Original starter terrain / V10 plot" else if(lab)"Original motion-lab subset" else "Original V10 geometry")+" / C++ authority / "+(if(p[12]==2.0)"climb" else if(p[12]>0)"mantle" else if(p[11]>0)"slide" else if(p[10]>0)"swim" else "ground/air")+(if(studio!=null)" / Studio 47 bones "+studio!!.meshCount+" meshes / IK "+studio!!.contactCount+" err "+String.format(java.util.Locale.ROOT,"%.3f",studio!!.contactError) else "")+(if(town)" / residents "+visibleResidents+" / nearby "+Native.nearby()+" / interior "+detailMode+" detail "+detailCount+" / chunks "+(townChunks?.count?:0)+"/"+(townChunks?.total?:0)+" wanted "+(townChunks?.wanted?:0)+" loaded "+(townChunks?.loads?:0)+" evicted "+(townChunks?.evictions?:0) else "")+(if(combat!=null)String.format(java.util.Locale.ROOT," / HP %.1f MP %.1f / enemy HP %.1f / enemy pos %.3f %.3f / attack %.0f mana %.0f collect %.0f / loot %.0f / enemy meshes %d / phase %.3f",combat[0],combat[1],combat[3],combat[5],combat[7],combat[11],combat[12],combat[13],combat[10],enemy?.count?:0,combat[8]) else "")+(if(group&&roster!=null)String.format(java.util.Locale.ROOT," / actors %d living %d drops %d drop pos %.3f %.3f",roster[0].toInt(),living,pendingDrops,dropX,dropZ) else "")+(if(dodge!=null)String.format(java.util.Locale.ROOT," / dodge %.0f evade %.0f cooldown %.0f buffer %.0f",dodge[0],dodge[1],dodge[2],dodge[3]) else "")+(if(reaction!=null)String.format(java.util.Locale.ROOT," / reaction %.0f age %.3f locked %.0f",reaction[0],reaction[1],reaction[3]) else "")+(if(aim!=null)String.format(java.util.Locale.ROOT," / aim %.0f target %.0f stage %.0f approach %.0f",aim[0],aim[1],aim[5],aim[6]) else "")+(if(wand&&aim!=null)String.format(java.util.Locale.ROOT," / fragment %.0f total enemy HP %.1f",aim[7],enemyTotalHp) else "")+" | pos %.2f %.2f %.2f | tick %.0f | SP %.1f | %s").format(java.util.Locale.ROOT,x,y,z,p[3],p[9],message));nextStatus=now+250_000_000L}
     }
 }

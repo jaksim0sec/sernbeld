@@ -5,7 +5,7 @@ mkdirSync(new URL('generated/',out),{recursive:true});
 for(const f of ['index.html','preview.mjs','host.mjs','studio-preview.mjs','traversal-pose.mjs','interior-preview.mjs','town-chunks.mjs','encounter-preview.mjs'])copyFileSync(new URL(f,import.meta.url),new URL(f,out));
 for(const f of ['authority_preview.mjs','authority_preview.wasm'])copyFileSync(new URL('authority-wasm/'+f,build),new URL('generated/'+f,out));
 for(const f of ['scene.txt','blacksmith.glb','scene.json'])copyFileSync(new URL('authority-content/'+f,build),new URL('generated/'+f,out));
-for(const mode of ['lab','starter','town','encounter','encounter-group']){mkdirSync(new URL('generated/'+mode+'/',out),{recursive:true});
+for(const mode of ['lab','starter','town','encounter','encounter-group','encounter-wand']){mkdirSync(new URL('generated/'+mode+'/',out),{recursive:true});
 for(const f of ['scene.txt','world.glb','scene.json'])copyFileSync(new URL('authority-content/'+mode+'/'+f,build),new URL('generated/'+mode+'/'+f,out));}
 for(const f of ['enemy.bin','enemy.json'])copyFileSync(new URL('authority-content/encounter/'+f,build),new URL('generated/encounter/'+f,out));
 for(const f of ['interior.json','chunks.json'])copyFileSync(new URL('authority-content/town/'+f,build),new URL('generated/town/'+f,out));
