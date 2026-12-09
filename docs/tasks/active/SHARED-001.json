@@ -46,5 +46,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T2: verify integrated binary64 ordinary motion correction, old save acceptance and exact save replay, unchanged 2 mm native trajectory and Native/WASM parity. If a cross-platform binary64 mismatch appears, diagnose first differing arithmetic operation; do not weaken the gate. Distant-box broad phase verified (10.82x, ordered equality); remaining production performance and traversal/host gates stay open. Preserve T5 scope."
+  "next": "SHARED-001/T2: inspect cffb990 and latest production 2 mm trajectory/save/Native-WASM CI, resolve any actual mismatch without weakening gates. Verify original mesh entry/hold/mantle candidate query parity and integrate original traversal surface frame/tilt/four-anchor planner, then camera/input/interpolation/IK. Broad-phase performance verified at 10.82x on scale fixture; production/device cost remains open. Preserve user regression gates and T5 scope."
 }

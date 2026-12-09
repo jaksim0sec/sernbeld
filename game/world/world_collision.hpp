@@ -38,6 +38,15 @@ std::optional<double> mesh_descent(const Scene&,double x,double z,double y,doubl
 // Original playerCeiling for boxes and meshes (no roof slabs in the scene).
 double ceiling(const Scene&,double x,double z,double y,double target,double radius,double height);
 MeshSlope mesh_slope(const Scene&,double x,double z,double floor);
+// Original immutable mesh traversal queries. Source identities refer to
+// the authored Scene; no gameplay state, pose or search budget is owned here.
+struct MeshEntry {std::uint32_t source=0;std::size_t face=0;double toi=0,nx=0,nz=0;Point3 normal{};};
+struct ClimbFace {Point3 point{},normal{};double along=0,grade=0;std::size_t feature=0;};
+struct MantlePoint {Point3 point{},normal{};std::size_t feature=0;};
+struct MantlePlan {std::uint32_t source=0;double toi=0,nx=0,nz=0,over=0;MantlePoint stand{};std::array<MantlePoint,2> hands{};};
+std::vector<MeshEntry> mesh_traversal_entries(const Scene&,double x,double z,double y,double dx,double dz,double radius,double height,double reach,double alignment);
+std::optional<ClimbFace> mesh_climb_face(const Scene&,std::uint32_t source,double x,double z,double y,double dx,double dz,double lo,double hi);
+std::vector<MantlePlan> mesh_mantle_plans(const Scene&,const MeshEntry&,double x,double z,double y,double dx,double dz,double radius,double height,double step,double reach);
 // Exposed for conformance tests only.
 std::optional<Contact> interior(const Scene&,std::size_t source,double x,double z,double y,double radius,double height);
 }

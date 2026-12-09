@@ -416,4 +416,108 @@ MeshSlope mesh_slope(const Scene& s,double x,double z,double floor){
     if(h>1e-9)out.slope={-n[0]/h,-n[2]/h,h/n[1]};else out.walk=true;
     return out;
 }
+
+std::vector<MeshEntry> mesh_traversal_entries(const Scene& s,double x,double z,double y,double dx,double dz,double radius,double height,double reach,double alignment){
+    const double len=std::hypot(dx,dz);if(len<1e-8)return {};
+    dx/=len;dz/=len;
+    const Bounds3 b{std::min(x,x+dx*reach)-radius,y+.002,std::min(z,z+dz*reach)-radius,
+                    std::max(x,x+dx*reach)+radius,y+height-.002,std::max(z,z+dz*reach)+radius};
+    std::vector<MeshEntry> out;
+    // The original meshTraversalHits does not use the ordinary grounded
+    // boundary filter: test the actual face and directed entry alignment.
+    for(std::size_t k=0;k<s.mesh.sources.size();++k){
+        const auto& source=s.mesh.sources[k];if(!source.support||!source.traverse||!intersects(source.bounds,b))continue;
+        std::optional<MeshEntry> best;
+        for(auto i:source_faces(s,k,b)){
+            const auto& f=s.mesh.faces[i];auto c=sweep_face(f,x,z,y,dx*reach,dz*reach,radius,height);
+            if(c&&-(dx*c->nx+dz*c->nz)>=alignment&&(!best||c->toi<best->toi))
+                best=MeshEntry{source.id,std::size_t(i),c->toi,c->nx,c->nz,f.normal};
+        }
+        if(best)out.push_back(*best);
+    }
+    std::stable_sort(out.begin(),out.end(),[](const auto& a,const auto& b){return a.toi<b.toi;});
+    return out;
+}
+std::optional<ClimbFace> mesh_climb_face(const Scene& s,std::uint32_t source,double x,double z,double y,double dx,double dz,double lo,double hi){
+    auto it=std::find_if(s.mesh.sources.begin(),s.mesh.sources.end(),[&](const auto& a){return a.id==source;});
+    if(it==s.mesh.sources.end()||!it->support||!it->traverse)return {};
+    const auto k=std::size_t(it-s.mesh.sources.begin());
+    const double ax=x+dx*lo,az=z+dz*lo,bx=x+dx*hi,bz=z+dz*hi;
+    const Bounds3 b{std::min(ax,bx)-1e-7,y-1e-7,std::min(az,bz)-1e-7,std::max(ax,bx)+1e-7,y+1e-7,std::max(az,bz)+1e-7};
+    std::optional<ClimbFace> best;
+    for(auto i:source_faces(s,k,b)){
+        const auto& f=s.mesh.faces[i];const auto& n=f.normal;const auto& a=f.points[0];
+        const double den=n[0]*dx+n[2]*dz;
+        if(n[1]<-.65||den>=-.08)continue;
+        const double t=(n[0]*(a[0]-x)+n[1]*(a[1]-y)+n[2]*(a[2]-z))/den;
+        if(t<lo-1e-8||t>hi+1e-8||(best&&t>=best->along))continue;
+        const Point3 p{x+dx*t,y,z+dz*t};
+        bool inside=true;
+        for(int j=0;j<3;++j){
+            const auto& a=f.points[j];const auto& b=f.points[(j+1)%3];
+            const Point3 u{b[0]-a[0],b[1]-a[1],b[2]-a[2]},v{p[0]-a[0],p[1]-a[1],p[2]-a[2]};
+            const Point3 c{u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]};
+            if(c[0]*n[0]+c[1]*n[1]+c[2]*n[2]<-1e-7){inside=false;break;}
+        }
+        if(inside)best=ClimbFace{p,n,t,-den/std::max(n[1],1e-8),std::size_t(i)};
+    }
+    return best;
+}
+std::vector<MantlePlan> mesh_mantle_plans(const Scene& s,const MeshEntry& entry,double x,double z,double y,double dx,double dz,double radius,double height,double step,double reach){
+    auto it=std::find_if(s.mesh.sources.begin(),s.mesh.sources.end(),[&](const auto& a){return a.id==entry.source;});
+    const double len=std::hypot(dx,dz);if(len<1e-8||it==s.mesh.sources.end()||!it->support||!it->traverse)return {};
+    dx/=len;dz/=len;
+    const auto k=std::size_t(it-s.mesh.sources.begin());
+    double top=-inf;for(auto i:it->faces)top=std::max(top,s.mesh.faces[i].bounds[4]);
+    const double over=std::min(top+.045,y+height+.045);
+    auto sample=[&](double px,double pz)->std::optional<MantlePoint>{
+        std::optional<MantlePoint> best;
+        for(auto i:source_faces(s,k,{px,y+step,pz,px,over,pz})){
+            const auto& f=s.mesh.faces[i];if(f.normal[1]<=1e-9)continue;
+            auto h=face_point_y(f,px,pz);if(!h||*h<=y+step||*h>over)continue;
+            if(!best||*h>best->point[1]+1e-8||(std::abs(*h-best->point[1])<=1e-8&&f.normal[1]<best->normal[1]))
+                best=MantlePoint{{px,*h,pz},f.normal,std::size_t(i)};
+        }
+        return best;
+    };
+    const double walk_cos=std::cos(50*3.141592653589793/180)-1e-8;
+    auto walkable=[&](const std::optional<MantlePoint>& p){return p&&p->normal[1]>=walk_cos;};
+    std::vector<MantlePlan> out;
+    std::vector<double> shifts{0};
+    for(double shift=.16;shift<=radius+.195+reach+1e-8;shift+=.16){shifts.push_back(shift);shifts.push_back(-shift);}
+    // Preserve centre ray, bounded lateral alternatives, and offer order.
+    // These are candidates only: the Player still owns path/landing checks.
+    for(double shift:shifts){
+        double last=-inf;
+        for(double d=radius+reach+.1;d<=2.4;d+=.08){
+            if(d-last<.16-1e-8)continue;
+            const double tx=x+dx*d-dz*shift,tz=z+dz*d+dx*shift;
+            auto stand=sample(tx,tz);if(!walkable(stand)||stand->point[1]-y>height)continue;
+            bool valid=true;
+            for(int i=0;i<8;++i){
+                const double a=i*3.141592653589793/4;
+                auto p=sample(tx+std::cos(a)*radius*.8,tz+std::sin(a)*radius*.8);
+                if(!walkable(p)||std::abs(p->point[1]-stand->point[1])>.24){valid=false;break;}
+            }
+            if(!valid)continue;
+            std::optional<std::array<MantlePoint,2>> hands;
+            for(double offset:{radius+.12,radius,.2,.1}){
+                std::array<MantlePoint,2> pair{};
+                bool ok=true;
+                for(int i=0;i<2;++i){
+                    const double sign=i==0?-1.:1.;
+                    auto p=sample(tx-dx*offset+entry.nz*sign*.195,tz-dz*offset-entry.nx*sign*.195);
+                    if(!p||p->normal[1]<=.35||p->point[1]-y>height){ok=false;break;}
+                    pair[i]=*p;
+                }
+                if(ok){hands=pair;break;}
+            }
+            if(!hands)continue;
+            out.push_back(MantlePlan{entry.source,entry.toi,entry.nx,entry.nz,stand->point[1]+.045,*stand,*hands});
+            last=d;if(out.size()>=3)break;
+        }
+        if(!out.empty())break;
+    }
+    return out;
+}
 }

@@ -18,6 +18,10 @@ static void print_state(const Locomotion& m){
         m.x/1e6,m.y/1e6,m.z/1e6,m.vx/1e6,m.vy/1e6,m.vz/1e6,int(m.ground),int(m.swimming),int(m.sliding),
         m.stamina,m.wait,int(m.exhausted),m.grab,m.mantle.source?1:m.climb.source?2:0);
 }
+static void print_point(const Point3& p){std::printf("[%.17g,%.17g,%.17g]",p[0],p[1],p[2]);}
+static void print_mantle_point(const collision::MantlePoint& p){
+    std::printf("{\"point\":");print_point(p.point);std::printf(",\"normal\":");print_point(p.normal);std::printf("}");
+}
 static void print(const std::vector<collision::Contact>& v){
     std::printf("%zu",v.size());
     for(auto& c:v)std::printf(" %.17g %.17g %.17g %.17g %d %u",c.nx,c.nz,c.depth,c.toi,int(c.collider.kind),c.collider.index);
@@ -51,6 +55,31 @@ int main(int argc,char** argv){
         else if(op=="D"){double x,z,y,t;q>>x>>z>>y>>t;auto r=collision::mesh_descent(s,x,z,y,t,.35);if(r)std::printf("1 %.17g\n",*r);else std::printf("0\n");}
         else if(op=="H"){double x,z,y,t;q>>x>>z>>y>>t;std::printf("%.17g\n",collision::ceiling(s,x,z,y,t,.35,1.72));}
         else if(op=="L"){double x,z,f;q>>x>>z>>f;auto m=collision::mesh_slope(s,x,z,f);std::printf("%d %d %.17g %.17g %.17g\n",int(m.present),int(m.walk),m.slope.ux,m.slope.uz,m.slope.k);}
+        else if(op=="K"){
+            unsigned source;double x,z,y,dx,dz,lo,hi;q>>source>>x>>z>>y>>dx>>dz>>lo>>hi;if(!q)return 2;
+            auto c=collision::mesh_climb_face(s,source,x,z,y,dx,dz,lo,hi);
+            if(!c)std::printf("null\n");else{
+                std::printf("{\"point\":");print_point(c->point);std::printf(",\"normal\":");print_point(c->normal);
+                std::printf(",\"along\":%.17g,\"grade\":%.17g}\n",c->along,c->grade);
+            }
+        }
+        else if(op=="E"){
+            double x,z,y,dx,dz,r,h,reach,alignment,step;q>>x>>z>>y>>dx>>dz>>r>>h>>reach>>alignment>>step;if(!q)return 2;
+            auto entries=collision::mesh_traversal_entries(s,x,z,y,dx,dz,r,h,reach,alignment);
+            std::printf("[");
+            for(std::size_t i=0;i<entries.size();++i){
+                const auto& e=entries[i];
+                std::printf("%s{\"source\":%u,\"toi\":%.17g,\"normal\":",i?",":"",e.source,e.toi);print_point(e.normal);
+                std::printf(",\"mantles\":[");
+                auto plans=collision::mesh_mantle_plans(s,e,x,z,y,dx,dz,r,h,step,reach);
+                for(std::size_t j=0;j<plans.size();++j){
+                    const auto& p=plans[j];std::printf("%s{\"nx\":%.17g,\"nz\":%.17g,\"over\":%.17g,\"stand\":",j?",":"",p.nx,p.nz,p.over);
+                    print_mantle_point(p.stand);std::printf(",\"hands\":[");print_mantle_point(p.hands[0]);std::printf(",");print_mantle_point(p.hands[1]);std::printf("]}");
+                }
+                std::printf("]}");
+            }
+            std::printf("]\n");
+        }
         else if(op=="U"){
             // Ordinary movement only, with selective raw-state carry. Stop
             // at traversal entry; this does not replace the production gate.

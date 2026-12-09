@@ -241,6 +241,18 @@ jobs:
           # compiler flags, machine and fixture for baseline and candidate.
           git fetch --no-tags --depth=1 origin 7f8ad6109d2223105b2e5ac61ec235951c079241
           git show 7f8ad6109d2223105b2e5ac61ec235951c079241:game/world/world_collision.cpp > "$b/world_collision_baseline.cpp"
+          # Baseline comparison substitutes only the pre-optimization collision
+          # functions; append new traversal queries to satisfy probe linkage.
+          python3 - "$b/world_collision_baseline.cpp" <<'PY'
+          from pathlib import Path
+          import sys
+          baseline = Path(sys.argv[1])
+          original = baseline.read_text()
+          current = Path('game/world/world_collision.cpp').read_text()
+          marker = 'std::vector<MeshEntry> mesh_traversal_entries('
+          assert original.endswith('}\n') and marker in current
+          baseline.write_text(original[:-2] + current[current.index(marker):])
+          PY
           c++ -std=c++17 -O3 -DNDEBUG -I. -fno-fast-math -ffp-contract=off -c "$b/world_collision_baseline.cpp" -o "$b/world_collision_baseline.o"
           c++ -std=c++17 -O2 -I. -fno-fast-math -ffp-contract=off tests/shared-runtime/collision-regression.cpp "$b/libsernbeld_authority.a" -o "$b/collision_regression"
           c++ -std=c++17 -O2 -I. -fno-fast-math -ffp-contract=off tests/shared-runtime/collision-regression.cpp "$b/world_collision_baseline.o" "$b/libsernbeld_authority.a" -o "$b/collision_regression_baseline"
@@ -257,6 +269,7 @@ jobs:
           status=0
           node tests/shared-runtime/trajectory-diagnostic.mjs "$b/collision_probe" "$c" 2>&1 | tee "$b/trajectory-diagnostic.txt" || status=1
           node tests/shared-runtime/trajectory-continuous.mjs "$b/collision_probe" "$c" 2>&1 | tee "$b/trajectory-continuous.txt" || status=1
+          node tests/shared-runtime/traversal-query-conformance.mjs "$b/collision_probe" "$c" 2>&1 | tee "$b/traversal-query.txt" || status=1
           for seed in 0x5eed1234 0x51a7e 0x9e3779b9; do
             SB_SEED="$seed" SB_QUERIES=20000 node tests/shared-runtime/world-collision-conformance.mjs "$b/collision_probe" "$c" 2>&1 | tee "$b/query-$seed.txt" || status=1
           done
