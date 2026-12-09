@@ -13,7 +13,7 @@ endif()
 
 # Local authority: same translation units on desktop, WASM and Android NDK.
 add_library(sernbeld_authority STATIC
-  game/application/session.cpp game/world/locomotion.cpp game/world/fixture.cpp game/world/surfaces.cpp game/persistence/session_save.cpp game/character/rig.cpp game/world/mesh_collision.cpp engine/spatial/query.cpp game/character/camera.cpp game/character/limb_ik.cpp game/world/resident_schedule.cpp game/items/ledger.cpp game/progression/vitals.cpp game/combat/numbers.cpp game/combat/encounter.cpp game/combat/skill_plan.cpp game/combat/contact.cpp)
+  game/application/session.cpp game/world/locomotion.cpp game/world/fixture.cpp game/world/surfaces.cpp game/persistence/session_save.cpp game/character/rig.cpp game/world/mesh_collision.cpp game/world/world_collision.cpp engine/spatial/query.cpp game/character/camera.cpp game/character/limb_ik.cpp game/world/resident_schedule.cpp game/items/ledger.cpp game/progression/vitals.cpp game/combat/numbers.cpp game/combat/encounter.cpp game/combat/skill_plan.cpp game/combat/contact.cpp)
 target_include_directories(sernbeld_authority PUBLIC "${CMAKE_CURRENT_LIST_DIR}")
 target_compile_features(sernbeld_authority PUBLIC cxx_std_17)
 target_compile_options(sernbeld_authority PRIVATE -Wall -Wextra -Wpedantic -fno-fast-math -ffp-contract=off)
@@ -51,4 +51,10 @@ if(ANDROID AND SERNBELD_AUTHORITY_PREVIEW)
   add_library(sernbeld_authority_preview SHARED game/application/preview_host.cpp platform/android/preview_jni.cpp)
   target_link_libraries(sernbeld_authority_preview PRIVATE sernbeld_authority)
   target_include_directories(sernbeld_authority_preview PRIVATE ${authority_cgltf_SOURCE_DIR})
+endif()
+
+# Original WorldCollision / Player conformance probe (test-only, native).
+if(NOT ANDROID AND NOT EMSCRIPTEN)
+  add_executable(collision_probe tests/shared-runtime/collision_probe.cpp)
+  target_link_libraries(collision_probe PRIVATE sernbeld_authority)
 endif()

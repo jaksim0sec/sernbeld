@@ -1,5 +1,6 @@
 #include "game/world/locomotion.hpp"
 #include "game/world/surfaces.hpp"
+#include "game/world/world_collision.hpp"
 #include <limits>
 #include <algorithm>
 #include <cmath>
@@ -31,65 +32,113 @@ double floor_at(const Scene& s,double x,double z,double max){
     if(auto m=s.mesh.support(x,z,max);m&&m->y>y)y=m->y;
     return y;
 }
-double ceiling(const Scene& s,V p,double target){
-    for(const auto& box:s.boxes){auto b=metres(box);Hit h{};
-        if(b.y0>=p.y+body-skin&&b.y0<=target+body&&contact(b,p.x,p.z,h))
-            target=std::min(target,b.y0-body-skin);
-    }
-    return s.mesh.ceiling(p.x,p.z,p.y,std::max(p.y,target),radius,body);
+double ceiling(const Scene& s,V p,double target){return collision::ceiling(s,p.x,p.z,p.y,target,radius,body);}
+std::vector<collision::Contact> contacts(const Scene& s,V p,const V* from=nullptr){
+    const double f[2]={from?from->x:0,from?from->z:0};
+    return collision::contacts(s,p.x,p.z,p.y,radius,body,from?f:nullptr);
 }
-std::vector<Hit> contacts(const Scene& s,V p){
-    std::vector<Hit> out;
-    for(size_t i=0;i<s.boxes.size();++i){auto b=metres(s.boxes[i]);Hit h{0,0,0,i};
-        if(b.y1>p.y+skin&&b.y0<p.y+body-skin&&contact(b,p.x,p.z,h))out.push_back(h);
-    }
-    for(const auto& h:s.mesh.contacts(p.x,p.z,p.y,radius,body))out.push_back({h.nx,h.nz,h.depth,s.boxes.size()+1+h.feature});
-    return out;
+// Original playerSteepGround for the shared scene (no roofs/stairs): exact
+// mesh slope first, then the exact terrain triangle at an actual terrain floor.
+struct Steep {bool steep=false;double ux=0,uz=0,k=0;};
+Steep steep_ground(const Scene& s,double x,double z,double floor){
+    if(!std::isfinite(floor))return {};
+    auto m=collision::mesh_slope(s,x,z,floor);
+    if(m.present)return m.walk?Steep{}:Steep{true,m.slope.ux,m.slope.uz,m.slope.k};
+    const auto t=terrain_at(s,x,z);if(std::abs(floor-t.height)>skin)return {};
+    const auto k=std::hypot(t.gx,t.gz);return k>grade?Steep{true,t.gx/k,t.gz/k,k}:Steep{};
 }
-struct Candidate {V p;std::vector<Hit> hits;};
+// Original groundSlope: mesh, then an exact terrain support not covered by a
+// level registered box top at the same foot point.
+Steep ground_slope(const Scene& s,double x,double z,double floor){
+    if(!std::isfinite(floor))return {};
+    auto m=collision::mesh_slope(s,x,z,floor);
+    if(m.present)return m.walk?Steep{}:Steep{true,m.slope.ux,m.slope.uz,m.slope.k};
+    const auto t=terrain_at(s,x,z);if(std::abs(t.height-floor)>skin)return {};
+    // staticSupport(x,z,floor,0): radius-zero point inside a box top.
+    double solid=-std::numeric_limits<double>::infinity();
+    for(const auto& box:s.boxes){auto b=metres(box);if(b.y1<=floor+skin&&b.y1>solid&&x>=b.x0&&x<=b.x1&&z>=b.z0&&z<=b.z1)solid=b.y1;}
+    if(auto m2=s.mesh.support(x,z,floor);m2&&m2->y>solid)solid=m2->y;
+    if(std::abs(solid-floor)<=skin)return {};
+    const auto k=std::hypot(t.gx,t.gz);return k>grade?Steep{true,t.gx/k,t.gz/k,k}:Steep{};
+}
+// Original swimExitSupport.
+std::optional<double> swim_exit(const Scene& s,double x,double z,double y){
+    const double limit=y+step+skin,f=floor_at(s,x,z,limit);
+    if(!std::isfinite(f)||f<y-skin||f>limit||steep_ground(s,x,z,f).steep)return {};
+    const auto w=water_at(s,x,z);
+    if(!w||w->surface-f<=float_feet)return f;
+    return {};
+}
+struct Candidate {V p;std::vector<collision::Contact> hits;};
+collision::Contact blocker(double nx,double nz,double depth){collision::Contact c;c.nx=nx;c.nz=nz;c.depth=depth;return c;}
+// Port of Player.candidate() (gameplay.part.js) in its original order:
+// pre-rise mesh boundary sweep, terrain barrier, step admission (mesh grade,
+// exact ground grade, discontinuity), headroom, endpoint overlap with the
+// decreasing-overlap rule, then the continuous static-primitive sweep.
 Candidate candidate(const Scene& s,V p,double dx,double dz,bool ground,bool swimming){
     V q{std::clamp(p.x+dx,-bound,bound),p.y,std::clamp(p.z+dz,-bound,bound)};
     if(s.bounded){
+        // Finite exported tile only; not an original behaviour.
         const auto& t=s.terrain;
         q.x=std::clamp(q.x,t.x/1000.+radius,(t.x+std::int64_t(t.nx-1)*t.cell)/1000.-radius);
         q.z=std::clamp(q.z,t.z/1000.+radius,(t.z+std::int64_t(t.nz-1)*t.cell)/1000.-radius);
     }
-    auto f=floor_at(s,q.x,q.z,p.y+step+skin);
-    const auto water=water_at(s,q.x,q.z);
-    const bool exit=swimming&&f>=p.y-skin&&f<=p.y+step+skin&&(!water||water->surface-f<=float_feet);
-    const auto maxrise=ground||exit?step:0.;
-    const auto t=terrain_at(s,q.x,q.z);
-    const auto steep=std::hypot(t.gx,t.gz);
-    if(ground){auto m=s.mesh.support(q.x,q.z,p.y+step+skin);if(m&&m->y>=f-skin){auto k=std::hypot(m->gx,m->gz);if(k>grade&&dx*m->gx+dz*m->gz>1e-8)return {q,{{-m->gx/k,-m->gz/k,std::max(skin,m->y-p.y),s.boxes.size()}}};}}
-    if(t.height>p.y+maxrise+skin||
-       (ground&&std::abs(t.height-f)<skin&&std::abs(p.y-terrain_at(s,p.x,p.z).height)<.04&&
-        steep>grade&&dx*t.gx+dz*t.gz>1e-8)){
-        const auto n=std::hypot(dx,dz);
+    const double mx=q.x-p.x,mz=q.z-p.z;
+    const auto exit_floor=swimming?swim_exit(s,q.x,q.z,p.y):std::nullopt;
+    const double maxrise=(ground&&!swimming)||exit_floor?step:0.;
+    const double limit=p.y+maxrise+skin,terrain=terrain_at(s,q.x,q.z).height;
+    const double f=floor_at(s,q.x,q.z,limit);
+    collision::MoveContext move{maxrise>0,f,std::isfinite(f)};
+    auto side=collision::boundary_sweep(s,p.x,p.z,p.y,mx,mz,radius,body,&move);
+    if(!side.empty())return {q,std::move(side)};
+    if(terrain>limit){
+        // Authored lab patch edges stand in for original vertical boundary faces.
         for(const auto& r:s.patches){
-            if(q.x>=r.minx/1000.&&q.x<r.maxx/1000.&&q.z>=r.minz/1000.&&q.z<r.maxz/1000.&&t.height>p.y+maxrise+skin){
-                if(p.x<r.minx/1000.)return {q,{{-1,0,t.height-p.y,s.boxes.size()}}};
-                if(p.x>=r.maxx/1000.)return {q,{{1,0,t.height-p.y,s.boxes.size()}}};
-                if(p.z<r.minz/1000.)return {q,{{0,-1,t.height-p.y,s.boxes.size()}}};
-                if(p.z>=r.maxz/1000.)return {q,{{0,1,t.height-p.y,s.boxes.size()}}};
+            if(q.x>=r.minx/1000.&&q.x<r.maxx/1000.&&q.z>=r.minz/1000.&&q.z<r.maxz/1000.){
+                if(p.x<r.minx/1000.)return {q,{blocker(-1,0,terrain-limit)}};
+                if(p.x>=r.maxx/1000.)return {q,{blocker(1,0,terrain-limit)}};
+                if(p.z<r.minz/1000.)return {q,{blocker(0,-1,terrain-limit)}};
+                if(p.z>=r.maxz/1000.)return {q,{blocker(0,1,terrain-limit)}};
             }
         }
-        return {q,{{steep>1e-6?-t.gx/steep:(n?-dx/n:0),steep>1e-6?-t.gz/steep:(n?-dz/n:0),
-            std::max(skin,t.height-p.y),s.boxes.size()}}};
+        const double len=std::hypot(dx,dz),ex=.07;
+        auto T=[&](double x,double z){return terrain_at(s,x,z).height;};
+        double nx=T(q.x-ex,q.z)-T(q.x+ex,q.z),nz=T(q.x,q.z-ex)-T(q.x,q.z+ex),n=std::hypot(nx,nz);
+        if(n<1e-6){nx=-dx;nz=-dz;n=len?len:1;}
+        return {q,{blocker(nx/n,nz/n,terrain-limit)}};
     }
-    if(ground||exit){
-        if(f>p.y+skin){
-            if(ceiling(s,p,f)<f-skin){auto n=std::hypot(dx,dz);return {q,{{n?-dx/n:0,n?-dz/n:0,f-p.y,s.boxes.size()}}};}
-            q.y=f;
+    double y=p.y;
+    if(maxrise>0&&f>y+skin){
+        const double rise=f-y,len=std::hypot(dx,dz);
+        auto mesh=collision::mesh_slope(s,q.x,q.z,f);
+        if(mesh.present&&!mesh.walk&&dx*mesh.slope.ux+dz*mesh.slope.uz>1e-8)return {q,{blocker(-mesh.slope.ux,-mesh.slope.uz,rise)}};
+        const double current=terrain_at(s,p.x,p.z).height;
+        if(std::abs(f-terrain)<skin&&std::abs(p.y-current)<.04){
+            auto exact=ground_slope(s,q.x,q.z,f);
+            if(exact.steep&&dx*exact.ux+dz*exact.uz>1e-8)return {q,{blocker(-exact.ux,-exact.uz,rise)}};
+            if(rise>len*grade+1e-5){
+                const double e=.035;auto T=[&](double x,double z){return terrain_at(s,x,z).height;};
+                const double gx=T(q.x-e,q.z)-T(q.x+e,q.z),gz=T(q.x,q.z-e)-T(q.x,q.z+e),n=std::hypot(gx,gz),l=len?len:1;
+                return {q,{blocker(n>1e-6?gx/n:-dx/l,n>1e-6?gz/n:-dz/l,rise)}};
+            }
         }
+        if(ceiling(s,p,f)<f-skin){const double l=len?len:1;return {q,{blocker(-dx/l,-dz/l,rise)}};}
+        y=f;
     }
-    auto hits=contacts(s,q);
+    q.y=y;
+    auto hits=contacts(s,q,&p);
+    // Existing overlap may only decrease (same collider identity).
     if(!hits.empty()){
-        auto prior=contacts(s,{p.x,q.y,p.z});
-        hits.erase(std::remove_if(hits.begin(),hits.end(),[&](const Hit& h){
-            return std::any_of(prior.begin(),prior.end(),[&](const Hit& a){return a.id==h.id&&h.depth<a.depth-1e-5;});
+        auto prior=contacts(s,{p.x,y,p.z});
+        hits.erase(std::remove_if(hits.begin(),hits.end(),[&](const collision::Contact& h){
+            return std::any_of(prior.begin(),prior.end(),[&](const collision::Contact& a){return a.collider==h.collider&&h.depth<a.depth-1e-5;});
         }),hits.end());
+        if(!hits.empty())return {q,std::move(hits)};
     }
-    return {q,std::move(hits)};
+    // A grazing corner may have been crossed even though the endpoint is clear.
+    auto swept=collision::static_sweep(s,p.x,p.z,y,mx,mz,radius,body);
+    if(!swept.empty())return {q,std::move(swept)};
+    return {q,{}};
 }
 // Legacy vector clipping with seven bisection probes and four passes;
 // no axis-wise fallback or injected depenetration velocity.
@@ -101,13 +150,13 @@ bool sweep(const Scene& s,V& p,V& v,double mx,double mz,bool ground,bool swimmin
         double lo=0,hi=1;
         for(int j=0;j<7;++j){auto mid=(lo+hi)*.5;if(candidate(s,p,mx*mid,mz*mid,ground,swimming).hits.empty())lo=mid;else hi=mid;}
         auto hit=candidate(s,p,mx*hi,mz*hi,ground,swimming);
-        for(const auto& h:hit.hits)directed|=-(ux*h.x+uz*h.z)>=.65;
+        for(const auto& h:hit.hits)directed|=-(ux*h.nx+uz*h.nz)>=.65;
         if(lo>1e-4){auto ok=candidate(s,p,mx*lo,mz*lo,ground,swimming);if(ok.hits.empty())p=ok.p;}
         mx*=1-lo;mz*=1-lo;
         auto before=std::hypot(mx,mz);
         for(int k=0;k<2;++k)for(const auto& h:hit.hits){
-            auto d=mx*h.x+mz*h.z;if(d<0){mx-=d*h.x;mz-=d*h.z;}
-            auto dot=v.x*h.x+v.z*h.z;if(dot<0){v.x-=dot*h.x;v.z-=dot*h.z;}
+            auto d=mx*h.nx+mz*h.nz;if(d<0){mx-=d*h.nx;mz-=d*h.nz;}
+            auto dot=v.x*h.nx+v.z*h.nz;if(dot<0){v.x-=dot*h.nx;v.z-=dot*h.nz;}
         }
         if(std::hypot(mx,mz)>=before-1e-7)break;
     }
@@ -367,6 +416,20 @@ void advance_mantle(const Scene& s,Locomotion& m){
     m.x=quant(p.x);m.y=quant(p.y);m.z=quant(p.z);
     if(t>=1){m.ground=true;a={};}
 }
+// Commit a continuous position to the micrometre state contract without
+// rounding the body into an obstacle it was resolved clear of: if the nearest
+// micrometre point overlaps where the continuous point did not, use the first
+// clear neighbouring micrometre point (fixed order; deterministic).
+void commit_position(const Scene& s,Locomotion& m,V p){
+    m.y=quant(p.y);
+    const std::int64_t x=quant(p.x),z=quant(p.z);
+    auto at=[&](std::int64_t qx,std::int64_t qz){return V{unquant(qx),unquant(m.y),unquant(qz)};};
+    if(contacts(s,at(x,z)).empty()||!contacts(s,{p.x,unquant(m.y),p.z}).empty()){m.x=x;m.z=z;return;}
+    const std::int64_t fx=std::int64_t(std::floor(p.x*micro)),fz=std::int64_t(std::floor(p.z*micro));
+    for(auto [cx,cz]:{std::pair<std::int64_t,std::int64_t>{fx,fz},{fx+1,fz},{fx,fz+1},{fx+1,fz+1}})
+        if(contacts(s,at(cx,cz)).empty()){m.x=cx;m.z=cz;return;}
+    m.x=x;m.z=z;
+}
 SurfaceSample steep_at(const Scene& s,V p,double support){
     auto t=terrain_at(s,p.x,p.z);
     if(auto m=s.mesh.support(p.x,p.z,support+skin);m&&std::abs(m->y-support)<=skin)t={m->y,m->gx,m->gz};
@@ -457,7 +520,7 @@ void displace_combat(const Scene& s,Locomotion& m,double dx,double dz){
     V p{unquant(m.x),unquant(m.y),unquant(m.z)},v{unquant(m.vx),unquant(m.vy),unquant(m.vz)};
     const auto count=std::max(1,int(std::ceil(distance/.09)));
     for(int i=0;i<count;++i)sweep(s,p,v,dx/count,dz/count,m.ground,m.swimming,dx/distance,dz/distance);
-    m.x=quant(p.x);m.y=quant(p.y);m.z=quant(p.z);m.vx=quant(v.x);m.vz=quant(v.z);
+    commit_position(s,m,p);m.vx=quant(v.x);m.vz=quant(v.z);
 }
 void advance_locomotion(const Scene& s,Locomotion& m,Move cmd,double forced_speed){
     const bool dodging=forced_speed>=0;
@@ -499,7 +562,7 @@ void advance_locomotion(const Scene& s,Locomotion& m,Move cmd,double forced_spee
     if(m.swimming&&(!water||depth<=swim_out)){
         m.swimming=false;
         auto support=floor_at(s,p.x,p.z,p.y+skin);
-        if(std::abs(support-p.y)<=skin){m.ground=true;v.y=0;}
+        if(std::isfinite(support)&&std::abs(support-p.y)<=skin&&!steep_ground(s,p.x,p.z,support).steep){m.ground=true;v.y=0;}
     }
     if(m.swimming){
         // Same bob phase as legacy fixed-tick simTime; not presentation time.
@@ -508,26 +571,43 @@ void advance_locomotion(const Scene& s,Locomotion& m,Move cmd,double forced_spee
         if(cmd.jump)v.y=2.2;
         const auto next=p.y+v.y*dt;
         if(next>p.y)p.y=ceiling(s,p,next);
-        else{p.y=std::max(next,floor_at(s,p.x,p.z,p.y+skin));if(p.y>next)v.y=0;}
+        else{
+            const auto support=floor_at(s,p.x,p.z,p.y+skin);
+            const auto obstruction=collision::mesh_descent(s,p.x,p.z,p.y,next,radius);
+            p.y=std::max({next,support,obstruction?*obstruction:-std::numeric_limits<double>::infinity()});
+            if(p.y>next||obstruction)v.y=0;
+        }
         if(p.y<next-skin)v.y=0;
         m.ground=false;m.sliding=false;
     }else{
-    const bool was_ground=m.ground;
+    // Original Player.walk vertical phase: ground snapping only for a
+    // previously grounded actor; block-only mesh faces arrest descent
+    // without granting ground; steep landings enter a slide.
+    const bool was_ground=m.ground,was_sliding=m.sliding;
     m.sliding=false;
     if(!was_ground)v.y=std::max(-45.,v.y-24*dt);
     if(v.y>0){
         auto next=p.y+v.y*dt;p.y=ceiling(s,p,next);if(p.y<next-skin)v.y=0;m.ground=false;
     }else{
-        auto f=floor_at(s,p.x,p.z,p.y+skin),gap=p.y-f;
-        const auto slope=steep_at(s,p,f);const auto k=std::hypot(slope.gx,slope.gz);
-        if(was_ground&&k<=grade&&gap>=-skin&&gap<=step){p.y=f;v.y=0;m.ground=true;}
+        const auto f=floor_at(s,p.x,p.z,p.y+skin),gap=p.y-f;
+        const auto steep=steep_ground(s,p.x,p.z,f);
+        const bool snap=was_ground&&!steep.steep&&gap>=-skin&&gap<=step;
+        const auto snap_block=snap?collision::mesh_descent(s,p.x,p.z,p.y,f,radius):std::nullopt;
+        if(snap&&!(snap_block&&*snap_block>f+skin)){p.y=f;v.y=0;m.ground=true;}
         else{
             if(was_ground)v.y=-24*dt;
-            auto next=p.y+v.y*dt;
-            if(next<=f&&f<=p.y+skin){p.y=f;if(k>grade){const auto ux=slope.gx/k,uz=slope.gz/k,up=v.x*ux+v.z*uz;if(up>0){v.x-=up*ux;v.z-=up*uz;}v.y=std::max(-45.,(v.x*ux+v.z*uz)*k);m.sliding=true;m.ground=false;}else{v.y=0;m.ground=true;}}
+            const auto next=p.y+v.y*dt;
+            const auto obstruction=collision::mesh_descent(s,p.x,p.z,p.y,next,radius);
+            if(obstruction&&*obstruction>f+skin){p.y=*obstruction;v.y=0;m.ground=false;}
+            else if(std::isfinite(f)&&next<=f&&f<=p.y+skin){
+                p.y=f;
+                if(steep.steep){const auto up=v.x*steep.ux+v.z*steep.uz;if(up>0){v.x-=up*steep.ux;v.z-=up*steep.uz;}v.y=std::max(-45.,(v.x*steep.ux+v.z*steep.uz)*steep.k);m.sliding=true;m.ground=false;}
+                else{v.y=0;m.ground=true;}
+            }
             else{p.y=std::max(-bound,next);m.ground=false;}
         }
     }
+    (void)was_sliding;
     }
     if(sprinted&&!m.swimming&&std::hypot(p.x-start.x,p.z-start.z)>.1*dt){
         m.stamina=std::max(0,m.stamina-25);m.wait=48;if(!m.stamina)m.exhausted=true;
@@ -535,6 +615,6 @@ void advance_locomotion(const Scene& s,Locomotion& m,Move cmd,double forced_spee
         if(m.wait>0)--m.wait;else m.stamina=std::min(12000,m.stamina+50);
         if(m.stamina>=3600)m.exhausted=false;
     }
-    m.x=quant(p.x);m.y=quant(p.y);m.z=quant(p.z);m.vx=quant(v.x);m.vy=quant(v.y);m.vz=quant(v.z);
+    commit_position(s,m,p);m.vx=quant(v.x);m.vy=quant(v.y);m.vz=quant(v.z);
 }
 }

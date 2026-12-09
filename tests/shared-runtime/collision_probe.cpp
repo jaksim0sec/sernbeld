@@ -1,0 +1,67 @@
+// Conformance probe: exposes the shared C++ collision queries and locomotion
+// to tests/shared-runtime/world-collision-conformance.mjs, which evaluates the
+// ORIGINAL src/core/world-collision-runtime.js and the original Player on the
+// same scene geometry. Test-only executable; no gameplay entry point.
+#include "game/world/world_collision.hpp"
+#include "game/world/locomotion.hpp"
+#include "game/world/surfaces.hpp"
+#include <cmath>
+#include <cstdio>
+#include <fstream>
+#include <iostream>
+#include <sstream>
+#include <string>
+using namespace sb;
+static void print(const std::vector<collision::Contact>& v){
+    std::printf("%zu",v.size());
+    for(auto& c:v)std::printf(" %.17g %.17g %.17g %.17g %d %u",c.nx,c.nz,c.depth,c.toi,int(c.collider.kind),c.collider.index);
+    std::printf("\n");
+}
+int main(int argc,char** argv){
+    if(argc!=2){std::cerr<<"usage: collision_probe scene.txt < commands\n";return 2;}
+    Scene s;std::ifstream in(argv[1]);std::string diag;
+    if(!read_scene(in,s,&diag)){std::cerr<<diag<<"\n";return 1;}
+    std::string line;
+    while(std::getline(std::cin,line)){
+        std::istringstream q(line);std::string op;q>>op;
+        if(op=="dump"){
+            std::printf("{\"bounded\":%d,\"spawn\":[%d,%d],\"boxes\":[",int(s.bounded),s.spawn_x,s.spawn_z);
+            for(size_t i=0;i<s.boxes.size();++i){auto& b=s.boxes[i];std::printf("%s[%d,%d,%d,%d,%d,%d,%d]",i?",":"",b.minx,b.miny,b.minz,b.maxx,b.maxy,b.maxz,int(b.climbable));}
+            std::printf("],\"faces\":[");
+            for(size_t i=0;i<s.mesh.faces.size();++i){auto& f=s.mesh.faces[i];std::printf("%s[%u,%d,%d",i?",":"",f.source,int(f.support),int(f.traverse));
+                for(auto& p:f.points)for(auto c:p)std::printf(",%lld",(long long)std::llround(c*1000));std::printf("]");}
+            std::printf("],\"sources\":[");
+            for(size_t i=0;i<s.mesh.sources.size();++i)std::printf("%s[%u,%d]",i?",":"",s.mesh.sources[i].id,int(s.mesh.sources[i].closed));
+            auto& t=s.terrain;std::printf("],\"terrain\":{\"x\":%d,\"z\":%d,\"cell\":%d,\"nx\":%u,\"nz\":%u,\"heights\":[",t.x,t.z,t.cell,t.nx,t.nz);
+            for(size_t i=0;i<t.heights.size();++i)std::printf("%s%d",i?",":"",t.heights[i]);
+            std::printf("]},\"patches\":[");
+            for(size_t i=0;i<s.patches.size();++i){auto& p=s.patches[i];std::printf("%s[%d,%d,%d,%d,%d,%d,%d]",i?",":"",p.minx,p.minz,p.maxx,p.maxz,p.h0,p.h1,p.axis);}
+            std::printf("],\"water\":[");
+            for(size_t i=0;i<s.water.size();++i){auto& w=s.water[i];std::printf("%s[%d,%d,%d,%d,%d]",i?",":"",w.minx,w.minz,w.maxx,w.maxz,w.surface);}
+            std::printf("]}\n");
+        }else if(op=="C"){double x,z,y,fx,fz;int has;q>>x>>z>>y>>fx>>fz>>has;double f[2]={fx,fz};print(collision::contacts(s,x,z,y,.35,1.72,has?f:nullptr));}
+        else if(op=="S"){double x,z,y,dx,dz,floor;int g,fin;q>>x>>z>>y>>dx>>dz>>g>>fin>>floor;collision::MoveContext m{bool(g),floor,bool(fin)};print(collision::boundary_sweep(s,x,z,y,dx,dz,.35,1.72,&m));}
+        else if(op=="T"){double x,z,y,dx,dz;q>>x>>z>>y>>dx>>dz;print(collision::static_sweep(s,x,z,y,dx,dz,.35,1.72));}
+        else if(op=="D"){double x,z,y,t;q>>x>>z>>y>>t;auto r=collision::mesh_descent(s,x,z,y,t,.35);if(r)std::printf("1 %.17g\n",*r);else std::printf("0\n");}
+        else if(op=="H"){double x,z,y,t;q>>x>>z>>y>>t;std::printf("%.17g\n",collision::ceiling(s,x,z,y,t,.35,1.72));}
+        else if(op=="L"){double x,z,f;q>>x>>z>>f;auto m=collision::mesh_slope(s,x,z,f);std::printf("%d %d %.17g %.17g %.17g\n",int(m.present),int(m.walk),m.slope.ux,m.slope.uz,m.slope.k);}
+        else if(op=="P"){
+            // One tick from an explicit state: x y z vx vy vz ground swim slide stamina mx mz run jump tick
+            double x,y,z,vx,vy,vz,mx,mz;int g,sw,sl,st,run,jump;unsigned long long tick;q>>x>>y>>z>>vx>>vy>>vz>>g>>sw>>sl>>st>>mx>>mz>>run>>jump>>tick;
+            Locomotion m;m.x=std::llround(x*micro);m.y=std::llround(y*micro);m.z=std::llround(z*micro);m.vx=std::llround(vx*micro);m.vy=std::llround(vy*micro);m.vz=std::llround(vz*micro);
+            m.ground=g;m.swimming=sw;m.sliding=sl;m.stamina=st;
+            advance_locomotion(s,m,Move{1,tick,std::int32_t(std::lround(mx*1000)),std::int32_t(std::lround(mz*1000)),bool(run),bool(jump)});
+            std::printf("%.9g %.9g %.9g %.9g %.9g %.9g %d %d %d %d\n",m.x/1e6,m.y/1e6,m.z/1e6,m.vx/1e6,m.vy/1e6,m.vz/1e6,int(m.ground),int(m.swimming),int(m.sliding),m.mantle.source?1:m.climb.source?2:0);
+        }
+        else if(op=="R"){
+            // R x y z n  followed by n moves "mx mz run jump" on the same line.
+            double x,y,z;int n;q>>x>>y>>z>>n;Locomotion m;m.x=std::llround(x*micro);m.y=std::llround(y*micro);m.z=std::llround(z*micro);m.ground=true;
+            for(int i=0;i<n;++i){double mx,mz;int run,jump;q>>mx>>mz>>run>>jump;
+                advance_locomotion(s,m,Move{1,std::uint64_t(i),std::int32_t(std::lround(mx*1000)),std::int32_t(std::lround(mz*1000)),bool(run),bool(jump)});
+                std::printf("%s%.9g %.9g %.9g %d %d %d %d",i?" ":"",m.x/1e6,m.y/1e6,m.z/1e6,int(m.ground),int(m.swimming),int(m.sliding),m.mantle.source?1:m.climb.source?2:0);
+            }
+            std::printf("\n");
+        }
+        std::fflush(stdout);
+    }
+}

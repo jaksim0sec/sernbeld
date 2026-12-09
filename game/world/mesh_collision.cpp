@@ -3,6 +3,7 @@
 #include <cmath>
 #include <functional>
 #include <limits>
+#include <map>
 #include <numeric>
 extern "C" int sb_query(const double*,int,const double*,std::int32_t*,int);
 namespace sb {
@@ -51,6 +52,47 @@ bool MeshCollision::build(){
         for(int i=0;i<3;++i){u[i]=b[i]-a[i];v[i]=c[i]-a[i];f.bounds[i]=std::min({a[i],b[i],c[i]});f.bounds[i+3]=std::max({a[i],b[i],c[i]});}
         f.normal={u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]};
         auto l=std::hypot(std::hypot(f.normal[0],f.normal[1]),f.normal[2]);if(l<eps||!std::isfinite(l))return false;for(auto& n:f.normal)n/=l;
+    }
+    // Group faces by authored source and evaluate the original closedTopology:
+    // every undirected edge used exactly twice, once in each direction.
+    sources.clear();face_source.assign(faces.size(),0);
+    {
+        std::vector<std::pair<std::uint32_t,std::uint32_t>> index;
+        auto find=[&](std::uint32_t id)->std::uint32_t{
+            for(auto& [k,v]:index)if(k==id)return v;
+            index.push_back({id,std::uint32_t(sources.size())});sources.push_back({});sources.back().id=id;return std::uint32_t(sources.size()-1);
+        };
+        for(size_t i=0;i<faces.size();++i){
+            auto k=find(faces[i].source);face_source[i]=k;auto& s=sources[k];
+            if(s.faces.empty())s.bounds=faces[i].bounds;
+            else for(int a=0;a<3;++a){s.bounds[a]=std::min(s.bounds[a],faces[i].bounds[a]);s.bounds[a+3]=std::max(s.bounds[a+3],faces[i].bounds[a+3]);}
+            s.faces.push_back(std::int32_t(i));s.support|=faces[i].support;s.traverse|=faces[i].traverse;
+        }
+        face_rank.assign(faces.size(),0);std::uint32_t rank=0;
+        using Key=std::array<std::int64_t,3>;
+        for(auto& s:sources){
+            std::map<std::pair<Key,Key>,std::array<int,2>> edges;
+            for(auto i:s.faces)for(int e=0;e<3;++e){
+                const auto& p=faces[i].points[e];const auto& q=faces[i].points[(e+1)%3];
+                Key a{std::llround(p[0]*1000),std::llround(p[1]*1000),std::llround(p[2]*1000)},b{std::llround(q[0]*1000),std::llround(q[1]*1000),std::llround(q[2]*1000)};
+                auto& n=edges[a<b?std::make_pair(a,b):std::make_pair(b,a)];++n[0];n[1]+=a<b?1:-1;
+            }
+            s.closed=!edges.empty()&&std::all_of(edges.begin(),edges.end(),[](const auto& e){return e.second[0]==2&&e.second[1]==0;});
+            // Replicate buildFaceTree (stable centroid sort on the longest axis,
+            // median split, leaves of at most 8) to obtain the visit order.
+            std::function<void(std::vector<std::int32_t>)> tree=[&](std::vector<std::int32_t> ids){
+                Bounds3 b=faces[ids[0]].bounds;
+                for(auto i:ids)for(int a=0;a<3;++a){b[a]=std::min(b[a],faces[i].bounds[a]);b[a+3]=std::max(b[a+3],faces[i].bounds[a+3]);}
+                if(ids.size()<=8){for(auto i:ids)face_rank[i]=rank++;return;}
+                int axis=0;for(int a=1;a<3;++a)if(b[a+3]-b[a]>b[axis+3]-b[axis])axis=a;
+                std::stable_sort(ids.begin(),ids.end(),[&](auto x,auto y){return (faces[x].bounds[axis]+faces[x].bounds[axis+3])-(faces[y].bounds[axis]+faces[y].bounds[axis+3])<0;});
+                const auto mid=ids.size()>>1;
+                tree(std::vector<std::int32_t>(ids.begin(),ids.begin()+mid));tree(std::vector<std::int32_t>(ids.begin()+mid,ids.end()));
+            };
+            tree(s.faces);
+            // Original bounds carry a 1e-7 registration margin.
+            for(int a=0;a<3;++a){s.bounds[a]-=1e-7;s.bounds[a+3]+=1e-7;}
+        }
     }
     if(faces.empty())return true;
     std::vector<size_t> ids(faces.size());std::iota(ids.begin(),ids.end(),0);

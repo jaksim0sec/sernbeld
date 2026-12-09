@@ -1,0 +1,44 @@
+#pragma once
+#include "game/world/fixture.hpp"
+#include <cstdint>
+#include <optional>
+#include <vector>
+namespace sb {
+// Port of the original WorldCollision contract used by Player.candidate():
+//   src/core/world-collision-runtime.js  (surfaceBoundarySweep, meshContacts,
+//     interiorContact, leavingClosedSide, connectedWalkFace, reachableWalkFace,
+//     sweepFace, meshDescent, meshCeiling, meshSlope, staticSweep, contacts)
+//   src/core/world-collision-legacy.js   (sweepPrimitive, closestSweepTime)
+//   src/render/world-render.part.js      (playerContact, playerCeiling)
+// Only geometry present in the shared Scene is covered: axis-aligned authored
+// boxes and authored triangle-mesh sources. Body: vertical cylinder.
+// Results are double-precision metres; no state is written.
+namespace collision {
+constexpr double skin=.002;
+// Stable collider identity for the original "existing overlap may only
+// decrease" rule: box index, closed-source recovery key, or open face.
+enum class Kind:std::uint8_t {box=1,source=2,face=3};
+struct Collider {Kind kind=Kind::box;std::uint32_t index=0;bool operator==(const Collider& o)const{return kind==o.kind&&index==o.index;}};
+struct Contact {double nx=0,nz=0,depth=0,toi=0;Collider collider{};std::uint32_t instance=0;};
+struct MoveContext {bool grounded=false;double floor=0;bool finite_floor=false;};
+struct Slope {double ux=0,uz=0,k=0;};
+// Original meshSlope tri-state: nullopt = no mesh support exactly at floor
+// (undefined), walk = known walkable (null), else the uphill slide basis.
+struct MeshSlope {bool present=false,walk=false;Slope slope{};};
+
+// Body overlap at feet y: registered boxes then mesh faces (playerContacts).
+// `from` (optional) enables leavingClosedSide, as in the original candidate.
+std::vector<Contact> contacts(const Scene&,double x,double z,double y,double radius,double height,const double* from=nullptr);
+// Original surfaceBoundarySweep restricted to triangle-mesh sources.
+std::vector<Contact> boundary_sweep(const Scene&,double x,double z,double y,double dx,double dz,double radius,double height,const MoveContext* move);
+// Original staticSweep: continuous circle sweep against registered boxes.
+std::vector<Contact> static_sweep(const Scene&,double x,double z,double y,double dx,double dz,double radius,double height);
+// Original meshDescent: block-only faces arresting downward motion. Returns limitY.
+std::optional<double> mesh_descent(const Scene&,double x,double z,double y,double target,double radius);
+// Original playerCeiling for boxes and meshes (no roof slabs in the scene).
+double ceiling(const Scene&,double x,double z,double y,double target,double radius,double height);
+MeshSlope mesh_slope(const Scene&,double x,double z,double floor);
+// Exposed for conformance tests only.
+std::optional<Contact> interior(const Scene&,std::size_t source,double x,double z,double y,double radius,double height);
+}
+}
