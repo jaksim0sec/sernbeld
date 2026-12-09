@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T2: bounded V1 polish 86c9093 + independent regression 921a697 implemented; inspect portable CI 48243302419 and source-rig CI 48243399693, deliver exact revised portable HTML for user review of rock pull-up and curved hand motion. Preserve accepted 5caad57 baseline, do not claim visual approval or waive female rock-0 3 cm gate. Remaining inherited contact limitations, Android source-pose, dense traversal memo and other technical gates remain open; no broad redesign or next T."
+  "next": "SHARED-001/T2: V1 Web motion polish 86c9093 accepted on the user's numerical preservation condition (portable CI PASS, existing female rock-0 contact FAIL unchanged). Stop optional motion tuning. Resume original camera-relative input semantics and shared host mapping, preserving approved physics and action timings; pinned main Input/Player uses A/D strafe and camera-yaw transform, current Web preview sends raw world-axis keys to host.step. Audit both Web/Android mappings, held-input basis and actual yaw-dependent route behavior; keep final auto-follow/cross-mode camera ownership separate per established sequencing. Retain inherited reach limitation, Android pose fidelity, bounded search/memo, production geometry and performance gates; no formal whole-T2 completion."
 }
