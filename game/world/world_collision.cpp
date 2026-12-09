@@ -1,4 +1,5 @@
 #include "game/world/world_collision.hpp"
+#include "game/world/traversal_search.hpp"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -427,12 +428,14 @@ std::vector<MeshEntry> mesh_traversal_entries(const Scene& s,double x,double z,d
     // boundary filter: test the actual face and directed entry alignment.
     for(std::size_t k=0;k<s.mesh.sources.size();++k){
         const auto& source=s.mesh.sources[k];if(!source.support||!source.traverse||!intersects(source.bounds,b))continue;
+        auto best=traversal_search::memo({traversal_search::entry,double(source.id),x,z,y,dx,dz,radius,height,reach,alignment},[&](){
         std::optional<MeshEntry> best;
         for(auto i:source_faces(s,k,b)){
             const auto& f=s.mesh.faces[i];auto c=sweep_face(f,x,z,y,dx*reach,dz*reach,radius,height);
             if(c&&-(dx*c->nx+dz*c->nz)>=alignment&&(!best||c->toi<best->toi))
                 best=MeshEntry{source.id,std::size_t(i),c->toi,c->nx,c->nz,f.normal};
         }
+        return best;});
         if(best)out.push_back(*best);
     }
     std::stable_sort(out.begin(),out.end(),[](const auto& a,const auto& b){return a.toi<b.toi;});
@@ -471,6 +474,7 @@ bool visit_mesh_mantle_plans(const Scene& s,const MeshEntry& entry,double x,doub
     double top=-inf;for(auto i:it->faces)top=std::max(top,s.mesh.faces[i].bounds[4]);
     const double over=std::min(top+.045,y+height+.045);
     auto sample=[&](double px,double pz)->std::optional<MantlePoint>{
+        return traversal_search::memo({traversal_search::stance_sample,double(entry.source),y,step,over,px,pz},[&](){
         if(samples)++*samples;
         std::optional<MantlePoint> best;
         for(auto i:source_faces(s,k,{px,y+step,pz,px,over,pz})){
@@ -479,7 +483,7 @@ bool visit_mesh_mantle_plans(const Scene& s,const MeshEntry& entry,double x,doub
             if(!best||*h>best->point[1]+1e-8||(std::abs(*h-best->point[1])<=1e-8&&f.normal[1]<best->normal[1]))
                 best=MantlePoint{{px,*h,pz},f.normal,std::size_t(i)};
         }
-        return best;
+        return best;});
     };
     const double walk_cos=std::cos(50*3.141592653589793/180)-1e-8;
     auto walkable=[&](const std::optional<MantlePoint>& p){return p&&p->normal[1]>=walk_cos;};

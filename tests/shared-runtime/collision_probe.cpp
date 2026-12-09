@@ -109,7 +109,7 @@ int main(int argc,char** argv){
                 double mx,mz;int run,jump;q>>mx>>mz>>run>>jump;if(!q)return 2;
                 advance_locomotion(s,m,Move{1,std::uint64_t(i),std::int32_t(std::lround(mx*1000)),std::int32_t(std::lround(mz*1000)),bool(run),bool(jump)});
                 std::printf("%s{\"root\":",i?",":"");print_point(m.position_metres());
-                std::printf(",\"ground\":%d,\"stamina\":%d,\"lateral\":%d,\"action\":",int(m.ground),m.stamina,m.lateral_dir);
+                std::printf(",\"ground\":%d,\"stamina\":%d,\"lateral\":%d,\"search\":{\"queries\":%u,\"hits\":%llu,\"deferred\":%llu,\"failedSkips\":%llu,\"pending\":%d,\"memo\":%zu},\"action\":",int(m.ground),m.stamina,m.lateral_dir,m.search_stats.tick_queries,(unsigned long long)m.search_stats.hits,(unsigned long long)m.search_stats.deferred,(unsigned long long)m.search_stats.failed_skips,int(m.search.pending),m.search.memo.size());
                 if(!m.mesh_action)std::printf("null");
                 else{
                     const auto& a=*m.mesh_action;auto f=traversal_frame(s,m);

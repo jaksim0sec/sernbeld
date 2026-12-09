@@ -68,6 +68,7 @@ if(probe){
   const moves=Array.from({length:n},(_,i)=>[i<150?1:0,0,0,0]);
   const cpp=JSON.parse(execFileSync(probe,[scene],{input:'V '+start.join(' ')+' '+(+p.onGround)+' '+n+' '+moves.map(m=>m.join(' ')).join(' ')+'\n',encoding:'utf8',maxBuffer:128*1024*1024}));
   assert.equal(cpp.length,n);
+  assert(cpp.every(t=>t.search.queries<=384&&t.search.memo<=4096),'C++ exceeded budget or memo cap');
   const distance=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
   const actionKind=a=>({mantle:1,latch:2,climb:3,crest:4}[a.kind]);
   let first=null,firstJS=null,firstCPP=null,maxRoot=0;
@@ -84,7 +85,7 @@ if(probe){
    const same=(!js&&!b)||(js&&b&&js.kind===b.kind&&js.source===b.source&&distance(js.to,b.to)<=.002&&js.holds.every((h,k)=>!h||(b.holds[k]&&distance(h,b.holds[k])<=.002)));
    if(!first&&(!same||err>.002||+p.onGround!==cpp[i].ground))first={tick:i,err,js,cpp:b,rootJS:root,rootCPP:cpp[i].root,groundJS:+p.onGround,groundCPP:cpp[i].ground};
   }
-  const result={firstJS,firstCPP,deferrals,sourceStats:p.traversalSearchStats,maxRoot,first,gate:first?'OPEN_MISMATCH':'MATCH'};
+  const result={firstJS,firstCPP,deferrals,sourceStats:p.traversalSearchStats,cppSearch:cpp.slice(0,12).map((t,i)=>({tick:i,...t.search})),maxRoot,first,gate:first?'OPEN_MISMATCH':'MATCH'};
   console.log('TRAVERSAL_BUDGET_INTEGRATED_BASELINE '+JSON.stringify(result));
   assert(deferrals.length>0,'integrated fixture did not exercise original deferral');
   if(process.env.SB_REQUIRE_TRAVERSAL_BUDGET_PARITY==='1')assert(!first&&firstJS!==null,'integrated budget parity incomplete');

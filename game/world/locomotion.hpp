@@ -1,6 +1,7 @@
 #pragma once
 #include "game/world/fixture.hpp"
 #include "game/contracts/authority.hpp"
+#include "game/world/traversal_search.hpp"
 namespace sb {
 // Existing Player ground/water subset; mantle, full mesh and rig pending.
 // Ordinary physics retains binary64 metres and metres/sec across ticks.
@@ -56,6 +57,8 @@ struct Locomotion {
     // ordinary movement, including swimming and combat displacement.
     std::optional<std::array<double,6>> continuous;
     std::optional<MeshTraversal> mesh_action;
+    traversal_search::Work search;
+    traversal_search::Stats search_stats;
     unsigned auto_retry=0;
     bool auto_suppressed=false;
     // Sticky lateral direction during a held curved-face command. Stored
