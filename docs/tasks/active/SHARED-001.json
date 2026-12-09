@@ -46,5 +46,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T2: inspect integrated A/B/C/D diagnostic CI evidence for the three recorded routes; establish first divergent candidate/threshold/order and same-state lockstep results before changing runtime semantics. Keep 2 mm threshold and existing representation/save format. Then address measured collision cost and original traversal/host fidelity; retain T5.4–7 scope."
+  "next": "SHARED-001/T2: read the 540-route precision experiment; select a demonstrated compatible fixed-point resolution correction with backward save compatibility, then verify the unchanged 2 mm trajectory gate and Native/WASM parity. Quantization cause proven on three recorded routes (450 ticks). Original registration, broad-phase cost, traversal and user-reported host parity remain open. Preserve T5.4–7 scope."
 }

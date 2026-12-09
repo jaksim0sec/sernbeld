@@ -6,27 +6,17 @@ import {tmpdir} from 'node:os';
 import {createOriginalWorld} from './original-world.mjs';
 import {writeCollisionScene} from './collision-scene.mjs';
 import {trajectoryRoutes} from './trajectory-routes.mjs';
+import {commit,roundAt as quant} from './trajectory-quantization.mjs';
 
 const [probe,content]=process.argv.slice(2);
 assert(probe&&content,'usage: <collision_probe> <content dir>');
-const tolerance=.002, h=1/60, quant=v=>Math.sign(v)*Math.round(Math.abs(v)*1e6)/1e6;
+const tolerance=.002, h=1/60;
 const qint=v=>Math.round(v);
 const error=(a,b)=>Math.hypot(...a.slice(0,3).map((v,i)=>v-b[i]));
 const velocityError=(a,b)=>Math.hypot(...a.slice(3,6).map((v,i)=>v-b[i+3]));
 const flags=(a,b)=>[6,7,8,13].every(i=>a[i]===b[i]);
 const snapshot=p=>[p.pos.x,p.pos.y,p.pos.z,p.vel.x,p.vel.y,p.vel.z,+p.onGround,+p.swimming,+!!p.slide,
   qint(p.stamina*120),qint(p.stats.exportState().wait.stamina*60),+p.exhausted,Math.max(0,qint((p.grabIntentUntil-p.simTime)*60)),p.traversal?(p.traversal.kind==='mantle'?1:2):0];
-function commit(w,p,correct){
-  if(p.traversal)return;
-  const x=p.pos.x,y=quant(p.pos.y),z=p.pos.z,rx=quant(x),rz=quant(z);
-  let cx=rx,cz=rz;
-  const clear=(a,b)=>!w.env.playerContacts(a,b,y,[],.35,null,null).length;
-  if(correct&&!clear(rx,rz)&&clear(x,z)){
-    const fx=Math.floor(x*1e6),fz=Math.floor(z*1e6);
-    for(const [a,b] of [[fx,fz],[fx+1,fz],[fx,fz+1],[fx+1,fz+1]])if(clear(a/1e6,b/1e6)){cx=a/1e6;cz=b/1e6;break;}
-  }
-  p.pos.set(cx,y,cz);p.vel.set(quant(p.vel.x),quant(p.vel.y),quant(p.vel.z));
-}
 function impose(w,p,s,t){
   p.pos.set(...s.slice(0,3));p.vel.set(...s.slice(3,6));p.onGround=!!s[6];p.swimming=!!s[7];
   p.slide=s[8]?w.env.playerSteepGround(p.pos.x,p.pos.z,p.pos.y):null;
@@ -134,7 +124,7 @@ for(const [initial,selection] of targets){
         }
         // Keep exact first over-tolerance and lockstep evidence, including all
         // ordered candidates and bisection intervals around the failing tick.
-        if(firstOver.AD?.tick===i||firstLockDecision.C?.tick===i)
+        if(firstOver.AD?.tick===i||firstLockDecision.C?.tick===i||firstFreeDecision.AB?.tick===i||firstFreeDecision.AC?.tick===i||firstFreeDecision.BC?.tick===i)
           console.log('TRACE '+JSON.stringify({seed:initial,scene:name,route:k,tick:i,input:D[i],move,free:states,lock:ls,events:{free:ev,lock:le}}));
         compared++;
       }

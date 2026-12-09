@@ -239,19 +239,14 @@ jobs:
           b=native/shared-runtime/build/collision-native
           c++ -std=c++17 -O2 -I. -fno-fast-math -ffp-contract=off tests/shared-runtime/collision-regression.cpp "$b/libsernbeld_authority.a" -o "$b/collision_regression"
           "$b/collision_regression" | tee "$b/regression.txt"
-      - name: A/B/C/D trajectory diagnostics and full-state lockstep
-        run: |
-          set -o pipefail
-          b=native/shared-runtime/build/collision-native
-          c=native/shared-runtime/build/authority-content
-          node tests/shared-runtime/trajectory-diagnostic.mjs "$b/collision_probe" "$c" | tee "$b/trajectory-diagnostic.txt"
-        continue-on-error: true
-      - name: Original WorldCollision and Player comparison
+      - name: Original WorldCollision, trajectory diagnostics and precision experiment
         run: |
           set -uo pipefail
           b=native/shared-runtime/build/collision-native
           c=native/shared-runtime/build/authority-content
           status=0
+          node tests/shared-runtime/trajectory-diagnostic.mjs "$b/collision_probe" "$c" 2>&1 | tee "$b/trajectory-diagnostic.txt" || status=1
+          node tests/shared-runtime/trajectory-precision.mjs "$b/collision_probe" "$c" 2>&1 | tee "$b/trajectory-precision.txt" || status=1
           for seed in 0x5eed1234 0x51a7e 0x9e3779b9; do
             SB_SEED="$seed" SB_QUERIES=20000 node tests/shared-runtime/world-collision-conformance.mjs "$b/collision_probe" "$c" 2>&1 | tee "$b/query-$seed.txt" || status=1
           done
