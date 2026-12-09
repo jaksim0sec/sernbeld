@@ -46,5 +46,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T2: verify overhead source comparison and save/platform gates, then use actual source traversalSearchStats and lazy mantle sample measurements to implement bounded resumable search preserving action timing and exact save replay. Remaining source geometry registration/production performance checks stay open. Physics first; restore original input meanings next and common camera after relevant gameplay state. Keep all prior evidence."
+  "next": "SHARED-001/T2: inspect d0f83a2 CI 48233259681 lazy mantle sampling, original search stats, and actual host gates; dff6fa7 12 full source cases and Native/WASM overhead replay passed. Restore bounded resumable traversal search and memo with actual deferral stress oracle and exact save replay; verify original geometry registration and representative performance. Physics first; restore original input meanings next; unify camera only after relevant gameplay state. Preserve previous T5 evidence and scope."
 }
