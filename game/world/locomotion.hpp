@@ -81,6 +81,8 @@ void displace_combat(const Scene&,Locomotion&,double dx,double dz);
 bool valid_locomotion(const Locomotion&,bool active_dodge=false);
 bool valid_continuous(const Scene&,const Locomotion&);
 bool valid_mesh_traversal(const Scene&,const Locomotion&);
+// Restore only bounded deterministic memo progress, never trust saved collision evidence.
+bool restore_traversal_search(const Scene&,Locomotion&,std::uint64_t tick,unsigned cached);
 void limit_horizontal_velocity(Locomotion&,double metres_per_second);
 bool valid_climb(const Scene&,const Locomotion&);
 bool valid_mantle(const Scene&,const Locomotion&);

@@ -1193,6 +1193,24 @@ std::optional<MeshTraversal> mesh_next(const Scene& s,const MeshTraversal& old,b
     return {};
 }
 void commit_position(const Scene& s,Locomotion& m,V p);
+std::optional<MeshTraversal> mesh_followup(const Scene& s,const MeshTraversal& a,ts::Attempt kind,double x,double z){
+    auto lateral=[&](int dir)->std::optional<MeshTraversal>{
+        for(double stride:{.30,.16,.09}){if(auto step=mesh_side_step(s,a,0,dir*stride,dir))return step;if(box_traversal_feature(a.feature)||a.feature==terrain_traversal_feature)break;}return {};
+    };
+    auto vertical=[&](bool up)->std::optional<MeshTraversal>{return up?mesh_next(s,a,false):mesh_side_step(s,a,-.30,0,a.moving==0?1:-1);};
+    if(kind==ts::boost)return mesh_next(s,a,true);
+    if(kind==ts::side)return lateral(int(x));
+    if(kind==ts::up||kind==ts::down)return vertical(kind==ts::up);
+    if(kind==ts::diagonal){
+        const double angle=std::abs(z);const int dir=int(x);
+        const double stride=.30*std::sin(angle),rise=(z>0?1:-1)*.30*std::cos(angle);
+        for(double scale:{1.,.65,.4})if(auto step=mesh_side_step(s,a,rise*scale,dir*stride*scale,dir))return step;
+        const bool prefer_side=angle>3.141592653589793/4;
+        auto step=prefer_side?lateral(dir):vertical(z>0);
+        return step?step:prefer_side?vertical(z>0):lateral(dir);
+    }
+    return {};
+}
 void advance_mesh_action(const Scene& s,Locomotion& m,Move cmd){
     auto a=*m.mesh_action;const bool climbing=a.kind==2||a.kind==3;
     unsigned elapsed=climbing?m.climb.elapsed:m.mantle.elapsed;
@@ -1235,23 +1253,17 @@ void advance_mesh_action(const Scene& s,Locomotion& m,Move cmd){
         m.climb_drain=0;
         if(next){m.stamina-=960;commit_mesh_action(m,*next);return;}
     }
-    auto lateral=[&](int dir)->std::optional<MeshTraversal>{for(double stride:{.30,.16,.09}){if(auto step=mesh_side_step(s,a,0,dir*stride,dir))return step;if(box_traversal_feature(a.feature)||a.feature==terrain_traversal_feature)break;}return {};};
     const double vertical=std::abs(up)>.20?up:0;
-    auto vert=[&]()->std::optional<MeshTraversal>{return vertical>0?mesh_next(s,a,false):mesh_side_step(s,a,-.30,0,a.moving==0?1:-1);};
-    std::optional<MeshTraversal> next;
-    if(m.lateral_dir)next=search_attempt(m,p,ts::side,m.lateral_dir,0,cmd.tick,[&]{return lateral(m.lateral_dir);});
+    ts::Attempt kind=ts::up;double qx=0,qz=0;bool requested=true;
+    if(m.lateral_dir){kind=ts::side;qx=m.lateral_dir;}
     else if(vertical&&std::abs(side)>.20){
         const double pi=3.141592653589793,angle=std::round(std::atan2(std::abs(side),std::abs(vertical))*12/pi)*pi/12;
-        const int dir=side>0?1:-1;const double stride=.30*std::sin(angle),rise=(vertical>0?1:-1)*.30*std::cos(angle);
-        next=search_attempt(m,p,ts::diagonal,dir,(vertical>0?1:-1)*angle,cmd.tick,[&]{
-            std::optional<MeshTraversal> step;
-            for(double scale:{1.,.65,.4}){step=mesh_side_step(s,a,rise*scale,dir*stride*scale,dir);if(step)break;}
-            if(!step){step=angle>pi/4?lateral(dir):vert();if(!step)step=angle>pi/4?vert():lateral(dir);}
-            return step;
-        });
-    }else if(std::abs(side)>.35&&std::abs(side)>up){
-        const int dir=side>0?1:-1;next=search_attempt(m,p,ts::side,dir,0,cmd.tick,[&]{return lateral(dir);});
-    }else if(vertical)next=search_attempt(m,p,vertical>0?ts::up:ts::down,0,0,cmd.tick,vert);
+        kind=ts::diagonal;qx=side>0?1:-1;qz=(vertical>0?1:-1)*angle;
+    }else if(std::abs(side)>.35&&std::abs(side)>up){kind=ts::side;qx=side>0?1:-1;}
+    else if(vertical)kind=vertical>0?ts::up:ts::down;
+    else requested=false;
+    std::optional<MeshTraversal> next;
+    if(requested)next=search_attempt(m,p,kind,qx,qz,cmd.tick,[&]{return mesh_followup(s,a,kind,qx,qz);});
     else m.search.reset();
     if(next)commit_mesh_action(m,*next);
 }
@@ -1418,6 +1430,48 @@ bool valid_climb(const Scene& s,const Locomotion& m){
     auto p=climb_body(c,double(c.elapsed)/c.ticks);
     return std::abs(m.x-quant(p.x))<=1&&std::abs(m.y-quant(p.y))<=1&&std::abs(m.z-quant(p.z))<=1;
 }
+bool restore_traversal_search(const Scene& s,Locomotion& m,std::uint64_t tick,unsigned cached){
+    auto& w=m.search;
+    if(w.key.size()!=10||cached>ts::memo_limit)return false;
+    for(double x:w.key)if(!std::isfinite(x))return false;
+    const auto& k=w.key;
+    if(k[0]<ts::grab||k[0]>ts::down||std::floor(k[0])!=k[0])return false;
+    for(int i=1;i<=3;++i)if(std::abs(k[i])>bound+.01)return false;
+    for(int i=6;i<10;++i)if(k[i]!=0&&k[i]!=1)return false;
+    const auto kind=static_cast<ts::Attempt>(int(k[0]));
+    const bool entry=kind<=ts::swim_exit;
+    if(entry){if(m.mesh_action||std::abs(std::hypot(k[4],k[5])-1)>1e-9)return false;}
+    else{
+        if(!m.mesh_action||(m.mesh_action->kind!=2&&m.mesh_action->kind!=3))return false;
+        const auto& a=*m.mesh_action;
+        const auto root=mesh_action_body(a,1.);
+        if(k[1]!=root.x||k[2]!=root.y||k[3]!=root.z)return false;
+        if(kind==ts::boost&&(k[4]!=-a.nx||k[5]!=-a.nz))return false;
+        if(kind==ts::side&&(std::abs(k[4])!=1||k[5]!=0))return false;
+        if(kind==ts::diagonal&&(std::abs(k[4])!=1||std::abs(k[5])>1.570796326794897))return false;
+        if((kind==ts::up||kind==ts::down)&&(k[4]!=0||k[5]!=0))return false;
+    }
+    if(!w.pending){
+        // Expired failed work is harmless, but a save may not extend retry time.
+        return !cached&&w.failed_until&&
+            (w.failed_until<=tick||w.failed_until-tick<=ts::retry_ticks);
+    }
+    if(w.failed_until)return false;
+    // Re-run only the recorded prefix outside the simulation tick. Results
+    // are recalculated from bound immutable geometry, so forged cache values
+    // cannot bypass collision/hold validation. A zero-length prefix is valid
+    // if an earlier attempt consumed this tick's entire shared budget.
+    Locomotion scratch=m;scratch.search.reset();
+    scratch.ground=bool(k[6]);scratch.swimming=bool(k[7]);scratch.sliding=bool(k[8]);scratch.exhausted=bool(k[9]);
+    ts::Stats stats;ts::Context context{w,stats,cached};ts::Scope scope(context);
+    try{
+        if(entry)mesh_entry(s,scratch,{k[1],k[2],k[3]},k[4],k[5],kind==ts::automatic||kind==ts::swim_exit,kind==ts::swim_exit);
+        else mesh_followup(s,*m.mesh_action,kind,k[4],k[5]);
+    }catch(const ts::Defer&){
+        return w.memo.size()==cached&&stats.tick_queries==cached;
+    }
+    return false; // Prefix cannot contain a completed or exhausted search.
+}
 bool valid_mesh_traversal(const Scene& s,const Locomotion& m){
     if(m.auto_retry>8||m.lateral_dir< -1||m.lateral_dir>1||std::abs(std::int64_t(m.lateral_x))>1000||std::abs(std::int64_t(m.lateral_z))>1000)return false;
     if(m.lateral_dir){if(!m.mesh_action||m.mesh_action->feature==terrain_traversal_feature||std::hypot(double(m.lateral_x),double(m.lateral_z))<350)return false;}
@@ -1540,7 +1594,7 @@ void advance_locomotion(const Scene& s,Locomotion& m,Move cmd,double forced_spee
     legacy_control=diagnostic_continuous!=nullptr;
 #endif
     if(!legacy_control){if(m.auto_retry)--m.auto_retry;if(mag<=.24){m.auto_retry=0;m.auto_suppressed=false;m.search.reset();}}
-    if(!dodging&&m.grab&&(legacy_control?(begin_mantle(s,m,p,rawx,-rawz,true)||latch(s,m,p,rawx,-rawz)):search_attempt(m,p,ts::grab,rawx/mag,-rawz/mag,cmd.tick,[&]{return mesh_entry(s,m,p,rawx,-rawz,false);} ))){m.grab=0;return;}
+    if(!dodging&&m.grab&&(legacy_control?(begin_mantle(s,m,p,rawx,-rawz,true)||latch(s,m,p,rawx,-rawz)):search_attempt(m,p,ts::grab,rawx/mag,-rawz/mag,cmd.tick,[&]{return mesh_entry(s,m,p,rawx/mag,-rawz/mag,false);} ))){m.grab=0;return;}
     const bool running=!dodging&&cmd.run&&mag>.1&&(m.swimming||!m.exhausted);
     const double speed=m.swimming?(running?3.6:2.6):(running?7.5:2.6),n=std::max(1.,mag);
     // 1-exp(-12/60) ground / 1-exp(-2.5/60) air, explicitly fixed at 60Hz.
@@ -1571,7 +1625,7 @@ void advance_locomotion(const Scene& s,Locomotion& m,Move cmd,double forced_spee
         if((m.swimming&&directed)||(!cmd.jump&&!m.swimming&&(directed||uphill))){
             m.auto_retry=8;
             const auto kind=m.swimming?ts::swim_exit:m.ground||m.sliding?ts::automatic:ts::air_contact;
-            if(search_attempt(m,p,kind,rawx/mag,-rawz/mag,cmd.tick,[&]{return mesh_entry(s,m,p,rawx,-rawz,m.swimming||m.ground||m.sliding,m.swimming);}))return;
+            if(search_attempt(m,p,kind,rawx/mag,-rawz/mag,cmd.tick,[&]{return mesh_entry(s,m,p,rawx/mag,-rawz/mag,m.swimming||m.ground||m.sliding,m.swimming);}))return;
             if(m.search.pending)m.auto_retry=0;
         }
     }

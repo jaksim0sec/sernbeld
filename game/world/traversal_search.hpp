@@ -26,7 +26,7 @@ struct Stats {
     void begin_tick(){tick_queries=0;}
 };
 struct Defer {};
-struct Context {Work& work;Stats& stats;};
+struct Context {Work& work;Stats& stats;unsigned limit=query_limit;};
 inline thread_local Context* active=nullptr;
 struct Scope {
     Context* previous;
@@ -38,7 +38,7 @@ template<class F> auto memo(Key key,F&& read)->decltype(read()){
     if(!active)return read();
     auto& w=active->work;auto& s=active->stats;
     if(auto i=w.memo.find(key);i!=w.memo.end()){++s.hits;return std::any_cast<const R&>(i->second);}
-    if(s.tick_queries>=query_limit)throw Defer{};
+    if(s.tick_queries>=active->limit)throw Defer{};
     ++s.queries;++s.tick_queries;s.max_tick=std::max(s.max_tick,s.tick_queries);
     auto value=read();
     if(w.memo.size()<memo_limit)w.memo.emplace(std::move(key),value);

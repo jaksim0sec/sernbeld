@@ -52,6 +52,11 @@ std::string Session::save() const {
         }
     }
     if(m.lateral_dir)o<<"SBLATERAL1 "<<m.lateral_dir<<" "<<m.lateral_x<<" "<<m.lateral_z<<"\n";
+    if(m.search.pending||m.search.failed_until){
+        o<<"SBSEARCH1 "<<m.search.pending<<" "<<m.search.failed_until<<" "<<m.search.memo.size();
+        for(double x:m.search.key)o<<" "<<motion_bits(x);
+        o<<"\n";
+    }
     dodge_.write(o);
     vitals_.write(o);
     if(scene_.encounter.enabled()){
@@ -171,6 +176,19 @@ bool Session::restore(const std::string& data) {
             }
         }
         if(!valid_mesh_traversal(scene_,m)||(!m.mesh_action&&(!valid_mantle(scene_,m)||!valid_climb(scene_,m))))return false;
+        if(version=="SBSAVE5"||version=="SBSAVE6"){
+            in>>std::ws;
+            if(!in.eof()){
+                const auto pos=in.tellg();std::string tag;if(!(in>>tag))return false;
+                if(tag=="SBSEARCH1"){
+                    unsigned cached=0;
+                    if(!(in>>m.search.pending>>m.search.failed_until>>cached)||cached>traversal_search::memo_limit)return false;
+                    m.search.key.resize(10);
+                    for(double& x:m.search.key){std::uint64_t bits;if(!(in>>bits))return false;x=motion_value(bits);}
+                    if(!restore_traversal_search(scene_,m,tick,cached))return false;
+                }else{in.clear();in.seekg(pos);if(!in)return false;}
+            }
+        }
         // Optional canonical extension before the economy ledger. Legacy
         // saves without a resource section retain their exact encoding.
         if(version=="SBSAVE5"||version=="SBSAVE6"){
