@@ -51,7 +51,7 @@ void main(){
 precision mediump float;
 in vec3 color,point;in float covered;out vec4 frag;
 void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(point)));float l=.66+.34*abs(dot(n,normalize(vec3(.5,.8,.3))));frag=vec4(pow(clamp(color*l,0.,1.),vec3(.4545)),1.);}"""
-    private data class Mesh(val mode:Int,val palette:Int,val count:Int,val blend:Float,val base:FloatArray,val vao:Int,val vbo:Int,val ebo:Int,val data:FloatArray,val boneMap:IntArray,val r:FloatArray=FloatArray(47*4),val d:FloatArray=FloatArray(47*4),val pr:FloatArray=FloatArray(47*4),val pd:FloatArray=FloatArray(47*4),val frame:TraversalMath.Frame=TraversalMath.Frame.of(base))
+    private data class Mesh(val mode:Int,val palette:Int,val count:Int,val blend:Float,val base:FloatArray,val vao:Int,val vbo:Int,val ebo:Int,val data:FloatArray,val boneMap:IntArray,val reference:FloatArray,val r:FloatArray=FloatArray(47*4),val d:FloatArray=FloatArray(47*4),val pr:FloatArray=FloatArray(47*4),val pd:FloatArray=FloatArray(47*4),val frame:TraversalMath.Frame=TraversalMath.Frame.of(base))
     private val program:Int
     private val meshes:List<Mesh>
     private val clipCount:Int
@@ -86,7 +86,7 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
     val meshCount:Int get()=meshes.size
     var poseSignal=0f;private set
     init{
-        val magic=ByteArray(8);b.get(magic);require(String(magic,Charsets.US_ASCII)=="SBAV3\u0000\u0000\u0000")
+        val magic=ByteArray(8);b.get(magic);require(String(magic,Charsets.US_ASCII)=="SBAV4\u0000\u0000\u0000")
         val n=uint();clipCount=uint();samples=uint();require(uint()==47&&n in 4..12&&clipCount in 8..9&&samples in 16..120)
         durations=floats(clipCount);require(durations.all{it>0})
         parents=IntArray(47){uint()-1};require(parents.all{it in -1..46});rest=floats(47*7);chains=IntArray(12){uint()};require(chains.all{it in 0..46});handFrames=floats(14);soles=floats(2)
@@ -101,6 +101,7 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
         meshes=List(n){
             val mode=uint();val palette=uint();val vertices=uint();val count=uint();val blend=floats(1)[0];val base=floats(16);val boneMap=IntArray(palette){uint()};require(boneMap.all{it in 0..46})
             require(mode in 0..2&&palette in 1..47&&vertices in 3..150000&&count in 3..900000&&count%3==0&&blend in 0f..1f)
+            val reference=floats(palette*8)
             val packed=floats(vertices*23);val ib=ByteBuffer.allocateDirect(count*4).order(ByteOrder.nativeOrder()).asIntBuffer()
             repeat(count){val j=uint();require(j<vertices);ib.put(j)};ib.flip()
             val data=floats(clipCount*samples*palette*8)
@@ -109,7 +110,7 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
             GL.glGenBuffers(1,ok,0);val ebo=ok[0];GL.glBindBuffer(GL.GL_ELEMENT_ARRAY_BUFFER,ebo);GL.glBufferData(GL.GL_ELEMENT_ARRAY_BUFFER,count*4,ib,GL.GL_STATIC_DRAW)
             val sizes=intArrayOf(3,3,1,4,4,4,4);var offset=0
             for(i in sizes.indices){GL.glEnableVertexAttribArray(i);GL.glVertexAttribPointer(i,sizes[i],GL.GL_FLOAT,false,92,offset*4);offset+=sizes[i]}
-            Mesh(mode,palette,count,blend,base,vao,vbo,ebo,data,boneMap)
+            Mesh(mode,palette,count,blend,base,vao,vbo,ebo,data,boneMap,reference)
         }
         require(!b.hasRemaining());GL.glBindVertexArray(0)
         val body=meshes.first{it.mode==0}
@@ -143,7 +144,7 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
         for(g in grips)angles[g.bone]=doubleArrayOf((g.flex*raw.grip(g.side)).coerceIn(g.min,g.max))
         val deltas=NativeRigPose.solve(parents,restPivots,restRotations,poseAxes,angles)
         for(m in meshes)for(j in 0 until m.palette){
-            val d=NativeRigPose.palette(deltas[m.boneMap[j]],m.frame)
+            val d=NativeRigPose.palette(deltas[m.boneMap[j]],m.frame,values(m.reference,j*8,8))
             for(k in 0..3){m.pr[j*4+k]=d[k].toFloat();m.pd[j*4+k]=d[k+4].toFloat()}
         }
     }

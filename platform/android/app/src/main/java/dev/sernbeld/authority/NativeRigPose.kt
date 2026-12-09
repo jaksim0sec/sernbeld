@@ -35,12 +35,14 @@ internal object NativeRigPose{
             Delta(q,m.add(position[i]!!,m.rotate(q,pivots[i]),-1.0))
         }
     }
-    fun palette(delta:Delta,frame:TraversalMath.Frame):DoubleArray{
+    fun palette(delta:Delta,frame:TraversalMath.Frame,reference:DoubleArray):DoubleArray{
         val m=TraversalMath
         val q=m.mul(m.conj(frame.rotation),m.mul(delta.rotation,frame.rotation))
         val shifted=m.add(m.rotate(delta.rotation,frame.translation),delta.translation)
         val t=frame.inversePoint(shifted)
         val d=m.mul(doubleArrayOf(t[0]*.5,t[1]*.5,t[2]*.5,0.0),q)
-        return q+d
+        val r=reference.copyOfRange(0,4);val dual=reference.copyOfRange(4,8)
+        val a=m.mul(d,r);val b=m.mul(q,dual)
+        return m.mul(q,r)+DoubleArray(4){a[it]+b[it]}
     }
 }

@@ -101,6 +101,10 @@ function capture(m){
  return dq(tmp.copy(m.restWorld).invert().multiply(o.matrixWorld));
 }
 for(const m of meshes)if(m.mode===2)m.base=m.restWorld;
+// Garments are baked in the original attention reference, not the body bind
+// pose. Capture the constant rest-to-garment-reference transform once.
+actor.pose({});actor.group.updateMatrixWorld(true);
+for(const m of meshes)m.reference=capture(m);
 // Independent source-base FK oracle, generated from the approved Web
 // expression itself, before any runtime hand/foot reach fitting.
 if(!identity){
@@ -157,13 +161,13 @@ for(const clip of clips){
  }
 }
 const chunks=[],u=n=>{const b=Buffer.alloc(4);b.writeUInt32LE(n);chunks.push(b);},floats=values=>{const b=Buffer.alloc(values.length*4);values.forEach((x,i)=>b.writeFloatLE(x,i*4));chunks.push(b);};
-chunks.push(Buffer.from('SBAV3\0\0\0'));u(meshes.length);u(clips.length);u(count);u(47);floats(clips.map(c=>c.duration));
+chunks.push(Buffer.from('SBAV4\0\0\0'));u(meshes.length);u(clips.length);u(count);u(47);floats(clips.map(c=>c.duration));
 for(const p of parents)u(p+1);floats(rest);for(const i of chains)u(i);floats(handFrames);floats(soles);
 for(const i of poseBones)u(i);
 for(const axes of poseAxes){u(axes.length);for(const axis of axes)floats(axis);}
 u(gripBones.length);for(const [id,side,flex,min,max] of gripBones){u(id);u(side);floats([flex,min,max]);}
 for(const m of meshes){
- u(m.mode);u(m.palette);u(m.vertex.length/23);u(m.ix.length);floats([m.blend]);floats(m.base.elements);for(const i of m.boneMap)u(i);
+ u(m.mode);u(m.palette);u(m.vertex.length/23);u(m.ix.length);floats([m.blend]);floats(m.base.elements);for(const i of m.boneMap)u(i);floats(m.reference);
  floats(m.vertex);const ix=Buffer.alloc(m.ix.length*4);m.ix.forEach((x,i)=>ix.writeUInt32LE(x,i*4));chunks.push(ix);floats(m.frames);
 }
 const bytes=Buffer.concat(chunks);mkdirSync(dir,{recursive:true});writeFileSync(new URL(filename+'.bin',dir),bytes);
