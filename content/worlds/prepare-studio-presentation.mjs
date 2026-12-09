@@ -36,6 +36,13 @@ const soles=['left','right'].map(side=>actor.B['foot_'+side].getWorldPosition(ne
 // finger flexion metadata. No independent rig definition is authored.
 const poseNames=['waist','ribcage','neck','head','thigh_left','shin_left','thigh_right','shin_right','upper_arm_left','forearm_left','upper_arm_right','forearm_right'];
 const poseBones=poseNames.map(name=>actor.bones.indexOf(actor.B[name]));assert(poseBones.every(i=>i>=0));
+// Extract the existing sole selector verbatim, not a new proxy footprint.
+const studioSource=readFileSync(new URL('src/entities/character/studio-integration.js',root),'utf8');
+const soleAt=studioSource.indexOf('function footSoleOffsets(');
+assert(soleAt>=0);
+const sourceSole=new Function(studioSource.slice(soleAt,studioSource.indexOf('\n}',soleAt)+2)+'\nreturn footSoleOffsets;')();
+const soleOffsets=['left','right'].map(side=>sourceSole(T,actor,side).map(v=>v.multiplyScalar(actor.units*actorScale).toArray()));
+assert(soleOffsets.every(a=>a.length>0&&a.length<=6));
 const poseAxes=actor.data.bones.map(b=>b.axes.map(a=>a.d));assert.equal(poseAxes.length,47);
 const gripBones=actor.data.hands.flatMap(h=>h.fingers.flatMap(f=>f.joints.map((id,i)=>{
  const b=actor.data.bones.find(b=>b.id===id);return [actor.bones.indexOf(actor.B[id]),h.id.endsWith('_right')?1:0,f.flex[i],b.axes[0].min,b.axes[0].max];
@@ -161,11 +168,12 @@ for(const clip of clips){
  }
 }
 const chunks=[],u=n=>{const b=Buffer.alloc(4);b.writeUInt32LE(n);chunks.push(b);},floats=values=>{const b=Buffer.alloc(values.length*4);values.forEach((x,i)=>b.writeFloatLE(x,i*4));chunks.push(b);};
-chunks.push(Buffer.from('SBAV5\0\0\0'));u(meshes.length);u(clips.length);u(count);u(47);floats(clips.map(c=>c.duration));
+chunks.push(Buffer.from('SBAV6\0\0\0'));u(meshes.length);u(clips.length);u(count);u(47);floats(clips.map(c=>c.duration));
 for(const p of parents)u(p+1);floats(rest);for(const i of chains)u(i);floats(handFrames);floats(soles);
 for(const i of poseBones)u(i);
 for(const axes of poseAxes){u(axes.length);for(const axis of axes)floats(axis);}
 for(const b of actor.data.bones)for(const a of b.axes)floats([a.min,a.max]);
+for(const samples of soleOffsets){u(samples.length);for(const sample of samples)floats(sample);}
 u(gripBones.length);for(const [id,side,flex,min,max] of gripBones){u(id);u(side);floats([flex,min,max]);}
 for(const m of meshes){
  u(m.mode);u(m.palette);u(m.vertex.length/23);u(m.ix.length);floats([m.blend]);floats(m.base.elements);for(const i of m.boneMap)u(i);floats(m.reference);

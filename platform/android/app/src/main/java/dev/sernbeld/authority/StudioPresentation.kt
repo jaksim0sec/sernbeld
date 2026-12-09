@@ -65,6 +65,7 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
     private val poseBones:IntArray
     private val poseAxes:Array<Array<DoubleArray>>
     private val limits:Array<Array<DoubleArray>>
+    private val soleOffsets:Array<Array<DoubleArray>>
     private val grips:Array<NativeRigPose.Grip>
     private val restPivots:Array<DoubleArray>
     private val restRotations:Array<DoubleArray>
@@ -85,6 +86,9 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
     private var reachOffset=DoubleArray(3)
     private val ankleAngle=DoubleArray(2){Double.NaN}
     private val legPoles=arrayOfNulls<DoubleArray>(2)
+    private val gaitFeet=arrayOfNulls<NativeFootSupport.Anchor>(2)
+    private val treadFeet=DoubleArray(2){Double.NaN}
+    private var actorRotation=TraversalMath.identity()
     private var legLean=0.0;private var legDrop=0.0
     private var legLeanFrom=0.0;private var legDropFrom=0.0
     private var lastVisualRoot:DoubleArray?=null
@@ -94,18 +98,19 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
     private data class Boundary(val offset:DoubleArray,val rotation:DoubleArray?,val locals:Array<DoubleArray>,val duration:Double,var elapsed:Double=0.0)
     private var boundary:Boundary?=null
     private fun resetContactFit(){reachOffset.fill(0.0);ankleAngle.fill(Double.NaN);legPoles.fill(null);legLean=0.0;legDrop=0.0;legLeanFrom=0.0;legDropFrom=0.0}
-    fun resetPresentation(){resetContactFit();boundary=null;lastLocals=null;lastVisualRoot=null;lastTraversal=false;visual.reset();traversalKey=null;previousTick=-1.0;phase=0.0;transition=1.0}
+    fun resetPresentation(){resetContactFit();gaitFeet.fill(null);treadFeet.fill(Double.NaN);boundary=null;lastLocals=null;lastVisualRoot=null;lastTraversal=false;visual.reset();traversalKey=null;previousTick=-1.0;phase=0.0;transition=1.0}
     private val world=FloatArray(16);private val model=FloatArray(16)
     val meshCount:Int get()=meshes.size
     var poseSignal=0f;private set
     init{
-        val magic=ByteArray(8);b.get(magic);require(String(magic,Charsets.US_ASCII)=="SBAV5\u0000\u0000\u0000")
+        val magic=ByteArray(8);b.get(magic);require(String(magic,Charsets.US_ASCII)=="SBAV6\u0000\u0000\u0000")
         val n=uint();clipCount=uint();samples=uint();require(uint()==47&&n in 4..12&&clipCount in 8..9&&samples in 16..120)
         durations=floats(clipCount);require(durations.all{it>0})
         parents=IntArray(47){uint()-1};require(parents.all{it in -1..46});rest=floats(47*7);chains=IntArray(12){uint()};require(chains.all{it in 0..46});handFrames=floats(14);soles=floats(2)
         poseBones=IntArray(12){uint()};require(poseBones.all{it in 0..46})
         poseAxes=Array(47){val n=uint();require(n<=4);Array(n){floats(3).map{it.toDouble()}.toDoubleArray()}}
         limits=Array(47){i->Array(poseAxes[i].size){floats(2).map{it.toDouble()}.toDoubleArray()}}
+        soleOffsets=Array(2){val n=uint();require(n in 1..6);Array(n){floats(3).map{it.toDouble()}.toDoubleArray()}}
         val gripCount=uint();require(gripCount<=47)
         grips=Array(gripCount){val bone=uint();val side=uint();require(bone in 0..46&&side in 0..1);val v=floats(3);NativeRigPose.Grip(bone,side,v[0].toDouble(),v[1].toDouble(),v[2].toDouble())}
         val vs=shader(GL.GL_VERTEX_SHADER,vertex);val fs=shader(GL.GL_FRAGMENT_SHADER,fragment)
@@ -188,7 +193,7 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
         if(m.dot(pole,pole)<1e-7){val forward=doubleArrayOf(0.0,0.0,1.0);pole=m.add(forward,dir,-m.dot(forward,dir))}
         if(m.dot(pole,pole)<1e-7)return false
         pole=m.unit(pole)
-        if(track){pole=NativeContactFit.guidePole(legPoles[side],pole,dir,dt);legPoles[side]=pole.copyOf()}
+        if(track){pole=NativeContactFit.guidePole(legPoles[side]?.let{m.rotate(m.conj(actorRotation),it)},pole,dir,dt);legPoles[side]=m.rotate(actorRotation,pole)}
         val upper=m.rotate(m.conj(restRotations[a]),m.add(restPivots[b],restPivots[a],-1.0))
         val lower=m.rotate(m.conj(restRotations[b]),m.add(restPivots[c],restPivots[b],-1.0))
         val range=limits[b][0];val lo=max(range[0],max(minFlex,if(track)10.0 else 0.0)).coerceAtMost(range[1])
@@ -276,7 +281,7 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
     }
     private fun applyContacts(f:DoubleArray,origin:DoubleArray,yaw:Double,raw:NativeTraversalPose?,tread:NativeTraversalPose.Tread?,lean:Double,dt:Double){
         val mth=TraversalMath;val body=meshes.first{it.mode==0}
-        val inverseYaw=mth.mul(doubleArrayOf(-sin(lean/2),0.0,0.0,cos(lean/2)),doubleArrayOf(0.0,-sin(yaw/2),0.0,cos(yaw/2)))
+        val inverseYaw=mth.conj(actorRotation)
         fun local(p:DoubleArray)=mth.rotate(inverseYaw,mth.add(p,origin,-1.0))
         fun dir(p:DoubleArray)=mth.rotate(inverseYaw,p)
         val outward=dir(doubleArrayOf(f[2],0.0,f[3]));val up=dir(doubleArrayOf(0.0,1.0,0.0));val across=dir(doubleArrayOf(f[3],0.0,-f[2]))
@@ -290,7 +295,7 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
             val lip=r?.hold?.lip?:if(n[1]>.9)1.0 else 0.0
             val projected=mth.unit(mth.add(up,n,-mth.dot(up,n)))
             val uphill=mth.scale(outward,-1.0)
-            val fingers=if(raw==null){if(n[1]>.9)uphill else projected}
+            val fingers=if(raw!=null&&i>=2)projected else if(raw==null){if(n[1]>.9)uphill else projected}
                 else if(mth.norm(projected)<1e-9)uphill else mth.unit(mth.add(mth.scale(projected,1-lip),uphill,lip))
             val hand=i<2;val sign=if(i%2==0)-1.0 else 1.0
             val orientation:DoubleArray
@@ -309,7 +314,7 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
                 pole=mth.add(mth.add(mth.scale(across,sign*.65),outward,.27),up,-.71)
             }else{
                 orientation=mth.basis(mth.unit(mth.cross(n,fingers)),n,fingers)
-                goal=mth.add(mth.add(contact,n,if(n[1]>.9)soles[i-2].toDouble().coerceIn(.035,.16) else .115),fingers,-.026)
+                goal=mth.add(mth.add(contact,n,if(raw==null&&n[1]>.9)soles[i-2].toDouble().coerceIn(.035,.16) else .115),fingers,-.026)
                 pole=mth.add(mth.scale(outward,-1.0),up,.46)
             }
             val a=chains[i*3];val b=chains[i*3+1];val c=chains[i*3+2]
@@ -352,7 +357,7 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
                 correct(c,joint(body,c),mth.mixIdentity(mth.mul(doubleArrayOf(-sin(lean/2),0.0,0.0,cos(lean/2)),mth.conj(jointRotation(body,c))),plant.blend))
             }
         }
-        if(raw!=null)for(i in 0..1){limitHinge(body,chains[(i+2)*3+1],i,dt,false);limitHinge(body,chains[(i+2)*3+2],i,dt,true)}
+
     }
     fun dispose(){
         for(m in meshes){GL.glDeleteVertexArrays(1,intArrayOf(m.vao),0);GL.glDeleteBuffers(2,intArrayOf(m.vbo,m.ebo),0)}
@@ -414,7 +419,8 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
             val body=meshes.first{it.mode==0};authoredBase(raw,tread);fitReach(body,raw,origin,heading,visualLean,dt)
             visualLean=fitLegSupport(body,raw,origin,heading,visualLean,dt)
         }
-        if(traversal!=null)applyContacts(traversal,origin,heading,raw,tread,visualLean,dt)
+        actorRotation=TraversalMath.mul(NativeContactFit.axisAngle(doubleArrayOf(0.0,1.0,0.0),heading),NativeContactFit.axisAngle(doubleArrayOf(1.0,0.0,0.0),visualLean))
+        if(traversal!=null){gaitFeet.fill(null);treadFeet.fill(Double.NaN);applyContacts(traversal,origin,heading,raw,tread,visualLean,dt)}
         else if(player){
             val mth=TraversalMath;val body=meshes.first{it.mode==0}
             val yaw=doubleArrayOf(0.0,sin(heading/2),0.0,cos(heading/2))
@@ -428,31 +434,72 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
                 if(h.isFinite()&&abs(h-p[1])<=.5&&w>0)errors.add((h+sole-support.y-foot[1])*w)
             }
             origin[1]=visual.body(root[1],support.y,NativeVisualRoot.correction(errors,support.stepped),dt,ground,speed)
-            // Ground contact correction uses the original vertical stance
-            // rule; full authored tread anticipation and hinge limits remain separate.
             if(ground&&action<0&&p[11]==0.0)for(i in 0..1){
                 val a=chains[(i+2)*3];val b=chains[(i+2)*3+1];val c=chains[(i+2)*3+2]
                 val hip=joint(body,a);val knee=joint(body,b);val ankle=joint(body,c)
-                val f=mth.rotate(yaw,ankle)
-                val h=Native.presentationFloor(origin[0]+f[0],origin[2]+f[2],p[1]+.48)
-                if(!h.isFinite()||abs(h-p[1])>.5)continue
-                val delta=NativeVisualRoot.footCorrection(h+sole-origin[1]-f[1],1-gait+gait*NativeVisualRoot.stance(phase*2*PI,i))
-                if(abs(delta)<1e-5)continue
-                val goal=ankle.copyOf();goal[1]+=delta
-                val pole=mth.cross(doubleArrayOf(-1.0,0.0,0.0),mth.add(goal,hip,-1.0))
+                val f=mth.add(origin,mth.rotate(yaw,ankle))
+                val floor:(Double,Double,Double)->Double={x,z,y->Native.presentationFloor(x,z,y+.48)}
+                val useGait=visual.gaitSpeed>.15
+                val contact=if(useGait)NativeFootSupport.gait(gaitFeet[i],i,phase*2*PI,visual.gaitSpeed,f,sole,p[1],dt,floor) else null
+                gaitFeet[i]=contact?.state
+                val x=contact?.x?:f[0];val z=contact?.z?:f[2];val h=floor(x,z,p[1])
+                if(!h.isFinite()||abs(h-p[1])>.5){treadFeet[i]=Double.NaN;continue}
+                var delta=NativeVisualRoot.footCorrection(h+sole-f[1],1-gait+gait*NativeVisualRoot.stance(phase*2*PI,i))
+                val lock=contact?.weight?:0.0
+                if(useGait){val ahead=NativeFootSupport.anticipate(x,z,h,p[1],p[5],p[7],lock,floor);if(ahead>h)delta=max(delta,min(.27,ahead+sole-f[1]))}
                 val rotation=jointRotation(body,c)
-                if(solveLeg(body,i,goal,pole,rotation,1.0,false,dt))continue
-                val solved=Native.limb(hip+knee+ankle+goal+pole+doubleArrayOf(1.0))?:continue
+                val worldQ=mth.mul(yaw,rotation)
+                val offsets=Array(soleOffsets[i].size){mth.rotate(worldQ,soleOffsets[i][it])}
+                val tread=NativeFootSupport.tread(x,z,h,p[1],p[5],p[7],offsets,lock,p[1]-h>.06||treadFeet[i].isFinite(),floor)
+                val target=NativeFootSupport.continueTread(treadFeet[i],tread,f[1]+delta,dt)
+                if(target!=null){delta=max(delta,min(.48,target-f[1]));treadFeet[i]=f[1]+delta}else treadFeet[i]=Double.NaN
+                val weight=NativeFootSupport.weight(delta,hypot(x-f[0],z-f[2]))
+                if(weight<=0)continue
+                val goal=mth.rotate(mth.conj(yaw),mth.add(doubleArrayOf(x,f[1]+delta,z),origin,-1.0))
+                val dir=mth.unit(mth.add(goal,hip,-1.0))
+                var pole=mth.add(knee,hip,-1.0);pole=mth.add(pole,dir,-mth.dot(pole,dir))
+                var forward=mth.add(doubleArrayOf(0.0,0.0,1.0),dir,-dir[2])
+                if(mth.dot(forward,forward)>1e-7){
+                    forward=mth.unit(forward);val mix=(mth.dot(pole,forward)/.045).coerceIn(0.0,1.0)
+                    pole=if(mix>0)mth.unit(pole) else forward
+                    pole=mth.add(mth.scale(pole,mix),forward,1-mix)
+                }
+                if(solveLeg(body,i,goal,pole,rotation,weight,false,dt))continue
+                val solved=Native.limb(hip+knee+ankle+goal+pole+doubleArrayOf(weight))?:continue
                 correct(a,hip,solved.copyOfRange(0,4));correct(b,joint(body,b),solved.copyOfRange(4,8))
                 correct(c,joint(body,c),mth.mul(rotation,mth.conj(jointRotation(body,c))))
-            }
+            }else{gaitFeet.fill(null);treadFeet.fill(Double.NaN)}
         }
         val mth=TraversalMath
         val body=meshes.first{it.mode==0}
         var rotation=mth.mul(NativeContactFit.axisAngle(doubleArrayOf(0.0,1.0,0.0),heading),NativeContactFit.axisAngle(doubleArrayOf(1.0,0.0,0.0),visualLean))
         if(player){
             rotation=blendBoundary(body,raw,root,origin,rotation,dt)
-            if(raw!=null)for(i in 0..1){limitHinge(body,chains[(i+2)*3+1],i,dt,false);limitHinge(body,chains[(i+2)*3+2],i,dt,false)}
+            if(raw!=null)for(i in 0..1){limitHinge(body,chains[(i+2)*3+1],i,dt,false);limitHinge(body,chains[(i+2)*3+2],i,dt,true)}
+            if(raw!=null&&tread!=null){
+                val inverse=mth.conj(rotation)
+                for(i in 0..1)repeat(2){
+                    val a=chains[(i+2)*3];val b=chains[(i+2)*3+1];val c=chains[(i+2)*3+2]
+                    val ankle=joint(body,c);val hip=joint(body,a);val footQ=jointRotation(body,c)
+                    val worldAnkle=mth.add(origin,mth.rotate(rotation,ankle))
+                    val worldHip=mth.add(origin,mth.rotate(rotation,hip))
+                    var lift=0.0;var away=0.0
+                    val edge=raw.contact(0)?.hold?.takeIf{h->h.lip>.999&&h.normal[1]>.999&&raw.contact(1)?.hold?.normal?.get(1)?.let{it>.999}==true}?.point
+                    for(sample in soleOffsets[i]){
+                        val point=mth.add(worldAnkle,mth.rotate(mth.mul(rotation,footQ),sample))
+                        lift=max(lift,tread.floor+.006-point[1])
+                        if(edge!=null){val depth=mth.dot(mth.add(edge,point,-1.0),raw.outward);away=max(away,depth*mth.ease(0.0,.09,edge[1]-point[1]))}
+                    }
+                    val tooHigh=tread.guarded&&worldAnkle[1]>worldHip[1]-.14
+                    if(max(lift,away)<.002&&!tooHigh)return@repeat
+                    val target=mth.add(worldAnkle,raw.outward,away);target[1]+=lift
+                    if(tread.guarded)target[1]=min(target[1],worldHip[1]-.14)
+                    val goal=mth.rotate(inverse,mth.add(target,origin,-1.0))
+                    val pole=mth.cross(mth.rotate(inverse,raw.across),mth.add(goal,hip,-1.0))
+                    val flex=if(tread.guarded)max(0.0,NativeContactFit.signed(localRotation(body,b),mth.unit(poseAxes[b][0]))*180/PI) else 0.0
+                    if(solveLeg(body,i,goal,pole,footQ,1.0,false,0.0,flex))limitHinge(body,c,i,0.0,false)
+                }
+            }
             lastLocals=Array(47){localRotation(body,it)};lastVisualRotation=rotation
         }
         visualPosition=origin.copyOf()
