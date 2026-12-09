@@ -83,7 +83,18 @@ jobs:
           cmake -S . -B native/shared-runtime/build/authority-native -DCMAKE_BUILD_TYPE=Release
           cmake --build native/shared-runtime/build/authority-native --target authority_fixture --parallel
           native/shared-runtime/build/authority-native/authority_fixture native/shared-runtime/build/authority-content | tee native/shared-runtime/build/authority-native.txt
-          emcmake cmake -S . -B native/shared-runtime/build/authority-wasm -DCMAKE_BUILD_TYPE=Release
+          # Diagnose the previous opaque WASM abort using the original 64 KiB
+          # stack with overflow checks. Then execute the required parity gate
+          # with the dedicated test-fixture stack. Never suppress its failure.
+          emcmake cmake -S . -B native/shared-runtime/build/authority-wasm -DCMAKE_BUILD_TYPE=Release -DSB_AUTHORITY_FIXTURE_STACK=65536
+          cmake --build native/shared-runtime/build/authority-wasm --target authority_fixture --parallel
+          set +e
+          node native/shared-runtime/build/authority-wasm/authority_fixture.js native/shared-runtime/build/authority-content > native/shared-runtime/build/authority-wasm-small-stack.txt 2>&1
+          small_status=$?
+          set -e
+          echo "WASM default-stack diagnostic exit=$small_status"
+          grep -Ei 'stack overflow|stack cookie|stack pointer|Aborted|FAIL line' native/shared-runtime/build/authority-wasm-small-stack.txt | cut -c1-300 | head -10 || true
+          emcmake cmake -S . -B native/shared-runtime/build/authority-wasm -DCMAKE_BUILD_TYPE=Release -DSB_AUTHORITY_FIXTURE_STACK=1048576
           cmake --build native/shared-runtime/build/authority-wasm --target authority_fixture --parallel
           node native/shared-runtime/build/authority-wasm/authority_fixture.js native/shared-runtime/build/authority-content | tee native/shared-runtime/build/authority-wasm.txt
           diff -u native/shared-runtime/build/authority-native.txt native/shared-runtime/build/authority-wasm.txt

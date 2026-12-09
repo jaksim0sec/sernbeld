@@ -46,5 +46,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T2: inspect cffb990 and latest production 2 mm trajectory/save/Native-WASM CI, resolve any actual mismatch without weakening gates. Verify original mesh entry/hold/mantle candidate query parity and integrate original traversal surface frame/tilt/four-anchor planner, then camera/input/interpolation/IK. Broad-phase performance verified at 10.82x on scale fixture; production/device cost remains open. Preserve user regression gates and T5 scope."
+  "next": "SHARED-001/T2: native 2 mm trajectory and save regression passed at cffb990; diagnose WASM fixture abort via checked default-stack and dedicated fixture-stack CI, then require byte-exact Native/WASM output and host gates. Verify original traversal queries on latest revision and integrate original planner (surface/tilt/anchors, curved/overhang/handoff), followed by camera/input/interpolation/IK. Broad-phase speedup established; production/device performance remains open. Preserve T5 scope."
 }

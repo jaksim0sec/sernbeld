@@ -20,7 +20,11 @@ target_compile_options(sernbeld_authority PRIVATE -Wall -Wextra -Wpedantic -fno-
 add_executable(authority_fixture tests/shared-runtime/authority.cpp)
 target_link_libraries(authority_fixture PRIVATE sernbeld_authority)
 if(EMSCRIPTEN)
-  target_link_options(authority_fixture PRIVATE -sALLOW_MEMORY_GROWTH=1 -sEXIT_RUNTIME=1 -sNODERAWFS=1 -sENVIRONMENT=node)
+  # The monolithic test fixture holds many Session copies in one main frame.
+  # Diagnose stack use explicitly; do not alter the production preview heap/stack.
+  set(SB_AUTHORITY_FIXTURE_STACK 1048576 CACHE STRING "WASM test fixture stack in bytes")
+  target_link_options(authority_fixture PRIVATE -sALLOW_MEMORY_GROWTH=1 -sEXIT_RUNTIME=1 -sNODERAWFS=1 -sENVIRONMENT=node
+    "-sSTACK_SIZE=${SB_AUTHORITY_FIXTURE_STACK}" -sSTACK_OVERFLOW_CHECK=2 -sASSERTIONS=1)
 endif()
 
 add_executable(authority_rig_fixture tests/shared-runtime/rig.cpp)
