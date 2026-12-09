@@ -8,7 +8,7 @@ import {createRuntimeCollisionBridge} from '../../src/core/world-collision-runti
 const read=p=>readFileSync(new URL('../../'+p,import.meta.url),'utf8');
 const part=(s,a,b)=>{const i=s.indexOf(a),j=s.indexOf(b,i);if(i<0||j<=i)throw Error('original source boundary changed: '+a);return s.slice(i,j);};
 
-export function createOriginalWorld(dump,{diagnostics=false,authoredTraversal=false}={}){
+export function createOriginalWorld(dump,{diagnostics=false,authoredTraversal=false,originalMeshes=new Map()}={}){
   const game=read('src/gameplay/gameplay.part.js'),render=read('src/render/world-render.part.js'),region=read('src/world/region.part.js');
   const T=new Function(read('src/vendor/three-gltf.part.js')+';return three_module_exports;')();
   const m=v=>v/1000;
@@ -71,7 +71,7 @@ export function createOriginalWorld(dump,{diagnostics=false,authoredTraversal=fa
     faceKey[i]=[source,s.triangles.length];
     s.triangles.push([[m(p[0]),m(p[1]),m(p[2])],[m(p[3]),m(p[4]),m(p[5])],[m(p[6]),m(p[7]),m(p[8])]]);
   });
-  for(const [id,s] of sources){const mantle=s.support&&s.traverse;WC.triangleMesh({collisionId:'mesh:'+id,triangles:s.triangles,support:s.support,mantle,climb:mantle});}
+  for(const [id,s] of sources){const mantle=s.support&&s.traverse;WC.triangleMesh({collisionId:'mesh:'+id,triangles:originalMeshes.get(id)??s.triangles,support:s.support,mantle,climb:mantle});}
   for(const [x0,z0,x1,z1,surface] of dump.water)WC.water({contains:(x,z)=>x>=m(x0)&&x<m(x1)&&z>=m(z0)&&z<m(z1),surfaceAt:()=>m(surface),bottomAt:(x,z)=>terrain(x,z),
     bounds:{center:[m(x0+x1)/2,0,m(z0+z1)/2],half:[m(x1-x0)/2,1000,m(z1-z0)/2],min:[m(x0),-1000,m(z0)],max:[m(x1),1000,m(z1)]}});
   // Collider identity normalized to the C++ probe encoding.

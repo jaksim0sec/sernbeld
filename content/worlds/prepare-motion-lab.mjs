@@ -38,10 +38,7 @@ patch('pool-bottom',pool.minX,pool.minZ,end,pool.maxZ,pool.bottom,pool.bottom,0,
 patch('pool-entry',end,pool.minZ,pool.maxX,pool.maxZ,pool.bottom,0,0,colors.pool);
 water.push([pool.minX,pool.minZ,pool.maxX,pool.maxZ,pool.surface].map(mm));
 plane('pool-water',pool.minX,pool.minZ,pool.maxX,pool.maxZ,pool.surface,colors.water);
-for(const r of ramps){
- patch('ramp-'+r.angle,r.x-r.width/2,r.z-r.run,r.x+r.width/2,r.z,r.height,0,1,colors.slope,0);
- patch('ramp-top-'+r.angle,r.x-r.width/2,r.z-r.run-4,r.x+r.width/2,r.z-r.run,r.height,r.height,1,colors.slope,0);
-}
+// The original ramps are closed profile meshes, not heightfield patches.
 solid('wall-90',wall.x,wall.z,wall.width,wall.depth,wall.height,0,true,colors.slope);
 for(let i=0;i<stairs.count;i++)solid('stair-'+i,stairs.x,stairs.z+(i+.5)*stairs.run,stairs.width,stairs.run,(i+1)*stairs.rise,0,true,colors.step);
 solid('stair-landing',stairs.x,stairs.z+stairs.count*stairs.run+2,stairs.width,4,stairs.count*stairs.rise,0,true,colors.step);
@@ -88,6 +85,20 @@ authoredMesh(curveObject.name,labProfileGeometry(curveObject.shape.sections,curv
 const rock=new Function(cut(block,'const rock=','const rockObject=')+'return rock;')();
 authoredMesh('motion-lab-irregular-rock',rockGeometry(101+rock.v*17),[rock.x,rock.y,rock.z],[rock.tilt,rock.rot,rock.tilt*.6],[rock.s*1.15,rock.s,rock.s],colors.ledge,3);
 assert(faces.filter(f=>f[0]===3).length>40);
+// Execute the actual original placement expression with its authored
+// transform. The same triangles own support, boundary, climb and rendering.
+// No top-only terrain conversion or decorative-only wall faces.
+const ra=block.indexOf('const rampMeshes=[];'),rb=block.indexOf('  solid("motion-lab-wall-90"',ra);
+assert(ra>=0&&rb>ra,'Original ramp placement boundary');
+let rampSource=4;
+new Function('ramps','place','surfacePolicy','slopeMat',block.slice(ra,rb))(
+ ramps,(name,mat,shape,position,rotation,scale)=>{
+  assert.equal(shape.type,'profile');
+  authoredMesh(name,labProfileGeometry(shape.sections,shape.width),position,rotation,scale,colors.slope,rampSource++);
+  return {name};
+ },()=>({}),null);
+assert.equal(rampSource,7);
+assert.equal(patches.length,2,'Only the actual pool heightfield belongs in patches');
 const doc={asset:{version:'2.0',generator:'SERNBELD motion lab subset'},scene:0,scenes:[{nodes:[]}],nodes:[],meshes:[],materials:[],accessors:[],bufferViews:[],buffers:[{byteLength:0}]};
 const chunks=[];let offset=0;
 function attribute(a){

@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import factory from '../../native/shared-runtime/build/authority-wasm/authority_preview.mjs';
 import {openAuthority} from '../../platform/web/host.mjs';
 const dir=new URL('../../native/shared-runtime/build/authority-content/lab/',import.meta.url),scene=readFileSync(new URL('scene.txt',dir),'utf8'),glb=readFileSync(new URL('world.glb',dir));
-const data=JSON.parse(readFileSync(new URL('scene.json',dir),'utf8'));assert.equal(data.patches.length,8);assert.equal(data.water.length,1);assert(data.faces.length>12);assert(data.faces.filter(f=>f[0]===3).length>40,'original rock triangles missing');
+const data=JSON.parse(readFileSync(new URL('scene.json',dir),'utf8'));assert.equal(data.patches.length,2);for(const id of [4,5,6])assert(data.faces.filter(f=>f[0]===id).length>=20,'closed authored ramp mesh missing');assert.equal(data.water.length,1);assert(data.faces.length>12);assert(data.faces.filter(f=>f[0]===3).length>40,'original rock triangles missing');
 const host=await openAuthority(factory,scene,glb,{secret:[91,0]});
 try{
  let p=host.state();assert.deepEqual(p.slice(0,3),[0,0,6]);

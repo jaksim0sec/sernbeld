@@ -87,9 +87,13 @@ assert.equal(failures,0,'full source traversal parity remains incomplete');
  assert(jsCrossed&&cppCrossed&&jsRelease&&cppRelease&&!first,'adjacent mesh source handoff/release parity incomplete');
 }
 
-// Authored 60-degree heightfield ramp, not a triangle mesh or wall proxy.
-// Continue through the actual terrain latch, alternating holds and crest.
+// Preserve the former analytical heightfield case as an explicit independent
+// regression fixture. The production motion lab uses actual closed profiles.
 {
+ const dir=mkdtempSync(join(tmpdir(),'sb-heightfield-')),file=join(dir,'scene.txt');
+ writeFileSync(file,['SBSCENE6 '+'e'.repeat(64)+' 64 0','-20000 -20000 20000 3 3','0 0 0 0 0 0 0 0 0','0','6000 -14000 2','2500 -19464 9500 -16000 6000 0 1','2500 -23464 9500 -19464 6000 6000 1','0'].join('\n')+'\n');
+ const query=cmd=>JSON.parse(execFileSync(probe,[file],{input:cmd+'\n',encoding:'utf8',maxBuffer:128*1024*1024}));
+ const w=createOriginalWorld(query('dump'),{authoredTraversal:true});
  const p=w.player(6,null,-14),start=vec(p.pos);
  const moves=Array.from({length:660},(_,i)=>[0,i<540?1:0,0,0]);
  const cpp=query(`V ${start.join(' ')} ${+p.onGround} ${moves.length} `+moves.map(a=>a.join(' ')).join(' '));

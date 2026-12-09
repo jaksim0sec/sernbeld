@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T2: portable HTML already verified/delivered. Dense original 384-query defer/resume test PASS; read integrated dense native vs original baseline and implement source-equivalent bounded memo/retry (exact key, pose/command/scene identity, deferred and failed-cooldown distinction), with exact save/replay. Enable strict integrated budget acceptance after actual implementation. Preserve all existing 12 full actions, 540 routes, ordered queries, platform gates; original geometry/representative performance remain open. Physics first, original controls next, unified camera after relevant gameplay states."
+  "next": "SHARED-001/T2: user video regression takes precedence. Verify closed original ramp mesh export, actual main profile geometry/route comparisons and portable rebuild, fix first divergent behavior. Restore original torso tilt/contact rig/crest handoff and stair body support smoothing without altering authority or prematurely redesigning camera. Verify actual posed wrist/sole contact and clearance on source routes, distinguish stamina/release/landing, preserve native/WASM save and previous gates. Resume bounded memo after user regressions."
 }
