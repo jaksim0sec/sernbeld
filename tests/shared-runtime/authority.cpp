@@ -522,9 +522,76 @@ int main(int argc,char** argv) {
     CHECK(!replay.restore(wrongMotion)&&replay.save()==beforeReject);
     CHECK(moving.movement().continuous==replay.movement().continuous);
     std::cout<<"PASS binary64 motion exact save replay / old SBSAVE5 migration / corrupt state rejection\n";
-    auto old4=oldMid.substr(0,oldMid.rfind('\n',oldMid.size()-2)+1);
+    // SBSAVE2/4 predate traversal scheduler state. Remove that named
+    // extension explicitly before constructing the historical fixture.
+    auto historical=oldMid;
+    if(auto at=historical.find("SBSEARCH1 ");at!=std::string::npos)historical.erase(at,historical.find('\n',at)-at+1);
+    auto old4=historical.substr(0,historical.rfind('\n',historical.size()-2)+1);
     auto v2=old4.substr(0,old4.rfind('\n',old4.size()-2)+1);v2.replace(0,7,"SBSAVE2");v2.erase(v2.size()-3,2);
     Session oldMotion(scene,0,0);CHECK(oldMotion.restore(v2));CHECK(oldMotion.movement().grab==0);CHECK(oldMotion.save().substr(0,oldMotion.save().rfind('\n',oldMotion.save().size()-2)+1)==old4.replace(0,7,"SBSAVE5"));
+    // Same authored dense-boundary geometry as the independent JS oracle.
+    // Persist every deferred prefix and compare the entire subsequent session.
+    {
+        Scene dense=scene;dense.content=std::string(64,'b');dense.boxes.clear();dense.patches.clear();dense.water.clear();dense.mesh={};
+        dense.terrain={-20000,-20000,20000,3,3,std::vector<std::int32_t>(9,0)};
+        dense.spawn_x=120;dense.spawn_z=6000;
+        auto tri=[&](unsigned id,Point3 a,Point3 b,Point3 c){MeshFace f;f.source=id;f.support=f.traverse=true;f.points={a,b,c};dense.mesh.faces.push_back(f);};
+        for(unsigned id=1;id<=7;++id){
+            tri(id,{.55,0,4},{.55,0,8},{.55,.8,4});
+            tri(id,{.55,.8,4},{.55,0,8},{.55,.8,8});
+        }
+        tri(7,{.55,.8,4},{.55,.8,8},{3.2,.8,4});
+        tri(7,{3.2,.8,4},{.55,.8,8},{3.2,.8,8});
+        CHECK(dense.mesh.build());
+        Session live(dense,42,91);unsigned deferrals=0,committed=999;bool hit=false;
+        for(unsigned i=0;i<180;++i){
+            CHECK(live.step({1,live.tick(),i<150?1000:0,0,false})==Result::accepted);
+            const auto& m=live.movement();
+            CHECK(m.search_stats.tick_queries<=384&&m.search.memo.size()<=4096);
+            if(m.mesh_action&&committed==999)committed=i;
+            hit|=m.search_stats.hits>0;
+            if(!m.search.pending)continue;
+            ++deferrals;const auto snapshot=live.save();CHECK(snapshot.find("SBSEARCH1 ")!=std::string::npos);
+            Session restored(dense,0,0),control=live;
+            CHECK(restored.restore(snapshot)&&restored.save()==snapshot);
+            CHECK(restored.movement().search.memo.size()==m.search.memo.size());
+            for(unsigned j=i+1;j<180;++j){
+                const int x=j<150?1000:0;
+                CHECK(restored.step({1,restored.tick(),x,0,false})==Result::accepted);
+                CHECK(control.step({1,control.tick(),x,0,false})==Result::accepted);
+                CHECK(restored.save()==control.save());
+                CHECK(restored.movement().search_stats.tick_queries==control.movement().search_stats.tick_queries);
+            }
+            const auto before=restored.save();auto bad=snapshot;
+            auto at=bad.find("SBSEARCH1 ");auto end=bad.find('\n',at);
+            bad.replace(at,end-at,"SBSEARCH1 1 0 4097");
+            CHECK(!restored.restore(bad)&&restored.save()==before);
+            Session changed(dense,0,0);CHECK(changed.restore(snapshot));
+            CHECK(changed.step({1,changed.tick(),-1000,0,false})==Result::accepted);
+            CHECK(changed.movement().search.key!=m.search.key);
+            CHECK(changed.step({1,changed.tick(),0,0,false})==Result::accepted);
+            CHECK(!changed.movement().search.pending&&changed.movement().search.memo.empty());
+        }
+        CHECK(deferrals==4&&committed==8&&hit);
+        std::cout<<"PASS dense traversal actual save/restore at every deferral, direction/release invalidation, bounded memo, corrupt rejection, commit tick "<<committed<<"\n";
+    }
+    // Direct scheduler contract: failure is cached, changing key invalidates,
+    // multiple attempts share one tick budget, and cached misses count once.
+    {
+        namespace ts=traversal_search;
+        ts::Work w;ts::Stats stats;int reads=0;
+        auto fail=[&]()->bool{return ts::memo({ts::clear,1.},[&]{++reads;return false;});};
+        CHECK(!ts::attempt(w,stats,{1.},1,fail)&&reads==1);
+        stats.begin_tick();CHECK(!ts::attempt(w,stats,{1.},2,fail)&&reads==1&&stats.failed_skips==1);
+        CHECK(!ts::attempt(w,stats,{2.},2,fail)&&reads==2);
+        stats.begin_tick();CHECK(!ts::attempt(w,stats,{2.},10,fail)&&reads==3);
+        stats.begin_tick();
+        auto heavy=[&]()->bool{for(unsigned j=0;j<500;++j)ts::memo({ts::clear,double(j)},[&]{++reads;return false;});return true;};
+        CHECK(!ts::attempt(w,stats,{3.},11,heavy)&&w.pending&&w.memo.size()==384);
+        CHECK(!ts::attempt(w,stats,{3.},11,heavy)&&stats.tick_queries==384);
+        stats.begin_tick();CHECK(ts::attempt(w,stats,{3.},12,heavy)&&stats.tick_queries==116&&w.memo.empty());
+        std::cout<<"PASS traversal scheduler cooldown, invalidation, cache hits and shared tick budget\n";
+    }
     Scene pool=scene;pool.boxes.clear();pool.content=std::string(64,'a');
     pool.terrain={-10000,-10000,2000,16,16,std::vector<std::int32_t>(256,-3000)};
     pool.water={{-10000,-10000,20000,20000,0}};

@@ -88,6 +88,8 @@ if(probe){
   const result={firstJS,firstCPP,deferrals,sourceStats:p.traversalSearchStats,cppSearch:cpp.slice(0,12).map((t,i)=>({tick:i,...t.search})),maxRoot,first,gate:first?'OPEN_MISMATCH':'MATCH'};
   console.log('TRAVERSAL_BUDGET_INTEGRATED_BASELINE '+JSON.stringify(result));
   assert(deferrals.length>0,'integrated fixture did not exercise original deferral');
-  if(process.env.SB_REQUIRE_TRAVERSAL_BUDGET_PARITY==='1')assert(!first&&firstJS!==null,'integrated budget parity incomplete');
+  assert(!first&&firstJS!==null,'integrated budget parity incomplete');
+  assert.equal(cpp.filter((t,i)=>t.search.pending).length,deferrals.length,'deferred tick count differs from source');
+  assert(cpp.some(t=>t.search.hits>0),'C++ did not reuse search evidence');
  }finally{rmSync(dir,{recursive:true,force:true});}
 }
