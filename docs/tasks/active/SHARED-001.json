@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T2: user conditionally accepts portable 5caad57 traversal as version 1; preserve approved behavior. Narrow polish only: reproduce smooth translation on complex boulder pull-up and curved-surface pose discontinuity (also observed in main), apply smallest source-consistent presentation correction if proven, compare actual rendered motion and existing source-rig/contact gates without weakening thresholds. Keep Android source-pose parity, dense traversal memo and outstanding technical gates explicit. No traversal redesign or next T before required acceptance."
+  "next": "SHARED-001/T2: bounded V1 polish 86c9093 + independent regression 921a697 implemented; inspect portable CI 48243302419 and source-rig CI 48243399693, deliver exact revised portable HTML for user review of rock pull-up and curved hand motion. Preserve accepted 5caad57 baseline, do not claim visual approval or waive female rock-0 3 cm gate. Remaining inherited contact limitations, Android source-pose, dense traversal memo and other technical gates remain open; no broad redesign or next T."
 }
