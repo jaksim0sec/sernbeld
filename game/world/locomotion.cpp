@@ -1586,6 +1586,11 @@ void advance_locomotion(const Scene& s,Locomotion& m,Move cmd,double forced_spee
     }
 #endif
     const double rawx=cmd.x/1000.,rawz=cmd.z/1000.,mag=std::hypot(rawx,rawz);
+    // A reversed entry intent may move away without invoking the planner.
+    // Discard that abandoned memo immediately; exact root/state matching
+    // still occurs at the next actual search after horizontal sweeping.
+    if(mag>.24&&m.search.key.size()==10&&m.search.key[0]<=ts::swim_exit&&
+       (m.search.key[4]!=rawx/mag||m.search.key[5]!=-rawz/mag))m.search.reset();
     if(dodging||mag<=.24||(!cmd.jump&&m.ground&&!m.sliding))m.grab=0;
     else if(m.grab)--m.grab;
     if(cmd.jump&&mag>.24)m.grab=36;
