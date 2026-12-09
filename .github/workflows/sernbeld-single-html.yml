@@ -1,0 +1,49 @@
+name: SERNBELD portable physics lab
+on:
+  push:
+    branches: [sernbeld_main]
+    paths:
+      - '.github/workflows/sernbeld-single-html.yml'
+      - 'platform/web/**'
+      - 'game/**'
+      - 'engine/**'
+      - 'CMakeLists.txt'
+      - 'content/worlds/prepare-motion-lab.mjs'
+      - 'src/**'
+      - 'assets/models/**'
+      - 'tests/shared-runtime/authority-single-html.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  single-html:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: '3.1.64'
+      - run: node content/worlds/prepare-motion-lab.mjs
+      - run: |
+          emcmake cmake -S . -B native/shared-runtime/build/authority-wasm -DCMAKE_BUILD_TYPE=Release
+          cmake --build native/shared-runtime/build/authority-wasm --target authority_preview --parallel
+      - run: |
+          npm install --prefix "$RUNNER_TEMP/sb-browser" --no-save esbuild@0.25.0 playwright@1.51.1
+          "$RUNNER_TEMP/sb-browser/node_modules/.bin/playwright" install --with-deps chromium
+          SB_BROWSER_PREFIX="$RUNNER_TEMP/sb-browser" node platform/web/pack-single-lab.mjs
+          SB_BROWSER_PREFIX="$RUNNER_TEMP/sb-browser" node tests/shared-runtime/authority-single-html.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sernbeld-physics-lab-html
+          path: native/shared-runtime/build/authority-single-html/sernbeld-physics-lab.html
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sernbeld-physics-lab-evidence
+          path: native/shared-runtime/build/authority-single-lab.png
+          if-no-files-found: error

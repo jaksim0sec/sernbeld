@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {resolve} from 'node:path';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+const require=createRequire(resolve(process.env.SB_BROWSER_PREFIX,'package.json'));
+const {chromium}=require('playwright');
+const file=fileURLToPath(new URL('../../native/shared-runtime/build/authority-single-html/sernbeld-physics-lab.html',import.meta.url));
+const browser=await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+try{
+ const context=await browser.newContext({viewport:{width:900,height:540},hasTouch:true,isMobile:true,deviceScaleFactor:1,offline:true});
+ const page=await context.newPage(),errors=[],network=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ page.on('request',r=>{if(/^https?:/.test(r.url()))network.push(r.url());});
+ await page.goto(pathToFileURL(file).href);
+ const status=page.locator('#status');
+ const wait=(f,a)=>page.waitForFunction(f,a,{timeout:60000});
+ await wait(()=>['true','false'].includes(document.querySelector('#status').dataset.ready));
+ assert.equal(await status.getAttribute('data-ready'),'true',await status.textContent());
+ const state=()=>status.evaluate(e=>Object.fromEntries(Object.entries(e.dataset).map(([k,v])=>[k,k==='message'||k==='ready'?v:Number(v)])));
+ const start=await state();assert(start.rig===47&&start.clothed===1&&start.meshes>=20&&start.drawCalls>2);
+ await page.keyboard.down('d');await wait(x=>+document.querySelector('#status').dataset.x>x+1.6,start.x);await page.keyboard.up('d');
+ await page.keyboard.down('s');await wait(()=>+document.querySelector('#status').dataset.y>.4);await page.keyboard.up('s');
+ await page.locator('#save').click();await wait(()=>document.querySelector('#status').dataset.message==='Saved');const saved=await state();
+ await page.keyboard.down('d');await wait(x=>+document.querySelector('#status').dataset.x>x+.4,saved.x);await page.keyboard.up('d');
+ await page.locator('#load').click();await wait(()=>document.querySelector('#status').dataset.message==='Restored');const restored=await state();assert(Math.hypot(restored.x-saved.x,restored.z-saved.z)<.15);
+ await page.getByText('Reset lab',{exact:true}).click();await wait(()=>document.querySelector('#status').dataset.ready==='true');
+ const spawn=await state();await page.keyboard.down('d');await wait(x=>+document.querySelector('#status').dataset.x>x+7.6,spawn.x);await page.keyboard.up('d');
+ await page.keyboard.down('s');await wait(()=>{const d=document.querySelector('#status').dataset;return d.mantle==='1'&&+d.ik>=2;});await page.keyboard.up('s');
+ await page.screenshot({path:resolve(file,'../../authority-single-lab.png')});
+ assert.deepEqual(errors,[]);assert.deepEqual(network,[]);
+ console.log('PASS offline file:// lab / embedded WASM / original rig / input / stairs / save replay / mantle / zero HTTP requests',JSON.stringify(await state()));
+}finally{await browser.close();}

@@ -35,7 +35,8 @@
     "game/character",
     "game/items",
     "game/progression",
-    "game/combat"
+    "game/combat",
+    ".github/workflows/sernbeld-single-html.yml"
   ],
   "contracts": [
     "docs/core/DEVELOPMENT_BASE.md",
@@ -46,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T2: inspect d0f83a2 CI 48233259681 lazy mantle sampling, original search stats, and actual host gates; dff6fa7 12 full source cases and Native/WASM overhead replay passed. Restore bounded resumable traversal search and memo with actual deferral stress oracle and exact save replay; verify original geometry registration and representative performance. Physics first; restore original input meanings next; unify camera only after relevant gameplay state. Preserve previous T5 evidence and scope."
+  "next": "SHARED-001/T2: verify portable single-HTML Action and downloadable artifact, then continue bounded resumable traversal search using d0f83a2 evidence; preserve source geometry and Native/WASM save parity, defer final camera until gameplay states available. User can review physics in the lab after offline file test passes."
 }
