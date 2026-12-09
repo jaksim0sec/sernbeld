@@ -49,7 +49,7 @@ for(const c of cases){
  }
  if(c.source===3){referenceRock+=jsKinds.includes(2);candidateRock+=cppKinds.includes(2);}
  if(first){failures++;console.log('TRAVERSAL_MISMATCH '+JSON.stringify({case:c.name,firstJS,firstCPP,maxRoot,maxAnchor,steps,crest,jsKinds,cppKinds,first}));}
- else console.log('PASS original full traversal '+JSON.stringify({case:c.name,firstJS,firstCPP,maxRoot,maxAnchor,steps,crest,jsKinds,cppKinds}));
+ else console.log('PASS original full traversal '+JSON.stringify({case:c.name,firstJS,firstCPP,maxRoot,maxAnchor,steps,crest,jsKinds,cppKinds,sourceSearch:p.traversalSearchStats??null}));
  if(c.name==='mesh-only mantle'&&(!jsKinds.includes(1)||!cppKinds.includes(1)))failures++;
 }
 console.log('TRAVERSAL_ACTION_RESULT '+JSON.stringify({cases:cases.length,referenceRock,candidateRock,failures}));
@@ -83,7 +83,7 @@ assert.equal(failures,0,'full source traversal parity remains incomplete');
   const same=(!js&&!b)||(js&&b&&js.kind===b.kind&&js.source===b.source&&distance(js.to,b.to)<=.002&&js.holds.every((h,j)=>!h||(b.holds[j]&&distance(h,b.holds[j])<=.002)));
   if(!first&&(!same||err>.002||+p.onGround!==cpp[i].ground))first={tick:i,err,js,cpp:b,rootJS:vec(p.pos),rootCPP:cpp[i].root,groundJS:+p.onGround,groundCPP:cpp[i].ground};
  }
- console.log('COPLANAR_ACTION_RESULT '+JSON.stringify({jsSources,cppSources,jsCrossed,cppCrossed,jsRelease,cppRelease,maxRoot,first}));
+ console.log('COPLANAR_ACTION_RESULT '+JSON.stringify({jsSources,cppSources,jsCrossed,cppCrossed,jsRelease,cppRelease,maxRoot,first,sourceSearch:p.traversalSearchStats??null}));
  assert(jsCrossed&&cppCrossed&&jsRelease&&cppRelease&&!first,'adjacent mesh source handoff/release parity incomplete');
 }
 
@@ -103,7 +103,7 @@ assert.equal(failures,0,'full source traversal parity remains incomplete');
   const same=(!js&&!b)||(js&&b&&js.kind===b.kind&&b.source===0&&distance(js.to,b.to)<=.002&&js.holds.every((h,j)=>!h||(b.holds[j]&&distance(h,b.holds[j])<=.002)));
   if(!first&&(!same||err>.002||+p.onGround!==cpp[i].ground))first={tick:i,err,js,cpp:b,rootJS:vec(p.pos),rootCPP:cpp[i].root,groundJS:+p.onGround,groundCPP:cpp[i].ground};
  }
- console.log('TERRAIN_ACTION_RESULT '+JSON.stringify({firstJS,firstCPP,jsKinds,cppKinds,maxRoot,first}));
+ console.log('TERRAIN_ACTION_RESULT '+JSON.stringify({firstJS,firstCPP,jsKinds,cppKinds,maxRoot,first,sourceSearch:p.traversalSearchStats??null}));
  assert(jsKinds.includes(2)&&jsKinds.includes(3)&&cppKinds.includes(2)&&cppKinds.includes(3)&&!first,'authored terrain traversal parity incomplete');
 }
 
@@ -125,7 +125,7 @@ assert.equal(failures,0,'full source traversal parity remains incomplete');
   const same=(!js&&!b)||(js&&b&&js.kind===b.kind&&js.source===b.source&&distance(js.to,b.to)<=.002&&js.holds.every((h,j)=>!h||(b.holds[j]&&distance(h,b.holds[j])<=.002)));
   if(!first&&(!same||err>.002||+p.onGround!==cpp[i].ground||dir!==cpp[i].lateral))first={tick:i,err,js,cpp:b,dir,nativeDir:cpp[i].lateral,rootJS:vec(p.pos),rootCPP:cpp[i].root};
  }
- console.log('LATERAL_ACTION_RESULT '+JSON.stringify({jsHeld,cppHeld,curvedSteps,maxRoot,first}));
+ console.log('LATERAL_ACTION_RESULT '+JSON.stringify({jsHeld,cppHeld,curvedSteps,maxRoot,first,sourceSearch:p.traversalSearchStats??null}));
  assert(jsHeld>0&&cppHeld>0&&!first,'original held-lateral traversal parity incomplete');
 }
 
@@ -152,7 +152,7 @@ function fullSolidCase(name,boxes,faces,startPos,moves){
   if(!first&&(!same||err>.002||+p.onGround!==cpp[i].ground))first={tick:i,err,js,cpp:b,rootJS:vec(p.pos),rootCPP:cpp[i].root,groundJS:+p.onGround,groundCPP:cpp[i].ground};
  }
  const result={name,jsSources,cppSources,jsKinds,cppKinds,pullTicks,maxRoot,first};
- console.log('SOLID_ACTION_RESULT '+JSON.stringify(result));return result;
+ console.log('SOLID_ACTION_RESULT '+JSON.stringify({...result,sourceSearch:p.traversalSearchStats??null}));return result;
 }
 const fullMoves=(n,f)=>Array.from({length:n},(_,i)=>f(i));
 const primitive=fullSolidCase('primitive mantle',[[550,0,4500,1750,650,7500,1]],[],[0,null,6],fullMoves(180,i=>[i<120?1:0,0,0,0]));

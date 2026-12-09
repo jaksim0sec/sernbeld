@@ -15,6 +15,7 @@ const vec=(a,b,eps=1e-6)=>a.length===b.length&&a.every((v,i)=>near(v,b[i],eps));
 const point=(a,b)=>vec(a.point,b.point)&&vec(a.normal,b.normal);
 const asPoint=p=>({point:[p.x,p.y,p.z],normal:p.normal});
 let total={entries:0,entryHits:0,holds:0,holdHits:0,mantles:0};
+let samples={full:0,lazy:0,positive:0};
 for(const name of ['synthetic','lab','starter']){
  const scene=name==='synthetic'?writeCollisionScene(tmpdir()+'/sb-traversal-query'):content+'/'+name+'/scene.txt';
  const [dump]=run(scene,['dump']),w=createOriginalWorld(dump),WC=w.WC;
@@ -57,6 +58,8 @@ for(const name of ['synthetic','lab','starter']){
    assert(same,JSON.stringify({name,kind:'entry',i,x,z,y,dx,dz,opt,js,native}));
   });
  }
+ const lazyCommands=commands.filter(s=>s.startsWith('E ')).map(s=>'M '+s.slice(2));
+ for(const r of run(scene,lazyCommands)){assert(r.equal&&r.lazy<=r.full,'lazy candidate changes first offer');samples.full+=r.full;samples.lazy+=r.lazy;samples.positive+=r.positive;}
  const out=run(scene,commands);assert.equal(out.length,checks.length);
  out.forEach((v,i)=>checks[i](v));
  for(const k of Object.keys(total))total[k]+=stats[k];
@@ -64,3 +67,5 @@ for(const name of ['synthetic','lab','starter']){
 }
 assert(total.entryHits>0&&total.holdHits>0&&total.mantles>0,'insufficient positive traversal cases');
 console.log('PASS original traversal query coverage',JSON.stringify(total));
+assert(samples.positive>0&&samples.lazy<samples.full,'no measured lazy sampling reduction');
+console.log('LAZY_MANTLE_RESULT '+JSON.stringify(samples));

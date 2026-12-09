@@ -80,6 +80,23 @@ int main(int argc,char** argv){
             }
             std::printf("]\n");
         }
+        else if(op=="M"){
+            double x,z,y,dx,dz,r,h,reach,alignment,step;q>>x>>z>>y>>dx>>dz>>r>>h>>reach>>alignment>>step;if(!q)return 2;
+            auto entries=collision::mesh_traversal_entries(s,x,z,y,dx,dz,r,h,reach,alignment);
+            std::size_t full=0,lazy=0,positive=0;bool equal=true;
+            for(const auto& e:entries){
+                std::optional<collision::MantlePlan> first,early;
+                collision::visit_mesh_mantle_plans(s,e,x,z,y,dx,dz,r,h,step,reach,[&](const auto& p){if(!first)first=p;return false;},&full);
+                collision::visit_mesh_mantle_plans(s,e,x,z,y,dx,dz,r,h,step,reach,[&](const auto& p){early=p;return true;},&lazy);
+                if(bool(first)!=bool(early))equal=false;
+                if(first&&early){
+                    ++positive;
+                    equal&=first->source==early->source&&first->toi==early->toi&&first->nx==early->nx&&first->nz==early->nz&&first->over==early->over&&first->stand.point==early->stand.point&&first->stand.normal==early->stand.normal&&first->stand.feature==early->stand.feature;
+                    for(int i=0;i<2;++i)equal&=first->hands[i].point==early->hands[i].point&&first->hands[i].normal==early->hands[i].normal&&first->hands[i].feature==early->hands[i].feature;
+                }
+            }
+            std::printf("{\"full\":%zu,\"lazy\":%zu,\"positive\":%zu,\"equal\":%d}\n",full,lazy,positive,int(equal));
+        }
         else if(op=="V"){
             // Full integrated traversal trace, including root, source identity,
             // signed surface frame and actual stored anchor points.

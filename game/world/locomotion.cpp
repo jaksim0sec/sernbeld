@@ -731,14 +731,16 @@ std::optional<MeshTraversal> mesh_latch(const Scene& s,V p,const collision::Mesh
     return attempt(a);
 }
 std::optional<MeshTraversal> mesh_mantle(const Scene& s,V p,const collision::MeshEntry& e,double dx,double dz,double min_rise,bool swimming){
-    for(const auto& plan:collision::mesh_mantle_plans(s,e,p.x,p.z,p.y,dx,dz,radius,body,min_rise,reach)){
+    std::optional<MeshTraversal> accepted;
+    collision::visit_mesh_mantle_plans(s,e,p.x,p.z,p.y,dx,dz,radius,body,min_rise,reach,[&](const auto& plan){
         MeshTraversal a;a.kind=1;a.feature=std::uint32_t(e.face+1);a.x=p.x;a.z=p.z;a.nx=plan.nx;a.nz=plan.nz;
         a.from=point(p);a.to=plan.stand.point;a.over=plan.over;a.duration=1.02+(a.to[1]-p.y)*.17;
         for(int i=0;i<2;++i)a.holds[i]=anchor(plan.hands[i]);
-        if(swimming){auto w=water_at(s,a.to[0],a.to[2]);if(w&&w->surface-a.to[1]>swim_out)continue;}
-        if(mesh_action_path(s,a))return a;
-    }
-    return {};
+        if(swimming){auto w=water_at(s,a.to[0],a.to[2]);if(w&&w->surface-a.to[1]>swim_out)return false;}
+        if(!mesh_action_path(s,a))return false;
+        accepted=a;return true;
+    });
+    return accepted;
 }
 
 std::optional<Point3> primitive_entry_via(const MeshTraversal& a,const Point3& from){

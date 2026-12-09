@@ -463,14 +463,15 @@ std::optional<ClimbFace> mesh_climb_face(const Scene& s,std::uint32_t source,dou
     }
     return best;
 }
-std::vector<MantlePlan> mesh_mantle_plans(const Scene& s,const MeshEntry& entry,double x,double z,double y,double dx,double dz,double radius,double height,double step,double reach){
+bool visit_mesh_mantle_plans(const Scene& s,const MeshEntry& entry,double x,double z,double y,double dx,double dz,double radius,double height,double step,double reach,const std::function<bool(const MantlePlan&)>& visitor,std::size_t* samples){
     auto it=std::find_if(s.mesh.sources.begin(),s.mesh.sources.end(),[&](const auto& a){return a.id==entry.source;});
-    const double len=std::hypot(dx,dz);if(len<1e-8||it==s.mesh.sources.end()||!it->support||!it->traverse)return {};
+    const double len=std::hypot(dx,dz);if(len<1e-8||it==s.mesh.sources.end()||!it->support||!it->traverse)return false;
     dx/=len;dz/=len;
     const auto k=std::size_t(it-s.mesh.sources.begin());
     double top=-inf;for(auto i:it->faces)top=std::max(top,s.mesh.faces[i].bounds[4]);
     const double over=std::min(top+.045,y+height+.045);
     auto sample=[&](double px,double pz)->std::optional<MantlePoint>{
+        if(samples)++*samples;
         std::optional<MantlePoint> best;
         for(auto i:source_faces(s,k,{px,y+step,pz,px,over,pz})){
             const auto& f=s.mesh.faces[i];if(f.normal[1]<=1e-9)continue;
@@ -482,7 +483,7 @@ std::vector<MantlePlan> mesh_mantle_plans(const Scene& s,const MeshEntry& entry,
     };
     const double walk_cos=std::cos(50*3.141592653589793/180)-1e-8;
     auto walkable=[&](const std::optional<MantlePoint>& p){return p&&p->normal[1]>=walk_cos;};
-    std::vector<MantlePlan> out;
+    unsigned offered=0;
     std::vector<double> shifts{0};
     for(double shift=.16;shift<=radius+.195+reach+1e-8;shift+=.16){shifts.push_back(shift);shifts.push_back(-shift);}
     // Preserve centre ray, bounded lateral alternatives, and offer order.
@@ -513,11 +514,16 @@ std::vector<MantlePlan> mesh_mantle_plans(const Scene& s,const MeshEntry& entry,
                 if(ok){hands=pair;break;}
             }
             if(!hands)continue;
-            out.push_back(MantlePlan{entry.source,entry.toi,entry.nx,entry.nz,stand->point[1]+.045,*stand,*hands});
-            last=d;if(out.size()>=3)break;
+            if(visitor(MantlePlan{entry.source,entry.toi,entry.nx,entry.nz,stand->point[1]+.045,*stand,*hands}))return true;
+            last=d;if(++offered>=3)break;
         }
-        if(!out.empty())break;
+        if(offered)break;
     }
+    return false;
+}
+std::vector<MantlePlan> mesh_mantle_plans(const Scene& s,const MeshEntry& entry,double x,double z,double y,double dx,double dz,double radius,double height,double step,double reach){
+    std::vector<MantlePlan> out;
+    visit_mesh_mantle_plans(s,entry,x,z,y,dx,dz,radius,height,step,reach,[&](const auto& plan){out.push_back(plan);return false;});
     return out;
 }
 std::optional<MantlePoint> mesh_traversal_support(const Scene& s,double x,double z,double maximum,double minimum){
