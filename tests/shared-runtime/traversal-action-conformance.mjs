@@ -137,18 +137,21 @@ function fullSolidCase(name,boxes,faces,startPos,moves){
  const query=cmd=>JSON.parse(execFileSync(probe,[file],{input:cmd+'\n',encoding:'utf8',maxBuffer:128*1024*1024}));
  const world=createOriginalWorld(query('dump'),{authoredTraversal:true}),p=world.player(...startPos),start=vec(p.pos);
  const cpp=query(`V ${start.join(' ')} ${+p.onGround} ${moves.length} `+moves.map(a=>a.join(' ')).join(' '));
- let first=null,maxRoot=0,jsSources=[],cppSources=[],jsKinds=[],cppKinds=[];
+ let first=null,maxRoot=0,jsSources=[],cppSources=[],jsKinds=[],cppKinds=[],pullTicks=0;
  for(const [i,m] of moves.entries()){
   p.advance(1/60,world.input(m[0],m[1],!!m[2],!!m[3]),[]);
-  const a=p.traversal,b=cpp[i].action,source=a?.surface.meshId?Number(a.surface.meshId.split(':')[1]):a?.surface.box?0x40000000+world.boxes.indexOf(a.surface.box)+1:0;
+  const a=p.traversal,b=cpp[i].action;
+  let source=a?.surface.meshId?Number(a.surface.meshId.split(':')[1]):a?.surface.box?0x40000000+world.boxes.indexOf(a.surface.box)+1:0;
+  if(a?.pull&&!source){const h=a.hands[0].point;const index=boxes.findIndex(q=>h.x>=q[0]/1000-1e-7&&h.x<=q[3]/1000+1e-7&&h.z>=q[2]/1000-1e-7&&h.z<=q[5]/1000+1e-7&&Math.abs(h.y-q[4]/1000)<1e-7);if(index>=0)source=0x40000000+index+1;}
   const js=a?{kind:kind(a),source,to:vec(a.to),holds:[...(a.hands??[]),...(a.feet??[])].map(h=>h?vec(h.point):null)}:null;
+  if(a?.pull)pullTicks++;
   if(js&&jsSources.at(-1)!==js.source)jsSources.push(js.source);if(b&&cppSources.at(-1)!==b.source)cppSources.push(b.source);
   if(js&&jsKinds.at(-1)!==js.kind)jsKinds.push(js.kind);if(b&&cppKinds.at(-1)!==b.kind)cppKinds.push(b.kind);
   const err=distance(vec(p.pos),cpp[i].root);maxRoot=Math.max(maxRoot,err);
   const same=(!js&&!b)||(js&&b&&js.kind===b.kind&&js.source===b.source&&distance(js.to,b.to)<=.002&&js.holds.every((h,j)=>!h||(b.holds[j]&&distance(h,b.holds[j])<=.002)));
   if(!first&&(!same||err>.002||+p.onGround!==cpp[i].ground))first={tick:i,err,js,cpp:b,rootJS:vec(p.pos),rootCPP:cpp[i].root,groundJS:+p.onGround,groundCPP:cpp[i].ground};
  }
- const result={name,jsSources,cppSources,jsKinds,cppKinds,maxRoot,first};
+ const result={name,jsSources,cppSources,jsKinds,cppKinds,pullTicks,maxRoot,first};
  console.log('SOLID_ACTION_RESULT '+JSON.stringify(result));return result;
 }
 const fullMoves=(n,f)=>Array.from({length:n},(_,i)=>f(i));
@@ -163,3 +166,8 @@ const meshFaces=[
 const mixed=fullSolidCase('mixed mesh-box handoff',[[550,0,6400,4550,6000,9600,1]],meshFaces,[.12,null,5.6],fullMoves(260,i=>i<18?[1,0,0,+(i===0)]:i<190?[0,-1,0,0]:i<220?[-1,0,0,0]:[0,0,0,0]));
 assert(primitive.jsKinds.includes(1)&&wall.jsKinds.includes(2)&&wall.jsKinds.includes(3)&&mixed.jsSources.includes(1)&&mixed.jsSources.includes(0x40000001),'insufficient original primitive/mixed coverage');
 assert(!primitive.first&&!wall.first&&!mixed.first,'primitive and mixed traversal parity incomplete');
+
+// Explicit grab from below an authored floating slab; no proxy wall.
+// Its top is within the original 2.32 m reach and both palms have support.
+const overhang=fullSolidCase('floating solid ledge pull',[[550,1800,4000,3200,2100,8000,0]],[],[.12,null,6],fullMoves(220,i=>[i<170?1:0,0,0,+(i===0)]));
+assert(overhang.pullTicks>0&&!overhang.first,'original overhead ledge pull parity incomplete');

@@ -156,12 +156,18 @@ bool Session::restore(const std::string& data) {
                     if(approach){Point3 p;for(double& x:p)if(!read(x))return false;a.approach=p;}
                     if(via){Point3 p;for(double& x:p)if(!read(x))return false;a.entry_via=p;}
                     for(std::size_t i=0;i<n;++i){LowerFace f;if(!(in>>f.feature))return false;for(auto* x:{&f.x,&f.z,&f.nx,&f.nz})if(!read(*x))return false;a.lower.push_back(f);}
-                    if(!(in>>tag)){return false;}
-                    if(tag!="SBLATERAL1"){in.seekg(-std::streamoff(tag.size()),std::ios::cur);if(!in)return false;tag.clear();}
-                }
+                }else{in.clear();in.seekg(pos);if(!in)return false;}
+            }
+        }
+        // Independent look-ahead: SBPLAN1 is allowed to be the last row.
+        // Do not require a later tag in a pristine non-combat session.
+        if(version=="SBSAVE5"||version=="SBSAVE6"){
+            in>>std::ws;
+            if(!in.eof()){
+                const auto pos=in.tellg();std::string tag;if(!(in>>tag))return false;
                 if(tag=="SBLATERAL1"){
                     if(!(in>>m.lateral_dir>>m.lateral_x>>m.lateral_z)||!m.lateral_dir)return false;
-                }else if(!tag.empty()){in.clear();in.seekg(pos);if(!in)return false;}
+                }else{in.clear();in.seekg(pos);if(!in)return false;}
             }
         }
         if(!valid_mesh_traversal(scene_,m)||(!m.mesh_action&&(!valid_mantle(scene_,m)||!valid_climb(scene_,m))))return false;

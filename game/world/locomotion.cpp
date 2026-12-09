@@ -831,6 +831,86 @@ std::optional<MeshTraversal> primitive_entry(const Scene& s,std::size_t index,V 
     return {};
 }
 
+
+struct Overhead {double bottom,top;std::uint32_t feature;};
+std::optional<Overhead> traversal_overhead(const Scene& s,double x,double z,double lo,double hi,double r=0){
+    std::optional<Overhead> best;
+    for(std::size_t i=0;i<s.boxes.size();++i){
+        const auto b=metres(s.boxes[i]);if(b.y0<lo||b.y0>hi)continue;
+        if(r==0?!box_inside(b,x,z):!box_touch(b,x,z,r))continue;
+        if(!best||b.y0<best->bottom)best=Overhead{b.y0,b.y1,box_traversal_flag|std::uint32_t(i+1)};
+    }
+    return best;
+}
+double traversal_stand_at(const Scene& s,double x,double z,double lo,double hi){
+    double y=-infinite;const auto terrain=terrain_at(s,x,z).height;
+    if(terrain>=lo&&terrain<=hi)y=terrain;
+    for(const auto& box:s.boxes){const auto b=metres(box);if(b.y1>=lo&&b.y1<=hi&&b.y1>y&&box_inside(b,x,z))y=b.y1;}
+    return y;
+}
+// Original traversalPull. The current shared Scene can supply authored
+// solid slab boxes; explicit analytical roof slabs are a separate geometry
+// registration adapter, not approximated by invisible new walls here.
+std::optional<MeshTraversal> traversal_pull(const Scene& s,V p,double wx,double wz,double nx,double nz,double edge,double top,const MeshTraversal* previous,double swing_y){
+    MeshTraversal a=previous?*previous:MeshTraversal{};
+    a.kind=1;a.from=point(p);a.holds={};a.previous=previous?previous->holds:std::array<MeshAnchor,4>{};
+    a.old_tilt=previous?previous->tilt:0;a.tilt=0;a.boost=false;a.pull=true;a.entry_via.reset();
+    if(!previous){a.x=wx;a.z=wz;a.nx=nx;a.nz=nz;}
+    for(int i=0;i<2;++i){
+        const double sign=i==0?-1:1,hx=wx+nx*(edge-.02)+nz*sign*.195,hz=wz+nz*(edge-.02)-nx*sign*.195;
+        auto hold=traversal_overhead(s,hx,hz,top-1.2,top+.05);
+        if(!hold||std::abs(hold->top-top)>.35)return {};
+        a.holds[i]={hold->feature,{hx,hold->top,hz},{0,1,0}};
+    }
+    if(std::max(a.holds[0].point[1],a.holds[1].point[1])-swing_y>2.32)return {};
+    if(!previous)a.feature=a.holds[0].feature;
+    a.approach=Point3{wx+nx*(edge+radius+.03),swing_y,wz+nz*(edge+radius+.03)};
+    for(int k=0;k<10;++k){
+        const double d=edge-(radius+.035)-k*.1,sx=wx+nx*d,sz=wz+nz*d;
+        const auto stand=traversal_stand_at(s,sx,sz,top-.5,top+1);
+        if(!std::isfinite(stand)||steep_ground(s,sx,sz,stand).steep||!clear_body(s,{sx,stand,sz}))continue;
+        a.to={sx,stand,sz};
+        for(double lift:{.05,.4,.75}){
+            a.over=std::max(stand,top)+lift;a.duration=1.08+(a.over-p.y)*.19;
+            if(mesh_action_path(s,a))return a;
+        }
+        return {};
+    }
+    return {};
+}
+std::optional<MeshTraversal> ledge_ahead(const Scene& s,V p,double dx,double dz){
+    for(double d=radius+.04;d<=radius+.55;d+=.05){
+        auto hit=traversal_overhead(s,p.x+dx*d,p.z+dz*d,p.y+body*.5,p.y+2.32);
+        if(!hit)continue;
+        if(hit->top-p.y>2.32)return {};
+        auto a=traversal_pull(s,p,p.x+dx*(d-.025),p.z+dz*(d-.025),-dx,-dz,0,hit->top,nullptr,p.y);
+        if(!a)return {};
+        a->approach=point(p);
+        return mesh_action_path(s,*a)?a:std::nullopt;
+    }
+    return {};
+}
+struct OverhangPlan {bool blocked=false;std::optional<double> approach;std::optional<MeshTraversal> action;};
+OverhangPlan primitive_overhang(const Scene& s,const MeshTraversal& old){
+    const auto p=old.to;const double head=p[1]+body;
+    auto under=traversal_overhead(s,p[0],p[2],head-.01,head+.30+.15,radius);
+    if(!under)return {};
+    if(under->bottom-head>.06)return {false,under->bottom-head-.02,{}};
+    const double wx=old.x,wz=old.z,nx=old.nx,nz=old.nz;
+    double edge=-1,top=under->top,low=under->bottom;
+    for(double d=.05;d<=1.05+.051;d+=.05){
+        auto hit=traversal_overhead(s,wx+nx*d,wz+nz*d,under->bottom-.5,under->bottom+1.2);
+        if(!hit)break;
+        edge=d;top=hit->top;
+        for(double side:{-radius,radius})if(auto h=traversal_overhead(s,wx+nx*d+nz*side,wz+nz*d-nx*side,under->bottom-.5,under->bottom+1.2))low=std::min(low,h->bottom);
+        low=std::min(low,hit->bottom);
+    }
+    if(edge<0||edge>1.05)return {true,{},{}};
+    double lo=edge,hi=edge+.05;
+    for(int i=0;i<8;++i){const auto mid=(lo+hi)/2;if(traversal_overhead(s,wx+nx*mid,wz+nz*mid,under->bottom-.5,under->bottom+1.2)){lo=mid;edge=mid;}else hi=mid;}
+    return {false,{},traversal_pull(s,v3(p),wx,wz,nx,nz,edge,top,&old,std::min(p[1],low-body-.03))};
+}
+
 void project_mesh_action(Locomotion& m,const MeshTraversal& a,unsigned elapsed){
     const auto tag=mesh_flag|a.feature;
     if(a.kind==1||a.kind==4){
@@ -842,7 +922,7 @@ void project_mesh_action(Locomotion& m,const MeshTraversal& a,unsigned elapsed){
     }
 }
 void commit_mesh_action(Locomotion& m,MeshTraversal a){
-    if(!m.mesh_action||a.kind==1||a.kind==4||a.feature==terrain_traversal_feature||box_traversal_feature(a.feature))m.clear_lateral();
+    if(!m.mesh_action)m.clear_lateral();
     m.x=quant(a.from[0]);m.y=quant(a.from[1]);m.z=quant(a.from[2]);
     m.vx=m.vy=m.vz=0;m.ground=m.swimming=m.sliding=false;m.grab=0;m.continuous.reset();
     project_mesh_action(m,a,0);m.mesh_action=std::move(a);
@@ -884,6 +964,12 @@ bool mesh_entry(const Scene& s,Locomotion& m,V p,double dx,double dz,bool automa
                 a.tilt=std::atan(1/g);a.to={foot[0]+a.nx*wall_gap,y,foot[2]+a.nz*wall_gap};
                 if(mesh_contacts_at(s,a,1)&&mesh_action_path(s,a)){commit_mesh_action(m,a);return true;}
             }
+        }
+    }
+    if(!automatic&&!mantle_only){
+        if(auto a=ledge_ahead(s,p,dx,dz)){
+            if(m.swimming){auto w=water_at(s,a->to[0],a->to[2]);if(w&&w->surface-a->to[1]>swim_out)return false;}
+            commit_mesh_action(m,*a);return true;
         }
     }
     return false;
@@ -1014,7 +1100,10 @@ std::optional<MeshTraversal> primitive_next(const Scene& s,const MeshTraversal& 
                 if(auto m=primitive_mantle(s,a,v3(p),&old,true);m&&m->to[1]-p[1]<=1.53)return m;}
         }
     }
-    const double rise=boost?.45:.30;auto to=p;to[1]+=rise;
+    auto overhead=primitive_overhang(s,old);
+    if(overhead.action)return overhead.action;
+    if(overhead.blocked)return {};
+    const double max_rise=boost?.45:.30,rise=std::min(max_rise,overhead.approach.value_or(max_rise));auto to=p;to[1]+=rise;
     auto direct=primitive_climb_step(s,old,old,to,boost);
     auto next=direct?std::nullopt:primitive_handoff(s,old);
     auto frame=next?*next:old;
@@ -1072,14 +1161,13 @@ void advance_mesh_action(const Scene& s,Locomotion& m,Move cmd){
     const double dx=cmd.x/1000.,dz=-cmd.z/1000.,up=-(dx*a.nx+dz*a.nz),side=dx*a.nz-dz*a.nx;
     const double mag=std::min(1.,std::hypot(dx,dz));
     if(mag<=.24){m.auto_suppressed=false;m.auto_retry=0;}
+    // Original Player.climbSide remains until the command changes or the
+    // complete traversal ends, including mesh-to-box handoff and crest.
+    const double held=std::hypot(double(m.lateral_x),double(m.lateral_z));
+    const double actual=std::hypot(double(cmd.x),double(cmd.z));
+    if(m.lateral_dir&&(mag<.35||!held||!actual||
+       (double(m.lateral_x)*cmd.x+double(m.lateral_z)*cmd.z)/(held*actual)<.87))m.clear_lateral();
     if(climbing){
-        // Original Player.climbSide: the initial lateral direction is
-        // retained while the same command is held, even if the next facet
-        // rotates the local surface frame relative to that command.
-        const double held=std::hypot(double(m.lateral_x),double(m.lateral_z));
-        const double actual=std::hypot(double(cmd.x),double(cmd.z));
-        if(m.lateral_dir&&(mag<.35||!held||!actual||
-           (double(m.lateral_x)*cmd.x+double(m.lateral_z)*cmd.z)/(held*actual)<.87))m.clear_lateral();
         if(a.feature!=terrain_traversal_feature&&!box_traversal_feature(a.feature)&&!m.lateral_dir&&std::abs(side)>.35&&std::abs(side)>std::abs(up)&&std::abs(up)<.20){
             m.lateral_dir=side>0?1:-1;m.lateral_x=cmd.x;m.lateral_z=cmd.z;
         }
@@ -1107,7 +1195,7 @@ void advance_mesh_action(const Scene& s,Locomotion& m,Move cmd){
         auto next=mesh_next(s,a,true);m.climb_drain=0;
         if(next){m.stamina-=960;commit_mesh_action(m,*next);return;}
     }
-    auto lateral=[&](int dir)->std::optional<MeshTraversal>{for(double stride:{.30,.16,.09}){if(auto step=mesh_side_step(s,a,0,dir*stride,dir))return step;if(box_traversal_feature(a.feature))break;}return {};};
+    auto lateral=[&](int dir)->std::optional<MeshTraversal>{for(double stride:{.30,.16,.09}){if(auto step=mesh_side_step(s,a,0,dir*stride,dir))return step;if(box_traversal_feature(a.feature)||a.feature==terrain_traversal_feature)break;}return {};};
     const double vertical=std::abs(up)>.20?up:0;
     auto vert=[&]()->std::optional<MeshTraversal>{return vertical>0?mesh_next(s,a,false):mesh_side_step(s,a,-.30,0,a.moving==0?1:-1);};
     std::optional<MeshTraversal> next;
@@ -1285,7 +1373,7 @@ bool valid_climb(const Scene& s,const Locomotion& m){
 }
 bool valid_mesh_traversal(const Scene& s,const Locomotion& m){
     if(m.auto_retry>8||m.lateral_dir< -1||m.lateral_dir>1||std::abs(std::int64_t(m.lateral_x))>1000||std::abs(std::int64_t(m.lateral_z))>1000)return false;
-    if(m.lateral_dir){if(!m.mesh_action||m.mesh_action->feature==terrain_traversal_feature||box_traversal_feature(m.mesh_action->feature)||(m.mesh_action->kind!=2&&m.mesh_action->kind!=3)||std::hypot(double(m.lateral_x),double(m.lateral_z))<350)return false;}
+    if(m.lateral_dir){if(!m.mesh_action||m.mesh_action->feature==terrain_traversal_feature||std::hypot(double(m.lateral_x),double(m.lateral_z))<350)return false;}
     else if(m.lateral_x||m.lateral_z)return false;
     if(!m.mesh_action)return true;
     const auto& a=*m.mesh_action;const auto source=surface_key(s,a.feature);
@@ -1293,7 +1381,7 @@ bool valid_mesh_traversal(const Scene& s,const Locomotion& m){
     if((!terrain&&!primitive&&(!source||!s.mesh.faces[a.feature-1].traverse||!s.mesh.faces[a.feature-1].support))||(primitive&&!primitive->climbable&&!a.pull)||(terrain&&a.kind==1)||a.kind<1||a.kind>4||a.moving>1||m.ground||m.swimming||m.sliding||m.vx||m.vy||m.vz||m.grab||m.continuous||m.climb_drain<0||m.climb_drain>48)return false;
     for(double n:{a.x,a.z,a.nx,a.nz,a.along,a.tilt,a.old_tilt,a.over,a.duration})if(!std::isfinite(n))return false;
     for(auto p:{a.from,a.to})for(double n:p)if(!std::isfinite(n)||std::abs(n)>bound)return false;
-    if(std::abs(a.x)>bound||std::abs(a.z)>bound||std::abs(std::hypot(a.nx,a.nz)-1)>1e-6||std::abs(a.along)>4||std::abs(a.tilt)>1.6||std::abs(a.old_tilt)>1.6||std::abs(a.over)>bound+2||distance3(a.from,a.to)>3.1)return false;
+    if(std::abs(a.x)>bound||std::abs(a.z)>bound||std::abs(std::hypot(a.nx,a.nz)-1)>1e-6||std::abs(a.along)>4||std::abs(a.tilt)>1.6||std::abs(a.old_tilt)>1.6||std::abs(a.over)>bound+2||distance3(a.from,a.to)>(a.pull?4.5:3.1))return false;
     const bool climbing=a.kind==2||a.kind==3;
     if(a.lower.size()>s.boxes.size()||(!primitive&&!a.lower.empty())||(!primitive&&(a.approach||a.entry_via||a.pull)))return false;
     for(const auto& low:a.lower){
@@ -1305,9 +1393,15 @@ bool valid_mesh_traversal(const Scene& s,const Locomotion& m){
     }
     if(a.entry_via&&(a.kind!=1&&a.kind!=2))return false;
     if(a.approach&&a.kind!=1)return false;
-    if(a.pull)return false; // Overhead source adapter is a separate increment.
-    const double duration=a.kind==1?1.02+(a.to[1]-a.from[1])*.17:a.kind==2?.30:a.kind==3?(a.boost?.34:.46):terrain&&!a.lift_first?.56:.72;
-    if(a.duration!=duration||duration<=0||duration>1.4||(!climbing&&m.climb_drain))return false;
+    if(a.pull){
+        if(a.kind!=1||!a.approach||a.entry_via||!primitive||a.over<a.to[1]||a.over-a.from[1]>3.4)return false;
+        if(!a.holds[0].feature||!a.holds[1].feature)return false;
+        const auto high=std::max(a.holds[0].point[1],a.holds[1].point[1]);
+        if(high-(*a.approach)[1]>2.32+1e-8||a.over>std::max(high,a.to[1])+.75+1e-8)return false;
+        for(int i=0;i<2;++i)if(!traversal_box(s,a.holds[i].feature)||a.holds[i].normal!=Point3{0,1,0})return false;
+    }
+    const double duration=a.kind==1?(a.pull?1.08+(a.over-a.from[1])*.19:1.02+(a.to[1]-a.from[1])*.17):a.kind==2?.30:a.kind==3?(a.boost?.34:.46):terrain&&!a.lift_first?.56:.72;
+    if(a.duration!=duration||duration<=0||duration>(a.pull?1.73:1.4)||(!climbing&&m.climb_drain))return false;
     for(int i=0;i<4;++i){
         if((a.holds[i].feature&&(a.holds[i].feature==terrain_traversal_feature)!=terrain)||(a.previous[i].feature&&(a.previous[i].feature==terrain_traversal_feature)!=terrain))return false;
         if(!anchor_valid(s,a.holds[i],climbing||primitive?0:source)||!anchor_valid(s,a.previous[i],0))return false;

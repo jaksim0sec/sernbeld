@@ -46,5 +46,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T2: verify new primitive/mixed full source actions and exact save/Native-WASM replay. Inspect held-lateral CI and resolve any actual first divergence. Implement source overhead pull and resumable query budget; preserve 7 verified source traversal cases, 540 ordinary routes, ordered collision and performance. Physics first, original input semantics next, common camera after gameplay states; Android Nova verification open."
+  "next": "SHARED-001/T2: be859fd all 7 CI jobs PASS (terrain/lateral, Android equipped casts). Inspect latest primitive/mixed/overhead source traces and SBPLAN1 EOF/replay verification, resolve first real mismatch. Complete original query-budget/memo resumability and remaining actual source geometry registration/performance checks. Physics first, restore original input semantics next, defer final unified camera until related gameplay states are available. Preserve all earlier gates."
 }

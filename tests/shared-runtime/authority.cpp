@@ -557,6 +557,19 @@ int main(int argc,char** argv) {
         landed|=climber.movement().ground&&climber.find(1)->y==650;
     }
     CHECK(mantle&&landed);std::cout<<"PASS T2 mantle "<<climber.save();
+    Scene overhead=scene;overhead.content=std::string(64,'9');overhead.boxes={{550,1800,4000,3200,2100,8000,false}};
+    overhead.spawn_x=120;
+    Session pull(overhead,42,91);bool pullReplay=false;
+    for(int i=0;i<220&&!pullReplay;++i){
+        CHECK(pull.step({1,pull.tick(),1000,0,false,i==0})==Result::accepted);
+        if(pull.movement().mesh_action&&pull.movement().mesh_action->pull){
+            auto save=pull.save();CHECK(save.find("SBPLAN1 ")!=std::string::npos);
+            Session re(overhead,0,0);CHECK(re.restore(save)&&re.save()==save);
+            for(int j=0;j<90;++j){CHECK(re.step({1,re.tick(),1000,0,false})==Result::accepted);CHECK(pull.step({1,pull.tick(),1000,0,false})==Result::accepted);CHECK(re.save()==pull.save());}
+            CHECK(re.movement().ground&&re.find(1)->y==2100);pullReplay=true;
+        }
+    }
+    CHECK(pullReplay);std::cout<<"PASS overhead pull exact save replay "<<pull.save();
     Scene blocked=ledge;blocked.boxes.push_back({400,1800,4000,2000,2000,8000,false});
     Session denied(blocked,42,91);for(int i=0;i<120;++i){CHECK(denied.step({1,denied.tick(),1000,0,false})==Result::accepted);CHECK(!denied.movement().mantle.source);}
     // Steep support cannot grant a standing/jumping state.
