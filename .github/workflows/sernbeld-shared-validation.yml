@@ -217,3 +217,43 @@ jobs:
         with:
           name: shared-authority-android-emulator-evidence
           path: native/shared-runtime/build/authority-android-smoke.txt
+
+  collision-conformance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node content/worlds/prepare-authority.mjs
+      - run: node content/worlds/prepare-motion-lab.mjs
+      - run: node content/worlds/prepare-starter.mjs
+      - name: Build full authority and collision probe
+        run: |
+          cmake -S . -B native/shared-runtime/build/collision-native -DCMAKE_BUILD_TYPE=Release
+          cmake --build native/shared-runtime/build/collision-native --target collision_probe --parallel
+      - name: Independent collision regression and timing
+        run: |
+          set -euo pipefail
+          b=native/shared-runtime/build/collision-native
+          c++ -std=c++17 -O2 -I. -fno-fast-math -ffp-contract=off tests/shared-runtime/collision-regression.cpp "$b/libsernbeld_authority.a" -o "$b/collision_regression"
+          "$b/collision_regression" | tee "$b/regression.txt"
+      - name: Original WorldCollision and Player comparison
+        run: |
+          set -uo pipefail
+          b=native/shared-runtime/build/collision-native
+          c=native/shared-runtime/build/authority-content
+          status=0
+          for seed in 0x5eed1234 0x51a7e 0x9e3779b9; do
+            SB_SEED="$seed" SB_QUERIES=20000 node tests/shared-runtime/world-collision-conformance.mjs "$b/collision_probe" "$c" 2>&1 | tee "$b/query-$seed.txt" || status=1
+          done
+          for seed in 0x51a7e 0x5eed1234 0x9e3779b9; do
+            SB_SEED="$seed" SB_ROUTES=60 node tests/shared-runtime/locomotion-conformance.mjs "$b/collision_probe" "$c" 2>&1 | tee "$b/trajectory-$seed.txt" || status=1
+          done
+          exit "$status"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shared-collision-conformance-evidence
+          path: native/shared-runtime/build/collision-native/*.txt
