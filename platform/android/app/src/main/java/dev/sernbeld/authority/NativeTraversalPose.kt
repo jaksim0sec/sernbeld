@@ -18,10 +18,10 @@ internal class NativeTraversalPose private constructor(private val v:DoubleArray
     val moving=v[6].toInt()
     private val previous=(0..3).any{v[49+7*it]!=0.0}
     private val pull=v[7]!=0.0
-    data class Hold(val point:DoubleArray,val normal:DoubleArray,val lip:Double)
+    data class Hold(val point:DoubleArray,val normal:DoubleArray,val lip:Double,val surfacePoint:DoubleArray=point)
     data class Contact(val hold:Hold,val weight:Double)
     data class Tread(val floor:Double,val guarded:Boolean,val low:Boolean,val shoulder:Boolean,val waist:Boolean,val sloped:Boolean)
-    data class Plant(val ankle:DoubleArray,val weight:Double,val blend:Double,val arc:Double,val guarded:Boolean)
+    data class Plant(val ankle:DoubleArray,val weight:Double,val blend:Double,val arc:Double,val guarded:Boolean,val minFlex:Double=0.0)
     private fun hold(i:Int,old:Boolean):Hold?{
         val at=15+i*7+(if(old)28 else 0)
         if(v[at+6]==0.0)return null
@@ -88,7 +88,7 @@ internal class NativeTraversalPose private constructor(private val v:DoubleArray
     private fun swing(a:Hold,b:Hold,u:Double,clearance:Double):Hold{
         val n=m.unit(m.add(a.normal,m.add(b.normal,a.normal,-1.0),u))
         val p=m.add(a.point,m.add(b.point,a.point,-1.0),u)
-        return Hold(m.add(p,n,sin(u*PI)*clearance),n,a.lip*(1-u)+b.lip*u)
+        return Hold(m.add(p,n,sin(u*PI)*clearance),n,a.lip*(1-u)+b.lip*u,p)
     }
     fun contact(i:Int):Contact?{
         require(i in 0..3)
@@ -141,7 +141,7 @@ internal class NativeTraversalPose private constructor(private val v:DoubleArray
             p[1]+=lift*(max(a[1],b[1])+.13-p[1])*(1-lower)
             if(tread.guarded||tread.waist)p[1]=min(p[1],hipY-.14)
             else if(tread.sloped)p[1]=min(p[1],hipY-.07)
-            return Plant(p,1.0,1.0,0.0,true)
+            return Plant(p,1.0,1.0,0.0,true,if(tread.guarded)24*m.ease(.03,.25,lift)*(1-lower) else 0.0)
         }
         val u=phase(.64+side*.10,.86+side*.105)
         if(u<=0)return null

@@ -40,6 +40,41 @@ internal object NativeContactFit {
         val lo=max(abs(l1-l2)+.005,sqrt(max(0.0,l1*l1+l2*l2+2*l1*l2*cos(flex))))
         return d.coerceIn(min(lo,hi),hi)
     }
+    data class Support(val hip:DoubleArray,val ankle:DoubleArray,val surface:DoubleArray,val normal:DoubleArray,val upper:Double,val lower:Double,val weight:Double)
+    data class LegFit(val lean:Double,val drop:Double)
+    fun legFit(supports:List<Support>,shoulders:DoubleArray,across:DoubleArray):LegFit{
+        var drop=0.0
+        fun clear(angle:Double):Boolean{
+            val q=axisAngle(across,-angle)
+            fun hip(s:Support)=m.add(shoulders,m.rotate(q,m.add(s.hip,shoulders,-1.0)))
+            drop=0.0
+            if(angle>0)for(s in supports){
+                val p=hip(s);val reach=s.upper+s.lower+.004
+                val dx=p[0]-s.ankle[0];val dz=p[2]-s.ankle[2]
+                val yReach=sqrt(max(0.0,reach*reach-dx*dx-dz*dz))
+                drop=max(drop,min(.095,p[1]-s.ankle[1]-yReach)*s.weight)
+            }
+            return supports.all{s->
+                val p=hip(s);p[1]-=drop
+                val delta=m.add(s.ankle,p,-1.0);val distance=m.norm(delta).coerceIn(.001,s.upper+s.lower-.001)
+                val dir=m.unit(delta);val pole=m.unit(m.cross(across,dir))
+                val along=(distance*distance+s.upper*s.upper-s.lower*s.lower)/(2*distance)
+                val knee=m.add(m.add(p,dir,along),pole,sqrt(max(0.0,s.upper*s.upper-along*along)))
+                m.dot(m.add(knee,s.surface,-1.0),s.normal)>=.035*s.weight-.12*(1-s.weight)
+            }
+        }
+        var lean=0.0
+        if(!clear(0.0)){var hi=.36;repeat(7){val mid=(lean+hi)*.5;if(clear(mid))hi=mid else lean=mid};lean=hi;clear(lean)}
+        return LegFit(lean,drop)
+    }
+    fun guidePole(prior:DoubleArray?,pole:DoubleArray,dir:DoubleArray,dt:Double):DoubleArray{
+        if(prior==null)return pole
+        val p=m.add(prior,dir,-m.dot(prior,dir))
+        if(m.dot(p,p)<1e-8)return pole
+        val normal=m.unit(p)
+        val angle=atan2(m.dot(dir,m.cross(normal,pole)),m.dot(normal,pole))
+        return m.rotate(axisAngle(dir,angle.coerceIn(-10*dt,10*dt)),normal)
+    }
     fun hingeAngle(a:Double,b:Double,c:Double,lengthSq:Double,distance:Double,lo:Double,hi:Double,authored:Double):Double{
         val wanted=(distance*distance-lengthSq)*.5-c
         val radius=hypot(a,b);val center=atan2(b,a)
