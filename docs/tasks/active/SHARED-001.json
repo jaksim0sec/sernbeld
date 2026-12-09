@@ -46,5 +46,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T2: inspect terrain/held-lateral full original Player oracle and Native/WASM replay, resolve first observed mismatch. Complete original mixed primitive/mesh and overhead traversal plus bounded search memo; preserve all verified prior gates and Android cast-save check. Physics first, original input semantics next, final common camera after gameplay states per user."
+  "next": "SHARED-001/T2: verify new primitive/mixed full source actions and exact save/Native-WASM replay. Inspect held-lateral CI and resolve any actual first divergence. Implement source overhead pull and resumable query budget; preserve 7 verified source traversal cases, 540 ordinary routes, ordered collision and performance. Physics first, original input semantics next, common camera after gameplay states; Android Nova verification open."
 }

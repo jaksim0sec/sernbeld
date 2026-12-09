@@ -42,6 +42,15 @@ std::string Session::save() const {
         }
         o<<"\n";
     }
+    if(m.mesh_action){
+        const auto& a=*m.mesh_action;
+        if(a.approach||a.entry_via||!a.lower.empty()||a.pull){
+            o<<"SBPLAN1 "<<bool(a.approach)<<" "<<bool(a.entry_via)<<" "<<a.pull<<" "<<a.lower.size();
+            for(const auto* v:{&a.approach,&a.entry_via})if(*v)for(double x:**v)o<<" "<<motion_bits(x);
+            for(const auto& f:a.lower){o<<" "<<f.feature;for(double x:{f.x,f.z,f.nx,f.nz})o<<" "<<motion_bits(x);}
+            o<<"\n";
+        }
+    }
     if(m.lateral_dir)o<<"SBLATERAL1 "<<m.lateral_dir<<" "<<m.lateral_x<<" "<<m.lateral_z<<"\n";
     dodge_.write(o);
     vitals_.write(o);
@@ -139,9 +148,20 @@ bool Session::restore(const std::string& data) {
             in>>std::ws;
             if(!in.eof()){
                 const auto pos=in.tellg();std::string tag;if(!(in>>tag))return false;
+                if(tag=="SBPLAN1"){
+                    if(!m.mesh_action)return false;
+                    auto& a=*m.mesh_action;bool approach=false,via=false;std::size_t n=0;
+                    if(!(in>>approach>>via>>a.pull>>n)||n>scene_.boxes.size()||(!approach&&!via&&!a.pull&&!n))return false;
+                    auto read=[&](double& x){std::uint64_t b;if(!(in>>b))return false;x=motion_value(b);return true;};
+                    if(approach){Point3 p;for(double& x:p)if(!read(x))return false;a.approach=p;}
+                    if(via){Point3 p;for(double& x:p)if(!read(x))return false;a.entry_via=p;}
+                    for(std::size_t i=0;i<n;++i){LowerFace f;if(!(in>>f.feature))return false;for(auto* x:{&f.x,&f.z,&f.nx,&f.nz})if(!read(*x))return false;a.lower.push_back(f);}
+                    if(!(in>>tag)){return false;}
+                    if(tag!="SBLATERAL1"){in.seekg(-std::streamoff(tag.size()),std::ios::cur);if(!in)return false;tag.clear();}
+                }
                 if(tag=="SBLATERAL1"){
                     if(!(in>>m.lateral_dir>>m.lateral_x>>m.lateral_z)||!m.lateral_dir)return false;
-                }else{in.clear();in.seekg(pos);if(!in)return false;}
+                }else if(!tag.empty()){in.clear();in.seekg(pos);if(!in)return false;}
             }
         }
         if(!valid_mesh_traversal(scene_,m)||(!m.mesh_action&&(!valid_mantle(scene_,m)||!valid_climb(scene_,m))))return false;

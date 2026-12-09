@@ -128,3 +128,38 @@ assert.equal(failures,0,'full source traversal parity remains incomplete');
  console.log('LATERAL_ACTION_RESULT '+JSON.stringify({jsHeld,cppHeld,curvedSteps,maxRoot,first}));
  assert(jsHeld>0&&cppHeld>0&&!first,'original held-lateral traversal parity incomplete');
 }
+
+// Original axis-aligned primitive actions and a mixed mesh-to-box seam.
+// The synthetic geometry is registered in both engines, with authored policy.
+function fullSolidCase(name,boxes,faces,startPos,moves){
+ const dir=mkdtempSync(join(tmpdir(),'sb-solid-')),file=join(dir,'scene.txt');
+ writeFileSync(file,[`SBSCENE6 ${'a'.repeat(64)} 64 ${boxes.length}`,...boxes.map(b=>b.join(' ')),'-20000 -20000 20000 3 3','0 0 0 0 0 0 0 0 0','0','0 6000 0',String(faces.length),...faces.map(f=>f.join(' '))].join('\n')+'\n');
+ const query=cmd=>JSON.parse(execFileSync(probe,[file],{input:cmd+'\n',encoding:'utf8',maxBuffer:128*1024*1024}));
+ const world=createOriginalWorld(query('dump'),{authoredTraversal:true}),p=world.player(...startPos),start=vec(p.pos);
+ const cpp=query(`V ${start.join(' ')} ${+p.onGround} ${moves.length} `+moves.map(a=>a.join(' ')).join(' '));
+ let first=null,maxRoot=0,jsSources=[],cppSources=[],jsKinds=[],cppKinds=[];
+ for(const [i,m] of moves.entries()){
+  p.advance(1/60,world.input(m[0],m[1],!!m[2],!!m[3]),[]);
+  const a=p.traversal,b=cpp[i].action,source=a?.surface.meshId?Number(a.surface.meshId.split(':')[1]):a?.surface.box?0x40000000+world.boxes.indexOf(a.surface.box)+1:0;
+  const js=a?{kind:kind(a),source,to:vec(a.to),holds:[...(a.hands??[]),...(a.feet??[])].map(h=>h?vec(h.point):null)}:null;
+  if(js&&jsSources.at(-1)!==js.source)jsSources.push(js.source);if(b&&cppSources.at(-1)!==b.source)cppSources.push(b.source);
+  if(js&&jsKinds.at(-1)!==js.kind)jsKinds.push(js.kind);if(b&&cppKinds.at(-1)!==b.kind)cppKinds.push(b.kind);
+  const err=distance(vec(p.pos),cpp[i].root);maxRoot=Math.max(maxRoot,err);
+  const same=(!js&&!b)||(js&&b&&js.kind===b.kind&&js.source===b.source&&distance(js.to,b.to)<=.002&&js.holds.every((h,j)=>!h||(b.holds[j]&&distance(h,b.holds[j])<=.002)));
+  if(!first&&(!same||err>.002||+p.onGround!==cpp[i].ground))first={tick:i,err,js,cpp:b,rootJS:vec(p.pos),rootCPP:cpp[i].root,groundJS:+p.onGround,groundCPP:cpp[i].ground};
+ }
+ const result={name,jsSources,cppSources,jsKinds,cppKinds,maxRoot,first};
+ console.log('SOLID_ACTION_RESULT '+JSON.stringify(result));return result;
+}
+const fullMoves=(n,f)=>Array.from({length:n},(_,i)=>f(i));
+const primitive=fullSolidCase('primitive mantle',[[550,0,4500,1750,650,7500,1]],[],[0,null,6],fullMoves(180,i=>[i<120?1:0,0,0,0]));
+const wall=fullSolidCase('primitive wall climb and crest',[[550,0,4500,4550,6000,7500,1]],[],[.12,null,6],fullMoves(660,i=>[i<600?1:0,0,0,+(i===0)]));
+const meshFaces=[
+ [1,1,1,550,0,4000,550,0,6400,550,6000,4000],
+ [1,1,1,550,6000,4000,550,0,6400,550,6000,6400],
+ [1,1,1,550,6000,4000,550,6000,6400,4550,6000,4000],
+ [1,1,1,4550,6000,4000,550,6000,6400,4550,6000,6400]
+];
+const mixed=fullSolidCase('mixed mesh-box handoff',[[550,0,6400,4550,6000,9600,1]],meshFaces,[.12,null,5.6],fullMoves(260,i=>i<18?[1,0,0,+(i===0)]:i<190?[0,-1,0,0]:i<220?[-1,0,0,0]:[0,0,0,0]));
+assert(primitive.jsKinds.includes(1)&&wall.jsKinds.includes(2)&&wall.jsKinds.includes(3)&&mixed.jsSources.includes(1)&&mixed.jsSources.includes(0x40000001),'insufficient original primitive/mixed coverage');
+assert(!primitive.first&&!wall.first&&!mixed.first,'primitive and mixed traversal parity incomplete');

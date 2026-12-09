@@ -24,10 +24,13 @@ struct Climb {
 // Reserved outside the bounded triangle index space. The scene content
 // identity binds the immutable terrain geometry, not a synthetic triangle.
 constexpr std::uint32_t terrain_traversal_feature=0x7fffffffu;
+constexpr std::uint32_t box_traversal_flag=0x40000000u;
+inline bool box_traversal_feature(std::uint32_t id){return (id&0xc0000000u)==box_traversal_flag&&id!=terrain_traversal_feature;}
 struct MeshAnchor {
     std::uint32_t feature=0; // one-based triangle index, terrain sentinel, or zero
     Point3 point{},normal{};
 };
+struct LowerFace {std::uint32_t feature=0;double x=0,z=0,nx=0,nz=0;};
 struct MeshTraversal {
     // 1 mantle, 2 latch, 3 climb, 4 crest.
     unsigned kind=0,moving=0;
@@ -36,6 +39,10 @@ struct MeshTraversal {
     double x=0,z=0,nx=0,nz=0,along=0,tilt=0,old_tilt=0,over=0,duration=0;
     Point3 from{},to{};
     std::array<MeshAnchor,4> holds{},previous{};
+    // Source primitive corner entry and stacked-face handoff metadata.
+    std::optional<Point3> approach,entry_via;
+    std::vector<LowerFace> lower;
+    bool pull=false;
 };
 struct Locomotion {
     std::int64_t x=0,y=0,z=6000000,vx=0,vy=0,vz=0;

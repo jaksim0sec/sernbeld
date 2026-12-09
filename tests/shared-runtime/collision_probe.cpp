@@ -96,7 +96,7 @@ int main(int argc,char** argv){
                 if(!m.mesh_action)std::printf("null");
                 else{
                     const auto& a=*m.mesh_action;auto f=traversal_frame(s,m);
-                    std::printf("{\"kind\":%u,\"source\":%u,\"phase\":%.17g,\"nx\":%.17g,\"nz\":%.17g,\"along\":%.17g,\"tilt\":%.17g,\"to\":",a.kind,a.feature==terrain_traversal_feature?0u:s.mesh.faces[a.feature-1].source,f.phase,a.nx,a.nz,a.along,a.tilt);
+                    std::printf("{\"kind\":%u,\"source\":%u,\"phase\":%.17g,\"nx\":%.17g,\"nz\":%.17g,\"along\":%.17g,\"tilt\":%.17g,\"to\":",a.kind,a.feature==terrain_traversal_feature?0u:box_traversal_feature(a.feature)?a.feature:s.mesh.faces[a.feature-1].source,f.phase,a.nx,a.nz,a.along,a.tilt);
                     print_point(a.to);std::printf(",\"holds\":[");
                     for(int j=0;j<4;++j){if(j)std::printf(",");const auto& h=a.holds[j];if(!h.feature)std::printf("null");else print_point(h.point);}
                     std::printf("]}");
