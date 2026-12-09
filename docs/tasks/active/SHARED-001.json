@@ -46,5 +46,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T2: physics/traversal first per user; verify terrain action and exact save replay on latest CI, resolve first source mismatch, complete original mixed-shape/overhead and held-lateral/memo. Android emulator Nova gate remains open after Maven 429 and fixed duplicate Java variable. Restore original input semantics after physics; defer final common camera policy until relevant combat/swim/climb gameplay states available, preserve all camera/pose gates. Keep 540 routes, 6 full mesh routes, ordered collision, Native/WASM and performance evidence."
+  "next": "SHARED-001/T2: inspect terrain/held-lateral full original Player oracle and Native/WASM replay, resolve first observed mismatch. Complete original mixed primitive/mesh and overhead traversal plus bounded search memo; preserve all verified prior gates and Android cast-save check. Physics first, original input semantics next, final common camera after gameplay states per user."
 }

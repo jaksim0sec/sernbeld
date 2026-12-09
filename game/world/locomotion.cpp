@@ -687,6 +687,7 @@ void project_mesh_action(Locomotion& m,const MeshTraversal& a,unsigned elapsed){
     }
 }
 void commit_mesh_action(Locomotion& m,MeshTraversal a){
+    if(!m.mesh_action||a.kind==1||a.kind==4||a.feature==terrain_traversal_feature)m.clear_lateral();
     m.x=quant(a.from[0]);m.y=quant(a.from[1]);m.z=quant(a.from[2]);
     m.vx=m.vy=m.vz=0;m.ground=m.swimming=m.sliding=false;m.grab=0;m.continuous.reset();
     project_mesh_action(m,a,0);m.mesh_action=std::move(a);
@@ -858,22 +859,34 @@ void advance_mesh_action(const Scene& s,Locomotion& m,Move cmd){
     auto a=*m.mesh_action;const bool climbing=a.kind==2||a.kind==3;
     unsigned elapsed=climbing?m.climb.elapsed:m.mantle.elapsed;
     const double dx=cmd.x/1000.,dz=-cmd.z/1000.,up=-(dx*a.nx+dz*a.nz),side=dx*a.nz-dz*a.nx;
+    const double mag=std::min(1.,std::hypot(dx,dz));
+    if(mag<=.24){m.auto_suppressed=false;m.auto_retry=0;}
     if(climbing){
+        // Original Player.climbSide: the initial lateral direction is
+        // retained while the same command is held, even if the next facet
+        // rotates the local surface frame relative to that command.
+        const double held=std::hypot(double(m.lateral_x),double(m.lateral_z));
+        const double actual=std::hypot(double(cmd.x),double(cmd.z));
+        if(m.lateral_dir&&(mag<.35||!held||!actual||
+           (double(m.lateral_x)*cmd.x+double(m.lateral_z)*cmd.z)/(held*actual)<.87))m.clear_lateral();
+        if(a.feature!=terrain_traversal_feature&&!m.lateral_dir&&std::abs(side)>.35&&std::abs(side)>std::abs(up)&&std::abs(up)<.20){
+            m.lateral_dir=side>0?1:-1;m.lateral_x=cmd.x;m.lateral_z=cmd.z;
+        }
         if(cmd.jump)m.climb_drain=47;else if(m.climb_drain>0)--m.climb_drain;
         m.stamina=std::max(0,m.stamina-13);m.wait=48;if(!m.stamina)m.exhausted=true;
-        if((up<-.65&&-up>std::abs(side)&&!m.climb_drain&&!(a.boost&&elapsed*dt<a.duration))||m.exhausted){
+        if((!m.lateral_dir&&up<-.65&&-up>std::abs(side)&&!m.climb_drain&&!(a.boost&&elapsed*dt<a.duration))||m.exhausted){
             if(!m.exhausted)m.auto_suppressed=true;
-            m.mesh_action.reset();m.climb={};m.climb_drain=0;m.vx=quant(a.nx*.9);m.vz=quant(a.nz*.9);m.vy=-250000;return;
+            m.mesh_action.reset();m.clear_lateral();m.climb={};m.climb_drain=0;m.vx=quant(a.nx*.9);m.vz=quant(a.nz*.9);m.vy=-250000;return;
         }
     }
     elapsed=std::min(elapsed+1,unsigned(std::ceil(a.duration/dt)));
     const double t=std::min(1.,elapsed*dt/a.duration);
     const auto p=mesh_action_body(a,t);
-    if(!clear_body(s,p)){m.mesh_action.reset();m.climb={};m.mantle={};m.climb_drain=0;m.vy=-250000;return;}
+    if(!clear_body(s,p)){m.mesh_action.reset();m.clear_lateral();m.climb={};m.mantle={};m.climb_drain=0;m.vy=-250000;return;}
     m.x=quant(p.x);m.y=quant(p.y);m.z=quant(p.z);project_mesh_action(m,a,elapsed);
     if(t<1)return;
     if(!climbing){
-        m.mesh_action.reset();m.mantle={};m.ground=mesh_action_landing(s,a);
+        m.mesh_action.reset();m.clear_lateral();m.mantle={};m.ground=mesh_action_landing(s,a);
         m.vy=m.ground?0:-250000;
         commit_position(s,m,p);m.continuous=std::array<double,6>{p.x,p.y,p.z,0,m.ground?0.:-.25,0};
         // Maintain the ordinary position projection contract.
@@ -887,7 +900,8 @@ void advance_mesh_action(const Scene& s,Locomotion& m,Move cmd){
     const double vertical=std::abs(up)>.20?up:0;
     auto vert=[&]()->std::optional<MeshTraversal>{return vertical>0?mesh_next(s,a,false):mesh_side_step(s,a,-.30,0,a.moving==0?1:-1);};
     std::optional<MeshTraversal> next;
-    if(vertical&&std::abs(side)>.20){
+    if(m.lateral_dir)next=lateral(m.lateral_dir);
+    else if(vertical&&std::abs(side)>.20){
         const double pi=3.141592653589793,angle=std::round(std::atan2(std::abs(side),std::abs(vertical))*12/pi)*pi/12;
         const int dir=side>0?1:-1;const double stride=.30*std::sin(angle),rise=(vertical>0?1:-1)*.30*std::cos(angle);
         for(double scale:{1.,.65,.4}){next=mesh_side_step(s,a,rise*scale,dir*stride*scale,dir);if(next)break;}
@@ -1047,7 +1061,9 @@ bool valid_climb(const Scene& s,const Locomotion& m){
     return std::abs(m.x-quant(p.x))<=1&&std::abs(m.y-quant(p.y))<=1&&std::abs(m.z-quant(p.z))<=1;
 }
 bool valid_mesh_traversal(const Scene& s,const Locomotion& m){
-    if(m.auto_retry>8)return false;
+    if(m.auto_retry>8||m.lateral_dir< -1||m.lateral_dir>1||std::abs(std::int64_t(m.lateral_x))>1000||std::abs(std::int64_t(m.lateral_z))>1000)return false;
+    if(m.lateral_dir){if(!m.mesh_action||m.mesh_action->feature==terrain_traversal_feature||(m.mesh_action->kind!=2&&m.mesh_action->kind!=3)||std::hypot(double(m.lateral_x),double(m.lateral_z))<350)return false;}
+    else if(m.lateral_x||m.lateral_z)return false;
     if(!m.mesh_action)return true;
     const auto& a=*m.mesh_action;const auto source=mesh_source(s,a);
     const bool terrain=a.feature==terrain_traversal_feature;

@@ -106,3 +106,25 @@ assert.equal(failures,0,'full source traversal parity remains incomplete');
  console.log('TERRAIN_ACTION_RESULT '+JSON.stringify({firstJS,firstCPP,jsKinds,cppKinds,maxRoot,first}));
  assert(jsKinds.includes(2)&&jsKinds.includes(3)&&cppKinds.includes(2)&&cppKinds.includes(3)&&!first,'authored terrain traversal parity incomplete');
 }
+
+// Keep one device command held after an automatic rock latch, then change
+// the command and release it. Compare the source's actual sticky direction
+// and full action state, not only the final displacement.
+{
+ const p=w.player(31,null,4),start=vec(p.pos);
+ const moves=Array.from({length:260},(_,i)=>i<50?[-1,0,0,0]:i<190?[0,-1,0,0]:i<210?[0,0,0,0]:[1,0,0,0]);
+ const cpp=query(`V ${start.join(' ')} ${+p.onGround} ${moves.length} `+moves.map(a=>a.join(' ')).join(' '));
+ let first=null,jsHeld=0,cppHeld=0,maxRoot=0,curvedSteps=0,lastNormal=null;
+ for(const [i,m] of moves.entries()){
+  p.advance(1/60,w.input(m[0],m[1],false,false),[]);
+  const a=p.traversal,js=a?.surface.meshId?{kind:kind(a),source:Number(a.surface.meshId.split(':')[1]),to:vec(a.to),holds:[...(a.hands??[]),...(a.feet??[])].map(h=>h?vec(h.point):null)}:null;
+  const b=cpp[i].action,err=distance(vec(p.pos),cpp[i].root);maxRoot=Math.max(maxRoot,err);
+  const dir=p.climbSide?.direction??0;
+  if(dir)jsHeld++;if(cpp[i].lateral)cppHeld++;
+  if(dir&&a){const normal=[a.surface.nx,a.surface.nz];if(lastNormal&&Math.hypot(normal[0]-lastNormal[0],normal[1]-lastNormal[1])>1e-5)curvedSteps++;lastNormal=normal;}
+  const same=(!js&&!b)||(js&&b&&js.kind===b.kind&&js.source===b.source&&distance(js.to,b.to)<=.002&&js.holds.every((h,j)=>!h||(b.holds[j]&&distance(h,b.holds[j])<=.002)));
+  if(!first&&(!same||err>.002||+p.onGround!==cpp[i].ground||dir!==cpp[i].lateral))first={tick:i,err,js,cpp:b,dir,nativeDir:cpp[i].lateral,rootJS:vec(p.pos),rootCPP:cpp[i].root};
+ }
+ console.log('LATERAL_ACTION_RESULT '+JSON.stringify({jsHeld,cppHeld,curvedSteps,maxRoot,first}));
+ assert(jsHeld>0&&cppHeld>0&&!first,'original held-lateral traversal parity incomplete');
+}

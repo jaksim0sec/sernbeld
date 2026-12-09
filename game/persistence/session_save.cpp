@@ -42,6 +42,7 @@ std::string Session::save() const {
         }
         o<<"\n";
     }
+    if(m.lateral_dir)o<<"SBLATERAL1 "<<m.lateral_dir<<" "<<m.lateral_x<<" "<<m.lateral_z<<"\n";
     dodge_.write(o);
     vitals_.write(o);
     if(scene_.encounter.enabled()){
@@ -131,6 +132,15 @@ bool Session::restore(const std::string& data) {
                         for(auto* set:{&a.holds,&a.previous})for(auto& h:*set){if(!(in>>h.feature))return false;for(auto* p:{&h.point,&h.normal})for(double& x:*p)if(!read(x))return false;}
                         m.mesh_action=a;
                     }
+                }else{in.clear();in.seekg(pos);if(!in)return false;}
+            }
+        }
+        if(version=="SBSAVE5"||version=="SBSAVE6"){
+            in>>std::ws;
+            if(!in.eof()){
+                const auto pos=in.tellg();std::string tag;if(!(in>>tag))return false;
+                if(tag=="SBLATERAL1"){
+                    if(!(in>>m.lateral_dir>>m.lateral_x>>m.lateral_z)||!m.lateral_dir)return false;
                 }else{in.clear();in.seekg(pos);if(!in)return false;}
             }
         }

@@ -279,7 +279,7 @@ void Session::receive_encounter_contact(const Entity& source,std::int32_t damage
     reaction_.start(result->reaction,int(dx),int(dz));dodge_={};
     limit_horizontal_velocity(movement_,11.5);
     if(reaction_.launch()&&(movement_.mantle.source||movement_.climb.source)){
-        movement_.mesh_action.reset();movement_.mantle={};movement_.climb={};movement_.grab=0;movement_.climb_drain=0;movement_.ground=false;
+        movement_.mesh_action.reset();movement_.clear_lateral();movement_.mantle={};movement_.climb={};movement_.grab=0;movement_.climb_drain=0;movement_.ground=false;
     }
     cancel_cast_after_release();
 }
