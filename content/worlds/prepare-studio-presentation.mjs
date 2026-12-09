@@ -10,6 +10,7 @@ import {createStudioModel} from '../../src/entities/character/studio-model.js';
 import {normalizeStudioCharacter,resolveNpcAppearance} from '../../src/entities/character/appearance.js';
 import {traversalBase} from '../../platform/web/traversal-pose.mjs';
 import {animatePlayer,strideLength,gripFrame} from '../../src/entities/character/avatar-motion.js';
+import {createSchoolyardMotion,pivotFootTarget} from '../../src/entities/character/schoolyard-motion.js';
 import {sourceThrustPoseFactory} from './encounter-player-pose.mjs';
 const root=new URL('../../',import.meta.url),out=new URL('native/shared-runtime/build/authority-content/lab/',root);
 globalThis.fetch=async input=>{
@@ -166,7 +167,48 @@ if(!identity){
   const holds=[{x,y,lateral:.05,min:.22,max:.57,weight:w},{x:x+.035,y:y-.08,lateral:.08,min:.22,max:.57,weight:1}];
   reaches.push({holds,expected:reachFn(holds)});
  }
- writeFileSync(new URL('studio-pose-reference.json',dir),JSON.stringify({fixtures,hinges,reaches}));
+ const solveArm=new Function('T','const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));\n'+['armRig','frameQuat','alignFrames','twistAbout','clampArmReach','guideSurfacePole','solveArmChain'].map(n=>sourceFn(armSource,n)).join('\n')+'\nreturn solveArmChain;')(T);
+ const arms=[];
+ for(const [sideIndex,side] of ['left','right'].entries()){
+  actor._armRig=null;const motion={};
+  const u=actor.B['upper_arm_'+side],l=actor.B['forearm_'+side],h=actor.B['hand_'+side];
+  const spec=actor.data.bones.find(b=>b.id==='forearm_'+side).axes[1];
+  const upper=l.position.clone().multiplyScalar(actor.units*actorScale),lower=h.position.clone().multiplyScalar(actor.units*actorScale);
+  for(let i=0;i<48;i++){
+   actor.pose({waist:[-7,8*Math.sin(i*.13)],ribcage:[-3,6]});
+   actor.group.position.set(0,0,0);actor.group.rotation.set(.08*Math.sin(i*.2),.7*Math.sin(i*.11),0);actor.group.updateMatrixWorld(true,false);
+   const rotation=actor.group.quaternion.clone(),inv=rotation.clone().invert();
+   const shoulder=u.getWorldPosition(new T.Vector3());
+   const sign=sideIndex===0?-1:1;
+   const target=shoulder.clone().add(new T.Vector3(sign*(.08+.07*Math.sin(i*.27)),.25+.35*Math.cos(i*.16),.35+.14*Math.sin(i*.11)).applyQuaternion(rotation));
+   const hand=new T.Quaternion().setFromAxisAngle(new T.Vector3(.1,.95,.2).normalize(),i*.21).premultiply(rotation);
+   const pole=new T.Vector3(sign*.65,-.71,.27+.18*Math.sin(i*.31)).applyQuaternion(rotation);
+   const parent=u.parent.getWorldQuaternion(new T.Quaternion()).premultiply(inv);
+   const dt=[1/60,1/120,.033][i%3];
+   const solved=solveArm(T,actor,side,target,hand,pole,{surfaceMotion:motion,dt});
+   actor.group.updateMatrixWorld(true,false);
+   arms.push({side:sideIndex,dt,shoulder:shoulder.clone().applyQuaternion(inv).toArray(),target:target.clone().applyQuaternion(inv).toArray(),hand:hand.clone().premultiply(inv).toArray(),pole:pole.clone().applyQuaternion(inv).toArray(),parent:parent.toArray(),rotation:rotation.toArray(),upper:upper.toArray(),lower:lower.toArray(),min:spec.min,max:spec.max,expected:[u.quaternion.toArray(),l.quaternion.toArray(),h.quaternion.toArray()],elbow:solved.elbow.clone().applyQuaternion(inv).toArray(),wrist:solved.wrist.clone().applyQuaternion(inv).toArray(),twist:motion.twist,rawTwist:motion.rawTwist});
+  }
+ }
+ actor._armRig=null;actor.pose({});actor.group.position.set(0,0,0);actor.group.quaternion.identity();actor.group.updateMatrixWorld(true,false);
+ actor.phase=0;
+ const pivotMotion=createSchoolyardMotion(actor),turns=[],feet=[null,null];
+ const player={vel:{x:0,y:0,z:0},onGround:true,swimming:false,pitch:0,yaw:0,keyboardSteering:true,slide:null,stepRise:0};
+ for(let i=0;i<160;i++){
+  const dt=[1/60,1/120,.033][i%3],turn=i<40?3:i<80?-2.5:i<120?.7:0,speed=i>=32&&i<42?.9:.08;
+  const enabled=i<145;player.keyboardSteering=enabled;
+  const pose=pivotMotion.update(dt,i*dt,player,null,{turnRate:turn,gaitSpeed:speed,runSpeed:7.5});
+  const inputs=[];
+  for(const [sideIndex,side] of ['left','right'].entries()){
+   const current={x:(sideIndex===0?-.12:.12)+.04*Math.sin(i*.08),z:.08*Math.cos(i*.1)},neutral={x:current.x+.06*Math.sin(i*.15),z:current.z+.05};
+   if(pose.pivotWeight<.005){feet[sideIndex]=null;inputs.push(null);continue;}
+   const out=pivotFootTarget(feet[sideIndex],side,pose.pivotPhase,current,neutral,pose.pivotWeight);feet[sideIndex]=out.state;
+   inputs.push({current:[current.x,0,current.z],neutral:[neutral.x,0,neutral.z],expected:[out.x,out.z,out.lift]});
+  }
+  turns.push({dt,turn,speed,enabled,weight:pose.pivotWeight,phase:pose.pivotPhase,feet:inputs});
+ }
+ actor.pose({});actor.group.position.set(0,0,0);actor.group.quaternion.identity();actor.group.updateMatrixWorld(true,false);
+ writeFileSync(new URL('studio-pose-reference.json',dir),JSON.stringify({fixtures,hinges,reaches,arms,turns}));
 }
 const clips=[
  {speed:0,ground:true,swim:false,slide:false,duration:2.4},

@@ -81,6 +81,45 @@ object NativePoseCheck {
             val actual=NativeContactFit.reach(holds);val expected=f.getJSONObject("expected")
             near(actual[0],expected.getDouble("outward"),"source reach offset");near(actual[1],expected.getDouble("vertical"),"source reach offset")
         }
+        val armCases=oracle.getJSONArray("arms")
+        check(armCases.length()==96)
+        val motion=Array(2){NativeArmPose.Motion()}
+        var armError=0.0
+        fun vector(a:org.json.JSONArray)=DoubleArray(a.length()){a.getDouble(it)}
+        fun compare(a:DoubleArray,b:DoubleArray,label:String,quaternion:Boolean=false){
+            val sign=if(quaternion&&m.dot(a,b)<0)-1 else 1
+            for(j in a.indices){val error=abs(a[j]*sign-b[j]);armError=max(armError,error);check(error.isFinite()&&error<1e-6){"$label component $j: ${a[j]*sign} != ${b[j]}"}}
+        }
+        for(i in 0 until armCases.length()){
+            val f=armCases.getJSONObject(i);fun v(k:String)=vector(f.getJSONArray(k))
+            val state=motion[f.getInt("side")]
+            val q=NativeArmPose.solve(v("shoulder"),v("target"),v("hand"),v("pole"),v("upper"),v("lower"),v("parent"),v("rotation"),f.getDouble("min"),f.getDouble("max"),state,f.getDouble("dt"))
+            val expected=f.getJSONArray("expected")
+            for((j,actual) in listOf(q.upper,q.lower,q.hand).withIndex())compare(actual,vector(expected.getJSONArray(j)),"source arm $i joint $j",true)
+            compare(q.elbow,v("elbow"),"source elbow $i");compare(q.wrist,v("wrist"),"source wrist $i")
+            compare(doubleArrayOf(state.twist,state.rawTwist),doubleArrayOf(f.getDouble("twist"),f.getDouble("rawTwist")),"source twist $i")
+            val upperQ=m.mul(v("parent"),q.upper);val lowerQ=m.mul(upperQ,q.lower)
+            val elbow=m.add(v("shoulder"),m.rotate(upperQ,v("upper")))
+            val wrist=m.add(elbow,m.rotate(lowerQ,v("lower")))
+            compare(elbow,v("elbow"),"forward posed elbow $i");compare(wrist,v("wrist"),"forward posed wrist $i")
+        }
+        val turns=oracle.getJSONArray("turns");check(turns.length()==160)
+        val turn=NativeTurnPose();val feet=arrayOfNulls<NativeTurnPose.Foot>(2);var footCases=0
+        for(i in 0 until turns.length()){
+            val f=turns.getJSONObject(i)
+            turn.update(f.getDouble("dt"),f.getDouble("turn"),f.getDouble("speed"),f.getBoolean("enabled"))
+            near(turn.weight,f.getDouble("weight"),"source pivot weight");near(turn.phase,f.getDouble("phase"),"source pivot phase")
+            val fs=f.getJSONArray("feet")
+            for(j in 0..1){
+                if(fs.isNull(j)){feet[j]=null;continue}
+                val input=fs.getJSONObject(j)
+                val target=turn.foot(feet[j],j,vector(input.getJSONArray("current")),vector(input.getJSONArray("neutral")));feet[j]=target.state
+                val expected=vector(input.getJSONArray("expected"))
+                near(target.x,expected[0],"pivot x");near(target.z,expected[1],"pivot z");near(target.lift,expected[2],"pivot lift");footCases++
+            }
+        }
+        check(footCases>100)
+        android.util.Log.i("SERNBELD","PASS source arm alignment/twist: ${armCases.length()} posed cases, max error $armError; pivot ${turns.length()} steps and $footCases support targets")
         android.util.Log.i("SERNBELD","PASS source anatomical hinge / reach: ${hinges.length()} posed limb cases, ${reaches.length()} reach cases, max error $maxHinge")
     }
 }

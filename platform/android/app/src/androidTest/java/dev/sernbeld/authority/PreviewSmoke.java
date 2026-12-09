@@ -285,7 +285,7 @@ public final class PreviewSmoke extends Instrumentation {
         Bundle result=new Bundle();int code=Activity.RESULT_CANCELED;
         try {
             checkRawPoseSchedule();checkVisualRoot();NativePoseCheck.verify(getTargetContext());
-            Intent intent=new Intent(getTargetContext(),AuthorityActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            Intent intent=new Intent(getTargetContext(),AuthorityActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("profilePose",true);
             activity=startActivitySync(intent);
             State start=await(s->s.tick>=2,"GLES/JNI startup");
             {
@@ -307,6 +307,8 @@ public final class PreviewSmoke extends Instrumentation {
                 if(Math.hypot(stillStick.x-stickSettled.x,stillStick.z-stickSettled.z)>.04)throw new AssertionError("Floating stick remained held");
                 android.util.Log.i("SERNBELD","PASS Android real rotated fixed pad and floating stick");
             }
+            State turnEvidence=await(s->metric(s,"pivot")>0,"actual movement-driven pivot");
+            android.util.Log.i("SERNBELD","PASS actual pivot / profile "+turnEvidence.message);
             closeActivity();activity=startActivitySync(intent);
             State flatStart=await(s->s.tick>=2,"fresh unrotated preview");
             holdPad(.5f,.95f,900);
@@ -325,21 +327,25 @@ public final class PreviewSmoke extends Instrumentation {
             long closeDeadline=SystemClock.uptimeMillis()+5000;
             while(!activity.isDestroyed()&&SystemClock.uptimeMillis()<closeDeadline)SystemClock.sleep(50);
             if(!activity.isDestroyed())throw new AssertionError("Old Activity not destroyed");
-            activity=startActivitySync(new Intent(getTargetContext(),AuthorityActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("motionLab",true));
+            activity=startActivitySync(new Intent(getTargetContext(),AuthorityActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("motionLab",true).putExtra("profilePose",true));
             State lab=await(s->s.tick>=2&&s.message.startsWith("Original motion-lab subset")&&s.message.contains("Studio 47 bones"),"authored lab and native Studio startup");
             holdPadUntil(.95f,.5f,s->s.x>lab.x+7.6,"lab waist ledge approach");
             State mantle=holdPadUntil(.5f,.95f,s->s.message.contains(" / mantle")&&s.message.contains(" / raw pose 1")&&s.message.matches(".* / IK [2-4] err [0-9]+\\.[0-9]+.*"),"live raw-action mantle IK");
             State landed=await(s->s.message.contains("ground/air")&&Math.abs(s.y-.85)<.025,"mantle landing");
             Matcher hinges=Pattern.compile("posed (\\d+) hinge (\\d+\\.\\d+) limit (\\d+\\.\\d+)").matcher(landed.message);
             if(!hinges.find()||Integer.parseInt(hinges.group(1))<2||Double.parseDouble(hinges.group(2))>.003||Double.parseDouble(hinges.group(3))>.003)throw new AssertionError("Final posed anatomical constraint: "+landed.message);
+            Matcher contact=Pattern.compile("wrist (\\d+) (\\d+\\.\\d+) sole (\\d+) (\\d+\\.\\d+)").matcher(landed.message);
+            if(!contact.find()||Integer.parseInt(contact.group(1))<1||Integer.parseInt(contact.group(3))<1)throw new AssertionError("Missing final pose contact evidence: "+landed.message);
+            android.util.Log.i("SERNBELD","NATIVE_FINAL_MANTLE "+landed.message);
             closeActivity();
-            activity=startActivitySync(new Intent(getTargetContext(),AuthorityActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("motionLab",true));
+            activity=startActivitySync(new Intent(getTargetContext(),AuthorityActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("motionLab",true).putExtra("profilePose",true));
             await(s->s.tick>=2&&s.message.contains(" / visual "),"native visual root startup");
             holdPadUntil(.05f,.5f,s->s.x<-11.55,"original stairs approach");
             State stair=holdPadUntil(.5f,.95f,s->s.y>2.60&&s.z>18.2,"original 12-step stairs");
             State stairRest=await(s->s.tick>stair.tick+60&&s.y>2.60,"stair stationary support");
             Matcher visual=Pattern.compile("visual (-?\\d+\\.\\d+) (-?\\d+\\.\\d+) (-?\\d+\\.\\d+) renderY (-?\\d+\\.\\d+)").matcher(stairRest.message);
             if(!visual.find()||Math.abs(Double.parseDouble(visual.group(4))-stairRest.y)>.02||Math.abs(Double.parseDouble(visual.group(2))-stairRest.y)>.25)throw new AssertionError("Invalid rendered stair support: "+stairRest.message);
+            android.util.Log.i("SERNBELD","NATIVE_FINAL_STAIRS "+stairRest.message);
             closeActivity();
             activity=startActivitySync(new Intent(getTargetContext(),AuthorityActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("sceneMode","starter"));
             State starter=await(s->s.tick>=2&&s.message.startsWith("Original starter terrain")&&s.message.contains("Studio 47 bones")&&s.x<-800&&s.y>0,"starter terrain startup");
@@ -500,7 +506,7 @@ public final class PreviewSmoke extends Instrumentation {
                 await(s->{Matcher m=totalHp.matcher(s.message);return m.find()&&Double.parseDouble(m.group(1))<hp;},"equipped contact "+spell);
                 await(s->s.message.contains(" / aim 0 target 0 stage 0 approach 0"),"equipped recovery "+spell);
             }
-            result.putString("stream","PASS native source traversal contact, authored rig matrices, visual root and actual stair support / final posed hinge constraints: "+landed.message+"\nPASS Android actual equipped Nova and Thunder and restore\nPASS Android aimed combo control and canonical restore\nPASS Android actual dodge UI, resource and restore\nPASS Android actual original group and two rewards restore\nPASS Android actual source composite encounter and loot restore\nPASS Android actual gather UI and committed lot save\nPASS Android actual cross-region chunk eviction and reload: "+returned.message+"\nPASS Android named resident rendering, dialogue and actual V10 interior detail: "+named.message+"\nPASS Android original town corridor startup and movement\nPASS Android authored lab scene and ledge traversal\nPASS Android authority-contact IK and mantle: "+mantle.message+"\nPASS Android original starter tile\nPASS Android Activity / GLES draw / JNI / held touch / jump / local save and restore\n");
+            result.putString("stream","PASS native source traversal contact, authored rig matrices, visual root and actual stair support / final posed hinge constraints: "+landed.message+"\nPASS native actual movement-driven pivot: "+turnEvidence.message+"\nPASS native actual stair profile: "+stairRest.message+"\nPASS Android actual equipped Nova and Thunder and restore\nPASS Android aimed combo control and canonical restore\nPASS Android actual dodge UI, resource and restore\nPASS Android actual original group and two rewards restore\nPASS Android actual source composite encounter and loot restore\nPASS Android actual gather UI and committed lot save\nPASS Android actual cross-region chunk eviction and reload: "+returned.message+"\nPASS Android named resident rendering, dialogue and actual V10 interior detail: "+named.message+"\nPASS Android original town corridor startup and movement\nPASS Android authored lab scene and ledge traversal\nPASS Android authority-contact IK and mantle: "+mantle.message+"\nPASS Android original starter tile\nPASS Android Activity / GLES draw / JNI / held touch / jump / local save and restore\n");
             code=Activity.RESULT_OK;
         }catch(Throwable e){result.putString("stream","FAIL "+e.toString()+"\n");}
         finally{
