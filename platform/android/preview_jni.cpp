@@ -71,6 +71,13 @@ extern "C" JNIEXPORT jdoubleArray JNICALL Java_dev_sernbeld_authority_Native_ste
     if(!p||!sb_step(1,uint32_t(p[3]),x,z,(run?1:0)|(jump?2:0))){error="Rejected movement command";return nullptr;}
     return snapshot(e);
 }
+extern "C" JNIEXPORT jdoubleArray JNICALL Java_dev_sernbeld_authority_Native_poseAction(JNIEnv* e,jobject){
+    const auto* p=sb_pose_action();if(!p)return nullptr;
+    auto a=e->NewDoubleArray(82);if(a)e->SetDoubleArrayRegion(a,0,82,p);return a;
+}
+extern "C" JNIEXPORT jdouble JNICALL Java_dev_sernbeld_authority_Native_presentationFloor(JNIEnv*,jobject,jdouble x,jdouble z,jdouble maximum){
+    return sb_presentation_floor(x,z,maximum);
+}
 extern "C" JNIEXPORT jdoubleArray JNICALL Java_dev_sernbeld_authority_Native_contacts(JNIEnv* e,jobject){
     const auto* p=sb_contacts();if(!p)return nullptr;auto a=e->NewDoubleArray(34);if(a)e->SetDoubleArrayRegion(a,0,34,p);return a;
 }

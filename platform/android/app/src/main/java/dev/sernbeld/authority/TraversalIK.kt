@@ -35,9 +35,9 @@ internal object TraversalMath{
         val t=mul(d,conj(q));return add(rotate(q,p),t.copyOfRange(0,3),2.0)
     }
     fun ease(a:Double,b:Double,t:Double):Double{val u=((t-a)/(b-a)).coerceIn(0.0,1.0);return u*u*(3-2*u)}
-    fun visualY(from:Double,to:Double,t:Double):Double{
+    fun visualY(from:Double,to:Double,t:Double,lowStep:Boolean?=null):Double{
         val reach=ease(0.0,.25,t);val pull=ease(.24,.66,t);val settle=ease(.77,1.0,t);val rise=to-from
-        val low=((1.31-rise)/.85).coerceIn(0.0,1.0);val down=from-(if(rise<=1.10).37 else .57)*low*reach
+        val low=((1.31-rise)/.85).coerceIn(0.0,1.0);val down=from-(if(lowStep?: (rise<=1.10)).37 else .57)*low*reach
         val tuck=max(down,to-.81);val raised=max(tuck,to-.56);val folded=down+(tuck-down)*pull+(raised-tuck)*ease(.57,.76,t)
         return folded+(to-folded)*settle
     }

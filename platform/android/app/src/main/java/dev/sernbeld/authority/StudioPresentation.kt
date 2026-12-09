@@ -62,6 +62,7 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
     private val chains:IntArray
     private val handFrames:FloatArray
     private val soles:FloatArray
+    var rawPose=false;private set
     var contactCount=0;private set
     var contactError=0.0;private set
     private var phase=0.0
@@ -116,16 +117,24 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
             }
         }
     }
-    private fun applyContacts(f:DoubleArray,origin:DoubleArray,yaw:Double){
+    private fun applyContacts(f:DoubleArray,origin:DoubleArray,yaw:Double,raw:NativeTraversalPose?,tread:NativeTraversalPose.Tread?){
         val mth=TraversalMath;val body=meshes.first{it.mode==0}
         val inverseYaw=doubleArrayOf(0.0,-sin(yaw/2),0.0,cos(yaw/2))
         fun local(p:DoubleArray)=mth.rotate(inverseYaw,mth.add(p,origin,-1.0))
         fun dir(p:DoubleArray)=mth.rotate(inverseYaw,p)
         val outward=dir(doubleArrayOf(f[2],0.0,f[3]));val up=doubleArrayOf(0.0,1.0,0.0);val across=dir(doubleArrayOf(f[3],0.0,-f[2]))
         for(i in 0..3){
-            val at=4+i*7;val w=f[at+6];if(w<=0)continue
-            val contact=local(f.copyOfRange(at,at+3));val n=mth.unit(dir(f.copyOfRange(at+3,at+6)))
-            val fingers=if(n[1]>.9)mth.scale(outward,-1.0) else mth.unit(mth.add(up,n,-n[1]))
+            val at=4+i*7
+            val r=raw?.contact(i)
+            if(raw!=null&&r==null)continue
+            val w=r?.weight?:f[at+6];if(w<=0)continue
+            val contact=local(r?.hold?.point?:f.copyOfRange(at,at+3))
+            val n=mth.unit(dir(r?.hold?.normal?:f.copyOfRange(at+3,at+6)))
+            val lip=r?.hold?.lip?:if(n[1]>.9)1.0 else 0.0
+            val projected=mth.unit(mth.add(up,n,-n[1]))
+            val uphill=mth.scale(outward,-1.0)
+            val fingers=if(raw==null){if(n[1]>.9)uphill else projected}
+                else if(mth.norm(projected)<1e-9)uphill else mth.unit(mth.add(mth.scale(projected,1-lip),uphill,lip))
             val hand=i<2;val sign=if(i%2==0)-1.0 else 1.0
             val orientation:DoubleArray
             val goal:DoubleArray
@@ -133,7 +142,13 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
             if(hand){
                 val x=mth.scale(n,-sign);val y=mth.scale(mth.unit(mth.add(fingers,x,-mth.dot(fingers,x))),-1.0)
                 orientation=mth.mul(mth.basis(x,y,mth.cross(x,y)),values(handFrames,i*7+3,4))
-                goal=mth.add(mth.add(contact,n,.018),mth.rotate(orientation,values(handFrames,i*7,3)),-1.0)
+                val palm=mth.add(contact,n,if(raw!=null).018+.011*lip else .018)
+                if(raw!=null){
+                    val offset=mth.add(palm,uphill,.014*lip)
+                    offset.copyInto(palm)
+                    if(raw.kind==1&&raw.t>.59)palm[1]+=mth.ease(.60,.82,raw.t)*.12
+                }
+                goal=mth.add(palm,mth.rotate(orientation,values(handFrames,i*7,3)),-1.0)
                 pole=mth.add(mth.add(mth.scale(across,sign*.65),outward,.27),up,-.71)
             }else{
                 orientation=mth.basis(mth.unit(mth.cross(n,fingers)),n,fingers)
@@ -142,19 +157,39 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
             }
             val a=chains[i*3];val b=chains[i*3+1];val c=chains[i*3+2]
             val root=joint(body,a);val middle=joint(body,b);val end=joint(body,c)
-            val solved=Native.limb(root+middle+end+goal+pole+doubleArrayOf(w))?:continue
+            val bend=if(raw!=null&&!hand)mth.cross(doubleArrayOf(-1.0,0.0,0.0),mth.add(goal,root,-1.0)) else pole
+            val solved=Native.limb(root+middle+end+goal+bend+doubleArrayOf(w))?:continue
             correct(a,root,solved.copyOfRange(0,4))
             correct(b,joint(body,b),solved.copyOfRange(4,8))
             val endRotation=mth.mul(orientation,mth.conj(jointRotation(body,c)))
             correct(c,joint(body,c),mth.mixIdentity(endRotation,w))
             contactCount++;contactError=max(contactError,solved[8])
         }
+        // Source mantle/crest places each sole on the actual destination
+        // surface, after releasing the previous contact. Presentation only.
+        if(raw!=null){
+            val sole=soles.minOrNull()!!.toDouble()
+            for(i in 0..1){
+                val a=chains[(i+2)*3];val b=chains[(i+2)*3+1];val c=chains[(i+2)*3+2]
+                val hip=joint(body,a);val knee=joint(body,b);val ankle=joint(body,c)
+                val plant=raw.plant(i,sole,hip[1]+origin[1],tread,Native::presentationFloor)?:continue
+                val target=local(plant.ankle)
+                val goal=mth.add(ankle,mth.add(target,ankle,-1.0),plant.blend)
+                goal[1]+=plant.arc
+                val axis=if(plant.guarded)across else doubleArrayOf(-1.0,0.0,0.0)
+                val pole=mth.cross(axis,mth.add(goal,hip,-1.0))
+                val solved=Native.limb(hip+knee+ankle+goal+pole+doubleArrayOf(plant.weight))?:continue
+                correct(a,hip,solved.copyOfRange(0,4))
+                correct(b,joint(body,b),solved.copyOfRange(4,8))
+                correct(c,joint(body,c),mth.mixIdentity(mth.conj(jointRotation(body,c)),plant.blend))
+            }
+        }
     }
     fun dispose(){
         for(m in meshes){GL.glDeleteVertexArrays(1,intArrayOf(m.vao),0);GL.glDeleteBuffers(2,intArrayOf(m.vbo,m.ebo),0)}
         GL.glDeleteProgram(program)
     }
-    fun draw(mvp:FloatArray,p:DoubleArray,dt:Double,contacts:DoubleArray?,action:Double=-1.0,face:Double?=null){
+    fun draw(mvp:FloatArray,p:DoubleArray,dt:Double,contacts:DoubleArray?,action:Double=-1.0,face:Double?=null,rawAction:DoubleArray?=null){
         val speed=hypot(p[5],p[7]);val next=when{action>=0&&clipCount==9->8;p[12]==2.0->6;p[12]==1.0->7;p[10]>0->3;p[11]>0->5;p[8]==0.0->4;speed<.15->0;speed>4.5->2;else->1}
         if(previousTick<0||p[3]<previousTick){phase=0.0;transition=1.0}
         previousTick=p[3]
@@ -164,7 +199,12 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
         if(speed>.12){val target=atan2(p[5],p[7]);heading+=atan2(sin(target-heading),cos(target-heading))*(1-exp(-12*dt))}
         if(face!=null)heading=face
         val traversal=contacts?.takeIf{it[0]>0};if(traversal!=null)heading=atan2(-traversal[2],-traversal[3]);
-        val visualY=if(traversal?.get(0)==1.0)TraversalMath.visualY(traversal[32],traversal[33],traversal[1]) else p[1]
+        val raw=NativeTraversalPose.decode(rawAction)
+        rawPose=raw!=null
+        val tread=if(raw?.kind==1)raw.tread(Native.presentationFloor(raw.from[0],raw.from[2],raw.from[1]+.48)) else null
+        val visualY=if(traversal?.get(0)==1.0&&raw?.kind!=4)
+            TraversalMath.visualY(traversal[32],traversal[33],traversal[1],raw?.let{tread?.low==true})
+            else p[1]
         Matrix.setIdentityM(world,0);Matrix.translateM(world,0,p[0].toFloat(),visualY.toFloat(),p[2].toFloat());Matrix.rotateM(world,0,(heading*180/PI).toFloat(),0f,1f,0f)
         GL.glUseProgram(program);GL.glUniformMatrix4fv(GL.glGetUniformLocation(program,"mvp"),1,false,mvp,0)
         val sample=if(active==8)action.coerceIn(0.0,1.0)*(samples-1) else if(traversal!=null)traversal[1].coerceIn(0.0,1.0)*(samples-1) else phase*samples;val a=sample.toInt()%samples;val c=if(traversal!=null||active==8)min(samples-1,a+1) else (a+1)%samples;val u=(sample-a).toFloat()
@@ -187,7 +227,7 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
             m.r.copyInto(m.pr);m.d.copyInto(m.pd)
         }
         contactCount=0;contactError=0.0
-        if(traversal!=null)applyContacts(traversal,doubleArrayOf(p[0],visualY,p[2]),heading)
+        if(traversal!=null)applyContacts(traversal,doubleArrayOf(p[0],visualY,p[2]),heading,raw,tread)
         for(m in meshes){
             if(m.mode==0)poseSignal=m.pr[4]
             Matrix.multiplyMM(model,0,world,0,m.base,0)
