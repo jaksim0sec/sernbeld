@@ -148,7 +148,13 @@ class AuthorityActivity: Activity() {
             if(wand)for((fragment,label) in listOf(2 to "Nova (25 MP)",3 to "Thunder (25 MP)")){
                 buttons.addView(Button(this).apply{text=label;setOnClickListener{gl.queueEvent{
                     val a=controls.aim(true)
-                    renderer.message=if(Native.aimedSkill(25,false,intArrayOf(fragment,100,1,4,4,0,0),a[0],a[1],a[2],controls.aimAssist))"$label accepted" else "$label rejected"
+                    // Capture actual command-time authority rather than an
+                    // asynchronously published HUD eligibility sample.
+                    val state=Native.state()
+                    val reaction=Native.reactionState()
+                    val accepted=Native.aimedSkill(25,false,intArrayOf(fragment,100,1,4,4,0,0),a[0],a[1],a[2],controls.aimAssist)
+                    val blocked=reaction!=null&&state!=null&&(reaction[3]>0||(reaction[0]>0&&state[8]==0.0))
+                    renderer.message="$label "+(if(accepted)"accepted" else if(blocked)"blocked by reaction" else "rejected")+" [cast@"+(state?.get(3)?.toLong()?:-1)+"]"
                 }}})
             }
             buttons.addView(Button(this).apply{text="Aimed combo";setOnClickListener{gl.queueEvent{
@@ -223,7 +229,8 @@ class AuthorityActivity: Activity() {
                     val data=Native.save()?:error("No session")
                     val output=storage.startWrite();stream=output
                     output.write(data.toByteArray(Charsets.UTF_8));storage.finishWrite(output);stream=null
-                    renderer.message="Saved"
+                    val command=renderer.message
+                    renderer.message=if(command.startsWith("Nova (25 MP)")||command.startsWith("Thunder (25 MP)"))"Saved; $command" else "Saved"
                 }catch(e:Exception){stream?.let{storage.failWrite(it)};renderer.message="Save failed: "+e.message}
             }
         }})

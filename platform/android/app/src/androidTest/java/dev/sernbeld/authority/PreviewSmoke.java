@@ -419,25 +419,48 @@ public final class PreviewSmoke extends Instrumentation {
             await(s->s.tick>=2&&s.message.startsWith("Original equipped wand group")&&s.message.contains(" actors 2 living 2 "),"equipped wand startup");
             Pattern totalHp=Pattern.compile("total enemy HP (\\d+\\.\\d+)");
             for(String spell:new String[]{"Nova (25 MP)","Thunder (25 MP)"}){
-                State wandState=await(s->s.tick>=2,"equipped action approach");
-                for(int i=0;i<65&&!wandState.message.contains(" mana 1 collect ");i++){
-                    Matcher m=enemy.matcher(wandState.message);if(!m.find())throw new AssertionError(wandState.message);
-                    double dx=Double.parseDouble(m.group(1))-wandState.x,dz=Double.parseDouble(m.group(2))-wandState.z,len=Math.hypot(dx,dz);
-                    if(len>1.35)holdPad((float)(.5+.43*dx/len),(float)(.5+.43*dz/len),150);
-                    else SystemClock.sleep(150);
-                    wandState=await(s->s.tick>=2,"equipped action progress");
-                }
-                wandState=await(s->s.message.contains(" mana 1 collect "),"equipped action eligible");
-                Matcher hpMatcher=totalHp.matcher(wandState.message);if(!hpMatcher.find())throw new AssertionError(wandState.message);
-                final double hp=Double.parseDouble(hpMatcher.group(1));
-                clickTogether(spell,"Save");State castSaved=await(s->s.message.contains("Saved"),"equipped cast save "+spell);
-                android.util.AtomicFile wandFile=new android.util.AtomicFile(new java.io.File(getTargetContext().getFilesDir(),"authority-encounter-wand-v1.save"));
-                String cast=new String(wandFile.readFully(),java.nio.charset.StandardCharsets.UTF_8);
-                if(!cast.contains(spell.startsWith("Nova")?"SBAIM1 ":"SBAIM2 ")||!cast.contains("SBENCOUNTER2 ")){
+                // A HUD sample can predate a locked reaction. Retry only a
+                // command proven rejected for that reason on the authority GL
+                // thread, never a missing save after an accepted cast.
+                Pattern commandTick=Pattern.compile("\\[cast@(\\d+)\\]");
+                long lastCommand=-1;double acceptedHp=-1;boolean castAccepted=false;
+                for(int attempt=0;attempt<4;attempt++){
+                    State wandState=await(s->s.tick>=2,"equipped action approach");
+                    for(int i=0;i<65&&!wandState.message.contains(" mana 1 collect ");i++){
+                        Matcher m=enemy.matcher(wandState.message);if(!m.find())throw new AssertionError(wandState.message);
+                        double dx=Double.parseDouble(m.group(1))-wandState.x,dz=Double.parseDouble(m.group(2))-wandState.z,len=Math.hypot(dx,dz);
+                        if(len>1.35)holdPad((float)(.5+.43*dx/len),(float)(.5+.43*dz/len),150);
+                        else SystemClock.sleep(150);
+                        wandState=await(s->s.tick>=2,"equipped action progress");
+                    }
+                    wandState=await(s->s.message.contains(" mana 1 collect "),"equipped action eligible");
+                    Matcher hpMatcher=totalHp.matcher(wandState.message);if(!hpMatcher.find())throw new AssertionError(wandState.message);
+                    final double hpBefore=Double.parseDouble(hpMatcher.group(1));
+                    final long prior=lastCommand;
+                    clickTogether(spell,"Save");
+                    State castSaved=await(s->{
+                        Matcher t=commandTick.matcher(s.message);
+                        return s.message.contains("Saved; "+spell)&&t.find()&&Long.parseLong(t.group(1))>prior;
+                    },"equipped cast command and save "+spell);
+                    Matcher t=commandTick.matcher(castSaved.message);if(!t.find())throw new AssertionError(castSaved.message);
+                    lastCommand=Long.parseLong(t.group(1));
+                    android.util.AtomicFile wandFile=new android.util.AtomicFile(new java.io.File(getTargetContext().getFilesDir(),"authority-encounter-wand-v1.save"));
+                    String cast=new String(wandFile.readFully(),java.nio.charset.StandardCharsets.UTF_8);
+                    boolean active=cast.contains(spell.startsWith("Nova")?"SBAIM1 ":"SBAIM2 ")&&cast.contains("SBENCOUNTER2 ");
+                    if(active&&castSaved.message.contains(spell+" accepted")){
+                        acceptedHp=hpBefore;castAccepted=true;break;
+                    }
+                    if(!active&&castSaved.message.contains(spell+" blocked by reaction")&&cast.contains("SBREACTION1 ")){
+                        android.util.Log.i("SERNBELD","Confirmed reaction-blocked command "+spell+" at "+lastCommand+"; retrying after recovery");
+                        await(s->s.message.contains(" / reaction 0 "),"reaction recovery before retry");
+                        continue;
+                    }
                     StringBuilder tags=new StringBuilder();
                     for(String row:cast.split("\\n"))if(row.startsWith("SB"))tags.append(row.split(" ",2)[0]).append(' ');
                     throw new AssertionError("Authored cast not persisted "+spell+"; eligible="+wandState.message+"; saved="+castSaved.message+"; tags="+tags);
                 }
+                if(!castAccepted)throw new AssertionError("No accepted cast after four reaction-blocked attempts: "+spell);
+                final double hp=acceptedHp;
                 click("Load");await(s->s.message.contains("Restored"),"equipped cast restore "+spell);
                 await(s->{Matcher m=totalHp.matcher(s.message);return m.find()&&Double.parseDouble(m.group(1))<hp;},"equipped contact "+spell);
                 await(s->s.message.contains(" / aim 0 target 0 stage 0 approach 0"),"equipped recovery "+spell);
