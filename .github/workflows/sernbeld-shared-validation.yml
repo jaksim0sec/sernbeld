@@ -124,6 +124,7 @@ jobs:
           cmake --build native/shared-runtime/build/authority-wasm --target authority_rig_fixture --parallel
           node native/shared-runtime/build/authority-wasm/authority_rig_fixture.js native/shared-runtime/build/authority-rig
       - run: node platform/web/pack.mjs
+      - run: node tests/shared-runtime/source-rig-conformance.mjs
       - name: Real Chromium preview smoke
         run: |
           npm install --prefix "$RUNNER_TEMP/sb-browser" --no-save playwright@1.51.1
