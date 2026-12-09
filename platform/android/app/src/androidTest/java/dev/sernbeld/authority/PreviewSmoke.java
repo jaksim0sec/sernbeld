@@ -210,23 +210,25 @@ public final class PreviewSmoke extends Instrumentation {
             Intent intent=new Intent(getTargetContext(),AuthorityActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             activity=startActivitySync(intent);
             State start=await(s->s.tick>=2,"GLES/JNI startup");
-            // The real camera gesture re-bases both the fixed pad and the
-            // floating stick. Measure displacement on the committed authority.
-            final double yaw=dragView(true,false,false);
-            final State origin=await(s->s.tick>start.tick+10,"rotated camera");
-            holdPad(.5f,.05f,750);
-            final State forward=await(s->Math.hypot(s.x-origin.x,s.z-origin.z)>.35,"rotated forward pad");
-            double dx=forward.x-origin.x,dz=forward.z-origin.z;
-            if(dx*(-Math.sin(yaw))+dz*(-Math.cos(yaw))<.30||Math.abs(dx*Math.cos(yaw)-dz*Math.sin(yaw))>.15)throw new AssertionError("Camera-relative forward: "+dx+","+dz+" yaw "+yaw);
-            final State stickOrigin=await(s->s.tick>forward.tick+60,"pad release");
-            dragView(false,false,true);
-            final State stickEnd=await(s->Math.hypot(s.x-stickOrigin.x,s.z-stickOrigin.z)>.35,"floating stick move");
-            dx=stickEnd.x-stickOrigin.x;dz=stickEnd.z-stickOrigin.z;
-            if(dx*Math.cos(yaw)-dz*Math.sin(yaw)<.30||Math.abs(dx*Math.sin(yaw)+dz*Math.cos(yaw))>.15)throw new AssertionError("Camera-relative floating stick: "+dx+","+dz+" yaw "+yaw);
-            final State stickSettled=await(s->s.tick>stickEnd.tick+60,"stick release");
-            State stillStick=await(s->s.tick>stickSettled.tick+30,"stick idle");
-            if(Math.hypot(stillStick.x-stickSettled.x,stillStick.z-stickSettled.z)>.04)throw new AssertionError("Floating stick remained held");
-            android.util.Log.i("SERNBELD","PASS Android real rotated fixed pad and floating stick");
+            {
+                // The real camera gesture re-bases both the fixed pad and the
+                // floating stick. Measure displacement on the committed authority.
+                final double yaw=dragView(true,false,false);
+                final State origin=await(s->s.tick>start.tick+10,"rotated camera");
+                holdPad(.5f,.05f,750);
+                final State forward=await(s->Math.hypot(s.x-origin.x,s.z-origin.z)>.35,"rotated forward pad");
+                double dx=forward.x-origin.x,dz=forward.z-origin.z;
+                if(dx*(-Math.sin(yaw))+dz*(-Math.cos(yaw))<.30||Math.abs(dx*Math.cos(yaw)-dz*Math.sin(yaw))>.15)throw new AssertionError("Camera-relative forward: "+dx+","+dz+" yaw "+yaw);
+                final State stickOrigin=await(s->s.tick>forward.tick+60,"pad release");
+                dragView(false,false,true);
+                final State stickEnd=await(s->Math.hypot(s.x-stickOrigin.x,s.z-stickOrigin.z)>.35,"floating stick move");
+                dx=stickEnd.x-stickOrigin.x;dz=stickEnd.z-stickOrigin.z;
+                if(dx*Math.cos(yaw)-dz*Math.sin(yaw)<.30||Math.abs(dx*Math.sin(yaw)+dz*Math.cos(yaw))>.15)throw new AssertionError("Camera-relative floating stick: "+dx+","+dz+" yaw "+yaw);
+                final State stickSettled=await(s->s.tick>stickEnd.tick+60,"stick release");
+                State stillStick=await(s->s.tick>stickSettled.tick+30,"stick idle");
+                if(Math.hypot(stillStick.x-stickSettled.x,stillStick.z-stickSettled.z)>.04)throw new AssertionError("Floating stick remained held");
+                android.util.Log.i("SERNBELD","PASS Android real rotated fixed pad and floating stick");
+            }
             closeActivity();activity=startActivitySync(intent);
             State flatStart=await(s->s.tick>=2,"fresh unrotated preview");
             holdPad(.5f,.95f,900);
