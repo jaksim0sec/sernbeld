@@ -46,7 +46,7 @@ export function createOriginalWorld(dump,{diagnostics=false,authoredTraversal=fa
   const env=new Function('Vector3','Vector2','sample','stairSurface','waterLevel','normalAt','World','HALF','GRID_N','CFG','clamp2','createPlayerStats','DODGE','dodgeSpeed','followYawRate','framingYawRate','yawToward','neutralMove','createRuntimeCollisionBridge',
     part(region,'var PLAYER =','var ring =')+part(render,'var CELL =','function occupiedAt')+playerSource+
     'WorldCollision=createRuntimeCollisionBridge({query,inside,local,playerContact,roofInFoot,roofInOuter,roofSurfaceLocal,stairUV:()=>[-1,0,1],stairMinV:.02,stairMaxV:1});'+
-    'return {Player,PLAYER,addBox,playerContacts,playerFloor,playerCeiling,playerSteepGround,WorldCollision,query};'
+    'return {Player,PLAYER,addBox,playerContacts,playerFloor,playerCeiling,playerSteepGround,WorldCollision,query,traversalAttempt,traversalStart,TRAVERSE_QUERY_LIMIT};'
   )(T.Vector3,T.Vector2,terrain,()=>null,()=>-100,(x,z,v)=>v.set(0,1,0),{},0,0,{cell:2.5,seaLevel:0},(x,a,b)=>Math.max(a,Math.min(b,x)),createPlayerStats,DODGE,dodgeSpeed,followYawRate,framingYawRate,yawToward,{x:0,y:0,mag:0},createRuntimeCollisionBridge);
   const WC=env.WorldCollision;
   // Register the ground as an exact analytical surface (as the original lab

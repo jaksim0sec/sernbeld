@@ -240,6 +240,8 @@ jobs:
       - run: node content/worlds/prepare-authority.mjs
       - run: node content/worlds/prepare-motion-lab.mjs
       - run: node content/worlds/prepare-starter.mjs
+      - name: Original dense traversal budget / resume oracle
+        run: node tests/shared-runtime/traversal-budget-source.mjs
       - name: Build full authority and collision probe
         run: |
           cmake -S . -B native/shared-runtime/build/collision-native -DCMAKE_BUILD_TYPE=Release

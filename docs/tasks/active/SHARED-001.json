@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T2: verify portable single-HTML Action and downloadable artifact, then continue bounded resumable traversal search using d0f83a2 evidence; preserve source geometry and Native/WASM save parity, defer final camera until gameplay states available. User can review physics in the lab after offline file test passes."
+  "next": "SHARED-001/T2: portable lab verified and delivered from fafac3b CI 48235214416. Continue independently: verify dense original 384-query deferral/resumption oracle, port actual deterministic bounded memo with exact save/replay and query-key invalidation, verify source geometry registration and representative performance. Preserve 12 full action cases, 540 ordinary routes and platform evidence; defer final camera as agreed. User feedback on physical preview may affect remaining acceptance."
 }
