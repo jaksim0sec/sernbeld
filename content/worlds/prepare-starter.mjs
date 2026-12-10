@@ -123,7 +123,20 @@ for(const [,at,sz] of auth.boxes)box(at,sz,source++);
 const skirt=baseY-Math.min(frontH,...samples);
 if(skirt>.025)box([0,-skirt/2,0],[8.8,skirt,6.3],source++);
 const drop=baseY+.15-frontH;if(drop>.20){const n=Math.min(10,Math.ceil(drop/.17));for(let i=0;i<n;i++){const h=drop*(n-i)/n;box([0,frontH-baseY+h/2,3.6+.16+i*.32],[3.8,h,.32],source++);}}
+const roofCandidates=[],roofReferences=[];
+const exactProfile=new Function('sections','width','center','angle',[
+ read('src/vendor/three-gltf.part.js'),
+ cut(game,'function renderedCollisionTriangles(','function curvedLabGeometry('),
+ 'const g=labProfileGeometry(sections,width),m=new Matrix4().makeRotationY(angle);m.setPosition(...center);try{return renderedCollisionTriangles(g,m);}finally{g.dispose();}'
+].join('\n'));
 for(const roof of auth.roofs){const w=roof.width/2;
+ const roofCenter=transform([0,0,0],roof.yaw,roof.at),triangles=exactProfile(roof.sections,roof.width,roofCenter,yaw+roof.yaw);
+ const exact=triangles.map(t=>[source,1,1,...t.flat().map(mm)]);
+ assert.equal(exact.length,8*(roof.sections.length-1)+4);
+ roofCandidates.push({source,rows:exact});
+ // Midpoint on a real top triangle, away from roof boundaries and overlaps.
+ const segment=Math.floor((roof.sections.length-1)/2),[a,ha]=roof.sections[segment],[b,hb]=roof.sections[segment+1],probe=transform([(a+b)/2,(ha+hb)/2,0],roof.yaw,roof.at);
+ roofReferences.push([source,exact.length,probe[0],probe[2],probe[1],roofCenter[1]-.25]);
  for(let i=1;i<roof.sections.length;i++){
   const [a,ha]=roof.sections[i-1],[b,hb]=roof.sections[i];const p=[[a,ha,-w],[a,ha,w],[b,hb,w],[b,hb,-w]].map(v=>transform(v,roof.yaw,roof.at));
   face(p[0],p[1],p[2],source);face(p[0],p[2],p[3],source);
@@ -317,6 +330,49 @@ if(town){
  writeFileSync(new URL('highland-support.json',regionOut),JSON.stringify(highland.support));
  const highlandMeta={hash:highlandHash,partsHash:hash(highlandParts),meshCount:highland.meshCount,faces:highland.faces,primitiveCount:highland.primitiveCount,visualTriangles:highland.visualTriangles,sites:highland.sites,parts:highland.parts.length};
  writeFileSync(new URL('highland-scene.json',regionOut),JSON.stringify({...rockMeta,...highlandMeta,identity:highlandId,baseIdentity:rockId,highland:highlandMeta}));
+ // Replace only the two incomplete smithy top-only sources in a separate
+ // version-bound candidate. The current activated highland retains its bytes.
+ const replacements=new Map(roofCandidates.map(r=>[r.source,r.rows])),replaced=new Set(),roofFaces=[];
+ for(const f of faces){const id=f[0];if(!replacements.has(id))roofFaces.push(f);else if(!replaced.has(id)){replaced.add(id);roofFaces.push(...replacements.get(id));}}
+ assert.equal(replaced.size,auth.roofs.length);
+ const roofRows=highlandScene.slice(),faceLine=5+regionWater.length;
+ assert.equal(Number(roofRows[faceLine]),faces.length);
+ roofRows.splice(faceLine,faces.length+1,String(roofFaces.length),...roofFaces.map(f=>f.join(' ')));
+ const roofHash=hash(JSON.stringify(roofCandidates)),roofId=hash(highlandId+'\n'+roofHash);
+ roofRows[0]=['SBSCENE13',roofId,glb.length,0].join(' ');
+ const roofText=roofRows.join('\n');assert(Buffer.byteLength(roofText)<16*1024*1024);
+ writeFileSync(new URL('roof-scene.txt',regionOut),roofText);
+ writeFileSync(new URL('roof-reference.txt',regionOut),roofReferences.map(r=>r.join(' ')).join('\n')+'\n');
+ writeFileSync(new URL('roof-candidate.json',regionOut),JSON.stringify({identity:roofId,baseIdentity:highlandId,sourceHash:roofHash,sources:roofCandidates.map(r=>({source:r.source,faces:r.rows.length})),baseFaces:faces.length,candidateFaces:roofFaces.length}));
+ console.log('PASS source smithy closed-profile roof candidate export',JSON.stringify({sources:roofCandidates.length,faces:roofCandidates.reduce((n,r)=>n+r.rows.length,0),added:roofFaces.length-faces.length}));
+ // Original movement BOUND exceeds the source sampled grid. Stage only
+ // samples of the actual procedural fallback, never the coarse far-ring mesh.
+ // Keep inner authoritative samples unchanged at the seam and measure the
+ // piecewise-linear approximation against independent off-grid source calls.
+ const outerHalf=1500,outerN=1201,margin=(outerHalf-half)/c,outerCount=outerN*outerN-n*n;
+ assert.equal(margin,88);const outerBytes=Buffer.alloc(outerCount*4);let outerOffset=0;
+ const outer=new Int32Array(outerN*outerN);
+ for(let j=0;j<outerN;j++)for(let i=0;i<outerN;i++){
+  const inside=i>=margin&&j>=margin&&i<margin+n&&j<margin+n;
+  const h=inside?fullHeights[(j-margin)*n+i-margin]:mm(d.sample(i*c-outerHalf,j*c-outerHalf));
+  assert(Number.isInteger(h)&&Math.abs(h)<=1000000);
+  outer[j*outerN+i]=h;if(!inside){outerBytes.writeInt32LE(h,outerOffset);outerOffset+=4;}
+ }
+ assert.equal(outerOffset,outerBytes.length);
+ const errors=[],probes=[];
+ for(let j=0;j<outerN-1;j+=8)for(let i=0;i<outerN-1;i+=8){
+  if(i>=margin&&j>=margin&&i<margin+n-1&&j<margin+n-1)continue;
+  const k=j*outerN+i,a=outer[k],b=outer[k+1],cc=outer[k+outerN],dd=outer[k+outerN+1];
+  for(const [u,v] of [[.27,.39],[.73,.61]]){
+   const x=(i+u)*c-outerHalf,z=(j+v)*c-outerHalf,expected=d.sample(x,z);
+   const actual=(u+v<=1?a+(b-a)*u+(cc-a)*v:dd+(cc-dd)*(1-u)+(b-dd)*(1-v))/1000;
+   assert(Number.isFinite(expected));errors.push(Math.abs(actual-expected));probes.push([i,j,u,v,expected]);
+  }
+ }
+ errors.sort((a,b)=>a-b);assert(errors.length>0);
+ const outerMeta={version:1,sourceHalf:half,playableBound:outerHalf,cell:c,n:outerN,margin,outerCount,sha256:hash(outerBytes),innerSha256:regionMeta.terrainSha256,probeCount:errors.length,p95ErrorM:errors[Math.floor((errors.length-1)*.95)],maxErrorM:errors.at(-1),candidateOnly:true};
+ writeFileSync(new URL('outer-height.i32',regionOut),outerBytes);writeFileSync(new URL('outer-reference.json',regionOut),JSON.stringify({meta:outerMeta,probes}));
+ console.log('PASS sampled original outer terrain candidate; interpolation error is measured, not waived',JSON.stringify(outerMeta));
  console.log('PASS original highland geometry and indexed mesh export',JSON.stringify({sites:highland.sites,parts:highland.parts.length,meshCount:highland.meshCount,faces:highland.faces,primitiveCount:highland.primitiveCount,bytes:Buffer.byteLength(highlandText)}));
  // Use the exact original approved motion-lab rock authoring for an
  // isolated full climbing/replay comparison, not a synthetic proxy shape.

@@ -117,6 +117,26 @@ int main(int argc,char** argv) {
         std::cout<<"PASS original rock compact/expanded climbing and mid-action restore "<<climbingRoutes<<" routes "<<restoredRoutes<<" replayed\n";
         std::cout<<"PASS compact original rock native/WASM faces, support, contacts, camera and replay\n";
     }
+    if(std::ifstream(std::string(argv[1])+"/region/roof-scene.txt").good()){
+        Scene candidate;std::ifstream src(std::string(argv[1])+"/region/roof-scene.txt");std::string why;
+        CHECK(read_scene(src,candidate,&why));
+        std::ifstream ref(std::string(argv[1])+"/region/roof-reference.txt");unsigned id,count,checked=0;double x,z,top,bottom;
+        while(ref>>id>>count>>x>>z>>top>>bottom){
+            const auto it=std::find_if(candidate.mesh.sources.begin(),candidate.mesh.sources.end(),[&](const auto& s){return s.id==id;});
+            CHECK(it!=candidate.mesh.sources.end()&&it->faces.size()==count&&it->closed&&it->support&&it->traverse);
+            Scene isolated;
+            for(auto i:it->faces)isolated.mesh.faces.push_back(candidate.mesh.face(i));
+            CHECK(isolated.mesh.build()&&isolated.mesh.sources.front().closed);
+            auto support=isolated.mesh.support(x,z,top+.002);
+            CHECK(support&&std::abs(support->y-top)<.002);
+            const double y=bottom-2.5;
+            const double ceiling=collision::ceiling(isolated,x,z,y,bottom,.2,1.72);
+            CHECK(std::abs(ceiling-(bottom-1.72-.002))<.002);
+            CHECK(std::abs(camera_ray(isolated,{x,bottom-1,z},{0,1,0},2)-1)<.002);
+            ++checked;
+        }
+        CHECK(ref.eof()&&checked==2);std::cout<<"PASS original smithy closed roof source support, underside and camera "<<checked<<"\\n";
+    }
     if(std::ifstream(std::string(argv[1])+"/region/highland-scene.txt").good()){
         Scene highland;std::ifstream src(std::string(argv[1])+"/region/highland-scene.txt");std::string why;
         if(!read_scene(src,highland,&why)){std::cerr<<why<<"\n";CHECK(false);}

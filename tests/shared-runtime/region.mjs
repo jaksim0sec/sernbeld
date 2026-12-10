@@ -195,3 +195,26 @@ assert.equal(roadManifest.coverage.reduce((n,r)=>n+r.tail,0),rockMeta.roadTails.
 for(const r of roadManifest.coverage)assert.equal(r.bounded+r.tail+r.outside,r.total);
 for(const chunk of roadManifest.chunks){const bytes=read('region/roads/'+chunk.file);assert.equal(bytes.length,chunk.bytes);assert.equal(createHash('sha256').update(bytes).digest('hex'),chunk.sha256);assert(chunk.bounds.every(v=>Math.abs(v)<=1280));}
 console.log('PASS exact original road-tail complementary geometry',{chunks:roadManifest.chunks.length,triangles:rockMeta.roadTails.triangles,sourceStreets:roadManifest.coverage.length});
+
+ // Verify candidate outer samples as a distinct, hashed ring. Never treat
+ // the procedural interpolation error or render-only far ring as zero.
+ const outerRaw=read('region/outer-height.i32'),outerRef=JSON.parse(read('region/outer-reference.json')),om=outerRef.meta;
+ assert.equal(om.candidateOnly,true);assert.equal(om.innerSha256,data.terrainSha256);
+ assert.equal(om.outerCount,om.n*om.n-1025*1025);assert.equal(outerRaw.length,om.outerCount*4);
+ assert.equal(createHash('sha256').update(outerRaw).digest('hex'),om.sha256);
+ const outerGrid=new Int32Array(om.n*om.n);let byte=0;
+ for(let j=0;j<om.n;j++)for(let i=0;i<om.n;i++){
+  const inner=i>=om.margin&&j>=om.margin&&i<om.margin+1025&&j<om.margin+1025;
+  outerGrid[j*om.n+i]=inner?h[(j-om.margin)*1025+i-om.margin]:outerRaw.readInt32LE(byte);
+  if(!inner)byte+=4;
+ }
+ assert.equal(byte,outerRaw.length);
+ const error=outerRef.probes.map(([i,j,u,v,y])=>{const k=j*om.n+i,a=outerGrid[k],b=outerGrid[k+1],c=outerGrid[k+om.n],d=outerGrid[k+om.n+1];return Math.abs((u+v<=1?a+(b-a)*u+(c-a)*v:d+(c-d)*(1-u)+(b-d)*(1-v))/1000-y);}).sort((a,b)=>a-b);
+ assert.equal(error.length,om.probeCount);assert.equal(error.at(-1),om.maxErrorM);assert.equal(error[Math.floor((error.length-1)*.95)],om.p95ErrorM);
+ console.log('PASS outer candidate integrity and interpolation error replay',JSON.stringify(om));
+ const roofMeta=JSON.parse(read('region/roof-candidate.json')),roofText=read('region/roof-scene.txt').toString();
+ assert.equal(roofMeta.baseIdentity,highlandMeta.identity);
+ const roofHost=await open(roofText);
+ try{const save=roofHost.save();assert(roofHost.restore(save));assert.equal(roofHost.save(),save);const legacy=await open(highlandText);try{assert(!legacy.restore(save));}finally{legacy.close();}}
+ finally{roofHost.close();}
+ console.log('PASS distinct source roof candidate scene/save identity');
