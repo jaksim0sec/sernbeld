@@ -1,10 +1,12 @@
 // Presentation-only tiles from the exact registered millimetre height row.
 // Keep collision and save independent of GPU residency. Never regenerate terrain.
-export function createRegionTerrain(T,model,sceneText,meta,far){
+export async function createRegionTerrain(T,model,sceneText,meta,far){
  const rows=sceneText.split('\n',3),header=rows[0].split(' '),grid=rows[1].split(' ').map(Number);
  const [ox,oz,mmCell,nx,nz]=grid;
  if(header[0]!=='SBSCENE13'||header[1]!==meta.identity||nx!==1025||nz!==1025||mmCell!==2500||
     ox!==meta.origin[0]||oz!==meta.origin[1]||nx!==meta.nx||nz!==meta.nz)throw Error('Full grid identity mismatch');
+ const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(rows[2]))),b=>b.toString(16).padStart(2,'0')).join('');
+ if(digest!==meta.terrainSha256)throw Error('Full-grid terrain digest mismatch');
  const h=Int32Array.from(rows[2].split(' '),Number);
  if(h.length!==nx*nz)throw Error('Invalid region height count');
  const old=model.scene.getObjectByName('original-grid-tile');
@@ -24,7 +26,7 @@ export function createRegionTerrain(T,model,sceneText,meta,far){
    normal[i]=-dx/n;normal[i+1]=1/n;normal[i+2]=-dz/n;
    color[i]=.26;color[i+1]=.37;color[i+2]=.19;
   }
-  for(let z=0;z<cells;z++)for(let x=0;x<cells;x++){const a=z*side+x;indices.set([a,a+side,a+1,a+1,a+side,a+side+1],k);k+=6;}
+  for(let z=0;z<cells;z++)for(let x=0;x<cells;x++){const a=z*side+x;indices[k++]=a;indices[k++]=a+side;indices[k++]=a+1;indices[k++]=a+1;indices[k++]=a+side;indices[k++]=a+side+1;}
   const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(p,3));g.setAttribute('normal',new T.BufferAttribute(normal,3));g.setAttribute('color',new T.BufferAttribute(color,3));g.setIndex(new T.BufferAttribute(indices,1));g.computeBoundingSphere();
   const mesh=new T.Mesh(g,old.material);mesh.receiveShadow=true;group.add(mesh);return mesh;
  }

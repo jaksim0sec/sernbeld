@@ -27,7 +27,7 @@ try{
  const townSurfaces=town&&presentation?await (await import('./town-surfaces.mjs')).openTownSurfaces(T,assets,checked,render):null;
  if(townSurfaces)presentation.attachTown(townSurfaces);
  const chunks=town?createTownChunks(Loader,scene,host,assets,townData.renderChunks,render,townSurfaces?.apply):null;
- const regionTerrain=region?(await import('./region-terrain.mjs')).createRegionTerrain(T,model,s,townData,camera.far):null;
+ const regionTerrain=region?await (await import('./region-terrain.mjs')).createRegionTerrain(T,model,s,townData,camera.far):null;
  regionTerrain?.update(host.state());
  // Presentation-only markers and inventory. C++ owns every transaction.
  const economyPanel=document.createElement('div'),economyButton=document.createElement('button'),gatherButton=document.createElement('button'),gatherMarkers=new Map();

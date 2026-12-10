@@ -28,7 +28,7 @@ for(const [x,z] of [[1120,0],[-1120,0],[0,1120],[0,-1120]]){
   const start=host.state(),k=((z+1280)/2.5)*1025+(x+1280)/2.5;
   assert.equal(start[0],x);assert.equal(start[2],z);assert(Math.abs(start[1]-h[k]/1000)<.001);
   for(let i=0;i<90;i++)host.step(1,0);
-  const snapshot=host.state(),save=host.save();assert(save.startsWith('SBSAVE7 '));assert(host.restore(save));assert.deepEqual(host.state(),snapshot);
+  const snapshot=host.state(),save=host.save();assert(Math.hypot(snapshot[0]-start[0],snapshot[2]-start[2])>.05,'extended-axis movement did not occur');assert(Math.max(Math.abs(snapshot[0]),Math.abs(snapshot[2]))>1000,'extended-axis state collapsed into legacy bound');assert(save.startsWith('SBSAVE7 '));assert(host.restore(save));assert.deepEqual(host.state(),snapshot);
   assert(!host.restore(save.replace(/^SBSAVE7/,'SBSAVE6')));assert.deepEqual(host.state(),snapshot);
   const other=await open(text);try{assert(other.restore(save));assert.deepEqual(other.state(),snapshot);for(let i=0;i<30;i++)assert.deepEqual(other.step(0,1),host.step(0,1));}finally{other.close();}
   console.log('PASS extended position and exact save/replay',x,z,snapshot.slice(0,3));
