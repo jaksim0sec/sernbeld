@@ -119,6 +119,12 @@ assert.deepEqual(rockRows.slice(1,ri),rows.slice(1,-1));
 assert.equal(createHash('sha256').update(rockRows.slice(ri+1,-1).join('\n')).digest('hex'),rockMeta.rockSha256);
 assert.equal(rockData.instances.length,data.nature.deferredRocks);
 assert.equal(rockMeta.instances,rockData.instances.length);
+const fullNatureRaw=read('region/rock-nature.json'),fullNature=JSON.parse(fullNatureRaw);
+assert.equal(createHash('sha256').update(fullNatureRaw).digest('hex'),rockMeta.nature.sha256);
+assert.equal(fullNature.rocks.length,rockMeta.nature.rocks);assert.equal(rockMeta.nature.deferredRocks,0);
+for(const r of rockData.instances)assert.deepEqual(fullNature.rocks[r.sourceIndex],r.placement);
+assert.deepEqual(fullNature.rocks.filter(r=>r.s<=.8),nature.rocks);assert.deepEqual(fullNature.trees,nature.trees);
+assert.equal(createHash('sha256').update(data.identity+'\n'+rockMeta.rockSha256+'\n'+rockMeta.nature.sha256).digest('hex'),rockMeta.identity);
 const original=await open(text),candidate=await open(rockScene);
 try{
  assert(!candidate.restore(original.save()));assert(!original.restore(candidate.save()));

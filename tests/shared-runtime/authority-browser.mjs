@@ -34,17 +34,18 @@ try{
  // Validate the new region independently of later encounter/rig routes.
   await page.goto('http://127.0.0.1:'+server.address().port+'/?scene=region');
   await page.waitForFunction(()=>document.querySelector('#status').dataset.ready==='true',{},{timeout:120000});
-  const full=await state();assert(full.regionTiles>0&&full.regionTiles<64&&full.sourceRender===1&&full.sourceTextures===6&&full.riverMeshes>0&&full.sourceTrees>100&&full.sourceRocks>0);
+  const full=await state();assert(full.regionTiles>0&&full.regionTiles<64&&full.sourceRender===1&&full.sourceTextures===6&&full.riverMeshes>0&&full.sourceTrees>100&&full.sourceRocks===4695);
   await page.keyboard.down('d');
   await wait(x=>+document.querySelector('#status').dataset.x>x+.4,full.x);
   await page.keyboard.up('d');
   await page.locator('#save').click();await wait(()=>document.querySelector('#status').dataset.message==='Saved');
-  const fullSave=await page.evaluate(()=>localStorage.getItem('sernbeld.authority.preview.v1.region.v1'));
+  const fullSave=await page.evaluate(()=>localStorage.getItem('sernbeld.authority.preview.v1.region.v2'));
   assert(fullSave?.startsWith('SBSAVE7 '));
   await page.locator('#load').click();await wait(()=>document.querySelector('#status').dataset.message==='Restored');
   await page.screenshot({path:resolve(root,'../authority-region.png')});
   console.log('PASS Chromium full registered terrain tiles, original shaders, actual movement and save/load',JSON.stringify(await state()));
   const regionScene=readFileSync(resolve(root,'generated/region/scene.txt'),'utf8'),regionMeta=JSON.parse(readFileSync(resolve(root,'generated/region/scene.json'),'utf8'));
+  assert.equal(regionMeta.nature.collidableRocks,3827);assert.equal(regionMeta.nature.deferredRocks,0);assert(regionScene.includes('\nSBROCK1 4 3827\n'));
   const sourceSamples=JSON.parse(readFileSync(resolve(root,'../authority-content/region/river-reference.json'),'utf8'));
   const waterPoint=sourceSamples.find(([x,z,y,g])=>y!==null&&y>0&&y-g>1.6&&Math.abs(x)<1279&&Math.abs(z)<1279);
   assert(waterPoint,'source river has no deep water test position');
@@ -54,7 +55,7 @@ try{
   const {default:regionFactory}=await import('../../native/shared-runtime/build/authority-wasm/authority_preview.mjs');
   const riverHost=await openRegionAuthority(regionFactory,regionRows.join('\n'),readFileSync(resolve(root,'generated/town/world.glb')),{secret:[91,0]});
   let riverSave;try{for(let i=0;i<180;i++)riverHost.step(0,0);assert.equal(riverHost.state()[10],1);riverSave=riverHost.save();}finally{riverHost.close();}
-  await page.evaluate(save=>localStorage.setItem('sernbeld.authority.preview.v1.region.v1',save),riverSave);
+  await page.evaluate(save=>localStorage.setItem('sernbeld.authority.preview.v1.region.v2',save),riverSave);
   await page.locator('#load').click();
   await wait(({rx,rz})=>{const d=document.querySelector('#status').dataset;return d.message==='Restored'&&Math.hypot(+d.x-rx,+d.z-rz)<.05&&+d.swim===1&&+d.regionTiles>0&&+d.riverMeshes>0;},{rx,rz});
   await wait(t=>+document.querySelector('#status').dataset.tick>t+10,(await state()).tick);

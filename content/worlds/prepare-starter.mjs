@@ -261,7 +261,7 @@ if(town){
  assert(cylinders.length>100&&cylinders.length<=30000);
  // Small original rocks are decorative (s<=.8). Defer collidable rocks until
  // exact transformed triangles are registered; no misleading collision proxy.
- const allRockCount=nature.rocks.length,rockCollision=compactRockData(nature.rocks);nature.rocks=nature.rocks.filter(r=>r.s<=.8);
+ const allRocks=nature.rocks,allRockCount=allRocks.length,rockCollision=compactRockData(allRocks);nature.rocks=allRocks.filter(r=>r.s<=.8);
  assert.equal(rockCollision.instances.length,allRockCount-nature.rocks.length);assert(rockCollision.triangles>0);
  const natureBytes=JSON.stringify(nature),natureRows=cylinders.map(c=>c.join(' ')),natureHash=hash(natureRows.join('\n'));
  const {heights:boundedHeights,...townMeta}=data;
@@ -281,10 +281,11 @@ if(town){
  const rockBytes=JSON.stringify(rockCollision);writeFileSync(new URL('rock-collision.json',regionOut),rockBytes);
  const rockRows=[...rockCollision.prototypes.flatMap(p=>[String(p.length/9),...Array.from({length:p.length/9},(_,i)=>p.slice(i*9,i*9+9).join(' '))]),
   ...rockCollision.instances.map(r=>{const e=r.matrix;return [1000000+r.sourceIndex,r.variant,r.triangles,e[0],e[1],e[2],e[4],e[5],e[6],e[8],e[9],e[10],e[12],e[13],e[14]].join(' ');})];
- const rockHash=hash(rockRows.join('\n')),rockId=hash(regionId+'\n'+rockHash),rockScene=rows.slice();
+ const rockHash=hash(rockRows.join('\n')),fullNatureBytes=JSON.stringify({...nature,rocks:allRocks}),fullNatureHash=hash(fullNatureBytes),rockId=hash(regionId+'\n'+rockHash+'\n'+fullNatureHash),rockScene=rows.slice();
  rockScene[0]=['SBSCENE13',rockId,glb.length,0].join(' ');rockScene.pop();rockScene.push('SBROCK1 '+rockCollision.prototypes.length+' '+rockCollision.instances.length,...rockRows,'');
  writeFileSync(new URL('rock-scene.txt',regionOut),rockScene.join('\n'));
- writeFileSync(new URL('rock-scene.json',regionOut),JSON.stringify({identity:rockId,baseIdentity:regionId,rockSha256:rockHash,instances:rockCollision.instances.length,triangles:rockCollision.triangles}));
+ writeFileSync(new URL('rock-nature.json',regionOut),fullNatureBytes);
+ writeFileSync(new URL('rock-scene.json',regionOut),JSON.stringify({...regionMeta,identity:rockId,baseIdentity:regionId,rockSha256:rockHash,instances:rockCollision.instances.length,triangles:rockCollision.triangles,nature:{...regionMeta.nature,sha256:fullNatureHash,rocks:allRockCount,collidableRocks:rockCollision.instances.length,deferredRocks:0},excluded:regionMeta.excluded.filter(x=>x!=='collidable rock meshes')}));
  // Use the exact original approved motion-lab rock authoring for an
  // isolated full climbing/replay comparison, not a synthetic proxy shape.
  const labRock=new Function(cut(game,'const rock={','const rockObject=')+'return rock;')();
