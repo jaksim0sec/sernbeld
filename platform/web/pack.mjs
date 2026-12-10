@@ -28,7 +28,7 @@ for(const f of ['scene.txt','scene.json','render.json','render.f32'])copyFileSyn
 for(const [src,dst] of [['highland-parts.json','highland-parts.json'],['rock-nature.json','nature.json']])copyFileSync(new URL('authority-content/region/'+src,build),new URL('generated/region-outer/'+dst,out));
 cpSync(new URL('authority-content/region/roads/',build),new URL('generated/region/roads/',out),{recursive:true});
 for(const f of ['enemy.bin','enemy.json'])copyFileSync(new URL('authority-content/encounter/'+f,build),new URL('generated/encounter/'+f,out));
-for(const f of ['interior.json','chunks.json','surfaces.json','lights.json'])copyFileSync(new URL('authority-content/town/'+f,build),new URL('generated/town/'+f,out));
+for(const f of ['interior.json','chunks.json','surfaces.json','lights.json','smithy-grounding.json'])copyFileSync(new URL('authority-content/town/'+f,build),new URL('generated/town/'+f,out));
 cpSync(new URL('authority-content/town/chunks/',build),new URL('generated/town/chunks/',out),{recursive:true});
 cpSync(new URL('authority-content/town/surfaces/',build),new URL('generated/town/surfaces/',out),{recursive:true});
 // Verified original architecture material and residency route. Keep baseline

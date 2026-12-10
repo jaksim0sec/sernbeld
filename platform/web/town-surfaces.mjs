@@ -39,7 +39,25 @@ export async function openTownSurfaces(T,content,checked,renderer,extraContent=[
  }
  const rows=new Map(index.chunks.map(x=>[x.id,{...x,base:content,extra:false}])),attached=new Set();
  for(const base of extraContent){const extra=await checked(new URL('surfaces.json',base)).then(r=>r.json());if(extra.version!==1)throw Error('Unknown road surface index');for(const x of extra.chunks){if(rows.has(x.id))throw Error('Duplicate road surface '+x.id);rows.set(x.id,{...x,base,extra:true});}}
- let nightGain=0,applied=0,appliedExtra=0,disposed=false;
+ let nightGain=0,applied=0,appliedExtra=0,disposed=false,grounding=null,groundingDraws=0;
+ let groundingMeshes=0;
+ async function mountSmithyGrounding(scene,assets,meta,camera){
+  const g=await checked(new URL('smithy-grounding.json',assets)).then(r=>r.json());
+  const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(source))),b=>b.toString(16).padStart(2,'0')).join('');
+  if(g.version!==1||g.townIdentity!==(meta.sourceTownIdentity??meta.identity)||g.sourceSha256!==digest||JSON.stringify(g.building)!==JSON.stringify(meta.building)||!Number.isInteger(g.boxes)||g.boxes<0||g.boxes>11||!Array.isArray(g.meshes))throw Error('Smithy grounding registration');
+  if(g.meshes.reduce((n,m)=>n+m.indices.length/3,0)!==g.boxes*12)throw Error('Smithy grounding triangle count');
+  grounding=new T.Group();grounding.name='original-smithy-grounding';
+  for(const r of g.meshes){
+   const n=r.positions.length/3;
+   if(r.material!=='stone'||!Number.isInteger(n)||n<3||r.normals.length!==n*3||r.colors.length!==n*3||r.uv.length!==n*2||!r.indices.every(i=>Number.isInteger(i)&&i>=0&&i<n)||![r.positions,r.normals,r.colors,r.uv].every(a=>a.every(Number.isFinite)))throw Error('Smithy grounding geometry');
+   const geo=new T.BufferGeometry();
+   for(const [name,a,width] of [['position',r.positions,3],['normal',r.normals,3],['uv',r.uv,2],['color',r.colors,3]])geo.setAttribute(name,new T.Float32BufferAttribute(a,width));
+   geo.setIndex(r.indices);geo.computeBoundingSphere();
+   const mesh=new T.Mesh(geo,MT.stone);mesh.castShadow=r.castShadow;mesh.receiveShadow=r.receiveShadow;mesh.matrixAutoUpdate=false;
+   mesh.onBeforeRender=(_r,_s,c)=>{if(c===camera)groundingDraws++;};grounding.add(mesh);groundingMeshes++;
+  }
+  scene.add(grounding);
+ }
  function emission(material,key){if(key==='glass'||key==='lamp')material.emissiveIntensity=nightGain;}
  async function apply(model,chunk){
   const entry=rows.get(chunk.id);
@@ -66,5 +84,5 @@ export async function openTownSurfaces(T,content,checked,renderer,extraContent=[
   }
   for(const m of old)m.dispose();if(entry.extra)appliedExtra++;else applied++;
  }
- return {apply,lights,get kitMaterials(){return kitKeys.size;},get kitTextures(){return kitTextures;},get kitApplied(){return kitApplied;},get kitDraws(){return kitDraws;},get applied(){return applied;},get appliedExtra(){return appliedExtra;},get materialCount(){return Object.keys(MT).length;},update(gain){nightGain=gain;for(const m of attached)emission(m,m.userData.sourceTownMaterial);},dispose(){disposed=true;for(const m of attached)m.dispose();for(const m of Object.values(MT))m.dispose();for(const t of new Set([...retainedTextures,...Object.values(pigment)]))t.dispose();}};
+ return {apply,lights,mountSmithyGrounding,get groundingMeshes(){return groundingMeshes;},get groundingDraws(){return groundingDraws;},get kitMaterials(){return kitKeys.size;},get kitTextures(){return kitTextures;},get kitApplied(){return kitApplied;},get kitDraws(){return kitDraws;},get applied(){return applied;},get appliedExtra(){return appliedExtra;},get materialCount(){return Object.keys(MT).length;},update(gain){nightGain=gain;for(const m of attached)emission(m,m.userData.sourceTownMaterial);},dispose(){disposed=true;if(grounding){grounding.removeFromParent();grounding.traverse(o=>o.geometry?.dispose());grounding=null;}for(const m of attached)m.dispose();for(const m of Object.values(MT))m.dispose();for(const t of new Set([...retainedTextures,...Object.values(pigment)]))t.dispose();}};
 }

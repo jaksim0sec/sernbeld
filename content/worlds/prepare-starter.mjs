@@ -16,7 +16,7 @@ import {TOWN_V14_LAYOUT,TOWN_V14_YAW,townProject,townV14Excludes} from '../../sr
 import {compileTownSchedules} from './prepare-town-routes.mjs';
 import {smithyInterior} from './prepare-smithy-interior.mjs';
 import {writeTownChunks} from './prepare-town-chunks.mjs';
-import {townGeometry} from './prepare-town-geometry.mjs';
+import {townGeometry,smithyGrounding} from './prepare-town-geometry.mjs';
 import {AUTHORED_BUILDINGS} from '../../src/world/architecture-assets.js';
 import {prepareEncounter} from './prepare-encounter.mjs';
 import {prepareHighland} from './prepare-highland.mjs';
@@ -125,9 +125,11 @@ function box(at,sz,source){const [x,y,z]=at,[w,h,d]=sz,A=[x-w/2,y-h/2,z-d/2],B=[
  for(const q of [[E,H,G,F],[A,B,C,D],[A,E,F,B],[D,C,G,H],[A,D,H,E],[B,F,G,C]]){const p=q.map(v=>transform(v));face(p[0],p[1],p[2],source);face(p[0],p[2],p[3],source);}}
 let source=1;
 for(const [,at,sz] of auth.boxes)box(at,sz,source++);
+const groundingBoxes=[];
+const groundingBox=(id,at,size)=>{groundingBoxes.push({id:'v14-smithy_01-'+id,position:transform(at),size});box(at,size,source++);};
 const skirt=baseY-Math.min(frontH,...samples);
-if(skirt>.025)box([0,-skirt/2,0],[8.8,skirt,6.3],source++);
-const drop=baseY+.15-frontH;if(drop>.20){const n=Math.min(10,Math.ceil(drop/.17));for(let i=0;i<n;i++){const h=drop*(n-i)/n;box([0,frontH-baseY+h/2,3.6+.16+i*.32],[3.8,h,.32],source++);}}
+if(skirt>.025)groundingBox('foundation-underfill',[0,-skirt/2,0],[8.8,skirt,6.3]);
+const drop=baseY+.15-frontH;if(drop>.20){const n=Math.min(10,Math.ceil(drop/.17));for(let i=0;i<n;i++){const h=drop*(n-i)/n;groundingBox('asset-approach-'+i,[0,frontH-baseY+h/2,3.6+.16+i*.32],[3.8,h,.32]);}}
 const roofCandidates=[],roofReferences=[];
 const exactProfile=new Function('sections','width','center','angle',[
  read('src/vendor/three-gltf.part.js'),
@@ -244,6 +246,7 @@ const data={version:town?12:7,region:d.region.id,layout:d.region.layoutId,source
 const id=hash(JSON.stringify(data));
 mkdirSync(out,{recursive:true});writeFileSync(new URL('world.glb',out),glb);
 if(interior)writeFileSync(new URL('interior.json',out),JSON.stringify(interior));
+if(town)writeFileSync(new URL('smithy-grounding.json',out),JSON.stringify(await smithyGrounding(d.sample,data.building,id,groundingBoxes)));
 writeFileSync(new URL('scene.json',out),JSON.stringify({...data,identity:id},null,2));
 writeFileSync(new URL('scene.txt',out),[[town?'SBSCENE12':'SBSCENE7',id,glb.length,0].join(' '),[...data.origin,data.cell,nx,nz].join(' '),heights.join(' '),String(water.length),...water.map(w=>w.join(' ')),[...data.spawn,0,1].join(' '),String(faces.length),...faces.map(f=>f.join(' ')),...(town?[String(targets.length),...targets.map(t=>[t.id,t.kind,...t.position,JSON.stringify(t.identity),JSON.stringify(t.name),JSON.stringify(t.title),JSON.stringify(t.line)].join(' ')),String(schedules.length),...schedules.flatMap(s=>[[s.id,s.events.length].join(' '),...s.events.flatMap(e=>[[e.minute,e.mode,e.route.length].join(' '),...e.route.map(p=>p.join(' '))])]),[economy.vendor,economy.worker,economy.playerSilver,economy.vendorSilver,economy.workerSilver,economy.items[0].value,economy.items[1].value,economy.productPrice].join(' '),String(economy.nodes.length),...economy.nodes.map(n=>[n.id,n.item,...n.position,n.min,n.max,n.respawn].join(' ')),String(economy.route.length),...economy.route.map(p=>p.join(' ')),[...economy.items.slice(2).map(i=>i.value),economy.plans.length].join(' '),...economy.plans.flatMap(p=>[[p.actor,p.peer,p.node,p.kind,p.input,p.output,p.price,p.capital,p.productPrice,p.workTicks,p.route.length].join(' '),...p.route.map(q=>q.join(' '))])]:[])].join('\n')+'\n');
 // Compare independent production heightfield and committed millimetre tile

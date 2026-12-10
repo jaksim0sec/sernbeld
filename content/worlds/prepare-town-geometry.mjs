@@ -46,6 +46,41 @@ const add='root.add(ms)}BATCH={}}';assert(code.includes(add));code=code.replace(
  inject('return {root,collisions,stats,update(', 'return {root,collisions,stats,sourceLightSources:lightSources,update(');
 const generatorFor=createKit=>new Function('surfacePolicy','AUTHORED_BUILDINGS','loadAuthoredArchitecture','loadArchitecturePigments','pigmentWithStructure','prepareArchitectureScene','createArchitectureKit','document','selected',code+'\nreturn createTownV14Visuals;')(surfacePolicy,AUTHORED_BUILDINGS,loadAuthoredArchitecture,loadArchitecturePigments,pigmentWithStructure,prepareArchitectureScene,createKit,document,selected);
 const generator=generatorFor(createArchitectureKit);
+// Independently execute the original authored smithy builder, with an empty
+// GLTF scene because the real V10 GLB is already embedded. Capture only the
+// original terrain-dependent stone geometry; do not change existing exports.
+export async function smithyGrounding(ground,building,townIdentity,expected){
+ const end=code.indexOf('const chunks=new Map();for(const b of L.buildings.filter(');
+ assert(end>0,'Original source building loop');
+ const isolated=code.slice(0,end)+`
+  const b=L.buildings.find(b=>b.id==='smithy_01');activeId=b.id;
+  rng=mulberry32(([...b.id].reduce((a,c)=>a*31+c.charCodeAt(0),7))>>>0);
+  sourceChunk='smithy-grounding';
+  buildAuthored(b,b.rot*PI/180,{scene:new THREE.Group()},AUTHORED_BUILDINGS[b.id]);flush();
+  return {root,collisions};
+ }\nreturn createTownV14Visuals;`;
+ const create=new Function('surfacePolicy','AUTHORED_BUILDINGS','loadAuthoredArchitecture','loadArchitecturePigments','pigmentWithStructure','prepareArchitectureScene','createArchitectureKit','document','selected',isolated)(surfacePolicy,AUTHORED_BUILDINGS,loadAuthoredArchitecture,loadArchitecturePigments,pigmentWithStructure,prepareArchitectureScene,createArchitectureKit,document,selected);
+ const v=await create(T,ground);v.root.updateMatrixWorld(true);
+ const rows=v.collisions.filter(c=>c.id==='v14-smithy_01-foundation-underfill'||c.id.startsWith('v14-smithy_01-asset-approach-'));
+ assert.equal(rows.length,expected.length);
+ for(let i=0;i<rows.length;i++){
+  const r=rows[i],e=expected[i];assert.equal(r.id,e.id);assert.deepEqual(r.shape.size,e.size);
+  assert(r.transform.position.every((x,j)=>Math.abs(x-e.position[j])<1e-8),'Smithy grounding world transform '+r.id);
+  assert(Math.abs(Math.sin(r.transform.rotation[1]-building.yaw))<1e-8&&Math.cos(r.transform.rotation[1]-building.yaw)>.99999999,'Smithy grounding yaw');
+ }
+ const meshes=[];
+ v.root.traverse(o=>{
+  if(!o.isMesh)return;assert.equal(o.userData.sourceMaterial,'stone');
+  const g=o.geometry.clone();g.applyMatrix4(o.matrixWorld);
+  const p=g.attributes.position,n=g.attributes.normal,u=g.attributes.uv,c=g.attributes.paintColor;
+  assert(p&&n&&u&&c&&g.index&&p.count===n.count&&p.count===u.count&&p.count===c.count);
+  meshes.push({material:'stone',positions:Array.from(p.array),normals:Array.from(n.array),uv:Array.from(u.array),colors:Array.from(c.array),indices:Array.from(g.index.array),castShadow:o.castShadow,receiveShadow:o.receiveShadow});g.dispose();o.geometry.dispose();
+ });
+ assert.equal(meshes.reduce((n,m)=>n+m.indices.length/3,0),expected.length*12);
+ const result={version:1,townIdentity,building,sourceSha256:createHash('sha256').update(source).digest('hex'),boxes:expected.length,meshes};
+ console.log('PASS original smithy foundation/approach visual export against existing authority boxes',JSON.stringify({boxes:expected.length,triangles:expected.length*12,townIdentity}));
+ return result;
+}
 async function generateTown(ground,origin,limit,create=generator){
  const visual=await create(T,ground);visual.root.updateMatrixWorld(true);
  const meshes=[],roadTails=[],roadCoverage=[];let publicIndex=0;
