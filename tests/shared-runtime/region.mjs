@@ -18,8 +18,19 @@ const old=await open(townRows.join('\n')),fresh=await open(text);
 try{
  assert.equal(fresh.save().split(' ')[0],'SBSAVE7');assert.equal(old.save().split(' ')[0],'SBSAVE6');
  assert(!old.restore(fresh.save()));assert(!fresh.restore(old.save()));
- for(let i=0;i<120;i++)assert.deepEqual(fresh.step(1,0),old.step(1,0),'bounded town movement changed at '+i);
- assert.deepEqual(fresh.targets(),old.targets());
+ // The same millimetre grid is addressed from different integer origins.
+ // Binary64 fractional interpolation can differ by a few ULPs; compare at
+ // 1 nanometre (far stricter than the 2 mm movement acceptance gate), not
+ // by rewriting the production solver to mimic the bounded origin.
+ let maxDelta=0;
+ for(let i=0;i<120;i++){
+  const a=fresh.step(1,0),b=old.step(1,0);
+  for(const k of [0,1,2,5,6,7]){const d=Math.abs(a[k]-b[k]);maxDelta=Math.max(maxDelta,d);assert(d<1e-9,'bounded motion drift '+i+' field '+k+': '+d);}
+  for(const k of [3,4,8,9,10,11,12])assert.equal(a[k],b[k],'bounded motion state '+i+' field '+k);
+ }
+ const a=fresh.targets(),b=old.targets();assert.equal(a.length,b.length);
+ for(let i=0;i<a.length;i++){const {position:pa,...ra}=a[i],{position:pb,...rb}=b[i];assert.deepEqual(ra,rb);for(let k=0;k<3;k++)assert(Math.abs(pa[k]-pb[k])<1e-9,'resident position drift');}
+ console.log('PASS full grid vs bounded town continuous motion within 1 nm, exact discrete state',maxDelta);
 }finally{old.close();fresh.close();}
 for(const [x,z] of [[1120,0],[-1120,0],[0,1120],[0,-1120]]){
  const a=rows.slice();a[spawnLine]=[x*1000,z*1000,0,1].join(' ');

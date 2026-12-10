@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T2 — SBSCENE13/SBSAVE7 full sampled-grid and Web region mode implemented; verify direct native/WASM position/save, bounded compatibility, original-source height export, real Chromium region and prior gates at latest product revision. Correct demonstrated failures. Full BOUND edge, vegetation/rocks, river volumes, terrain/roof/cylinder collision and V10 reuse-kit geometry still open. Preserve existing bounded fixtures and approved Web V1 behavior; native rendering and visual approval separate."
+  "next": "SHARED-001/T2 — full-grid source export and native/WASM save replay PASS in CI 48438852581; first overlap test failed on one binary64 ULP from different origin, corrected new comparison to 1 nm plus exact discrete state (legacy gates unchanged). Inspect latest CI for extended axes, Chromium region, lab preservation and inherited rig failure, correct demonstrated defects; then source river volumes/vegetation/rocks/terrain-edge/roof/cylinder collision and V10 kit. Native rendering and visual approval separate."
 }
