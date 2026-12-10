@@ -212,15 +212,26 @@ int main(int argc,char** argv) {
                     // Begin within grab reach, standing below the original lip. An early
                     // airborne grab may instead admit a valid short mantle.
                     actual.spawn_x=std::int32_t(std::llround((o.hx+.55)*1000));actual.spawn_z=0;
-                    Session original(actual,42,91);bool entered=false,landed=false;unsigned actions=0;
+                    Session original(actual,42,91);bool traversed=false,landed=false,replayed=false;unsigned actions=0;
                     for(int n=0;n<1200;++n){
                         Move cmd{player_id,original.tick(),-1000,0,false,n==0};
                         CHECK(original.step(cmd)==Result::accepted);
-                        if(const auto& a=original.movement().mesh_action;a){actions|=1u<<a->kind;if(a->kind==2||a->kind==3)entered=true;}
-                        if(entered&&original.movement().ground&&std::abs(original.movement().position_metres()[1]-sourceHeight)<.002){landed=true;break;}
+                        if(const auto& a=original.movement().mesh_action;a){
+                            actions|=1u<<a->kind;
+                            if(a->kind>=1&&a->kind<=3){
+                                CHECK(a->feature==box_traversal_flag+1);traversed=true;
+                                if(!replayed){
+                                    const auto saved=original.save();Session restored(actual,42,91);CHECK(restored.restore(saved)&&restored.save()==saved);
+                                    Session control=original;for(int q=0;q<40;++q){cmd.tick=restored.tick();cmd.jump=false;CHECK(restored.step(cmd)==Result::accepted&&control.step(cmd)==Result::accepted);CHECK(restored.save()==control.save());}
+                                    replayed=true;
+                                }
+                            }
+                        }
+                        const auto pos=original.movement().position_metres();
+                        if(traversed&&original.movement().ground&&std::abs(pos[1]-sourceHeight)<.002&&std::hypot(pos[0],pos[2])<o.hx-.1){landed=true;break;}
                     }
-                    if(!(entered&&landed)){const auto p=original.movement().position_metres();std::cerr<<"Exact cylinder route: entered="<<entered<<" landed="<<landed<<" action_mask="<<actions<<" position="<<p[0]<<","<<p[1]<<","<<p[2]<<" height="<<sourceHeight<<" ground="<<original.movement().ground<<"\n";}
-                    CHECK(entered&&landed);std::cout<<"PASS exact authored cylinder height climb and crest "<<sourceHeight<<"\n";
+                    if(!(traversed&&landed&&replayed)){const auto p=original.movement().position_metres();std::cerr<<"Exact cylinder route: traversed="<<traversed<<" landed="<<landed<<" replay="<<replayed<<" action_mask="<<actions<<" position="<<p[0]<<","<<p[1]<<","<<p[2]<<" height="<<sourceHeight<<" ground="<<original.movement().ground<<"\n";}
+                    CHECK(traversed&&landed&&replayed);std::cout<<"PASS exact authored cylinder height traversal and replay "<<sourceHeight<<" action_mask "<<actions<<"\n";
                 }
                 Scene stack=lab;stack.content=std::string(64,'e');stack.highland_primitives[0].top=2.05;
                 auto upper=o;upper.source++;upper.bottom=2.05;upper.top=4.10;
