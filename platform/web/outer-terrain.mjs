@@ -3,21 +3,25 @@ export const EDGE=32;
 export function meshData(tile,h,n){
  const R=tile.resolution,[x0,z0,x1,z1]=tile.bounds,w=n-1,edgeSteps=tile.edgeSteps??[EDGE,EDGE,EDGE,EDGE];
  if(R%n||edgeSteps.some(B=>![32,128,256,512].includes(B)||R%B)||n<4||n>512||h.length!==(R+1)**2)throw Error('Invalid outer LOD');
- const pos=[],idx=[],edges=[];
- function vertex(i,j,d){const k=pos.length/3;pos.push(x0+(x1-x0)*i/d,h[j*R/d*(R+1)+i*R/d],z0+(z1-z0)*j/d);return k;}
+ const vertices=w*w+edgeSteps.reduce((sum,B)=>sum+B+1,0),indexCount=6*(n-2)**2+3*edgeSteps.reduce((sum,B)=>sum+B+n-2,0);
+ const pos=new Float32Array(vertices*3),idx=new (vertices>65535?Uint32Array:Uint16Array)(indexCount),edges=[];
+ let vertexCount=0,indexOffset=0;
+ function vertex(i,j,d){const k=vertexCount++;pos[k*3]=x0+(x1-x0)*i/d;pos[k*3+1]=h[j*R/d*(R+1)+i*R/d];pos[k*3+2]=z0+(z1-z0)*j/d;return k;}
+ function triangle(a,b,c){idx[indexOffset++]=a;idx[indexOffset++]=b;idx[indexOffset++]=c;}
  for(let j=1;j<n;j++)for(let i=1;i<n;i++)vertex(i,j,n);
  const inner=(i,j)=>(j-1)*w+i-1;
- for(let j=1;j<n-1;j++)for(let i=1;i<n-1;i++){const a=inner(i,j),b=a+w;idx.push(a,b,a+1,a+1,b,b+1);}
- const stripStart=idx.length;
+ for(let j=1;j<n-1;j++)for(let i=1;i<n-1;i++){const a=inner(i,j),b=a+w;triangle(a,b,a+1);triangle(a+1,b,b+1);}
+ const stripStart=indexOffset;
  const sides=[(i,B)=>[i,0],(i,B)=>[B,i],(i,B)=>[B-i,B],(i,B)=>[0,B-i]];
  const ins=[i=>[i+1,1],i=>[n-1,i+1],i=>[n-1-i,n-1],i=>[1,n-1-i]];
  for(let s=0;s<4;s++){
   const B=edgeSteps[s];const out=Array.from({length:B+1},(_,i)=>{const k=vertex(...sides[s](i,B),B);edges.push(k);return k;});
   const inr=Array.from({length:w},(_,i)=>inner(...ins[s](i)));
   let i=0,j=0;
-  while(i<B||j<w-1){if(j===w-1||(i<B&&(i+1)/B<=(j+2)/n))idx.push(out[i],inr[j],out[++i]);else idx.push(out[i],inr[j],inr[++j]);}
+  while(i<B||j<w-1){if(j===w-1||(i<B&&(i+1)/B<=(j+2)/n))triangle(out[i],inr[j],out[++i]);else triangle(out[i],inr[j],inr[++j]);}
  }
- return {positions:Float32Array.from(pos),indices:(pos.length/3>65535?Uint32Array:Uint16Array).from(idx),edges,stripStart};
+ if(vertexCount!==vertices||indexOffset!==indexCount)throw Error('Outer LOD topology size');
+ return {positions:pos,indices:idx,edges,stripStart};
 }
 export function meshHeight(mesh,tile,n,x,z){
  const [x0,z0,x1,z1]=tile.bounds,u=(x-x0)/(x1-x0)*n,v=(z-z0)/(z1-z0)*n,p=mesh.positions,idx=mesh.indices,w=n-1;
@@ -46,14 +50,28 @@ export async function openOuterTerrain(T,scene,material,content,meta,checked,cam
  // Original procedural fallback can have a discontinuous limit at the
  // stored-grid boundary. A two-sided seam strip joins the actual surfaces.
  let seam=null;if(m.seamFloats){const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(data.slice(m.seamOffset),3));g.computeVertexNormals();g.computeBoundingSphere();seam=mark(g,'outer-source-seam');}
- // One batched low-detail complement plus local detailed meshes.
+ // Build immutable coarse vertex/normal storage once. Changing residency
+ // only rewrites the complement index prefix; detailed tiles still own
+ // separate buffers and are disposed when evicted.
+ const coarseParts=[];let vertexCount=0,indexCount=0;
+ for(const t of m.tiles){
+  const g=geometry(t,4),p=g.attributes.position.array,n=g.attributes.normal.array,index=g.index.array;
+  const global=Uint32Array.from(index,k=>k+vertexCount);
+  coarseParts.push({id:t.id,p,n,index:global,offset:vertexCount*3});
+  vertexCount+=p.length/3;indexCount+=index.length;g.dispose();
+ }
+ const positions=new Float32Array(vertexCount*3),normals=new Float32Array(vertexCount*3),indices=new Uint32Array(indexCount);
+ for(const part of coarseParts){positions.set(part.p,part.offset);normals.set(part.n,part.offset);delete part.p;delete part.n;}
+ const coarseGeometry=new T.BufferGeometry();coarseGeometry.setAttribute('position',new T.BufferAttribute(positions,3));coarseGeometry.setAttribute('normal',new T.BufferAttribute(normals,3));
+ const coarseIndex=new T.BufferAttribute(indices,1);coarseIndex.setUsage(T.DynamicDrawUsage);coarseGeometry.setIndex(coarseIndex);coarseGeometry.computeBoundingSphere();coarseGeometry.setDrawRange(0,0);far=mark(coarseGeometry,'outer-coarse-batch');
  function update(p){
   draws=0;nearDraws=0;const dist=t=>Math.hypot(Math.max(0,t.bounds[0]-p[0],p[0]-t.bounds[2]),Math.max(0,t.bounds[1]-p[2],p[2]-t.bounds[3]));
-  const want=new Set(m.tiles.filter(t=>dist(t)<(near.has(t.id)?150:110)).map(t=>t.id)),next=[...want].join(';');if(next===key&&far)return;key=next;
+  const want=new Set(m.tiles.filter(t=>dist(t)<(near.has(t.id)?150:110)).map(t=>t.id)),next=[...want].join(';');if(next===key&&triangles>0)return;key=next;
   for(const [id,mesh] of near)if(!want.has(id)){remove(mesh);near.delete(id);evictions++;}
   for(const t of m.tiles)if(want.has(t.id)&&!near.has(t.id)){near.set(t.id,mark(geometry(t,t.detail),'outer:'+t.id));loads++;}
-  const pp=[],nn=[],ii=[];let offset=0;for(const t of m.tiles)if(!want.has(t.id)){const g=geometry(t,4),p=g.attributes.position.array;for(const x of p)pp.push(x);for(const x of g.attributes.normal.array)nn.push(x);for(const i of g.index.array)ii.push(i+offset);offset+=p.length/3;g.dispose();}
-  remove(far);const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pp,3));g.setAttribute('normal',new T.Float32BufferAttribute(nn,3));g.setIndex(ii);g.computeBoundingSphere();far=mark(g,'outer-coarse-batch');triangles=g.index.count/3+m.seamFloats/9+[...near.values()].reduce((n,m)=>n+m.geometry.index.count/3,0);
+  let used=0;for(const part of coarseParts)if(!want.has(part.id)){indices.set(part.index,used);used+=part.index.length;}
+  coarseGeometry.setDrawRange(0,used);coarseIndex.needsUpdate=true;
+  triangles=used/3+m.seamFloats/9+[...near.values()].reduce((n,m)=>n+m.geometry.index.count/3,0);
  }
  return {update,get draws(){return draws;},get nearDraws(){return nearDraws;},get seamTriangles(){return m.seamFloats/9;},get tiles(){return m.tiles.length;},get near(){return near.size;},get triangles(){return triangles;},get loads(){return loads;},get evictions(){return evictions;},dispose(){for(const mesh of near.values())remove(mesh);near.clear();remove(far);remove(seam);root.removeFromParent();}};
 }

@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "Inspect 48583568927 dense-land cost, A/B and Android dependency results; verify activated 4 cm / 25 mm correction on new integrated CI against historical control, all 26 state hashes and preservation gates. Local real packed WASM A/B 26/26 landed, 208 metrics nonregressing; no final visual/device approval. Resolve dense performance and remaining migration, preserve V1 and legacy saves before promotion and final user acceptance."
+  "next": "Verify active 4 cm / 25 mm Web rig correction and historical control in 48587002607 and latest integrated CI; verify corrected grounded dense browser test, actual frame timings and stable coarse/typed mesh indices/residency/disposal. Latest local actual WASM rig 26/26 identical state hashes; local actual terrain A/B seven drawn-stream hashes match, dense 753314 triangles, CPU load improved. Preserve 30 mm and outer alignment gates, legacy saves, approved V1. Remaining dense GPU/device and combined default promotion/final user acceptance are open."
 }

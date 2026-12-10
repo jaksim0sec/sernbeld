@@ -42,10 +42,17 @@ try{
  const probes=terrain.holdoutProbes.filter(([x,z,y])=>y>=0&&Math.abs(x)<=1499&&Math.abs(z)<=1499&&dense.some(t=>x>=t.bounds[0]&&x<=t.bounds[2]&&z>=t.bounds[1]&&z<=t.bounds[3]));
  assert(probes.length>0,'No playable high-detail land probe');
  const cost=([x,z])=>terrain.tiles.filter(t=>Math.hypot(Math.max(0,t.bounds[0]-x,x-t.bounds[2]),Math.max(0,t.bounds[1]-z,z-t.bounds[3]))<110).reduce((n,t)=>n+2*t.detail*t.detail,0);
- const [hotX,hotZ]=probes.reduce((a,b)=>cost(b)>cost(a)?b:a);
+ // Select a maximum-residency point on stable land using actual authority
+ // floor samples. The previous first maximum was a steep coast that slid
+ // 0.867 m into water during the 240-tick stationary check.
+ const rankingHost=await open(scene);let ranked;
+ try{ranked=probes.map(q=>{const [x,z,y]=q,hs=[[-.4,0],[.4,0],[0,-.4],[0,.4]].map(([dx,dz])=>rankingHost.floor(x+dx,z+dz,y+10));
+  return {q,cost:cost(q),slope:hs.every(Number.isFinite)?Math.max(...hs.map(h=>Math.abs(h-y))):Infinity};}).sort((a,b)=>b.cost-a.cost||a.slope-b.slope);}
+ finally{rankingHost.close();}
+ const [hotX,hotZ]=ranked[0].q;assert(Number.isFinite(ranked[0].slope));
  const hotLines=scene.split('\n');hotLines[4+meta.water.length]=[Math.round(hotX*1000),Math.round(hotZ*1000),0,1].join(' ');
  const hotHost=await open(hotLines.join('\n'));let hotSave,hotPos;
- try{for(let i=0;i<240;i++)hotHost.step(0,0);hotSave=hotHost.save();hotPos=hotHost.state();assert(Math.hypot(hotPos[0]-hotX,hotPos[2]-hotZ)<.5);}finally{hotHost.close();}
+ try{for(let i=0;i<240;i++)hotHost.step(0,0);hotSave=hotHost.save();hotPos=hotHost.state();assert(Math.hypot(hotPos[0]-hotX,hotPos[2]-hotZ)<.5&&hotPos[8]&&!hotPos[10],'Dense land spawn must remain grounded: '+JSON.stringify(hotPos));}finally{hotHost.close();}
  await load(home);await wait(()=>+document.querySelector('#status').dataset.outerNear===0);
  await load(hotSave);await wait(({x,z})=>{const d=document.querySelector('#status').dataset;return d.message==='Restored'&&Math.hypot(+d.x-x,+d.z-z)<.5&&+d.outerNearDraws>0;},{x:hotPos[0],z:hotPos[2]});
  const hot=await state();assert(hot.outerTriangles>crossed.outerTriangles,'High-detail residency was not exercised');
