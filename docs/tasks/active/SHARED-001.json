@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "Verify active 4 cm / 25 mm Web rig correction and historical control in 48587002607 and latest integrated CI; verify corrected grounded dense browser test, actual frame timings and stable coarse/typed mesh indices/residency/disposal. Latest local actual WASM rig 26/26 identical state hashes; local actual terrain A/B seven drawn-stream hashes match, dense 753314 triangles, CPU load improved. Preserve 30 mm and outer alignment gates, legacy saves, approved V1. Remaining dense GPU/device and combined default promotion/final user acceptance are open."
+  "next": "Latest 48587883788: active rig/historical control/26 authority hashes and all 208 preservation metrics PASS; Android, general Chromium, exact outer alignment and mesh residency PASS. Dense browser timeout reproduced as invalid zero-revision custom-spawn delta save; fixture corrected with real movement and exact canonical restore/240 idle precheck (local actual packed WASM PASS). Verify new CI dense actual draw/12-frame intervals/eviction and legacy saves. Only promote combined outer region after verified gates; preserve legacy region.v2/v3/v4, approved V1, thresholds and final integrated user acceptance."
 }
