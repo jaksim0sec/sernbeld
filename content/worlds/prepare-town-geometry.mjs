@@ -2,11 +2,13 @@
 // Geometry-only export intentionally omits raster texture work; all RNG
 // calls in paint routines still execute, preserving source generation.
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readFileSync,writeFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {writeTownChunks} from './prepare-town-chunks.mjs';
 import {TOWN_V14_LAYOUT} from '../../src/world/town-v14.js';
 import {surfacePolicy} from '../../src/core/world-placement.js';
 import {AUTHORED_BUILDINGS,loadAuthoredArchitecture,loadArchitecturePigments,pigmentWithStructure,prepareArchitectureScene} from '../../src/world/architecture-assets.js';
-import {createArchitectureKit} from '../../src/world/architecture-kit.js';
+import {createArchitectureKit,ARCHITECTURE_KIT_SPECS} from '../../src/world/architecture-kit.js';
 const root=new URL('../../',import.meta.url);
 const source=readFileSync(new URL('src/world/town-v14.js',root),'utf8');
 const T=new Function(readFileSync(new URL('src/vendor/three-gltf.part.js',root),'utf8')+';return three_module_exports;')();
@@ -42,9 +44,10 @@ const add='root.add(ms)}BATCH={}}';assert(code.includes(add));code=code.replace(
  inject("const STREETS=[];","paveM.userData.sourceMaterial='pave';dirtM.userData.sourceMaterial='dirt';const STREETS=[];");
  inject("const ms=new THREE.Mesh(g,s.kind==='dirt'?dirtM:paveM);ms.receiveShadow=true;root.add(ms)","const ms=new THREE.Mesh(g,s.kind==='dirt'?dirtM:paveM);ms.userData.sourceStreet=k;ms.receiveShadow=true;root.add(ms)");
  inject('return {root,collisions,stats,update(', 'return {root,collisions,stats,sourceLightSources:lightSources,update(');
-const generator=new Function('surfacePolicy','AUTHORED_BUILDINGS','loadAuthoredArchitecture','loadArchitecturePigments','pigmentWithStructure','prepareArchitectureScene','createArchitectureKit','document','selected',code+'\nreturn createTownV14Visuals;')(surfacePolicy,AUTHORED_BUILDINGS,loadAuthoredArchitecture,loadArchitecturePigments,pigmentWithStructure,prepareArchitectureScene,createArchitectureKit,document,selected);
-export async function townGeometry(ground,origin,limit){
- const visual=await generator(T,ground);visual.root.updateMatrixWorld(true);
+const generatorFor=createKit=>new Function('surfacePolicy','AUTHORED_BUILDINGS','loadAuthoredArchitecture','loadArchitecturePigments','pigmentWithStructure','prepareArchitectureScene','createArchitectureKit','document','selected',code+'\nreturn createTownV14Visuals;')(surfacePolicy,AUTHORED_BUILDINGS,loadAuthoredArchitecture,loadArchitecturePigments,pigmentWithStructure,prepareArchitectureScene,createKit,document,selected);
+const generator=generatorFor(createArchitectureKit);
+async function generateTown(ground,origin,limit,create=generator){
+ const visual=await create(T,ground);visual.root.updateMatrixWorld(true);
  const meshes=[],roadTails=[],roadCoverage=[];let publicIndex=0;
  const inside=(x,z)=>x>=origin[0]&&x<=limit[0]&&z>=origin[1]&&z<=limit[1];
  visual.root.traverse(o=>{
@@ -105,5 +108,85 @@ export async function townGeometry(ground,origin,limit){
  const lights=visual.sourceLightSources.map(l=>({position:l.position.toArray(),color:l.color.toArray(),intensity:l.intensity,range:l.range,nightOnly:l.nightOnly}));
  visual.dispose();assert(meshes.length&&colliders.length);
  console.log('Source town geometry',selected.size,'plots',meshes.length,'batches',colliders.length,'colliders');
- return {meshes,colliders,plots:[...selected],lights,roadTails,roadCoverage};
+ return {meshes,colliders,plots:[...selected],lights,roadTails,roadCoverage,kitUsage:{...visual.stats.architectureKit}};
+}
+
+const hash=x=>createHash('sha256').update(x).digest('hex');
+// Geometry-only source decoder, matching the existing architecture-kit oracle.
+// A texture placeholder identifies a real glTF texture slot for batching; it
+// is never published as a material or counted as decoded texture evidence.
+function sourceKit(raw){
+ const n=raw.readUInt32LE(12),j=JSON.parse(raw.subarray(20,20+n).toString('utf8')),bin=28+n;
+ assert.equal(raw.readUInt32LE(0),0x46546c67);assert.equal(raw.readUInt32LE(bin-4),0x004e4942);
+ assert.equal(j.buffers.length,1);
+ const names=new Set(Object.values(ARCHITECTURE_KIT_SPECS).flatMap(s=>s.parts.map(p=>p.name)));
+ const source=new T.Group();
+ const attr=i=>{
+  const a=j.accessors[i],v=j.bufferViews[a.bufferView],w={SCALAR:1,VEC2:2,VEC3:3,VEC4:4}[a.type];
+  assert(!a.sparse&&(!v.byteStride||v.byteStride===w*4));assert([5126,5125].includes(a.componentType));
+  const start=raw.byteOffset+bin+(v.byteOffset||0)+(a.byteOffset||0),A=a.componentType===5126?Float32Array:Uint32Array;
+  return new T.BufferAttribute(new A(raw.buffer,start,a.count*w),w,a.normalized??false);
+ };
+ const tex=new Map(),texture=i=>{if(i===undefined)return null;if(!tex.has(i))tex.set(i,new T.Texture());return tex.get(i)};
+ const mats=j.materials.map((m,i)=>{
+  const p=m.pbrMetallicRoughness||{},c=p.baseColorFactor||[1,1,1,1];
+  const common={color:new T.Color(c[0],c[1],c[2]),map:texture(p.baseColorTexture?.index),transparent:m.alphaMode==='BLEND',alphaTest:m.alphaMode==='MASK'?(m.alphaCutoff??.5):0,opacity:c[3],side:m.doubleSided?T.DoubleSide:T.FrontSide};
+  const mat=m.extensions?.KHR_materials_unlit?new T.MeshBasicMaterial(common):new T.MeshStandardMaterial({...common,aoMap:texture(m.occlusionTexture?.index),aoMapIntensity:m.occlusionTexture?.strength??1,roughnessMap:texture(p.metallicRoughnessTexture?.index),metalnessMap:texture(p.metallicRoughnessTexture?.index),roughness:p.roughnessFactor??1,metalness:p.metallicFactor??1,emissive:new T.Color(...(m.emissiveFactor??[0,0,0])),emissiveMap:texture(m.emissiveTexture?.index),emissiveIntensity:m.extensions?.KHR_materials_emissive_strength?.emissiveStrength??1});
+  mat.userData.gltfMaterialIndex=i;return mat;
+ });
+ // Match the source node hierarchy and transforms, not just local positions.
+ const nodes=j.nodes.map(node=>{
+  if(!names.has(node.name))return new T.Group();
+  assert.equal(j.meshes[node.mesh].primitives.length,1,node.name);
+  const p=j.meshes[node.mesh].primitives[0],g=new T.BufferGeometry();
+  assert.equal(p.mode??4,4);assert(!j.materials[p.material].normalTexture,node.name);
+  for(const [src,dst] of Object.entries({POSITION:'position',NORMAL:'normal',TEXCOORD_0:'uv',COLOR_0:'color'}))if(p.attributes[src]!==undefined)g.setAttribute(dst,attr(p.attributes[src]));
+  g.setIndex(attr(p.indices));const mesh=new T.Mesh(g,mats[p.material]);mesh.name=node.name;return mesh;
+ });
+ for(const [i,n] of j.nodes.entries()){
+  const o=nodes[i];if(n.matrix){o.matrix.fromArray(n.matrix);o.matrixAutoUpdate=false;}else{if(n.translation)o.position.fromArray(n.translation);if(n.rotation)o.quaternion.fromArray(n.rotation);if(n.scale)o.scale.fromArray(n.scale);}
+  for(const k of n.children??[])o.add(nodes[k]);
+ }
+ for(const k of j.scenes[j.scene??0].nodes)source.add(nodes[k]);
+ const kit=createArchitectureKit(T,{scene:source});
+ const expected={barrel:632,crate:288,workbench:660,windowFrame:352,lantern:220};
+ assert.equal(kit.assets.size,5);
+ for(const [id,count] of Object.entries(expected)){
+  const asset=kit.assets.get(id);assert(asset,id);assert.equal(asset.triangles,count,id);
+  assert.equal(asset.parts.reduce((n,p)=>n+p.geometry.attributes.position.count/3,0),count);
+  for(const {geometry:g} of asset.parts)for(const attr of ['position','normal','uv','color'])assert(g.attributes[attr].array.every(Number.isFinite),id+' '+attr);
+ }
+ const recipes=Object.fromEntries([...kit.materials].map(([key,m])=>{
+  assert(Number.isInteger(m.userData.gltfMaterialIndex));return [key,{gltfMaterialIndex:m.userData.gltfMaterialIndex,transparent:m.transparent,depthWrite:m.depthWrite,vertexColors:m.vertexColors}];
+ }));
+ return {kit,recipes,expected,dispose(){source.traverse(o=>o.geometry?.dispose());for(const m of mats)m.dispose();for(const t of tex.values())t.dispose();}};
+}
+export async function townGeometry(ground,origin,limit){
+ const baseline=await generateTown(ground,origin,limit);
+ if(!process.argv.includes('--kit-candidate'))return baseline;
+ const out=new URL('native/shared-runtime/build/authority-content/town-kit/',root);
+ const raw=readFileSync(new URL('native/shared-runtime/build/authority-content/blacksmith.glb',root));
+ const sourceManifest=JSON.parse(readFileSync(new URL('assets/models/buildings/blacksmith-v10/manifest.json',root),'utf8'));
+ assert.equal(raw.length,sourceManifest.byteLength);assert.equal(hash(raw),sourceManifest.sha256);
+ const {kit,recipes,expected,dispose}=sourceKit(raw);
+ try{
+  const candidate=await generateTown(ground,origin,limit,generatorFor(()=>kit));
+  const colliderDigest=x=>hash(JSON.stringify(x.colliders)),baselineCollision=colliderDigest(baseline),candidateCollision=colliderDigest(candidate);
+  assert.equal(candidateCollision,baselineCollision,'V10 kit changes registered collision/contact geometry');
+  assert.deepEqual(candidate.plots,baseline.plots);assert.deepEqual(candidate.roadCoverage,baseline.roadCoverage);
+  const digestMesh=m=>[m.chunk,m.sourceMaterial,...['positions','normals','colors','indices','uv','painted'].map(k=>hash(Buffer.from(m[k].buffer,m[k].byteOffset,m[k].byteLength)))];
+  assert.deepEqual(candidate.roadTails.map(digestMesh),baseline.roadTails.map(digestMesh),'V10 kit changes road geometry');
+  const triangles={};
+  for(const m of candidate.meshes)if(Object.hasOwn(recipes,m.sourceMaterial))triangles[m.sourceMaterial]=(triangles[m.sourceMaterial]??0)+m.indices.length/3;
+  for(const [id,count] of Object.entries(expected))assert(candidate.kitUsage[id]>0,'Missing placed original kit '+id);
+  assert.equal(Object.values(triangles).reduce((n,v)=>n+v,0),Object.entries(expected).reduce((n,[id,count])=>n+count*candidate.kitUsage[id],0),'Placed kit triangle counts mismatch');
+  const chunks=writeTownChunks(candidate.meshes,out);
+  const manifest={version:1,sourceSha256:sourceManifest.sha256,visualOnly:true,collisionSha256:baselineCollision,usage:candidate.kitUsage,templateTriangles:expected,placedTriangles:triangles,materials:recipes,chunks,lights:candidate.lights};
+  writeFileSync(new URL('manifest.json',out),JSON.stringify(manifest));
+  writeFileSync(new URL('lights.json',out),JSON.stringify(candidate.lights));
+  console.log('PASS original V10 kit candidate placement and unchanged collision/contact digest',JSON.stringify({usage:candidate.kitUsage,triangles,chunks:chunks.length,collisionSha256:baselineCollision}));
+ }finally{dispose();}
+ // Deliberately return the approved baseline. The candidate is not an active
+ // runtime input until real material binding and WebGL gates are verified.
+ return baseline;
 }
