@@ -64,7 +64,7 @@ export async function smithyGrounding(ground,building,townIdentity,expected){
  const rows=v.collisions.filter(c=>c.id==='v14-smithy_01-foundation-underfill'||c.id.startsWith('v14-smithy_01-asset-approach-'));
  assert.equal(rows.length,expected.length);
  for(let i=0;i<rows.length;i++){
-  const r=rows[i],e=expected[i];assert.equal(r.id,e.id);assert.deepEqual(r.shape.size,e.size);
+  const r=rows[i],e=expected[i];assert.equal(r.id,e.id);assert(r.shape.size.every((x,j)=>Math.abs(x-e.size[j])<1e-8),'Smithy grounding dimensions '+r.id);
   assert(r.transform.position.every((x,j)=>Math.abs(x-e.position[j])<1e-8),'Smithy grounding world transform '+r.id);
   assert(Math.abs(Math.sin(r.transform.rotation[1]-building.yaw))<1e-8&&Math.cos(r.transform.rotation[1]-building.yaw)>.99999999,'Smithy grounding yaw');
  }

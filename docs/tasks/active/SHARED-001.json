@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "Final mobile review rejected a7f856a: serious lag, missing smithy foundation and apparent building/terrain misalignment. Source-grounding omission isolated; new original-builder visual-only sidecar restores exact missing geometry, existing collision/save identity unchanged by design, pending CI. Verify source export and actual browser render, independently compare original and port world plot placement/contact, measure matched performance and restore adaptive LOD/DPR semantics where demonstrated. Keep existing Web V1, saves and thresholds; deliver corrected single HTML for final acceptance."
+  "next": "48669309888 failed only the new exact-double smithy foundation size comparison during preparation; corrected arithmetic tolerance 1e-8m. Actual a7f856a packed audit 113/113 original body bounds and 3390/3390 road vertices matched. Source adaptive 160m LOD/cache and original adaptive DPR wired for v5, legacy unchanged; local original-node trial reduces visible inner triangles ~20–51% at five sites, not hardware FPS. Verify new CI actual grounding mesh draw, matched browser workload and adaptive DPR, exact near contact/full coverage, legacy save bytes. Complete outstanding visual/outer cost audit and verified offline single HTML before user re-review."
 }

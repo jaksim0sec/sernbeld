@@ -1,6 +1,6 @@
 // Presentation-only tiles from the exact registered millimetre height row.
 // Keep collision and save independent of GPU residency. Never regenerate terrain.
-export async function createRegionTerrain(T,model,sceneText,meta,far,createCoarseNode=null){
+export async function createRegionTerrain(T,model,sceneText,meta,far,createCoarseNode=null,quality=null){
  const rows=sceneText.split('\n',3),header=rows[0].split(' '),grid=rows[1].split(' ').map(Number);
  const [ox,oz,mmCell,nx,nz]=grid;
  if(header[0]!==(meta.version===14?'SBSCENE14':'SBSCENE13')||header[1]!==meta.identity||nx!==1025||nz!==1025||mmCell!==2500||
@@ -15,6 +15,36 @@ export async function createRegionTerrain(T,model,sceneText,meta,far,createCoars
  const group=new T.Group();group.name='registered-region-terrain';model.scene.add(group);
  const tiles=new Map(),coarse=new Map(),cells=128,side=cells+3,cell=mmCell/1000,x0=ox/1000,z0=oz/1000,span=cells*cell;
  const coarseGeometry=createCoarseNode?.(h);
+ // The v5 presentation can reuse the original 160 m source node builder
+ // and distance-dependent subdivision. The legacy routes retain their old
+ // topology. Collision and exact registered height bytes never change.
+ if(quality&&coarseGeometry){
+  const cache=new Map(),active=new Map();let frame=0,last=[Infinity,Infinity,Infinity];
+  const split=quality.terrainSplit,limit=quality.terrainCache;
+  function adaptiveUpdate(p){
+   const [cx,cy,cz]=p;
+   if(Math.hypot(cx-last[0],cy-last[1],cz-last[2])<6)return;
+   last=[cx,cy,cz];frame++;
+   const want=[];
+   const visit=(size,x,z)=>{
+    const dx=Math.max(0,Math.abs(cx-x-size/2)-size/2),dz=Math.max(0,Math.abs(cz-z-size/2)-size/2);
+    if(size>160&&Math.hypot(dx,dz,Math.max(0,cy-200))<size*split){
+     const q=size/2;for(let j=0;j<2;j++)for(let i=0;i<2;i++)visit(q,x+i*q,z+j*q);
+    }else want.push([size,x,z]);
+   };
+   for(let j=0;j<2;j++)for(let i=0;i<2;i++)visit(1280,x0+i*1280,z0+j*1280);
+   const wanted=new Set(want.map(q=>q.join(':')));
+   for(const [key,m] of active)if(!wanted.has(key)){m.removeFromParent();active.delete(key);}
+   for(const [size,x,z] of want){
+    const key=[size,x,z].join(':');let m=cache.get(key);
+    if(!m){const g=coarseGeometry(size,x,z);m=new T.Mesh(g,old.material);m.receiveShadow=true;m.matrixAutoUpdate=false;m.userData.size=size;cache.set(key,m);}
+    m.userData.used=frame;if(!active.has(key)){group.add(m);active.set(key,m);}
+   }
+   const cap=Math.max(limit,active.size+16);
+   for(const [key,m] of [...cache].filter(([key])=>!active.has(key)).sort((a,b)=>a[1].userData.used-b[1].userData.used).slice(0,Math.max(0,cache.size-cap))){m.geometry.dispose();cache.delete(key);}
+  }
+  return {update:adaptiveUpdate,get count(){return [...active.values()].filter(m=>m.userData.size===160).length;},get coarseCount(){return [...active.values()].filter(m=>m.userData.size>160).length;},get coveredTiles(){return [...active.values()].reduce((n,m)=>n+(m.userData.size/320)**2,0);},get triangles(){return [...active.values()].reduce((n,m)=>n+m.geometry.index.count/3,0);},get cached(){return cache.size;},dispose(){for(const m of cache.values())m.geometry.dispose();cache.clear();active.clear();group.removeFromParent();old.visible=true;}};
+ }
  const height=(x,z)=>h[Math.max(0,Math.min(nz-1,z))*nx+Math.max(0,Math.min(nx-1,x))]/1000;
  function create(tx,tz){
   const p=new Float32Array(side*side*3),normal=new Float32Array(p.length),color=new Float32Array(p.length),indices=new Uint16Array((side-1)*(side-1)*6);
@@ -51,5 +81,5 @@ export async function createRegionTerrain(T,model,sceneText,meta,far,createCoars
    for(const [id,mesh] of coarse)if(!wanted.has(id)){mesh.removeFromParent();mesh.geometry.dispose();coarse.delete(id);}
   }
  }
- return {update,get count(){return tiles.size;},get coarseCount(){return coarse.size;},get coveredTiles(){return tiles.size+[...coarse.keys()].reduce((n,k)=>n+Number(k.split(',')[2])**2,0);},dispose(){for(const mesh of [...tiles.values(),...coarse.values()])mesh.geometry.dispose();tiles.clear();coarse.clear();group.removeFromParent();old.visible=true;}};
+ return {update,get triangles(){return [...tiles.values(),...coarse.values()].reduce((n,m)=>n+m.geometry.index.count/3,0);},get cached(){return tiles.size+coarse.size;},get count(){return tiles.size;},get coarseCount(){return coarse.size;},get coveredTiles(){return tiles.size+[...coarse.keys()].reduce((n,k)=>n+Number(k.split(',')[2])**2,0);},dispose(){for(const mesh of [...tiles.values(),...coarse.values()])mesh.geometry.dispose();tiles.clear();coarse.clear();group.removeFromParent();old.visible=true;}};
 }
