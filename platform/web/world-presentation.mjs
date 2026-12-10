@@ -27,12 +27,12 @@ export async function openWorldPresentation(T,scene,renderer,camera,model,host,c
  if(hb.byteLength!==gridN*gridN*2||mb.byteLength!==gridN*gridN*4||bb.byteLength!==bakeN*bakeN*4)throw Error('Invalid source texture dimensions');
  // Same source functions, texture generators, GLSL and phase table used in
  // the original game. The source is pinned to the checkout, not user input.
- const aliases='const {Vector3,Vector2,ShaderMaterial,UniformsUtils,UniformsLib,FrontSide,BackSide,DoubleSide,DataTexture,RGBAFormat,RepeatWrapping,LinearFilter,LinearMipmapLinearFilter,Mesh,SphereGeometry,PlaneGeometry,CanvasTexture}=T; const three_module_exports=T,CFG=meta.config,GRID_N=meta.gridN;';
+ const aliases='const {Vector3,Vector2,ShaderMaterial,UniformsUtils,UniformsLib,FrontSide,BackSide,DoubleSide,DataTexture,RGBAFormat,RepeatWrapping,LinearFilter,LinearMipmapLinearFilter,Mesh,SphereGeometry,PlaneGeometry,CanvasTexture,Group,BufferGeometry,Float32BufferAttribute,SpriteMaterial,Sprite}=T; const three_module_exports=T,CFG=meta.config,GRID_N=meta.gridN,World={rivers:meta.riverPaths??[]};';
  const api=new Function('T','meta','PAINTERLY_GLSL','PAINTERLY_WATER_GLSL','PAINTERLY_PROFILES','createPainterlyEnvironment',
   aliases+'\n'+cut(region,'function mulberry32(','var N3 = makePerlin(4242);')+'\nvar N3=makePerlin(4242);\n'+
-  cut(source,'var shared =','var SPLIT =')+'\n'+cut(source,'var WATER_COMMON =','function makeRivers(')+'\n'+
-  cut(game,'var CLOCK_RATE =','var NavGrid = class')+'\nreturn {shared,makeNoiseTexture,makeNatureNoiseTexture,makeStrokeTexture,makeTerrainMaterial,makeSky,makeOcean,GameClock};'
- )(T,meta,PAINTERLY_GLSL,PAINTERLY_WATER_GLSL,PAINTERLY_PROFILES,createPainterlyEnvironment);
+  cut(source,'var shared =','var SPLIT =')+'\n'+cut(source,'var WATER_COMMON =','var CELL = 32;')+'\n'+
+  cut(game,'var CLOCK_RATE =','var NavGrid = class')+'\nreturn {shared,makeNoiseTexture,makeNatureNoiseTexture,makeStrokeTexture,makeTerrainMaterial,makeSky,makeOcean,makeRivers,GameClock};'
+ )(T,{...meta,riverPaths:world.riverPaths??[]},PAINTERLY_GLSL,PAINTERLY_WATER_GLSL,PAINTERLY_PROFILES,createPainterlyEnvironment);
  const {shared}=api;
  const texture=(data,size,format,type)=>{
   const t=new T.DataTexture(data,size,size,format,type);
@@ -60,6 +60,8 @@ export async function openWorldPresentation(T,scene,renderer,camera,model,host,c
  const [x,z]=world.origin.map(v=>v/1000),nx=world.nx??world.size,nz=world.nz??world.size,cell=world.cell/1000;
  const w=(nx-1)*cell,d=(nz-1)*cell;
  ocean.scale.set(w,1,d);ocean.position.set(x+w/2,meta.config.seaLevel,z+d/2);scene.add(ocean);
+ const rivers=world.riverPaths?.length?api.makeRivers():null;if(rivers)scene.add(rivers);
+ let riverMeshCount=0;rivers?.traverse(o=>{if(o.isMesh)riverMeshCount++;});
  const mark=o=>o.traverse(n=>{if(n.isMesh&&n!==terrain){
   const mats=Array.isArray(n.material)?n.material:[n.material];
   const transparent=mats.some(m=>m.transparent);
@@ -104,7 +106,9 @@ export async function openWorldPresentation(T,scene,renderer,camera,model,host,c
    else{l.intensity=0;shared.uLamp.value[i].set(0,-1e4,0,0);}
   }
   surfaces?.update(nightGain);
-  shared.uUnderwaterSurface.value=camera.position.y<meta.config.seaLevel?meta.config.seaLevel:-1e6;
+  rivers?.userData.update(tick/60);
+  const water=world.version===13?host.water(camera.position.x,camera.position.z):meta.config.seaLevel;
+  shared.uUnderwaterSurface.value=water!==null&&camera.position.y<water?water:-1e6;
   if(tick<lastTick||chunkCount!==lastChunk)dirty=true;
   if(dirty||tick-lastShadow>=15){
    center.set(p[0]-Math.sin(yaw)*E*.55,p[1],p[2]-Math.cos(yaw)*E*.55);
@@ -116,9 +120,10 @@ export async function openWorldPresentation(T,scene,renderer,camera,model,host,c
   }
   lastChunk=chunkCount;lastTick=tick;
  }
- return {mark,update,attachTown,get lights(){return slots.filter(l=>l.intensity>0).length;},get lightSources(){return candidates.length;},get hour(){return clock.hour;},get day(){return shared.uDay.value;},get textures(){return 6;},dispose(){
+ return {mark,update,attachTown,get lights(){return slots.filter(l=>l.intensity>0).length;},get lightSources(){return candidates.length;},get hour(){return clock.hour;},get day(){return shared.uDay.value;},get textures(){return 6;},get riverMeshes(){return riverMeshCount;},dispose(){
   terrain.material=oldTerrainMaterial;terrainMaterial.dispose();sky.removeFromParent();sky.geometry.dispose();sky.material.dispose();
   ocean.removeFromParent();ocean.geometry.dispose();ocean.material.dispose();
+  if(rivers){const materials=new Set(),textures=new Set();rivers.traverse(o=>{o.geometry?.dispose();if(o.material){materials.add(o.material);if(o.material.map)textures.add(o.material.map);}});for(const m of materials)m.dispose();for(const t of textures)t.dispose();rivers.removeFromParent();}
   for(const k of ['uHeight','uMask','uBake','uNoise','uNatureNoise','uStroke'])shared[k].value.dispose();
   for(const l of slots)l.removeFromParent();lightPool.reset();sun.shadow.map?.dispose();
  }};

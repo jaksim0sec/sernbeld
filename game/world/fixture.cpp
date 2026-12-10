@@ -154,6 +154,31 @@ bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
         }
     }
     in>>std::ws;
+    if(full_region&&!in.eof()){
+        // Only the full sampled region accepts this bounded, immutable source
+        // water extension. It does not change legacy rectangles or scene rows.
+        std::string extension;
+        if(!(in>>extension>>n)||extension!="SBRIVER1"||!n||n>20000)return fail(__LINE__);
+        s.river_faces.reserve(n);
+        for(unsigned i=0;i<n;++i){
+            RiverTriangle face{};
+            for(auto& point:face.points)for(unsigned k=0;k<3;++k){
+                std::int32_t mm;const auto limit=k==1?position_limit:xz;
+                if(!(in>>mm)||mm<-limit||mm>limit)return fail(__LINE__);
+                point[k]=mm/1000.;
+            }
+            const auto& a=face.points[0];const auto& b=face.points[1];const auto& c=face.points[2];
+            const double det=(b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]);
+            const double x0=std::min({a[0],b[0],c[0]}),x1=std::max({a[0],b[0],c[0]}),
+                         z0=std::min({a[2],b[2],c[2]}),z1=std::max({a[2],b[2],c[2]});
+            if(std::abs(det)<1e-8||x1-x0>80||z1-z0>80)return fail(__LINE__);
+            s.river_faces.push_back(face);
+            for(int x=int(std::floor(x0/river_cell));x<=int(std::floor(x1/river_cell));++x)
+                for(int z=int(std::floor(z0/river_cell));z<=int(std::floor(z1/river_cell));++z)
+                    s.river_grid[{x,z}].push_back(i);
+        }
+        in>>std::ws;if(!in.eof())return fail(__LINE__);
+    }
     if(!in.eof()){
         // Backward compatible optional source encounter on the bounded
         // terrain-only scene. Existing town and traversal formats unchanged.

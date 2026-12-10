@@ -3,6 +3,8 @@
 #include <istream>
 #include <string>
 #include <vector>
+#include <map>
+#include <utility>
 #include "game/contracts/authority.hpp"
 #include "game/world/mesh_collision.hpp"
 #include "game/items/ledger.hpp"
@@ -15,6 +17,9 @@ struct Heightfield {
     std::vector<std::int32_t> heights;
 };
 struct Water {std::int32_t minx,minz,maxx,maxz,surface;};
+// Source rendered river ribbon; waterfall sheets deliberately excluded.
+struct RiverTriangle {std::array<Point3,3> points;};
+constexpr double river_cell=24.;
 struct SurfacePatch {std::int32_t minx,minz,maxx,maxz,h0,h1,axis;};
 struct TownTarget {std::uint32_t id=0,kind=0;std::int32_t x=0,y=0,z=0;std::string identity,name,title,line;};
 struct ResidentEvent {std::uint32_t minute=0,mode=0;std::vector<std::array<std::int32_t,3>> route;std::vector<std::uint64_t> distance;};
@@ -25,6 +30,8 @@ struct Scene {
     std::vector<Box> boxes;
     Heightfield terrain;
     std::vector<Water> water;
+    std::vector<RiverTriangle> river_faces;
+    std::map<std::pair<int,int>,std::vector<std::uint32_t>> river_grid;
     std::vector<SurfacePatch> patches;
     MeshCollision mesh;
     std::int32_t spawn_x=0,spawn_z=6000;

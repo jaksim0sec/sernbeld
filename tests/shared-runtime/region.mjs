@@ -12,7 +12,10 @@ const h=Int32Array.from(rows[2].split(' '),Number);assert.equal(h.length,1025*10
 const tx=(town.origin[0]-data.origin[0])/2500,tz=(town.origin[1]-data.origin[1])/2500;
 for(let z=0;z<town.nz;z++)for(let x=0;x<town.nx;x++)assert.equal(h[(tz+z)*1025+tx+x],town.heights[z*town.nx+x]);
 const townRows=read('town/scene.txt').toString().split('\n'),spawnLine=4+data.water.length;
-assert.deepEqual(rows.slice(spawnLine),townRows.slice(4+town.water.length),'town collider, resident and economy rows changed');
+const riverIndex=rows.findIndex(s=>s.startsWith('SBRIVER1 '));assert(riverIndex>spawnLine);
+assert.deepEqual([...rows.slice(spawnLine,riverIndex),''],townRows.slice(4+town.water.length),'town collider, resident and economy rows changed');
+assert.equal(+rows[riverIndex].split(' ')[1],data.riverTriangles);assert.equal(rows.length-riverIndex-2,data.riverTriangles);
+assert.equal(createHash('sha256').update(rows.slice(riverIndex+1,-1).join('\n')).digest('hex'),data.riverSha256);
 const open=scene=>openAuthority(factory,scene,glb,{secret:[91,0]});
 const old=await open(townRows.join('\n')),fresh=await open(text);
 try{
@@ -45,6 +48,28 @@ for(const [x,z] of [[1120,0],[-1120,0],[0,1120],[0,-1120]]){
   console.log('PASS extended position and exact save/replay',x,z,snapshot.slice(0,3));
  }finally{host.close();}
 }
+const refs=JSON.parse(read('region/river-reference.json'));let wet=0,dry=0,swim=null,maxWaterDelta=0;
+const waterHost=await open(text);
+try{
+ for(const [x,z,y,ground] of refs){
+  const surface=y!==null&&y>0?y:0;if(Math.abs(surface-ground)<.01)continue;
+  const actual=waterHost.water(x,z);
+  if(surface>ground){assert(actual!==null);const delta=Math.abs(actual-surface);maxWaterDelta=Math.max(maxWaterDelta,delta);assert(delta<.003,'source river surface drift '+delta);if(surface>0){wet++;if(surface-ground>1.6&&!swim)swim=[x,z,surface];}}
+  else{assert.equal(actual,null);dry++;}
+ }
+ assert(wet>100&&dry>0&&swim,'missing wet/dry/deep river source coverage');
+}finally{waterHost.close();}
+const swimRows=rows.slice();swimRows[spawnLine]=[Math.round(swim[0]*1000),Math.round(swim[1]*1000),0,1].join(' ');
+const swimmer=await open(swimRows.join('\n'));
+try{
+ for(let i=0;i<180;i++)swimmer.step(0,0);
+ const s=swimmer.state();assert.equal(s[10],1,'source river did not enter swimming mode');
+ assert(Math.abs(s[1]-(swim[2]-1.32))<.05,'river float height');
+ const save=swimmer.save();assert(swimmer.restore(save));assert.deepEqual(swimmer.state(),s);
+}finally{swimmer.close();}
+console.log('PASS actual source ribbon surface samples and swim/save replay',{wet,dry,maxWaterDelta,swim});
+const legacyFull=await open([...rows.slice(0,riverIndex),''].join('\n'));try{assert.equal(legacyFull.water(swim[0],swim[1]),null,'optional extension leaked into grid-only scene');}finally{legacyFull.close();}
+const malformed=rows.slice();malformed[riverIndex]='SBRIVER1 20001';await assert.rejects(open(malformed.join('\n')),/Invalid authority content/);
 const bad=rows.slice();bad[1]='-1280000 -1280000 2500 1026 1025';
 await assert.rejects(open(bad.join('\n')),/Invalid authority content/);
 await assert.rejects(open(text.replace(/^SBSCENE13/,'SBSCENE12')),/Invalid authority content/);

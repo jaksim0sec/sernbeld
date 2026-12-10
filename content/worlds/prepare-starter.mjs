@@ -31,7 +31,16 @@ const load=new Function('requestAnimationFrame','createPlayerStats','DODGE','dod
  WorldCollision.setRegion(region.id);await generateWorld(region,()=>{});
  WorldCollision.terrain({heights:World.H,gridN:GRID_N,cell:CFG.cell,half:CFG.half});
  const bounds={center:[0,0,0],half:[BOUND,1000,BOUND]};WorldCollision.water({collisionId:region.id+':sea',bounds,contains:(x,z)=>sample(x,z)<CFG.seaLevel,surfaceAt:()=>CFG.seaLevel,bottomAt:sample});
- return {region,H:World.H,mask:World.mask,n:GRID_N,cell:CFG.cell,half:CFG.half,sample:heightfieldTriangle,player:new Player(),presentation:{config:{...CFG},sun:World.sun.toArray(),height:World.heightTex.image.data,bake:World.bakeTex.image.data,bakeN:World.bakeTex.image.width}};};`
+ const riverData=()=>{const old=fallMist;let group;try{fallMist=()=>[];group=makeRivers();const faces=[],samples=[],water=group.userData.waterSurfaceAt;
+   group.traverse(o=>{if(!o.isMesh||o.renderOrder!==2)return;const p=o.geometry.attributes.position,idx=o.geometry.index;
+    for(let i=0;i<idx.count;i+=3){const pts=[0,1,2].map(j=>{const k=idx.getX(i+j);return [p.getX(k),p.getY(k),p.getZ(k)];});const row=pts.flat().map(v=>Math.round(v*1000));
+     const det=(row[3]-row[0])*(row[8]-row[2])-(row[5]-row[2])*(row[6]-row[0]);if(!det)continue;faces.push(row);
+     const x=(pts[0][0]+pts[1][0]+pts[2][0])/3,z=(pts[0][2]+pts[1][2]+pts[2][2])/3;samples.push([x,z,water(x,z),heightfieldTriangle(x,z)]);
+    }});
+   for(const r of World.rivers)for(let i=0;i<r.pts.length-1;i++){const a=r.pts[i],b=r.pts[i+1];if((a[2]-b[2])/Math.max(.1,Math.hypot(b[0]-a[0],b[1]-a[1]))>.25){const x=(a[0]+b[0])/2,z=(a[1]+b[1])/2;samples.push([x,z,water(x,z),heightfieldTriangle(x,z)]);}}
+   return {paths:World.rivers,faces,samples};
+  }finally{fallMist=old;if(group){const materials=new Set();group.traverse(o=>{o.geometry?.dispose();if(o.material)materials.add(o.material);});for(const m of materials)m.dispose();}}};
+ return {region,H:World.H,mask:World.mask,n:GRID_N,cell:CFG.cell,half:CFG.half,sample:heightfieldTriangle,player:new Player(),riverData,presentation:{config:{...CFG},sun:World.sun.toArray(),height:World.heightTex.image.data,bake:World.bakeTex.image.data,bakeN:World.bakeTex.image.width}};};`
 ].join('\n'));
 const d=await load(queueMicrotask,createPlayerStats,DODGE,dodgeSpeed,followYawRate,framingYawRate,yawToward,createRuntimeCollisionBridge,createStarterRegion,stageWorldLocation,PAINTERLY_GLSL,PAINTERLY_WATER_GLSL,PAINTERLY_PROFILES,createPainterlyEnvironment)();
 assert.equal(d.region.id,'sernbeld-starter');assert.equal(d.cell,2.5);
@@ -210,15 +219,20 @@ if(town){
  assert.equal(fullHeights.length,n*n);
  for(let z=0;z<nz;z++)for(let x=0;x<nx;x++)assert.equal(heights[z*nx+x],fullHeights[(start[1]+z)*n+start[0]+x]);
  const regionOrigin=[-mm(half),-mm(half)],regionEnd=[mm(half),mm(half)],regionWater=[[...regionOrigin,...regionEnd,mm(config.seaLevel)]];
+ const river=d.riverData();assert(river.paths.length&&river.faces.length&&river.faces.length<=20000);assert(river.samples.some(([x,z,y,g])=>y!==null&&y-g>1.4));
+ const riverRows=river.faces.map(f=>f.join(' ')),riverHash=hash(riverRows.join('\n'));
  const {heights:boundedHeights,...townMeta}=data;
  const regionMeta={...townMeta,version:13,source:'full original World.H grid + registered town',origin:regionOrigin,size:n,nx:n,nz:n,water:regionWater,
-  terrainSamples:n*n,terrainSha256:hash(heightRow),sourceTownIdentity:id,excluded:['terrain beyond source sampled grid','vegetation and additional rocks','river volumes','road tails beyond bounded town','original kit geometry','full action scheduler','native renderer parity']};
+  terrainSamples:n*n,terrainSha256:hash(heightRow),sourceTownIdentity:id,riverPaths:river.paths,riverTriangles:river.faces.length,riverSha256:riverHash,excluded:['terrain beyond source sampled grid','vegetation and additional rocks','road tails beyond bounded town','original kit geometry','full action scheduler','native renderer parity']};
  const regionId=hash(JSON.stringify(regionMeta)),rows=readFileSync(new URL('scene.txt',out),'utf8').split('\n');
  rows[0]=['SBSCENE13',regionId,glb.length,0].join(' ');
  rows[1]=[...regionOrigin,mm(c),n,n].join(' ');rows[2]=heightRow;
  rows.splice(3,1+data.water.length,String(regionWater.length),...regionWater.map(w=>w.join(' ')));
+ assert.equal(rows.pop(),'');rows.push('SBRIVER1 '+riverRows.length,...riverRows,'');
  mkdirSync(regionOut,{recursive:true});
  writeFileSync(new URL('scene.txt',regionOut),rows.join('\n'));
  writeFileSync(new URL('scene.json',regionOut),JSON.stringify({...regionMeta,identity:regionId},null,2));
+ writeFileSync(new URL('river-reference.json',regionOut),JSON.stringify(river.samples));
+ console.log('PASS source river ribbon export',river.faces.length,'triangles',riverHash);
  console.log('PASS full source grid registration export',n*n,'samples',regionMeta.terrainSha256);
 }

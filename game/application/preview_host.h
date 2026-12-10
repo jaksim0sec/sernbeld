@@ -17,6 +17,8 @@ const double* sb_contacts(void);
 // Raw action pose snapshot, 82 doubles. Null when no committed surface action.
 const double* sb_pose_action(void);
 double sb_presentation_floor(double x,double z,double maximum);
+// Read-only surface used by region underwater rendering; -infinity when dry.
+double sb_presentation_water(double x,double z);
 // 16 doubles: root, middle, end, target, pole, weight. 9 result doubles: two rotations and clamp error.
 const double* sb_limb_ik(const double*);
 // Two doubles, world X/Z; view-local input right/forward, yaw in radians.

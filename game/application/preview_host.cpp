@@ -2,6 +2,7 @@
 #include "game/application/session.hpp"
 #include "game/character/camera.hpp"
 #include "game/character/limb_ik.hpp"
+#include "game/world/surfaces.hpp"
 #include <cmath>
 #include <memory>
 #include <sstream>
@@ -77,6 +78,10 @@ extern "C" const double* sb_pose_action(){
 extern "C" double sb_presentation_floor(double x,double z,double maximum){
     if(!session||!std::isfinite(x)||!std::isfinite(z)||!std::isfinite(maximum))return -INFINITY;
     return sb::presentation_floor(session->scene(),x,z,maximum);
+}
+extern "C" double sb_presentation_water(double x,double z){
+    if(!session||!std::isfinite(x)||!std::isfinite(z))return -INFINITY;
+    const auto w=sb::water_at(session->scene(),x,z);return w?w->surface:-INFINITY;
 }
 extern "C" const double* sb_limb_ik(const double* p){
     if(!p)return nullptr;

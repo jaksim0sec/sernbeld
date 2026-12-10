@@ -24,6 +24,21 @@ std::optional<WaterSample> water_at(const Scene& s,double x,double z){
         const double surface=w.surface/1000.;
         if(!out||surface>out->surface)out=WaterSample{surface,bottom};
     }
+    if(!s.river_faces.empty()&&std::isfinite(x)&&std::isfinite(z)&&
+       std::abs(x)<=s.horizontal_limit_mm()/1000.&&std::abs(z)<=s.horizontal_limit_mm()/1000.){
+        const auto it=s.river_grid.find({int(std::floor(x/river_cell)),int(std::floor(z/river_cell))});
+        if(it!=s.river_grid.end())for(auto id:it->second){
+            const auto& t=s.river_faces[id].points;const auto& a=t[0];const auto& b=t[1];const auto& c=t[2];
+            const double bx=b[0]-a[0],bz=b[2]-a[2],cx=c[0]-a[0],cz=c[2]-a[2],dx=x-a[0],dz=z-a[2];
+            const double inv=1./(bx*cz-bz*cx),u=(dx*cz-dz*cx)*inv,v=(bx*dz-bz*dx)*inv;
+            if(u>=-1e-7&&v>=-1e-7&&u+v<=1+1e-7){
+                const double surface=a[1]+u*(b[1]-a[1])+v*(c[1]-a[1]);
+                // Original source sea level = 0; only positive river
+                // surfaces above the registered terrain are water.
+                if(surface>0&&surface>bottom&&(!out||surface>out->surface))out=WaterSample{surface,bottom};
+            }
+        }
+    }
     return out;
 }
 }

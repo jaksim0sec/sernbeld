@@ -279,7 +279,7 @@ try{
   assert.equal(errors.length,0,errors.join('\n'));console.log('PASS Chromium actual original group / two rewards / restore');
   await page.goto('http://127.0.0.1:'+server.address().port+'/?scene=region');
   await page.waitForFunction(()=>document.querySelector('#status').dataset.ready==='true',{},{timeout:120000});
-  const full=await state();assert(full.regionTiles>0&&full.regionTiles<64&&full.sourceRender===1&&full.sourceTextures===6);
+  const full=await state();assert(full.regionTiles>0&&full.regionTiles<64&&full.sourceRender===1&&full.sourceTextures===6&&full.riverMeshes>0);
   await page.keyboard.down('d');
   await wait(x=>+document.querySelector('#status').dataset.x>x+.4,full.x);
   await page.keyboard.up('d');
