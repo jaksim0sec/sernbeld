@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import {readFileSync,createReadStream,statSync} from 'node:fs';
+import {createServer} from 'node:http';
+import {resolve,sep} from 'node:path';
+import {createRequire} from 'node:module';
+import {openAuthority} from '../../platform/web/host.mjs';
+import factory from '../../native/shared-runtime/build/authority-wasm/authority_preview.mjs';
+const require=createRequire(resolve(process.env.SB_BROWSER_PREFIX,'package.json')),{chromium}=require('playwright');
+const root=resolve('native/shared-runtime/build/authority-preview-web'),build=resolve('native/shared-runtime/build');
+const read=p=>readFileSync(resolve(root,'generated',p)),scene=read('region-outer/scene.txt').toString(),meta=JSON.parse(read('region-outer/scene.json')),glb=read('town/world.glb'),open=s=>openAuthority(factory,s,glb,{secret:[91,0]});
+const server=createServer((req,res)=>{try{const path=decodeURIComponent(new URL(req.url,'http://localhost').pathname),file=resolve(root,'.'+(path==='/'?'/index.html':path));if(!file.startsWith(root+sep)||!statSync(file).isFile())throw Error('not found');const type=file.endsWith('.mjs')||file.endsWith('.js')?'text/javascript':file.endsWith('.html')?'text/html':file.endsWith('.wasm')?'application/wasm':file.endsWith('.json')?'application/json':'application/octet-stream';res.writeHead(200,{'Content-Type':type});createReadStream(file).pipe(res);}catch{res.writeHead(404);res.end();}});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;
+try{
+ const base=await open(scene);let shoreZ,home,homePos;
+ try{for(let z=-1000;z<=1000;z+=20)if([1278,1282,1290].every(x=>base.floor(x,z,1000)<-5&&base.water(x,z)===0)){shoreZ=z;break;}assert(shoreZ!==undefined);
+  for(let i=0;i<12;i++)base.step(1,0);for(let i=0;i<90;i++)base.step(0,0);home=base.save();homePos=base.state();
+ }finally{base.close();}
+ const lines=scene.split('\n');lines[4+meta.water.length]=[1279500,shoreZ*1000,0,1].join(' ');
+ const probe=await open(lines.join('\n'));let shore,shorePos;
+ try{for(let i=0;i<180;i++)probe.step(0,0);probe.step(.2,0);for(let i=0;i<90;i++)probe.step(0,0);shorePos=probe.state();assert(shorePos[0]<1280&&shorePos[10]===1);shore=probe.save();}finally{probe.close();}
+ const verify=await open(scene);try{assert(verify.restore(shore));assert.deepEqual(verify.state(),shorePos);assert.equal(verify.save(),shore);}finally{verify.close();}
+ const keys=[['region','v2'],['region-highland','v3'],['region-roof','v4']],old={};for(const [dir,v] of keys){const h=await open(read(dir+'/scene.txt'));try{h.step(1,0);old['sernbeld.authority.preview.v1.region.'+v]=h.save();}finally{h.close();}}
+ browser=await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});const page=await browser.newPage({viewport:{width:900,height:540},hasTouch:true,isMobile:true,deviceScaleFactor:1}),errors=[];
+ page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error'&&/THREE.WebGLProgram|Shader Error|VALIDATE_STATUS|GL_INVALID_OPERATION/.test(m.text()))errors.push(m.text());});
+ const status=page.locator('#status'),state=()=>status.evaluate(e=>Object.fromEntries(Object.entries(e.dataset).map(([k,v])=>[k,['message','ready'].includes(k)?v:Number(v)]))),wait=(fn,arg)=>page.waitForFunction(fn,arg,{timeout:120000});
+ const url='http://127.0.0.1:'+server.address().port+'/?scene=region-outer&kit=source',key='sernbeld.authority.preview.v1.region.v5';
+ const ready=async()=>{await wait(()=>['true','false'].includes(document.querySelector('#status').dataset.ready));assert.equal(await status.getAttribute('data-ready'),'true',await status.textContent());};
+ const load=async save=>{await page.evaluate(({key,save})=>localStorage.setItem(key,save),{key,save});await page.locator('#load').click();};
+ await page.goto(url);await ready();await page.evaluate(old=>Object.entries(old).forEach(([k,v])=>localStorage.setItem(k,v)),old);
+ await wait(()=>{const d=document.querySelector('#status').dataset;return +d.sourceKitApplied>0&&+d.sourceKitDraws>0&&+d.chunks>0;});
+ const start=await state();assert.equal(start.outerTiles,meta.outer.render.tiles);assert.equal(start.outerSeamTriangles,meta.outer.render.diagnostics.seamTriangles);assert.equal(start.sourceFarTriangles,meta.outer.render.farTriangles);assert.equal(start.outerNear,0);assert.equal(start.highlandParts,393);assert.equal(start.sourceKitMaterials,6);
+ await load(shore);await wait(({x,z})=>{const d=document.querySelector('#status').dataset;return d.message==='Restored'&&Math.hypot(+d.x-x,+d.z-z)<.2&&+d.swim===1&&+d.outerNear>0;},{x:shorePos[0],z:shorePos[2]});
+ await page.bringToFront();await page.keyboard.down('d');try{await wait(()=>{const d=document.querySelector('#status').dataset;return +d.x>1280.25&&+d.swim===1&&+d.outerNearDraws>0;});}finally{await page.keyboard.up('d');}
+ await page.locator('#save').click();await wait(()=>document.querySelector('#status').dataset.message==='Saved');const crossed=await state(),saved=await page.evaluate(key=>localStorage.getItem(key),key);assert(saved.startsWith('SBSAVE8 '));
+ await page.screenshot({path:resolve(build,'authority-region-outer.png'),timeout:90000});
+ await load(home);await wait(({x,z,e})=>{const d=document.querySelector('#status').dataset;return d.message==='Restored'&&Math.hypot(+d.x-x,+d.z-z)<.2&&+d.outerNear===0&&+d.outerEvictions>e;},{x:homePos[0],z:homePos[2],e:crossed.outerEvictions});
+ const evicted=await state();await load(saved);await wait(({x,z,n})=>{const d=document.querySelector('#status').dataset;return d.message==='Restored'&&+d.x>1280&&Math.abs(+d.z-z)<.2&&+d.outerNearDraws>0&&+d.outerLoads>n;},{x:crossed.x,z:crossed.z,n:evicted.outerLoads});
+ const reloaded=await state();assert.deepEqual(await page.evaluate(keys=>Object.fromEntries(keys.map(k=>[k,localStorage.getItem(k)])),Object.keys(old)),old);assert.equal(errors.length,0,errors.join('\n'));
+ console.log('PASS actual packaged outer crossing, original shader draw, LOD eviction/reload, independent saves and source kit',JSON.stringify({start,crossed,evicted,reloaded}));
+}catch(e){console.error('OUTER_BROWSER_GATE_FAIL',e);throw e;}finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}

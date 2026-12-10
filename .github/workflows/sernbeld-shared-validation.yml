@@ -149,6 +149,12 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/sb-browser" --no-save playwright@1.51.1
           "$RUNNER_TEMP/sb-browser/node_modules/.bin/playwright" install --with-deps chromium
           SB_BROWSER_PREFIX="$RUNNER_TEMP/sb-browser" node tests/shared-runtime/authority-browser.mjs
+      - name: Actual packaged outer region browser smoke
+        if: ${{ !cancelled() && steps.packed-preview.outcome == 'success' }}
+        run: SB_BROWSER_PREFIX="$RUNNER_TEMP/sb-browser" node tests/shared-runtime/outer-browser.mjs
+      - name: Outer visual geometry and alignment gate
+        if: ${{ !cancelled() && steps.packed-preview.outcome == 'success' }}
+        run: node tests/shared-runtime/outer-render.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -162,6 +168,7 @@ jobs:
             native/shared-runtime/build/authority-region.png
             native/shared-runtime/build/authority-region-river.png
             native/shared-runtime/build/authority-region-highland.png
+            native/shared-runtime/build/authority-region-outer.png
             native/shared-runtime/build/authority-encounter.png
       - uses: actions/upload-artifact@v4
         if: always()
