@@ -50,9 +50,9 @@ try{
   assert(waterPoint,'source river has no deep water test position');
   const [rx,rz,ry]=waterPoint,regionRows=regionScene.split('\n');
   regionRows[4+regionMeta.water.length]=[Math.round(rx*1000),Math.round(rz*1000),0,1].join(' ');
-  const {openAuthority}=await import('../../platform/web/host.mjs');
-  const {default:factory}=await import('../../native/shared-runtime/build/authority-wasm/authority_preview.mjs');
-  const riverHost=await openAuthority(factory,regionRows.join('\n'),readFileSync(resolve(root,'generated/town/world.glb')),{secret:[91,0]});
+  const {openAuthority:openRegionAuthority}=await import('../../platform/web/host.mjs');
+  const {default:regionFactory}=await import('../../native/shared-runtime/build/authority-wasm/authority_preview.mjs');
+  const riverHost=await openRegionAuthority(regionFactory,regionRows.join('\n'),readFileSync(resolve(root,'generated/town/world.glb')),{secret:[91,0]});
   let riverSave;try{for(let i=0;i<180;i++)riverHost.step(0,0);assert.equal(riverHost.state()[10],1);riverSave=riverHost.save();}finally{riverHost.close();}
   await page.evaluate(save=>localStorage.setItem('sernbeld.authority.preview.v1.region.v1',save),riverSave);
   await page.locator('#load').click();
