@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T2 — rotated-box climb/crest/replay PASS 48463020700, cylinder fixture selector failed (no 2–6m matching cylinder), corrected fixture selection and added required lateral/stacked handoff replay. Verify latest native/WASM and portable regression; complete highland stonework renderer and activate only after direct gates. User final acceptance only; preserve inherited wrist gate and approved V1."
+  "next": "SHARED-001/T2 — corrected cylinder/lateral/stacked test CI 48463546820; source highland renderer now wired to test-only candidate mount and actual site draw/save restore gate. Verify direct analytic traversal and candidate Chromium, correct actual failures, then package complete highland collision+render atomically and continue remaining world geometry. No user involvement until final integrated acceptance; preserve legacy V1 and inherited wrist gate."
 }

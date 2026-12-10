@@ -287,7 +287,8 @@ if(town){
  rockScene[0]=['SBSCENE13',rockId,glb.length,0].join(' ');rockScene.pop();rockScene.push('SBROCK1 '+rockCollision.prototypes.length+' '+rockCollision.instances.length,...rockRows,'');
  writeFileSync(new URL('rock-scene.txt',regionOut),rockScene.join('\n'));
  writeFileSync(new URL('rock-nature.json',regionOut),fullNatureBytes);
- writeFileSync(new URL('rock-scene.json',regionOut),JSON.stringify({...regionMeta,identity:rockId,baseIdentity:regionId,rockSha256:rockHash,instances:rockCollision.instances.length,triangles:rockCollision.triangles,nature:{...regionMeta.nature,sha256:fullNatureHash,rocks:allRockCount,collidableRocks:rockCollision.instances.length,deferredRocks:0},excluded:regionMeta.excluded.filter(x=>x!=='collidable rock meshes')}));
+ const rockMeta={...regionMeta,identity:rockId,baseIdentity:regionId,rockSha256:rockHash,instances:rockCollision.instances.length,triangles:rockCollision.triangles,nature:{...regionMeta.nature,sha256:fullNatureHash,rocks:allRockCount,collidableRocks:rockCollision.instances.length,deferredRocks:0},excluded:regionMeta.excluded.filter(x=>x!=='collidable rock meshes')};
+ writeFileSync(new URL('rock-scene.json',regionOut),JSON.stringify(rockMeta));
  // Independent candidate: exact source curved/profile mesh collision.
  // Exact analytic boxes/cylinders retain original dimensions and yaw basis.
  // Candidate still requires source primitive traversal parity before activation.
@@ -302,7 +303,8 @@ if(town){
  writeFileSync(new URL('highland-reference.txt',regionOut),highland.checks.join('\n'));
  writeFileSync(new URL('highland-primitive-reference.txt',regionOut),highland.primitiveChecks.join('\n'));
  writeFileSync(new URL('highland-support.json',regionOut),JSON.stringify(highland.support));
- writeFileSync(new URL('highland-scene.json',regionOut),JSON.stringify({identity:highlandId,baseIdentity:rockId,hash:highlandHash,partsHash:hash(highlandParts),meshCount:highland.meshCount,faces:highland.faces,primitiveCount:highland.primitiveCount,visualTriangles:highland.visualTriangles,sites:highland.sites}));
+ const highlandMeta={hash:highlandHash,partsHash:hash(highlandParts),meshCount:highland.meshCount,faces:highland.faces,primitiveCount:highland.primitiveCount,visualTriangles:highland.visualTriangles,sites:highland.sites,parts:highland.parts.length};
+ writeFileSync(new URL('highland-scene.json',regionOut),JSON.stringify({...rockMeta,...highlandMeta,identity:highlandId,baseIdentity:rockId,highland:highlandMeta}));
  console.log('PASS original highland geometry and indexed mesh export',JSON.stringify({sites:highland.sites,parts:highland.parts.length,meshCount:highland.meshCount,faces:highland.faces,primitiveCount:highland.primitiveCount,bytes:Buffer.byteLength(highlandText)}));
  // Use the exact original approved motion-lab rock authoring for an
  // isolated full climbing/replay comparison, not a synthetic proxy shape.

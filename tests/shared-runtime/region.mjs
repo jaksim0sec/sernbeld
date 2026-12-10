@@ -156,6 +156,7 @@ const hi=highlandRows.findIndex(s=>s.startsWith('SBHIGHLAND1 ')),hr=highlandRows
 assert(hi>0&&hr>hi);assert.deepEqual(highlandRows.slice(1,hi),rockRows.slice(1,ri));assert.deepEqual(highlandRows.slice(hr),rockRows.slice(ri));
 assert.equal(createHash('sha256').update(highlandRows.slice(hi,hr).join('\n')).digest('hex'),highlandMeta.hash);
 assert.equal(createHash('sha256').update(highlandPartsRaw).digest('hex'),highlandMeta.partsHash);
+assert.equal(highlandMeta.highland.parts,highlandParts.parts.length);assert.equal(highlandMeta.nature.sha256,rockMeta.nature.sha256);assert.equal(highlandMeta.baseIdentity,rockMeta.identity);
 assert.equal(highlandParts.parts.filter(p=>p.collision==='mesh').length,highlandMeta.meshCount);assert.equal(highlandParts.parts.filter(p=>p.collision==='analytic').length,highlandMeta.primitiveCount);
 assert(highlandRows.some(s=>s.startsWith('SBHPRIM1 ')));
 const ruinHost=await open(highlandText);

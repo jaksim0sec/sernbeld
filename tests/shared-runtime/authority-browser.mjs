@@ -10,9 +10,15 @@ const root=fileURLToPath(new URL('../../native/shared-runtime/build/authority-pr
 const mime={'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.wasm':'application/wasm','.json':'application/json','.txt':'text/plain','.glb':'model/gltf-binary'};
 const server=createServer((req,res)=>{
   try{
-    const pathname=decodeURIComponent(new URL(req.url,'http://localhost').pathname);
-    const file=resolve(root,'.'+(pathname==='/'?'/index.html':pathname));
-    if(!file.startsWith(resolve(root)+sep)||!statSync(file).isFile())throw Error('missing');
+    let pathname=decodeURIComponent(new URL(req.url,'http://localhost').pathname);
+    // Test-only mount. The ordinary shipped region stays rock-enabled until
+    // the full analytic traversal and shader acceptance checks pass.
+    const candidate=pathname.startsWith('/candidate/');
+    if(candidate)pathname=pathname.slice('/candidate'.length);
+    const substitutions={'/generated/region/scene.txt':'highland-scene.txt','/generated/region/scene.json':'highland-scene.json','/generated/region/nature.json':'rock-nature.json','/generated/region/highland-parts.json':'highland-parts.json'};
+    const substitute=candidate?substitutions[pathname]:null;
+    const file=substitute?resolve(root,'../authority-content/region',substitute):resolve(root,'.'+(pathname==='/'?'/index.html':pathname));
+    if((!substitute&&!file.startsWith(resolve(root)+sep))||!statSync(file).isFile())throw Error('missing');
     res.writeHead(200,{'Content-Type':mime[extname(file)]||'application/octet-stream'});
     createReadStream(file).pipe(res);
   }catch{res.writeHead(404);res.end();}
@@ -62,6 +68,33 @@ try{
   const river=await state();assert(Math.abs(river.y-(ry-1.32))<.08&&river.drawCalls>2&&river.sourceTrees===full.sourceTrees);
   await page.screenshot({path:resolve(root,'../authority-region-river.png')});
   assert.equal(errors.length,0,errors.join('\n'));console.log('PASS Chromium loaded source river, swim surface, resident terrain and original shader',JSON.stringify(river));
+  // Actual candidate render and save/reload at an authored ruin, not just
+  // count the meshes while all of them are far outside the camera.
+  const highlandScene=readFileSync(resolve(root,'../authority-content/region/highland-scene.txt'),'utf8'),highlandMeta=JSON.parse(readFileSync(resolve(root,'../authority-content/region/highland-scene.json'),'utf8'));
+  const highlandParts=JSON.parse(readFileSync(resolve(root,'../authority-content/region/highland-parts.json'),'utf8'));
+  const chosen=highlandParts.parts.filter(p=>p.site===highlandParts.sites[0]),xs=chosen.map(p=>p.transform.position[0]),zs=chosen.map(p=>p.transform.position[2]);
+  const hx=(Math.min(...xs)+Math.max(...xs))/2,hz=Math.max(...zs)+18;
+  const highlandRows=highlandScene.split('\n');highlandRows[4+highlandMeta.water.length]=[Math.round(hx*1000),Math.round(hz*1000),0,1].join(' ');
+  const highlandHost=await openRegionAuthority(regionFactory,highlandRows.join('\n'),readFileSync(resolve(root,'generated/town/world.glb')),{secret:[91,0]});
+  let highlandSave;try{for(let i=0;i<60;i++)highlandHost.step(0,0);highlandSave=highlandHost.save();}finally{highlandHost.close();}
+  await page.goto('http://127.0.0.1:'+server.address().port+'/candidate/?scene=region');
+  await page.waitForFunction(()=>document.querySelector('#status').dataset.ready==='true',{},{timeout:120000});
+  const hstate=await state();assert.equal(hstate.highlandParts,highlandMeta.highland.parts);assert.equal(hstate.highlandMaterials,3);assert(hstate.highlandMeshes>0);
+  await page.evaluate(save=>localStorage.setItem('sernbeld.authority.preview.v1.region.v2',save),highlandSave);
+  await page.locator('#load').click();
+  await wait(({hx,hz})=>{const d=document.querySelector('#status').dataset;return d.message==='Restored'&&Math.hypot(+d.x-hx,+d.z-hz)<.2;},{hx,hz});
+  // The camera may face away initially. Rotate a full turn in four steps
+  // using the real input, requiring a genuine draw of an original ruin.
+  let visible=false;
+  for(let i=0;i<5;i++){
+   if((await state()).highlandDraws>0){visible=true;break;}
+   await page.mouse.move(320,260);await page.mouse.down();await page.mouse.move(582,260,{steps:6});await page.mouse.up();
+   const tick=(await state()).tick;await wait(t=>+document.querySelector('#status').dataset.tick>t+12,tick);
+  }
+  assert(visible,'source highland stonework never drawn');
+  await page.screenshot({path:resolve(root,'../authority-region-highland.png')});assert.equal(errors.length,0,errors.join('\n'));
+  console.log('PASS Chromium original highland stonework draw, matching collision and save restore',JSON.stringify(await state()));
+  await page.evaluate(save=>localStorage.setItem('sernbeld.authority.preview.v1.region.v2',save),fullSave);
   await page.goto('http://127.0.0.1:'+server.address().port);
   await wait(()=>document.querySelector('#status').dataset.ready==='true');
  // The initial original yaw is zero. Rotate through real canvas pointer events,
