@@ -11,7 +11,8 @@ import {createRuntimeCollisionBridge} from '../../src/core/world-collision-runti
 import {extendItemDefinitions} from '../../src/core/shared-items.js';
 import {createStarterRegion,stageWorldLocation,STARTER_CRAFT_JOBS,STARTER_MUGWORT_RESPAWN_MS} from '../../src/core/world-layout.js';
 import {PAINTERLY_GLSL,PAINTERLY_WATER_GLSL,PAINTERLY_PROFILES,createPainterlyEnvironment} from '../../src/render/materials/painterly-standard.js';
-import {TOWN_V14_LAYOUT,TOWN_V14_YAW,townProject} from '../../src/world/town-v14.js';
+import {createHighlandRuins} from '../../src/core/serneld-layout.js';
+import {TOWN_V14_LAYOUT,TOWN_V14_YAW,townProject,townV14Excludes} from '../../src/world/town-v14.js';
 import {compileTownSchedules} from './prepare-town-routes.mjs';
 import {smithyInterior} from './prepare-smithy-interior.mjs';
 import {writeTownChunks} from './prepare-town-chunks.mjs';
@@ -22,11 +23,12 @@ const root=new URL('../../',import.meta.url),base=new URL('native/shared-runtime
 const read=p=>readFileSync(new URL(p,root),'utf8'),hash=x=>createHash('sha256').update(x).digest('hex'),mm=x=>Math.round(x*1000);
 const cut=(s,a,b)=>{const i=s.indexOf(a),j=s.indexOf(b,i);assert(i>=0&&j>i,a);return s.slice(i,j);};
 const game=read('src/gameplay/gameplay.part.js');
-const load=new Function('requestAnimationFrame','createPlayerStats','DODGE','dodgeSpeed','followYawRate','framingYawRate','yawToward','createRuntimeCollisionBridge','createStarterRegion','stageWorldLocation','PAINTERLY_GLSL','PAINTERLY_WATER_GLSL','PAINTERLY_PROFILES','createPainterlyEnvironment',[
+const load=new Function('requestAnimationFrame','createPlayerStats','DODGE','dodgeSpeed','followYawRate','framingYawRate','yawToward','createRuntimeCollisionBridge','createStarterRegion','stageWorldLocation','PAINTERLY_GLSL','PAINTERLY_WATER_GLSL','PAINTERLY_PROFILES','createPainterlyEnvironment','townV14Excludes',[
  read('src/vendor/three-gltf.part.js'),read('src/world/region.part.js'),read('src/world/terrain-patch.part.js'),read('src/world/terrain-runtime.part.js'),
  read('src/render/world-render.part.js').replace(/^import .*\n/,''),
  cut(game,'var TOWN =','function mat'),cut(game,'var C =','function createCutstoneBridge'),cut(game,'var _n =','var CameraRig ='),cut(game,'var NavGrid = class','var NAMED ='),
  cut(game,'function maktwoWorldRay','function shiftCameraWithinWorld'),
+ cut(game,'var TREE_KINDS =','var GATHER ='),
  `return async()=>{const region=createStarterRegion(SERNBELD);WorldCollision=createRuntimeCollisionBridge({query,inside,local,playerContact,roofInFoot,roofInOuter,roofSurfaceLocal,stairUV,stairMinV:STAIR_MIN_V,stairMaxV:STAIR_MAX_V});
  WorldCollision.setRegion(region.id);await generateWorld(region,()=>{});
  WorldCollision.terrain({heights:World.H,gridN:GRID_N,cell:CFG.cell,half:CFG.half});
@@ -38,11 +40,11 @@ const load=new Function('requestAnimationFrame','createPlayerStats','DODGE','dod
      const x=(pts[0][0]+pts[1][0]+pts[2][0])/3,z=(pts[0][2]+pts[1][2]+pts[2][2])/3;samples.push([x,z,water(x,z),heightfieldTriangle(x,z)]);
     }});
    for(const r of World.rivers)for(let i=0;i<r.pts.length-1;i++){const a=r.pts[i],b=r.pts[i+1];if((a[2]-b[2])/Math.max(.1,Math.hypot(b[0]-a[0],b[1]-a[1]))>.25){const x=(a[0]+b[0])/2,z=(a[1]+b[1])/2;samples.push([x,z,water(x,z),heightfieldTriangle(x,z)]);}}
-   return {paths:World.rivers,faces,samples};
+   return {paths:World.rivers,faces,samples,surfaceAt:water};
   }finally{fallMist=old;if(group){const materials=new Set();group.traverse(o=>{o.geometry?.dispose();if(o.material)materials.add(o.material);});for(const m of materials)m.dispose();}}};
- return {region,H:World.H,mask:World.mask,n:GRID_N,cell:CFG.cell,half:CFG.half,sample:heightfieldTriangle,player:new Player(),riverData,presentation:{config:{...CFG},sun:World.sun.toArray(),height:World.heightTex.image.data,bake:World.bakeTex.image.data,bakeN:World.bakeTex.image.width}};};`
+ return {region,H:World.H,mask:World.mask,n:GRID_N,cell:CFG.cell,half:CFG.half,sample:heightfieldTriangle,player:new Player(),riverData,natureData:()=>{const v=scatterVegetation(region),gt=region.landmarks.find(l=>l.kind==='great_tree');return {...v,greatTree:gt?{...gt,y:sample(gt.x,gt.z)-.5}:null,fields:region.vegetationDensityFields??[]};},presentation:{config:{...CFG},sun:World.sun.toArray(),height:World.heightTex.image.data,bake:World.bakeTex.image.data,bakeN:World.bakeTex.image.width}};};`
 ].join('\n'));
-const d=await load(queueMicrotask,createPlayerStats,DODGE,dodgeSpeed,followYawRate,framingYawRate,yawToward,createRuntimeCollisionBridge,createStarterRegion,stageWorldLocation,PAINTERLY_GLSL,PAINTERLY_WATER_GLSL,PAINTERLY_PROFILES,createPainterlyEnvironment)();
+const d=await load(queueMicrotask,createPlayerStats,DODGE,dodgeSpeed,followYawRate,framingYawRate,yawToward,createRuntimeCollisionBridge,createStarterRegion,stageWorldLocation,PAINTERLY_GLSL,PAINTERLY_WATER_GLSL,PAINTERLY_PROFILES,createPainterlyEnvironment,townV14Excludes)();
 assert.equal(d.region.id,'sernbeld-starter');assert.equal(d.cell,2.5);
 if(process.argv.includes('--encounter')){prepareEncounter(d,game,base);process.exit(0);}
 // Render-only sidecars are derived from the same source generation pass.
@@ -221,18 +223,37 @@ if(town){
  const regionOrigin=[-mm(half),-mm(half)],regionEnd=[mm(half),mm(half)],regionWater=[[...regionOrigin,...regionEnd,mm(config.seaLevel)]];
  const river=d.riverData();assert(river.paths.length&&river.faces.length&&river.faces.length<=20000);assert(river.samples.some(([x,z,y,g])=>y!==null&&y-g>1.4));
  const riverRows=river.faces.map(f=>f.join(' ')),riverHash=hash(riverRows.join('\n'));
+ // Match the original startup ordering, including the highland exclusion
+ // shapes even before their architectural meshes are migrated.
+ d.region.highlandRuinExclusions=createHighlandRuins(d.sample,(x,z,y)=>{
+  const r=river.surfaceAt(x,z);return Math.max(y<0?0:-1e6,r??-1e6);
+ }).map(b=>b.exclusion);
+ const nature=d.natureData(),cylinders=[];
+ // Execute the actual original Forest registration expression rather than
+ // independently changing its radius and vertical contact policy.
+ const treeRegistration=game.split('\n').find(line=>line.includes('for (const [i,t] of trees.entries()) addCyl('));assert(treeRegistration);
+ const register=c=>cylinders.push([c.x,c.z,c.r,c.y0,c.y1].map(mm));
+ new Function('trees','addCyl','World',treeRegistration)(nature.trees,register,{region:d.region});
+ if(nature.greatTree){const t=nature.greatTree;register({x:t.x,z:t.z,r:4.3,y0:t.y-1,y1:t.y+14});}
+ assert(cylinders.length>100&&cylinders.length<=30000);
+ // Small original rocks are decorative (s<=.8). Defer collidable rocks until
+ // exact transformed triangles are registered; no misleading collision proxy.
+ const allRockCount=nature.rocks.length;nature.rocks=nature.rocks.filter(r=>r.s<=.8);
+ const natureBytes=JSON.stringify(nature),natureRows=cylinders.map(c=>c.join(' ')),natureHash=hash(natureRows.join('\n'));
  const {heights:boundedHeights,...townMeta}=data;
  const regionMeta={...townMeta,version:13,source:'full original World.H grid + registered town',origin:regionOrigin,size:n,nx:n,nz:n,water:regionWater,
-  terrainSamples:n*n,terrainSha256:hash(heightRow),sourceTownIdentity:id,riverPaths:river.paths,riverTriangles:river.faces.length,riverSha256:riverHash,excluded:['terrain beyond source sampled grid','vegetation and additional rocks','road tails beyond bounded town','original kit geometry','full action scheduler','native renderer parity']};
+  terrainSamples:n*n,terrainSha256:hash(heightRow),sourceTownIdentity:id,riverPaths:river.paths,riverTriangles:river.faces.length,riverSha256:riverHash,nature:{trees:nature.trees.length,decorativeRocks:nature.rocks.length,deferredRocks:allRockCount-nature.rocks.length,cylinders:cylinders.length,sha256:hash(natureBytes),collisionSha256:natureHash},excluded:['terrain beyond source sampled grid','collidable rock meshes','road tails beyond bounded town','original kit geometry','full action scheduler','native renderer parity']};
  const regionId=hash(JSON.stringify(regionMeta)),rows=readFileSync(new URL('scene.txt',out),'utf8').split('\n');
  rows[0]=['SBSCENE13',regionId,glb.length,0].join(' ');
  rows[1]=[...regionOrigin,mm(c),n,n].join(' ');rows[2]=heightRow;
  rows.splice(3,1+data.water.length,String(regionWater.length),...regionWater.map(w=>w.join(' ')));
- assert.equal(rows.pop(),'');rows.push('SBRIVER1 '+riverRows.length,...riverRows,'');
+ assert.equal(rows.pop(),'');rows.push('SBRIVER1 '+riverRows.length,...riverRows,'SBNATURE1 '+natureRows.length,...natureRows,'');
  mkdirSync(regionOut,{recursive:true});
  writeFileSync(new URL('scene.txt',regionOut),rows.join('\n'));
  writeFileSync(new URL('scene.json',regionOut),JSON.stringify({...regionMeta,identity:regionId},null,2));
  writeFileSync(new URL('river-reference.json',regionOut),JSON.stringify(river.samples));
+ writeFileSync(new URL('nature.json',regionOut),natureBytes);
+ console.log('PASS source vegetation registration',JSON.stringify(regionMeta.nature));
  console.log('PASS source river ribbon export',river.faces.length,'triangles',riverHash);
  console.log('PASS full source grid registration export',n*n,'samples',regionMeta.terrainSha256);
 }

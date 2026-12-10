@@ -55,6 +55,7 @@ double floor_at(const Scene& s,double x,double z,double max){
     const auto terrain=terrain_at(s,x,z).height;
     double y=terrain<=max+skin?terrain:-std::numeric_limits<double>::infinity();
     for(const auto& box:s.boxes){auto b=metres(box);Hit h{};if(b.y1<=max+skin&&b.y1>y&&contact(b,x,z,h))y=b.y1;}
+    if(auto c=collision::cylinder_support(s,x,z,max,radius);c&&*c>y)y=*c;
     if(auto m=s.mesh.support(x,z,max);m&&m->y>y)y=m->y;
     return y;
 }
@@ -83,6 +84,7 @@ Steep ground_slope(const Scene& s,double x,double z,double floor){
     // staticSupport(x,z,floor,0): radius-zero point inside a box top.
     double solid=-std::numeric_limits<double>::infinity();
     for(const auto& box:s.boxes){auto b=metres(box);if(b.y1<=floor+skin&&b.y1>solid&&x>=b.x0&&x<=b.x1&&z>=b.z0&&z<=b.z1)solid=b.y1;}
+    if(auto c=collision::cylinder_support(s,x,z,floor,0);c&&*c>solid)solid=*c;
     if(auto m2=s.mesh.support(x,z,floor);m2&&m2->y>solid)solid=m2->y;
     if(std::abs(solid-floor)<=skin)return {};
     const auto k=std::hypot(t.gx,t.gz);return k>grade?Steep{true,t.gx/k,t.gz/k,k}:Steep{};
@@ -518,6 +520,7 @@ std::optional<collision::ClimbFace> box_face(const Scene& s,const MeshTraversal&
 double point_floor(const Scene& s,double x,double z,double maximum){
     double y=terrain_at(s,x,z).height;if(y>maximum+skin)y=-infinite;
     for(const auto& box:s.boxes){const auto b=metres(box);if(b.y1<=maximum+skin&&b.y1>y&&box_inside(b,x,z))y=b.y1;}
+    if(auto c=collision::cylinder_support(s,x,z,maximum,0);c&&*c>y)y=*c;
     if(auto top=collision::mesh_traversal_support(s,x,z,maximum,-infinite);top&&top->point[1]>y)y=top->point[1];
     return y;
 }

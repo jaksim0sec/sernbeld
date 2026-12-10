@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T2 — 48440477798 full-grid/river direct and negative tests and pack PASS; browser harness redeclaration fixed, recheck actual region and river Chromium rendering. Continue original vegetation/collision migration; retain prior rig gate, native rendering and user approval separate."
+  "next": "SHARED-001/T2 — original vegetation placement, source Forest/Grass/small-rock render and indexed exact trunk cylinders implemented; inspect CI for actual export, native/WASM tree support/sweep/movement/save and Chromium region/river/vegetation. Fix demonstrated failures. Grid-only Chromium PASS 48439542029; source river authority PASS 48440477798. Large collidable rock meshes, highland ruins, roofs, outer terrain/road tails, V10 reuse-kit and native rendering still open; preserve approved legacy V1, inherited wrist gate and user visual approval."
 }

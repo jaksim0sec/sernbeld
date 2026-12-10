@@ -14,8 +14,15 @@ for(let z=0;z<town.nz;z++)for(let x=0;x<town.nx;x++)assert.equal(h[(tz+z)*1025+t
 const townRows=read('town/scene.txt').toString().split('\n'),spawnLine=4+data.water.length;
 const riverIndex=rows.findIndex(s=>s.startsWith('SBRIVER1 '));assert(riverIndex>spawnLine);
 assert.deepEqual([...rows.slice(spawnLine,riverIndex),''],townRows.slice(4+town.water.length),'town collider, resident and economy rows changed');
-assert.equal(+rows[riverIndex].split(' ')[1],data.riverTriangles);assert.equal(rows.length-riverIndex-2,data.riverTriangles);
-assert.equal(createHash('sha256').update(rows.slice(riverIndex+1,-1).join('\n')).digest('hex'),data.riverSha256);
+const natureIndex=rows.findIndex(s=>s.startsWith('SBNATURE1 '));assert(natureIndex>riverIndex);
+assert.equal(+rows[riverIndex].split(' ')[1],data.riverTriangles);assert.equal(natureIndex-riverIndex-1,data.riverTriangles);
+assert.equal(createHash('sha256').update(rows.slice(riverIndex+1,natureIndex).join('\n')).digest('hex'),data.riverSha256);
+const natureRaw=read('region/nature.json'),nature=JSON.parse(natureRaw),cylinders=rows.slice(natureIndex+1,-1).map(s=>s.split(' ').map(Number));
+assert.equal(createHash('sha256').update(natureRaw).digest('hex'),data.nature.sha256);
+assert.equal(createHash('sha256').update(rows.slice(natureIndex+1,-1).join('\n')).digest('hex'),data.nature.collisionSha256);
+assert.equal(cylinders.length,data.nature.cylinders);assert.equal(+rows[natureIndex].split(' ')[1],cylinders.length);
+assert.equal(nature.trees.length,data.nature.trees);assert(nature.rocks.every(r=>r.s<=.8));
+for(const [i,t] of nature.trees.entries())assert.deepEqual(cylinders[i],[t.x,t.z,(t.kind===1?.26:.34)*t.s+.1,t.y-1,t.y+5].map(x=>Math.round(x*1000)));
 const open=scene=>openAuthority(factory,scene,glb,{secret:[91,0]});
 const old=await open(townRows.join('\n')),fresh=await open(text);
 try{
@@ -78,6 +85,26 @@ try{
  const bottom=u+v<=1?a+(b-a)*u+(c-a)*v:d+(c-d)*(1-u)+(b-d)*(1-v);
  assert.equal(legacyFull.water(swim[0],swim[1]),bottom<0?0:null,'optional river extension leaked into grid-only scene');
 }finally{legacyFull.close();}
+// Exercise a real registered trunk well outside the old bounded town.
+// Check original cylinder top/support and an actual moving body stopping
+// at the circular boundary. Select flat terrain and isolated trees only.
+const flat=(x,z)=>{const gx=(x+1280)/2.5,gz=(z+1280)/2.5,ix=Math.floor(gx),iz=Math.floor(gz),u=gx-ix,v=gz-iz,k=iz*1025+ix;
+ const [a,b,c,d]=[h[k],h[k+1],h[k+1025],h[k+1026]].map(v=>v/1000);return u+v<=1?a+(b-a)*u+(c-a)*v:d+(c-d)*(1-u)+(b-d)*(1-v);};
+const tree=cylinders.find(([xm,zm,rm,y0,y1],i)=>{
+ if(i>=nature.trees.length)return false;const x=xm/1000,z=zm/1000,r=rm/1000,y=flat(x,z);
+ return x>100&&x<900&&z>0&&z<900&&y>3&&Math.abs(flat(x-3,z)-y)<.12&&Math.abs(flat(x-1.5,z)-y)<.08&&cylinders.every((c,j)=>i===j||Math.hypot(c[0]/1000-x,c[1]/1000-z)>6);
+});assert(tree,'missing isolated source tree test');
+const [cx,cz,cr,cy0,cy1]=tree.map(v=>v/1000),treeRows=rows.slice();treeRows[spawnLine]=[Math.round((cx-3)*1000),Math.round(cz*1000),0,1].join(' ');
+const walker=await open(treeRows.join('\n'));
+try{
+ assert(Math.abs(walker.floor(cx,cz,cy1+.01)-cy1)<.001);
+ for(let i=0;i<180;i++)walker.step(1,0);
+ const s=walker.state(),distance=Math.hypot(s[0]-cx,s[2]-cz);
+ assert(s[0]<cx&&distance>=cr+.35-.012&&distance<cr+.45,'source trunk collision '+JSON.stringify({s,distance,cr}));
+ const save=walker.save();assert(walker.restore(save));assert.deepEqual(walker.state(),s);
+ console.log('PASS actual source trunk circular collision and support/save replay',{tree,distance,trees:nature.trees.length});
+}finally{walker.close();}
+const invalidNature=rows.slice();invalidNature[natureIndex]='SBNATURE1 30001';await assert.rejects(open(invalidNature.join('\n')),/Invalid authority content/);
 const malformed=rows.slice();malformed[riverIndex]='SBRIVER1 20001';await assert.rejects(open(malformed.join('\n')),/Invalid authority content/);
 const bad=rows.slice();bad[1]='-1280000 -1280000 2500 1026 1025';
 await assert.rejects(open(bad.join('\n')),/Invalid authority content/);

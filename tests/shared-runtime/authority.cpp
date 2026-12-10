@@ -29,7 +29,17 @@ int main(int argc,char** argv) {
         Session restored(region,42,91);CHECK(restored.restore(save)&&restored.save()==save);
         auto bad=save;bad.replace(0,7,"SBSAVE6");CHECK(!restored.restore(bad)&&restored.save()==save);
         for(unsigned i=0;i<30;++i){CHECK(full.step({player_id,full.tick(),0,1000,false})==Result::accepted);CHECK(restored.step({player_id,restored.tick(),0,1000,false})==Result::accepted);}
-        CHECK(full.save()==restored.save());std::cout<<"PASS full-grid native/WASM position and save replay\\n";
+        CHECK(full.save()==restored.save());
+        if(!region.cylinders.empty()){
+            const auto& c=region.cylinders.front();const double x=c.x/1000.,z=c.z/1000.,r=c.r/1000.,top=c.y1/1000.,y=top-2;
+            const auto ids=cylinder_candidates(region,x-.35,z-.35,x+.35,z+.35);CHECK(std::find(ids.begin(),ids.end(),0)!=ids.end());
+            auto support=collision::cylinder_support(region,x,z,top+.001,0);CHECK(support&&std::abs(*support-top)<1e-8);
+            const auto hits=collision::contacts(region,x,z,y,.35,1.72);CHECK(std::any_of(hits.begin(),hits.end(),[](const auto& h){return h.collider.kind==collision::Kind::cylinder&&h.collider.index==0;}));
+            const auto sweep=collision::static_sweep(region,x-r-1,z,y,1.,0,.35,1.72);
+            CHECK(std::any_of(sweep.begin(),sweep.end(),[](const auto& h){return h.collider.kind==collision::Kind::cylinder;}));
+            std::cout<<"PASS source cylinder native/WASM contacts, top and swept body\\n";
+        }
+        std::cout<<"PASS full-grid native/WASM position and save replay\\n";
     }
     EconomyConfig eco;eco.vendor=10001;eco.worker=10002;eco.player_silver=2;eco.vendor_silver=100;eco.worker_silver=4;eco.value[1]=2;eco.value[2]=4;eco.product_price=6;eco.travel_ticks=60;eco.nodes={{20001,1,{0,0,0},3,3,36000}};eco.register_primary();
     Ledger ledger(eco);CHECK(ledger.gather(eco.nodes[0],0,91));CHECK(!ledger.gather(eco.nodes[0],0,91));auto lot=ledger.lots().begin()->second;CHECK(lot.quantity==3);CHECK(!ledger.trade(eco,eco.vendor,false,lot.id,1,99));CHECK(ledger.trade(eco,eco.vendor,false,lot.id,3,2));CHECK(ledger.balance(1)==8);CHECK(ledger.start_job(eco,1));ledger.acquire(eco,true);CHECK(ledger.balance(eco.worker)==0);ledger.finish(eco);auto product=std::find_if(ledger.lots().begin(),ledger.lots().end(),[&](const auto& r){return r.second.owner==eco.worker&&r.second.item==3;});CHECK(product!=ledger.lots().end()&&product->second.quality==lot.quality);CHECK(ledger.trade(eco,eco.worker,true,product->first,1,6));CHECK(ledger.balance(1)==2);std::ostringstream ls;ledger.write(ls);Ledger loaded;std::istringstream li(ls.str());CHECK(loaded.read(li,eco,121));std::ostringstream lr;loaded.write(lr);CHECK(ls.str()==lr.str());std::cout<<"PASS shared quality ledger gather/trade/production/replay\n"<<ls.str();

@@ -69,6 +69,8 @@ Prim box_prim(const Box& b){
     Prim o;o.cx=(b.minx+b.maxx)/2000.;o.cz=(b.minz+b.maxz)/2000.;o.hx=(b.maxx-b.minx)/2000.;o.hz=(b.maxz-b.minz)/2000.;o.bot=b.miny/1000.;o.top=b.maxy/1000.;return o;
 }
 
+Prim cylinder_prim(const Cylinder& c){Prim o;o.cyl=true;o.cx=c.x/1000.;o.cz=c.z/1000.;o.r=c.r/1000.;o.bot=c.y0/1000.;o.top=c.y1/1000.;return o;}
+
 // ---- triangle-mesh geometry (world-collision-runtime.js)
 bool intersects(const Bounds3& a,const Bounds3& b){for(int i=0;i<3;++i)if(!(a[i]<=b[i+3]&&a[i+3]>=b[i]))return false;return true;}
 Poly verts(const MeshFace& f){return Poly(f.points.begin(),f.points.end());}
@@ -278,6 +280,10 @@ std::vector<Contact> contacts(const Scene& s,double x,double z,double y,double r
         auto o=box_prim(s.boxes[i]);if(o.top<=y+skin||o.bot>=y+height-skin)continue;
         if(auto c=touch(o,x,z,radius)){Contact h;h.nx=c->nx;h.nz=c->nz;h.depth=c->depth;h.collider={Kind::box,std::uint32_t(i)};out.push_back(h);}
     }
+    for(auto i:cylinder_candidates(s,x-radius,z-radius,x+radius,z+radius)){
+        auto o=cylinder_prim(s.cylinders[i]);if(o.top<=y+skin||o.bot>=y+height-skin)continue;
+        if(auto c=touch(o,x,z,radius)){Contact h;h.nx=c->nx;h.nz=c->nz;h.depth=c->depth;h.collider={Kind::cylinder,i};out.push_back(h);}
+    }
     const Bounds3 body{x-radius,y+.002,z-radius,x+radius,y+height-.002,z+radius};
     std::vector<char> inner(s.mesh.sources.size(),0);
     for(size_t k=0;k<s.mesh.sources.size();++k){
@@ -348,12 +354,24 @@ std::vector<Contact> static_sweep(const Scene& s,double x,double z,double y,doub
             c->collider={Kind::box,std::uint32_t(i)};hits.push_back(*c);
         }
     }
+    for(auto i:cylinder_candidates(s,minx,minz,maxx,maxz))if(auto c=sweep_prim(cylinder_prim(s.cylinders[i]),x,z,y,dx,dz,radius,height)){
+        c->collider={Kind::cylinder,i};hits.push_back(*c);
+    }
     if(hits.empty())return hits;
     std::stable_sort(hits.begin(),hits.end(),[](const Contact& a,const Contact& c){return a.toi<c.toi;});
     std::vector<Contact> out;for(auto& h:hits)if(h.toi<=hits[0].toi+1e-6)out.push_back(h);
     return out;
 }
 
+std::optional<double> cylinder_support(const Scene& s,double x,double z,double maximum,double radius){
+    std::optional<double> out;
+    for(auto i:cylinder_candidates(s,x-radius,z-radius,x+radius,z+radius)){
+        const auto o=cylinder_prim(s.cylinders[i]);
+        if(o.top>maximum+skin||(out&&o.top<=*out))continue;
+        if(radius==0?std::hypot(x-o.cx,z-o.cz)<=o.r:bool(touch(o,x,z,radius)))out=o.top;
+    }
+    return out;
+}
 std::optional<double> mesh_descent(const Scene& s,double x,double z,double y,double target,double radius){
     if(target>=y)return {};
     const double from=y+.002,to=target;std::optional<double> best;
@@ -378,6 +396,11 @@ double ceiling(const Scene& s,double x,double z,double y,double target,double ra
     for(const auto& b:s.boxes){
         if(!box_may_touch(b,x-radius,z-radius,x+radius,z+radius))continue;
         auto o=box_prim(b);
+        if(o.bot<y+height-skin||o.bot>limit+height||!touch(o,x,z,radius))continue;
+        box=o.bot;limit=o.bot-height-skin;
+    }
+    for(auto i:cylinder_candidates(s,x-radius,z-radius,x+radius,z+radius)){
+        auto o=cylinder_prim(s.cylinders[i]);
         if(o.bot<y+height-skin||o.bot>limit+height||!touch(o,x,z,radius))continue;
         box=o.bot;limit=o.bot-height-skin;
     }

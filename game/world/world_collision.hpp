@@ -18,7 +18,7 @@ namespace collision {
 constexpr double skin=.002;
 // Stable collider identity for the original "existing overlap may only
 // decrease" rule: box index, closed-source recovery key, or open face.
-enum class Kind:std::uint8_t {box=1,source=2,face=3};
+enum class Kind:std::uint8_t {box=1,source=2,face=3,cylinder=4};
 struct Collider {Kind kind=Kind::box;std::uint32_t index=0;bool operator==(const Collider& o)const{return kind==o.kind&&index==o.index;}};
 struct Contact {double nx=0,nz=0,depth=0,toi=0;Collider collider{};std::uint32_t instance=0;};
 struct MoveContext {bool grounded=false;double floor=0;bool finite_floor=false;};
@@ -32,8 +32,10 @@ struct MeshSlope {bool present=false,walk=false;Slope slope{};};
 std::vector<Contact> contacts(const Scene&,double x,double z,double y,double radius,double height,const double* from=nullptr);
 // Original surfaceBoundarySweep restricted to triangle-mesh sources.
 std::vector<Contact> boundary_sweep(const Scene&,double x,double z,double y,double dx,double dz,double radius,double height,const MoveContext* move);
-// Original staticSweep: continuous circle sweep against registered boxes.
+// Original staticSweep: continuous circle sweep against registered boxes and cylinders.
 std::vector<Contact> static_sweep(const Scene&,double x,double z,double y,double dx,double dz,double radius,double height);
+// Highest source cylinder top (point or body-disk support); no traversal admission.
+std::optional<double> cylinder_support(const Scene&,double x,double z,double maximum,double radius);
 // Original meshDescent: block-only faces arresting downward motion. Returns limitY.
 std::optional<double> mesh_descent(const Scene&,double x,double z,double y,double target,double radius);
 // Original playerCeiling for boxes and meshes (no roof slabs in the scene).

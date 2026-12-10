@@ -5,6 +5,17 @@
 #include <set>
 #include <cmath>
 namespace sb {
+std::vector<std::uint32_t> cylinder_candidates(const Scene& s,double x0,double z0,double x1,double z1){
+    std::vector<std::uint32_t> ids;if(s.cylinder_grid.empty())return ids;
+    const double limit=s.horizontal_limit_mm()/1000.+24;
+    if(!std::isfinite(x0)||!std::isfinite(z0)||!std::isfinite(x1)||!std::isfinite(z1)||x0>x1||z0>z1||x1<-limit||z1<-limit||x0>limit||z0>limit)return ids;
+    x0=std::max(x0,-limit);z0=std::max(z0,-limit);x1=std::min(x1,limit);z1=std::min(z1,limit);
+    for(int x=int(std::floor(x0/cylinder_cell));x<=int(std::floor(x1/cylinder_cell));++x)
+        for(int z=int(std::floor(z0/cylinder_cell));z<=int(std::floor(z1/cylinder_cell));++z){
+            auto it=s.cylinder_grid.find({x,z});if(it!=s.cylinder_grid.end())ids.insert(ids.end(),it->second.begin(),it->second.end());
+        }
+    std::sort(ids.begin(),ids.end());ids.erase(std::unique(ids.begin(),ids.end()),ids.end());return ids;
+}
 bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
     Scene s; std::string tag; unsigned n=0;
     auto fail=[&](int line){if(diagnostic)*diagnostic="scene "+tag+" rejected at fixture.cpp:"+std::to_string(line)+", count="+std::to_string(n)+", grid="+std::to_string(s.terrain.nx)+"x"+std::to_string(s.terrain.nz)+", faces="+std::to_string(s.mesh.faces.size())+", targets="+std::to_string(s.targets.size())+", schedules="+std::to_string(s.schedules.size());return false;};
@@ -177,7 +188,22 @@ bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
                 for(int z=int(std::floor(z0/river_cell));z<=int(std::floor(z1/river_cell));++z)
                     s.river_grid[{x,z}].push_back(i);
         }
-        in>>std::ws;if(!in.eof())return fail(__LINE__);
+        in>>std::ws;
+        if(!in.eof()){
+            // Source vegetation extension follows SBRIVER1, only in SBSCENE13.
+            if(!(in>>extension>>n)||extension!="SBNATURE1"||!n||n>30000)return fail(__LINE__);
+            s.cylinders.reserve(n);
+            for(unsigned i=0;i<n;++i){
+                Cylinder c{};
+                if(!(in>>c.x>>c.z>>c.r>>c.y0>>c.y1)||c.r<=0||c.r>10000||c.y0<-position_limit||c.y1>position_limit||c.y0>=c.y1||
+                   std::int64_t(c.x)-c.r<-xz||std::int64_t(c.x)+c.r>xz||std::int64_t(c.z)-c.r<-xz||std::int64_t(c.z)+c.r>xz)return fail(__LINE__);
+                s.cylinders.push_back(c);
+                for(int x=int(std::floor((c.x-c.r)/1000./cylinder_cell));x<=int(std::floor((c.x+c.r)/1000./cylinder_cell));++x)
+                    for(int z=int(std::floor((c.z-c.r)/1000./cylinder_cell));z<=int(std::floor((c.z+c.r)/1000./cylinder_cell));++z)
+                        s.cylinder_grid[{x,z}].push_back(i);
+            }
+            in>>std::ws;if(!in.eof())return fail(__LINE__);
+        }
     }
     if(!in.eof()){
         // Backward compatible optional source encounter on the bounded
