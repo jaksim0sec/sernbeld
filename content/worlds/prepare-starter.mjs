@@ -279,6 +279,12 @@ if(town){
  writeFileSync(new URL('nature.json',regionOut),natureBytes);
  // Staged collision content only: not part of the active scene or save identity.
  const rockBytes=JSON.stringify(rockCollision);writeFileSync(new URL('rock-collision.json',regionOut),rockBytes);
+ const rockRows=[...rockCollision.prototypes.flatMap(p=>[String(p.length/9),...Array.from({length:p.length/9},(_,i)=>p.slice(i*9,i*9+9).join(' '))]),
+  ...rockCollision.instances.map(r=>{const e=r.matrix;return [1000000+r.sourceIndex,r.variant,r.triangles,e[0],e[1],e[2],e[4],e[5],e[6],e[8],e[9],e[10],e[12],e[13],e[14]].join(' ');})];
+ const rockHash=hash(rockRows.join('\n')),rockId=hash(regionId+'\n'+rockHash),rockScene=rows.slice();
+ rockScene[0]=['SBSCENE13',rockId,glb.length,0].join(' ');rockScene.pop();rockScene.push('SBROCK1 '+rockCollision.prototypes.length+' '+rockCollision.instances.length,...rockRows,'');
+ writeFileSync(new URL('rock-scene.txt',regionOut),rockScene.join('\n'));
+ writeFileSync(new URL('rock-scene.json',regionOut),JSON.stringify({identity:rockId,baseIdentity:regionId,rockSha256:rockHash,instances:rockCollision.instances.length,triangles:rockCollision.triangles}));
  console.log('PASS compact source rock triangle reconstruction',JSON.stringify({instances:rockCollision.instances.length,triangles:rockCollision.triangles,bytes:Buffer.byteLength(rockBytes),sha256:hash(rockBytes)}));
  console.log('PASS source vegetation registration',JSON.stringify(regionMeta.nature));
  console.log('PASS source river ribbon export',river.faces.length,'triangles',riverHash);

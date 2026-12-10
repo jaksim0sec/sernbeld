@@ -80,6 +80,7 @@ Result Session::step(Move m) {
     advance_player(m);
     p.x=millimetres(movement_.x);p.y=millimetres(movement_.y);p.z=millimetres(movement_.z);
     ++tick_;vitals_.tick();if(scene_.economy.enabled())economy_tick();
+    if(!scene_.mesh.rocks.empty()&&tick_%60==0)scene_.mesh.prune_rocks(p.x/1000.,p.z/1000.);
     const auto old=find(m.actor);
     if(p.x!=old->x||p.y!=old->y||p.z!=old->z)mark(p);
     if(scene_.encounter.enabled())encounter_tick();

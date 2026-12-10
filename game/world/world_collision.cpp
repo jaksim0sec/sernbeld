@@ -140,14 +140,14 @@ std::vector<std::int32_t> source_faces(const Scene& s,std::size_t k,const Bounds
     std::vector<std::int32_t> out;
     if(!intersects(s.mesh.sources[k].bounds,b))return out;
     for(auto i:s.mesh.query(b))if(s.mesh.face_source[i]==k)out.push_back(i);
-    std::sort(out.begin(),out.end(),[&](auto a,auto c){return s.mesh.face_rank[a]<s.mesh.face_rank[c];});
+    std::sort(out.begin(),out.end(),[&](auto a,auto c){return s.mesh.rank(a)<s.mesh.rank(c);});
     return out;
 }
 // Original eachMeshFace: source registration order, then faces.
 template<class F> void each_face(const Scene& s,const Bounds3& b,bool support_only,F&& visit){
     auto ids=s.mesh.query(b);
-    std::sort(ids.begin(),ids.end(),[&](auto a,auto c){const auto sa=s.mesh.face_source[a],sc=s.mesh.face_source[c];return sa!=sc?sa<sc:s.mesh.face_rank[a]<s.mesh.face_rank[c];});
-    for(auto i:ids){const auto k=s.mesh.face_source[i];const auto& src=s.mesh.sources[k];
+    std::sort(ids.begin(),ids.end(),[&](auto a,auto c){const auto sa=s.mesh.face_source[a],sc=s.mesh.face_source[c];return sa!=sc?sa<sc:s.mesh.rank(a)<s.mesh.rank(c);});
+    for(auto i:ids){const auto k=s.mesh.face_source[i];const auto& src=s.mesh.source_at(k);
         if(!intersects(src.bounds,b)||(support_only&&!src.support))continue;visit(i,k);}
 }
 std::optional<Contact> sweep_face(const MeshFace& face,double x,double z,double y,double dx,double dz,double radius,double height){
@@ -190,7 +190,7 @@ bool reachable_walk_face(const MeshFace& face,double x,double z,double y,double 
     return h&&y>=*h-grade*d-.004;
 }
 bool connected_walk_face(const Scene& s,std::size_t k,std::int32_t fi,double x,double z,double y,double radius){
-    const auto& face=s.mesh.faces[fi];
+    const auto& face=s.mesh.face(fi);
     if(!walkable(face)||!std::isfinite(y))return false;
     auto p=disk_point(verts(face),x,z,radius);if(!p)return false;
     const double dx=(*p)[0]-x,dz=(*p)[1]-z,d=std::hypot(dx,dz);const auto h=plane_y(face,(*p)[0],(*p)[1]);
@@ -199,7 +199,7 @@ bool connected_walk_face(const Scene& s,std::size_t k,std::int32_t fi,double x,d
     struct Interval {std::int32_t f;double lo,hi,base,delta,reach;};
     std::vector<Interval> iv;
     for(auto j:source_faces(s,k,{std::min(x,(*p)[0])-eps,y-span,std::min(z,(*p)[1])-eps,std::max(x,(*p)[0])+eps,y+span,std::max(z,(*p)[1])+eps})){
-        const auto& f=s.mesh.faces[j];if(!walkable(f))continue;
+        const auto& f=s.mesh.face(j);if(!walkable(f))continue;
         double lo=0,hi=1;bool reject=false;
         for(int i=0;i<3;++i){
             const auto& a=f.points[i];const auto& b=f.points[(i+1)%3];const double ex=b[0]-a[0],ez=b[2]-a[2];
@@ -241,12 +241,12 @@ bool connected_walk_face(const Scene& s,std::size_t k,std::int32_t fi,double x,d
 }
 
 std::optional<Contact> interior(const Scene& s,std::size_t k,double x,double z,double y,double radius,double height){
-    const auto& src=s.mesh.sources[k];if(!src.closed)return {};
+    const auto& src=s.mesh.source_at(k);if(!src.closed)return {};
     const double mid=y+height/2;const auto& b=src.bounds;
     if(x<=b[0]||x>=b[3]||z<=b[2]||z>=b[5]||mid<=b[1]||mid>=b[4])return {};
     struct H {double h;int sign;};std::vector<H> hits;
     for(auto i:source_faces(s,k,{x,mid,z,x,b[4],z})){
-        const auto& f=s.mesh.faces[i];auto h=face_point_y(f,x,z);
+        const auto& f=s.mesh.face(i);auto h=face_point_y(f,x,z);
         if(h&&*h>=mid-1e-8)hits.push_back({*h,f.normal[1]>0?1:f.normal[1]<0?-1:0});
     }
     std::stable_sort(hits.begin(),hits.end(),[](const H& a,const H& c){return a.h<c.h;});
@@ -260,7 +260,7 @@ std::optional<Contact> interior(const Scene& s,std::size_t k,double x,double z,d
     if(!winding)return {};
     std::optional<Contact> best;bool on_boundary=false;
     for(auto i:source_faces(s,k,{b[0],mid,b[2],b[3],mid,b[5]})){
-        auto poly=hull_xz(clip_y(clip_y(verts(s.mesh.faces[i]),mid,true),mid,false));
+        auto poly=hull_xz(clip_y(clip_y(verts(s.mesh.face(i)),mid,true),mid,false));
         for(size_t e=0;e<poly.size();++e){
             const auto& a=poly[e];const auto& q=poly[(e+1)%poly.size()];const double dx=q[0]-a[0],dz=q[1]-a[1],l=dx*dx+dz*dz;
             const double t=l?std::clamp(((x-a[0])*dx+(z-a[1])*dz)/l,0.,1.):0;
@@ -286,12 +286,12 @@ std::vector<Contact> contacts(const Scene& s,double x,double z,double y,double r
     }
     const Bounds3 body{x-radius,y+.002,z-radius,x+radius,y+height-.002,z+radius};
     std::vector<char> inner(s.mesh.sources.size(),0);
-    for(size_t k=0;k<s.mesh.sources.size();++k){
+    for(auto k:s.mesh.source_candidates(body)){
         if(!intersects(s.mesh.sources[k].bounds,body))continue;
         if(auto c=interior(s,k,x,z,y,radius,height)){inner[k]=1;out.push_back(*c);}
     }
     each_face(s,body,false,[&](std::int32_t i,std::size_t k){
-        if(inner[k])return;const auto& f=s.mesh.faces[i];const auto& src=s.mesh.sources[k];
+        if(inner[k])return;const auto& f=s.mesh.face(i);const auto& src=s.mesh.source_at(k);
         if(f.bounds[4]<=y+.002||f.bounds[1]>=y+height-.002)return;
         if(from&&leaving_closed_side(src,f,from[0],from[1],x-from[0],z-from[1]))return;
         if(src.support&&f.normal[1]>1e-9){const auto py=plane_y(f,x,z);if((py&&y>=*py-.004)||connected_walk_face(s,k,i,x,z,y,radius))return;}
@@ -305,8 +305,8 @@ std::vector<Contact> boundary_sweep(const Scene& s,double x,double z,double y,do
     if(std::hypot(dx,dz)<1e-9)return {};
     std::vector<Contact> hits;
     const Bounds3 b{std::min(x,x+dx)-radius,y+.002,std::min(z,z+dz)-radius,std::max(x,x+dx)+radius,y+height-.002,std::max(z,z+dz)+radius};
-    for(size_t k=0;k<s.mesh.sources.size();++k){
-        const auto& src=s.mesh.sources[k];if(!intersects(src.bounds,b))continue;
+    for(auto k:s.mesh.source_candidates(b)){
+        const auto& src=s.mesh.source_at(k);if(!intersects(src.bounds,b))continue;
         if(auto prior=interior(s,k,x,z,y,radius,height)){
             auto end=interior(s,k,x+dx,z+dz,y,radius,height),middle=interior(s,k,x+dx/2,z+dz/2,y,radius,height);
             // Only short decreasing-depth steps can recover an invalid interior position.
@@ -316,7 +316,7 @@ std::vector<Contact> boundary_sweep(const Scene& s,double x,double z,double y,do
             prior->toi=0;hits.push_back(*prior);continue;
         }
         for(auto i:source_faces(s,k,b)){
-            const auto& face=s.mesh.faces[i];
+            const auto& face=s.mesh.face(i);
             if(leaving_closed_side(src,face,x,z,dx,dz))continue;
             // Coplanar walkable seams adjacent to the selected ground must not snag.
             if(src.support&&face.normal[1]>1e-9&&move){
@@ -367,7 +367,7 @@ std::optional<double> mesh_descent(const Scene& s,double x,double z,double y,dou
     if(target>=y)return {};
     const double from=y+.002,to=target;std::optional<double> best;
     each_face(s,{x-radius,to,z-radius,x+radius,from,z+radius},false,[&](std::int32_t i,std::size_t k){
-        const auto& f=s.mesh.faces[i];
+        const auto& f=s.mesh.face(i);
         if(s.mesh.sources[k].support||std::abs(f.normal[1])<1e-9)return;
         auto poly=clip_y(verts(f),from,false);
         double lo=std::max(best?*best:to,f.bounds[1]),hi=std::min(from,f.bounds[4]);
@@ -398,7 +398,7 @@ double ceiling(const Scene& s,double x,double z,double y,double target,double ra
     // Mesh ceiling: lowest blocking face limit.
     const double from=y+height-.002,to=target+height;std::optional<double> mesh;
     each_face(s,{x-radius,from,z-radius,x+radius,to,z+radius},false,[&](std::int32_t i,std::size_t k){
-        const auto& f=s.mesh.faces[i];
+        const auto& f=s.mesh.face(i);
         if(s.mesh.sources[k].support?f.normal[1]>=-1e-9:std::abs(f.normal[1])<1e-9)return;
         auto poly=clip_y(verts(f),from,true);
         double lo=std::max(from,f.bounds[1]),hi=std::min(mesh?*mesh:to,f.bounds[4]);
@@ -418,7 +418,7 @@ MeshSlope mesh_slope(const Scene& s,double x,double z,double floor){
     // meshSupport(x,z,floor,floor-.002): highest supporting face, ties to the steeper.
     const MeshFace* best=nullptr;double by=0;
     each_face(s,{x,floor-.002-.002,z,x,floor+.002,z},true,[&](std::int32_t i,std::size_t){
-        const auto& f=s.mesh.faces[i];if(f.normal[1]<=1e-9)return;
+        const auto& f=s.mesh.face(i);if(f.normal[1]<=1e-9)return;
         auto y=face_point_y(f,x,z);if(!y||*y>floor+.002||*y<floor-.002-.002)return;
         if(!best||*y>by+1e-8||(std::abs(*y-by)<=1e-8&&f.normal[1]<best->normal[1])){best=&f;by=*y;}
     });
@@ -440,12 +440,12 @@ std::vector<MeshEntry> mesh_traversal_entries(const Scene& s,double x,double z,d
     std::vector<MeshEntry> out;
     // The original meshTraversalHits does not use the ordinary grounded
     // boundary filter: test the actual face and directed entry alignment.
-    for(std::size_t k=0;k<s.mesh.sources.size();++k){
-        const auto& source=s.mesh.sources[k];if(!source.support||!source.traverse||!intersects(source.bounds,b))continue;
+    for(auto k:s.mesh.source_candidates(b)){
+        const auto& source=s.mesh.source_at(k);if(!source.support||!source.traverse||!intersects(source.bounds,b))continue;
         auto best=traversal_search::memo({traversal_search::entry,double(source.id),x,z,y,dx,dz,radius,height,reach,alignment},[&](){
         std::optional<MeshEntry> best;
         for(auto i:source_faces(s,k,b)){
-            const auto& f=s.mesh.faces[i];auto c=sweep_face(f,x,z,y,dx*reach,dz*reach,radius,height);
+            const auto& f=s.mesh.face(i);auto c=sweep_face(f,x,z,y,dx*reach,dz*reach,radius,height);
             if(c&&-(dx*c->nx+dz*c->nz)>=alignment&&(!best||c->toi<best->toi))
                 best=MeshEntry{source.id,std::size_t(i),c->toi,c->nx,c->nz,f.normal};
         }
@@ -463,7 +463,7 @@ std::optional<ClimbFace> mesh_climb_face(const Scene& s,std::uint32_t source,dou
     const Bounds3 b{std::min(ax,bx)-1e-7,y-1e-7,std::min(az,bz)-1e-7,std::max(ax,bx)+1e-7,y+1e-7,std::max(az,bz)+1e-7};
     std::optional<ClimbFace> best;
     for(auto i:source_faces(s,k,b)){
-        const auto& f=s.mesh.faces[i];const auto& n=f.normal;const auto& a=f.points[0];
+        const auto& f=s.mesh.face(i);const auto& n=f.normal;const auto& a=f.points[0];
         const double den=n[0]*dx+n[2]*dz;
         if(n[1]<-.65||den>=-.08)continue;
         const double t=(n[0]*(a[0]-x)+n[1]*(a[1]-y)+n[2]*(a[2]-z))/den;
@@ -485,14 +485,14 @@ bool visit_mesh_mantle_plans(const Scene& s,const MeshEntry& entry,double x,doub
     const double len=std::hypot(dx,dz);if(len<1e-8||it==s.mesh.sources.end()||!it->support||!it->traverse)return false;
     dx/=len;dz/=len;
     const auto k=std::size_t(it-s.mesh.sources.begin());
-    double top=-inf;for(auto i:it->faces)top=std::max(top,s.mesh.faces[i].bounds[4]);
+    double top=-inf;for(auto i:it->faces)top=std::max(top,s.mesh.face(i).bounds[4]);
     const double over=std::min(top+.045,y+height+.045);
     auto sample=[&](double px,double pz)->std::optional<MantlePoint>{
         return traversal_search::memo({traversal_search::stance_sample,double(entry.source),y,step,over,px,pz},[&](){
         if(samples)++*samples;
         std::optional<MantlePoint> best;
         for(auto i:source_faces(s,k,{px,y+step,pz,px,over,pz})){
-            const auto& f=s.mesh.faces[i];if(f.normal[1]<=1e-9)continue;
+            const auto& f=s.mesh.face(i);if(f.normal[1]<=1e-9)continue;
             auto h=face_point_y(f,px,pz);if(!h||*h<=y+step||*h>over)continue;
             if(!best||*h>best->point[1]+1e-8||(std::abs(*h-best->point[1])<=1e-8&&f.normal[1]<best->normal[1]))
                 best=MantlePoint{{px,*h,pz},f.normal,std::size_t(i)};
@@ -547,7 +547,7 @@ std::vector<MantlePlan> mesh_mantle_plans(const Scene& s,const MeshEntry& entry,
 std::optional<MantlePoint> mesh_traversal_support(const Scene& s,double x,double z,double maximum,double minimum){
     std::optional<MantlePoint> best;
     each_face(s,{x,minimum-.002,z,x,maximum+.002,z},true,[&](std::int32_t i,std::size_t){
-        const auto& f=s.mesh.faces[i];if(f.normal[1]<=1e-9)return;
+        const auto& f=s.mesh.face(i);if(f.normal[1]<=1e-9)return;
         auto y=face_point_y(f,x,z);if(!y||*y>maximum+.002||*y<minimum-.002)return;
         if(!best||*y>best->point[1]+1e-8||(std::abs(*y-best->point[1])<=1e-8&&f.normal[1]<best->normal[1]))
             best=MantlePoint{{x,*y,z},f.normal,std::size_t(i)};

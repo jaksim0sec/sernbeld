@@ -5,6 +5,7 @@
 #include <limits>
 #include <map>
 #include <numeric>
+#include <stdexcept>
 extern "C" int sb_query(const double*,int,const double*,std::int32_t*,int);
 namespace sb {
 namespace {
@@ -46,6 +47,7 @@ bool disk(const Poly& poly,double x,double z,double radius){
 }
 }
 bool MeshCollision::build(){
+    if(!rocks.empty())return false;
     nodes.clear();if(faces.size()>100000)return false;
     for(auto& f:faces){
         auto a=f.points[0],b=f.points[1],c=f.points[2];Point3 u{},v{};
@@ -94,6 +96,7 @@ bool MeshCollision::build(){
             for(int a=0;a<3;++a){s.bounds[a]-=1e-7;s.bounds[a+3]+=1e-7;}
         }
     }
+    base_sources=sources.size();
     if(faces.empty())return true;
     std::vector<size_t> ids(faces.size());std::iota(ids.begin(),ids.end(),0);
     std::function<void(size_t,size_t)> visit=[&](size_t a,size_t b){
@@ -108,18 +111,112 @@ bool MeshCollision::build(){
         nodes[at+6]=double(nodes.size()/8);
     };visit(0,ids.size());return true;
 }
+namespace {
+constexpr double rock_cell=24.;
+bool overlaps(const Bounds3& a,const Bounds3& b){for(int k=0;k<3;++k)if(a[k]>b[k+3]||a[k+3]<b[k])return false;return true;}
+Point3 rock_point(const RockInstance& r,const Point3& p){
+    const auto& m=r.matrix;return {m[0]*p[0]+m[3]*p[1]+m[6]*p[2]+m[9],m[1]*p[0]+m[4]*p[1]+m[7]*p[2]+m[10],m[2]*p[0]+m[5]*p[1]+m[8]*p[2]+m[11]};
+}
+double area2(const std::array<Point3,3>& p){
+    Point3 a{},b{};for(int k=0;k<3;++k){a[k]=p[1][k]-p[0][k];b[k]=p[2][k]-p[0][k];}
+    return std::hypot(std::hypot(a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2]),a[0]*b[1]-a[1]*b[0]);
+}
+}
+bool MeshCollision::register_rocks(std::vector<RockPrototype> prototypes,std::vector<RockInstance> instances,double limit){
+    if(!rocks.empty()||prototypes.empty()||prototypes.size()>4||instances.empty()||instances.size()>10000||
+       face_source.size()!=faces.size()||base_sources!=sources.size()||!std::isfinite(limit)||limit<=0||limit>1280)return false;
+    for(const auto& p:prototypes){
+        if(p.triangles.empty()||p.triangles.size()>128)return false;
+        for(const auto& t:p.triangles)for(const auto& v:t)for(double x:v)
+            if(!std::isfinite(x)||std::abs(x)>3||double(float(x))!=x)return false;
+    }
+    std::uint32_t previous=999999;std::size_t total=faces.size();
+    for(auto& r:instances){
+        if(r.source<=previous||r.source>2000000||r.variant>=prototypes.size()||
+           std::any_of(sources.begin(),sources.begin()+base_sources,[&](const auto& s){return s.id==r.source;}))return false;
+        previous=r.source;
+        for(unsigned i=0;i<12;++i)if(!std::isfinite(r.matrix[i])||double(float(r.matrix[i]))!=r.matrix[i]||std::abs(r.matrix[i])>(i<9?8.:limit))return false;
+        const auto& p=prototypes[r.variant];r.first=std::uint32_t(total);r.valid.clear();
+        MeshSource src;src.id=r.source;src.support=src.traverse=true;
+        const double inf=std::numeric_limits<double>::infinity();src.bounds={inf,inf,inf,-inf,-inf,-inf};
+        for(std::size_t i=0;i<p.triangles.size();++i){
+            std::array<Point3,3> tri{};for(int j=0;j<3;++j)tri[j]=rock_point(r,p.triangles[i][j]);
+            if(area2(tri)<eps)continue;
+            for(const auto& v:tri)for(int k=0;k<3;++k){if(!std::isfinite(v[k])||std::abs(v[k])>(k==1?1000.:limit))return false;src.bounds[k]=std::min(src.bounds[k],v[k]);src.bounds[k+3]=std::max(src.bounds[k+3],v[k]);}
+            r.valid.push_back(std::uint16_t(i));src.faces.push_back(std::int32_t(total++));
+        }
+        if(r.valid.empty()||r.valid.size()!=r.count)return false;
+        for(int k=0;k<3;++k){if(src.bounds[k+3]-src.bounds[k]>20)return false;src.bounds[k]-=1e-7;src.bounds[k+3]+=1e-7;}
+        const auto key=std::uint32_t(sources.size());
+        for(int x=int(std::floor(src.bounds[0]/rock_cell));x<=int(std::floor(src.bounds[3]/rock_cell));++x)
+            for(int z=int(std::floor(src.bounds[2]/rock_cell));z<=int(std::floor(src.bounds[5]/rock_cell));++z)rock_grid[{x,z}].push_back(key);
+        sources.push_back(std::move(src));
+    }
+    face_source.reserve(total);
+    for(std::size_t k=base_sources;k<sources.size();++k)face_source.insert(face_source.end(),sources[k].faces.size(),std::uint32_t(k));
+    rock_prototypes=std::move(prototypes);rocks=std::move(instances);rock_cache.resize(rocks.size());return true;
+}
+const MeshCollision& MeshCollision::materialize_rock(std::size_t i)const{
+    auto& cache=rock_cache.at(i);
+    if(!cache){
+        auto mesh=std::make_shared<MeshCollision>();const auto& r=rocks[i];const auto& p=rock_prototypes[r.variant];
+        mesh->faces.reserve(r.valid.size());
+        for(auto j:r.valid){MeshFace f;f.source=r.source;f.support=f.traverse=true;for(int k=0;k<3;++k)f.points[k]=rock_point(r,p.triangles[j][k]);mesh->faces.push_back(f);}
+        if(!mesh->build())throw std::logic_error("invalid prevalidated source rock");
+        cache=std::move(mesh);
+    }
+    return *cache;
+}
+const MeshFace& MeshCollision::face(std::size_t i)const{
+    if(i<faces.size())return faces[i];const auto k=face_source.at(i)-base_sources;return materialize_rock(k).faces.at(i-rocks[k].first);
+}
+std::uint32_t MeshCollision::rank(std::size_t i)const{
+    if(i<faces.size())return face_rank.at(i);const auto k=face_source.at(i)-base_sources;return materialize_rock(k).face_rank.at(i-rocks[k].first);
+}
+const MeshSource& MeshCollision::source_at(std::size_t k)const{
+    const auto& src=sources.at(k);if(k>=base_sources&&!rocks.empty())src.closed=materialize_rock(k-base_sources).sources[0].closed;return src;
+}
+std::vector<std::uint32_t> MeshCollision::rock_candidates(const Bounds3& b)const{
+    std::vector<std::uint32_t> out;if(rocks.empty())return out;
+    constexpr double limit=1304;
+    if(!std::isfinite(b[0])||!std::isfinite(b[2])||!std::isfinite(b[3])||!std::isfinite(b[5])||b[0]>b[3]||b[2]>b[5]||
+       b[3]<-limit||b[5]<-limit||b[0]>limit||b[2]>limit)return out;
+    for(int x=int(std::floor(std::max(b[0],-limit)/rock_cell));x<=int(std::floor(std::min(b[3],limit)/rock_cell));++x)
+        for(int z=int(std::floor(std::max(b[2],-limit)/rock_cell));z<=int(std::floor(std::min(b[5],limit)/rock_cell));++z){
+            auto it=rock_grid.find({x,z});if(it!=rock_grid.end())for(auto i:it->second)if(overlaps(sources[i].bounds,b))out.push_back(i);
+        }
+    std::sort(out.begin(),out.end());out.erase(std::unique(out.begin(),out.end()),out.end());return out;
+}
+std::vector<std::uint32_t> MeshCollision::source_candidates(const Bounds3& b)const{
+    std::vector<std::uint32_t> out;const auto n=rocks.empty()?sources.size():base_sources;
+    for(std::size_t k=0;k<n;++k)if(overlaps(sources[k].bounds,b))out.push_back(std::uint32_t(k));
+    auto extra=rock_candidates(b);out.insert(out.end(),extra.begin(),extra.end());return out;
+}
+std::size_t MeshCollision::cached_rock_count()const{return std::count_if(rock_cache.begin(),rock_cache.end(),[](const auto& p){return bool(p);});}
+void MeshCollision::prune_rocks(double x,double z,double radius)const{
+    for(std::size_t i=0;i<rock_cache.size();++i)if(rock_cache[i]){
+        const auto& b=sources[base_sources+i].bounds;
+        if(b[0]>x+radius||b[3]<x-radius||b[2]>z+radius||b[5]<z-radius)rock_cache[i].reset();
+    }
+}
 std::vector<std::int32_t> MeshCollision::query(const Bounds3& box)const{
-    if(nodes.empty())return {};
-    // First count grows from a small local buffer only if dense geometry requires it.
-    std::vector<std::int32_t> out(std::min<size_t>(64,faces.size()));
-    int n=sb_query(nodes.data(),int(nodes.size()/8),box.data(),out.data(),int(out.size()));
-    if(n<0){out.resize(faces.size());n=sb_query(nodes.data(),int(nodes.size()/8),box.data(),out.data(),int(out.size()));}
-    if(n<0)return {};out.resize(n);std::sort(out.begin(),out.end());return out;
+    std::vector<std::int32_t> out;
+    if(!nodes.empty()){
+        out.resize(std::min<size_t>(64,faces.size()));
+        int n=sb_query(nodes.data(),int(nodes.size()/8),box.data(),out.data(),int(out.size()));
+        if(n<0){out.resize(faces.size());n=sb_query(nodes.data(),int(nodes.size()/8),box.data(),out.data(),int(out.size()));}
+        if(n<0)return {};out.resize(n);std::sort(out.begin(),out.end());
+    }
+    for(auto k:rock_candidates(box)){
+        const auto i=k-base_sources;const auto& r=rocks[i];
+        for(auto fi:materialize_rock(i).query(box))out.push_back(std::int32_t(r.first+fi));
+    }
+    return out;
 }
 std::optional<MeshSupport> MeshCollision::support(double x,double z,double max)const{
     std::optional<MeshSupport> best;
     for(auto i:query({x,-1001.,z,x,max+skin,z})){
-        const auto& f=faces[i];if(!f.support||f.normal[1]<=eps||!contains(f,x,z))continue;
+        const auto& f=face(i);if(!f.support||f.normal[1]<=eps||!contains(f,x,z))continue;
         auto y=plane(f,x,z);auto gx=-f.normal[0]/f.normal[1],gz=-f.normal[2]/f.normal[1];
         if(y>max+skin)continue;
         if(!best||y>best->y+eps||(std::abs(y-best->y)<=eps&&std::hypot(gx,gz)>std::hypot(best->gx,best->gz)))best=MeshSupport{y,gx,gz,f.source};
@@ -128,7 +225,7 @@ std::optional<MeshSupport> MeshCollision::support(double x,double z,double max)c
 std::vector<MeshContact> MeshCollision::contacts(double x,double z,double y,double r,double h)const{
     std::vector<MeshContact> out;
     for(auto i:query({x-r,y+skin,z-r,x+r,y+h-skin,z+r})){
-        const auto& f=faces[i];if(f.bounds[4]<=y+skin||f.bounds[1]>=y+h-skin)continue;
+        const auto& f=face(i);if(f.bounds[4]<=y+skin||f.bounds[1]>=y+h-skin)continue;
         if(f.support&&f.normal[1]>eps){
             const auto k=std::hypot(f.normal[0],f.normal[2])/f.normal[1];
             const auto at=plane(f,x,z);if(y>=at-.004)continue;
@@ -154,7 +251,7 @@ std::optional<MeshHold> MeshCollision::hold(std::uint32_t source,Point3 o,Point3
     auto cross3=[](Point3 a,Point3 b){return Point3{a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]};};
     auto dot=[](Point3 a,Point3 b){return a[0]*b[0]+a[1]*b[1]+a[2]*b[2];};
     for(auto i:query(box)){
-        const auto& f=faces[i];if(!f.traverse||(source&&f.source!=source)||dot(f.normal,d)>-.1)continue;
+        const auto& f=face(i);if(!f.traverse||(source&&f.source!=source)||dot(f.normal,d)>-.1)continue;
         auto e1=sub(f.points[1],f.points[0]),e2=sub(f.points[2],f.points[0]),h=cross3(d,e2);
         auto det=dot(e1,h);if(std::abs(det)<eps)continue;
         auto s=sub(o,f.points[0]);auto u=dot(s,h)/det;if(u< -eps||u>1+eps)continue;
@@ -166,7 +263,7 @@ std::optional<MeshHold> MeshCollision::hold(std::uint32_t source,Point3 o,Point3
 double MeshCollision::ceiling(double x,double z,double y,double target,double r,double h)const{
     const auto from=y+h-skin,to=target+h;
     for(auto i:query({x-r,from,z-r,x+r,to,z+r})){
-        const auto& f=faces[i];if(f.support?f.normal[1]>=-eps:std::abs(f.normal[1])<eps)continue;
+        const auto& f=face(i);if(f.support?f.normal[1]>=-eps:std::abs(f.normal[1])<eps)continue;
         auto p=clip(Poly(f.points.begin(),f.points.end()),from,true);
         auto lo=std::max(from,f.bounds[1]),hi=std::min(target+h,f.bounds[4]);
         if(hi<lo||!disk(clip(p,hi,false),x,z,r))continue;

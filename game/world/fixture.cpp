@@ -216,7 +216,19 @@ bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
                     for(int z=int(std::floor((c.z-c.r)/1000./cylinder_cell));z<=int(std::floor((c.z+c.r)/1000./cylinder_cell));++z)
                         s.cylinder_grid[{x,z}].push_back(i);
             }
-            in>>std::ws;if(!in.eof())return fail(__LINE__);
+            in>>std::ws;
+            if(!in.eof()){
+                unsigned variants=0,count=0;
+                if(!(in>>extension>>variants>>count)||extension!="SBROCK1"||!variants||variants>4||!count||count>10000)return fail(__LINE__);
+                std::vector<RockPrototype> prototypes(variants);std::vector<RockInstance> rocks(count);
+                for(auto& proto:prototypes){
+                    if(!(in>>n)||!n||n>128)return fail(__LINE__);proto.triangles.resize(n);
+                    for(auto& tri:proto.triangles)for(auto& point:tri)for(auto& v:point)if(!(in>>v))return fail(__LINE__);
+                }
+                for(auto& rock:rocks){if(!(in>>rock.source>>rock.variant>>rock.count))return fail(__LINE__);for(auto& v:rock.matrix)if(!(in>>v))return fail(__LINE__);}
+                if(!s.mesh.register_rocks(std::move(prototypes),std::move(rocks),xz/1000.))return fail(__LINE__);
+                in>>std::ws;if(!in.eof())return fail(__LINE__);
+            }
         }
     }
     if(!in.eof()){

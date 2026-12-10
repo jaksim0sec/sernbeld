@@ -43,7 +43,7 @@ double camera_ray(const Scene& s,Point3 o,Point3 d,double length){
  double room=length;
  for(const auto& b:s.boxes)room=std::min(room,raybox(o,d,{b.minx/1000.,b.miny/1000.,b.minz/1000.,b.maxx/1000.,b.maxy/1000.,b.maxz/1000.},room));
  for(auto i:cylinder_candidates(s,bounds[0],bounds[2],bounds[3],bounds[5]))room=std::min(room,raycylinder(o,d,s.cylinders[i],room));
- for(auto i:s.mesh.query(bounds))room=std::min(room,raytri(o,d,s.mesh.faces[i],room));
+ for(auto i:s.mesh.query(bounds))room=std::min(room,raytri(o,d,s.mesh.face(i),room));
  // Surface ray samples are bounded and bisected; box and mesh ray hits above
  // are exact. Water is not a camera blocker. Use short steps for the
  // heightfield/analytic patch surface; full terrain triangle ray is pending.

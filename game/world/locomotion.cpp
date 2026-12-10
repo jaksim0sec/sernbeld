@@ -234,7 +234,7 @@ V mantle_body(const Mantle& a,double t){
 constexpr std::uint32_t mesh_flag=0x80000000u;
 const MeshFace* traversal_face(const Scene& s,std::uint32_t id){
     if(!(id&mesh_flag))return nullptr;auto i=(id&~mesh_flag);
-    if(!i||i>s.mesh.faces.size()||!s.mesh.faces[i-1].traverse)return nullptr;return &s.mesh.faces[i-1];
+    if(!i||i>s.mesh.face_count()||!s.mesh.face(i-1).traverse)return nullptr;return &s.mesh.face(i-1);
 }
 V mesh_normal(const MeshFace& f){auto k=std::hypot(f.normal[0],f.normal[2]);return k>1e-8?V{f.normal[0]/k,0,f.normal[2]/k}:V{0,0,0};}
 std::optional<MeshHold> wall_hold(const Scene& s,const MeshFace& f,V root,double lateral,double y){
@@ -315,7 +315,7 @@ bool begin_mantle(const Scene& s,Locomotion& m,V p,double dx,double dz,bool inte
     }
     // Mesh-only ledges use the actual hit feature, not a generated box.
     if(legacy_mesh)if(auto hit=s.mesh.hold(0,{p.x,p.y+.24,p.z},{dx,0,dz},radius+.19)){
-        const auto& face=s.mesh.faces[hit->feature];auto n=mesh_normal(face);
+        const auto& face=s.mesh.face(hit->feature);auto n=mesh_normal(face);
         if(-(dx*n.x+dz*n.z)>=(intent?.40:.65)){
             for(double shift:{0.,.16,-.16,.32,-.32,.48,-.48}){
                 V aligned{p.x+n.z*shift,p.y,p.z-n.x*shift};
@@ -408,7 +408,7 @@ bool latch(const Scene& s,Locomotion& m,V p,double dx,double dz,bool legacy_mesh
         }
     }
     if(legacy_mesh)if(auto hit=s.mesh.hold(0,{p.x,p.y+.20,p.z},{dx,0,dz},radius+.19)){
-        const auto& face=s.mesh.faces[hit->feature];auto n=mesh_normal(face);
+        const auto& face=s.mesh.face(hit->feature);auto n=mesh_normal(face);
         auto gap=(p.x-hit->point[0])*n.x+(p.z-hit->point[2])*n.z;
         if(gap>=radius-skin&&gap<=radius+.19&&gap<closest&&-(dx*n.x+dz*n.z)>=.40){
             Climb c{mesh_flag|std::uint32_t(hit->feature+1),0,0,18,0,0,quant(p.x),quant(p.y),quant(p.z),quant(hit->point[0]+n.x*.368),quant(p.y),quant(hit->point[2]+n.z*.368)};
@@ -486,7 +486,7 @@ Point3 across(const MeshTraversal& a,double side,double along,double y){
     return {a.x+a.nz*side-a.nx*along,y,a.z-a.nx*side-a.nz*along};
 }
 std::uint32_t mesh_source(const Scene& s,const MeshTraversal& a){
-    return a.feature&&a.feature<=s.mesh.faces.size()?s.mesh.faces[a.feature-1].source:0;
+    return a.feature&&a.feature<=s.mesh.face_count()?s.mesh.face(a.feature-1).source:0;
 }
 const Box* traversal_box(const Scene& s,std::uint32_t feature){
     if(!box_traversal_feature(feature))return nullptr;
@@ -496,7 +496,7 @@ const Box* traversal_box(const Scene& s,std::uint32_t feature){
 std::uint64_t surface_key(const Scene& s,std::uint32_t feature){
     if(feature==terrain_traversal_feature)return 0;
     if(traversal_box(s,feature))return (std::uint64_t(1)<<32)|feature;
-    return feature&&feature<=s.mesh.faces.size()?s.mesh.faces[feature-1].source:0;
+    return feature&&feature<=s.mesh.face_count()?s.mesh.face(feature-1).source:0;
 }
 bool box_inside(const Aabb& b,double x,double z,double margin=0){
     return x>=b.x0-margin&&x<=b.x1+margin&&z>=b.z0-margin&&z<=b.z1+margin;
@@ -596,8 +596,8 @@ std::optional<collision::ClimbFace> mesh_coplanar_uncached(const Scene& s,double
         }
     }
     std::optional<collision::ClimbFace> best;
-    for(const auto& source:s.mesh.sources){
-        const auto& b=source.bounds;
+    for(auto k:s.mesh.source_candidates({x-eps,y-1e-7,z-eps,x+eps,y+1e-7,z+eps})){
+        const auto& source=s.mesh.source_at(k);const auto& b=source.bounds;
         if(!source.support||!source.traverse||x<b[0]-eps||x>b[3]+eps||z<b[2]-eps||z>b[5]+eps||y<b[1]-1e-7||y>b[4]+1e-7)continue;
         auto hit=collision::mesh_climb_face(s,source.id,x,z,y,-nx,-nz,-eps,eps);
         if(!hit||std::abs(hit->normal[1])>.000001||hit->normal[0]*nx+hit->normal[2]*nz<.9999)continue;
@@ -740,7 +740,7 @@ std::optional<MeshTraversal> mesh_latch(const Scene& s,V p,const collision::Mesh
     if(vertical){
         const auto q=across(a,0,radius+reach+skin,p.y);
         auto top=collision::mesh_traversal_support(s,q[0],q[2],infinite,-infinite);
-        if(top&&s.mesh.faces[top->feature].source==e.source){
+        if(top&&s.mesh.face(top->feature).source==e.source){
             sloped_top=top->normal[1]<.9999;a.steep_side=top->normal[1]<cos_slide;
         }
     }
@@ -1070,7 +1070,7 @@ std::optional<MeshTraversal> mesh_crest(const Scene& s,const MeshTraversal& old,
     for(double d:{.28,.42,.56,.70,.84,.98,1.12}){
         auto q=across(old,side,old.along+d,p[1]);
         auto hit=ts::memo({ts::crest_center,q[0],q[2],p[1]},[&]{return collision::mesh_traversal_support(s,q[0],q[2],p[1]+1.53,p[1]-.13);});
-        if(!hit||s.mesh.faces[hit->feature].source!=source||hit->point[1]<p[1]-.13||steep_ground(s,q[0],q[2],hit->point[1]).steep)continue;
+        if(!hit||s.mesh.face(hit->feature).source!=source||hit->point[1]<p[1]-.13||steep_ground(s,q[0],q[2],hit->point[1]).steep)continue;
         const double y=hit->point[1];if(y-p[1]>1.2&&hit->normal[1]<.9999)continue;
         auto gr=[](const auto& h){return std::hypot(h.normal[0],h.normal[2])/h.normal[1];};
         double high=y,maxgrade=gr(*hit);bool supported=true;
@@ -1078,7 +1078,7 @@ std::optional<MeshTraversal> mesh_crest(const Scene& s,const MeshTraversal& old,
             const double t=i*3.141592653589793/4;
             const double x=q[0]+std::cos(t)*radius*.8,z=q[2]+std::sin(t)*radius*.8;
             auto h=ts::memo({ts::crest_support,x,z,y},[&]{return collision::mesh_traversal_support(s,x,z,y+spread,y-spread);});
-            if(!h||s.mesh.faces[h->feature].source!=source||std::abs(h->point[1]-y)>spread||h->normal[1]<cos_slide){supported=false;break;}
+            if(!h||s.mesh.face(h->feature).source!=source||std::abs(h->point[1]-y)>spread||h->normal[1]<cos_slide){supported=false;break;}
             high=std::max(high,h->point[1]);maxgrade=std::max(maxgrade,gr(*h));
         }
         if(!supported)continue;
@@ -1090,7 +1090,7 @@ std::optional<MeshTraversal> mesh_crest(const Scene& s,const MeshTraversal& old,
                 auto hq=across(old,lateral,old.along+.025,y);
                 auto lip=ts::memo({ts::crest_lip,hq[0],hq[2],y},[&]{return collision::mesh_traversal_support(s,hq[0],hq[2],y+.008,y-.32);});
                 auto hold=lip?face_at(s,old,lateral,lip->point[1]-.003,old.along):std::nullopt;
-                if(!lip||s.mesh.faces[lip->feature].source!=source||!hold||std::abs(hold->normal[1])>1e-8||horizontal(p,hold->point)>.66){hands=false;break;}
+                if(!lip||s.mesh.face(lip->feature).source!=source||!hold||std::abs(hold->normal[1])>1e-8||horizontal(p,hold->point)>.66){hands=false;break;}
                 // Preserve exact vertical hold feature; use the source lip
                 // normal for presentation (point lies 3 mm above face query).
                 a.holds[i]=anchor(*hold);a.holds[i].point[1]=lip->point[1];a.holds[i].normal=lip->normal;
@@ -1190,10 +1190,10 @@ std::optional<MeshTraversal> mesh_next(const Scene& s,const MeshTraversal& old,b
     for(double side:{.18,-.18,.34,-.34})if(auto a=mesh_crest(s,old,side))return a;
     const auto edge=across(old,0,old.along+.16,old.to[1]);
     auto here=ts::memo({ts::side_top,edge[0],edge[2]},[&]{return collision::mesh_traversal_support(s,edge[0],edge[2],infinite,-infinite);});
-    if(here&&s.mesh.faces[here->feature].source==mesh_source(s,old)&&here->point[1]-old.to[1]<1.68){
+    if(here&&s.mesh.face(here->feature).source==mesh_source(s,old)&&here->point[1]-old.to[1]<1.68){
         double high=here->point[1];int dir=0;
         for(int sign:{-1,1}){auto q=across(old,sign*.32,old.along+.16,old.to[1]);auto top=ts::memo({ts::side_top,q[0],q[2]},[&]{return collision::mesh_traversal_support(s,q[0],q[2],infinite,-infinite);});
-            if(top&&s.mesh.faces[top->feature].source==mesh_source(s,old)&&top->point[1]>high+.035){high=top->point[1];dir=sign;}}
+            if(top&&s.mesh.face(top->feature).source==mesh_source(s,old)&&top->point[1]>high+.035){high=top->point[1];dir=sign;}}
         if(dir)for(double rise:{.12,0.})for(double stride:{.30,.16,.09})if(auto a=mesh_side_step(s,old,rise,dir*stride,dir))return a;
     }
     return {};
@@ -1297,8 +1297,8 @@ bool anchor_valid(const Scene& s,const MeshAnchor& h,std::uint64_t source){
         return (std::abs(n[0])==1&&n[2]==0&&std::abs(p[0]-(n[0]<0?b.x0:b.x1))<=1e-7)||
                (std::abs(n[2])==1&&n[0]==0&&std::abs(p[2]-(n[2]<0?b.z0:b.z1))<=1e-7);
     }
-    if(h.feature>s.mesh.faces.size())return false;
-    const auto& f=s.mesh.faces[h.feature-1];if((source&&f.source!=source)||!f.traverse)return false;
+    if(h.feature>s.mesh.face_count())return false;
+    const auto& f=s.mesh.face(h.feature-1);if((source&&f.source!=source)||!f.traverse)return false;
     // A crest palm is 3 mm above its vertical hold query; all other
     // contacts lie on their actual feature. Do not trust arbitrary anchors.
     Point3 p=h.point;
@@ -1488,7 +1488,7 @@ bool valid_mesh_traversal(const Scene& s,const Locomotion& m){
     if(!m.mesh_action)return true;
     const auto& a=*m.mesh_action;const auto source=surface_key(s,a.feature);
     const bool terrain=a.feature==terrain_traversal_feature;const auto* primitive=traversal_box(s,a.feature);
-    if((!terrain&&!primitive&&(!source||!s.mesh.faces[a.feature-1].traverse||!s.mesh.faces[a.feature-1].support))||(primitive&&!primitive->climbable&&!a.pull)||(terrain&&a.kind==1)||a.kind<1||a.kind>4||a.moving>1||m.ground||m.swimming||m.sliding||m.vx||m.vy||m.vz||m.grab||m.continuous||m.climb_drain<0||m.climb_drain>48)return false;
+    if((!terrain&&!primitive&&(!source||!s.mesh.face(a.feature-1).traverse||!s.mesh.face(a.feature-1).support))||(primitive&&!primitive->climbable&&!a.pull)||(terrain&&a.kind==1)||a.kind<1||a.kind>4||a.moving>1||m.ground||m.swimming||m.sliding||m.vx||m.vy||m.vz||m.grab||m.continuous||m.climb_drain<0||m.climb_drain>48)return false;
     for(double n:{a.x,a.z,a.nx,a.nz,a.along,a.tilt,a.old_tilt,a.over,a.duration})if(!std::isfinite(n))return false;
     const auto bound=horizontal_bound(s);
     for(auto p:{a.from,a.to})for(unsigned i=0;i<3;++i)if(!std::isfinite(p[i])||std::abs(p[i])>axis_bound(s,i))return false;

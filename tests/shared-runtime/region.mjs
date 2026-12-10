@@ -110,3 +110,35 @@ const bad=rows.slice();bad[1]='-1280000 -1280000 2500 1026 1025';
 await assert.rejects(open(bad.join('\n')),/Invalid authority content/);
 await assert.rejects(open(text.replace(/^SBSCENE13/,'SBSCENE12')),/Invalid authority content/);
 console.log('PASS full registered source grid, bounded compatibility and invalid scene/save gates');
+
+// Candidate scene is deliberately not packed into the active Web route until
+// direct collision and replay acceptance. Existing production scene untouched.
+const rockScene=read('region/rock-scene.txt').toString(),rockRows=rockScene.split('\n'),rockMeta=JSON.parse(read('region/rock-scene.json')),rockData=JSON.parse(read('region/rock-collision.json'));
+const ri=rockRows.findIndex(s=>s.startsWith('SBROCK1 '));assert(ri>natureIndex);
+assert.deepEqual(rockRows.slice(1,ri),rows.slice(1,-1));
+assert.equal(createHash('sha256').update(rockRows.slice(ri+1,-1).join('\n')).digest('hex'),rockMeta.rockSha256);
+assert.equal(rockData.instances.length,data.nature.deferredRocks);
+assert.equal(rockMeta.instances,rockData.instances.length);
+const original=await open(text),candidate=await open(rockScene);
+try{
+ assert(!candidate.restore(original.save()));assert(!original.restore(candidate.save()));
+ let checked=0;
+ for(const r of rockData.instances){
+  const {x,y,z}=r.placement;if(x<100||x>950||z<0||z>950||y<3||cylinders.some(c=>Math.hypot(c[0]/1000-x,c[1]/1000-z)<c[2]/1000+2))continue;
+  const p=rockData.prototypes[r.variant],m=r.matrix;
+  let expected=-Infinity;
+  for(let i=0;i<p.length;i+=9){
+   const t=[0,3,6].map(j=>{const a=p[i+j],b=p[i+j+1],c=p[i+j+2];return [m[0]*a+m[4]*b+m[8]*c+m[12],m[1]*a+m[5]*b+m[9]*c+m[13],m[2]*a+m[6]*b+m[10]*c+m[14]];});
+   const [a,b,c]=t,ux=b[0]-a[0],uz=b[2]-a[2],vx=c[0]-a[0],vz=c[2]-a[2],det=ux*vz-uz*vx;if(det>=-1e-9)continue;
+   const dx=x-a[0],dz=z-a[2],u=(dx*vz-dz*vx)/det,v=(ux*dz-uz*dx)/det;
+   if(u>=0&&v>=0&&u+v<=1)expected=Math.max(expected,a[1]+u*(b[1]-a[1])+v*(c[1]-a[1]));
+  }
+  if(!Number.isFinite(expected)||expected<flat(x,z)+.3)continue;
+  const actual=candidate.floor(x,z,expected+.0001);assert(actual!==null&&Math.abs(actual-expected)<.001,'original rock support '+JSON.stringify({expected,actual,x,z}));checked++;
+  if(checked===24)break;
+ }
+ assert(checked>=12,'insufficient independent source rock support samples');
+ for(let i=0;i<120;i++)candidate.step(1,0);const state=candidate.state(),save=candidate.save();assert(candidate.restore(save));assert.deepEqual(candidate.state(),state);
+ console.log('PASS registered compact rock source support and exact save replay',{checked,instances:rockMeta.instances,triangles:rockMeta.triangles});
+}finally{original.close();candidate.close();}
+const invalidRock=rockRows.slice();invalidRock[ri]='SBROCK1 4 10001';await assert.rejects(open(invalidRock.join('\n')),/Invalid authority content/);

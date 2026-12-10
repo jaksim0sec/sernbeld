@@ -42,6 +42,35 @@ int main(int argc,char** argv) {
         }
         std::cout<<"PASS full-grid native/WASM position and save replay\\n";
     }
+    if(std::ifstream(std::string(argv[1])+"/region/rock-scene.txt").good()){
+        Scene region;std::ifstream rs(std::string(argv[1])+"/region/rock-scene.txt");std::string why;
+        CHECK(read_scene(rs,region,&why));auto& mesh=region.mesh;
+        CHECK(mesh.rocks.size()>3000&&mesh.rock_prototypes.size()==4&&mesh.face_count()>mesh.faces.size()&&mesh.cached_rock_count()==0);
+        const auto instance=mesh.rocks.front();const auto k=mesh.base_sources;const auto bounds=mesh.sources[k].bounds;
+        const auto first=instance.first;
+        MeshCollision dense;for(auto fi:mesh.sources[k].faces)dense.faces.push_back(mesh.face(fi));
+        CHECK(dense.build()&&mesh.cached_rock_count()==1&&mesh.source_at(k).closed==dense.sources[0].closed);
+        CHECK(dense.faces.size()==instance.count);
+        for(std::size_t i=0;i<dense.faces.size();++i){const auto& f=mesh.face(first+i);CHECK(f.points==dense.faces[i].points&&f.normal==dense.faces[i].normal&&mesh.rank(first+i)==dense.face_rank[i]);}
+        MeshCollision compact;CHECK(compact.build()&&compact.register_rocks(mesh.rock_prototypes,{instance},1280));
+        CHECK(compact.cached_rock_count()==0);CHECK(compact.query(bounds)==dense.query(bounds));CHECK(compact.cached_rock_count()==1);
+        Scene a,b;a.mesh=std::move(dense);b.mesh=std::move(compact);
+        const auto cx=(bounds[0]+bounds[3])*.5,cz=(bounds[2]+bounds[5])*.5,cy=(bounds[1]+bounds[4])*.5;
+        for(int ix=-2;ix<=2;++ix)for(int iz=-2;iz<=2;++iz){
+            const double x=cx+ix*.15,z=cz+iz*.15;const auto p=a.mesh.support(x,z,bounds[4]+.01),q=b.mesh.support(x,z,bounds[4]+.01);
+            CHECK(bool(p)==bool(q));if(p)CHECK(p->y==q->y&&p->gx==q->gx&&p->gz==q->gz&&p->source==q->source);
+            const auto c=collision::contacts(a,x,z,cy,.35,1.72),d=collision::contacts(b,x,z,cy,.35,1.72);CHECK(c.size()==d.size());
+            for(std::size_t i=0;i<c.size();++i)CHECK(c[i].collider==d[i].collider&&c[i].nx==d[i].nx&&c[i].nz==d[i].nz&&c[i].depth==d[i].depth);
+        }
+        CHECK(camera_ray(a,{cx,bounds[4]+1,cz},{0,-1,0},3)==camera_ray(b,{cx,bounds[4]+1,cz},{0,-1,0},3));
+        const auto remembered=b.mesh.face(0).points;b.mesh.prune_rocks(cx+200,cz+200);CHECK(b.mesh.cached_rock_count()==0);CHECK(b.mesh.face(0).points==remembered&&b.mesh.cached_rock_count()==1);
+        // Actual registered region move and exact cross-session replay.
+        Session player(region,42,91);for(int i=0;i<120;++i)CHECK(player.step({player_id,player.tick(),1000,0,false})==Result::accepted);
+        const auto save=player.save();Session restored(region,42,91);CHECK(restored.restore(save)&&restored.save()==save);
+        for(int i=0;i<120;++i){CHECK(player.step({player_id,player.tick(),0,1000,false})==Result::accepted);CHECK(restored.step({player_id,restored.tick(),0,1000,false})==Result::accepted);}
+        CHECK(player.save()==restored.save());
+        std::cout<<"PASS compact original rock native/WASM faces, support, contacts, camera and replay\n";
+    }
     EconomyConfig eco;eco.vendor=10001;eco.worker=10002;eco.player_silver=2;eco.vendor_silver=100;eco.worker_silver=4;eco.value[1]=2;eco.value[2]=4;eco.product_price=6;eco.travel_ticks=60;eco.nodes={{20001,1,{0,0,0},3,3,36000}};eco.register_primary();
     Ledger ledger(eco);CHECK(ledger.gather(eco.nodes[0],0,91));CHECK(!ledger.gather(eco.nodes[0],0,91));auto lot=ledger.lots().begin()->second;CHECK(lot.quantity==3);CHECK(!ledger.trade(eco,eco.vendor,false,lot.id,1,99));CHECK(ledger.trade(eco,eco.vendor,false,lot.id,3,2));CHECK(ledger.balance(1)==8);CHECK(ledger.start_job(eco,1));ledger.acquire(eco,true);CHECK(ledger.balance(eco.worker)==0);ledger.finish(eco);auto product=std::find_if(ledger.lots().begin(),ledger.lots().end(),[&](const auto& r){return r.second.owner==eco.worker&&r.second.item==3;});CHECK(product!=ledger.lots().end()&&product->second.quality==lot.quality);CHECK(ledger.trade(eco,eco.worker,true,product->first,1,6));CHECK(ledger.balance(1)==2);std::ostringstream ls;ledger.write(ls);Ledger loaded;std::istringstream li(ls.str());CHECK(loaded.read(li,eco,121));std::ostringstream lr;loaded.write(lr);CHECK(ls.str()==lr.str());std::cout<<"PASS shared quality ledger gather/trade/production/replay\n"<<ls.str();
     // Exercise the exact live two-leg, quality-preserving herb policy on
