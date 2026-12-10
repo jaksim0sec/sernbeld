@@ -148,3 +148,26 @@ try{
  console.log('PASS registered compact rock source support and exact save replay',{checked,instances:rockMeta.instances,triangles:rockMeta.triangles});
 }finally{original.close();candidate.close();}
 const invalidRock=rockRows.slice();invalidRock[ri]='SBROCK1 4 10001';await assert.rejects(open(invalidRock.join('\n')),/Invalid authority content/);
+
+// Highland candidate is intentionally not the visible active region until
+// all source analytic and mesh collision policies are available.
+const highlandText=read('region/highland-scene.txt').toString(),highlandRows=highlandText.split('\n'),highlandMeta=JSON.parse(read('region/highland-scene.json')),highlandPartsRaw=read('region/highland-parts.json'),highlandParts=JSON.parse(highlandPartsRaw);
+const hi=highlandRows.findIndex(s=>s.startsWith('SBHIGHLAND1 ')),hr=highlandRows.findIndex(s=>s.startsWith('SBROCK1 '));
+assert(hi>0&&hr>hi);assert.deepEqual(highlandRows.slice(1,hi),rockRows.slice(1,ri));assert.deepEqual(highlandRows.slice(hr),rockRows.slice(ri));
+assert.equal(createHash('sha256').update(highlandRows.slice(hi,hr).join('\n')).digest('hex'),highlandMeta.hash);
+assert.equal(createHash('sha256').update(highlandPartsRaw).digest('hex'),highlandMeta.partsHash);
+assert.equal(highlandParts.parts.filter(p=>p.collision==='mesh').length,highlandMeta.meshCount);assert.equal(highlandParts.parts.filter(p=>p.collision==='analytic-pending').length,highlandMeta.primitiveCount);
+const ruinHost=await open(highlandText);
+try{
+ let checked=0;
+ for(const [id,x,y,z] of JSON.parse(read('region/highland-support.json'))){
+  const actual=ruinHost.floor(x,z,y+.000001);
+  // A different overlapping source can win within the existing 2mm
+  // support skin. Never accept missing or lower geometry.
+  assert(actual!==null&&Math.abs(actual-y)<.0021,'source ruin mesh support '+JSON.stringify({id,x,y,z,actual}));
+  checked++;
+ }
+ assert(checked>0);const save=ruinHost.save();assert(ruinHost.restore(save));assert.equal(ruinHost.save(),save);
+ console.log('PASS exact source highland mesh authority support and save',{checked,sites:highlandMeta.sites.length,meshCount:highlandMeta.meshCount,faces:highlandMeta.faces,primitivePending:highlandMeta.primitiveCount});
+}finally{ruinHost.close();}
+const badHighland=highlandRows.slice();badHighland[hi]='SBHIGHLAND1 1001';await assert.rejects(open(badHighland.join('\n')),/Invalid authority content/);

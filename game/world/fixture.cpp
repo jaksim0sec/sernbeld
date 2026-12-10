@@ -219,7 +219,28 @@ bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
             in>>std::ws;
             if(!in.eof()){
                 unsigned variants=0,count=0;
-                if(!(in>>extension>>variants>>count)||extension!="SBROCK1"||!variants||variants>4||!count||count>10000)return fail(__LINE__);
+                if(!(in>>extension))return fail(__LINE__);
+                if(extension=="SBHIGHLAND1"){
+                    unsigned meshes=0;if(!(in>>meshes)||!meshes||meshes>1000)return fail(__LINE__);
+                    std::uint32_t previous=799999;
+                    std::set<std::uint32_t> used;for(const auto& source:s.mesh.sources)used.insert(source.id);
+                    for(unsigned k=0;k<meshes;++k){
+                        std::uint32_t source;unsigned vertices,triangles;
+                        if(!(in>>source>>vertices>>triangles)||source<=previous||source>=1000000||used.count(source)||
+                           !vertices||vertices>20000||!triangles||triangles>20000||s.mesh.faces.size()+triangles>100000)return fail(__LINE__);
+                        previous=source;std::vector<Point3> points(vertices);
+                        for(auto& point:points)for(unsigned a=0;a<3;++a){const double limit=a==1?position_limit/1000.:xz/1000.;
+                            if(!(in>>point[a])||!std::isfinite(point[a])||std::abs(point[a])>limit)return fail(__LINE__);
+                        }
+                        for(unsigned i=0;i<triangles;++i){
+                            MeshFace face;face.source=source;face.support=face.traverse=true;
+                            for(auto& point:face.points){unsigned j;if(!(in>>j)||j>=vertices)return fail(__LINE__);point=points[j];}
+                            s.mesh.faces.push_back(face);
+                        }
+                    }
+                    if(!s.mesh.build()||!(in>>extension))return fail(__LINE__);
+                }
+                if(extension!="SBROCK1"||!(in>>variants>>count)||!variants||variants>4||!count||count>10000)return fail(__LINE__);
                 std::vector<RockPrototype> prototypes(variants);std::vector<RockInstance> rocks(count);
                 for(auto& proto:prototypes){
                     if(!(in>>n)||!n||n>128)return fail(__LINE__);proto.triangles.resize(n);

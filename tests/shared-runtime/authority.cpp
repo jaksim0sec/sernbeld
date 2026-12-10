@@ -117,6 +117,22 @@ int main(int argc,char** argv) {
         std::cout<<"PASS original rock compact/expanded climbing and mid-action restore "<<climbingRoutes<<" routes "<<restoredRoutes<<" replayed\n";
         std::cout<<"PASS compact original rock native/WASM faces, support, contacts, camera and replay\n";
     }
+    if(std::ifstream(std::string(argv[1])+"/region/highland-scene.txt").good()){
+        Scene highland;std::ifstream src(std::string(argv[1])+"/region/highland-scene.txt");std::string why;
+        if(!read_scene(src,highland,&why)){std::cerr<<why<<"\n";CHECK(false);}
+        std::ifstream refs(std::string(argv[1])+"/region/highland-reference.txt");
+        std::uint32_t id,count,checked=0;std::size_t total=0;
+        while(refs>>id>>count){
+            std::array<Point3,3> expected{};for(auto& point:expected)for(auto& v:point)CHECK(bool(refs>>v));
+            const auto it=std::find_if(highland.mesh.sources.begin(),highland.mesh.sources.end(),[&](const auto& s){return s.id==id;});
+            CHECK(it!=highland.mesh.sources.end()&&it->support&&it->traverse&&it->faces.size()==count);
+            const auto face=highland.mesh.face(it->faces.front());CHECK(face.points==expected);
+            const auto candidates=highland.mesh.query(face.bounds);CHECK(std::find(candidates.begin(),candidates.end(),it->faces.front())!=candidates.end());
+            ++checked;total+=count;
+        }
+        CHECK(refs.eof()&&checked>0&&total>0&&!highland.mesh.rocks.empty());
+        std::cout<<"PASS original highland indexed mesh native/WASM exact face and query "<<checked<<" sources "<<total<<" faces\n";
+    }
     EconomyConfig eco;eco.vendor=10001;eco.worker=10002;eco.player_silver=2;eco.vendor_silver=100;eco.worker_silver=4;eco.value[1]=2;eco.value[2]=4;eco.product_price=6;eco.travel_ticks=60;eco.nodes={{20001,1,{0,0,0},3,3,36000}};eco.register_primary();
     Ledger ledger(eco);CHECK(ledger.gather(eco.nodes[0],0,91));CHECK(!ledger.gather(eco.nodes[0],0,91));auto lot=ledger.lots().begin()->second;CHECK(lot.quantity==3);CHECK(!ledger.trade(eco,eco.vendor,false,lot.id,1,99));CHECK(ledger.trade(eco,eco.vendor,false,lot.id,3,2));CHECK(ledger.balance(1)==8);CHECK(ledger.start_job(eco,1));ledger.acquire(eco,true);CHECK(ledger.balance(eco.worker)==0);ledger.finish(eco);auto product=std::find_if(ledger.lots().begin(),ledger.lots().end(),[&](const auto& r){return r.second.owner==eco.worker&&r.second.item==3;});CHECK(product!=ledger.lots().end()&&product->second.quality==lot.quality);CHECK(ledger.trade(eco,eco.worker,true,product->first,1,6));CHECK(ledger.balance(1)==2);std::ostringstream ls;ledger.write(ls);Ledger loaded;std::istringstream li(ls.str());CHECK(loaded.read(li,eco,121));std::ostringstream lr;loaded.write(lr);CHECK(ls.str()==lr.str());std::cout<<"PASS shared quality ledger gather/trade/production/replay\n"<<ls.str();
     // Exercise the exact live two-leg, quality-preserving herb policy on

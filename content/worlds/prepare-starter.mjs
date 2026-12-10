@@ -19,6 +19,7 @@ import {writeTownChunks} from './prepare-town-chunks.mjs';
 import {townGeometry} from './prepare-town-geometry.mjs';
 import {AUTHORED_BUILDINGS} from '../../src/world/architecture-assets.js';
 import {prepareEncounter} from './prepare-encounter.mjs';
+import {prepareHighland} from './prepare-highland.mjs';
 const root=new URL('../../',import.meta.url),base=new URL('native/shared-runtime/build/authority-content/',root),town=process.argv.includes('--town'),out=new URL(town?'town/':'starter/',base);
 const read=p=>readFileSync(new URL(p,root),'utf8'),hash=x=>createHash('sha256').update(x).digest('hex'),mm=x=>Math.round(x*1000);
 const cut=(s,a,b)=>{const i=s.indexOf(a),j=s.indexOf(b,i);assert(i>=0&&j>i,a);return s.slice(i,j);};
@@ -248,9 +249,10 @@ if(town){
  const riverRows=river.faces.map(f=>f.join(' ')),riverHash=hash(riverRows.join('\n'));
  // Match the original startup ordering, including the highland exclusion
  // shapes even before their architectural meshes are migrated.
- d.region.highlandRuinExclusions=createHighlandRuins(d.sample,(x,z,y)=>{
+ const highlandBatches=createHighlandRuins(d.sample,(x,z,y)=>{
   const r=river.surfaceAt(x,z);return Math.max(y<0?0:-1e6,r??-1e6);
- }).map(b=>b.exclusion);
+ });
+ d.region.highlandRuinExclusions=highlandBatches.map(b=>b.exclusion);
  const nature=d.natureData(),cylinders=[];
  // Execute the actual original Forest registration expression rather than
  // independently changing its radius and vertical contact policy.
@@ -286,6 +288,21 @@ if(town){
  writeFileSync(new URL('rock-scene.txt',regionOut),rockScene.join('\n'));
  writeFileSync(new URL('rock-nature.json',regionOut),fullNatureBytes);
  writeFileSync(new URL('rock-scene.json',regionOut),JSON.stringify({...regionMeta,identity:rockId,baseIdentity:regionId,rockSha256:rockHash,instances:rockCollision.instances.length,triangles:rockCollision.triangles,nature:{...regionMeta.nature,sha256:fullNatureHash,rocks:allRockCount,collidableRocks:rockCollision.instances.length,deferredRocks:0},excluded:regionMeta.excluded.filter(x=>x!=='collidable rock meshes')}));
+ // Independent candidate: exact source curved/profile mesh collision.
+ // Analytic boxes/cylinders retain their source placement and policy but
+ // are not registered as approximate meshes. Do not expose partial ruins.
+ const highland=prepareHighland(highlandBatches,d.region.id,read,game,d.sample);
+ const highlandParts=JSON.stringify({version:1,sites:highland.sites,parts:highland.parts,meshCount:highland.meshCount,faces:highland.faces,primitiveCount:highland.primitiveCount,visualTriangles:highland.visualTriangles});
+ const highlandRows=['SBHIGHLAND1 '+highland.meshCount,...highland.rows],highlandHash=hash(highlandRows.join('\n')),highlandId=hash(rockId+'\n'+highlandHash+'\n'+hash(highlandParts));
+ const highlandScene=rockScene.slice();highlandScene[0]=['SBSCENE13',highlandId,glb.length,0].join(' ');
+ highlandScene.splice(highlandScene.findIndex(r=>r.startsWith('SBROCK1 ')),0,...highlandRows);
+ const highlandText=highlandScene.join('\n');assert(Buffer.byteLength(highlandText)<16*1024*1024,'highland scene exceeds host content cap');
+ writeFileSync(new URL('highland-scene.txt',regionOut),highlandText);
+ writeFileSync(new URL('highland-parts.json',regionOut),highlandParts);
+ writeFileSync(new URL('highland-reference.txt',regionOut),highland.checks.join('\n'));
+ writeFileSync(new URL('highland-support.json',regionOut),JSON.stringify(highland.support));
+ writeFileSync(new URL('highland-scene.json',regionOut),JSON.stringify({identity:highlandId,baseIdentity:rockId,hash:highlandHash,partsHash:hash(highlandParts),meshCount:highland.meshCount,faces:highland.faces,primitiveCount:highland.primitiveCount,visualTriangles:highland.visualTriangles,sites:highland.sites}));
+ console.log('PASS original highland geometry and indexed mesh export',JSON.stringify({sites:highland.sites,parts:highland.parts.length,meshCount:highland.meshCount,faces:highland.faces,primitiveCount:highland.primitiveCount,bytes:Buffer.byteLength(highlandText)}));
  // Use the exact original approved motion-lab rock authoring for an
  // isolated full climbing/replay comparison, not a synthetic proxy shape.
  const labRock=new Function(cut(game,'const rock={','const rockObject=')+'return rock;')();
