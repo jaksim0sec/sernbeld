@@ -21,19 +21,20 @@ const server=createServer((req,res)=>{
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 let browser;
 try{
-  browser=await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
-  const context=await browser.newContext({viewport:{width:900,height:540},hasTouch:true,isMobile:true,deviceScaleFactor:1});
-  const page=await context.newPage();const errors=[];
-  page.on('pageerror',e=>errors.push(e.message));
+  const launch={headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']},errors=[],regionFailures=[];
+  const observe=page=>{
+page.on('pageerror',e=>errors.push(e.message));
   page.on('console',m=>{if(m.type()==='error'||m.type()==='warning')console.log('browser '+m.type()+': '+m.text());if(m.type()==='error'&&/THREE.WebGLProgram|Shader Error|VALIDATE_STATUS|GL_INVALID_OPERATION/.test(m.text()))errors.push(m.text());});
   page.on('response',r=>{if(r.status()>=400)console.log('HTTP '+r.status()+' '+r.url());});
-  await page.goto('http://127.0.0.1:'+server.address().port);
-  const status=page.locator('#status');
-  await page.waitForFunction(()=>document.querySelector('#status').dataset.ready==='true',{},{timeout:60000});
-  const state=()=>status.evaluate(e=>Object.fromEntries(Object.entries(e.dataset).map(([k,v])=>[k,k==='message'||k==='ready'?v:Number(v)])));
-  const wait=async(fn,arg)=>page.waitForFunction(fn,arg,{timeout:30000});
-  const regionFailures=[];
+  };
+  const readState=status=>status.evaluate(e=>Object.fromEntries(Object.entries(e.dataset).map(([k,v])=>[k,k==='message'||k==='ready'?v:Number(v)])));
+  // Separate browser processes: the candidate's cold GL context, shader
+  // compilation and unfinished streaming cannot affect the region smoke.
+  const kitBrowser=await chromium.launch(launch);
   try{
+    const page=await kitBrowser.newPage({viewport:{width:900,height:540},hasTouch:true,isMobile:true,deviceScaleFactor:1});
+    observe(page);
+    const status=page.locator('#status'),state=()=>readState(status),wait=(fn,arg)=>page.waitForFunction(fn,arg,{timeout:30000});
    const kitMeta=JSON.parse(readFileSync(resolve(root,'../authority-content/town-kit/manifest.json'),'utf8'));
    await page.goto('http://127.0.0.1:'+server.address().port+'/?scene=town&kit=candidate');
    await page.waitForFunction(()=>['true','false'].includes(document.querySelector('#status').dataset.ready),{},{timeout:120000});
@@ -46,14 +47,26 @@ try{
    }
    const rendered=await state();assert(rendered.sourceKitDraws>0&&rendered.chunks>0,'original V10 kit was not drawn');assert.equal(errors.length,0,errors.join('\n'));
    await page.screenshot({path:resolve(root,'../authority-town-kit.png')});console.log('PASS Chromium original V10 kit material binding and draw',JSON.stringify(rendered));
-  }catch(e){console.error('V10_KIT_GATE_FAIL',e);regionFailures.push('kit: '+e.message);}
+  }catch(e){console.error('V10_KIT_GATE_FAIL',e);regionFailures.push('kit: '+e.message);}finally{await kitBrowser.close();}
+
+  browser=await chromium.launch(launch);
+  const context=await browser.newContext({viewport:{width:900,height:540},hasTouch:true,isMobile:true,deviceScaleFactor:1});
+  const page=await context.newPage();observe(page);
+  await page.goto('http://127.0.0.1:'+server.address().port);
+  const status=page.locator('#status');
+  await page.waitForFunction(()=>document.querySelector('#status').dataset.ready==='true',{},{timeout:60000});
+  const state=()=>readState(status);
+  const wait=async(fn,arg)=>page.waitForFunction(fn,arg,{timeout:30000});
  // Validate the new region independently of later encounter/rig routes.
   await page.goto('http://127.0.0.1:'+server.address().port+'/?scene=region-rock');
   await page.waitForFunction(()=>document.querySelector('#status').dataset.ready==='true',{},{timeout:120000});
   const full=await state();assert(full.regionTiles>0&&full.regionTiles<64&&full.regionCoarseTiles>0&&full.regionCoveredTiles===64&&full.sourceFarTriangles>0&&full.sourceRender===1&&full.sourceTextures===6&&full.riverMeshes>0&&full.sourceTrees>100&&full.sourceRocks===4695);
-  await page.keyboard.down('d');
-  await wait(x=>+document.querySelector('#status').dataset.x>x+.4,full.x);
-  await page.keyboard.up('d');
+  await page.bringToFront();
+  try{
+   await page.waitForFunction(t=>+document.querySelector('#status').dataset.tick>t+12,full.tick,{timeout:90000});
+   const before=await state();await page.keyboard.down('d');
+   await page.waitForFunction(x=>+document.querySelector('#status').dataset.x>x+.4,before.x,{timeout:90000});
+  }catch(e){console.error('REGION_MOVEMENT_GATE_FAIL',JSON.stringify({initial:full,current:await state(),text:await status.textContent(),errors}));throw e;}finally{await page.keyboard.up('d');}
   await page.locator('#save').click();await wait(()=>document.querySelector('#status').dataset.message==='Saved');
   const fullSave=await page.evaluate(()=>localStorage.getItem('sernbeld.authority.preview.v1.region.v2'));
   assert(fullSave?.startsWith('SBSAVE7 '));
