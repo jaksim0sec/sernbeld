@@ -363,15 +363,6 @@ std::vector<Contact> static_sweep(const Scene& s,double x,double z,double y,doub
     return out;
 }
 
-std::optional<double> cylinder_support(const Scene& s,double x,double z,double maximum,double radius){
-    std::optional<double> out;
-    for(auto i:cylinder_candidates(s,x-radius,z-radius,x+radius,z+radius)){
-        const auto o=cylinder_prim(s.cylinders[i]);
-        if(o.top>maximum+skin||(out&&o.top<=*out))continue;
-        if(radius==0?std::hypot(x-o.cx,z-o.cz)<=o.r:bool(touch(o,x,z,radius)))out=o.top;
-    }
-    return out;
-}
 std::optional<double> mesh_descent(const Scene& s,double x,double z,double y,double target,double radius){
     if(target>=y)return {};
     const double from=y+.002,to=target;std::optional<double> best;

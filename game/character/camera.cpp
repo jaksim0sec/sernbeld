@@ -15,6 +15,20 @@ double raybox(Point3 o,Point3 d,Bounds3 b,double max){
     double a=(b[k]-o[k])/d[k],c=(b[k+3]-o[k])/d[k];if(a>c)std::swap(a,c);lo=std::max(lo,a);hi=std::min(hi,c);if(lo>hi)return max;
  }return lo;
 }
+// Exact finite vertical cylinder intersection. Only newly registered source
+// trunks participate; old scene camera rays and movement remain unchanged.
+double raycylinder(Point3 o,Point3 d,const Cylinder& c,double max){
+ const double x=o[0]-c.x/1000.,z=o[2]-c.z/1000.,r=c.r/1000.,y0=c.y0/1000.,y1=c.y1/1000.;
+ double lo=0,hi=max;
+ const double a=d[0]*d[0]+d[2]*d[2],b=x*d[0]+z*d[2],k=x*x+z*z-r*r;
+ if(a<1e-24){if(k>0)return max;}else{
+    const double disc=b*b-a*k;if(disc<0)return max;
+    const double q=std::sqrt(disc);lo=std::max(lo,(-b-q)/a);hi=std::min(hi,(-b+q)/a);
+ }
+ if(std::abs(d[1])<1e-12){if(o[1]<y0||o[1]>y1)return max;}
+ else{double a=(y0-o[1])/d[1],b=(y1-o[1])/d[1];if(a>b)std::swap(a,b);lo=std::max(lo,a);hi=std::min(hi,b);}
+ return lo<=hi?lo:max;
+}
 double raytri(Point3 o,Point3 d,const MeshFace& f,double max){
  auto e1=add(f.points[1],f.points[0],-1),e2=add(f.points[2],f.points[0],-1),h=cross(d,e2);
  auto a=dot(e1,h);if(std::abs(a)<1e-10)return max;
@@ -28,6 +42,7 @@ double camera_ray(const Scene& s,Point3 o,Point3 d,double length){
  for(int i=0;i<3;++i){bounds[i]=std::min(o[i],end[i]);bounds[i+3]=std::max(o[i],end[i]);}
  double room=length;
  for(const auto& b:s.boxes)room=std::min(room,raybox(o,d,{b.minx/1000.,b.miny/1000.,b.minz/1000.,b.maxx/1000.,b.maxy/1000.,b.maxz/1000.},room));
+ for(auto i:cylinder_candidates(s,bounds[0],bounds[2],bounds[3],bounds[5]))room=std::min(room,raycylinder(o,d,s.cylinders[i],room));
  for(auto i:s.mesh.query(bounds))room=std::min(room,raytri(o,d,s.mesh.faces[i],room));
  // Surface ray samples are bounded and bisected; box and mesh ray hits above
  // are exact. Water is not a camera blocker. Use short steps for the

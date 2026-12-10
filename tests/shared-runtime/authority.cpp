@@ -685,6 +685,12 @@ int main(int argc,char** argv) {
     viewScene.boxes.clear();auto expanded=third_person_camera(viewScene,viewMotion,cam,0,-.4,1.6,1./60,false);
     CHECK(expanded.boom>cam.boom&&expanded.boom<3.1);
     CHECK(std::abs(camera_ray(viewScene,{0,1,0},{0,0,1},3)-3)<1e-9);
+    {Scene trunk;trunk.cylinders.push_back({0,2000,500,0,4000});trunk.cylinder_grid[{0,0}]={0};trunk.cylinder_grid[{-1,0}]={0};
+     CHECK(std::abs(camera_ray(trunk,{0,1,0},{0,0,1},3)-1.5)<1e-9);
+     CHECK(std::abs(camera_ray(trunk,{.51,1,0},{0,0,1},3)-3)<1e-9);
+     CHECK(std::abs(camera_ray(trunk,{0,5,2},{0,-1,0},2)-1)<1e-9);
+     CHECK(std::abs(camera_ray(trunk,{0,1,2},{0,0,1},3))<1e-9);}
+
     // Rotated mesh-only wall, with source policy and real face holds.
     Scene meshWall=scene;meshWall.boxes.clear();meshWall.content=std::string(64,'e');
     auto add=[&](Point3 a,Point3 b,Point3 c){MeshFace f;f.source=1;f.support=f.traverse=true;f.points={a,b,c};meshWall.mesh.faces.push_back(f);};

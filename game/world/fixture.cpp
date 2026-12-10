@@ -1,4 +1,5 @@
 #include "game/world/fixture.hpp"
+#include "game/world/world_collision.hpp"
 #include <algorithm>
 #include <array>
 #include <iomanip>
@@ -15,6 +16,19 @@ std::vector<std::uint32_t> cylinder_candidates(const Scene& s,double x0,double z
             auto it=s.cylinder_grid.find({x,z});if(it!=s.cylinder_grid.end())ids.insert(ids.end(),it->second.begin(),it->second.end());
         }
     std::sort(ids.begin(),ids.end());ids.erase(std::unique(ids.begin(),ids.end()),ids.end());return ids;
+}
+// Keep this source-geometry helper independent of the replaceable collision
+// translation unit. The historical conformance baseline links its own
+// world_collision.cpp against the current Scene/locomotion contracts.
+std::optional<double> collision::cylinder_support(const Scene& s,double x,double z,double maximum,double radius){
+    std::optional<double> out;
+    for(auto i:cylinder_candidates(s,x-radius,z-radius,x+radius,z+radius)){
+        const auto& c=s.cylinders[i];const double top=c.y1/1000.,r=c.r/1000.;
+        if(top>maximum+skin||(out&&top<=*out))continue;
+        const double d=std::hypot(x-c.x/1000.,z-c.z/1000.);
+        if(radius==0?d<=r:r+radius-d>skin)out=top;
+    }
+    return out;
 }
 bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
     Scene s; std::string tag; unsigned n=0;

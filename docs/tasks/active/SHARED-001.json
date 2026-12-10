@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T2 — original vegetation placement, source Forest/Grass/small-rock render and indexed exact trunk cylinders implemented; inspect CI for actual export, native/WASM tree support/sweep/movement/save and Chromium region/river/vegetation. Fix demonstrated failures. Grid-only Chromium PASS 48439542029; source river authority PASS 48440477798. Large collidable rock meshes, highland ruins, roofs, outer terrain/road tails, V10 reuse-kit and native rendering still open; preserve approved legacy V1, inherited wrist gate and user visual approval."
+  "next": "SHARED-001/T2 — source vegetation/trunk collision committed, initial baseline-link and browser syntax issues corrected; exact source trunk camera ray added without camera control changes. Verify latest source exporter/authority/collision baseline and Chromium region, river, vegetation; preserve old lab. Prior region-grid Chromium PASS, river authority PASS. Collidable rock geometry, highland roofs/roads, outer terrain and V10 reuse-kit pending; visual approval and inherited wrist gate separate."
 }
