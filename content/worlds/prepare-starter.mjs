@@ -347,7 +347,9 @@ if(town){
  const roofText=roofRows.join('\n');assert(Buffer.byteLength(roofText)<16*1024*1024);
  writeFileSync(new URL('roof-scene.txt',regionOut),roofText);
  writeFileSync(new URL('roof-reference.txt',regionOut),roofReferences.map(r=>r.join(' ')).join('\n')+'\n');
- writeFileSync(new URL('roof-candidate.json',regionOut),JSON.stringify({identity:roofId,baseIdentity:highlandId,sourceHash:roofHash,sources:roofCandidates.map(r=>({source:r.source,faces:r.rows.length})),baseFaces:faces.length,candidateFaces:roofFaces.length}));
+ const roofMeta={identity:roofId,baseIdentity:highlandId,sourceHash:roofHash,sources:roofCandidates.map(r=>({source:r.source,faces:r.rows.length})),baseFaces:faces.length,candidateFaces:roofFaces.length};
+ writeFileSync(new URL('roof-candidate.json',regionOut),JSON.stringify(roofMeta));
+ writeFileSync(new URL('roof-scene.json',regionOut),JSON.stringify({...rockMeta,...highlandMeta,identity:roofId,baseIdentity:highlandId,highland:highlandMeta,roof:roofMeta}));
  console.log('PASS source smithy closed-profile roof candidate export',JSON.stringify({sources:roofCandidates.length,faces:roofCandidates.reduce((n,r)=>n+r.rows.length,0),added:roofFaces.length-faces.length}));
  // Original movement BOUND exceeds the source sampled grid. Stage only
  // samples of the actual procedural fallback, never the coarse far-ring mesh.

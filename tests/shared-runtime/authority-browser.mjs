@@ -203,6 +203,25 @@ page.on('pageerror',e=>errors.push(e.message));
   }catch(e){console.error('HIGHLAND_GATE_FAIL',e);regionFailures.push('highland: '+e.message);}
   assert.equal(await page.evaluate(()=>localStorage.getItem('sernbeld.authority.preview.v1.region.v2')),roadSaveForCompatibility??fullSave,'Highland must not overwrite legacy save');
   await page.evaluate(save=>localStorage.setItem('sernbeld.authority.preview.v1.region.v2',save),fullSave);
+  const previousHighlandSave=await page.evaluate(()=>localStorage.getItem('sernbeld.authority.preview.v1.region.v3'));
+  try{
+   const dir=resolve(root,'generated/region-roof'),roofScene=readFileSync(resolve(dir,'scene.txt'),'utf8'),roofMeta=JSON.parse(readFileSync(resolve(dir,'scene.json'),'utf8'));
+   assert.equal(roofScene,readFileSync(resolve(root,'../authority-content/region/roof-scene.txt'),'utf8'));
+   assert.equal(roofMeta.baseIdentity,JSON.parse(readFileSync(resolve(root,'generated/region-highland/scene.json'),'utf8')).identity);
+   assert.equal(roofMeta.roof.sources.length,2);
+   const h=await openRegionAuthority(regionFactory,roofScene,roadGLB,{secret:[91,0]});
+   let saved,settled;
+   try{const start=h.state();for(let i=0;i<12;i++)h.step(1,0);for(let i=0;i<90;i++)h.step(0,0);settled=h.state();assert(Math.hypot(settled[0]-start[0],settled[2]-start[2])>.01);saved=h.save();assert(h.restore(saved));assert.deepEqual(h.state(),settled);}finally{h.close();}
+   await page.goto('http://127.0.0.1:'+server.address().port+'/?scene=region-roof');
+   await page.waitForFunction(()=>['true','false'].includes(document.querySelector('#status').dataset.ready),{},{timeout:120000});assert.equal(await status.getAttribute('data-ready'),'true',await status.textContent());
+   assert.equal((await state()).highlandParts,393);
+   await page.evaluate(save=>localStorage.setItem('sernbeld.authority.preview.v1.region.v4',save),saved);
+   await page.locator('#load').click();
+   await page.waitForFunction(({x,z})=>{const d=document.querySelector('#status').dataset;return d.message==='Restored'&&Math.hypot(+d.x-x,+d.z-z)<.2;},{x:settled[0],z:settled[2]},{timeout:90000});
+   assert.equal(await page.evaluate(()=>localStorage.getItem('sernbeld.authority.preview.v1.region.v3')),previousHighlandSave);
+   assert.equal(await page.evaluate(()=>localStorage.getItem('sernbeld.authority.preview.v1.region.v2')),fullSave);
+   console.log('PASS packaged closed-profile roof region and independent save keys',JSON.stringify(await state()));
+  }catch(e){console.error('ROOF_REGION_GATE_FAIL',e);regionFailures.push('roof region: '+e.message);}
   await page.goto('http://127.0.0.1:'+server.address().port);
   await wait(()=>document.querySelector('#status').dataset.ready==='true');
  // The initial original yaw is zero. Rotate through real canvas pointer events,

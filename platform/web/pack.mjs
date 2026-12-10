@@ -17,6 +17,12 @@ for(const f of ['scene.txt','scene.json','nature.json'])copyFileSync(new URL('au
 mkdirSync(new URL('generated/region-highland/',out),{recursive:true});
 for(const f of ['scene.txt','scene.json','parts.json'])copyFileSync(new URL('authority-content/region/highland-'+f,build),new URL('generated/region-highland/'+(f==='parts.json'?'highland-parts.json':f),out));
 copyFileSync(new URL('authority-content/region/rock-nature.json',build),new URL('generated/region-highland/nature.json',out));
+// The closed-profile roof candidate passed direct Native/WASM source
+// support/underside/camera and save identity tests. Publish a distinct
+// explicit route, preserving the existing highland default and saves.
+mkdirSync(new URL('generated/region-roof/',out),{recursive:true});
+for(const f of ['scene.txt','scene.json'])copyFileSync(new URL('authority-content/region/roof-'+f,build),new URL('generated/region-roof/'+f,out));
+for(const [src,dst] of [['highland-parts.json','highland-parts.json'],['rock-nature.json','nature.json']])copyFileSync(new URL('authority-content/region/'+src,build),new URL('generated/region-roof/'+dst,out));
 cpSync(new URL('authority-content/region/roads/',build),new URL('generated/region/roads/',out),{recursive:true});
 for(const f of ['enemy.bin','enemy.json'])copyFileSync(new URL('authority-content/encounter/'+f,build),new URL('generated/encounter/'+f,out));
 for(const f of ['interior.json','chunks.json','surfaces.json','lights.json'])copyFileSync(new URL('authority-content/town/'+f,build),new URL('generated/town/'+f,out));
