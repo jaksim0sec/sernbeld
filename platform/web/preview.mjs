@@ -27,7 +27,10 @@ try{
  const townData=town?await checked(new URL('scene.json',content)).then(r=>r.json()):null,targets=townData?.targets??[];
  const roadContent=region&&townData.roadTails?new URL('region/roads/',dir):null;
  let roadManifest=null;if(roadContent){const raw=await checked(new URL('manifest.json',roadContent)).then(r=>r.text());const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw))),b=>b.toString(16).padStart(2,'0')).join('');if(digest!==townData.roadTails.sha256)throw Error('Road tail manifest digest');roadManifest=JSON.parse(raw);if(roadManifest.version!==1||roadManifest.visualOnly!==true||roadManifest.chunks.length!==townData.roadTails.chunks||roadManifest.chunks.reduce((n,r)=>n+r.triangles,0)!==townData.roadTails.triangles)throw Error('Road tail registration mismatch');}
- const kitContent=town&&presentation&&new URL(location.href).searchParams.get('kit')==='candidate'?new URL('town-kit/',dir):null;
+ const kitMode=new URL(location.href).searchParams.get('kit');
+// Promote the measured town presentation only; combined region cost remains
+// independently gated. Explicit baseline retains identical authority/saves.
+const kitContent=town&&presentation&&(kitMode==='source'||kitMode==='candidate'||(mode==='town'&&kitMode!=='baseline'))?new URL('town-kit/',dir):null;
  const kitManifest=kitContent?await checked(new URL('manifest.json',kitContent)).then(r=>r.json()):null;
  if(kitManifest&&(kitManifest.version!==1||kitManifest.visualOnly!==true||kitManifest.sourceSha256!==townData.assetSha256||!Array.isArray(kitManifest.chunks)||!kitManifest.chunks.length||!kitManifest.materials))throw Error('V10 kit candidate registration mismatch');
  const townSurfaces=town&&presentation?await (await import('./town-surfaces.mjs')).openTownSurfaces(T,kitContent??assets,checked,render,roadContent?[roadContent]:[],kitManifest?{sourceModel:model,recipes:kitManifest.materials,camera}:null):null;

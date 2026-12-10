@@ -28,6 +28,9 @@ for(const f of ['enemy.bin','enemy.json'])copyFileSync(new URL('authority-conten
 for(const f of ['interior.json','chunks.json','surfaces.json','lights.json'])copyFileSync(new URL('authority-content/town/'+f,build),new URL('generated/town/'+f,out));
 cpSync(new URL('authority-content/town/chunks/',build),new URL('generated/town/chunks/',out),{recursive:true});
 cpSync(new URL('authority-content/town/surfaces/',build),new URL('generated/town/surfaces/',out),{recursive:true});
+// Verified original architecture material and residency route. Keep baseline
+// town assets for explicit rollback and legacy region comparisons.
+cpSync(new URL('authority-content/town-kit/',build),new URL('generated/town-kit/',out),{recursive:true});
 cpSync(new URL('authority-content/world-presentation/',build),new URL('generated/world-presentation/',out),{recursive:true});
 copyFileSync(new URL('src/vendor/three-gltf.part.js',root),new URL('generated/three-gltf.part.js',out));
 // Original browser renderer modules and only the required canonical assets.

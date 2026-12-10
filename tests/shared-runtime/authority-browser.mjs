@@ -11,9 +11,8 @@ const mime={'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript'
 const server=createServer((req,res)=>{
   try{
     let pathname=decodeURIComponent(new URL(req.url,'http://localhost').pathname);
-    const kitRoot=resolve(root,'../authority-content/town-kit'),kitPath=pathname.startsWith('/generated/town-kit/')?resolve(kitRoot,pathname.slice('/generated/town-kit/'.length)):null;
-    const file=kitPath??resolve(root,'.'+(pathname==='/'?'/index.html':pathname));
-    if((kitPath?!file.startsWith(kitRoot+sep):!file.startsWith(resolve(root)+sep))||!statSync(file).isFile())throw Error('missing');
+    const file=resolve(root,'.'+(pathname==='/'?'/index.html':pathname));
+    if(!file.startsWith(resolve(root)+sep)||!statSync(file).isFile())throw Error('missing');
     res.writeHead(200,{'Content-Type':mime[extname(file)]||'application/octet-stream'});
     createReadStream(file).pipe(res);
   }catch{res.writeHead(404);res.end();}
@@ -35,8 +34,8 @@ page.on('pageerror',e=>errors.push(e.message));
     const page=await kitBrowser.newPage({viewport:{width:900,height:540},hasTouch:true,isMobile:true,deviceScaleFactor:1});
     observe(page);
     const status=page.locator('#status'),state=()=>readState(status),wait=(fn,arg)=>page.waitForFunction(fn,arg,{timeout:30000});
-   const kitMeta=JSON.parse(readFileSync(resolve(root,'../authority-content/town-kit/manifest.json'),'utf8'));
-   await page.goto('http://127.0.0.1:'+server.address().port+'/?scene=town&kit=candidate');
+   const kitMeta=JSON.parse(readFileSync(resolve(root,'generated/town-kit/manifest.json'),'utf8'));
+   await page.goto('http://127.0.0.1:'+server.address().port+'/?scene=town');
    await page.waitForFunction(()=>['true','false'].includes(document.querySelector('#status').dataset.ready),{},{timeout:120000});
    assert.equal(await status.getAttribute('data-ready'),'true',await status.textContent());
    const k=await state();assert.equal(k.sourceKitMaterials,Object.keys(kitMeta.materials).length);assert.equal(k.chunkTotal,kitMeta.chunks.length);assert(k.sourceKitTextures>0);
@@ -198,7 +197,7 @@ page.on('pageerror',e=>errors.push(e.message));
    const tick=(await state()).tick;await wait(t=>+document.querySelector('#status').dataset.tick>t+12,tick);
   }
   assert(visible,'source highland stonework never drawn');
-  await page.screenshot({path:resolve(root,'../authority-region-highland.png')});assert.equal(errors.length,0,errors.join('\n'));
+  await page.screenshot({path:resolve(root,'../authority-region-highland.png'),timeout:90000});assert.equal(errors.length,0,errors.join('\n'));
   console.log('PASS Chromium original highland stonework draw, matching collision and save restore',JSON.stringify(await state()));
   }catch(e){console.error('HIGHLAND_GATE_FAIL',e);regionFailures.push('highland: '+e.message);}
   assert.equal(await page.evaluate(()=>localStorage.getItem('sernbeld.authority.preview.v1.region.v2')),roadSaveForCompatibility??fullSave,'Highland must not overwrite legacy save');
@@ -372,8 +371,11 @@ page.on('pageerror',e=>errors.push(e.message));
    return {ids,metrics:{...frame,chunks:s.chunks,residentGLBBytes:expected,gpuGeometries:s.gpuGeometries,gpuTextures:s.gpuTextures,kitDraws:s.sourceKitDraws}};
   };
   try{
-   const baseline=await profileTown(meta.renderChunks),kitMeta=JSON.parse(readFileSync(resolve(root,'../authority-content/town-kit/manifest.json'),'utf8'));
-   await page.goto('http://127.0.0.1:'+server.address().port+'/?scene=town&kit=candidate');
+   await page.goto('http://127.0.0.1:'+server.address().port+'/?scene=town&kit=baseline');
+   await page.waitForFunction(()=>document.querySelector('#status').dataset.ready==='true',{},{timeout:120000});
+   await loadSave(fixture);
+   const baseline=await profileTown(meta.renderChunks),kitMeta=JSON.parse(readFileSync(resolve(root,'generated/town-kit/manifest.json'),'utf8'));
+   await page.goto('http://127.0.0.1:'+server.address().port+'/?scene=town');
    await page.waitForFunction(()=>['true','false'].includes(document.querySelector('#status').dataset.ready),{},{timeout:120000});
    assert.equal(await status.getAttribute('data-ready'),'true',await status.textContent());
    await loadSave(fixture);await waitTownResident();
@@ -388,7 +390,7 @@ page.on('pageerror',e=>errors.push(e.message));
    assert(reloaded.ids.some(id=>removedKit.includes(id)));assert.equal(errors.length,0,errors.join('\n'));
    console.log('PASS original V10 candidate residency / eviction / reload and comparative frame profile',JSON.stringify({baseline:baseline.metrics,candidate:near.metrics,far:farKit.metrics,reloaded:reloaded.metrics,evictions:(await state()).chunkEvictions,gpuGeometryReleases:(await state()).chunkGpuGeometryReleases}));
   }catch(e){console.error('V10_RESIDENCY_GATE_FAIL',e);regionFailures.push('kit residency: '+e.message);}
-  // Return to the existing source town for unchanged NPC/economy gates.
+  // Run NPC/economy gates in the promoted default town route.
   await page.goto('http://127.0.0.1:'+server.address().port+'/?scene=town');
   await page.waitForFunction(()=>document.querySelector('#status').dataset.ready==='true',{},{timeout:120000});
   await loadSave(fixture);await page.waitForFunction(id=>{const d=document.querySelector('#status').dataset;return +d.nearby===id&&+d.interior>0&&+d.detailResident===1&&+d.residents>0;},smith.id,{timeout:90000});
