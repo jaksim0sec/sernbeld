@@ -78,7 +78,7 @@ double presentation_floor(const Scene&,double x,double z,double maximum);
 void advance_locomotion(const Scene&,Locomotion&,Move,double forced_speed=-1);
 // Swept positional displacement, independent of ordinary velocity.
 void displace_combat(const Scene&,Locomotion&,double dx,double dz);
-bool valid_locomotion(const Locomotion&,bool active_dodge=false);
+bool valid_locomotion(const Locomotion&,bool active_dodge=false,std::int32_t horizontal_limit_mm=position_limit);
 bool valid_continuous(const Scene&,const Locomotion&);
 bool valid_mesh_traversal(const Scene&,const Locomotion&);
 // Restore only bounded deterministic memo progress, never trust saved collision evidence.

@@ -20,7 +20,7 @@ static std::string version1(const std::string& content,std::uint64_t seed,std::u
 }
 std::string Session::save() const {
     auto prefix=version1(scene_.content,seed_,secret_,tick_,revision_,next_id_,changes(0),counters_);
-    prefix.replace(0,7,scene_.economy.persistent()?"SBSAVE6":"SBSAVE5");
+    prefix.replace(0,7,scene_.full_region?"SBSAVE7":scene_.economy.persistent()?"SBSAVE6":"SBSAVE5");
     const auto& m=movement_;
     std::ostringstream o;o.imbue(std::locale::classic());
     o<<prefix<<m.x<<" "<<m.y<<" "<<m.z<<" "<<m.vx<<" "<<m.vy<<" "<<m.vz<<" "<<m.stamina<<" "<<m.wait<<" "<<m.ground<<" "<<m.exhausted<<" "<<m.swimming<<"\n";
@@ -76,7 +76,10 @@ bool Session::restore(const std::string& data) {
     std::istringstream in(data);in.imbue(std::locale::classic());
     std::string version,content;
     std::uint64_t seed,secret,tick,revision,next;
-    if(!(in>>version>>content>>seed>>secret>>tick>>revision>>next)||(version!="SBSAVE1"&&version!="SBSAVE2"&&version!="SBSAVE3"&&version!="SBSAVE4"&&version!="SBSAVE5"&&version!="SBSAVE6")||(scene_.economy.persistent()!=(version=="SBSAVE6"))||content!=scene_.content||next<4||next>4097)return false;
+    if(!(in>>version>>content>>seed>>secret>>tick>>revision>>next))return false;
+    const bool economy_save=version=="SBSAVE6"||version=="SBSAVE7";
+    if((version!="SBSAVE1"&&version!="SBSAVE2"&&version!="SBSAVE3"&&version!="SBSAVE4"&&version!="SBSAVE5"&&!economy_save)||(scene_.economy.persistent()!=economy_save)||(scene_.full_region!=(version=="SBSAVE7"))||content!=scene_.content||next<4||next>4097)return false;
+    const auto xz=scene_.horizontal_limit_mm();
     Session candidate(scene_,seed,secret);
     candidate.tick_=tick;candidate.revision_=revision;candidate.next_id_=next;
     std::size_t n=0;if(!(in>>n)||n>4096||n>revision)return false;
@@ -85,7 +88,7 @@ bool Session::restore(const std::string& data) {
         Entity e;
         if(!(in>>e.id>>e.revision>>e.owner>>e.definition>>e.region>>e.x>>e.y>>e.z>>e.alive)||
            e.id<=previous||e.id>=next||!e.revision||e.revision>revision||e.region!=1||
-           e.x < -position_limit||e.x>position_limit||e.z < -position_limit||e.z>position_limit||
+           e.x < -xz||e.x>xz||e.z < -xz||e.z>xz||
            e.y< -position_limit||e.y>position_limit||e.id==smithy_id||
            (e.id==player_id?(e.definition!=1||e.owner!=player_id||!e.alive):
             scene_.encounter.definition(e.id)?(e.definition!=5||e.owner!=0):(e.definition!=3||e.owner!=0)))return false;
@@ -110,15 +113,15 @@ bool Session::restore(const std::string& data) {
         if(version1(content,seed,secret,tick,revision,next,candidate.changes(0),candidate.counters_)!=data)return false;
     }else{
         if(!(in>>m.x>>m.y>>m.z>>m.vx>>m.vy>>m.vz>>m.stamina>>m.wait>>m.ground>>m.exhausted)||
-           !valid_locomotion(m,scene_.encounter.enabled())||millimetres(m.x)!=p->x||millimetres(m.y)!=p->y||millimetres(m.z)!=p->z)return false;
-        if((version=="SBSAVE3"||version=="SBSAVE4"||(version=="SBSAVE5"||version=="SBSAVE6"))&&!(in>>m.swimming))return false;
+           !valid_locomotion(m,scene_.encounter.enabled(),xz)||millimetres(m.x)!=p->x||millimetres(m.y)!=p->y||millimetres(m.z)!=p->z)return false;
+        if((version=="SBSAVE3"||version=="SBSAVE4"||(version=="SBSAVE5"||economy_save))&&!(in>>m.swimming))return false;
         auto& a=m.mantle;
-        if((version=="SBSAVE4"||(version=="SBSAVE5"||version=="SBSAVE6"))&&!(in>>m.sliding>>a.source>>a.elapsed>>a.x>>a.y>>a.z>>a.ax>>a.az>>a.tx>>a.ty>>a.tz))return false;
+        if((version=="SBSAVE4"||(version=="SBSAVE5"||economy_save))&&!(in>>m.sliding>>a.source>>a.elapsed>>a.x>>a.y>>a.z>>a.ax>>a.az>>a.tx>>a.ty>>a.tz))return false;
         auto& c=m.climb;
-        if((version=="SBSAVE5"||version=="SBSAVE6")&&!(in>>m.grab>>m.climb_drain>>c.source>>c.face>>c.elapsed>>c.ticks>>c.lead>>c.boost>>c.x>>c.y>>c.z>>c.tx>>c.ty>>c.tz))return false;
-        if(!valid_locomotion(m,scene_.encounter.enabled()))return false;
+        if((version=="SBSAVE5"||economy_save)&&!(in>>m.grab>>m.climb_drain>>c.source>>c.face>>c.elapsed>>c.ticks>>c.lead>>c.boost>>c.x>>c.y>>c.z>>c.tx>>c.ty>>c.tz))return false;
+        if(!valid_locomotion(m,scene_.encounter.enabled(),xz))return false;
         // Read the optional continuous state without consuming legacy tags.
-        if(version=="SBSAVE5"||version=="SBSAVE6"){
+        if(version=="SBSAVE5"||economy_save){
             in>>std::ws;
             if(!in.eof()){
                 const auto pos=in.tellg();std::string tag;
@@ -131,7 +134,7 @@ bool Session::restore(const std::string& data) {
                 }else{in.clear();in.seekg(pos);if(!in)return false;}
             }
         }
-        if(version=="SBSAVE5"||version=="SBSAVE6"){
+        if(version=="SBSAVE5"||economy_save){
             in>>std::ws;
             if(!in.eof()){
                 const auto pos=in.tellg();std::string tag;if(!(in>>tag))return false;
@@ -149,7 +152,7 @@ bool Session::restore(const std::string& data) {
                 }else{in.clear();in.seekg(pos);if(!in)return false;}
             }
         }
-        if(version=="SBSAVE5"||version=="SBSAVE6"){
+        if(version=="SBSAVE5"||economy_save){
             in>>std::ws;
             if(!in.eof()){
                 const auto pos=in.tellg();std::string tag;if(!(in>>tag))return false;
@@ -166,7 +169,7 @@ bool Session::restore(const std::string& data) {
         }
         // Independent look-ahead: SBPLAN1 is allowed to be the last row.
         // Do not require a later tag in a pristine non-combat session.
-        if(version=="SBSAVE5"||version=="SBSAVE6"){
+        if(version=="SBSAVE5"||economy_save){
             in>>std::ws;
             if(!in.eof()){
                 const auto pos=in.tellg();std::string tag;if(!(in>>tag))return false;
@@ -176,7 +179,7 @@ bool Session::restore(const std::string& data) {
             }
         }
         if(!valid_mesh_traversal(scene_,m)||(!m.mesh_action&&(!valid_mantle(scene_,m)||!valid_climb(scene_,m))))return false;
-        if(version=="SBSAVE5"||version=="SBSAVE6"){
+        if(version=="SBSAVE5"||economy_save){
             in>>std::ws;
             if(!in.eof()){
                 const auto pos=in.tellg();std::string tag;if(!(in>>tag))return false;
@@ -191,7 +194,7 @@ bool Session::restore(const std::string& data) {
         }
         // Optional canonical extension before the economy ledger. Legacy
         // saves without a resource section retain their exact encoding.
-        if(version=="SBSAVE5"||version=="SBSAVE6"){
+        if(version=="SBSAVE5"||economy_save){
             in>>std::ws;
             if(!in.eof()){
                 const auto pos=in.tellg();std::string tag;
@@ -205,7 +208,7 @@ bool Session::restore(const std::string& data) {
                 else if(!tag.empty()){in.clear();in.seekg(pos);if(!in)return false;}
             }
         }
-        if(!valid_locomotion(m,candidate.dodge_.active())||(!candidate.vitals_.alive()&&!candidate.dodge_.pristine())||
+        if(!valid_locomotion(m,candidate.dodge_.active(),xz)||(!candidate.vitals_.alive()&&!candidate.dodge_.pristine())||
            (candidate.dodge_.active()&&(!m.ground||m.swimming||m.sliding||m.mantle.source||m.climb.source)))return false;
         if(scene_.encounter.enabled()){
             const auto& d=scene_.encounter;
@@ -250,7 +253,7 @@ bool Session::restore(const std::string& data) {
                    (r.locked()&&(candidate.encounter_.player_start||candidate.dodge_.active())))return false;
             }else if(!tag.empty()){in.clear();in.seekg(pos);if(!in)return false;}
         }
-        if(version=="SBSAVE6"&&!candidate.ledger_.read(in,scene_.economy,tick))return false;
+        if(economy_save&&!candidate.ledger_.read(in,scene_.economy,tick))return false;
         if(scene_.encounter.enabled()){
             const auto& ledger=candidate.ledger_;unsigned collected=0;
             for(Id id=encounter_actor;id<scene_.encounter.roster_end();++id){
@@ -262,8 +265,8 @@ bool Session::restore(const std::string& data) {
             for(const auto& [id,lot]:ledger.lots())if(lot.item!=encounter_bone_item||lot.quality!=50)return false;
         }
         auto canonical=candidate.save();
-        if(version!="SBSAVE5"&&version!="SBSAVE6"){canonical.resize(canonical.rfind('\n',canonical.size()-2)+1);canonical.replace(0,7,version);}
-        if(version!="SBSAVE5"&&version!="SBSAVE6"&&version!="SBSAVE4"){canonical.resize(canonical.rfind('\n',canonical.size()-2)+1);canonical.replace(0,7,version);}
+        if(version!="SBSAVE5"&&!economy_save){canonical.resize(canonical.rfind('\n',canonical.size()-2)+1);canonical.replace(0,7,version);}
+        if(version!="SBSAVE5"&&!economy_save&&version!="SBSAVE4"){canonical.resize(canonical.rfind('\n',canonical.size()-2)+1);canonical.replace(0,7,version);}
         if(version=="SBSAVE2")canonical.erase(canonical.size()-3,2);
         if(canonical!=data)return false;
     }

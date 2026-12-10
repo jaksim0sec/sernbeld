@@ -3,6 +3,7 @@
 #include <istream>
 #include <string>
 #include <vector>
+#include "game/contracts/authority.hpp"
 #include "game/world/mesh_collision.hpp"
 #include "game/items/ledger.hpp"
 #include "game/combat/encounter.hpp"
@@ -28,6 +29,9 @@ struct Scene {
     MeshCollision mesh;
     std::int32_t spawn_x=0,spawn_z=6000;
     bool bounded=false;
+    // SBSCENE13 only. Old scene formats retain their exact position contract.
+    bool full_region=false;
+    std::int32_t horizontal_limit_mm()const{return full_region?source_grid_position_limit:position_limit;}
     std::vector<TownTarget> targets;
     std::vector<ResidentSchedule> schedules;
     EconomyConfig economy;

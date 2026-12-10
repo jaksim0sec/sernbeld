@@ -19,6 +19,18 @@ int main(int argc,char** argv) {
     std::ifstream source(std::string(argv[1])+"/scene.txt");
     std::ifstream asset(std::string(argv[1])+"/blacksmith.glb",std::ios::binary);
     CHECK(read_scene(source,scene));CHECK(validate_glb(asset,scene.asset_bytes));
+    if(std::ifstream(std::string(argv[1])+"/region/scene.txt").good()){
+        Scene region;std::ifstream rs(std::string(argv[1])+"/region/scene.txt");
+        CHECK(read_scene(rs,region)&&region.full_region&&region.terrain.nx==1025&&region.terrain.nz==1025&&region.terrain.heights.size()==1025u*1025u);
+        region.spawn_x=1120000;region.spawn_z=0;
+        Session full(region,42,91);CHECK(full.find(player_id)->x==1120000);
+        for(unsigned i=0;i<90;++i)CHECK(full.step({player_id,full.tick(),1000,0,false})==Result::accepted);
+        const auto save=full.save();CHECK(save.rfind("SBSAVE7 ",0)==0);
+        Session restored(region,42,91);CHECK(restored.restore(save)&&restored.save()==save);
+        auto bad=save;bad.replace(0,7,"SBSAVE6");CHECK(!restored.restore(bad)&&restored.save()==save);
+        for(unsigned i=0;i<30;++i){CHECK(full.step({player_id,full.tick(),0,1000,false})==Result::accepted);CHECK(restored.step({player_id,restored.tick(),0,1000,false})==Result::accepted);}
+        CHECK(full.save()==restored.save());std::cout<<"PASS full-grid native/WASM position and save replay\\n";
+    }
     EconomyConfig eco;eco.vendor=10001;eco.worker=10002;eco.player_silver=2;eco.vendor_silver=100;eco.worker_silver=4;eco.value[1]=2;eco.value[2]=4;eco.product_price=6;eco.travel_ticks=60;eco.nodes={{20001,1,{0,0,0},3,3,36000}};eco.register_primary();
     Ledger ledger(eco);CHECK(ledger.gather(eco.nodes[0],0,91));CHECK(!ledger.gather(eco.nodes[0],0,91));auto lot=ledger.lots().begin()->second;CHECK(lot.quantity==3);CHECK(!ledger.trade(eco,eco.vendor,false,lot.id,1,99));CHECK(ledger.trade(eco,eco.vendor,false,lot.id,3,2));CHECK(ledger.balance(1)==8);CHECK(ledger.start_job(eco,1));ledger.acquire(eco,true);CHECK(ledger.balance(eco.worker)==0);ledger.finish(eco);auto product=std::find_if(ledger.lots().begin(),ledger.lots().end(),[&](const auto& r){return r.second.owner==eco.worker&&r.second.item==3;});CHECK(product!=ledger.lots().end()&&product->second.quality==lot.quality);CHECK(ledger.trade(eco,eco.worker,true,product->first,1,6));CHECK(ledger.balance(1)==2);std::ostringstream ls;ledger.write(ls);Ledger loaded;std::istringstream li(ls.str());CHECK(loaded.read(li,eco,121));std::ostringstream lr;loaded.write(lr);CHECK(ls.str()==lr.str());std::cout<<"PASS shared quality ledger gather/trade/production/replay\n"<<ls.str();
     // Exercise the exact live two-leg, quality-preserving herb policy on

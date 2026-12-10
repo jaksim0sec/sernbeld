@@ -199,3 +199,26 @@ const input={move:()=>({x:1,y:0,mag:1}),run:()=>false,consumeJump:()=>false};
 for(let i=0;i<120;i++){player.advance(1/60,input);route.push([player.pos.x,player.pos.y,player.pos.z,+player.onGround]);}
 writeFileSync(new URL('reference.json',out),JSON.stringify({spawn,reference,route}));
 console.log('PASS original starter tile',nx*nz,'height samples',faces.length,'authored V10 triangles',glb.length,'bytes');
+
+// Register the complete original sampled grid as a separate versioned scene.
+// Retain every existing bounded town file, authored collider, NPC and economy
+// row verbatim. The full-grid scene deliberately has its own content identity.
+if(town){
+ const regionOut=new URL('region/',base),n=d.n,half=d.half;
+ assert(n===1025&&half===1280&&c===2.5);
+ const fullHeights=Array.from(d.H,mm),heightRow=fullHeights.join(' ');
+ assert.equal(fullHeights.length,n*n);
+ for(let z=0;z<nz;z++)for(let x=0;x<nx;x++)assert.equal(heights[z*nx+x],fullHeights[(start[1]+z)*n+start[0]+x]);
+ const regionOrigin=[-mm(half),-mm(half)],regionEnd=[mm(half),mm(half)],regionWater=[[...regionOrigin,...regionEnd,mm(config.seaLevel)]];
+ const {heights:boundedHeights,...townMeta}=data;
+ const regionMeta={...townMeta,version:13,source:'full original World.H grid + registered town',origin:regionOrigin,size:n,nx:n,nz:n,water:regionWater,
+  terrainSamples:n*n,terrainSha256:hash(heightRow),sourceTownIdentity:id,excluded:['terrain beyond source sampled grid','vegetation and additional rocks','river volumes','road tails beyond bounded town','original kit geometry','full action scheduler','native renderer parity']};
+ const regionId=hash(JSON.stringify(regionMeta)),rows=readFileSync(new URL('scene.txt',out),'utf8').split('\n');
+ rows[0]=['SBSCENE13',regionId,glb.length,0].join(' ');
+ rows[1]=[...regionOrigin,mm(c),n,n].join(' ');rows[2]=heightRow;
+ rows.splice(3,1+data.water.length,String(regionWater.length),...regionWater.map(w=>w.join(' ')));
+ mkdirSync(regionOut,{recursive:true});
+ writeFileSync(new URL('scene.txt',regionOut),rows.join('\n'));
+ writeFileSync(new URL('scene.json',regionOut),JSON.stringify({...regionMeta,identity:regionId},null,2));
+ console.log('PASS full source grid registration export',n*n,'samples',regionMeta.terrainSha256);
+}

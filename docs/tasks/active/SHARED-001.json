@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001 — full production world registration: bounded starter/town original shader and pigment restoration verified Chromium CI 48429523550; Web artifact 16345924112. User-approved V1 WASM and all 66 existing world geometry/scene files byte-identical. Migrate full original region with versioned terrain/position/save contract and actual vegetation, rivers, terrain/roof/cylinder collision and source V10 reuse-kit registration. Preserve bounded fixtures and approved simulation/pose. World visual approval and native renderer parity pending; unified camera separate; user owns subjective performance assessment."
+  "next": "SHARED-001/T2 — SBSCENE13/SBSAVE7 full sampled-grid and Web region mode implemented; verify direct native/WASM position/save, bounded compatibility, original-source height export, real Chromium region and prior gates at latest product revision. Correct demonstrated failures. Full BOUND edge, vegetation/rocks, river volumes, terrain/roof/cylinder collision and V10 reuse-kit geometry still open. Preserve existing bounded fixtures and approved Web V1 behavior; native rendering and visual approval separate."
 }

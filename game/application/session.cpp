@@ -7,7 +7,7 @@
 #include <stdexcept>
 namespace sb {
 namespace {
-bool in_range(std::int32_t v) {return v>=-position_limit&&v<=position_limit;}
+bool in_range(std::int32_t v,std::int32_t limit) {return v>=-limit&&v<=limit;}
 }
 Session::Session(Scene scene,std::uint64_t seed,std::uint64_t secret)
     :scene_(std::move(scene)),seed_(seed),secret_(secret) {
@@ -173,7 +173,7 @@ const TownTarget* Session::nearby_target()const{
     }return best;
 }
 Id Session::spawn_fixture(std::int32_t x,std::int32_t z) {
-    if(!in_range(x)||!in_range(z)||next_id_==UINT64_MAX||revision_==UINT64_MAX||entities_.rows().size()>=4096)return 0;
+    if(!in_range(x,scene_.horizontal_limit_mm())||!in_range(z,scene_.horizontal_limit_mm())||next_id_==UINT64_MAX||revision_==UINT64_MAX||entities_.rows().size()>=4096)return 0;
     auto id=next_id_++;mark({id,0,0,3,1,x,0,z,true});return id;
 }
 bool Session::erase_fixture(Id id) {

@@ -24,7 +24,9 @@ void set_locomotion_diagnostic_tick(int tick){diagnostic_tick=tick;}
 namespace {
 constexpr double dt=1./60., radius=.35, body=1.72, skin=.002, step=.48;
 constexpr double grade=1.19175359259421, swim_in=1.3, swim_out=1.05, float_feet=1.32;
-constexpr double bound=position_limit/1000.;
+constexpr double vertical_bound=position_limit/1000.;
+double horizontal_bound(const Scene& s){return s.horizontal_limit_mm()/1000.;}
+double axis_bound(const Scene& s,unsigned i){return i==1?vertical_bound:horizontal_bound(s);}
 struct V {double x,y,z;};
 namespace ts=traversal_search;
 ts::Key search_key(const Locomotion& m,V p,ts::Attempt kind,double dx,double dz){
@@ -121,6 +123,7 @@ collision::Contact blocker(double nx,double nz,double depth){collision::Contact 
 // exact ground grade, discontinuity), headroom, endpoint overlap with the
 // decreasing-overlap rule, then the continuous static-primitive sweep.
 Candidate candidate(const Scene& s,V p,double dx,double dz,bool ground,bool swimming){
+    const double bound=horizontal_bound(s);
     V q{std::clamp(p.x+dx,-bound,bound),p.y,std::clamp(p.z+dz,-bound,bound)};
     if(s.bounded){
         // Finite exported tile only; not an original behaviour.
@@ -212,7 +215,7 @@ bool sweep(const Scene& s,V& p,V& v,double mx,double mz,bool ground,bool swimmin
 // No implicit climbing on V10 proxy boxes, mesh faces or unregistered geometry.
 bool clear_body_uncached(const Scene& s,V p){
     if(s.bounded){const auto& t=s.terrain;if(p.x<t.x/1000.+radius-skin||p.x>(t.x+std::int64_t(t.nx-1)*t.cell)/1000.-radius+skin||p.z<t.z/1000.+radius-skin||p.z>(t.z+std::int64_t(t.nz-1)*t.cell)/1000.-radius+skin)return false;}
-    return std::abs(p.x)<bound&&std::abs(p.z)<bound&&p.y>=terrain_at(s,p.x,p.z).height-skin&&contacts(s,p).empty();
+    return std::abs(p.x)<horizontal_bound(s)&&std::abs(p.z)<horizontal_bound(s)&&p.y>=terrain_at(s,p.x,p.z).height-skin&&contacts(s,p).empty();
 }
 bool clear_body(const Scene& s,V p){return ts::memo({ts::clear,p.x,p.y,p.z},[&]{return clear_body_uncached(s,p);});}
 double ease(double a,double b,double t){auto u=std::clamp((t-a)/(b-a),0.,1.);return u*u*(3-2*u);}
@@ -1269,7 +1272,7 @@ void advance_mesh_action(const Scene& s,Locomotion& m,Move cmd){
 }
 bool anchor_valid(const Scene& s,const MeshAnchor& h,std::uint64_t source){
     if(!h.feature)return h.point==Point3{}&&h.normal==Point3{};
-    for(double x:h.point)if(!std::isfinite(x)||std::abs(x)>bound+.01)return false;
+    for(unsigned i=0;i<3;++i)if(!std::isfinite(h.point[i])||std::abs(h.point[i])>axis_bound(s,i)+.01)return false;
     for(double x:h.normal)if(!std::isfinite(x)||std::abs(x)>1.000001)return false;
     const double len=std::hypot(std::hypot(h.normal[0],h.normal[1]),h.normal[2]);if(std::abs(len-1)>1e-6)return false;
     if(h.feature==terrain_traversal_feature){
@@ -1404,10 +1407,11 @@ TraversalFrame traversal_frame(const Scene& s,const Locomotion& m){
     }return frame;
 }
 std::int32_t millimetres(std::int64_t n){return static_cast<std::int32_t>(n>=0?(n+500)/1000:(n-500)/1000);}
-bool valid_locomotion(const Locomotion& m,bool active_dodge){
-    constexpr auto lim=std::int64_t(position_limit)*1000;
+bool valid_locomotion(const Locomotion& m,bool active_dodge,std::int32_t horizontal_limit_mm){
+    const auto lim=std::int64_t(horizontal_limit_mm)*1000;
+    constexpr auto ylim=std::int64_t(position_limit)*1000;
     const auto horizontal_limit=active_dodge?22000000:11500000;
-    return m.x>=-lim&&m.x<=lim&&m.z>=-lim&&m.z<=lim&&m.y>=-lim&&m.y<=lim&&
+    return m.x>=-lim&&m.x<=lim&&m.z>=-lim&&m.z<=lim&&m.y>=-ylim&&m.y<=ylim&&
         m.vx>=-horizontal_limit&&m.vx<=horizontal_limit&&m.vz>=-horizontal_limit&&m.vz<=horizontal_limit&&m.vy>=-45000000&&m.vy<=7000000&&
         m.stamina>=0&&m.stamina<=12000&&m.wait>=0&&m.wait<=48&&(!m.ground||m.vy==0)&&(!m.swimming||!m.ground)&&(!m.sliding||(!m.ground&&!m.swimming));
 }
@@ -1415,8 +1419,10 @@ bool valid_mantle(const Scene& s,const Locomotion& m){
     if(m.mesh_action)return valid_mesh_traversal(s,m);
     const auto& a=m.mantle;
     if(!a.source)return !a.elapsed&&!a.x&&!a.y&&!a.z&&!a.ax&&!a.az&&!a.tx&&!a.ty&&!a.tz;
-    constexpr auto lim=std::int64_t(position_limit)*1000;
-    for(auto v:{a.x,a.y,a.z,a.ax,a.az,a.tx,a.ty,a.tz})if(v< -lim||v>lim)return false;
+    const auto lim=std::int64_t(s.horizontal_limit_mm())*1000;
+    constexpr auto ylim=std::int64_t(position_limit)*1000;
+    for(auto v:{a.x,a.z,a.ax,a.az,a.tx,a.tz})if(v< -lim||v>lim)return false;
+    for(auto v:{a.y,a.ty})if(v< -ylim||v>ylim)return false;
     if(m.ground||m.swimming||m.sliding||m.vx||m.vy||m.vz||!mantle_path(s,a)||a.elapsed*dt>=duration(a))return false;
     auto p=mantle_body(a,a.elapsed*dt/duration(a));
     return std::abs(m.x-quant(p.x))<=1&&std::abs(m.y-quant(p.y))<=1&&std::abs(m.z-quant(p.z))<=1;
@@ -1436,7 +1442,7 @@ bool restore_traversal_search(const Scene& s,Locomotion& m,std::uint64_t tick,un
     for(double x:w.key)if(!std::isfinite(x))return false;
     const auto& k=w.key;
     if(k[0]<ts::grab||k[0]>ts::down||std::floor(k[0])!=k[0])return false;
-    for(int i=1;i<=3;++i)if(std::abs(k[i])>bound+.01)return false;
+    for(int i=1;i<=3;++i)if(std::abs(k[i])>axis_bound(s,i-1)+.01)return false;
     for(int i=6;i<10;++i)if(k[i]!=0&&k[i]!=1)return false;
     const auto kind=static_cast<ts::Attempt>(int(k[0]));
     const bool entry=kind<=ts::swim_exit;
@@ -1481,15 +1487,16 @@ bool valid_mesh_traversal(const Scene& s,const Locomotion& m){
     const bool terrain=a.feature==terrain_traversal_feature;const auto* primitive=traversal_box(s,a.feature);
     if((!terrain&&!primitive&&(!source||!s.mesh.faces[a.feature-1].traverse||!s.mesh.faces[a.feature-1].support))||(primitive&&!primitive->climbable&&!a.pull)||(terrain&&a.kind==1)||a.kind<1||a.kind>4||a.moving>1||m.ground||m.swimming||m.sliding||m.vx||m.vy||m.vz||m.grab||m.continuous||m.climb_drain<0||m.climb_drain>48)return false;
     for(double n:{a.x,a.z,a.nx,a.nz,a.along,a.tilt,a.old_tilt,a.over,a.duration})if(!std::isfinite(n))return false;
-    for(auto p:{a.from,a.to})for(double n:p)if(!std::isfinite(n)||std::abs(n)>bound)return false;
-    if(std::abs(a.x)>bound||std::abs(a.z)>bound||std::abs(std::hypot(a.nx,a.nz)-1)>1e-6||std::abs(a.along)>4||std::abs(a.tilt)>1.6||std::abs(a.old_tilt)>1.6||std::abs(a.over)>bound+2||distance3(a.from,a.to)>(a.pull?4.5:3.1))return false;
+    const auto bound=horizontal_bound(s);
+    for(auto p:{a.from,a.to})for(unsigned i=0;i<3;++i)if(!std::isfinite(p[i])||std::abs(p[i])>axis_bound(s,i))return false;
+    if(std::abs(a.x)>bound||std::abs(a.z)>bound||std::abs(std::hypot(a.nx,a.nz)-1)>1e-6||std::abs(a.along)>4||std::abs(a.tilt)>1.6||std::abs(a.old_tilt)>1.6||std::abs(a.over)>vertical_bound+2||distance3(a.from,a.to)>(a.pull?4.5:3.1))return false;
     const bool climbing=a.kind==2||a.kind==3;
     if(a.lower.size()>s.boxes.size()||(!primitive&&!a.lower.empty())||(!primitive&&(a.approach||a.entry_via||a.pull)))return false;
     for(const auto& low:a.lower){
         const auto* b=traversal_box(s,low.feature);if(!b||!b->climbable||!std::isfinite(low.x)||!std::isfinite(low.z)||std::abs(low.x)>bound||std::abs(low.z)>bound||std::abs(std::hypot(low.nx,low.nz)-1)>1e-6)return false;
     }
     for(const auto* v:{&a.approach,&a.entry_via})if(*v){
-        for(double x:**v)if(!std::isfinite(x)||std::abs(x)>bound)return false;
+        for(unsigned i=0;i<3;++i)if(!std::isfinite((**v)[i])||std::abs((**v)[i])>axis_bound(s,i))return false;
         if(distance3(a.from,**v)>2.5)return false;
     }
     if(a.entry_via&&(a.kind!=1&&a.kind!=2))return false;
@@ -1547,7 +1554,7 @@ bool valid_continuous(const Scene& s,const Locomotion& m){
     if(m.climb.source||m.mantle.source)return false;
     const auto& a=*m.continuous;
     for(double x:a)if(!std::isfinite(x))return false;
-    for(int i=0;i<3;++i)if(std::abs(a[i])>bound+1e-6)return false;
+    for(int i=0;i<3;++i)if(std::abs(a[i])>axis_bound(s,i)+1e-6)return false;
     if(std::abs(a[3])>22.000001||std::abs(a[5])>22.000001||a[4]<-45.000001||a[4]>7.000001||(m.ground&&a[4]!=0))return false;
     Locomotion projected=m;commit_position(s,projected,{a[0],a[1],a[2]});
     return projected.x==m.x&&projected.y==m.y&&projected.z==m.z&&
@@ -1683,7 +1690,7 @@ void advance_locomotion(const Scene& s,Locomotion& m,Move cmd,double forced_spee
                 if(steep.steep){const auto up=v.x*steep.ux+v.z*steep.uz;if(up>0){v.x-=up*steep.ux;v.z-=up*steep.uz;}v.y=std::max(-45.,(v.x*steep.ux+v.z*steep.uz)*steep.k);m.sliding=true;m.ground=false;}
                 else{v.y=0;m.ground=true;}
             }
-            else{p.y=std::max(-bound,next);m.ground=false;}
+            else{p.y=std::max(-vertical_bound,next);m.ground=false;}
         }
     }
     (void)was_sliding;

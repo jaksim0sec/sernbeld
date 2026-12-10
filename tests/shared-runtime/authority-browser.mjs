@@ -277,6 +277,18 @@ try{
   await page.getByRole('button',{name:'Load',exact:true}).click();
   await wait(()=>document.querySelector('#status').dataset.message==='Restored'&&Number(document.querySelector('#status').dataset.loot)===4);
   assert.equal(errors.length,0,errors.join('\n'));console.log('PASS Chromium actual original group / two rewards / restore');
+  await page.goto('http://127.0.0.1:'+server.address().port+'/?scene=region');
+  await page.waitForFunction(()=>document.querySelector('#status').dataset.ready==='true',{},{timeout:120000});
+  const full=await state();assert(full.regionTiles>0&&full.regionTiles<64&&full.sourceRender===1&&full.sourceTextures===6);
+  await page.keyboard.down('d');
+  await wait(x=>+document.querySelector('#status').dataset.x>x+.4,full.x);
+  await page.keyboard.up('d');
+  await page.locator('#save').click();await wait(()=>document.querySelector('#status').dataset.message==='Saved');
+  const fullSave=await page.evaluate(()=>localStorage.getItem('sernbeld.authority.preview.v1.region.v1'));
+  assert(fullSave?.startsWith('SBSAVE7 '));
+  await page.locator('#load').click();await wait(()=>document.querySelector('#status').dataset.message==='Restored');
+  await page.screenshot({path:resolve(root,'../authority-region.png')});
+  console.log('PASS Chromium full registered terrain tiles, original shaders, actual movement and save/load',JSON.stringify(await state()));
   await page.goto('http://127.0.0.1:'+server.address().port+'/?scene=encounter-wand');
   await wait(()=>document.querySelector('#status').dataset.ready==='true');
   await wait(()=>Number(document.querySelector('#status').dataset.actorCount)===2);
