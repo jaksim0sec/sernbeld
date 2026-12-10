@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T2 — compact source rock candidate authority implemented (SBROCK1 separate rock-scene.txt); check latest exporter and direct Native/WASM geometry/support/contact/camera/cache/move/save replay, correct failures and add actual climbing parity before activating original collidable visuals. Active region/legacy V1 unchanged. Highland/roof/road/kit migration and inherited wrist gate open."
+  "next": "SHARED-001/T2 — compact SBROCK1 candidate and direct source rock climbing/replay regression implemented. Verify candidate source export, native/WASM exact dense/compact face/contact/support/movement/climbing/cache/save and historical V1 gates. Activate original rock render and candidate scene together only after required acceptance; then continue highland/roof/road/V10 kit migration. Inherited wrist gate remains independent."
 }

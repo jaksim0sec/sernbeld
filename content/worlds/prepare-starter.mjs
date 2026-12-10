@@ -285,6 +285,11 @@ if(town){
  rockScene[0]=['SBSCENE13',rockId,glb.length,0].join(' ');rockScene.pop();rockScene.push('SBROCK1 '+rockCollision.prototypes.length+' '+rockCollision.instances.length,...rockRows,'');
  writeFileSync(new URL('rock-scene.txt',regionOut),rockScene.join('\n'));
  writeFileSync(new URL('rock-scene.json',regionOut),JSON.stringify({identity:rockId,baseIdentity:regionId,rockSha256:rockHash,instances:rockCollision.instances.length,triangles:rockCollision.triangles}));
+ // Use the exact original approved motion-lab rock authoring for an
+ // isolated full climbing/replay comparison, not a synthetic proxy shape.
+ const labRock=new Function(cut(game,'const rock={','const rockObject=')+'return rock;')();
+ const testRock=compactRockData([labRock]).instances[0],e=testRock.matrix;
+ writeFileSync(new URL('rock-lab.txt',regionOut),[labRock.x,labRock.z,labRock.v,testRock.triangles,e[0],e[1],e[2],e[4],e[5],e[6],e[8],e[9],e[10],e[12],e[13],e[14]].join(' '));
  console.log('PASS compact source rock triangle reconstruction',JSON.stringify({instances:rockCollision.instances.length,triangles:rockCollision.triangles,bytes:Buffer.byteLength(rockBytes),sha256:hash(rockBytes)}));
  console.log('PASS source vegetation registration',JSON.stringify(regionMeta.nature));
  console.log('PASS source river ribbon export',river.faces.length,'triangles',riverHash);

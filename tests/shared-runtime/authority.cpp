@@ -69,6 +69,52 @@ int main(int argc,char** argv) {
         const auto save=player.save();Session restored(region,42,91);CHECK(restored.restore(save)&&restored.save()==save);
         for(int i=0;i<120;++i){CHECK(player.step({player_id,player.tick(),0,1000,false})==Result::accepted);CHECK(restored.step({player_id,restored.tick(),0,1000,false})==Result::accepted);}
         CHECK(player.save()==restored.save());
+        // Full locomotion/hold validation on the original motion-lab rock,
+        // using exact source Float32 geometry on both sides. Dense oracle
+        // and compact candidate share scene/feature identity for exact save
+        // comparisons. This does not replace the source-rig gate.
+        std::ifstream lab(std::string(argv[1])+"/region/rock-lab.txt");double lx,lz;RockInstance labInstance;
+        CHECK(bool(lab>>lx>>lz>>labInstance.variant>>labInstance.count));labInstance.source=1000000;
+        for(auto& v:labInstance.matrix)CHECK(bool(lab>>v));
+        Scene compactLab;compactLab.content=std::string(64,'b');
+        CHECK(compactLab.mesh.build()&&compactLab.mesh.register_rocks(mesh.rock_prototypes,{labInstance},1280));
+        Scene denseLab=compactLab;denseLab.mesh={};
+        for(std::size_t i=0;i<compactLab.mesh.face_count();++i)denseLab.mesh.faces.push_back(compactLab.mesh.face(i));
+        CHECK(denseLab.mesh.build());
+        unsigned climbingRoutes=0,restoredRoutes=0;
+        for(int direction=0;direction<4;++direction){
+            const double dx=direction==0?-1:direction==1?1:0,dz=direction==2?-1:direction==3?1:0;
+            compactLab.spawn_x=denseLab.spawn_x=std::int32_t(std::llround((lx-dx*5)*1000));
+            compactLab.spawn_z=denseLab.spawn_z=std::int32_t(std::llround((lz-dz*5)*1000));
+            Session control(denseLab,42,91),test(compactLab,42,91);
+            bool action=false,landed=false,replayed=false;
+            for(unsigned tick=0;tick<550;++tick){
+                Move move{player_id,test.tick(),int(dx*1000),int(dz*1000),false};
+                CHECK(test.step(move)==Result::accepted&&control.step(move)==Result::accepted);
+                CHECK(test.save()==control.save());
+                if(test.movement().mesh_action){
+                    action=true;
+                    if(!replayed){
+                        const auto snapshot=test.save();
+                        Session resumed(compactLab,42,91);resumed.scene().mesh.prune_rocks(lx+200,lz+200);
+                        CHECK(resumed.scene().mesh.cached_rock_count()==0);
+                        CHECK(resumed.restore(snapshot)&&resumed.save()==snapshot);
+                        Session uninterrupted=test;
+                        for(int n=0;n<30;++n){
+                            Move next{player_id,resumed.tick(),int(dx*1000),int(dz*1000),false};
+                            CHECK(resumed.step(next)==Result::accepted&&uninterrupted.step(next)==Result::accepted);
+                            CHECK(resumed.save()==uninterrupted.save());
+                        }
+                        replayed=true;
+                    }
+                }
+                if(test.movement().ground&&test.movement().position_metres()[1]>=1.697){landed=true;break;}
+            }
+            if(action&&landed)++climbingRoutes;if(replayed&&landed)++restoredRoutes;
+            if(direction==0)CHECK(action&&landed&&replayed);
+        }
+        CHECK(climbingRoutes>0&&restoredRoutes>0);
+        std::cout<<"PASS original rock compact/expanded climbing and mid-action restore "<<climbingRoutes<<" routes "<<restoredRoutes<<" replayed\n";
         std::cout<<"PASS compact original rock native/WASM faces, support, contacts, camera and replay\n";
     }
     EconomyConfig eco;eco.vendor=10001;eco.worker=10002;eco.player_silver=2;eco.vendor_silver=100;eco.worker_silver=4;eco.value[1]=2;eco.value[2]=4;eco.product_price=6;eco.travel_ticks=60;eco.nodes={{20001,1,{0,0,0},3,3,36000}};eco.register_primary();
