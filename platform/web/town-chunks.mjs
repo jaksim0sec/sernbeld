@@ -4,7 +4,7 @@ export function createTownChunks(Loader,scene,host,content,manifest,renderer,pre
  const rows=manifest.map(c=>({...c,object:null,wanted:false}));let loading=false,disposed=false,failed='',loads=0,evictions=0,gpuGeometryReleases=0;
  const release=o=>{o.removeFromParent();const geos=new Set(),mats=new Set();o.traverse(n=>{if(n.isMesh){geos.add(n.geometry);for(const m of Array.isArray(n.material)?n.material:[n.material])mats.add(m);}});for(const g of geos)g.dispose();for(const m of mats)m.dispose();};
  return {
-  get count(){return rows.filter(r=>r.object).length;},get total(){return rows.length;},get error(){return failed;},get loads(){return loads;},get evictions(){return evictions;},get gpuGeometryReleases(){return gpuGeometryReleases;},get ids(){return rows.filter(r=>r.object).map(r=>r.id).join(',');},get wanted(){return rows.filter(r=>r.wanted).length;},
+  get count(){return rows.filter(r=>r.object).length;},get total(){return rows.length;},get residentBytes(){return rows.reduce((n,r)=>n+(r.object?r.bytes:0),0);},get wantedBytes(){return rows.reduce((n,r)=>n+(r.wanted?r.bytes:0),0);},get error(){return failed;},get loads(){return loads;},get evictions(){return evictions;},get gpuGeometryReleases(){return gpuGeometryReleases;},get ids(){return rows.filter(r=>r.object).map(r=>r.id).join(',');},get wanted(){return rows.filter(r=>r.wanted).length;},
   update(p){
    if(disposed)return;
    for(const r of rows){r.wanted=host.chunk(r.bounds,!!r.object);if(!r.wanted&&r.object){const before=renderer.info.memory.geometries;release(r.object);gpuGeometryReleases+=Math.max(0,before-renderer.info.memory.geometries);r.object=null;evictions++;}}

@@ -323,6 +323,43 @@ try{
   const farState=await state();await loadSave(fixture);
   await page.waitForFunction(({id,removed,loads})=>{const d=document.querySelector('#status').dataset,ids=d.chunkIds.split(',');return Number(d.nearby)===id&&removed.some(r=>ids.includes(r))&&Number(d.chunkLoads)>loads&&d.chunks===d.chunkWanted;},{id:smith.id,removed,loads:farState.chunkLoads},{timeout:90000});
   console.log('PASS Chromium actual cross-region chunk eviction and reload',JSON.stringify({before:before.chunks,far:farState.chunks,reloaded:(await readIds()).filter(id=>removed.includes(id)),evictions:(await state()).chunkEvictions,gpuGeometryReleases:(await state()).chunkGpuGeometryReleases}));
+  // Compare the baseline and kit with the same authored save/settled
+  // location. SwiftShader wall-frame timing is diagnostic, not device FPS.
+  const waitTownResident=()=>page.waitForFunction(()=>{const d=document.querySelector('#status').dataset;return d.ready==='true'&&d.message==='Restored'&&+d.chunks>0&&d.chunks===d.chunkWanted&&d.chunkResidentBytes===d.chunkWantedBytes;},{},{timeout:90000});
+  const profileTown=async(manifest)=>{
+   await waitTownResident();
+   const ids=await readIds(),s=await state(),expected=manifest.filter(c=>ids.includes(c.id)).reduce((n,c)=>n+c.bytes,0);
+   assert.equal(s.chunkResidentBytes,expected);assert(s.chunks<manifest.length&&expected<manifest.reduce((n,c)=>n+c.bytes,0));
+   const frame=await page.evaluate(()=>new Promise(resolve=>{
+    const times=[],draw=[],tri=[];let prev;
+    function next(t){const d=document.querySelector('#status').dataset;if(prev!==undefined){times.push(t-prev);draw.push(+d.drawCalls);tri.push(+d.renderTriangles);}prev=t;
+     if(times.length<24){requestAnimationFrame(next);return;}times.sort((a,b)=>a-b);resolve({samples:times.length,medianFrameMs:times[11],p95FrameMs:times[22],maxDrawCalls:Math.max(...draw),maxTriangles:Math.max(...tri)});}
+    requestAnimationFrame(next);
+   }));
+   assert(frame.samples===24&&Number.isFinite(frame.p95FrameMs)&&frame.p95FrameMs>0&&frame.maxDrawCalls>0&&frame.maxTriangles>0);
+   return {ids,metrics:{...frame,chunks:s.chunks,residentGLBBytes:expected,gpuGeometries:s.gpuGeometries,gpuTextures:s.gpuTextures,kitDraws:s.sourceKitDraws}};
+  };
+  try{
+   const baseline=await profileTown(meta.renderChunks),kitMeta=JSON.parse(readFileSync(resolve(root,'../authority-content/town-kit/manifest.json'),'utf8'));
+   await page.goto('http://127.0.0.1:'+server.address().port+'/?scene=town&kit=candidate');
+   await page.waitForFunction(()=>['true','false'].includes(document.querySelector('#status').dataset.ready),{},{timeout:120000});
+   assert.equal(await status.getAttribute('data-ready'),'true',await status.textContent());
+   await loadSave(fixture);await waitTownResident();
+   const near=await profileTown(kitMeta.chunks),nearState=await state();
+   assert.equal(nearState.sourceKitMaterials,Object.keys(kitMeta.materials).length);assert(nearState.sourceKitTextures>0&&nearState.sourceKitApplied>0);
+   await loadSave(farSave);await waitTownResident();
+   await page.waitForFunction(({x,z,e,g})=>{const d=document.querySelector('#status').dataset;return Math.hypot(+d.x-x,+d.z-z)<1&&+d.chunkEvictions>e&&+d.chunkGpuGeometryReleases>g;},{x:far.position[0],z:far.position[2],e:nearState.chunkEvictions,g:nearState.chunkGpuGeometryReleases},{timeout:90000});
+   const farKit=await profileTown(kitMeta.chunks),removedKit=near.ids.filter(id=>!farKit.ids.includes(id));assert(removedKit.length>0);
+   const farKitState=await state();await loadSave(fixture);
+   await page.waitForFunction(({id,removed,loads})=>{const d=document.querySelector('#status').dataset;return +d.nearby===id&&removed.some(r=>d.chunkIds.split(',').includes(r))&&+d.chunkLoads>loads&&d.chunks===d.chunkWanted;},{id:smith.id,removed:removedKit,loads:farKitState.chunkLoads},{timeout:90000});
+   const reloaded=await profileTown(kitMeta.chunks);
+   assert(reloaded.ids.some(id=>removedKit.includes(id)));assert.equal(errors.length,0,errors.join('\n'));
+   console.log('PASS original V10 candidate residency / eviction / reload and comparative frame profile',JSON.stringify({baseline:baseline.metrics,candidate:near.metrics,far:farKit.metrics,reloaded:reloaded.metrics,evictions:(await state()).chunkEvictions,gpuGeometryReleases:(await state()).chunkGpuGeometryReleases}));
+  }catch(e){console.error('V10_RESIDENCY_GATE_FAIL',e);regionFailures.push('kit residency: '+e.message);}
+  // Return to the existing source town for unchanged NPC/economy gates.
+  await page.goto('http://127.0.0.1:'+server.address().port+'/?scene=town');
+  await page.waitForFunction(()=>document.querySelector('#status').dataset.ready==='true',{},{timeout:120000});
+  await loadSave(fixture);await page.waitForFunction(id=>{const d=document.querySelector('#status').dataset;return +d.nearby===id&&+d.interior>0&&+d.detailResident===1&&+d.residents>0;},smith.id,{timeout:90000});
   await page.getByRole('button',{name:'Interact · '+smith.name,exact:true}).click();
   assert((await page.locator('#town-dialogue').textContent()).includes(smith.line));
   console.log('PASS Chromium named resident rendering, source dialogue and actual interior detail upload',JSON.stringify(await state()));
