@@ -74,6 +74,26 @@ try{
   const roadGLB=readFileSync(resolve(root,'generated/town/world.glb'));
   const roadRows=regionScene.split('\n'),roadHeights=Int32Array.from(roadRows[2].split(' '),Number),roadN=regionMeta.nx;
   const roadTerrain=(x,z)=>{const gx=(x+1280)/2.5,gz=(z+1280)/2.5,i=Math.floor(gx),j=Math.floor(gz),u=gx-i,v=gz-j,k=j*roadN+i;const [a,b,c,d]=[roadHeights[k],roadHeights[k+1],roadHeights[k+roadN],roadHeights[k+roadN+1]].map(v=>v/1000);return u+v<=1?a+(b-a)*u+(c-a)*v:d+(c-d)*(1-u)+(b-d)*(1-v);};
+  const regionFailures=[];
+  // A synthetic relocated spawn is not an authored spawn. Saves are delta
+  // snapshots: an unchanged player is omitted (revision zero), so cross-spawn
+  // restore requires a real committed movement before saving.
+  async function settledFixture(h,c,chunk){
+   const origin=h.state();
+   for(let i=0;i<12;i++)h.step(1,0);
+   for(let i=0;i<90;i++)h.step(0,0);
+   const a=h.state();for(let i=0;i<30;i++)h.step(0,0);const b=h.state();
+   const fail=(reason)=>{console.log('REGION_FIXTURE_REJECT '+JSON.stringify({reason,x:c.x,z:c.z,chunk:chunk?.id,origin:origin.slice(0,4),settled:b.slice(0,4),ground:b[8],swim:b[10],slide:b[11]}));return null;};
+   if(Math.hypot(b[0]-origin[0],b[2]-origin[2])<.01)return fail('no committed horizontal move');
+   if(!b[8]||b[10]||b[11]||Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])>.002)return fail('not settled on ground');
+   if(chunk&&!h.chunk(chunk.bounds,false))return fail('not resident');
+   const save=h.save();const lines=save.split('\n');const player=lines.slice(2,2+Number(lines[1])).find(row=>row.startsWith('1 '));
+   if(!player)return fail('no committed player delta');
+   if(!h.restore(save))return fail('same-session restore rejected');
+   assert.deepEqual(h.state(),b);assert.equal(h.save(),save);
+   return {save,state:b};
+  }
+  try{
   const roadCandidates=[];
   for(const road of roadMeta.chunks){
    const cx=(road.bounds[0]+road.bounds[2])/2,cz=(road.bounds[1]+road.bounds[3])/2;
@@ -85,15 +105,16 @@ try{
   }
   roadCandidates.sort((a,b)=>a.variation-b.variation);
   let roadSave,roadSettled,roadTarget;
-  for(const c of roadCandidates.slice(0,8)){
+  // Sample the best positions across distinct chunks before retrying one chunk.
+  const roadOrdered=roadMeta.chunks.flatMap(road=>roadCandidates.filter(c=>c.road===road).slice(0,1));
+  for(const c of [...roadOrdered,...roadCandidates.filter(c=>!roadOrdered.includes(c))].slice(0,14)){
    roadRows[4+regionMeta.water.length]=[Math.round(c.x*1000),Math.round(c.z*1000),0,1].join(' ');
    const h=await openRegionAuthority(regionFactory,roadRows.join('\n'),roadGLB,{secret:[91,0]});
    try{
-    for(let i=0;i<60;i++)h.step(0,0);const a=h.state();for(let i=0;i<30;i++)h.step(0,0);const s=h.state();
-    if(Math.hypot(a[0]-s[0],a[1]-s[1],a[2]-s[2])>.002||!h.chunk(c.road.bounds,false))continue;
-    const save=h.save();if(!h.restore(save))continue;
+    const settled=await settledFixture(h,c,c.road);if(!settled)continue;
+    const {save,state:s}=settled;
     const fresh=await openRegionAuthority(regionFactory,regionScene,roadGLB,{secret:[91,0]});
-    try{if(!fresh.restore(save)||!fresh.chunk(c.road.bounds,false))continue;assert.deepEqual(fresh.state(),s);}finally{fresh.close();}
+    try{if(!fresh.restore(save)){console.log('ROAD_CROSS_SPAWN_REJECT',c.road.id,s.slice(0,4));continue;}if(!fresh.chunk(c.road.bounds,false)){console.log('ROAD_CROSS_SPAWN_NOT_RESIDENT',c.road.id,s.slice(0,4));continue;}assert.deepEqual(fresh.state(),s);assert.equal(fresh.save(),save);}finally{fresh.close();}
     roadSave=save;roadSettled=s;roadTarget=c.road;break;
    }finally{h.close();}
   }
@@ -105,6 +126,8 @@ try{
    await wait(()=>{const d=document.querySelector('#status').dataset;return +d.roadChunks>0&&+d.roadApplied>0;});
   }catch(e){console.error('Road restore/residency diagnostics',JSON.stringify(await state()),'expected',roadSettled,'errors',errors);throw e;}
   console.log('PASS Chromium restored source road-tail material and residency',JSON.stringify(await state()));
+  }catch(e){console.error('ROAD_GATE_FAIL',e);regionFailures.push('road: '+e.message);}
+  try{
   // Actual candidate render and save/reload at an authored ruin, not just
   // count the meshes while all of them are far outside the camera.
   const highlandScene=readFileSync(resolve(root,'../authority-content/region/highland-scene.txt'),'utf8'),highlandMeta=JSON.parse(readFileSync(resolve(root,'../authority-content/region/highland-scene.json'),'utf8'));
@@ -128,12 +151,10 @@ try{
    highlandRows[4+highlandMeta.water.length]=[Math.round(c.x*1000),Math.round(c.z*1000),0,1].join(' ');
    const h=await openRegionAuthority(regionFactory,highlandRows.join('\n'),highlandGLB,{secret:[91,0]});
    try{
-    for(let i=0;i<60;i++)h.step(0,0);const a=h.state();
-    for(let i=0;i<30;i++)h.step(0,0);const s=h.state();
-    if(Math.hypot(a[0]-s[0],a[1]-s[1],a[2]-s[2])>.002)continue;
-    const save=h.save();if(!h.restore(save))continue;
+    const settled=await settledFixture(h,c);if(!settled)continue;
+    const {save,state:s}=settled;
     const fresh=await openRegionAuthority(regionFactory,highlandScene,highlandGLB,{secret:[91,0]});
-    try{if(!fresh.restore(save))continue;assert.deepEqual(fresh.state(),s);}finally{fresh.close();}
+    try{if(!fresh.restore(save)){console.log('HIGHLAND_CROSS_SPAWN_REJECT',s.slice(0,4));continue;}assert.deepEqual(fresh.state(),s);assert.equal(fresh.save(),save);}finally{fresh.close();}
     highlandSave=save;highlandSettled=s;break;
    }finally{h.close();}
   }
@@ -155,6 +176,7 @@ try{
   assert(visible,'source highland stonework never drawn');
   await page.screenshot({path:resolve(root,'../authority-region-highland.png')});assert.equal(errors.length,0,errors.join('\n'));
   console.log('PASS Chromium original highland stonework draw, matching collision and save restore',JSON.stringify(await state()));
+  }catch(e){console.error('HIGHLAND_GATE_FAIL',e);regionFailures.push('highland: '+e.message);}
   await page.evaluate(save=>localStorage.setItem('sernbeld.authority.preview.v1.region.v2',save),fullSave);
   await page.goto('http://127.0.0.1:'+server.address().port);
   await wait(()=>document.querySelector('#status').dataset.ready==='true');
@@ -429,4 +451,5 @@ try{
    console.log('PASS Chromium equipped authored action and restore',id,label);
   }
   assert.equal(errors.length,0,errors.join('\n'));
+  assert.equal(regionFailures.length,0,regionFailures.join('\n'));
 }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
