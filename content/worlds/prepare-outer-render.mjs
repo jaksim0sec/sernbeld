@@ -24,14 +24,29 @@ export function prepareOuterRender(d,far,inner,sourceSha256,oracle,out){
   if(!norm)return value(1);const n=[value(0),value(1),value(2)],l=Math.hypot(...n);return n.map(v=>v/l);
  };
  const points=new Map();for(const q of oracle){const [x,z]=q;let i=first,j=first;while(i<last-1&&x>=axis[i+1])i++;while(j<last-1&&z>=axis[j+1])j++;const k=i+','+j;if(!points.has(k))points.set(k,[]);points.get(k).push(q);}
- let maxLand=0,maxShallow=0,maxAll=0,maxSourceJump=0,maxSeamClosureError=0,maxCoarse=0,measured=0,refined=0,worst=null;const seams=new Map(),walls=[],fine=new Set();
+ let maxLand=0,maxShallow=0,maxAll=0,maxSourceJump=0,maxSeamClosureError=0,maxCoarse=0,measured=0,refined=0,worst=null;const seams=new Map(),walls=[],fine=new Map(),holdouts=new Map();let holdoutCount=0,holdoutLandMax=0,holdoutShallowMax=0,holdoutLandCount=0,holdoutShallowCount=0,holdoutWorst=null,extraFine=0;
  // Classify before emitting tiles so both sides choose identical edge
  // resolution. Only coastal tiles and their direct neighbors get denser data.
  for(let j=first;j<last;j++)for(let i=first;i<last;i++){
   const x0=axis[i],z0=axis[j],x1=axis[i+1],z1=axis[j+1];if(x0>=-1280&&x1<=1280&&z0>=-1280&&z1<=1280)continue;
   let coastal=(points.get(i+','+j)??[]).some(q=>q[2]>-4);
   for(let b=0;b<=32&&!coastal;b++)for(let a=0;a<=32;a++)if(source(x0+(x1-x0)*a/32,z0+(z1-z0)*b/32)>-4){coastal=true;break;}
-  if(coastal)fine.add(i+','+j);
+  if(coastal){
+   const key=i+','+j,bounds=[x0,z0,x1,z1],height=(a,b,R)=>{const x=x0+(x1-x0)*a/R,z=z0+(z1-z0)*b/R;return atFar(x,z)?farValue(i,j,a/R,b/R):source(x,z);};
+   const check=[],holdout=[];
+   // The first set selects mesh density; the second is never used to select
+   // it. Use real off-grid procedural source heights in both sets.
+   for(let b=0;b<48;b++)for(let a=0;a<48;a++){
+    const make=(u,v)=>{const x=x0+(x1-x0)*(a+u)/48,z=z0+(z1-z0)*(b+v)/48;return [x,z,d.sample(x,z)];};
+    const t=make(.23,.37),h=make(.71,.83);if(t[2]>=-1.4)check.push(t);if(h[2]>=-1.4)holdout.push(h);
+   }
+   holdouts.set(key,holdout);
+   const R=128,tile={bounds,resolution:R,edgeSteps:[R,R,R,R]},grid=new Float32Array((R+1)**2);
+   for(let b=0;b<=R;b++)for(let a=0;a<=R;a++)grid[b*(R+1)+a]=height(a,b,R);
+   const mesh=meshData(tile,grid,R);
+   const difficult=[...check,...(points.get(key)??[]).filter(v=>v[2]>=-1.4)].some(([x,z,y])=>{const h=meshHeight(mesh,tile,R,x,z);return h===null||Math.abs(h-y)>.08;});
+   fine.set(key,difficult?256:128);if(difficult)extraFine++;
+  }
  }
  const wallTriangle=(a,b,c)=>{const d=Math.hypot(...a.map((v,k)=>v-b[k])),e=Math.hypot(...a.map((v,k)=>v-c[k]));if(d>1e-7&&e>1e-7)walls.push(...a,...b,...c,...c,...b,...a);};
  const wallSegment=(a,b)=>{const [x0,z0,h0,g0]=a,[x1,z1,h1,g1]=b,d0=h0-g0,d1=h1-g1;
@@ -45,9 +60,9 @@ export function prepareOuterRender(d,far,inner,sourceSha256,oracle,out){
   if(x0>=-1280&&x1<=1280&&z0>=-1280&&z1<=1280)continue;
   const coord=(a,b,R)=>[x0+(x1-x0)*a/R,z0+(z1-z0)*b/R];
   const height=(a,b,R)=>{const [x,z]=coord(a,b,R);return atFar(x,z)?farValue(i,j,a/R,b/R):source(x,z);};
-  const detail=fine.has(i+','+j)?128:32,edgeSteps=[[i,j-1],[i+1,j],[i,j+1],[i-1,j]].map(([a,b])=>detail===128||fine.has(a+','+b)?128:32),R=Math.max(detail,...edgeSteps),grid=new Float32Array((R+1)**2);
+  const detail=fine.get(i+','+j)??32,edgeSteps=[[i,j-1],[i+1,j],[i,j+1],[i-1,j]].map(([a,b])=>Math.max(detail,fine.get(a+','+b)??32)),R=Math.max(detail,...edgeSteps),grid=new Float32Array((R+1)**2);
   for(let b=0;b<=R;b++)for(let a=0;a<=R;a++){const h=height(a,b,R);assert(Number.isFinite(h));grid[b*(R+1)+a]=h;}
-  const probe=points.get(i+','+j)??[];if(detail===128)refined++;
+  const probe=points.get(i+','+j)??[];if(detail>32)refined++;
   const tile={id:i+','+j,bounds:[x0,z0,x1,z1],resolution:R,detail,edgeSteps,offset,normalOffset:offset+grid.length};
   const sides=[(q,B)=>[q,0],(q,B)=>[B,q],(q,B)=>[B-q,B],(q,B)=>[0,B-q]],normals=[];
   for(let side=0;side<4;side++){const B=edgeSteps[side],edge=[];for(let q=0;q<=B;q++){
@@ -58,10 +73,11 @@ export function prepareOuterRender(d,far,inner,sourceSha256,oracle,out){
   const near=meshData(tile,grid,detail),coarse=meshData(tile,grid,4);
   for(let k=0;k<near.edges.length;k++)for(let c=0;c<3;c++)assert.equal(near.positions[near.edges[k]*3+c],coarse.positions[coarse.edges[k]*3+c]);
   for(const [x,z,y] of probe){const h=meshHeight(near,tile,detail,x,z),hc=meshHeight(coarse,tile,4,x,z);assert(h!==null&&hc!==null,'outer mesh coverage '+tile.id+' '+x+','+z);const e=Math.abs(h-y);measured++;if(e>maxAll){maxAll=e;worst={x,z,expected:y,actual:h,tile:tile.id};}if(y>=0)maxLand=Math.max(maxLand,e);if(y>=-1.4&&y<0)maxShallow=Math.max(maxShallow,e);maxCoarse=Math.max(maxCoarse,Math.abs(hc-y));}
+  for(const [x,z,y] of holdouts.get(tile.id)??[]){const h=meshHeight(near,tile,detail,x,z);assert(h!==null,'outer holdout coverage');const e=Math.abs(h-y);holdoutCount++;if(y>=0){holdoutLandCount++;if(e>holdoutLandMax){holdoutLandMax=e;holdoutWorst={x,z,expected:y,actual:h,tile:tile.id};}}else{holdoutShallowCount++;holdoutShallowMax=Math.max(holdoutShallowMax,e);}}
   const norm=Float32Array.from(normals);parts.push(Buffer.from(grid.buffer),Buffer.from(norm.buffer));tiles.push(tile);offset+=grid.length+norm.length;
  }
  assert.equal(measured,oracle.length);const wallData=Float32Array.from(walls);parts.push(Buffer.from(wallData.buffer));const bytes=Buffer.concat(parts),retained=clipFar(far.positions,far.indices,extent);
- const meta={version:2,sourceSha256,extent,edge:B,tiles,seamOffset:offset,seamFloats:wallData.length,bytes:bytes.length,sha256:hash(bytes),farTriangles:retained.length/3,diagnostics:{probes:measured,refined,maxAll,maxLand,maxShallow,maxSourceJump,maxSeamClosureError,maxCoarse,worst,edgeVertices:seams.size,seamTriangles:wallData.length/9}};
+ const meta={version:2,sourceSha256,extent,edge:B,tiles,seamOffset:offset,seamFloats:wallData.length,bytes:bytes.length,sha256:hash(bytes),farTriangles:retained.length/3,diagnostics:{probes:measured,refined,maxAll,maxLand,maxShallow,maxSourceJump,maxSeamClosureError,maxCoarse,worst,edgeVertices:seams.size,seamTriangles:wallData.length/9,extraFine,holdoutCount,holdoutLandCount,holdoutShallowCount,holdoutLandMax,holdoutShallowMax,holdoutWorst}};
  const raw=JSON.stringify(meta);writeFileSync(new URL('outer-render.json',out),raw);writeFileSync(new URL('outer-render.f32',out),bytes);
  console.log('OUTER_RENDER_SOURCE_LOD',JSON.stringify({...meta.diagnostics,tiles:tiles.length,extent,bytes:bytes.length,farTriangles:meta.farTriangles}));
  return {manifestSha256:hash(raw),sha256:meta.sha256,bytes:bytes.length,extent,tiles:tiles.length,farTriangles:meta.farTriangles,diagnostics:meta.diagnostics};
