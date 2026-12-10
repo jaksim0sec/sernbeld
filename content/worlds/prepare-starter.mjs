@@ -23,6 +23,29 @@ const root=new URL('../../',import.meta.url),base=new URL('native/shared-runtime
 const read=p=>readFileSync(new URL(p,root),'utf8'),hash=x=>createHash('sha256').update(x).digest('hex'),mm=x=>Math.round(x*1000);
 const cut=(s,a,b)=>{const i=s.indexOf(a),j=s.indexOf(b,i);assert(i>=0&&j>i,a);return s.slice(i,j);};
 const game=read('src/gameplay/gameplay.part.js');
+// Exact source rock placement export. Keep the raw local vertex stream so
+// the source's world-space degeneracy filter is applied after transformation.
+const compactRockData=new Function('rocks',[
+ read('src/vendor/three-gltf.part.js'),read('src/world/region.part.js'),
+ cut(game,'function rockGeometry(','var Rocks = class'),
+ cut(game,'function renderedCollisionTriangles(','function labProfileGeometry('),
+ `const geometries=Array.from({length:4},(_,i)=>rockGeometry(101+i*17));
+ const prototypes=geometries.map(g=>{const p=g.attributes.position,index=g.index,n=index?index.count:p.count,out=[];for(let i=0;i<n;i++){const k=index?index.getX(i):i;out.push(p.getX(k),p.getY(k),p.getZ(k));}return out;});
+ const instances=[];let triangles=0;
+ for(const [i,r] of rocks.entries())if(r.s>.8){
+  const m=rockInstanceMatrix(r,new Matrix4());for(let k=0;k<16;k++)m.elements[k]=Math.fround(m.elements[k]);
+  const e=Array.from(m.elements),p=prototypes[r.v],actual=renderedCollisionTriangles(geometries[r.v],m),reconstructed=[];
+  for(let k=0;k<p.length;k+=9){
+   const t=[0,3,6].map(j=>{const x=p[k+j],y=p[k+j+1],z=p[k+j+2];return [e[0]*x+e[4]*y+e[8]*z+e[12],e[1]*x+e[5]*y+e[9]*z+e[13],e[2]*x+e[6]*y+e[10]*z+e[14]];});
+   const [a,b,c]=t,u=b.map((v,j)=>v-a[j]),v=c.map((q,j)=>q-a[j]);
+   if(Math.hypot(u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0])>=1e-9)reconstructed.push(t);
+  }
+  if(JSON.stringify(actual)!==JSON.stringify(reconstructed))throw Error('Source rock triangle mismatch '+i);
+  instances.push({sourceIndex:i,variant:r.v,matrix:e,placement:r,triangles:actual.length});triangles+=actual.length;
+ }
+ for(const g of geometries)g.dispose();
+ return {version:1,policy:'source Float32 instance matrix; world-space degenerate triangles excluded; support/mantle/climb',prototypes,instances,triangles};`
+].join('\n'));
 const load=new Function('requestAnimationFrame','createPlayerStats','DODGE','dodgeSpeed','followYawRate','framingYawRate','yawToward','createRuntimeCollisionBridge','createStarterRegion','stageWorldLocation','PAINTERLY_GLSL','PAINTERLY_WATER_GLSL','PAINTERLY_PROFILES','createPainterlyEnvironment','townV14Excludes',[
  read('src/vendor/three-gltf.part.js'),read('src/world/region.part.js'),read('src/world/terrain-patch.part.js'),read('src/world/terrain-runtime.part.js'),
  read('src/render/world-render.part.js').replace(/^import .*\n/,''),
@@ -238,7 +261,8 @@ if(town){
  assert(cylinders.length>100&&cylinders.length<=30000);
  // Small original rocks are decorative (s<=.8). Defer collidable rocks until
  // exact transformed triangles are registered; no misleading collision proxy.
- const allRockCount=nature.rocks.length;nature.rocks=nature.rocks.filter(r=>r.s<=.8);
+ const allRockCount=nature.rocks.length,rockCollision=compactRockData(nature.rocks);nature.rocks=nature.rocks.filter(r=>r.s<=.8);
+ assert.equal(rockCollision.instances.length,allRockCount-nature.rocks.length);assert(rockCollision.triangles>0);
  const natureBytes=JSON.stringify(nature),natureRows=cylinders.map(c=>c.join(' ')),natureHash=hash(natureRows.join('\n'));
  const {heights:boundedHeights,...townMeta}=data;
  const regionMeta={...townMeta,version:13,source:'full original World.H grid + registered town',origin:regionOrigin,size:n,nx:n,nz:n,water:regionWater,
@@ -253,6 +277,9 @@ if(town){
  writeFileSync(new URL('scene.json',regionOut),JSON.stringify({...regionMeta,identity:regionId},null,2));
  writeFileSync(new URL('river-reference.json',regionOut),JSON.stringify(river.samples));
  writeFileSync(new URL('nature.json',regionOut),natureBytes);
+ // Staged collision content only: not part of the active scene or save identity.
+ const rockBytes=JSON.stringify(rockCollision);writeFileSync(new URL('rock-collision.json',regionOut),rockBytes);
+ console.log('PASS compact source rock triangle reconstruction',JSON.stringify({instances:rockCollision.instances.length,triangles:rockCollision.triangles,bytes:Buffer.byteLength(rockBytes),sha256:hash(rockBytes)}));
  console.log('PASS source vegetation registration',JSON.stringify(regionMeta.nature));
  console.log('PASS source river ribbon export',river.faces.length,'triangles',riverHash);
  console.log('PASS full source grid registration export',n*n,'samples',regionMeta.terrainSha256);
