@@ -4,7 +4,7 @@
 // are new. Physics and camera authority remain outside this adapter.
 import {sampleBodySupport,bodySupportCorrection,smoothLocomotionHeight,transitionBodyHeight,groundFootCorrection,anticipateFootStep,footTreadSupport,continueFootTreadTarget,footSoleOffsets,groundIKWeight,groundLegDistance,gaitSupportWeight,groundGaitTarget,hingeSignedAngle,solveGroundHinge} from './src/entities/character/studio-integration.js';
 import {pivotFootTarget} from './src/entities/character/schoolyard-motion.js';
-import {poseSurfaceHand,fitSurfaceHandReach,guideSurfacePole,surfaceHandTarget} from './src/entities/character/avatar-motion.js';
+import {poseSurfaceHand,fitSurfaceHandReach,guideSurfacePole,surfaceHandTarget,clampArmReach} from './src/entities/character/avatar-motion.js';
 const clamp01=x=>Math.max(0,Math.min(1,x));
 const phase=(from,to,t)=>{const u=clamp01((t-from)/(to-from));return u*u*(3-2*u);};
 const traversalEase=phase;
@@ -66,14 +66,33 @@ export function decodePoseAction(T,v){
  action.key=JSON.stringify([v[0],v[71],...v.slice(9,15),moving]);
  return action;
 }
-export function createSourcePose(T,actor,host,player){
+// Experimental bounded translation: visual rig only, never authority.
+export function trialContactTranslation(T,constraints,previous,dt){
+ const radius=.08,margin=.006,offset=new T.Vector3(),zero=new T.Vector3();
+ const wrists=constraints.filter(c=>c.wrist);
+ if(!wrists.length)return offset;
+ const violation=(c,p)=>Math.max(0,c.delta.clone().sub(p).length()-c.reach);
+ const maxError=p=>Math.max(0,...wrists.map(c=>violation(c,p)));
+ const base=maxError(offset);
+ if(base<=margin)return zero;
+ const balls=constraints.map(c=>({...c,limit:c.wrist?Math.max(c.reach-margin,c.delta.length()-(base-margin)):Math.max(c.reach,c.delta.length())}));
+ for(let pass=0;pass<24;pass++)for(const c of balls){
+   const d=c.delta.clone().sub(offset),l=d.length();
+   if(l>c.limit)offset.addScaledVector(d,1-c.limit/l);
+   offset.clampLength(0,radius);
+ }
+ const candidate=previous.clone().add(offset.clone().sub(previous).clampLength(0,dt*3.6));
+ if(maxError(candidate)>=base-1e-6||constraints.some(c=>violation(c,candidate)>violation(c,zero)+1e-5))return zero;
+ return candidate;
+}
+export function createSourcePose(T,actor,host,player,{reachTrial=false}={}){
  const groundSurface=(x,z,y)=>host.floor(x,z,y+.48);
  const wrap=angle=>Math.atan2(Math.sin(angle),Math.cos(angle));
  const upAxis=new T.Vector3(0,1,0);
  let anchors=null,bodyYaw=0,gaitSpeed=0,bodyY=null,bodyRootY=null,bodyGrounded=false,bodyVelocity=0,visualY=null;
  let lastTraversal=null,traversalTurnFrom=0,poseBlend=null,surfaceMotion=null,legLean=0,legDrop=0,legLeanFrom=0,legDropFrom=0;
  const priorPoseRoot=new T.Vector3(),blendRoot=new T.Vector3(),reachOffset=new T.Vector3(),reachDelta=new T.Vector3(),displacement=new T.Vector3();
- let initialized=false;
+ let initialized=false;const contactTrialOffset=new T.Vector3();let trialMaxShift=0;
   function bodyAnchors(){
   if(anchors)return anchors;
   const pivot=id=>new T.Vector3(...actor.data.bones.find(b=>b.id===id).pivot).multiplyScalar(actor.units/1428).add(actor.model.position);
@@ -441,6 +460,24 @@ export function createSourcePose(T,actor,host,player){
   actor.group.position.add(reachOffset);
   actor.group.updateWorldMatrix(true,false);
   fitTraversalLegs(limbs,legAcross,t,dt);
+  if(reachTrial&&kind==='climb'){
+   const scale=actor.units*actor.group.scale.x,constraints=[];
+   for(const h of limbs){
+    const {i,side,hand,foot,palm,fingers}=h;
+    if(hand&&(i!==action.moving||t>=.56)){
+     const delta=surfaceHandTarget(T,actor,side,palm,hand.normal,fingers).wrist.sub(actor.B['upper_arm_'+side].getWorldPosition(new T.Vector3()));
+     const l1=actor.B['forearm_'+side].position.length()*scale,l2=actor.B['hand_'+side].position.length()*scale;
+     constraints.push({wrist:true,delta,reach:clampArmReach(l1,l2,Infinity)});
+    }
+    if(foot&&h.footWeight>=.99){
+     const toes=upAxis.clone().addScaledVector(foot.normal,-foot.normal.y).normalize();
+     const delta=foot.point.clone().addScaledVector(foot.normal,.115).addScaledVector(toes,-.026).sub(actor.B['thigh_'+side].getWorldPosition(new T.Vector3()));
+     constraints.push({wrist:false,delta,reach:(actor.B['shin_'+side].position.length()+actor.B['foot_'+side].position.length())*scale-.001});
+    }
+   }
+   contactTrialOffset.copy(trialContactTranslation(T,constraints,contactTrialOffset,dt));
+   trialMaxShift=Math.max(trialMaxShift,contactTrialOffset.length());actor.group.position.add(contactTrialOffset);actor.group.updateWorldMatrix(true,false);
+  }else contactTrialOffset.set(0,0,0);
   for(const {i,side,sign,hand,foot,handWeight,footWeight,fingers,palm,pole} of limbs){
    if(hand){
     actor.grip(side,.055+.095*Number(hand.lip??0));
@@ -512,7 +549,7 @@ export function createSourcePose(T,actor,host,player){
  }
 
  function reset(){
-  initialized=false;lastTraversal=null;poseBlend=null;bodyY=bodyRootY=visualY=null;bodyGrounded=false;bodyVelocity=0;gaitSpeed=0;turnFeet={};gaitFeet={};treadFeet={};
+  initialized=false;contactTrialOffset.set(0,0,0);trialMaxShift=0;lastTraversal=null;poseBlend=null;bodyY=bodyRootY=visualY=null;bodyGrounded=false;bodyVelocity=0;gaitSpeed=0;turnFeet={};gaitFeet={};treadFeet={};
  }
  function update(state,previous,alpha,dt,yaw,animate){
   const root=new T.Vector3(...state.slice(0,3)),action=decodePoseAction(T,state[12]?host.poseAction():null);
@@ -538,7 +575,7 @@ export function createSourcePose(T,actor,host,player){
   let contacts=0,wristGap=0,plantedHands=0;
   if(action){
    const yaw=Math.atan2(-action.surface.nx,-action.surface.nz);
-   if(!lastTraversal){surfaceMotion={left:{arm:{},leg:{}},right:{arm:{},leg:{}}};reachOffset.set(0,0,0);legLean=legDrop=0;}
+   if(!lastTraversal){surfaceMotion={left:{arm:{},leg:{}},right:{arm:{},leg:{}}};reachOffset.set(0,0,0);contactTrialOffset.set(0,0,0);legLean=legDrop=0;}
    if(action.key!==lastTraversal?.key){traversalTurnFrom=lastTraversal?bodyYaw:yaw;legLeanFrom=legLean;legDropFrom=legDrop;}
    bodyYaw=yaw+wrap(traversalTurnFrom-yaw)*(1-phase(0,.44,action.t));
    lastTraversal=action;gaitSpeed=0;bodyY=null;bodyGrounded=false;bodyVelocity=0;turnFeet={};gaitFeet={};treadFeet={};
@@ -581,7 +618,7 @@ export function createSourcePose(T,actor,host,player){
    blendTraversalBoundary(dt,root);
   }
   actor.group.updateWorldMatrix(true,false);
-  return {yaw:bodyYaw,contacts,wristGap,plantedHands,visualY:actor.group.position.y,renderY:root.y,tilt:action?.tilt??0,kind:action?.kind??''};
+  return {yaw:bodyYaw,contacts,wristGap,plantedHands,trialMaxShift,visualY:actor.group.position.y,renderY:root.y,tilt:action?.tilt??0,kind:action?.kind??''};
  }
  return {update,reset};
 }

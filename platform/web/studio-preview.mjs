@@ -8,7 +8,7 @@ import {traversalBase,mantleVisualY} from './traversal-pose.mjs';
 import {createSourcePose} from './source-pose.mjs';
 import {animatePlayer,poseSurfaceHand,fitSurfaceHandReach} from './src/entities/character/avatar-motion.js';
 let geometryFactory;
-export async function openStudioPreview(T,scene,host,{profile,scale=1,resident=false}={}){
+export async function openStudioPreview(T,scene,host,{profile,scale=1,resident=false,reachTrial=false}={}){
  if(!geometryFactory)geometryFactory=Promise.all([loadStudioSource(),loadStudioLod()]).then(([source,lod])=>{if(lod)source.lod=lod;return createStudioGeometry(source);});
  const actor=createStudioModel(T,await geometryFactory,profile??normalizeStudioCharacter(),{clothing:true,scale});
  if(actor.bones.length!==47||!actor.clothing.getEquipped('top')||!actor.clothing.getEquipped('pants')){actor.dispose();throw Error('Original clothed Studio rig unavailable');}
@@ -32,7 +32,7 @@ export async function openStudioPreview(T,scene,host,{profile,scale=1,resident=f
    const orient=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(new T.Vector3().crossVectors(h.normal,fingers).normalize(),h.normal,fingers));foot.quaternion.slerp(foot.parent.getWorldQuaternion(new T.Quaternion()).invert().multiply(orient),h.weight);foot.updateWorldMatrix(false,true);}
  }
  const player={pos:new T.Vector3(),vel:{x:0,y:0,z:0},onGround:true,swimming:false,pitch:0,yaw:0,keyboardSteering:false,slide:null,stepRise:0};
- const sourcePose=createSourcePose(T,actor,host,player);let diagnostics={};
+ const sourcePose=createSourcePose(T,actor,host,player,{reachTrial});let diagnostics={};
  return {actor,get contactCount(){return contactCount;},get diagnostics(){return diagnostics;},reset(){previous=null;sourcePose.reset();},update(state,dt,swing=null,face=null,previousSim=null,alpha=1){
    contactCount=0;
    const speed=Math.hypot(state[5],state[7]);dt=Math.max(0,Math.min(.05,dt));

@@ -140,7 +140,13 @@ jobs:
           node native/shared-runtime/build/authority-wasm/authority_rig_fixture.js native/shared-runtime/build/authority-rig
       - id: packed-preview
         run: node platform/web/pack.mjs
-      - run: node tests/shared-runtime/source-rig-conformance.mjs
+      - name: Original selected contact gate
+        run: |
+          set -o pipefail
+          node tests/shared-runtime/source-rig-conformance.mjs | tee "$RUNNER_TEMP/sb-rig-baseline.txt"
+      - name: Experimental bounded contact correction A/B
+        if: ${{ !cancelled() && steps.packed-preview.outcome == 'success' }}
+        run: SB_RIG_BASELINE="$RUNNER_TEMP/sb-rig-baseline.txt" node tests/shared-runtime/source-rig-conformance.mjs --reach-trial
       - name: Real Chromium preview smoke
         # Keep independent host input/interaction evidence even when the
         # pre-existing source-rig contact gate fails. The job remains failed.

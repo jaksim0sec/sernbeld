@@ -35,6 +35,24 @@ try{
  await page.screenshot({path:resolve(build,'authority-region-outer.png'),timeout:90000});
  await load(home);await wait(({x,z,e})=>{const d=document.querySelector('#status').dataset;return d.message==='Restored'&&Math.hypot(+d.x-x,+d.z-z)<.2&&+d.outerNear===0&&+d.outerEvictions>e;},{x:homePos[0],z:homePos[2],e:crossed.outerEvictions});
  const evicted=await state();await load(saved);await wait(({x,z,n})=>{const d=document.querySelector('#status').dataset;return d.message==='Restored'&&+d.x>1280&&Math.abs(+d.z-z)<.2&&+d.outerNearDraws>0&&+d.outerLoads>n;},{x:crossed.x,z:crossed.z,n:evicted.outerLoads});
- const reloaded=await state();assert.deepEqual(await page.evaluate(keys=>Object.fromEntries(keys.map(k=>[k,localStorage.getItem(k)])),Object.keys(old)),old);assert.equal(errors.length,0,errors.join('\n'));
+ const reloaded=await state();
+ // Measure a real playable high-detail land position, not just the coast.
+ const terrain=JSON.parse(read('region-outer/outer-render.json'));
+ const dense=terrain.tiles.filter(t=>t.detail>=256);assert(dense.length>0);
+ const probes=terrain.holdoutProbes.filter(([x,z,y])=>y>=0&&Math.abs(x)<=1499&&Math.abs(z)<=1499&&dense.some(t=>x>=t.bounds[0]&&x<=t.bounds[2]&&z>=t.bounds[1]&&z<=t.bounds[3]));
+ assert(probes.length>0,'No playable high-detail land probe');
+ const cost=([x,z])=>terrain.tiles.filter(t=>Math.hypot(Math.max(0,t.bounds[0]-x,x-t.bounds[2]),Math.max(0,t.bounds[1]-z,z-t.bounds[3]))<110).reduce((n,t)=>n+2*t.detail*t.detail,0);
+ const [hotX,hotZ]=probes.reduce((a,b)=>cost(b)>cost(a)?b:a);
+ const hotLines=scene.split('\n');hotLines[4+meta.water.length]=[Math.round(hotX*1000),Math.round(hotZ*1000),0,1].join(' ');
+ const hotHost=await open(hotLines.join('\n'));let hotSave,hotPos;
+ try{for(let i=0;i<240;i++)hotHost.step(0,0);hotSave=hotHost.save();hotPos=hotHost.state();assert(Math.hypot(hotPos[0]-hotX,hotPos[2]-hotZ)<.5);}finally{hotHost.close();}
+ await load(home);await wait(()=>+document.querySelector('#status').dataset.outerNear===0);
+ await load(hotSave);await wait(({x,z})=>{const d=document.querySelector('#status').dataset;return d.message==='Restored'&&Math.hypot(+d.x-x,+d.z-z)<.5&&+d.outerNearDraws>0;},{x:hotPos[0],z:hotPos[2]});
+ const hot=await state();assert(hot.outerTriangles>crossed.outerTriangles,'High-detail residency was not exercised');
+ const frameMs=await page.evaluate(()=>new Promise(resolve=>{const values=[];let last;function tick(now){if(last!==undefined)values.push(now-last);last=now;if(values.length===12)resolve(values);else requestAnimationFrame(tick);}requestAnimationFrame(tick);}));
+ assert(frameMs.every(t=>Number.isFinite(t)&&t>0));
+ console.log('OUTER_DENSE_BROWSER_COST',JSON.stringify({hotX,hotZ,estimatedNearTriangles:cost([hotX,hotZ]),hot,frameMs,packedBytes:terrain.bytes}));
+ await load(home);await wait(()=>+document.querySelector('#status').dataset.outerNear===0);const afterHot=await state();assert(afterHot.outerEvictions>hot.outerEvictions);
+ assert.deepEqual(await page.evaluate(keys=>Object.fromEntries(keys.map(k=>[k,localStorage.getItem(k)])),Object.keys(old)),old);assert.equal(errors.length,0,errors.join('\n'));
  console.log('PASS actual packaged outer crossing, original shader draw, LOD eviction/reload, independent saves and source kit',JSON.stringify({start,crossed,evicted,reloaded}));
 }catch(e){console.error('OUTER_BROWSER_GATE_FAIL',e);throw e;}finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
