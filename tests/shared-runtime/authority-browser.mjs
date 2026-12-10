@@ -335,6 +335,11 @@ page.on('pageerror',e=>errors.push(e.message));
   await page.getByRole('button',{name:'Load',exact:true}).click();
   try{await page.waitForFunction(id=>{const d=document.querySelector('#status').dataset;return d.ready==='true'&&Number(d.residents)>0&&Number(d.nearby)===id&&Number(d.interior)>0&&d.detailResident==='1'&&Number(d.chunks)>0;},smith.id,{timeout:90000});}
   catch(e){console.error('Near-resident runtime state',JSON.stringify(await state()),await status.textContent(),errors);throw e;}
+  // Keep the baseline eviction fixture separate from the promoted kit.
+  await page.goto('http://127.0.0.1:'+server.address().port+'/?scene=town&kit=baseline');
+  await page.waitForFunction(()=>document.querySelector('#status').dataset.ready==='true',{},{timeout:120000});
+  await page.evaluate(save=>localStorage.setItem('sernbeld.authority.preview.v1.town.v9',save),fixture);
+  await page.locator('#load').click();
   // Exercise real render eviction/reload. Select an existing source
   // target far enough that at least one smith-side chunk becomes unwanted.
   const readIds=()=>status.evaluate(e=>(e.dataset.chunkIds||'').split(',').filter(Boolean));

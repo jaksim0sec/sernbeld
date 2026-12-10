@@ -3,7 +3,7 @@
 export async function createRegionTerrain(T,model,sceneText,meta,far,createCoarseNode=null){
  const rows=sceneText.split('\n',3),header=rows[0].split(' '),grid=rows[1].split(' ').map(Number);
  const [ox,oz,mmCell,nx,nz]=grid;
- if(header[0]!=='SBSCENE13'||header[1]!==meta.identity||nx!==1025||nz!==1025||mmCell!==2500||
+ if(header[0]!==(meta.version===14?'SBSCENE14':'SBSCENE13')||header[1]!==meta.identity||nx!==1025||nz!==1025||mmCell!==2500||
     ox!==meta.origin[0]||oz!==meta.origin[1]||nx!==meta.nx||nz!==meta.nz)throw Error('Full grid identity mismatch');
  const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(rows[2]))),b=>b.toString(16).padStart(2,'0')).join('');
  if(digest!==meta.terrainSha256)throw Error('Full-grid terrain digest mismatch');

@@ -1,5 +1,6 @@
 // Reuse the source environment shaders verbatim on the registered C++ world.
 // No new physics, independently advancing clock, or change to the approved lab.
+import {openOuterTerrain,clipFar} from './outer-terrain.mjs';
 import {createTownLightPool} from './src/world/town-v14.js';
 import {PAINTERLY_GLSL,PAINTERLY_WATER_GLSL,PAINTERLY_PROFILES,createPainterlyEnvironment} from './src/render/materials/painterly-standard.js';
 function cut(s,a,b){
@@ -63,17 +64,20 @@ export async function openWorldPresentation(T,scene,renderer,camera,model,host,c
  const [x,z]=world.origin.map(v=>v/1000),nx=world.nx??world.size,nz=world.nz??world.size,cell=world.cell/1000;
  const w=(nx-1)*cell,d=(nz-1)*cell;
  ocean.scale.set(w,1,d);ocean.position.set(x+w/2,meta.config.seaLevel,z+d/2);scene.add(ocean);
- let farRing=null,farTriangles=0;
- if(world.version===13){
+ let farRing=null,farTriangles=0,outer=null;
+ if(world.version===13||world.version===14){
   const b=await bytes('far-ring.bin'),v=new DataView(b),count=v.getUint32(8,true),indices=v.getUint32(12,true);
   if(new TextDecoder().decode(b.slice(0,6))!=='SBFAR1'||count!==meta.farRing.vertices||indices!==meta.farRing.triangles*3||b.byteLength!==16+(count*6+indices)*4)throw Error('Invalid source far-ring geometry');
   const pos=new Float32Array(count*3),normal=new Float32Array(count*3),idx=new Uint32Array(indices);let at=16;
   for(const a of [pos,normal])for(let i=0;i<a.length;i++,at+=4){a[i]=v.getFloat32(at,true);if(!Number.isFinite(a[i]))throw Error('Invalid far-ring vertex');}
   for(let i=0;i<idx.length;i++,at+=4){idx[i]=v.getUint32(at,true);if(idx[i]>=count)throw Error('Invalid far-ring index');}
-  const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pos,3));g.setAttribute('normal',new T.BufferAttribute(normal,3));g.setIndex(new T.BufferAttribute(idx,1));g.computeBoundingSphere();
-  farRing=new T.Mesh(g,terrainMaterial);farRing.name='original-far-ring';farRing.matrixAutoUpdate=false;scene.add(farRing);farTriangles=indices/3;
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pos,3));g.setAttribute('normal',new T.BufferAttribute(normal,3));const drawIndices=world.version===14?clipFar(pos,idx,world.outer.render.extent):idx;
+   if(world.version===14&&drawIndices.length/3!==world.outer.render.farTriangles)throw Error('Outer far cut registration');
+   g.setIndex(new T.BufferAttribute(drawIndices,1));g.computeBoundingSphere();
+  farRing=new T.Mesh(g,terrainMaterial);farRing.name='original-far-ring';farRing.matrixAutoUpdate=false;scene.add(farRing);farTriangles=drawIndices.length/3;
   ocean.scale.set(40000,1,40000);ocean.position.set(0,meta.config.seaLevel,0);
  }
+ if(world.version===14)outer=await openOuterTerrain(T,scene,terrainMaterial,content,world,checked,camera);
  const rivers=world.riverPaths?.length?api.makeRivers():null;if(rivers)scene.add(rivers);
  let riverMeshCount=0;rivers?.traverse(o=>{if(o.isMesh)riverMeshCount++;});
  // Original instance/LOD classes, textures, grass coverage and materials.
@@ -142,7 +146,7 @@ export async function openWorldPresentation(T,scene,renderer,camera,model,host,c
  // Time is derived from the C++ schedule clock (60 ticks/minute). Restore
  // and pause therefore cannot make environment and NPC time diverge.
  function update(p,yaw,chunkCount){
-  highlandDraws=0;
+  highlandDraws=0;outer?.update(p);
   const tick=p[3];clock.hour=(8+tick/3600)%24;clock.day=1+Math.floor((8+tick/3600)/24);clock.apply();shared.uTime.value=tick/60;
   sky.position.copy(camera.position);
   sun.intensity=.15+.85*shared.uDay.value;hemisphere.intensity=.18+.67*shared.uDay.value;
@@ -171,8 +175,8 @@ export async function openWorldPresentation(T,scene,renderer,camera,model,host,c
   }
   lastChunk=chunkCount;lastTick=tick;
  }
- return {mark,update,attachTown,createCoarseNode(h){api.setNodeHeights(Float64Array.from(h,v=>v/1000));return (size,x,z)=>{const g=api.buildNodeGeometry(size,x,z);g.setIndex(g.index.clone());return g;};},get farTriangles(){return farTriangles;},get lights(){return slots.filter(l=>l.intensity>0).length;},get lightSources(){return candidates.length;},get hour(){return clock.hour;},get day(){return shared.uDay.value;},get textures(){return 6;},get riverMeshes(){return riverMeshCount;},get treeCount(){return nature?.trees.length??0;},get nearTrees(){return forest?.nearCount??0;},get rockCount(){return nature?.rocks.length??0;},get highlandParts(){return highland?.parts.length??0;},get highlandMeshes(){return highlandMeshes;},get highlandDraws(){return highlandDraws;},get highlandMaterials(){return highlandMaterials?Object.keys(highlandMaterials).length:0;},get grassBatches(){return grass?.meshes.filter(m=>m.visible).length??0;},dispose(){
-  terrain.material=oldTerrainMaterial;terrainMaterial.dispose();sky.removeFromParent();sky.geometry.dispose();sky.material.dispose();
+ return {mark,update,attachTown,outer,createCoarseNode(h){api.setNodeHeights(Float64Array.from(h,v=>v/1000));return (size,x,z)=>{const g=api.buildNodeGeometry(size,x,z);g.setIndex(g.index.clone());return g;};},get farTriangles(){return farTriangles;},get lights(){return slots.filter(l=>l.intensity>0).length;},get lightSources(){return candidates.length;},get hour(){return clock.hour;},get day(){return shared.uDay.value;},get textures(){return 6;},get riverMeshes(){return riverMeshCount;},get treeCount(){return nature?.trees.length??0;},get nearTrees(){return forest?.nearCount??0;},get rockCount(){return nature?.rocks.length??0;},get highlandParts(){return highland?.parts.length??0;},get highlandMeshes(){return highlandMeshes;},get highlandDraws(){return highlandDraws;},get highlandMaterials(){return highlandMaterials?Object.keys(highlandMaterials).length:0;},get grassBatches(){return grass?.meshes.filter(m=>m.visible).length??0;},dispose(){
+  outer?.dispose();terrain.material=oldTerrainMaterial;terrainMaterial.dispose();sky.removeFromParent();sky.geometry.dispose();sky.material.dispose();
   ocean.removeFromParent();ocean.geometry.dispose();ocean.material.dispose();if(farRing){farRing.removeFromParent();farRing.geometry.dispose();}
   if(rivers){const materials=new Set(),textures=new Set();rivers.traverse(o=>{o.geometry?.dispose();if(o.material){materials.add(o.material);if(o.material.map)textures.add(o.material.map);}});for(const m of materials)m.dispose();for(const t of textures)t.dispose();rivers.removeFromParent();}
   if(highlandRoot){highlandRoot.traverse(o=>{o.geometry?.dispose();});for(const m of Object.values(highlandMaterials))m.dispose();highlandRoot.removeFromParent();}
