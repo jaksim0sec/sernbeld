@@ -1,5 +1,7 @@
 #include "game/application/session.hpp"
 #include "game/world/surfaces.hpp"
+#include "game/world/outer_source.hpp"
+#include <chrono>
 #include "game/world/world_collision.hpp"
 #include "game/character/camera.hpp"
 #include "game/character/limb_ik.hpp"
@@ -116,6 +118,18 @@ int main(int argc,char** argv) {
         CHECK(climbingRoutes>0&&restoredRoutes>0);
         std::cout<<"PASS original rock compact/expanded climbing and mid-action restore "<<climbingRoutes<<" routes "<<restoredRoutes<<" replayed\n";
         std::cout<<"PASS compact original rock native/WASM faces, support, contacts, camera and replay\n";
+    }
+    if(std::ifstream(std::string(argv[1])+"/region/outer-source.txt").good()){
+        sb::outer_source::Source outer;std::ifstream input(std::string(argv[1])+"/region/outer-source.txt");
+        CHECK(sb::outer_source::read(input,outer));
+        std::ifstream ref(std::string(argv[1])+"/region/outer-source-reference.txt");
+        double x,z,y,maxError=0,checksum=0,worstX=0,worstZ=0;std::size_t count=0;
+        std::vector<std::array<double,3>> probes;while(ref>>x>>z>>y)probes.push_back({x,z,y});CHECK(ref.eof()&&probes.size()>12000);
+        const auto started=std::chrono::steady_clock::now();
+        for(const auto& p:probes){CHECK(std::max(std::abs(p[0]),std::abs(p[1]))>1280);const auto h=outer.height(p[0],p[1]);CHECK(std::isfinite(h));const auto e=std::abs(h-p[2]);if(e>maxError){maxError=e;worstX=p[0];worstZ=p[1];}checksum+=h;++count;}
+        const auto us=std::chrono::duration<double,std::micro>(std::chrono::steady_clock::now()-started).count()/count;
+        std::cout<<"OUTER_SOURCE_PARITY probes "<<count<<" maxErrorM "<<maxError<<" worst "<<worstX<<","<<worstZ<<" meanQueryUs "<<us<<" checksum "<<checksum<<"\\n";
+        CHECK(maxError<.0005);std::cout<<"PASS exact procedural outer source candidate native/WASM\\n";
     }
     if(std::ifstream(std::string(argv[1])+"/region/roof-scene.txt").good()){
         Scene candidate;std::ifstream src(std::string(argv[1])+"/region/roof-scene.txt");std::string why;

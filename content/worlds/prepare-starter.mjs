@@ -67,7 +67,11 @@ const load=new Function('requestAnimationFrame','createPlayerStats','DODGE','dod
    return {paths:World.rivers,faces,samples,surfaceAt:water};
   }finally{fallMist=old;if(group){const materials=new Set();group.traverse(o=>{o.geometry?.dispose();if(o.material)materials.add(o.material);});for(const m of materials)m.dispose();}}};
  const farRingData=()=>{const material=new MeshBasicMaterial(),m=makeFarRing(material);try{const g=m.geometry;return {positions:g.attributes.position.array.slice(),normals:g.attributes.normal.array.slice(),indices:g.index.array.slice()};}finally{m.geometry.dispose();material.dispose();}};
- return {region,H:World.H,mask:World.mask,farRingData,n:GRID_N,cell:CFG.cell,half:CFG.half,sample:heightfieldTriangle,player:new Player(),riverData,natureData:()=>{const v=scatterVegetation(region),gt=region.landmarks.find(l=>l.kind==='great_tree');return {...v,greatTree:gt?{...gt,y:sample(gt.x,gt.z)-.5}:null,fields:region.vegetationDensityFields??[]};},presentation:{config:{...CFG},sun:World.sun.toArray(),height:World.heightTex.image.data,bake:World.bakeTex.image.data,bakeN:World.bakeTex.image.width}};};`
+ const outerSourceData=()=>{
+   const F=World.F,R=World.region,field=f=>f?{maxD:f.maxD,bbox:f.bbox,segs:f.segs,polys:f.polys,half:f.half,cell:f.cell,n:f.n}:null;
+   return {baseHeight:R.baseHeight,coast:field(F.coast),tiers:F.tiers.map(({t,f})=>({h:t.h,cliff:t.cliff,field:field(f)})),pads:F.pads.map(({p,f})=>({h:p.h,preserveHeight:!!p.preserveHeight,field:field(f)})),beach:field(F.beach),river:field(F.river),road:field(F.road),townRoad:field(F.townRoad),islands:[...R.islets,...R.farIslands],townBounds:BOUNDS,edit:Array.from({length:GRID_N},(_,i)=>{const q=i*CFG.cell-HALF;return [TerrainEdit.at(-HALF,q),TerrainEdit.at(HALF,q),TerrainEdit.at(q,-HALF),TerrainEdit.at(q,HALF)];})};
+  };
+  return {region,H:World.H,mask:World.mask,farRingData,outerSourceData,n:GRID_N,cell:CFG.cell,half:CFG.half,sample:heightfieldTriangle,player:new Player(),riverData,natureData:()=>{const v=scatterVegetation(region),gt=region.landmarks.find(l=>l.kind==='great_tree');return {...v,greatTree:gt?{...gt,y:sample(gt.x,gt.z)-.5}:null,fields:region.vegetationDensityFields??[]};},presentation:{config:{...CFG},sun:World.sun.toArray(),height:World.heightTex.image.data,bake:World.bakeTex.image.data,bakeN:World.bakeTex.image.width}};};`
 ].join('\n'));
 const d=await load(queueMicrotask,createPlayerStats,DODGE,dodgeSpeed,followYawRate,framingYawRate,yawToward,createRuntimeCollisionBridge,createStarterRegion,stageWorldLocation,PAINTERLY_GLSL,PAINTERLY_WATER_GLSL,PAINTERLY_PROFILES,createPainterlyEnvironment,townV14Excludes)();
 assert.equal(d.region.id,'sernbeld-starter');assert.equal(d.cell,2.5);
@@ -373,6 +377,33 @@ if(town){
  const outerMeta={version:1,sourceHalf:half,playableBound:outerHalf,cell:c,n:outerN,margin,outerCount,sha256:hash(outerBytes),innerSha256:regionMeta.terrainSha256,probeCount:errors.length,p95ErrorM:errors[Math.floor((errors.length-1)*.95)],maxErrorM:errors.at(-1),candidateOnly:true};
  writeFileSync(new URL('outer-height.i32',regionOut),outerBytes);writeFileSync(new URL('outer-reference.json',regionOut),JSON.stringify({meta:outerMeta,probes}));
  console.log('PASS sampled original outer terrain candidate; interpolation error is measured, not waived',JSON.stringify(outerMeta));
+ // Exact procedural fallback input: source-generated nearest-segment fields,
+ // original terrain-edit boundary and authored island coefficients. Outer
+ // points are strictly outside the sampled grid, hence Field.brute applies.
+ const o=d.outerSourceData(),outLines=['SBOUTERSOURCE1',String(o.baseHeight)];
+ const push=(...v)=>{assert(v.every(Number.isFinite));outLines.push(v.join(' '));};
+ const field=f=>{
+  if(!f){push(0);return;}
+  assert(f.half===half&&f.cell===5&&f.n===513);
+  const valid=f.segs.length>0;
+  push(1,f.maxD,...(valid?f.bbox:[0,0,0,0]),f.segs.length,f.polys.length);
+  for(const s of f.segs)push(s.ax,s.az,s.dx,s.dz,s.l2,s.a0,s.a1,s.b0,s.b1);
+  for(const poly of f.polys){push(poly.length);for(const pt of poly)push(...pt.slice(0,2));}
+ };
+ assert(Object.values(o.townBounds).every(v=>Math.abs(v)<half),'town fallback crosses outer grid');
+ field(o.coast);push(o.tiers.length);for(const t of o.tiers){push(t.h,t.cliff);field(t.field);}
+ push(o.pads.length);for(const q of o.pads){push(q.h,+q.preserveHeight);field(q.field);}
+ field(o.beach);field(o.river);field(o.road);field(o.townRoad);
+ push(o.islands.length);for(const i of o.islands)push(i.x,i.z,i.r,i.h);
+ push(o.edit.length);for(const e of o.edit)push(...e);
+ const sourceText=outLines.join('\n')+'\n';writeFileSync(new URL('outer-source.txt',regionOut),sourceText);
+ const ranked=probes.map(([i,j,u,v,y])=>{const k=j*outerN+i,a=outer[k],b=outer[k+1],cc=outer[k+outerN],dd=outer[k+outerN+1],actual=(u+v<=1?a+(b-a)*u+(cc-a)*v:dd+(cc-dd)*(1-u)+(b-dd)*(1-v))/1000;return {x:(i+u)*c-outerHalf,z:(j+v)*c-outerHalf,y,actual,error:Math.abs(actual-y)};}).sort((a,b)=>b.error-a.error);
+ const oracle=ranked.map(q=>[q.x,q.z,q.y]);
+ // Dense independent seam probes and both sides of the sea-depth thresholds.
+ for(let i=0;i<=1024;i+=4){const k=i*c-half;for(const eps of [.001,.04,.625,2.49,24.99,25.01])for(const [x,z] of [[-half-eps,k],[half+eps,k],[k,-half-eps],[k,half+eps]])oracle.push([x,z,d.sample(x,z)]);}
+ assert(oracle.every(([x,z,y])=>Math.max(Math.abs(x),Math.abs(z))>half&&Number.isFinite(y)));
+ writeFileSync(new URL('outer-source-reference.txt',regionOut),oracle.map(q=>q.join(' ')).join('\n')+'\n');
+ console.log('OUTER_SOURCE_DIAGNOSTICS',JSON.stringify({sourceBytes:Buffer.byteLength(sourceText),sourceSha256:hash(sourceText),oracleCount:oracle.length,worst:ranked.slice(0,8),landProbes:ranked.filter(q=>q.y>=0).length,shallowProbes:ranked.filter(q=>q.y<0&&q.y>=-1.4).length,landMax:Math.max(0,...ranked.filter(q=>q.y>=0).map(q=>q.error)),shallowMax:Math.max(0,...ranked.filter(q=>q.y<0&&q.y>=-1.4).map(q=>q.error))}));
  console.log('PASS original highland geometry and indexed mesh export',JSON.stringify({sites:highland.sites,parts:highland.parts.length,meshCount:highland.meshCount,faces:highland.faces,primitiveCount:highland.primitiveCount,bytes:Buffer.byteLength(highlandText)}));
  // Use the exact original approved motion-lab rock authoring for an
  // isolated full climbing/replay comparison, not a synthetic proxy shape.
