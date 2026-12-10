@@ -2,7 +2,7 @@
 export const EDGE=32;
 export function meshData(tile,h,n){
  const R=tile.resolution,[x0,z0,x1,z1]=tile.bounds,w=n-1,edgeSteps=tile.edgeSteps??[EDGE,EDGE,EDGE,EDGE];
- if(R%n||edgeSteps.some(B=>![32,128,256].includes(B)||R%B)||n<4||n>256||h.length!==(R+1)**2)throw Error('Invalid outer LOD');
+ if(R%n||edgeSteps.some(B=>![32,128,256,512].includes(B)||R%B)||n<4||n>512||h.length!==(R+1)**2)throw Error('Invalid outer LOD');
  const pos=[],idx=[],edges=[];
  function vertex(i,j,d){const k=pos.length/3;pos.push(x0+(x1-x0)*i/d,h[j*R/d*(R+1)+i*R/d],z0+(z1-z0)*j/d);return k;}
  for(let j=1;j<n;j++)for(let i=1;i<n;i++)vertex(i,j,n);
@@ -36,7 +36,7 @@ export async function openOuterTerrain(T,scene,material,content,meta,checked,cam
  if(await digest(new TextEncoder().encode(raw))!==reg.manifestSha256||buffer.byteLength!==reg.bytes||await digest(buffer)!==reg.sha256)throw Error('Outer render digest');
  const m=JSON.parse(raw),data=new Float32Array(buffer);let expected=0;
  if(m.version!==2||m.sourceSha256!==meta.outer.sourceSha256||m.extent!==reg.extent||m.tiles.length!==reg.tiles||m.edge!==EDGE)throw Error('Outer render registration');
- for(const t of m.tiles){const count=(t.resolution+1)**2;if(t.offset!==expected||![32,128,256].includes(t.resolution)||![32,128,256].includes(t.detail)||t.resolution%t.detail||t.edgeSteps.length!==4||t.edgeSteps.some(B=>![32,128,256].includes(B)||t.resolution%B)||t.normalOffset!==expected+count)throw Error('Outer render offset');expected+=count+t.edgeSteps.reduce((s,B)=>s+B+1,0)*3;}
+ for(const t of m.tiles){const count=(t.resolution+1)**2;if(t.offset!==expected||![32,128,256,512].includes(t.resolution)||![32,128,256,512].includes(t.detail)||t.resolution%t.detail||t.edgeSteps.length!==4||t.edgeSteps.some(B=>![32,128,256,512].includes(B)||t.resolution%B)||t.normalOffset!==expected+count)throw Error('Outer render offset');expected+=count+t.edgeSteps.reduce((s,B)=>s+B+1,0)*3;}
  if(m.seamOffset!==expected||m.seamFloats%9||expected+m.seamFloats!==data.length)throw Error('Outer render length');
  const root=new T.Group();root.name='registered-procedural-outer-ring';scene.add(root);
  const near=new Map();let far=null,key='',loads=0,evictions=0,draws=0,nearDraws=0,triangles=0;

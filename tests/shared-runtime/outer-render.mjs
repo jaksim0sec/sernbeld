@@ -29,8 +29,26 @@ assert.equal(clipFar(p,idx,m.extent).length/3,m.farTriangles);
 const probes=read('region/outer-source-reference.txt').toString().trim().split('\n').map(s=>s.split(' ').map(Number));let maxAll=0,maxLand=0,maxShallow=0;
 for(const [x,z,y] of probes){const t=m.tiles.find(t=>x>=t.bounds[0]&&x<=t.bounds[2]&&z>=t.bounds[1]&&z<=t.bounds[3]);assert(t);const h=meshHeight(near.get(t.id),t,t.detail,x,z);assert(h!==null);const e=Math.abs(h-y);maxAll=Math.max(maxAll,e);if(y>=0)maxLand=Math.max(maxLand,e);if(y<0&&y>=-1.4)maxShallow=Math.max(maxShallow,e);}
 assert.equal(probes.length,m.diagnostics.probes);for(const [key,value] of Object.entries({maxAll,maxLand,maxShallow}))assert(Math.abs(value-m.diagnostics[key])<1e-5,key);
-assert(m.diagnostics.holdoutLandCount>0&&m.diagnostics.holdoutShallowCount>0);
+// Replay the actual disjoint and prior-failure sample coordinates against
+// the packaged mesh rather than accepting exporter summary metrics alone.
+function replay(samples){
+ assert(Array.isArray(samples)&&samples.length>0);let land=0,shallow=0,landCount=0,shallowCount=0;
+ for(const [x,z,y] of samples){
+  assert(Number.isFinite(x)&&Number.isFinite(z)&&Number.isFinite(y)&&y>=-1.4);
+  const t=m.tiles.find(t=>x>=t.bounds[0]&&x<=t.bounds[2]&&z>=t.bounds[1]&&z<=t.bounds[3]);assert(t);
+  const h=meshHeight(near.get(t.id),t,t.detail,x,z);assert(h!==null);
+  const e=Math.abs(h-y);if(y>=0){land=Math.max(land,e);landCount++;}else{shallow=Math.max(shallow,e);shallowCount++;}
+ }return {land,shallow,landCount,shallowCount};
+}
+const fresh=replay(m.holdoutProbes),regression=replay(m.regressionProbes);
+assert(fresh.landCount>0&&fresh.shallowCount>0);
+assert.equal(fresh.landCount,m.diagnostics.holdoutLandCount);assert.equal(fresh.shallowCount,m.diagnostics.holdoutShallowCount);
+assert.equal(fresh.landCount+fresh.shallowCount,m.diagnostics.holdoutCount);
+assert(Math.abs(fresh.land-m.diagnostics.holdoutLandMax)<1e-5);assert(Math.abs(fresh.shallow-m.diagnostics.holdoutShallowMax)<1e-5);
+const oldKeys=new Set(m.regressionProbes.map(([x,z])=>x+','+z));assert(m.holdoutProbes.every(([x,z])=>!oldKeys.has(x+','+z)));
+assert(m.regressionProbes.some(([x,z])=>Math.hypot(x-1341.0586500295003,z-349.71666666666664)<1e-6),'Prior failed holdout must remain a regression probe');
+console.log('OUTER_ALIGNMENT_REPLAY',JSON.stringify({fresh,regression}));
 console.log('PASS outer visual registration, triangle coverage, shared edges, source-oracle replay',JSON.stringify({tiles:m.tiles.length,edges:edges.size,area:totalArea,diagnostics:m.diagnostics}));
-const land=Math.max(maxLand,m.diagnostics.holdoutLandMax),shallow=Math.max(maxShallow,m.diagnostics.holdoutShallowMax);
+const land=Math.max(maxLand,fresh.land,regression.land),shallow=Math.max(maxShallow,fresh.shallow,regression.shallow);
 assert(land<=.10&&shallow<=.05,'Outer visual alignment candidate gate (not user-approved): land '+land+' m, shallow '+shallow+' m');
 console.log('PASS outer visual alignment candidate gate',JSON.stringify({land,shallow}));
