@@ -182,7 +182,7 @@ page.on('pageerror',e=>errors.push(e.message));
    }finally{h.close();}
   }
   assert(highlandSettled,'no stable restorable original highland test position');console.log('PASS candidate authority cross-spawn restore before browser',{settled:highlandSettled.slice(0,4),site:highlandParts.sites[0]});
-  await page.goto('http://127.0.0.1:'+server.address().port+'/?scene=region');
+  await page.goto('http://127.0.0.1:'+server.address().port+'/?scene=region-highland');
   await page.waitForFunction(()=>document.querySelector('#status').dataset.ready==='true',{},{timeout:120000});
   const hstate=await state();assert.equal(hstate.highlandParts,highlandMeta.highland.parts);assert.equal(hstate.highlandMaterials,3);assert(hstate.highlandMeshes>0);
   await page.evaluate(save=>localStorage.setItem('sernbeld.authority.preview.v1.region.v3',save),highlandSave);

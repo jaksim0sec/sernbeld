@@ -23,7 +23,7 @@ try{
  browser=await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});page=await browser.newPage({viewport:{width:900,height:540},hasTouch:true,isMobile:true,deviceScaleFactor:1});
  page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error'&&/THREE.WebGLProgram|Shader Error|VALIDATE_STATUS|GL_INVALID_OPERATION/.test(m.text()))errors.push(m.text());});
  status=page.locator('#status');state=()=>status.evaluate(e=>Object.fromEntries(Object.entries(e.dataset).map(([k,v])=>[k,['message','ready'].includes(k)?v:Number(v)])));const wait=(fn,arg)=>page.waitForFunction(fn,arg,{timeout:120000});
- const url='http://127.0.0.1:'+server.address().port+'/?scene=region-outer&kit=source',key='sernbeld.authority.preview.v1.region.v5';
+ const url='http://127.0.0.1:'+server.address().port+'/?scene=region',key='sernbeld.authority.preview.v1.region.v5';
  const ready=async()=>{await wait(()=>['true','false'].includes(document.querySelector('#status').dataset.ready));assert.equal(await status.getAttribute('data-ready'),'true',await status.textContent());};
  const load=async save=>{await page.evaluate(({key,save})=>localStorage.setItem(key,save),{key,save});await page.locator('#load').click();};
  phase='initial load';await page.goto(url);await ready();await page.evaluate(old=>Object.entries(old).forEach(([k,v])=>localStorage.setItem(k,v)),old);
@@ -82,6 +82,36 @@ try{
  assert(frameMs.every(t=>Number.isFinite(t)&&t>0));
  console.log('OUTER_DENSE_BROWSER_COST',JSON.stringify({hotX,hotZ,estimatedNearTriangles:cost([hotX,hotZ]),hot,frameMs,packedBytes:terrain.bytes}));
  phase='dense final eviction';await load(home);await wait(()=>+document.querySelector('#status').dataset.outerNear===0);const afterHot=await state();assert(afterHot.outerEvictions>hot.outerEvictions);
+ // Preserve the original local river underwater uniform in the promoted scene.
+ phase='river shader fixture';const riverAuthority=await open(scene);let riverPoint;
+ try{
+  riverPoint=meta.riverPaths.flatMap(r=>r.pts).find(([x,z])=>{
+   const y=riverAuthority.water(x,z),g=riverAuthority.floor(x,z,1000);
+   return y!==null&&y>0&&y-g>1.6&&Math.abs(x)<1279&&Math.abs(z)<1279&&[[-3,0],[3,0],[0,-3],[0,3]].every(([dx,dz])=>riverAuthority.water(x+dx,z+dz)>0);
+  });assert(riverPoint,'No deep positive source river');
+  const [rx,rz]=riverPoint,riverY=riverAuthority.water(rx,rz),riverRows=scene.split('\n');
+  riverRows[4+meta.water.length]=[Math.round(rx*1000),Math.round(rz*1000),0,1].join(' ');
+  const swimmer=await open(riverRows.join('\n'));let riverSave,riverPos;
+  try{for(let i=0;i<180;i++)swimmer.step(0,0);riverPos=swimmer.state();assert(riverPos[10]);riverSave=swimmer.save();}finally{swimmer.close();}
+  assert(riverAuthority.restore(riverSave));assert.deepEqual(riverAuthority.state(),riverPos);assert.equal(riverAuthority.save(),riverSave);
+  phase='default river restore';await load(riverSave);await wait(({x,z})=>{const d=document.querySelector('#status').dataset;return d.message==='Restored'&&Math.hypot(+d.x-x,+d.z-z)<.2&&+d.swim===1;},{x:riverPos[0],z:riverPos[2]});
+  phase='river underwater look';await page.mouse.move(850,300);await page.mouse.down();try{await page.mouse.move(850,100,{steps:3});}finally{await page.mouse.up();}
+  await wait(y=>{const d=document.querySelector('#status').dataset;return +d.cameraY<y-.2&&+d.swim===1;},riverY);
+  const submerged=await state(),water=riverAuthority.water(submerged.cameraX,submerged.cameraZ);
+  assert(water!==null&&water>0&&submerged.cameraY<water);
+  assert(Math.abs(submerged.underwaterSurface-water)<1e-6,'Local river surface must drive original underwater shader');
+  console.log('PASS promoted region local river underwater uniform',JSON.stringify({water,cameraY:submerged.cameraY,shaderSurface:submerged.underwaterSurface}));
+ }finally{riverAuthority.close();}
+ // The explicit outer route remains a compatible alias; the baseline
+ // visual kit is a rollback only, not a different authority/save identity.
+ phase='outer alias baseline rollback';
+ await page.evaluate(({key,saved})=>localStorage.setItem(key,saved),{key,saved});
+ await page.goto(url.replace('?scene=region','?scene=region-outer&kit=baseline'));await ready();
+ const alias=await state();assert.equal(alias.outerTiles,start.outerTiles);assert.equal(alias.sourceKitMaterials,0);
+ await page.locator('#load').click();
+ await wait(({x,z})=>{const d=document.querySelector('#status').dataset;return d.message==='Restored'&&Math.hypot(+d.x-x,+d.z-z)<.2&&+d.swim===1&&+d.outerNearDraws>0;},{x:crossed.x,z:crossed.z});
+ assert.equal(await page.evaluate(key=>localStorage.getItem(key),key),saved);
  assert.deepEqual(await page.evaluate(keys=>Object.fromEntries(keys.map(k=>[k,localStorage.getItem(k)])),Object.keys(old)),old);assert.equal(errors.length,0,errors.join('\n'));
+ console.log('PASS default region v5 and explicit outer baseline alias share save; legacy v2/v3/v4 preserved');
  console.log('PASS actual packaged outer crossing, original shader draw, LOD eviction/reload, independent saves and source kit',JSON.stringify({start,crossed,evicted,reloaded}));
 }catch(e){console.error('OUTER_BROWSER_GATE_FAIL',phase,e);if(page&&status&&state)try{console.error('OUTER_BROWSER_STATE',JSON.stringify({phase,current:await state(),text:await status.textContent({timeout:5000}),errors}));}catch(diagnostic){console.error('OUTER_BROWSER_STATE_UNAVAILABLE',String(diagnostic));}throw e;}finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
