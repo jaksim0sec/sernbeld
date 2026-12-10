@@ -68,7 +68,16 @@ try{
  const save=swimmer.save();assert(swimmer.restore(save));assert.deepEqual(swimmer.state(),s);
 }finally{swimmer.close();}
 console.log('PASS actual source ribbon surface samples and swim/save replay',{wet,dry,maxWaterDelta,swim});
-const legacyFull=await open([...rows.slice(0,riverIndex),''].join('\n'));try{assert.equal(legacyFull.water(swim[0],swim[1]),null,'optional extension leaked into grid-only scene');}finally{legacyFull.close();}
+const legacyFull=await open([...rows.slice(0,riverIndex),''].join('\n'));
+try{
+ // Without SBRIVER1 the original sea remains: the selected deep channel
+ // can itself be below sea level. Independently sample its registered
+ // millimetre grid rather than assume that removing rivers means dry land.
+ const gx=(swim[0]+1280)/2.5,gz=(swim[1]+1280)/2.5,ix=Math.floor(gx),iz=Math.floor(gz),u=gx-ix,v=gz-iz,k=iz*1025+ix;
+ const [a,b,c,d]=[h[k],h[k+1],h[k+1025],h[k+1026]].map(x=>x/1000);
+ const bottom=u+v<=1?a+(b-a)*u+(c-a)*v:d+(c-d)*(1-u)+(b-d)*(1-v);
+ assert.equal(legacyFull.water(swim[0],swim[1]),bottom<0?0:null,'optional river extension leaked into grid-only scene');
+}finally{legacyFull.close();}
 const malformed=rows.slice();malformed[riverIndex]='SBRIVER1 20001';await assert.rejects(open(malformed.join('\n')),/Invalid authority content/);
 const bad=rows.slice();bad[1]='-1280000 -1280000 2500 1026 1025';
 await assert.rejects(open(bad.join('\n')),/Invalid authority content/);
