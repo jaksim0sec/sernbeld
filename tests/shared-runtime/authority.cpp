@@ -207,6 +207,11 @@ int main(int argc,char** argv) {
             // two-segment wall to exercise the original stacked handoff.
             // Do not claim this isolated stress layout is an authored site.
             if(cylinder){
+                if(sourceHeight>1.722){
+                    Scene actual=lab;actual.content=std::string(64,'f');actual.highland_primitives[0].top=sourceHeight;Session original(actual,42,91);bool entered=false,landed=false;
+                    for(int n=0;n<1200;++n){Move cmd{player_id,original.tick(),-1000,0,false,n==18};CHECK(original.step(cmd)==Result::accepted);if(const auto& a=original.movement().mesh_action;a&&(a->kind==2||a->kind==3))entered=true;if(entered&&original.movement().ground&&std::abs(original.movement().position_metres()[1]-sourceHeight)<.002){landed=true;break;}}
+                    CHECK(entered&&landed);std::cout<<"PASS exact authored cylinder height climb and crest "<<sourceHeight<<"\n";
+                }
                 Scene stack=lab;stack.content=std::string(64,'e');stack.highland_primitives[0].top=2.05;
                 auto upper=o;upper.source++;upper.bottom=2.05;upper.top=4.10;
                 stack.highland_primitives.push_back(upper);Session walker(stack,42,91);

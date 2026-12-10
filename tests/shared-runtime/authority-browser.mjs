@@ -81,16 +81,40 @@ try{
   const highlandScene=readFileSync(resolve(root,'../authority-content/region/highland-scene.txt'),'utf8'),highlandMeta=JSON.parse(readFileSync(resolve(root,'../authority-content/region/highland-scene.json'),'utf8'));
   const highlandParts=JSON.parse(readFileSync(resolve(root,'../authority-content/region/highland-parts.json'),'utf8'));
   const chosen=highlandParts.parts.filter(p=>p.site===highlandParts.sites[0]),xs=chosen.map(p=>p.transform.position[0]),zs=chosen.map(p=>p.transform.position[2]);
-  const hx=(Math.min(...xs)+Math.max(...xs))/2,hz=Math.max(...zs)+18;
-  const highlandRows=highlandScene.split('\n');highlandRows[4+highlandMeta.water.length]=[Math.round(hx*1000),Math.round(hz*1000),0,1].join(' ');
-  const highlandHost=await openRegionAuthority(regionFactory,highlandRows.join('\n'),readFileSync(resolve(root,'generated/town/world.glb')),{secret:[91,0]});
-  let highlandSave;try{for(let i=0;i<60;i++)highlandHost.step(0,0);highlandSave=highlandHost.save();}finally{highlandHost.close();}
+  const hx=(Math.min(...xs)+Math.max(...xs))/2,hz=(Math.min(...zs)+Math.max(...zs))/2;
+  const highlandRows=highlandScene.split('\n'),hh=Int32Array.from(highlandRows[2].split(' '),Number),hn=highlandMeta.nx;
+  const highlandTerrain=(x,z)=>{const gx=(x+1280)/2.5,gz=(z+1280)/2.5,i=Math.floor(gx),j=Math.floor(gz),u=gx-i,v=gz-j,k=j*hn+i;const [a,b,c,d]=[hh[k],hh[k+1],hh[k+hn],hh[k+hn+1]].map(v=>v/1000);return u+v<=1?a+(b-a)*u+(c-a)*v:d+(c-d)*(1-u)+(b-d)*(1-v);};
+  const highlandRadius=Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...zs)-Math.min(...zs))/2;
+  const highlandCandidates=[];
+  for(const d of [highlandRadius+18,highlandRadius+25,highlandRadius+32])for(let i=0;i<16;i++){
+   const a=i*Math.PI/8,x=hx+Math.sin(a)*d,z=hz+Math.cos(a)*d;
+   if(Math.abs(x)>1277||Math.abs(z)>1277)continue;
+   const y=highlandTerrain(x,z),variation=Math.max(...[[1,0],[-1,0],[0,1],[0,-1]].map(([dx,dz])=>Math.abs(highlandTerrain(x+dx,z+dz)-y)));
+   if(y>3&&Number.isFinite(variation))highlandCandidates.push({x,z,variation});
+  }
+  highlandCandidates.sort((a,b)=>a.variation-b.variation);
+  const highlandGLB=readFileSync(resolve(root,'generated/town/world.glb'));
+  let highlandSave,highlandSettled;
+  for(const c of highlandCandidates.slice(0,8)){
+   highlandRows[4+highlandMeta.water.length]=[Math.round(c.x*1000),Math.round(c.z*1000),0,1].join(' ');
+   const h=await openRegionAuthority(regionFactory,highlandRows.join('\n'),highlandGLB,{secret:[91,0]});
+   try{
+    for(let i=0;i<60;i++)h.step(0,0);const a=h.state();
+    for(let i=0;i<30;i++)h.step(0,0);const s=h.state();
+    if(Math.hypot(a[0]-s[0],a[1]-s[1],a[2]-s[2])>.002)continue;
+    const save=h.save();if(!h.restore(save))continue;
+    const fresh=await openRegionAuthority(regionFactory,highlandScene,highlandGLB,{secret:[91,0]});
+    try{if(!fresh.restore(save))continue;assert.deepEqual(fresh.state(),s);}finally{fresh.close();}
+    highlandSave=save;highlandSettled=s;break;
+   }finally{h.close();}
+  }
+  assert(highlandSettled,'no stable restorable original highland test position');console.log('PASS candidate authority cross-spawn restore before browser',{settled:highlandSettled.slice(0,4),site:highlandParts.sites[0]});
   await page.goto('http://127.0.0.1:'+server.address().port+'/candidate/?scene=region');
   await page.waitForFunction(()=>document.querySelector('#status').dataset.ready==='true',{},{timeout:120000});
   const hstate=await state();assert.equal(hstate.highlandParts,highlandMeta.highland.parts);assert.equal(hstate.highlandMaterials,3);assert(hstate.highlandMeshes>0);
   await page.evaluate(save=>localStorage.setItem('sernbeld.authority.preview.v1.region.v2',save),highlandSave);
   await page.locator('#load').click();
-  await wait(({hx,hz})=>{const d=document.querySelector('#status').dataset;return d.message==='Restored'&&Math.hypot(+d.x-hx,+d.z-hz)<.2;},{hx,hz});
+  try{await wait(({x,z})=>{const d=document.querySelector('#status').dataset;return d.message==='Restored'&&Math.hypot(+d.x-x,+d.z-z)<.2;},{x:highlandSettled[0],z:highlandSettled[2]});}catch(e){console.error('Highland restore diagnostics',JSON.stringify(await state()),'expected',highlandSettled);throw e;}
   // The camera may face away initially. Rotate a full turn in four steps
   // using the real input, requiring a genuine draw of an original ruin.
   let visible=false;
