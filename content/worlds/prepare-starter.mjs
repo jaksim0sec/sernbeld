@@ -20,6 +20,7 @@ import {townGeometry} from './prepare-town-geometry.mjs';
 import {AUTHORED_BUILDINGS} from '../../src/world/architecture-assets.js';
 import {prepareEncounter} from './prepare-encounter.mjs';
 import {prepareHighland} from './prepare-highland.mjs';
+import {prepareOuterRender} from './prepare-outer-render.mjs';
 const root=new URL('../../',import.meta.url),base=new URL('native/shared-runtime/build/authority-content/',root),town=process.argv.includes('--town'),out=new URL(town?'town/':'starter/',base);
 const read=p=>readFileSync(new URL(p,root),'utf8'),hash=x=>createHash('sha256').update(x).digest('hex'),mm=x=>Math.round(x*1000);
 const cut=(s,a,b)=>{const i=s.indexOf(a),j=s.indexOf(b,i);assert(i>=0&&j>i,a);return s.slice(i,j);};
@@ -405,13 +406,15 @@ if(town){
  assert.equal(outerRows.pop(),'');const outerScene=outerRows.join('\n')+'\n'+sourceText;
  assert(Buffer.byteLength(outerScene)<16*1024*1024,'exact outer source exceeds host cap');
  writeFileSync(new URL('outer-scene.txt',regionOut),outerScene);
- writeFileSync(new URL('outer-scene.json',regionOut),JSON.stringify({...rockMeta,...highlandMeta,version:14,identity:outerId,baseIdentity:roofId,highland:highlandMeta,roof:roofMeta,water:[[-1500000,-1500000,1500000,1500000,0]],outer:{bound:1500,sourceSha256:hash(sourceText),sourceBytes:Buffer.byteLength(sourceText),candidateOnly:true}}));
+ const exactOuterMeta={...rockMeta,...highlandMeta,version:14,identity:outerId,baseIdentity:roofId,highland:highlandMeta,roof:roofMeta,water:[[-1500000,-1500000,1500000,1500000,0]],outer:{bound:1500,sourceSha256:hash(sourceText),sourceBytes:Buffer.byteLength(sourceText),candidateOnly:true}};
  const ranked=probes.map(([i,j,u,v,y])=>{const k=j*outerN+i,a=outer[k],b=outer[k+1],cc=outer[k+outerN],dd=outer[k+outerN+1],actual=(u+v<=1?a+(b-a)*u+(cc-a)*v:dd+(cc-dd)*(1-u)+(b-dd)*(1-v))/1000;return {x:(i+u)*c-outerHalf,z:(j+v)*c-outerHalf,y,actual,error:Math.abs(actual-y)};}).sort((a,b)=>b.error-a.error);
  const oracle=ranked.map(q=>[q.x,q.z,q.y]);
  // Dense independent seam probes and both sides of the sea-depth thresholds.
  for(let i=0;i<=1024;i+=4){const k=i*c-half;for(const eps of [.001,.04,.625,2.49,24.99,25.01])for(const [x,z] of [[-half-eps,k],[half+eps,k],[k,-half-eps],[k,half+eps]])oracle.push([x,z,d.sample(x,z)]);}
  assert(oracle.every(([x,z,y])=>Math.max(Math.abs(x),Math.abs(z))>half&&Number.isFinite(y)));
  writeFileSync(new URL('outer-source-reference.txt',regionOut),oracle.map(q=>q.join(' ')).join('\n')+'\n');
+ exactOuterMeta.outer.render=prepareOuterRender(d,far,fullHeights,exactOuterMeta.outer.sourceSha256,oracle,regionOut);
+ writeFileSync(new URL('outer-scene.json',regionOut),JSON.stringify(exactOuterMeta));
  console.log('OUTER_SOURCE_DIAGNOSTICS',JSON.stringify({sourceBytes:Buffer.byteLength(sourceText),sourceSha256:hash(sourceText),oracleCount:oracle.length,worst:ranked.slice(0,8),landProbes:ranked.filter(q=>q.y>=0).length,shallowProbes:ranked.filter(q=>q.y<0&&q.y>=-1.4).length,landMax:Math.max(0,...ranked.filter(q=>q.y>=0).map(q=>q.error)),shallowMax:Math.max(0,...ranked.filter(q=>q.y<0&&q.y>=-1.4).map(q=>q.error))}));
  console.log('PASS original highland geometry and indexed mesh export',JSON.stringify({sites:highland.sites,parts:highland.parts.length,meshCount:highland.meshCount,faces:highland.faces,primitiveCount:highland.primitiveCount,bytes:Buffer.byteLength(highlandText)}));
  // Use the exact original approved motion-lab rock authoring for an
