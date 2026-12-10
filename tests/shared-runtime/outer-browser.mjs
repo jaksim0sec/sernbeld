@@ -81,6 +81,23 @@ try{
  const frameMs=await page.evaluate(()=>new Promise(resolve=>{const values=[];let last;function tick(now){if(last!==undefined)values.push(now-last);last=now;if(values.length===12)resolve(values);else requestAnimationFrame(tick);}requestAnimationFrame(tick);}));
  assert(frameMs.every(t=>Number.isFinite(t)&&t>0));
  console.log('OUTER_DENSE_BROWSER_COST',JSON.stringify({hotX,hotZ,estimatedNearTriangles:cost([hotX,hotZ]),hot,frameMs,packedBytes:terrain.bytes}));
+ // Match source kit, canonical save, viewport, fixed DPR and fresh yaw.
+ phase='matched inner LOD browser profile';
+ const profiles={};
+ for(const [name,query] of [['baseline','&lod=baseline&dpr=baseline'],['source','&dpr=baseline']]){
+  const other=await browser.newPage({viewport:{width:900,height:540},hasTouch:true,isMobile:true,deviceScaleFactor:1});
+  try{
+   other.on('pageerror',e=>errors.push(e.message));other.on('console',m=>{if(m.type()==='error'&&/THREE.WebGLProgram|Shader Error|VALIDATE_STATUS|GL_INVALID_OPERATION/.test(m.text()))errors.push(m.text());});
+   await other.goto(url+query);
+   await other.waitForFunction(()=>['true','false'].includes(document.querySelector('#status').dataset.ready),{},{timeout:120000});
+   assert.equal(await other.locator('#status').getAttribute('data-ready'),'true',await other.locator('#status').textContent());
+   await other.evaluate(({key,save})=>localStorage.setItem(key,save),{key,save:hotSave});await other.locator('#load').click();
+   await other.waitForFunction(p=>{const d=document.querySelector('#status').dataset;return d.message==='Restored'&&Math.hypot(+d.x-p[0],+d.z-p[2])<.1&&+d.ground===1&&+d.outerNearDraws>0&&+d.chunks===0;},hotPos,{timeout:120000});
+   profiles[name]=await other.evaluate(()=>new Promise(resolve=>{const frameMs=[],triangles=[],dpr=[],poses=[];let last;function next(t){const d=document.querySelector('#status').dataset;if(last!==undefined){frameMs.push(t-last);triangles.push(+d.renderTriangles);dpr.push(+d.pixelRatio);poses.push([+d.x,+d.y,+d.z,+d.yaw,+d.outerTriangles,+d.regionCoveredTiles]);}last=t;if(frameMs.length===12)resolve({frameMs,triangles,dpr,poses});else requestAnimationFrame(next);}requestAnimationFrame(next);}));
+  }finally{await other.close();}
+ }
+ for(const v of Object.values(profiles)){assert(v.dpr.every(x=>x===1));assert(v.poses.every(p=>Math.hypot(p[0]-hotPos[0],p[2]-hotPos[2])<.1&&p[3]===0&&p[4]===hot.outerTriangles&&p[5]===64));assert(v.frameMs.every(x=>Number.isFinite(x)&&x>0));}
+ console.log('MATCHED_BROWSER_LOD_COST',JSON.stringify(profiles));await page.bringToFront();
  phase='dense final eviction';await load(home);await wait(()=>+document.querySelector('#status').dataset.outerNear===0);const afterHot=await state();assert(afterHot.outerEvictions>hot.outerEvictions);
  // Preserve the original local river underwater uniform in the promoted scene.
  phase='river shader fixture';const riverAuthority=await open(scene);let riverPoint;

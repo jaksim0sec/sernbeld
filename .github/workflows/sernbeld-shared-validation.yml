@@ -152,7 +152,7 @@ jobs:
         # pre-existing source-rig contact gate fails. The job remains failed.
         if: ${{ !cancelled() && steps.packed-preview.outcome == 'success' }}
         run: |
-          npm install --prefix "$RUNNER_TEMP/sb-browser" --no-save playwright@1.51.1
+          npm install --prefix "$RUNNER_TEMP/sb-browser" --no-save playwright@1.51.1 esbuild@0.25.0
           "$RUNNER_TEMP/sb-browser/node_modules/.bin/playwright" install --with-deps chromium
           SB_BROWSER_PREFIX="$RUNNER_TEMP/sb-browser" node tests/shared-runtime/authority-browser.mjs
       - name: Actual packaged outer region browser smoke
@@ -161,6 +161,16 @@ jobs:
       - name: Outer visual geometry and alignment gate
         if: ${{ !cancelled() && steps.packed-preview.outcome == 'success' }}
         run: node tests/shared-runtime/outer-render.mjs
+      - name: Verified offline full region HTML
+        run: |
+          SB_BROWSER_PREFIX="$RUNNER_TEMP/sb-browser" node platform/web/pack-single-region.mjs
+          SB_BROWSER_PREFIX="$RUNNER_TEMP/sb-browser" node tests/shared-runtime/region-single-html.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sernbeld-region-v5-html
+          path: native/shared-runtime/build/authority-single-html/sernbeld-region-v5.html
+          if-no-files-found: error
+          retention-days: 30
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -175,6 +185,7 @@ jobs:
             native/shared-runtime/build/authority-region-river.png
             native/shared-runtime/build/authority-region-highland.png
             native/shared-runtime/build/authority-region-outer.png
+            native/shared-runtime/build/authority-single-region.png
             native/shared-runtime/build/authority-encounter.png
       - uses: actions/upload-artifact@v4
         if: always()

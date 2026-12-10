@@ -35,7 +35,7 @@ export async function openWorldPresentation(T,scene,renderer,camera,model,host,c
  const api=new Function('T','meta','PAINTERLY_GLSL','PAINTERLY_WATER_GLSL','PAINTERLY_PROFILES','createPainterlyEnvironment',
   aliases+'\n'+cut(region,'function mulberry32(','var N3 = makePerlin(4242);')+'\nvar N3=makePerlin(4242);\n'+
   cut(source,'var shared =','var SPLIT =')+'\n'+cut(source,'var SPLIT =','// The terrain cut needs a vertical boundary')+'\n'+cut(source,'var WATER_COMMON =','var CELL = 32;')+'\n'+
-  cut(game,'var LEAF_CELL =','var RANGE2 = 90;')+'\n'+cut(game,'var CLOCK_RATE =','var NavGrid = class')+'\n'+cut(game,'var GRAPHICS =','var WIND_HEAD =')+'\n'+highlandCode+'\nreturn {Forest,Rocks,Grass,makeLeafAtlas,buildGreatTree,shared,makeNoiseTexture,makeNatureNoiseTexture,makeStrokeTexture,makeTerrainMaterial,makeSky,makeOcean,makeRivers,GameClock,buildNodeGeometry,GRAPHICS,graphicsKey,createAdaptiveDpr,setNodeHeights:h=>{World.H=h;}'+(highland?',worldPlacementGeometry,combineWorldPlacementVisuals,makeHighlandMaterials':'')+'};'
+  cut(game,'var LEAF_CELL =','var RANGE2 = 90;')+'\n'+cut(game,'var CLOCK_RATE =','var NavGrid = class')+'\n'+highlandCode+'\nreturn {Forest,Rocks,Grass,makeLeafAtlas,buildGreatTree,shared,makeNoiseTexture,makeNatureNoiseTexture,makeStrokeTexture,makeTerrainMaterial,makeSky,makeOcean,makeRivers,GameClock,buildNodeGeometry,GRAPHICS,graphicsKey,createAdaptiveDpr,setNodeHeights:h=>{World.H=h;}'+(highland?',worldPlacementGeometry,combineWorldPlacementVisuals,makeHighlandMaterials':'')+'};'
  )(T,{...meta,riverPaths:world.riverPaths??[],greatTree:nature?.greatTree},PAINTERLY_GLSL,PAINTERLY_WATER_GLSL,PAINTERLY_PROFILES,createPainterlyEnvironment);
  const {shared}=api;
  const texture=(data,size,format,type)=>{
