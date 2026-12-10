@@ -17,8 +17,9 @@ const server=createServer((req,res)=>{
     if(candidate)pathname=pathname.slice('/candidate'.length);
     const substitutions={'/generated/region/scene.txt':'highland-scene.txt','/generated/region/scene.json':'highland-scene.json','/generated/region/nature.json':'rock-nature.json','/generated/region/highland-parts.json':'highland-parts.json'};
     const substitute=candidate?substitutions[pathname]:null;
-    const file=substitute?resolve(root,'../authority-content/region',substitute):resolve(root,'.'+(pathname==='/'?'/index.html':pathname));
-    if((!substitute&&!file.startsWith(resolve(root)+sep))||!statSync(file).isFile())throw Error('missing');
+    const kitRoot=resolve(root,'../authority-content/town-kit'),kitPath=pathname.startsWith('/generated/town-kit/')?resolve(kitRoot,pathname.slice('/generated/town-kit/'.length)):null;
+    const file=kitPath??(substitute?resolve(root,'../authority-content/region',substitute):resolve(root,'.'+(pathname==='/'?'/index.html':pathname)));
+    if((kitPath?!file.startsWith(kitRoot+sep):!substitute&&!file.startsWith(resolve(root)+sep))||!statSync(file).isFile())throw Error('missing');
     res.writeHead(200,{'Content-Type':mime[extname(file)]||'application/octet-stream'});
     createReadStream(file).pipe(res);
   }catch{res.writeHead(404);res.end();}
@@ -37,6 +38,21 @@ try{
   await page.waitForFunction(()=>document.querySelector('#status').dataset.ready==='true',{},{timeout:60000});
   const state=()=>status.evaluate(e=>Object.fromEntries(Object.entries(e.dataset).map(([k,v])=>[k,k==='message'||k==='ready'?v:Number(v)])));
   const wait=async(fn,arg)=>page.waitForFunction(fn,arg,{timeout:30000});
+  const regionFailures=[];
+  try{
+   const kitMeta=JSON.parse(readFileSync(resolve(root,'../authority-content/town-kit/manifest.json'),'utf8'));
+   await page.goto('http://127.0.0.1:'+server.address().port+'/?scene=town&kit=candidate');
+   await page.waitForFunction(()=>['true','false'].includes(document.querySelector('#status').dataset.ready),{},{timeout:120000});
+   assert.equal(await status.getAttribute('data-ready'),'true',await status.textContent());
+   const k=await state();assert.equal(k.sourceKitMaterials,Object.keys(kitMeta.materials).length);assert.equal(k.chunkTotal,kitMeta.chunks.length);assert(k.sourceKitTextures>0);
+   await wait(()=>+document.querySelector('#status').dataset.sourceKitApplied>0);
+   for(let i=0;i<5&&!(await state()).sourceKitDraws;i++){
+    await page.mouse.move(320,260);await page.mouse.down();await page.mouse.move(582,260,{steps:6});await page.mouse.up();
+    const tick=(await state()).tick;await wait(t=>+document.querySelector('#status').dataset.tick>t+12,tick);
+   }
+   const rendered=await state();assert(rendered.sourceKitDraws>0&&rendered.chunks>0,'original V10 kit was not drawn');assert.equal(errors.length,0,errors.join('\n'));
+   await page.screenshot({path:resolve(root,'../authority-town-kit.png')});console.log('PASS Chromium original V10 kit material binding and draw',JSON.stringify(rendered));
+  }catch(e){console.error('V10_KIT_GATE_FAIL',e);regionFailures.push('kit: '+e.message);}
  // Validate the new region independently of later encounter/rig routes.
   await page.goto('http://127.0.0.1:'+server.address().port+'/?scene=region');
   await page.waitForFunction(()=>document.querySelector('#status').dataset.ready==='true',{},{timeout:120000});
@@ -74,7 +90,6 @@ try{
   const roadGLB=readFileSync(resolve(root,'generated/town/world.glb'));
   const roadRows=regionScene.split('\n'),roadHeights=Int32Array.from(roadRows[2].split(' '),Number),roadN=regionMeta.nx;
   const roadTerrain=(x,z)=>{const gx=(x+1280)/2.5,gz=(z+1280)/2.5,i=Math.floor(gx),j=Math.floor(gz),u=gx-i,v=gz-j,k=j*roadN+i;const [a,b,c,d]=[roadHeights[k],roadHeights[k+1],roadHeights[k+roadN],roadHeights[k+roadN+1]].map(v=>v/1000);return u+v<=1?a+(b-a)*u+(c-a)*v:d+(c-d)*(1-u)+(b-d)*(1-v);};
-  const regionFailures=[];
   // A synthetic relocated spawn is not an authored spawn. Saves are delta
   // snapshots: an unchanged player is omitted (revision zero), so cross-spawn
   // restore requires a real committed movement before saving.
