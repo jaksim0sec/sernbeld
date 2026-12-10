@@ -208,8 +208,18 @@ int main(int argc,char** argv) {
             // Do not claim this isolated stress layout is an authored site.
             if(cylinder){
                 if(sourceHeight>1.722){
-                    Scene actual=lab;actual.content=std::string(64,'f');actual.highland_primitives[0].top=sourceHeight;Session original(actual,42,91);bool entered=false,landed=false;
-                    for(int n=0;n<1200;++n){Move cmd{player_id,original.tick(),-1000,0,false,n==18};CHECK(original.step(cmd)==Result::accepted);if(const auto& a=original.movement().mesh_action;a&&(a->kind==2||a->kind==3))entered=true;if(entered&&original.movement().ground&&std::abs(original.movement().position_metres()[1]-sourceHeight)<.002){landed=true;break;}}
+                    Scene actual=lab;actual.content=std::string(64,'f');actual.highland_primitives[0].top=sourceHeight;
+                    // Begin within grab reach, standing below the original lip. An early
+                    // airborne grab may instead admit a valid short mantle.
+                    actual.spawn_x=std::int32_t(std::llround((o.hx+.55)*1000));actual.spawn_z=0;
+                    Session original(actual,42,91);bool entered=false,landed=false;unsigned actions=0;
+                    for(int n=0;n<1200;++n){
+                        Move cmd{player_id,original.tick(),-1000,0,false,n==0};
+                        CHECK(original.step(cmd)==Result::accepted);
+                        if(const auto& a=original.movement().mesh_action;a){actions|=1u<<a->kind;if(a->kind==2||a->kind==3)entered=true;}
+                        if(entered&&original.movement().ground&&std::abs(original.movement().position_metres()[1]-sourceHeight)<.002){landed=true;break;}
+                    }
+                    if(!(entered&&landed)){const auto p=original.movement().position_metres();std::cerr<<"Exact cylinder route: entered="<<entered<<" landed="<<landed<<" action_mask="<<actions<<" position="<<p[0]<<","<<p[1]<<","<<p[2]<<" height="<<sourceHeight<<" ground="<<original.movement().ground<<"\n";}
                     CHECK(entered&&landed);std::cout<<"PASS exact authored cylinder height climb and crest "<<sourceHeight<<"\n";
                 }
                 Scene stack=lab;stack.content=std::string(64,'e');stack.highland_primitives[0].top=2.05;
