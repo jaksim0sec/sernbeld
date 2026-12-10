@@ -40,11 +40,12 @@ const add='root.add(ms)}BATCH={}}';assert(code.includes(add));code=code.replace(
  inject('color.set(g.attributes.color.array,v*3);','color.set(g.attributes.color.array,v*3);paintColor.set((g.attributes.paintColor??g.attributes.color).array,v*3);');
  inject("['color',color,3]])g.setAttribute", "['color',color,3],['paintColor',paintColor,3]])g.setAttribute");
  inject("const STREETS=[];","paveM.userData.sourceMaterial='pave';dirtM.userData.sourceMaterial='dirt';const STREETS=[];");
+ inject("const ms=new THREE.Mesh(g,s.kind==='dirt'?dirtM:paveM);ms.receiveShadow=true;root.add(ms)","const ms=new THREE.Mesh(g,s.kind==='dirt'?dirtM:paveM);ms.userData.sourceStreet=k;ms.receiveShadow=true;root.add(ms)");
  inject('return {root,collisions,stats,update(', 'return {root,collisions,stats,sourceLightSources:lightSources,update(');
 const generator=new Function('surfacePolicy','AUTHORED_BUILDINGS','loadAuthoredArchitecture','loadArchitecturePigments','pigmentWithStructure','prepareArchitectureScene','createArchitectureKit','document','selected',code+'\nreturn createTownV14Visuals;')(surfacePolicy,AUTHORED_BUILDINGS,loadAuthoredArchitecture,loadArchitecturePigments,pigmentWithStructure,prepareArchitectureScene,createArchitectureKit,document,selected);
 export async function townGeometry(ground,origin,limit){
  const visual=await generator(T,ground);visual.root.updateMatrixWorld(true);
- const meshes=[];let publicIndex=0;
+ const meshes=[],roadTails=[],roadCoverage=[];let publicIndex=0;
  const inside=(x,z)=>x>=origin[0]&&x<=limit[0]&&z>=origin[1]&&z<=limit[1];
  visual.root.traverse(o=>{
   if(!o.isMesh)return;
@@ -59,6 +60,24 @@ export async function townGeometry(ground,origin,limit){
   let indices=g.index?new Uint32Array(g.index.array):Uint32Array.from({length:p.count},(_,i)=>i);
   const group=o.userData.sourceChunk??'public',isPublic=group==='public';
   if(isPublic){
+   // Partition the original street triangle stream, without altering the
+   // existing bounded-town crop or re-sampling the source road spline.
+   if(o.userData.sourceStreet){
+    const source=o.userData.sourceStreet,groups=new Map();let bounded=0,tail=0,outside=0;
+    for(let i=0;i<indices.length;i+=3){const tri=[indices[i],indices[i+1],indices[i+2]];
+     if(tri.every(k=>inside(positions[k*3],positions[k*3+2]))){bounded++;continue;}
+     if(!tri.every(k=>Math.abs(positions[k*3])<=1280&&Math.abs(positions[k*3+2])<=1280)){outside++;continue;}
+     const x=tri.reduce((n,k)=>n+positions[k*3],0)/3,z=tri.reduce((n,k)=>n+positions[k*3+2],0)/3,key=Math.floor(x/72)+','+Math.floor(z/72);
+     const list=groups.get(key)??[];list.push(...tri);groups.set(key,list);tail++;
+    }
+    for(const [key,list] of groups){const map=new Map(),ps=[],ns=[],cs=[],us=[],pcs=[];
+     const ix=Uint32Array.from(list,i=>{if(!map.has(i)){map.set(i,map.size);for(let k=0;k<3;k++){ps.push(positions[i*3+k]);ns.push(normals[i*3+k]);cs.push(colors[i*3+k]);pcs.push(painted[i*3+k]);}us.push(uv[i*2],uv[i*2+1]);}return map.get(i);});
+     // Every retained attribute is copied from the exact original vertex.
+     for(let i=0;i<ix.length;i++)for(let k=0;k<3;k++)assert.equal(ps[ix[i]*3+k],positions[list[i]*3+k]);
+     roadTails.push({positions:Float32Array.from(ps),normals:Float32Array.from(ns),colors:Float32Array.from(cs),indices:ix,uv:Float32Array.from(us),painted:Float32Array.from(pcs),sourceMaterial,castShadow:o.castShadow,receiveShadow:o.receiveShadow,chunk:'roadtail-'+key});
+    }
+    assert.equal(bounded+tail+outside,indices.length/3);roadCoverage.push({source,bounded,tail,outside,total:indices.length/3});
+   }
    const keep=[];
    for(let i=0;i<indices.length;i+=3){const a=indices[i],b=indices[i+1],c=indices[i+2];if([a,b,c].every(k=>inside(positions[k*3],positions[k*3+2])))keep.push(a,b,c);}
    const used=new Map(),ps=[],ns=[],cs=[],us=[],pcs=[];indices=Uint32Array.from(keep,i=>{if(!used.has(i)){used.set(i,used.size);for(let k=0;k<3;k++){ps.push(positions[i*3+k]);ns.push(normals[i*3+k]);cs.push(colors[i*3+k]);pcs.push(painted[i*3+k]);}us.push(uv[i*2],uv[i*2+1]);}return used.get(i);});
@@ -86,5 +105,5 @@ export async function townGeometry(ground,origin,limit){
  const lights=visual.sourceLightSources.map(l=>({position:l.position.toArray(),color:l.color.toArray(),intensity:l.intensity,range:l.range,nightOnly:l.nightOnly}));
  visual.dispose();assert(meshes.length&&colliders.length);
  console.log('Source town geometry',selected.size,'plots',meshes.length,'batches',colliders.length,'colliders');
- return {meshes,colliders,plots:[...selected],lights};
+ return {meshes,colliders,plots:[...selected],lights,roadTails,roadCoverage};
 }

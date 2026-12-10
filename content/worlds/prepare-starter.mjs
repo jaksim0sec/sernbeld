@@ -246,6 +246,12 @@ console.log('PASS original starter tile',nx*nz,'height samples',faces.length,'au
 // row verbatim. The full-grid scene deliberately has its own content identity.
 if(town){
  const regionOut=new URL('region/',base),n=d.n,half=d.half;
+ const roadsOut=new URL('roads/',regionOut);mkdirSync(roadsOut,{recursive:true});
+ const roadChunks=writeTownChunks(townData.roadTails,roadsOut,true),roadCoverage=townData.roadCoverage;
+ assert.equal(roadCoverage.reduce((n,r)=>n+r.tail,0),roadChunks.reduce((n,r)=>n+r.triangles,0));
+ const roadManifest={version:1,chunks:roadChunks,coverage:roadCoverage,sha256:hash(JSON.stringify(roadChunks)),visualOnly:true};
+ writeFileSync(new URL('manifest.json',roadsOut),JSON.stringify(roadManifest));
+ console.log('PASS original road-tail triangle partition',JSON.stringify({chunks:roadChunks.length,triangles:roadChunks.reduce((n,r)=>n+r.triangles,0),outside:roadCoverage.reduce((n,r)=>n+r.outside,0)}));
  assert(n===1025&&half===1280&&c===2.5);
  const fullHeights=Array.from(d.H,mm),heightRow=fullHeights.join(' ');
  assert.equal(fullHeights.length,n*n);
@@ -293,7 +299,7 @@ if(town){
  rockScene[0]=['SBSCENE13',rockId,glb.length,0].join(' ');rockScene.pop();rockScene.push('SBROCK1 '+rockCollision.prototypes.length+' '+rockCollision.instances.length,...rockRows,'');
  writeFileSync(new URL('rock-scene.txt',regionOut),rockScene.join('\n'));
  writeFileSync(new URL('rock-nature.json',regionOut),fullNatureBytes);
- const rockMeta={...regionMeta,identity:rockId,baseIdentity:regionId,rockSha256:rockHash,instances:rockCollision.instances.length,triangles:rockCollision.triangles,nature:{...regionMeta.nature,sha256:fullNatureHash,rocks:allRockCount,collidableRocks:rockCollision.instances.length,deferredRocks:0},excluded:regionMeta.excluded.filter(x=>x!=='collidable rock meshes')};
+ const rockMeta={...regionMeta,identity:rockId,baseIdentity:regionId,roadTails:{sha256:hash(JSON.stringify(roadManifest)),chunks:roadChunks.length,triangles:roadChunks.reduce((n,r)=>n+r.triangles,0)},rockSha256:rockHash,instances:rockCollision.instances.length,triangles:rockCollision.triangles,nature:{...regionMeta.nature,sha256:fullNatureHash,rocks:allRockCount,collidableRocks:rockCollision.instances.length,deferredRocks:0},excluded:regionMeta.excluded.filter(x=>x!=='collidable rock meshes'&&x!=='road tails beyond bounded town')};
  writeFileSync(new URL('rock-scene.json',regionOut),JSON.stringify(rockMeta));
  // Independent candidate: exact source curved/profile mesh collision.
  // Exact analytic boxes/cylinders retain original dimensions and yaw basis.

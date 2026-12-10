@@ -185,3 +185,13 @@ assert.equal(farMax,farMeta.config.farHalf);
 for(let i=0;i<farIndices;i++)assert(farRaw.readUInt32LE(16+farVertices*24+i*4)<farVertices);
 assert.equal(farMeta.farRing.visualOnly,true);
 console.log('PASS exact original visual far ring export',{vertices:farVertices,triangles:farIndices/3,extent:farMax});
+
+// Source street tails complement, rather than replace, bounded-town GLBs.
+const roadRaw=read('region/roads/manifest.json'),roadManifest=JSON.parse(roadRaw);
+assert.equal(createHash('sha256').update(roadRaw).digest('hex'),rockMeta.roadTails.sha256);
+assert.equal(roadManifest.visualOnly,true);assert.equal(roadManifest.chunks.length,rockMeta.roadTails.chunks);
+assert.equal(roadManifest.chunks.reduce((n,r)=>n+r.triangles,0),rockMeta.roadTails.triangles);
+assert.equal(roadManifest.coverage.reduce((n,r)=>n+r.tail,0),rockMeta.roadTails.triangles);
+for(const r of roadManifest.coverage)assert.equal(r.bounded+r.tail+r.outside,r.total);
+for(const chunk of roadManifest.chunks){const bytes=read('region/roads/'+chunk.file);assert.equal(bytes.length,chunk.bytes);assert.equal(createHash('sha256').update(bytes).digest('hex'),chunk.sha256);assert(chunk.bounds.every(v=>Math.abs(v)<=1280));}
+console.log('PASS exact original road-tail complementary geometry',{chunks:roadManifest.chunks.length,triangles:rockMeta.roadTails.triangles,sourceStreets:roadManifest.coverage.length});

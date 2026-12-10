@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {mkdirSync,writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 const hash=b=>createHash('sha256').update(b).digest('hex');
-export function writeTownChunks(meshes,out){
+export function writeTownChunks(meshes,out,allowSingle=false){
  const groups=new Map();
  for(const m of meshes){if(!groups.has(m.chunk))groups.set(m.chunk,[]);groups.get(m.chunk).push(m);}
  const bounded=new Map();for(const [key,parts] of groups){let seq=0,size=0,list=[];for(const m of parts){const bytes=m.positions.byteLength+m.normals.byteLength+m.colors.byteLength+m.indices.byteLength;assert(bytes<24*1024*1024,'single source batch too large '+key);if(list.length&&size+bytes>24*1024*1024){bounded.set(key+'-'+seq++,list);list=[];size=0;}list.push(m);size+=bytes;}if(list.length)bounded.set(key+'-'+seq,list);}
@@ -53,7 +53,7 @@ export function writeTownChunks(meshes,out){
   surfaces.push({id,file:surfaceFile,bytes:surface.length,sha256:hash(surface),rows:surfaceRows});
 
  }
- assert(manifest.length>1);writeFileSync(new URL('chunks.json',out),JSON.stringify(manifest));writeFileSync(new URL('surfaces.json',out),JSON.stringify({version:1,chunks:surfaces}));
+ assert(manifest.length>(allowSingle?0:1));writeFileSync(new URL('chunks.json',out),JSON.stringify(manifest));writeFileSync(new URL('surfaces.json',out),JSON.stringify({version:1,chunks:surfaces}));
  console.log('PASS original town chunk export',JSON.stringify({chunks:manifest.length,meshes:manifest.reduce((n,c)=>n+c.meshes,0),triangles:manifest.reduce((n,c)=>n+c.triangles,0),bytes:manifest.reduce((n,c)=>n+c.bytes,0)}));
  return manifest;
 }

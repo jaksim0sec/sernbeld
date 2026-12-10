@@ -68,6 +68,14 @@ try{
   const river=await state();assert(Math.abs(river.y-(ry-1.32))<.08&&river.drawCalls>2&&river.sourceTrees===full.sourceTrees&&river.regionCoveredTiles===64&&river.sourceFarTriangles===full.sourceFarTriangles);
   await page.screenshot({path:resolve(root,'../authority-region-river.png')});
   assert.equal(errors.length,0,errors.join('\n'));console.log('PASS Chromium loaded source river, swim surface, resident terrain and original shader',JSON.stringify(river));
+  // Restore beside the source road tail, require streamed geometry and the
+  // existing original town surface material adapter to apply its sidecar.
+  const roadMeta=JSON.parse(readFileSync(resolve(root,'generated/region/roads/manifest.json'),'utf8')),road=roadMeta.chunks[0],roadX=(road.bounds[0]+road.bounds[2])/2,roadZ=(road.bounds[1]+road.bounds[3])/2;
+  const roadRows=regionScene.split('\n');roadRows[4+regionMeta.water.length]=[Math.round(roadX*1000),Math.round(roadZ*1000),0,1].join(' ');
+  const roadHost=await openRegionAuthority(regionFactory,roadRows.join('\n'),readFileSync(resolve(root,'generated/town/world.glb')),{secret:[91,0]});let roadSave;try{roadSave=roadHost.save();}finally{roadHost.close();}
+  await page.evaluate(save=>localStorage.setItem('sernbeld.authority.preview.v1.region.v2',save),roadSave);await page.locator('#load').click();
+  await wait(()=>{const d=document.querySelector('#status').dataset;return d.message==='Restored'&&+d.roadChunks>0&&+d.roadApplied>0;});
+  console.log('PASS Chromium restored source road-tail material and residency',JSON.stringify(await state()));
   // Actual candidate render and save/reload at an authored ruin, not just
   // count the meshes while all of them are far outside the camera.
   const highlandScene=readFileSync(resolve(root,'../authority-content/region/highland-scene.txt'),'utf8'),highlandMeta=JSON.parse(readFileSync(resolve(root,'../authority-content/region/highland-scene.json'),'utf8'));
