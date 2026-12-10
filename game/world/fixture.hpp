@@ -23,6 +23,8 @@ constexpr double river_cell=24.;
 // Original non-climbable tree trunks; millimetre registration, no mesh proxy.
 struct Cylinder {std::int32_t x,z,r,y0,y1;};
 constexpr double cylinder_cell=24.;
+// Source highland analytic shapes, in metres and original yaw basis.
+struct HighlandPrimitive {std::uint32_t source=0;bool cylinder=false;double x=0,z=0,hx=0,hz=0,c=1,s=0,bottom=0,top=0;};
 struct SurfacePatch {std::int32_t minx,minz,maxx,maxz,h0,h1,axis;};
 struct TownTarget {std::uint32_t id=0,kind=0;std::int32_t x=0,y=0,z=0;std::string identity,name,title,line;};
 struct ResidentEvent {std::uint32_t minute=0,mode=0;std::vector<std::array<std::int32_t,3>> route;std::vector<std::uint64_t> distance;};
@@ -37,6 +39,7 @@ struct Scene {
     std::map<std::pair<int,int>,std::vector<std::uint32_t>> river_grid;
     std::vector<Cylinder> cylinders;
     std::map<std::pair<int,int>,std::vector<std::uint32_t>> cylinder_grid;
+    std::vector<HighlandPrimitive> highland_primitives;
     std::vector<SurfacePatch> patches;
     MeshCollision mesh;
     std::int32_t spawn_x=0,spawn_z=6000;
@@ -50,6 +53,8 @@ struct Scene {
     EncounterDefinition encounter;
 };
 std::vector<std::uint32_t> cylinder_candidates(const Scene&,double minx,double minz,double maxx,double maxz);
+std::vector<std::uint32_t> highland_candidates(const Scene&,double minx,double minz,double maxx,double maxz);
+std::optional<double> highland_support(const Scene&,double x,double z,double maximum,double radius);
 bool read_scene(std::istream&,Scene&,std::string* diagnostic=nullptr);
 bool validate_glb(std::istream&,std::uint32_t expected);
 }

@@ -289,17 +289,18 @@ if(town){
  writeFileSync(new URL('rock-nature.json',regionOut),fullNatureBytes);
  writeFileSync(new URL('rock-scene.json',regionOut),JSON.stringify({...regionMeta,identity:rockId,baseIdentity:regionId,rockSha256:rockHash,instances:rockCollision.instances.length,triangles:rockCollision.triangles,nature:{...regionMeta.nature,sha256:fullNatureHash,rocks:allRockCount,collidableRocks:rockCollision.instances.length,deferredRocks:0},excluded:regionMeta.excluded.filter(x=>x!=='collidable rock meshes')}));
  // Independent candidate: exact source curved/profile mesh collision.
- // Analytic boxes/cylinders retain their source placement and policy but
- // are not registered as approximate meshes. Do not expose partial ruins.
+ // Exact analytic boxes/cylinders retain original dimensions and yaw basis.
+ // Candidate still requires source primitive traversal parity before activation.
  const highland=prepareHighland(highlandBatches,d.region.id,read,game,d.sample);
  const highlandParts=JSON.stringify({version:1,sites:highland.sites,parts:highland.parts,meshCount:highland.meshCount,faces:highland.faces,primitiveCount:highland.primitiveCount,visualTriangles:highland.visualTriangles});
- const highlandRows=['SBHIGHLAND1 '+highland.meshCount,...highland.rows],highlandHash=hash(highlandRows.join('\n')),highlandId=hash(rockId+'\n'+highlandHash+'\n'+hash(highlandParts));
+ const highlandRows=['SBHIGHLAND1 '+highland.meshCount,...highland.rows,'SBHPRIM1 '+highland.primitiveCount,...highland.primitiveRows],highlandHash=hash(highlandRows.join('\n')),highlandId=hash(rockId+'\n'+highlandHash+'\n'+hash(highlandParts));
  const highlandScene=rockScene.slice();highlandScene[0]=['SBSCENE13',highlandId,glb.length,0].join(' ');
  highlandScene.splice(highlandScene.findIndex(r=>r.startsWith('SBROCK1 ')),0,...highlandRows);
  const highlandText=highlandScene.join('\n');assert(Buffer.byteLength(highlandText)<16*1024*1024,'highland scene exceeds host content cap');
  writeFileSync(new URL('highland-scene.txt',regionOut),highlandText);
  writeFileSync(new URL('highland-parts.json',regionOut),highlandParts);
  writeFileSync(new URL('highland-reference.txt',regionOut),highland.checks.join('\n'));
+ writeFileSync(new URL('highland-primitive-reference.txt',regionOut),highland.primitiveChecks.join('\n'));
  writeFileSync(new URL('highland-support.json',regionOut),JSON.stringify(highland.support));
  writeFileSync(new URL('highland-scene.json',regionOut),JSON.stringify({identity:highlandId,baseIdentity:rockId,hash:highlandHash,partsHash:hash(highlandParts),meshCount:highland.meshCount,faces:highland.faces,primitiveCount:highland.primitiveCount,visualTriangles:highland.visualTriangles,sites:highland.sites}));
  console.log('PASS original highland geometry and indexed mesh export',JSON.stringify({sites:highland.sites,parts:highland.parts.length,meshCount:highland.meshCount,faces:highland.faces,primitiveCount:highland.primitiveCount,bytes:Buffer.byteLength(highlandText)}));

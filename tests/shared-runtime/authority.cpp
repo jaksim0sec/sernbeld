@@ -131,6 +131,26 @@ int main(int argc,char** argv) {
             ++checked;total+=count;
         }
         CHECK(refs.eof()&&checked>0&&total>0&&!highland.mesh.rocks.empty());
+        std::ifstream primitiveRefs(std::string(argv[1])+"/region/highland-primitive-reference.txt");
+        double x,z,y,nx,nz,depth,top;unsigned hit,inside;std::size_t probes=0;
+        while(primitiveRefs>>id>>x>>z>>y>>hit>>nx>>nz>>depth>>inside>>top){
+            const auto it=std::find_if(highland.highland_primitives.begin(),highland.highland_primitives.end(),[&](const auto& o){return o.source==id;});
+            CHECK(it!=highland.highland_primitives.end());Scene isolated;isolated.highland_primitives.push_back(*it);
+            const auto contacts=collision::contacts(isolated,x,z,y,.35,1.72);
+            CHECK(contacts.size()==hit);
+            if(hit)CHECK(contacts[0].collider.kind==collision::Kind::highland&&contacts[0].instance==id&&std::abs(contacts[0].nx-nx)<1e-9&&std::abs(contacts[0].nz-nz)<1e-9&&std::abs(contacts[0].depth-depth)<1e-9);
+            const auto support=highland_support(isolated,x,z,top+.001,0);CHECK(bool(support)==bool(inside));if(support)CHECK(*support==top);
+            ++probes;
+        }
+        CHECK(primitiveRefs.eof()&&probes==highland.highland_primitives.size()*5&&probes>0);
+        for(const auto& o:highland.highland_primitives){
+            Scene isolated;isolated.highland_primitives.push_back(o);
+            const double y=(o.bottom+o.top)/2,x=o.x+(o.hx+1)*o.c,z=o.z-(o.hx+1)*o.s;
+            const auto hits=collision::static_sweep(isolated,x,z,y,-o.c*2,o.s*2,.35,1.72);
+            CHECK(!hits.empty()&&hits[0].collider.kind==collision::Kind::highland&&std::abs(hits[0].toi-.326)<.00001);
+            CHECK(std::abs(camera_ray(isolated,{x,y,z},{-o.c,0,o.s},2)-1)<1e-8);
+        }
+        std::cout<<"PASS original analytic highland contacts, support, sweep and ray "<<probes<<" probes\n";
         std::cout<<"PASS original highland indexed mesh native/WASM exact face and query "<<checked<<" sources "<<total<<" faces\n";
     }
     EconomyConfig eco;eco.vendor=10001;eco.worker=10002;eco.player_silver=2;eco.vendor_silver=100;eco.worker_silver=4;eco.value[1]=2;eco.value[2]=4;eco.product_price=6;eco.travel_ticks=60;eco.nodes={{20001,1,{0,0,0},3,3,36000}};eco.register_primary();

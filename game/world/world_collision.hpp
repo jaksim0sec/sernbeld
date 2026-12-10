@@ -18,7 +18,7 @@ namespace collision {
 constexpr double skin=.002;
 // Stable collider identity for the original "existing overlap may only
 // decrease" rule: box index, closed-source recovery key, or open face.
-enum class Kind:std::uint8_t {box=1,source=2,face=3,cylinder=4};
+enum class Kind:std::uint8_t {box=1,source=2,face=3,cylinder=4,highland=5};
 struct Collider {Kind kind=Kind::box;std::uint32_t index=0;bool operator==(const Collider& o)const{return kind==o.kind&&index==o.index;}};
 struct Contact {double nx=0,nz=0,depth=0,toi=0;Collider collider{};std::uint32_t instance=0;};
 struct MoveContext {bool grounded=false;double floor=0;bool finite_floor=false;};

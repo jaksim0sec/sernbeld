@@ -30,6 +30,32 @@ std::optional<double> collision::cylinder_support(const Scene& s,double x,double
     }
     return out;
 }
+std::vector<std::uint32_t> highland_candidates(const Scene& s,double x0,double z0,double x1,double z1){
+    std::vector<std::uint32_t> out;
+    if(!std::isfinite(x0)||!std::isfinite(z0)||!std::isfinite(x1)||!std::isfinite(z1)||x0>x1||z0>z1)return out;
+    for(std::size_t i=0;i<s.highland_primitives.size();++i){
+        const auto& o=s.highland_primitives[i];
+        const auto r=(o.cylinder?o.hx:std::hypot(o.hx,o.hz))+1e-7;
+        if(o.x+r>=x0&&o.x-r<=x1&&o.z+r>=z0&&o.z-r<=z1)out.push_back(std::uint32_t(i));
+    }
+    return out;
+}
+std::optional<double> highland_support(const Scene& s,double x,double z,double maximum,double radius){
+    std::optional<double> out;
+    for(auto i:highland_candidates(s,x-radius,z-radius,x+radius,z+radius)){
+        const auto& o=s.highland_primitives[i];if(o.top>maximum+collision::skin||(out&&o.top<=*out))continue;
+        const double dx=x-o.x,dz=z-o.z;
+        bool hit=false;
+        if(o.cylinder){const double d=std::hypot(dx,dz);hit=radius==0?d<=o.hx:o.hx+radius-d>collision::skin;}
+        else {
+            const double lx=dx*o.c-dz*o.s,lz=dx*o.s+dz*o.c;
+            if(radius==0)hit=std::abs(lx)<=o.hx&&std::abs(lz)<=o.hz;
+            else {const double d=std::hypot(lx-std::clamp(lx,-o.hx,o.hx),lz-std::clamp(lz,-o.hz,o.hz));hit=d<=1e-8||radius-d>collision::skin;}
+        }
+        if(hit)out=o.top;
+    }
+    return out;
+}
 bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
     Scene s; std::string tag; unsigned n=0;
     auto fail=[&](int line){if(diagnostic)*diagnostic="scene "+tag+" rejected at fixture.cpp:"+std::to_string(line)+", count="+std::to_string(n)+", grid="+std::to_string(s.terrain.nx)+"x"+std::to_string(s.terrain.nz)+", faces="+std::to_string(s.mesh.faces.size())+", targets="+std::to_string(s.targets.size())+", schedules="+std::to_string(s.schedules.size());return false;};
@@ -239,6 +265,21 @@ bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
                         }
                     }
                     if(!s.mesh.build()||!(in>>extension))return fail(__LINE__);
+                    if(extension=="SBHPRIM1"){
+                        unsigned count=0;if(!(in>>count)||!count||count>1000)return fail(__LINE__);
+                        std::uint32_t previous=799999;std::set<std::uint32_t> meshIds;for(const auto& source:s.mesh.sources)meshIds.insert(source.id);
+                        for(unsigned i=0;i<count;++i){
+                            HighlandPrimitive o;unsigned kind;
+                            if(!(in>>o.source>>kind>>o.x>>o.z>>o.hx>>o.hz>>o.c>>o.s>>o.bottom>>o.top)||kind>1||o.source<=previous||o.source>=1000000||meshIds.count(o.source))return fail(__LINE__);
+                            o.cylinder=kind==1;previous=o.source;
+                            const double lim=xz/1000.;for(auto v:{o.x,o.z,o.hx,o.hz,o.c,o.s,o.bottom,o.top})if(!std::isfinite(v))return fail(__LINE__);
+                            if(o.hx<=0||o.hz<=0||o.hx>60||o.hz>60||o.bottom>=o.top||o.bottom<-1000||o.top>1000||std::abs(o.c*o.c+o.s*o.s-1)>1e-12||(o.cylinder&&(o.hx!=o.hz||o.c!=1||o.s!=0)))return fail(__LINE__);
+                            const double radius=o.cylinder?o.hx:std::hypot(o.hx,o.hz);
+                            if(std::abs(o.x)+radius>lim||std::abs(o.z)+radius>lim)return fail(__LINE__);
+                            s.highland_primitives.push_back(o);
+                        }
+                        if(!(in>>extension))return fail(__LINE__);
+                    }
                 }
                 if(extension!="SBROCK1"||!(in>>variants>>count)||!variants||variants>4||!count||count>10000)return fail(__LINE__);
                 std::vector<RockPrototype> prototypes(variants);std::vector<RockInstance> rocks(count);

@@ -156,7 +156,8 @@ const hi=highlandRows.findIndex(s=>s.startsWith('SBHIGHLAND1 ')),hr=highlandRows
 assert(hi>0&&hr>hi);assert.deepEqual(highlandRows.slice(1,hi),rockRows.slice(1,ri));assert.deepEqual(highlandRows.slice(hr),rockRows.slice(ri));
 assert.equal(createHash('sha256').update(highlandRows.slice(hi,hr).join('\n')).digest('hex'),highlandMeta.hash);
 assert.equal(createHash('sha256').update(highlandPartsRaw).digest('hex'),highlandMeta.partsHash);
-assert.equal(highlandParts.parts.filter(p=>p.collision==='mesh').length,highlandMeta.meshCount);assert.equal(highlandParts.parts.filter(p=>p.collision==='analytic-pending').length,highlandMeta.primitiveCount);
+assert.equal(highlandParts.parts.filter(p=>p.collision==='mesh').length,highlandMeta.meshCount);assert.equal(highlandParts.parts.filter(p=>p.collision==='analytic').length,highlandMeta.primitiveCount);
+assert(highlandRows.some(s=>s.startsWith('SBHPRIM1 ')));
 const ruinHost=await open(highlandText);
 try{
  let checked=0;
@@ -168,6 +169,6 @@ try{
   checked++;
  }
  assert(checked>0);const save=ruinHost.save();assert(ruinHost.restore(save));assert.equal(ruinHost.save(),save);
- console.log('PASS exact source highland mesh authority support and save',{checked,sites:highlandMeta.sites.length,meshCount:highlandMeta.meshCount,faces:highlandMeta.faces,primitivePending:highlandMeta.primitiveCount});
+ console.log('PASS exact source highland mesh authority support and save',{checked,sites:highlandMeta.sites.length,meshCount:highlandMeta.meshCount,faces:highlandMeta.faces,analytic:highlandMeta.primitiveCount});
 }finally{ruinHost.close();}
 const badHighland=highlandRows.slice();badHighland[hi]='SBHIGHLAND1 1001';await assert.rejects(open(badHighland.join('\n')),/Invalid authority content/);

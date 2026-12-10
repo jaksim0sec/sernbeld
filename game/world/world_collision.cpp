@@ -11,7 +11,7 @@ constexpr double inf=std::numeric_limits<double>::infinity();
 const double walk_grade=std::tan(50*3.141592653589793/180);
 
 // ---- legacy primitive narrow phase (world-render playerContact / legacy sweepPrimitive)
-struct Prim {bool cyl=false;double cx=0,cz=0,hx=0,hz=0,c=1,s=0,r=0,bot=0,top=0;};
+struct Prim {bool cyl=false,source_sign=false;double cx=0,cz=0,hx=0,hz=0,c=1,s=0,r=0,bot=0,top=0;};
 struct Touch {double nx=0,nz=0,depth=0;};
 P2 local(const Prim& o,double x,double z){const double dx=x-o.cx,dz=z-o.cz;return {dx*o.c-dz*o.s,dx*o.s+dz*o.c};}
 std::optional<Touch> touch(const Prim& o,double x,double z,double radius){
@@ -25,7 +25,7 @@ std::optional<Touch> touch(const Prim& o,double x,double z,double radius){
     if(d>1e-8){if(depth<=skin)return {};dx/=d;dz/=d;}
     else{
         const double a=o.hx-std::abs(l[0]),b=o.hz-std::abs(l[1]);
-        auto sign=[](double v){return v>0?1.:v<0?-1.:1.;};
+        auto sign=[&](double v){return v>0||(o.source_sign&&v==0)?1.:v<0?-1.:1.;};
         if(a<b){dx=sign(l[0]);dz=0;depth=radius+a;}
         else{dx=0;dz=sign(l[1]);depth=radius+b;}
     }
@@ -70,6 +70,8 @@ Prim box_prim(const Box& b){
 }
 
 Prim cylinder_prim(const Cylinder& c){Prim o;o.cyl=true;o.cx=c.x/1000.;o.cz=c.z/1000.;o.r=c.r/1000.;o.bot=c.y0/1000.;o.top=c.y1/1000.;return o;}
+
+Prim highland_prim(const HighlandPrimitive& p){Prim o;o.cyl=p.cylinder;o.source_sign=true;o.cx=p.x;o.cz=p.z;o.hx=p.hx;o.hz=p.hz;o.c=p.c;o.s=p.s;o.r=p.hx;o.bot=p.bottom;o.top=p.top;return o;}
 
 // ---- triangle-mesh geometry (world-collision-runtime.js)
 bool intersects(const Bounds3& a,const Bounds3& b){for(int i=0;i<3;++i)if(!(a[i]<=b[i+3]&&a[i+3]>=b[i]))return false;return true;}
@@ -280,6 +282,10 @@ std::vector<Contact> contacts(const Scene& s,double x,double z,double y,double r
         auto o=box_prim(s.boxes[i]);if(o.top<=y+skin||o.bot>=y+height-skin)continue;
         if(auto c=touch(o,x,z,radius)){Contact h;h.nx=c->nx;h.nz=c->nz;h.depth=c->depth;h.collider={Kind::box,std::uint32_t(i)};out.push_back(h);}
     }
+    for(auto i:highland_candidates(s,x-radius,z-radius,x+radius,z+radius)){
+        const auto o=highland_prim(s.highland_primitives[i]);if(o.top<=y+skin||o.bot>=y+height-skin)continue;
+        if(auto c=touch(o,x,z,radius)){Contact h;h.nx=c->nx;h.nz=c->nz;h.depth=c->depth;h.collider={Kind::highland,i};h.instance=s.highland_primitives[i].source;out.push_back(h);}
+    }
     for(auto i:cylinder_candidates(s,x-radius,z-radius,x+radius,z+radius)){
         auto o=cylinder_prim(s.cylinders[i]);if(o.top<=y+skin||o.bot>=y+height-skin)continue;
         if(auto c=touch(o,x,z,radius)){Contact h;h.nx=c->nx;h.nz=c->nz;h.depth=c->depth;h.collider={Kind::cylinder,i};out.push_back(h);}
@@ -354,6 +360,9 @@ std::vector<Contact> static_sweep(const Scene& s,double x,double z,double y,doub
             c->collider={Kind::box,std::uint32_t(i)};hits.push_back(*c);
         }
     }
+    for(auto i:highland_candidates(s,minx,minz,maxx,maxz))if(auto c=sweep_prim(highland_prim(s.highland_primitives[i]),x,z,y,dx,dz,radius,height)){
+        c->collider={Kind::highland,i};c->instance=s.highland_primitives[i].source;hits.push_back(*c);
+    }
     for(auto i:cylinder_candidates(s,minx,minz,maxx,maxz))if(auto c=sweep_prim(cylinder_prim(s.cylinders[i]),x,z,y,dx,dz,radius,height)){
         c->collider={Kind::cylinder,i};hits.push_back(*c);
     }
@@ -388,6 +397,10 @@ double ceiling(const Scene& s,double x,double z,double y,double target,double ra
         if(!box_may_touch(b,x-radius,z-radius,x+radius,z+radius))continue;
         auto o=box_prim(b);
         if(o.bot<y+height-skin||o.bot>limit+height||!touch(o,x,z,radius))continue;
+        box=o.bot;limit=o.bot-height-skin;
+    }
+    for(auto i:highland_candidates(s,x-radius,z-radius,x+radius,z+radius)){
+        auto o=highland_prim(s.highland_primitives[i]);if(o.bot<y+height-skin||o.bot>limit+height||!touch(o,x,z,radius))continue;
         box=o.bot;limit=o.bot-height-skin;
     }
     for(auto i:cylinder_candidates(s,x-radius,z-radius,x+radius,z+radius)){
