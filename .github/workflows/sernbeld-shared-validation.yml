@@ -18,6 +18,20 @@ jobs:
       - run: node tests/infra-contract.mjs
       - run: node tools/check-infra.mjs
       - run: node tools/check-asset-preservation.mjs
+  v10-kit-candidate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node content/worlds/prepare-authority.mjs
+      - run: node content/worlds/prepare-starter.mjs --town --kit-candidate
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shared-v10-kit-candidate
+          path: native/shared-runtime/build/authority-content/town-kit/
   parity:
     runs-on: ubuntu-latest
     steps:
