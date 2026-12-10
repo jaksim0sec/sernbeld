@@ -161,6 +161,31 @@ function sourceKit(raw){
  }));
  return {kit,recipes,expected,dispose(){source.traverse(o=>o.geometry?.dispose());for(const m of mats)m.dispose();for(const t of tex.values())t.dispose();}};
 }
+// Re-index only the repeated source-kit vertices, preserving every Float32
+// attribute bit and the original triangle sequence (including UV seams).
+function compactKitBatch(m){
+ const attrs=[['positions',3],['normals',3],['colors',3],['uv',2],['painted',3]],n=m.positions.length/3;
+ const src=attrs.map(([k,w])=>{assert.equal(m[k].length,n*w);return new Uint32Array(m[k].buffer,m[k].byteOffset,m[k].length);});
+ const dest=attrs.map(([,w])=>new Uint32Array(n*w)),seen=new Map(),remap=new Uint32Array(n);let count=0;
+ for(let i=0;i<n;i++){
+  let key='';
+  for(let a=0;a<attrs.length;a++){const w=attrs[a][1];for(let j=0;j<w;j++)key+=src[a][i*w+j].toString(16)+',';}
+  let index=seen.get(key);
+  if(index===undefined){
+   index=count++;seen.set(key,index);
+   for(let a=0;a<attrs.length;a++){const w=attrs[a][1];dest[a].set(src[a].subarray(i*w,(i+1)*w),index*w);}
+  }
+  remap[i]=index;
+ }
+ const indices=Uint32Array.from(m.indices,i=>{assert(i<n);return remap[i];});
+ // Independently compare every indexed corner and all retained attributes.
+ for(let i=0;i<indices.length;i++)for(let a=0;a<attrs.length;a++){
+  const w=attrs[a][1],old=m.indices[i]*w,next=indices[i]*w;
+  for(let j=0;j<w;j++)assert.equal(dest[a][next+j],src[a][old+j],'kit corner attribute changed');
+ }
+ const out={...m,indices};for(let a=0;a<attrs.length;a++){const [k,w]=attrs[a];out[k]=new Float32Array(dest[a].slice(0,count*w).buffer);}
+ return out;
+}
 export async function townGeometry(ground,origin,limit){
  const baseline=await generateTown(ground,origin,limit);
  if(!process.argv.includes('--kit-candidate'))return baseline;
@@ -180,8 +205,16 @@ export async function townGeometry(ground,origin,limit){
   for(const m of candidate.meshes)if(Object.hasOwn(recipes,m.sourceMaterial))triangles[m.sourceMaterial]=(triangles[m.sourceMaterial]??0)+m.indices.length/3;
   for(const [id,count] of Object.entries(expected))assert(candidate.kitUsage[id]>0,'Missing placed original kit '+id);
   assert.equal(Object.values(triangles).reduce((n,v)=>n+v,0),Object.entries(expected).reduce((n,[id,count])=>n+count*candidate.kitUsage[id],0),'Placed kit triangle counts mismatch');
-  const chunks=writeTownChunks(candidate.meshes,out);
-  const manifest={version:1,sourceSha256:sourceManifest.sha256,visualOnly:true,collisionSha256:baselineCollision,usage:candidate.kitUsage,templateTriangles:expected,placedTriangles:triangles,materials:recipes,chunks,lights:candidate.lights};
+  const kitBatches=candidate.meshes.filter(m=>Object.hasOwn(recipes,m.sourceMaterial));
+  const bytes=m=>m.positions.byteLength+m.normals.byteLength+m.colors.byteLength+m.indices.byteLength+m.uv.byteLength+m.painted.byteLength;
+  const before=kitBatches.reduce((n,m)=>n+bytes(m),0),beforeVertices=kitBatches.reduce((n,m)=>n+m.positions.length/3,0);
+  const compacted=candidate.meshes.map(m=>Object.hasOwn(recipes,m.sourceMaterial)?compactKitBatch(m):m);
+  const optimized=compacted.filter(m=>Object.hasOwn(recipes,m.sourceMaterial)),after=optimized.reduce((n,m)=>n+bytes(m),0),afterVertices=optimized.reduce((n,m)=>n+m.positions.length/3,0);
+  assert(after<before&&afterVertices<beforeVertices,'No exact source kit compaction');
+  const compaction={before,after,beforeVertices,afterVertices};
+  console.log('PASS bit-exact V10 kit corner compaction',JSON.stringify(compaction));
+  const chunks=writeTownChunks(compacted,out);
+  const manifest={version:1,sourceSha256:sourceManifest.sha256,visualOnly:true,collisionSha256:baselineCollision,usage:candidate.kitUsage,templateTriangles:expected,placedTriangles:triangles,compaction,materials:recipes,chunks,lights:candidate.lights};
   writeFileSync(new URL('manifest.json',out),JSON.stringify(manifest));
   writeFileSync(new URL('lights.json',out),JSON.stringify(candidate.lights));
   console.log('PASS original V10 kit candidate placement and unchanged collision/contact digest',JSON.stringify({usage:candidate.kitUsage,triangles,chunks:chunks.length,collisionSha256:baselineCollision}));
