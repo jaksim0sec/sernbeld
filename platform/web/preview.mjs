@@ -134,6 +134,7 @@ try{
  document.querySelector('#run').onclick=()=>{sprint=!sprint;document.querySelector('#run').textContent=sprint?'Walk':'Run';};document.querySelector('#jump').onclick=()=>{jump=true;};document.querySelector('#save').onclick=()=>{try{localStorage.setItem(saveKey,host.save());message='Saved';}catch(e){message=String(e);}};document.querySelector('#load').onclick=()=>{try{const restored=host.restore(localStorage.getItem(saveKey)||'');message=restored?'Restored':'No compatible save';if(restored){studio?.reset();previousSim=null;acc=0;}economyPanel.dataset.key='';refreshEconomy();}catch(e){message=String(e);}};
  let last=performance.now(),acc=0,previousSim=null;
  function frame(now){
+  if(disposed)return;
   try{const frameDt=Math.min(.1,(now-last)/1000);acc=Math.min(.1,acc+frameDt);last=now;let p=host.state();
    while(acc>=1/60){previousSim=p;const [mx,mz]=worldMove();p=host.step(mx,-mz,sprint||keys.has('shift'),jump);jump=false;acc-=1/60;}
    const c=combat?host.encounter():null,roster=combat?host.encounterRoster():[];
