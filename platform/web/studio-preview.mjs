@@ -8,7 +8,7 @@ import {traversalBase,mantleVisualY} from './traversal-pose.mjs';
 import {createSourcePose} from './source-pose.mjs';
 import {animatePlayer,poseSurfaceHand,fitSurfaceHandReach} from './src/entities/character/avatar-motion.js';
 let geometryFactory;
-export async function openStudioPreview(T,scene,host,{profile,scale=1,resident=false,reachTrial=false}={}){
+export async function openStudioPreview(T,scene,host,{profile,scale=1,resident=false,reachTrial=true}={}){
  if(!geometryFactory)geometryFactory=Promise.all([loadStudioSource(),loadStudioLod()]).then(([source,lod])=>{if(lod)source.lod=lod;return createStudioGeometry(source);});
  const actor=createStudioModel(T,await geometryFactory,profile??normalizeStudioCharacter(),{clothing:true,scale});
  if(actor.bones.length!==47||!actor.clothing.getEquipped('top')||!actor.clothing.getEquipped('pants')){actor.dispose();throw Error('Original clothed Studio rig unavailable');}

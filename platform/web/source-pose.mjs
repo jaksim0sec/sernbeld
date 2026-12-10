@@ -66,15 +66,19 @@ export function decodePoseAction(T,v){
  action.key=JSON.stringify([v[0],v[71],...v.slice(9,15),moving]);
  return action;
 }
-// Experimental bounded translation: visual rig only, never authority.
+// Bounded contact correction: visual rig only, never authority.
+// The 25 mm target retains margin below the existing 30 mm gate. The
+// original 8 cm trial regressed arm continuity; reject infeasible offsets.
 export function trialContactTranslation(T,constraints,previous,dt){
- const radius=.08,margin=.006,offset=new T.Vector3(),zero=new T.Vector3();
+ const radius=.04,margin=.025,offset=new T.Vector3(),zero=new T.Vector3();
  const wrists=constraints.filter(c=>c.wrist);
  if(!wrists.length)return offset;
  const violation=(c,p)=>Math.max(0,c.delta.clone().sub(p).length()-c.reach);
  const maxError=p=>Math.max(0,...wrists.map(c=>violation(c,p)));
  const base=maxError(offset);
  if(base<=margin)return zero;
+ // Do not perturb a pose that cannot reach the target within the small budget.
+ if(base>radius+margin)return zero;
  const balls=constraints.map(c=>({...c,limit:c.wrist?Math.max(c.reach-margin,c.delta.length()-(base-margin)):Math.max(c.reach,c.delta.length())}));
  for(let pass=0;pass<24;pass++)for(const c of balls){
    const d=c.delta.clone().sub(offset),l=d.length();
@@ -85,7 +89,7 @@ export function trialContactTranslation(T,constraints,previous,dt){
  if(maxError(candidate)>=base-1e-6||constraints.some(c=>violation(c,candidate)>violation(c,zero)+1e-5))return zero;
  return candidate;
 }
-export function createSourcePose(T,actor,host,player,{reachTrial=false}={}){
+export function createSourcePose(T,actor,host,player,{reachTrial=true}={}){
  const groundSurface=(x,z,y)=>host.floor(x,z,y+.48);
  const wrap=angle=>Math.atan2(Math.sin(angle),Math.cos(angle));
  const upAxis=new T.Vector3(0,1,0);

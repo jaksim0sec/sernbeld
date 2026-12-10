@@ -1,5 +1,6 @@
 // Compare actual main Player + Studio runtime with the packed WASM host and rig.
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {createOriginalWorld} from './original-world.mjs';
 import factory from '../../native/shared-runtime/build/authority-wasm/authority_preview.mjs';
@@ -76,9 +77,9 @@ function measure(actor,render,contacts,isRock){
  }
 }
 const cases=[...[-1,1].map(side=>({name:'ramp-side-'+side,x:ramp.x+side*(ramp.width/2+.7),z:ramp.z-ramp.run*.6,side,top:6,n:930})),{name:'ramp-front',x:ramp.x,z:ramp.z+1.2,dx:0,dz:1,top:6,n:650},{name:'curve',x:30.8,z:.45,dx:1,dz:0,top:4.6,n:500},...Array.from({length:8},(_,i)=>{const a=(90-i*45)*Math.PI/180;return {name:'rock-'+i*45,x:rock.x+Math.sin(a)*5,z:rock.z+Math.cos(a)*5,dx:Math.round(-Math.sin(a)*1000)/1000,dz:Math.round(Math.cos(a)*1000)/1000,top:1.7,n:550,rock:true};}),{name:'stairs',x:-12,z:10.7,dx:0,dz:-1,top:2.64,n:340,stairs:true}];
-const failures=[],polish=new Map(),reachTrial=process.argv.includes('--reach-trial');
-const baseline=reachTrial?new Map(readFileSync(process.env.SB_RIG_BASELINE,'utf8').split('\n').filter(s=>s.startsWith('SOURCE_RIG_RESULT ')).map(s=>{const r=JSON.parse(s.slice('SOURCE_RIG_RESULT '.length));return [r.body+'/'+r.name,r];})):null;
-if(reachTrial)assert.equal(baseline.size,26);
+const failures=[],polish=new Map(),reachTrial=!process.argv.includes('--reach-baseline');
+const baseline=reachTrial&&process.env.SB_RIG_BASELINE?new Map(readFileSync(process.env.SB_RIG_BASELINE,'utf8').split('\n').filter(s=>s.startsWith('SOURCE_RIG_RESULT ')).map(s=>{const r=JSON.parse(s.slice('SOURCE_RIG_RESULT '.length));return [r.body+'/'+r.name,r];})):null;
+if(baseline)assert.equal(baseline.size,26);
 for(const body of ['male','female'])for(const c of cases){
  const p=world.player(Math.round(c.x*1000)/1000,null,Math.round(c.z*1000)/1000);
  const lines=scene.trimEnd().split('\n'),spawn=1+data.boxes.length+3+data.water.length;
@@ -87,7 +88,7 @@ for(const body of ['male','female'])for(const c of cases){
  const host=await openAuthority(factory,lines.join('\n')+'\n',glb,{secret:[91,0]});
  const preview=await openStudioPreview(T,new T.Scene(),host,{profile:normalizeStudioCharacter({body}),reachTrial});
  const main=createCharacterRuntime({T,scene:new T.Scene(),camera:new T.PerspectiveCamera(),player:p,Save:{data:{character:{body},settings:{view:'third'}},write(){}},getEquipped:()=>null,makeCharacter:profile=>createStudioModel(T,geometry,profile,{clothing:true}),attackPose:()=>null,runSpeed:7.5,groundSurface:(x,z,y)=>{const h=world.env.playerFloor(x,z,y+.48,0);return Number.isFinite(h)?h:null;}});
- const a=stats(),b=stats();let old=host.state(),prevAY=null,prevBY=null,prevRaw=old[1],first=null,latch=false,jumped=false;
+ const authorityHash=createHash('sha256');const a=stats(),b=stats();let old=host.state(),prevAY=null,prevBY=null,prevRaw=old[1],first=null,latch=false,jumped=false;
  try{
   for(let i=0;i<c.n;i++){
    const lateral=c.side&&latch&&p.pos.z>=ramp.z-ramp.run-.32;
@@ -97,7 +98,7 @@ for(const body of ['male','female'])for(const c of cases){
    p.advance(1/60,world.input(dx,dz,false,jump),[]);
    latch||=!!p.traversal;
    main.update(1/60,i/60,{});
-   const now=host.step(dx,dz,false,jump);
+   const now=host.step(dx,dz,false,jump);authorityHash.update(JSON.stringify(now));
    preview.update(now,1/60,null,null,old,0);
    const act=decodePoseAction(T,host.poseAction());
    if(act)act.t=Math.max(0,act.t-1/(60*act.duration));
@@ -112,12 +113,13 @@ for(const body of ['male','female'])for(const c of cases){
    old=now;
    if(a.landed&&b.landed)break;
   }
-  const row={body,name:c.name,main:a,wasm:b,first,jumped,trialMaxShift:preview.diagnostics.trialMaxShift??0};
+  const row={body,name:c.name,main:a,wasm:b,first,jumped,trialMaxShift:preview.diagnostics.trialMaxShift??0,authorityHash:authorityHash.digest('hex')};
   console.log('SOURCE_RIG_RESULT '+JSON.stringify(row));
   // Preserve the historical main contact thresholds, and reject vacuous passes.
   const bad=!a.landed||!b.landed||first||(c.stairs?(b.rawRise<.20||b.maxRise>=b.rawRise*.65):c.side?(!b.planted||!b.lip||Math.max(b.wristGap,b.ankleGap,b.lipGap)>.03):c.rock?(b.overlaps||b.backwardKick>.12||c.name==='rock-0'&&(!b.planted||Math.max(b.wristGap,b.ankleGap)>.03)):false);
   if(bad)failures.push(row);
-  if(reachTrial){const prior=baseline.get(body+'/'+c.name).wasm;for(const key of ['wristGap','ankleGap','lipGap','overlaps','backwardKick','maxRise','maxArmStep','soleOverlap'])if(b[key]>prior[key]+1e-5)failures.push({trialRegression:key,before:prior[key],after:b[key],body,name:c.name});}
+  assert(row.trialMaxShift<=(reachTrial?.04:0)+1e-8);
+  if(baseline){const previousRow=baseline.get(body+'/'+c.name);assert.equal(row.authorityHash,previousRow.authorityHash,'Presentation changed authoritative route');const prior=previousRow.wasm;for(const key of ['wristGap','ankleGap','lipGap','overlaps','backwardKick','maxRise','maxArmStep','soleOverlap'])if(b[key]>prior[key]+1e-5)failures.push({trialRegression:key,before:prior[key],after:b[key],body,name:c.name});}
   // Compare the intentionally adjusted free-hand swing and unguarded
   // mantle arc to the independent source rig. Do not weaken existing gates.
   if(c.name==='curve'){
@@ -134,5 +136,13 @@ for(const body of ['male','female']){
  console.log('SOURCE_RIG_POLISH '+JSON.stringify({body,...v}));
  if(!v||!v.mainSamples||!v.wasmSamples||v.wasm/v.wasmSamples>=v.main/v.mainSamples)failures.push({polish:'rock sole overlap fraction',body,...v});
 }
-assert.equal(failures.length,0,JSON.stringify(failures));
-console.log('PASS original and packed source rig / ramp side top-out / boulder / actual stair root continuity');
+if(!reachTrial){
+ // Historical control must reproduce precisely the known inherited failure.
+ // It is not a passing product result, and any new control failure is fatal.
+ assert.equal(failures.length,1,JSON.stringify(failures));
+ const f=failures[0];assert.equal(f.body,'female');assert.equal(f.name,'rock-0');
+ assert(Math.abs(f.wasm.wristGap-.047391865082206795)<1e-6);
+ assert(f.wasm.landed&&!f.first&&!f.wasm.overlaps&&f.wasm.ankleGap<=.03);
+ console.log('EXPECTED_HISTORICAL_CONTROL_FAILURE wrist 47.392 mm; current product gate remains 30 mm');
+}else assert.equal(failures.length,0,JSON.stringify(failures));
+if(reachTrial)console.log('PASS original and packed source rig / ramp side top-out / boulder / actual stair root continuity');
