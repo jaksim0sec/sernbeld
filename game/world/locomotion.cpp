@@ -490,10 +490,41 @@ Point3 across(const MeshTraversal& a,double side,double along,double y){
 std::uint32_t mesh_source(const Scene& s,const MeshTraversal& a){
     return a.feature&&a.feature<=s.mesh.face_count()?s.mesh.face(a.feature-1).source:0;
 }
-const Box* traversal_box(const Scene& s,std::uint32_t feature){
-    if(!box_traversal_feature(feature))return nullptr;
+// Keep the historical box feature namespace and append immutable authored
+// analytic instances. No legacy index or serialized action changes.
+struct TraversalPrimitive {
+    Aabb bounds{};double cx=0,cz=0,hx=0,hz=0,c=1,s=0;
+    bool cylinder=false,climbable=false,authored=false;
+};
+std::size_t primitive_count(const Scene& s){return s.boxes.size()+s.highland_primitives.size();}
+std::optional<TraversalPrimitive> traversal_box(const Scene& s,std::uint32_t feature){
+    if(!box_traversal_feature(feature))return {};
     const auto index=feature&~box_traversal_flag;
-    return index&&index<=s.boxes.size()?&s.boxes[index-1]:nullptr;
+    if(!index||index>primitive_count(s))return {};
+    if(index<=s.boxes.size()){
+        const auto& box=s.boxes[index-1];const auto b=metres(box);
+        return TraversalPrimitive{b,(b.x0+b.x1)/2,(b.z0+b.z1)/2,(b.x1-b.x0)/2,(b.z1-b.z0)/2,1,0,false,box.climbable,false};
+    }
+    const auto& o=s.highland_primitives[index-s.boxes.size()-1];
+    return TraversalPrimitive{{o.x-o.hx,o.bottom,o.z-o.hz,o.x+o.hx,o.top,o.z+o.hz},o.x,o.z,o.hx,o.hz,o.c,o.s,o.cylinder,!o.cylinder||o.hx>=.3,true};
+}
+std::uint32_t primitive_feature(std::size_t i){return box_traversal_flag|std::uint32_t(i+1);}
+std::array<double,2> primitive_local(const TraversalPrimitive& b,double x,double z){
+    const auto dx=x-b.cx,dz=z-b.cz;return {dx*b.c-dz*b.s,dx*b.s+dz*b.c};
+}
+Point3 primitive_world(const TraversalPrimitive& b,double x,double z,double y){
+    return {b.cx+x*b.c+z*b.s,y,b.cz-x*b.s+z*b.c};
+}
+bool primitive_inside(const TraversalPrimitive& b,double x,double z,double margin=0){
+    if(!b.authored)return x>=b.bounds.x0-margin&&x<=b.bounds.x1+margin&&z>=b.bounds.z0-margin&&z<=b.bounds.z1+margin;
+    const auto q=primitive_local(b,x,z);
+    return b.cylinder?std::hypot(q[0],q[1])<=b.hx+margin:std::abs(q[0])<=b.hx+margin&&std::abs(q[1])<=b.hz+margin;
+}
+Point3 primitive_point(const TraversalPrimitive& b,const MeshTraversal& a,double side,double y,Point3& n){
+    if(!b.cylinder){n={a.nx,0,a.nz};return across(a,side,0,y);}
+    const double t=side/b.hx,c=std::cos(t),s=std::sin(t);
+    n={a.nx*c+a.nz*s,0,a.nz*c-a.nx*s};
+    return {b.cx+n[0]*b.hx,y,b.cz+n[2]*b.hx};
 }
 std::uint64_t surface_key(const Scene& s,std::uint32_t feature){
     if(feature==terrain_traversal_feature)return 0;
@@ -513,11 +544,21 @@ std::optional<Hit> box_touch(const Aabb& b,double x,double z,double r){
         if(a<c){dx=lx<0?-1:1;dz=0;depth=r+a;}else{dx=0;dz=lz<0?-1:1;depth=r+c;}}
     return Hit{dx,dz,depth,0};
 }
+std::optional<Hit> primitive_touch(const TraversalPrimitive& b,double x,double z,double r){
+    if(!b.authored)return box_touch(b.bounds,x,z,r);
+    const auto q=primitive_local(b,x,z);const double lx=q[0],lz=q[1];
+    if(b.cylinder){const double d=std::hypot(lx,lz),depth=b.hx+r-d;if(depth<=skin)return {};return Hit{d>1e-8?lx/d:1,d>1e-8?lz/d:0,depth,0};}
+    double dx=lx-std::clamp(lx,-b.hx,b.hx),dz=lz-std::clamp(lz,-b.hz,b.hz),d=std::hypot(dx,dz),depth=r-d;
+    if(d>1e-8){if(depth<=skin)return {};dx/=d;dz/=d;}
+    else{const double a=b.hx-std::abs(lx),c=b.hz-std::abs(lz);
+        if(a<c){dx=lx<0?-1:1;dz=0;depth=r+a;}else{dx=0;dz=lz<0?-1:1;depth=r+c;}}
+    return Hit{dx*b.c+dz*b.s,-dx*b.s+dz*b.c,depth,0};
+}
 std::optional<collision::ClimbFace> box_face(const Scene& s,const MeshTraversal& a,double side,double y){
-    const auto* box=traversal_box(s,a.feature);if(!box||!box->climbable)return {};
-    const auto b=metres(*box);const auto p=across(a,side,0,y);
-    if(y<b.y0||y>b.y1||!box_inside(b,p[0]-a.nx*.012,p[2]-a.nz*.012)||terrain_at(s,p[0]+a.nx*.045,p[2]+a.nz*.045).height>y+.015)return {};
-    return collision::ClimbFace{p,{a.nx,0,a.nz},0,infinite,std::size_t(a.feature-1)};
+    const auto box=traversal_box(s,a.feature);if(!box||!box->climbable)return {};
+    const auto b=box->bounds;Point3 n{};const auto p=primitive_point(*box,a,side,y,n);
+    if(y<b.y0||y>b.y1||!primitive_inside(*box,p[0]-n[0]*.012,p[2]-n[2]*.012)||terrain_at(s,p[0]+n[0]*.045,p[2]+n[2]*.045).height>y+.015)return {};
+    return collision::ClimbFace{p,n,0,infinite,std::size_t(a.feature-1)};
 }
 double point_floor(const Scene& s,double x,double z,double maximum){
     double y=terrain_at(s,x,z).height;if(y>maximum+skin)y=-infinite;
@@ -598,6 +639,17 @@ std::optional<collision::ClimbFace> mesh_coplanar_uncached(const Scene& s,double
             return collision::ClimbFace{{px,y,pz},{mx,0,mz},0,infinite,std::size_t((box_traversal_flag|std::uint32_t(i+1))-1)};
         }
     }
+    for(std::size_t i=s.boxes.size();i<primitive_count(s);++i){
+        const auto b=traversal_box(s,primitive_feature(i));if(!b||b->cylinder||!b->climbable||y<b->bounds.y0-1e-8||y>b->bounds.y1+1e-8)continue;
+        const auto q=primitive_local(*b,x,z);const double u=nx*b->c-nz*b->s,v=nx*b->s+nz*b->c;
+        const bool on_x=std::abs(u)>.9999&&std::abs(v)<.015&&std::abs(q[0]-(u<0?-b->hx:b->hx))<=eps&&std::abs(q[1])<=b->hz+1e-8;
+        const bool on_z=std::abs(v)>.9999&&std::abs(u)<.015&&std::abs(q[1]-(v<0?-b->hz:b->hz))<=eps&&std::abs(q[0])<=b->hx+1e-8;
+        if(!on_x&&!on_z)continue;
+        const double sign=(on_x?u:v)<0?-1.:1.,mx=sign*(on_x?b->c:b->s),mz=sign*(on_x?-b->s:b->c);
+        const auto p=primitive_world(*b,on_x?sign*b->hx:q[0],on_x?q[1]:sign*b->hz,y);
+        if(terrain_at(s,p[0]+mx*.045,p[2]+mz*.045).height>y+.015)continue;
+        return collision::ClimbFace{p,{mx,0,mz},0,infinite,std::size_t(primitive_feature(i)-1)};
+    }
     std::optional<collision::ClimbFace> best;
     for(auto k:s.mesh.source_candidates({x-eps,y-1e-7,z-eps,x+eps,y+1e-7,z+eps})){
         const auto& source=s.mesh.source_at(k);const auto& b=source.bounds;
@@ -614,7 +666,7 @@ std::optional<collision::ClimbFace> mesh_coplanar_at(const Scene& s,double x,dou
 bool mesh_contacts_at(const Scene& s,MeshTraversal& a,int lead,int moving=-1,bool* crossed=nullptr,std::uint64_t old_source=0){
     const auto& root=a.to;const double y=root[1],scale=std::cos(a.tilt);
     const bool terrain=a.feature==terrain_traversal_feature;
-    const auto* primitive=traversal_box(s,a.feature);
+    const auto primitive=traversal_box(s,a.feature);
     const bool has_root=(!terrain&&!primitive)||crossed;
     const bool inclined=std::abs(a.tilt)>1e-6;
     const auto resolve=[&](double side,double y){
@@ -628,7 +680,7 @@ bool mesh_contacts_at(const Scene& s,MeshTraversal& a,int lead,int moving=-1,boo
         const int sign=i==0?-1:1;const bool hand=moving<0||moving==i,foot=moving<0||moving!=i;
         if(hand){
             double want=y+(1.46+(sign==lead?.12:-.10))*scale;
-            if(primitive&&!crossed)want=std::min(want,primitive->maxy/1000.-.03);
+            if(primitive&&!crossed)want=std::min(want,primitive->bounds.y1-.03);
             MeshAnchor h{};
             for(double drop:{0.,.14,.28,.42,.56,.70,.84,.98}){
                 if(a.steep_side&&want-drop<y+.94)break;
@@ -640,7 +692,7 @@ bool mesh_contacts_at(const Scene& s,MeshTraversal& a,int lead,int moving=-1,boo
         }
         if(foot){
             double want=y+(a.steep_side?(sign==lead?.46:.52):(sign==lead?.15:.36))*scale;
-            if(primitive&&!crossed)want=std::max(want,std::min(primitive->miny/1000.+.03,want+.3));
+            if(primitive&&!crossed)want=std::max(want,std::min(primitive->bounds.y0+.03,want+.3));
             MeshAnchor h{};
             for(double offset:{0.,.12,.24,-.12,.36}){
                 if(!has_root&&offset!=0)break;
@@ -780,19 +832,25 @@ std::optional<Point3> primitive_entry_via(const MeshTraversal& a,const Point3& f
     return Point3{from[0]+a.nx*lift,from[1],from[2]+a.nz*lift};
 }
 std::vector<MeshTraversal> primitive_faces(const Scene& s,std::size_t index,V p,double dx,double dz,double margin,bool alternates,double alignment){
-    const auto b=metres(s.boxes[index]);const double cx=(b.x0+b.x1)/2,cz=(b.z0+b.z1)/2,hx=(b.x1-b.x0)/2,hz=(b.z1-b.z0)/2;
-    const double lx=p.x-cx,lz=p.z-cz;
+    const auto b=traversal_box(s,primitive_feature(index));if(!b||!b->climbable)return {};
+    const double cx=b->cx,cz=b->cz,hx=b->hx,hz=b->hz;
+    if(b->cylinder){
+        auto h=primitive_touch(*b,p.x,p.z,radius+reach);if(!h||-(dx*h->x+dz*h->z)<alignment)return {};
+        MeshTraversal a;a.feature=primitive_feature(index);a.nx=h->x;a.nz=h->z;a.x=cx+hx*a.nx;a.z=cz+hx*a.nz;
+        return {a};
+    }
+    const auto local=primitive_local(*b,p.x,p.z);const double lx=local[0],lz=local[1];
     struct Choice{double travel;MeshTraversal a;};std::vector<Choice> candidates;
     for(int axis:{0,1}){
         const double normal=axis==0?lx:lz,extent=axis==0?hx:hz,tangent=axis==0?lz:lx,half=axis==0?hz:hx;
         if(std::abs(normal)<extent-.002||half<margin)continue;
         const double sign=normal<0?-1.:1.,side=std::clamp(tangent,-half+margin,half-margin);
-        const double nx=axis==0?sign:0.,nz=axis==1?sign:0.;
+        const double nx=b->authored?sign*(axis==0?b->c:b->s):(axis==0?sign:0.),nz=b->authored?sign*(axis==0?-b->s:b->c):(axis==1?sign:0.);
         if(-(dx*nx+dz*nz)<alignment)continue;
         std::vector<double> offsets{side};
         if(alternates)for(double v:{-half+margin,half-margin})if(std::find(offsets.begin(),offsets.end(),v)==offsets.end())offsets.push_back(v);
         for(double off:offsets){
-            MeshTraversal a;a.feature=box_traversal_flag|std::uint32_t(index+1);a.x=cx+(axis==0?sign*extent:off);a.z=cz+(axis==0?off:sign*extent);a.nx=nx;a.nz=nz;
+            MeshTraversal a;a.feature=primitive_feature(index);const double u=axis==0?sign*extent:off,v=axis==0?off:sign*extent;const auto q=primitive_world(*b,u,v,0);a.x=b->authored?q[0]:cx+u;a.z=b->authored?q[2]:cz+v;a.nx=nx;a.nz=nz;
             const double travel=std::hypot(a.x+nx*wall_gap-p.x,a.z+nz*wall_gap-p.z);
             if(travel<=radius+.195+reach)candidates.push_back({travel,a});
         }
@@ -801,29 +859,29 @@ std::vector<MeshTraversal> primitive_faces(const Scene& s,std::size_t index,V p,
     std::vector<MeshTraversal> out;for(auto& c:candidates)out.push_back(c.a);return out;
 }
 Point3 primitive_stance(const Scene& s,const MeshTraversal& a){
-    auto q=across(a,0,radius+.035,0);const auto* b=traversal_box(s,a.feature);
-    return ts::memo({ts::stance,double(a.feature),b->maxy/1000.,q[0],q[2]},[&]{q[1]=std::max(b->maxy/1000.,terrain_at(s,q[0],q[2]).height);return q;});
+    auto q=across(a,0,radius+.035,0);const auto b=traversal_box(s,a.feature);
+    return ts::memo({ts::stance,double(a.feature),b->bounds.y1,q[0],q[2]},[&]{q[1]=std::max(b->bounds.y1,terrain_at(s,q[0],q[2]).height);return q;});
 }
 std::optional<MeshAnchor> shared_box_lip(const Scene& s,const MeshTraversal& a,double side,double stand,double from){
     const auto q=across(a,side,0,0);
-    for(std::size_t i=0;i<s.boxes.size();++i){
-        const auto& box=s.boxes[i];if(!box.climbable)continue;
-        const auto b=metres(box);if(std::abs(b.y1-stand)>.24||b.y1-from>1.53||b.y1<from+.15)continue;
+    for(std::size_t i=0;i<primitive_count(s);++i){
+        const auto box=traversal_box(s,primitive_feature(i));if(!box||box->cylinder||!box->climbable)continue;
+        const auto b=box->bounds;if(std::abs(b.y1-stand)>.24||b.y1-from>1.53||b.y1<from+.15)continue;
         auto h=mesh_coplanar_at(s,q[0],q[2],b.y1-.003,a.nx,a.nz);
         if(!h||h->feature+1!=(box_traversal_flag|std::uint32_t(i+1)))continue;
         const double x=h->point[0]-a.nx*.012,z=h->point[2]-a.nz*.012;
         if(terrain_at(s,x,z).height>b.y1+.015)continue;
-        bool blocked=false;for(std::size_t j=0;j<s.boxes.size();++j)if(i!=j){const auto o=metres(s.boxes[j]);if(box_inside(o,x,z)&&o.y0<b.y1+.015&&o.y1>b.y1+.015){blocked=true;break;}}
+        bool blocked=false;for(std::size_t j=0;j<primitive_count(s);++j)if(i!=j){const auto o=traversal_box(s,primitive_feature(j));if(primitive_inside(*o,x,z)&&o->bounds.y0<b.y1+.015&&o->bounds.y1>b.y1+.015){blocked=true;break;}}
         if(blocked)continue;
         return MeshAnchor{std::uint32_t(h->feature+1),{h->point[0],b.y1,h->point[2]},{0,1,0}};
     }
     return {};
 }
 std::optional<MeshTraversal> primitive_mantle(const Scene& s,MeshTraversal a,V p,const MeshTraversal* previous=nullptr,bool shared=false){
-    const auto* box=traversal_box(s,a.feature);if(!box||!box->climbable)return {};
-    const auto b=metres(*box);const auto stand=primitive_stance(s,a);const double rise=stand[1]-p.y;
+    const auto box=traversal_box(s,a.feature);if(!box||!box->climbable)return {};
+    const auto b=box->bounds;const auto stand=primitive_stance(s,a);const double rise=stand[1]-p.y;
     if(rise>body+.002||rise<.20||stand[1]-b.y1>1.2||steep_ground(s,stand[0],stand[2],stand[1]).steep)return {};
-    if(!box_inside(b,stand[0],stand[2],-radius+.004)){
+    if(!primitive_inside(*box,stand[0],stand[2],-radius+.004)){
         for(int i=0;i<8;++i){const double t=i*3.141592653589793/4,x=stand[0]+std::cos(t)*radius*.8,z=stand[2]+std::sin(t)*radius*.8;
             if(!ts::memo({ts::box_ring,x,z,stand[1]},[&]{
                 const auto h=point_floor(s,x,z,stand[1]+.24);
@@ -832,18 +890,18 @@ std::optional<MeshTraversal> primitive_mantle(const Scene& s,MeshTraversal a,V p
         }
     }
     a.kind=1;a.from=point(p);a.to=stand;a.holds={};a.previous=previous?previous->holds:std::array<MeshAnchor,4>{};a.tilt=0;a.old_tilt=previous?previous->tilt:0;
-    a.approach=Point3{a.x+a.nx*wall_gap,p.y,a.z+a.nz*wall_gap};a.entry_via=primitive_entry_via(a,a.from);a.over=stand[1]+.045;a.duration=1.02+rise*.17;a.boost=false;a.pull=false;
+    a.approach=Point3{a.x+a.nx*wall_gap,p.y,a.z+a.nz*wall_gap};a.entry_via=box->cylinder?std::nullopt:primitive_entry_via(a,a.from);a.over=stand[1]+.045;a.duration=1.02+rise*.17;a.boost=false;a.pull=false;
     for(int i=0;i<2;++i){
         const double side=i==0?-.195:.195;
         if(shared){auto h=shared_box_lip(s,a,side,stand[1],p.y);if(!h)return {};a.holds[i]=*h;continue;}
         auto h=box_face(s,a,side,b.y1);if(!h)return {};
-        auto q=h->point;q[1]=std::max(b.y1,terrain_at(s,q[0]-a.nx*.03,q[2]-a.nz*.03).height);
+        auto q=h->point;q[1]=std::max(b.y1,terrain_at(s,q[0]-h->normal[0]*.03,q[2]-h->normal[2]*.03).height);
         a.holds[i]={a.feature,q,{0,1,0}};
     }
     if(mesh_action_path(s,a))return a;return {};
 }
 std::optional<MeshTraversal> primitive_entry(const Scene& s,std::size_t index,V p,double dx,double dz,double alignment,bool automatic,bool mantle_only,bool exhausted,bool swimming){
-    const auto& box=s.boxes[index];const auto b=metres(box);
+    const auto box=traversal_box(s,primitive_feature(index));if(!box)return {};const auto b=box->bounds;
     auto faces=primitive_faces(s,index,p,dx,dz,radius+.035,false,alignment);
     auto alternate=primitive_faces(s,index,p,dx,dz,.20,true,alignment);
     for(auto a:alternate)if(std::none_of(faces.begin(),faces.end(),[&](const auto& q){return a.x==q.x&&a.z==q.z&&a.nx==q.nx&&a.nz==q.nz;}))faces.push_back(a);
@@ -855,10 +913,11 @@ std::optional<MeshTraversal> primitive_entry(const Scene& s,std::size_t index,V 
     }
     if(automatic||mantle_only||exhausted)return {};
     for(bool shared:{false,true}){
+        if(shared&&box->cylinder)continue;
         for(auto a:primitive_faces(s,index,p,dx,dz,shared?0.:.20,false,alignment)){
             if(b.y1-p.y<=body+.002)continue;
             a.kind=2;a.from=point(p);a.to={a.x+a.nx*wall_gap,p.y,a.z+a.nz*wall_gap};a.duration=.30;a.moving=1;
-            a.entry_via=primitive_entry_via(a,a.from);
+            a.entry_via=box->cylinder?std::nullopt:primitive_entry_via(a,a.from);
             bool crossed=false;
             if(mesh_contacts_at(s,a,1,-1,shared?&crossed:nullptr,surface_key(s,a.feature))&&mesh_action_path(s,a))return a;
         }
@@ -875,6 +934,7 @@ std::optional<Overhead> traversal_overhead_uncached(const Scene& s,double x,doub
         if(r==0?!box_inside(b,x,z):!box_touch(b,x,z,r))continue;
         if(!best||b.y0<best->bottom)best=Overhead{b.y0,b.y1,box_traversal_flag|std::uint32_t(i+1)};
     }
+    for(std::size_t i=s.boxes.size();i<primitive_count(s);++i){const auto b=traversal_box(s,primitive_feature(i));if(b->bounds.y0<lo||b->bounds.y0>hi)continue;if(r==0?!primitive_inside(*b,x,z):!primitive_touch(*b,x,z,r))continue;if(!best||b->bounds.y0<best->bottom)best=Overhead{b->bounds.y0,b->bounds.y1,primitive_feature(i)};}
     return best;
 }
 std::optional<Overhead> traversal_overhead(const Scene& s,double x,double z,double lo,double hi,double r=0){
@@ -884,6 +944,7 @@ double traversal_stand_uncached(const Scene& s,double x,double z,double lo,doubl
     double y=-infinite;const auto terrain=terrain_at(s,x,z).height;
     if(terrain>=lo&&terrain<=hi)y=terrain;
     for(const auto& box:s.boxes){const auto b=metres(box);if(b.y1>=lo&&b.y1<=hi&&b.y1>y&&box_inside(b,x,z))y=b.y1;}
+    for(const auto& o:s.highland_primitives){const auto b=traversal_box(s,primitive_feature(s.boxes.size()+(&o-s.highland_primitives.data())));if(o.top>=lo&&o.top<=hi&&o.top>y&&primitive_inside(*b,x,z))y=o.top;}
     return y;
 }
 double traversal_stand_at(const Scene& s,double x,double z,double lo,double hi){
@@ -980,13 +1041,13 @@ bool mesh_entry(const Scene& s,Locomotion& m,V p,double dx,double dz,bool automa
     for(std::size_t i=0;i<entries.size();++i)choices.push_back({radius+entries[i].toi*reach,i,0});
     const auto primitives=ts::memo({ts::primitive_candidates,p.x,p.z,radius+reach},[&]{
         std::vector<std::size_t> out;
-        for(std::size_t i=0;i<s.boxes.size();++i)if(s.boxes[i].climbable)out.push_back(i);
+        for(std::size_t i=0;i<primitive_count(s);++i)if(traversal_box(s,primitive_feature(i))->climbable)out.push_back(i);
         return out;
     });
     for(auto i:primitives){
-        const auto& box=s.boxes[i];
-        const auto b=metres(box);if(b.y0>p.y+.42||b.y1-p.y<=min_rise)continue;
-        if(auto h=box_touch(b,p.x,p.z,radius+reach))choices.push_back({radius+reach-h->depth,i,1});
+        const auto box=traversal_box(s,primitive_feature(i));
+        const auto b=box->bounds;if(b.y0>p.y+.42||b.y1-p.y<=min_rise)continue;
+        if(auto h=primitive_touch(*box,p.x,p.z,radius+reach))choices.push_back({radius+reach-h->depth,i,1});
     }
     if(!mantle_only&&!m.exhausted)for(std::size_t i=0;i<entries.size();++i)choices.push_back({radius+entries[i].toi*reach+.001,i,2});
     std::stable_sort(choices.begin(),choices.end(),[](auto a,auto b){return a.d<b.d;});
@@ -1025,6 +1086,7 @@ std::optional<MeshTraversal> mesh_step(const Scene& s,const MeshTraversal& old,d
     a.x+=a.nz*side;a.z-=a.nx*side;a.approach.reset();a.entry_via.reset();a.pull=false;
     const double y=a.from[1]+rise;
     if(box_traversal_feature(a.feature)){
+        if(const auto b=traversal_box(s,a.feature);b&&b->cylinder){Point3 n{};const auto q=primitive_point(*b,old,side*b->hx/(b->hx+wall_gap),y,n);a.x=q[0];a.z=q[2];a.nx=n[0];a.nz=n[2];}
         a.along=a.tilt=0;a.to={a.x+a.nx*wall_gap,y,a.z+a.nz*wall_gap};
         if(mesh_contacts_at(s,a,lead,int(a.moving))&&retained_pair(a)&&mesh_action_path(s,a))return a;return {};
     }
@@ -1045,6 +1107,7 @@ std::optional<MeshTraversal> mesh_step(const Scene& s,const MeshTraversal& old,d
 }
 std::optional<MeshTraversal> mesh_coplanar_step(const Scene& s,const MeshTraversal& old,double rise,double side,int lead,bool boost=false){
     if(old.feature==terrain_traversal_feature||std::abs(old.tilt)>.025)return {};
+    if(const auto b=traversal_box(s,old.feature);b&&b->cylinder)return {};
     const auto origin=across(old,0,old.along,old.to[1]);
     const double dx=old.nz*side,dz=-old.nx*side;
     const int count=std::max(1,int(std::ceil(std::hypot(side,rise)/.025)));
@@ -1110,12 +1173,15 @@ std::optional<MeshTraversal> mesh_crest(const Scene& s,const MeshTraversal& old,
 }
 
 std::optional<MeshTraversal> primitive_handoff(const Scene& s,const MeshTraversal& old){
-    const auto* current=traversal_box(s,old.feature);if(!current)return {};
+    const auto current=traversal_box(s,old.feature);if(!current)return {};
     double nearest=infinite;std::optional<MeshTraversal> best;
     const auto p=old.to;
-    for(std::size_t i=0;i<s.boxes.size();++i){
-        const auto& box=s.boxes[i];if(&box==current||!box.climbable||box.miny<current->maxy-60||box.miny>current->maxy+120||box.maxy<=current->maxy+300)continue;
-        const auto b=metres(box);auto c=box_touch(b,p[0],p[2],radius+.6);
+    for(std::size_t i=0;i<primitive_count(s);++i){
+        const auto box=traversal_box(s,primitive_feature(i));if(primitive_feature(i)==old.feature||!box->climbable)continue;
+        // Retain exact millimetre comparison for the historical boxes.
+        if(!current->authored&&!box->authored){const auto& a=s.boxes[(old.feature&~box_traversal_flag)-1];const auto& b=s.boxes[i];if(b.miny<a.maxy-60||b.miny>a.maxy+120||b.maxy<=a.maxy+300)continue;}
+        else if(box->bounds.y0<current->bounds.y1-.06||box->bounds.y0>current->bounds.y1+.12||box->bounds.y1<=current->bounds.y1+.3)continue;
+        auto c=primitive_touch(*box,p[0],p[2],radius+.6);
         if(!c||c->x*old.nx+c->z*old.nz<.8)continue;
         const double d=radius+.6-c->depth;if(d<radius-.02||d>=nearest)continue;
         auto a=old;a.feature=box_traversal_flag|std::uint32_t(i+1);a.nx=c->x;a.nz=c->z;a.x=p[0]-c->x*d;a.z=p[2]-c->z*d;
@@ -1132,11 +1198,11 @@ std::optional<MeshTraversal> primitive_climb_step(const Scene& s,const MeshTrave
     return {};
 }
 std::optional<MeshTraversal> primitive_next(const Scene& s,const MeshTraversal& old,bool boost){
-    const auto p=old.to;const auto* box=traversal_box(s,old.feature);if(!box)return {};
+    const auto p=old.to;const auto box=traversal_box(s,old.feature);if(!box)return {};
     if(primitive_stance(s,old)[1]-p[1]<=1.53){
         if(auto a=primitive_mantle(s,old,v3(p),&old))return a;
-        for(double side:{0.,.09,-.09,.18,-.18,.27,-.27,.34,-.34}){
-            const double y=std::min(p[1]+.10,box->maxy/1000.-.003);
+        if(!box->cylinder)for(double side:{0.,.09,-.09,.18,-.18,.27,-.27,.34,-.34}){
+            const double y=std::min(p[1]+.10,box->bounds.y1-.003);
             const int n=std::max(1,int(std::ceil(std::abs(side)/.025)));
             std::optional<collision::ClimbFace> hit;
             for(int i=0;i<=n;++i){
@@ -1288,15 +1354,18 @@ bool anchor_valid(const Scene& s,const MeshAnchor& h,std::uint64_t source){
         const double g=terrain_grade(s,a,0);
         return g>=grade-.04&&std::abs(g-horizontal/h.normal[1])<1e-6;
     }
-    if(const auto* box=traversal_box(s,h.feature)){
+    if(const auto box=traversal_box(s,h.feature)){
         if(source&&surface_key(s,h.feature)!=source)return false;
-        const auto b=metres(*box);const auto& p=h.point;const auto& n=h.normal;
-        if(!box_inside(b,p[0],p[2],1e-7))return false;
+        const auto b=box->bounds;const auto& p=h.point;const auto& n=h.normal;
+        if(!primitive_inside(*box,p[0],p[2],1e-7))return false;
         if(n==Point3{0,1,0}){
             return std::abs(p[1]-b.y1)<=1e-7||
                 (p[1]>=b.y1&&std::abs(p[1]-terrain_at(s,p[0],p[2]).height)<=.10);
         }
         if(!box->climbable||p[1]<b.y0-1e-7||p[1]>b.y1+1e-7||n[1]!=0)return false;
+        if(box->authored){const auto q=primitive_local(*box,p[0],p[2]);const double u=n[0]*box->c-n[2]*box->s,v=n[0]*box->s+n[2]*box->c;
+            if(box->cylinder)return std::hypot(q[0]-u*box->hx,q[1]-v*box->hx)<=1e-7;
+            return (std::abs(std::abs(u)-1)<=1e-7&&std::abs(v)<=1e-7&&std::abs(q[0]-u*box->hx)<=1e-7)||(std::abs(std::abs(v)-1)<=1e-7&&std::abs(u)<=1e-7&&std::abs(q[1]-v*box->hz)<=1e-7);}
         return (std::abs(n[0])==1&&n[2]==0&&std::abs(p[0]-(n[0]<0?b.x0:b.x1))<=1e-7)||
                (std::abs(n[2])==1&&n[0]==0&&std::abs(p[2]-(n[2]<0?b.z0:b.z1))<=1e-7);
     }
@@ -1490,22 +1559,22 @@ bool valid_mesh_traversal(const Scene& s,const Locomotion& m){
     else if(m.lateral_x||m.lateral_z)return false;
     if(!m.mesh_action)return true;
     const auto& a=*m.mesh_action;const auto source=surface_key(s,a.feature);
-    const bool terrain=a.feature==terrain_traversal_feature;const auto* primitive=traversal_box(s,a.feature);
+    const bool terrain=a.feature==terrain_traversal_feature;const auto primitive=traversal_box(s,a.feature);
     if((!terrain&&!primitive&&(!source||!s.mesh.face(a.feature-1).traverse||!s.mesh.face(a.feature-1).support))||(primitive&&!primitive->climbable&&!a.pull)||(terrain&&a.kind==1)||a.kind<1||a.kind>4||a.moving>1||m.ground||m.swimming||m.sliding||m.vx||m.vy||m.vz||m.grab||m.continuous||m.climb_drain<0||m.climb_drain>48)return false;
     for(double n:{a.x,a.z,a.nx,a.nz,a.along,a.tilt,a.old_tilt,a.over,a.duration})if(!std::isfinite(n))return false;
     const auto bound=horizontal_bound(s);
     for(auto p:{a.from,a.to})for(unsigned i=0;i<3;++i)if(!std::isfinite(p[i])||std::abs(p[i])>axis_bound(s,i))return false;
     if(std::abs(a.x)>bound||std::abs(a.z)>bound||std::abs(std::hypot(a.nx,a.nz)-1)>1e-6||std::abs(a.along)>4||std::abs(a.tilt)>1.6||std::abs(a.old_tilt)>1.6||std::abs(a.over)>vertical_bound+2||distance3(a.from,a.to)>(a.pull?4.5:3.1))return false;
     const bool climbing=a.kind==2||a.kind==3;
-    if(a.lower.size()>s.boxes.size()||(!primitive&&!a.lower.empty())||(!primitive&&(a.approach||a.entry_via||a.pull)))return false;
+    if(a.lower.size()>primitive_count(s)||(!primitive&&!a.lower.empty())||(!primitive&&(a.approach||a.entry_via||a.pull)))return false;
     for(const auto& low:a.lower){
-        const auto* b=traversal_box(s,low.feature);if(!b||!b->climbable||!std::isfinite(low.x)||!std::isfinite(low.z)||std::abs(low.x)>bound||std::abs(low.z)>bound||std::abs(std::hypot(low.nx,low.nz)-1)>1e-6)return false;
+        const auto b=traversal_box(s,low.feature);if(!b||!b->climbable||!std::isfinite(low.x)||!std::isfinite(low.z)||std::abs(low.x)>bound||std::abs(low.z)>bound||std::abs(std::hypot(low.nx,low.nz)-1)>1e-6)return false;
     }
     for(const auto* v:{&a.approach,&a.entry_via})if(*v){
         for(unsigned i=0;i<3;++i)if(!std::isfinite((**v)[i])||std::abs((**v)[i])>axis_bound(s,i))return false;
         if(distance3(a.from,**v)>2.5)return false;
     }
-    if(a.entry_via&&(a.kind!=1&&a.kind!=2))return false;
+    if(a.entry_via&&((a.kind!=1&&a.kind!=2)||(primitive&&primitive->cylinder)))return false;
     if(a.approach&&a.kind!=1)return false;
     if(a.pull){
         if(a.kind!=1||!a.approach||a.entry_via||!primitive||a.over<a.to[1]||a.over-a.from[1]>3.4)return false;

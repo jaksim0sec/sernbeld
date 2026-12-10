@@ -159,7 +159,7 @@ bool Session::restore(const std::string& data) {
                 if(tag=="SBPLAN1"){
                     if(!m.mesh_action)return false;
                     auto& a=*m.mesh_action;bool approach=false,via=false;std::size_t n=0;
-                    if(!(in>>approach>>via>>a.pull>>n)||n>scene_.boxes.size()||(!approach&&!via&&!a.pull&&!n))return false;
+                    if(!(in>>approach>>via>>a.pull>>n)||n>scene_.boxes.size()+scene_.highland_primitives.size()||(!approach&&!via&&!a.pull&&!n))return false;
                     auto read=[&](double& x){std::uint64_t b;if(!(in>>b))return false;x=motion_value(b);return true;};
                     if(approach){Point3 p;for(double& x:p)if(!read(x))return false;a.approach=p;}
                     if(via){Point3 p;for(double& x:p)if(!read(x))return false;a.entry_via=p;}

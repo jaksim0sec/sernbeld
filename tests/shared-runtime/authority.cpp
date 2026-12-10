@@ -150,6 +150,30 @@ int main(int argc,char** argv) {
             CHECK(!hits.empty()&&hits[0].collider.kind==collision::Kind::highland&&std::abs(hits[0].toi-.326)<.00001);
             CHECK(std::abs(camera_ray(isolated,{x,y,z},{-o.c,0,o.s},2)-1)<1e-8);
         }
+        // Isolated actual source primitives, retaining original dimensions,
+        // yaw, analytic circular holds and feature identity. Translate only
+        // the site into a flat lab, so terrain cannot mask the climb gate.
+        for(bool cylinder:{false,true}){
+            const auto it=std::find_if(highland.highland_primitives.begin(),highland.highland_primitives.end(),[&](const auto& o){return o.cylinder==cylinder&&o.hx>=.8&&o.hz>=.8&&o.top-o.bottom>2.0&&o.top-o.bottom<6.0;});
+            CHECK(it!=highland.highland_primitives.end());auto o=*it;const auto h=o.top-o.bottom;o.x=0;o.z=0;o.bottom=0;o.top=h;
+            Scene lab;lab.content=std::string(64,cylinder?'c':'d');lab.highland_primitives.push_back(o);
+            lab.spawn_x=std::int32_t(std::llround((o.hx+2)*o.c*1000));lab.spawn_z=std::int32_t(std::llround(-(o.hx+2)*o.s*1000));
+            Session climber(lab,42,91);bool climb=false,crest=false,replay=false;
+            for(int tick=0;tick<1500;++tick){
+                Move cmd{player_id,climber.tick(),int(std::lround(-o.c*1000)),int(std::lround(-o.s*1000)),false,tick==18};
+                CHECK(climber.step(cmd)==Result::accepted);
+                if(climber.movement().mesh_action){const auto& a=*climber.movement().mesh_action;
+                    if(a.kind==2||a.kind==3){climb=true;CHECK(a.feature==box_traversal_flag+1);
+                        if(!replay&&a.kind==3){const auto saved=climber.save();Session restored(lab,42,91);CHECK(restored.restore(saved)&&restored.save()==saved);
+                            Session control=climber;
+                            for(int n=0;n<40;++n){cmd.tick=restored.tick();cmd.jump=false;CHECK(restored.step(cmd)==Result::accepted&&control.step(cmd)==Result::accepted);CHECK(restored.save()==control.save());}replay=true;}
+                    }
+                }
+                if(climb&&climber.movement().ground&&std::abs(climber.movement().position_metres()[1]-h)<.002){crest=true;break;}
+            }
+            CHECK(climb&&crest&&replay);
+            std::cout<<"PASS source analytic "<<(cylinder?"cylinder":"rotated box")<<" climb crest and mid-action replay\n";
+        }
         std::cout<<"PASS original analytic highland contacts, support, sweep and ray "<<probes<<" probes\n";
         std::cout<<"PASS original highland indexed mesh native/WASM exact face and query "<<checked<<" sources "<<total<<" faces\n";
     }
