@@ -31,6 +31,38 @@ try{
   await page.waitForFunction(()=>document.querySelector('#status').dataset.ready==='true',{},{timeout:60000});
   const state=()=>status.evaluate(e=>Object.fromEntries(Object.entries(e.dataset).map(([k,v])=>[k,k==='message'||k==='ready'?v:Number(v)])));
   const wait=async(fn,arg)=>page.waitForFunction(fn,arg,{timeout:30000});
+ // Validate the new region independently of later encounter/rig routes.
+  await page.goto('http://127.0.0.1:'+server.address().port+'/?scene=region');
+  await page.waitForFunction(()=>document.querySelector('#status').dataset.ready==='true',{},{timeout:120000});
+  const full=await state();assert(full.regionTiles>0&&full.regionTiles<64&&full.sourceRender===1&&full.sourceTextures===6&&full.riverMeshes>0);
+  await page.keyboard.down('d');
+  await wait(x=>+document.querySelector('#status').dataset.x>x+.4,full.x);
+  await page.keyboard.up('d');
+  await page.locator('#save').click();await wait(()=>document.querySelector('#status').dataset.message==='Saved');
+  const fullSave=await page.evaluate(()=>localStorage.getItem('sernbeld.authority.preview.v1.region.v1'));
+  assert(fullSave?.startsWith('SBSAVE7 '));
+  await page.locator('#load').click();await wait(()=>document.querySelector('#status').dataset.message==='Restored');
+  await page.screenshot({path:resolve(root,'../authority-region.png')});
+  console.log('PASS Chromium full registered terrain tiles, original shaders, actual movement and save/load',JSON.stringify(await state()));
+  const regionScene=readFileSync(resolve(root,'generated/region/scene.txt'),'utf8'),regionMeta=JSON.parse(readFileSync(resolve(root,'generated/region/scene.json'),'utf8'));
+  const sourceSamples=JSON.parse(readFileSync(resolve(root,'../authority-content/region/river-reference.json'),'utf8'));
+  const waterPoint=sourceSamples.find(([x,z,y,g])=>y!==null&&y>0&&y-g>1.6&&Math.abs(x)<1279&&Math.abs(z)<1279);
+  assert(waterPoint,'source river has no deep water test position');
+  const [rx,rz,ry]=waterPoint,regionRows=regionScene.split('\n');
+  regionRows[4+regionMeta.water.length]=[Math.round(rx*1000),Math.round(rz*1000),0,1].join(' ');
+  const {openAuthority}=await import('../../platform/web/host.mjs');
+  const {default:factory}=await import('../../native/shared-runtime/build/authority-wasm/authority_preview.mjs');
+  const riverHost=await openAuthority(factory,regionRows.join('\n'),readFileSync(resolve(root,'generated/town/world.glb')),{secret:[91,0]});
+  let riverSave;try{for(let i=0;i<180;i++)riverHost.step(0,0);assert.equal(riverHost.state()[10],1);riverSave=riverHost.save();}finally{riverHost.close();}
+  await page.evaluate(save=>localStorage.setItem('sernbeld.authority.preview.v1.region.v1',save),riverSave);
+  await page.locator('#load').click();
+  await wait(({rx,rz})=>{const d=document.querySelector('#status').dataset;return d.message==='Restored'&&Math.hypot(+d.x-rx,+d.z-rz)<.05&&+d.swim===1&&+d.regionTiles>0&&+d.riverMeshes>0;},{rx,rz});
+  await wait(t=>+document.querySelector('#status').dataset.tick>t+10,(await state()).tick);
+  const river=await state();assert(Math.abs(river.y-(ry-1.32))<.08&&river.drawCalls>2);
+  await page.screenshot({path:resolve(root,'../authority-region-river.png')});
+  assert.equal(errors.length,0,errors.join('\n'));console.log('PASS Chromium loaded source river, swim surface, resident terrain and original shader',JSON.stringify(river));
+  await page.goto('http://127.0.0.1:'+server.address().port);
+  await wait(()=>document.querySelector('#status').dataset.ready==='true');
  // The initial original yaw is zero. Rotate through real canvas pointer events,
  // then verify the actual command's displacement, not a synthetic DOM value.
  await page.mouse.move(320,260);await page.mouse.down();await page.mouse.move(582,260,{steps:6});await page.mouse.up();
@@ -277,18 +309,6 @@ try{
   await page.getByRole('button',{name:'Load',exact:true}).click();
   await wait(()=>document.querySelector('#status').dataset.message==='Restored'&&Number(document.querySelector('#status').dataset.loot)===4);
   assert.equal(errors.length,0,errors.join('\n'));console.log('PASS Chromium actual original group / two rewards / restore');
-  await page.goto('http://127.0.0.1:'+server.address().port+'/?scene=region');
-  await page.waitForFunction(()=>document.querySelector('#status').dataset.ready==='true',{},{timeout:120000});
-  const full=await state();assert(full.regionTiles>0&&full.regionTiles<64&&full.sourceRender===1&&full.sourceTextures===6&&full.riverMeshes>0);
-  await page.keyboard.down('d');
-  await wait(x=>+document.querySelector('#status').dataset.x>x+.4,full.x);
-  await page.keyboard.up('d');
-  await page.locator('#save').click();await wait(()=>document.querySelector('#status').dataset.message==='Saved');
-  const fullSave=await page.evaluate(()=>localStorage.getItem('sernbeld.authority.preview.v1.region.v1'));
-  assert(fullSave?.startsWith('SBSAVE7 '));
-  await page.locator('#load').click();await wait(()=>document.querySelector('#status').dataset.message==='Restored');
-  await page.screenshot({path:resolve(root,'../authority-region.png')});
-  console.log('PASS Chromium full registered terrain tiles, original shaders, actual movement and save/load',JSON.stringify(await state()));
   await page.goto('http://127.0.0.1:'+server.address().port+'/?scene=encounter-wand');
   await wait(()=>document.querySelector('#status').dataset.ready==='true');
   await wait(()=>Number(document.querySelector('#status').dataset.actorCount)===2);

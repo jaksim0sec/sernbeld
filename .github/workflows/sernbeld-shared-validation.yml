@@ -145,6 +145,7 @@ jobs:
             native/shared-runtime/build/authority-starter.png
             native/shared-runtime/build/authority-town.png
             native/shared-runtime/build/authority-region.png
+            native/shared-runtime/build/authority-region-river.png
             native/shared-runtime/build/authority-encounter.png
       - uses: actions/upload-artifact@v4
         if: always()

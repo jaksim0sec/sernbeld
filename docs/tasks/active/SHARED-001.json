@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T2 — full sampled-grid and source river ribbon authority/render implemented. Inspect CI 48439542029 for grid overlap and extended-axis results, then latest product CI for source river samples/swim/save, real Chromium region/river rendering, portable lab and prior regression gates. Fix demonstrated failures. Full BOUND edge, vegetation/rocks, terrain/roof/cylinder collision, road tails and V10 reuse-kit remain open. Native render parity and user visual approval separate."
+  "next": "SHARED-001/T2 — full-grid native/WASM and four-axis live save/replay PASS (48439542029), original lab and collision gates PASS on preceding product. Source river implementation at ccf65e1; inspect latest product CI 48439872885 and latest browser evidence, fix any source river/export/restore/render regression. Browser must exercise actual deep-river save load, shader and tile residency. Remaining production vegetation/rocks, outer BOUND/terrain/roof/cylinder collision, road tails and V10 kit; native renderer and user visual approval separate."
 }
