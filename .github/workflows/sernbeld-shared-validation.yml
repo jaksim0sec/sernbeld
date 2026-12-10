@@ -86,7 +86,7 @@ jobs:
       - run: node content/worlds/prepare-authority.mjs
       - run: node content/worlds/prepare-motion-lab.mjs
       - run: node content/worlds/prepare-starter.mjs
-      - run: node content/worlds/prepare-starter.mjs --town
+      - run: node content/worlds/prepare-starter.mjs --town --kit-candidate
       - run: node content/worlds/prepare-starter.mjs --encounter
       - run: node content/worlds/prepare-encounter-presentation.mjs
       - run: node content/worlds/prepare-studio-presentation.mjs
@@ -158,6 +158,7 @@ jobs:
             native/shared-runtime/build/authority-motion-lab.png
             native/shared-runtime/build/authority-starter.png
             native/shared-runtime/build/authority-town.png
+            native/shared-runtime/build/authority-town-kit.png
             native/shared-runtime/build/authority-region.png
             native/shared-runtime/build/authority-region-river.png
             native/shared-runtime/build/authority-region-highland.png
