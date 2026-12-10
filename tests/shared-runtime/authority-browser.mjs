@@ -40,7 +40,7 @@ try{
  // Validate the new region independently of later encounter/rig routes.
   await page.goto('http://127.0.0.1:'+server.address().port+'/?scene=region');
   await page.waitForFunction(()=>document.querySelector('#status').dataset.ready==='true',{},{timeout:120000});
-  const full=await state();assert(full.regionTiles>0&&full.regionTiles<64&&full.sourceRender===1&&full.sourceTextures===6&&full.riverMeshes>0&&full.sourceTrees>100&&full.sourceRocks===4695);
+  const full=await state();assert(full.regionTiles>0&&full.regionTiles<64&&full.regionCoarseTiles>0&&full.regionCoveredTiles===64&&full.sourceFarTriangles>0&&full.sourceRender===1&&full.sourceTextures===6&&full.riverMeshes>0&&full.sourceTrees>100&&full.sourceRocks===4695);
   await page.keyboard.down('d');
   await wait(x=>+document.querySelector('#status').dataset.x>x+.4,full.x);
   await page.keyboard.up('d');
@@ -65,7 +65,7 @@ try{
   await page.locator('#load').click();
   await wait(({rx,rz})=>{const d=document.querySelector('#status').dataset;return d.message==='Restored'&&Math.hypot(+d.x-rx,+d.z-rz)<.05&&+d.swim===1&&+d.regionTiles>0&&+d.riverMeshes>0;},{rx,rz});
   await wait(t=>+document.querySelector('#status').dataset.tick>t+10,(await state()).tick);
-  const river=await state();assert(Math.abs(river.y-(ry-1.32))<.08&&river.drawCalls>2&&river.sourceTrees===full.sourceTrees);
+  const river=await state();assert(Math.abs(river.y-(ry-1.32))<.08&&river.drawCalls>2&&river.sourceTrees===full.sourceTrees&&river.regionCoveredTiles===64&&river.sourceFarTriangles===full.sourceFarTriangles);
   await page.screenshot({path:resolve(root,'../authority-region-river.png')});
   assert.equal(errors.length,0,errors.join('\n'));console.log('PASS Chromium loaded source river, swim surface, resident terrain and original shader',JSON.stringify(river));
   // Actual candidate render and save/reload at an authored ruin, not just

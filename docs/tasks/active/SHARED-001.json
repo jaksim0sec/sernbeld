@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T2 — corrected cylinder/lateral/stacked test CI 48463546820; source highland renderer now wired to test-only candidate mount and actual site draw/save restore gate. Verify direct analytic traversal and candidate Chromium, correct actual failures, then package complete highland collision+render atomically and continue remaining world geometry. No user involvement until final integrated acceptance; preserve legacy V1 and inherited wrist gate."
+  "next": "SHARED-001/T2 — corrected analytic climb/lateral/stacked/replay native/WASM authority and region.mjs steps PASS 48463546820. Original highland candidate stonework browser gate pending 48463824031; far-ring/source node LOD and distant ocean presentation implemented independently, verify latest direct and Chromium coverage, resolve demonstrated failures; activate complete highland after candidate draw gate, continue outer playable strip/roads/roofs/V10 kit. User final integrated review only; preserve approved V1 and inherited wrist gate."
 }

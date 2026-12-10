@@ -66,7 +66,8 @@ const load=new Function('requestAnimationFrame','createPlayerStats','DODGE','dod
    for(const r of World.rivers)for(let i=0;i<r.pts.length-1;i++){const a=r.pts[i],b=r.pts[i+1];if((a[2]-b[2])/Math.max(.1,Math.hypot(b[0]-a[0],b[1]-a[1]))>.25){const x=(a[0]+b[0])/2,z=(a[1]+b[1])/2;samples.push([x,z,water(x,z),heightfieldTriangle(x,z)]);}}
    return {paths:World.rivers,faces,samples,surfaceAt:water};
   }finally{fallMist=old;if(group){const materials=new Set();group.traverse(o=>{o.geometry?.dispose();if(o.material)materials.add(o.material);});for(const m of materials)m.dispose();}}};
- return {region,H:World.H,mask:World.mask,n:GRID_N,cell:CFG.cell,half:CFG.half,sample:heightfieldTriangle,player:new Player(),riverData,natureData:()=>{const v=scatterVegetation(region),gt=region.landmarks.find(l=>l.kind==='great_tree');return {...v,greatTree:gt?{...gt,y:sample(gt.x,gt.z)-.5}:null,fields:region.vegetationDensityFields??[]};},presentation:{config:{...CFG},sun:World.sun.toArray(),height:World.heightTex.image.data,bake:World.bakeTex.image.data,bakeN:World.bakeTex.image.width}};};`
+ const farRingData=()=>{const material=new MeshBasicMaterial(),m=makeFarRing(material);try{const g=m.geometry;return {positions:g.attributes.position.array.slice(),normals:g.attributes.normal.array.slice(),indices:g.index.array.slice()};}finally{m.geometry.dispose();material.dispose();}};
+ return {region,H:World.H,mask:World.mask,farRingData,n:GRID_N,cell:CFG.cell,half:CFG.half,sample:heightfieldTriangle,player:new Player(),riverData,natureData:()=>{const v=scatterVegetation(region),gt=region.landmarks.find(l=>l.kind==='great_tree');return {...v,greatTree:gt?{...gt,y:sample(gt.x,gt.z)-.5}:null,fields:region.vegetationDensityFields??[]};},presentation:{config:{...CFG},sun:World.sun.toArray(),height:World.heightTex.image.data,bake:World.bakeTex.image.data,bakeN:World.bakeTex.image.width}};};`
 ].join('\n'));
 const d=await load(queueMicrotask,createPlayerStats,DODGE,dodgeSpeed,followYawRate,framingYawRate,yawToward,createRuntimeCollisionBridge,createStarterRegion,stageWorldLocation,PAINTERLY_GLSL,PAINTERLY_WATER_GLSL,PAINTERLY_PROFILES,createPainterlyEnvironment,townV14Excludes)();
 assert.equal(d.region.id,'sernbeld-starter');assert.equal(d.cell,2.5);
@@ -79,8 +80,13 @@ if(process.argv.includes('--encounter')){prepareEncounter(d,game,base);process.e
  assert.equal(height.length,d.n*d.n);assert.equal(d.mask.length,d.n*d.n*4);assert.equal(bake.length,bakeN*bakeN*4);
  const h16=Buffer.alloc(height.length*2);for(let i=0;i<height.length;i++)h16.writeUInt16LE(height[i],i*2);
  const sources={'height.u16':h16,'mask.rgba':Buffer.from(d.mask),'bake.rgba':Buffer.from(bake)};
+ // Exact source geometry, not playable collision outside the grid.
+ const far=d.farRingData(),farVertices=far.positions.length/3;assert.equal(far.normals.length,far.positions.length);assert.equal(far.indices.length%3,0);
+ const farBytes=Buffer.alloc(16+(far.positions.length+far.normals.length+far.indices.length)*4);farBytes.write('SBFAR1',0,'ascii');farBytes.writeUInt32LE(farVertices,8);farBytes.writeUInt32LE(far.indices.length,12);
+ let farOffset=16;for(const values of [far.positions,far.normals])for(const v of values){assert(Number.isFinite(v));farBytes.writeFloatLE(v,farOffset);farOffset+=4;}for(const i of far.indices){assert(i<farVertices);farBytes.writeUInt32LE(i,farOffset);farOffset+=4;}
+ sources['far-ring.bin']=farBytes;
  const entries={};for(const [file,bytes] of Object.entries(sources)){writeFileSync(new URL(file,presentation),bytes);entries[file]={bytes:bytes.length,sha256:hash(bytes)};}
- writeFileSync(new URL('manifest.json',presentation),JSON.stringify({version:1,region:d.region.id,config,gridN:d.n,bakeN,sun,sources:entries},null,2));
+ writeFileSync(new URL('manifest.json',presentation),JSON.stringify({version:1,region:d.region.id,config,gridN:d.n,bakeN,sun,farRing:{vertices:farVertices,triangles:far.indices.length/3,visualOnly:true},sources:entries},null,2));
  console.log('PASS original terrain presentation export',JSON.stringify({grid:d.n,bake:bakeN,entries}));
  const spawn=[d.region.spawn.x,d.region.spawn.z],plot=TOWN_V14_LAYOUT.buildings.find(x=>x.id==='smithy_01'),auth=AUTHORED_BUILDINGS.smithy_01;
 assert(plot&&auth);

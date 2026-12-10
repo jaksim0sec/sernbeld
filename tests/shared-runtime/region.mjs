@@ -173,3 +173,15 @@ try{
  console.log('PASS exact source highland mesh authority support and save',{checked,sites:highlandMeta.sites.length,meshCount:highlandMeta.meshCount,faces:highlandMeta.faces,analytic:highlandMeta.primitiveCount});
 }finally{ruinHost.close();}
 const badHighland=highlandRows.slice();badHighland[hi]='SBHIGHLAND1 1001';await assert.rejects(open(badHighland.join('\n')),/Invalid authority content/);
+
+// Exact original visual far ring. No collision outside the registered grid.
+const farRaw=read('world-presentation/far-ring.bin'),farMeta=JSON.parse(read('world-presentation/manifest.json'));
+assert.equal(farRaw.subarray(0,6).toString(),'SBFAR1');
+assert.equal(createHash('sha256').update(farRaw).digest('hex'),farMeta.sources['far-ring.bin'].sha256);
+const farVertices=farRaw.readUInt32LE(8),farIndices=farRaw.readUInt32LE(12);assert.equal(farVertices,farMeta.farRing.vertices);assert.equal(farIndices,farMeta.farRing.triangles*3);
+assert.equal(farRaw.length,16+(farVertices*6+farIndices)*4);let farMax=0;
+for(let i=0;i<farVertices;i++){const p=16+i*12;farMax=Math.max(farMax,Math.abs(farRaw.readFloatLE(p)),Math.abs(farRaw.readFloatLE(p+8)));}
+assert.equal(farMax,farMeta.config.farHalf);
+for(let i=0;i<farIndices;i++)assert(farRaw.readUInt32LE(16+farVertices*24+i*4)<farVertices);
+assert.equal(farMeta.farRing.visualOnly,true);
+console.log('PASS exact original visual far ring export',{vertices:farVertices,triangles:farIndices/3,extent:farMax});
