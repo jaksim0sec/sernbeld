@@ -154,16 +154,45 @@ int main(int argc,char** argv) {
         // yaw, analytic circular holds and feature identity. Translate only
         // the site into a flat lab, so terrain cannot mask the climb gate.
         for(bool cylinder:{false,true}){
-            const auto it=std::find_if(highland.highland_primitives.begin(),highland.highland_primitives.end(),[&](const auto& o){return o.cylinder==cylinder&&o.hx>=.8&&o.hz>=.8&&o.top-o.bottom>2.0&&o.top-o.bottom<6.0;});
-            CHECK(it!=highland.highland_primitives.end());auto o=*it;const auto h=o.top-o.bottom;o.x=0;o.z=0;o.bottom=0;o.top=h;
+            auto it=highland.highland_primitives.end();
+            for(auto q=highland.highland_primitives.begin();q!=highland.highland_primitives.end();++q){
+                if(q->cylinder!=cylinder||q->hx<.8||q->hz<.8)continue;
+                if(!cylinder){if(q->top-q->bottom>2.0&&q->top-q->bottom<6.0){it=q;break;}}
+                else if(it==highland.highland_primitives.end()||q->top-q->bottom>it->top-it->bottom)it=q;
+            }
+            CHECK(it!=highland.highland_primitives.end());auto o=*it;
+            const auto sourceHeight=o.top-o.bottom;
+            std::cout<<"Analytic traversal fixture source "<<o.source<<" radius/halfwidth "<<o.hx<<" height "<<sourceHeight<<" yaw "<<o.c<<","<<o.s<<"\n";
+            // Actual cylinder authoring is mostly ring-floor foundations and
+            // shallow trim. Keep the original radius; exercise the actual
+            // source height separately and extend only the isolated test wall
+            // if needed to require a genuine latch/climb instead of a mantle.
+            const auto h=cylinder?std::max(2.8,sourceHeight):sourceHeight;
+            o.x=0;o.z=0;o.bottom=0;o.top=h;
             Scene lab;lab.content=std::string(64,cylinder?'c':'d');lab.highland_primitives.push_back(o);
             lab.spawn_x=std::int32_t(std::llround((o.hx+2)*o.c*1000));lab.spawn_z=std::int32_t(std::llround(-(o.hx+2)*o.s*1000));
-            Session climber(lab,42,91);bool climb=false,crest=false,replay=false;
+            Session climber(lab,42,91);bool climb=false,crest=false,replay=false,lateral=false;
             for(int tick=0;tick<1500;++tick){
                 Move cmd{player_id,climber.tick(),int(std::lround(-o.c*1000)),int(std::lround(-o.s*1000)),false,tick==18};
                 CHECK(climber.step(cmd)==Result::accepted);
                 if(climber.movement().mesh_action){const auto& a=*climber.movement().mesh_action;
                     if(a.kind==2||a.kind==3){climb=true;CHECK(a.feature==box_traversal_flag+1);
+                        if(!lateral&&a.kind==2){
+                            Session side=climber;const auto start=a.to;const double nx=a.nx,nz=a.nz;
+                            for(int n=0;n<150;++n){
+                                Move lateralCmd{player_id,side.tick(),int(std::lround(nz*1000)),int(std::lround(nx*1000)),false};
+                                CHECK(side.step(lateralCmd)==Result::accepted);
+                                if(side.movement().mesh_action){const auto& q=*side.movement().mesh_action;
+                                    if(q.kind==3&&std::hypot(q.to[0]-start[0],q.to[2]-start[2])>.20){
+                                        CHECK(q.feature==a.feature);
+                                        if(cylinder)CHECK(std::abs(std::hypot(q.x,q.z)-o.hx)<1e-8&&std::hypot(q.nx-nx,q.nz-nz)>1e-4);
+                                        const auto saved=side.save();Session restored(lab,42,91);CHECK(restored.restore(saved)&&restored.save()==saved);
+                                        lateralCmd.tick=side.tick();CHECK(side.step(lateralCmd)==Result::accepted&&restored.step(lateralCmd)==Result::accepted);CHECK(restored.save()==side.save());
+                                        lateral=true;break;
+                                    }
+                                }
+                            }
+                        }
                         if(!replay&&a.kind==3){const auto saved=climber.save();Session restored(lab,42,91);CHECK(restored.restore(saved)&&restored.save()==saved);
                             Session control=climber;
                             for(int n=0;n<40;++n){cmd.tick=restored.tick();cmd.jump=false;CHECK(restored.step(cmd)==Result::accepted&&control.step(cmd)==Result::accepted);CHECK(restored.save()==control.save());}replay=true;}
@@ -171,8 +200,32 @@ int main(int argc,char** argv) {
                 }
                 if(climb&&climber.movement().ground&&std::abs(climber.movement().position_metres()[1]-h)<.002){crest=true;break;}
             }
-            CHECK(climb&&crest&&replay);
-            std::cout<<"PASS source analytic "<<(cylinder?"cylinder":"rotated box")<<" climb crest and mid-action replay\n";
+            if(!(climb&&crest&&replay&&lateral))std::cerr<<"Analytic traversal outcomes cylinder="<<cylinder<<" climb="<<climb<<" crest="<<crest<<" replay="<<replay<<" lateral="<<lateral<<" final_y="<<climber.movement().position_metres()[1]<<"\n";
+            CHECK(climb&&crest&&replay&&lateral);
+            std::cout<<"PASS source analytic "<<(cylinder?"cylinder":"rotated box")<<" climb crest lateral and mid-action replay\n";
+            // Same authored primitive radius and yaw, with a continuous
+            // two-segment wall to exercise the original stacked handoff.
+            // Do not claim this isolated stress layout is an authored site.
+            if(cylinder){
+                Scene stack=lab;stack.content=std::string(64,'e');stack.highland_primitives[0].top=2.05;
+                auto upper=o;upper.source++;upper.bottom=2.05;upper.top=4.10;
+                stack.highland_primitives.push_back(upper);Session walker(stack,42,91);
+                bool handed=false,stackReplay=false,landed=false;
+                for(int n=0;n<1800;++n){
+                    Move cmd{player_id,walker.tick(),-1000,0,false,n==18};CHECK(walker.step(cmd)==Result::accepted);
+                    if(const auto& a=walker.movement().mesh_action;a&&a->feature==box_traversal_flag+2){
+                        if(!a->lower.empty())handed=true;
+                        if(handed&&!stackReplay&&a->kind==3){
+                            const auto saved=walker.save();Session restored(stack,42,91);CHECK(restored.restore(saved)&&restored.save()==saved);
+                            Session control=walker;for(int k=0;k<40;++k){cmd.tick=restored.tick();cmd.jump=false;CHECK(restored.step(cmd)==Result::accepted&&control.step(cmd)==Result::accepted);CHECK(restored.save()==control.save());}stackReplay=true;
+                        }
+                    }
+                    if(handed&&walker.movement().ground&&std::abs(walker.movement().position_metres()[1]-4.10)<.002){landed=true;break;}
+                }
+                if(!(handed&&stackReplay&&landed))std::cerr<<"Stacked cylinder outcomes "<<handed<<" "<<stackReplay<<" "<<landed<<" y="<<walker.movement().position_metres()[1]<<"\n";
+                CHECK(handed&&stackReplay&&landed);
+                std::cout<<"PASS source-radius stacked cylinder handoff crest and mid-action replay\n";
+            }
         }
         std::cout<<"PASS original analytic highland contacts, support, sweep and ray "<<probes<<" probes\n";
         std::cout<<"PASS original highland indexed mesh native/WASM exact face and query "<<checked<<" sources "<<total<<" faces\n";
