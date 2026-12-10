@@ -1,5 +1,6 @@
 #include "game/application/session.hpp"
 #include "game/world/surfaces.hpp"
+#include "game/world/world_collision.hpp"
 #include "game/character/camera.hpp"
 #include "game/character/limb_ik.hpp"
 #include "game/combat/numbers.hpp"
