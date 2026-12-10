@@ -11,6 +11,12 @@ mkdirSync(new URL('generated/region/',out),{recursive:true});
 // Activate the verified source-rock collision scene and matching visual list
 // atomically. Retain the pre-rock generated files as regression fixtures.
 for(const f of ['scene.txt','scene.json','nature.json'])copyFileSync(new URL('authority-content/region/rock-'+f,build),new URL('generated/region/'+f,out));
+// Highland geometry and source stonework passed native/WASM and actual
+// Chromium draw/cross-spawn restore. Publish a new region identity alongside
+// the old rock-only bytes; both share the same immutable road/town assets.
+mkdirSync(new URL('generated/region-highland/',out),{recursive:true});
+for(const f of ['scene.txt','scene.json','parts.json'])copyFileSync(new URL('authority-content/region/highland-'+f,build),new URL('generated/region-highland/'+(f==='parts.json'?'highland-parts.json':f),out));
+copyFileSync(new URL('authority-content/region/rock-nature.json',build),new URL('generated/region-highland/nature.json',out));
 cpSync(new URL('authority-content/region/roads/',build),new URL('generated/region/roads/',out),{recursive:true});
 for(const f of ['enemy.bin','enemy.json'])copyFileSync(new URL('authority-content/encounter/'+f,build),new URL('generated/encounter/'+f,out));
 for(const f of ['interior.json','chunks.json','surfaces.json','lights.json'])copyFileSync(new URL('authority-content/town/'+f,build),new URL('generated/town/'+f,out));

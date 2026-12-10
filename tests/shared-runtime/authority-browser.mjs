@@ -11,15 +11,9 @@ const mime={'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript'
 const server=createServer((req,res)=>{
   try{
     let pathname=decodeURIComponent(new URL(req.url,'http://localhost').pathname);
-    // Test-only mount. The ordinary shipped region stays rock-enabled until
-    // the full analytic traversal and shader acceptance checks pass.
-    const candidate=pathname.startsWith('/candidate/');
-    if(candidate)pathname=pathname.slice('/candidate'.length);
-    const substitutions={'/generated/region/scene.txt':'highland-scene.txt','/generated/region/scene.json':'highland-scene.json','/generated/region/nature.json':'rock-nature.json','/generated/region/highland-parts.json':'highland-parts.json'};
-    const substitute=candidate?substitutions[pathname]:null;
     const kitRoot=resolve(root,'../authority-content/town-kit'),kitPath=pathname.startsWith('/generated/town-kit/')?resolve(kitRoot,pathname.slice('/generated/town-kit/'.length)):null;
-    const file=kitPath??(substitute?resolve(root,'../authority-content/region',substitute):resolve(root,'.'+(pathname==='/'?'/index.html':pathname)));
-    if((kitPath?!file.startsWith(kitRoot+sep):!substitute&&!file.startsWith(resolve(root)+sep))||!statSync(file).isFile())throw Error('missing');
+    const file=kitPath??resolve(root,'.'+(pathname==='/'?'/index.html':pathname));
+    if((kitPath?!file.startsWith(kitRoot+sep):!file.startsWith(resolve(root)+sep))||!statSync(file).isFile())throw Error('missing');
     res.writeHead(200,{'Content-Type':mime[extname(file)]||'application/octet-stream'});
     createReadStream(file).pipe(res);
   }catch{res.writeHead(404);res.end();}
@@ -54,7 +48,7 @@ try{
    await page.screenshot({path:resolve(root,'../authority-town-kit.png')});console.log('PASS Chromium original V10 kit material binding and draw',JSON.stringify(rendered));
   }catch(e){console.error('V10_KIT_GATE_FAIL',e);regionFailures.push('kit: '+e.message);}
  // Validate the new region independently of later encounter/rig routes.
-  await page.goto('http://127.0.0.1:'+server.address().port+'/?scene=region');
+  await page.goto('http://127.0.0.1:'+server.address().port+'/?scene=region-rock');
   await page.waitForFunction(()=>document.querySelector('#status').dataset.ready==='true',{},{timeout:120000});
   const full=await state();assert(full.regionTiles>0&&full.regionTiles<64&&full.regionCoarseTiles>0&&full.regionCoveredTiles===64&&full.sourceFarTriangles>0&&full.sourceRender===1&&full.sourceTextures===6&&full.riverMeshes>0&&full.sourceTrees>100&&full.sourceRocks===4695);
   await page.keyboard.down('d');
@@ -142,11 +136,13 @@ try{
   }catch(e){console.error('Road restore/residency diagnostics',JSON.stringify(await state()),'expected',roadSettled,'errors',errors);throw e;}
   console.log('PASS Chromium restored source road-tail material and residency',JSON.stringify(await state()));
   }catch(e){console.error('ROAD_GATE_FAIL',e);regionFailures.push('road: '+e.message);}
+  const roadSaveForCompatibility=await page.evaluate(()=>localStorage.getItem('sernbeld.authority.preview.v1.region.v2'));
   try{
-  // Actual candidate render and save/reload at an authored ruin, not just
+  // Actual activated region render and save/reload at an authored ruin, not just
   // count the meshes while all of them are far outside the camera.
-  const highlandScene=readFileSync(resolve(root,'../authority-content/region/highland-scene.txt'),'utf8'),highlandMeta=JSON.parse(readFileSync(resolve(root,'../authority-content/region/highland-scene.json'),'utf8'));
-  const highlandParts=JSON.parse(readFileSync(resolve(root,'../authority-content/region/highland-parts.json'),'utf8'));
+  const highlandScene=readFileSync(resolve(root,'generated/region-highland/scene.txt'),'utf8'),highlandMeta=JSON.parse(readFileSync(resolve(root,'generated/region-highland/scene.json'),'utf8'));
+  assert.equal(highlandScene,readFileSync(resolve(root,'../authority-content/region/highland-scene.txt'),'utf8'));assert.equal(highlandMeta.baseIdentity,regionMeta.identity);
+  const highlandParts=JSON.parse(readFileSync(resolve(root,'generated/region-highland/highland-parts.json'),'utf8'));
   const chosen=highlandParts.parts.filter(p=>p.site===highlandParts.sites[0]),xs=chosen.map(p=>p.transform.position[0]),zs=chosen.map(p=>p.transform.position[2]);
   const hx=(Math.min(...xs)+Math.max(...xs))/2,hz=(Math.min(...zs)+Math.max(...zs))/2;
   const highlandRows=highlandScene.split('\n'),hh=Int32Array.from(highlandRows[2].split(' '),Number),hn=highlandMeta.nx;
@@ -174,10 +170,10 @@ try{
    }finally{h.close();}
   }
   assert(highlandSettled,'no stable restorable original highland test position');console.log('PASS candidate authority cross-spawn restore before browser',{settled:highlandSettled.slice(0,4),site:highlandParts.sites[0]});
-  await page.goto('http://127.0.0.1:'+server.address().port+'/candidate/?scene=region');
+  await page.goto('http://127.0.0.1:'+server.address().port+'/?scene=region');
   await page.waitForFunction(()=>document.querySelector('#status').dataset.ready==='true',{},{timeout:120000});
   const hstate=await state();assert.equal(hstate.highlandParts,highlandMeta.highland.parts);assert.equal(hstate.highlandMaterials,3);assert(hstate.highlandMeshes>0);
-  await page.evaluate(save=>localStorage.setItem('sernbeld.authority.preview.v1.region.v2',save),highlandSave);
+  await page.evaluate(save=>localStorage.setItem('sernbeld.authority.preview.v1.region.v3',save),highlandSave);
   await page.locator('#load').click();
   try{await wait(({x,z})=>{const d=document.querySelector('#status').dataset;return d.message==='Restored'&&Math.hypot(+d.x-x,+d.z-z)<.2;},{x:highlandSettled[0],z:highlandSettled[2]});}catch(e){console.error('Highland restore diagnostics',JSON.stringify(await state()),'expected',highlandSettled);throw e;}
   // The camera may face away initially. Rotate a full turn in four steps
@@ -192,6 +188,7 @@ try{
   await page.screenshot({path:resolve(root,'../authority-region-highland.png')});assert.equal(errors.length,0,errors.join('\n'));
   console.log('PASS Chromium original highland stonework draw, matching collision and save restore',JSON.stringify(await state()));
   }catch(e){console.error('HIGHLAND_GATE_FAIL',e);regionFailures.push('highland: '+e.message);}
+  assert.equal(await page.evaluate(()=>localStorage.getItem('sernbeld.authority.preview.v1.region.v2')),roadSaveForCompatibility??fullSave,'Highland must not overwrite legacy save');
   await page.evaluate(save=>localStorage.setItem('sernbeld.authority.preview.v1.region.v2',save),fullSave);
   await page.goto('http://127.0.0.1:'+server.address().port);
   await wait(()=>document.querySelector('#status').dataset.ready==='true');
