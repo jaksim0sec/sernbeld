@@ -5,11 +5,13 @@
 #include <vector>
 #include <map>
 #include <utility>
+#include <memory>
 #include "game/contracts/authority.hpp"
 #include "game/world/mesh_collision.hpp"
 #include "game/items/ledger.hpp"
 #include "game/combat/encounter.hpp"
 namespace sb {
+namespace outer_source {struct Source;}
 struct Box { std::int32_t minx,miny,minz,maxx,maxy,maxz; bool climbable=false; };
 struct Heightfield {
     std::int32_t x=0,z=0,cell=1000;
@@ -44,9 +46,11 @@ struct Scene {
     MeshCollision mesh;
     std::int32_t spawn_x=0,spawn_z=6000;
     bool bounded=false;
-    // SBSCENE13 only. Old scene formats retain their exact position contract.
-    bool full_region=false;
-    std::int32_t horizontal_limit_mm()const{return full_region?source_grid_position_limit:position_limit;}
+    // SBSCENE14 adds the original procedural fallback outside the immutable
+    // SBSCENE13 grid. Legacy limits and content remain unchanged.
+    bool full_region=false,outer_region=false;
+    std::shared_ptr<const outer_source::Source> outer;
+    std::int32_t horizontal_limit_mm()const{return outer_region?1500000:full_region?source_grid_position_limit:position_limit;}
     std::vector<TownTarget> targets;
     std::vector<ResidentSchedule> schedules;
     EconomyConfig economy;

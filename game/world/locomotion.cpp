@@ -129,7 +129,7 @@ collision::Contact blocker(double nx,double nz,double depth){collision::Contact 
 Candidate candidate(const Scene& s,V p,double dx,double dz,bool ground,bool swimming){
     const double bound=horizontal_bound(s);
     V q{std::clamp(p.x+dx,-bound,bound),p.y,std::clamp(p.z+dz,-bound,bound)};
-    if(s.bounded){
+    if(s.bounded&&!s.outer_region){
         // Finite exported tile only; not an original behaviour.
         const auto& t=s.terrain;
         q.x=std::clamp(q.x,t.x/1000.+radius,(t.x+std::int64_t(t.nx-1)*t.cell)/1000.-radius);
@@ -218,7 +218,7 @@ bool sweep(const Scene& s,V& p,V& v,double mx,double mz,bool ground,bool swimmin
 // Only exact planar box tops qualify in this first traversal increment.
 // No implicit climbing on V10 proxy boxes, mesh faces or unregistered geometry.
 bool clear_body_uncached(const Scene& s,V p){
-    if(s.bounded){const auto& t=s.terrain;if(p.x<t.x/1000.+radius-skin||p.x>(t.x+std::int64_t(t.nx-1)*t.cell)/1000.-radius+skin||p.z<t.z/1000.+radius-skin||p.z>(t.z+std::int64_t(t.nz-1)*t.cell)/1000.-radius+skin)return false;}
+    if(s.bounded&&!s.outer_region){const auto& t=s.terrain;if(p.x<t.x/1000.+radius-skin||p.x>(t.x+std::int64_t(t.nx-1)*t.cell)/1000.-radius+skin||p.z<t.z/1000.+radius-skin||p.z>(t.z+std::int64_t(t.nz-1)*t.cell)/1000.-radius+skin)return false;}
     return std::abs(p.x)<horizontal_bound(s)&&std::abs(p.z)<horizontal_bound(s)&&p.y>=terrain_at(s,p.x,p.z).height-skin&&contacts(s,p).empty();
 }
 bool clear_body(const Scene& s,V p){return ts::memo({ts::clear,p.x,p.y,p.z},[&]{return clear_body_uncached(s,p);});}

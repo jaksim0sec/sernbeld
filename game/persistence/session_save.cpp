@@ -20,7 +20,7 @@ static std::string version1(const std::string& content,std::uint64_t seed,std::u
 }
 std::string Session::save() const {
     auto prefix=version1(scene_.content,seed_,secret_,tick_,revision_,next_id_,changes(0),counters_);
-    prefix.replace(0,7,scene_.full_region?"SBSAVE7":scene_.economy.persistent()?"SBSAVE6":"SBSAVE5");
+    prefix.replace(0,7,scene_.outer_region?"SBSAVE8":scene_.full_region?"SBSAVE7":scene_.economy.persistent()?"SBSAVE6":"SBSAVE5");
     const auto& m=movement_;
     std::ostringstream o;o.imbue(std::locale::classic());
     o<<prefix<<m.x<<" "<<m.y<<" "<<m.z<<" "<<m.vx<<" "<<m.vy<<" "<<m.vz<<" "<<m.stamina<<" "<<m.wait<<" "<<m.ground<<" "<<m.exhausted<<" "<<m.swimming<<"\n";
@@ -77,8 +77,8 @@ bool Session::restore(const std::string& data) {
     std::string version,content;
     std::uint64_t seed,secret,tick,revision,next;
     if(!(in>>version>>content>>seed>>secret>>tick>>revision>>next))return false;
-    const bool economy_save=version=="SBSAVE6"||version=="SBSAVE7";
-    if((version!="SBSAVE1"&&version!="SBSAVE2"&&version!="SBSAVE3"&&version!="SBSAVE4"&&version!="SBSAVE5"&&!economy_save)||(scene_.economy.persistent()!=economy_save)||(scene_.full_region!=(version=="SBSAVE7"))||content!=scene_.content||next<4||next>4097)return false;
+    const bool economy_save=version=="SBSAVE6"||version=="SBSAVE7"||version=="SBSAVE8";
+    if((version!="SBSAVE1"&&version!="SBSAVE2"&&version!="SBSAVE3"&&version!="SBSAVE4"&&version!="SBSAVE5"&&!economy_save)||(scene_.economy.persistent()!=economy_save)||(scene_.full_region!=(version=="SBSAVE7"||version=="SBSAVE8"))||(scene_.outer_region!=(version=="SBSAVE8"))||content!=scene_.content||next<4||next>4097)return false;
     const auto xz=scene_.horizontal_limit_mm();
     Session candidate(scene_,seed,secret);
     candidate.tick_=tick;candidate.revision_=revision;candidate.next_id_=next;
@@ -270,7 +270,7 @@ bool Session::restore(const std::string& data) {
         if(version=="SBSAVE2")canonical.erase(canonical.size()-3,2);
         if(canonical!=data)return false;
     }
-    if(scene_.bounded){
+    if(scene_.bounded&&!scene_.outer_region){
         const auto& t=scene_.terrain;const auto x=candidate.movement_.x,z=candidate.movement_.z;
         if(x<std::int64_t(t.x+348)*1000||z<std::int64_t(t.z+348)*1000||x>(std::int64_t(t.x)+std::int64_t(t.nx-1)*t.cell-348)*1000||z>(std::int64_t(t.z)+std::int64_t(t.nz-1)*t.cell-348)*1000)return false;
     }

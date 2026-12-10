@@ -54,7 +54,7 @@ double camera_ray(const Scene& s,Point3 o,Point3 d,double length){
  // Surface ray samples are bounded and bisected; box and mesh ray hits above
  // are exact. Water is not a camera blocker. Use short steps for the
  // heightfield/analytic patch surface; full terrain triangle ray is pending.
- auto clear=[&](double t){auto p=add(o,d,t);return p[1]>=terrain_at(s,p[0],p[2]).height+.002;};
+ auto clear=[&](double t){auto p=add(o,d,t);return p[1]>=terrain_height(s,p[0],p[2])+.002;};
  if(!clear(0))return 0;
  const auto n=std::max(1,int(std::ceil(room/.05)));double last=0;
  for(int i=1;i<=n;++i){const auto t=room*i/n;if(!clear(t)){double lo=last,hi=t;for(int j=0;j<12;++j){auto mid=(lo+hi)*.5;if(clear(mid))lo=mid;else hi=mid;}return hi;}last=t;}

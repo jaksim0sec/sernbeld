@@ -1,4 +1,5 @@
 #include "game/world/fixture.hpp"
+#include "game/world/outer_source.hpp"
 #include "game/world/world_collision.hpp"
 #include <algorithm>
 #include <array>
@@ -59,12 +60,13 @@ std::optional<double> highland_support(const Scene& s,double x,double z,double m
 bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
     Scene s; std::string tag; unsigned n=0;
     auto fail=[&](int line){if(diagnostic)*diagnostic="scene "+tag+" rejected at fixture.cpp:"+std::to_string(line)+", count="+std::to_string(n)+", grid="+std::to_string(s.terrain.nx)+"x"+std::to_string(s.terrain.nz)+", faces="+std::to_string(s.mesh.faces.size())+", targets="+std::to_string(s.targets.size())+", schedules="+std::to_string(s.schedules.size());return false;};
-    if(!(in>>tag>>s.content>>s.asset_bytes>>n) || (tag!="SBSCENE1"&&tag!="SBSCENE2"&&tag!="SBSCENE3"&&tag!="SBSCENE4"&&tag!="SBSCENE5"&&tag!="SBSCENE6"&&tag!="SBSCENE7"&&tag!="SBSCENE8"&&tag!="SBSCENE9"&&tag!="SBSCENE10"&&tag!="SBSCENE11"&&tag!="SBSCENE12"&&tag!="SBSCENE13") ||
+    if(!(in>>tag>>s.content>>s.asset_bytes>>n) || (tag!="SBSCENE1"&&tag!="SBSCENE2"&&tag!="SBSCENE3"&&tag!="SBSCENE4"&&tag!="SBSCENE5"&&tag!="SBSCENE6"&&tag!="SBSCENE7"&&tag!="SBSCENE8"&&tag!="SBSCENE9"&&tag!="SBSCENE10"&&tag!="SBSCENE11"&&tag!="SBSCENE12"&&tag!="SBSCENE13"&&tag!="SBSCENE14") ||
        s.content.size()!=64 || s.content.find_first_not_of("0123456789abcdef")!=std::string::npos ||
        s.asset_bytes<20 || s.asset_bytes>32u*1024*1024 || (tag=="SBSCENE1"&&n==0) || n>256) return fail(__LINE__);
-    const bool full_region=tag=="SBSCENE13";
-    s.full_region=full_region;
-    const auto xz=s.horizontal_limit_mm();
+    const bool full_region=tag=="SBSCENE13"||tag=="SBSCENE14";
+    s.full_region=full_region;s.outer_region=tag=="SBSCENE14";
+    const auto xz=full_region?source_grid_position_limit:position_limit;
+    const auto playable=s.horizontal_limit_mm();
     for(unsigned i=0;i<n;++i) {
         Box b{};
         if(!(in>>b.minx>>b.miny>>b.minz>>b.maxx>>b.maxy>>b.maxz)) return fail(__LINE__);
@@ -87,15 +89,15 @@ bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
         for(std::uint32_t i=0;i<t.nx*t.nz;++i){std::int32_t h;if(!(in>>h)||h< -1000000||h>1000000)return fail(__LINE__);t.heights.push_back(h);}
         if(!(in>>n)||n>64)return fail(__LINE__);
         for(unsigned i=0;i<n;++i){Water w{};if(!(in>>w.minx>>w.minz>>w.maxx>>w.maxz>>w.surface)||
-            w.minx< -xz||w.minz< -xz||w.maxx>xz||w.maxz>xz||
+            w.minx< -playable||w.minz< -playable||w.maxx>playable||w.maxz>playable||
             w.minx>=w.maxx||w.minz>=w.maxz||w.surface< -1000000||w.surface>1000000)return fail(__LINE__);
             s.water.push_back(w);}
     }
     if(tag=="SBSCENE4"||tag=="SBSCENE5"||tag=="SBSCENE6"||tag=="SBSCENE7"||tag=="SBSCENE8"||tag=="SBSCENE9"||(tag=="SBSCENE10"||(tag=="SBSCENE11"||(tag=="SBSCENE12"||full_region)))){
-        if(!(in>>s.spawn_x>>s.spawn_z>>n)||n>128||s.spawn_x< -xz||s.spawn_x>xz||s.spawn_z< -xz||s.spawn_z>xz)return fail(__LINE__);
+        if(!(in>>s.spawn_x>>s.spawn_z>>n)||n>128||s.spawn_x< -playable||s.spawn_x>playable||s.spawn_z< -playable||s.spawn_z>playable)return fail(__LINE__);
         if((tag=="SBSCENE7"||tag=="SBSCENE8"||tag=="SBSCENE9"||(tag=="SBSCENE10"||(tag=="SBSCENE11"||(tag=="SBSCENE12"||full_region))))&&!(in>>s.bounded))return fail(__LINE__);
         if(full_region&&!s.bounded)return fail(__LINE__);
-        if(s.bounded){const auto& t=s.terrain;const auto maxx=std::int64_t(t.x)+std::int64_t(t.nx-1)*t.cell,maxz=std::int64_t(t.z)+std::int64_t(t.nz-1)*t.cell;
+        if(s.bounded&&!s.outer_region){const auto& t=s.terrain;const auto maxx=std::int64_t(t.x)+std::int64_t(t.nx-1)*t.cell,maxz=std::int64_t(t.z)+std::int64_t(t.nz-1)*t.cell;
             if(s.spawn_x<t.x+350||s.spawn_x>maxx-350||s.spawn_z<t.z+350||s.spawn_z>maxz-350)return fail(__LINE__);}
         for(unsigned i=0;i<n;++i){
             SurfacePatch p{};
@@ -289,7 +291,13 @@ bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
                 }
                 for(auto& rock:rocks){if(!(in>>rock.source>>rock.variant>>rock.count))return fail(__LINE__);for(auto& v:rock.matrix)if(!(in>>v))return fail(__LINE__);}
                 if(!s.mesh.register_rocks(std::move(prototypes),std::move(rocks),xz/1000.))return fail(__LINE__);
-                in>>std::ws;if(!in.eof())return fail(__LINE__);
+                in>>std::ws;
+                if(s.outer_region){
+                    auto source=std::make_shared<outer_source::Source>();
+                    if(!outer_source::read(in,*source))return fail(__LINE__);
+                    s.outer=std::move(source);
+                }
+                if(!in.eof())return fail(__LINE__);
             }
         }
     }
@@ -332,6 +340,7 @@ bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
         }
     }
     in>>std::ws;if(!in.eof()) return fail(__LINE__);
+    if(s.outer_region&&(!s.outer||s.water.size()!=1||s.water[0].minx!=-playable||s.water[0].minz!=-playable||s.water[0].maxx!=playable||s.water[0].maxz!=playable||s.water[0].surface!=0))return fail(__LINE__);
     out=std::move(s);return true;
 }
 bool validate_glb(std::istream& in,std::uint32_t expected) {

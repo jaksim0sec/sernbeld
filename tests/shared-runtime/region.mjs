@@ -218,3 +218,19 @@ console.log('PASS exact original road-tail complementary geometry',{chunks:roadM
  try{const save=roofHost.save();assert(roofHost.restore(save));assert.equal(roofHost.save(),save);const legacy=await open(highlandText);try{assert(!legacy.restore(save));}finally{legacy.close();}}
  finally{roofHost.close();}
  console.log('PASS distinct source roof candidate scene/save identity');
+
+ const exactOuter=read('region/outer-scene.txt').toString(),exactMeta=JSON.parse(read('region/outer-scene.json'));
+ assert.equal(exactMeta.version,14);assert.equal(exactMeta.baseIdentity,roofMeta.identity);
+ const sourceBody=exactOuter.slice(exactOuter.indexOf('SBOUTERSOURCE1\n'));
+ assert.equal(createHash('sha256').update(sourceBody).digest('hex'),exactMeta.outer.sourceSha256);
+ assert.equal(Buffer.byteLength(sourceBody),exactMeta.outer.sourceBytes);
+ const exactHost=await open(exactOuter);
+ try{
+  const sourceProbes=read('region/outer-source-reference.txt').toString().trim().split('\n').map(row=>row.split(' ').map(Number));
+  for(const [x,z,y] of sourceProbes){const got=exactHost.floor(x,z,1000);assert(got!==null&&Math.abs(got-y)<.0005,'exact outer WASM host floor '+JSON.stringify({x,z,y,got}));}
+  const save=exactHost.save();assert(save.startsWith('SBSAVE8 '));assert(exactHost.restore(save));assert.equal(exactHost.save(),save);
+  const previous=await open(roofText);try{assert(!previous.restore(save));assert(!exactHost.restore(previous.save()));}finally{previous.close();}
+ }finally{exactHost.close();}
+ const badOuter=exactOuter.slice(0,exactOuter.indexOf('SBOUTERSOURCE1\n'));
+ await assert.rejects(open(badOuter),/Invalid authority content/);
+ console.log('PASS exact procedural outer WASM host queries, versioned persistence and truncated source rejection');

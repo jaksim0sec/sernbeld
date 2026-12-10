@@ -128,8 +128,39 @@ int main(int argc,char** argv) {
         const auto started=std::chrono::steady_clock::now();
         for(const auto& p:probes){CHECK(std::max(std::abs(p[0]),std::abs(p[1]))>1280);const auto h=outer.height(p[0],p[1]);CHECK(std::isfinite(h));const auto e=std::abs(h-p[2]);if(e>maxError){maxError=e;worstX=p[0];worstZ=p[1];}checksum+=h;++count;}
         const auto us=std::chrono::duration<double,std::micro>(std::chrono::steady_clock::now()-started).count()/count;
-        std::cout<<"OUTER_SOURCE_PARITY probes "<<count<<" maxErrorM "<<maxError<<" worst "<<worstX<<","<<worstZ<<" meanQueryUs "<<us<<" checksum "<<checksum<<"\\n";
+        std::cout<<"OUTER_SOURCE_PARITY probes "<<count<<" maxErrorM "<<maxError<<" worst "<<worstX<<","<<worstZ<<" checksum "<<checksum<<"\n";
+        std::cerr<<"OUTER_SOURCE_TIMING meanQueryUs "<<us<<"\n";
         CHECK(maxError<.0005);std::cout<<"PASS exact procedural outer source candidate native/WASM\\n";
+    }
+    if(std::ifstream(std::string(argv[1])+"/region/outer-scene.txt").good()){
+        Scene candidate;std::ifstream input(std::string(argv[1])+"/region/outer-scene.txt");std::string why;
+        CHECK(read_scene(input,candidate,&why)&&candidate.outer_region&&candidate.outer&&candidate.horizontal_limit_mm()==1500000);
+        Scene previous;std::ifstream oldInput(std::string(argv[1])+"/region/roof-scene.txt");
+        CHECK(read_scene(oldInput,previous)&&!previous.outer_region&&previous.horizontal_limit_mm()==1280000&&candidate.terrain.heights==previous.terrain.heights);
+        std::ifstream ref(std::string(argv[1])+"/region/outer-source-reference.txt");double x,z,h;unsigned probes=0;
+        while(ref>>x>>z>>h){CHECK(std::abs(terrain_height(candidate,x,z)-h)<.0005);auto w=water_at(candidate,x,z);CHECK(bool(w)==(h<0));if(w)CHECK(std::abs(w->bottom-h)<.0005);++probes;}
+        CHECK(ref.eof()&&probes==18400);
+        // Real shared simulation crosses the historical sampled-grid border
+        // through a source deep-water corridor, then restores in the canonical
+        // unmodified scene. The previous scene/save version must reject it.
+        Scene relocated=candidate;bool found=false;
+        for(int q=-1000;q<=1000;q+=20)if(terrain_height(candidate,1278,q)<-5&&terrain_height(candidate,1282,q)<-5&&terrain_height(candidate,1290,q)<-5){relocated.spawn_x=1278000;relocated.spawn_z=q*1000;found=true;break;}
+        CHECK(found);Session live(relocated,42,91);
+        for(unsigned i=0;i<180;++i)CHECK(live.step({player_id,live.tick(),0,0,false})==Result::accepted);
+        CHECK(live.movement().swimming);
+        for(unsigned i=0;i<240;++i)CHECK(live.step({player_id,live.tick(),1000,0,false})==Result::accepted);
+        CHECK(live.movement().position_metres()[0]>1280&&live.movement().swimming);
+        auto saved=live.save();CHECK(saved.rfind("SBSAVE8 ",0)==0);
+        Session resumed(candidate,42,91),legacy(previous,42,91);
+        CHECK(resumed.restore(saved)&&resumed.save()==saved&&!legacy.restore(saved)&&!resumed.restore(legacy.save()));
+        for(unsigned i=0;i<30;++i){CHECK(live.step({player_id,live.tick(),1000,0,false})==Result::accepted);CHECK(resumed.step({player_id,resumed.tick(),1000,0,false})==Result::accepted);}
+        CHECK(live.save()==resumed.save());
+        relocated.spawn_x=1499500;relocated.spawn_z=0;CHECK(terrain_height(candidate,1499.5,0)<-5);
+        Session bound(relocated,42,91);for(unsigned i=0;i<180;++i)CHECK(bound.step({player_id,bound.tick(),0,0,false})==Result::accepted);
+        for(unsigned i=0;i<180;++i)CHECK(bound.step({player_id,bound.tick(),1000,0,false})==Result::accepted);
+        CHECK(bound.movement().position_metres()[0]>1499.9&&bound.movement().position_metres()[0]<=1500&&bound.movement().swimming);
+        CHECK(resumed.restore(bound.save())&&resumed.save()==bound.save());
+        std::cout<<"PASS exact outer registered authority, sea seam crossing, boundary and SBSAVE8 replay\n";
     }
     if(std::ifstream(std::string(argv[1])+"/region/roof-scene.txt").good()){
         Scene candidate;std::ifstream src(std::string(argv[1])+"/region/roof-scene.txt");std::string why;

@@ -399,6 +399,13 @@ if(town){
  push(o.islands.length);for(const i of o.islands)push(i.x,i.z,i.r,i.h);
  push(o.edit.length);for(const e of o.edit)push(...e);
  const sourceText=outLines.join('\n')+'\n';writeFileSync(new URL('outer-source.txt',regionOut),sourceText);
+ const outerId=hash(roofId+'\n'+hash(sourceText)),outerRows=roofRows.slice();
+ outerRows[0]=['SBSCENE14',outerId,glb.length,0].join(' ');
+ assert.equal(regionWater.length,1);outerRows[4]=[-1500000,-1500000,1500000,1500000,0].join(' ');
+ assert.equal(outerRows.pop(),'');const outerScene=outerRows.join('\n')+'\n'+sourceText;
+ assert(Buffer.byteLength(outerScene)<16*1024*1024,'exact outer source exceeds host cap');
+ writeFileSync(new URL('outer-scene.txt',regionOut),outerScene);
+ writeFileSync(new URL('outer-scene.json',regionOut),JSON.stringify({...rockMeta,...highlandMeta,version:14,identity:outerId,baseIdentity:roofId,highland:highlandMeta,roof:roofMeta,water:[[-1500000,-1500000,1500000,1500000,0]],outer:{bound:1500,sourceSha256:hash(sourceText),sourceBytes:Buffer.byteLength(sourceText),candidateOnly:true}}));
  const ranked=probes.map(([i,j,u,v,y])=>{const k=j*outerN+i,a=outer[k],b=outer[k+1],cc=outer[k+outerN],dd=outer[k+outerN+1],actual=(u+v<=1?a+(b-a)*u+(cc-a)*v:dd+(cc-dd)*(1-u)+(b-dd)*(1-v))/1000;return {x:(i+u)*c-outerHalf,z:(j+v)*c-outerHalf,y,actual,error:Math.abs(actual-y)};}).sort((a,b)=>b.error-a.error);
  const oracle=ranked.map(q=>[q.x,q.z,q.y]);
  // Dense independent seam probes and both sides of the sea-depth thresholds.

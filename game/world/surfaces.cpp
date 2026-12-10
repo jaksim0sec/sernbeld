@@ -1,7 +1,9 @@
 #include "game/world/surfaces.hpp"
+#include "game/world/outer_source.hpp"
 #include <cmath>
 namespace sb {
-SurfaceSample terrain_at(const Scene& s,double x,double z){
+namespace {
+SurfaceSample grid_terrain(const Scene& s,double x,double z){
     for(auto it=s.patches.rbegin();it!=s.patches.rend();++it){
         const auto& p=*it;
         if(x<p.minx/1000.||x>=p.maxx/1000.||z<p.minz/1000.||z>=p.maxz/1000.)continue;
@@ -18,9 +20,23 @@ SurfaceSample terrain_at(const Scene& s,double x,double z){
     if(u+v<=1)return {a+(b-a)*u+(c-a)*v,(b-a)/cell,(c-a)/cell};
     return {d+(c-d)*(1-u)+(b-d)*(1-v),(d-c)/cell,(d-b)/cell};
 }
+bool uses_outer(const Scene& s,double x,double z){
+    return bool(s.outer)&&std::isfinite(x)&&std::isfinite(z)&&(x< -1280||x>=1280||z< -1280||z>=1280);
+}
+}
+double terrain_height(const Scene& s,double x,double z){
+    return uses_outer(s,x,z)?s.outer->height(x,z):grid_terrain(s,x,z).height;
+}
+SurfaceSample terrain_at(const Scene& s,double x,double z){
+    if(!uses_outer(s,x,z))return grid_terrain(s,x,z);
+    // Outside the registered triangles the original Player uses +/- .04m
+    // finite differences against the procedural height (including seams).
+    constexpr double e=.04;
+    return {s.outer->height(x,z),(terrain_height(s,x+e,z)-terrain_height(s,x-e,z))/(2*e),(terrain_height(s,x,z+e)-terrain_height(s,x,z-e))/(2*e)};
+}
 std::optional<WaterSample> water_at(const Scene& s,double x,double z){
-    const auto bottom=terrain_at(s,x,z).height;std::optional<WaterSample> out;
-    for(auto& w:s.water)if(x>=w.minx/1000.&&x<w.maxx/1000.&&z>=w.minz/1000.&&z<w.maxz/1000.&&w.surface/1000.>bottom){
+    const auto bottom=terrain_height(s,x,z);std::optional<WaterSample> out;
+    for(auto& w:s.water)if(x>=w.minx/1000.&&(x<w.maxx/1000.||(s.outer_region&&x==w.maxx/1000.))&&z>=w.minz/1000.&&(z<w.maxz/1000.||(s.outer_region&&z==w.maxz/1000.))&&w.surface/1000.>bottom){
         const double surface=w.surface/1000.;
         if(!out||surface>out->surface)out=WaterSample{surface,bottom};
     }
