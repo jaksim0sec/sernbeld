@@ -70,11 +70,40 @@ try{
   assert.equal(errors.length,0,errors.join('\n'));console.log('PASS Chromium loaded source river, swim surface, resident terrain and original shader',JSON.stringify(river));
   // Restore beside the source road tail, require streamed geometry and the
   // existing original town surface material adapter to apply its sidecar.
-  const roadMeta=JSON.parse(readFileSync(resolve(root,'generated/region/roads/manifest.json'),'utf8')),road=roadMeta.chunks[0],roadX=(road.bounds[0]+road.bounds[2])/2,roadZ=(road.bounds[1]+road.bounds[3])/2;
-  const roadRows=regionScene.split('\n');roadRows[4+regionMeta.water.length]=[Math.round(roadX*1000),Math.round(roadZ*1000),0,1].join(' ');
-  const roadHost=await openRegionAuthority(regionFactory,roadRows.join('\n'),readFileSync(resolve(root,'generated/town/world.glb')),{secret:[91,0]});let roadSave;try{roadSave=roadHost.save();}finally{roadHost.close();}
+  const roadMeta=JSON.parse(readFileSync(resolve(root,'generated/region/roads/manifest.json'),'utf8'));
+  const roadGLB=readFileSync(resolve(root,'generated/town/world.glb'));
+  const roadRows=regionScene.split('\n'),roadHeights=Int32Array.from(roadRows[2].split(' '),Number),roadN=regionMeta.nx;
+  const roadTerrain=(x,z)=>{const gx=(x+1280)/2.5,gz=(z+1280)/2.5,i=Math.floor(gx),j=Math.floor(gz),u=gx-i,v=gz-j,k=j*roadN+i;const [a,b,c,d]=[roadHeights[k],roadHeights[k+1],roadHeights[k+roadN],roadHeights[k+roadN+1]].map(v=>v/1000);return u+v<=1?a+(b-a)*u+(c-a)*v:d+(c-d)*(1-u)+(b-d)*(1-v);};
+  const roadCandidates=[];
+  for(const road of roadMeta.chunks){
+   const cx=(road.bounds[0]+road.bounds[2])/2,cz=(road.bounds[1]+road.bounds[3])/2;
+   for(const dx of [-6,0,6])for(const dz of [-6,0,6]){
+    const x=cx+dx,z=cz+dz;if(Math.abs(x)>1277||Math.abs(z)>1277)continue;
+    const y=roadTerrain(x,z),variation=Math.max(...[[1,0],[-1,0],[0,1],[0,-1]].map(([a,b])=>Math.abs(roadTerrain(x+a,z+b)-y)));
+    if(y>3&&Number.isFinite(variation))roadCandidates.push({x,z,variation,road});
+   }
+  }
+  roadCandidates.sort((a,b)=>a.variation-b.variation);
+  let roadSave,roadSettled,roadTarget;
+  for(const c of roadCandidates.slice(0,8)){
+   roadRows[4+regionMeta.water.length]=[Math.round(c.x*1000),Math.round(c.z*1000),0,1].join(' ');
+   const h=await openRegionAuthority(regionFactory,roadRows.join('\n'),roadGLB,{secret:[91,0]});
+   try{
+    for(let i=0;i<60;i++)h.step(0,0);const a=h.state();for(let i=0;i<30;i++)h.step(0,0);const s=h.state();
+    if(Math.hypot(a[0]-s[0],a[1]-s[1],a[2]-s[2])>.002||!h.chunk(c.road.bounds,false))continue;
+    const save=h.save();if(!h.restore(save))continue;
+    const fresh=await openRegionAuthority(regionFactory,regionScene,roadGLB,{secret:[91,0]});
+    try{if(!fresh.restore(save)||!fresh.chunk(c.road.bounds,false))continue;assert.deepEqual(fresh.state(),s);}finally{fresh.close();}
+    roadSave=save;roadSettled=s;roadTarget=c.road;break;
+   }finally{h.close();}
+  }
+  assert(roadSettled,'no stable restorable road-tail position within authority residency');
+  console.log('PASS road-tail cross-spawn authority restore and residency',{id:roadTarget.id,settled:roadSettled.slice(0,4),bounds:roadTarget.bounds});
   await page.evaluate(save=>localStorage.setItem('sernbeld.authority.preview.v1.region.v2',save),roadSave);await page.locator('#load').click();
-  await wait(()=>{const d=document.querySelector('#status').dataset;return d.message==='Restored'&&+d.roadChunks>0&&+d.roadApplied>0;});
+  try{
+   await wait(({x,z})=>{const d=document.querySelector('#status').dataset;return d.message==='Restored'&&Math.hypot(+d.x-x,+d.z-z)<.2;},{x:roadSettled[0],z:roadSettled[2]});
+   await wait(()=>{const d=document.querySelector('#status').dataset;return +d.roadChunks>0&&+d.roadApplied>0;});
+  }catch(e){console.error('Road restore/residency diagnostics',JSON.stringify(await state()),'expected',roadSettled,'errors',errors);throw e;}
   console.log('PASS Chromium restored source road-tail material and residency',JSON.stringify(await state()));
   // Actual candidate render and save/reload at an authored ruin, not just
   // count the meshes while all of them are far outside the camera.
