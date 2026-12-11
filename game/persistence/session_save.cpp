@@ -23,7 +23,7 @@ std::string Session::save() const {
     prefix.replace(0,7,scene_.outer_region?"SBSAVE8":scene_.full_region?"SBSAVE7":scene_.economy.persistent()?"SBSAVE6":"SBSAVE5");
     const auto& m=movement_;
     std::ostringstream o;o.imbue(std::locale::classic());
-    o<<prefix;vitals_.write_profile(o);
+    o<<prefix;vitals_.write_profile(o);ledger_.write_weapons(o);
     o<<m.x<<" "<<m.y<<" "<<m.z<<" "<<m.vx<<" "<<m.vy<<" "<<m.vz<<" "<<m.stamina<<" "<<m.wait<<" "<<m.ground<<" "<<m.exhausted<<" "<<m.swimming<<"\n";
     const auto& a=m.mantle;
     o<<m.sliding<<" "<<a.source<<" "<<a.elapsed<<" "<<a.x<<" "<<a.y<<" "<<a.z<<" "<<a.ax<<" "<<a.az<<" "<<a.tx<<" "<<a.ty<<" "<<a.tz<<"\n";
@@ -61,7 +61,7 @@ std::string Session::save() const {
     dodge_.write(o);
     vitals_.write(o);
     if(scene_.encounter.enabled()){
-        encounter_.write(o);
+        encounter_.write(o,tick_);
         if(!scene_.encounter.others.empty()){
             o<<"SBROSTER1 "<<cast_target_<<" "<<encounter_others_.size()<<"\n";
             for(const auto& [id,s]:encounter_others_)o<<id<<" "<<s.health<<" "<<s.enemy_start<<" "<<s.enemy_resolved<<" "<<s.enemy_ready<<" "<<s.collected<<"\n";
@@ -119,6 +119,12 @@ bool Session::restore(const std::string& data) {
             if(tag=="SBPROFILE1"){
                 if(!candidate.vitals_.read_profile(in,m))return false;
             }else{in.clear();in.seekg(pos);if(!in)return false;}
+        }
+        if(economy_save){
+            in>>std::ws;const auto pos=in.tellg();std::string tag;
+            if(!(in>>tag))return false;
+            if(tag=="SBWEAPONS1"){if(!candidate.ledger_.read_weapons(in))return false;}
+            else{in.clear();in.seekg(pos);if(!in)return false;}
         }
         if(!(in>>m.x>>m.y>>m.z>>m.vx>>m.vy>>m.vz>>m.stamina>>m.wait>>m.ground>>m.exhausted)||
            !valid_locomotion(m,scene_.encounter.enabled(),xz)||millimetres(m.x)!=p->x||millimetres(m.y)!=p->y||millimetres(m.z)!=p->z)return false;
@@ -221,7 +227,7 @@ bool Session::restore(const std::string& data) {
         if(scene_.encounter.enabled()){
             const auto& d=scene_.encounter;
             if(next<d.roster_end()||!candidate.encounter_.read(in,d,tick,{unsigned(m.stamina_max/resource_unit),unsigned(candidate.vitals_.max_mana()/resource_unit),unsigned(candidate.vitals_.max_mana()/resource_unit),candidate.vitals_.profile().physical_control}))return false;
-            if(candidate.dodge_.active()&&candidate.encounter_.player_start)return false;
+            if(!candidate.valid_cast_weapon()||(candidate.dodge_.active()&&candidate.encounter_.player_start))return false;
             candidate.cast_target_=candidate.encounter_.player_start?encounter_actor:0;
             if(!d.others.empty()){
                 std::string tag;unsigned count;if(!(in>>tag>>candidate.cast_target_>>count)||tag!="SBROSTER1"||count!=d.others.size()||

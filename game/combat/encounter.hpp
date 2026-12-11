@@ -36,6 +36,13 @@ struct EncounterEnemyState {
     bool enemy_resolved=false,collected=false;
     bool valid(const EncounterActorDefinition&,std::uint64_t tick)const;
 };
+struct CastWeapon {
+    // Unbound means the historical immutable preview loadout.
+    bool bound=false;
+    std::uint32_t record=0;
+    std::int32_t power=0,reach=0;
+    unsigned catalog=0;
+};
 struct EncounterState : EncounterEnemyState {
     std::uint64_t player_start=0;
     // Zero means idle; timestamps use tick+1 so tick zero is representable.
@@ -45,9 +52,14 @@ struct EncounterState : EncounterEnemyState {
     // The compiled plan is derived from validated configuration on restore.
     SkillConfig config;
     SkillPlan plan;
+    CastWeapon weapon;
+    unsigned released_mask=0;
+    unsigned scheduled_mask(std::uint64_t tick)const;
+    unsigned unreleased_mana()const;
+    bool authored()const;
     unsigned cast_duration(const EncounterDefinition& d)const{return config.count?plan.duration:d.player_duration;}
     double visual_phase(std::uint64_t tick,const EncounterDefinition&)const;
-    void write(std::ostream&)const;
+    void write(std::ostream&,std::uint64_t tick)const;
     bool read(std::istream&,const EncounterDefinition&,std::uint64_t tick,SkillActor actor={100,100,100,0});
 };
 }

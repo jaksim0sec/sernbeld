@@ -120,6 +120,7 @@ jobs:
           grep -F 'PASS source movement cancellation / actual swim transition / refund and save replay' native/shared-runtime/build/authority-native.txt
           grep -F 'PASS original airborne cast / jump forwarding / first airborne contact / 320 live Session ticks' native/shared-runtime/build/authority-native.txt
           grep -F 'PASS source derived player profile / mastery / paid resource trace / 3240 Session ticks / save replay' native/shared-runtime/build/authority-native.txt
+          grep -F 'PASS source durable weapon ownership / instance stats / paid release / save replay' native/shared-runtime/build/authority-native.txt
           grep -F 'PASS live composite skill save and stage replay' native/shared-runtime/build/authority-native.txt
           grep -F 'PASS source contact and targeting conformance' native/shared-runtime/build/authority-native.txt
           grep -F 'PASS original multi-actor encounter / independent defeat / two canonical rewards / replay' native/shared-runtime/build/authority-native.txt

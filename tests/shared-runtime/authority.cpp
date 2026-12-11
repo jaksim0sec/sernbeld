@@ -661,6 +661,85 @@ int main(int argc,char** argv) {
             profiles>>std::ws;CHECK(profiles.eof());
             std::cout<<"PASS source derived player profile / mastery / paid resource trace / 3240 Session ticks / save replay\n";
         }
+        // Exact source item-record and paid resolver vectors. Registration
+        // is a trusted import fixture; ownership/equip/skill are live Session paths.
+        if(std::ifstream gears(std::string(argv[1])+"/source-weapon-vectors.txt");gears.good()){
+            Scene calm=field;calm.encounter.opening=100000;
+            Session actual(calm,42,91),replay(calm,0,0);
+            std::array<DurableWeapon,4> records;
+            std::array<uint32_t,4> ids{};
+            for(unsigned i=0;i<records.size();++i){
+                auto& w=records[i];w.owner=i?player_id:encounter_actor;
+                CHECK(bool(gears>>w.definition>>w.power>>w.rate>>w.reach>>w.wear>>w.quality>>w.level>>w.grade));
+                ids[i]=actual.register_weapon(w);CHECK(ids[i]&&(!i||ids[i]>ids[i-1]));
+                if(i==0){
+                    auto save=actual.save();
+                    CHECK(!actual.equip_weapon(player_id,actual.tick(),ids[0],1)&&actual.save()==save);
+                    CHECK(!actual.equip_single_weapon(player_id,actual.tick(),"training_wand")&&actual.save()==save);
+                    auto cfg=single_thrust(25);cfg.blocks[0].fragment=nova_fragment;
+                    CHECK(!actual.start_aimed_skill(player_id,actual.tick(),cfg,{1000000,0,0,false})&&actual.save()==save);
+                }
+            }
+            auto save=actual.save();
+            CHECK(!actual.equip_weapon(player_id,actual.tick(),ids[2],1)&&actual.save()==save);
+            CHECK(actual.equip_weapon(player_id,actual.tick(),ids[3],2));
+            CHECK(actual.equip_single_weapon(player_id,actual.tick(),"training_wand"));
+            CHECK(!actual.ledger().equipped_weapon(player_id,2));
+            const auto* equipped=actual.ledger().equipped_weapon(player_id,1);
+            CHECK(equipped&&equipped->id==ids[1]&&equipped->power==records[1].power&&equipped->reach==records[1].reach&&equipped->wear==99);
+            CHECK(actual.current_weapon().catalog==training_wand_profile);
+            save=actual.save();CHECK(replay.restore(save)&&replay.save()==save);
+            CHECK(replay.current_weapon().record==ids[1]&&replay.current_weapon().power==records[1].power);
+            auto cfg=single_thrust(25);cfg.blocks[0].fragment=nova_fragment;
+            CHECK(actual.start_aimed_skill(player_id,actual.tick(),cfg,{1000000,0,0,false}));
+            CHECK(actual.equip_weapon(player_id,actual.tick(),ids[3],2));
+            CHECK(actual.step({player_id,actual.tick(),0,0,false})==Result::accepted);
+            CHECK(!actual.encounter().player_start&&actual.vitals().mana()==100*resource_unit);
+            CHECK(!actual.start_aimed_skill(player_id,actual.tick(),cfg,{1000000,0,0,false}));
+            // Procedural thrust freezes the selected instance; changing hands
+            // after admission must not replace that cast's stats.
+            CHECK(actual.equip_single_weapon(player_id,actual.tick(),"training_wand"));
+            CHECK(actual.start_aimed_skill(player_id,actual.tick(),single_thrust(4),{1000000,0,0,false}));
+            CHECK(actual.equip_single_weapon(player_id,actual.tick(),"training_bow"));
+            CHECK(actual.encounter().weapon.record==ids[1]&&actual.current_weapon().record==ids[3]);
+            save=actual.save();CHECK(replay.restore(save)&&replay.save()==save);
+            for(unsigned i=0;i<33;++i){
+                CHECK(actual.step({player_id,actual.tick(),0,0,false})==Result::accepted);
+                CHECK(replay.step({player_id,replay.tick(),0,0,false})==Result::accepted&&actual.save()==replay.save());
+            }
+            // Valid miss, zero reach and zero power all have scheduled
+            // stage 1. Only the first receives a source release receipt.
+            for(unsigned k=0;k<3;++k){
+                int reach,power,expected;unsigned released;
+                CHECK(bool(gears>>reach>>power>>released>>expected));
+                Session live(calm,42,91),restored(calm,0,0);
+                auto w=records[1];w.reach=reach;w.power=power;
+                auto id=live.register_weapon(w);CHECK(id&&live.equip_weapon(player_id,0,id,1));
+                PlayerProfile profile;profile.physical_control=1;CHECK(live.set_player_profile(profile));
+                auto repeat=single_thrust(7);repeat.blocks[0].repeat=2;
+                CHECK(live.start_aimed_skill(player_id,0,repeat,{0,1000000,0,false}));
+                for(unsigned i=0;i<18;++i)CHECK(live.step({player_id,live.tick(),0,0,false})==Result::accepted);
+                CHECK(live.encounter().player_resolved&&live.encounter().released_mask==released);
+                const auto snap=live.save();CHECK(restored.restore(snap)&&restored.save()==snap);
+                CHECK(live.apply_player_loss(live.vitals().health())>0);
+                CHECK(restored.apply_player_loss(restored.vitals().health())>0);
+                CHECK(live.step({player_id,live.tick(),0,0,false})==Result::accepted);
+                CHECK(restored.step({player_id,restored.tick(),0,0,false})==Result::accepted);
+                CHECK(live.save()==restored.save()&&!live.encounter().player_start&&live.vitals().mana()==expected);
+                if(k==0){
+                    int damage;CHECK(bool(gears>>damage)&&damage>0);
+                    Scene close=calm;close.encounter.x=close.spawn_x-650;close.encounter.z=close.spawn_z;
+                    close.encounter.y=std::lround(terrain_at(close,close.encounter.x/1000.,close.encounter.z/1000.).height*1000);
+                    Session hit(close,42,91);auto owned=hit.register_weapon(records[1]);CHECK(owned&&hit.equip_weapon(player_id,0,owned,1));
+                    auto hp=hit.encounter().health;
+                    CHECK(hit.start_aimed_skill(player_id,0,single_thrust(4),{-500000,-866025,0,false}));
+                    for(unsigned i=0;i<18;++i)CHECK(hit.step({player_id,hit.tick(),0,0,false})==Result::accepted);
+                    CHECK(hit.encounter().health==hp-damage);
+                }
+            }
+            gears>>std::ws;CHECK(gears.eof());
+            std::cout<<"PASS source durable weapon ownership / instance stats / paid release / save replay\n";
+        }
         // Source dodge: exact committed resource and motion, mid-action
         // canonical replay, buffer/cooldown and actual incoming contact.
         {

@@ -24,11 +24,11 @@ bool in_melee(const Scene& s,const Entity& player,const Entity& enemy,int range,
 }
 CombatBody preview_body(const Entity& e,double height,double radius){return {e.id,point(e),height,radius};}
 CombatRay scene_ray(const Scene& s){return [&s](CombatPoint origin,CombatPoint direction,double length){return camera_ray(s,origin,direction,length);};}
-Id thrust_contact(const Scene& scene,const Entity& player,const Entity& enemy,const EncounterDefinition& def,const std::vector<CombatBody>& bodies){
+Id thrust_contact(const Scene& scene,const Entity& player,const Entity& enemy,int reach_mm,const std::vector<CombatBody>& bodies){
     // Original player eye-height minus .18; all registered living hostile bodies.
     const auto origin=point(player,1.32);
     const CombatPoint intent{(enemy.x-player.x)/1000.,0,(enemy.z-player.z)/1000.};
-    const auto reach=def.player_range/1000.;
+    const auto reach=reach_mm/1000.;
     const auto target=select_combat_target(bodies,origin,intent,reach+3.2,75,2,enemy.id);
     if(!target)return false;
     auto direction=CombatPoint{target->point[0]-origin[0],target->point[1]-origin[1],target->point[2]-origin[2]};
@@ -59,6 +59,20 @@ bool EncounterEnemyState::valid(const EncounterActorDefinition& d,std::uint64_t 
         valid_phase(enemy_start,enemy_resolved,tick,d.contact,d.duration)&&
         (enemy_ready<=tick||enemy_ready-tick<=std::max(d.opening,d.cooldown));
 }
+unsigned EncounterState::scheduled_mask(std::uint64_t tick)const{
+    if(!player_start||tick<player_start-1)return 0;
+    const auto elapsed=tick-(player_start-1);unsigned mask=0;
+    for(unsigned i=0;i<plan.stages.size();++i)if(plan.stages[i].at<=elapsed)mask|=1u<<i;
+    return mask;
+}
+unsigned EncounterState::unreleased_mana()const{
+    unsigned remaining=0;
+    for(unsigned i=0;i<plan.stages.size();++i)if(!(released_mask&(1u<<i)))remaining+=plan.stages[i].mana;
+    return remaining;
+}
+bool EncounterState::authored()const{
+    return std::any_of(plan.stages.begin(),plan.stages.end(),[](const auto& s){return s.fragment!=1;});
+}
 double EncounterState::visual_phase(std::uint64_t tick,const EncounterDefinition& d)const{
     if(!player_start)return -1;
     const auto elapsed=tick-(player_start-1);
@@ -68,7 +82,7 @@ double EncounterState::visual_phase(std::uint64_t tick,const EncounterDefinition
     // pose at that boundary. Gameplay release still comes only from plan.at.
     const SkillStage* active=nullptr;unsigned begin=0,finish=0;
     for(const auto& stage:plan.stages){
-        const auto& catalog=encounter_skill_catalog(d.equipment);
+        const auto& catalog=encounter_skill_catalog(weapon.bound?weapon.catalog:d.equipment);
         const auto it=std::find_if(catalog.begin(),catalog.end(),[&](auto f){return f.id==stage.fragment;});
         if(it==catalog.end())continue;
         const unsigned wind=(it->start_ms*240+stage.speed*1000-1)/(stage.speed*1000);
@@ -81,13 +95,20 @@ double EncounterState::visual_phase(std::uint64_t tick,const EncounterDefinition
     if(elapsed<active->at)return source_contact*double(elapsed-begin)/std::max(1u,active->at-begin);
     return std::min(1.,source_contact+(1-source_contact)*double(elapsed-active->at)/std::max(1u,finish-active->at));
 }
-void EncounterState::write(std::ostream& out)const{
+void EncounterState::write(std::ostream& out,std::uint64_t tick)const{
     out<<(config.count?"SBENCOUNTER2 ":"SBENCOUNTER1 ")<<health<<" "<<player_start<<" "<<player_resolved<<" "<<paid_mana<<" "
        <<enemy_start<<" "<<enemy_resolved<<" "<<enemy_ready<<" "<<collected<<"\n";
     if(config.count){
         out<<config.count<<" "<<config.mana<<" "<<config.last_only<<"\n";
         for(unsigned i=0;i<config.count;++i){const auto& b=config.blocks[i];out<<b.fragment<<" "<<b.share<<" "<<b.repeat<<" "<<b.speed<<" "<<b.power<<" "<<b.slot<<" "<<b.nature<<"\n";}
     }
+    if(player_start&&weapon.bound)
+        out<<"SBCASTWEAPON1 "<<weapon.record<<" "<<weapon.power<<" "<<weapon.reach<<" "<<weapon.catalog<<"\n";
+    // Older saves implicitly treated every elapsed stage as released.
+    // Ordinary casts retain that byte representation; skipped releases
+    // require an explicit mask so cancellation after restore stays exact.
+    if(player_start&&released_mask!=scheduled_mask(tick))
+        out<<"SBRELEASE1 "<<released_mask<<"\n";
 }
 bool EncounterState::read(std::istream& in,const EncounterDefinition& d,std::uint64_t tick,SkillActor actor){
     std::string tag;EncounterState next;
@@ -98,14 +119,23 @@ bool EncounterState::read(std::istream& in,const EncounterDefinition& d,std::uin
        (next.collected&&next.health)||(!next.player_start&&next.paid_mana)||
        !valid_phase(next.enemy_start,next.enemy_resolved,tick,d.contact,d.duration)||
        (next.enemy_ready>tick&&next.enemy_ready-tick>std::max(d.opening,d.cooldown)))return false;
-    if(tag=="SBENCOUNTER2"){
-        auto& c=next.config;
-        if(!next.player_start||!(in>>c.count>>c.mana>>c.last_only)||!c.count||c.count>3)return false;
-        for(unsigned i=0;i<c.count;++i){auto& b=c.blocks[i];if(!(in>>b.fragment>>b.share>>b.repeat>>b.speed>>b.power>>b.slot>>b.nature))return false;}
-        // A paid plan is reconstructed against the saved profile maxima,
-        // not the already-spent current resources.
-        auto plan=compile_skill(c,actor,encounter_skill_catalog(d.equipment));
-        if(!plan||next.paid_mana!=int(c.mana)*resource_unit||
+    const bool configured=tag=="SBENCOUNTER2";
+    if(configured){
+        auto& cfg=next.config;
+        if(!next.player_start||!(in>>cfg.count>>cfg.mana>>cfg.last_only)||!cfg.count||cfg.count>3)return false;
+        for(unsigned i=0;i<cfg.count;++i){auto& b=cfg.blocks[i];if(!(in>>b.fragment>>b.share>>b.repeat>>b.speed>>b.power>>b.slot>>b.nature))return false;}
+    }
+    next.weapon={false,0,d.player_power,d.player_range,d.equipment};
+    if(next.player_start){
+        in>>std::ws;auto pos=in.tellg();std::string mark;if(!(in>>mark))return false;
+        if(mark=="SBCASTWEAPON1"){
+            auto& w=next.weapon;w.bound=true;
+            if(!(in>>w.record>>w.power>>w.reach>>w.catalog)||w.power<0||w.reach<0||w.catalog>training_wand_profile)return false;
+        }else{in.clear();in.seekg(pos);if(!in)return false;}
+    }
+    if(configured){
+        auto plan=compile_skill(next.config,actor,encounter_skill_catalog(next.weapon.catalog));
+        if(!plan||next.paid_mana!=int(next.config.mana)*resource_unit||
            !valid_phase(next.player_start,next.player_resolved,tick,plan->stages.front().at,plan->duration))return false;
         next.plan=std::move(*plan);
     }else{
@@ -115,6 +145,14 @@ bool EncounterState::read(std::istream& in,const EncounterDefinition& d,std::uin
             auto plan=compile_skill(single_thrust(next.paid_mana/resource_unit),actor,encounter_skill_catalog());
             if(!plan)return false;next.plan=std::move(*plan);
         }
+    }
+    next.released_mask=next.scheduled_mask(tick);
+    if(next.player_start){
+        in>>std::ws;auto pos=in.tellg();std::string mark;if(!(in>>mark))return false;
+        if(mark=="SBRELEASE1"){
+            unsigned mask;if(!(in>>mask)||(mask&~next.released_mask)||mask==next.released_mask)return false;
+            next.released_mask=mask;
+        }else{in.clear();in.seekg(pos);if(!in)return false;}
     }
     *this=std::move(next);return true;
 }
@@ -142,6 +180,29 @@ Id Session::encounter_focus(unsigned op)const{
     }
     return best;
 }
+CastWeapon Session::combat_weapon()const{
+    const auto& d=scene_.encounter;
+    if(ledger_.weapons().empty())return {false,0,d.player_power,d.player_range,d.equipment};
+    auto right=ledger_.equipped_weapon(player_id,1),left=ledger_.equipped_weapon(player_id,2);
+    if(right&&right->wear==100)right=nullptr;if(left&&left->wear==100)left=nullptr;
+    const auto* w=right?right:left;
+    // Source Combat.weapon falls back to FISTS; only one usable hand
+    // with the definition's preferred slot supplies authored context.
+    if(!w)return {true,0,4*resource_unit,1400,0};
+    const auto catalog=(!right||!left)&&wand_definition(w->definition)&&
+        w->slot==preferred_weapon_slot(w->definition)?training_wand_profile:0u;
+    return {true,w->id,w->power,w->reach,catalog};
+}
+bool Session::valid_cast_weapon()const{
+    const auto& c=encounter_;const auto& w=c.weapon;
+    if(!c.player_start)return !w.bound;
+    if(w.bound!=!ledger_.weapons().empty())return false;
+    if(!w.bound)return true;
+    if(!w.record)return !w.catalog&&w.power==4*resource_unit&&w.reach==1400;
+    const auto* record=ledger_.weapon(w.record);
+    return record&&record->owner==player_id&&record->wear<100&&w.power==record->power&&w.reach==record->reach&&
+        (!w.catalog||wand_definition(record->definition));
+}
 bool Session::can_cast(Id actor,std::uint64_t tick)const{
     return scene_.encounter.enabled()&&actor==player_id&&tick==tick_&&
        vitals_.alive()&&!dodge_.active()&&!reaction_.locked()&&!movement_.swimming&&!movement_.climb.source&&
@@ -156,7 +217,7 @@ bool Session::encounter_allowed(Id actor,std::uint64_t tick,Id target,unsigned o
     if(op==2)return movement_.ground&&!mana&&!c->health&&!c->collected&&in_melee(scene_,*p,*enemy,1800,def->height);
     return op==1&&(mana==0||mana==4)&&enemy->alive&&!encounter_.player_start&&
       vitals_.mana()>=std::int32_t(mana)*resource_unit&&movement_.stamina>=d.player_cost&&
-      in_melee(scene_,*p,*enemy,d.player_range,def->height);
+      in_melee(scene_,*p,*enemy,combat_weapon().reach,def->height);
 }
 void Session::begin_aim_stage(AimInput input,unsigned stage){
     auto& a=aim_;const auto& d=scene_.encounter;const auto* p=find(player_id);if(!p)return;
@@ -164,11 +225,11 @@ void Session::begin_aim_stage(AimInput input,unsigned stage){
     const auto& skill=encounter_.plan.stages[stage];const bool targeted=skill.fragment==thunder_fragment;
     const bool melee=skill.fragment==1||skill.fragment==nova_fragment;
     const Id preferred=a.target;a.target=0;cast_target_=0;
-    const auto origin=point(*p,skill.fragment==1?1.32:.9);const double reach=d.player_range/1000.;
+    const auto origin=point(*p,skill.fragment==1?1.32:.9);const double reach=encounter_.weapon.reach/1000.;
     const double range=targeted?14.:reach+3.2;
     const double angle=targeted?38.:75.;
     std::vector<CombatBody> candidates;
-    if(input.assist)for(Id id=encounter_actor;id<d.roster_end();++id)if(const auto* e=encounter_enemy(id);e&&e->alive){
+    if(input.assist&&encounter_.weapon.power>0&&(skill.fragment!=1||reach>0))for(Id id=encounter_actor;id<d.roster_end();++id)if(const auto* e=encounter_enemy(id);e&&e->alive){
         const auto& def=*d.definition(id);const auto b=preview_body(*e,def.height/1000.,def.radius/1000.);
         CombatPoint delta{b.feet[0]-origin[0],b.feet[1]+b.height*.52-origin[1],b.feet[2]-origin[2]};
         const double length=std::hypot(std::hypot(delta[0],delta[1]),delta[2]);
@@ -204,9 +265,9 @@ void Session::begin_aim_stage(AimInput input,unsigned stage){
 }
 bool Session::start_aimed_skill(Id actor,std::uint64_t tick,const SkillConfig& config,AimInput input){
     if(!can_cast(actor,tick)||encounter_.player_start||!input.valid())return false;
-    auto plan=compile_skill(config,{unsigned(movement_.stamina/resource_unit),unsigned(vitals_.mana()/resource_unit),unsigned(vitals_.max_mana()/resource_unit),vitals_.profile().physical_control},encounter_skill_catalog(scene_.encounter.equipment));
+    auto plan=compile_skill(config,{unsigned(movement_.stamina/resource_unit),unsigned(vitals_.mana()/resource_unit),unsigned(vitals_.max_mana()/resource_unit),vitals_.profile().physical_control},encounter_skill_catalog(combat_weapon().catalog));
     if(!plan||!spend_skill(plan->mana*resource_unit,plan->stamina*resource_unit))return false;
-    auto& c=encounter_;c.config=config;c.plan=std::move(*plan);c.player_start=tick_+1;c.player_resolved=false;c.paid_mana=config.mana*resource_unit;
+    auto& c=encounter_;c.config=config;c.plan=std::move(*plan);c.player_start=tick_+1;c.player_resolved=false;c.paid_mana=config.mana*resource_unit;c.weapon=combat_weapon();c.released_mask=0;
     aim_={};aim_.active=true;begin_aim_stage(input,0);return true;
 }
 bool Session::update_aim(Id actor,std::uint64_t tick,AimInput input){
@@ -238,10 +299,10 @@ void Session::advance_aim(Move m){
 bool Session::start_skill(Id actor,std::uint64_t tick,Id target,const SkillConfig& config){
     if(!skill_context(actor,tick,target)||encounter_.player_start)return false;
     const auto* enemy=encounter_enemy(target);const auto* p=find(player_id);const auto& d=scene_.encounter;
-    if(!p||!enemy||!enemy->alive||!in_melee(scene_,*p,*enemy,d.player_range,d.definition(target)->height))return false;
+    if(!p||!enemy||!enemy->alive||!in_melee(scene_,*p,*enemy,combat_weapon().reach,d.definition(target)->height))return false;
     auto plan=compile_skill(config,{unsigned(movement_.stamina/resource_unit),unsigned(vitals_.mana()/resource_unit),unsigned(vitals_.max_mana()/resource_unit),vitals_.profile().physical_control},encounter_skill_catalog());
     if(!plan||!spend_skill(plan->mana*resource_unit,plan->stamina*resource_unit))return false;
-    auto& c=encounter_;c.config=config;c.plan=std::move(*plan);c.player_start=tick_+1;c.player_resolved=false;c.paid_mana=config.mana*resource_unit;cast_target_=target;
+    auto& c=encounter_;c.config=config;c.plan=std::move(*plan);c.player_start=tick_+1;c.player_resolved=false;c.paid_mana=config.mana*resource_unit;c.weapon=combat_weapon();c.released_mask=0;cast_target_=target;
     return true;
 }
 bool Session::encounter_command(Id actor,std::uint64_t tick,Id target,unsigned op,unsigned mana){
@@ -254,15 +315,13 @@ bool Session::encounter_command(Id actor,std::uint64_t tick,Id target,unsigned o
     encounter_.config={};return true;
 }
 void Session::clear_cast(){
-    auto& c=encounter_;c.player_start=0;c.player_resolved=false;c.paid_mana=0;c.config={};c.plan={};cast_target_=0;aim_={};
+    auto& c=encounter_;c.player_start=0;c.player_resolved=false;c.paid_mana=0;c.config={};c.plan={};c.weapon={};c.released_mask=0;cast_target_=0;aim_={};
 }
 void Session::cancel_cast_after_release(){
     auto& c=encounter_;if(!c.player_start)return;
     // Incoming contacts are processed after this tick's player stage.
     // Refund only the stages that have not yet released.
-    const auto elapsed=tick_-(c.player_start-1);
-    unsigned remaining=0;for(const auto& s:c.plan.stages)if(s.at>elapsed)remaining+=s.mana;
-    vitals_.restore_mana(remaining*resource_unit);clear_cast();
+    vitals_.restore_mana(c.unreleased_mana()*resource_unit);clear_cast();
 }
 void Session::receive_encounter_contact(const Entity& source,std::int32_t damage){
     if(dodge_.evading()||!vitals_.alive())return;
@@ -294,15 +353,18 @@ void Session::encounter_tick(){
         // Source Combat.update cancels an active runner on incompatible
         // movement before dispatching its next stage. A skipped attack is
         // not a paid release; the current reservation is still refundable.
-        if(!vitals_.alive()||movement_.swimming||movement_.sliding||
+        const auto current=combat_weapon();
+        const bool changed=c.weapon.bound&&c.authored()&&
+            (current.record!=c.weapon.record||current.catalog!=c.weapon.catalog);
+        if(!vitals_.alive()||changed||movement_.swimming||movement_.sliding||
            movement_.mantle.source||movement_.climb.source){
-            unsigned remaining=0;for(const auto& s:c.plan.stages)if(s.at>=elapsed)remaining+=s.mana;
-            vitals_.restore_mana(remaining*resource_unit);clear_cast();
+            cancel_cast_after_release();
         }else{
-            for(const auto& s:c.plan.stages)if(s.at==elapsed){
+            for(unsigned stage=0;stage<c.plan.stages.size();++stage){
+                const auto& s=c.plan.stages[stage];if(s.at!=elapsed)continue;
                 c.player_resolved=true;
                 auto aim=encounter_enemy(cast_target_);
-                if((aim_.active||(aim&&aim->alive))&&!movement_.swimming&&!movement_.sliding&&
+                if(c.weapon.power>0&&(aim_.active||(aim&&aim->alive))&&!movement_.swimming&&!movement_.sliding&&
                    !movement_.mantle.source&&!movement_.climb.source){
                     std::vector<CombatBody> bodies;
                     for(Id id=encounter_actor;id<d.roster_end();++id)if(auto e=encounter_enemy(id);e&&e->alive){
@@ -315,17 +377,21 @@ void Session::encounter_tick(){
                             const auto& dir=aim_.direction;const auto n=std::hypot(double(dir.x),double(dir.z));
                             origin=point(*player,.83);if(n>1e-6){origin[0]+=.1*dir.x/n;origin[2]+=.1*dir.z/n;}radius=1.6+1.4*m;
                         }else if(s.fragment==thunder_fragment&&aim_.ground_mark){origin={aim_.mark_x/1000.,aim_.mark_y/1000.,aim_.mark_z/1000.};radius=1.2+m;}
-                        if(radius>0){for(const auto& h:area_contacts(origin,radius,1.1,bodies,scene_ray(scene_)))hit_ids.push_back(h.id);}
-                    }else if(aim_.active){
+                        if(radius>0){c.released_mask|=1u<<stage;for(const auto& h:area_contacts(origin,radius,1.1,bodies,scene_ray(scene_)))hit_ids.push_back(h.id);}
+                    }else if(aim_.active&&c.weapon.reach>0){
+                        c.released_mask|=1u<<stage; // valid segment: a miss still releases
                         const auto origin=point(*player,1.32);auto to=origin;
-                        const auto& dir=aim_.direction;const double reach=d.player_range/1000.;
+                        const auto& dir=aim_.direction;const double reach=c.weapon.reach/1000.;
                         to[0]+=dir.x/1000000.*reach;to[1]+=dir.y/1000000.*reach;to[2]+=dir.z/1000000.*reach;
                         const auto hits=segment_contacts(origin,to,.12,bodies,scene_ray(scene_));
                         if(!hits.empty())hit_ids.push_back(hits.front().id);
-                    }else if(auto hit=thrust_contact(scene_,*player,*aim,d,bodies))hit_ids.push_back(hit);
+                    }else if(!aim_.active&&c.weapon.reach>0){
+                        c.released_mask|=1u<<stage;
+                        if(auto hit=thrust_contact(scene_,*player,*aim,c.weapon.reach,bodies))hit_ids.push_back(hit);
+                    }
                     for(Id hit:hit_ids){
                         auto& state=*mutable_enemy_state(hit);
-                        const auto power=attack_power(double(d.player_power)*s.power/4,s.mana*resource_unit,vitals_.intellect(),vitals_.momentum());
+                        const auto power=attack_power(double(c.weapon.power)*s.power/4,s.mana*resource_unit,vitals_.intellect(),vitals_.momentum());
                         const auto result=power?damage_result(*power,state.health,d.definition(hit)->health):std::nullopt;
                         if(result){
                             if(result->remaining)state.health=result->remaining;

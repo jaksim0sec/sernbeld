@@ -3,6 +3,72 @@
 #include <set>
 namespace sb {
 namespace {constexpr unsigned cap=1000000;constexpr uint32_t max_lots=4096;constexpr unsigned herb_batch=2;}
+unsigned preferred_weapon_slot(const std::string& id){
+ if(id=="training_bow"||id=="skeleton_archer_bow")return 2;
+ if(id=="training_sword"||id=="training_greatsword"||id=="training_wand"||
+    id=="skeleton_soldier_sword"||id=="skeleton_mage_staff"||id=="skeleton_king_open_grimoire"||
+    id=="apprentice_dagger"||id=="woodcutter_axe")return 1;
+ return 0;
+}
+bool wand_definition(const std::string& id){
+ return id=="training_wand"||id=="skeleton_mage_staff"||id=="skeleton_king_open_grimoire";
+}
+namespace {
+bool valid_weapon(const DurableWeapon& w){
+ return preferred_weapon_slot(w.definition)&&w.power>=0&&w.rate>=0&&w.reach>=0&&
+        w.wear<=100&&w.slot<=2&&w.quality<=100&&w.level>0&&w.grade<6;
+}
+}
+const DurableWeapon* Ledger::weapon(uint32_t id)const{
+ auto i=weapons_.find(id);return i==weapons_.end()?nullptr:&i->second;
+}
+const DurableWeapon* Ledger::equipped_weapon(Id owner,unsigned slot)const{
+ if(!slot||slot>2)return nullptr;
+ for(const auto& [id,w]:weapons_)if(w.owner==owner&&w.slot==slot)return &w;
+ return nullptr;
+}
+uint32_t Ledger::register_weapon(DurableWeapon w){
+ if(w.id||w.slot||!valid_weapon(w)||!wallets_.count(w.owner)||weapons_.size()>=max_lots||
+    serial_==UINT32_MAX||revision_>=UINT32_MAX-100)return 0;
+ w.id=serial_++;const auto id=w.id;weapons_.emplace(id,std::move(w));++revision_;return id;
+}
+bool Ledger::equip_weapon(Id owner,uint32_t record,unsigned slot){
+ auto i=weapons_.find(record);
+ if(i==weapons_.end()||i->second.owner!=owner||i->second.wear==100||!slot||slot>2||
+    revision_>=UINT32_MAX-100)return false;
+ for(auto& [id,w]:weapons_)if(w.owner==owner&&w.slot==slot)w.slot=0;
+ i->second.slot=slot;++revision_;return true;
+}
+bool Ledger::equip_single_weapon(Id owner,const std::string& definition){
+ const auto slot=preferred_weapon_slot(definition);
+ if(!slot||revision_>=UINT32_MAX-100)return false;
+ DurableWeapon* selected=nullptr;
+ for(auto& [id,w]:weapons_)if(w.owner==owner&&w.definition==definition&&w.wear<100){
+  if(!selected||(!selected->slot&&w.slot))selected=&w;
+ }
+ if(!selected)return false;
+ for(auto& [id,w]:weapons_)if(w.owner==owner)w.slot=0;
+ selected->slot=slot;++revision_;return true;
+}
+bool Ledger::unequip_weapon(Id owner,const std::string& definition){
+ if(!wallets_.count(owner)||!preferred_weapon_slot(definition)||revision_>=UINT32_MAX-100)return false;
+ for(auto& [id,w]:weapons_)if(w.owner==owner&&w.definition==definition)w.slot=0;
+ ++revision_;return true;
+}
+void Ledger::write_weapons(std::ostream& out)const{
+ if(weapons_.empty())return;
+ out<<"SBWEAPONS1 "<<weapons_.size()<<"\n";
+ for(const auto& [id,w]:weapons_)out<<id<<" "<<w.owner<<" "<<w.definition<<" "<<w.power<<" "<<w.rate<<" "<<w.reach<<" "<<w.wear<<" "<<w.slot<<" "<<w.quality<<" "<<w.level<<" "<<w.grade<<"\n";
+}
+bool Ledger::read_weapons(std::istream& in){
+ size_t n;if(!(in>>n)||!n||n>max_lots)return false;
+ std::map<uint32_t,DurableWeapon> draft;std::set<std::pair<Id,unsigned>> occupied;
+ for(size_t i=0;i<n;++i){
+  DurableWeapon w;if(!(in>>w.id>>w.owner>>w.definition>>w.power>>w.rate>>w.reach>>w.wear>>w.slot>>w.quality>>w.level>>w.grade)||
+     !w.id||!wallets_.count(w.owner)||!valid_weapon(w)||(w.slot&&!occupied.emplace(w.owner,w.slot).second)||!draft.emplace(w.id,w).second)return false;
+ }
+ weapons_=std::move(draft);return true;
+}
 void EconomyConfig::register_primary(){
  if(!plans.empty()||!enabled())return;
  ProductionPlan p;p.actor=worker;p.peer=vendor;p.input=1;p.output=3;p.price=value[1]*2;p.capital=worker_silver;p.product_price=product_price;p.travel_ticks=travel_ticks;p.route=route;p.distance=distance;plans.push_back(std::move(p));
@@ -224,6 +290,8 @@ bool Ledger::read(std::istream& in,const EconomyConfig& c,uint64_t tick){
    }
   }
  }
+ for(const auto& [id,w]:weapons_)if(id>=d.serial_||d.lots_.count(id)||!d.wallets_.count(w.owner))return false;
+ d.weapons_=weapons_;
  *this=std::move(d);return true;
 }
 }

@@ -37,12 +37,22 @@ struct EconomyConfig {
  bool producer(Id actor)const;
 };
 struct Lot {uint32_t id=0;Id owner=0;unsigned item=0,quality=0,quantity=0;};
+// Unique durable weapon records share the lot ledger's owner and serial authority.
+// Combat values retain the shared resource unit and millimetre reach;
+// rate uses thousandths. No host-supplied weapon stats.
+struct DurableWeapon {
+ uint32_t id=0;Id owner=0;std::string definition;
+ int32_t power=0,rate=0,reach=0;unsigned wear=0,slot=0,quality=50,level=1,grade=1;
+};
+unsigned preferred_weapon_slot(const std::string&);
+bool wand_definition(const std::string&);
 struct Harvest {uint64_t ready=0,count=0;};
 struct ProductionJob {unsigned plan=0;uint64_t start=0;unsigned stage=0;};
 class Ledger {
  uint32_t serial_=1,revision_=0;
  std::map<Id,unsigned> wallets_;
  std::map<uint32_t,Lot> lots_;
+ std::map<uint32_t,DurableWeapon> weapons_;
  std::map<Id,Harvest> harvests_;
  Id primary_=0;unsigned item_count_=3;bool extended_=false;
  std::map<Id,ProductionJob> jobs_;
@@ -61,6 +71,16 @@ public:
  unsigned balance(Id)const;
  unsigned quote(const EconomyConfig&,Id actor,unsigned item,bool buy)const;
  const auto& lots()const{return lots_;}
+ const auto& weapons()const{return weapons_;}
+ const DurableWeapon* weapon(uint32_t id)const;
+ const DurableWeapon* equipped_weapon(Id owner,unsigned slot)const;
+ // Trusted import/world creation. Player equip requests only select owned IDs.
+ uint32_t register_weapon(DurableWeapon);
+ bool equip_weapon(Id owner,uint32_t record,unsigned slot);
+ bool equip_single_weapon(Id owner,const std::string& definition);
+ bool unequip_weapon(Id owner,const std::string& definition);
+ void write_weapons(std::ostream&)const;
+ bool read_weapons(std::istream&);
  const auto& harvests()const{return harvests_;}
  uint64_t job()const{return job(primary_).start;}
  unsigned stage()const{return job(primary_).stage;}

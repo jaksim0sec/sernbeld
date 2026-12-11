@@ -21,6 +21,8 @@ class Session {
     DodgeState dodge_;
     CombatReaction reaction_;
     AimCast aim_;
+    CastWeapon combat_weapon()const;
+    bool valid_cast_weapon()const;
     void begin_aim_stage(AimInput,unsigned);
     void advance_aim(Move);
     bool can_cast(Id,std::uint64_t)const;
@@ -71,6 +73,12 @@ public:
     Result step(Move);
     ResidentView target_view(const TownTarget& t) const;
     const Ledger& ledger()const{return ledger_;}
+    // Durable items are created only by trusted world/import systems.
+    uint32_t register_weapon(DurableWeapon w){return scene_.economy.persistent()&&!encounter_.player_start?ledger_.register_weapon(std::move(w)):0;}
+    bool equip_weapon(Id actor,uint64_t tick,uint32_t record,unsigned slot){return actor==player_id&&tick==tick_&&ledger_.equip_weapon(actor,record,slot);}
+    bool equip_single_weapon(Id actor,uint64_t tick,const std::string& definition){return actor==player_id&&tick==tick_&&ledger_.equip_single_weapon(actor,definition);}
+    bool unequip_weapon(Id actor,uint64_t tick,const std::string& definition){return actor==player_id&&tick==tick_&&ledger_.unequip_weapon(actor,definition);}
+    CastWeapon current_weapon()const{return combat_weapon();}
     Id nearby_gather()const;
     bool economy_command(Id actor,uint64_t tick,uint32_t revision,unsigned op,Id target,uint32_t lot,unsigned quantity,unsigned price);
     const TownTarget* nearby_target() const;

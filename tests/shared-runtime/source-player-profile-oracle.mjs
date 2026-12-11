@@ -7,6 +7,8 @@ import {createResourceSkillRunner,claimPaidStage} from '../../src/core/skill-run
 import {createItemRuntime,extendItemDefinitions} from '../../src/core/shared-items.js';
 import {createTrainingDefinitions} from '../../src/entities/character/training-weapons.js';
 import {attackPower} from '../../src/core/combat-numbers.js';
+import {prepareThrustStage} from '../../src/core/combat-actions.js';
+import {createCombatResolver,createCombatHealth} from '../../src/core/combat-resolver.js';
 const pinned={
  'core/entity-stats.js':'3d0ce6e88d6fcb122318f783fd82c61c896bb520',
  'core/skill-runner.js':'5dc3de91409d0de1df4ce24a5f7ce5c92c4bd311',
@@ -14,6 +16,8 @@ const pinned={
  'core/skill-fragments.js':'ac31f6e5602ab69e38f7a11c8a559d1a6a72d6e4',
  'core/mana-natures.js':'223d87c0b652fbe60b766f7713346fffdd0aadb9',
  'core/shared-items.js':'24baaf43dfc0f2ab9cb91d9e4deaed84a1238f67',
+ 'core/combat-actions.js':'119acbbf09a1dc191bc5a05dc1e1d6eab65381f8',
+ 'core/combat-resolver.js':'2195215f979f19985846dfc151be3c29ee94f6cb',
  'core/combat-numbers.js':'b97de9a390eb1d92a5834604d552fc515e07b6d3',
  'entities/character/training-weapons.js':'a1c0295e9c591307f1a7ab56a210711612f7d340'
 };
@@ -47,8 +51,7 @@ for(const x of profileCases){
  const save={};checkpointPlayerStats(save,stats);assert.deepEqual(createPlayerStats(save).exportState(),stats.exportState());
  assert.equal(events.reduce((sum,x)=>sum+x[1],0),x.mana);assert.equal(stats.current('momentum'),x.momentum);
 }
-// Source-only gear cases: current C++ ledger has no unique durable record
-// path yet. Do not claim Native/WASM equipment parity from these assertions.
+// Export exact owned instance values and source equip outcomes for the shared Session.
 const defs=extendItemDefinitions(createTrainingDefinitions()),save={data:{},write:()=>true};
 let items=createItemRuntime(save,()=>defs);items.initialize();items.registerActor('npc:smith');
 const foreign=items.createFor('npc:smith','training_wand')[0];
@@ -64,9 +67,43 @@ assert(items.equipSingleDefinition('training_wand').ok);assert(!items.equipped('
 const actual=items.equipped('right');assert.equal(actual.id,a);assert.equal(actual.stats.dmg,7.25);assert.equal(actual.stats.reach,1.85);assert.equal(actual.wear,99);
 items=createItemRuntime({data:JSON.parse(JSON.stringify(save.data)),write:()=>true},()=>defs);items.initialize();assert.deepEqual(items.equipped('right'),actual);
 // Numeric comparison uses the real equipped instance's fractional base.
-// It verifies the numeric layer, not a nonexistent shared gear transaction.
+// Also checked independently against the actual shared numeric layer.
 const cases=[[actual.stats.dmg*1.25,7,20,10],[4*.75,4,10.5,25],[6.125*1.25,37,20,10],[5,0,0,0]];
 lines.push(String(cases.length));
 for(const [base,mana,intellect,momentum] of cases)lines.push([base*120,q(mana),intellect,q(momentum),q(attackPower({basePower:base,mana,intellect,momentum}))].join(' '));
 writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-player-profile-vectors.txt',import.meta.url),lines.join('\n')+'\n');
 console.log('PASS source live player profiles, 3240 ticks and paid stage receipt checks; source-only durable equipment cases');
+
+// The actual source resolver distinguishes a valid miss from a stage
+// that never acquired release authority (zero reach / zero power).
+const gearRows=[foreign.id,a,b,bow].map((id,i)=>{
+ const entry=items.holdingsFor(i===0?'npc:smith':items.player).find(h=>h.record.id===id).record;
+ return [entry.definitionId,q(entry.stats.dmg),Math.round(entry.stats.rate*1000),Math.round(entry.stats.reach*1000),entry.wear,entry.quality,entry.level,['low','normal','high','rare','heroic','legendary'].indexOf(entry.grade)].join(' ');
+});
+const gearVectors=[...gearRows];
+for(const [reach,power] of [[actual.stats.reach,actual.stats.dmg],[0,actual.stats.dmg],[actual.stats.reach,0]]){
+ const stats=createPlayerStats({}), source={id:'player',region:'test'}, other={id:'enemy',region:'test'};
+ const health=createCombatHealth({max:100}), sourceCap={alive:()=>true,team:'player',stats},enemyCap={...health,team:'enemy',body:()=>({x:-.65,y:0,z:0,height:1.098,radius:.23})};
+ let includeEnemy=false;
+ const registry={get:id=>id==='player'?source:other,getCapability:(id,key)=>key==='stats'?(id==='player'?stats:health.stats):(id==='player'?sourceCap:enemyCap),list:()=>includeEnemy?[source,other]:[source]};
+ const resolver=createCombatResolver({registry}), releases=[];
+ const runner=createResourceSkillRunner({stats,mastery:()=>({physicalControl:1}),onRelease:(step,i)=>releases.push(i),onStep:(step,i,receipt)=>{
+  prepareThrustStage({resolver,sourceId:'player',receipt,basePower:power,origin:{x:0,y:1.32,z:0},forward:{x:1,y:0,z:0},reach,assist:false})?.release();
+ }});
+ assert(runner.start({discipline:'physical',baseAction:'thrust',repeat:2,speed:1,power:1,manaInjection:7,energyDistribution:'even'}).ok);
+ for(let i=0;i<18;i++)runner.advance(1/60);
+ assert.equal(releases.length,reach>0&&power>0?1:0);
+ assert(runner.cancel());
+ gearVectors.push([Math.round(reach*1000),q(power),releases.length,q(stats.current('mana'))].join(' '));
+ if(reach>0&&power>0){
+  includeEnemy=true;
+  const hitRunner=createResourceSkillRunner({stats,onStep:(step,i,receipt)=>{
+   prepareThrustStage({resolver,sourceId:'player',receipt,basePower:power,origin:{x:0,y:1.32,z:0},forward:{x:-.5,y:-Math.sqrt(.75),z:0},reach,assist:false})?.release();
+  }});
+  assert(hitRunner.start({discipline:'physical',baseAction:'thrust',repeat:1,speed:1,power:1,manaInjection:4,energyDistribution:'even'}).ok);
+  for(let i=0;i<18;i++)hitRunner.advance(1/60);
+  assert(health.health()<100);gearVectors.push(String(q(100-health.health())));
+ }
+}
+writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-weapon-vectors.txt',import.meta.url),gearVectors.join('\n')+'\n');
+console.log('PASS source durable weapon instances / owned equipment / real resolver miss and skipped release');
