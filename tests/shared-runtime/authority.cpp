@@ -475,6 +475,53 @@ int main(int argc,char** argv) {
         CHECK(!live.encounter_command(2,0,encounter_actor,1)&&live.save()==initial);
         CHECK(!live.encounter_command(player_id,0,encounter_actor,2)&&live.save()==initial);
         CHECK(!live.encounter_command(player_id,0,encounter_actor,1)&&live.save()==initial);
+        // Compare the actual inherited paid runner's MP clock against both
+        // the resource component and the real Session cast path. Isolate
+        // incoming enemy contacts only; use the original terrain and actor.
+        if(std::ifstream mp(std::string(argv[1])+"/source-resource-cast-vectors.txt");mp.good()){
+            unsigned cases;CHECK(bool(mp>>cases)&&cases==3);
+            for(unsigned k=0;k<cases;++k){
+                unsigned mana,pre,cancel,count;
+                CHECK(bool(mp>>mana>>pre>>cancel>>count)&&count==160);
+                PlayerVitals component;Locomotion component_move;
+                if(pre)CHECK(component.spend(component_move,pre*resource_unit,0));
+                CHECK(component.spend(component_move,mana*resource_unit,12*resource_unit));
+                Scene calm=field;calm.encounter.opening=1000;
+                Session clock(calm,42,91),replay(calm,0,0);
+                SkillConfig cfg;cfg.count=2;cfg.mana=mana;cfg.blocks[0]={1,50,1,4,3,0,0};cfg.blocks[1]={1,50,1,3,5,1,0};
+                if(!cancel){
+                    if(pre)CHECK(clock.spend_skill(pre*resource_unit,0));
+                    CHECK(clock.start_aimed_skill(player_id,clock.tick(),cfg,{1000000,0,0,false}));
+                    const auto start=clock.save();CHECK(replay.restore(start)&&replay.save()==start);
+                    CHECK(!clock.start_aimed_skill(player_id,clock.tick(),cfg,{1000000,0,0,false})&&clock.save()==start);
+                }
+                for(unsigned i=1;i<=count;++i){
+                    unsigned tick,wait;bool hold,active;int expected;
+                    CHECK(bool(mp>>tick>>hold>>active>>expected>>wait)&&tick==i);
+                    component.tick(hold);
+                    if(cancel==i)component.restore_mana(3*resource_unit);
+                    if(component.mana()!=expected)std::cerr<<"source resource divergence case "<<k<<" tick "<<i<<" expected "<<expected<<" actual "<<component.mana()<<"\n";
+                    CHECK(component.mana()==expected);
+                    std::stringstream snapshot;component.write(snapshot);
+                    if(!component.pristine()){
+                        std::string tag;int hp,mp_value,momentum;unsigned hp_wait,mp_wait;
+                        CHECK(bool(snapshot>>tag>>hp>>mp_value>>momentum>>hp_wait>>mp_wait)&&tag=="SBVITAL1"&&mp_value==expected&&mp_wait==wait);
+                        std::stringstream payload;payload<<hp<<" "<<mp_value<<" "<<momentum<<" "<<hp_wait<<" "<<mp_wait;
+                        PlayerVitals restored;CHECK(restored.read(payload));component=restored;
+                    }else CHECK(wait==0);
+                    if(!cancel){
+                        CHECK(clock.step({player_id,clock.tick(),0,0,false})==Result::accepted);
+                        CHECK(replay.step({player_id,replay.tick(),0,0,false})==Result::accepted);
+                        CHECK(clock.save()==replay.save());
+                        if(clock.vitals().mana()!=expected)std::cerr<<"live cast resource divergence case "<<k<<" tick "<<i<<" expected "<<expected<<" actual "<<clock.vitals().mana()<<"\n";
+                        CHECK(clock.vitals().mana()==expected&&bool(clock.encounter().player_start)==active);
+                        if(i==37||i==73||i==77||i==120){const auto save=clock.save();CHECK(replay.restore(save)&&replay.save()==save);}
+                    }
+                }
+            }
+            mp>>std::ws;CHECK(mp.eof());
+            std::cout<<"PASS original paid/free/cancelled mana clock / 480 component and 320 live Session ticks / save replay\n";
+        }
         // Source dodge: exact committed resource and motion, mid-action
         // canonical replay, buffer/cooldown and actual incoming contact.
         {

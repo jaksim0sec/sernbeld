@@ -20,7 +20,7 @@ public:
     std::int32_t lose_health(std::int32_t);
     void add_momentum(std::int32_t);
     void restore_mana(std::int32_t);
-    void tick();
+    void tick(bool mana_active=false);
     bool pristine()const;
     void write(std::ostream&)const;
     bool read(std::istream&);

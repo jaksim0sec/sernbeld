@@ -1,0 +1,1226 @@
+{
+  "schema": 1,
+  "task": "SHARED-001/T5",
+  "sourceCommit": "b5c3c2740337985613d1a1f490de09863a95a808",
+  "inspectedSharedCommit": "b78f47f391b9c6a15daf6d2e2c7da915293ab62b",
+  "scope": "Initial bidirectional inventory: all 18 source registrations and inspected subsystem entry points; further exhaustive reachable source paths and actual behavior verification remain open. Status is static unless explicitly noted.",
+  "rows": [
+    {
+      "id": "fragment:thrust",
+      "source": [
+        "src/core/skill-fragments.js#thrust",
+        "src/core/combat-actions.js"
+      ],
+      "originalEntry": "productionSkillFragment -> createResourceSkillRunner -> source action handler",
+      "observable": "thrust: source weapon eligibility, paid release, authored timing/contact, motion, mana and recovery",
+      "target": [
+        "game/combat/skill_plan.cpp",
+        "game/combat/encounter.cpp"
+      ],
+      "wiring": "live preview catalog; source behavior comparison incomplete",
+      "status": "PARTIAL",
+      "evidence": [
+        "source registry thrust",
+        "shared catalog entry"
+      ],
+      "tests": [
+        "tests/skill-engine.mjs",
+        "tests/paid-combat-runtime.mjs",
+        "tests/shared-runtime/skill-plan-oracle.mjs"
+      ],
+      "execution": "NOT-RUN",
+      "sourceData": {
+        "weaponTypes": [],
+        "handlerId": "legacy.thrust",
+        "motionId": null,
+        "contactKinds": [],
+        "availability": "production",
+        "minimumMana": 0
+      }
+    },
+    {
+      "id": "fragment:sword.slash",
+      "source": [
+        "src/core/skill-fragments.js#sword.slash",
+        "src/core/combat-actions.js"
+      ],
+      "originalEntry": "productionSkillFragment -> createResourceSkillRunner -> source action handler",
+      "observable": "sword.slash: source weapon eligibility, paid release, authored timing/contact, motion, mana and recovery",
+      "target": [],
+      "wiring": "not registered in live shared catalog",
+      "status": "MISSING",
+      "evidence": [
+        "source registry sword.slash",
+        "no shared catalog entry"
+      ],
+      "tests": [
+        "tests/skill-engine.mjs",
+        "tests/paid-combat-runtime.mjs",
+        "tests/shared-runtime/skill-plan-oracle.mjs"
+      ],
+      "execution": "NOT-RUN",
+      "sourceData": {
+        "weaponTypes": [
+          "sword"
+        ],
+        "handlerId": "authored-combat",
+        "motionId": "claude.combat.slash",
+        "contactKinds": [
+          "melee"
+        ],
+        "availability": "production",
+        "minimumMana": 0
+      }
+    },
+    {
+      "id": "fragment:sword.backhand",
+      "source": [
+        "src/core/skill-fragments.js#sword.backhand",
+        "src/core/combat-actions.js"
+      ],
+      "originalEntry": "productionSkillFragment -> createResourceSkillRunner -> source action handler",
+      "observable": "sword.backhand: source weapon eligibility, paid release, authored timing/contact, motion, mana and recovery",
+      "target": [],
+      "wiring": "not registered in live shared catalog",
+      "status": "MISSING",
+      "evidence": [
+        "source registry sword.backhand",
+        "no shared catalog entry"
+      ],
+      "tests": [
+        "tests/skill-engine.mjs",
+        "tests/paid-combat-runtime.mjs",
+        "tests/shared-runtime/skill-plan-oracle.mjs"
+      ],
+      "execution": "NOT-RUN",
+      "sourceData": {
+        "weaponTypes": [
+          "sword"
+        ],
+        "handlerId": "authored-combat",
+        "motionId": "claude.combat.backhand",
+        "contactKinds": [
+          "melee"
+        ],
+        "availability": "production",
+        "minimumMana": 0
+      }
+    },
+    {
+      "id": "fragment:sword.cleave",
+      "source": [
+        "src/core/skill-fragments.js#sword.cleave",
+        "src/core/combat-actions.js"
+      ],
+      "originalEntry": "productionSkillFragment -> createResourceSkillRunner -> source action handler",
+      "observable": "sword.cleave: source weapon eligibility, paid release, authored timing/contact, motion, mana and recovery",
+      "target": [],
+      "wiring": "not registered in live shared catalog",
+      "status": "MISSING",
+      "evidence": [
+        "source registry sword.cleave",
+        "no shared catalog entry"
+      ],
+      "tests": [
+        "tests/skill-engine.mjs",
+        "tests/paid-combat-runtime.mjs",
+        "tests/shared-runtime/skill-plan-oracle.mjs"
+      ],
+      "execution": "NOT-RUN",
+      "sourceData": {
+        "weaponTypes": [
+          "sword"
+        ],
+        "handlerId": "authored-combat",
+        "motionId": "claude.combat.cleave",
+        "contactKinds": [
+          "melee"
+        ],
+        "availability": "production",
+        "minimumMana": 0
+      }
+    },
+    {
+      "id": "fragment:sword.dash",
+      "source": [
+        "src/core/skill-fragments.js#sword.dash",
+        "src/core/combat-actions.js"
+      ],
+      "originalEntry": "productionSkillFragment -> createResourceSkillRunner -> source action handler",
+      "observable": "sword.dash: source weapon eligibility, paid release, authored timing/contact, motion, mana and recovery",
+      "target": [],
+      "wiring": "not registered in live shared catalog",
+      "status": "MISSING",
+      "evidence": [
+        "source registry sword.dash",
+        "no shared catalog entry"
+      ],
+      "tests": [
+        "tests/skill-engine.mjs",
+        "tests/paid-combat-runtime.mjs",
+        "tests/shared-runtime/skill-plan-oracle.mjs"
+      ],
+      "execution": "NOT-RUN",
+      "sourceData": {
+        "weaponTypes": [
+          "sword"
+        ],
+        "handlerId": "authored-combat",
+        "motionId": "claude.combat.dash",
+        "contactKinds": [
+          "melee"
+        ],
+        "availability": "production",
+        "minimumMana": 0
+      }
+    },
+    {
+      "id": "fragment:greatsword.gsweep",
+      "source": [
+        "src/core/skill-fragments.js#greatsword.gsweep",
+        "src/core/combat-actions.js"
+      ],
+      "originalEntry": "productionSkillFragment -> createResourceSkillRunner -> source action handler",
+      "observable": "greatsword.gsweep: source weapon eligibility, paid release, authored timing/contact, motion, mana and recovery",
+      "target": [],
+      "wiring": "not registered in live shared catalog",
+      "status": "MISSING",
+      "evidence": [
+        "source registry greatsword.gsweep",
+        "no shared catalog entry"
+      ],
+      "tests": [
+        "tests/skill-engine.mjs",
+        "tests/paid-combat-runtime.mjs",
+        "tests/shared-runtime/skill-plan-oracle.mjs"
+      ],
+      "execution": "NOT-RUN",
+      "sourceData": {
+        "weaponTypes": [
+          "greatsword"
+        ],
+        "handlerId": "authored-combat",
+        "motionId": "claude.combat.gsweep",
+        "contactKinds": [
+          "melee"
+        ],
+        "availability": "production",
+        "minimumMana": 0
+      }
+    },
+    {
+      "id": "fragment:greatsword.gspin",
+      "source": [
+        "src/core/skill-fragments.js#greatsword.gspin",
+        "src/core/combat-actions.js"
+      ],
+      "originalEntry": "productionSkillFragment -> createResourceSkillRunner -> source action handler",
+      "observable": "greatsword.gspin: source weapon eligibility, paid release, authored timing/contact, motion, mana and recovery",
+      "target": [],
+      "wiring": "not registered in live shared catalog",
+      "status": "MISSING",
+      "evidence": [
+        "source registry greatsword.gspin",
+        "no shared catalog entry"
+      ],
+      "tests": [
+        "tests/skill-engine.mjs",
+        "tests/paid-combat-runtime.mjs",
+        "tests/shared-runtime/skill-plan-oracle.mjs"
+      ],
+      "execution": "NOT-RUN",
+      "sourceData": {
+        "weaponTypes": [
+          "greatsword"
+        ],
+        "handlerId": "authored-combat",
+        "motionId": "claude.combat.gspin",
+        "contactKinds": [
+          "melee"
+        ],
+        "availability": "production",
+        "minimumMana": 0
+      }
+    },
+    {
+      "id": "fragment:greatsword.gslam",
+      "source": [
+        "src/core/skill-fragments.js#greatsword.gslam",
+        "src/core/combat-actions.js"
+      ],
+      "originalEntry": "productionSkillFragment -> createResourceSkillRunner -> source action handler",
+      "observable": "greatsword.gslam: source weapon eligibility, paid release, authored timing/contact, motion, mana and recovery",
+      "target": [],
+      "wiring": "not registered in live shared catalog",
+      "status": "MISSING",
+      "evidence": [
+        "source registry greatsword.gslam",
+        "no shared catalog entry"
+      ],
+      "tests": [
+        "tests/skill-engine.mjs",
+        "tests/paid-combat-runtime.mjs",
+        "tests/shared-runtime/skill-plan-oracle.mjs"
+      ],
+      "execution": "NOT-RUN",
+      "sourceData": {
+        "weaponTypes": [
+          "greatsword"
+        ],
+        "handlerId": "authored-combat",
+        "motionId": "claude.combat.gslam",
+        "contactKinds": [
+          "melee",
+          "area"
+        ],
+        "availability": "production",
+        "minimumMana": 0
+      }
+    },
+    {
+      "id": "fragment:wand.bolt",
+      "source": [
+        "src/core/skill-fragments.js#wand.bolt",
+        "src/core/combat-actions.js"
+      ],
+      "originalEntry": "productionSkillFragment -> createResourceSkillRunner -> source action handler",
+      "observable": "wand.bolt: source weapon eligibility, paid release, authored timing/contact, motion, mana and recovery",
+      "target": [],
+      "wiring": "not registered in live shared catalog",
+      "status": "MISSING",
+      "evidence": [
+        "source registry wand.bolt",
+        "no shared catalog entry"
+      ],
+      "tests": [
+        "tests/skill-engine.mjs",
+        "tests/paid-combat-runtime.mjs",
+        "tests/shared-runtime/skill-plan-oracle.mjs"
+      ],
+      "execution": "NOT-RUN",
+      "sourceData": {
+        "weaponTypes": [
+          "wand"
+        ],
+        "handlerId": "authored-combat",
+        "motionId": "claude.combat.bolt",
+        "contactKinds": [
+          "segment"
+        ],
+        "availability": "production",
+        "minimumMana": 1
+      }
+    },
+    {
+      "id": "fragment:wand.boltL",
+      "source": [
+        "src/core/skill-fragments.js#wand.boltL",
+        "src/core/combat-actions.js"
+      ],
+      "originalEntry": "productionSkillFragment -> createResourceSkillRunner -> source action handler",
+      "observable": "wand.boltL: source weapon eligibility, paid release, authored timing/contact, motion, mana and recovery",
+      "target": [],
+      "wiring": "not registered in live shared catalog",
+      "status": "MISSING",
+      "evidence": [
+        "source registry wand.boltL",
+        "no shared catalog entry"
+      ],
+      "tests": [
+        "tests/skill-engine.mjs",
+        "tests/paid-combat-runtime.mjs",
+        "tests/shared-runtime/skill-plan-oracle.mjs"
+      ],
+      "execution": "NOT-RUN",
+      "sourceData": {
+        "weaponTypes": [
+          "wand"
+        ],
+        "handlerId": "authored-combat",
+        "motionId": "claude.combat.boltL",
+        "contactKinds": [
+          "segment"
+        ],
+        "availability": "production",
+        "minimumMana": 1
+      }
+    },
+    {
+      "id": "fragment:wand.thunder",
+      "source": [
+        "src/core/skill-fragments.js#wand.thunder",
+        "src/core/combat-actions.js"
+      ],
+      "originalEntry": "productionSkillFragment -> createResourceSkillRunner -> source action handler",
+      "observable": "wand.thunder: source weapon eligibility, paid release, authored timing/contact, motion, mana and recovery",
+      "target": [
+        "game/combat/skill_plan.cpp",
+        "game/combat/encounter.cpp"
+      ],
+      "wiring": "live preview catalog; source behavior comparison incomplete",
+      "status": "PARTIAL",
+      "evidence": [
+        "source registry wand.thunder",
+        "shared catalog entry"
+      ],
+      "tests": [
+        "tests/skill-engine.mjs",
+        "tests/paid-combat-runtime.mjs",
+        "tests/shared-runtime/skill-plan-oracle.mjs"
+      ],
+      "execution": "NOT-RUN",
+      "sourceData": {
+        "weaponTypes": [
+          "wand"
+        ],
+        "handlerId": "authored-combat",
+        "motionId": "claude.combat.thunder",
+        "contactKinds": [
+          "area"
+        ],
+        "availability": "production",
+        "minimumMana": 1
+      }
+    },
+    {
+      "id": "fragment:wand.nova",
+      "source": [
+        "src/core/skill-fragments.js#wand.nova",
+        "src/core/combat-actions.js"
+      ],
+      "originalEntry": "productionSkillFragment -> createResourceSkillRunner -> source action handler",
+      "observable": "wand.nova: source weapon eligibility, paid release, authored timing/contact, motion, mana and recovery",
+      "target": [
+        "game/combat/skill_plan.cpp",
+        "game/combat/encounter.cpp"
+      ],
+      "wiring": "live preview catalog; source behavior comparison incomplete",
+      "status": "PARTIAL",
+      "evidence": [
+        "source registry wand.nova",
+        "shared catalog entry"
+      ],
+      "tests": [
+        "tests/skill-engine.mjs",
+        "tests/paid-combat-runtime.mjs",
+        "tests/shared-runtime/skill-plan-oracle.mjs"
+      ],
+      "execution": "NOT-RUN",
+      "sourceData": {
+        "weaponTypes": [
+          "wand"
+        ],
+        "handlerId": "authored-combat",
+        "motionId": "claude.combat.nova",
+        "contactKinds": [
+          "area"
+        ],
+        "availability": "production",
+        "minimumMana": 1
+      }
+    },
+    {
+      "id": "fragment:bow.shot",
+      "source": [
+        "src/core/skill-fragments.js#bow.shot",
+        "src/core/combat-actions.js"
+      ],
+      "originalEntry": "productionSkillFragment -> createResourceSkillRunner -> source action handler",
+      "observable": "bow.shot: source weapon eligibility, paid release, authored timing/contact, motion, mana and recovery",
+      "target": [],
+      "wiring": "not registered in live shared catalog",
+      "status": "MISSING",
+      "evidence": [
+        "source registry bow.shot",
+        "no shared catalog entry"
+      ],
+      "tests": [
+        "tests/skill-engine.mjs",
+        "tests/paid-combat-runtime.mjs",
+        "tests/shared-runtime/skill-plan-oracle.mjs"
+      ],
+      "execution": "NOT-RUN",
+      "sourceData": {
+        "weaponTypes": [
+          "bow"
+        ],
+        "handlerId": "authored-combat",
+        "motionId": "claude.combat.shot",
+        "contactKinds": [
+          "segment",
+          "area"
+        ],
+        "availability": "production",
+        "minimumMana": 0
+      }
+    },
+    {
+      "id": "fragment:bow.pierce",
+      "source": [
+        "src/core/skill-fragments.js#bow.pierce",
+        "src/core/combat-actions.js"
+      ],
+      "originalEntry": "productionSkillFragment -> createResourceSkillRunner -> source action handler",
+      "observable": "bow.pierce: source weapon eligibility, paid release, authored timing/contact, motion, mana and recovery",
+      "target": [],
+      "wiring": "not registered in live shared catalog",
+      "status": "MISSING",
+      "evidence": [
+        "source registry bow.pierce",
+        "no shared catalog entry"
+      ],
+      "tests": [
+        "tests/skill-engine.mjs",
+        "tests/paid-combat-runtime.mjs",
+        "tests/shared-runtime/skill-plan-oracle.mjs"
+      ],
+      "execution": "NOT-RUN",
+      "sourceData": {
+        "weaponTypes": [
+          "bow"
+        ],
+        "handlerId": "authored-combat",
+        "motionId": "claude.combat.pierce",
+        "contactKinds": [
+          "segment",
+          "area"
+        ],
+        "availability": "production",
+        "minimumMana": 0
+      }
+    },
+    {
+      "id": "fragment:bow.backstep",
+      "source": [
+        "src/core/skill-fragments.js#bow.backstep",
+        "src/core/combat-actions.js"
+      ],
+      "originalEntry": "productionSkillFragment -> createResourceSkillRunner -> source action handler",
+      "observable": "bow.backstep: source weapon eligibility, paid release, authored timing/contact, motion, mana and recovery",
+      "target": [],
+      "wiring": "not registered in live shared catalog",
+      "status": "MISSING",
+      "evidence": [
+        "source registry bow.backstep",
+        "no shared catalog entry"
+      ],
+      "tests": [
+        "tests/skill-engine.mjs",
+        "tests/paid-combat-runtime.mjs",
+        "tests/shared-runtime/skill-plan-oracle.mjs"
+      ],
+      "execution": "NOT-RUN",
+      "sourceData": {
+        "weaponTypes": [
+          "bow"
+        ],
+        "handlerId": "authored-combat",
+        "motionId": "claude.combat.backstep",
+        "contactKinds": [
+          "segment",
+          "area"
+        ],
+        "availability": "production",
+        "minimumMana": 0
+      }
+    },
+    {
+      "id": "fragment:bow.rain",
+      "source": [
+        "src/core/skill-fragments.js#bow.rain",
+        "src/core/combat-actions.js"
+      ],
+      "originalEntry": "productionSkillFragment -> createResourceSkillRunner -> source action handler",
+      "observable": "bow.rain: source weapon eligibility, paid release, authored timing/contact, motion, mana and recovery",
+      "target": [],
+      "wiring": "not registered in live shared catalog",
+      "status": "MISSING",
+      "evidence": [
+        "source registry bow.rain",
+        "no shared catalog entry"
+      ],
+      "tests": [
+        "tests/skill-engine.mjs",
+        "tests/paid-combat-runtime.mjs",
+        "tests/shared-runtime/skill-plan-oracle.mjs"
+      ],
+      "execution": "NOT-RUN",
+      "sourceData": {
+        "weaponTypes": [
+          "bow"
+        ],
+        "handlerId": "authored-combat",
+        "motionId": "claude.combat.rain",
+        "contactKinds": [
+          "segment",
+          "area"
+        ],
+        "availability": "production",
+        "minimumMana": 0
+      }
+    },
+    {
+      "id": "fragment:wand.bloomcast",
+      "source": [
+        "src/core/skill-fragments.js#wand.bloomcast",
+        "src/core/combat-actions.js"
+      ],
+      "originalEntry": "productionSkillFragment -> createResourceSkillRunner -> source action handler",
+      "observable": "wand.bloomcast: source weapon eligibility, paid release, authored timing/contact, motion, mana and recovery",
+      "target": [],
+      "wiring": "not registered in live shared catalog",
+      "status": "MISSING",
+      "evidence": [
+        "source registry wand.bloomcast",
+        "no shared catalog entry"
+      ],
+      "tests": [
+        "tests/skill-engine.mjs",
+        "tests/paid-combat-runtime.mjs",
+        "tests/shared-runtime/skill-plan-oracle.mjs"
+      ],
+      "execution": "NOT-RUN",
+      "sourceData": {
+        "weaponTypes": [
+          "wand"
+        ],
+        "handlerId": "authored-combat",
+        "motionId": "claude.combat.bloomcast",
+        "contactKinds": [
+          "area"
+        ],
+        "availability": "production",
+        "minimumMana": 1
+      }
+    },
+    {
+      "id": "fragment:wand.reassemble",
+      "source": [
+        "src/core/skill-fragments.js#wand.reassemble",
+        "src/core/combat-actions.js"
+      ],
+      "originalEntry": "productionSkillFragment -> createResourceSkillRunner -> source action handler",
+      "observable": "wand.reassemble: source weapon eligibility, paid release, authored timing/contact, motion, mana and recovery",
+      "target": [],
+      "wiring": "not registered in live shared catalog",
+      "status": "MISSING",
+      "evidence": [
+        "source registry wand.reassemble",
+        "no shared catalog entry"
+      ],
+      "tests": [
+        "tests/skill-engine.mjs",
+        "tests/paid-combat-runtime.mjs",
+        "tests/shared-runtime/skill-plan-oracle.mjs"
+      ],
+      "execution": "NOT-RUN",
+      "sourceData": {
+        "weaponTypes": [
+          "wand"
+        ],
+        "handlerId": "authored-combat",
+        "motionId": "serneld.combat.reassemble",
+        "contactKinds": [
+          "area"
+        ],
+        "availability": "production",
+        "minimumMana": 8
+      }
+    },
+    {
+      "id": "authority:mana-recovery",
+      "source": [
+        "src/core/entity-stats.js#createCyclePlayerStats",
+        "src/core/skill-runner.js#createResourceSkillRunner",
+        "src/gameplay/gameplay.part.js#advanceMana"
+      ],
+      "originalEntry": "Combat.advanceMana(dt,manaWasActive)",
+      "observable": "paid cast holds 72 ticks; free cast does not; recovery after final active tick; interruption refunds unreleased mana",
+      "target": [
+        "game/progression/vitals.cpp",
+        "game/application/session.cpp"
+      ],
+      "wiring": "Session.step calls vitals.tick with paid-cast activity",
+      "status": "PARTIAL",
+      "evidence": [
+        "source runner traces: 77-tick paid cast",
+        "baseline native first mismatch tick 73: 11170 vs 11160",
+        "local isolated native candidate 480 ticks pass; full Session and WASM not yet run"
+      ],
+      "tests": [
+        "tests/shared-runtime/source-resource-cast-oracle.mjs",
+        "tests/shared-runtime/authority.cpp"
+      ],
+      "execution": "SOURCE-JS-RUN; NATIVE-COMPONENT-RED/GREEN; LIVE-SESSION/WASM-NOT-RUN"
+    },
+    {
+      "id": "authority:stats",
+      "source": [
+        "src/core/entity-stats.js"
+      ],
+      "originalEntry": "createEntityStats / createPlayerStats",
+      "observable": "derived maxima, attributes, health/stamina/momentum recovery, persistence",
+      "target": [
+        "game/progression/vitals.cpp"
+      ],
+      "wiring": "fixed default profile; derived stats absent",
+      "status": "PARTIAL",
+      "evidence": [
+        "static source/target inspection; detailed behavioral oracle still required"
+      ],
+      "tests": [
+        "tests/stat-runtime.mjs"
+      ],
+      "execution": "NOT-RUN"
+    },
+    {
+      "id": "authority:numbers",
+      "source": [
+        "src/core/combat-numbers.js"
+      ],
+      "originalEntry": "attackPower / resolveDamage / damageResult",
+      "observable": "source numeric formula, live damage policies, reaction; critical only if enabled in source",
+      "target": [
+        "game/combat/numbers.cpp"
+      ],
+      "wiring": "identity damage subset; source resolver does not enable critical by default",
+      "status": "PARTIAL",
+      "evidence": [
+        "static source/target inspection; detailed behavioral oracle still required"
+      ],
+      "tests": [
+        "tests/combat-numbers.mjs"
+      ],
+      "execution": "NOT-RUN"
+    },
+    {
+      "id": "authority:equipment",
+      "source": [
+        "src/core/inventory.js"
+      ],
+      "originalEntry": "equipped item and authoredContext",
+      "observable": "owned equipment eligibility, source gear stats and equipment change",
+      "target": [
+        "game/combat/encounter.hpp"
+      ],
+      "wiring": "immutable preview equipment",
+      "status": "PARTIAL",
+      "evidence": [
+        "static source/target inspection; detailed behavioral oracle still required"
+      ],
+      "tests": [
+        "tests/training-weapons.mjs"
+      ],
+      "execution": "NOT-RUN"
+    },
+    {
+      "id": "authority:payment",
+      "source": [
+        "src/core/skill-runner.js"
+      ],
+      "originalEntry": "createPaidRunner / claimPaidStage",
+      "observable": "atomic spend, release once, reject duplicate and refund unreleased",
+      "target": [
+        "game/combat/encounter.cpp"
+      ],
+      "wiring": "stage tick and cancellation subset; invalid contact/movement and delayed lifecycle need comparison",
+      "status": "PARTIAL",
+      "evidence": [
+        "static source/target inspection; detailed behavioral oracle still required"
+      ],
+      "tests": [
+        "tests/paid-combat-runtime.mjs"
+      ],
+      "execution": "NOT-RUN"
+    },
+    {
+      "id": "authority:skill-cycle",
+      "source": [
+        "src/core/skill-cycle.js"
+      ],
+      "originalEntry": "createSkillCycle",
+      "observable": "ordered slots, release-conditioned advancement, rotation persistence",
+      "target": [
+        "game/combat/skill_plan.cpp"
+      ],
+      "wiring": "composite plan is not source cycle",
+      "status": "MISSING",
+      "evidence": [
+        "static source/target inspection; detailed behavioral oracle still required"
+      ],
+      "tests": [
+        "tests/skill-cycle.mjs"
+      ],
+      "execution": "NOT-RUN"
+    },
+    {
+      "id": "authority:skill-library",
+      "source": [
+        "src/core/skill-library.js"
+      ],
+      "originalEntry": "source skill library + workbench",
+      "observable": "store, validate, equip, persist configurations",
+      "target": [
+        "game/combat/skill_plan.cpp"
+      ],
+      "wiring": "active preview config only",
+      "status": "PARTIAL",
+      "evidence": [
+        "static source/target inspection; detailed behavioral oracle still required"
+      ],
+      "tests": [
+        "tests/skill-library.mjs"
+      ],
+      "execution": "NOT-RUN"
+    },
+    {
+      "id": "authority:mana-nature",
+      "source": [
+        "src/core/mana-natures.js"
+      ],
+      "originalEntry": "resolveManaNature",
+      "observable": "per-stage source nature and effect identity",
+      "target": [
+        "game/combat/skill_plan.cpp"
+      ],
+      "wiring": "nature encoded in plan; full source effect use unverified",
+      "status": "PARTIAL",
+      "evidence": [
+        "static source/target inspection; detailed behavioral oracle still required"
+      ],
+      "tests": [
+        "tests/skill-engine.mjs"
+      ],
+      "execution": "NOT-RUN"
+    },
+    {
+      "id": "action:contact",
+      "source": [
+        "src/core/combat-actions.js"
+      ],
+      "originalEntry": "createAuthoredContactHandler / motionContactWindow",
+      "observable": "source motion contact window, swept blade, delayed actions, area/segment/pierce",
+      "target": [
+        "game/combat/contact.cpp"
+      ],
+      "wiring": "shape helpers; preview contact lifecycle",
+      "status": "PARTIAL",
+      "evidence": [
+        "static source/target inspection; detailed behavioral oracle still required"
+      ],
+      "tests": [
+        "tests/combat-resolver.mjs"
+      ],
+      "execution": "NOT-RUN"
+    },
+    {
+      "id": "action:target",
+      "source": [
+        "src/core/combat-control.js"
+      ],
+      "originalEntry": "selectCombatTarget / approachDistance",
+      "observable": "source acquisition, direction commitment, root and camera-relative intent",
+      "target": [
+        "game/combat/aim.hpp"
+      ],
+      "wiring": "aim/glide subset",
+      "status": "PARTIAL",
+      "evidence": [
+        "static source/target inspection; detailed behavioral oracle still required"
+      ],
+      "tests": [
+        "tests/combat-control.mjs"
+      ],
+      "execution": "NOT-RUN"
+    },
+    {
+      "id": "action:resolver",
+      "source": [
+        "src/core/combat-resolver.js"
+      ],
+      "originalEntry": "createCombatResolver",
+      "observable": "team/region filtering, receipts, hit order/dedup, world blocking, multiple hurtboxes, local damage policy",
+      "target": [
+        "game/combat/encounter.cpp"
+      ],
+      "wiring": "bounded roster with coarse bodies",
+      "status": "PARTIAL",
+      "evidence": [
+        "static source/target inspection; detailed behavioral oracle still required"
+      ],
+      "tests": [
+        "tests/combat-resolver.mjs"
+      ],
+      "execution": "NOT-RUN"
+    },
+    {
+      "id": "action:dodge",
+      "source": [
+        "src/core/combat-control.js"
+      ],
+      "originalEntry": "DODGE / dodgeSpeed",
+      "observable": "resource, buffer, motion, immunity, cancellation and controls",
+      "target": [
+        "game/combat/evade.hpp"
+      ],
+      "wiring": "source-profile subset; actual visual/input fidelity open",
+      "status": "PARTIAL",
+      "evidence": [
+        "static source/target inspection; detailed behavioral oracle still required"
+      ],
+      "tests": [
+        "tests/combat-control.mjs"
+      ],
+      "execution": "NOT-RUN"
+    },
+    {
+      "id": "action:reaction",
+      "source": [
+        "src/entities/character/combat-reaction.js"
+      ],
+      "originalEntry": "startCombatReaction / advanceCombatReaction",
+      "observable": "reaction choice, interruption, locks, pose, release",
+      "target": [
+        "game/combat/reaction.hpp"
+      ],
+      "wiring": "player authority subset; enemy and pose open",
+      "status": "PARTIAL",
+      "evidence": [
+        "static source/target inspection; detailed behavioral oracle still required"
+      ],
+      "tests": [
+        "tests/paid-combat-runtime.mjs"
+      ],
+      "execution": "NOT-RUN"
+    },
+    {
+      "id": "action:reassembly",
+      "source": [
+        "src/core/combat-resolver.js"
+      ],
+      "originalEntry": "claimReassembly / channelReassembly / reanimate",
+      "observable": "source claim ownership, channel, release, corpse revival",
+      "target": [
+        "game/combat/encounter.cpp"
+      ],
+      "wiring": "no matching live path",
+      "status": "MISSING",
+      "evidence": [
+        "static source/target inspection; detailed behavioral oracle still required"
+      ],
+      "tests": [
+        "tests/combat-resolver.mjs"
+      ],
+      "execution": "NOT-RUN"
+    },
+    {
+      "id": "world:group",
+      "source": [
+        "src/core/serneld-runtime.js"
+      ],
+      "originalEntry": "source serneld runtime",
+      "observable": "role/rank/group decisions, navigation, recovery",
+      "target": [
+        "game/combat/encounter.cpp"
+      ],
+      "wiring": "direct pursuit and cooldown low rank swordsman fixture",
+      "status": "PARTIAL",
+      "evidence": [
+        "static source/target inspection; detailed behavioral oracle still required"
+      ],
+      "tests": [
+        "tests/lab-encounter-browser.mjs"
+      ],
+      "execution": "NOT-RUN"
+    },
+    {
+      "id": "world:source-placement",
+      "source": [
+        "src/core/serneld-content.js"
+      ],
+      "originalEntry": "serneldGroupSites / placeSerneldGroup",
+      "observable": "active authored groups and real world entry/exit",
+      "target": [
+        "content/worlds/prepare-encounter.mjs"
+      ],
+      "wiring": "separate bounded subset",
+      "status": "PARTIAL",
+      "evidence": [
+        "static source/target inspection; detailed behavioral oracle still required"
+      ],
+      "tests": [
+        "tests/shared-runtime/authority.cpp"
+      ],
+      "execution": "NOT-RUN"
+    },
+    {
+      "id": "world:encounter",
+      "source": [
+        "src/core/combat-encounter.js"
+      ],
+      "originalEntry": "createCombatEncounter",
+      "observable": "entry/exit, margins, approach and camera",
+      "target": [
+        "game/combat/encounter.cpp"
+      ],
+      "wiring": "separate preview bounds",
+      "status": "PARTIAL",
+      "evidence": [
+        "static source/target inspection; detailed behavioral oracle still required"
+      ],
+      "tests": [
+        "tests/combat-encounter.mjs"
+      ],
+      "execution": "NOT-RUN"
+    },
+    {
+      "id": "world:loot",
+      "source": [
+        "src/core/inventory.js"
+      ],
+      "originalEntry": "source encounter reward and ownership",
+      "observable": "source drops, item instance/quality/ownership, persistence",
+      "target": [
+        "game/items/ledger.cpp"
+      ],
+      "wiring": "two-bone fixture reward subset",
+      "status": "PARTIAL",
+      "evidence": [
+        "static source/target inspection; detailed behavioral oracle still required"
+      ],
+      "tests": [
+        "tests/shared-runtime/authority.cpp"
+      ],
+      "execution": "NOT-RUN"
+    },
+    {
+      "id": "presentation:rig",
+      "source": [
+        "src/entities/character/avatar-motion.js"
+      ],
+      "originalEntry": "authored motion sampling, character runtime",
+      "observable": "source weapon pose, body and action clock, contact and recovery",
+      "target": [
+        "platform/web/encounter-preview.mjs"
+      ],
+      "wiring": "sampled preview presentation, missing full authored pose and FX",
+      "status": "PARTIAL",
+      "evidence": [
+        "static source/target inspection; detailed behavioral oracle still required"
+      ],
+      "tests": [
+        "tests/combat-rotation-browser.mjs"
+      ],
+      "execution": "NOT-RUN"
+    },
+    {
+      "id": "presentation:weapon",
+      "source": [
+        "src/entities/character/weapon-carry.js"
+      ],
+      "originalEntry": "source carry/attachment and equipment state",
+      "observable": "equipment model, placement and lifecycle",
+      "target": [
+        "content/worlds/prepare-encounter-presentation.mjs"
+      ],
+      "wiring": "subset; wand production gear/pose not verified",
+      "status": "PARTIAL",
+      "evidence": [
+        "static source/target inspection; detailed behavioral oracle still required"
+      ],
+      "tests": [
+        "tests/training-weapons.mjs"
+      ],
+      "execution": "NOT-RUN"
+    },
+    {
+      "id": "presentation:controls",
+      "source": [
+        "src/gameplay/gameplay.part.js"
+      ],
+      "originalEntry": "Combat.startSkill / combat.update",
+      "observable": "actual controls, camera, input locking, neutral attacks and rotation",
+      "target": [
+        "platform/web/encounter-preview.mjs"
+      ],
+      "wiring": "preview buttons; host scope not original UI",
+      "status": "PARTIAL",
+      "evidence": [
+        "static source/target inspection; detailed behavioral oracle still required"
+      ],
+      "tests": [
+        "tests/custom-skills-browser.mjs"
+      ],
+      "execution": "NOT-RUN"
+    },
+    {
+      "id": "presentation:hud",
+      "source": [
+        "src/ui/combat-hud-effects.js"
+      ],
+      "originalEntry": "source HUD/effects",
+      "observable": "source action feedback, readable effect and real UI",
+      "target": [
+        "platform/web/encounter-preview.mjs"
+      ],
+      "wiring": "preview HUD",
+      "status": "PARTIAL",
+      "evidence": [
+        "static source/target inspection; detailed behavioral oracle still required"
+      ],
+      "tests": [
+        "tests/combat-rotation-browser.mjs"
+      ],
+      "execution": "NOT-RUN"
+    },
+    {
+      "id": "presentation:android",
+      "source": [
+        "src/entities/character/combat-stance.js"
+      ],
+      "originalEntry": "source combat pose/control runtime",
+      "observable": "matched full original pose and contact on Android",
+      "target": [
+        "platform/android/app/src/main/java/dev/sernbeld/authority/EncounterPresentation.kt"
+      ],
+      "wiring": "sampled preview; actual visual parity unverified",
+      "status": "PARTIAL",
+      "evidence": [
+        "static source/target inspection; detailed behavioral oracle still required"
+      ],
+      "tests": [
+        "tests/shared-runtime/authority-browser.mjs"
+      ],
+      "execution": "NOT-RUN"
+    },
+    {
+      "id": "resource:shield-heal",
+      "source": [
+        "src/core/skill-fragments.js"
+      ],
+      "originalEntry": "effectResources",
+      "observable": "classify actual live source support versus reference-only resource; do not invent production skills",
+      "target": [
+        "game/combat/numbers.cpp"
+      ],
+      "wiring": "source live applicability needs separate wiring audit",
+      "status": "NOT-RUN",
+      "evidence": [
+        "static source/target inspection; detailed behavioral oracle still required"
+      ],
+      "tests": [
+        "tests/combat-resolver.mjs"
+      ],
+      "execution": "NOT-RUN"
+    }
+  ],
+  "sharedToOriginal": [
+    {
+      "target": "game/combat/skill_plan.cpp::encounter_skill_catalog",
+      "sourceRows": [
+        "fragment:thrust",
+        "fragment:wand.thunder",
+        "fragment:wand.nova"
+      ],
+      "disposition": "subset, not complete catalog"
+    },
+    {
+      "target": "game/combat/encounter.cpp::Session::start_skill",
+      "sourceRows": [
+        "authority:payment",
+        "action:target"
+      ],
+      "disposition": "preview-only target-bound compatibility command; not the production input path"
+    },
+    {
+      "target": "game/combat/encounter.cpp::Session::start_aimed_skill",
+      "sourceRows": [
+        "authority:payment",
+        "action:target",
+        "action:contact"
+      ],
+      "disposition": "partial source stage authority"
+    },
+    {
+      "target": "game/combat/encounter.cpp::Session::encounter_tick",
+      "sourceRows": [
+        "action:resolver",
+        "world:group",
+        "world:loot",
+        "authority:numbers"
+      ],
+      "disposition": "preview pursuit, fixed stages and coarse body substitute"
+    },
+    {
+      "target": "game/progression/vitals.cpp",
+      "sourceRows": [
+        "authority:stats",
+        "authority:mana-recovery"
+      ],
+      "disposition": "default profile only; corrected candidate mana hold"
+    },
+    {
+      "target": "game/combat/numbers.cpp",
+      "sourceRows": [
+        "authority:numbers"
+      ],
+      "disposition": "numeric subset"
+    },
+    {
+      "target": "game/combat/contact.cpp",
+      "sourceRows": [
+        "action:contact",
+        "action:resolver",
+        "action:target"
+      ],
+      "disposition": "reusable geometry helpers"
+    },
+    {
+      "target": "game/combat/evade.hpp",
+      "sourceRows": [
+        "action:dodge"
+      ],
+      "disposition": "source profile subset"
+    },
+    {
+      "target": "game/combat/reaction.hpp",
+      "sourceRows": [
+        "action:reaction"
+      ],
+      "disposition": "player authority subset"
+    },
+    {
+      "target": "game/items/ledger.cpp",
+      "sourceRows": [
+        "world:loot",
+        "authority:equipment"
+      ],
+      "disposition": "shared ledger, preview reward, not complete equipment"
+    },
+    {
+      "target": "content/worlds/prepare-encounter.mjs",
+      "sourceRows": [
+        "world:source-placement",
+        "world:group"
+      ],
+      "disposition": "bounded fixture, not production integration"
+    },
+    {
+      "target": "platform/web/encounter-preview.mjs",
+      "sourceRows": [
+        "presentation:controls",
+        "presentation:hud",
+        "presentation:rig"
+      ],
+      "disposition": "compatibility preview"
+    },
+    {
+      "target": "platform/android/app/src/main/java/dev/sernbeld/authority/EncounterPresentation.kt",
+      "sourceRows": [
+        "presentation:android",
+        "presentation:rig"
+      ],
+      "disposition": "compatibility preview"
+    }
+  ]
+}

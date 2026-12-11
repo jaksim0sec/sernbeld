@@ -79,7 +79,9 @@ Result Session::step(Move m) {
     Entity p=*find(m.actor);
     advance_player(m);
     p.x=millimetres(movement_.x);p.y=millimetres(movement_.y);p.z=millimetres(movement_.z);
-    ++tick_;vitals_.tick();if(scene_.economy.enabled())economy_tick();
+    // Match the source frame's manaWasActive: the finishing/canceling tick
+    // still holds the delay. A zero-mana cast does not hold it.
+    ++tick_;vitals_.tick(encounter_.player_start!=0&&encounter_.paid_mana>0);if(scene_.economy.enabled())economy_tick();
     if(!scene_.mesh.rocks.empty()&&tick_%60==0)scene_.mesh.prune_rocks(p.x/1000.,p.z/1000.);
     const auto old=find(m.actor);
     if(p.x!=old->x||p.y!=old->y||p.z!=old->z)mark(p);

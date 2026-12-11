@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T5 source-first restoration reopened by owner 2026-12-11. Initial static audit at b63590f4 against adopted b5c3c274: 18 original production/basic fragment registrations vs 3 shared live registrations, reduced contact/AI/equipment/cycle/presentation. Follow T5 source-first combat restoration section: complete bidirectional source inventory and execute matched original JS vs Native/WASM traces for T5.1, then restore demonstrated upstream divergences and preserve existing T2/T4/save/rig gates. Do not advance to new content or M6, no speculative rework or release promotion. Runtime comparison/restoration NOT RUN."
+  "next": "SHARED-001/T5.1 mana clock restoration candidate: actual source JS paid/free/cancel traces and isolated exact-source native RED tick 73 / GREEN 480 ticks; new source oracle and actual Native/WASM Session trace gate integrated, CI pending. Verify candidate CI and correct failures. Initial bidirectional fragment/subsystem inventory recorded; complete remaining reachable-source audit and actual stats/gear/paid cancellation comparisons before dependent restoration. Preserve T2/legacy saves/rig; no M6 expansion."
 }
