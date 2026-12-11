@@ -6,7 +6,7 @@ import {PAINTERLY_GLSL,PAINTERLY_WATER_GLSL,PAINTERLY_PROFILES,createPainterlyEn
 function cut(s,a,b){
  const i=s.indexOf(a),j=s.indexOf(b,i);if(i<0||j<=i)throw Error('Original rendering source boundary: '+a);return s.slice(i,j);
 }
-export async function openWorldPresentation(T,scene,renderer,camera,model,host,content,checked,sun,hemisphere){
+export async function openWorldPresentation(T,scene,renderer,camera,model,host,content,checked,sun,hemisphere,splitOuter=true){
  const base=new URL('../world-presentation/',content),src=new URL('./src/',import.meta.url);
  const [meta,region,source,game,world]=await Promise.all([
   checked(new URL('manifest.json',base)).then(r=>r.json()),
@@ -77,7 +77,7 @@ export async function openWorldPresentation(T,scene,renderer,camera,model,host,c
   farRing=new T.Mesh(g,terrainMaterial);farRing.name='original-far-ring';farRing.matrixAutoUpdate=false;scene.add(farRing);farTriangles=drawIndices.length/3;
   ocean.scale.set(40000,1,40000);ocean.position.set(0,meta.config.seaLevel,0);
  }
- if(world.version===14)outer=await openOuterTerrain(T,scene,terrainMaterial,content,world,checked,camera);
+ if(world.version===14)outer=await openOuterTerrain(T,scene,terrainMaterial,content,world,checked,camera,splitOuter);
  const rivers=world.riverPaths?.length?api.makeRivers():null;if(rivers)scene.add(rivers);
  let riverMeshCount=0;rivers?.traverse(o=>{if(o.isMesh)riverMeshCount++;});
  // Original instance/LOD classes, textures, grass coverage and materials.

@@ -48,4 +48,23 @@ for(const lateral of [0,-.8,.8]){
  }finally{canonical.close();}
 }
 console.log('SMITHY_APPROACH_TRAVERSAL',JSON.stringify(results));
+// Independently walk every exported authored stair run. Do not substitute
+// synthetic stairs or accept reaching a blocking vertical body as ascent.
+const runs=[];
+for(const run of meta.walkBoxes.runs.filter(r=>r.id!=='smithy_01-asset-approach')){
+ const boxes=new Map(meta.walkBoxes.boxes.map(b=>[b.id,b])),top=boxes.get(run.steps[0]),entry=boxes.get(run.entry);
+ assert(top&&entry);const u=entry.s,v=entry.c,side=[v,-u];
+ for(const lane of [0,-.25,.25]){
+  const startDistance=entry.hz+.85,x=entry.x+u*startDistance+side[0]*entry.hx*lane,z=entry.z+v*startDistance+side[1]*entry.hx*lane;
+  const rows=scene.split('\n');rows[4+meta.water.length]=[Math.round(x*1000),Math.round(z*1000),0,1].join(' ');
+  const h=await open(rows.join('\n'));let a,b,up=false,down=false;
+  try{for(let i=0;i<120;i++)h.step(0,0);a=h.state();
+   for(let i=0;i<240;i++){b=h.step(-u,v);if((b[0]-top.x)*u+(b[2]-top.z)*v<=.12&&b[1]>=top.top-.01&&b[8]&&!b[10]&&!b[12]){up=true;break;}}
+   if(up)for(let i=0;i<240;i++){b=h.step(u,-v);if((b[0]-entry.x)*u+(b[2]-entry.z)*v>=startDistance-.15&&b[8]&&!b[10]&&!b[12]){down=true;break;}}
+  }finally{h.close();}
+  runs.push({run:run.id,lane,up,down,start:a,end:b});
+ }
+}
+console.log('AUTHORED_STAIR_RUNS',JSON.stringify(runs));
+if(!process.argv.includes('--diagnose'))assert(runs.every(r=>r.up&&r.down),'All source stair runs must support ordinary ascent and descent');
 if(!process.argv.includes('--diagnose'))assert(results.every(r=>r.arrived&&r.descended),'All three actual smithy approach lanes must reach the upper entrance by ordinary walking, without jump or climb');

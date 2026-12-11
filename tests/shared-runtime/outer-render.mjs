@@ -76,13 +76,18 @@ let denseTriangles=0;
 for(const p of [home,[1280.6,-1.35,-1000],home,hot,hot,home,hot]){
  const wanted=new Set(m.tiles.filter(t=>dist(t,p)<(resident.has(t.id)?150:110)).map(t=>t.id));
  loads+=[...wanted].filter(id=>!resident.has(id)).length;evictions+=[...resident].filter(id=>!wanted.has(id)).length;
- const oldMeshes=[...resident].filter(id=>!wanted.has(id)).map(id=>scene.getObjectByName('outer:'+id));let disposals=0;for(const mesh of oldMeshes)mesh.geometry.addEventListener('dispose',()=>disposals++);
- runtime.update(p);assert.equal(disposals,oldMeshes.length);
+ const oldMeshes=[...resident].filter(id=>!wanted.has(id)).map(id=>scene.getObjectByName('outer:'+id));let disposals=0,expectedDisposals=0;for(const mesh of oldMeshes)mesh.traverse(o=>{if(o.isMesh){expectedDisposals++;o.geometry.addEventListener('dispose',()=>disposals++);}});
+ runtime.update(p);assert.equal(disposals,expectedDisposals);
  assert.equal(scene.getObjectByName('outer-coarse-batch').geometry,coarse);
  let count=0,triangles=m.seamFloats/9;
  for(const t of m.tiles){
   const mesh=scene.getObjectByName('outer:'+t.id);
-  if(wanted.has(t.id)){assert(mesh);const g=near.get(t.id);assert.deepEqual(mesh.geometry.attributes.position.array,g.positions);assert.deepEqual(mesh.geometry.index.array,g.indices);triangles+=g.indices.length/3;}
+  if(wanted.has(t.id)){assert(mesh);const g=near.get(t.id);if(mesh.isMesh){assert.deepEqual(mesh.geometry.attributes.position.array,g.positions);assert.deepEqual(mesh.geometry.index.array,g.indices);}else{
+    const source=new Map();for(let i=0;i<g.indices.length;i+=3){const k=g.indices[i]+':'+g.indices[i+1]+':'+g.indices[i+2];source.set(k,(source.get(k)??0)+1);}
+    let seen=0,first=null;mesh.traverse(o=>{if(!o.isMesh)return;const q=o.geometry;if(first){assert.equal(q.attributes.position,first.attributes.position);assert.equal(q.attributes.normal,first.attributes.normal);}else{first=q;assert.deepEqual(q.attributes.position.array,g.positions);}
+     const a=q.index.array,v=q.attributes.position.array;for(let i=0;i<a.length;i+=3){const k=a[i]+':'+a[i+1]+':'+a[i+2],n=source.get(k);assert(n>0);if(n===1)source.delete(k);else source.set(k,n-1);for(let j=0;j<3;j++)assert(q.boundingBox.containsPoint(new T.Vector3().fromArray(v,a[i+j]*3)));}seen+=a.length;
+    });assert.equal(seen,g.indices.length);assert.equal(source.size,0);
+   }triangles+=g.indices.length/3;}
   else{assert(!mesh);const i=expected.get(t.id);assert.deepEqual(coarse.index.array.subarray(count,count+i.length),i);count+=i.length;}
  }
  assert.equal(coarse.drawRange.start,0);assert.equal(coarse.drawRange.count,count);

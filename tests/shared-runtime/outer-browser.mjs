@@ -118,8 +118,14 @@ try{
  // Compare only after closing that renderer, and use a fresh browser process
  // per profile: no concurrent SwiftShader or background rAF workload.
  await browser.close();browser=null;page=null;status=null;
- const profiles={};
- for(const [name,query] of [['baseline','&lod=baseline&dpr=baseline'],['source','&dpr=baseline']]){
+ const profiles={},townProfiles={};
+ const b=meta.building,[bx,by,bz]=b.position,dx=Math.sin(b.yaw),dz=Math.cos(b.yaw),smithyRows=scene.split('\n');
+ smithyRows[4+meta.water.length]=[Math.round((bx+dx*8)*1000),Math.round((bz+dz*8)*1000),0,1].join(' ');
+ const sh=await open(smithyRows.join('\n'));let smithySave,smithyPos;
+ try{for(let i=0;i<120;i++)sh.step(0,0);for(let i=0;i<6;i++)sh.step(-dx*.2,dz*.2);for(let i=0;i<120;i++)sh.step(0,0);smithySave=sh.save();smithyPos=sh.state();assert(smithyPos[8]&&!smithyPos[10]);}finally{sh.close();}
+ const sv=await open(scene);try{assert(sv.restore(smithySave));assert.deepEqual(sv.state(),smithyPos);}finally{sv.close();}
+ const sample=()=>page.evaluate(()=>new Promise(resolve=>{const frameMs=[],triangles=[],dpr=[],poses=[],innerTriangles=[],outerSubmitted=[],townSubmitted=[],townDraws=[],parts=[],resident=[];let last;function next(t){const d=document.querySelector('#status').dataset;if(last!==undefined){frameMs.push(t-last);triangles.push(+d.renderTriangles);dpr.push(+d.pixelRatio);poses.push([+d.x,+d.y,+d.z,+d.yaw,+d.outerTriangles,+d.regionCoveredTiles]);innerTriangles.push(+d.regionTriangles);outerSubmitted.push(+d.outerSubmittedTriangles);townSubmitted.push(+d.townSubmittedTriangles);townDraws.push(+d.townSubmittedDraws);parts.push(+d.townSplitParts);resident.push([+d.chunks,+d.chunkResidentBytes]);}last=t;if(frameMs.length===12)resolve({frameMs,triangles,dpr,poses,innerTriangles,outerSubmitted,townSubmitted,townDraws,parts,resident});else requestAnimationFrame(next);}requestAnimationFrame(next);}));
+ for(const [name,query] of [['baseline','&lod=baseline&dpr=baseline&outerCull=baseline&townCull=baseline'],['source','&dpr=baseline&outerCull=baseline&townCull=baseline'],['partition','&dpr=baseline']]){
   phase='matched inner LOD '+name+' launch';
   browser=await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
   page=await browser.newPage({viewport:{width:900,height:540},hasTouch:true,isMobile:true,deviceScaleFactor:1});
@@ -134,11 +140,23 @@ try{
   await page.evaluate(({key,save})=>{localStorage.setItem(key,save);document.querySelector('#load').click();},{key,save:hotSave});
   await page.waitForFunction(p=>{const d=document.querySelector('#status').dataset;return d.message==='Restored'&&Math.hypot(+d.x-p[0],+d.z-p[2])<.1&&+d.ground===1&&+d.outerNearDraws>0&&+d.chunks===0;},hotPos,{timeout:120000,polling:250});
   phase='matched inner LOD '+name+' sampling';
-  profiles[name]=await page.evaluate(()=>new Promise(resolve=>{const frameMs=[],triangles=[],dpr=[],poses=[],innerTriangles=[];let last;function next(t){const d=document.querySelector('#status').dataset;if(last!==undefined){frameMs.push(t-last);triangles.push(+d.renderTriangles);dpr.push(+d.pixelRatio);poses.push([+d.x,+d.y,+d.z,+d.yaw,+d.outerTriangles,+d.regionCoveredTiles]);innerTriangles.push(+d.regionTriangles);}last=t;if(frameMs.length===12)resolve({frameMs,triangles,dpr,poses,innerTriangles});else requestAnimationFrame(next);}requestAnimationFrame(next);}));
+  profiles[name]=await sample();
   console.log('MATCHED_BROWSER_LOD_PROFILE',name,JSON.stringify(profiles[name]));
+  if(name!=='baseline'){
+   phase='matched town '+name+' restore and residency';
+   await page.evaluate(({key,save})=>{localStorage.setItem(key,save);document.querySelector('#load').click();},{key,save:smithySave});
+   await page.waitForFunction(p=>{const d=document.querySelector('#status').dataset;return d.message==='Restored'&&Math.hypot(+d.x-p[0],+d.z-p[2])<.1&&+d.ground===1&&+d.chunks>0&&+d.chunks===+d.chunkWanted&&+d.townSubmittedTriangles>0;},smithyPos,{timeout:240000,polling:250});
+   townProfiles[name]=await sample();console.log('MATCHED_BROWSER_TOWN_PROFILE',name,JSON.stringify(townProfiles[name]));
+  }
   await browser.close();browser=null;page=null;status=null;
  }
  for(const v of Object.values(profiles)){assert(v.dpr.every(x=>x===1));assert(v.poses.every(p=>Math.hypot(p[0]-hotPos[0],p[2]-hotPos[2])<.1&&p[3]===0&&p[4]===hot.outerTriangles&&p[5]===64));assert(v.frameMs.every(x=>Number.isFinite(x)&&x>0));assert(v.triangles.every(x=>Number.isFinite(x)&&x>0));}
  assert.equal(errors.length,0,errors.join('\n'));
+ assert(profiles.partition.outerSubmitted.every((n,i)=>n<profiles.source.outerSubmitted[i]&&n>0),'Dense exact culling must reduce submitted geometry');
+ const baseTown=townProfiles.source,splitTown=townProfiles.partition;
+ for(const q of [baseTown,splitTown]){assert(q.dpr.every(x=>x===1));assert(q.poses.every(p=>Math.hypot(p[0]-smithyPos[0],p[2]-smithyPos[2])<.1&&p[3]===0&&p[5]===64));assert(q.resident.every(r=>r[0]===baseTown.resident[0][0]&&r[1]===baseTown.resident[0][1]));}
+ assert(baseTown.parts.every(x=>x===0)&&splitTown.parts.every(x=>x>0));
+ assert(splitTown.townSubmitted.every((n,i)=>n>0&&n<baseTown.townSubmitted[i]),'Exact town culling must reduce submitted geometry');
  console.log('MATCHED_BROWSER_LOD_COST',JSON.stringify(profiles));
+ console.log('MATCHED_BROWSER_TOWN_COST',JSON.stringify(townProfiles));
 }catch(e){console.error('OUTER_BROWSER_GATE_FAIL',phase,e);if(page&&status&&state)try{console.error('OUTER_BROWSER_STATE',JSON.stringify({phase,current:await state(),text:await status.textContent({timeout:5000}),errors}));}catch(diagnostic){console.error('OUTER_BROWSER_STATE_UNAVAILABLE',String(diagnostic));}throw e;}finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}

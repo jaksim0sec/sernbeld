@@ -1,4 +1,5 @@
 // Source-sampled visual geometry. All LODs share invariant edge vertices.
+import {partitionGeometry} from './triangle-partition.mjs';
 export const EDGE=32;
 export function meshData(tile,h,n){
  const R=tile.resolution,[x0,z0,x1,z1]=tile.bounds,w=n-1,edgeSteps=tile.edgeSteps??[EDGE,EDGE,EDGE,EDGE];
@@ -34,7 +35,7 @@ export function clipFar(p,idx,extent){
  return Uint32Array.from(out);
 }
 const digest=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),v=>v.toString(16).padStart(2,'0')).join('');
-export async function openOuterTerrain(T,scene,material,content,meta,checked,camera){
+export async function openOuterTerrain(T,scene,material,content,meta,checked,camera,splitDense=true){
  const [raw,buffer]=await Promise.all([checked(new URL('outer-render.json',content)).then(r=>r.text()),checked(new URL('outer-render.f32',content)).then(r=>r.arrayBuffer())]);
  const reg=meta.outer.render;
  if(await digest(new TextEncoder().encode(raw))!==reg.manifestSha256||buffer.byteLength!==reg.bytes||await digest(buffer)!==reg.sha256)throw Error('Outer render digest');
@@ -43,10 +44,16 @@ export async function openOuterTerrain(T,scene,material,content,meta,checked,cam
  for(const t of m.tiles){const count=(t.resolution+1)**2;if(t.offset!==expected||![32,128,256,512].includes(t.resolution)||![32,128,256,512].includes(t.detail)||t.resolution%t.detail||t.edgeSteps.length!==4||t.edgeSteps.some(B=>![32,128,256,512].includes(B)||t.resolution%B)||t.normalOffset!==expected+count)throw Error('Outer render offset');expected+=count+t.edgeSteps.reduce((s,B)=>s+B+1,0)*3;}
  if(m.seamOffset!==expected||m.seamFloats%9||expected+m.seamFloats!==data.length)throw Error('Outer render length');
  const root=new T.Group();root.name='registered-procedural-outer-ring';scene.add(root);
- const near=new Map();let far=null,key='',loads=0,evictions=0,draws=0,nearDraws=0,triangles=0;
+ const near=new Map();let far=null,key='',loads=0,evictions=0,draws=0,nearDraws=0,nearSubmittedTriangles=0,triangles=0;
  function geometry(t,n){const a=meshData(t,data.subarray(t.offset,t.normalOffset),n),g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(a.positions,3));g.setIndex(new T.BufferAttribute(a.indices,1));g.computeVertexNormals();const ns=g.attributes.normal.array;for(let i=0;i<a.edges.length;i++)for(let c=0;c<3;c++)ns[a.edges[i]*3+c]=data[t.normalOffset+i*3+c];g.computeBoundingSphere();return g;}
- function mark(g,name){const mesh=new T.Mesh(g,material);mesh.name=name;mesh.receiveShadow=true;mesh.matrixAutoUpdate=false;mesh.onBeforeRender=(_r,_s,c)=>{if(c===camera){draws++;if(name.startsWith('outer:'))nearDraws++;}};root.add(mesh);return mesh;}
- function remove(mesh){if(mesh){mesh.removeFromParent();mesh.geometry.dispose();}}
+ function mark(g,name,parent=root){const mesh=new T.Mesh(g,material);mesh.name=name;mesh.receiveShadow=true;mesh.matrixAutoUpdate=false;mesh.onBeforeRender=(_r,_s,c)=>{if(c===camera){draws++;if(name.startsWith('outer:')){nearDraws++;nearSubmittedTriangles+=g.index.count/3;}}};parent.add(mesh);return mesh;}
+ function detail(t){
+  const g=geometry(t,t.detail),name='outer:'+t.id,total=g.index.count/3;
+  let result;
+  if(splitDense&&t.detail>=256){const [x,z,X,Z]=t.bounds,parts=partitionGeometry(T,g,(X-x)/4,(Z-z)/4,x,z);if(parts){result=new T.Group();result.name=name;root.add(result);for(let i=0;i<parts.length;i++)mark(parts[i],name+':'+i,result);g.dispose();}}
+  result??=mark(g,name);result.userData.triangles=total;return result;
+ }
+ function remove(mesh){if(mesh){mesh.removeFromParent();mesh.traverse(o=>{if(o.isMesh)o.geometry.dispose();});}}
  // Original procedural fallback can have a discontinuous limit at the
  // stored-grid boundary. A two-sided seam strip joins the actual surfaces.
  let seam=null;if(m.seamFloats){const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(data.slice(m.seamOffset),3));g.computeVertexNormals();g.computeBoundingSphere();seam=mark(g,'outer-source-seam');}
@@ -65,13 +72,13 @@ export async function openOuterTerrain(T,scene,material,content,meta,checked,cam
  const coarseGeometry=new T.BufferGeometry();coarseGeometry.setAttribute('position',new T.BufferAttribute(positions,3));coarseGeometry.setAttribute('normal',new T.BufferAttribute(normals,3));
  const coarseIndex=new T.BufferAttribute(indices,1);coarseIndex.setUsage(T.DynamicDrawUsage);coarseGeometry.setIndex(coarseIndex);coarseGeometry.computeBoundingSphere();coarseGeometry.setDrawRange(0,0);far=mark(coarseGeometry,'outer-coarse-batch');
  function update(p){
-  draws=0;nearDraws=0;const dist=t=>Math.hypot(Math.max(0,t.bounds[0]-p[0],p[0]-t.bounds[2]),Math.max(0,t.bounds[1]-p[2],p[2]-t.bounds[3]));
+  draws=0;nearDraws=0;nearSubmittedTriangles=0;const dist=t=>Math.hypot(Math.max(0,t.bounds[0]-p[0],p[0]-t.bounds[2]),Math.max(0,t.bounds[1]-p[2],p[2]-t.bounds[3]));
   const want=new Set(m.tiles.filter(t=>dist(t)<(near.has(t.id)?150:110)).map(t=>t.id)),next=[...want].join(';');if(next===key&&triangles>0)return;key=next;
   for(const [id,mesh] of near)if(!want.has(id)){remove(mesh);near.delete(id);evictions++;}
-  for(const t of m.tiles)if(want.has(t.id)&&!near.has(t.id)){near.set(t.id,mark(geometry(t,t.detail),'outer:'+t.id));loads++;}
+  for(const t of m.tiles)if(want.has(t.id)&&!near.has(t.id)){near.set(t.id,detail(t));loads++;}
   let used=0;for(const part of coarseParts)if(!want.has(part.id)){indices.set(part.index,used);used+=part.index.length;}
   coarseGeometry.setDrawRange(0,used);coarseIndex.needsUpdate=true;
-  triangles=used/3+m.seamFloats/9+[...near.values()].reduce((n,m)=>n+m.geometry.index.count/3,0);
+  triangles=used/3+m.seamFloats/9+[...near.values()].reduce((n,m)=>n+m.userData.triangles,0);
  }
- return {update,get draws(){return draws;},get nearDraws(){return nearDraws;},get seamTriangles(){return m.seamFloats/9;},get tiles(){return m.tiles.length;},get near(){return near.size;},get triangles(){return triangles;},get loads(){return loads;},get evictions(){return evictions;},dispose(){for(const mesh of near.values())remove(mesh);near.clear();remove(far);remove(seam);root.removeFromParent();}};
+ return {update,get draws(){return draws;},get nearDraws(){return nearDraws;},get nearSubmittedTriangles(){return nearSubmittedTriangles;},get seamTriangles(){return m.seamFloats/9;},get tiles(){return m.tiles.length;},get near(){return near.size;},get triangles(){return triangles;},get loads(){return loads;},get evictions(){return evictions;},dispose(){for(const mesh of near.values())remove(mesh);near.clear();remove(far);remove(seam);root.removeFromParent();}};
 }

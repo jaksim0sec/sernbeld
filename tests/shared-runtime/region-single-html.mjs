@@ -33,6 +33,15 @@ try{
  await wait(p=>{const d=document.querySelector('#status').dataset;return d.message==='Restored'&&+d.ground===1&&Math.hypot(+d.x-p[0],+d.z-p[2])<.2;},pos);
  for(let i=0;i<5&&!(await state()).smithyGroundingDraws;i++){await page.mouse.move(320,270);await page.mouse.down();await page.mouse.move(582,270,{steps:3});await page.mouse.up();const tick=(await state()).tick;await wait(t=>+document.querySelector('#status').dataset.tick>t+12,tick);}
  assert((await state()).smithyGroundingDraws>0,'Original smithy grounding was not drawn');
+ // Real user-input path: aim the camera down the original staircase axis.
+ const currentYaw=(await state()).yaw,desired=yaw+Math.PI,delta=Math.atan2(Math.sin(currentYaw-desired),Math.cos(currentYaw-desired));
+ await page.mouse.move(450,270);await page.mouse.down();await page.mouse.move(450+delta/.006,270,{steps:4});await page.mouse.up();
+ await wait(a=>Math.abs(Math.atan2(Math.sin(+document.querySelector('#status').dataset.yaw-a),Math.cos(+document.querySelector('#status').dataset.yaw-a)))<.015,desired);
+ const axis={bx,bz,dx:Math.sin(yaw),dz:Math.cos(yaw),by};
+ await page.keyboard.down('w');try{await page.waitForFunction(a=>{const d=document.querySelector('#status').dataset;return (+d.x-a.bx)*a.dx+(+d.z-a.bz)*a.dz<3.1&&+d.y>=a.by+.25&&+d.ground===1&&+d.swim===0&&+d.mantle===0;},axis,{timeout:240000});}finally{await page.keyboard.up('w');}
+ const ascended=await state();
+ await page.keyboard.down('s');try{await page.waitForFunction(a=>{const d=document.querySelector('#status').dataset;return (+d.x-a.bx)*a.dx+(+d.z-a.bz)*a.dz>7.7&&+d.ground===1&&+d.swim===0&&+d.mantle===0;},axis,{timeout:240000});}finally{await page.keyboard.up('s');}
+ console.log('PASS actual offline smithy keyboard ascent and descent',JSON.stringify({ascended,descended:await state()}));
  await page.locator('#save').click();await wait(()=>document.querySelector('#status').dataset.message==='Saved');const saved=await state();
  await page.locator('#load').click();await wait(()=>document.querySelector('#status').dataset.message==='Restored');const restored=await state();assert(Math.hypot(saved.x-restored.x,saved.z-restored.z)<.15);
  await page.screenshot({path:resolve(build,'authority-single-region.png'),timeout:90000});
