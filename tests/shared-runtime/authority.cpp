@@ -557,6 +557,48 @@ int main(int argc,char** argv) {
             cancel>>std::ws;CHECK(cancel.eof());
             std::cout<<"PASS source movement cancellation / actual swim transition / refund and save replay\n";
         }
+        // Ordinary air must preserve source cast eligibility, jump input,
+        // stage clock and contact while the existing vertical solver runs.
+        if(std::ifstream air(std::string(argv[1])+"/source-air-cast-vectors.txt");air.good()){
+            unsigned count,damage;CHECK(bool(air>>count>>damage)&&count==160&&damage>0);
+            struct Row{bool active;int mana;};std::vector<Row> expected;
+            for(unsigned i=1;i<=count;++i){unsigned tick;Row row;CHECK(bool(air>>tick>>row.active>>row.mana)&&tick==i);expected.push_back(row);}
+            air>>std::ws;CHECK(air.eof());
+            Scene close=field;
+            // Test-only relocation of the same source actor on actual terrain.
+            CHECK(close.spawn_x==-468000&&close.spawn_z==390000&&close.encounter.height==1098&&close.encounter.player_range==1400&&close.encounter.player_power==480);
+            close.encounter.x=close.spawn_x-650;close.encounter.z=close.spawn_z;
+            close.encounter.y=std::lround(terrain_at(close,close.encounter.x/1000.,close.encounter.z/1000.).height*1000);
+            CHECK(close.encounter.y==36827);
+            close.encounter.opening=1000;
+            for(bool already_air:{false,true}){
+                Session caster(close,42,91),control(close,42,91),replay(close,0,0);
+                if(already_air){
+                    CHECK(caster.step({player_id,caster.tick(),0,0,false,true})==Result::accepted&&!caster.movement().ground);
+                    CHECK(control.step({player_id,control.tick(),0,0,false,true})==Result::accepted);
+                }
+                SkillConfig cfg;cfg.count=2;cfg.mana=7;cfg.blocks[0]={1,50,1,4,3,0,0};cfg.blocks[1]={1,50,1,3,5,1,0};
+                CHECK(caster.start_aimed_skill(player_id,caster.tick(),cfg,{-500000,-866025,0,false}));
+                const auto initial=caster.save();CHECK(replay.restore(initial)&&replay.save()==initial);
+                const auto hp=caster.encounter().health;
+                for(unsigned i=1;i<=count;++i){
+                    const bool jump=i==1&&!already_air;
+                    CHECK(caster.step({player_id,caster.tick(),0,0,false,jump})==Result::accepted);
+                    CHECK(replay.step({player_id,replay.tick(),0,0,false,jump})==Result::accepted);
+                    CHECK(control.step({player_id,control.tick(),0,0,false,jump})==Result::accepted);
+                    CHECK(caster.save()==replay.save());
+                    CHECK(caster.movement().position_metres()==control.movement().position_metres());
+                    CHECK(caster.movement().ground==control.movement().ground);
+                    CHECK(caster.vitals().mana()==expected[i-1].mana&&bool(caster.encounter().player_start)==expected[i-1].active);
+                    if(i==1)CHECK(!caster.movement().ground);
+                    if(i==18){
+                        CHECK(!caster.movement().ground&&caster.encounter().player_resolved&&caster.encounter().health==hp-int(damage));
+                        const auto partial=caster.save();CHECK(replay.restore(partial)&&replay.save()==partial);
+                    }
+                }
+            }
+            std::cout<<"PASS original airborne cast / jump forwarding / first airborne contact / 320 live Session ticks\n";
+        }
         // Source dodge: exact committed resource and motion, mid-action
         // canonical replay, buffer/cooldown and actual incoming contact.
         {

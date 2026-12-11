@@ -83,3 +83,35 @@ for(const [name,transition] of [['swim',{swimming:true}],['slide',{slide:{}}],['
 }
 writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-movement-cancel-vectors.txt',import.meta.url),'160\n'+transitions.join('\n')+'\n');
 console.log('PASS original Combat.update movement cancellation (six timelines, 960 ticks)');
+
+// Ordinary airborne walk is not an invalid casting posture in the source.
+// This is a source runner/adapter and capsule oracle, not a renderer oracle.
+const numbers=pinnedText('src/core/combat-numbers.js','b97de9a390eb1d92a5834604d552fc515e07b6d3');
+const resolver=pinnedText('src/core/combat-resolver.js','2195215f979f19985846dfc151be3c29ee94f6cb');
+const {capsule,capsuleEntry}=new Function(resolver.slice(resolver.indexOf('const valid='),resolver.indexOf('// Compatibility adapter:'))+'\nreturn {capsule,capsuleEntry};')();
+const attackPower=new Function(numbers.replace(/^export /gm,'')+'\nreturn attackPower;')();
+const airStats=createPlayerStats({}),airCombat=Object.create(Combat.prototype);
+Object.assign(airCombat,{stats:airStats,player:{mode:'walk',onGround:false,swimming:false,traversal:null,slide:null},lab:true,downed:false,swing:null,queued:false,reaction:null,authoredCast:false,approach:null,inputEpoch:0});
+const airEvents=[];
+airCombat.skillRunner=createResourceSkillRunner({stats:airStats,onStep(step,i,receipt){const p=claimPaidStage(receipt,airStats);assert(p);assert(p.release());airEvents.push(step.mana);},onRelease(){}});
+const airConfig={discipline:'physical',manaInjection:7,actions:[
+ {action:'thrust',share:50,repeat:1,speed:1,power:.75,slot:0},
+ {action:'thrust',share:50,repeat:1,speed:.75,power:1.25,slot:1}
+]};
+assert(airCombat.canAct());assert(airCombat.skillRunner.start(airConfig).ok);
+const airLines=[];
+for(let i=1;i<=160;i++){
+ const was=airCombat.manaCasting;airCombat.update(1/60);airCombat.advanceMana(1/60,was);
+ airLines.push([i,+airCombat.skillRunner.isActive(),Math.round(airStats.current('mana')*120)].join(' '));
+}
+assert.deepEqual(airEvents,[4,3]);
+// Original terrain, exact source spawn and a test-only nearby grounded actor.
+// Baseline unmodified ordinary jump roots at release ticks 18 and 19.
+for(const y of [37.7344,37.7244]){
+ assert.notEqual(capsuleEntry({x:-468,y:y+1.32,z:390},{x:-.7,y:-Math.sqrt(.75)*1.4,z:0},
+  capsule({x:-468.65,y:36.827,z:390,height:1.098,radius:.23}),.12),null);
+}
+const firstDamage=Math.round(attackPower({basePower:4*.75,mana:4})*120);
+writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-air-cast-vectors.txt',import.meta.url),
+ '160 '+firstDamage+'\n'+airLines.join('\n')+'\n');
+console.log('PASS original airborne cast eligibility, paid runner and first release capsule/numeric oracle');

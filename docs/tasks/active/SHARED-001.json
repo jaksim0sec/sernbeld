@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T5.1: fc13d4d source mana recovery clock PASS actual Native/WASM CI 48805143422, original Node vs exact baseline WASM RED tick 73 (88/160 mismatches), exact candidate component 480 source rows PASS. Second candidate restores pre-dispatch incompatible locomotion cancellation/refund; source six timelines and baseline packed WASM reproduce swim tick1 divergence, actual shared candidate CI pending. Verify candidate oracle, actual swim/session and prior gates, then complete inventory and remaining T5.1 stats/gear/paid release comparisons. Preserve T2/legacy saves/rig; no M6 expansion."
+  "next": "SHARED-001/T5.1: mana clock fc13d4d actual Native/WASM PASS; incompatible movement cancellation c60307c actual swim/source gate PASS CI 48806607586. Third actual baseline WASM RED (midair cast rejected and jump while casting suppressed), source ordinary-air adapter and capsule oracle reproduced. Candidate air cast/jump/contact gates integrated, CI pending. Verify current candidate and prior integrated CI; continue complete source inventory and remaining actual stats/gear/paid release accounting, preserving T2/legacy saves/rig. No M6."
 }

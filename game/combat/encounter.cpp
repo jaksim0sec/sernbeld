@@ -143,7 +143,7 @@ Id Session::encounter_focus(unsigned op)const{
 }
 bool Session::can_cast(Id actor,std::uint64_t tick)const{
     return scene_.encounter.enabled()&&actor==player_id&&tick==tick_&&
-       vitals_.alive()&&!dodge_.active()&&!reaction_.locked()&&movement_.ground&&!movement_.swimming&&!movement_.climb.source&&
+       vitals_.alive()&&!dodge_.active()&&!reaction_.locked()&&!movement_.swimming&&!movement_.climb.source&&
        !movement_.mantle.source&&!movement_.sliding&&tick_!=UINT64_MAX;
 }
 bool Session::skill_context(Id actor,std::uint64_t tick,Id target)const{return scene_.encounter.definition(target)&&can_cast(actor,tick);}
@@ -152,7 +152,7 @@ bool Session::encounter_allowed(Id actor,std::uint64_t tick,Id target,unsigned o
     const auto& d=scene_.encounter;const auto* c=enemy_state(target);const auto* def=d.definition(target);
     const auto* enemy=encounter_enemy(target);const auto* p=find(player_id);
     if(!p||!enemy||!c||!def)return false;
-    if(op==2)return !mana&&!c->health&&!c->collected&&in_melee(scene_,*p,*enemy,1800,def->height);
+    if(op==2)return movement_.ground&&!mana&&!c->health&&!c->collected&&in_melee(scene_,*p,*enemy,1800,def->height);
     return op==1&&(mana==0||mana==4)&&enemy->alive&&!encounter_.player_start&&
       vitals_.mana()>=std::int32_t(mana)*resource_unit&&movement_.stamina>=d.player_cost&&
       in_melee(scene_,*p,*enemy,d.player_range,def->height);
@@ -230,7 +230,8 @@ void Session::advance_aim(Move m){
     const auto n=std::hypot(double(a.direction.x),double(a.direction.z));
     if(n>1e-6){step[0]+=root*a.direction.x/n;step[1]+=root*a.direction.z/n;}
     displace_combat(scene_,p,step[0],step[1]);
-    advance_locomotion(scene_,p,{m.actor,m.tick,0,0,false,false},0);
+    // Source Player.walk locks horizontal intent, not the ordinary jump input.
+    advance_locomotion(scene_,p,{m.actor,m.tick,0,0,false,m.jump},0);
     if(!p.ground||p.swimming||p.sliding||p.mantle.source||p.climb.source){a.begin_glide(0,0);}
 }
 bool Session::start_skill(Id actor,std::uint64_t tick,Id target,const SkillConfig& config){
@@ -300,7 +301,7 @@ void Session::encounter_tick(){
             for(const auto& s:c.plan.stages)if(s.at==elapsed){
                 c.player_resolved=true;
                 auto aim=encounter_enemy(cast_target_);
-                if((aim_.active||(aim&&aim->alive))&&movement_.ground&&!movement_.swimming&&!movement_.sliding&&
+                if((aim_.active||(aim&&aim->alive))&&!movement_.swimming&&!movement_.sliding&&
                    !movement_.mantle.source&&!movement_.climb.source){
                     std::vector<CombatBody> bodies;
                     for(Id id=encounter_actor;id<d.roster_end();++id)if(auto e=encounter_enemy(id);e&&e->alive){

@@ -1131,7 +1131,32 @@
       "status": "PARTIAL",
       "evidence": [
         "Actual source swim tick1 vs packed WASM RED; candidate not yet integrated-verified",
-        "Source ordinary airborne eligibility differs from shared ground gate; no air rule changed."
+        "Source ordinary airborne eligibility differs from shared ground gate; no air rule changed.",
+        "c60307c CI 48806607586 source oracle and actual Native/WASM Session gate SUCCESS (including 160-tick swim replay), collision-conformance and TRACE PASS; full integrated results pending"
+      ],
+      "tests": [
+        "tests/shared-runtime/source-resource-cast-oracle.mjs",
+        "tests/shared-runtime/authority.cpp"
+      ],
+      "execution": "SOURCE-ADAPTER / BASELINE-WASM RED / NATIVE-WASM ACTUAL SWIM PASS (c60307c); shared slide/ledge and after-release transitions not directly verified"
+    },
+    {
+      "id": "authority:air-cast",
+      "source": [
+        "src/gameplay/gameplay.part.js#Combat.canAct",
+        "src/gameplay/gameplay.part.js#Combat.update",
+        "src/gameplay/gameplay.part.js#Player.walk",
+        "src/core/combat-actions.js#prepareThrustStage"
+      ],
+      "originalEntry": "source walk jump + ordinary airborne cast",
+      "observable": "ordinary airborne walk accepts paid action, retains jump input while horizontal cast locked, resolves contact through actual source segment",
+      "target": [
+        "game/combat/encounter.cpp"
+      ],
+      "wiring": "candidate removes ground-only combat eligibility/contact restriction and forwards existing jump input, keeps loot ground gate",
+      "status": "PARTIAL",
+      "evidence": [
+        "Source actual Combat adapter/runner in air accepts and releases 4/3 MP. Exact baseline WASM rejects midair cast, suppresses jump during cast. Original capsule oracle hits test grounded actor at known baseline air roots; actual candidate Session gate pending."
       ],
       "tests": [
         "tests/shared-runtime/source-resource-cast-oracle.mjs",
