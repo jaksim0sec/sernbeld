@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "48780420916 exact artifact 16522203384: 339 actual walking routes verified locally (336 additional incl corrected legal adjacent stairs, smithy 3 CI), active predecessor analytic pillar 2x120 replay PASS, actual matched culling and outer geometry CI PASS but software timing benefit <1% latest, physical performance unverified. Corrected legal fixture and independent rig/browser/offline CI dependencies; screenshot timeout 90s. Verify new CI including all 339, active saves, old mesh-source action if feasible, independent rig and offline actual W/S, preserve approved Web V1. Deliver exact verified HTML only after technical gates clear."
+  "next": "3f15636 CI 48784365583 all 8 PASS: 339/339 stairs, 2 active predecessor pillar 120-tick replays, 26 rig A/B, exact culling and actual offline keyboard movement/save. Artifact 16523988629 exact 87228159-byte HTML SHA256 b04f97e19ea7642a40927c8d17a9075e2bf4643bcc6f607353ea4852301333e6 independently verified. Matched software median town 2299.95 -> 2174.95ms, dense 1725 -> 1708.3ms; physical mobile performance unverified, no further speculative fidelity change. Final mobile user acceptance required; correct demonstrated remaining defects only. T2 remains open."
 }
