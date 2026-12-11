@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "f67f341 48670703674 all 8 PASS including actual grounding draw and adaptive default region; e16819a 48671550914 seven PASS, authority general smoke and dense draw PASS, matched profile second concurrent browser readiness timeout. Compare fixed DPR sequentially in isolated browser processes after prior product gates; log actual failed page/phase and inner triangles. Verify matched performance and offline full-region HTML smoke, then retrieve exact artifact for final mobile acceptance. Preserve approved Web V1, physics, saves, camera sequencing and thresholds."
+  "next": "c859133 CI 48742472986 all 8 PASS, isolated matched browser profiles and actual offline file:// full-region v5 PASS; extracted artifact 16500734548 exact SHA-256 d89090c3b8d4a96ad86047b968716b8f79545a0c9dd0bf64d2146d1d9bbd47ac. Interior LOD resident triangles -38.95%, total drawn -4.80%, SwiftShader median interval 1541.6 -> 1833.3 ms; mobile improvement unproven, dense outer/town workload remains. Final mobile visual/performance acceptance on the verified HTML is now required; correct only demonstrated remaining defects, preserve Web V1, authority, save identities, camera sequence and fidelity/thresholds. T2 not closed."
 }
