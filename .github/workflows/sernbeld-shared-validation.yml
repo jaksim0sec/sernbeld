@@ -143,27 +143,32 @@ jobs:
       - name: Actual packaged smithy ascent descent and predecessor save migration
         run: node tests/shared-runtime/smithy-approach.mjs
       - name: Historical source contact control
+        id: rig-control
+        if: ${{ !cancelled() && steps.packed-preview.outcome == 'success' }}
         run: |
           set -o pipefail
           node tests/shared-runtime/source-rig-conformance.mjs --reach-baseline | tee "$RUNNER_TEMP/sb-rig-baseline.txt"
       - name: Active bounded contact correction A/B
-        if: ${{ !cancelled() && steps.packed-preview.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.packed-preview.outcome == 'success' && steps.rig-control.outcome == 'success' }}
         run: SB_RIG_BASELINE="$RUNNER_TEMP/sb-rig-baseline.txt" node tests/shared-runtime/source-rig-conformance.mjs
-      - name: Real Chromium preview smoke
-        # Keep independent host input/interaction evidence even when the
-        # pre-existing source-rig contact gate fails. The job remains failed.
+      - name: Install independent browser verification dependencies
+        id: browser-tools
         if: ${{ !cancelled() && steps.packed-preview.outcome == 'success' }}
         run: |
           npm install --prefix "$RUNNER_TEMP/sb-browser" --no-save playwright@1.51.1 esbuild@0.25.0
           "$RUNNER_TEMP/sb-browser/node_modules/.bin/playwright" install --with-deps chromium
-          SB_BROWSER_PREFIX="$RUNNER_TEMP/sb-browser" node tests/shared-runtime/authority-browser.mjs
+      - name: Real Chromium preview smoke
+        # Preserve independent evidence after a failed stair/rig gate.
+        if: ${{ !cancelled() && steps.packed-preview.outcome == 'success' && steps.browser-tools.outcome == 'success' }}
+        run: SB_BROWSER_PREFIX="$RUNNER_TEMP/sb-browser" node tests/shared-runtime/authority-browser.mjs
       - name: Actual packaged outer region browser smoke
-        if: ${{ !cancelled() && steps.packed-preview.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.packed-preview.outcome == 'success' && steps.browser-tools.outcome == 'success' }}
         run: SB_BROWSER_PREFIX="$RUNNER_TEMP/sb-browser" node tests/shared-runtime/outer-browser.mjs
       - name: Outer visual geometry and alignment gate
         if: ${{ !cancelled() && steps.packed-preview.outcome == 'success' }}
         run: node tests/shared-runtime/outer-render.mjs
       - name: Verified offline full region HTML
+        if: ${{ !cancelled() && steps.packed-preview.outcome == 'success' && steps.browser-tools.outcome == 'success' }}
         run: |
           SB_BROWSER_PREFIX="$RUNNER_TEMP/sb-browser" node platform/web/pack-single-region.mjs
           SB_BROWSER_PREFIX="$RUNNER_TEMP/sb-browser" node tests/shared-runtime/region-single-html.mjs
