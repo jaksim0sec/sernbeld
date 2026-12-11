@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "3f15636 CI 48784365583 all 8 PASS: 339/339 stairs, 2 active predecessor pillar 120-tick replays, 26 rig A/B, exact culling and actual offline keyboard movement/save. Artifact 16523988629 exact 87228159-byte HTML SHA256 b04f97e19ea7642a40927c8d17a9075e2bf4643bcc6f607353ea4852301333e6 independently verified. Matched software median town 2299.95 -> 2174.95ms, dense 1725 -> 1708.3ms; physical mobile performance unverified, no further speculative fidelity change. Final mobile user acceptance required; correct demonstrated remaining defects only. T2 remains open."
+  "next": "Owner provisionally accepted T2 integrated Web baseline 3f15636 / artifact 16523988629 on 2026-12-11 after NPC limitations were disclosed. CI 48784365583 all 8 PASS; physical mobile FPS/latency and active mesh-specific predecessor save remain unverified, not waived. Preserve accepted baseline and rig contract, correct only demonstrated T2 regressions; resume existing authorized remaining SHARED-001 work (T5 in progress), retaining M3/M4 NPC fidelity obligations and all final gates. No release promotion."
 }
