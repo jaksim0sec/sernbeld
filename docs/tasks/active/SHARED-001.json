@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "c859133 CI 48742472986 all 8 PASS, isolated matched browser profiles and actual offline file:// full-region v5 PASS; extracted artifact 16500734548 exact SHA-256 d89090c3b8d4a96ad86047b968716b8f79545a0c9dd0bf64d2146d1d9bbd47ac. Interior LOD resident triangles -38.95%, total drawn -4.80%, SwiftShader median interval 1541.6 -> 1833.3 ms; mobile improvement unproven, dense outer/town workload remains. Final mobile visual/performance acceptance on the verified HTML is now required; correct only demonstrated remaining defects, preserve Web V1, authority, save identities, camera sequence and fidelity/thresholds. T2 not closed."
+  "next": "Second mobile acceptance FAILED: severe lag and stairs blocked. Exact c859133 WASM reproduces smithy 3 lanes stuck z=6.8285. Local analytic tread/floor + lower entry landing experiment passes all lanes; duplicate overlay fails. Implement source-derived stair primitive/entry correction with matching geometry, stable feature identities/save compatibility, all stair runs up/down and real browser walking gates. Source graphics profile now wired to vegetation/rocks/shadow (syntax only), verify actual offline and matched performance, address remaining town workload. No new user test until demonstrated defects clear."
 }

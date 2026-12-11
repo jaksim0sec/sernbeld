@@ -136,13 +136,22 @@ export async function openWorldPresentation(T,scene,renderer,camera,model,host,c
 
  renderer.toneMapping=T.NoToneMapping;renderer.shadowMap.enabled=true;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.type=T.PCFSoftShadowMap;
  const mobile=matchMedia('(pointer:coarse)').matches||Math.min(innerWidth,innerHeight)<600;
- const E=mobile?74:100;
- sun.castShadow=true;sun.shadow.mapSize.setScalar(mobile?1024:2048);
+ const E=mobile?74:100,baseShadowSize=mobile?1024:2048;
+ sun.castShadow=true;sun.shadow.mapSize.setScalar(baseShadowSize);
  const sc=sun.shadow.camera;Object.assign(sc,{left:-E,right:E,top:E,bottom:-E,near:1,far:1050});sc.updateProjectionMatrix();
  sun.shadow.bias=-22e-5;sun.shadow.normalBias=mobile?.26:.16;scene.add(sun.target);
  hemisphere.color.setHex(0xdceaff);hemisphere.groundColor.setHex(0xc2aa91);
  const dir=shared.uSunDir.value,right=new T.Vector3().crossVectors(new T.Vector3(0,1,0),dir).normalize(),up=new T.Vector3().crossVectors(dir,right).normalize(),center=new T.Vector3();
  const clock=new api.GameClock(1,8);let lastShadow=-Infinity,lastTick=-1,lastChunk=-1,dirty=true;
+ // Match the selected source graphics profile, not just its terrain/DPR.
+ // No geometry/material/collision replacement. Keep the existing bounded
+ // shadow refresh cadence; the original medium map is half-size per axis.
+ function applyGraphics(q){
+  forest?.setQuality(q);grass?.setQuality(q);rocks?.setQuality(q);
+  const size=Math.max(256,Math.round(baseShadowSize*q.shadowScale));
+  if(sun.shadow.mapSize.x!==size){sun.shadow.map?.dispose();sun.shadow.map=null;sun.shadow.mapSize.setScalar(size);}
+  dirty=true;
+ }
  // Time is derived from the C++ schedule clock (60 ticks/minute). Restore
  // and pause therefore cannot make environment and NPC time diverge.
  function update(p,yaw,chunkCount){
@@ -176,7 +185,7 @@ export async function openWorldPresentation(T,scene,renderer,camera,model,host,c
   }
   lastChunk=chunkCount;lastTick=tick;
  }
- return {mark,update,attachTown,outer,graphics(key){return api.GRAPHICS[api.graphicsKey(key)];},createAdaptiveDpr:api.createAdaptiveDpr,createCoarseNode(h){api.setNodeHeights(Float64Array.from(h,v=>v/1000));return (size,x,z)=>{const g=api.buildNodeGeometry(size,x,z);g.setIndex(g.index.clone());return g;};},get underwaterSurface(){return shared.uUnderwaterSurface.value;},get farTriangles(){return farTriangles;},get lights(){return slots.filter(l=>l.intensity>0).length;},get lightSources(){return candidates.length;},get hour(){return clock.hour;},get day(){return shared.uDay.value;},get textures(){return 6;},get riverMeshes(){return riverMeshCount;},get treeCount(){return nature?.trees.length??0;},get nearTrees(){return forest?.nearCount??0;},get rockCount(){return nature?.rocks.length??0;},get highlandParts(){return highland?.parts.length??0;},get highlandMeshes(){return highlandMeshes;},get highlandDraws(){return highlandDraws;},get highlandMaterials(){return highlandMaterials?Object.keys(highlandMaterials).length:0;},get grassBatches(){return grass?.meshes.filter(m=>m.visible).length??0;},dispose(){
+ return {mark,update,attachTown,outer,applyGraphics,get shadowResolution(){return sun.shadow.mapSize.x;},get treeRange(){return forest?.nearRange??0;},get rockRange(){return rocks?.range??0;},graphics(key){return api.GRAPHICS[api.graphicsKey(key)];},createAdaptiveDpr:api.createAdaptiveDpr,createCoarseNode(h){api.setNodeHeights(Float64Array.from(h,v=>v/1000));return (size,x,z)=>{const g=api.buildNodeGeometry(size,x,z);g.setIndex(g.index.clone());return g;};},get underwaterSurface(){return shared.uUnderwaterSurface.value;},get farTriangles(){return farTriangles;},get lights(){return slots.filter(l=>l.intensity>0).length;},get lightSources(){return candidates.length;},get hour(){return clock.hour;},get day(){return shared.uDay.value;},get textures(){return 6;},get riverMeshes(){return riverMeshCount;},get treeCount(){return nature?.trees.length??0;},get nearTrees(){return forest?.nearCount??0;},get rockCount(){return nature?.rocks.length??0;},get highlandParts(){return highland?.parts.length??0;},get highlandMeshes(){return highlandMeshes;},get highlandDraws(){return highlandDraws;},get highlandMaterials(){return highlandMaterials?Object.keys(highlandMaterials).length:0;},get grassBatches(){return grass?.meshes.filter(m=>m.visible).length??0;},dispose(){
   outer?.dispose();terrain.material=oldTerrainMaterial;terrainMaterial.dispose();sky.removeFromParent();sky.geometry.dispose();sky.material.dispose();
   ocean.removeFromParent();ocean.geometry.dispose();ocean.material.dispose();if(farRing){farRing.removeFromParent();farRing.geometry.dispose();}
   if(rivers){const materials=new Set(),textures=new Set();rivers.traverse(o=>{o.geometry?.dispose();if(o.material){materials.add(o.material);if(o.material.map)textures.add(o.material.map);}});for(const m of materials)m.dispose();for(const t of textures)t.dispose();rivers.removeFromParent();}

@@ -26,7 +26,7 @@ try{
  const status=page.locator('#status'),state=()=>status.evaluate(e=>Object.fromEntries(Object.entries(e.dataset).map(([k,v])=>[k,['ready','message'].includes(k)?v:Number(v)]))),wait=(f,a)=>page.waitForFunction(f,a,{timeout:120000});
  await wait(()=>['true','false'].includes(document.querySelector('#status').dataset.ready));assert.equal(await status.getAttribute('data-ready'),'true',await status.textContent());
  await wait(()=>+document.querySelector('#status').dataset.sourceKitApplied>0);
- const start=await state();assert.equal(start.outerTiles,meta.outer.render.tiles);assert.equal(start.regionCoveredTiles,64);assert.equal(start.smithyGroundingMeshes,grounding.meshes.length);assert(grounding.boxes>0&&start.sourceKitMaterials===6&&start.rig===47);
+ const start=await state();assert.equal(start.outerTiles,meta.outer.render.tiles);assert.equal(start.regionCoveredTiles,64);assert.equal(start.shadowResolution,512,'Original mobile medium shadow map resolution');assert(Math.abs(start.sourceTreeRange-68.8)<1e-8,'Original medium tree range');assert(start.sourceRockRange>0,'Source rock quality range');assert.equal(start.smithyGroundingMeshes,grounding.meshes.length);assert(grounding.boxes>0&&start.sourceKitMaterials===6&&start.rig===47);
  const key='sernbeld.authority.preview.v1.region.v5';
  await page.evaluate(({key,fixture})=>globalThis.__sbOfflineSave(key,fixture),{key,fixture});
  await page.locator('#load').click();
