@@ -29,3 +29,25 @@
 ## 범위 및 미검증
 
 [현재 리그 계약](../contracts/CHARACTER_RIG.md)의 deferred redesign 경계를 유지한다. 47본 이름·순서·계층·인터페이스 및 물리/표현 분리 보존, 비례 하드코딩 금지, IK/접촉/부착점 변경 기록, 선제 리팩터링 금지. 이번 기록은 몸체 변경 승인이나 SHARED-001 작업 범위 확대가 아니다. 남성 신규 제작은 사용자 선호에 따른 잠정 우선 후보이며 여성 재사용 확정도 아니다. 압축된 실제 studio-v1 데이터를 현재 실행 환경에서 내려받아 해제/렌더하지 못했으므로 정점·면·웨이트/변형 전체 계측 및 신규 시각 비교는 NOT RUN. 소스와 기존 CI/작업 기록만 재검토했다. 원인 및 모델별 최종 폐기/재사용 판단은 위 실물 비교 이후 기록한다.
+
+
+## Actual studio-v1 source topology checkpoint — 2026-12-11
+
+Source inspection pinned to `c60307c83494f5ee5d04a83108fa8d6c6d15d462`. Retrieved the canonical gzip through the GitHub file API (blob `482e20fb439c3fbd911d986f0d3ad5fc60160969`, 9,706,616 compressed bytes, 19,574,671 decompressed bytes). Decoded gzip with length and CRC32 verification, parsed JSON and reconstructed positions using the same base-plus-fitted-face array assembly as `studio-geometry.js:454–458`. No source or runtime modifications.
+
+| Raw-index metric | Female | Male |
+| --- | ---: | ---: |
+| Assembled vertex count | 59,549 | 75,523 |
+| Total triangles | 111,876 | 149,646 |
+| Draw parts | 17 | 23 |
+| Bones | 47 | 47 |
+| First body part vertices | 36,762 | 40,800 |
+| First body part triangles | 73,520 | 81,534 |
+| First body part connected components | 1 | 8 |
+| First body part boundary edges (incidence 1) | 0 | 62 |
+| First body part nonmanifold edges (incidence >2) | 0 | 0 |
+| Invalid referenced vertices / weighted palette references | 0 / 0 | 0 / 0 |
+
+Both rigs have exactly the same bone IDs in the same order. Both first body parts use the same nine-name palette (pelvis, waist, ribcage, neck, upper_arm_left/right, thigh_left/right, head). Neither has a separately registered chest part. Female first body part is one edge-connected-by-vertex component with no raw-index boundary edges; male first body part comprises 40,767 / 12 / 5 / 4 / 3 / 3 / 3 / 3 vertex components, plus other separately registered parts including two upper arms, two shoulder joints and two thigh surfaces. These are index-topology observations, not proof that the male assembled surface has visible holes or the female shape is visually acceptable. No positional welding or self-intersection check was executed. Female packed position count of 34,812 alone is not the current assembled count: 24,737 fitted face vertices must be appended. Weight sum tolerance ±2 on encoded 255 and weighted palette indices passed for all referenced part vertices.
+
+Implication: direct swapping of existing body vertex-index patches or shared morph arrays cannot be assumed compatible because the current body meshes have different vertex/triangle counts and topology. A shared body topology or explicit correspondence would be a new design, not an existing feature. Preserve the current rig contract. The earlier generic surface experiment is synthetic evidence only, not an original asset comparison; the original geometry is now decoded and structurally measured, but no actual visual render, pose-specific deformation, shape/volume comparison, or candidate integration was executed. The local container could not resolve github.com for a checkout; the connector delivered bytes to a separate JS execution environment without the game renderer. Mark visual and runtime gates NOT RUN. Next scope is neutral clothed character comparison and general torso/shoulder seam, skinning, and garment fit verification from the actual asset, rather than additional synthetic proxy tests.
