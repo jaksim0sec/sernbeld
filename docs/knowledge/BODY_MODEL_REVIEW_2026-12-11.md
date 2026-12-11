@@ -51,3 +51,28 @@ Source inspection pinned to `c60307c83494f5ee5d04a83108fa8d6c6d15d462`. Retrieve
 Both rigs have exactly the same bone IDs in the same order. Both first body parts use the same nine-name palette (pelvis, waist, ribcage, neck, upper_arm_left/right, thigh_left/right, head). Neither has a separately registered chest part. Female first body part is one edge-connected-by-vertex component with no raw-index boundary edges; male first body part comprises 40,767 / 12 / 5 / 4 / 3 / 3 / 3 / 3 vertex components, plus other separately registered parts including two upper arms, two shoulder joints and two thigh surfaces. These are index-topology observations, not proof that the male assembled surface has visible holes or the female shape is visually acceptable. No positional welding or self-intersection check was executed. Female packed position count of 34,812 alone is not the current assembled count: 24,737 fitted face vertices must be appended. Weight sum tolerance ±2 on encoded 255 and weighted palette indices passed for all referenced part vertices.
 
 Implication: direct swapping of existing body vertex-index patches or shared morph arrays cannot be assumed compatible because the current body meshes have different vertex/triangle counts and topology. A shared body topology or explicit correspondence would be a new design, not an existing feature. Preserve the current rig contract. The earlier generic surface experiment is synthetic evidence only, not an original asset comparison; the original geometry is now decoded and structurally measured, but no actual visual render, pose-specific deformation, shape/volume comparison, or candidate integration was executed. The local container could not resolve github.com for a checkout; the connector delivered bytes to a separate JS execution environment without the game renderer. Mark visual and runtime gates NOT RUN. Next scope is neutral clothed character comparison and general torso/shoulder seam, skinning, and garment fit verification from the actual asset, rather than additional synthetic proxy tests.
+
+
+## Original asset topology inspection — 2026-12-11
+
+Source revision: `41ae0421cacdaf5b1260d5d34d2b28f425adf8e3`; actual studio-v1 gzip blob `482e20fb439c3fbd911d986f0d3ad5fc60160969`. GitHub base64 fetch decoded 9,706,616 compressed bytes to 19,574,671 bytes with gzip ISIZE and CRC32 (270643805) verified. Parsed both body records and reproduced the position assembly in studio-geometry.js (Int16 base, Float32 fitted face at face.start). Counted indexed triangles, referenced vertices, connected components using union-find on vertex IDs, per-part boundary and nonmanifold edges, and four packed weights per referenced vertex.
+
+| Metric | Female | Male |
+| --- | ---: | ---: |
+| Packed base vertices | 34812 | 75523 |
+| Assembled position count | 59549 | 75523 |
+| Referenced vertices | 55972 | 75523 |
+| Triangles | 111876 | 149646 |
+| Draw parts | 17 | 23 |
+| Index-connected components | 17 | 40 |
+| body part vertices | 36762 | 40800 |
+| body part triangles | 73520 | 81534 |
+| body part boundary edges | 0 | 62 |
+| body part nonmanifold edges (incidence >2) | 0 | 0 |
+| Out-of-range triangles | 0 | 0 |
+| Referenced vertices with zero total weight | 0 | 0 |
+| Packed total weight range | 255–255 | 255–255 |
+
+Both bodies have the same ordered 47 bone IDs and parent IDs, but not identical pivots. Female has a single connected body part by vertex IDs, with no boundary edges and no separately registered chest part. Male has six additional named parts (left/right thigh surface, upper arm and shoulder joint); male upper arm parts have 606/640 boundary edges. Parts share no index IDs across draw parts. These index-space results are not spatial weld or self-intersection measurements. Closed edge incidence does not prove a valid enclosed volume or visual quality. Different original vertex counts, index layouts, part partitions and pivots rule out directly exchanging same-index morph arrays between the current original bodies. They do not rule out an authored common topology or correspondence transfer in a future approved redesign.
+
+The earlier synthetic surface experiment is not evidence of original model shape, visual fidelity or pose-volume preservation. Original asset byte/structure inspection PASS; original clothed multi-view rendering, spatial seam and pose comparison, actual surface volume comparison, and proposed common topology compatibility remain NOT RUN. Local git access failed with DNS resolution error; the connector allowed original bytes and in-isolate numeric parsing, but the actual asset has not been rendered in the local 3D runtime. No asset, runtime, rig contract, or parallel SHARED-001 work changed. Treat reuse and replacement as candidates only.
