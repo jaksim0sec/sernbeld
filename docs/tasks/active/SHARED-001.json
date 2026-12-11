@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "Production stair candidate 1eab166 plus exact opaque town/dense outer culling candidate. Local actual source geometry frustum counts and exact 1,442,048 outer triangle partition test PASS; actual frame timing and full walking/save/legacy/CI NOT RUN. Inspect CI, correct any authored stair failures and verify real offline keyboard ascent/descent, canonical old-v5 migration, exact partition, matched dense/town profiles, existing Web V1 and thresholds. No handoff before known problems clear."
+  "next": "1eab166 CI 48775223138 actual packaged smithy three-lane ascent/descent and predecessor canonical save migration SUCCESS, collision/rig/region/Android preview PASS; browser/emulator running. eaba050 CI 48776283431 queued with all authored stair runs, actual offline keyboard ascent/descent, exact dense/town spatial partition and matched profiles; lab 48776283453 running. Inspect both, correct demonstrated failures, verify active traversal-save preservation and remaining real frame timing limits. Retrieve final exact HTML only when required technical gates and known issues clear."
 }
