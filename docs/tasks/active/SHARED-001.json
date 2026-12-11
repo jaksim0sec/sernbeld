@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "48775223138 all seven non-authority PASS, authority Chromium still running; 48776283431 seven non-authority PASS, all authored stair gate still running. 48776283453 lab bundler missing triangle-partition.mjs; staging corrected. Offline stair input test yaw corrected to actual camera basis, bounded pointer drags. Inspect complete logs and new CI, resolve actual stair failures, verify old active traversal saves, exact culling and matched town/dense frame-time measurements, offline HTML. No user test until known defects clear."
+  "next": "1eab166 all 8 CI PASS including smithy 3 ascent/descent, predecessor save, full offline rendering. 48777816426 lab PASS. Newer runs 48776283431/48777816709 stair/rig/browser failures reported, full logs pending. Actual local 1eab166 WASM diagnostic with 12 source prop analytic boxes: 335/336 direct lanes, all 112 additional stair runs accessible; remaining center spawn inside restaurant stool, 4 distinct alternate lanes PASS. Production source prop restoration + efficient canonical fixture and strict physical tread/descent gate integrated. Inspect new and earlier CI logs, correct remaining demonstrated failures including rig/browser, verify active old saves and matched rendering, no HTML until final technical acceptance."
 }

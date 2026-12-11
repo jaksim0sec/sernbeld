@@ -124,7 +124,7 @@ const transform=(p,angle=0,offset=[0,0,0])=>{const x=offset[0]+Math.cos(angle)*p
 function box(at,sz,source){const [x,y,z]=at,[w,h,d]=sz,A=[x-w/2,y-h/2,z-d/2],B=[x+w/2,y-h/2,z-d/2],C=[x+w/2,y-h/2,z+d/2],D=[x-w/2,y-h/2,z+d/2],E=[A[0],y+h/2,A[2]],F=[B[0],y+h/2,B[2]],G=[C[0],y+h/2,C[2]],H=[D[0],y+h/2,D[2]];
  for(const q of [[E,H,G,F],[A,B,C,D],[A,E,F,B],[D,C,G,H],[A,D,H,E],[B,F,G,C]]){const p=q.map(v=>transform(v));face(p[0],p[1],p[2],source);face(p[0],p[2],p[3],source);}}
 let source=1;
-const walkBoxes=[],stairRuns=new Map();
+const walkBoxes=[],stairRuns=new Map(),approachPropCandidates=[];
 function walkBox(id,mesh,position,size,angle,run=null){
  const [x,y,z]=position,[w,h,d]=size;
  const row={id,mesh,x,z,hx:w/2,hz:d/2,c:Math.cos(angle),s:Math.sin(angle),bottom:y-h/2,top:y+h/2};
@@ -161,7 +161,12 @@ if(townData)for(const c of townData.colliders){
  const run=c.id.match(/^(.*-(?:guild-step|step|asset-approach))-\d+$/)?.[1];
  // Match the original box support for authored steps only. Other source
  // meshes, including building bodies, retain their previous collision.
- if(run&&c.box&&c.policy.support!==false){const {position,size,rotation,scale}=c.box;assert(Math.abs(rotation[0])+Math.abs(rotation[2])<1e-8&&scale.every(v=>v>0),'Source stair orientation '+c.id);walkBox(c.id,source,position,size.map((v,i)=>v*scale[i]),rotation[1],run);}
+ if((run||c.id.includes('-prop-'))&&c.box&&c.policy.support!==false){
+  const {position,size,rotation,scale}=c.box;assert(Math.abs(rotation[0])+Math.abs(rotation[2])<1e-8&&scale.every(v=>v>0),'Source approach orientation '+c.id);
+  const dims=size.map((v,i)=>v*scale[i]);
+  if(run)walkBox(c.id,source,position,dims,rotation[1],run);
+  else approachPropCandidates.push({id:c.id,mesh:source,position,size:dims,angle:rotation[1]});
+ }
  for(const [a,b,c1] of c.triangles)face(a,b,c1,source,c.policy.support!==false,c.policy.climb!=='none');source++;
 }
 const sourceGLB=readFileSync(new URL('blacksmith.glb',base));
@@ -436,6 +441,29 @@ if(town){
   }
   runs.push({id,steps:steps.map(r=>r.id),entry:prev.id});
  }
+ // Adjacent authored stools, lumber and workbenches are also original
+ // primitive boxes. A triangle conversion in the same walking corridor
+ // causes false snags on ascent/descent. Restore only intersecting source
+ // props, without moving or removing any visible/collision geometry.
+ const byId=new Map(walkBoxes.map(b=>[b.id,b])),approachProps=[];
+ for(const p of approachPropCandidates){
+  const [x,y,z]=p.position,[w,h,d0]=p.size,c=Math.cos(p.angle),s=Math.sin(p.angle),bottom=y-h/2,top=y+h/2;
+  let near=false;
+  for(const run of runs){
+   if(run.id==='smithy_01-asset-approach')continue;
+   const t=byId.get(run.steps[0]),e=byId.get(run.entry),length=(e.x-t.x)*e.s+(e.z-t.z)*e.c+e.hz+1.05;
+   if(Math.hypot(t.x-x,t.z-z)>length+Math.hypot(w/2,d0/2)+2||top<e.top-.6||bottom>t.top+1.72)continue;
+   const n=Math.max(1,Math.ceil(length/.08));
+   for(let k=0;k<=n&&!near;k++)for(const lane of [-.25,0,.25]){
+    const u=k*length/n,X=t.x+e.s*u+e.c*e.hx*lane,Z=t.z+e.c*u-e.s*e.hx*lane;
+    const a=(X-x)*c-(Z-z)*s,b=(X-x)*s+(Z-z)*c;
+    if(Math.hypot(Math.max(0,Math.abs(a)-w/2),Math.max(0,Math.abs(b)-d0/2))<.4){near=true;break;}
+   }
+   if(near)break;
+  }
+  if(near){walkBox(p.id,p.mesh,p.position,p.size,p.angle);approachProps.push(p.id);}
+ }
+ console.log('SOURCE_STAIR_APPROACH_PROPS',JSON.stringify(approachProps));
  const walkRows=walkBoxes.map((b,i)=>[900000+i,b.mesh,b.x,b.z,b.hx,b.hz,b.c,b.s,b.bottom,b.top].join(' '));
  assert(walkRows.length>0&&walkRows.length<=2000);
  const extension=['SBWALKBOX1 '+previousOuterId+' '+walkRows.length,...walkRows];
@@ -447,7 +475,7 @@ if(town){
  assert.equal(outerRows.pop(),'');const outerScene=outerRows.join('\n')+'\n'+sourceText;
  assert(Buffer.byteLength(outerScene)<16*1024*1024,'exact outer source exceeds host cap');
  writeFileSync(new URL('outer-scene.txt',regionOut),outerScene);
- const exactOuterMeta={...rockMeta,...highlandMeta,version:14,identity:outerId,baseIdentity:roofId,highland:highlandMeta,roof:roofMeta,water:[[-1500000,-1500000,1500000,1500000,0]],walkBoxes:{previousIdentity:previousOuterId,sha256:walkHash,boxes:walkBoxes,added,runs},outer:{bound:1500,sourceSha256:hash(sourceText),sourceBytes:Buffer.byteLength(sourceText),candidateOnly:true}};
+ const exactOuterMeta={...rockMeta,...highlandMeta,version:14,identity:outerId,baseIdentity:roofId,highland:highlandMeta,roof:roofMeta,water:[[-1500000,-1500000,1500000,1500000,0]],walkBoxes:{previousIdentity:previousOuterId,sha256:walkHash,boxes:walkBoxes,added,runs,approachProps},outer:{bound:1500,sourceSha256:hash(sourceText),sourceBytes:Buffer.byteLength(sourceText),candidateOnly:true}};
  const ranked=probes.map(([i,j,u,v,y])=>{const k=j*outerN+i,a=outer[k],b=outer[k+1],cc=outer[k+outerN],dd=outer[k+outerN+1],actual=(u+v<=1?a+(b-a)*u+(cc-a)*v:dd+(cc-dd)*(1-u)+(b-dd)*(1-v))/1000;return {x:(i+u)*c-outerHalf,z:(j+v)*c-outerHalf,y,actual,error:Math.abs(actual-y)};}).sort((a,b)=>b.error-a.error);
  const oracle=ranked.map(q=>[q.x,q.z,q.y]);
  // Dense independent seam probes and both sides of the sea-depth thresholds.

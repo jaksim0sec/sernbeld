@@ -48,23 +48,65 @@ for(const lateral of [0,-.8,.8]){
  }finally{canonical.close();}
 }
 console.log('SMITHY_APPROACH_TRAVERSAL',JSON.stringify(results));
-// Independently walk every exported authored stair run. Do not substitute
-// synthetic stairs or accept reaching a blocking vertical body as ascent.
-const runs=[];
-for(const run of meta.walkBoxes.runs.filter(r=>r.id!=='smithy_01-asset-approach')){
- const boxes=new Map(meta.walkBoxes.boxes.map(b=>[b.id,b])),top=boxes.get(run.steps[0]),entry=boxes.get(run.entry);
- assert(top&&entry);const u=entry.s,v=entry.c,side=[v,-u];
- for(const lane of [0,-.25,.25]){
-  const startDistance=entry.hz+.85,x=entry.x+u*startDistance+side[0]*entry.hx*lane,z=entry.z+v*startDistance+side[1]*entry.hx*lane;
-  const rows=scene.split('\n');rows[4+meta.water.length]=[Math.round(x*1000),Math.round(z*1000),0,1].join(' ');
-  const h=await open(rows.join('\n'));let a,b,up=false,down=false;
-  try{for(let i=0;i<120;i++)h.step(0,0);a=h.state();
-   for(let i=0;i<240;i++){b=h.step(-u,v);if((b[0]-top.x)*u+(b[2]-top.z)*v<=.12&&b[1]>=top.top-.01&&b[8]&&!b[10]&&!b[12]){up=true;break;}}
-   if(up)for(let i=0;i<240;i++){b=h.step(u,-v);if((b[0]-entry.x)*u+(b[2]-entry.z)*v>=startDistance-.15&&b[8]&&!b[10]&&!b[12]){down=true;break;}}
-  }finally{h.close();}
-  runs.push({run:run.id,lane,up,down,start:a,end:b});
+// All authored stair runs: use the exact immutable packaged scene and
+// canonical, verified test saves. Avoid reparsing the full region 336 times.
+// The fixture changes only initial position, never the solver or geometry.
+const runs=[],boxes=new Map(meta.walkBoxes.boxes.map(b=>[b.id,b])),props=(meta.walkBoxes.approachProps??[]).map(id=>boxes.get(id));
+assert(props.length>0&&props.every(Boolean),'Missing source approach props');
+const [ox,oz,cell,nx,nz]=scene.split('\n',3)[1].split(' ').map(Number),heights=Int32Array.from(scene.split('\n',3)[2].split(' '),Number);
+assert.equal(heights.length,nx*nz);
+const round=v=>v<0?-Math.round(-v):Math.round(v);
+function terrain(x,z){const u=(x*1000-ox)/cell,v=(z*1000-oz)/cell,i=Math.floor(u),j=Math.floor(v),a=u-i,b=v-j,k=j*nx+i;return (a+b<=1?heights[k]+a*(heights[k+1]-heights[k])+b*(heights[k+nx]-heights[k]):heights[k+nx+1]+(1-a)*(heights[k+nx]-heights[k+nx+1])+(1-b)*(heights[k+1]-heights[k+nx+1]))/1000;}
+const diskGap=(b,x,z)=>{const dx=x-b.x,dz=z-b.z;return Math.hypot(Math.max(0,Math.abs(dx*b.c-dz*b.s)-b.hx),Math.max(0,Math.abs(dx*b.s+dz*b.c)-b.hz));};
+const overlapping=(x,y,z)=>props.filter(b=>diskGap(b,x,z)<.348&&b.top>y+.002&&b.bottom<y+1.718).map(b=>b.id);
+const h=await open(scene);
+try{
+ for(let i=0;i<6;i++)h.step(.2,0);for(let i=0;i<120;i++)h.step(0,0);
+ const template=h.save().split('\n');assert.equal(template[1],'1');assert.equal(template[3],'0');assert(template[7].startsWith('SBMOTION1 '));
+ function fixture(x,z){
+  x=round(x*1000)/1000;z=round(z*1000)/1000;const y=terrain(x,z),pos=[x,y,z].map(v=>round(v*1e6));
+  const rows=template.slice(),e=rows[2].split(' '),m=rows[4].split(' ');
+  e.splice(5,3,...pos.map(v=>String(round(v/1000))));rows[2]=e.join(' ');
+  m.splice(0,3,...pos.map(String));m[8]='0';rows[4]=m.join(' ');rows.splice(7,1);
+  const save=rows.join('\n');assert(h.restore(save));assert.equal(h.save(),save);
+  for(let i=0;i<120;i++)h.step(0,0);const p=h.state();assert(p[8]&&!p[10]&&!p[11]&&!p[12]&&Math.hypot(p[0]-x,p[2]-z)<.02,'Invalid grounded test fixture');
+  return p;
  }
-}
-console.log('AUTHORED_STAIR_RUNS',JSON.stringify(runs));
-if(!process.argv.includes('--diagnose'))assert(runs.every(r=>r.up&&r.down),'All source stair runs must support ordinary ascent and descent');
+ for(const run of meta.walkBoxes.runs.filter(r=>r.id!=='smithy_01-asset-approach')){
+  const top=boxes.get(run.steps[0]),entry=boxes.get(run.entry);assert(top&&entry);
+  const u=entry.s,v=entry.c,side=[v,-u],used=new Set(),startDistance=entry.hz+.85;
+  const spawn=lane=>[round((entry.x+u*startDistance+side[0]*entry.hx*lane)*1000)/1000,round((entry.z+v*startDistance+side[1]*entry.hx*lane)*1000)/1000];
+  for(const requestedLane of [0,-.25,.25]){
+   let lane=requestedLane,[x,z]=spawn(lane),obstacles=overlapping(x,terrain(x,z),z);
+   // An authored stool occupies the restaurant's center test spawn. It is
+   // not legal to initialize the player's body inside solid furniture.
+   // Choose a distinct unobstructed lane in the same physical staircase;
+   // keep the route count and actual ascent/descent requirements unchanged.
+   if(obstacles.length){
+    const alternative=[-.4,.4,-.5,.5].find(q=>!used.has(q)&&Math.abs(q*entry.hx)<top.hx&&(()=>{const [X,Z]=spawn(q);return overlapping(X,terrain(X,Z),Z).length===0;})());
+    assert(alternative!==undefined,'No legal alternate stair spawn '+run.id+' '+obstacles.join(','));
+    lane=alternative;[x,z]=spawn(lane);
+   }
+   assert(!used.has(lane));used.add(lane);
+   const a=fixture(x,z);let b=a,up=false,down=false,ordinary=true;
+   const forward=(p,t)=>(p[0]-t.x)*u+(p[2]-t.z)*v;
+   const tick=(x,z)=>{const p=h.step(x,z);ordinary&&=!p[10]&&!p[11]&&!p[12];return p;};
+   for(let i=0;i<240;i++){
+    b=tick(-u,v);
+    // Real top-tread depth and original disk-support footprint, not an
+    // arbitrary .12m center cutoff or a different elevated prop.
+    if(Math.abs(forward(b,top))<=top.hz+.002&&diskGap(top,b[0],b[2])<.348&&Math.abs(b[1]-top.top)<=.01&&b[8]&&ordinary){up=true;break;}
+   }
+   const summit=b;
+   if(up){
+    const checkpoint=h.save();assert(h.restore(checkpoint));assert.deepEqual(h.state(),summit);assert.equal(h.save(),checkpoint);
+    for(let i=0;i<240;i++){b=tick(u,-v);if(forward(b,entry)>=startDistance-.15&&b[1]<=entry.top+.002&&b[8]&&ordinary){down=true;break;}}
+   }
+   runs.push({run:run.id,requestedLane,lane,obstacles,up,down,ordinary,start:a,summit,end:b});
+  }
+ }
+}finally{h.close();}
+console.log('AUTHORED_STAIR_RUNS',JSON.stringify({runs:meta.walkBoxes.runs.length-1,lanes:runs.length,passed:runs.filter(r=>r.up&&r.down&&r.ordinary).length,adjusted:runs.filter(r=>r.requestedLane!==r.lane),failed:runs.filter(r=>!r.up||!r.down||!r.ordinary)}));
+assert.equal(runs.length,(meta.walkBoxes.runs.length-1)*3);
+if(!process.argv.includes('--diagnose'))assert(runs.every(r=>r.up&&r.down&&r.ordinary),'All source stair runs must support ordinary ascent and descent');
 if(!process.argv.includes('--diagnose'))assert(results.every(r=>r.arrived&&r.descended),'All three actual smithy approach lanes must reach the upper entrance by ordinary walking, without jump or climb');
