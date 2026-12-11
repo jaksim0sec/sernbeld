@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T5.1: 58ca613 source-derived profiles/mastery/momentum 3240 ticks Native/WASM direct PASS (48811613967); T2 collision/legacy/packaged migration passed, Android preview build passed. Candidate unique durable weapons on same Ledger serial and ownership, source instance power/reach/wear/hand, procedural snapshot/authored key cancellation, actual release mask/refund with optional legacy-safe rows. Verify new CI before extending. Source record import fixture only: production item acquisition/transfer/reservation/traits, JSON migration, host equip and unsupported actions/cycle/delayed lifecycle remain open. Complete reachable inventory and dependencies; no M6."
+  "next": "SHARED-001/T5.1: 58ca613 profile direct Native/WASM PASS; 62779ae unique gear, committed instance stats, release mask candidate direct Native/WASM PASS 48813973034. Expanded source/shared inventory 54 rows; remaining original JSON import, durable acquisition/transfer/reservations, host equip, callback completion and deferred stage paths explicitly missing. Refresh latest HEAD and CI 48813973034, 48811613967, 48807673459. Restore remaining required T5.1 behaviors from actual source before dependent stages. Preserve T2, rig, legacy saves; no M6."
 }

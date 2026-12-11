@@ -3,7 +3,7 @@
   "task": "SHARED-001/T5",
   "sourceCommit": "b5c3c2740337985613d1a1f490de09863a95a808",
   "inspectedSharedCommit": "b78f47f391b9c6a15daf6d2e2c7da915293ab62b",
-  "scope": "Initial bidirectional inventory: all 18 source registrations and inspected subsystem entry points; further exhaustive reachable source paths and actual behavior verification remain open. Status is static unless explicitly noted.",
+  "scope": "All 18 original production fragment registrations; expanded reachable combat/resource/equipment/callback and reference-effect source-to-shared inventory. Static mapping does not imply behavioral equivalence. Remaining comprehensive runtime reachability and original production world/host migrations are explicitly open.",
   "rows": [
     {
       "id": "fragment:thrust",
@@ -709,20 +709,27 @@
       "originalEntry": "Inventory=createItemRuntime(Save,()=>ITEMS,GameEvents); equipSingleDefinition / equipDefinition / equipped / Combat.weapon / authoredContext",
       "observable": "Owned unique durable record with per-instance stats and wear; equipped slot ownership and reservation checks; equipSingleDefinition clears both hand slots; wear 100 rejected on equip and Combat.weapon falls back to FISTS; authored context filters worn-out items",
       "target": [
-        "game/combat/encounter.hpp"
+        "game/items/ledger.hpp",
+        "game/items/ledger.cpp",
+        "game/application/session.hpp",
+        "game/combat/encounter.cpp",
+        "game/persistence/session_save.cpp"
       ],
-      "wiring": "immutable preview equipment",
+      "wiring": "unique durable record on shared owner/serial ledger; trusted import, player/tick-validated equip, per-instance cast snapshot; missing source transfer, reservations, host and lifecycle integration",
       "status": "PARTIAL",
       "evidence": [
         "static source/target inspection; detailed behavioral oracle still required",
         "Original gameplay 5112, 7728, 9831 and shared-items 71-113, 655-678 inspected in exact extracted baseline source. Legacy inventory.js alone is not the live equipment authority. No equipment restoration or behavioral test claimed.",
         "Actual original Node createItemRuntime + training definitions: foreign/unowned/wear100 equip rejects, two owned wand instances, wear99 dmg7.25 reach1.85 selected over worn-out item, previous bow hand cleared, restored record identity/stats preserved. Numeric vector generated from this real source record. Native/WASM cannot express equivalent unique-record ownership yet; no equipment parity claimed.",
-        "Unique durable weapon records share ledger serial/owner; actual preferred-hand equip, wear fallback, instance power/reach and one-hand wand catalog, snapshot on procedural cast, authored equipment-change cancellation. Optional SBWEAPONS1/SBCASTWEAPON1. Trusted import API only, no production equip/shop/drop/migration UI or source reservation/traits migration yet."
+        "Unique durable weapon records share ledger serial/owner; actual preferred-hand equip, wear fallback, instance power/reach and one-hand wand catalog, snapshot on procedural cast, authored equipment-change cancellation. Optional SBWEAPONS1/SBCASTWEAPON1. Trusted import API only, no production equip/shop/drop/migration UI or source reservation/traits migration yet.",
+        "62779ae direct source-derived gear and release authority fixture passed both Native and WASM, canonical replay parity."
       ],
       "tests": [
-        "tests/training-weapons.mjs"
+        "tests/training-weapons.mjs",
+        "tests/shared-runtime/source-player-profile-oracle.mjs",
+        "tests/shared-runtime/authority.cpp"
       ],
-      "execution": "SOURCE JS PASS; CANDIDATE LEDGER AND LIVE SESSION / CI PENDING"
+      "execution": "ORIGINAL JS / NATIVE-WASM DIRECT SESSION PASS 48813973034"
     },
     {
       "id": "authority:payment",
@@ -732,20 +739,25 @@
       "originalEntry": "createPaidRunner / claimPaidStage",
       "observable": "atomic spend, release once, reject duplicate and refund unreleased",
       "target": [
-        "game/combat/encounter.cpp"
+        "game/combat/encounter.cpp",
+        "game/persistence/session_save.cpp"
       ],
-      "wiring": "stage tick and cancellation subset; invalid contact/movement and delayed lifecycle need comparison",
+      "wiring": "atomic spend, actual committed release mask, cancellation refund and optional canonical replay; ordinary custom completion; delayed/cycle completion not yet wired",
       "status": "PARTIAL",
       "evidence": [
         "static source/target inspection; detailed behavioral oracle still required",
         "Exact original Combat.update and source runner: six transition timelines pass, before release refunds 7 MP and after first release refunds 3 MP; packed baseline actual swimming session retains paid cast and 93 MP at tick 1. Candidate cancels incompatible locomotion before dispatch; actual swim replay gate added.",
         "Source runner receipts claimed once, release idempotent, paid totals 110 and 7 in executed profile cases; source gear-dependent and deferred/no-release accounting still open.",
-        "Source resolver begin rejects power<=0; prepareThrustStage rejects reach<=0, valid miss releases receipt; cancellation refunds unreleased stages not scheduled stages. Candidate tracks released stage mask separately; optional SBRELEASE1 preserves skipped-release replay. Ordinary custom completion unchanged; cycle callback completion and delayed authored executor still open."
+        "Source resolver begin rejects power<=0; prepareThrustStage rejects reach<=0, valid miss releases receipt; cancellation refunds unreleased stages not scheduled stages. Candidate tracks released stage mask separately; optional SBRELEASE1 preserves skipped-release replay. Ordinary custom completion unchanged; cycle callback completion and delayed authored executor still open.",
+        "Local original JS actual resolver: 7 MP / 2 repeats, first valid miss then cancel leaves 96 MP; zero reach and zero base power leave 100 MP after cancel, actual hit from 7.25 damage 4 MP source instance 9.156999442295003 HP (1099 fixed units).",
+        "62779ae direct source-derived gear and release authority fixture passed both Native and WASM, canonical replay parity."
       ],
       "tests": [
-        "tests/paid-combat-runtime.mjs"
+        "tests/paid-combat-runtime.mjs",
+        "tests/shared-runtime/source-player-profile-oracle.mjs",
+        "tests/shared-runtime/authority.cpp"
       ],
-      "execution": "PROFILE SOURCE/NATIVE/WASM PASS; NEW RELEASE MASK AND REAL SOURCE RESOLVER COMPARISON PENDING"
+      "execution": "ORIGINAL JS / NATIVE-WASM DIRECT RELEASE AND REFUND PASS 48813973034"
     },
     {
       "id": "authority:skill-cycle",
@@ -1117,15 +1129,16 @@
       "target": [
         "game/combat/numbers.cpp"
       ],
-      "wiring": "source live applicability needs separate wiring audit",
-      "status": "NOT-RUN",
+      "wiring": "source reference effects only: not productionSkillFragment; no new gameplay shield/heal policy should be created",
+      "status": "PARTIAL",
       "evidence": [
-        "static source/target inspection; detailed behavioral oracle still required"
+        "static source/target inspection; detailed behavioral oracle still required",
+        "Original Node source effectResources.list() returns fx.shield/fx.heal; productionSkillFragment rejects both effect IDs and wand.aegis/wand.mend aliases; gesture-lab currentEffect is reference path."
       ],
       "tests": [
         "tests/combat-resolver.mjs"
       ],
-      "execution": "NOT-RUN"
+      "execution": "ORIGINAL SOURCE EXECUTED / PRODUCTION REJECTS; REFERENCE FX PRESENTATION NOT AUDITED"
     },
     {
       "id": "authority:movement-cancel",
@@ -1204,6 +1217,202 @@
         "tests/shared-runtime/authority.cpp"
       ],
       "execution": "PINNED SOURCE JS / NATIVE-WASM DIRECT FIXTURE PASS 48811613967"
+    },
+    {
+      "id": "authority:source-save-import",
+      "source": [
+        "src/core/entity-stats.js#migrateStatsSave",
+        "src/core/entity-stats.js#createCyclePlayerStats",
+        "src/core/entity-stats.js#checkpointPlayerStats",
+        "src/entities/character/training-weapons.js#migrateTrialWeaponSave",
+        "src/entities/character/training-weapons.js#quarantineWorldTestWeapons",
+        "src/gameplay/gameplay.part.js#fresh"
+      ],
+      "originalEntry": "original saved attributes/vitals/mastery and inventory migration",
+      "observable": "source JSON legacy fields and trial-weapon migrations, unknown fields/quarantine",
+      "target": [
+        "game/persistence/session_save.cpp"
+      ],
+      "wiring": "optional canonical SBPROFILE1 and SBWEAPONS1; original JSON migration not implemented",
+      "status": "MISSING",
+      "evidence": [
+        "source entry functions read; gameplay invokes weapon migrations at startup; canonical predecessor compatibility is not original JSON migration"
+      ],
+      "tests": [
+        "tests/shared-runtime/authority.cpp"
+      ],
+      "execution": "STATIC SOURCE/SHARED AUDIT"
+    },
+    {
+      "id": "authority:durable-transfer",
+      "source": [
+        "src/core/shared-items.js#trade",
+        "src/core/shared-items.js#createItemRuntime",
+        "src/core/serneld-content.js#createSerneldItems"
+      ],
+      "originalEntry": "original createFor / trade / transfer / pickup and acquisition",
+      "observable": "unique record identity across holders and location changes; stock, price and atomic receipt",
+      "target": [
+        "game/items/ledger.cpp"
+      ],
+      "wiring": "shared lot transactions only; trusted durable creation not production acquisition",
+      "status": "MISSING",
+      "evidence": [
+        "Ledger::trade transfers lots, durable map has no transfer/trade/drop path"
+      ],
+      "tests": [],
+      "execution": "STATIC SOURCE/SHARED AUDIT"
+    },
+    {
+      "id": "authority:durable-reservation",
+      "source": [
+        "src/core/shared-items.js#reserve",
+        "src/core/shared-items.js#equip",
+        "src/core/shared-items.js#equipSingleDefinition"
+      ],
+      "originalEntry": "source allocation reserve / locked / release and settlement",
+      "observable": "reserved target cannot equip; single equip rejects reserved outgoing hand; source inventory/storage/market locations",
+      "target": [
+        "game/items/ledger.cpp"
+      ],
+      "wiring": "durable owner/slot checks present, reservation and location contracts missing",
+      "status": "MISSING",
+      "evidence": [
+        "source equip lines 273-274 and equipSingleDefinition 655-677 explicitly check locked records; shared durable map has no reservation subsystem"
+      ],
+      "tests": [],
+      "execution": "STATIC SOURCE/SHARED AUDIT"
+    },
+    {
+      "id": "authority:weapon-context",
+      "source": [
+        "src/gameplay/gameplay.part.js#Combat.weapon",
+        "src/gameplay/gameplay.part.js#worldEquipment",
+        "src/entities/character/gesture-lab.js#context"
+      ],
+      "originalEntry": "actual equipped instance -> Combat.weapon / authoredContext / skill library binding",
+      "observable": "wear100 fallback, primary hand selection, exactly one preferred hand for authored context; instance ID; stance/mesh compatibility",
+      "target": [
+        "game/combat/encounter.cpp"
+      ],
+      "wiring": "source instance power/reach and single preferred wand key in current subset; all other authored handlers and host gear UI remain open",
+      "status": "PARTIAL",
+      "evidence": [
+        "original worldEquipment checks one live hand, model whitelist and preferred slot; current shared registered authored catalog only Nova/Thunder",
+        "62779ae direct source-derived gear and release authority fixture passed both Native and WASM, canonical replay parity."
+      ],
+      "tests": [
+        "tests/shared-runtime/source-player-profile-oracle.mjs",
+        "tests/shared-runtime/authority.cpp"
+      ],
+      "execution": "DIRECT NATIVE-WASM PASS / SUBSET"
+    },
+    {
+      "id": "authority:paid-completion",
+      "source": [
+        "src/core/skill-runner.js#createPaidRunner",
+        "src/core/skill-cycle.js#createSkillCycle",
+        "src/entities/character/lab-combatant.js"
+      ],
+      "originalEntry": "paid runner completion and onRelease callback",
+      "observable": "unreleased reservation refund only when callback exists; cycle cursor advances once at first committed release; field enemy runner supplies callback",
+      "target": [
+        "game/combat/encounter.cpp"
+      ],
+      "wiring": "normal custom completion remains; callback-mode completion and cycle cursor missing",
+      "status": "MISSING",
+      "evidence": [
+        "source createPaidRunner onComplete conditional refund; cycle cast installs onRelease; field lab-combatant runner installs callback"
+      ],
+      "tests": [
+        "tests/skill-cycle.mjs",
+        "tests/paid-combat-runtime.mjs"
+      ],
+      "execution": "STATIC SOURCE/SHARED AUDIT"
+    },
+    {
+      "id": "action:deferred-stage",
+      "source": [
+        "src/core/skill-runner.js#completeStage",
+        "src/core/combat-actions.js#createAuthoredContactHandler",
+        "src/entities/character/gesture-lab.js"
+      ],
+      "originalEntry": "authored stage clip/contact/explicit release then completeStage",
+      "observable": "receipt issued before delayed contact, active-window authority, hit stop and clip completion, stale cancellation rejection",
+      "target": [
+        "game/combat/encounter.cpp"
+      ],
+      "wiring": "schedule uses fixed release tick for reachable fragments, no independent full clip executor",
+      "status": "PARTIAL",
+      "evidence": [
+        "source runner completeStage resumes clock after actual clip; gesture-lab invokes contact windows and onExternalComplete; release mask alone does not migrate deferred callbacks"
+      ],
+      "tests": [
+        "tests/paid-combat-runtime.mjs"
+      ],
+      "execution": "STATIC SOURCE/SHARED AUDIT"
+    },
+    {
+      "id": "action:basic-attack",
+      "source": [
+        "src/gameplay/gameplay.part.js#Combat.attack",
+        "src/core/skill-runner.js#startBasic",
+        "src/core/skill-fragments.js#basicFragmentForWeapon"
+      ],
+      "originalEntry": "neutral attack input -> source authored basic or ordinary swing",
+      "observable": "authored zero-cost basic, neutral fallback, alternating/selected hand and rate, queued attack",
+      "target": [
+        "game/combat/encounter.cpp"
+      ],
+      "wiring": "legacy preview single thrust is not source basic attack",
+      "status": "MISSING",
+      "evidence": [
+        "source Combat.attack selects basic fragment for one compatible weapon, otherwise ordinary swing based on instance rate; C++ only explicit skill commands"
+      ],
+      "tests": [],
+      "execution": "STATIC SOURCE/SHARED AUDIT"
+    },
+    {
+      "id": "authority:enemy-paid-runner",
+      "source": [
+        "src/entities/character/lab-combatant.js",
+        "src/core/skill-runner.js#createResourceActionRunner",
+        "src/core/serneld-content.js#serneldCombatActions"
+      ],
+      "originalEntry": "field opponent equipment/rank AI -> action plan -> paid runner",
+      "observable": "opponent mana, stamina, actual equipment stats, release completion and interruption",
+      "target": [
+        "game/combat/encounter.cpp"
+      ],
+      "wiring": "fixed opponent contact/cooldown without source paid resource authority",
+      "status": "MISSING",
+      "evidence": [
+        "source lab-combatant line99 uses createResourceActionRunner and field onRelease callback; current shared EncounterEnemyState contains health and schedule only"
+      ],
+      "tests": [],
+      "execution": "STATIC SOURCE/SHARED AUDIT"
+    },
+    {
+      "id": "authority:opt-in-policies",
+      "source": [
+        "src/core/combat-actions.js#createMomentumLedger",
+        "src/core/combat-actions.js#createStatusEffectLedger",
+        "src/core/combat-numbers.js#resolveDamage"
+      ],
+      "originalEntry": "approval-gated gain/status/critical policy",
+      "observable": "no default gain or status; critical only when explicitly enabled; local damage policy may modify result",
+      "target": [
+        "game/combat/numbers.cpp"
+      ],
+      "wiring": "identity damage source subset, do not introduce unapproved status/gain/critical rules",
+      "status": "PARTIAL",
+      "evidence": [
+        "original Node unconfigured momentum ledger accepts successful hit with gain0; unconfigured status returns null; source resolveDamage critical requires modifiers.critical===true"
+      ],
+      "tests": [
+        "tests/combat-numbers.mjs"
+      ],
+      "execution": "ORIGINAL DEFAULT POLICY EXECUTED / LIVE OPT-IN WIRING NOT AUDITED"
     }
   ],
   "sharedToOriginal": [
@@ -1249,7 +1458,7 @@
         "authority:stats",
         "authority:mana-recovery"
       ],
-      "disposition": "default profile only; corrected candidate mana hold"
+      "disposition": "source-derived player effective maxima and mana clock; fixed-point projection verified; original JSON migration open"
     },
     {
       "target": "game/combat/numbers.cpp",
@@ -1287,7 +1496,7 @@
         "world:loot",
         "authority:equipment"
       ],
-      "disposition": "shared ledger, preview reward, not complete equipment"
+      "disposition": "shared lot and unique durable record ownership; preview reward and trusted weapon creation, no complete durable acquisition or reservation"
     },
     {
       "target": "content/worlds/prepare-encounter.mjs",
@@ -1323,21 +1532,50 @@
       "disposition": "effective source fixed-point profile and optional canonical save; original JSON migration and production progression wiring remain separate"
     },
     {
-      "shared": [
-        "game/items/ledger.hpp",
-        "game/items/ledger.cpp",
-        "game/application/session.hpp",
-        "game/combat/encounter.cpp",
-        "game/persistence/session_save.cpp"
+      "target": "game/items/ledger.hpp / game/items/ledger.cpp::register_weapon / equip_weapon / equip_single_weapon",
+      "sourceRows": [
+        "authority:equipment",
+        "authority:weapon-context",
+        "authority:durable-transfer",
+        "authority:durable-reservation"
       ],
-      "original": [
-        "src/core/shared-items.js",
-        "src/gameplay/gameplay.part.js",
-        "src/core/combat-actions.js",
-        "src/core/combat-resolver.js",
-        "src/core/skill-runner.js"
+      "disposition": "unique durable ownership/equip subset; trusted import only, no transfer/reservation"
+    },
+    {
+      "target": "game/application/session.hpp::register_weapon / equip_weapon / equip_single_weapon / unequip_weapon",
+      "sourceRows": [
+        "authority:equipment",
+        "authority:weapon-context",
+        "authority:source-save-import"
       ],
-      "scope": "Unique weapon ownership/instance and release authority for reachable thrust/Nova/Thunder; actual source records and resolver oracles, pending candidate CI; remaining acquisition, source reservation, delayed events, full catalog and cycle."
+      "disposition": "trusted creation, player/tick validated selection; no host ABI or original JSON importer"
+    },
+    {
+      "target": "game/combat/encounter.cpp::combat_weapon / valid_cast_weapon",
+      "sourceRows": [
+        "authority:weapon-context",
+        "authority:equipment",
+        "action:basic-attack"
+      ],
+      "disposition": "procedural snapshot and one-hand wand admission; not source neutral attacks"
+    },
+    {
+      "target": "game/combat/encounter.cpp::released_mask / unreleased_mana / cancel_cast_after_release",
+      "sourceRows": [
+        "authority:payment",
+        "authority:paid-completion",
+        "action:deferred-stage"
+      ],
+      "disposition": "actual release accounting/cancel refund; no cycle/deferred source completion"
+    },
+    {
+      "target": "game/persistence/session_save.cpp::SBWEAPONS1 / SBCASTWEAPON1 / SBRELEASE1",
+      "sourceRows": [
+        "authority:equipment",
+        "authority:payment",
+        "authority:source-save-import"
+      ],
+      "disposition": "canonical optional extensions; historical implicit mask retained; source JSON migration open"
     }
   ]
 }
