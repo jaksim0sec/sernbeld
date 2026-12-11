@@ -698,17 +698,20 @@
     {
       "id": "authority:equipment",
       "source": [
-        "src/core/inventory.js"
+        "src/core/shared-items.js#createItemRuntime",
+        "src/core/inventory.js",
+        "src/gameplay/gameplay.part.js#Combat.weapon"
       ],
-      "originalEntry": "equipped item and authoredContext",
-      "observable": "owned equipment eligibility, source gear stats and equipment change",
+      "originalEntry": "Inventory=createItemRuntime(Save,()=>ITEMS,GameEvents); equipSingleDefinition / equipDefinition / equipped / Combat.weapon / authoredContext",
+      "observable": "Owned unique durable record with per-instance stats and wear; equipped slot ownership and reservation checks; equipSingleDefinition clears both hand slots; wear 100 rejected on equip and Combat.weapon falls back to FISTS; authored context filters worn-out items",
       "target": [
         "game/combat/encounter.hpp"
       ],
       "wiring": "immutable preview equipment",
       "status": "PARTIAL",
       "evidence": [
-        "static source/target inspection; detailed behavioral oracle still required"
+        "static source/target inspection; detailed behavioral oracle still required",
+        "Original gameplay 5112, 7728, 9831 and shared-items 71-113, 655-678 inspected in exact extracted baseline source. Legacy inventory.js alone is not the live equipment authority. No equipment restoration or behavioral test claimed."
       ],
       "tests": [
         "tests/training-weapons.mjs"
@@ -1156,13 +1159,14 @@
       "wiring": "candidate removes ground-only combat eligibility/contact restriction and forwards existing jump input, keeps loot ground gate",
       "status": "PARTIAL",
       "evidence": [
-        "Source actual Combat adapter/runner in air accepts and releases 4/3 MP. Exact baseline WASM rejects midair cast, suppresses jump during cast. Original capsule oracle hits test grounded actor at known baseline air roots; actual candidate Session gate pending."
+        "Source actual Combat adapter/runner in air accepts and releases 4/3 MP. Exact baseline WASM rejects midair cast, suppresses jump during cast. Original capsule oracle hits test grounded actor at known baseline air roots; actual candidate Session gate pending.",
+        "41ae042 CI 48807673459 source-resource-cast-oracle step SUCCESS; authority current observation: Actual packaged smithy ascent descent and predecessor save migration in_progress. Job snapshot: v10-kit-candidate=success, authority=in_progress, android-authority-emulator=in_progress, parity=success, collision-conformance=success, android-arm64=success, trace=success, android-authority-preview=in_progress. Portable physics lab 48807673460 SUCCESS."
       ],
       "tests": [
         "tests/shared-runtime/source-resource-cast-oracle.mjs",
         "tests/shared-runtime/authority.cpp"
       ],
-      "execution": "SOURCE-ADAPTER / BASELINE-WASM RED; CANDIDATE NOT-RUN"
+      "execution": "SOURCE-ADAPTER / BASELINE-WASM RED; CANDIDATE SOURCE ORACLE PASS / SEE CI CHECKPOINT"
     }
   ],
   "sharedToOriginal": [
