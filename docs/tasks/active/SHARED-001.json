@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "Second mobile acceptance FAILED: severe lag and stairs blocked. Exact c859133 WASM reproduces smithy 3 lanes stuck z=6.8285. Local analytic tread/floor + lower entry landing experiment passes all lanes; duplicate overlay fails. Implement source-derived stair primitive/entry correction with matching geometry, stable feature identities/save compatibility, all stair runs up/down and real browser walking gates. Source graphics profile now wired to vegetation/rocks/shadow (syntax only), verify actual offline and matched performance, address remaining town workload. No new user test until demonstrated defects clear."
+  "next": "Graphics profile CI 48763299830 all PASS but matched frame improvement unproven. V5 source-box ordinary collision and terrain-aware visible entry treads candidate, stable old mesh/highland features, explicit predecessor migration, smithy real ascent/descent gate integrated. Inspect new CI; correct demonstrated failures, verify all other authored stair runs and browser movement, active traversal saves and actual matched town/outer rendering performance. No HTML handoff until known defects clear."
 }

@@ -12,6 +12,15 @@ const [bx,by,bz]=meta.building.position,yaw=meta.building.yaw,dx=Math.sin(yaw),d
 const localZ=p=>(p[0]-bx)*dx+(p[2]-bz)*dz;
 const open=s=>openAuthority(factory,s,glb,{secret:[91,0]});
 const results=[];
+const oldRows=scene.split('\n'),wi=oldRows.findIndex(r=>r.startsWith('SBWALKBOX1 '));
+assert(wi>0);const [,oldId,count]=oldRows[wi].split(' ');assert.equal(oldId,meta.walkBoxes.previousIdentity);
+oldRows.splice(wi,1+Number(count));oldRows[0]=oldRows[0].replace(meta.identity,oldId);
+const previousScene=oldRows.join('\n');
+const previous=await open(previousScene);let previousSave;
+try{for(let i=0;i<30;i++)previous.step(1,0);for(let i=0;i<90;i++)previous.step(0,0);previousSave=previous.save();}finally{previous.close();}
+const migrated=await open(scene);
+try{assert(migrated.restore(previousSave));assert.equal(migrated.save(),previousSave.replace(oldId,meta.identity));assert(migrated.restore(migrated.save()));}finally{migrated.close();}
+console.log('PASS explicit v5 predecessor canonical migration');
 for(const lateral of [0,-.8,.8]){
  const x=bx+dx*8+cx*lateral,z=bz+dz*8-dx*lateral,rows=scene.split('\n');
  rows[4+meta.water.length]=[Math.round(x*1000),Math.round(z*1000),0,1].join(' ');
@@ -31,8 +40,12 @@ for(const lateral of [0,-.8,.8]){
    end=canonical.step(-dx,dz);if(i%10===0)trace.push([i,localZ(end),end[1],end[8],end[12]]);
    if(localZ(end)<3.1&&end[1]>=by+.25&&end[8]&&!end[10]&&!end[12]){arrived=true;break;}
   }
-  results.push({lateral,arrived,start,end,localZ:localZ(end),trace});
+  let descended=false;
+  if(arrived){const checkpoint=canonical.save(),p=canonical.state();assert(canonical.restore(checkpoint));assert.deepEqual(canonical.state(),p);assert.equal(canonical.save(),checkpoint);
+   for(let i=0;i<180;i++){end=canonical.step(dx,-dz);if(localZ(end)>7.7&&end[8]&&!end[10]&&!end[12]){descended=true;break;}}
+  }
+  results.push({lateral,arrived,descended,start,end,localZ:localZ(end),trace});
  }finally{canonical.close();}
 }
 console.log('SMITHY_APPROACH_TRAVERSAL',JSON.stringify(results));
-if(!process.argv.includes('--diagnose'))assert(results.every(r=>r.arrived),'All three actual smithy approach lanes must reach the upper entrance by ordinary walking, without jump or climb');
+if(!process.argv.includes('--diagnose'))assert(results.every(r=>r.arrived&&r.descended),'All three actual smithy approach lanes must reach the upper entrance by ordinary walking, without jump or climb');

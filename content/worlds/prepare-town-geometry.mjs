@@ -138,7 +138,7 @@ async function generateTown(ground,origin,limit,create=generator){
   const p=g.attributes.position,ix=g.index,triangles=[];
   for(let i=0;i<p.count;i++)assert(inside(p.getX(i),p.getZ(i)),'Authored collision outside region '+s.id);
   for(let i=0;i<(ix?.count??p.count);i+=3){const a=[];for(let k=0;k<3;k++){const j=ix?ix.getX(i+k):i+k;a.push([p.getX(j),p.getY(j),p.getZ(j)]);}triangles.push(a);}
-  g.dispose();return {id:s.id,policy:s.policy,triangles,contact:s.contactAnchor??null};
+  g.dispose();return {id:s.id,policy:s.policy,triangles,contact:s.contactAnchor??null,...(shape.type==='box'?{box:{size:shape.size,position:s.transform.position,rotation:s.transform.rotation,scale:s.transform.scale}}:{})};
  });
  const lights=visual.sourceLightSources.map(l=>({position:l.position.toArray(),color:l.color.toArray(),intensity:l.intensity,range:l.range,nightOnly:l.nightOnly}));
  visual.dispose();assert(meshes.length&&colliders.length);

@@ -78,7 +78,7 @@ bool Session::restore(const std::string& data) {
     std::uint64_t seed,secret,tick,revision,next;
     if(!(in>>version>>content>>seed>>secret>>tick>>revision>>next))return false;
     const bool economy_save=version=="SBSAVE6"||version=="SBSAVE7"||version=="SBSAVE8";
-    if((version!="SBSAVE1"&&version!="SBSAVE2"&&version!="SBSAVE3"&&version!="SBSAVE4"&&version!="SBSAVE5"&&!economy_save)||(scene_.economy.persistent()!=economy_save)||(scene_.full_region!=(version=="SBSAVE7"||version=="SBSAVE8"))||(scene_.outer_region!=(version=="SBSAVE8"))||content!=scene_.content||next<4||next>4097)return false;
+    if((version!="SBSAVE1"&&version!="SBSAVE2"&&version!="SBSAVE3"&&version!="SBSAVE4"&&version!="SBSAVE5"&&!economy_save)||(scene_.economy.persistent()!=economy_save)||(scene_.full_region!=(version=="SBSAVE7"||version=="SBSAVE8"))||(scene_.outer_region!=(version=="SBSAVE8"))||(content!=scene_.content&&(scene_.previous_content.empty()||content!=scene_.previous_content))||next<4||next>4097)return false;
     const auto xz=scene_.horizontal_limit_mm();
     Session candidate(scene_,seed,secret);
     candidate.tick_=tick;candidate.revision_=revision;candidate.next_id_=next;
@@ -268,6 +268,9 @@ bool Session::restore(const std::string& data) {
         if(version!="SBSAVE5"&&!economy_save){canonical.resize(canonical.rfind('\n',canonical.size()-2)+1);canonical.replace(0,7,version);}
         if(version!="SBSAVE5"&&!economy_save&&version!="SBSAVE4"){canonical.resize(canonical.rfind('\n',canonical.size()-2)+1);canonical.replace(0,7,version);}
         if(version=="SBSAVE2")canonical.erase(canonical.size()-3,2);
+        // A single explicit v5 predecessor is accepted after full canonical
+        // state and traversal validation. New saves use the new identity.
+        if(content!=scene_.content)canonical.replace(8,scene_.content.size(),content);
         if(canonical!=data)return false;
     }
     if(scene_.bounded&&!scene_.outer_region){

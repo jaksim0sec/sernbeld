@@ -56,6 +56,16 @@ export async function openTownSurfaces(T,content,checked,renderer,extraContent=[
    const mesh=new T.Mesh(geo,MT.stone);mesh.castShadow=r.castShadow;mesh.receiveShadow=r.receiveShadow;mesh.matrixAutoUpdate=false;
    mesh.onBeforeRender=(_r,_s,c)=>{if(c===camera)groundingDraws++;};grounding.add(mesh);groundingMeshes++;
   }
+  // The extra entry treads use the same source stone surface and their
+  // exact authority dimensions. Original geometry is never displaced.
+  for(const b of meta.walkBoxes?.added??[]){
+   const geo=new T.BoxGeometry(b.hx*2,b.top-b.bottom,b.hz*2);
+   const colors=new Float32Array(geo.attributes.position.count*3).fill(1);
+   geo.setAttribute('color',new T.BufferAttribute(colors,3));
+   const mesh=new T.Mesh(geo,MT.stone);mesh.position.set(b.x,(b.bottom+b.top)/2,b.z);mesh.rotation.y=Math.atan2(b.s,b.c);
+   mesh.castShadow=true;mesh.receiveShadow=true;mesh.updateMatrix();mesh.matrixAutoUpdate=false;
+   mesh.name=b.id;grounding.add(mesh);
+  }
   scene.add(grounding);
  }
  function emission(material,key){if(key==='glass'||key==='lamp')material.emissiveIntensity=nightGain;}

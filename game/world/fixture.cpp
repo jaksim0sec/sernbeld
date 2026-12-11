@@ -283,6 +283,35 @@ bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
                         if(!(in>>extension))return fail(__LINE__);
                     }
                 }
+                if(extension=="SBWALKBOX1"){
+                    unsigned count=0;std::set<std::uint32_t> ids;
+                    if(!s.outer_region||!(in>>s.previous_content>>count)||s.previous_content.size()!=64||s.previous_content==s.content||
+                       s.previous_content.find_first_not_of("0123456789abcdef")!=std::string::npos||!count||count>2000)return fail(__LINE__);
+                    for(const auto& p:s.highland_primitives)ids.insert(p.source);
+                    for(const auto& src:s.mesh.sources)ids.insert(src.id);
+                    for(unsigned i=0;i<count;++i){
+                        HighlandPrimitive p;std::uint32_t mesh=0;p.walking_only=true;
+                        if(!(in>>p.source>>mesh>>p.x>>p.z>>p.hx>>p.hz>>p.c>>p.s>>p.bottom>>p.top)||
+                           p.source<900000||p.source>=1000000||!ids.insert(p.source).second)return fail(__LINE__);
+                        for(double v:{p.x,p.z,p.hx,p.hz,p.c,p.s,p.bottom,p.top})if(!std::isfinite(v))return fail(__LINE__);
+                        if(p.hx<=0||p.hz<=0||p.hx>60||p.hz>60||p.bottom>=p.top||p.bottom<-1000||p.top>1000||
+                           std::abs(p.c*p.c+p.s*p.s-1)>1e-12||std::abs(p.x)+std::hypot(p.hx,p.hz)>1280||std::abs(p.z)+std::hypot(p.hx,p.hz)>1280)return fail(__LINE__);
+                        if(mesh){
+                            const auto it=std::find_if(s.mesh.sources.begin(),s.mesh.sources.end(),[&](const auto& a){return a.id==mesh;});
+                            if(it==s.mesh.sources.end()||!it->closed||!it->support||it->faces.size()!=12||!s.walking_mesh_sources.insert(mesh).second)return fail(__LINE__);
+                            // Validate every registered original face vertex against
+                            // the authored box, allowing only mm export quantization.
+                            for(auto fi:it->faces)for(const auto& v:s.mesh.faces[fi].points){
+                                const double dx=v[0]-p.x,dz=v[2]-p.z;
+                                if(std::abs(std::abs(dx*p.c-dz*p.s)-p.hx)>.002||
+                                   std::abs(std::abs(dx*p.s+dz*p.c)-p.hz)>.002||
+                                   std::min(std::abs(v[1]-p.bottom),std::abs(v[1]-p.top))>.002)return fail(__LINE__);
+                            }
+                        }else if(p.top-p.bottom>8||p.hz>.5)return fail(__LINE__);
+                        s.highland_primitives.push_back(p);
+                    }
+                    if(!(in>>extension))return fail(__LINE__);
+                }
                 if(extension!="SBROCK1"||!(in>>variants>>count)||!variants||variants>4||!count||count>10000)return fail(__LINE__);
                 std::vector<RockPrototype> prototypes(variants);std::vector<RockInstance> rocks(count);
                 for(auto& proto:prototypes){

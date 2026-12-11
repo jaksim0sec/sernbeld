@@ -124,9 +124,17 @@ const transform=(p,angle=0,offset=[0,0,0])=>{const x=offset[0]+Math.cos(angle)*p
 function box(at,sz,source){const [x,y,z]=at,[w,h,d]=sz,A=[x-w/2,y-h/2,z-d/2],B=[x+w/2,y-h/2,z-d/2],C=[x+w/2,y-h/2,z+d/2],D=[x-w/2,y-h/2,z+d/2],E=[A[0],y+h/2,A[2]],F=[B[0],y+h/2,B[2]],G=[C[0],y+h/2,C[2]],H=[D[0],y+h/2,D[2]];
  for(const q of [[E,H,G,F],[A,B,C,D],[A,E,F,B],[D,C,G,H],[A,D,H,E],[B,F,G,C]]){const p=q.map(v=>transform(v));face(p[0],p[1],p[2],source);face(p[0],p[2],p[3],source);}}
 let source=1;
-for(const [,at,sz] of auth.boxes)box(at,sz,source++);
+const walkBoxes=[],stairRuns=new Map();
+function walkBox(id,mesh,position,size,angle,run=null){
+ const [x,y,z]=position,[w,h,d]=size;
+ const row={id,mesh,x,z,hx:w/2,hz:d/2,c:Math.cos(angle),s:Math.sin(angle),bottom:y-h/2,top:y+h/2};
+ walkBoxes.push(row);
+ if(run){if(!stairRuns.has(run))stairRuns.set(run,[]);stairRuns.get(run).push(row);}
+ return row;
+}
+for(const [id,at,sz] of auth.boxes){if(id==='floor'||id==='step')walkBox('smithy_01-'+id,source,transform(at),sz,yaw);box(at,sz,source++);}
 const groundingBoxes=[];
-const groundingBox=(id,at,size)=>{groundingBoxes.push({id:'v14-smithy_01-'+id,position:transform(at),size});box(at,size,source++);};
+const groundingBox=(id,at,size)=>{groundingBoxes.push({id:'v14-smithy_01-'+id,position:transform(at),size});if(id.startsWith('asset-approach-'))walkBox('smithy_01-'+id,source,transform(at),size,yaw,'smithy_01-asset-approach');box(at,size,source++);};
 const skirt=baseY-Math.min(frontH,...samples);
 if(skirt>.025)groundingBox('foundation-underfill',[0,-skirt/2,0],[8.8,skirt,6.3]);
 const drop=baseY+.15-frontH;if(drop>.20){const n=Math.min(10,Math.ceil(drop/.17));for(let i=0;i<n;i++){const h=drop*(n-i)/n;groundingBox('asset-approach-'+i,[0,frontH-baseY+h/2,3.6+.16+i*.32],[3.8,h,.32]);}}
@@ -150,6 +158,10 @@ for(const roof of auth.roofs){const w=roof.width/2;
  }source++;}
 const townData=town?await townGeometry(d.sample,origin,end):null;
 if(townData)for(const c of townData.colliders){
+ const run=c.id.match(/^(.*-(?:guild-step|step|asset-approach))-\d+$/)?.[1];
+ // Match the original box support for authored steps only. Other source
+ // meshes, including building bodies, retain their previous collision.
+ if(run&&c.box&&c.policy.support!==false){const {position,size,rotation,scale}=c.box;assert(Math.abs(rotation[0])+Math.abs(rotation[2])<1e-8&&scale.every(v=>v>0),'Source stair orientation '+c.id);walkBox(c.id,source,position,size.map((v,i)=>v*scale[i]),rotation[1],run);}
  for(const [a,b,c1] of c.triangles)face(a,b,c1,source,c.policy.support!==false,c.policy.climb!=='none');source++;
 }
 const sourceGLB=readFileSync(new URL('blacksmith.glb',base));
@@ -403,13 +415,39 @@ if(town){
  push(o.islands.length);for(const i of o.islands)push(i.x,i.z,i.r,i.h);
  push(o.edit.length);for(const e of o.edit)push(...e);
  const sourceText=outLines.join('\n')+'\n';writeFileSync(new URL('outer-source.txt',regionOut),sourceText);
- const outerId=hash(roofId+'\n'+hash(sourceText)),outerRows=roofRows.slice();
+ const previousOuterId=hash(roofId+'\n'+hash(sourceText)),outerRows=roofRows.slice();
+ // Terrain-aware lower entry treads, registered in the same authority and
+ // rendered from these exact boxes. Preserve all original faces and indices.
+ const added=[],runs=[];
+ for(const [id,steps] of stairRuns){
+  steps.sort((a,b)=>b.top-a.top);const lowest=steps.at(-1),high=steps[0];
+  const out=[lowest.s,lowest.c],side=[lowest.c,-lowest.s];
+  if(steps.length>1)assert((lowest.x-high.x)*out[0]+(lowest.z-high.z)*out[1]>0,'Stair outward direction '+id);
+  let prev=lowest;
+  for(let i=0;i<8;i++){
+   const reach=prev.hz+.35+.04;
+   const approach=[-.8,0,.8].map(f=>d.sample(prev.x+out[0]*reach+side[0]*prev.hx*f,prev.z+out[1]*reach+side[1]*prev.hx*f));
+   if(prev.top-Math.min(...approach)<=.40)break;
+   const hz=.16,x=prev.x+out[0]*(prev.hz+hz),z=prev.z+out[1]*(prev.hz+hz),top=prev.top-.25;
+   const ground=[];for(const u of [-1,0,1])for(const v of [-1,0,1])ground.push(d.sample(x+side[0]*prev.hx*u+out[0]*hz*v,z+side[1]*prev.hx*u+out[1]*hz*v));
+   const bottom=Math.min(top-.05,...ground)-.05;
+   const row={id:id+'-entry-'+i,mesh:0,x,z,hx:lowest.hx,hz,c:lowest.c,s:lowest.s,bottom,top};
+   added.push(row);walkBoxes.push(row);prev=row;
+  }
+  runs.push({id,steps:steps.map(r=>r.id),entry:prev.id});
+ }
+ const walkRows=walkBoxes.map((b,i)=>[900000+i,b.mesh,b.x,b.z,b.hx,b.hz,b.c,b.s,b.bottom,b.top].join(' '));
+ assert(walkRows.length>0&&walkRows.length<=2000);
+ const extension=['SBWALKBOX1 '+previousOuterId+' '+walkRows.length,...walkRows];
+ const walkHash=hash(extension.join('\n')),outerId=hash(previousOuterId+'\n'+walkHash);
+ outerRows.splice(outerRows.findIndex(r=>r.startsWith('SBROCK1 ')),0,...extension);
  outerRows[0]=['SBSCENE14',outerId,glb.length,0].join(' ');
+ console.log('SOURCE_WALK_BOXES',JSON.stringify({boxes:walkBoxes.length,added:added.length,runs:runs.length,previousOuterId,outerId}));
  assert.equal(regionWater.length,1);outerRows[4]=[-1500000,-1500000,1500000,1500000,0].join(' ');
  assert.equal(outerRows.pop(),'');const outerScene=outerRows.join('\n')+'\n'+sourceText;
  assert(Buffer.byteLength(outerScene)<16*1024*1024,'exact outer source exceeds host cap');
  writeFileSync(new URL('outer-scene.txt',regionOut),outerScene);
- const exactOuterMeta={...rockMeta,...highlandMeta,version:14,identity:outerId,baseIdentity:roofId,highland:highlandMeta,roof:roofMeta,water:[[-1500000,-1500000,1500000,1500000,0]],outer:{bound:1500,sourceSha256:hash(sourceText),sourceBytes:Buffer.byteLength(sourceText),candidateOnly:true}};
+ const exactOuterMeta={...rockMeta,...highlandMeta,version:14,identity:outerId,baseIdentity:roofId,highland:highlandMeta,roof:roofMeta,water:[[-1500000,-1500000,1500000,1500000,0]],walkBoxes:{previousIdentity:previousOuterId,sha256:walkHash,boxes:walkBoxes,added,runs},outer:{bound:1500,sourceSha256:hash(sourceText),sourceBytes:Buffer.byteLength(sourceText),candidateOnly:true}};
  const ranked=probes.map(([i,j,u,v,y])=>{const k=j*outerN+i,a=outer[k],b=outer[k+1],cc=outer[k+outerN],dd=outer[k+outerN+1],actual=(u+v<=1?a+(b-a)*u+(cc-a)*v:dd+(cc-dd)*(1-u)+(b-dd)*(1-v))/1000;return {x:(i+u)*c-outerHalf,z:(j+v)*c-outerHalf,y,actual,error:Math.abs(actual-y)};}).sort((a,b)=>b.error-a.error);
  const oracle=ranked.map(q=>[q.x,q.z,q.y]);
  // Dense independent seam probes and both sides of the sea-depth thresholds.

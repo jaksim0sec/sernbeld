@@ -506,7 +506,7 @@ std::optional<TraversalPrimitive> traversal_box(const Scene& s,std::uint32_t fea
         return TraversalPrimitive{b,(b.x0+b.x1)/2,(b.z0+b.z1)/2,(b.x1-b.x0)/2,(b.z1-b.z0)/2,1,0,false,box.climbable,false};
     }
     const auto& o=s.highland_primitives[index-s.boxes.size()-1];
-    return TraversalPrimitive{{o.x-o.hx,o.bottom,o.z-o.hz,o.x+o.hx,o.top,o.z+o.hz},o.x,o.z,o.hx,o.hz,o.c,o.s,o.cylinder,!o.cylinder||o.hx>=.3,true};
+    return TraversalPrimitive{{o.x-o.hx,o.bottom,o.z-o.hz,o.x+o.hx,o.top,o.z+o.hz},o.x,o.z,o.hx,o.hz,o.c,o.s,o.cylinder,!o.walking_only&&(!o.cylinder||o.hx>=.3),true};
 }
 std::uint32_t primitive_feature(std::size_t i){return box_traversal_flag|std::uint32_t(i+1);}
 std::array<double,2> primitive_local(const TraversalPrimitive& b,double x,double z){

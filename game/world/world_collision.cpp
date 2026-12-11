@@ -293,11 +293,11 @@ std::vector<Contact> contacts(const Scene& s,double x,double z,double y,double r
     const Bounds3 body{x-radius,y+.002,z-radius,x+radius,y+height-.002,z+radius};
     std::vector<char> inner(s.mesh.sources.size(),0);
     for(auto k:s.mesh.source_candidates(body)){
-        if(!intersects(s.mesh.sources[k].bounds,body))continue;
+        if(s.walking_mesh_sources.count(s.mesh.sources[k].id)||!intersects(s.mesh.sources[k].bounds,body))continue;
         if(auto c=interior(s,k,x,z,y,radius,height)){inner[k]=1;out.push_back(*c);}
     }
     each_face(s,body,false,[&](std::int32_t i,std::size_t k){
-        if(inner[k])return;const auto& f=s.mesh.face(i);const auto& src=s.mesh.source_at(k);
+        if(inner[k]||s.walking_mesh_sources.count(s.mesh.sources[k].id))return;const auto& f=s.mesh.face(i);const auto& src=s.mesh.source_at(k);
         if(f.bounds[4]<=y+.002||f.bounds[1]>=y+height-.002)return;
         if(from&&leaving_closed_side(src,f,from[0],from[1],x-from[0],z-from[1]))return;
         if(src.support&&f.normal[1]>1e-9){const auto py=plane_y(f,x,z);if((py&&y>=*py-.004)||connected_walk_face(s,k,i,x,z,y,radius))return;}
@@ -312,7 +312,7 @@ std::vector<Contact> boundary_sweep(const Scene& s,double x,double z,double y,do
     std::vector<Contact> hits;
     const Bounds3 b{std::min(x,x+dx)-radius,y+.002,std::min(z,z+dz)-radius,std::max(x,x+dx)+radius,y+height-.002,std::max(z,z+dz)+radius};
     for(auto k:s.mesh.source_candidates(b)){
-        const auto& src=s.mesh.source_at(k);if(!intersects(src.bounds,b))continue;
+        const auto& src=s.mesh.source_at(k);if(s.walking_mesh_sources.count(src.id)||!intersects(src.bounds,b))continue;
         if(auto prior=interior(s,k,x,z,y,radius,height)){
             auto end=interior(s,k,x+dx,z+dz,y,radius,height),middle=interior(s,k,x+dx/2,z+dz/2,y,radius,height);
             // Only short decreasing-depth steps can recover an invalid interior position.
@@ -412,7 +412,7 @@ double ceiling(const Scene& s,double x,double z,double y,double target,double ra
     const double from=y+height-.002,to=target+height;std::optional<double> mesh;
     each_face(s,{x-radius,from,z-radius,x+radius,to,z+radius},false,[&](std::int32_t i,std::size_t k){
         const auto& f=s.mesh.face(i);
-        if(s.mesh.sources[k].support?f.normal[1]>=-1e-9:std::abs(f.normal[1])<1e-9)return;
+        if(s.walking_mesh_sources.count(s.mesh.sources[k].id)||(s.mesh.sources[k].support?f.normal[1]>=-1e-9:std::abs(f.normal[1])<1e-9))return;
         auto poly=clip_y(verts(f),from,true);
         double lo=std::max(from,f.bounds[1]),hi=std::min(mesh?*mesh:to,f.bounds[4]);
         if(hi<lo||!disk_point(clip_y(poly,hi,false),x,z,radius))return;
