@@ -289,7 +289,11 @@ void Session::encounter_tick(){
     const auto* player=find(player_id);if(!player)return;
     if(c.player_start){
         const auto elapsed=tick_-(c.player_start-1);
-        if(!vitals_.alive()){
+        // Source Combat.update cancels an active runner on incompatible
+        // movement before dispatching its next stage. A skipped attack is
+        // not a paid release; the current reservation is still refundable.
+        if(!vitals_.alive()||movement_.swimming||movement_.sliding||
+           movement_.mantle.source||movement_.climb.source){
             unsigned remaining=0;for(const auto& s:c.plan.stages)if(s.at>=elapsed)remaining+=s.mana;
             vitals_.restore_mana(remaining*resource_unit);clear_cast();
         }else{

@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T5.1 mana clock restoration candidate: actual source JS paid/free/cancel traces and isolated exact-source native RED tick 73 / GREEN 480 ticks; new source oracle and actual Native/WASM Session trace gate integrated, CI pending. Verify candidate CI and correct failures. Initial bidirectional fragment/subsystem inventory recorded; complete remaining reachable-source audit and actual stats/gear/paid cancellation comparisons before dependent restoration. Preserve T2/legacy saves/rig; no M6 expansion."
+  "next": "SHARED-001/T5.1: fc13d4d source mana recovery clock PASS actual Native/WASM CI 48805143422, original Node vs exact baseline WASM RED tick 73 (88/160 mismatches), exact candidate component 480 source rows PASS. Second candidate restores pre-dispatch incompatible locomotion cancellation/refund; source six timelines and baseline packed WASM reproduce swim tick1 divergence, actual shared candidate CI pending. Verify candidate oracle, actual swim/session and prior gates, then complete inventory and remaining T5.1 stats/gear/paid release comparisons. Preserve T2/legacy saves/rig; no M6 expansion."
 }

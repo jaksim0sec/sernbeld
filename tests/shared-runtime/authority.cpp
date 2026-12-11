@@ -522,6 +522,41 @@ int main(int argc,char** argv) {
             mp>>std::ws;CHECK(mp.eof());
             std::cout<<"PASS original paid/free/cancelled mana clock / 480 component and 320 live Session ticks / save replay\n";
         }
+        // Test-only deep water at the original spawn exercises a real
+        // movement transition before the first paid release.
+        if(std::ifstream cancel(std::string(argv[1])+"/source-movement-cancel-vectors.txt");cancel.good()){
+            Scene submerged=field;
+            CHECK(!submerged.water.empty());
+            submerged.water.front().surface=40000;
+            submerged.encounter.opening=1000;
+            Session wet(submerged,42,91),replay(submerged,0,0);
+            SkillConfig cfg;cfg.count=2;cfg.mana=7;cfg.blocks[0]={1,50,1,4,3,0,0};cfg.blocks[1]={1,50,1,3,5,1,0};
+            CHECK(!wet.movement().swimming&&wet.start_aimed_skill(player_id,wet.tick(),cfg,{1000000,0,0,false}));
+            CHECK(wet.vitals().mana()==93*resource_unit);
+            unsigned count;CHECK(bool(cancel>>count)&&count==160);
+            for(unsigned i=1;i<=count;++i){
+                unsigned tick,wait;bool active;int expected;
+                CHECK(bool(cancel>>tick>>active>>expected>>wait)&&tick==i);
+                CHECK(wet.step({player_id,wet.tick(),0,0,false})==Result::accepted);
+                if(i==1){
+                    CHECK(wet.movement().swimming);
+                    const auto save=wet.save();CHECK(replay.restore(save)&&replay.save()==save);
+                }else{
+                    CHECK(replay.step({player_id,replay.tick(),0,0,false})==Result::accepted);
+                    CHECK(wet.save()==replay.save());
+                }
+                if(wet.vitals().mana()!=expected||bool(wet.encounter().player_start)!=active)
+                    std::cerr<<"movement cancellation divergence tick "<<i<<" mana "<<wet.vitals().mana()<<" expected "<<expected<<"\n";
+                CHECK(wet.vitals().mana()==expected&&bool(wet.encounter().player_start)==active);
+                std::stringstream ss;wet.vitals().write(ss);
+                if(!wet.vitals().pristine()){
+                    std::string tag;int hp,mp,momentum;unsigned hp_wait,mp_wait;
+                    CHECK(bool(ss>>tag>>hp>>mp>>momentum>>hp_wait>>mp_wait)&&tag=="SBVITAL1"&&mp_wait==wait);
+                }else CHECK(!wait);
+            }
+            cancel>>std::ws;CHECK(cancel.eof());
+            std::cout<<"PASS source movement cancellation / actual swim transition / refund and save replay\n";
+        }
         // Source dodge: exact committed resource and motion, mid-action
         // canonical replay, buffer/cooldown and actual incoming contact.
         {

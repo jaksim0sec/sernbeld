@@ -645,13 +645,15 @@
       "evidence": [
         "source runner traces: 77-tick paid cast",
         "baseline native first mismatch tick 73: 11170 vs 11160",
-        "local isolated native candidate 480 ticks pass; full Session and WASM not yet run"
+        "local isolated native candidate 480 ticks pass; full Session and WASM not yet run",
+        "Exact baseline artifact 16523184320: actual original Node source vs packed WASM 160 ticks, first mismatch 73, 88 mismatches; baseline wasm sha256 6d917688e3cf7f3462b6d4e9d2fffc6928a58cbe8f30ba27d5cb3a9a89492a6d",
+        "fc13d4d CI 48805143422 source oracle and actual Native/WASM authority fixture step PASS, including 320 Session ticks; integrated browser/emulator pending"
       ],
       "tests": [
         "tests/shared-runtime/source-resource-cast-oracle.mjs",
         "tests/shared-runtime/authority.cpp"
       ],
-      "execution": "SOURCE-JS-RUN; NATIVE-COMPONENT-RED/GREEN; LIVE-SESSION/WASM-NOT-RUN"
+      "execution": "SOURCE-JS / NATIVE-COMPONENT / NATIVE-WASM-LIVE-SESSION PASS (fc13d4d scoped resource gate)"
     },
     {
       "id": "authority:stats",
@@ -726,12 +728,13 @@
       "wiring": "stage tick and cancellation subset; invalid contact/movement and delayed lifecycle need comparison",
       "status": "PARTIAL",
       "evidence": [
-        "static source/target inspection; detailed behavioral oracle still required"
+        "static source/target inspection; detailed behavioral oracle still required",
+        "Exact original Combat.update and source runner: six transition timelines pass, before release refunds 7 MP and after first release refunds 3 MP; packed baseline actual swimming session retains paid cast and 93 MP at tick 1. Candidate cancels incompatible locomotion before dispatch; actual swim replay gate added."
       ],
       "tests": [
         "tests/paid-combat-runtime.mjs"
       ],
-      "execution": "NOT-RUN"
+      "execution": "SOURCE-ADAPTER / BASELINE-WASM RED; CANDIDATE NATIVE-WASM NOT-RUN"
     },
     {
       "id": "authority:skill-cycle",
@@ -1112,6 +1115,29 @@
         "tests/combat-resolver.mjs"
       ],
       "execution": "NOT-RUN"
+    },
+    {
+      "id": "authority:movement-cancel",
+      "source": [
+        "src/gameplay/gameplay.part.js#Combat.update",
+        "src/core/skill-runner.js#createPaidRunner"
+      ],
+      "originalEntry": "Combat.update movementAllowsCast then cancelSkill",
+      "observable": "cancel before next dispatch on swim/slide/traversal, refund only unreleased mana; ordinary airborne walk is separate",
+      "target": [
+        "game/combat/encounter.cpp"
+      ],
+      "wiring": "candidate early cancellation branch for swimming/sliding/active traversal",
+      "status": "PARTIAL",
+      "evidence": [
+        "Actual source swim tick1 vs packed WASM RED; candidate not yet integrated-verified",
+        "Source ordinary airborne eligibility differs from shared ground gate; no air rule changed."
+      ],
+      "tests": [
+        "tests/shared-runtime/source-resource-cast-oracle.mjs",
+        "tests/shared-runtime/authority.cpp"
+      ],
+      "execution": "SOURCE-ADAPTER / BASELINE-WASM RED; CANDIDATE NOT-RUN"
     }
   ],
   "sharedToOriginal": [
