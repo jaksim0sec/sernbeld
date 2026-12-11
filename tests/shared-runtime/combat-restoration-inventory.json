@@ -665,15 +665,16 @@
       "target": [
         "game/progression/vitals.cpp"
       ],
-      "wiring": "fixed default profile; derived stats absent",
+      "wiring": "PlayerVitals candidate owns fixed-point effective profile, derived maxima and MP fractional recovery; Locomotion retains current SP with derived cap; actual Session skill compilation, intellect damage and HP reaction max consume profile",
       "status": "PARTIAL",
       "evidence": [
-        "static source/target inspection; detailed behavioral oracle still required"
+        "static source/target inspection; detailed behavioral oracle still required",
+        "Original actual Node createPlayerStats: nondefault vitality20/recovery15/intellect20/willpower15 gives HP140 MP150 SP130; source accepts 110 MP with physicalControl2, repeat3 speed1.25. Baseline packed WASM 16523184320 restored old SBVITAL1 momentum10; source 10 throughout vs WASM 0.4 at tick72, 72/72 mismatches. Candidate profile and momentum corrections, new optional SBPROFILE1 and live Session oracle pending CI."
       ],
       "tests": [
         "tests/stat-runtime.mjs"
       ],
-      "execution": "NOT-RUN"
+      "execution": "SOURCE-JS EXECUTED / BASELINE-WASM MOMENTUM RED / CANDIDATE CI NOT-RUN"
     },
     {
       "id": "authority:numbers",
@@ -688,12 +689,13 @@
       "wiring": "identity damage subset; source resolver does not enable critical by default",
       "status": "PARTIAL",
       "evidence": [
-        "static source/target inspection; detailed behavioral oracle still required"
+        "static source/target inspection; detailed behavioral oracle still required",
+        "Candidate attack_power receives source intellect and full fractional scaled base before final fixed-point rounding; numeric vectors include actual source equipped record stats (not a live shared equipment test). Live receiver reaction uses derived maximum HP."
       ],
       "tests": [
         "tests/combat-numbers.mjs"
       ],
-      "execution": "NOT-RUN"
+      "execution": "CANDIDATE / CI NOT-RUN"
     },
     {
       "id": "authority:equipment",
@@ -711,12 +713,13 @@
       "status": "PARTIAL",
       "evidence": [
         "static source/target inspection; detailed behavioral oracle still required",
-        "Original gameplay 5112, 7728, 9831 and shared-items 71-113, 655-678 inspected in exact extracted baseline source. Legacy inventory.js alone is not the live equipment authority. No equipment restoration or behavioral test claimed."
+        "Original gameplay 5112, 7728, 9831 and shared-items 71-113, 655-678 inspected in exact extracted baseline source. Legacy inventory.js alone is not the live equipment authority. No equipment restoration or behavioral test claimed.",
+        "Actual original Node createItemRuntime + training definitions: foreign/unowned/wear100 equip rejects, two owned wand instances, wear99 dmg7.25 reach1.85 selected over worn-out item, previous bow hand cleared, restored record identity/stats preserved. Numeric vector generated from this real source record. Native/WASM cannot express equivalent unique-record ownership yet; no equipment parity claimed."
       ],
       "tests": [
         "tests/training-weapons.mjs"
       ],
-      "execution": "NOT-RUN"
+      "execution": "SOURCE-JS CASES PASS / SHARED UNIQUE RECORD PATH MISSING / MATCHED EXECUTION BLOCKED"
     },
     {
       "id": "authority:payment",
@@ -732,12 +735,13 @@
       "status": "PARTIAL",
       "evidence": [
         "static source/target inspection; detailed behavioral oracle still required",
-        "Exact original Combat.update and source runner: six transition timelines pass, before release refunds 7 MP and after first release refunds 3 MP; packed baseline actual swimming session retains paid cast and 93 MP at tick 1. Candidate cancels incompatible locomotion before dispatch; actual swim replay gate added."
+        "Exact original Combat.update and source runner: six transition timelines pass, before release refunds 7 MP and after first release refunds 3 MP; packed baseline actual swimming session retains paid cast and 93 MP at tick 1. Candidate cancels incompatible locomotion before dispatch; actual swim replay gate added.",
+        "Source runner receipts claimed once, release idempotent, paid totals 110 and 7 in executed profile cases; source gear-dependent and deferred/no-release accounting still open."
       ],
       "tests": [
         "tests/paid-combat-runtime.mjs"
       ],
-      "execution": "SOURCE-ADAPTER / BASELINE-WASM RED; CANDIDATE NATIVE-WASM NOT-RUN"
+      "execution": "SOURCE-ADAPTER / BASELINE-WASM RED; CANDIDATE NATIVE-WASM NOT-RUN; PROFILE PAYMENT SOURCE CASES PASS / CANDIDATE PENDING"
     },
     {
       "id": "authority:skill-cycle",
@@ -1167,6 +1171,34 @@
         "tests/shared-runtime/authority.cpp"
       ],
       "execution": "SOURCE-ADAPTER / BASELINE-WASM RED; CANDIDATE SOURCE ORACLE PASS / SEE CI CHECKPOINT"
+    },
+    {
+      "id": "authority:mastery-profile",
+      "source": [
+        "src/core/entity-stats.js#skillActorFromStats",
+        "src/core/skill-engine.js",
+        "src/core/skill-cycle.js",
+        "src/gameplay/gameplay.part.js#fresh"
+      ],
+      "originalEntry": "saved physicalControl/magicControl -> skillActorFromStats -> validation, compile and cycle",
+      "observable": "nondefault mastery allows up to 3 repeats and 1.25 speed; actual max MP is used; cycle capacity remains a separate requirement",
+      "target": [
+        "game/progression/vitals.hpp",
+        "game/combat/encounter.cpp",
+        "game/persistence/session_save.cpp",
+        "game/combat/skill_plan.cpp",
+        "platform/web/host.mjs"
+      ],
+      "wiring": "candidate effective profile and actual Session plan compilation plus legacy-preserving save extension; no new host stat setter",
+      "status": "PARTIAL",
+      "evidence": [
+        "Actual original profile accepts 110 MP, repeat3 speed1.25 with mastery2; old C++ fixed 100/0 cannot express it; candidate live source-vector CI pending"
+      ],
+      "tests": [
+        "tests/shared-runtime/source-player-profile-oracle.mjs",
+        "tests/shared-runtime/authority.cpp"
+      ],
+      "execution": "SOURCE-JS RUN / CANDIDATE NOT-RUN"
     }
   ],
   "sharedToOriginal": [
@@ -1276,6 +1308,14 @@
         "presentation:rig"
       ],
       "disposition": "compatibility preview"
+    },
+    {
+      "target": "game/progression/vitals.hpp::PlayerProfile / game/persistence/session_save.cpp::SBPROFILE1",
+      "sourceRows": [
+        "authority:stats",
+        "authority:mastery-profile"
+      ],
+      "disposition": "effective source fixed-point profile and optional canonical save; original JSON migration and production progression wiring remain separate"
     }
   ]
 }

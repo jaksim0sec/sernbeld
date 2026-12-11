@@ -65,6 +65,8 @@ struct Locomotion {
     // command axes are in the authority's existing world-direction frame;
     // original device-local identity will be supplied by the input layer.
     int lateral_dir=0,lateral_x=0,lateral_z=0;
+    // Projection of PlayerVitals' derived SP maximum; current SP is owned here.
+    std::int32_t stamina_max=12000;
     void clear_lateral(){lateral_dir=lateral_x=lateral_z=0;}
     Point3 position_metres()const{return continuous?Point3{(*continuous)[0],(*continuous)[1],(*continuous)[2]}:Point3{x/double(micro),y/double(micro),z/double(micro)};}
     Point3 velocity_metres()const{return continuous?Point3{(*continuous)[3],(*continuous)[4],(*continuous)[5]}:Point3{vx/double(micro),vy/double(micro),vz/double(micro)};}

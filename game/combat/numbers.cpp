@@ -4,8 +4,8 @@
 #include <cmath>
 #include <limits>
 namespace sb {
-std::optional<std::int32_t> attack_power(std::int32_t base,std::int32_t mana,std::int32_t intellect,std::int32_t momentum){
-    if(base<0||mana<0||intellect<0||momentum<0||momentum>resource_max)return std::nullopt;
+std::optional<std::int32_t> attack_power(double base,std::int32_t mana,double intellect,std::int32_t momentum){
+    if(!std::isfinite(base)||!std::isfinite(intellect)||base<0||mana<0||intellect<0||momentum<0||momentum>resource_max)return std::nullopt;
     const double factor=mana==0?1.:std::log2(2.+(mana/double(resource_unit))*((double(intellect)+10.)/20.)/10.);
     const double power=base*factor*(1.+momentum/(400.*resource_unit));
     if(!std::isfinite(power)||power>std::numeric_limits<std::int32_t>::max())return std::nullopt;

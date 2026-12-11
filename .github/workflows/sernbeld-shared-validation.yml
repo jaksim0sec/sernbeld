@@ -92,6 +92,7 @@ jobs:
       - run: node content/worlds/prepare-studio-presentation.mjs
       - run: node tests/shared-runtime/skill-plan-oracle.mjs
       - run: node tests/shared-runtime/source-resource-cast-oracle.mjs
+      - run: node tests/shared-runtime/source-player-profile-oracle.mjs
       - run: node tests/shared-runtime/contact-oracle.mjs
       - run: |
           set -euo pipefail
@@ -118,6 +119,7 @@ jobs:
           grep -F 'PASS original paid/free/cancelled mana clock / 480 component and 320 live Session ticks / save replay' native/shared-runtime/build/authority-native.txt
           grep -F 'PASS source movement cancellation / actual swim transition / refund and save replay' native/shared-runtime/build/authority-native.txt
           grep -F 'PASS original airborne cast / jump forwarding / first airborne contact / 320 live Session ticks' native/shared-runtime/build/authority-native.txt
+          grep -F 'PASS source derived player profile / mastery / paid resource trace / 3240 Session ticks / save replay' native/shared-runtime/build/authority-native.txt
           grep -F 'PASS live composite skill save and stage replay' native/shared-runtime/build/authority-native.txt
           grep -F 'PASS source contact and targeting conformance' native/shared-runtime/build/authority-native.txt
           grep -F 'PASS original multi-actor encounter / independent defeat / two canonical rewards / replay' native/shared-runtime/build/authority-native.txt

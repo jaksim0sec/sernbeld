@@ -48,6 +48,6 @@ struct EncounterState : EncounterEnemyState {
     unsigned cast_duration(const EncounterDefinition& d)const{return config.count?plan.duration:d.player_duration;}
     double visual_phase(std::uint64_t tick,const EncounterDefinition&)const;
     void write(std::ostream&)const;
-    bool read(std::istream&,const EncounterDefinition&,std::uint64_t tick);
+    bool read(std::istream&,const EncounterDefinition&,std::uint64_t tick,SkillActor actor={100,100,100,0});
 };
 }

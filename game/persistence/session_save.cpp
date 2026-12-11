@@ -23,7 +23,8 @@ std::string Session::save() const {
     prefix.replace(0,7,scene_.outer_region?"SBSAVE8":scene_.full_region?"SBSAVE7":scene_.economy.persistent()?"SBSAVE6":"SBSAVE5");
     const auto& m=movement_;
     std::ostringstream o;o.imbue(std::locale::classic());
-    o<<prefix<<m.x<<" "<<m.y<<" "<<m.z<<" "<<m.vx<<" "<<m.vy<<" "<<m.vz<<" "<<m.stamina<<" "<<m.wait<<" "<<m.ground<<" "<<m.exhausted<<" "<<m.swimming<<"\n";
+    o<<prefix;vitals_.write_profile(o);
+    o<<m.x<<" "<<m.y<<" "<<m.z<<" "<<m.vx<<" "<<m.vy<<" "<<m.vz<<" "<<m.stamina<<" "<<m.wait<<" "<<m.ground<<" "<<m.exhausted<<" "<<m.swimming<<"\n";
     const auto& a=m.mantle;
     o<<m.sliding<<" "<<a.source<<" "<<a.elapsed<<" "<<a.x<<" "<<a.y<<" "<<a.z<<" "<<a.ax<<" "<<a.az<<" "<<a.tx<<" "<<a.ty<<" "<<a.tz<<"\n";
     const auto& c=m.climb;
@@ -112,6 +113,13 @@ bool Session::restore(const std::string& data) {
         m.x=std::int64_t(p->x)*1000;m.y=std::int64_t(p->y)*1000;m.z=std::int64_t(p->z)*1000;
         if(version1(content,seed,secret,tick,revision,next,candidate.changes(0),candidate.counters_)!=data)return false;
     }else{
+        if(version=="SBSAVE5"||economy_save){
+            in>>std::ws;const auto pos=in.tellg();std::string tag;
+            if(!(in>>tag))return false;
+            if(tag=="SBPROFILE1"){
+                if(!candidate.vitals_.read_profile(in,m))return false;
+            }else{in.clear();in.seekg(pos);if(!in)return false;}
+        }
         if(!(in>>m.x>>m.y>>m.z>>m.vx>>m.vy>>m.vz>>m.stamina>>m.wait>>m.ground>>m.exhausted)||
            !valid_locomotion(m,scene_.encounter.enabled(),xz)||millimetres(m.x)!=p->x||millimetres(m.y)!=p->y||millimetres(m.z)!=p->z)return false;
         if((version=="SBSAVE3"||version=="SBSAVE4"||(version=="SBSAVE5"||economy_save))&&!(in>>m.swimming))return false;
@@ -212,7 +220,7 @@ bool Session::restore(const std::string& data) {
            (candidate.dodge_.active()&&(!m.ground||m.swimming||m.sliding||m.mantle.source||m.climb.source)))return false;
         if(scene_.encounter.enabled()){
             const auto& d=scene_.encounter;
-            if(next<d.roster_end()||!candidate.encounter_.read(in,d,tick))return false;
+            if(next<d.roster_end()||!candidate.encounter_.read(in,d,tick,{unsigned(m.stamina_max/resource_unit),unsigned(candidate.vitals_.max_mana()/resource_unit),unsigned(candidate.vitals_.max_mana()/resource_unit),candidate.vitals_.profile().physical_control}))return false;
             if(candidate.dodge_.active()&&candidate.encounter_.player_start)return false;
             candidate.cast_target_=candidate.encounter_.player_start?encounter_actor:0;
             if(!d.others.empty()){

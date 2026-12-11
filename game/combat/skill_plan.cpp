@@ -1,6 +1,8 @@
 #include "game/combat/skill_plan.hpp"
 #include <algorithm>
 #include <numeric>
+#include <limits>
+#include "game/progression/vitals.hpp"
 namespace sb {
 namespace {
 unsigned ceil_div(unsigned n,unsigned d){return (n+d-1)/d;}
@@ -54,7 +56,7 @@ SkillConfig single_thrust(unsigned mana){
     SkillConfig c;c.count=1;c.mana=mana;c.blocks[0]={1,100,1,4,4,0,0};return c;
 }
 std::optional<SkillPlan> compile_skill(const SkillConfig& c,const SkillActor& actor,const std::vector<SkillFragment>& catalog){
-    if(!c.count||c.count>3||c.mana>actor.mana||c.mana>actor.max_mana||c.mana>100||
+    if(!c.count||c.count>3||c.mana>actor.mana||c.mana>actor.max_mana||c.mana>unsigned(std::numeric_limits<std::int32_t>::max()/resource_unit)||
        (c.last_only&&c.count!=1))return std::nullopt;
     std::array<const SkillFragment*,3> fragments{};
     std::array<unsigned,3> alloc{},remainder{},priority{0,1,2};

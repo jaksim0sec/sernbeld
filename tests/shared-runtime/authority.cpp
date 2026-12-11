@@ -388,7 +388,7 @@ int main(int argc,char** argv) {
         CHECK(stats.step({player_id,stats.tick(),0,0,false})==Result::accepted);
         CHECK(statsReplay.step({player_id,statsReplay.tick(),0,0,false})==Result::accepted);
     }
-    CHECK(stats.vitals().mana()==10800&&stats.vitals().health()==9600&&stats.vitals().momentum()==48);
+    CHECK(stats.vitals().mana()==10800&&stats.vitals().health()==9600&&stats.vitals().momentum()==1200);
     CHECK(stats.movement().stamina==12000);
     CHECK(stats.step({player_id,stats.tick(),0,0,false})==Result::accepted);
     CHECK(statsReplay.step({player_id,statsReplay.tick(),0,0,false})==Result::accepted);
@@ -598,6 +598,68 @@ int main(int argc,char** argv) {
                 }
             }
             std::cout<<"PASS original airborne cast / jump forwarding / first airborne contact / 320 live Session ticks\n";
+        }
+        // Direct original live-player profile oracle. The original source
+        // permits fractional attributes; fixed-point projections differ by
+        // at most one 1/120 resource unit, with exact Native/WASM replay.
+        if(std::ifstream profiles(std::string(argv[1])+"/source-player-profile-vectors.txt");profiles.good()){
+            unsigned count;CHECK(bool(profiles>>count)&&count==3);
+            for(unsigned k=0;k<count;++k){
+                PlayerProfile profile;
+                for(auto& x:profile.attributes)CHECK(bool(profiles>>x));
+                for(auto& x:profile.overrides)CHECK(bool(profiles>>x));
+                int mh,mm,ms,momentum;unsigned mana,repeat,speed,prep,n;
+                CHECK(bool(profiles>>profile.physical_control>>profile.magic_control>>mh>>mm>>ms>>momentum>>mana>>repeat>>speed>>prep>>n)&&prep==600&&n==480);
+                Scene calm=field;calm.encounter.opening=100000;
+                Session actual(calm,42,91),replay(calm,0,0);
+                auto initial=actual.save();PlayerProfile invalid=profile;invalid.attributes[0]=-1;
+                CHECK(!actual.set_player_profile(invalid)&&actual.save()==initial);
+                CHECK(actual.set_player_profile(profile));
+                CHECK(actual.vitals().max_health()==mh&&actual.vitals().max_mana()==mm&&actual.movement().stamina_max==ms);
+                auto snap=actual.save();CHECK(replay.restore(snap)&&replay.save()==snap);
+                int hp,mp,sp,mom;
+                const auto compare=[&](){
+                    return std::abs(actual.vitals().health()-hp)<=1&&std::abs(actual.vitals().mana()-mp)<=1&&
+                        std::abs(actual.movement().stamina-sp)<=1&&actual.vitals().momentum()==mom;
+                };
+                for(unsigned i=1;i<=prep;++i){
+                    unsigned tick;CHECK(bool(profiles>>tick>>hp>>mp>>sp>>mom)&&tick==i);
+                    CHECK(actual.step({player_id,actual.tick(),0,0,false})==Result::accepted);
+                    CHECK(replay.step({player_id,replay.tick(),0,0,false})==Result::accepted&&actual.save()==replay.save());
+                    if(!compare())std::cerr<<"profile preparation divergence case "<<k<<" tick "<<i<<"\n";
+                    CHECK(compare());
+                }
+                actual.gain_player_momentum(momentum);
+                SkillConfig cfg;cfg.count=1;cfg.mana=mana;cfg.blocks[0]={1,100,repeat,speed,4,0,0};
+                CHECK(actual.start_aimed_skill(player_id,actual.tick(),cfg,{1000000,0,0,false}));
+                snap=actual.save();CHECK(!actual.set_player_profile(PlayerProfile{})&&actual.save()==snap);
+                CHECK(!actual.start_aimed_skill(player_id,actual.tick(),cfg,{1000000,0,0,false})&&actual.save()==snap);
+                CHECK(actual.apply_player_loss(10*resource_unit)==10*resource_unit);
+                CHECK(bool(profiles>>hp>>mp>>sp>>mom)&&compare());
+                snap=actual.save();CHECK(replay.restore(snap)&&replay.save()==snap);
+                for(unsigned i=1;i<=n;++i){
+                    unsigned tick;bool active;CHECK(bool(profiles>>tick>>active>>hp>>mp>>sp>>mom)&&tick==i);
+                    CHECK(actual.step({player_id,actual.tick(),0,0,false})==Result::accepted);
+                    CHECK(replay.step({player_id,replay.tick(),0,0,false})==Result::accepted&&actual.save()==replay.save());
+                    if(!compare())std::cerr<<"profile paid cast divergence case "<<k<<" tick "<<i<<"\n";
+                    CHECK(compare()&&bool(actual.encounter().player_start)==active);
+                    if(i==13||i==70||i==144||i==401){snap=actual.save();CHECK(replay.restore(snap)&&replay.save()==snap);}
+                }
+                // Canonical read must reject invalid profile data atomically.
+                snap=actual.save();
+                if(auto at=snap.find("SBPROFILE1 ");at!=std::string::npos){
+                    auto corrupt=snap;const auto start=at+11,end=corrupt.find(' ',start);
+                    corrupt.replace(start,end-start,"-1");
+                    CHECK(!replay.restore(corrupt)&&replay.save()==snap);
+                }
+            }
+            unsigned numbers;CHECK(bool(profiles>>numbers)&&numbers==4);
+            for(unsigned i=0;i<numbers;++i){double base,intellect;int mana,momentum,expected;
+                CHECK(bool(profiles>>base>>mana>>intellect>>momentum>>expected));
+                CHECK(attack_power(base,mana,intellect,momentum)==expected);
+            }
+            profiles>>std::ws;CHECK(profiles.eof());
+            std::cout<<"PASS source derived player profile / mastery / paid resource trace / 3240 Session ticks / save replay\n";
         }
         // Source dodge: exact committed resource and motion, mid-action
         // canonical replay, buffer/cooldown and actual incoming contact.

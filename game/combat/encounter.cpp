@@ -89,7 +89,7 @@ void EncounterState::write(std::ostream& out)const{
         for(unsigned i=0;i<config.count;++i){const auto& b=config.blocks[i];out<<b.fragment<<" "<<b.share<<" "<<b.repeat<<" "<<b.speed<<" "<<b.power<<" "<<b.slot<<" "<<b.nature<<"\n";}
     }
 }
-bool EncounterState::read(std::istream& in,const EncounterDefinition& d,std::uint64_t tick){
+bool EncounterState::read(std::istream& in,const EncounterDefinition& d,std::uint64_t tick,SkillActor actor){
     std::string tag;EncounterState next;
     if(!(in>>tag>>next.health>>next.player_start>>next.player_resolved>>next.paid_mana>>
          next.enemy_start>>next.enemy_resolved>>next.enemy_ready>>next.collected)||
@@ -102,8 +102,9 @@ bool EncounterState::read(std::istream& in,const EncounterDefinition& d,std::uin
         auto& c=next.config;
         if(!next.player_start||!(in>>c.count>>c.mana>>c.last_only)||!c.count||c.count>3)return false;
         for(unsigned i=0;i<c.count;++i){auto& b=c.blocks[i];if(!(in>>b.fragment>>b.share>>b.repeat>>b.speed>>b.power>>b.slot>>b.nature))return false;}
-        // Current player profile has source-default physical control zero.
-        auto plan=compile_skill(c,{100,100,100,0},encounter_skill_catalog(d.equipment));
+        // A paid plan is reconstructed against the saved profile maxima,
+        // not the already-spent current resources.
+        auto plan=compile_skill(c,actor,encounter_skill_catalog(d.equipment));
         if(!plan||next.paid_mana!=int(c.mana)*resource_unit||
            !valid_phase(next.player_start,next.player_resolved,tick,plan->stages.front().at,plan->duration))return false;
         next.plan=std::move(*plan);
@@ -111,7 +112,7 @@ bool EncounterState::read(std::istream& in,const EncounterDefinition& d,std::uin
         if((next.paid_mana!=0&&next.paid_mana!=4*resource_unit)||
            !valid_phase(next.player_start,next.player_resolved,tick,d.player_contact,d.player_duration))return false;
         if(next.player_start){
-            auto plan=compile_skill(single_thrust(next.paid_mana/resource_unit),{100,100,100,0},encounter_skill_catalog());
+            auto plan=compile_skill(single_thrust(next.paid_mana/resource_unit),actor,encounter_skill_catalog());
             if(!plan)return false;next.plan=std::move(*plan);
         }
     }
@@ -203,7 +204,7 @@ void Session::begin_aim_stage(AimInput input,unsigned stage){
 }
 bool Session::start_aimed_skill(Id actor,std::uint64_t tick,const SkillConfig& config,AimInput input){
     if(!can_cast(actor,tick)||encounter_.player_start||!input.valid())return false;
-    auto plan=compile_skill(config,{unsigned(movement_.stamina/resource_unit),unsigned(vitals_.mana()/resource_unit),100,0},encounter_skill_catalog(scene_.encounter.equipment));
+    auto plan=compile_skill(config,{unsigned(movement_.stamina/resource_unit),unsigned(vitals_.mana()/resource_unit),unsigned(vitals_.max_mana()/resource_unit),vitals_.profile().physical_control},encounter_skill_catalog(scene_.encounter.equipment));
     if(!plan||!spend_skill(plan->mana*resource_unit,plan->stamina*resource_unit))return false;
     auto& c=encounter_;c.config=config;c.plan=std::move(*plan);c.player_start=tick_+1;c.player_resolved=false;c.paid_mana=config.mana*resource_unit;
     aim_={};aim_.active=true;begin_aim_stage(input,0);return true;
@@ -238,7 +239,7 @@ bool Session::start_skill(Id actor,std::uint64_t tick,Id target,const SkillConfi
     if(!skill_context(actor,tick,target)||encounter_.player_start)return false;
     const auto* enemy=encounter_enemy(target);const auto* p=find(player_id);const auto& d=scene_.encounter;
     if(!p||!enemy||!enemy->alive||!in_melee(scene_,*p,*enemy,d.player_range,d.definition(target)->height))return false;
-    auto plan=compile_skill(config,{unsigned(movement_.stamina/resource_unit),unsigned(vitals_.mana()/resource_unit),100,0},encounter_skill_catalog());
+    auto plan=compile_skill(config,{unsigned(movement_.stamina/resource_unit),unsigned(vitals_.mana()/resource_unit),unsigned(vitals_.max_mana()/resource_unit),vitals_.profile().physical_control},encounter_skill_catalog());
     if(!plan||!spend_skill(plan->mana*resource_unit,plan->stamina*resource_unit))return false;
     auto& c=encounter_;c.config=config;c.plan=std::move(*plan);c.player_start=tick_+1;c.player_resolved=false;c.paid_mana=config.mana*resource_unit;cast_target_=target;
     return true;
@@ -265,7 +266,7 @@ void Session::cancel_cast_after_release(){
 }
 void Session::receive_encounter_contact(const Entity& source,std::int32_t damage){
     if(dodge_.evading()||!vitals_.alive())return;
-    const auto result=damage_result(damage,vitals_.health(),resource_max);
+    const auto result=damage_result(damage,vitals_.health(),vitals_.max_health());
     if(!result||!result->damage)return;
     apply_player_loss(result->damage);
     // Ordinary/heavy contacts still reduce health but do not cancel a
@@ -324,7 +325,7 @@ void Session::encounter_tick(){
                     }else if(auto hit=thrust_contact(scene_,*player,*aim,d,bodies))hit_ids.push_back(hit);
                     for(Id hit:hit_ids){
                         auto& state=*mutable_enemy_state(hit);
-                        const auto power=attack_power(d.player_power*s.power/4,s.mana*resource_unit,10,vitals_.momentum());
+                        const auto power=attack_power(double(d.player_power)*s.power/4,s.mana*resource_unit,vitals_.intellect(),vitals_.momentum());
                         const auto result=power?damage_result(*power,state.health,d.definition(hit)->health):std::nullopt;
                         if(result){
                             if(result->remaining)state.health=result->remaining;

@@ -1488,7 +1488,7 @@ bool valid_locomotion(const Locomotion& m,bool active_dodge,std::int32_t horizon
     const auto horizontal_limit=active_dodge?22000000:11500000;
     return m.x>=-lim&&m.x<=lim&&m.z>=-lim&&m.z<=lim&&m.y>=-ylim&&m.y<=ylim&&
         m.vx>=-horizontal_limit&&m.vx<=horizontal_limit&&m.vz>=-horizontal_limit&&m.vz<=horizontal_limit&&m.vy>=-45000000&&m.vy<=7000000&&
-        m.stamina>=0&&m.stamina<=12000&&m.wait>=0&&m.wait<=48&&(!m.ground||m.vy==0)&&(!m.swimming||!m.ground)&&(!m.sliding||(!m.ground&&!m.swimming));
+        m.stamina_max>0&&m.stamina>=0&&m.stamina<=m.stamina_max&&m.wait>=0&&m.wait<=48&&(!m.ground||m.vy==0)&&(!m.swimming||!m.ground)&&(!m.sliding||(!m.ground&&!m.swimming));
 }
 bool valid_mantle(const Scene& s,const Locomotion& m){
     if(m.mesh_action)return valid_mesh_traversal(s,m);
@@ -1772,8 +1772,8 @@ void advance_locomotion(const Scene& s,Locomotion& m,Move cmd,double forced_spee
     }
     if(sprinted&&!m.swimming&&std::hypot(p.x-start.x,p.z-start.z)>.1*dt){
         m.stamina=std::max(0,m.stamina-25);m.wait=48;if(!m.stamina)m.exhausted=true;
-    }else if(m.stamina<12000){
-        if(m.wait>0)--m.wait;else m.stamina=std::min(12000,m.stamina+50);
+    }else if(m.stamina<m.stamina_max){
+        if(m.wait>0)--m.wait;else m.stamina+=std::min(m.stamina_max-m.stamina,50);
         if(m.stamina>=3600)m.exhausted=false;
     }
     commit_position(s,m,p);m.vx=quant(v.x);m.vy=quant(v.y);m.vz=quant(v.z);
