@@ -7,6 +7,18 @@ B02/B04/F01. studio-v1의 47본 이름·순서·계층, 기준 프레임, 발 �
 아래 원래 계약의 수치·승인·검증 기록은 그대로 계승한다. 이전 플랫폼의 경로/API와 구현 상태는 기준 구현·증거에 한정한다. 위 적용 경계와 [공통 개발 기반](../core/DEVELOPMENT_BASE.md)이 새 구현의 실행 우선 기준이다.
 
 
+## Deferred body mesh redesign — current-work boundary (2026-12-11)
+
+The owner intends to address body mesh redesign and body-shape customization in a separate future task. Until that work is explicitly authorized, the following constraints apply to ongoing work, including SHARED-001:
+
+- Preserve the existing 47-bone structure and its interfaces (names, order, hierarchy and existing consumers).
+- Do not introduce new hardcoded dependencies on the current body's specific anatomical proportions.
+- Preserve separation between authoritative physics/movement state and visual body/animation processing.
+- Record any changes to body-dependent IK, contact points, equipment attachment points or equivalent assumptions in the relevant existing task record, identifying affected code and dependencies.
+- Do not perform anticipatory refactoring for the future body redesign.
+
+This is a preservation constraint, not authorization to redesign the body or change the current task's objective, scope or acceptance criteria. The existing studio-v1 source and all current compatibility and verification obligations remain in force.
+
 실제 게임 기준은 [Character Studio 런타임](../CHARACTERS.md#active-character-runtime)이다. [원본 남녀 데이터](../../assets/models/characters/studio-v1.json.gz), [로더](../../src/entities/character/studio-source.js), [형상 생성](../../src/entities/character/studio-geometry.js), [캐릭터 생성](../../src/entities/character/studio-model.js)을 공용으로 쓴다. 구형 독립 여성 에셋은 독립 검증과 이력 참조용이다.
 
 - 인체 버전은 `studio-v1`이다. 47개 본의 이름·순서·계층, 기준 프레임, 인체 정점과 토폴로지는 이 원본과 로더에서 읽는다. 거리 LOD에는 [생성된 인덱스](../../assets/models/characters/studio-v1.lod.json.gz)를 사용한다.
