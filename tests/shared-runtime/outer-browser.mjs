@@ -81,23 +81,6 @@ try{
  const frameMs=await page.evaluate(()=>new Promise(resolve=>{const values=[];let last;function tick(now){if(last!==undefined)values.push(now-last);last=now;if(values.length===12)resolve(values);else requestAnimationFrame(tick);}requestAnimationFrame(tick);}));
  assert(frameMs.every(t=>Number.isFinite(t)&&t>0));
  console.log('OUTER_DENSE_BROWSER_COST',JSON.stringify({hotX,hotZ,estimatedNearTriangles:cost([hotX,hotZ]),hot,frameMs,packedBytes:terrain.bytes}));
- // Match source kit, canonical save, viewport, fixed DPR and fresh yaw.
- phase='matched inner LOD browser profile';
- const profiles={};
- for(const [name,query] of [['baseline','&lod=baseline&dpr=baseline'],['source','&dpr=baseline']]){
-  const other=await browser.newPage({viewport:{width:900,height:540},hasTouch:true,isMobile:true,deviceScaleFactor:1});
-  try{
-   other.on('pageerror',e=>errors.push(e.message));other.on('console',m=>{if(m.type()==='error'&&/THREE.WebGLProgram|Shader Error|VALIDATE_STATUS|GL_INVALID_OPERATION/.test(m.text()))errors.push(m.text());});
-   await other.goto(url+query);
-   await other.waitForFunction(()=>['true','false'].includes(document.querySelector('#status').dataset.ready),{},{timeout:120000});
-   assert.equal(await other.locator('#status').getAttribute('data-ready'),'true',await other.locator('#status').textContent());
-   await other.evaluate(({key,save})=>localStorage.setItem(key,save),{key,save:hotSave});await other.locator('#load').click();
-   await other.waitForFunction(p=>{const d=document.querySelector('#status').dataset;return d.message==='Restored'&&Math.hypot(+d.x-p[0],+d.z-p[2])<.1&&+d.ground===1&&+d.outerNearDraws>0&&+d.chunks===0;},hotPos,{timeout:120000});
-   profiles[name]=await other.evaluate(()=>new Promise(resolve=>{const frameMs=[],triangles=[],dpr=[],poses=[];let last;function next(t){const d=document.querySelector('#status').dataset;if(last!==undefined){frameMs.push(t-last);triangles.push(+d.renderTriangles);dpr.push(+d.pixelRatio);poses.push([+d.x,+d.y,+d.z,+d.yaw,+d.outerTriangles,+d.regionCoveredTiles]);}last=t;if(frameMs.length===12)resolve({frameMs,triangles,dpr,poses});else requestAnimationFrame(next);}requestAnimationFrame(next);}));
-  }finally{await other.close();}
- }
- for(const v of Object.values(profiles)){assert(v.dpr.every(x=>x===1));assert(v.poses.every(p=>Math.hypot(p[0]-hotPos[0],p[2]-hotPos[2])<.1&&p[3]===0&&p[4]===hot.outerTriangles&&p[5]===64));assert(v.frameMs.every(x=>Number.isFinite(x)&&x>0));}
- console.log('MATCHED_BROWSER_LOD_COST',JSON.stringify(profiles));await page.bringToFront();
  phase='dense final eviction';await load(home);await wait(()=>+document.querySelector('#status').dataset.outerNear===0);const afterHot=await state();assert(afterHot.outerEvictions>hot.outerEvictions);
  // Preserve the original local river underwater uniform in the promoted scene.
  phase='river shader fixture';const riverAuthority=await open(scene);let riverPoint;
@@ -131,4 +114,31 @@ try{
  assert.deepEqual(await page.evaluate(keys=>Object.fromEntries(keys.map(k=>[k,localStorage.getItem(k)])),Object.keys(old)),old);assert.equal(errors.length,0,errors.join('\n'));
  console.log('PASS default region v5 and explicit outer baseline alias share save; legacy v2/v3/v4 preserved');
  console.log('PASS actual packaged outer crossing, original shader draw, LOD eviction/reload, independent saves and source kit',JSON.stringify({start,crossed,evicted,reloaded}));
+ // All product smoke and preservation gates above use a single page.
+ // Compare only after closing that renderer, and use a fresh browser process
+ // per profile: no concurrent SwiftShader or background rAF workload.
+ await browser.close();browser=null;page=null;status=null;
+ const profiles={};
+ for(const [name,query] of [['baseline','&lod=baseline&dpr=baseline'],['source','&dpr=baseline']]){
+  phase='matched inner LOD '+name+' launch';
+  browser=await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+  page=await browser.newPage({viewport:{width:900,height:540},hasTouch:true,isMobile:true,deviceScaleFactor:1});
+  page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error'&&/THREE.WebGLProgram|Shader Error|VALIDATE_STATUS|GL_INVALID_OPERATION/.test(m.text()))errors.push(m.text());});
+  status=page.locator('#status');state=()=>status.evaluate(e=>Object.fromEntries(Object.entries(e.dataset).map(([k,v])=>[k,['message','ready'].includes(k)?v:Number(v)])));
+  await page.bringToFront();await page.goto(url+query);
+  phase='matched inner LOD '+name+' ready';
+  await page.waitForFunction(()=>['true','false'].includes(document.querySelector('#status')?.dataset.ready),null,{timeout:120000,polling:250});
+  assert.equal(await status.getAttribute('data-ready'),'true',await status.textContent());
+  console.log('MATCHED_BROWSER_LOD_READY',name,JSON.stringify(await state()));
+  phase='matched inner LOD '+name+' restore';
+  await page.evaluate(({key,save})=>{localStorage.setItem(key,save);document.querySelector('#load').click();},{key,save:hotSave});
+  await page.waitForFunction(p=>{const d=document.querySelector('#status').dataset;return d.message==='Restored'&&Math.hypot(+d.x-p[0],+d.z-p[2])<.1&&+d.ground===1&&+d.outerNearDraws>0&&+d.chunks===0;},hotPos,{timeout:120000,polling:250});
+  phase='matched inner LOD '+name+' sampling';
+  profiles[name]=await page.evaluate(()=>new Promise(resolve=>{const frameMs=[],triangles=[],dpr=[],poses=[],innerTriangles=[];let last;function next(t){const d=document.querySelector('#status').dataset;if(last!==undefined){frameMs.push(t-last);triangles.push(+d.renderTriangles);dpr.push(+d.pixelRatio);poses.push([+d.x,+d.y,+d.z,+d.yaw,+d.outerTriangles,+d.regionCoveredTiles]);innerTriangles.push(+d.regionTriangles);}last=t;if(frameMs.length===12)resolve({frameMs,triangles,dpr,poses,innerTriangles});else requestAnimationFrame(next);}requestAnimationFrame(next);}));
+  console.log('MATCHED_BROWSER_LOD_PROFILE',name,JSON.stringify(profiles[name]));
+  await browser.close();browser=null;page=null;status=null;
+ }
+ for(const v of Object.values(profiles)){assert(v.dpr.every(x=>x===1));assert(v.poses.every(p=>Math.hypot(p[0]-hotPos[0],p[2]-hotPos[2])<.1&&p[3]===0&&p[4]===hot.outerTriangles&&p[5]===64));assert(v.frameMs.every(x=>Number.isFinite(x)&&x>0));assert(v.triangles.every(x=>Number.isFinite(x)&&x>0));}
+ assert.equal(errors.length,0,errors.join('\n'));
+ console.log('MATCHED_BROWSER_LOD_COST',JSON.stringify(profiles));
 }catch(e){console.error('OUTER_BROWSER_GATE_FAIL',phase,e);if(page&&status&&state)try{console.error('OUTER_BROWSER_STATE',JSON.stringify({phase,current:await state(),text:await status.textContent({timeout:5000}),errors}));}catch(diagnostic){console.error('OUTER_BROWSER_STATE_UNAVAILABLE',String(diagnostic));}throw e;}finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
