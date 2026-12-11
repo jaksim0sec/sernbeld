@@ -16,6 +16,7 @@ try{
   const h=await open(rows.join('\n'));try{for(let i=0;i<120;i++)h.step(0,0);for(let i=0;i<6;i++)h.step(.2,0);for(let i=0;i<120;i++)h.step(0,0);const p=h.state();if(p[8]&&!p[10]&&Math.hypot(p[0]-x,p[2]-z)<.3){fixture=h.save();pos=p;break;}}finally{h.close();}
  }
  assert(fixture,'No grounded smithy exterior fixture');assert(canonical.restore(fixture));assert.deepEqual(canonical.state(),pos);assert.equal(canonical.save(),fixture);
+ const direction=canonical.viewDirection(yaw,0,1);assert(Math.hypot(direction[0]+Math.sin(yaw),direction[1]+Math.cos(yaw))<1e-12,'Original forward basis must point up the stair');
 }finally{canonical.close();}
 const browser=await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 try{
@@ -34,8 +35,17 @@ try{
  for(let i=0;i<5&&!(await state()).smithyGroundingDraws;i++){await page.mouse.move(320,270);await page.mouse.down();await page.mouse.move(582,270,{steps:3});await page.mouse.up();const tick=(await state()).tick;await wait(t=>+document.querySelector('#status').dataset.tick>t+12,tick);}
  assert((await state()).smithyGroundingDraws>0,'Original smithy grounding was not drawn');
  // Real user-input path: aim the camera down the original staircase axis.
- const currentYaw=(await state()).yaw,desired=yaw+Math.PI,delta=Math.atan2(Math.sin(currentYaw-desired),Math.cos(currentYaw-desired));
- await page.mouse.move(450,270);await page.mouse.down();await page.mouse.move(450+delta/.006,270,{steps:4});await page.mouse.up();
+ const desired=yaw;
+ // Keep pointer moves inside the canvas; the original camera subtracts
+ // horizontal pointer delta times .006. Never use an off-screen endpoint.
+ for(let i=0;i<4;i++){
+  const currentYaw=(await state()).yaw,delta=Math.atan2(Math.sin(currentYaw-desired),Math.cos(currentYaw-desired));
+  if(Math.abs(delta)<.01)break;
+  const px=Math.max(-350,Math.min(350,delta/.006));
+  await page.mouse.move(450,270);await page.mouse.down();try{await page.mouse.move(450+px,270,{steps:4});}finally{await page.mouse.up();}
+  const expected=currentYaw-px*.006;
+  await wait(a=>Math.abs(Math.atan2(Math.sin(+document.querySelector('#status').dataset.yaw-a),Math.cos(+document.querySelector('#status').dataset.yaw-a)))<.015,expected);
+ }
  await wait(a=>Math.abs(Math.atan2(Math.sin(+document.querySelector('#status').dataset.yaw-a),Math.cos(+document.querySelector('#status').dataset.yaw-a)))<.015,desired);
  const axis={bx,bz,dx:Math.sin(yaw),dz:Math.cos(yaw),by};
  await page.keyboard.down('w');try{await page.waitForFunction(a=>{const d=document.querySelector('#status').dataset;return (+d.x-a.bx)*a.dx+(+d.z-a.bz)*a.dz<3.1&&+d.y>=a.by+.25&&+d.ground===1&&+d.swim===0&&+d.mantle===0;},axis,{timeout:240000});}finally{await page.keyboard.up('w');}

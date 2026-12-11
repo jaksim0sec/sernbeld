@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "1eab166 CI 48775223138 actual packaged smithy three-lane ascent/descent and predecessor canonical save migration SUCCESS, collision/rig/region/Android preview PASS; browser/emulator running. eaba050 CI 48776283431 queued with all authored stair runs, actual offline keyboard ascent/descent, exact dense/town spatial partition and matched profiles; lab 48776283453 running. Inspect both, correct demonstrated failures, verify active traversal-save preservation and remaining real frame timing limits. Retrieve final exact HTML only when required technical gates and known issues clear."
+  "next": "48775223138 all seven non-authority PASS, authority Chromium still running; 48776283431 seven non-authority PASS, all authored stair gate still running. 48776283453 lab bundler missing triangle-partition.mjs; staging corrected. Offline stair input test yaw corrected to actual camera basis, bounded pointer drags. Inspect complete logs and new CI, resolve actual stair failures, verify old active traversal saves, exact culling and matched town/dense frame-time measurements, offline HTML. No user test until known defects clear."
 }
