@@ -317,19 +317,44 @@ bool Session::encounter_command(Id actor,std::uint64_t tick,Id target,unsigned o
 CycleActor Session::cycle_actor()const{
     return {vitals_.max_mana(),vitals_.profile().attributes[2],vitals_.profile().physical_control};
 }
+std::uint32_t Session::cycle_equipment_key()const{
+    // Source worldEquipment: exactly one usable hand item, a supported weapon
+    // model, held in its definition's preferred hand. Key = record identity.
+    const DurableWeapon* held=nullptr;unsigned hands=0;
+    for(const auto& [id,w]:ledger_.weapons())if(w.owner==player_id&&w.slot&&w.wear<100){++hands;held=&w;}
+    if(hands!=1||!cycle_weapon_type(held->definition)||held->slot!=preferred_weapon_slot(held->definition))return 0;
+    return held->id;
+}
+void Session::sync_cycle(){
+    // Combat.cycleFor: reload only when not busy; an unbound key loads nothing.
+    if(encounter_.player_start)return;
+    const auto key=cycle_equipment_key();
+    const std::uint32_t next=cycle_.bindings.count(key)?key:0;
+    if(next!=cycle_.loaded){cycle_.loaded=next;cycle_.cursor=0;}
+}
 bool Session::equip_skill_cycle(Id actor,std::uint64_t tick,const std::vector<CycleSlot>& slots){
     if(!scene_.encounter.enabled()||actor!=player_id||tick!=tick_||encounter_.player_start)return false;
-    if(!slots.empty()&&!valid_live_cycle(slots,cycle_actor(),encounter_skill_catalog(combat_weapon().catalog)))return false;
-    cycle_=SkillCycle{};cycle_.slots=slots;return true;
+    sync_cycle();
+    const auto key=cycle_equipment_key();
+    if(slots.empty()){
+        // Combat.equipCycle(null): clear the loaded cycle; unbind the current key.
+        if(key)cycle_.bindings.erase(key);
+        cycle_.loaded=0;cycle_.cursor=0;return true;
+    }
+    const auto* w=ledger_.weapon(key);
+    if(!w||!cycle_compatible(slots,cycle_weapon_type(w->definition))||
+       !valid_live_cycle(slots,cycle_actor(),encounter_skill_catalog(combat_weapon().catalog)))return false;
+    cycle_.bindings[key]=slots;cycle_.loaded=key;cycle_.cursor=0;return true;
 }
 bool Session::reset_skill_cycle(Id actor,std::uint64_t tick){
     if(!scene_.encounter.enabled()||actor!=player_id||tick!=tick_||encounter_.player_start)return false;
-    cycle_.cursor=0;return true;
+    sync_cycle();cycle_.cursor=0;return true;
 }
 bool Session::cast_skill_cycle(Id actor,std::uint64_t tick,AimInput input){
-    if(!can_cast(actor,tick)||encounter_.player_start||!cycle_.equipped())return false;
-    if(!valid_live_cycle(cycle_.slots,cycle_actor(),encounter_skill_catalog(combat_weapon().catalog)))return false;
-    const auto& slot=cycle_.slots[cycle_.cursor];
+    if(!can_cast(actor,tick)||encounter_.player_start)return false;
+    sync_cycle();
+    if(!cycle_.equipped()||!valid_live_cycle(cycle_.slots(),cycle_actor(),encounter_skill_catalog(combat_weapon().catalog)))return false;
+    const auto slot=cycle_.slots()[cycle_.cursor];
     if(vitals_.mana()<std::int64_t(slot.mana())*resource_unit)return false;
     if(!start_aimed_skill(actor,tick,cycle_slot_config(slot),input))return false;
     cycle_.casting=true;return true;
@@ -427,7 +452,7 @@ void Session::encounter_tick(){
             // Source skill-cycle onRelease: advance once, at the first
             // committed release of this cast (not at dispatch or completion).
             if(cycle_.casting&&!released_before&&c.released_mask)
-                cycle_.cursor=unsigned((cycle_.cursor+1)%cycle_.slots.size());
+                cycle_.cursor=unsigned((cycle_.cursor+1)%cycle_.slots().size());
             if(elapsed>=c.cast_duration(d)){
                 // Source createPaidRunner.onComplete refunds a slot that never
                 // reached a committed release only when a release callback

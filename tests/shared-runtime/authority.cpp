@@ -740,107 +740,153 @@ int main(int argc,char** argv) {
             gears>>std::ws;CHECK(gears.eof());
             std::cout<<"PASS source durable weapon ownership / instance stats / paid release / save replay\n";
         }
-        // Original skill cycle: createSkillCycle + createPaidRunner release
-        // callback, executed in pinned JavaScript. Ownership/equip remain the
-        // live Session path; the wand instance is the exported source record.
+        // Original skill cycle as the production game wires it: SkillLibrary
+        // bound to the world equipment key, Combat.cycleFor reloads, release
+        // callback completion. Vectors come from pinned JavaScript only.
         if(std::ifstream cycles(std::string(argv[1])+"/source-skill-cycle-vectors.txt");cycles.good()){
-            DurableWeapon wand;
-            {
-                std::ifstream gears(std::string(argv[1])+"/source-weapon-vectors.txt");
-                for(unsigned i=0;i<2;++i)CHECK(bool(gears>>wand.definition>>wand.power>>wand.rate>>wand.reach>>wand.wear>>wand.quality>>wand.level>>wand.grade));
-                CHECK(wand.definition=="training_wand"&&wand.wear==99);wand.owner=player_id;
-            }
             Scene calm=field;calm.encounter.opening=100000;
             const AimInput up{0,1000000,0,false};
-            bool setup=true;
-            auto session_with=[&](std::int32_t reach,std::int32_t power,unsigned control,std::int32_t intellect,std::int32_t max_mana,bool armed)->Session{
-                Session s(calm,42,91);
-                if(armed){auto w=wand;w.reach=reach;w.power=power;const auto id=s.register_weapon(w);setup=setup&&id&&s.equip_weapon(player_id,0,id,1);}
-                PlayerProfile profile;profile.physical_control=control;profile.attributes[2]=intellect;profile.overrides[1]=max_mana;
-                setup=setup&&s.set_player_profile(profile);return s;
+            unsigned count;CHECK(bool(cycles>>count)&&count==4);
+            std::vector<DurableWeapon> loadout(count);
+            for(auto& w:loadout){w.owner=player_id;CHECK(bool(cycles>>w.definition>>w.power>>w.rate>>w.reach>>w.wear>>w.quality>>w.level>>w.grade));}
+            auto read_slots=[&](std::vector<CycleSlot>& out){
+                std::size_t n;if(!(cycles>>n)||!n)return false;out.resize(n);
+                for(auto& x:out)if(!(cycles>>x.fragment>>x.mana_per_repeat>>x.repeat>>x.nature))return false;
+                return true;
             };
-            unsigned timelines,count;CHECK(bool(cycles>>timelines>>count)&&timelines==3&&count==2);
-            std::vector<CycleSlot> slots(count);
-            for(auto& x:slots)CHECK(bool(cycles>>x.fragment>>x.mana_per_repeat>>x.repeat>>x.nature));
+            std::vector<CycleSlot> slots,single;CHECK(read_slots(slots)&&read_slots(single));
+            bool setup=true;
+            // Same record order as the source item runtime; the first wand may
+            // carry modified instance stats. Returns registered shared IDs.
+            auto make=[&](Session& s,std::int32_t reach,std::int32_t power,unsigned control,std::int32_t intellect,std::int32_t max_mana){
+                std::vector<std::uint32_t> ids;
+                for(unsigned i=0;i<loadout.size();++i){auto w=loadout[i];if(!i){w.reach=reach;w.power=power;}ids.push_back(s.register_weapon(w));setup=setup&&ids.back();}
+                PlayerProfile profile;profile.physical_control=control;profile.attributes[2]=intellect;profile.overrides[1]=max_mana;
+                setup=setup&&s.set_player_profile(profile);return ids;
+            };
+            auto loaded_index=[](const Session& s,const std::vector<std::uint32_t>& ids){
+                const auto it=std::find(ids.begin(),ids.end(),s.skill_cycle().loaded);
+                return s.skill_cycle().loaded&&it!=ids.end()?int(it-ids.begin()):-1;
+            };
+            // Expected row: MP units, cursor, active paid plan, loaded weapon index.
+            auto row=[&](const Session& s,const std::vector<std::uint32_t>& ids,const char* where){
+                std::int32_t mana;unsigned cursor,active;int loaded;
+                if(!(cycles>>mana>>cursor>>active>>loaded))return false;
+                const bool ok=s.vitals().mana()==mana&&s.skill_cycle().cursor==cursor&&bool(s.encounter().player_start)==bool(active)&&
+                    loaded_index(s,ids)==loaded&&s.skill_cycle().casting==bool(active);
+                if(!ok)std::cerr<<"cycle divergence "<<where<<" tick "<<s.tick()<<" mana "<<s.vitals().mana()<<"/"<<mana<<" cursor "<<s.skill_cycle().cursor<<"/"<<cursor
+                                <<" active "<<bool(s.encounter().player_start)<<"/"<<active<<" loaded "<<loaded_index(s,ids)<<"/"<<loaded<<"\n";
+                return ok;
+            };
+            unsigned timelines;CHECK(bool(cycles>>timelines)&&timelines==3);
+            std::int32_t live_reach=0,live_power=0; // first timeline: releasing wand
             for(unsigned t=0;t<timelines;++t){
                 std::int32_t reach,power;unsigned casts,ticks;CHECK(bool(cycles>>reach>>power>>casts>>ticks));
-                auto actual=session_with(reach,power,1,1200,0,true);Session replay(calm,0,0);CHECK(setup);
-                // Equip is a live validation; the cursor is canonical state.
+                if(!t){live_reach=reach;live_power=power;}
+                Session actual(calm,42,91),replay(calm,0,0);const auto ids=make(actual,reach,power,1,1200,0);CHECK(setup);
                 const auto pristine=actual.save();
-                CHECK(!actual.cast_skill_cycle(player_id,actual.tick(),up)&&actual.save()==pristine);
-                CHECK(actual.equip_skill_cycle(player_id,actual.tick(),slots)&&actual.skill_cycle().cursor==0);
-                auto snap=actual.save();CHECK(snap!=pristine&&snap.find("SBCYCLE1 2 0 0\n")!=std::string::npos);
-                CHECK(replay.restore(snap)&&replay.save()==snap);
+                // No equipment key: no cast and no binding.
+                CHECK(!actual.cast_skill_cycle(player_id,actual.tick(),up)&&!actual.equip_skill_cycle(player_id,actual.tick(),slots)&&actual.save()==pristine);
+                CHECK(actual.equip_weapon(player_id,actual.tick(),ids[0],1)&&actual.equip_skill_cycle(player_id,actual.tick(),slots));
+                CHECK(row(actual,ids,"equip"));
+                auto snap=actual.save();CHECK(snap.find("SBCYCLE1 1 "+std::to_string(ids[0])+" 0 0\n")!=std::string::npos&&replay.restore(snap)&&replay.save()==snap);
                 for(unsigned k=0;k<casts;++k){
-                    unsigned before;CHECK(bool(cycles>>before)&&actual.skill_cycle().cursor==before);
-                    CHECK(actual.cast_skill_cycle(player_id,actual.tick(),up)&&actual.skill_cycle().casting);
+                    CHECK(actual.cast_skill_cycle(player_id,actual.tick(),up));
                     snap=actual.save();
-                    // Busy: no second cast, re-equip or reset while paid.
                     CHECK(!actual.cast_skill_cycle(player_id,actual.tick(),up)&&!actual.equip_skill_cycle(player_id,actual.tick(),slots)&&
                           !actual.equip_skill_cycle(player_id,actual.tick(),{})&&!actual.reset_skill_cycle(player_id,actual.tick())&&actual.save()==snap);
-                    CHECK(replay.restore(snap)&&replay.save()==snap);
+                    CHECK(row(actual,ids,"cast")&&replay.restore(snap)&&replay.save()==snap);
                     for(unsigned i=1;i<=ticks;++i){
-                        std::int32_t mana;unsigned cursor,active;CHECK(bool(cycles>>mana>>cursor>>active));
                         CHECK(actual.step({player_id,actual.tick(),0,0,false})==Result::accepted);
                         CHECK(replay.step({player_id,replay.tick(),0,0,false})==Result::accepted&&replay.save()==actual.save());
-                        if(actual.vitals().mana()!=mana||actual.skill_cycle().cursor!=cursor||bool(actual.encounter().player_start)!=bool(active))
-                            std::cerr<<"cycle divergence timeline "<<t<<" cast "<<k<<" tick "<<i<<" mana "<<actual.vitals().mana()<<"/"<<mana
-                                     <<" cursor "<<actual.skill_cycle().cursor<<"/"<<cursor<<" active "<<bool(actual.encounter().player_start)<<"/"<<active<<"\n";
-                        CHECK(actual.vitals().mana()==mana&&actual.skill_cycle().cursor==cursor&&bool(actual.encounter().player_start)==bool(active));
-                        CHECK(actual.skill_cycle().casting==bool(active));
+                        CHECK(row(actual,ids,"timeline"));
                         if(i==17||i==18||i==44||i==59){snap=actual.save();CHECK(replay.restore(snap)&&replay.save()==snap);}
                     }
                 }
                 // Canonical read rejects corrupt cycle state atomically.
                 snap=actual.save();const auto at=snap.find("SBCYCLE1 ");CHECK(at!=std::string::npos);
-                for(const char* bad:{"SBCYCLE1 2 2 0","SBCYCLE1 2 0 1","SBCYCLE1 0 0 0"}){
-                    auto corrupt=snap;corrupt.replace(at,std::string("SBCYCLE1 2 0 0").size(),bad);
+                const auto cursor=std::to_string(actual.skill_cycle().cursor);
+                const auto head="SBCYCLE1 1 "+std::to_string(ids[0])+" "+cursor+" 0";
+                for(const auto& bad:{"SBCYCLE1 1 "+std::to_string(ids[0])+" 2 0","SBCYCLE1 1 "+std::to_string(ids[0])+" "+cursor+" 1",
+                                     "SBCYCLE1 1 "+std::to_string(ids[1])+" 0 0",std::string("SBCYCLE1 1 0 1 0")}){
+                    auto corrupt=snap;CHECK(corrupt.compare(at,head.size(),head)==0);corrupt.replace(at,head.size(),bad);
                     CHECK(corrupt!=snap&&!replay.restore(corrupt)&&replay.save()==snap);
                 }
+                // A binding must name a player-owned weapon of a suitable model.
+                auto foreign=snap;const auto line=foreign.find('\n',at)+1;
+                foreign.replace(line,std::to_string(ids[0]).size(),std::to_string(ids[2]+100));
+                CHECK(!replay.restore(foreign)&&replay.save()==snap);
                 CHECK(actual.reset_skill_cycle(player_id,actual.tick())&&actual.skill_cycle().cursor==0);
                 CHECK(actual.equip_skill_cycle(player_id,actual.tick(),{})&&actual.save().find("SBCYCLE1")==std::string::npos);
             }
             {
+                // Per-equipment bindings, reloads and the busy deferral.
+                const std::int32_t power=live_power,reach=live_reach;
+                Session actual(calm,42,91),replay(calm,0,0);const auto ids=make(actual,reach,power,1,1200,0);CHECK(setup);
+                unsigned ops;CHECK(bool(cycles>>ops)&&ops);
+                for(unsigned k=0;k<ops;++k){
+                    std::string op;CHECK(bool(cycles>>op));
+                    if(op=="T"){
+                        unsigned n;CHECK(bool(cycles>>n));
+                        for(unsigned i=0;i<n;++i){
+                            CHECK(actual.step({player_id,actual.tick(),0,0,false})==Result::accepted);
+                            CHECK(replay.step({player_id,replay.tick(),0,0,false})==Result::accepted&&replay.save()==actual.save());
+                            CHECK(row(actual,ids,"binding tick"));
+                        }
+                        continue;
+                    }
+                    bool result=false;unsigned expected;
+                    if(op=="E"){unsigned i,slot;CHECK(bool(cycles>>i>>slot));result=actual.equip_weapon(player_id,actual.tick(),ids[i],slot);}
+                    else if(op=="U"){unsigned i;CHECK(bool(cycles>>i));result=actual.unequip_weapon(player_id,actual.tick(),loadout[i].definition);}
+                    else if(op=="B"){unsigned which;CHECK(bool(cycles>>which)&&which<=2);
+                        result=actual.equip_skill_cycle(player_id,actual.tick(),which==0?std::vector<CycleSlot>{}:which==1?single:slots);}
+                    else if(op=="C")result=actual.cast_skill_cycle(player_id,actual.tick(),up);
+                    else CHECK(false);
+                    CHECK(bool(cycles>>expected));
+                    if(result!=bool(expected))std::cerr<<"cycle op divergence "<<op<<" at tick "<<actual.tick()<<"\n";
+                    CHECK(result==bool(expected)&&row(actual,ids,op.c_str()));
+                    const auto snap=actual.save();CHECK(replay.restore(snap)&&replay.save()==snap);
+                }
+            }
+            {
                 // Ordinary custom cast of the same plan has no release callback.
                 std::int32_t expected;CHECK(bool(cycles>>expected));
-                auto s=session_with(0,wand.power,1,1200,0,true);CHECK(setup);
+                Session s(calm,42,91);const auto ids=make(s,0,loadout[0].power,1,1200,0);CHECK(setup&&s.equip_weapon(player_id,0,ids[0],1));
                 CHECK(s.start_aimed_skill(player_id,0,cycle_slot_config(slots[0]),up)&&!s.skill_cycle().casting);
                 for(unsigned i=0;i<150;++i)CHECK(s.step({player_id,s.tick(),0,0,false})==Result::accepted);
                 CHECK(s.vitals().mana()==expected);
             }
             {
                 // Cancellation after the first release keeps the advanced cursor.
-                std::int32_t mana;unsigned cursor,active;CHECK(bool(cycles>>mana>>cursor>>active));
-                auto s=session_with(wand.reach,wand.power,1,1200,0,true);Session restored(calm,0,0);CHECK(setup);
-                CHECK(s.equip_skill_cycle(player_id,0,slots)&&s.cast_skill_cycle(player_id,0,up));
+                const std::int32_t power=live_power,reach=live_reach;
+                Session s(calm,42,91),restored(calm,0,0);const auto ids=make(s,reach,power,1,1200,0);CHECK(setup);
+                CHECK(s.equip_weapon(player_id,0,ids[0],1)&&s.equip_skill_cycle(player_id,0,slots)&&s.cast_skill_cycle(player_id,0,up));
                 for(unsigned i=0;i<20;++i)CHECK(s.step({player_id,s.tick(),0,0,false})==Result::accepted);
-                const auto snap=s.save();CHECK(snap.find("SBCYCLE1 2 1 1\n")!=std::string::npos&&restored.restore(snap)&&restored.save()==snap);
+                const auto snap=s.save();CHECK(snap.find("SBCYCLE1 1 "+std::to_string(ids[0])+" 1 1\n")!=std::string::npos&&restored.restore(snap)&&restored.save()==snap);
                 CHECK(s.apply_player_loss(s.vitals().health())>0&&restored.apply_player_loss(restored.vitals().health())>0);
                 CHECK(s.step({player_id,s.tick(),0,0,false})==Result::accepted&&restored.step({player_id,restored.tick(),0,0,false})==Result::accepted);
-                CHECK(s.save()==restored.save()&&s.vitals().mana()==mana&&s.skill_cycle().cursor==cursor&&
-                      bool(s.encounter().player_start)==bool(active)&&!s.skill_cycle().casting);
+                CHECK(s.save()==restored.save()&&row(s,ids,"cancel"));
             }
             unsigned validations;CHECK(bool(cycles>>validations));
             for(unsigned v=0;v<validations;++v){
-                std::string label;unsigned control,ok,n;std::int32_t intellect,max_mana;
-                CHECK(bool(cycles>>label>>control>>intellect>>max_mana>>ok>>n)&&n);
-                std::vector<CycleSlot> candidate(n);
-                for(auto& x:candidate)CHECK(bool(cycles>>x.fragment>>x.mana_per_repeat>>x.repeat>>x.nature));
-                // No weapon: the default procedural catalog, as source context undefined.
-                auto s=session_with(0,0,control,intellect,max_mana,false);CHECK(setup);const auto before=s.save();
+                std::string label;unsigned weapon,control,ok;std::int32_t intellect,max_mana;std::vector<CycleSlot> candidate;
+                CHECK(bool(cycles>>label>>weapon>>control>>intellect>>max_mana>>ok)&&weapon<loadout.size()&&read_slots(candidate));
+                Session s(calm,42,91);const auto ids=make(s,loadout[0].reach,loadout[0].power,control,intellect,max_mana);
+                CHECK(setup&&s.equip_weapon(player_id,0,ids[weapon],preferred_weapon_slot(loadout[weapon].definition)));
+                const auto before=s.save();
                 const bool accepted=s.equip_skill_cycle(player_id,s.tick(),candidate);
                 if(accepted!=bool(ok))std::cerr<<"cycle validation divergence "<<label<<"\n";
                 CHECK(accepted==bool(ok)&&(accepted||(s.save()==before&&!s.skill_cycle().equipped())));
             }
             for(unsigned v=0;v<2;++v){
                 unsigned spent,ok;CHECK(bool(cycles>>spent>>ok));
-                auto s=session_with(wand.reach,wand.power,1,1200,0,true);CHECK(setup);
-                CHECK(s.equip_skill_cycle(player_id,0,slots)&&s.spend_skill(std::int32_t(spent)*resource_unit,0));
+                Session s(calm,42,91);const auto ids=make(s,loadout[0].reach,loadout[0].power,1,1200,0);
+                CHECK(setup&&s.equip_weapon(player_id,0,ids[0],1)&&s.equip_skill_cycle(player_id,0,slots)&&s.spend_skill(std::int32_t(spent)*resource_unit,0));
                 const auto before=s.save();
                 CHECK(s.cast_skill_cycle(player_id,0,up)==bool(ok)&&s.skill_cycle().cursor==0&&(ok||s.save()==before));
             }
             cycles>>std::ws;CHECK(cycles.eof());
-            std::cout<<"PASS source skill cycle / release-advanced cursor / callback completion refund / save replay\n";
+            std::cout<<"PASS source skill cycle / equipment-bound reload / release-advanced cursor / callback completion refund / save replay\n";
         }
         // Source dodge: exact committed resource and motion, mid-action
         // canonical replay, buffer/cooldown and actual incoming contact.

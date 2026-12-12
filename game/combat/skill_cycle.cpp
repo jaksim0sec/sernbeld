@@ -59,17 +59,38 @@ bool same_skill_config(const SkillConfig& a,const SkillConfig& b){
     }
     return true;
 }
+unsigned cycle_weapon_type(const std::string& d){
+    if(d=="training_sword"||d=="skeleton_soldier_sword")return 1;
+    if(d=="training_greatsword")return 2;
+    if(d=="training_bow"||d=="skeleton_archer_bow")return 3;
+    if(d=="training_wand"||d=="skeleton_mage_staff"||d=="skeleton_king_open_grimoire")return 4;
+    return 0;
+}
+bool cycle_compatible(const std::vector<CycleSlot>& slots,unsigned type){
+    // skill-fragments.js weaponTypes: thrust [], wand.nova/wand.thunder ["wand"].
+    return type&&std::all_of(slots.begin(),slots.end(),[&](const auto& s){return s.fragment==1||type==4;});
+}
 void SkillCycle::write(std::ostream& out)const{
-    if(slots.empty())return;
-    out<<"SBCYCLE1 "<<slots.size()<<" "<<cursor<<" "<<casting<<"\n";
-    for(const auto& s:slots)out<<s.fragment<<" "<<s.mana_per_repeat<<" "<<s.repeat<<" "<<s.nature<<"\n";
+    if(bindings.empty())return;
+    out<<"SBCYCLE1 "<<bindings.size()<<" "<<loaded<<" "<<cursor<<" "<<casting<<"\n";
+    for(const auto& [record,slots]:bindings){
+        out<<record<<" "<<slots.size();
+        for(const auto& s:slots)out<<" "<<s.fragment<<" "<<s.mana_per_repeat<<" "<<s.repeat<<" "<<s.nature;
+        out<<"\n";
+    }
 }
 bool SkillCycle::read(std::istream& in){
-    std::size_t n=0;SkillCycle next;
-    if(!(in>>n>>next.cursor>>next.casting)||!n||n>max_cycle_slots||next.cursor>=n)return false;
-    next.slots.resize(n);
-    for(auto& s:next.slots)if(!(in>>s.fragment>>s.mana_per_repeat>>s.repeat>>s.nature))return false;
-    if(!valid_stored_cycle(next.slots))return false;
+    std::size_t count=0;SkillCycle next;
+    if(!(in>>count>>next.loaded>>next.cursor>>next.casting)||!count||count>max_cycle_slots)return false;
+    for(std::size_t i=0;i<count;++i){
+        std::uint32_t record;std::size_t n;
+        if(!(in>>record>>n)||!record||!n||n>max_cycle_slots||(!next.bindings.empty()&&record<=next.bindings.rbegin()->first))return false;
+        std::vector<CycleSlot> slots(n);
+        for(auto& s:slots)if(!(in>>s.fragment>>s.mana_per_repeat>>s.repeat>>s.nature))return false;
+        if(!valid_stored_cycle(slots))return false;
+        next.bindings.emplace(record,std::move(slots));
+    }
+    if(next.loaded?(!next.bindings.count(next.loaded)||next.cursor>=next.bindings.at(next.loaded).size()):(next.cursor||next.casting))return false;
     *this=std::move(next);return true;
 }
 }

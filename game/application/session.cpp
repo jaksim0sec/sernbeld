@@ -85,7 +85,7 @@ Result Session::step(Move m) {
     if(!scene_.mesh.rocks.empty()&&tick_%60==0)scene_.mesh.prune_rocks(p.x/1000.,p.z/1000.);
     const auto old=find(m.actor);
     if(p.x!=old->x||p.y!=old->y||p.z!=old->z)mark(p);
-    if(scene_.encounter.enabled())encounter_tick();
+    if(scene_.encounter.enabled()){encounter_tick();sync_cycle();}
     return Result::accepted;
 }
 ResidentView Session::target_view(const TownTarget& t)const{

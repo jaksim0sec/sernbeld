@@ -24,6 +24,8 @@ class Session {
     AimCast aim_;
     SkillCycle cycle_;
     CycleActor cycle_actor()const;
+    std::uint32_t cycle_equipment_key()const;
+    void sync_cycle();
     CastWeapon combat_weapon()const;
     bool valid_cast_weapon()const;
     void begin_aim_stage(AimInput,unsigned);
@@ -55,10 +57,12 @@ public:
     const AimCast& aim()const{return aim_;}
     bool start_aimed_skill(Id,std::uint64_t,const SkillConfig&,AimInput);
     bool update_aim(Id,std::uint64_t,AimInput);
-    // Source skill cycle (createSkillCycle). Equip validates live and resets
-    // the cursor; an empty slot list unequips. Both are refused while a paid
-    // plan is active. cast() starts the current slot through the aimed paid
-    // executor with release-callback semantics.
+    // Source skill cycle (createSkillCycle) bound per equipped weapon record
+    // (SkillLibrary equipmentKey). Equip validates live for the current key and
+    // resets the cursor; an empty slot list unbinds. Refused while a paid plan
+    // is active. cast() starts the current slot through the aimed paid
+    // executor with release-callback semantics. Each step reloads the cycle
+    // when the equipment key's binding changes (Combat.cycleFor).
     const SkillCycle& skill_cycle()const{return cycle_;}
     bool equip_skill_cycle(Id actor,std::uint64_t tick,const std::vector<CycleSlot>& slots);
     bool reset_skill_cycle(Id actor,std::uint64_t tick);

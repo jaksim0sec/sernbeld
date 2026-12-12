@@ -769,13 +769,15 @@
       "target": [
         "game/combat/skill_cycle.cpp",
         "game/combat/encounter.cpp",
+        "game/application/session.cpp",
         "game/persistence/session_save.cpp"
       ],
-      "wiring": "one Session-level equipped cycle: ordered slots, source cycle profiles, live capacity/mastery/max-mana/production-catalog validation, busy-gated equip/unequip/reset, release-advanced cursor and canonical SBCYCLE1. Per-equipment bindings (equippedSkillCycles/equipmentKey reload), library/workbench storage, legacy preview import and host controls are not migrated",
+      "wiring": "Session cycles bound per durable weapon record (source SkillLibrary equippedSkillCycles keyed by worldEquipment equipmentKey: exactly one usable hand weapon of a supported model in its preferred hand), Combat.cycleFor reload with cursor reset when the key's binding changes and no paid plan is active, weapon-type fragment compatibility, source cycle profiles, live capacity/mastery/max-mana/production-catalog validation, busy-gated bind/unbind/reset, release-advanced cursor and canonical SBCYCLE1 bindings. Library/workbench named entries, legacy preview import and host controls are not migrated",
       "status": "PARTIAL",
       "evidence": [
-        "pinned skill-cycle.js 3843743f executed with original createResourceSkillRunner, createPlayerStats and real prepareThrustStage resolver: 3 timelines x 3 casts x 150 ticks (valid miss 0->1->0; zero reach and zero power keep slot 0 with full completion refund), cancellation after first release, 8 live validation cases and 2 mana admission cases",
-        "native Session matches every exported MP/cursor/active row with per-tick save/restore replay; WASM parity runs in CI only"
+        "pinned skill-cycle.js 3843743f executed with original createResourceSkillRunner, createPlayerStats and real prepareThrustStage resolver: 3 timelines x 3 casts x 150 ticks (valid miss 0->1->0; zero reach and zero power keep slot 0 with full completion refund), cancellation after first release, 10 live validation cases and 2 mana admission cases",
+        "pinned skill-library.js cda07611, gameplay worldEquipment and Combat.cycleFor/equipCycle/castCycle (gameplay.part c6ec0cc9) executed with the original item runtime: unbound weapon loads nothing, per-weapon bind, switch back reloads with cursor 0, mid-cast swap reload deferred until completion, two hands / wrong hand / unequip give no key, null unbinds",
+        "native Session matches every exported MP/cursor/active/loaded-weapon row with per-tick save/restore replay; WASM parity runs in CI only"
       ],
       "tests": [
         "tests/shared-runtime/source-skill-cycle-oracle.mjs",
@@ -791,17 +793,19 @@
       "originalEntry": "source skill library + workbench",
       "observable": "store, validate, equip, persist configurations",
       "target": [
-        "game/combat/skill_plan.cpp"
+        "game/combat/skill_plan.cpp",
+        "game/combat/skill_cycle.cpp"
       ],
-      "wiring": "active preview config only",
+      "wiring": "active preview config; per-equipment cycle bindings (equippedSkillCycles/equipmentKey) via authority:skill-cycle. Named library entries, workbench drafts and storage persistence are not migrated",
       "status": "PARTIAL",
       "evidence": [
-        "static source/target inspection; detailed behavioral oracle still required"
+        "equipment-bound cycle binding/reload executed from pinned skill-library.js cda07611 in source-skill-cycle-oracle; named entry storage still static inspection only"
       ],
       "tests": [
-        "tests/skill-library.mjs"
+        "tests/skill-library.mjs",
+        "tests/shared-runtime/source-skill-cycle-oracle.mjs"
       ],
-      "execution": "NOT-RUN"
+      "execution": "BINDING SUBSET ORIGINAL JS + NATIVE EXECUTED; library storage NOT-RUN"
     },
     {
       "id": "authority:mana-nature",

@@ -1,6 +1,8 @@
 #pragma once
 #include "game/combat/skill_plan.hpp"
 #include <cstdint>
+#include <map>
+#include <string>
 #include <istream>
 #include <optional>
 #include <ostream>
@@ -29,19 +31,33 @@ bool valid_live_cycle(const std::vector<CycleSlot>&,const CycleActor&,const std:
 // Source slotSkillConfig: one physical block, speed/power 1, even distribution.
 SkillConfig cycle_slot_config(const CycleSlot&);
 bool same_skill_config(const SkillConfig&,const SkillConfig&);
+// Source gameplay worldEquipment model accepted as a cycle equipment context:
+// 1 sword, 2 greatsword, 3 bow, 4 wand. Zero: the item gives no equipment key.
+unsigned cycle_weapon_type(const std::string& definition);
+// Source skill-library compatible(): every slot fragment allows the weapon type.
+bool cycle_compatible(const std::vector<CycleSlot>&,unsigned weapon_type);
+// Source SkillLibrary.equippedSkillCycles + Combat.cycleFor. A cycle is bound
+// to one durable weapon record (the source equipmentKey). The loaded cycle is
+// reloaded, with its cursor reset, whenever the bound entry for the current
+// equipment key changes and no paid plan is active.
 struct SkillCycle {
-    std::vector<CycleSlot> slots;
+    std::map<std::uint32_t,std::vector<CycleSlot>> bindings;
+    // Weapon record whose bound cycle is loaded; zero means no loaded cycle.
+    std::uint32_t loaded=0;
     unsigned cursor=0;
     // The active paid plan was started by cast() and therefore has a release
     // callback: unreleased mana is refunded at completion (source createPaidRunner).
     bool casting=false;
-    bool equipped()const{return !slots.empty();}
+    bool equipped()const{return loaded!=0;}
+    const std::vector<CycleSlot>& slots()const{return bindings.at(loaded);}
     // Slot that started the active cast. The cursor advances once at the
     // first committed release, so a released cast points one slot ahead.
     unsigned casting_index(unsigned released_mask)const{
-        return released_mask?unsigned((cursor+slots.size()-1)%slots.size()):cursor;
+        const auto n=slots().size();
+        return released_mask?unsigned((cursor+n-1)%n):cursor;
     }
     void write(std::ostream&)const;
+    // Structural read; record ownership and weapon types are checked by Session.
     bool read(std::istream&);
 };
 }
