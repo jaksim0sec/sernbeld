@@ -971,6 +971,8 @@
         "platform/android/app/src/main/java/dev/sernbeld/authority/EncounterPresentation.kt",
         "game/combat/skill_plan.cpp",
         "game/combat/skill_plan.hpp",
+        "game/combat/skill_cycle.cpp",
+        "game/combat/skill_cycle.hpp",
         "game/combat/contact.cpp",
         "game/combat/contact.hpp",
         "game/combat/evade.hpp",

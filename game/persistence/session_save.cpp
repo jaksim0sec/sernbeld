@@ -68,6 +68,7 @@ std::string Session::save() const {
         }
         aim_.write(o);
         reaction_.write(o);
+        cycle_.write(o);
     }
     if(scene_.economy.persistent())ledger_.write(o);
     return o.str();
@@ -266,6 +267,18 @@ bool Session::restore(const std::string& data) {
                 if(!r.read(in)||r.fatal()==candidate.vitals_.alive()||
                    (r.locked()&&(candidate.encounter_.player_start||candidate.dodge_.active())))return false;
             }else if(!tag.empty()){in.clear();in.seekg(pos);if(!in)return false;}
+        }
+        if(scene_.encounter.enabled()){
+            in>>std::ws;
+            if(!in.eof()){
+                const auto pos=in.tellg();std::string tag;if(!(in>>tag))return false;
+                if(tag=="SBCYCLE1"){if(!candidate.cycle_.read(in))return false;}
+                else{in.clear();in.seekg(pos);if(!in)return false;}
+            }
+            // A cycle cast is the aimed paid plan of the slot that started it.
+            const auto& y=candidate.cycle_;const auto& c=candidate.encounter_;
+            if(y.casting&&(!c.player_start||!candidate.aim_.active||
+               !same_skill_config(c.config,cycle_slot_config(y.slots[y.casting_index(c.released_mask)]))))return false;
         }
         if(economy_save&&!candidate.ledger_.read(in,scene_.economy,tick))return false;
         if(scene_.encounter.enabled()){

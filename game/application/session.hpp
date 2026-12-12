@@ -7,6 +7,7 @@
 #include "game/combat/evade.hpp"
 #include "game/combat/reaction.hpp"
 #include "game/combat/aim.hpp"
+#include "game/combat/skill_cycle.hpp"
 #include <string>
 #include <map>
 #include <utility>
@@ -21,6 +22,8 @@ class Session {
     DodgeState dodge_;
     CombatReaction reaction_;
     AimCast aim_;
+    SkillCycle cycle_;
+    CycleActor cycle_actor()const;
     CastWeapon combat_weapon()const;
     bool valid_cast_weapon()const;
     void begin_aim_stage(AimInput,unsigned);
@@ -52,6 +55,14 @@ public:
     const AimCast& aim()const{return aim_;}
     bool start_aimed_skill(Id,std::uint64_t,const SkillConfig&,AimInput);
     bool update_aim(Id,std::uint64_t,AimInput);
+    // Source skill cycle (createSkillCycle). Equip validates live and resets
+    // the cursor; an empty slot list unequips. Both are refused while a paid
+    // plan is active. cast() starts the current slot through the aimed paid
+    // executor with release-callback semantics.
+    const SkillCycle& skill_cycle()const{return cycle_;}
+    bool equip_skill_cycle(Id actor,std::uint64_t tick,const std::vector<CycleSlot>& slots);
+    bool reset_skill_cycle(Id actor,std::uint64_t tick);
+    bool cast_skill_cycle(Id actor,std::uint64_t tick,AimInput input);
     bool request_dodge(Id actor,std::uint64_t tick,int x,int z);
     const EncounterState& encounter()const{return encounter_;}
     const Entity* encounter_enemy(Id id=encounter_actor)const;

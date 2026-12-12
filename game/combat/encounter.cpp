@@ -314,7 +314,28 @@ bool Session::encounter_command(Id actor,std::uint64_t tick,Id target,unsigned o
     if(!start_skill(actor,tick,target,single_thrust(mana)))return false;
     encounter_.config={};return true;
 }
+CycleActor Session::cycle_actor()const{
+    return {vitals_.max_mana(),vitals_.profile().attributes[2],vitals_.profile().physical_control};
+}
+bool Session::equip_skill_cycle(Id actor,std::uint64_t tick,const std::vector<CycleSlot>& slots){
+    if(!scene_.encounter.enabled()||actor!=player_id||tick!=tick_||encounter_.player_start)return false;
+    if(!slots.empty()&&!valid_live_cycle(slots,cycle_actor(),encounter_skill_catalog(combat_weapon().catalog)))return false;
+    cycle_=SkillCycle{};cycle_.slots=slots;return true;
+}
+bool Session::reset_skill_cycle(Id actor,std::uint64_t tick){
+    if(!scene_.encounter.enabled()||actor!=player_id||tick!=tick_||encounter_.player_start)return false;
+    cycle_.cursor=0;return true;
+}
+bool Session::cast_skill_cycle(Id actor,std::uint64_t tick,AimInput input){
+    if(!can_cast(actor,tick)||encounter_.player_start||!cycle_.equipped())return false;
+    if(!valid_live_cycle(cycle_.slots,cycle_actor(),encounter_skill_catalog(combat_weapon().catalog)))return false;
+    const auto& slot=cycle_.slots[cycle_.cursor];
+    if(vitals_.mana()<std::int64_t(slot.mana())*resource_unit)return false;
+    if(!start_aimed_skill(actor,tick,cycle_slot_config(slot),input))return false;
+    cycle_.casting=true;return true;
+}
 void Session::clear_cast(){
+    cycle_.casting=false;
     auto& c=encounter_;c.player_start=0;c.player_resolved=false;c.paid_mana=0;c.config={};c.plan={};c.weapon={};c.released_mask=0;cast_target_=0;aim_={};
 }
 void Session::cancel_cast_after_release(){
@@ -360,6 +381,7 @@ void Session::encounter_tick(){
            movement_.mantle.source||movement_.climb.source){
             cancel_cast_after_release();
         }else{
+            const unsigned released_before=c.released_mask;
             for(unsigned stage=0;stage<c.plan.stages.size();++stage){
                 const auto& s=c.plan.stages[stage];if(s.at!=elapsed)continue;
                 c.player_resolved=true;
@@ -402,7 +424,17 @@ void Session::encounter_tick(){
                     }
                 }
             }
-            if(elapsed>=c.cast_duration(d))clear_cast();
+            // Source skill-cycle onRelease: advance once, at the first
+            // committed release of this cast (not at dispatch or completion).
+            if(cycle_.casting&&!released_before&&c.released_mask)
+                cycle_.cursor=unsigned((cycle_.cursor+1)%cycle_.slots.size());
+            if(elapsed>=c.cast_duration(d)){
+                // Source createPaidRunner.onComplete refunds a slot that never
+                // reached a committed release only when a release callback
+                // exists (cycle cast). Ordinary custom casts keep their payment.
+                if(cycle_.casting)vitals_.restore_mana(std::int32_t(c.unreleased_mana())*resource_unit);
+                clear_cast();
+            }
         }
     }
     for(Id id=encounter_actor;id<d.roster_end();++id){

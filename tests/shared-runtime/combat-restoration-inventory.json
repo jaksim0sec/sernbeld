@@ -767,17 +767,21 @@
       "originalEntry": "createSkillCycle",
       "observable": "ordered slots, release-conditioned advancement, rotation persistence",
       "target": [
-        "game/combat/skill_plan.cpp"
+        "game/combat/skill_cycle.cpp",
+        "game/combat/encounter.cpp",
+        "game/persistence/session_save.cpp"
       ],
-      "wiring": "composite plan is not source cycle",
-      "status": "MISSING",
+      "wiring": "one Session-level equipped cycle: ordered slots, source cycle profiles, live capacity/mastery/max-mana/production-catalog validation, busy-gated equip/unequip/reset, release-advanced cursor and canonical SBCYCLE1. Per-equipment bindings (equippedSkillCycles/equipmentKey reload), library/workbench storage, legacy preview import and host controls are not migrated",
+      "status": "PARTIAL",
       "evidence": [
-        "static source/target inspection; detailed behavioral oracle still required"
+        "pinned skill-cycle.js 3843743f executed with original createResourceSkillRunner, createPlayerStats and real prepareThrustStage resolver: 3 timelines x 3 casts x 150 ticks (valid miss 0->1->0; zero reach and zero power keep slot 0 with full completion refund), cancellation after first release, 8 live validation cases and 2 mana admission cases",
+        "native Session matches every exported MP/cursor/active row with per-tick save/restore replay; WASM parity runs in CI only"
       ],
       "tests": [
-        "tests/skill-cycle.mjs"
+        "tests/shared-runtime/source-skill-cycle-oracle.mjs",
+        "tests/shared-runtime/authority.cpp"
       ],
-      "execution": "NOT-RUN"
+      "execution": "ORIGINAL JS ORACLE + NATIVE SESSION EXECUTED; WASM/browser/Android NOT RUN locally"
     },
     {
       "id": "authority:skill-library",
@@ -1317,18 +1321,20 @@
       "originalEntry": "paid runner completion and onRelease callback",
       "observable": "unreleased reservation refund only when callback exists; cycle cursor advances once at first committed release; field enemy runner supplies callback",
       "target": [
-        "game/combat/encounter.cpp"
+        "game/combat/encounter.cpp",
+        "game/combat/skill_cycle.hpp"
       ],
-      "wiring": "normal custom completion remains; callback-mode completion and cycle cursor missing",
-      "status": "MISSING",
+      "wiring": "cycle casts carry release-callback semantics: unreleased stages are refunded at plan completion; ordinary custom/legacy casts keep their payment as in source. Field enemy runner callback and deferred authored-stage completion remain open",
+      "status": "PARTIAL",
       "evidence": [
-        "source createPaidRunner onComplete conditional refund; cycle cast installs onRelease; field lab-combatant runner installs callback"
+        "source createPaidRunner.onComplete refunds only with onRelease; executed source: cycle zero-reach completion returns to 100 MP while the identical ordinary plan ends at 93.5 MP after 150 ticks",
+        "shared Session reproduces both outcomes and the cancellation-after-release cursor/refund state"
       ],
       "tests": [
-        "tests/skill-cycle.mjs",
-        "tests/paid-combat-runtime.mjs"
+        "tests/shared-runtime/source-skill-cycle-oracle.mjs",
+        "tests/shared-runtime/authority.cpp"
       ],
-      "execution": "STATIC SOURCE/SHARED AUDIT"
+      "execution": "ORIGINAL JS ORACLE + NATIVE SESSION EXECUTED; WASM NOT RUN locally"
     },
     {
       "id": "action:deferred-stage",
@@ -1576,6 +1582,15 @@
         "authority:source-save-import"
       ],
       "disposition": "canonical optional extensions; historical implicit mask retained; source JSON migration open"
+    },
+    {
+      "target": "game/combat/skill_cycle.hpp / skill_cycle.cpp / game/application/session.hpp::equip_skill_cycle / reset_skill_cycle / cast_skill_cycle / SBCYCLE1",
+      "sourceRows": [
+        "authority:skill-cycle",
+        "authority:paid-completion",
+        "authority:mana-nature"
+      ],
+      "disposition": "source cycle selection and callback completion through the existing aimed paid executor; single equipped cycle, no per-equipment bindings or host controls"
     }
   ]
 }
