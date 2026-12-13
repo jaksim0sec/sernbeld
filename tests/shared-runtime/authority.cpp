@@ -1384,6 +1384,29 @@ int main(int argc,char** argv) {
                     CHECK(!std::getline(source_json,source));
                     std::cout<<"PASS source JSON unavailable NPC resume / action backoff / exact decision replay\n";
                 }
+                if(std::ifstream source_json(std::string(argv[1])+"/source-scheduler-market-decision-json.txt");source_json.good()){
+                    std::string source;CHECK(bool(std::getline(source_json,source)));
+                    Session s(town,42,91),again(town,0,0);const auto worker=town.economy.worker,vendor=town.economy.vendor;
+                    CHECK(s.import_source_profile_and_weapons_json(source));
+                    for(uint64_t i=0;i<60;++i)CHECK(s.step({player_id,i,0,0,false})==Result::accepted);
+                    const auto& purchase=s.source_scheduler()->jobs.at(worker);
+                    CHECK(purchase.kind==2&&purchase.key=="npcjob:4"&&purchase.due==1982);
+                    CHECK(s.ledger().source_lot_reservations().count(purchase.key)&&again.restore(s.save()));
+                    for(uint64_t i=60;i<120;++i){CHECK(s.step({player_id,i,0,0,false})==Result::accepted);CHECK(again.step({player_id,i,0,0,false})==Result::accepted);}
+                    CHECK(s.save()==again.save()&&s.ledger().balance(worker)==0&&s.ledger().balance(vendor)==104&&s.ledger().quantity(worker,1)==1);
+                    CHECK(bool(std::getline(source_json,source)));
+                    Session outgoing(town,42,91);CHECK(outgoing.import_source_profile_and_weapons_json(source));
+                    for(uint64_t i=0;i<60;++i)CHECK(outgoing.step({player_id,i,0,0,false})==Result::accepted);
+                    const auto& trip=outgoing.source_scheduler()->jobs.at(worker);
+                    CHECK(trip.kind==5&&trip.place=="craft_market_1"&&trip.key=="npcjob:2");
+                    CHECK(bool(std::getline(source_json,source)));
+                    Session original(town,42,91);CHECK(original.import_source_profile_and_weapons_json(source));
+                    const auto& expected=original.source_scheduler()->jobs.at(worker);
+                    CHECK(trip.route==expected.route&&trip.due==expected.due);
+                    CHECK(again.restore(outgoing.save())&&again.save()==outgoing.save());
+                    CHECK(!std::getline(source_json,source));
+                    std::cout<<"PASS source JSON market decision / reservation admission / outbound route replay\n";
+                }
                 if(std::ifstream source_json(std::string(argv[1])+"/source-scheduler-joint-json.txt");source_json.good()){
                     std::string source;CHECK(bool(std::getline(source_json,source)));
                     const auto assistant=town.source_joint.assistant,carpenter=town.source_joint.carpenter;

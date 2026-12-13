@@ -155,10 +155,10 @@ std::vector<Point3> source_corridor(const std::vector<std::array<int32_t,3>>& ro
  return {};
 }
 }
-std::vector<Point3> Session::source_bench_route(const Point3& from)const{
+std::vector<Point3> Session::source_bench_route(const Point3& from,bool reverse)const{
  const auto& c=scene_.economy;
  auto p=std::find_if(c.plans.begin(),c.plans.end(),[&](const auto& v){return v.actor==c.worker&&v.kind==0&&v.input==1&&v.output==3;});
- return p==c.plans.end()?std::vector<Point3>{}:source_corridor(p->route,true,from);
+ return p==c.plans.end()?std::vector<Point3>{}:source_corridor(p->route,reverse,from);
 }
 Point3 Session::source_route_sample(const SourceNpcJob& j,double elapsed,Point3* velocity){
  if(j.route.empty())return j.point;
@@ -176,12 +176,12 @@ Point3 Session::source_route_sample(const SourceNpcJob& j,double elapsed,Point3*
 }
 bool Session::valid_source_travel(const SourceNpcJob& j)const{
  const auto& joint=scene_.source_joint;
- const bool bench=j.actor==scene_.economy.worker&&j.place=="alchemy";
+ const bool bench=j.actor==scene_.economy.worker&&(j.place=="alchemy"||j.place=="craft_market_1");
  const bool assist=joint.assistant&&j.actor==joint.assistant&&j.place=="assist_carpenter";
  if(j.kind!=5||(!bench&&!assist)||j.action!="starter_travel"||
     j.route.size()<2||j.route.size()>4097||!std::isfinite(j.route_length)||j.route_length<=.02)return false;
  for(const auto& p:j.route)for(double x:p)if(!std::isfinite(x))return false;
- const auto expected=bench?source_bench_route(j.route.front()):source_corridor(joint.route,false,j.route.front());
+ const auto expected=bench?source_bench_route(j.route.front(),j.place=="alchemy"):source_corridor(joint.route,false,j.route.front());
  if(expected.size()!=j.route.size())return false;
  for(size_t i=0;i<expected.size();++i)if(source_distance(expected[i],j.route[i])>=1e-6)return false;
  const auto length=source_route_length(j.route);
@@ -193,19 +193,77 @@ bool Session::valid_source_travel(const SourceNpcJob& j)const{
  }else if(j.due<j.start||j.due-j.start!=duration||source_distance(j.route.front(),j.point)>=1e-6)return false;
  return !j.merchant&&!j.price&&!j.produce_seed&&j.recipe_or_policy.empty()&&j.input.empty()&&j.expected.empty();
 }
+bool Session::source_market_destination(const SourceNpcJob& j,uint64_t at)const{
+ const auto& c=scene_.economy;
+ if(!source_scheduler_||j.actor!=c.worker||ledger_.quantity(j.actor,1)||ledger_.quantity(j.actor,3))return false;
+ const auto offer=ledger_.source_offer(c.vendor,1);
+ if(!offer||offer->stock.empty()||offer->buy<0||ledger_.balance(j.actor)<unsigned(offer->buy))return false;
+ const auto& signals=source_scheduler_->signals;
+ const auto flag=[&](const char* n){auto it=signals.find(n);return it!=signals.end()&&it->second;};
+ const auto minute=at%1440;const bool safe=flag("serneld_road_safe");
+ if(flag("serneld_raid")||minute<480||minute>=(safe?1260:1140)||(safe&&minute>=660&&minute<1080))return false;
+ auto worker=std::find_if(scene_.targets.begin(),scene_.targets.end(),[&](const auto& x){return x.id==j.actor;});
+ if(worker==scene_.targets.end()||resident_at(scene_,*worker,resident_clock_tick()).mode!=2)return false;
+ // Do not claim an occupied pickup slot; other occupation routes are
+ // still outside this mapped corridor.
+ for(const auto& [id,other]:source_scheduler_->jobs)if(id!=j.actor&&id!=c.vendor&&other.place=="craft_market_1")return false;
+ return true;
+}
+bool Session::reserve_source_purchase(SourceNpcJob& j,const std::string& key,uint64_t at){
+ const auto& c=scene_.economy;
+ if(!source_clock_||!source_market_destination(j,at)||at>=9007199254740991ULL)return false;
+ const auto plan=std::find_if(c.plans.begin(),c.plans.end(),[&](const auto& v){return v.actor==j.actor&&v.kind==0&&v.input==1&&v.output==3&&v.peer==c.vendor;});
+ if(plan==c.plans.end()||plan->route.empty())return false;
+ const auto& endpoint=plan->route.back();
+ if(source_distance(j.point,Point3{endpoint[0]/1000.,endpoint[1]/1000.,endpoint[2]/1000.})>.02)return false;
+ const auto peer=source_scheduler_->jobs.find(c.vendor);
+ if(peer==source_scheduler_->jobs.end()||peer->second.kind!=3||peer->second.remaining||peer->second.due<=at||
+    peer->second.place!="market"||!source_vendor_at_market(peer->second,at,true))return false;
+ const auto& point=peer->second.point;
+ const auto distance=source_distance(j.point,point);if(distance<1||distance>4)return false;
+ Point3 from{j.point[0],j.point[1]+1.4,j.point[2]},dir{};
+ for(unsigned k=0;k<3;++k)dir[k]=(point[k]-j.point[k])/distance;
+ if(camera_ray(scene_,from,dir,distance)<distance-.05)return false;
+ const auto offer=ledger_.source_offer(c.vendor,1);
+ if(!offer||offer->buy!=int(plan->price))return false;
+ const Lot* selected=nullptr;std::string input;
+ for(const auto& [id,l]:ledger_.lots()){
+  if(l.owner!=c.vendor||l.item!=1||l.quality<offer->minimum||!ledger_.source_lot_exposed(id)||ledger_.source_lot_reserved_quantity(id)>=l.quantity)continue;
+  const auto name=ledger_.source_record_id(id);
+  if(!name.empty()&&(!selected||name<input)){selected=&l;input=name;}
+ }
+ if(!selected)return false;
+ const auto target=std::find_if(scene_.targets.begin(),scene_.targets.end(),[&](const auto& x){return x.id==c.vendor;});
+ if(target==scene_.targets.end())return false;
+ const std::string owner="npc:"+target->identity;
+ std::ostringstream e;e.imbue(std::locale::classic());
+ e<<"{\"holding\":{\"itemRecordId\":\""<<input<<"\",\"location\":{\"holderId\":\""<<owner<<"\",\"kind\":\""
+  <<(ledger_.source_lot_storage(selected->id)?"storage":"inventory")<<"\"},\"ownerId\":\""<<owner
+  <<"\"},\"record\":{\"definitionId\":\"roadside_mugwort\",\"id\":\""<<input<<"\",\"quality\":"<<selected->quality
+  <<",\"quantity\":"<<selected->quantity<<",\"recordType\":\"lot\"}}";
+ SourceLotReservation lock;lock.key=key;lock.actor=j.actor;lock.policy="starter:occupation_purchase";
+ lock.clock.origin_minute=source_clock_->origin;lock.clock.phase=source_clock_->phase;lock.clock.expiry_minute=at+1;lock.clock.expected={e.str()};
+ lock.allocations.push_back({selected->id,1,c.vendor,plan->price});
+ if(!ledger_.import_source_lot_reservation(std::move(lock)))return false;
+ j.kind=2;j.key=key;j.action="starter_craft_supply";j.place="craft_market_1";j.recipe_or_policy="starter:occupation_purchase";
+ j.start=at;j.due=at+1;j.input=input;j.expected=e.str();j.merchant=c.vendor;j.price=plan->price;j.produce_seed=0;
+ return true;
+}
 bool Session::start_source_travel(SourceNpcJob& j,const std::string& key,uint64_t at){
  const auto& joint=scene_.source_joint;
  const bool assist=joint.assistant&&j.actor==joint.assistant;
- if(!assist&&(j.actor!=scene_.economy.worker||(!ledger_.quantity(j.actor,1)&&!ledger_.quantity(j.actor,3))))return false;
+ if(!assist&&j.actor!=scene_.economy.worker)return false;
+ const bool outbound=!assist&&source_market_destination(j,at);
+ if(!assist&&!outbound&&!ledger_.quantity(j.actor,1)&&!ledger_.quantity(j.actor,3))return false;
  const auto t=std::find_if(scene_.targets.begin(),scene_.targets.end(),[&](const auto& x){return x.id==j.actor;});
  if(t==scene_.targets.end()||(!assist&&resident_at(scene_,*t,resident_clock_tick()).mode!=2))return false;
  if(assist&&(j.duty<40||j.fatigue>=65||(j.cooperation_tick&&at-*j.cooperation_tick<60)||!source_joint_peer(j,at,8,"",false)))return false;
- auto route=assist?source_corridor(joint.route,false,j.point):source_bench_route(j.point);
+ auto route=assist?source_corridor(joint.route,false,j.point):source_bench_route(j.point,!outbound);
  const auto length=source_route_length(route);
  if(route.size()<2||length<=.02)return false;
  const auto duration=static_cast<uint64_t>(std::max(1.,std::ceil(length/2.25)));
  if(at>9007199254740991ULL-duration||(assist&&!source_joint_peer(j,at,duration+9,"",false)))return false;
- j.kind=5;j.key=key;j.action="starter_travel";j.place=assist?"assist_carpenter":"alchemy";j.start=at;j.due=at+duration;
+ j.kind=5;j.key=key;j.action="starter_travel";j.place=assist?"assist_carpenter":outbound?"craft_market_1":"alchemy";j.start=at;j.due=at+duration;
  j.route=std::move(route);j.route_length=length;j.recipe_or_policy.clear();j.input.clear();j.expected.clear();j.produce_seed=0;j.merchant=0;j.price=0;
  return true;
 }
@@ -434,6 +492,9 @@ void Session::source_scheduler_tick(){
    if(j.actor==c.worker&&!(j.backoff>j.due&&j.last_action=="starter_craft_produce")&&
       reserve_source_production(candidate,key,j.due,j.due+12)){
     candidate.start=j.due;++w.next_serial;j=std::move(candidate);continue;
+   }
+   if(j.actor==c.worker&&!(j.backoff>j.due&&j.last_action=="starter_craft_supply")&&reserve_source_purchase(candidate,key,j.due)){
+    ++w.next_serial;j=std::move(candidate);continue;
    }
    if(source_vendor_at_market(j,j.due,false)){
     // No unported higher-priority restock or kitchen delivery candidate.

@@ -67,7 +67,9 @@ class Session {
     bool read_source_scheduler(std::istream&,unsigned format=1);
     bool reserve_source_production(SourceNpcJob&,const std::string&,uint64_t,uint64_t);
     bool source_vendor_at_market(const SourceNpcJob&,uint64_t,bool work_only)const;
-    std::vector<Point3> source_bench_route(const Point3&)const;
+    std::vector<Point3> source_bench_route(const Point3&,bool reverse=true)const;
+    bool source_market_destination(const SourceNpcJob&,uint64_t)const;
+    bool reserve_source_purchase(SourceNpcJob&,const std::string&,uint64_t);
     static Point3 source_route_sample(const SourceNpcJob&,double,Point3* velocity=nullptr);
     bool valid_source_travel(const SourceNpcJob&)const;
     bool start_source_travel(SourceNpcJob&,const std::string&,uint64_t);

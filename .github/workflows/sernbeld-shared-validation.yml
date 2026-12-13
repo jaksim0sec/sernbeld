@@ -147,6 +147,7 @@ jobs:
           grep -F 'PASS source JSON general durable market / modified resale / guarded reserved repurchase' native/shared-runtime/build/authority-native.txt
           grep -F 'PASS source JSON 35-resident wallet capital / common material offers / exact scheduler queue replay' native/shared-runtime/build/authority-native.txt
           grep -F 'PASS source JSON joint carpenter / exact peer job / two-sided needs and interrupted peer replay' native/shared-runtime/build/authority-native.txt
+          grep -F 'PASS source JSON market decision / reservation admission / outbound route replay' native/shared-runtime/build/authority-native.txt
           grep -F 'PASS source JSON starter smith receipts / wallet conservation / idempotent canonical replay' native/shared-runtime/build/authority-native.txt
           grep -F 'PASS source durable weapon ownership / instance stats / paid release / save replay' native/shared-runtime/build/authority-native.txt
           grep -F 'PASS source skill cycle / equipment-bound reload / release-advanced cursor / callback completion refund / save replay' native/shared-runtime/build/authority-native.txt

@@ -284,3 +284,32 @@ console.log('PASS original authored restock and produced goods offerUpdate / exa
  writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-scheduler-joint-json.txt',import.meta.url),[decision,pending,success,failed].map(x=>JSON.stringify(x)).join('\n')+'\n');
  console.log('PASS original joint carpenter / peer job overlap / both needs and cooldown / interrupted peer');
 }
+
+{
+ const {root,items}=make();
+ assert(items.seedMerchant(actor(vendor),'vendor'));assert(items.registerActor(actor(worker),'npc',4));
+ const stock=items.createFor(actor(vendor),'roadside_mugwort',1,67)[0];
+ root.data.itemEconomy.offers.find(o=>o.definitionId==='roadside_mugwort').stockRecordIds=[stock.id];
+ root.data.npcStates[vendor]=npc(market);
+ assert(scheduler(root,{[vendor]:'starter_work_trade'}).advanceTo(at).ok);
+ root.data.npcStates[worker]=npc(pickup);
+ root.data.livingWorld.scheduler.push({id:'npcjob:3',npcId:worker,dueTick:at+1,status:'decision'});root.data.livingWorld.nextSerial=4;
+ const initial=structuredClone(root.data);
+ const s=scheduler(root,{[vendor]:'starter_work_trade',[worker]:true});
+ assert(s.advanceTo(at+1).ok);const j=root.data.livingWorld.scheduler.find(x=>x.npcId===worker);
+ assert.equal(j.actionId,'starter_craft_supply');assert.equal(j.id,'npcjob:4');
+ assert(s.advanceTo(at+2).ok);assert.equal(items.balance(actor(worker)),0);assert.equal(items.count('roadside_mugwort',actor(worker)),1);
+ const {root:out,items:outItems}=make();assert(outItems.seedMerchant(actor(vendor),'vendor'));assert(outItems.registerActor(actor(worker),'npc',4));
+ const offered=outItems.createFor(actor(vendor),'roadside_mugwort',1,67)[0];
+ out.data.itemEconomy.offers.find(o=>o.definitionId==='roadside_mugwort').stockRecordIds=[offered.id];
+ out.data.npcStates[worker]=npc(work);
+ out.data.livingWorld.scheduler=[{id:'npcjob:1',npcId:worker,dueTick:at+1,status:'decision'}];out.data.livingWorld.nextSerial=2;
+ const outboundInitial=structuredClone(out.data),forward=town.economy.route.map(point);
+ const outgoingAdapters={...adapters,routeFor:({npcId,from,placeId,metersPerTick})=>npcId===worker&&placeId==='craft_market_1'?buildLogicalRoute({regionId:region,from,to:pickup,metersPerTick,findPath:()=>forward.slice(1),validateSegment:()=>true}):{ok:false}};
+ const outgoing=createNpcScheduler({save:out,registry:makeRegistry({[worker]:true}),getDefinitions:()=>defs,handlers:content.bindHandlers(outgoingAdapters),validateRoute:()=>true,configureItems:i=>content.configureItems(i,outgoingAdapters)});
+ assert(outgoing.advanceTo(at+1).ok);
+ const trip=out.data.livingWorld.scheduler[0];assert.equal(trip.actionId,'starter_travel');assert.equal(trip.plan.placeId,'craft_market_1');assert(trip.plan.route.duration>2);
+ out.data.clock.hour=9+1/60;
+ writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-scheduler-market-decision-json.txt',import.meta.url),[initial,outboundInitial,out.data].map(x=>JSON.stringify(x)).join('\n')+'\n');
+ console.log('PASS original market purchase admission and outbound corridor decision');
+}
