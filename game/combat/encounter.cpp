@@ -4,6 +4,7 @@
 #include "game/combat/contact.hpp"
 #include "game/character/camera.hpp"
 #include "game/world/surfaces.hpp"
+#include "game/world/world_collision.hpp"
 #include <algorithm>
 #include <cmath>
 #include <istream>
@@ -40,7 +41,7 @@ Id thrust_contact(const Scene& scene,const Entity& player,const Entity& enemy,in
     const auto hits=segment_contacts(origin,to,.12,bodies,ray);
     return hits.empty()?0:hits.front().id;
 }
-bool slash_contact(const Scene& scene,const Entity& player,const Entity& enemy,const EncounterActorDefinition& def,const EncounterEnemyState& state,std::uint64_t elapsed){
+bool slash_contact(const Scene& scene,const Entity& player,const Entity& enemy,const EncounterActorDefinition& def,const EncounterEnemyState& state,std::uint64_t elapsed,const Entity& previous_enemy){
     // Source authored fallback area policy, not the eventual sampled blade
     // sweep. Player hurtbox uses the canonical locomotion body dimensions.
     const std::vector<CombatBody> bodies{preview_body(player,1.72,.35)};
@@ -50,11 +51,36 @@ bool slash_contact(const Scene& scene,const Entity& player,const Entity& enemy,c
         if(!elapsed||elapsed>=samples.size())return false;
         const double low=std::max(0.,9.-double(elapsed-1)),high=std::min(1.,21.6-double(elapsed-1));
         const CombatPoint committed=state.has_pose_heading()?CombatPoint{double(state.pose_heading_x),0,double(state.pose_heading_z)}:direction;
-        const auto hits=sampled_pose_contacts(samples[elapsed-1],samples[elapsed],point(enemy),committed,low,high,bodies,scene_ray(scene));
+        const auto hits=sampled_pose_contacts(samples[elapsed-1],samples[elapsed],point(enemy),committed,low,high,bodies,scene_ray(scene),point(previous_enemy));
         return !hits.empty()&&hits.front().id==player.id;
     }
     const auto hits=area_contacts(point(enemy,.85),def.range/1000.,1.1,bodies,scene_ray(scene),direction,.4);
     return !hits.empty()&&hits.front().id==player.id;
+}
+// Consume each authored root request once, even if blocked, as in source
+// stepAction. The saved entity position and elapsed tick are sufficient
+// to resume; never replay cumulative displacement after loading.
+Entity apply_pose_root(const Scene& scene,const Entity& enemy,const Entity& player,const EncounterActorDefinition& def,const EncounterEnemyState& state,std::uint64_t elapsed){
+    const auto& track=scene.encounter.pose_root;
+    if(!elapsed||elapsed>=track.size()||!state.has_pose_heading())return enemy;
+    const double hx=state.pose_heading_x,hz=state.pose_heading_z,n=std::hypot(hx,hz);
+    const auto rotate=[&](const auto& row){return std::array<std::int32_t,2>{std::int32_t(std::lround((row[0]*hz+row[1]*hx)/(n*1000))),std::int32_t(std::lround((-row[0]*hx+row[1]*hz)/(n*1000)))};};
+    const auto a=rotate(track[elapsed-1]),b=rotate(track[elapsed]);Entity next=enemy;
+    next.x+=b[0]-a[0];next.z+=b[1]-a[1];
+    if(next.x==enemy.x&&next.z==enemy.z)return enemy;
+    const auto& d=scene.encounter;
+    if(next.x<d.minx||next.x>d.maxx||next.z<d.minz||next.z>d.maxz)return enemy;
+    const auto h=terrain_at(scene,next.x/1000.,next.z/1000.);
+    if(!std::isfinite(h.height)||std::abs(h.height-enemy.y/1000.)>.28)return enemy;
+    next.y=std::lround(h.height*1000);
+    const double limit=def.radius+350+140;
+    if(std::abs(player.y-next.y)<800&&horizontal(player,next)<std::min(limit,horizontal(player,enemy)))return enemy;
+    const double x=enemy.x/1000.,z=enemy.z/1000.,y=enemy.y/1000.,dx=(next.x-enemy.x)/1000.,dz=(next.z-enemy.z)/1000.,radius=def.radius/1000.,height=def.height/1000.;
+    const collision::MoveContext support{true,y,true};
+    if(!collision::static_sweep(scene,x,z,y,dx,dz,radius,height).empty()||
+       !collision::boundary_sweep(scene,x,z,y,dx,dz,radius,height,&support).empty()||
+       !collision::contacts(scene,next.x/1000.,next.z/1000.,next.y/1000.,radius,height).empty())return enemy;
+    return next;
 }
 bool valid_phase(std::uint64_t start,bool resolved,std::uint64_t tick,unsigned contact,unsigned duration){
     if(!start)return !resolved;
@@ -567,11 +593,14 @@ void Session::encounter_tick(){
         if(!enemy.alive||!vitals_.alive()){s.enemy_start=0;s.enemy_resolved=false;s.clear_pose_heading();continue;}
         if(s.enemy_start){
             const auto elapsed=tick_-(s.enemy_start-1);
+            const auto previous_enemy=enemy;
+            enemy=apply_pose_root(scene_,enemy,*player,def,s,elapsed);
+            if(enemy.x!=previous_enemy.x||enemy.y!=previous_enemy.y||enemy.z!=previous_enemy.z)mark(enemy);
             if(!s.enemy_resolved&&encounter_contact_active(def,elapsed)){
                 // The original resolver does not consume a target during
                 // evasion. A later sample of the same active clip may land.
                 // Once accepted, do not apply this single-target action twice.
-                if(!dodge_.evading()&&slash_contact(scene_,*player,enemy,def,s,elapsed)){
+                if(!dodge_.evading()&&slash_contact(scene_,*player,enemy,def,s,elapsed,previous_enemy)){
                     s.enemy_resolved=true;
                     receive_encounter_contact(enemy,def.power);
                 }

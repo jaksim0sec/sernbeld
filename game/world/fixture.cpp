@@ -372,7 +372,7 @@ bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
         in>>std::ws;
         if(!in.eof()){
             const auto pos=in.tellg();if(!(in>>extension))return fail(__LINE__);
-            if(extension=="SBPOSECONTACT1"){in.clear();in.seekg(pos);}
+            if(extension=="SBPOSECONTACT1"||extension=="SBPOSECONTACT2"){in.clear();in.seekg(pos);}
             else{
             unsigned count=0;if(!(in>>count)||extension!="SBROSTER1"||!count||count>15)return fail(__LINE__);
             for(unsigned i=0;i<count;++i){
@@ -393,7 +393,7 @@ bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
             if(extension=="SBEQUIP1"){
                 if(!(in>>e.equipment)||e.equipment!=training_wand_profile)return fail(__LINE__);
                 in>>std::ws;if(!in.eof())return fail(__LINE__);
-            }else if(extension=="SBPOSECONTACT1"){
+            }else if(extension=="SBPOSECONTACT1"||extension=="SBPOSECONTACT2"){
                 // The opt-in trial is bound to its source clip and distinct
                 // immutable scene identity. Historical scenes stay unchanged.
                 unsigned count;
@@ -401,6 +401,13 @@ bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
                 e.pose_contact.resize(count);
                 for(auto& sample:e.pose_contact)for(auto& v:sample)
                     if(!(in>>v)||v<-4000000||v>4000000)return fail(__LINE__);
+                if(extension=="SBPOSECONTACT2"){
+                    if(!(in>>count)||count!=e.duration+1)return fail(__LINE__);
+                    e.pose_root.resize(count);
+                    for(auto& sample:e.pose_root)for(auto& v:sample)if(!(in>>v)||v<-1000000||v>1000000)return fail(__LINE__);
+                    if(e.pose_root.front()[0]||e.pose_root.front()[1])return fail(__LINE__);
+                    for(unsigned i=1;i<count;++i)if(std::hypot(double(e.pose_root[i][0]-e.pose_root[i-1][0]),double(e.pose_root[i][1]-e.pose_root[i-1][1]))>100000)return fail(__LINE__);
+                }
             }else return fail(__LINE__);
         }
     }

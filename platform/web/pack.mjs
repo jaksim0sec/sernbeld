@@ -5,7 +5,7 @@ mkdirSync(new URL('generated/',out),{recursive:true});
 for(const f of ['index.html','preview.mjs','host.mjs','studio-preview.mjs','source-pose.mjs','traversal-pose.mjs','interior-preview.mjs','town-chunks.mjs','encounter-preview.mjs','world-presentation.mjs','town-surfaces.mjs','region-terrain.mjs','outer-terrain.mjs','triangle-partition.mjs'])copyFileSync(new URL(f,import.meta.url),new URL(f,out));
 for(const f of ['authority_preview.mjs','authority_preview.wasm'])copyFileSync(new URL('authority-wasm/'+f,build),new URL('generated/'+f,out));
 for(const f of ['scene.txt','blacksmith.glb','scene.json'])copyFileSync(new URL('authority-content/'+f,build),new URL('generated/'+f,out));
-for(const mode of ['lab','starter','town','encounter','encounter-group','encounter-wand','encounter-pose']){mkdirSync(new URL('generated/'+mode+'/',out),{recursive:true});
+for(const mode of ['lab','starter','town','encounter','encounter-group','encounter-wand','encounter-pose','encounter-pose-full']){mkdirSync(new URL('generated/'+mode+'/',out),{recursive:true});
 for(const f of ['scene.txt','world.glb','scene.json'])copyFileSync(new URL('authority-content/'+mode+'/'+f,build),new URL('generated/'+mode+'/'+f,out));}
 mkdirSync(new URL('generated/region/',out),{recursive:true});
 // Activate the verified source-rock collision scene and matching visual list
@@ -27,7 +27,7 @@ mkdirSync(new URL('generated/region-outer/',out),{recursive:true});
 for(const f of ['scene.txt','scene.json','render.json','render.f32'])copyFileSync(new URL('authority-content/region/outer-'+f,build),new URL('generated/region-outer/'+(f.startsWith('render')?'outer-'+f:f),out));
 for(const [src,dst] of [['highland-parts.json','highland-parts.json'],['rock-nature.json','nature.json']])copyFileSync(new URL('authority-content/region/'+src,build),new URL('generated/region-outer/'+dst,out));
 cpSync(new URL('authority-content/region/roads/',build),new URL('generated/region/roads/',out),{recursive:true});
-for(const mode of ['encounter','encounter-pose'])for(const f of ['enemy.bin','enemy.json'])copyFileSync(new URL('authority-content/'+mode+'/'+f,build),new URL('generated/'+mode+'/'+f,out));
+for(const mode of ['encounter','encounter-pose','encounter-pose-full'])for(const f of ['enemy.bin','enemy.json'])copyFileSync(new URL('authority-content/'+mode+'/'+f,build),new URL('generated/'+mode+'/'+f,out));
 for(const f of ['interior.json','chunks.json','surfaces.json','lights.json','smithy-grounding.json'])copyFileSync(new URL('authority-content/town/'+f,build),new URL('generated/town/'+f,out));
 cpSync(new URL('authority-content/town/chunks/',build),new URL('generated/town/chunks/',out),{recursive:true});
 cpSync(new URL('authority-content/town/surfaces/',build),new URL('generated/town/surfaces/',out),{recursive:true});

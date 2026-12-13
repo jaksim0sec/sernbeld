@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T5.2: verify latest committed action direction, legacy pose save roundtrip, live Session and host pose scene CI including 49149105308 and 49148265626. Correct actual failures. Restore actual source stance blending, constrained foot IK and root travel with source JS comparison and real Session replay. Existing C ABI preserved (additive read-only heading getter), T5.1 allocation/T2/rig/old saves/mandatory gates retained; no M6."
+  "next": "SHARED-001/T5.2: verify latest full-body field pose, original solver export, root track/native-WASM actual Session and Web/Android host scene CI; resolve actual failures including prior Maven 429 on 49149309906/49149105308 (retry, do not weaken gates). Restore terrain-dependent foot correction and source dynamic entry pose/admission without replacing preserved legacy scene saves. T5.1 reclassification, T2, rig, existing C ABI and all mandatory gates preserved; no M6."
 }

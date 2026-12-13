@@ -3,8 +3,9 @@ import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {createSkeletonRig} from '../../src/entities/character/skeleton-rig.js';
 import {createReferenceSampler} from '../../src/entities/character/claude-motion-reference.js';
-import {applyGestureTargets} from '../../src/entities/character/gesture-retarget.js';
-import {mountWeapon} from '../../src/entities/character/avatar-motion.js';
+import {applyGestureTargets,captureGesturePose,blendGesturePose} from '../../src/entities/character/gesture-retarget.js';
+import {groundLegDistance,solveGroundHinge} from '../../src/entities/character/studio-integration.js';
+import {mountWeapon,guideSurfacePole} from '../../src/entities/character/avatar-motion.js';
 import {serneldWeaponAssets} from '../../src/core/serneld-content.js';
 import {motionContactWindow} from '../../src/core/combat-actions.js';
 import {createCombatResolver,createCombatHealth} from '../../src/core/combat-resolver.js';
@@ -151,3 +152,97 @@ console.log('PASS source skeletal rigid-mesh pose export',entries.length,frames,
  assert(oracle.some(r=>r[2]>0)&&oracle.some(r=>!r[2]));
  writeFileSync(new URL('pose-oracle.txt',poseOut),oracle.length+'\n'+oracle.map(r=>r.join(' ')).join('\n')+'\n');
  console.log('PASS source mounted rig coordinate export and actual resolver oracle',edgeRows.length,oracle.length);
+
+ // Full-body source field clip. Retain the historical upper-body scene
+ // and its saves. This reference track starts from a fixed guard stance
+ // on level support; it is not a replacement for live terrain-dependent IK.
+ const studioSource='src/entities/character/studio-integration.js',labSource='src/entities/character/lab-combatant.js',stanceSource='assets/motions/claude-v1/stances.json';
+ const studio=read(studioSource).toString(),labCode=read(labSource).toString();
+ const section=(s,a,b)=>{const first=s.indexOf(a),last=s.indexOf(b,first+1);assert(first>=0&&last>first);return s.slice(first,last);};
+ // Reuse the actual source combat-foot closure, including its scratch
+ // declarations and ground-flex policy, without editing the source runtime.
+ const scratch=section(studio,' const footV=new T.Vector3()',' function fitFeet(');
+ const footCode=section(studio,' function solveFoot(',' const SLIDE_POSE=');
+ const sourceFoot=new Function('T','groundLegDistance','solveGroundHinge','guideSurfacePole','clamp01',scratch+footCode+';return solveCombatFoot;')(T,groundLegDistance,solveGroundHinge,guideSurfacePole,x=>Math.max(0,Math.min(1,x)));
+ const stance=JSON.parse(read(stanceSource)).find(m=>m.id==='claude.stance.sword');assert(stance);
+ const fullActor=createSkeletonRig(T,await model(source),{height:meta.encounter.height/1000});
+ const fullSword=await model(weapon),fullHolder=new T.Group();
+ fullSword.position.fromArray(gear.grip).multiplyScalar(-gear.scale);fullSword.scale.setScalar(gear.scale);fullHolder.add(fullSword);fullHolder.userData.handleY=0;
+ fullActor.B.hand_right.add(mountWeapon(T,fullActor,'right',fullHolder));
+ const fullTip=new T.Vector3(...gear.tipPoint).multiplyScalar(gear.scale).add(fullSword.position),fullBase=new T.Vector3(0,fullHolder.userData.handleY,0).lerp(fullTip,.19);
+ const fullSample=createReferenceSampler(sourceMotion,{restHipY:fullActor.rigMetrics.restHipY}),sampleStance=createReferenceSampler(stance,{restHipY:fullActor.rigMetrics.restHipY});
+ const fullMeshes=[];fullActor.group.traverse(o=>{if(o.isMesh&&o.visible)fullMeshes.push(o);});assert.equal(fullMeshes.length,entries.length);
+ let rootX=0,rootZ=0,footCalls=0;
+ const solveFoot=(...args)=>{footCalls++;sourceFoot(...args);};
+ // Export requested displacement; actual world acceptance stays in Session.
+ const stepAction=new Function('move','nearbyBlockers','yaw',section(labCode,' function stepAction(',' function applyRecoveryStance(')+';return stepAction;')((dx,dz)=>{rootX+=dx;rootZ+=dz;return true;},()=>[],0);
+ const recovery=new Function('T','actor','sampleStance','stance','solveFoot','captureGesturePose','blendGesturePose','applyGestureTargets','age',section(labCode,' function applyRecoveryStance(',' function edgeAt(')+';return applyRecoveryStance;');
+ for(let i=0;i<90;i++)fullActor.animate(1/60,i/60);
+ fullActor.animate(1/60,0);
+ applyGestureTargets(T,fullActor,sampleStance(0),stance,solveFoot,{locomotion:.93});
+ const active={from:captureGesturePose(fullActor),travel:0,action:{record:sourceMotion,rootStart:fullSample(0,0).hip,first:cut[0],melee:true,id:'sword.slash'}};
+ const fullEdges=[],fullRoot=[],fullMatrices=fullMeshes.map(()=>[]);
+ for(let i=0;i<poseFrames;i++){
+  const t=Math.min(sourceMotion.duration,i/60);
+  if(i){
+   fullActor.animate(1/60,t);
+   const gait=captureGesturePose(fullActor),frame=fullSample(t);
+   stepAction(frame,active);
+   applyGestureTargets(T,fullActor,fullActor.shapeAttack(frame,active.action,t),sourceMotion,solveFoot);
+   const smooth=u=>(u=Math.max(0,Math.min(1,u)),u*u*(3-2*u));
+   blendGesturePose(fullActor,active.from,1-smooth(t/.12));
+   recovery(T,fullActor,sampleStance,stance,solveFoot,captureGesturePose,blendGesturePose,applyGestureTargets,t)(gait,active,t);
+   fullActor.supportFeet(()=>0);
+  }
+  fullActor.group.updateWorldMatrix(true,true);
+  const row=[fullHolder.localToWorld(fullBase.clone()),fullHolder.localToWorld(fullTip.clone())].flatMap(p=>[p.x,p.y,p.z].map(x=>Math.round(x*1e6)));
+  assert(row.every(Number.isSafeInteger));if(i<=end)fullEdges.push(row);
+  fullRoot.push([Math.round(rootX*1e6),Math.round(rootZ*1e6)]);
+  fullMeshes.forEach((o,j)=>{assert(o.matrixWorld.elements.every(Number.isFinite));fullMatrices[j].push(...o.matrixWorld.elements);});
+ }
+ assert(footCalls>=2*(poseFrames-1));assert(fullRoot.some(r=>r[0]||r[1]));assert(fullEdges.some((r,i)=>r.some((v,j)=>v!==edgeRows[i][j])));
+ const fullMeta={...meta,sourcePoseContact:{profile:'source-field-full-body-flat-v1',start,end,edgeRows:fullEdges,rootRows:fullRoot,sourceHashes:[source,weapon,motionSource,stanceSource,studioSource,labSource].map(p=>hash(read(p)))}};
+ delete fullMeta.identity;
+ const fullIdentity=hash(JSON.stringify(fullMeta)),fullOut=new URL('../encounter-pose-full/',out);mkdirSync(fullOut,{recursive:true});
+ const fullScene=legacyScene.replace(meta.identity,fullIdentity)+'SBPOSECONTACT2 '+fullEdges.length+'\n'+fullEdges.map(r=>r.join(' ')).join('\n')+'\n'+fullRoot.length+'\n'+fullRoot.map(r=>r.join(' ')).join('\n')+'\n';
+ writeFileSync(new URL('scene.txt',fullOut),fullScene);
+ writeFileSync(new URL('scene.json',fullOut),JSON.stringify({...fullMeta,identity:fullIdentity},null,2));
+ writeFileSync(new URL('world.glb',fullOut),readFileSync(new URL('world.glb',out)));
+ const fullChunks=[Buffer.from('SBENEMY1')],fu=n=>{const b=Buffer.alloc(4);b.writeUInt32LE(n);fullChunks.push(b);},ff=a=>{const b=Buffer.alloc(a.length*4);a.forEach((v,i)=>b.writeFloatLE(v,i*4));fullChunks.push(b);};
+ fu(entries.length);fu(poseFrames);fu(clipCount);
+ entries.forEach((e,j)=>{
+  fu(e.vertices.length/6);ff(e.vertices);
+  const mats=[];
+  for(let clip=0;clip<2;clip++)for(let i=0;i<poseFrames;i++){
+   const k=Math.round(i/(poseFrames-1)*(frames-1));
+   mats.push(...e.matrices.slice((clip*frames+k)*16,(clip*frames+k+1)*16));
+  }
+  mats.push(...fullMatrices[j]);ff(mats);
+ });
+ const fullBytes=Buffer.concat(fullChunks);
+ writeFileSync(new URL('enemy.bin',fullOut),fullBytes);
+ writeFileSync(new URL('enemy.json',fullOut),JSON.stringify({source,weapon,motion:sourceMotion.id,frames:poseFrames,clips:['idle','walk','slash-full-body-60hz'],sha256:hash(fullBytes),sceneIdentity:fullIdentity}));
+ const fullOracle=[];
+ for(const [x,z] of [[0,0],[.3,.4],[-.3,.4],[0,.8],[.6,0],[-.6,0],[0,2]]){
+  const entities=[{id:1,region:'fixture'},{id:2,region:'fixture'}];
+  const caps=new Map([[1,{...createCombatHealth(),team:'a'}],[2,{...createCombatHealth(),team:'b',hurtboxes:()=>[{x,y:0,z,height:1.72,radius:.35}]}]]);
+  const registry={get:id=>entities.find(e=>e.id===id),list:()=>entities,getCapability:(id,key)=>key==='combat'?caps.get(id):key==='stats'?caps.get(id)?.stats:undefined};
+  const resolver=createCombatResolver({registry}),cast=resolver.begin({sourceId:1,damage:1});assert(cast);
+  const worldRow=i=>fullEdges[i].map((v,j)=>v/1e6+(j%3===0?Math.round(fullRoot[i][0]/1000)/1000:j%3===2?Math.round(fullRoot[i][1]/1000)/1000:0));
+  let first=0;
+  for(let i=start;i<=end&&!first;i++){
+   const window=motionContactWindow(sourceMotion,(i-1)/60,i/60,0);assert(window);
+   const prev=worldRow(i-1),curr=worldRow(i);
+   const lo=Math.max(0,window[0]*60-(i-1)),hi=Math.min(1,window[1]*60-(i-1));
+   const lerp=(a,b,t)=>a+(b-a)*t,from=prev.map((v,j)=>lerp(v,curr[j],lo)),to=prev.map((v,j)=>lerp(v,curr[j],hi));
+   const n=Math.max(1,Math.ceil(Math.max(Math.hypot(...to.slice(0,3).map((v,j)=>v-from[j])),Math.hypot(...to.slice(3).map((v,j)=>v-from[j+3])))/.085));
+   for(let k=0;k<=n;k++){
+    const p=from.map((v,j)=>lerp(v,to[j],k/n));
+    if(resolver.segment(cast,vec(...p.slice(0,3)),vec(...p.slice(3)),.075)?.hit){first=i;break;}
+   }
+  }
+  fullOracle.push([x,z,first]);
+ }
+ assert(fullOracle.some(r=>r[2]>0)&&fullOracle.some(r=>!r[2]));
+ writeFileSync(new URL('pose-oracle.txt',fullOut),fullOracle.length+'\n'+fullOracle.map(r=>r.join(' ')).join('\n')+'\n');
+ console.log('PASS source field full-body pose / original foot solver / requested root path',poseFrames,footCalls,fullRoot.at(-1));

@@ -37,13 +37,14 @@ CombatPoint nova_contact_origin(CombatPoint actor,double cast_ground,CombatPoint
     actor[1]=cast_ground+.03+.8;
     return actor;
 }
-std::vector<CombatContact> sampled_pose_contacts(const PoseContactSample& previous,const PoseContactSample& current,CombatPoint actor,CombatPoint heading,double low,double high,const std::vector<CombatBody>& bodies,const CombatRay& ray){
+std::vector<CombatContact> sampled_pose_contacts(const PoseContactSample& previous,const PoseContactSample& current,CombatPoint actor,CombatPoint heading,double low,double high,const std::vector<CombatBody>& bodies,const CombatRay& ray,std::optional<CombatPoint> previous_actor){
     const double n=std::hypot(heading[0],heading[2]);
     if(n<1e-9||low<0||high>1||low>high)return {};
     const auto world=[&](unsigned j,double t){
         const auto mix=[&](unsigned k){return (previous[j+k]+(current[j+k]-double(previous[j+k]))*t)/1e6;};
         const double x=mix(0),y=mix(1),z=mix(2);
-        return CombatPoint{actor[0]+(x*heading[2]+z*heading[0])/n,actor[1]+y,actor[2]+(-x*heading[0]+z*heading[2])/n};
+        const auto root=previous_actor?at(*previous_actor,delta(*previous_actor,actor),t):actor;
+        return CombatPoint{root[0]+(x*heading[2]+z*heading[0])/n,root[1]+y,root[2]+(-x*heading[0]+z*heading[2])/n};
     };
     const auto a=world(0,low),b=world(3,low),c=world(0,high),d=world(3,high);
     const auto steps=std::max(1,int(std::ceil(std::max(length(delta(a,c)),length(delta(b,d)))/.085)));

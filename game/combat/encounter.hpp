@@ -26,6 +26,7 @@ struct EncounterDefinition : EncounterActorDefinition {
     unsigned equipment=0;
     // Optional immutable authored rig samples (actor-local micrometres).
     std::vector<std::array<std::int32_t,6>> pose_contact;
+    std::vector<std::array<std::int32_t,2>> pose_root; // cumulative requested local micrometres
     bool enabled()const{return !identity.empty();}
     Id roster_end()const{return enabled()?encounter_actor+1+others.size():encounter_actor;}
     const EncounterActorDefinition* definition(Id id)const{

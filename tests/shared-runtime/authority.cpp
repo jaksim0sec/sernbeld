@@ -588,6 +588,53 @@ int main(int argc,char** argv) {
         CHECK(saw_difference&&saw_contact);
         std::cout<<"PASS source mounted rig pose coordinates / live Session checkpoint replay\n";
     }
+    // Full-body source field clip: the independent JS oracle includes
+    // source-requested world root movement, not a stationary shape.
+    {
+        const std::string path=std::string(argv[1])+"/encounter-pose-full/";
+        Scene field;std::ifstream fs(path+"scene.txt"),fg(path+"world.glb",std::ios::binary);
+        CHECK(read_scene(fs,field)&&validate_glb(fg,field.asset_bytes));
+        const auto& d=field.encounter;CHECK(d.pose_contact.size()==23&&d.pose_root.size()==45);
+        std::ifstream oracle(path+"pose-oracle.txt");unsigned n;CHECK(bool(oracle>>n)&&n==7);
+        auto root=[&](unsigned i){return CombatPoint{std::round(d.pose_root[i][0]/1000.)/1000.,0,std::round(d.pose_root[i][1]/1000.)/1000.};};
+        for(unsigned k=0;k<n;++k){
+            double x,z;unsigned expected,first=0;CHECK(bool(oracle>>x>>z>>expected));
+            const std::vector<CombatBody> body{{player_id,{x,0,z},1.72,.35}};
+            for(unsigned i=d.contact;i<=encounter_contact_end(d)&&!first;++i){
+                const auto low=std::max(0.,9.-double(i-1)),high=std::min(1.,21.6-double(i-1));
+                if(!sampled_pose_contacts(d.pose_contact[i-1],d.pose_contact[i],root(i),{0,0,1},low,high,body,{},root(i-1)).empty())first=i;
+            }
+            CHECK(first==expected);
+        }
+        oracle>>std::ws;CHECK(oracle.eof());
+        Session live(field,42,91),replay(field,0,0);
+        for(unsigned i=0;i<1200&&!live.encounter().enemy_start;++i){
+            const auto* p=live.find(player_id);const auto* e=live.encounter_enemy();
+            const double dx=e->x-p->x,dz=p->z-e->z,len=std::hypot(dx,dz);
+            auto axis=[&](double v){return len>0?std::int32_t(std::lround(v/len*1000)):0;};
+            CHECK(live.step({player_id,live.tick(),len>1100?axis(dx):0,len>1100?axis(dz):0,false})==Result::accepted);
+        }
+        CHECK(live.encounter().enemy_start&&live.encounter().has_pose_heading());
+        auto checkpoint=live.save();CHECK(replay.restore(checkpoint)&&replay.save()==checkpoint);
+        const auto start=live.encounter().enemy_start;
+        bool moved=false;const auto hx=live.encounter().pose_heading_x,hz=live.encounter().pose_heading_z;
+        const auto initial=*live.encounter_enemy();
+        for(unsigned i=0;i<d.duration;++i){
+            const auto prev=*live.encounter_enemy();
+            CHECK(live.step({player_id,live.tick(),0,0,false})==Result::accepted);
+            CHECK(replay.step({player_id,replay.tick(),0,0,false})==Result::accepted&&live.save()==replay.save());
+            const auto cur=*live.encounter_enemy();const auto age=live.tick()-(start-1);
+            CHECK(age>0&&age<d.pose_root.size());
+            const double len=std::hypot(double(hx),double(hz));
+            const auto rotated=[&](unsigned t){const auto& r=d.pose_root[t];return std::array<long,2>{std::lround((r[0]*double(hz)+r[1]*double(hx))/(len*1000)),std::lround((-r[0]*double(hx)+r[1]*double(hz))/(len*1000))};};
+            const auto a=rotated(age-1),b=rotated(age);
+            if(cur.x!=prev.x||cur.z!=prev.z){CHECK(cur.x-prev.x==b[0]-a[0]&&cur.z-prev.z==b[1]-a[1]);moved=true;}
+            if(age==d.contact||age==d.contact+3){checkpoint=live.save();CHECK(replay.restore(checkpoint)&&replay.save()==checkpoint);}
+        }
+        CHECK(moved&&!live.encounter().enemy_start);
+        CHECK(std::hypot(double(live.encounter_enemy()->x-initial.x),double(live.encounter_enemy()->z-initial.z))<=130.);
+        std::cout<<"PASS source full-body pose root motion / actual Session checkpoint replay\n";
+    }
     // Source-world T5.2 end-to-end. Only movement and validated skill/
     // collection commands drive the encounter; no test teleport, raw damage,
     // currency grant or mock collision.

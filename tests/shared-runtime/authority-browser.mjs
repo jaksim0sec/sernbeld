@@ -552,5 +552,16 @@ page.on('pageerror',e=>errors.push(e.message));
   await wait(()=>document.querySelector('#status').dataset.message==='Restored');
   assert.equal(errors.length,0,errors.join('\n'));
   console.log('PASS Chromium source sampled pose scene / independent save restore');
+  await page.goto('http://127.0.0.1:'+server.address().port+'/?scene=encounter-pose-full');
+  await page.waitForFunction(()=>['true','false'].includes(document.querySelector('#status').dataset.ready),{},{timeout:90000});
+  assert.equal(await status.getAttribute('data-ready'),'true',await status.textContent());
+  await wait(()=>+document.querySelector('#status').dataset.enemyMeshes>5);
+  const fullMeta=JSON.parse(readFileSync(resolve(root,'generated/encounter-pose-full/scene.json'),'utf8'));
+  await page.getByRole('button',{name:'Save',exact:true}).click();
+  const fullSave=await page.evaluate(()=>localStorage.getItem('sernbeld.authority.preview.v1.encounter-pose-full.v1'));
+  assert(fullSave?.startsWith('SBSAVE6 '+fullMeta.identity+' '),'full-body scene save identity');
+  await page.getByRole('button',{name:'Load',exact:true}).click();
+  await wait(()=>document.querySelector('#status').dataset.message==='Restored');
+  console.log('PASS Chromium source full-body pose scene / independent save restore');
   assert.equal(regionFailures.length,0,regionFailures.join('\n'));
 }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
