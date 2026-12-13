@@ -475,6 +475,15 @@ int main(int argc,char** argv) {
                 CHECK(bool(in>>id));auto actual=select_combat_target(candidates,origin,intent,range,angle,close,preferred);
                 CHECK((actual?actual->id:0)==id);
                 if(id){CHECK(bool(in>>score>>distance)&&point(p));CHECK(equal(score,actual->score)&&equal(distance,actual->distance));for(unsigned j=0;j<3;++j)CHECK(equal(p[j],actual->point[j]));}
+            }else if(op==4){
+                CombatPoint origin;double radius,vertical,limit;unsigned n,expected;
+                CHECK(point(origin)&&bool(in>>radius>>vertical>>limit>>n)&&n>0&&n<10);
+                std::vector<CombatBody> bodies(n);for(auto& b:bodies)CHECK(body(b));
+                CHECK(bool(in>>expected)&&expected<=n);
+                const CombatRay ray=[limit](CombatPoint,CombatPoint,double length){return std::min(length,limit);};
+                const auto hits=area_contacts(origin,radius,vertical,bodies,ray,{},-1,AreaContactMode::source_multiple);
+                CHECK(hits.size()==expected);
+                for(const auto& h:hits){Id id;CombatPoint p;CHECK(bool(in>>id)&&point(p)&&h.id==id);for(unsigned j=0;j<3;++j)CHECK(equal(h.point[j],p[j]));}
             }else CHECK(false);
         }
         in>>std::ws;CHECK(in.eof());

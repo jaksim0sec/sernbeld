@@ -854,7 +854,7 @@
       "target": [
         "game/combat/contact.cpp"
       ],
-      "wiring": "shape helpers; preview contact lifecycle",
+      "wiring": "Source-multiple area order and first visible hurtbox candidate wired into actual Nova/Thunder Session stage; nearest/single-target and segment helpers preserved; authored pose/contact windows remain open.",
       "status": "PARTIAL",
       "evidence": [
         "static source/target inspection; detailed behavioral oracle still required"
@@ -862,7 +862,7 @@
       "tests": [
         "tests/combat-resolver.mjs"
       ],
-      "execution": "NOT-RUN"
+      "execution": "ORIGINAL JS RESOLVER VECTORS / NATIVE-WASM CANDIDATE CI NOT RUN AT RECORDING"
     },
     {
       "id": "action:target",
@@ -1333,7 +1333,7 @@
         "tests/shared-runtime/source-save-import-oracle.mjs",
         "tests/shared-runtime/source-scheduler-oracle.mjs"
       ],
-      "execution": "49135102822: source success, Native/WASM success, browser pending, outer pending, visual pending, offline pending; other jobs 7/7 PASS; 49136360343: source success, Native/WASM success, browser pending, outer pending, visual pending, offline pending; other jobs 7/7 PASS; 49136737793: source success, Native/WASM pending, browser pending, outer pending, visual pending, offline pending; other jobs 6/7 PASS; 49137203879: source pending, Native/WASM pending, browser pending, outer pending, visual pending, offline pending; other jobs 3/7 PASS; FINAL PLATFORM GATES OPEN"
+      "execution": "49135102822: source success, Native/WASM success, browser pending, outer pending, visual pending, offline pending; other jobs 7/7 PASS; 49136360343: source success, Native/WASM success, browser pending, outer pending, visual pending, offline pending; other jobs 7/7 PASS; 49136737793: source success, Native/WASM pending, browser pending, outer pending, visual pending, offline pending; other jobs 6/7 PASS; 49137203879: source pending, Native/WASM pending, browser pending, outer pending, visual pending, offline pending; other jobs 3/7 PASS; FINAL PLATFORM GATES OPEN; 49136737793 and 49137203879 all eight jobs PASS; remaining world/host parity is mandatory T5.7, not a T5.2 entry blocker."
     },
     {
       "id": "authority:durable-transfer",

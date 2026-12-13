@@ -28,6 +28,9 @@ using CombatRay=std::function<double(CombatPoint,CombatPoint,double)>;
 std::optional<double> capsule_entry(CombatPoint from,CombatPoint delta,const CombatBody&,double padding);
 std::optional<CombatPoint> area_contact(CombatPoint origin,double radius,double vertical,const CombatBody&,std::optional<CombatPoint> forward={},double min_dot=-1);
 std::vector<CombatContact> segment_contacts(CombatPoint from,CombatPoint to,double padding,const std::vector<CombatBody>&,const CombatRay&);
-std::vector<CombatContact> area_contacts(CombatPoint origin,double radius,double vertical,const std::vector<CombatBody>&,const CombatRay&,std::optional<CombatPoint> forward={},double min_dot=-1);
+// Original multi-target areas enumerate registered targets and take their first visible hurtbox.
+// Single-target areas retain nearest eligible contact ordering.
+enum class AreaContactMode { nearest, source_multiple };
+std::vector<CombatContact> area_contacts(CombatPoint origin,double radius,double vertical,const std::vector<CombatBody>&,const CombatRay&,std::optional<CombatPoint> forward={},double min_dot=-1,AreaContactMode mode=AreaContactMode::nearest);
 std::optional<CombatTarget> select_combat_target(const std::vector<CombatBody>&,CombatPoint origin,CombatPoint intent,double range,double half_angle,double close_range=2,Id preferred=0);
 }

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync} from 'node:fs';
 import {selectCombatTarget,DODGE,dodgeSpeed,approachDistance} from '../../src/core/combat-control.js';
 import {serneldRanks} from '../../src/core/serneld-content.js';
+import {createCombatResolver,createCombatHealth} from '../../src/core/combat-resolver.js';
 const read=p=>readFileSync(new URL('../../'+p,import.meta.url),'utf8');
 const resolver=read('src/core/combat-resolver.js'),a=resolver.indexOf('const valid=p=>'),b=resolver.indexOf('// Compatibility adapter:',a);
 assert(a>=0&&b>a);
@@ -22,6 +23,25 @@ const candidates=[body(1,1.3,0,0,1.72,.35),body(2,2.1,0,1,1.1,.23),body(3,-1.1,0
 for(const intent of [vec(0,0,0),vec(1,0,0),vec(-1,0,0),vec(0,0,1)])for(const preferId of [null,1,2,3])for(const range of [.5,1.4,4.6]){
  const origin=vec(0,1.32,0),r=selectCombatTarget({candidates,origin,intent,range,halfAngle:75,closeRange:2,preferId});
  rows.push([3,...v(origin),...v(intent),range,75,2,preferId??0,candidates.length,...candidates.flatMap(bv),r?.id??0,...(r?[r.score,r.distance,...v(r.point)]:[])]);
+}
+// Actual original resolver: multi-target areas preserve registry order and
+// use the first visible hurtbox, not the nearest hurtbox of each entity.
+const orderedBodies=[body(3,3,0,0,1.72,.35),body(2,2,0,0,1.72,.35),body(2,1.7,0,0,1.72,.35)];
+for(const [bodies,wallLimit] of [
+ [orderedBodies,10],
+ [orderedBodies,1],
+ [[body(3,4,0,0,1.72,.35),body(2,1,0,0,1.72,.35),body(3,1.5,0,0,1.72,.35)],2],
+ [[body(3,2,0,0,1.72,0),body(2,1,0,0,1.72,.35),body(3,1.5,0,0,1.72,.35)],10],
+]){
+ const ids=[...new Set(bodies.map(b=>b.id))],entities=[{id:99,region:'fixture'},...ids.map(id=>({id,region:'fixture'}))];
+ const caps=new Map(entities.map(e=>[e.id,{...createCombatHealth(),team:e.id===99?'player':'opponent',hurtboxes:()=>bodies.filter(b=>b.id===e.id)}]));
+ const registry={get:id=>entities.find(e=>e.id===id),list:()=>entities,getCapability:(id,key)=>key==='combat'?caps.get(id):key==='stats'?caps.get(id)?.stats:undefined};
+ const hits=[],source=createCombatResolver({registry,worldRay:(_o,_d,n)=>Math.min(n,wallLimit),onHit:h=>hits.push(h)});
+ const origin=vec(0,.85,0),radius=4,vertical=1.1;
+ const cast=source.begin({sourceId:99,damage:1,multiple:true});
+ assert(cast);source.area(cast,origin,radius,{vertical});
+ if(bodies===orderedBodies&&wallLimit===10){assert.deepEqual(hits.map(h=>h.targetId),[3,2]);assert(Math.abs(hits[1].point.x-1.65)<1e-8);}
+ rows.push([4,...v(origin),radius,vertical,wallLimit,bodies.length,...bodies.flatMap(bv),hits.length,...hits.flatMap(h=>[h.targetId,...v(h.point)])]);
 }
 writeFileSync(new URL('../../native/shared-runtime/build/authority-content/contact-vectors.txt',import.meta.url),rows.length+'\n'+rows.map(r=>r.join(' ')).join('\n')+'\n');
 console.log('PASS generated',rows.length,'source contact and targeting vectors');

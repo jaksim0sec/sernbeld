@@ -489,7 +489,7 @@ void Session::encounter_tick(){
                             const auto& dir=aim_.direction;const auto n=std::hypot(double(dir.x),double(dir.z));
                             origin=point(*player,.83);if(n>1e-6){origin[0]+=.1*dir.x/n;origin[2]+=.1*dir.z/n;}radius=1.6+1.4*m;
                         }else if(s.fragment==thunder_fragment&&aim_.ground_mark){origin={aim_.mark_x/1000.,aim_.mark_y/1000.,aim_.mark_z/1000.};radius=1.2+m;}
-                        if(radius>0){c.released_mask|=1u<<stage;for(const auto& h:area_contacts(origin,radius,1.1,bodies,scene_ray(scene_)))hit_ids.push_back(h.id);}
+                        if(radius>0){c.released_mask|=1u<<stage;for(const auto& h:area_contacts(origin,radius,1.1,bodies,scene_ray(scene_),{},-1,AreaContactMode::source_multiple))hit_ids.push_back(h.id);}
                     }else if(aim_.active&&c.weapon.reach>0){
                         c.released_mask|=1u<<stage; // valid segment: a miss still releases
                         const auto origin=point(*player,1.32);auto to=origin;

@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T5.1: verify 49136737793 joint and 49137203879 market candidate source/Native/WASM and all pending platform gates; fix any real regression. Continue original social scheduler (periodic region signals, typed events/knowledge, request lifecycle and exact share/request-completion receipts), remaining market queue/wait/alternate routes, all-resident action continuation, remaining original smith offers and full source world/host admission. Preserve T2, rig, old saves, host ABI and mandatory gates; no M6."
+  "next": "SHARED-001/T5.2: verify source-multiple area contact order/hurtbox selection candidate in actual source JS and Native/WASM authority CI; fix real regression, then restore source release/contact windows and resolver lifecycle with independent source traces. T5.1 scoped prerequisite handoff satisfied, remaining source parity allocated to T5.2/T5.4/T5.5/T5.6 and mandatory T5.7 living-world/source-save integration gate in detail. Preserve T2, rig, old saves, host ABI and all mandatory gates; no M6."
 }

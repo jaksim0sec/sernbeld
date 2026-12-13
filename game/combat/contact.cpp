@@ -62,13 +62,29 @@ std::vector<CombatContact> segment_contacts(CombatPoint from,CombatPoint to,doub
     for(const auto& b:bodies)if(auto k=capsule_entry(from,d,b,padding);k&&*k*n<=w+1e-7)nearest(out,{b.id,at(from,d,*k),*k*n});
     order(out);return out;
 }
-std::vector<CombatContact> area_contacts(CombatPoint origin,double radius,double vertical,const std::vector<CombatBody>& bodies,const CombatRay& ray,std::optional<CombatPoint> forward,double min_dot){
+std::vector<CombatContact> area_contacts(CombatPoint origin,double radius,double vertical,const std::vector<CombatBody>& bodies,const CombatRay& ray,std::optional<CombatPoint> forward,double min_dot,AreaContactMode mode){
     std::vector<CombatContact> out;
-    for(const auto& b:bodies)if(auto p=area_contact(origin,radius,vertical,b,forward,min_dot)){
+    const auto visible=[&](const CombatBody& b)->std::optional<CombatContact>{
+        const auto p=area_contact(origin,radius,vertical,b,forward,min_dot);
+        if(!p)return {};
         const auto d=delta(origin,*p);const auto n=length(d);
-        if(n>1e-6&&wall(ray,origin,d,n)<n-.04)continue;
-        nearest(out,{b.id,*p,n});
+        if(n>1e-6&&wall(ray,origin,d,n)<n-.04)return {};
+        return CombatContact{b.id,*p,n};
+    };
+    if(mode==AreaContactMode::source_multiple){
+        // The source resolver walks registry order, not distance order.
+        // An occluded first hurtbox may fall through to another hurtbox of that target.
+        std::vector<Id> visited;
+        for(const auto& target:bodies){
+            if(std::find(visited.begin(),visited.end(),target.id)!=visited.end())continue;
+            visited.push_back(target.id);
+            for(const auto& b:bodies)if(b.id==target.id)if(auto c=visible(b)){
+                out.push_back(*c);break;
+            }
+        }
+        return out;
     }
+    for(const auto& b:bodies)if(auto c=visible(b))nearest(out,*c);
     order(out);return out;
 }
 std::optional<CombatTarget> select_combat_target(const std::vector<CombatBody>& candidates,CombatPoint origin,CombatPoint intent,double range,double half_angle,double close_range,Id preferred){
