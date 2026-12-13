@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T5.2: verify opt-in encounter-pose original rig coordinate export, source JS oracle and Native/WASM live Session checkpoint CI; correct failures in prior 49147168507/49147037294 and candidate. Restore dynamic source stance/foot/root/heading and promote verified pose path to actual host scenes without losing old saves. T5.1 allocation, T2, rig, host ABI, mandatory gates preserved; no M6."
+  "next": "SHARED-001/T5.2: verify latest stricter live pose Session gate and previous CI 49147780441, 49147168507. Source mounted rig export and 7/7 native component parity verified; resolve actual failed live gates. Continue full dynamic original stance/foot/root/committed heading/obstruction parity and promote proven path to actual host scenes preserving existing saves. No approximation-as-completion, no T5.1 expansion, T2/rig/ABI/mandatory gates preserved, no M6."
 }

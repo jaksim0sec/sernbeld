@@ -537,26 +537,49 @@ int main(int argc,char** argv) {
             CHECK(first==expected);
         }
         oracle>>std::ws;CHECK(oracle.eof());
-        Session live(pose,42,91),replay(pose,0,0);
-        for(unsigned i=0;i<1200&&!live.encounter().enemy_start;++i){
-            const auto* p=live.find(player_id);const auto* enemy=live.encounter_enemy();
-            const double dx=enemy->x-p->x,dz=p->z-enemy->z,len=std::hypot(dx,dz);
-            auto axis=[&](double v){return len>0?std::int32_t(std::lround(v/len*1000)):0;};
-            CHECK(live.step({player_id,live.tick(),len>1100?axis(dx):0,len>1100?axis(dz):0,false})==Result::accepted);
+        bool saw_difference=false,saw_contact=false;
+        const CombatRay ray=[&](CombatPoint origin,CombatPoint direction,double length){return camera_ray(pose,origin,direction,length);};
+        for(bool close_during_windup:{false,true}){
+            Session live(pose,42,91),replay(pose,0,0);
+            for(unsigned i=0;i<1200&&!live.encounter().enemy_start;++i){
+                const auto* p=live.find(player_id);const auto* enemy=live.encounter_enemy();
+                const double dx=enemy->x-p->x,dz=p->z-enemy->z,len=std::hypot(dx,dz);
+                auto axis=[&](double v){return len>0?std::int32_t(std::lround(v/len*1000)):0;};
+                CHECK(live.step({player_id,live.tick(),len>1100?axis(dx):0,len>1100?axis(dz):0,false})==Result::accepted);
+            }
+            CHECK(live.encounter().enemy_start);
+            auto before=live.save();CHECK(replay.restore(before)&&replay.save()==before);
+            const auto started=live.encounter().enemy_start;bool touched=false;
+            for(unsigned i=0;i<d.duration;++i){
+                const auto hp=live.vitals().health();const bool pending=!live.encounter().enemy_resolved;
+                const auto* p=live.find(player_id);const auto* e=live.encounter_enemy();
+                const double dx=e->x-p->x,dz=p->z-e->z,len=std::hypot(dx,dz);
+                const auto axis=[&](double v){return len>0?std::int32_t(std::lround(v/len*1000)):0;};
+                const bool close=close_during_windup&&i<encounter_contact_end(d)&&len>350&&!touched;
+                const int x=close?axis(dx):0,z=close?axis(dz):0;
+                CHECK(live.step({player_id,live.tick(),x,z,false})==Result::accepted);
+                CHECK(replay.step({player_id,replay.tick(),x,z,false})==Result::accepted);
+                CHECK(live.save()==replay.save());
+                const auto age=live.tick()-(started-1);
+                bool expected=false;
+                if(pending&&encounter_contact_active(d,age)){
+                    p=live.find(player_id);e=live.encounter_enemy();
+                    const CombatPoint actor{e->x/1000.,e->y/1000.,e->z/1000.};
+                    const CombatPoint dir{(p->x-e->x)/1000.,0,(p->z-e->z)/1000.};
+                    const std::vector<CombatBody> target{{player_id,{p->x/1000.,p->y/1000.,p->z/1000.},1.72,.35}};
+                    const auto low=std::max(0.,9.-double(age-1)),high=std::min(1.,21.6-double(age-1));
+                    expected=!sampled_pose_contacts(samples[age-1],samples[age],actor,dir,low,high,target,ray).empty();
+                    const bool coarse=!area_contacts({actor[0],actor[1]+.85,actor[2]},d.range/1000.,1.1,target,ray,dir,.4).empty();
+                    saw_difference|=coarse!=expected;
+                }
+                CHECK((live.vitals().health()<hp)==expected);
+                if(expected){CHECK(!touched);touched=true;saw_contact=true;}
+                if(age==d.contact||age==d.contact+3){auto mid=live.save();CHECK(replay.restore(mid)&&replay.save()==mid);}
+            }
+            CHECK(!live.encounter().enemy_start);
         }
-        CHECK(live.encounter().enemy_start);
-        auto before=live.save();CHECK(replay.restore(before)&&replay.save()==before);
-        const auto started=live.encounter().enemy_start;bool touched=false;
-        for(unsigned i=0;i<d.duration;++i){
-            const auto hp=live.vitals().health();
-            CHECK(live.step({player_id,live.tick(),0,0,false})==Result::accepted);
-            CHECK(replay.step({player_id,replay.tick(),0,0,false})==Result::accepted);
-            CHECK(live.save()==replay.save());
-            const auto age=live.tick()-(started-1);
-            if(live.vitals().health()<hp){CHECK(!touched&&encounter_contact_active(d,age));touched=true;}
-            if(age==d.contact||age==d.contact+3){auto mid=live.save();CHECK(replay.restore(mid)&&replay.save()==mid);}
-        }
-        CHECK(!live.encounter().enemy_start);
+        // Do not let an unwired or always-miss Session pass the pose gate.
+        CHECK(saw_difference&&saw_contact);
         std::cout<<"PASS source mounted rig pose coordinates / live Session checkpoint replay\n";
     }
     // Source-world T5.2 end-to-end. Only movement and validated skill/
