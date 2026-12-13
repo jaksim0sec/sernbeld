@@ -1473,7 +1473,7 @@
       "target": [
         "game/combat/encounter.cpp"
       ],
-      "wiring": "schedule uses fixed release tick for reachable fragments, no independent full clip executor",
+      "wiring": "schedule uses fixed release tick for reachable fragments, no independent full clip executor; Thunder warning cue timing candidate separated from strike; original placement snapshot retained; full authored clip lifecycle open.",
       "status": "PARTIAL",
       "evidence": [
         "source runner completeStage resumes clock after actual clip; gesture-lab invokes contact windows and onExternalComplete; release mask alone does not migrate deferred callbacks"
@@ -1481,7 +1481,7 @@
       "tests": [
         "tests/paid-combat-runtime.mjs"
       ],
-      "execution": "STATIC SOURCE/SHARED AUDIT"
+      "execution": "STATIC SOURCE/SHARED AUDIT; ORIGINAL WARNING CALLBACK / 9 TIMELINE VECTORS / NATIVE-WASM CHECKPOINT CANDIDATE CI NOT YET OBSERVED"
     },
     {
       "id": "action:basic-attack",

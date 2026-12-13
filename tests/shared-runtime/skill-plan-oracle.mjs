@@ -36,7 +36,7 @@ console.log('PASS generated',cases.length,'original skill compiler conformance c
 const records=JSON.parse(readFileSync(new URL('../../assets/motions/claude-v1/combat.json',import.meta.url),'utf8'));
 const props=readFileSync(new URL('../../src/entities/character/gesture-props.js',import.meta.url),'utf8');
 const nova=props.slice(props.indexOf("block('nova',"),props.indexOf("block('nova',")+3500);
-assert(nova.includes("t: 0.41")&&nova.includes("radius:1.6+1.4*m")&&props.includes('thunderStrike=.42')&&props.includes('radius:1.2+m'));
+assert(nova.includes("t: 0.41")&&nova.includes("radius:1.6+1.4*m")&&props.includes('thunderStrike=.42')&&props.includes('thunderCue=.04')&&props.includes('radius:1.2+m'));
 const context={weaponType:'wand',motionRegistry:new Map(records.map(r=>[r.id,r])),canExecute:f=>['wand.nova','wand.thunder','thrust'].includes(f.id)};
 const rows=[];
 for(const action of ['wand.nova','wand.thunder'])for(const mana of [0,1,9,25,100])for(const speed of [.75,1]){
@@ -51,6 +51,24 @@ for(const action of ['wand.nova','wand.thunder'])for(const mana of [0,1,9,25,100
 }
 writeFileSync(new URL('authored-area-vectors.txt',out),rows.length+'\n'+rows.join('\n')+'\n');
 console.log('PASS source authored area compiler / event vectors',rows.length);
+
+// Execute the original authored warning callback (not a rewritten policy).
+const thunder=props.slice(props.indexOf('const thunderCue='),props.indexOf("block('nova',"));
+const cue=Number(thunder.match(/thunderCue=([.\d]+)/)[1]),strike=Number(thunder.match(/thunderStrike=([.\d]+)/)[1]);
+const warning=thunder.match(/\{ t: thunderCue, fn: (c => \{[\s\S]*?\}) \},/);
+assert(warning);
+const callback=new Function('VIO','thunderCue','thunderStrike','return '+warning[1])('vio',cue,strike);
+const events=[];const center={x:1,y:0,z:2};
+const c={m:1.5,at:()=>center,groundTarget:p=>p,warnGround:(area,color,from,to)=>{events.push({area,from,to});return true;}};
+callback(c);assert.equal(events.length,1);assert.equal(events[0].area.center,center);assert.equal(events[0].area.radius,2.7);assert.equal(events[0].from,cue);assert.equal(events[0].to,strike);
+const cueRows=[];
+for(const speed of [.75,1,1.25])for(const repeat of [1,2,3]){
+ const config={discipline:'physical',manaInjection:25,actions:[{action:'wand.thunder',share:100,repeat,speed,power:1,slot:0}]};
+ const p=compileSkill(config,actor(2),context);assert(p);
+ cueRows.push([speed*4,repeat,p.steps.length,...p.steps.flatMap(s=>[Math.ceil((s.at+cue/speed)*60-1e-9),Math.ceil((s.at+strike/speed)*60-1e-9)])].join(' '));
+}
+writeFileSync(new URL('thunder-cue-vectors.txt',out),cueRows.length+'\n'+cueRows.join('\n')+'\n');
+console.log('PASS actual source Thunder warning callback and cue/strike vectors',cueRows.length);
 
 const rootRows=[];
 for(const [id,name] of [[2,'nova'],[3,'thunder']])for(const speed of [3,4,5]){

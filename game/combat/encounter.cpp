@@ -261,7 +261,9 @@ void Session::begin_aim_stage(AimInput input,unsigned stage){
         const double length=std::hypot(std::hypot(ray[0],ray[1]),ray[2]);
         if(length>1e-6){for(auto& v:ray)v/=length;const double clipped=std::clamp(camera_ray(scene_,from,ray,length)-.06,0.,length);
             to[0]=from[0]+ray[0]*clipped;to[2]=from[2]+ray[2]*clipped;}
-        a.ground_mark=true;a.mark_x=std::lround(to[0]*1000);a.mark_z=std::lround(to[2]*1000);
+        // Keep the committed placement snapshot, but do not expose it as an
+        // active ground mark until the original authored warning event.
+        a.ground_pending=true;a.mark_x=std::lround(to[0]*1000);a.mark_z=std::lround(to[2]*1000);
         a.mark_y=std::lround((terrain_at(scene_,to[0],to[2]).height+.825)*1000);
     }
 }
@@ -471,6 +473,8 @@ void Session::encounter_tick(){
            movement_.mantle.source||movement_.climb.source){
             cancel_cast_after_release();
         }else{
+            if(aim_.active&&aim_.ground_pending&&elapsed>=c.plan.stages[aim_.stage].cue)
+                aim_.dispatch_ground_cue();
             const unsigned released_before=c.released_mask;
             for(unsigned stage=0;stage<c.plan.stages.size();++stage){
                 const auto& s=c.plan.stages[stage];if(s.at!=elapsed)continue;

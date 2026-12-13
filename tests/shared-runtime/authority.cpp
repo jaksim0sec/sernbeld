@@ -2207,6 +2207,19 @@ int main(int argc,char** argv) {
     {
         std::ifstream root(std::string(argv[1])+"/authored-root-vectors.txt");
         if(root){unsigned n;CHECK(bool(root>>n)&&n>400);for(unsigned i=0;i<n;++i){unsigned fragment,tick,speed;double expected;CHECK(bool(root>>fragment>>tick>>speed>>expected));CHECK(std::abs(authored_root_distance(fragment,tick,speed)-expected)<1e-8);}root>>std::ws;CHECK(root.eof());}
+        std::ifstream cue(std::string(argv[1])+"/thunder-cue-vectors.txt");
+        if(cue){
+            unsigned count;CHECK(bool(cue>>count)&&count==9);
+            for(unsigned i=0;i<count;++i){
+                unsigned speed,repeat,n;CHECK(bool(cue>>speed>>repeat>>n));
+                auto cfg=single_thrust(25);cfg.blocks[0].fragment=thunder_fragment;cfg.blocks[0].speed=speed;cfg.blocks[0].repeat=repeat;
+                const auto plan=compile_skill(cfg,{100,100,100,2},encounter_skill_catalog(training_wand_profile));
+                CHECK(plan&&plan->stages.size()==n);
+                for(const auto& stage:plan->stages){unsigned warning,strike;CHECK(bool(cue>>warning>>strike)&&stage.cue==warning&&stage.at==strike);}
+            }
+            cue>>std::ws;CHECK(cue.eof());
+            std::cout<<"PASS source Thunder cue and strike timeline\n";
+        }
         std::ifstream v(std::string(argv[1])+"/authored-area-vectors.txt");
         if(v){
             unsigned n;CHECK(bool(v>>n)&&n==20);
@@ -2243,13 +2256,23 @@ int main(int argc,char** argv) {
                 auto axis=[&](double x){return n>0?std::int32_t(std::lround(x/n*1000)):0;};
                 CHECK(live.step({player_id,live.tick(),n>1700?axis(dx):0,n>1700?axis(-dz):0,false})==Result::accepted);
             }
-            CHECK(started&&live.aim().ground_mark==(fragment==thunder_fragment));
+            CHECK(started&&!live.aim().ground_mark&&live.aim().ground_pending==(fragment==thunder_fragment));
             const auto initial=live.save();CHECK(replay.restore(initial)&&replay.save()==initial);
             const auto plan=live.encounter().plan;auto hp4=live.enemy_state(4)->health,hp5=live.enemy_state(5)->health;
+            const auto cue=plan.stages[0].cue;
+            if(fragment==thunder_fragment){
+                CHECK(cue==3&&initial.find("SBAIM3 ")!=std::string::npos);
+                auto legacy=initial;legacy.replace(legacy.find("SBAIM3 "),7,"SBAIM2 ");
+                Session old(field,0,0);CHECK(old.restore(legacy)&&old.save()==legacy&&old.aim().ground_mark);
+            }
             for(unsigned i=1;i<=plan.duration;++i){
                 CHECK(live.step({player_id,live.tick(),0,0,false})==Result::accepted);
                 CHECK(replay.step({player_id,replay.tick(),0,0,false})==Result::accepted);
                 CHECK(live.save()==replay.save());
+                if(fragment==thunder_fragment&&i<plan.duration){
+                    CHECK(live.aim().ground_mark==(i>=cue)&&live.aim().ground_pending==(i<cue));
+                    if(i==cue-1||i==cue){auto checkpoint=live.save();CHECK(replay.restore(checkpoint)&&replay.save()==checkpoint);}
+                }
                 if(i<plan.stages[0].at)CHECK(live.enemy_state(4)->health==hp4&&live.enemy_state(5)->health==hp5);
                 if(i==plan.stages[0].at){CHECK(live.enemy_state(4)->health<hp4&&live.enemy_state(5)->health<hp5);auto s=live.save();CHECK(replay.restore(s)&&replay.save()==s);}
             }
