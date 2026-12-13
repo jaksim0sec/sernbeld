@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T5.1: CI 49088515286 all eight jobs PASS. Check legacy preview CI, 49115075975 and 49115508845. Next restore named cycle storage and equipment-linked library edits against pinned JS. Remaining T5.1: original JSON save import, durable acquisition/transfer, library entry storage, host equip/cycle controls, deferred stage completion. Preserve T2, rig, legacy saves; no M6."
+  "next": "SHARED-001/T5.1: verify named library Native/WASM and platform CI, inspect prior 49115842299. Continue source durable acquisition/transfer with receipt and binding ownership checks before host exposure. Keep source JSON migration, deferred actions, host controls and all T2/rig/legacy gates open. No M6."
 }

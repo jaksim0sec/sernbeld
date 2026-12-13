@@ -51,8 +51,19 @@ bool cycle_compatible(const std::vector<CycleSlot>&,unsigned weapon_type);
 // to one durable weapon record (the source equipmentKey). The loaded cycle is
 // reloaded, with its cursor reset, whenever the bound entry for the current
 // equipment key changes and no paid plan is active.
+struct CycleEntry {
+    std::u16string id,name;
+    unsigned type=0;
+    std::vector<CycleSlot> slots;
+};
+bool valid_cycle_entry(const CycleEntry&);
+struct CycleBinding {
+    std::size_t entry=0; // 1-based in insertion order, zero for an anonymous SBCYCLE1 binding.
+    std::vector<CycleSlot> direct;
+};
 struct SkillCycle {
-    std::map<std::uint32_t,std::vector<CycleSlot>> bindings;
+    std::vector<CycleEntry> entries;
+    std::map<std::uint32_t,CycleBinding> bindings;
     // Weapon record whose bound cycle is loaded; zero means no loaded cycle.
     std::uint32_t loaded=0;
     unsigned cursor=0;
@@ -60,7 +71,10 @@ struct SkillCycle {
     // callback: unreleased mana is refunded at completion (source createPaidRunner).
     bool casting=false;
     bool equipped()const{return loaded!=0;}
-    const std::vector<CycleSlot>& slots()const{return bindings.at(loaded);}
+    const std::vector<CycleSlot>& slots()const{
+        const auto& b=bindings.at(loaded);
+        return b.entry?entries.at(b.entry-1).slots:b.direct;
+    }
     // Slot that started the active cast. The cursor advances once at the
     // first committed release, so a released cast points one slot ahead.
     unsigned casting_index(unsigned released_mask)const{
@@ -69,6 +83,6 @@ struct SkillCycle {
     }
     void write(std::ostream&)const;
     // Structural read; record ownership and weapon types are checked by Session.
-    bool read(std::istream&,std::size_t weapon_count);
+    bool read(std::istream&,std::size_t weapon_count,bool named);
 };
 }

@@ -1015,6 +1015,83 @@ int main(int argc,char** argv) {
                 }
             }
             std::cout<<"PASS source legacy cycle drafts / warnings / explicit equip and paid cast replay\n";
+            {
+                Session s(calm,42,91),copy(calm,0,0);
+                const auto ids=make(s,live_reach,live_power,1,1200,0);
+                CHECK(setup&&s.equip_weapon(player_id,0,ids[0],1));
+                const auto initial=s.save();
+                unsigned actions;CHECK(bool(cycles>>actions)&&actions==18);
+                for(unsigned i=0;i<actions;++i){
+                    std::string op,entry;bool accepted;unsigned size,mana,cursor;
+                    CHECK(bool(cycles>>op>>accepted>>size>>entry>>mana>>cursor));
+                    if(op=="repeat"){
+                        CHECK(s.cast_skill_cycle(player_id,s.tick(),up));
+                        auto busy=s.save();
+                        CHECK(!s.remove_cycle_entry(player_id,s.tick(),u"z")&&s.save()==busy);
+                        CHECK(copy.restore(busy)&&copy.save()==busy);
+                        for(unsigned j=0;j<150;++j){
+                            CHECK(s.step({player_id,s.tick(),0,0,false})==Result::accepted);
+                            CHECK(copy.step({player_id,copy.tick(),0,0,false})==Result::accepted);
+                        }
+                        CHECK(copy.save()==s.save());
+                    }
+                    auto before=s.save();bool ok=false;const auto tick=s.tick();
+                    if(op=="bad")ok=s.save_cycle_entry(player_id,tick,u"__proto__",u"bad",slots);
+                    else if(op=="blank")ok=s.save_cycle_entry(player_id,tick,u"x",u"\u3000",slots);
+                    else if(op=="long")ok=s.save_cycle_entry(player_id,tick,u"x",std::u16string(66,u'x'),slots);
+                    else if(op=="put"||op=="repeat")ok=s.save_cycle_entry(player_id,tick,u"z",u"물결 🌊",slots);
+                    else if(op=="copy")ok=s.save_cycle_entry(player_id,tick,u"a",u"두 번째",single);
+                    else if(op=="bind"||op=="share"||op=="incompatible"||op=="missing")ok=s.equip_cycle_entry(player_id,tick,u"z");
+                    else if(op=="replace")ok=s.equip_cycle_entry(player_id,tick,u"a");
+                    else if(op=="delete"||op=="last")ok=s.remove_cycle_entry(player_id,tick,op=="delete"?u"z":u"a");
+                    else if(op=="unbind")ok=s.equip_skill_cycle(player_id,tick,{});
+                    else if(op=="other"||op=="sword"||op=="back"||op=="check"){
+                        ok=s.equip_weapon(player_id,tick,ids[op=="back"?0:op=="sword"?2:1],1);
+                        CHECK(s.step({player_id,tick,0,0,false})==Result::accepted);
+                    }else CHECK(false);
+                    const auto& lib=s.skill_cycle();
+                    if(ok!=accepted||lib.entries.size()!=size||lib.cursor!=cursor||lib.equipped()!=(entry!="-")){
+                        std::cerr<<"library divergence "<<op<<"\n";return 1;
+                    }
+                    if(lib.equipped()){
+                        const auto& e=lib.entries.at(lib.bindings.at(lib.loaded).entry-1);
+                        CHECK(e.id==(entry=="z"?u"z":u"a")&&lib.slots().front().mana_per_repeat==mana);
+                        CHECK(e.name==(entry=="z"?u"물결 🌊":u"두 번째"));
+                    }
+                    const auto snap=s.save();
+                    if(!ok||op=="repeat")CHECK(snap==before);
+                    if(op=="bad")CHECK(snap==initial);
+                    CHECK(s.restore(snap)&&s.save()==snap);
+                    if(op=="bind"){
+                        auto bad=snap;
+                        const auto marker="\n"+std::to_string(ids[0])+" 1\nSBLEDGER";
+                        const auto pos=bad.find(marker);CHECK(pos!=std::string::npos);
+                        bad[pos+std::to_string(ids[0]).size()+2]='2';
+                        CHECK(!s.restore(bad)&&s.save()==snap);
+                    }
+                }
+                CHECK(s.save().find("SBCYCLE")==std::string::npos);
+                // Anonymous bindings coexist with named ones. Removing
+                // an earlier entry must not retarget the surviving index.
+                const auto tick=s.tick();
+                CHECK(s.equip_skill_cycle(player_id,tick,slots));
+                CHECK(s.save_cycle_entry(player_id,tick,u"one",u"가",slots));
+                CHECK(s.save_cycle_entry(player_id,tick,u"two",std::u16string(64,u'나'),single));
+                CHECK(s.equip_weapon(player_id,tick,ids[0],1)&&s.equip_cycle_entry(player_id,tick,u"two"));
+                const auto mixed=s.save();
+                CHECK(!s.save_cycle_entry(player_id,tick,u"two",u"changed",slots));
+                CHECK(!s.remove_cycle_entry(player_id,tick+1,u"one"));
+                CHECK(!s.equip_cycle_entry(encounter_actor,tick,u"one")&&s.save()==mixed);
+                CHECK(copy.restore(mixed)&&copy.save()==mixed);
+                CHECK(copy.remove_cycle_entry(player_id,tick,u"one")&&copy.skill_cycle().slots()==single);
+                CHECK(s.restore(copy.save())&&s.skill_cycle().entries.front().id==u"two");
+                CHECK(s.remove_cycle_entry(player_id,tick,u"two"));
+                const auto anonymous=s.save();
+                CHECK(anonymous.find("SBCYCLE1 ")!=std::string::npos&&copy.restore(anonymous));
+                CHECK(copy.equip_weapon(player_id,tick,ids[1],1));
+                CHECK(copy.step({player_id,tick,0,0,false})==Result::accepted&&copy.skill_cycle().slots()==slots);
+                std::cout<<"PASS source named cycle storage / per-record sharing / removal / paid replay\n";
+            }
             cycles>>std::ws;CHECK(cycles.eof());
             std::cout<<"PASS source skill cycle / equipment-bound reload / release-advanced cursor / callback completion refund / save replay\n";
         }

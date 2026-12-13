@@ -1,7 +1,7 @@
 #include "game/combat/skill_cycle.hpp"
 #include "game/progression/vitals.hpp"
 #include <algorithm>
-#include <limits>
+#include <set>
 namespace sb {
 namespace {
 // Representation bound for canonical restore only. Live validation is
@@ -70,27 +70,74 @@ bool cycle_compatible(const std::vector<CycleSlot>& slots,unsigned type){
     // skill-fragments.js weaponTypes: thrust [], wand.nova/wand.thunder ["wand"].
     return type&&std::all_of(slots.begin(),slots.end(),[&](const auto& s){return s.fragment==1||type==4;});
 }
+namespace {
+// JS length is UTF-16 code units. Decimal units keep canonical saves ASCII,
+// including names with spaces, quotes, newlines and supplementary characters.
+void write_text(std::ostream& out,const std::u16string& text){
+    out<<text.size();
+    for(auto c:text)out<<" "<<unsigned(c);
+}
+bool read_text(std::istream& in,std::u16string& text){
+    unsigned n;if(!(in>>n)||!n||n>64)return false;
+    text.resize(n);
+    for(auto& c:text){unsigned unit;if(!(in>>unit)||unit>65535)return false;c=char16_t(unit);}
+    return true;
+}
+void write_slots(std::ostream& out,const std::vector<CycleSlot>& slots){
+    out<<slots.size();
+    for(const auto& s:slots)out<<" "<<s.fragment<<" "<<s.mana_per_repeat<<" "<<s.repeat<<" "<<s.nature;
+    out<<"\n";
+}
+bool read_slots(std::istream& in,std::vector<CycleSlot>& slots){
+    std::size_t n;if(!(in>>n)||!n||n>max_cycle_slots)return false;
+    slots.resize(n);
+    for(auto& s:slots)if(!(in>>s.fragment>>s.mana_per_repeat>>s.repeat>>s.nature))return false;
+    return valid_stored_cycle(slots);
+}
+}
+bool valid_cycle_entry(const CycleEntry& e){
+    constexpr auto spaces=u" \t\r\n\v\f\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff";
+    return !e.id.empty()&&e.id.size()<=64&&e.id!=u"__proto__"&&e.name.size()<=64&&
+        e.name.find_first_not_of(spaces)!=std::u16string::npos&&valid_stored_cycle(e.slots)&&
+        e.type<=4&&cycle_compatible(e.slots,e.type);
+}
 void SkillCycle::write(std::ostream& out)const{
-    if(bindings.empty())return;
-    out<<"SBCYCLE1 "<<bindings.size()<<" "<<loaded<<" "<<cursor<<" "<<casting<<"\n";
-    for(const auto& [record,slots]:bindings){
-        out<<record<<" "<<slots.size();
-        for(const auto& s:slots)out<<" "<<s.fragment<<" "<<s.mana_per_repeat<<" "<<s.repeat<<" "<<s.nature;
-        out<<"\n";
+    if(entries.empty()&&bindings.empty())return;
+    if(entries.empty())out<<"SBCYCLE1 ";
+    else{
+        out<<"SBCYCLE2 "<<entries.size()<<"\n";
+        for(const auto& e:entries){
+            write_text(out,e.id);out<<" ";write_text(out,e.name);out<<" "<<e.type<<" ";write_slots(out,e.slots);
+        }
+    }
+    out<<bindings.size()<<" "<<loaded<<" "<<cursor<<" "<<casting<<"\n";
+    for(const auto& [record,b]:bindings){
+        out<<record<<" ";
+        if(!entries.empty())out<<b.entry<<(b.entry?"\n":" ");
+        if(!b.entry)write_slots(out,b.direct);
     }
 }
-bool SkillCycle::read(std::istream& in,std::size_t weapon_count){
+bool SkillCycle::read(std::istream& in,std::size_t weapon_count,bool named){
     std::size_t count=0;SkillCycle next;
-    if(!(in>>count>>next.loaded>>next.cursor>>next.casting)||!count||count>weapon_count)return false;
-    for(std::size_t i=0;i<count;++i){
-        std::uint32_t record;std::size_t n;
-        if(!(in>>record>>n)||!record||!n||n>max_cycle_slots||(!next.bindings.empty()&&record<=next.bindings.rbegin()->first))return false;
-        std::vector<CycleSlot> slots(n);
-        for(auto& s:slots)if(!(in>>s.fragment>>s.mana_per_repeat>>s.repeat>>s.nature))return false;
-        if(!valid_stored_cycle(slots))return false;
-        next.bindings.emplace(record,std::move(slots));
+    if(named){
+        std::set<std::u16string> ids;
+        if(!(in>>count)||!count)return false;
+        for(std::size_t i=0;i<count;++i){
+            CycleEntry e;
+            if(!read_text(in,e.id)||!ids.insert(e.id).second||!read_text(in,e.name)||
+               !(in>>e.type)||!read_slots(in,e.slots)||!valid_cycle_entry(e))return false;
+            next.entries.push_back(std::move(e));
+        }
     }
-    if(next.loaded?(!next.bindings.count(next.loaded)||next.cursor>=next.bindings.at(next.loaded).size()):(next.cursor||next.casting))return false;
+    if(!(in>>count>>next.loaded>>next.cursor>>next.casting)||(!count&&!named)||count>weapon_count)return false;
+    for(std::size_t i=0;i<count;++i){
+        std::uint32_t record;CycleBinding b;
+        if(!(in>>record)||!record||(!next.bindings.empty()&&record<=next.bindings.rbegin()->first))return false;
+        if(named&&(!(in>>b.entry)||b.entry>next.entries.size()))return false;
+        if(!b.entry&&!read_slots(in,b.direct))return false;
+        next.bindings.emplace(record,std::move(b));
+    }
+    if(next.loaded?(!next.bindings.count(next.loaded)||next.cursor>=next.slots().size()):(next.cursor||next.casting))return false;
     *this=std::move(next);return true;
 }
 }

@@ -74,7 +74,7 @@ std::string Session::save() const {
     return o.str();
 }
 bool Session::restore(const std::string& data) {
-    if(data.size()>4*1024*1024)return false;
+    if(data.size()>max_save_bytes)return false;
     std::istringstream in(data);in.imbue(std::locale::classic());
     std::string version,content;
     std::uint64_t seed,secret,tick,revision,next;
@@ -274,13 +274,15 @@ bool Session::restore(const std::string& data) {
             in>>std::ws;
             if(!in.eof()){
                 const auto pos=in.tellg();std::string tag;if(!(in>>tag))return false;
-                if(tag=="SBCYCLE1"){
-                    if(!candidate.cycle_.read(in,candidate.ledger_.weapons().size()))return false;
+                if(tag=="SBCYCLE1"||tag=="SBCYCLE2"){
+                    if(!candidate.cycle_.read(in,candidate.ledger_.weapons().size(),tag=="SBCYCLE2"))return false;
                     // Bindings name existing durable weapons of a supported
                     // model; stored slots must suit that weapon type.
-                    for(const auto& [record,slots]:candidate.cycle_.bindings){
+                    for(const auto& [record,b]:candidate.cycle_.bindings){
                         const auto* w=candidate.ledger_.weapon(record);
-                        if(!w||w->owner!=player_id||!cycle_compatible(slots,cycle_weapon_type(w->definition)))return false;
+                        if(!w||w->owner!=player_id)return false;
+                        const auto type=cycle_weapon_type(w->definition);
+                        if(b.entry?candidate.cycle_.entries[b.entry-1].type!=type:!cycle_compatible(b.direct,type))return false;
                     }
                 }else{in.clear();in.seekg(pos);if(!in)return false;}
             }

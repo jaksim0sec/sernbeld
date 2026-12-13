@@ -357,6 +357,46 @@ std::optional<LegacyCyclePreview> Session::preview_legacy_cycle(const SkillConfi
         preview.ready.clear();
     return preview;
 }
+// Workbench persistDraft generates a fresh ID for edits. An exact repeat
+// reuses its entry without resetting an already advanced cursor.
+bool Session::save_cycle_entry(Id actor,std::uint64_t tick,const std::u16string& id,const std::u16string& name,const std::vector<CycleSlot>& slots){
+    if(actor!=player_id||tick!=tick_||!scene_.encounter.enabled()||encounter_.player_start)return false;
+    const auto* w=ledger_.weapon(cycle_equipment_key());
+    if(!w||!valid_live_cycle(slots,cycle_actor(),encounter_skill_catalog(combat_weapon().catalog)))return false;
+    CycleEntry entry{id,name,cycle_weapon_type(w->definition),slots};
+    if(!valid_cycle_entry(entry))return false;
+    for(const auto& e:cycle_.entries)if(e.id==id)
+        return e.name==name&&e.type==entry.type&&e.slots==slots;
+    cycle_.entries.push_back(std::move(entry));
+    if(save().size()>max_save_bytes){cycle_.entries.pop_back();return false;}
+    return true;
+}
+bool Session::equip_cycle_entry(Id actor,std::uint64_t tick,const std::u16string& id){
+    if(actor!=player_id||tick!=tick_||!scene_.encounter.enabled()||encounter_.player_start)return false;
+    const auto key=cycle_equipment_key();
+    const auto* w=ledger_.weapon(key);if(!w)return false;
+    for(std::size_t i=0;i<cycle_.entries.size();++i){
+        const auto& e=cycle_.entries[i];
+        if(e.id!=id)continue;
+        if(e.type!=cycle_weapon_type(w->definition)||
+           !valid_live_cycle(e.slots,cycle_actor(),encounter_skill_catalog(combat_weapon().catalog)))return false;
+        cycle_.bindings[key]={i+1,{}};
+        cycle_.loaded=key;cycle_.cursor=0;return true;
+    }
+    return false;
+}
+bool Session::remove_cycle_entry(Id actor,std::uint64_t tick,const std::u16string& id){
+    if(actor!=player_id||tick!=tick_||!scene_.encounter.enabled()||encounter_.player_start)return false;
+    auto& entries=cycle_.entries;
+    auto pos=std::find_if(entries.begin(),entries.end(),[&](const auto& e){return e.id==id;});
+    if(pos==entries.end())return false;
+    const auto index=std::size_t(pos-entries.begin())+1;
+    for(auto it=cycle_.bindings.begin();it!=cycle_.bindings.end();){
+        if(it->second.entry==index)it=cycle_.bindings.erase(it);
+        else{if(it->second.entry>index)--it->second.entry;++it;}
+    }
+    entries.erase(pos);sync_cycle();return true;
+}
 bool Session::equip_skill_cycle(Id actor,std::uint64_t tick,const std::vector<CycleSlot>& slots){
     if(!scene_.encounter.enabled()||actor!=player_id||tick!=tick_||encounter_.player_start)return false;
     sync_cycle();
@@ -369,7 +409,7 @@ bool Session::equip_skill_cycle(Id actor,std::uint64_t tick,const std::vector<Cy
     const auto* w=ledger_.weapon(key);
     if(!w||!cycle_compatible(slots,cycle_weapon_type(w->definition))||
        !valid_live_cycle(slots,cycle_actor(),encounter_skill_catalog(combat_weapon().catalog)))return false;
-    cycle_.bindings[key]=slots;cycle_.loaded=key;cycle_.cursor=0;return true;
+    cycle_.bindings[key]={0,slots};cycle_.loaded=key;cycle_.cursor=0;return true;
 }
 bool Session::reset_skill_cycle(Id actor,std::uint64_t tick){
     if(!scene_.encounter.enabled()||actor!=player_id||tick!=tick_||encounter_.player_start)return false;

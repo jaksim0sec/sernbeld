@@ -13,6 +13,7 @@
 #include <utility>
 namespace sb {
 class Session {
+    static constexpr std::size_t max_save_bytes=4*1024*1024;
     Scene scene_;
     std::uint64_t seed_,secret_,tick_=0,revision_=0,next_id_=4;
     Registry entities_;
@@ -65,6 +66,9 @@ public:
     // when the equipment key's binding changes (Combat.cycleFor).
     const SkillCycle& skill_cycle()const{return cycle_;}
     std::optional<LegacyCyclePreview> preview_legacy_cycle(const SkillConfig&)const;
+    bool save_cycle_entry(Id,std::uint64_t,const std::u16string& id,const std::u16string& name,const std::vector<CycleSlot>&);
+    bool equip_cycle_entry(Id,std::uint64_t,const std::u16string& id);
+    bool remove_cycle_entry(Id,std::uint64_t,const std::u16string& id);
     bool equip_skill_cycle(Id actor,std::uint64_t tick,const std::vector<CycleSlot>& slots);
     bool reset_skill_cycle(Id actor,std::uint64_t tick);
     bool cast_skill_cycle(Id actor,std::uint64_t tick,AimInput input);

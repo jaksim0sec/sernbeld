@@ -233,5 +233,41 @@ mkdirSync(new URL('../../native/shared-runtime/build/authority-content/',import.
   lines.push(fields.join(' '));
  }
 }
+// H) Persistent v3 entries. The workbench saves edited drafts under a
+// fresh ID. A shared library ID can be engraved on multiple records.
+{
+ const w=world(),rows=[];
+ const put=(id,name,config)=>{
+  try{w.library.put({id,name,version:3,discipline:'physical',config:{discipline:'physical',slots:config}});return true;}
+  catch{return false;}
+ };
+ const sample=(op,ok)=>{
+  w.combat.cycleFor(w.library);
+  const e=w.library.equippedCycle();
+  rows.push([op,+ok,w.library.list().length,e?.id??'-',e?.config.slots[0].manaPerRepeat??0,
+    w.combat.cycle.state().cursor].join(' '));
+ };
+ assert(w.equip(0,1));
+ sample('bad',put('__proto__','bad',slots));
+ sample('blank',put('x','　',slots));
+ sample('long',put('x','🌊'.repeat(33),slots));
+ sample('put',put('z','물결 🌊',slots));
+ sample('bind',w.combat.equipCycle(w.library,'z').ok);
+ assert(w.cast());for(let i=0;i<150;++i)w.tick();
+ sample('repeat',put('z','물결 🌊',slots));
+ sample('copy',put('a','두 번째',single));
+ sample('other',w.equip(1,1));
+ sample('share',w.combat.equipCycle(w.library,'z').ok);
+ sample('sword',w.equip(2,1));
+ sample('incompatible',w.combat.equipCycle(w.library,'z').ok);
+ sample('back',w.equip(0,1));
+ sample('delete',w.library.remove('z'));
+ sample('check',w.equip(1,1));
+ sample('missing',w.combat.equipCycle(w.library,'z').ok);
+ sample('replace',w.combat.equipCycle(w.library,'a').ok);
+ sample('unbind',w.combat.equipCycle(w.library,null).ok);
+ sample('last',w.library.remove('a'));
+ lines.push(String(rows.length),...rows);
+}
 writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-skill-cycle-vectors.txt',import.meta.url),lines.join('\n')+'\n');
 console.log('PASS source skill cycle / equipment-bound reload / release-advanced cursor / callback completion refund / live validation');

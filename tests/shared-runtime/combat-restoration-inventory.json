@@ -761,7 +761,7 @@
         "tests/shared-runtime/authority.cpp",
         "tests/shared-runtime/skill-plan-oracle.mjs"
       ],
-      "execution": "ORIGINAL JS / NATIVE-WASM DIRECT RELEASE AND REFUND PASS 48813973034"
+      "execution": "PINNED JS / NATIVE-WASM SESSION PASS 49115508845"
     },
     {
       "id": "authority:skill-cycle",
@@ -776,7 +776,7 @@
         "game/application/session.cpp",
         "game/persistence/session_save.cpp"
       ],
-      "wiring": "Session cycles bound per durable weapon record (source SkillLibrary equippedSkillCycles keyed by worldEquipment equipmentKey: exactly one usable hand weapon of a supported model in its preferred hand), Combat.cycleFor reload with cursor reset when the key's binding changes and no paid plan is active, weapon-type fragment compatibility, source cycle profiles, live capacity/mastery/max-mana/production-catalog validation, busy-gated bind/unbind/reset, release-advanced cursor and canonical SBCYCLE1 bindings. Library/workbench named entries, original save import and host controls are not migrated",
+      "wiring": "Session cycles bound per durable weapon record (source SkillLibrary equippedSkillCycles keyed by worldEquipment equipmentKey: exactly one usable hand weapon of a supported model in its preferred hand), Combat.cycleFor reload with cursor reset when the key's binding changes and no paid plan is active, weapon-type fragment compatibility, source cycle profiles, live capacity/mastery/max-mana/production-catalog validation, busy-gated bind/unbind/reset, release-advanced cursor and canonical SBCYCLE1 bindings. SBCYCLE2 adds named workbench entries. Original save import and host controls are not migrated",
       "status": "PARTIAL",
       "evidence": [
         "pinned skill-cycle.js 3843743f executed with original createResourceSkillRunner, createPlayerStats and real prepareThrustStage resolver: 3 timelines x 3 casts x 150 ticks (valid miss 0->1->0; zero reach and zero power keep slot 0 with full completion refund), cancellation after first release, 10 live validation cases and 2 mana admission cases",
@@ -788,34 +788,38 @@
         "tests/shared-runtime/source-skill-cycle-oracle.mjs",
         "tests/shared-runtime/authority.cpp"
       ],
-      "execution": "PINNED JS / NATIVE-WASM SESSION PASS 49088515286"
+      "execution": "PINNED JS / NATIVE-WASM SESSION PASS 49115508845; named subset pending"
     },
     {
       "id": "authority:skill-library",
       "source": [
         "src/core/skill-library.js",
         "src/ui/skill-workbench.js#openRecord",
-        "src/core/skill-cycle.js#previewLegacyCycle"
+        "src/core/skill-cycle.js#previewLegacyCycle",
+        "src/ui/skill-workbench.js#persistDraft"
       ],
       "originalEntry": "source skill library + workbench",
       "observable": "store, validate, equip, persist configurations",
       "target": [
         "game/combat/skill_plan.cpp",
         "game/combat/skill_cycle.cpp",
-        "game/combat/encounter.cpp"
+        "game/combat/encounter.cpp",
+        "game/persistence/session_save.cpp",
+        "game/application/session.hpp"
       ],
-      "wiring": "Read-only legacy preview from normalized SkillConfig, explicit per-equipment bind and cast. Named storage, JSON decoding, workbench UI and unported fragments remain open.",
+      "wiring": "Session preview of normalized v1/v2 and live workbench v3 creation with fresh IDs, shared named references, strict type binding, delete across equipment and canonical persistence. JSON decoding, untyped/old global entries, host UI and unsupported fragments remain open.",
       "status": "PARTIAL",
       "evidence": [
         "equipment-bound cycle binding/reload executed from pinned skill-library.js cda07611 in source-skill-cycle-oracle; named entry storage still static inspection only",
-        "Pinned JS previewLegacyCycle and Native Session compared 22 v1/v2 cases. Preserves fractional drafts, flags uneven/last-only/reset and applies live gates; no implicit bind or spend."
+        "Pinned JS previewLegacyCycle and Native Session compared 22 v1/v2 cases. Preserves fractional drafts, flags uneven/last-only/reset and applies live gates; no implicit bind or spend.",
+        "18 pinned JS steps versus Native Session including supplementary character names, identical re-save and cursor stability, edited copy, shared ID on two instances, incompatible type, delete and unbind. Additional native tests for stale writes, corrupt reference, mixed direct/named and index compaction."
       ],
       "tests": [
         "tests/skill-library.mjs",
         "tests/shared-runtime/source-skill-cycle-oracle.mjs",
         "tests/shared-runtime/authority.cpp"
       ],
-      "execution": "LEGACY PREVIEW JS AND NATIVE PASS; WASM PENDING"
+      "execution": "JS AND NATIVE SESSION PASS; NAMED WASM PENDING"
     },
     {
       "id": "authority:mana-nature",
@@ -1626,6 +1630,14 @@
         "authority:mana-nature"
       ],
       "disposition": "Read-only draft and validation result; only explicit equip mutates bindings. Limited to normalized configurations of supported fragments."
+    },
+    {
+      "target": "game/application/session.hpp::save_cycle_entry / equip_cycle_entry / remove_cycle_entry / SBCYCLE2",
+      "sourceRows": [
+        "authority:skill-library",
+        "authority:skill-cycle"
+      ],
+      "disposition": "Live typed workbench subset. Edits use fresh IDs per persistDraft. No external host controls or replacement of raw library records."
     }
   ]
 }
