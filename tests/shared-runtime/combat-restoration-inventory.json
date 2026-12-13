@@ -1288,13 +1288,14 @@
         "49125355584/49125593307 source and Native/WASM step18 PASS, seven jobs including emulator PASS; browser aggregate pending.",
         "1edc2ad: original mixed lot identities, holding storage, exposed stock, full/split merge fixtures; 49126662827 Node and Native/WASM step18 PASS.",
         "5156195: lot receipt source retry and wallet deltas, 49127062509 Node PASS, Native/WASM pending.",
-        "c4112e0: partial lot owned/market locks and merge exclusion; 49127323767 Node PASS, Native/WASM pending. 52e7e1f actual Session continuation test, corrected CHECK lambda in 3d19b9d; 49127533557 pending."
+        "c4112e0: partial lot owned/market locks and merge exclusion; 49127323767 Node PASS, Native/WASM pending. 52e7e1f actual Session continuation test, corrected CHECK lambda in 3d19b9d; 49127533557 pending.",
+        "49127062509 authority step 18 PASS: Native/WASM lot receipt / erased input ID / exact retry / wallet conservation."
       ],
       "tests": [
         "tests/shared-runtime/authority.cpp",
         "tests/shared-runtime/source-save-import-oracle.mjs"
       ],
-      "execution": "PROFILE/OWNED WEAPON/STARTER SMITH/IDENTITY/UNIQUE RESERVATION/QUARANTINE/MIXED TOWN LOT NATIVE-WASM PASS THROUGH 49126662827; LOT RECEIPT AND MARKET LOCK NODE PASS 49127062509/49127323767 NATIVE-WASM PENDING; CORRECTED SESSION CONTINUATION CI 49127533557 PENDING; GENERAL IMPORT PARTIAL"
+      "execution": "PROFILE/OWNED WEAPON/STARTER SMITH/IDENTITY/UNIQUE RESERVATION/QUARANTINE/MIXED TOWN LOT/LOT RECEIPT NATIVE-WASM PASS THROUGH 49127062509; MARKET LOCK NODE PASS 49127323767 NATIVE-WASM PENDING; CORRECTED SESSION CONTINUATION CI 49127533557 PENDING; GENERAL IMPORT PARTIAL"
     },
     {
       "id": "authority:durable-transfer",
@@ -1318,7 +1319,8 @@
       "status": "PARTIAL",
       "evidence": [
         "24c199b Ledger::trade only moves lots. Source seedMerchant creates one each, buy price 3/5/4/4, no sell offer. Source and Session match four records and nine transactions including wrong price, conflicts, retry, sold out, restore and no restock. Two starting silver cannot buy.",
-        "1edc2ad: source lot transfer merge/ID parity in 49126662827; 5156195 lot receipt and wallet source oracle PASS, Native/WASM pending."
+        "1edc2ad: source lot transfer merge/ID parity in 49126662827; 5156195 lot receipt and wallet source oracle PASS, Native/WASM pending.",
+        "49127062509 Native/WASM step 18 PASS for lot receipt replay and wallet conservation."
       ],
       "tests": [
         "tests/shared-runtime/source-player-profile-oracle.mjs",
