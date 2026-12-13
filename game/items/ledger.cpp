@@ -240,6 +240,47 @@ bool Ledger::validate_source_production_history(const EconomyConfig& c,std::map<
  }
  return true;
 }
+bool Ledger::commit_source_produce(const EconomyConfig& c,uint64_t now,const SourceProduceCommand& q,const SourceProduceGuard& guard,SourceProductionReceipt& result){
+ if(!source_lot_mode_||!operation_id(q.key)||!operation_id(q.recipe)||!operation_id(q.reservation)||
+    !operation_id(q.input)||!wallets_.count(q.actor)||q.actor==player_id||q.tick>9007199254740991ULL||q.seed>9007199254740991ULL)return false;
+ for(const auto& r:source_production_receipts_)if(r.key==q.key){
+  if(r.actor!=q.actor||r.recipe!=q.recipe||r.reservation!=q.reservation||r.tick!=q.tick||
+     r.seed!=q.seed||r.input!=q.input||r.expected!=q.expected)return false;
+  result=r;return true;
+ }
+ if(!guard||revision_>=UINT32_MAX-100||std::find(receipts_.begin(),receipts_.end(),q.key)!=receipts_.end()||
+    std::any_of(source_lot_receipts_.begin(),source_lot_receipts_.end(),[&](const auto& r){return r.key==q.key;})||
+    std::any_of(source_reserved_receipts_.begin(),source_reserved_receipts_.end(),[&](const auto& r){return r.command.key==q.key;}))return false;
+ const auto plan=std::find_if(c.plans.begin(),c.plans.end(),[&](const auto& p){
+  const auto* recipe=source_recipe(p.output);
+  return p.actor==q.actor&&(p.kind==0||p.kind==3)&&recipe&&q.recipe==recipe;
+ });
+ if(plan==c.plans.end()||quantity(q.actor,plan->output))return false;
+ const auto it=source_lot_reservations_.find(q.reservation);if(it==source_lot_reservations_.end())return false;
+ const auto& lock=it->second;uint64_t deadline;
+ if(lock.actor!=q.actor||!lock.policy.empty()||lock.allocations.size()!=1||lock.clock.expected.size()!=1||
+    !source_reservation_deadline(lock.clock,deadline)||lock.clock.expiry_minute<lock.clock.origin_minute||now>deadline||
+    q.tick!=lock.clock.origin_minute+(now+lock.clock.phase)/tick_hz)return false;
+ const auto& a=lock.allocations.front();const auto l=lots_.find(a.record);
+ if(l==lots_.end()||l->second.owner!=q.actor||l->second.item!=plan->input||a.quantity!=1||a.merchant||a.unit_price||
+    q.input!=source_record_id(a.record)||q.expected!=lock.clock.expected.front()||
+    source_lot_reserved_quantity(a.record)>l->second.quantity||produced(q.actor)>=9007199254740991ULL)return false;
+ try{if(!guard(q,*this))return false;}catch(...){return false;}
+ Ledger draft=*this;draft.source_lot_reservations_.erase(q.reservation);
+ const auto quality=l->second.quality;uint32_t survivor=0;
+ if(!draft.take(a.record,1)||!draft.add(q.actor,plan->output,quality,1,&survivor))return false;
+ SourceProductionReceipt receipt;
+ receipt.key=q.key;receipt.recipe=q.recipe;receipt.reservation=q.reservation;receipt.actor=q.actor;
+ receipt.tick=q.tick;receipt.seed=q.seed;receipt.input=q.input;receipt.expected=q.expected;
+ receipt.output=draft.source_record_id(survivor);receipt.item=plan->output;receipt.quality=quality;
+ if(receipt.output.empty())return false;
+ ++draft.produced_[q.actor];++draft.revision_;
+ draft.append_source_receipt_key(q.key,false,true);draft.source_production_receipts_.push_back(receipt);
+ std::map<Id,uint64_t> counts;
+ if(!draft.compact_source_receipts()||!draft.validate_source_lots(c)||!draft.validate_source_lot_reservations()||
+    !draft.validate_source_production_history(c,counts)||!draft.validate_source_reserved_receipts()||!draft.validate_source_receipt_order())return false;
+ result=std::move(receipt);*this=std::move(draft);return true;
+}
 bool Ledger::import_source_production_history(const EconomyConfig& c,uint64_t pruned,SourceProductionSummary summary,std::vector<SourceProductionReceipt> receipts){
  if(!source_lot_mode_||source_lot_pruned_||!source_production_summary_.empty()||!source_production_receipts_.empty()||!produced_.empty()||
     pruned>9007199254740991ULL-200)return false;
@@ -267,10 +308,11 @@ bool Ledger::validate_source_receipt_order()const{
         subsequence(source_reserved_receipts_,[](const auto& r){return r.command.key;})&&
         subsequence(source_production_receipts_,[](const auto& r){return r.key;});
 }
-void Ledger::append_source_receipt_key(const std::string& key,bool reserved){
+void Ledger::append_source_receipt_key(const std::string& key,bool reserved,bool production){
  if(source_receipt_order_.empty()){
-  const bool other=reserved?!source_lot_receipts_.empty():!source_reserved_receipts_.empty();
-  if(!other&&source_production_receipts_.empty())return;
+  const bool other=production?(!source_lot_receipts_.empty()||!source_reserved_receipts_.empty()):
+       (reserved?!source_lot_receipts_.empty():!source_reserved_receipts_.empty())||!source_production_receipts_.empty();
+  if(!other)return;
   for(const auto& r:source_lot_receipts_)source_receipt_order_.push_back(r.key);
   for(const auto& r:source_reserved_receipts_)source_receipt_order_.push_back(r.command.key);
   for(const auto& r:source_production_receipts_)source_receipt_order_.push_back(r.key);
@@ -932,12 +974,12 @@ unsigned Ledger::quote(const EconomyConfig& c,Id actor,unsigned item,bool buy)co
 }
 unsigned Ledger::quantity(Id id,unsigned item)const{unsigned q=0;for(const auto& [k,l]:lots_)if(l.owner==id&&l.item==item)q+=l.quantity;return q;}
 bool Ledger::available(Id id,uint64_t tick)const{auto i=harvests_.find(id);return i!=harvests_.end()&&tick>=i->second.ready;}
-bool Ledger::add(Id owner,unsigned item,unsigned quality,unsigned qty){
+bool Ledger::add(Id owner,unsigned item,unsigned quality,unsigned qty,uint32_t* result){
  if(!wallets_.count(owner)||item<1||item>item_count_||quality>100||!qty||qty>cap)return false;
  if(source_lot_mode_){
   if(lots_.size()>=max_lots)return false;
   const auto id=allocate_source_record();if(!id)return false;
-  lots_.emplace(id,Lot{id,owner,item,quality,qty});return merge_source_lot(id);
+  lots_.emplace(id,Lot{id,owner,item,quality,qty});return merge_source_lot(id,result);
  }
  for(auto& [id,l]:lots_)if(l.owner==owner&&l.item==item&&l.quality==quality){
   if(l.quantity>cap-qty)return false;l.quantity+=qty;return true;

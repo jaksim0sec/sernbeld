@@ -1202,6 +1202,30 @@ int main(int argc,char** argv) {
                     CHECK(!std::getline(source_json,source));
                     std::cout<<"PASS source JSON cross-kind receipt compaction / production count / chronological keys\n";
                 }
+                if(std::ifstream source_json(std::string(argv[1])+"/source-reserved-produce-json.txt");source_json.good()){
+                    std::string source;CHECK(bool(std::getline(source_json,source)));
+                    Session imported(town,42,91),replayed(town,0,0);
+                    CHECK(imported.import_source_profile_and_weapons_json(source));
+                    const auto& l=imported.ledger();const auto worker=town.economy.worker;
+                    const auto saved=imported.save();CHECK(replayed.restore(saved)&&replayed.save()==saved);
+                    SourceProduceCommand q;q.key="produce.commit";q.reservation="produce.lock";q.recipe="starter:craft:starter_dried_mugwort";
+                    q.actor=worker;q.tick=480;q.seed=17;q.input="item:1";q.expected=l.source_lot_reservations().at(q.reservation).clock.expected.front();
+                    bool allowed=false;unsigned calls=0;
+                    Ledger::SourceProduceGuard guard=[&](const auto&,const auto&){++calls;return allowed;};
+                    SourceProductionReceipt result,other;
+                    CHECK(!imported.commit_source_produce(q,guard,result)&&calls==1&&imported.save()==saved);
+                    allowed=true;CHECK(imported.commit_source_produce(q,guard,result)&&calls==2);
+                    CHECK(result.output=="item:2"&&result.item==3&&result.quality==73&&!l.source_record("item:1"));
+                    CHECK(l.lots().at(2).quantity==1&&l.produced(worker)==1&&l.source_lot_reservations().empty());
+                    CHECK(replayed.commit_source_produce(q,guard,other)&&other.output==result.output&&replayed.save()==imported.save());
+                    const auto committed=imported.save();CHECK(replayed.restore(committed)&&replayed.save()==committed);
+                    const auto before=calls;allowed=false;
+                    CHECK(replayed.commit_source_produce(q,guard,other)&&other.output=="item:2"&&calls==before);
+                    auto conflict=q;conflict.seed=18;
+                    CHECK(!replayed.commit_source_produce(conflict,guard,other)&&replayed.save()==committed);
+                    CHECK(!std::getline(source_json,source));
+                    std::cout<<"PASS source JSON reserved production / quality and exact receipt retry\n";
+                }
                 auto target=std::find_if(town.targets.begin(),town.targets.end(),[](const auto& t){return t.identity=="starter-smith-01";});
                 CHECK(target!=town.targets.end());const auto smith=target->id;
                 {

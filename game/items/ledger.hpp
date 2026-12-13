@@ -81,6 +81,9 @@ struct SourceReservedResult {
  std::vector<std::pair<std::string,unsigned>> allocations;unsigned total=0;
 };
 struct SourceReservedReceipt {SourceReservedCommand command;SourceReservedResult result;};
+struct SourceProduceCommand {
+ std::string key,recipe,reservation,input,expected;Id actor=0;uint64_t tick=0,seed=0;
+};
 struct SourceProductionReceipt {
  std::string key,recipe,reservation,input,expected,output;Id actor=0;
  uint64_t tick=0,seed=0;unsigned item=0,quality=0;
@@ -108,7 +111,7 @@ class Ledger {
  std::vector<SourceProductionReceipt> source_production_receipts_;
  std::vector<std::string> source_receipt_order_;
  bool validate_source_receipt_order()const;
- void append_source_receipt_key(const std::string&,bool reserved);
+ void append_source_receipt_key(const std::string&,bool reserved,bool production=false);
  bool compact_source_receipts();
  bool validate_source_production_history(const EconomyConfig&,std::map<Id,uint64_t>&)const;
  bool validate_source_reserved_receipts()const;
@@ -137,7 +140,7 @@ class Ledger {
  std::map<Id,uint64_t> produced_;
  // Successful player gathering, not NPC jobs or attempted commands.
  std::array<uint64_t,8> field_knowledge_{};
- bool add(Id,unsigned,unsigned,unsigned);
+ bool add(Id,unsigned,unsigned,unsigned,uint32_t* result=nullptr);
  bool take(uint32_t,unsigned);
  bool transfer(uint32_t,Id,unsigned,unsigned,bool expose=false,uint32_t* result=nullptr);
  bool transfer_batch(Id from,Id to,unsigned item,unsigned capacity);
@@ -167,6 +170,8 @@ public:
  void write_source_receipt_order(std::ostream&)const;
  uint64_t source_pruned_receipts()const{return source_lot_pruned_;}
  bool import_source_production_history(const EconomyConfig&,uint64_t,SourceProductionSummary,std::vector<SourceProductionReceipt>);
+ using SourceProduceGuard=std::function<bool(const SourceProduceCommand&,const Ledger&)>;
+ bool commit_source_produce(const EconomyConfig&,uint64_t now,const SourceProduceCommand&,const SourceProduceGuard&,SourceProductionReceipt&);
  bool read_source_production_history(std::istream&);
  void write_source_production_history(std::ostream&)const;
  // Trusted policy code is supplied by the caller, never by a save or host.

@@ -400,3 +400,28 @@ assert.equal(rt.balance(),422);assert.equal(rt.balance(vendor),178);assert.equal
 writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-mixed-compaction-json.txt',import.meta.url),JSON.stringify(initial)+'\n');
 console.log('PASS original cross-kind receipt compaction / retained production count / chronological keys fixtures');
 }
+
+{
+// Original reserved production settlement: policy denial leaves the lock,
+// a successful retry consumes once, and a consumed input remains replayable.
+const all=extendItemDefinitions({}),defs={roadside_mugwort:all.roadside_mugwort,starter_dried_mugwort:all.starter_dried_mugwort};
+const actor='npc:starter-alchemy-01',recipe='starter:craft:starter_dried_mugwort';
+const root={data:{v:1,hp:42,money:2,clock:{day:1,hour:8}},write:()=>true};
+let rt=createItemRuntime(root,()=>defs);rt.initialize();assert(rt.registerActor(actor,'npc',4));
+assert.equal(rt.createFor(actor,'roadside_mugwort',1,73)[0].id,'item:1');
+const allocations=rt.planSupply({actorId:actor,selector:{definitionId:'roadside_mugwort'},quantity:1}).allocations;
+assert(rt.reserve({operationId:'produce.lock',actorId:actor,allocations,expiresAt:480}).ok);
+const snapshot=structuredClone(root.data);
+let allowed=false;
+rt=createItemRuntime(root,()=>defs);rt.initialize();
+assert(rt.registerRecipe(recipe,{inputs:[{definitionId:'roadside_mugwort',quantity:1}],outputs:[{definitionId:'starter_dried_mugwort',quantity:1}],qualityPolicy:x=>x[0].record.quality,validate:()=>allowed}).ok);
+const cmd={operationId:'produce.commit',actorId:actor,kind:'produce',payload:{recipeId:recipe,tick:480,seed:17,reservationId:'produce.lock',allocations,inputBindings:allocations.map(a=>({inputIndex:0,recordId:a.recordId,quantity:1}))}};
+assert(!rt.commitOperation(cmd).ok);assert.deepEqual(rt.snapshot(),snapshot.itemEconomy);
+allowed=true;const result=rt.commitOperation(cmd);assert(result.ok);
+assert.deepEqual(result.outputs,[{definitionId:'starter_dried_mugwort',quantity:1,quality:73,recordIds:['item:2']}]);
+assert.deepEqual(rt.snapshot().records.map(r=>[r.id,r.quantity]),[['item:2',1]]);
+const after=rt.snapshot();allowed=false;assert.deepEqual(rt.commitOperation(cmd),result);
+assert(!rt.commitOperation({...cmd,payload:{...cmd.payload,seed:18}}).ok);assert.deepEqual(rt.snapshot(),after);
+writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-reserved-produce-json.txt',import.meta.url),JSON.stringify(snapshot)+'\n');
+console.log('PASS original reserved recipe execution / quality / exact retry fixtures');
+}

@@ -106,6 +106,9 @@ public:
     bool commit_source_reserved(const SourceReservedCommand& q,const Ledger::SourcePolicyGuard& guard,SourceReservedResult& result){
         return scene_.economy.enabled()&&ledger_.commit_source_reserved(scene_.economy,tick_,q,guard,result);
     }
+    bool commit_source_produce(const SourceProduceCommand& q,const Ledger::SourceProduceGuard& guard,SourceProductionReceipt& result){
+        return scene_.economy.enabled()&&ledger_.commit_source_produce(scene_.economy,tick_,q,guard,result);
+    }
     unsigned release_expired_weapons(unsigned limit=32){return ledger_.release_expired_weapons(tick_,limit);}
     bool equip_weapon(Id actor,uint64_t tick,uint32_t record,unsigned slot){return actor==player_id&&tick==tick_&&ledger_.equip_weapon(actor,record,slot);}
     bool equip_single_weapon(Id actor,uint64_t tick,const std::string& definition){return actor==player_id&&tick==tick_&&ledger_.equip_single_weapon(actor,definition);}
