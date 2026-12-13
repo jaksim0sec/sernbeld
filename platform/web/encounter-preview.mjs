@@ -1,10 +1,10 @@
 import {sourceThrustPoseFactory} from './encounter-player-pose.mjs';
 export async function openEncounterPreview(T,scene,host,content,checked){
- const [bytes,game]=await Promise.all([checked(new URL('../encounter/enemy.bin',content)).then(r=>r.arrayBuffer()),checked(new URL('./src/gameplay/gameplay.part.js',import.meta.url)).then(r=>r.text())]);
+ const [bytes,game]=await Promise.all([checked(new URL(content.pathname.includes('/encounter-pose/')?'enemy.bin':'../encounter/enemy.bin',content)).then(r=>r.arrayBuffer()),checked(new URL('./src/gameplay/gameplay.part.js',import.meta.url)).then(r=>r.text())]);
  const swing=sourceThrustPoseFactory(game),d=new DataView(bytes);let off=8;
  if(new TextDecoder().decode(bytes.slice(0,8))!=='SBENEMY1')throw Error('Invalid encounter model');
  const u=()=>{const n=d.getUint32(off,true);off+=4;return n;},floats=n=>{const a=new Float32Array(n);for(let i=0;i<n;i++,off+=4)a[i]=d.getFloat32(off,true);return a;};
- const count=u(),samples=u(),clips=u();if(count<1||count>128||samples!==24||clips!==3)throw Error('Invalid encounter model dimensions');
+ const count=u(),samples=u(),clips=u();if(count<1||count>128||samples!==(content.pathname.includes('/encounter-pose/')?45:24)||clips!==3)throw Error('Invalid encounter model dimensions');
  const parts=[],views=new Map();
  for(let i=0;i<count;i++){
   const n=u(),v=floats(n*6),m=floats(samples*clips*16),g=new T.BufferGeometry(),p=new Float32Array(n*3),c=new Float32Array(n*3);

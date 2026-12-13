@@ -6,7 +6,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.*
 
-internal class EncounterPresentation(bytes:ByteArray){
+internal class EncounterPresentation(bytes:ByteArray,expectedSamples:Int=24){
     private data class Part(val vao:Int,val vbo:Int,val count:Int,val matrices:FloatArray)
     private val parts=mutableListOf<Part>()
     private val samples:Int
@@ -19,7 +19,7 @@ internal class EncounterPresentation(bytes:ByteArray){
     init{
         val b=ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
         val magic=ByteArray(8);b.get(magic);require(String(magic,Charsets.US_ASCII)=="SBENEMY1")
-        val n=b.int;samples=b.int;val clips=b.int;require(n in 1..128&&samples==24&&clips==3)
+        val n=b.int;samples=b.int;val clips=b.int;require(n in 1..128&&samples==expectedSamples&&clips==3)
         repeat(n){
             val count=b.int;require(count in 3..900000&&count%3==0)
             val vertices=ByteBuffer.allocateDirect(count*24).order(ByteOrder.nativeOrder()).asFloatBuffer()

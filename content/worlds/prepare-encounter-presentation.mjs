@@ -83,16 +83,21 @@ console.log('PASS source skeletal rigid-mesh pose export',entries.length,frames,
  const poseSampler=createReferenceSampler(sourceMotion,{restHipY:poseActor.rigMetrics.restHipY});
  const cut=sourceMotion.referencePhases.find(p=>p[3]===1),start=Math.ceil(cut[0]*60),end=Math.ceil(cut[1]*60);
  for(let i=0;i<90;i++)poseActor.animate(1/60,i/60);
- const edgeRows=[];
- for(let i=0;i<=end;i++){
-  const t=i/60;
+ const edgeRows=[],poseMeshes=[];
+ poseActor.group.traverse(o=>{if(o.isMesh&&o.visible)poseMeshes.push(o);});
+ assert.equal(poseMeshes.length,entries.length);
+ const poseFrames=Math.ceil(sourceMotion.duration*60)+1;
+ const poseMatrices=poseMeshes.map(()=>[]);
+ for(let i=0;i<poseFrames;i++){
+  const t=Math.min(sourceMotion.duration,i/60);
   poseActor.animate(1/60,t);
   applyGestureTargets(T,poseActor,poseActor.shapeAttack(poseSampler(t),{first:cut[0],melee:true,id:'sword.slash'},t),sourceMotion,()=>{},{upperBodyOnly:true});
   poseActor.group.updateMatrixWorld(true);
   const edge=[poseHolder.localToWorld(baseLocal.clone()),poseHolder.localToWorld(tipLocal.clone())];
   // Integer micrometres are the committed source-data representation.
   const row=edge.flatMap(p=>[p.x,p.y,p.z].map(x=>Math.round(x*1e6)));
-  assert(row.every(Number.isSafeInteger));edgeRows.push(row);
+  assert(row.every(Number.isSafeInteger));if(i<=end)edgeRows.push(row);
+  poseMeshes.forEach((o,j)=>{assert(o.matrixWorld.elements.every(Number.isFinite));poseMatrices[j].push(...o.matrixWorld.elements);});
  }
  assert(edgeRows.some(r=>r.some((v,i)=>v!==edgeRows[0][i])));
  const poseMeta={...meta,sourcePoseContact:{profile:'source-upper-body-rig-v1',start,end,edgeRows,sourceHashes:[hash(read(source)),hash(read(weapon)),hash(read(motionSource))]}};
@@ -103,6 +108,23 @@ console.log('PASS source skeletal rigid-mesh pose export',entries.length,frames,
  writeFileSync(new URL('scene.txt',poseOut),poseScene);
  writeFileSync(new URL('scene.json',poseOut),JSON.stringify({...poseMeta,identity:poseIdentity},null,2));
  writeFileSync(new URL('world.glb',poseOut),readFileSync(new URL('world.glb',out)));
+ // Draw the exact same sampled pose used by authority, not a second
+ // independently phased approximation. Keep historical idle/walk assets.
+ const poseChunks=[Buffer.from('SBENEMY1')],pu=n=>{const b=Buffer.alloc(4);b.writeUInt32LE(n);poseChunks.push(b);},pf=a=>{const b=Buffer.alloc(a.length*4);a.forEach((v,i)=>b.writeFloatLE(v,i*4));poseChunks.push(b);};
+ pu(entries.length);pu(poseFrames);pu(clipCount);
+ entries.forEach((e,j)=>{
+  pu(e.vertices.length/6);pf(e.vertices);
+  const mats=[];
+  for(let clip=0;clip<2;clip++)for(let i=0;i<poseFrames;i++){
+   const k=Math.round(i/(poseFrames-1)*(frames-1));
+   mats.push(...e.matrices.slice((clip*frames+k)*16,(clip*frames+k+1)*16));
+  }
+  mats.push(...poseMatrices[j]);pf(mats);
+ });
+ const poseBytes=Buffer.concat(poseChunks);
+ writeFileSync(new URL('enemy.bin',poseOut),poseBytes);
+ writeFileSync(new URL('enemy.json',poseOut),JSON.stringify({source,weapon,motion:sourceMotion.id,frames:poseFrames,clips:['idle','walk','slash-upper-body-60hz'],sha256:hash(poseBytes),sceneIdentity:poseIdentity}));
+ console.log('PASS shared source pose presentation clock',poseFrames);
  // Independent original resolver over the exported source pose at several
  // fixed actor-relative target locations, using the original active window.
  const origin={x:0,y:0,z:0},vec=(x,y,z)=>({x,y,z});

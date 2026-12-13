@@ -23,3 +23,5 @@ grep -q 'PASS Android actual original group and two rewards restore' "$out"
 grep -q 'PASS Android actual dodge UI, resource and restore' "$out"
 
 grep -q 'PASS Android actual equipped Nova and Thunder and restore' "$out"
+
+grep -q 'PASS Android source sampled pose scene / independent save restore' "$out"

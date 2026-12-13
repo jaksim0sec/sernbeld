@@ -539,5 +539,18 @@ page.on('pageerror',e=>errors.push(e.message));
    console.log('PASS Chromium equipped authored action and restore',id,label);
   }
   assert.equal(errors.length,0,errors.join('\n'));
+  // Load the actual packaged pose scene through its independent save slot.
+  await page.goto('http://127.0.0.1:'+server.address().port+'/?scene=encounter-pose');
+  await page.waitForFunction(()=>['true','false'].includes(document.querySelector('#status').dataset.ready),{},{timeout:90000});
+  assert.equal(await status.getAttribute('data-ready'),'true',await status.textContent());
+  await wait(()=>+document.querySelector('#status').dataset.enemyMeshes>5);
+  const poseMeta=JSON.parse(readFileSync(resolve(root,'generated/encounter-pose/scene.json'),'utf8'));
+  await page.getByRole('button',{name:'Save',exact:true}).click();
+  const poseSave=await page.evaluate(()=>localStorage.getItem('sernbeld.authority.preview.v1.encounter-pose.v1'));
+  assert(poseSave?.startsWith('SBSAVE6 '+poseMeta.identity+' '),'pose scene save identity');
+  await page.getByRole('button',{name:'Load',exact:true}).click();
+  await wait(()=>document.querySelector('#status').dataset.message==='Restored');
+  assert.equal(errors.length,0,errors.join('\n'));
+  console.log('PASS Chromium source sampled pose scene / independent save restore');
   assert.equal(regionFailures.length,0,regionFailures.join('\n'));
 }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
