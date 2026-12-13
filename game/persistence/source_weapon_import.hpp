@@ -25,20 +25,20 @@ inline bool scaled(const Value* v,double unit,int32_t& out){
     if(!std::isfinite(q)||q>std::numeric_limits<int32_t>::max())return false;
     out=static_cast<int32_t>(std::llround(q));return true;
 }
-// Numeric item:N identities are reversible without a new alias table.
-// Other valid JS IDs must await a general identity mapping.
-inline bool record_id(const Value* v,uint32_t& out){
+// Retain numeric item:N IDs whenever representable without consuming the sentinel.
+inline bool numeric_record_id(const Value* v,uint32_t& out){
     if(!string(v)||v->text.compare(0,5,"item:")!=0||v->text.size()<=5||v->text[5]<'1'||v->text[5]>'9')return false;
     uint64_t n=0;
     for(std::size_t i=5;i<v->text.size();++i){
         char c=v->text[i];if(c<'0'||c>'9')return false;
-        n=n*10+unsigned(c-'0');if(n>=UINT32_MAX)return false;
+        n=n*10+unsigned(c-'0');if(n>=UINT32_MAX-1)return false;
     }
     out=static_cast<uint32_t>(n);return true;
 }
 struct State {
     unsigned balance=0,smith_balance=0;uint32_t serial=0;Id smith=0;
     std::vector<DurableWeapon> weapons;std::vector<SourceSmithOffer> offers;
+    std::vector<SourceWeaponIdentity> identities;uint64_t source_serial=0;
 };
 inline bool decode(const std::string& json,State& out,Id smith_target=0){
     Value root;if(!source_profile::Parser(json).parse(root))return false;
@@ -62,7 +62,7 @@ inline bool decode(const std::string& json,State& out,Id smith_target=0){
     auto owners=get(e,"owners"),wallets=get(e,"wallets"),records=get(e,"records"),holdings=get(e,"holdings");
     if(!array(owners)||owners->elements.empty()||owners->elements.size()>2||!array(wallets)||wallets->elements.size()!=owners->elements.size()||
        !array(records)||!array(holdings)||records->elements.size()!=holdings->elements.size()||records->elements.size()>4096)return false;
-    State result;unsigned serial=0;std::set<Id> owner_ids;
+    State result;std::set<Id> owner_ids;
     auto owner_id=[&](const Value* v)->Id{
         if(is(v,"player:local"))return player_id;
         if(smith_target&&is(v,"npc:starter-smith-01"))return smith_target;
@@ -73,8 +73,37 @@ inline bool decode(const std::string& json,State& out,Id smith_target=0){
         if(!only(&owner,{"id","kind"})||!id||!owner_ids.insert(id).second||!is(owner.get("kind"),id==player_id?"player":"npc"))return false;
         if(id!=player_id)result.smith=id;
     }
-    if(!owner_ids.count(player_id)||!integer(get(e,"nextSerial"),serial,1,UINT32_MAX-1))return false;
-    result.serial=serial;
+    auto serial=get(e,"nextSerial");
+    if(!owner_ids.count(player_id)||!num(serial)||serial->n<1||serial->n>9007199254740991.||std::floor(serial->n)!=serial->n)return false;
+    const auto source_next=static_cast<uint64_t>(serial->n);
+    std::map<std::string,uint32_t> mapping;std::set<uint32_t> used;
+    for(const auto& r:records->elements){
+        auto id=r.get("id");uint32_t numeric=0;
+        if(!string(id)||!valid_source_item_id(id->text)||mapping.count(id->text))return false;
+        if(numeric_record_id(id,numeric)&&!used.insert(numeric).second)return false;
+        mapping.emplace(id->text,numeric);
+    }
+    uint32_t free=1,previous=0,maximum=0;bool extra=source_next>=UINT32_MAX;
+    for(const auto& r:records->elements){
+        const auto& name=r.get("id")->text;auto& id=mapping.at(name);
+        if(!id){
+            while(used.count(free))++free;
+            id=free;used.insert(id);++free;extra=true;
+        }
+        if(id<=previous||name!="item:"+std::to_string(id))extra=true;
+        previous=id;maximum=std::max(maximum,id);
+        result.identities.push_back({id,name});
+    }
+    const auto internal_next=std::max<uint64_t>(source_next<UINT32_MAX?source_next:1,uint64_t(maximum)+1);
+    if(internal_next>=UINT32_MAX)return false;
+    result.serial=static_cast<uint32_t>(internal_next);
+    if(extra||internal_next!=source_next)result.source_serial=source_next;
+    else result.identities.clear();
+    auto record_id=[&](const Value* v,uint32_t& out){
+        if(!string(v))return false;
+        auto it=mapping.find(v->text);if(it==mapping.end())return false;
+        out=it->second;return true;
+    };
     std::set<Id> wallet_ids;
     for(const auto& wallet:wallets->elements){
         const Id id=owner_id(wallet.get("ownerId"));unsigned amount;
@@ -97,11 +126,11 @@ inline bool decode(const std::string& json,State& out,Id smith_target=0){
         }else return false;
         if(!slots.emplace(id,std::make_pair(owner,slot)).second)return false;
     }
-    uint32_t previous=0;std::set<std::pair<Id,unsigned>> equipped;
+    std::set<std::pair<Id,unsigned>> equipped;
     for(const auto& r:records->elements){
         DurableWeapon w;auto definition=r.get("definitionId"),stats=r.get("stats"),grade=r.get("grade"),traits=r.get("traits");
         if(!only(&r,{"id","definitionId","recordType","usageType","quality","level","grade","wear","stats","traits","legacyState"})||
-           !record_id(r.get("id"),w.id)||w.id<=previous||w.id>=result.serial||!string(definition)||
+           !record_id(r.get("id"),w.id)||w.id>=result.serial||!string(definition)||
            !is(r.get("recordType"),"unique")||!is(r.get("usageType"),"long_use")||!array(traits)||!traits->elements.empty()||
            !integer(r.get("quality"),w.quality,0,100)||!integer(r.get("wear"),w.wear,0,100)||!integer(r.get("level"),w.level,1))return false;
         if(auto legacy=r.get("legacyState");legacy&&(!object(legacy)||!legacy->fields.empty()))return false;
@@ -116,8 +145,9 @@ inline bool decode(const std::string& json,State& out,Id smith_target=0){
                !scaled(get(stats,"rate"),1000,w.rate)||!scaled(get(stats,"reach"),1000,w.reach))return false;
         }
         if(!preferred_weapon_slot(w.definition))return false;
-        previous=w.id;result.weapons.push_back(std::move(w));
+        result.weapons.push_back(std::move(w));
     }
+    std::sort(result.weapons.begin(),result.weapons.end(),[](const auto& a,const auto& b){return a.id<b.id;});
     if(result.smith){
         std::set<std::string> definitions;
         for(const auto& raw:offers->elements){

@@ -110,8 +110,11 @@ bool Session::import_source_weapons_json(const std::string& data){
     }
     source_weapons::State s;
     if(!source_weapons::decode(data,s,smith))return false;
-    if(s.smith)return ledger_.import_smith_weapons(s.weapons,s.serial,s.balance,s.smith,s.smith_balance,s.offers);
-    return ledger_.import_player_weapons(s.weapons,s.serial,s.balance);
+    auto next=ledger_;
+    const bool accepted=s.smith?next.import_smith_weapons(s.weapons,s.serial,s.balance,s.smith,s.smith_balance,s.offers):
+        next.import_player_weapons(s.weapons,s.serial,s.balance);
+    if(!accepted||(s.source_serial&&!next.set_source_weapon_identities(std::move(s.identities),s.source_serial)))return false;
+    ledger_=std::move(next);return true;
 }
 bool Session::import_source_profile_and_weapons_json(const std::string& data){
     const auto old_vitals=vitals_;auto old_movement=movement_;
@@ -179,6 +182,11 @@ bool Session::restore(const std::string& data) {
             }
             if(tag=="SBWEAPONS1"||tag=="SBWEAPONS2"){
                 if(!candidate.ledger_.read_weapons(in,tag=="SBWEAPONS2"))return false;
+                in>>std::ws;const auto after=in.tellg();
+                if(!(in>>tag))return false;
+                if(tag=="SBWEAPONIDS1"){
+                    if(!candidate.ledger_.read_source_weapon_ids(in))return false;
+                }else{in.clear();in.seekg(after);if(!in)return false;}
             }
             else{in.clear();in.seekg(pos);if(!in)return false;}
         }

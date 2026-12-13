@@ -64,10 +64,10 @@ const withReceipt=structuredClone(snapshot);withReceipt.itemEconomy.transactions
 const withQuarantine=structuredClone(snapshot);withQuarantine.itemEconomy.quarantine=[{kind:'retired-world-test-weapon',original:structuredClone(snapshot.itemEconomy.records[0]),holding:structuredClone(snapshot.itemEconomy.holdings[0])}];
 const withDemo=structuredClone(snapshot);withDemo.combatDemoSwordGranted=true;
 const withMoney=structuredClone(snapshot);withMoney.itemEconomy.wallets[0].balance=3;
-const withAlias=structuredClone(snapshot);withAlias.itemEconomy.records[0].id='legacy:wand';withAlias.itemEconomy.holdings[0].itemRecordId='legacy:wand';
+const badAlias=structuredClone(snapshot);badAlias.itemEconomy.records[0].id='Invalid ID';badAlias.itemEconomy.holdings[0].itemRecordId='Invalid ID';
 const withTraits=structuredClone(snapshot);withTraits.itemEconomy.records[0].traits=['legacy'];
 const withReserve=structuredClone(snapshot);withReserve.itemEconomy.reservations=[{id:'order.a',actorId:'player:local',expiresAt:30,allocations:[{recordId:'item:2',source:'owned',quantity:1}]}];
-writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-weapon-import-json.txt',import.meta.url),[snapshot,retired,withReceipt,withQuarantine,withDemo,withMoney,withAlias,withTraits,withReserve].map(x=>JSON.stringify(x)).join('\n')+'\n');
+writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-weapon-import-json.txt',import.meta.url),[snapshot,retired,withReceipt,withQuarantine,withDemo,withMoney,badAlias,withTraits,withReserve].map(x=>JSON.stringify(x)).join('\n')+'\n');
 console.log('PASS original acquired/equipped durable JSON source fixtures');
 }
 
@@ -110,4 +110,26 @@ const badUnsold=structuredClone(snapshot);badUnsold.itemEconomy.records.find(r=>
 const missingOffer=structuredClone(snapshot);missingOffer.itemEconomy.offers.pop();
 writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-smith-import-json.txt',import.meta.url),[snapshot,modifiedSold,badTotal,badStock,badWallet,badReceipt,badUnsold,missingOffer].map(x=>JSON.stringify(x)).join('\n')+'\n');
 console.log('PASS original starter smith JSON receipts and idempotent replay fixtures');
+}
+
+{
+// Actual original migration preserves nonnumeric legacy IDs and authored order.
+const defs=extendItemDefinitions(createTrainingDefinitions()),root={data:{v:1,hp:42,money:2,uniqueItems:[
+ {id:'legacy:alpha',itemId:'training_wand',state:{}},
+ {id:'item:1',itemId:'training_wand',state:{}},
+ {id:'legacy:beta',itemId:'training_bow',state:{}}
+],nextItemSerial:1},write:()=>true};
+let rt=createItemRuntime(root,()=>defs);rt.initialize();
+assert.deepEqual(rt.snapshot().records.map(r=>r.id),['legacy:alpha','item:1','legacy:beta']);
+assert.equal(rt.snapshot().nextSerial,1);
+assert(rt.equipSingleDefinition('training_wand').ok);assert.equal(rt.equipped('right').id,'legacy:alpha');
+assert(rt.unequipDefinition('training_wand').ok);
+const snapshot=structuredClone(root.data);
+assert.equal(rt.createFor(rt.player,'training_bow',1)[0].id,'item:2');
+const reversed=structuredClone(snapshot);reversed.itemEconomy.records.reverse();
+const check={data:structuredClone(reversed),write:()=>true};rt=createItemRuntime(check,()=>defs);rt.initialize();
+assert(rt.equipSingleDefinition('training_wand').ok);assert.equal(rt.equipped('right').id,'item:1');
+const duplicate=structuredClone(snapshot);duplicate.itemEconomy.records[1].id='legacy:alpha';
+writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-weapon-identities-json.txt',import.meta.url),[snapshot,reversed,duplicate].map(x=>JSON.stringify(x)).join('\n')+'\n');
+console.log('PASS original legacy item ID / record order / serial allocation fixtures');
 }

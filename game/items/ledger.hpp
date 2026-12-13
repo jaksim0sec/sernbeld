@@ -45,12 +45,14 @@ struct DurableWeapon {
  uint32_t id=0;Id owner=0;std::string definition;
  int32_t power=0,rate=0,reach=0;unsigned wear=0,slot=0,quality=50,level=1,grade=1;
 };
+bool valid_source_item_id(const std::string&);
 unsigned preferred_weapon_slot(const std::string&);
 bool wand_definition(const std::string&);
 // Source trial-definition migration, preserving the instance's other state.
 bool migrate_retired_training_weapon(DurableWeapon&);
 // Source starter-smith import evidence; existing canonical stock/receipt rows
 // remain the only live authority after the import.
+struct SourceWeaponIdentity {uint32_t record=0;std::string source;};
 struct SourceSmithOffer {std::string definition;unsigned price=0;uint32_t record=0;std::string receipt;};
 struct Harvest {uint64_t ready=0,count=0;};
 struct ProductionJob {unsigned plan=0;uint64_t start=0;unsigned stage=0;};
@@ -59,6 +61,9 @@ class Ledger {
  std::map<Id,unsigned> wallets_;
  std::map<uint32_t,Lot> lots_;
  std::map<uint32_t,DurableWeapon> weapons_;
+ // Present only when source IDs/order/serial cannot be represented by numeric IDs.
+ std::vector<SourceWeaponIdentity> source_weapon_ids_;
+ uint64_t source_weapon_serial_=0;
  struct Reservation {Id actor;uint64_t expires;std::vector<uint32_t> ids;};
  std::map<std::string,Reservation> reservations_;
  std::set<uint32_t> locked_;
@@ -104,6 +109,11 @@ public:
  bool read_smith(std::istream&,Id smith);
  void write_weapons(std::ostream&)const;
  bool read_weapons(std::istream&,bool reserved=false);
+ bool set_source_weapon_identities(std::vector<SourceWeaponIdentity>,uint64_t next);
+ bool read_source_weapon_ids(std::istream&);
+ std::string source_weapon_id(uint32_t record)const;
+ uint32_t source_weapon_record(const std::string&)const;
+ uint64_t source_weapon_serial()const{return source_weapon_serial_?source_weapon_serial_:serial_;}
  const auto& harvests()const{return harvests_;}
  uint64_t job()const{return job(primary_).start;}
  unsigned stage()const{return job(primary_).stage;}

@@ -873,6 +873,30 @@ int main(int argc,char** argv) {
                     CHECK(rejected==7);
                     std::cout<<"PASS source JSON owned durable weapons / stable IDs / equipped instance / atomic combined replay\n";
                 }
+                if(std::ifstream source_json(std::string(argv[1])+"/source-weapon-identities-json.txt");source_json.good()){
+                    std::string source;
+                    for(unsigned reversed=0;reversed<2;++reversed){
+                        CHECK(bool(std::getline(source_json,source)));
+                        Session imported(town,42,91),replayed(town,0,0);
+                        CHECK(imported.import_source_profile_and_weapons_json(source));
+                        const auto& l=imported.ledger();
+                        const auto alpha=l.source_weapon_record("legacy:alpha"),numeric=l.source_weapon_record("item:1"),beta=l.source_weapon_record("legacy:beta");
+                        CHECK(alpha&&numeric==1&&beta&&alpha!=beta&&l.source_weapon_id(alpha)=="legacy:alpha"&&l.source_weapon_serial()==1);
+                        const auto saved=imported.save();CHECK(saved.find("SBWEAPONIDS1 ")!=std::string::npos);
+                        CHECK(replayed.restore(saved)&&replayed.save()==saved);
+                        CHECK(imported.equip_single_weapon(player_id,0,"training_wand")&&replayed.equip_single_weapon(player_id,0,"training_wand"));
+                        CHECK(imported.ledger().equipped_weapon(player_id,1)->id==(reversed?numeric:alpha)&&replayed.save()==imported.save());
+                        DurableWeapon extra{0,player_id,"training_bow",600,1400,2100,0,0,50,1,0};
+                        const auto added=imported.register_weapon(extra);CHECK(added&&replayed.register_weapon(extra)==added);
+                        CHECK(l.source_weapon_id(added)=="item:2"&&l.source_weapon_serial()==3&&replayed.save()==imported.save());
+                        CHECK(replayed.restore(imported.save())&&replayed.save()==imported.save());
+                    }
+                    CHECK(bool(std::getline(source_json,source)));
+                    Session fresh(town,42,91);const auto before=fresh.save();
+                    CHECK(!fresh.import_source_profile_and_weapons_json(source)&&fresh.save()==before);
+                    CHECK(!std::getline(source_json,source));
+                    std::cout<<"PASS source JSON legacy item identities / original order / serial allocation / canonical replay\n";
+                }
                 auto target=std::find_if(town.targets.begin(),town.targets.end(),[](const auto& t){return t.identity=="starter-smith-01";});
                 CHECK(target!=town.targets.end());const auto smith=target->id;
                 {

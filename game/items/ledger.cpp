@@ -30,11 +30,19 @@ const DurableWeapon* Ledger::equipped_weapon(Id owner,unsigned slot)const{
 uint32_t Ledger::register_weapon(DurableWeapon w){
  if(w.id||w.slot||!valid_weapon(w)||!wallets_.count(w.owner)||weapons_.size()>=max_lots||
     serial_==UINT32_MAX||revision_>=UINT32_MAX-100)return 0;
- w.id=serial_++;const auto id=w.id;weapons_.emplace(id,std::move(w));++revision_;return id;
+ std::string source;
+ if(source_weapon_serial_){
+  auto next=source_weapon_serial_;
+  do{if(next>=9007199254740991ULL)return 0;source="item:"+std::to_string(next++);}
+  while(source_weapon_record(source));
+  source_weapon_serial_=next;
+ }
+ w.id=serial_++;const auto id=w.id;weapons_.emplace(id,std::move(w));
+ if(source_weapon_serial_)source_weapon_ids_.push_back({id,std::move(source)});
+ ++revision_;return id;
 }
-namespace {
 // shared-items.js validId, bounded for canonical authority saves.
-bool operation_id(const std::string& key){
+bool valid_source_item_id(const std::string& key){
  if(key.empty()||key.size()>128||key.front()<'a'||key.front()>'z')return false;
  bool separator=false;
  for(char c:key){
@@ -44,7 +52,7 @@ bool operation_id(const std::string& key){
  }
  return !separator;
 }
-}
+namespace {bool operation_id(const std::string& key){return valid_source_item_id(key);}}
 bool Ledger::reserve_weapons(Id actor,const std::string& key,uint64_t expires,const std::vector<uint32_t>& ids){
  // Unique, immutable records only. Owner and inventory availability are
  // the only varying allocation fields. Revisit on transfer or wear edits.
@@ -93,9 +101,12 @@ bool Ledger::equip_single_weapon(Id owner,const std::string& definition){
  const auto slot=preferred_weapon_slot(definition);
  if(!slot||revision_>=UINT32_MAX-100)return false;
  DurableWeapon* selected=nullptr;
- for(auto& [id,w]:weapons_)if(w.owner==owner&&w.definition==definition&&w.wear<100&&!locked_.count(id)){
-  if(!selected||(!selected->slot&&w.slot))selected=&w;
- }
+ auto consider=[&](DurableWeapon& w){
+  if(w.owner==owner&&w.definition==definition&&w.wear<100&&!locked_.count(w.id))
+   if(!selected||(!selected->slot&&w.slot))selected=&w;
+ };
+ if(source_weapon_serial_){for(const auto& row:source_weapon_ids_)consider(weapons_.at(row.record));}
+ else for(auto& entry:weapons_)consider(entry.second);
  if(!selected)return false;
  for(auto& [id,w]:weapons_)if(w.owner==owner)w.slot=0;
  selected->slot=slot;++revision_;return true;
@@ -216,6 +227,31 @@ bool Ledger::read_smith(std::istream& in,Id smith){
  }
  smith_=smith;wallets_[smith]=smith_capital;return true;
 }
+std::string Ledger::source_weapon_id(uint32_t record)const{
+ if(!weapon(record))return {};
+ if(source_weapon_serial_)for(const auto& row:source_weapon_ids_)if(row.record==record)return row.source;
+ return "item:"+std::to_string(record);
+}
+uint32_t Ledger::source_weapon_record(const std::string& source)const{
+ if(source_weapon_serial_){
+  for(const auto& row:source_weapon_ids_)if(row.source==source)return row.record;
+ }else for(const auto& entry:weapons_)if(source=="item:"+std::to_string(entry.first))return entry.first;
+ return 0;
+}
+bool Ledger::set_source_weapon_identities(std::vector<SourceWeaponIdentity> ids,uint64_t next){
+ if(source_weapon_serial_||ids.size()!=weapons_.size()||ids.empty()||!next||next>9007199254740991ULL)return false;
+ std::set<uint32_t> records;std::set<std::string> names;
+ for(const auto& row:ids)
+  if(!weapon(row.record)||!valid_source_item_id(row.source)||!records.insert(row.record).second||!names.insert(row.source).second)return false;
+ source_weapon_ids_=std::move(ids);source_weapon_serial_=next;return true;
+}
+bool Ledger::read_source_weapon_ids(std::istream& in){
+ uint64_t next;size_t count;
+ if(!(in>>next>>count)||count!=weapons_.size()||!count||count>max_lots)return false;
+ std::vector<SourceWeaponIdentity> ids(count);
+ for(auto& row:ids)if(!(in>>row.record>>row.source))return false;
+ return set_source_weapon_identities(std::move(ids),next);
+}
 void Ledger::write_weapons(std::ostream& out)const{
  if(weapons_.empty())return;
  if(smith_){
@@ -230,12 +266,17 @@ void Ledger::write_weapons(std::ostream& out)const{
  }
  out<<(reservations_.empty()?"SBWEAPONS1 ":"SBWEAPONS2 ")<<weapons_.size()<<"\n";
  for(const auto& [id,w]:weapons_)out<<id<<" "<<w.owner<<" "<<w.definition<<" "<<w.power<<" "<<w.rate<<" "<<w.reach<<" "<<w.wear<<" "<<w.slot<<" "<<w.quality<<" "<<w.level<<" "<<w.grade<<"\n";
- if(reservations_.empty())return;
- out<<reservations_.size()<<"\n";
- for(const auto& [key,r]:reservations_){
-  out<<key<<" "<<r.actor<<" "<<r.expires<<" "<<r.ids.size();
-  for(auto id:r.ids)out<<" "<<id;
-  out<<"\n";
+ if(!reservations_.empty()){
+  out<<reservations_.size()<<"\n";
+  for(const auto& [key,r]:reservations_){
+   out<<key<<" "<<r.actor<<" "<<r.expires<<" "<<r.ids.size();
+   for(auto id:r.ids)out<<" "<<id;
+   out<<"\n";
+  }
+ }
+ if(source_weapon_serial_){
+  out<<"SBWEAPONIDS1 "<<source_weapon_serial_<<" "<<source_weapon_ids_.size()<<"\n";
+  for(const auto& row:source_weapon_ids_)out<<row.record<<" "<<row.source<<"\n";
  }
 }
 bool Ledger::read_weapons(std::istream& in,bool reserved){
@@ -497,6 +538,7 @@ bool Ledger::read(std::istream& in,const EconomyConfig& c,uint64_t tick){
  }
  for(const auto& [id,w]:weapons_)if(id>=d.serial_||d.lots_.count(id)||!d.wallets_.count(w.owner))return false;
  d.weapons_=weapons_;d.reservations_=reservations_;d.locked_=locked_;
+ d.source_weapon_ids_=source_weapon_ids_;d.source_weapon_serial_=source_weapon_serial_;
  *this=std::move(d);return true;
 }
 }

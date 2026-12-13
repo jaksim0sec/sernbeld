@@ -124,6 +124,7 @@ jobs:
           grep -F 'PASS source derived player profile / mastery / paid resource trace / 3240 Session ticks / save replay' native/shared-runtime/build/authority-native.txt
           grep -F 'PASS source JSON player profile import / canonical replay / atomic rejection' native/shared-runtime/build/authority-native.txt
           grep -F 'PASS source JSON owned durable weapons / stable IDs / equipped instance / atomic combined replay' native/shared-runtime/build/authority-native.txt
+          grep -F 'PASS source JSON legacy item identities / original order / serial allocation / canonical replay' native/shared-runtime/build/authority-native.txt
           grep -F 'PASS source JSON starter smith receipts / wallet conservation / idempotent canonical replay' native/shared-runtime/build/authority-native.txt
           grep -F 'PASS source durable weapon ownership / instance stats / paid release / save replay' native/shared-runtime/build/authority-native.txt
           grep -F 'PASS source skill cycle / equipment-bound reload / release-advanced cursor / callback completion refund / save replay' native/shared-runtime/build/authority-native.txt
