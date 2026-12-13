@@ -10,10 +10,15 @@
 #include <locale>
 #include <string>
 #include <string_view>
+#include <vector>
+#include <utility>
 namespace sb::source_profile {
 struct Value {
-    enum Kind {other, object, number, null_value} kind=other;
+    enum Kind {other, object, number, null_value, array, string, boolean} kind=other;
     double n=0;
+    bool truth=false;
+    std::string text;
+    std::vector<Value> elements;
     std::map<std::string,Value> fields;
     const Value* get(const char* key)const {
         auto it=fields.find(key);return it==fields.end()?nullptr:&it->second;
@@ -69,13 +74,13 @@ class Parser {
             }while(take(','));return take('}');
         }
         if(s[i]=='['){
-            ++i;if(take(']'))return true;
-            do{Value ignored;if(!value(ignored,depth+1))return false;}while(take(','));return take(']');
+            ++i;v.kind=Value::array;if(take(']'))return true;
+            do{Value child;if(!value(child,depth+1))return false;v.elements.push_back(std::move(child));}while(take(','));return take(']');
         }
-        if(s[i]=='"'){std::string ignored;return str(ignored);}
+        if(s[i]=='"'){v.kind=Value::string;return str(v.text);}
         if(s[i]=='n'){v.kind=Value::null_value;return literal("null");}
-        if(s[i]=='t')return literal("true");
-        if(s[i]=='f')return literal("false");
+        if(s[i]=='t'){v.kind=Value::boolean;v.truth=true;return literal("true");}
+        if(s[i]=='f'){v.kind=Value::boolean;return literal("false");}
         const auto begin=i;
         if(s[i]=='-')++i;
         if(!digit())return false;
@@ -102,6 +107,7 @@ inline bool quant(double x,std::int32_t& out){
 }
 inline bool decode(const std::string& json,State& out){
     Value root;if(!Parser(json).parse(root))return false;
+    if(const auto* version=root.get("v");version&&(!num(version)||version->n!=1))return false;
     const auto* legacy=root.get("vitals");
     const auto* saved=root.get("stats");
     if(!num(get(saved,"v"))||get(saved,"v")->n!=1)saved=nullptr;

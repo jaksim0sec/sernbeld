@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readFileSync,writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {createPlayerStats} from '../../src/core/entity-stats.js';
-import {migrateTrialWeaponSave,quarantineWorldTestWeapons} from '../../src/entities/character/training-weapons.js';
-const pinned={'core/entity-stats.js':'3d0ce6e88d6fcb122318f783fd82c61c896bb520','entities/character/training-weapons.js':'a1c0295e9c591307f1a7ab56a210711612f7d340'};
+import {migrateTrialWeaponSave,quarantineWorldTestWeapons,createTrainingDefinitions} from '../../src/entities/character/training-weapons.js';
+import {createItemRuntime,extendItemDefinitions} from '../../src/core/shared-items.js';
+const pinned={'core/shared-items.js':'24baaf43dfc0f2ab9cb91d9e4deaed84a1238f67','core/entity-stats.js':'3d0ce6e88d6fcb122318f783fd82c61c896bb520','entities/character/training-weapons.js':'a1c0295e9c591307f1a7ab56a210711612f7d340'};
 for(const [path,sha] of Object.entries(pinned)){
  const b=readFileSync(new URL('../../src/'+path,import.meta.url));
  assert.equal(createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex'),sha,'source baseline changed: '+path);
@@ -40,3 +41,30 @@ const legacy={inv:{trial_wand:2,training_wand:1},uniqueItems:[{id:'same',itemId:
 eq(migrateTrialWeaponSave(legacy,def),true,'legacy inventory migration');
 eq(legacy,{inv:{training_wand:3},uniqueItems:[{id:'same',itemId:'training_wand',wear:8}],equip:{right:'training_wand'}},'legacy ownership and identity');
 console.log('PASS original JSON save migration expectations (source only)');
+
+// Produce actual player acquisition/equip state using the original item runtime,
+// then pass original JSON (not a manually translated weapon vector) to Session.
+const defs=extendItemDefinitions(createTrainingDefinitions()),root={data:{money:2},write:()=>true};
+let rt=createItemRuntime(root,()=>defs);rt.initialize();
+const [first,second]=rt.createFor(rt.player,'training_wand',2,67),[bow]=rt.createFor(rt.player,'training_bow',1);
+assert.equal(first.id,'item:1');assert.equal(second.id,'item:2');assert.equal(bow.id,'item:3');
+assert(rt.equip(rt.player,first.id,'right').ok);assert(rt.equip(rt.player,bow.id,'left').ok);
+Object.assign(root.data.itemEconomy.records.find(x=>x.id===first.id),{stats:{dmg:7.25,rate:1.125,reach:1.85},wear:99,grade:'high',level:3});
+root.data.itemEconomy.records.find(x=>x.id===second.id).wear=100;
+rt=createItemRuntime(root,()=>defs);rt.initialize();
+assert.equal(rt.equipped('right').id,first.id);assert.equal(rt.equipped('left').id,bow.id);
+const snapshot={v:1,hp:42,vitals:{mana:15,maxMana:30},itemEconomy:rt.snapshot()};
+const retired=structuredClone(snapshot);retired.itemEconomy.records[0].definitionId='trial_wand';
+const migrated=structuredClone(retired);assert(migrateTrialWeaponSave(migrated,defs));
+createItemRuntime({data:migrated,write:()=>true},()=>defs).initialize();
+assert.deepEqual(migrated.itemEconomy.records[0],{...snapshot.itemEconomy.records[0],stats:{dmg:5,rate:1.4,reach:1.7},grade:'low'});
+// Explicitly unsupported components must reject without changing the Session.
+const withReceipt=structuredClone(snapshot);withReceipt.itemEconomy.transactions=[{request:{requestId:'trade.a'},result:{ok:true,recordId:'item:1'}}];
+const withQuarantine=structuredClone(snapshot);withQuarantine.itemEconomy.quarantine=[{kind:'retired-world-test-weapon',original:structuredClone(snapshot.itemEconomy.records[0]),holding:structuredClone(snapshot.itemEconomy.holdings[0])}];
+const withDemo=structuredClone(snapshot);withDemo.combatDemoSwordGranted=true;
+const withMoney=structuredClone(snapshot);withMoney.itemEconomy.wallets[0].balance=3;
+const withAlias=structuredClone(snapshot);withAlias.itemEconomy.records[0].id='legacy:wand';withAlias.itemEconomy.holdings[0].itemRecordId='legacy:wand';
+const withTraits=structuredClone(snapshot);withTraits.itemEconomy.records[0].traits=['legacy'];
+const withReserve=structuredClone(snapshot);withReserve.itemEconomy.reservations=[{id:'order.a',actorId:'player:local',expiresAt:30,allocations:[{recordId:'item:2',source:'owned',quantity:1}]}];
+writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-weapon-import-json.txt',import.meta.url),[snapshot,retired,withReceipt,withQuarantine,withDemo,withMoney,withAlias,withTraits,withReserve].map(x=>JSON.stringify(x)).join('\n')+'\n');
+console.log('PASS original acquired/equipped durable JSON source fixtures');

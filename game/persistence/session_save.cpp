@@ -1,5 +1,6 @@
 #include "game/application/session.hpp"
 #include "game/persistence/source_profile_import.hpp"
+#include "game/persistence/source_weapon_import.hpp"
 #include <sstream>
 #include <locale>
 #include <cstring>
@@ -99,6 +100,17 @@ bool Session::import_source_profile_json(const std::string& data){
     }
     if(!valid_locomotion(m,false,scene_.horizontal_limit_mm()))return false;
     movement_=std::move(m);vitals_=v;return true;
+}
+bool Session::import_source_weapons_json(const std::string& data){
+    if(data.size()>max_save_bytes||tick_||!scene_.economy.persistent()||encounter_.player_start||!dodge_.pristine()||reaction_.active())return false;
+    source_weapons::State s;
+    return source_weapons::decode(data,s)&&ledger_.import_player_weapons(s.weapons,s.serial,s.balance);
+}
+bool Session::import_source_profile_and_weapons_json(const std::string& data){
+    const auto old_vitals=vitals_;auto old_movement=movement_;
+    if(!import_source_profile_json(data))return false;
+    if(import_source_weapons_json(data))return true;
+    vitals_=old_vitals;movement_=std::move(old_movement);return false;
 }
 bool Session::restore(const std::string& data) {
     if(data.size()>max_save_bytes)return false;

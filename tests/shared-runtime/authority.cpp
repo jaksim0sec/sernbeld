@@ -844,6 +844,35 @@ int main(int argc,char** argv) {
             {
                 Scene town;std::ifstream ts(std::string(argv[1])+"/town/scene.txt");
                 CHECK(read_scene(ts,town)&&town.economy.player_silver==2);
+                if(std::ifstream source_json(std::string(argv[1])+"/source-weapon-import-json.txt");source_json.good()){
+                    std::string source;
+                    for(unsigned i=0;i<2;++i){
+                        CHECK(bool(std::getline(source_json,source)));
+                        Session imported(town,42,91),replayed(town,0,0);
+                        CHECK(imported.import_source_profile_and_weapons_json(source));
+                        CHECK(imported.vitals().health()==42*resource_unit&&imported.vitals().mana()==50*resource_unit);
+                        const auto* wand=imported.ledger().weapon(1);
+                        CHECK(wand&&wand->owner==player_id&&wand->definition=="training_wand"&&wand->quality==67&&wand->level==3&&wand->wear==99&&wand->slot==1);
+                        CHECK(wand->power==(i?600:870)&&wand->rate==(i?1400:1125)&&wand->reach==(i?1700:1850)&&wand->grade==(i?0u:2u));
+                        CHECK(imported.ledger().weapons().size()==3&&imported.ledger().balance(player_id)==2);
+                        CHECK(imported.ledger().weapon(2)&&imported.ledger().weapon(2)->wear==100&&!imported.ledger().weapon(2)->slot);
+                        CHECK(imported.ledger().equipped_weapon(player_id,2)&&imported.ledger().equipped_weapon(player_id,2)->id==3);
+                        auto checkpoint=imported.save();CHECK(replayed.restore(checkpoint)&&replayed.save()==checkpoint);
+                        CHECK(!imported.import_source_profile_and_weapons_json(source)&&imported.save()==checkpoint);
+                        CHECK(!imported.equip_weapon(player_id,0,2,1)&&imported.save()==checkpoint);
+                        CHECK(imported.equip_single_weapon(player_id,0,"training_wand")&&replayed.equip_single_weapon(player_id,0,"training_wand")&&imported.save()==replayed.save());
+                        CHECK(imported.ledger().equipped_weapon(player_id,1)->id==1&&!imported.ledger().equipped_weapon(player_id,2));
+                        DurableWeapon extra{0,player_id,"training_wand",600,1400,1700,0,0,50,1,0};
+                        CHECK(imported.register_weapon(extra)==4&&replayed.register_weapon(extra)==4&&imported.save()==replayed.save());
+                    }
+                    unsigned rejected=0;
+                    while(std::getline(source_json,source)){
+                        Session fresh(town,42,91);const auto before=fresh.save();
+                        CHECK(!fresh.import_source_profile_and_weapons_json(source)&&fresh.save()==before);++rejected;
+                    }
+                    CHECK(rejected==7);
+                    std::cout<<"PASS source JSON owned durable weapons / stable IDs / equipped instance / atomic combined replay\n";
+                }
                 auto target=std::find_if(town.targets.begin(),town.targets.end(),[](const auto& t){return t.identity=="starter-smith-01";});
                 CHECK(target!=town.targets.end());const auto smith=target->id;
                 {

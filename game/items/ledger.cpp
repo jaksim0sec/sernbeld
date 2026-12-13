@@ -115,6 +115,27 @@ constexpr TrainingOffer offers[]={
 };
 constexpr unsigned smith_capital=100;
 }
+bool migrate_retired_training_weapon(DurableWeapon& w){
+ constexpr const char* retired[]={"apprentice_sword","trial_greatsword","trial_bow","trial_wand"};
+ for(unsigned i=0;i<4;++i)if(w.definition==retired[i]){
+  const auto& o=offers[i];w.definition=o.definition;w.power=o.power;w.rate=o.rate;w.reach=o.reach;w.grade=0;return true;
+ }
+ return false;
+}
+bool Ledger::import_player_weapons(const std::vector<DurableWeapon>& records,uint32_t next_serial,unsigned source_balance){
+ // A source wallet must already agree with this world's conserved supply.
+ // General money/merchant/receipt migration is not this component's job.
+ if(serial_!=1||revision_||smith_||!weapons_.empty()||!lots_.empty()||!reservations_.empty()||
+    !jobs_.empty()||!wallets_.count(player_id)||balance(player_id)!=source_balance||
+    !next_serial||next_serial==UINT32_MAX||records.size()>max_lots)return false;
+ std::map<uint32_t,DurableWeapon> draft;std::set<unsigned> slots;uint32_t previous=0;
+ for(const auto& w:records){
+  if(w.owner!=player_id||w.id<=previous||w.id>=next_serial||!valid_weapon(w)||
+     (w.slot&&!slots.insert(w.slot).second))return false;
+  previous=w.id;draft.emplace(w.id,w);
+ }
+ weapons_=std::move(draft);serial_=next_serial;revision_=static_cast<uint32_t>(records.size());return true;
+}
 bool Ledger::open_smith(Id smith){
  if(smith_)return smith_==smith;
  if(!smith||wallets_.count(smith)||!wallets_.count(player_id))return false;
