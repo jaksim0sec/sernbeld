@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T5.2: verify the new live gait clock / prior-frame admission input checkpoint with mandatory source oracle, Native/WASM and actual hosts; fix actual failures. Then evaluate actual source gait/stance and pre-cast bone transforms/previous mounted edge from captured state, dynamic terrain joint IK and shared host pose; no fixed entry samples. Preserve T5.1 allocation, T2, rig, prior saves and all mandatory gates; no M6."
+  "next": "SHARED-001/T5.2: live gait state and prior-frame checkpoint direct Native/WASM gate passed at ed76982 (CI 49177836429 step 18). Verify successor dynamic source pose oracle and actual host gates, fix real failures; then implement source live full bone transforms and prior mounted attachment from captured gait/stance, continuous source sampler, current terrain joint solve, shared authority/render and canonical replay. Use the dynamic source live-pose-oracle.json histories as independent expected behavior, never as baked runtime samples. T5.1 allocation, T2, rig, old saves and all mandatory gates preserved; no M6."
 }

@@ -283,6 +283,66 @@ console.log('PASS source skeletal rigid-mesh pose export',entries.length,frames,
  assert(new Set(histories.map(rows=>rows.at(-1)[6])).size===histories.length);
  writeFileSync(new URL('gait-oracle.txt',fullOut),histories.length+'\n'+histories.map(rows=>rows.length+'\n'+rows.map(row=>row.join(' ')).join('\n')).join('\n')+'\n');
  console.log('PASS original live gait/turn clock oracle',histories.reduce((n,rows)=>n+rows.length,0));
+ // Independent, source-executed dynamic admission oracle. These rows are
+ // expected observations for future native pose evaluation, never runtime
+ // entry samples. Keep the original input history alongside every result.
+ const liveClock=new Function(wrapCode+turnCode+
+   'let yaw=-Math.PI/2,visibleSpeed=0;return (speed,heading,turning)=>{const dt=1/60;let gazeYaw=0;if(turning){turn(heading,dt);gazeYaw=wrap(heading-yaw);}'+speedCode+
+   'return {yaw,gazeYaw,visibleSpeed};};');
+ const liveTemplate=await model(source),liveWeapon=await model(weapon),liveHistories=[];
+ let liveBones;
+ for(let k=0;k<4;k++){
+  const actor=createSkeletonRig(T,liveTemplate,{height:meta.encounter.height/1000});
+  const sword=liveWeapon.clone(true),holder=new T.Group();
+  sword.position.fromArray(gear.grip).multiplyScalar(-gear.scale);sword.scale.setScalar(gear.scale);holder.add(sword);holder.userData.handleY=0;
+  actor.B.hand_right.add(mountWeapon(T,actor,'right',holder));
+  const tip=new T.Vector3(...gear.tipPoint).multiplyScalar(gear.scale).add(sword.position);
+  const base=new T.Vector3(0,holder.userData.handleY,0).lerp(tip,.19);
+  const stanceSampler=createReferenceSampler(stance,{restHipY:actor.rigMetrics.restHipY});
+  const actionSampler=createReferenceSampler(sourceMotion,{restHipY:actor.rigMetrics.restHipY});
+  const clock=liveClock(),gradient=k===3?[.12,-.08]:[0,0],ground=(x,z)=>gradient[0]*x+gradient[1]*z;
+  const move=(dx,dz)=>{actor.group.position.x+=dx;actor.group.position.z+=dz;actor.group.position.y=ground(actor.group.position.x,actor.group.position.z);return true;};
+  const state=()=>{
+   actor.group.updateWorldMatrix(true,true);
+   const pose=captureGesturePose(actor);
+   const row={pelvis:pose.pelvis.toArray(),rotations:pose.rotations.map(q=>q.toArray()),
+    edge:[base,tip].flatMap(p=>actor.group.worldToLocal(holder.localToWorld(p.clone())).toArray()),
+    position:actor.group.position.toArray(),yaw:actor.group.rotation.y};
+   assert([...row.pelvis,...row.rotations.flat(),...row.edge,...row.position,row.yaw].every(Number.isFinite));
+   return row;
+  };
+  liveBones=Object.keys(actor.B);assert.equal(liveBones.length,21);
+  const inputs=[];
+  for(let i=0;i<180;i++){
+   const speed=k===0?0:k===1?(i<150?1.55:0):k===2?(i%60<35?2.4:.3):(i<30?4.5:i<175?1.1:0);
+   const heading=k===0?-.4:k===1?1.7:k===2?(i<90?2.3:-2):(i<65?-.8:1.2),guard=speed<.5;
+   const {yaw,gazeYaw,visibleSpeed}=clock(speed,heading,true),t=(i+1)/60;
+   inputs.push([speed,heading,+guard]);
+   if(speed)move(Math.sin(heading)*speed/60,Math.cos(heading)*speed/60);
+   actor.speed=visibleSpeed;actor.group.rotation.y=yaw;actor.animate(1/60,t,{gazeYaw});
+   applyGestureTargets(T,actor,stanceSampler(t),stance,sourceFoot,{locomotion:guard?.93:1});
+  }
+  const entry=state(),cast={from:captureGesturePose(actor),travel:0,action:{record:sourceMotion,rootStart:actionSampler(0,0).hip,first:cut[0],melee:true,id:'sword.slash'}};
+  const advanceRoot=new Function('move','nearbyBlockers','yaw',section(labCode,' function stepAction(',' function applyRecoveryStance(')+';return stepAction;')(move,()=>[],actor.group.rotation.y);
+  const frames=[];
+  for(let i=1;i<poseFrames;i++){
+   const t=Math.min(sourceMotion.duration,i/60),age=(180+i)/60,{visibleSpeed}=clock(0,0,false);
+   actor.speed=visibleSpeed;actor.animate(1/60,age,{gazeYaw:0});
+   const gait=captureGesturePose(actor),frame=actionSampler(t);
+   advanceRoot(frame,cast);applyGestureTargets(T,actor,actor.shapeAttack(frame,cast.action,t),sourceMotion,sourceFoot);
+   const u=Math.max(0,Math.min(1,t/.12));blendGesturePose(actor,cast.from,1-u*u*(3-2*u));
+   recovery(T,actor,stanceSampler,stance,sourceFoot,captureGesturePose,blendGesturePose,applyGestureTargets,age)(gait,cast,t);
+   actor.supportFeet(ground);frames.push(state());
+  }
+  liveHistories.push({inputs,gradient,entry,frames});
+ }
+ const edgeDifference=(a,b)=>Math.max(Math.hypot(...a.edge.slice(0,3).map((v,i)=>v-b.edge[i])),Math.hypot(...a.edge.slice(3).map((v,i)=>v-b.edge[i+3])));
+ assert(Math.max(...liveHistories.slice(1).map(h=>edgeDifference(liveHistories[0].entry,h.entry)))>.01);
+ assert(Math.max(...liveHistories.slice(1).map(h=>edgeDifference(liveHistories[0].frames[0],h.frames[0])))>.01);
+ assert(liveHistories.every(h=>h.frames.length===poseFrames-1));
+ writeFileSync(new URL('live-pose-oracle.json',fullOut),JSON.stringify({version:1,fixture:'controlled source steering inputs, not full source AI',height:meta.encounter.height/1000,sourceHashes:[source,weapon,motionSource,stanceSource,studioSource,labSource].map(p=>hash(read(p))),bones:liveBones,dt:1/60,histories:liveHistories}));
+ console.log('PASS original dynamic admission pose and mounted coordinates / controlled gait histories',liveHistories.length,poseFrames-1);
+
  const previousFullScene=legacyScene.replace(meta.identity,previousFullIdentity)+'SBPOSECONTACT2 '+fullEdges.length+'\n'+fullEdges.map(r=>r.join(' ')).join('\n')+'\n'+fullRoot.length+'\n'+fullRoot.map(r=>r.join(' ')).join('\n')+'\n';
  // Keep the old identity reconstructible for a canonical save migration.
  fullMeta.sourcePoseSupport={profile:'source-sole-minimum-v1',previousFullIdentity,supportRows};
