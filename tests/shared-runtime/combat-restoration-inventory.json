@@ -761,7 +761,7 @@
         "tests/shared-runtime/authority.cpp",
         "tests/shared-runtime/skill-plan-oracle.mjs"
       ],
-      "execution": "PINNED JS / NATIVE-WASM SESSION PASS 49115508845"
+      "execution": "PINNED JS / NATIVE-WASM SESSION PASS 49116732609 (tested subset)"
     },
     {
       "id": "authority:skill-cycle",
@@ -782,13 +782,13 @@
         "pinned skill-cycle.js 3843743f executed with original createResourceSkillRunner, createPlayerStats and real prepareThrustStage resolver: 3 timelines x 3 casts x 150 ticks (valid miss 0->1->0; zero reach and zero power keep slot 0 with full completion refund), cancellation after first release, 10 live validation cases and 2 mana admission cases",
         "pinned skill-library.js cda07611, gameplay worldEquipment and Combat.cycleFor/equipCycle/castCycle (gameplay.part c6ec0cc9) executed with the original item runtime: unbound weapon loads nothing, per-weapon bind, switch back reloads with cursor 0, mid-cast swap reload deferred until completion, two hands / wrong hand / unequip give no key, null unbinds",
         "native Session matches every exported MP/cursor/active/loaded-weapon row with per-tick save/restore replay; WASM parity runs in CI only",
-        "Native: restored 1025 bindings for 1025 records, rejected a cross-record paid cycle swap, matched physicalControl UINT32_MAX source admission. Extended WASM checks pending."
+        "Native: restored 1025 bindings for 1025 records, rejected a cross-record paid cycle swap, matched physicalControl UINT32_MAX source admission. Extended WASM checks passed in 49116732609."
       ],
       "tests": [
         "tests/shared-runtime/source-skill-cycle-oracle.mjs",
         "tests/shared-runtime/authority.cpp"
       ],
-      "execution": "PINNED JS / NATIVE-WASM SESSION PASS 49115508845; named subset pending"
+      "execution": "PINNED JS / NATIVE-WASM SESSION PASS 49116732609 (tested subset)"
     },
     {
       "id": "authority:skill-library",
@@ -819,7 +819,7 @@
         "tests/shared-runtime/source-skill-cycle-oracle.mjs",
         "tests/shared-runtime/authority.cpp"
       ],
-      "execution": "JS AND NATIVE SESSION PASS; LEGACY PREVIEW NATIVE/WASM PASS 49115842299; NAMED CI PENDING"
+      "execution": "PINNED JS / NATIVE-WASM SESSION PASS 49116732609 (tested subset)"
     },
     {
       "id": "authority:mana-nature",
@@ -842,7 +842,7 @@
         "tests/shared-runtime/source-skill-cycle-oracle.mjs",
         "tests/shared-runtime/authority.cpp"
       ],
-      "execution": "EXPLICIT NATURE ID REPLAY NATIVE PASS; VISUALS NOT RUN"
+      "execution": "EXPLICIT NATURE ID REPLAY NATIVE/WASM PASS 49116732609; VISUALS NOT RUN"
     },
     {
       "id": "action:contact",
@@ -1261,12 +1261,13 @@
       "wiring": "optional canonical SBPROFILE1 and SBWEAPONS1; original JSON migration not implemented",
       "status": "MISSING",
       "evidence": [
-        "source entry functions read; gameplay invokes weapon migrations at startup; canonical predecessor compatibility is not original JSON migration"
+        "source entry functions read; gameplay invokes weapon migrations at startup; canonical predecessor compatibility is not original JSON migration",
+        "Pinned source probe: legacy hp42/vitals MP15 of 30/SP25 yields HP42 MP50 SP100. Stats v1 intellect20 MP15 of 30 SP25 yields MP75 SP25. Trial wand conversion followed by demo quarantine preserves a purchased record and removes only the unprotected pristine duplicate in this fixture. No shared JSON ingestion yet."
       ],
       "tests": [
         "tests/shared-runtime/authority.cpp"
       ],
-      "execution": "STATIC SOURCE/SHARED AUDIT"
+      "execution": "SOURCE ONLY / SESSION IMPORT MISSING"
     },
     {
       "id": "authority:durable-transfer",
@@ -1295,7 +1296,7 @@
         "tests/shared-runtime/source-player-profile-oracle.mjs",
         "tests/shared-runtime/authority.cpp"
       ],
-      "execution": "ORIGINAL JS AND NATIVE SESSION PASS; WASM PENDING"
+      "execution": "PINNED JS / NATIVE-WASM SESSION PASS 49116732609 (tested subset)"
     },
     {
       "id": "authority:durable-reservation",
@@ -1324,7 +1325,7 @@
         "tests/shared-runtime/source-player-profile-oracle.mjs",
         "tests/shared-runtime/authority.cpp"
       ],
-      "execution": "PINNED JS / NATIVE-WASM SESSION PASS 49115075975"
+      "execution": "PINNED JS / NATIVE-WASM SESSION PASS 49116732609 (tested subset)"
     },
     {
       "id": "authority:weapon-context",
@@ -1373,7 +1374,7 @@
         "tests/shared-runtime/source-skill-cycle-oracle.mjs",
         "tests/shared-runtime/authority.cpp"
       ],
-      "execution": "PINNED JS / NATIVE-WASM SESSION PASS 49088515286"
+      "execution": "PINNED JS / NATIVE-WASM SESSION PASS 49116732609 (tested subset)"
     },
     {
       "id": "action:deferred-stage",
