@@ -1251,23 +1251,32 @@
         "src/core/entity-stats.js#checkpointPlayerStats",
         "src/entities/character/training-weapons.js#migrateTrialWeaponSave",
         "src/entities/character/training-weapons.js#quarantineWorldTestWeapons",
-        "src/gameplay/gameplay.part.js#fresh"
+        "src/gameplay/gameplay.part.js#fresh",
+        "src/core/shared-items.js#migrate",
+        "src/core/shared-items.js#createItemRuntime"
       ],
       "originalEntry": "original saved attributes/vitals/mastery and inventory migration",
       "observable": "source JSON legacy fields and trial-weapon migrations, unknown fields/quarantine",
       "target": [
-        "game/persistence/session_save.cpp"
+        "game/persistence/session_save.cpp",
+        "game/persistence/source_profile_import.hpp",
+        "game/persistence/source_weapon_import.hpp",
+        "game/items/ledger.cpp",
+        "game/application/session.hpp"
       ],
-      "wiring": "optional canonical SBPROFILE1 and SBWEAPONS1; original JSON migration not implemented",
-      "status": "MISSING",
+      "wiring": "Trusted fresh Session profile and owned durable item:N JSON components; atomic combined rollback and existing canonical profile/vitals/weapon/ledger rows. Matching wallet, ascending IDs, player-only inventory/equipped and no unsupported economy state; general original JSON/host import remains missing.",
+      "status": "PARTIAL",
       "evidence": [
         "source entry functions read; gameplay invokes weapon migrations at startup; canonical predecessor compatibility is not original JSON migration",
-        "Pinned source probe: legacy hp42/vitals MP15 of 30/SP25 yields HP42 MP50 SP100. Stats v1 intellect20 MP15 of 30 SP25 yields MP75 SP25. Trial wand conversion followed by demo quarantine preserves a purchased record and removes only the unprotected pristine duplicate in this fixture. No shared JSON ingestion yet."
+        "Pinned source probe: legacy hp42/vitals MP15 of 30/SP25 yields HP42 MP50 SP100. Stats v1 intellect20 MP15 of 30 SP25 yields MP75 SP25. Trial wand conversion followed by demo quarantine preserves a purchased record and removes only the unprotected pristine duplicate in this fixture. No shared JSON ingestion yet.",
+        "4279a74: pinned original JS profile and Native/WASM authority step 18 PASS 49121758700; five resource cases, canonical replay and atomic rejection.",
+        "f4f18f3: actual original createItemRuntime acquisition/equip fixture and trial migration executed in isolated JS; expanded Node oracle emits JSON with owned/retired and seven refused state cases. Native/WASM candidate 49122235031 pending. No source acquisition timestamps, claims, arbitrary IDs, lots, merchant/receipt/reservation/wallet-history or quarantine migration."
       ],
       "tests": [
-        "tests/shared-runtime/authority.cpp"
+        "tests/shared-runtime/authority.cpp",
+        "tests/shared-runtime/source-save-import-oracle.mjs"
       ],
-      "execution": "SOURCE ONLY / SESSION IMPORT MISSING"
+      "execution": "PROFILE NATIVE/WASM PASS 49121758700; COMBINED OWNED WEAPON SUBSET CI PENDING 49122235031; GENERAL SOURCE JSON IMPORT NOT COMPLETE"
     },
     {
       "id": "authority:durable-transfer",

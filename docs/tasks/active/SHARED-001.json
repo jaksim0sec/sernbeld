@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T5.1: 49116732609 emulator PASS; authority steps 17–34 PASS, Chromium/offline aggregate pending at last observation. Source-only JSON migration oracle 092a67e: four vitals cases, retired IDs and offer merge, transaction/allocation/output/reservation/stock protection, modified records and recoverable quarantine, repeat unchanged; isolated source assertions PASS, Node entry and Native/WASM import NOT RUN. Implement original JSON ingestion through trusted Session import with atomic validation; preserve T2, rig, canonical saves and all T5 gates. No M6."
+  "next": "SHARED-001/T5.1: verify 49122235031 source JSON profile + owned durable weapon Native/WASM fixture and platform gates. Baseline 49116732609 all 8 jobs PASS; 4279a74 profile step18 PASS 49121758700. f4f18f3 imports item:N player-only weapons and rolls back on unsupported economy. Continue general source identity/holdings, receipts, wallets, reservations, acquisition metadata and recoverable quarantine without silent loss; then delayed execution/world integration. Preserve T2, rig, legacy saves, all T5 gates. No M6."
 }
