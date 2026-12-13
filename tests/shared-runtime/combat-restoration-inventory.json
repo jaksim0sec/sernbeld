@@ -1264,19 +1264,21 @@
         "game/items/ledger.cpp",
         "game/application/session.hpp"
       ],
-      "wiring": "Trusted fresh Session profile and owned durable item:N JSON components; atomic combined rollback and existing canonical profile/vitals/weapon/ledger rows. Matching wallet, ascending IDs, player-only inventory/equipped and no unsupported economy state; general original JSON/host import remains missing.",
+      "wiring": "Trusted fresh Session profile + owned durable item:N records and actual starter-smith four-offer receipt/wallet subset, atomic combined rollback and existing canonical SBPROFILE1/SBVITAL1/SBWEAPONS/SBSMITH1/ledger rows. General identity, other holdings, wallet/receipt history, reservation timebase, source metadata/quarantine and full host import remain open.",
       "status": "PARTIAL",
       "evidence": [
         "source entry functions read; gameplay invokes weapon migrations at startup; canonical predecessor compatibility is not original JSON migration",
         "Pinned source probe: legacy hp42/vitals MP15 of 30/SP25 yields HP42 MP50 SP100. Stats v1 intellect20 MP15 of 30 SP25 yields MP75 SP25. Trial wand conversion followed by demo quarantine preserves a purchased record and removes only the unprotected pristine duplicate in this fixture. No shared JSON ingestion yet.",
         "4279a74: pinned original JS profile and Native/WASM authority step 18 PASS 49121758700; five resource cases, canonical replay and atomic rejection.",
-        "f4f18f3: actual original createItemRuntime acquisition/equip fixture and trial migration executed in isolated JS; expanded Node oracle emits JSON with owned/retired and seven refused state cases. Native/WASM candidate 49122235031 pending. No source acquisition timestamps, claims, arbitrary IDs, lots, merchant/receipt/reservation/wallet-history or quarantine migration."
+        "f4f18f3: actual original createItemRuntime acquisition/equip fixture and trial migration executed in isolated JS; expanded Node oracle emits JSON with owned/retired and seven refused state cases. Native/WASM candidate 49122235031 pending. No source acquisition timestamps, claims, arbitrary IDs, lots, merchant/receipt/reservation/wallet-history or quarantine migration.",
+        "49122235031 authority step15 FAIL duplicate snapshot declaration; 2d99181 corrected fixture scope, actual Node oracle PASS 49122478126; corrected owned-weapon Native/WASM step 18 PASS.",
+        "630ddd5: original starter smith createFor/seedMerchant/trade/equip/reload and exact retries executed; 5 record IDs including prior player record and wallets 9/107. Added source JSON import with exact receipt and conservation validation, no canonical format changes. Expanded isolated JS oracle body PASS, 9+7 JSON cases. 49122815902 source oracle pending/not passed at observation; Native/WASM step 18 pending/not passed at observation."
       ],
       "tests": [
         "tests/shared-runtime/authority.cpp",
         "tests/shared-runtime/source-save-import-oracle.mjs"
       ],
-      "execution": "PROFILE NATIVE/WASM PASS 49121758700; COMBINED OWNED WEAPON SUBSET CI PENDING 49122235031; GENERAL SOURCE JSON IMPORT NOT COMPLETE"
+      "execution": "PROFILE NATIVE/WASM PASS 49121758700; OWNED WEAPON CORRECTION corrected owned-weapon Native/WASM step 18 PASS 49122478126; STARTER SMITH Native/WASM step 18 pending/not passed at observation 49122815902; GENERAL IMPORT PARTIAL"
     },
     {
       "id": "authority:durable-transfer",
