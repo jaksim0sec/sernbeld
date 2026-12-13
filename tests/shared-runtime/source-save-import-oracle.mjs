@@ -338,3 +338,31 @@ const badReceipt=structuredClone(history);badReceipt.itemEconomy.transactions[0]
 writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-production-history-json.txt',import.meta.url),[history,badCount,badRecipe,badReceipt].map(x=>JSON.stringify(x)).join('\n')+'\n');
 console.log('PASS original NPC production history / receipt compaction / vanished inputs fixtures');
 }
+
+{
+// Real NPC purchase followed by production: the bought lot is consumed,
+// but its exact original transaction and wallet deltas remain replayable.
+const all=extendItemDefinitions({}),defs={roadside_mugwort:all.roadside_mugwort,starter_dried_mugwort:all.starter_dried_mugwort};
+const vendor='npc:starter-vendor-01',actor='npc:starter-alchemy-01',recipe='starter:craft:starter_dried_mugwort';
+const root={data:{v:1,hp:42,money:2,clock:{day:1,hour:8}},write:()=>true};
+let rt=createItemRuntime(root,()=>defs);rt.initialize();assert(rt.seedMerchant(vendor,'vendor'));assert(rt.registerActor(actor,'npc',4));
+assert.equal(rt.createFor(rt.player,'roadside_mugwort',2,67)[0].id,'item:1');
+assert.equal(rt.trade({requestId:'player.sale',actorId:rt.player,counterpartyId:vendor,action:'sell',itemRecordId:'item:1',quantity:1,expectedUnitPrice:2}).recordId,'item:2');
+const market=rt.planSupply({actorId:actor,selector:{definitionId:'roadside_mugwort'},quantity:1,sourceKinds:['market'],constraints:{accessibleMerchantIds:[vendor]}}).allocations;
+assert(rt.registerMarketPolicy('starter:occupation_purchase',()=>true).ok);
+assert(rt.reserve({operationId:'npc.lock',actorId:actor,allocations:market,policyId:'starter:occupation_purchase',expiresAt:480,tick:480}).ok);
+const purchase={operationId:'npc.purchase',actorId:actor,kind:'purchase',payload:{policyId:'starter:occupation_purchase',reservationId:'npc.lock',tick:480,allocations:market}};
+assert.deepEqual(rt.commitOperation(purchase).allocations,[{recordId:'item:2',quantity:1}]);
+assert(rt.registerRecipe(recipe,{inputs:[{definitionId:'roadside_mugwort',quantity:1}],outputs:[{definitionId:'starter_dried_mugwort',quantity:1}],qualityPolicy:x=>x[0].record.quality,validate:()=>true}).ok);
+const owned=rt.planSupply({actorId:actor,selector:{definitionId:'roadside_mugwort'},quantity:1}).allocations;
+assert(rt.commitOperation({operationId:'npc.produce',actorId:actor,kind:'produce',payload:{recipeId:recipe,tick:480,seed:1,allocations:owned,inputBindings:owned.map(a=>({inputIndex:0,recordId:a.recordId,quantity:1}))}}).ok);
+const history=structuredClone(root.data);
+assert.equal(rt.balance(),4);assert.equal(rt.balance(vendor),102);assert.equal(rt.balance(actor),0);
+assert.deepEqual(history.itemEconomy.records.map(r=>r.id),['item:1','item:3']);
+rt=createItemRuntime({data:structuredClone(history),write:()=>true},()=>defs);rt.initialize();
+assert.deepEqual(rt.commitOperation(purchase),history.itemEconomy.transactions[1].result);assert.deepEqual(rt.snapshot(),history.itemEconomy);
+const wrongWallet=structuredClone(history);wrongWallet.itemEconomy.wallets.find(w=>w.ownerId===actor).balance=1;
+const wrongPrice=structuredClone(history);wrongPrice.itemEconomy.transactions[1].request.payload.allocations[0].unitPrice=5;
+writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-npc-receipt-json.txt',import.meta.url),[history,wrongWallet,wrongPrice].map(x=>JSON.stringify(x)).join('\n')+'\n');
+console.log('PASS original interleaved NPC purchase / production / wallet history fixtures');
+}

@@ -76,6 +76,7 @@ struct State {
     std::vector<SourceLotReceipt> lot_receipts;
     std::vector<SourceLotReservation> lot_reservations;
     uint64_t pruned=0;SourceProductionSummary production_summary;std::vector<SourceProductionReceipt> production_receipts;
+    std::vector<SourceReservedReceipt> reserved_receipts;std::vector<std::string> receipt_order;
 };
 inline unsigned source_lot_item(const Value* definition){
     constexpr const char* items[]={"roadside_mugwort","wave_cap_mushroom","starter_dried_mugwort",
@@ -109,7 +110,7 @@ inline bool decode(const std::string& json,State& out,Id smith_target=0,const st
     State result;result.quarantine_flags=flags;
     result.lot_mode=std::any_of(records->elements.begin(),records->elements.end(),[](const auto& r){return is(r.get("recordType"),"lot");})||
         std::any_of(offers->elements.begin(),offers->elements.end(),[](const auto& o){return source_lot_item(o.get("definitionId"))!=0;})||
-        (summary&&!summary->fields.empty())||std::any_of(transactions->elements.begin(),transactions->elements.end(),[](const auto& t){return is(get(t.get("request"),"kind"),"produce");});
+        (summary&&!summary->fields.empty())||std::any_of(transactions->elements.begin(),transactions->elements.end(),[](const auto& t){auto k=get(t.get("request"),"kind");return is(k,"produce")||is(k,"purchase")||is(k,"transfer");});
     auto raw=[&](const Value& v){return json.substr(v.begin,v.end-v.begin);};
     size_t archive_bytes=0;
     auto archive=[&](std::string entry){
@@ -295,6 +296,53 @@ inline bool decode(const std::string& json,State& out,Id smith_target=0,const st
         std::set<std::string> keys;
         for(const auto& tx:transactions->elements){
             auto q=tx.get("request"),r=tx.get("result"),key=get(q,"requestId"),input=get(q,"itemRecordId"),output=get(r,"recordId");
+            if(!string(key)||!valid_source_item_id(key->text))return false;
+            result.receipt_order.push_back(key->text);
+            if(is(get(q,"kind"),"purchase")||is(get(q,"kind"),"transfer")){
+                SourceReservedReceipt receipt;auto& cmd=receipt.command;
+                auto payload=get(q,"payload"),policy=get(payload,"policyId"),reservation=get(payload,"reservationId"),tick=get(payload,"tick");
+                auto allocations=get(payload,"allocations"),moved=get(r,"allocations"),ok=get(r,"ok");
+                auto valid_id=[](const Value* v){return string(v)&&valid_source_item_id(v->text);};
+                cmd.purchase=is(get(q,"kind"),"purchase");cmd.actor=owner_id(get(q,"actorId"));
+                cmd.recipient=cmd.purchase?cmd.actor:owner_id(get(payload,"recipientId"));
+                if(!only(&tx,{"request","result"})||!only(q,{"requestId","operationId","kind","actorId","payload"})||
+                   !only(payload,{"policyId","reservationId","tick","allocations","recipientId"})||
+                   !only(r,{"ok","operationId","kind","allocations","total"})||
+                   !keys.insert(key->text).second||!is(get(q,"operationId"),key->text.c_str())||!is(get(r,"operationId"),key->text.c_str())||
+                   !is(get(r,"kind"),cmd.purchase?"purchase":"transfer")||!ok||ok->kind!=Value::boolean||!ok->truth||
+                   !owner_ids.count(cmd.actor)||!owner_ids.count(cmd.recipient)||(!cmd.purchase&&cmd.recipient==cmd.actor)||
+                   (cmd.purchase&&get(payload,"recipientId"))||!valid_id(policy)||!valid_id(reservation)||
+                   !num(tick)||tick->n<0||tick->n>9007199254740991.||std::floor(tick->n)!=tick->n||
+                   !array(allocations)||allocations->elements.empty()||allocations->elements.size()>4096||
+                   !array(moved)||moved->elements.size()!=allocations->elements.size())return false;
+                cmd.key=key->text;cmd.policy=policy->text;cmd.reservation=reservation->text;cmd.tick=static_cast<uint64_t>(tick->n);
+                if(cmd.purchase){if(!integer(get(r,"total"),receipt.result.total,0,1000000))return false;}
+                else if(get(r,"total"))return false;
+                std::set<std::string> seen;uint64_t total=0;
+                for(size_t i=0;i<allocations->elements.size();++i){
+                    const auto& raw=allocations->elements[i];const auto& res=moved->elements[i];
+                    SourceOperationAllocation a;auto id=raw.get("recordId"),expected=raw.get("expected"),output=res.get("recordId");unsigned qty;
+                    a.merchant=cmd.purchase?owner_id(raw.get("merchantId")):0;
+                    if(!only(&raw,{"recordId","source","unitPrice","quantity","expected","merchantId"})||
+                       !only(&res,{"recordId","quantity"})||!valid_id(id)||!seen.insert(id->text).second||!valid_id(output)||
+                       !is(raw.get("source"),cmd.purchase?"market":"owned")||
+                       !integer(raw.get("quantity"),a.quantity,1,1000000)||!integer(raw.get("unitPrice"),a.unit_price,0,1000000)||
+                       !integer(res.get("quantity"),qty,a.quantity,a.quantity)||!string(expected)||expected->text.size()>4096||
+                       (cmd.purchase?(!owner_ids.count(a.merchant)||a.merchant==cmd.actor):(raw.get("merchantId")||a.unit_price)))return false;
+                    Value snap;const auto owner=cmd.purchase?a.merchant:cmd.actor;
+                    if(!source_profile::Parser(expected->text).parse(snap)||!only(&snap,{"record","holding"})||
+                       !is(get(snap.get("record"),"id"),id->text.c_str())||
+                       !is(get(snap.get("holding"),"itemRecordId"),id->text.c_str())||owner_id(get(snap.get("holding"),"ownerId"))!=owner)return false;
+                    if(cmd.purchase){
+                        const auto item=source_lot_item(get(snap.get("record"),"definitionId"));
+                        if(!item||!std::any_of(result.lot_offers.begin(),result.lot_offers.end(),[&](const auto& o){return o.merchant==a.merchant&&o.item==item&&o.buy>=0&&unsigned(o.buy)==a.unit_price;}))return false;
+                    }
+                    total+=uint64_t(a.quantity)*a.unit_price;if(total>1000000)return false;
+                    a.record=id->text;a.expected=expected->text;cmd.allocations.push_back(std::move(a));receipt.result.allocations.emplace_back(output->text,qty);
+                }
+                if(total!=receipt.result.total)return false;
+                result.reserved_receipts.push_back(std::move(receipt));continue;
+            }
             if(is(get(q,"kind"),"produce")){
                 SourceProductionReceipt p;
                 auto payload=get(q,"payload"),recipe=get(payload,"recipeId"),reservation=get(payload,"reservationId"),tick=get(payload,"tick"),seed=get(payload,"seed");
@@ -347,6 +395,9 @@ inline bool decode(const std::string& json,State& out,Id smith_target=0,const st
             result.lot_receipts.push_back(std::move(receipt));
         }
     }
+    // A homogeneous history already carries its order in its receipt rows.
+    if(unsigned(!result.lot_receipts.empty())+unsigned(!result.reserved_receipts.empty())+unsigned(!result.production_receipts.empty())<2)
+        result.receipt_order.clear();
     if(reservations&&!reservations->elements.empty()){
         // Source deadlines are inclusive logical minutes. Keep the exact
         // allocation snapshots, including stale ones, through save/replay.

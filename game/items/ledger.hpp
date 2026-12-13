@@ -106,6 +106,9 @@ class Ledger {
  std::vector<SourceReservedReceipt> source_reserved_receipts_;
  SourceProductionSummary source_production_summary_;
  std::vector<SourceProductionReceipt> source_production_receipts_;
+ std::vector<std::string> source_receipt_order_;
+ bool validate_source_receipt_order()const;
+ void append_source_receipt_key(const std::string&,bool reserved);
  bool validate_source_production_history(const EconomyConfig&,std::map<Id,uint64_t>&)const;
  bool validate_source_reserved_receipts()const;
  bool valid_source_reserved_command(const SourceReservedCommand&)const;
@@ -145,7 +148,7 @@ public:
  unsigned balance(Id)const;
  bool has_wallet(Id id)const{return wallets_.count(id)!=0;}
  bool import_source_lots(const EconomyConfig&,const std::vector<Lot>&,const std::map<Id,unsigned>&,
-     std::vector<SourceWeaponIdentity>,uint64_t,const std::set<uint32_t>&,const std::set<uint32_t>&,const std::vector<SourceLotOffer>&,const std::vector<SourceLotReceipt>&);
+     std::vector<SourceWeaponIdentity>,uint64_t,const std::set<uint32_t>&,const std::set<uint32_t>&,const std::vector<SourceLotOffer>&,const std::vector<SourceLotReceipt>&,const std::vector<SourceReservedReceipt>&,const std::vector<std::string>&);
  bool read_source_lots(std::istream&);
  void write_source_lots(std::ostream&)const;
  bool read_source_lot_receipts(std::istream&);
@@ -158,6 +161,9 @@ public:
  const auto& source_reserved_receipts()const{return source_reserved_receipts_;}
  const auto& source_production_summary()const{return source_production_summary_;}
  const auto& source_production_receipts()const{return source_production_receipts_;}
+ const auto& source_receipt_order()const{return source_receipt_order_;}
+ bool read_source_receipt_order(std::istream&);
+ void write_source_receipt_order(std::ostream&)const;
  uint64_t source_pruned_receipts()const{return source_lot_pruned_;}
  bool import_source_production_history(const EconomyConfig&,uint64_t,SourceProductionSummary,std::vector<SourceProductionReceipt>);
  bool read_source_production_history(std::istream&);

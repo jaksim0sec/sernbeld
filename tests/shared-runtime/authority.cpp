@@ -1151,6 +1151,29 @@ int main(int argc,char** argv) {
                     CHECK(rejected==3);
                     std::cout<<"PASS source JSON NPC production and compacted recipe receipt history / canonical replay\n";
                 }
+                if(std::ifstream source_json(std::string(argv[1])+"/source-npc-receipt-json.txt");source_json.good()){
+                    std::string source;CHECK(bool(std::getline(source_json,source)));
+                    Session imported(town,42,91),replayed(town,0,0);
+                    CHECK(imported.import_source_profile_and_weapons_json(source));
+                    const auto& l=imported.ledger();const auto worker=town.economy.worker,vendor=town.economy.vendor;
+                    CHECK(l.balance(player_id)==4&&l.balance(vendor)==102&&l.balance(worker)==0&&l.produced(worker)==1);
+                    CHECK(l.source_lot_receipts().size()==1&&l.source_reserved_receipts().size()==1&&l.source_production_receipts().size()==1);
+                    CHECK(l.source_receipt_order()==std::vector<std::string>({"player.sale","npc.purchase","npc.produce"}));
+                    CHECK(!l.source_record("item:2")&&l.lots().at(3).owner==worker&&l.source_weapon_serial()==4);
+                    const auto saved=imported.save();CHECK(saved.find("SBRECEIPTORDER1 ")!=std::string::npos);
+                    CHECK(replayed.restore(saved)&&replayed.save()==saved);
+                    const auto& prior=l.source_reserved_receipts().front();
+                    SourceReservedResult result;Ledger::SourcePolicyGuard denied=[](const auto&,const auto&){return false;};
+                    CHECK(replayed.commit_source_reserved(prior.command,denied,result)&&result.total==4&&result.allocations[0].first=="item:2");
+                    CHECK(replayed.save()==saved);
+                    unsigned rejected=0;
+                    while(std::getline(source_json,source)){
+                        Session fresh(town,42,91);const auto before=fresh.save();
+                        CHECK(!fresh.import_source_profile_and_weapons_json(source)&&fresh.save()==before);++rejected;
+                    }
+                    CHECK(rejected==2);
+                    std::cout<<"PASS source JSON interleaved NPC purchase / production / wallet history replay\n";
+                }
                 auto target=std::find_if(town.targets.begin(),town.targets.end(),[](const auto& t){return t.identity=="starter-smith-01";});
                 CHECK(target!=town.targets.end());const auto smith=target->id;
                 {
