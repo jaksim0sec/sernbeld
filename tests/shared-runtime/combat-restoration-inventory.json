@@ -715,7 +715,7 @@
         "game/combat/encounter.cpp",
         "game/persistence/session_save.cpp"
       ],
-      "wiring": "unique durable record on shared owner/serial ledger; trusted import, player/tick-validated equip, per-instance cast snapshot; missing source transfer, reservations, host and lifecycle integration",
+      "wiring": "unique durable record on shared owner/serial ledger; trusted import, player/tick-validated equip, per-instance cast snapshot; owned reservations, missing source transfer, market reservations, host and lifecycle integration",
       "status": "PARTIAL",
       "evidence": [
         "static source/target inspection; detailed behavioral oracle still required",
@@ -742,7 +742,7 @@
         "game/combat/encounter.cpp",
         "game/persistence/session_save.cpp"
       ],
-      "wiring": "atomic spend, actual committed release mask, cancellation refund and optional canonical replay; ordinary custom completion; delayed/cycle completion not yet wired",
+      "wiring": "atomic spend, actual committed release mask, cancellation refund and optional canonical replay; ordinary custom completion; cycle callback refunds wired; delayed authored completion open",
       "status": "PARTIAL",
       "evidence": [
         "static source/target inspection; detailed behavioral oracle still required",
@@ -783,7 +783,7 @@
         "tests/shared-runtime/source-skill-cycle-oracle.mjs",
         "tests/shared-runtime/authority.cpp"
       ],
-      "execution": "ORIGINAL JS ORACLE + NATIVE SESSION EXECUTED; WASM/browser/Android NOT RUN locally"
+      "execution": "PINNED JS / NATIVE-WASM SESSION PASS 49088515286"
     },
     {
       "id": "authority:skill-library",
@@ -1276,20 +1276,29 @@
       "source": [
         "src/core/shared-items.js#reserve",
         "src/core/shared-items.js#equip",
-        "src/core/shared-items.js#equipSingleDefinition"
+        "src/core/shared-items.js#equipSingleDefinition",
+        "src/core/shared-items.js#planSupply",
+        "src/core/shared-items.js#releaseExpiredReservations",
+        "src/core/npc-scheduler.js#items.reserve"
       ],
       "originalEntry": "source allocation reserve / locked / release and settlement",
       "observable": "reserved target cannot equip; single equip rejects reserved outgoing hand; source inventory/storage/market locations",
       "target": [
-        "game/items/ledger.cpp"
+        "game/items/ledger.cpp",
+        "game/application/session.hpp",
+        "game/persistence/session_save.cpp"
       ],
-      "wiring": "durable owner/slot checks present, reservation and location contracts missing",
-      "status": "MISSING",
+      "wiring": "Trusted Session owned unique batches, direct and single equip gates, explicit release and bounded expiry, SBWEAPONS2. No host, NPC job scheduler connection, market or general storage settlement.",
+      "status": "PARTIAL",
       "evidence": [
-        "source equip lines 273-274 and equipSingleDefinition 655-677 explicitly check locked records; shared durable map has no reservation subsystem"
+        "68d0b7a: no reservation representation, both equip requests accepted on the available instance; pinned JS refuses both after reservation and reload.",
+        "Shared source script covers atomic conflicts, identical retry, equipped rejection, two-record lock, expiry boundary, tie break, hand identity and restore. Source validation requires available inventory/storage, so equipped reservations cannot be constructed via owned reserve."
       ],
-      "tests": [],
-      "execution": "STATIC SOURCE/SHARED AUDIT"
+      "tests": [
+        "tests/shared-runtime/source-player-profile-oracle.mjs",
+        "tests/shared-runtime/authority.cpp"
+      ],
+      "execution": "PINNED JS / NATIVE SESSION 26 STEPS; WASM PENDING"
     },
     {
       "id": "authority:weapon-context",
@@ -1338,7 +1347,7 @@
         "tests/shared-runtime/source-skill-cycle-oracle.mjs",
         "tests/shared-runtime/authority.cpp"
       ],
-      "execution": "ORIGINAL JS ORACLE + NATIVE SESSION EXECUTED; WASM NOT RUN locally"
+      "execution": "PINNED JS / NATIVE-WASM SESSION PASS 49088515286"
     },
     {
       "id": "action:deferred-stage",
@@ -1549,7 +1558,7 @@
         "authority:durable-transfer",
         "authority:durable-reservation"
       ],
-      "disposition": "unique durable ownership/equip subset; trusted import only, no transfer/reservation"
+      "disposition": "unique durable ownership/equip subset; trusted import only, owned batch reservations, no transfer/market"
     },
     {
       "target": "game/application/session.hpp::register_weapon / equip_weapon / equip_single_weapon / unequip_weapon",
@@ -1576,7 +1585,7 @@
         "authority:paid-completion",
         "action:deferred-stage"
       ],
-      "disposition": "actual release accounting/cancel refund; no cycle/deferred source completion"
+      "disposition": "actual release accounting/cancel refund; cycle completion refund, deferred authored completion open"
     },
     {
       "target": "game/persistence/session_save.cpp::SBWEAPONS1 / SBCASTWEAPON1 / SBRELEASE1",
@@ -1594,7 +1603,7 @@
         "authority:paid-completion",
         "authority:mana-nature"
       ],
-      "disposition": "source cycle selection and callback completion through the existing aimed paid executor; single equipped cycle, no per-equipment bindings or host controls"
+      "disposition": "source cycle selection and callback completion through the existing aimed paid executor; per-equipment bindings, no host controls"
     }
   ]
 }

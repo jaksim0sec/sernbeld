@@ -124,7 +124,9 @@ bool Session::restore(const std::string& data) {
         if(economy_save){
             in>>std::ws;const auto pos=in.tellg();std::string tag;
             if(!(in>>tag))return false;
-            if(tag=="SBWEAPONS1"){if(!candidate.ledger_.read_weapons(in))return false;}
+            if(tag=="SBWEAPONS1"||tag=="SBWEAPONS2"){
+                if(!candidate.ledger_.read_weapons(in,tag=="SBWEAPONS2"))return false;
+            }
             else{in.clear();in.seekg(pos);if(!in)return false;}
         }
         if(!(in>>m.x>>m.y>>m.z>>m.vx>>m.vy>>m.vz>>m.stamina>>m.wait>>m.ground>>m.exhausted)||

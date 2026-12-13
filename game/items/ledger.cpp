@@ -32,9 +32,59 @@ uint32_t Ledger::register_weapon(DurableWeapon w){
     serial_==UINT32_MAX||revision_>=UINT32_MAX-100)return 0;
  w.id=serial_++;const auto id=w.id;weapons_.emplace(id,std::move(w));++revision_;return id;
 }
+namespace {
+// shared-items.js validId, bounded for canonical authority saves.
+bool operation_id(const std::string& key){
+ if(key.empty()||key.size()>128||key.front()<'a'||key.front()>'z')return false;
+ bool separator=false;
+ for(char c:key){
+  if((c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='_')separator=false;
+  else if(!separator&&(c=='.'||c==':'||c=='/'||c=='-'))separator=true;
+  else return false;
+ }
+ return !separator;
+}
+}
+bool Ledger::reserve_weapons(Id actor,const std::string& key,uint64_t expires,const std::vector<uint32_t>& ids){
+ // Unique, immutable records only. Owner and inventory availability are
+ // the only varying allocation fields. Revisit on transfer or wear edits.
+ if(!operation_id(key)||expires>9007199254740991ULL||ids.empty()||ids.size()>weapons_.size())return false;
+ auto prior=reservations_.find(key);
+ if(prior!=reservations_.end()){
+  const auto& r=prior->second;
+  return r.actor==actor&&r.expires==expires&&r.ids==ids;
+ }
+ if(revision_>=UINT32_MAX-100)return false;
+ std::set<uint32_t> batch;
+ for(auto id:ids){
+  const auto* w=weapon(id);
+  if(!w||w->owner!=actor||w->slot||locked_.count(id)||!batch.insert(id).second)return false;
+ }
+ reservations_.emplace(key,Reservation{actor,expires,ids});
+ locked_.insert(batch.begin(),batch.end());++revision_;return true;
+}
+bool Ledger::release_weapons(const std::string& key){
+ if(!operation_id(key))return false;
+ auto it=reservations_.find(key);
+ if(it==reservations_.end())return true;
+ if(revision_>=UINT32_MAX-100)return false;
+ for(auto id:it->second.ids)locked_.erase(id);
+ reservations_.erase(it);++revision_;return true;
+}
+unsigned Ledger::release_expired_weapons(uint64_t now,unsigned limit){
+ std::vector<std::pair<uint64_t,std::string>> due;
+ for(const auto& [key,r]:reservations_)if(r.expires<now)due.emplace_back(r.expires,key);
+ std::sort(due.begin(),due.end());
+ unsigned count=0;
+ for(const auto& entry:due){
+  if(count==limit||!release_weapons(entry.second))break;
+  ++count;
+ }
+ return count;
+}
 bool Ledger::equip_weapon(Id owner,uint32_t record,unsigned slot){
  auto i=weapons_.find(record);
- if(i==weapons_.end()||i->second.owner!=owner||i->second.wear==100||!slot||slot>2||
+ if(i==weapons_.end()||i->second.owner!=owner||i->second.wear==100||locked_.count(record)||!slot||slot>2||
     revision_>=UINT32_MAX-100)return false;
  for(auto& [id,w]:weapons_)if(w.owner==owner&&w.slot==slot)w.slot=0;
  i->second.slot=slot;++revision_;return true;
@@ -43,7 +93,7 @@ bool Ledger::equip_single_weapon(Id owner,const std::string& definition){
  const auto slot=preferred_weapon_slot(definition);
  if(!slot||revision_>=UINT32_MAX-100)return false;
  DurableWeapon* selected=nullptr;
- for(auto& [id,w]:weapons_)if(w.owner==owner&&w.definition==definition&&w.wear<100){
+ for(auto& [id,w]:weapons_)if(w.owner==owner&&w.definition==definition&&w.wear<100&&!locked_.count(id)){
   if(!selected||(!selected->slot&&w.slot))selected=&w;
  }
  if(!selected)return false;
@@ -57,17 +107,40 @@ bool Ledger::unequip_weapon(Id owner,const std::string& definition){
 }
 void Ledger::write_weapons(std::ostream& out)const{
  if(weapons_.empty())return;
- out<<"SBWEAPONS1 "<<weapons_.size()<<"\n";
+ out<<(reservations_.empty()?"SBWEAPONS1 ":"SBWEAPONS2 ")<<weapons_.size()<<"\n";
  for(const auto& [id,w]:weapons_)out<<id<<" "<<w.owner<<" "<<w.definition<<" "<<w.power<<" "<<w.rate<<" "<<w.reach<<" "<<w.wear<<" "<<w.slot<<" "<<w.quality<<" "<<w.level<<" "<<w.grade<<"\n";
+ if(reservations_.empty())return;
+ out<<reservations_.size()<<"\n";
+ for(const auto& [key,r]:reservations_){
+  out<<key<<" "<<r.actor<<" "<<r.expires<<" "<<r.ids.size();
+  for(auto id:r.ids)out<<" "<<id;
+  out<<"\n";
+ }
 }
-bool Ledger::read_weapons(std::istream& in){
+bool Ledger::read_weapons(std::istream& in,bool reserved){
  size_t n;if(!(in>>n)||!n||n>max_lots)return false;
  std::map<uint32_t,DurableWeapon> draft;std::set<std::pair<Id,unsigned>> occupied;
  for(size_t i=0;i<n;++i){
   DurableWeapon w;if(!(in>>w.id>>w.owner>>w.definition>>w.power>>w.rate>>w.reach>>w.wear>>w.slot>>w.quality>>w.level>>w.grade)||
      !w.id||!wallets_.count(w.owner)||!valid_weapon(w)||(w.slot&&!occupied.emplace(w.owner,w.slot).second)||!draft.emplace(w.id,w).second)return false;
  }
- weapons_=std::move(draft);return true;
+ Ledger parsed;
+ parsed.weapons_=std::move(draft);
+ if(reserved){
+  size_t count;if(!(in>>count)||!count||count>n)return false;
+  size_t remaining=n;
+  for(size_t i=0;i<count;++i){
+   std::string key;Id actor;uint64_t expires;size_t size;
+   if(!(in>>key>>actor>>expires>>size)||!size||size>remaining||parsed.reservations_.count(key))return false;
+   remaining-=size;
+   std::vector<uint32_t> ids(size);
+   for(auto& id:ids)if(!(in>>id))return false;
+   if(!parsed.reserve_weapons(actor,key,expires,ids))return false;
+  }
+ }
+ weapons_=std::move(parsed.weapons_);
+ reservations_=std::move(parsed.reservations_);locked_=std::move(parsed.locked_);
+ return true;
 }
 void EconomyConfig::register_primary(){
  if(!plans.empty()||!enabled())return;
@@ -291,7 +364,7 @@ bool Ledger::read(std::istream& in,const EconomyConfig& c,uint64_t tick){
   }
  }
  for(const auto& [id,w]:weapons_)if(id>=d.serial_||d.lots_.count(id)||!d.wallets_.count(w.owner))return false;
- d.weapons_=weapons_;
+ d.weapons_=weapons_;d.reservations_=reservations_;d.locked_=locked_;
  *this=std::move(d);return true;
 }
 }

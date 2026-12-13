@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T5.1: skill cycle + callback-mode completion + per-equipment bindings integrated at bac3563. CI 49088515286 Native/WASM diff and Android PASS; check remaining authority browser and offline gates. Remaining T5.1: original JSON save import, durable acquisition/transfer, library entry storage, host equip/cycle controls, deferred stage completion. Preserve T2, rig, legacy saves; no M6."
+  "next": "SHARED-001/T5.1: CI 49088515286 all eight jobs PASS. Verify owned durable reservations in Native/WASM and platform CI. Remaining T5.1: original JSON save import, durable acquisition/transfer, library entry storage, host equip/cycle controls, deferred stage completion. Preserve T2, rig, legacy saves; no M6."
 }

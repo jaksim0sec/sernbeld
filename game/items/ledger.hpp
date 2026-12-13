@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <istream>
 #include <map>
+#include <set>
 #include <ostream>
 #include <vector>
 #include <string>
@@ -53,6 +54,9 @@ class Ledger {
  std::map<Id,unsigned> wallets_;
  std::map<uint32_t,Lot> lots_;
  std::map<uint32_t,DurableWeapon> weapons_;
+ struct Reservation {Id actor;uint64_t expires;std::vector<uint32_t> ids;};
+ std::map<std::string,Reservation> reservations_;
+ std::set<uint32_t> locked_;
  std::map<Id,Harvest> harvests_;
  Id primary_=0;unsigned item_count_=3;bool extended_=false;
  std::map<Id,ProductionJob> jobs_;
@@ -76,11 +80,14 @@ public:
  const DurableWeapon* equipped_weapon(Id owner,unsigned slot)const;
  // Trusted import/world creation. Player equip requests only select owned IDs.
  uint32_t register_weapon(DurableWeapon);
+ bool reserve_weapons(Id actor,const std::string& key,uint64_t expires,const std::vector<uint32_t>& records);
+ bool release_weapons(const std::string& key);
+ unsigned release_expired_weapons(uint64_t now,unsigned limit);
  bool equip_weapon(Id owner,uint32_t record,unsigned slot);
  bool equip_single_weapon(Id owner,const std::string& definition);
  bool unequip_weapon(Id owner,const std::string& definition);
  void write_weapons(std::ostream&)const;
- bool read_weapons(std::istream&);
+ bool read_weapons(std::istream&,bool reserved=false);
  const auto& harvests()const{return harvests_;}
  uint64_t job()const{return job(primary_).start;}
  unsigned stage()const{return job(primary_).stage;}

@@ -105,5 +105,46 @@ for(const [reach,power] of [[actual.stats.reach,actual.stats.dmg],[0,actual.stat
   assert(health.health()<100);gearVectors.push(String(q(100-health.health())));
  }
 }
+// Original owned-item allocations. Use a fresh source save with the same
+// unique records as the numeric vectors, including one worn-out duplicate.
+{
+ const root={data:structuredClone(save.data),write:()=>true};
+ const reload=()=>{root.data=structuredClone(root.data);const rt=createItemRuntime(root,()=>defs);rt.initialize();return rt};
+ let rt=reload();
+ assert(rt.unequipDefinition('training_wand').ok);
+ const actorId=rt.player;
+ const plan=id=>rt.planSupply({actorId,selector:{definitionId:id,maximumWear:99},quantity:1}).allocations[0];
+ const wandPlan=plan('training_wand'),bowPlan=plan('training_bow');
+ assert.equal(wandPlan.recordId,a);assert.equal(bowPlan.recordId,bow);
+ const ids=[null,a,bow],rows=[];
+ function step(command,result,expected){
+  assert.equal(result.ok,expected,command);
+  const hand=slot=>ids.indexOf(rt.equipped(slot)?.id??null);
+  rows.push([command,+result.ok,hand('right'),hand('left')].join(' '));
+ }
+ const reserve=(key,end,mask,expected)=>step('R '+key+' '+end+' '+mask,
+  rt.reserve({operationId:key,actorId,expiresAt:end,allocations:[wandPlan,bowPlan].filter((_,i)=>mask&(1<<i))}),expected);
+ const equip=(ok)=>step('E',rt.equip(actorId,a,'right'),ok);
+ const single=ok=>step('S',rt.equipSingleDefinition('training_wand'),ok);
+ const expire=(tick,limit,count)=>{
+  const r=rt.releaseExpiredReservations(tick,limit);assert.equal(r.released.length,count);
+  step('X '+tick+' '+limit+' '+count,r,true);
+ };
+ reserve('order.a',1,1,true);reserve('order.a',1,1,true);
+ reserve('order.a',2,1,false);reserve('order.b',1,3,false);
+ rt=reload();equip(false);single(false);
+ step('B',rt.equip(actorId,bow,'left'),true);
+ reserve('order.b',1,2,false);
+ expire(1,32,0);single(false);expire(2,32,1);single(true);
+ step('U',rt.unequipDefinition('training_wand'),true);
+ reserve('order.b',3,3,true);rt=reload();equip(false);
+ step('B',rt.equip(actorId,bow,'left'),false);
+ for(let i=0;i<2;i++)step('L order.b',rt.release('order.b'),true);
+ reserve('order.z',3,2,true);reserve('order.a',3,1,true);
+ expire(4,1,1);equip(true);step('B',rt.equip(actorId,bow,'left'),false);
+ expire(4,1,1);step('B',rt.equip(actorId,bow,'left'),true);single(true);
+ gearVectors.push(rows.length,...rows);
+ console.log('PASS source owned reservations',rows.length,'steps',rows.slice(4,6));
+}
 writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-weapon-vectors.txt',import.meta.url),gearVectors.join('\n')+'\n');
 console.log('PASS source durable weapon instances / owned equipment / real resolver miss and skipped release');

@@ -737,6 +737,62 @@ int main(int argc,char** argv) {
                     CHECK(hit.encounter().health==hp-damage);
                 }
             }
+            // Replay the original allocation script. A round trip after
+            // every command also forces subsequent operations through restore.
+            {
+                Session inventory(calm,42,91),checkpoint(calm,0,0);
+                auto foreign=inventory.register_weapon(records[0]);
+                auto wand=inventory.register_weapon(records[1]);
+                CHECK(inventory.register_weapon(records[2]));
+                auto bow=inventory.register_weapon(records[3]);
+                CHECK(foreign&&wand&&bow);
+                const auto before=inventory.save();
+                CHECK(!inventory.reserve_weapons(player_id,"bad.owner",1,{wand,foreign}));
+                CHECK(!inventory.reserve_weapons(player_id,"bad.duplicate",1,{wand,wand}));
+                CHECK(!inventory.reserve_weapons(player_id,"bad..id",1,{wand})&&inventory.save()==before);
+                unsigned steps;CHECK(bool(gears>>steps)&&steps==26);
+                for(unsigned i=0;i<steps;++i){
+                    char op;CHECK(bool(gears>>op));
+                    const auto prior=inventory.save();bool result=false;
+                    if(op=='R'){
+                        std::string key;unsigned expires,mask;CHECK(bool(gears>>key>>expires>>mask));
+                        std::vector<uint32_t> batch;
+                        if(mask&1)batch.push_back(wand);
+                        if(mask&2)batch.push_back(bow);
+                        result=inventory.reserve_weapons(player_id,key,expires,batch);
+                    }else if(op=='L'){
+                        std::string key;CHECK(bool(gears>>key));result=inventory.release_weapons(key);
+                    }else if(op=='X'){
+                        unsigned now,limit,count;CHECK(bool(gears>>now>>limit>>count));
+                        while(inventory.tick()<now)CHECK(inventory.step({player_id,inventory.tick(),0,0,false})==Result::accepted);
+                        CHECK(inventory.tick()==now&&inventory.release_expired_weapons(limit)==count);result=true;
+                    }else if(op=='E')result=inventory.equip_weapon(player_id,inventory.tick(),wand,1);
+                    else if(op=='B')result=inventory.equip_weapon(player_id,inventory.tick(),bow,2);
+                    else if(op=='S')result=inventory.equip_single_weapon(player_id,inventory.tick(),"training_wand");
+                    else if(op=='U')result=inventory.unequip_weapon(player_id,inventory.tick(),"training_wand");
+                    else CHECK(false);
+                    bool accepted;unsigned right,left;CHECK(bool(gears>>accepted>>right>>left));
+                    auto hand=[&](unsigned slot){
+                        const auto* w=inventory.ledger().equipped_weapon(player_id,slot);
+                        return !w?0u:w->id==wand?1u:w->id==bow?2u:3u;
+                    };
+                    if(result!=accepted||hand(1)!=right||hand(2)!=left){
+                        std::cerr<<"Reservation divergence at "<<i<<" "<<op<<"\n";return 1;
+                    }
+                    const auto snapshot=inventory.save();
+                    if(!result||i==1)CHECK(snapshot==prior);
+                    CHECK(checkpoint.restore(snapshot)&&checkpoint.save()==snapshot);
+                    if(i==0){
+                        const auto pos=snapshot.find("order.a ");CHECK(pos!=std::string::npos);
+                        auto corrupt=snapshot;
+                        corrupt.replace(pos,corrupt.find('\n',pos)-pos,"order.a "+std::to_string(player_id)+" 1 1 "+std::to_string(foreign));
+                        CHECK(!checkpoint.restore(corrupt)&&checkpoint.save()==snapshot);
+                    }
+                    CHECK(inventory.restore(snapshot));
+                }
+                CHECK(inventory.save().find("SBWEAPONS1 ")!=std::string::npos);
+                std::cout<<"PASS source owned reservations / atomic equipment / expiry / save replay\n";
+            }
             gears>>std::ws;CHECK(gears.eof());
             std::cout<<"PASS source durable weapon ownership / instance stats / paid release / save replay\n";
         }

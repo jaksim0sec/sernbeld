@@ -90,6 +90,12 @@ public:
     const Ledger& ledger()const{return ledger_;}
     // Durable items are created only by trusted world/import systems.
     uint32_t register_weapon(DurableWeapon w){return scene_.economy.persistent()&&!encounter_.player_start?ledger_.register_weapon(std::move(w)):0;}
+    // Trusted owned allocations only. Expiry is explicit, after the due tick.
+    bool reserve_weapons(Id actor,const std::string& key,uint64_t expires,const std::vector<uint32_t>& records){
+        return scene_.economy.persistent()&&ledger_.reserve_weapons(actor,key,expires,records);
+    }
+    bool release_weapons(const std::string& key){return ledger_.release_weapons(key);}
+    unsigned release_expired_weapons(unsigned limit=32){return ledger_.release_expired_weapons(tick_,limit);}
     bool equip_weapon(Id actor,uint64_t tick,uint32_t record,unsigned slot){return actor==player_id&&tick==tick_&&ledger_.equip_weapon(actor,record,slot);}
     bool equip_single_weapon(Id actor,uint64_t tick,const std::string& definition){return actor==player_id&&tick==tick_&&ledger_.equip_single_weapon(actor,definition);}
     bool unequip_weapon(Id actor,uint64_t tick,const std::string& definition){return actor==player_id&&tick==tick_&&ledger_.unequip_weapon(actor,definition);}
