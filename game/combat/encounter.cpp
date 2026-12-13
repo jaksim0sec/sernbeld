@@ -118,6 +118,9 @@ bool encounter_contact_active(const EncounterActorDefinition& d,std::uint64_t el
 }
 bool EncounterEnemyState::valid(const EncounterActorDefinition& d,std::uint64_t tick)const{
     if(has_pose_heading()&&(!enemy_start||std::abs(std::hypot(double(pose_heading_x),double(pose_heading_z))-1000000.)>1.))return false;
+    if(gait&&(!gait->age||!gait->valid(tick)))return false;
+    if(gait_entry&&(!gait||!enemy_start||enemy_start-1>tick||!gait_entry->valid(tick)||gait_entry->age>=gait->age||
+        gait->age-gait_entry->age-1!=tick-(enemy_start-1)))return false;
     bool phase=!enemy_resolved;
     if(enemy_start&&enemy_start-1<=tick){
         const auto elapsed=tick-(enemy_start-1);
@@ -610,7 +613,16 @@ void Session::encounter_tick(){
         const auto& def=*d.definition(id);auto& s=*mutable_enemy_state(id);
         const auto* raw=encounter_enemy(id);if(!raw)continue;Entity enemy=*raw;
         if(!enemy.alive||!vitals_.alive()){s.enemy_start=0;s.enemy_resolved=false;s.clear_pose_heading();continue;}
+        const bool track_gait=id==encounter_actor&&d.others.empty()&&!d.pose_root.empty();
+        const auto animate=[&](double speed,double heading,bool turning,bool guard){
+            if(!track_gait)return;
+            if(!s.gait)s.gait.emplace();
+            s.gait->advance(speed,heading,turning,guard);
+        };
         if(s.enemy_start){
+            // Source active actions decay the prior gait at zero steering
+            // speed, independently of authored root displacement.
+            animate(0,0,false,false);
             const auto elapsed=tick_-(s.enemy_start-1);
             const auto previous_enemy=enemy;
             enemy=apply_pose_root(scene_,enemy,*player,def,s,elapsed);
@@ -628,11 +640,17 @@ void Session::encounter_tick(){
             if(elapsed>=def.duration){s.enemy_start=0;s.enemy_resolved=false;s.clear_pose_heading();s.enemy_ready=tick_+std::min<std::uint64_t>(def.cooldown,UINT64_MAX-tick_);}
             continue;
         }
-        if(player->x<d.minx||player->x>d.maxx||player->z<d.minz||player->z>d.maxz)continue;
+        if(player->x<d.minx||player->x>d.maxx||player->z<d.minz||player->z>d.maxz){animate(0,0,false,false);continue;}
         const auto dist=horizontal(*player,enemy);
+        const double heading=dist>30?std::atan2(double(player->x)-enemy.x,double(player->z)-enemy.z):s.gait?EncounterGait::value(s.gait->yaw):-EncounterGait::pi/2;
         if(dist<=def.range){
             if(tick_>=s.enemy_ready&&in_melee(scene_,*player,enemy,def.range,def.height)){
                 s.enemy_start=tick_+1;s.enemy_resolved=false;s.clear_pose_heading();
+                // Original active.from captures the prior update before
+                // this frame advances the actor animation. Preserve the
+                // dynamic inputs; the fixed reference geometry is not yet
+                // replaced by an evaluated skeletal pose.
+                if(track_gait&&s.gait)s.gait_entry=s.gait;
                 if(!d.pose_contact.empty()){
                     // The source freezes actor yaw while an action is active.
                     // The bounded encounter currently faces the target at admission.
@@ -640,23 +658,26 @@ void Session::encounter_tick(){
                     s.pose_heading_z=dist>0?std::lround((player->z-enemy.z)*1000000./dist):1000000;
                 }
             }
+            animate(0,heading,true,!s.enemy_start);
             continue;
         }
         const double travel=std::min(double(def.speed)/tick_hz,dist-def.range*.90);
         Entity next=enemy;
         next.x+=std::lround((player->x-enemy.x)*travel/dist);next.z+=std::lround((player->z-enemy.z)*travel/dist);
-        if(next.x<d.minx||next.x>d.maxx||next.z<d.minz||next.z>d.maxz)continue;
+        if(next.x<d.minx||next.x>d.maxx||next.z<d.minz||next.z>d.maxz){animate(0,heading,true,false);continue;}
         const auto h=terrain_at(scene_,next.x/1000.,next.z/1000.);
-        if(h.height<.12||std::hypot(h.gx,h.gz)>.28||std::abs(h.height-enemy.y/1000.)>.12)continue;
+        if(h.height<.12||std::hypot(h.gx,h.gz)>.28||std::abs(h.height-enemy.y/1000.)>.12){animate(0,heading,true,false);continue;}
         next.y=std::lround(h.height*1000);
-        if(!visible(scene_,point(enemy,.55),point(next,.55)))continue;
+        if(!visible(scene_,point(enemy,.55),point(next,.55))){animate(0,heading,true,false);continue;}
         bool blocked=false;
         for(Id peer=encounter_actor;peer<d.roster_end();++peer)if(peer!=id){
             const auto* other=encounter_enemy(peer);if(!other||!other->alive)continue;
             const auto limit=def.radius+d.definition(peer)->radius+140;
             if(horizontal(next,*other)<limit&&horizontal(next,*other)<horizontal(enemy,*other)&&std::abs(next.y-other->y)<std::max(def.height,d.definition(peer)->height)){blocked=true;break;}
         }
-        if(!blocked&&(next.x!=enemy.x||next.z!=enemy.z||next.y!=enemy.y))mark(next);
+        const bool moved=!blocked&&(next.x!=enemy.x||next.z!=enemy.z||next.y!=enemy.y);
+        if(moved)mark(next);
+        animate(moved?travel*tick_hz/1000.:0,heading,true,false);
     }
 }
 }

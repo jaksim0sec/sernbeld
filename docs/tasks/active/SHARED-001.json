@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T5.2: host recovery verified at 0dcb2ae, CI 49171695704 8/8 and portable 49171695694 PASS. Implement deterministic live pre-admission pose/previous edge capture from source gait, turn and stance state, current terrain joint solve and shared authoritative contact/render evaluation; compare distinct actual approach/guard/turn histories, Native/WASM canonical replay and old-save migration, actual Web/Android. Do not add fixed entry samples. Preserve T5.1 allocation, T2, rig, old saves and mandatory gates; no M6."
+  "next": "SHARED-001/T5.2: verify the new live gait clock / prior-frame admission input checkpoint with mandatory source oracle, Native/WASM and actual hosts; fix actual failures. Then evaluate actual source gait/stance and pre-cast bone transforms/previous mounted edge from captured state, dynamic terrain joint IK and shared host pose; no fixed entry samples. Preserve T5.1 allocation, T2, rig, prior saves and all mandatory gates; no M6."
 }

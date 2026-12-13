@@ -5,7 +5,7 @@ import {createSkeletonRig} from '../../src/entities/character/skeleton-rig.js';
 import {createReferenceSampler} from '../../src/entities/character/claude-motion-reference.js';
 import {applyGestureTargets,captureGesturePose,blendGesturePose} from '../../src/entities/character/gesture-retarget.js';
 import {groundLegDistance,solveGroundHinge} from '../../src/entities/character/studio-integration.js';
-import {mountWeapon,guideSurfacePole} from '../../src/entities/character/avatar-motion.js';
+import {mountWeapon,guideSurfacePole,gaitPhaseStep} from '../../src/entities/character/avatar-motion.js';
 import {serneldWeaponAssets} from '../../src/core/serneld-content.js';
 import {motionContactWindow} from '../../src/core/combat-actions.js';
 import {createCombatResolver,createCombatHealth} from '../../src/core/combat-resolver.js';
@@ -256,6 +256,33 @@ console.log('PASS source skeletal rigid-mesh pose export',entries.length,frames,
  const fullMeta={...meta,sourcePoseContact:{profile:'source-field-full-body-flat-v1',start,end,edgeRows:fullEdges,rootRows:fullRoot,sourceHashes:[source,weapon,motionSource,stanceSource,studioSource,labSource].map(p=>hash(read(p)))}};
  delete fullMeta.identity;
  const previousFullIdentity=hash(JSON.stringify(fullMeta)),fullOut=new URL('../encounter-pose-full/',out);mkdirSync(fullOut,{recursive:true});
+ // Execute the source clock closures under multiple live input histories.
+ // Stub only visual sinks; the original turn, speed and animate arithmetic
+ // runs unchanged. This is a clock oracle, not a new baked entry pose.
+ const rigCode=read('src/entities/character/skeleton-rig.js').toString();
+ const wrapCode=labCode.match(/const wrap=angle=>[^;]+;/)?.[0];
+ const speedCode=labCode.match(/visibleSpeed\+=\(speed-visibleSpeed\)\*\(1-Math\.exp\(-12\*dt\)\);/)?.[0];
+ assert(wrapCode&&speedCode);
+ const turnCode=section(labCode,' function turn(',' function canEngage(');
+ const animateCode=section(rigCode,'  animate(dt,t,{gazeYaw=0}={}){','  dispose(){');
+ const sourceClock=new Function('gaitPhaseStep',
+   'let phase=0,moving=0,look=0,ribLook=0,yaw=-Math.PI/2,visibleSpeed=0;'+wrapCode+turnCode+
+   'const actor={speed:0,grip(){}};const sides=["left","right"],clearReassembly=()=>{},pose=()=>{},supportFeet=()=>{};const methods={'+animateCode+'};'+
+   'return (speed,heading,turning,t)=>{const dt=1/60;let gazeYaw=0;if(turning){turn(heading,dt);gazeYaw=wrap(heading-yaw);}'+speedCode+
+   'actor.speed=visibleSpeed;methods.animate(dt,t,{gazeYaw});return [visibleSpeed,moving,phase,look,ribLook,yaw];};');
+ const histories=[[],[],[],[]];
+ for(let k=0;k<histories.length;k++){
+  const tick=sourceClock(gaitPhaseStep);
+  for(let i=0;i<180;i++){
+   const speed=k===0?0:k===1?(i<80?1.55:0):k===2?(i%60<35?2.4:.3):(i<30?4.5:i<95?1.1:0);
+   const heading=k===0?-.4:k===1?1.7:k===2?(i<90?2.3:-2):(i<65?-.8:1.2);
+   const turning=i<140,guard=turning&&speed<.5;
+   histories[k].push([speed,heading,+turning,+guard,...tick(speed,heading,turning,(i+1)/60)]);
+  }
+ }
+ assert(new Set(histories.map(rows=>rows.at(-1)[6])).size===histories.length);
+ writeFileSync(new URL('gait-oracle.txt',fullOut),histories.length+'\n'+histories.map(rows=>rows.length+'\n'+rows.map(row=>row.join(' ')).join('\n')).join('\n')+'\n');
+ console.log('PASS original live gait/turn clock oracle',histories.reduce((n,rows)=>n+rows.length,0));
  const previousFullScene=legacyScene.replace(meta.identity,previousFullIdentity)+'SBPOSECONTACT2 '+fullEdges.length+'\n'+fullEdges.map(r=>r.join(' ')).join('\n')+'\n'+fullRoot.length+'\n'+fullRoot.map(r=>r.join(' ')).join('\n')+'\n';
  // Keep the old identity reconstructible for a canonical save migration.
  fullMeta.sourcePoseSupport={profile:'source-sole-minimum-v1',previousFullIdentity,supportRows};

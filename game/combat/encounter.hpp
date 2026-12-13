@@ -1,6 +1,8 @@
 #pragma once
 #include "game/contracts/authority.hpp"
 #include "game/combat/skill_plan.hpp"
+#include "game/character/encounter_gait.hpp"
+#include <optional>
 #include <cstdint>
 #include <array>
 #include <string>
@@ -49,8 +51,11 @@ struct EncounterEnemyState {
     // Optional committed orientation for the sampled source pose scene.
     // Zero pair retains the pre-heading checkpoint behavior.
     std::int32_t pose_heading_x=0,pose_heading_z=0;
+    // Live source clock and prior-update admission inputs. Old checkpoints
+    // without these inputs remain readable; no invented pre-cast history.
+    std::optional<EncounterGait> gait,gait_entry;
     bool has_pose_heading()const{return pose_heading_x||pose_heading_z;}
-    void clear_pose_heading(){pose_heading_x=pose_heading_z=0;}
+    void clear_pose_heading(){pose_heading_x=pose_heading_z=0;gait_entry.reset();}
     bool valid(const EncounterActorDefinition&,std::uint64_t tick)const;
 };
 struct CastWeapon {

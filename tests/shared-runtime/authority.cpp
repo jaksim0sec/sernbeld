@@ -595,6 +595,25 @@ int main(int argc,char** argv) {
         Scene field;std::ifstream fs(path+"scene.txt"),fg(path+"world.glb",std::ios::binary);
         CHECK(read_scene(fs,field)&&validate_glb(fg,field.asset_bytes));
         const auto& d=field.encounter;CHECK(d.pose_contact.size()==23&&d.pose_root.size()==45&&d.pose_support.size()==45);
+        std::ifstream gait_oracle(path+"gait-oracle.txt");unsigned histories;CHECK(bool(gait_oracle>>histories)&&histories==4);
+        std::array<std::int64_t,4> final_phase{};
+        for(unsigned k=0;k<histories;++k){
+            unsigned rows;CHECK(bool(gait_oracle>>rows)&&rows==180);EncounterGait gait;
+            for(unsigned i=0;i<rows;++i){
+                double speed,heading;bool turning,guard;std::array<double,6> expected;
+                CHECK(bool(gait_oracle>>speed>>heading>>turning>>guard));for(auto& v:expected)CHECK(bool(gait_oracle>>v));
+                gait.advance(speed,heading,turning,guard);CHECK(gait.age==i+1&&gait.guard==guard&&gait.valid(i+1));
+                const std::array<std::int64_t,6> actual{gait.visible,gait.moving,gait.phase,gait.look,gait.rib_look,gait.yaw};
+                for(unsigned j=0;j<actual.size();++j){
+                    auto error=EncounterGait::value(actual[j])-expected[j];
+                    if(j==2||j==5)error=EncounterGait::wrap(error);
+                    CHECK(std::abs(error)<2e-6);
+                }
+            }
+            final_phase[k]=gait.phase;
+        }
+        gait_oracle>>std::ws;CHECK(gait_oracle.eof());std::sort(final_phase.begin(),final_phase.end());
+        CHECK(std::adjacent_find(final_phase.begin(),final_phase.end())==final_phase.end());
         std::ifstream support_oracle(path+"support-oracle.txt");unsigned support_count;
         CHECK(bool(support_oracle>>support_count)&&support_count==220);
         bool changed=false;
@@ -632,7 +651,9 @@ int main(int argc,char** argv) {
         }
         oracle>>std::ws;CHECK(oracle.eof());
         Session live(field,42,91),replay(field,0,0),legacy(old_field,42,91);
+        std::optional<EncounterGait> prior_gait;
         for(unsigned i=0;i<1200&&!live.encounter().enemy_start;++i){
+            prior_gait=live.encounter().gait;
             const auto* p=live.find(player_id);const auto* e=live.encounter_enemy();
             const double dx=e->x-p->x,dz=p->z-e->z,len=std::hypot(dx,dz);
             auto axis=[&](double v){return len>0?std::int32_t(std::lround(v/len*1000)):0;};
@@ -640,7 +661,16 @@ int main(int argc,char** argv) {
             CHECK(live.step(move)==Result::accepted&&legacy.step(move)==Result::accepted);
         }
         CHECK(live.encounter().enemy_start&&live.encounter().has_pose_heading());
+        CHECK(live.encounter().gait&&live.encounter().gait->age==live.tick()&&prior_gait&&live.encounter().gait_entry&&*live.encounter().gait_entry==*prior_gait);
         auto checkpoint=live.save();CHECK(replay.restore(checkpoint)&&replay.save()==checkpoint);
+        CHECK(replay.encounter().gait_entry&&*replay.encounter().gait_entry==*prior_gait);
+        const auto gait_tag=checkpoint.find("SBPOSEGAIT1 ");CHECK(gait_tag!=std::string::npos);
+        auto old_checkpoint=checkpoint;old_checkpoint.erase(gait_tag,old_checkpoint.find('\n',gait_tag)-gait_tag+1);
+        CHECK(replay.restore(old_checkpoint)&&replay.save()==old_checkpoint&&!replay.encounter().gait&&!replay.encounter().gait_entry);
+        CHECK(replay.step({player_id,replay.tick(),0,0,false})==Result::accepted&&replay.encounter().gait&&!replay.encounter().gait_entry);
+        CHECK(replay.restore(checkpoint)&&replay.save()==checkpoint);
+        auto corrupt=checkpoint;const auto age_at=gait_tag+12;corrupt.replace(age_at,corrupt.find(' ',age_at)-age_at,std::to_string(live.tick()+1));
+        CHECK(!replay.restore(corrupt)&&replay.save()==checkpoint);
         const auto migrated=[&](std::string save){save.replace(8,old_field.content.size(),field.content); return save;};
         CHECK(replay.restore(legacy.save())&&replay.save()==migrated(legacy.save())&&replay.save()==checkpoint);
         const auto start=live.encounter().enemy_start;
@@ -658,6 +688,9 @@ int main(int argc,char** argv) {
             CHECK(live.step({player_id,live.tick(),0,0,false})==Result::accepted);
             CHECK(replay.step({player_id,replay.tick(),0,0,false})==Result::accepted&&live.save()==replay.save());
             CHECK(legacy.step({player_id,legacy.tick(),0,0,false})==Result::accepted);
+            CHECK(live.encounter().gait&&live.encounter().gait->age==live.tick());
+            if(live.encounter().enemy_start)CHECK(live.encounter().gait_entry&&*live.encounter().gait_entry==*prior_gait);
+            else CHECK(!live.encounter().gait_entry);
             const auto cur=*live.encounter_enemy();const auto age=live.tick()-(start-1);
             CHECK(age>0&&age<d.pose_root.size());
             const double len=std::hypot(double(hx),double(hz));
@@ -682,6 +715,7 @@ int main(int argc,char** argv) {
         CHECK(std::hypot(double(live.encounter_enemy()->x-initial.x),double(live.encounter_enemy()->z-initial.z))<=130.);
         std::cout<<"PASS source full-body pose root motion / actual Session checkpoint replay\n";
         std::cout<<"PASS source terrain sole correction / actual Session contact / predecessor save migration\n";
+        std::cout<<"PASS source live gait clock / prior-frame admission inputs / canonical replay\n";
     }
     // Source-world T5.2 end-to-end. Only movement and validated skill/
     // collection commands drive the encounter; no test teleport, raw damage,
