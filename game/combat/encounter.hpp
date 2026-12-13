@@ -30,6 +30,9 @@ struct EncounterDefinition : EncounterActorDefinition {
         return id==encounter_actor?static_cast<const EncounterActorDefinition*>(this):&others[id-encounter_actor-1];
     }
 };
+// Source slash fixture uses the authored active phase, not one contact tick.
+unsigned encounter_contact_end(const EncounterActorDefinition&);
+bool encounter_contact_active(const EncounterActorDefinition&,std::uint64_t elapsed);
 struct EncounterEnemyState {
     std::int32_t health=0;
     std::uint64_t enemy_start=0,enemy_ready=0;

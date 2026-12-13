@@ -3,6 +3,7 @@ import {readFileSync,writeFileSync} from 'node:fs';
 import {selectCombatTarget,DODGE,dodgeSpeed,approachDistance} from '../../src/core/combat-control.js';
 import {serneldRanks} from '../../src/core/serneld-content.js';
 import {createCombatResolver,createCombatHealth} from '../../src/core/combat-resolver.js';
+import {motionContactActive} from '../../src/core/combat-actions.js';
 const read=p=>readFileSync(new URL('../../'+p,import.meta.url),'utf8');
 const resolver=read('src/core/combat-resolver.js'),a=resolver.indexOf('const valid=p=>'),b=resolver.indexOf('// Compatibility adapter:',a);
 assert(a>=0&&b>a);
@@ -45,6 +46,28 @@ for(const [bodies,wallLimit] of [
 }
 writeFileSync(new URL('../../native/shared-runtime/build/authority-content/contact-vectors.txt',import.meta.url),rows.length+'\n'+rows.map(r=>r.join(' ')).join('\n')+'\n');
 console.log('PASS generated',rows.length,'source contact and targeting vectors');
+
+// Execute the original motion predicate and resolver across the actual
+// authored slash window, with a missed first sample and an evading target.
+const slash=JSON.parse(read('assets/motions/claude-v1/combat.json')).find(r=>r.id==='claude.combat.slash');
+const cut=slash.referencePhases.find(p=>p[3]===1);
+const ticks=Math.ceil(slash.duration*60),start=Math.ceil(cut[0]*60),end=Math.ceil(cut[1]*60);
+const motionRows=[];
+for(let i=1;i<=ticks;i++)motionRows.push([i,+motionContactActive(slash,(i-1)/60,i/60,0)]);
+const sourceBody=body(2,1,0,0,1.72,.35),entities=[{id:1,region:'fixture'},{id:2,region:'fixture'}];
+let evade=true,near=false;const sourceHealth=createCombatHealth(),targetHealth=createCombatHealth();
+const caps=new Map([[1,{...sourceHealth,team:'a'}],[2,{...targetHealth,team:'b',hurtboxes:()=>near?[sourceBody]:[],evading:()=>evade}]]);
+const registry={get:id=>entities.find(e=>e.id===id),list:()=>entities,getCapability:(id,key)=>key==='combat'?caps.get(id):key==='stats'?caps.get(id)?.stats:undefined};
+const source=createCombatResolver({registry}),cast=source.begin({sourceId:1,damage:1});
+assert(cast);const accepted=[];
+for(const [i,active] of motionRows){
+ near=i>start;evade=i<=start+1;
+ const hits=active?source.area(cast,vec(0,.85,0),2):[];
+ if(hits.length)accepted.push(i);
+}
+assert.deepEqual(accepted,[start+2]);
+writeFileSync(new URL('../../native/shared-runtime/build/authority-content/slash-window-vectors.txt',import.meta.url),[ticks,start,end,accepted[0],...motionRows.flat()].join(' ')+'\n');
+console.log('PASS actual source slash motion window / missed and evaded samples / single contact');
 
 const dodgeRows=[];
 for(let i=0;i<Math.ceil(DODGE.duration*60);i++){

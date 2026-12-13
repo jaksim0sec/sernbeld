@@ -487,6 +487,26 @@ int main(int argc,char** argv) {
             }else CHECK(false);
         }
         in>>std::ws;CHECK(in.eof());
+        std::ifstream sw(std::string(argv[1])+"/slash-window-vectors.txt");
+        if(sw){
+            unsigned duration,start,end,accepted;CHECK(bool(sw>>duration>>start>>end>>accepted));
+            EncounterActorDefinition def;def.contact=start;def.duration=duration;def.health=100;
+            CHECK(encounter_contact_end(def)==end&&accepted==start+2);
+            unsigned committed=0;EncounterEnemyState state;state.health=100;state.enemy_start=1;
+            for(unsigned i=1;i<=duration;++i){
+                unsigned tick;bool expected;CHECK(bool(sw>>tick>>expected)&&tick==i);
+                CHECK(encounter_contact_active(def,i)==expected);
+                if(!state.enemy_resolved&&encounter_contact_active(def,i)&&i>=accepted){state.enemy_resolved=true;committed=i;}
+                if(i<duration)CHECK(state.valid(def,i));
+            }
+            CHECK(committed==accepted);
+            // Old resolved-at-open checkpoint remains admissible; a new
+            // unresolved checkpoint at the same tick is also admissible.
+            state.enemy_resolved=true;CHECK(state.valid(def,start));
+            state.enemy_resolved=false;CHECK(state.valid(def,start)&&!state.valid(def,end));
+            sw>>std::ws;CHECK(sw.eof());
+            std::cout<<"PASS source slash active motion window and retry checkpoint\n";
+        }
         // Nearest contact is independent of body insertion order; multiple
         // hurtboxes for one ID do not issue duplicate contact events.
         std::vector<CombatBody> bodies{{3,{3,0,0},1.72,.35},{2,{2,0,0},1.72,.35},{2,{1.7,0,0},1.72,.35}};
@@ -2046,6 +2066,19 @@ int main(int argc,char** argv) {
             CHECK(evadeLive.step({player_id,evadeLive.tick(),0,0,false})==Result::accepted);
             CHECK(control.step({player_id,control.tick(),0,0,false})==Result::accepted);
             CHECK(control.vitals().health()<hp&&evadeLive.vitals().health()==hp&&evadeLive.dodge().evading());
+            if(encounter_contact_end(e)>e.contact){
+                CHECK(!evadeLive.encounter().enemy_resolved&&control.encounter().enemy_resolved);
+                Session restored(field,0,0);const auto mid=evadeLive.save();CHECK(restored.restore(mid)&&restored.save()==mid);
+                for(unsigned i=e.contact+1;i<=encounter_contact_end(e);++i){
+                    CHECK(evadeLive.step({player_id,evadeLive.tick(),0,0,false})==Result::accepted);
+                    CHECK(restored.step({player_id,restored.tick(),0,0,false})==Result::accepted);
+                    CHECK(evadeLive.save()==restored.save());
+                    const auto before=control.vitals().health();
+                    CHECK(control.step({player_id,control.tick(),0,0,false})==Result::accepted);
+                    CHECK(control.vitals().health()==before);
+                }
+                CHECK(evadeLive.encounter().enemy_resolved);
+            }
             std::cout<<"PASS source dodge resource / motion / immunity / exact replay\n";
         }
         // Reaction authority uses original authored durations and pure

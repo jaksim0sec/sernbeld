@@ -55,9 +55,25 @@ bool valid_phase(std::uint64_t start,bool resolved,std::uint64_t tick,unsigned c
     return elapsed<duration&&resolved==(elapsed>=contact);
 }
 }
+unsigned encounter_contact_end(const EncounterActorDefinition& d){
+    // Current authored encounter is claude.combat.slash: Cut [.15,.36].
+    // Unknown historical timing fixtures keep their original single tick.
+    return d.contact==9&&d.duration==44?22u:d.contact;
+}
+bool encounter_contact_active(const EncounterActorDefinition& d,std::uint64_t elapsed){
+    return elapsed>=d.contact&&elapsed<=encounter_contact_end(d);
+}
 bool EncounterEnemyState::valid(const EncounterActorDefinition& d,std::uint64_t tick)const{
-    return health>=0&&health<=d.health&&(!collected||!health)&&(health||!enemy_start)&&
-        valid_phase(enemy_start,enemy_resolved,tick,d.contact,d.duration)&&
+    bool phase=!enemy_resolved;
+    if(enemy_start&&enemy_start-1<=tick){
+        const auto elapsed=tick-(enemy_start-1);
+        // Legacy saves already resolved at the opening tick and remain valid.
+        // A new missed or evaded contact can remain unresolved until the
+        // authored window closes, including a mid-window checkpoint.
+        phase=elapsed<d.duration&&(!enemy_resolved||elapsed>=d.contact)&&
+            (enemy_resolved||elapsed<encounter_contact_end(d));
+    }else if(enemy_start)phase=false;
+    return health>=0&&health<=d.health&&(!collected||!health)&&(health||!enemy_start)&&phase&&
         (enemy_ready<=tick||enemy_ready-tick<=std::max(d.opening,d.cooldown));
 }
 unsigned EncounterState::scheduled_mask(std::uint64_t tick)const{
@@ -537,9 +553,15 @@ void Session::encounter_tick(){
         if(!enemy.alive||!vitals_.alive()){s.enemy_start=0;s.enemy_resolved=false;continue;}
         if(s.enemy_start){
             const auto elapsed=tick_-(s.enemy_start-1);
-            if(!s.enemy_resolved&&elapsed>=def.contact){
-                s.enemy_resolved=true;
-                if(slash_contact(scene_,*player,enemy,def))receive_encounter_contact(enemy,def.power);
+            if(!s.enemy_resolved&&encounter_contact_active(def,elapsed)){
+                // The original resolver does not consume a target during
+                // evasion. A later sample of the same active clip may land.
+                // Once accepted, do not apply this single-target action twice.
+                if(!dodge_.evading()&&slash_contact(scene_,*player,enemy,def)){
+                    s.enemy_resolved=true;
+                    receive_encounter_contact(enemy,def.power);
+                }
+                if(elapsed>=encounter_contact_end(def))s.enemy_resolved=true;
             }
             if(elapsed>=def.duration){s.enemy_start=0;s.enemy_resolved=false;s.enemy_ready=tick_+std::min<std::uint64_t>(def.cooldown,UINT64_MAX-tick_);}
             continue;

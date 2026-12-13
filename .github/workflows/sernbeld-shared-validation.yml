@@ -153,6 +153,7 @@ jobs:
           grep -F 'PASS source skill cycle / equipment-bound reload / release-advanced cursor / callback completion refund / save replay' native/shared-runtime/build/authority-native.txt
           grep -F 'PASS live composite skill save and stage replay' native/shared-runtime/build/authority-native.txt
           grep -F 'PASS source contact and targeting conformance' native/shared-runtime/build/authority-native.txt
+          grep -F 'PASS source slash active motion window and retry checkpoint' native/shared-runtime/build/authority-native.txt
           grep -F 'PASS original multi-actor encounter / independent defeat / two canonical rewards / replay' native/shared-runtime/build/authority-native.txt
           grep -F 'PASS source dodge resource / motion / immunity / exact replay' native/shared-runtime/build/authority-native.txt
           grep -F 'PASS source reaction priority / protected cast / blast refund / lock and replay' native/shared-runtime/build/authority-native.txt
