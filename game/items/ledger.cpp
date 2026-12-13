@@ -947,7 +947,7 @@ bool Ledger::validate_source_lots(const EconomyConfig& c)const{
  }
  for(const auto& [key,o]:source_lot_offers_)if(o.shape_known){
   std::set<uint32_t> expected;
-  for(auto id:source_stock_){const auto& l=lots_.at(id);if(l.owner==o.merchant&&l.item==o.item)expected.insert(id);}
+  for(auto id:source_stock_){auto l=lots_.find(id);if(l!=lots_.end()&&l->second.owner==o.merchant&&l->second.item==o.item)expected.insert(id);}
   if((!o.minimum_present&&o.minimum)||o.stock_order.size()!=expected.size())return false;
   for(auto id:o.stock_order)if(!expected.erase(id))return false;
  }
