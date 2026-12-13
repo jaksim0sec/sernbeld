@@ -75,7 +75,8 @@ Result Session::step(Move m) {
     if(m.actor!=player_id||!find(m.actor))return Result::invalid_actor;
     if(m.tick!=tick_)return Result::stale_tick;
     if(m.x < -axis_scale||m.x>axis_scale||m.z < -axis_scale||m.z>axis_scale)return Result::invalid_input;
-    if(tick_==UINT64_MAX||revision_>UINT64_MAX-(1+scene_.encounter.roster_end()-encounter_actor))return Result::limit;
+    if(tick_==UINT64_MAX||revision_>UINT64_MAX-(1+scene_.encounter.roster_end()-encounter_actor)||
+       (source_clock_&&source_game_minute()==9007199254740991ULL&&source_game_phase()==tick_hz-1))return Result::limit;
     Entity p=*find(m.actor);
     advance_player(m);
     p.x=millimetres(movement_.x);p.y=millimetres(movement_.y);p.z=millimetres(movement_.z);
@@ -102,6 +103,13 @@ uint64_t Session::resident_clock_tick()const{
  return (source_game_minute()%1440*tick_hz+source_game_phase()+day-480*tick_hz)%day;
 }
 ResidentView Session::target_view(const TownTarget& t)const{
+ if(source_scheduler_){
+  const auto it=source_scheduler_->jobs.find(t.id);
+  if(it!=source_scheduler_->jobs.end()){
+   const auto& j=it->second;
+   return {j.point[0],j.point[1],j.point[2],0,0,j.kind?2u:1u,true};
+  }
+ }
  const auto& c=scene_.economy;const auto j=ledger_.job(t.id);
  if(!j.start)return resident_at(scene_,t,resident_clock_tick());
  const auto& p=c.plans[j.plan];const auto elapsed=tick_-j.start;
@@ -114,7 +122,85 @@ ResidentView Session::target_view(const TownTarget& t)const{
  const double x=(a[0]+(b[0]-a[0])*u)/1000.,z=(a[2]+(b[2]-a[2])*u)/1000.,sign=j.stage?-1.:1.;
  return {x,terrain_at(scene_,x,z).height,z,(b[0]-a[0])*2.25*sign/len,(b[2]-a[2])*2.25*sign/len,3,true};
 }
+void Session::source_scheduler_tick(){
+ if(!source_scheduler_)return;
+ auto& w=*source_scheduler_;const auto now=source_game_minute();
+ const auto& c=scene_.economy;
+ // Match source queue order: an earlier unported decision/peer work
+ // completion stops this slice, rather than fabricating later actions.
+ for(unsigned count=0;count<32;++count){
+  auto next=w.jobs.end();
+  for(auto it=w.jobs.begin();it!=w.jobs.end();++it)
+   if(next==w.jobs.end()||std::tie(it->second.due,it->second.key)<std::tie(next->second.due,next->second.key))next=it;
+  if(next==w.jobs.end()||next->second.due>now){w.world_tick=now;return;}
+  auto& j=next->second;w.world_tick=j.due;
+  if(!j.kind||j.kind==3||j.due!=now||w.next_serial>=9007199254740991ULL||j.due>=9007199254740991ULL-5)return;
+  const auto target=[&](Id id){return std::find_if(scene_.targets.begin(),scene_.targets.end(),[&](const auto& t){return t.id==id;});};
+  const auto point_near=[](const auto& p,const auto& mm){return std::hypot(std::hypot(p[0]-mm[0]/1000.,p[1]-mm[1]/1000.),p[2]-mm[2]/1000.)<=.02;};
+  const auto work=[&](Id id){
+   const auto t=target(id);if(t==scene_.targets.end())return false;
+   return resident_at(scene_,*t,resident_clock_tick()).mode==2;
+  };
+  const auto plan=std::find_if(c.plans.begin(),c.plans.end(),[&](const auto& p){
+   return p.actor==j.actor&&(p.kind==0||p.kind==3)&&(!j.merchant||p.peer==j.merchant);
+  });
+  bool ok=false;
+  if(plan!=c.plans.end()&&!plan->route.empty()){
+   if(j.kind==1){
+    SourceProduceCommand q;q.key=j.key;q.reservation=j.key;q.recipe=j.recipe_or_policy;q.actor=j.actor;
+    q.tick=j.due;q.seed=j.produce_seed;q.input=j.input;q.expected=j.expected;
+    SourceProductionReceipt receipt;
+    ok=ledger_.commit_source_produce(c,tick_,q,[&](const auto&,const auto&){
+      return work(j.actor)&&point_near(j.point,plan->route.front());
+    },receipt);
+   }else{
+    SourceReservedCommand q;q.key=j.key;q.reservation=j.key;q.policy=j.recipe_or_policy;q.actor=j.actor;
+    q.recipient=j.actor;q.tick=j.due;q.purchase=true;q.allocations.push_back({j.input,j.expected,1,j.merchant,j.price});
+    SourceReservedResult receipt;
+    auto peer=w.jobs.find(j.merchant);
+    const auto guard=[&](const auto&,const Ledger& l){
+     // Only the compiled ordinary market anchor is currently mapped;
+     // source alternate road-safe north-market / raid variants are not.
+     const auto flag=[&](const char* k){const auto it=w.signals.find(k);return it!=w.signals.end()&&it->second;};
+     if(flag("serneld_raid")||(flag("serneld_road_safe")&&j.due%1440>=660&&j.due%1440<1080)||
+        peer==w.jobs.end()||peer->second.kind!=3||peer->second.place!="market"||
+        peer->second.due<j.due||!work(j.actor)||!work(j.merchant)||
+        !point_near(j.point,plan->route.back())||l.quantity(j.actor,plan->input)||l.quantity(j.actor,plan->output))return false;
+     const auto t=target(j.merchant);if(t==scene_.targets.end())return false;
+     if(!point_near(peer->second.point,std::array<int32_t,3>{t->x,t->y,t->z}))return false;
+     const auto& p=peer->second.point;
+     const double distance=std::hypot(std::hypot(p[0]-j.point[0],p[1]-j.point[1]),p[2]-j.point[2]);
+     if(distance<1||distance>4)return false;
+     const auto id=l.source_record(j.input);const auto lot=l.lots().find(id);
+     if(lot==l.lots().end()||lot->second.item!=plan->input)return false;
+     // The compiled source route guarantees arrival; the current authority
+     // still rechecks handoff visibility rather than trusting a saved quote.
+     Point3 from{j.point[0],j.point[1]+1.4,j.point[2]},dir{p[0]-j.point[0],p[1]-j.point[1],p[2]-j.point[2]};
+     for(auto& x:dir)x/=distance;
+     return camera_ray(scene_,from,dir,distance)>=distance-.05;
+    };
+    ok=ledger_.commit_source_reserved(c,tick_,q,guard,receipt);
+    if(ok){
+     auto cooperate=[&](SourceNpcJob& n){
+      if(!n.cooperation_tick||j.due-*n.cooperation_tick>=60){
+       n.affinity=std::clamp(n.affinity+1.,0.,20.);n.cooperation_tick=j.due;
+      }
+     };
+     cooperate(j);cooperate(peer->second);
+    }
+   }
+  }
+  if(!ok)ledger_.release_weapons(j.key);
+  const auto elapsed=j.due-j.need_tick;
+  j.duty=std::clamp(j.duty+.13*elapsed,0.,100.);j.fatigue=std::clamp(j.fatigue+.09*elapsed,0.,100.);j.need_tick=j.due;
+  j.last_key=j.key;j.last_action=j.action;j.last_tick=j.due;j.last_ok=ok;j.last_reason=ok?"":"unavailable";
+  j.backoff=ok?0:j.due+5;
+  j.key="npcjob:"+std::to_string(w.next_serial++);++j.due;j.start=0;j.kind=0;
+  j.action.clear();j.place.clear();j.recipe_or_policy.clear();j.input.clear();j.expected.clear();j.produce_seed=0;j.merchant=0;j.price=0;
+ }
+}
 void Session::economy_tick(){
+ source_scheduler_tick();
  const auto& c=scene_.economy;
  const auto target=[&](Id id)->const TownTarget&{return *std::find_if(scene_.targets.begin(),scene_.targets.end(),[&](const auto& t){return t.id==id;});};
  const auto near=[](const ResidentView& v,const auto& point,double radius){return v.mode==2&&std::hypot(v.x-point[0]/1000.,v.z-point[2]/1000.)<=radius;};
@@ -132,7 +218,7 @@ void Session::economy_tick(){
  if(source_game_phase())return;
  constexpr uint64_t day=1440*60;const auto now=(resident_clock_tick()%day+480*60)%day;
  for(unsigned i=0;i<c.plans.size();++i){
-  const auto& p=c.plans[i];if(ledger_.job(p.actor).start)continue;
+  const auto& p=c.plans[i];if(ledger_.job(p.actor).start||(source_scheduler_&&(source_scheduler_->jobs.count(p.actor)||(p.peer&&source_scheduler_->jobs.count(p.peer)))))continue;
   if(!near(resident_at(scene_,target(p.actor),resident_clock_tick()),p.route.front(),.01))continue;
   if(p.peer&&!near(target_view(target(p.peer)),p.route.back(),4.))continue;
   bool fits=true;for(const auto& schedule:scene_.schedules)if(schedule.id==p.actor||schedule.id==p.peer){

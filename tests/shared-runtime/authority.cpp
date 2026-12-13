@@ -1254,6 +1254,50 @@ int main(int argc,char** argv) {
                     CHECK(rejected==2);
                     std::cout<<"PASS source JSON absolute logical clock / resident phase / acquisition metadata replay\n";
                 }
+                if(std::ifstream source_json(std::string(argv[1])+"/source-scheduler-json.txt");source_json.good()){
+                    std::string source;CHECK(bool(std::getline(source_json,source)));
+                    Session imported(town,42,91),replayed(town,0,0);
+                    CHECK(imported.import_source_profile_and_weapons_json(source));
+                    const auto worker=town.economy.worker,vendor=town.economy.vendor;
+                    CHECK(imported.source_game_minute()==1980&&imported.source_scheduler()->world_tick==1980);
+                    CHECK(imported.source_scheduler()->jobs.at(worker).key=="npcjob:2"&&imported.source_scheduler()->jobs.at(worker).due==1992);
+                    CHECK(imported.source_scheduler()->signals.at("serneld_road_safe")==0);
+                    const auto saved=imported.save();CHECK(saved.find("SBSOURCEWORLD1 ")!=std::string::npos);
+                    CHECK(replayed.restore(saved)&&replayed.save()==saved);
+                    for(uint64_t i=0;i<12*60;++i){
+                        CHECK(imported.step({player_id,i,0,0,false})==Result::accepted);
+                        CHECK(replayed.step({player_id,i,0,0,false})==Result::accepted);
+                        if(i==359){const auto midway=imported.save();CHECK(replayed.restore(midway)&&replayed.save()==midway);}
+                        if(i==12*60-2)CHECK(imported.ledger().quantity(worker,3)==0);
+                    }
+                    CHECK(imported.ledger().quantity(worker,3)==1&&imported.ledger().lots().at(2).quality==73&&imported.ledger().produced(worker)==1);
+                    const auto& completed=imported.source_scheduler()->jobs.at(worker);
+                    CHECK(completed.kind==0&&completed.key=="npcjob:3"&&completed.last_key=="npcjob:2"&&completed.last_ok&&completed.due==1993);
+                    CHECK(imported.source_scheduler()->world_tick==1992&&imported.source_scheduler()->next_serial==4&&imported.save()==replayed.save());
+                    const auto after=imported.save();CHECK(replayed.restore(after)&&replayed.save()==after);
+                    for(unsigned i=0;i<2;++i){
+                        CHECK(bool(std::getline(source_json,source)));
+                        Session fresh(town,42,91);const auto before=fresh.save();
+                        CHECK(!fresh.import_source_profile_and_weapons_json(source)&&fresh.save()==before);
+                    }
+                    CHECK(bool(std::getline(source_json,source)));
+                    Session buying(town,42,91),again(town,0,0);
+                    CHECK(buying.import_source_profile_and_weapons_json(source));
+                    CHECK(buying.source_scheduler()->jobs.at(worker).key=="npcjob:4"&&buying.source_scheduler()->jobs.at(vendor).key=="npcjob:2");
+                    CHECK(again.restore(buying.save())&&again.save()==buying.save());
+                    for(uint64_t i=0;i<60;++i){
+                        CHECK(buying.step({player_id,i,0,0,false})==Result::accepted);
+                        CHECK(again.step({player_id,i,0,0,false})==Result::accepted);
+                    }
+                    CHECK(buying.ledger().balance(worker)==0&&buying.ledger().balance(vendor)==104&&buying.ledger().quantity(worker,1)==1);
+                    CHECK(buying.ledger().source_reserved_receipts().size()==1&&buying.ledger().source_reserved_receipts()[0].command.key=="npcjob:4");
+                    const auto& settled=buying.source_scheduler()->jobs.at(worker);const auto& peer=buying.source_scheduler()->jobs.at(vendor);
+                    CHECK(settled.kind==0&&settled.key=="npcjob:5"&&settled.last_ok&&settled.affinity==1&&peer.affinity==1);
+                    CHECK(settled.cooperation_tick==1981&&peer.cooperation_tick==1981&&buying.save()==again.save());
+                    const auto after_buy=buying.save();CHECK(again.restore(after_buy)&&again.save()==after_buy);
+                    CHECK(!std::getline(source_json,source));
+                    std::cout<<"PASS source JSON authored stationary NPC scheduler / logical completion / policy settlement and replay\n";
+                }
                 auto target=std::find_if(town.targets.begin(),town.targets.end(),[](const auto& t){return t.identity=="starter-smith-01";});
                 CHECK(target!=town.targets.end());const auto smith=target->id;
                 {

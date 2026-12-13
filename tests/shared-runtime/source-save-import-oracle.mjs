@@ -441,3 +441,6 @@ badTime.itemAcquiredAt.roadside_mugwort=1.25;badClock.clock.day=0;
 writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-clock-acquired-json.txt',import.meta.url),[valid,badTime,badClock].map(x=>JSON.stringify(x)).join('\n')+'\n');
 console.log('PASS original logical clock / acquired timestamp high-water metadata fixtures');
 }
+
+// Uses actual source scheduler + authored handlers over the generated town anchors.
+await import('./source-scheduler-oracle.mjs');

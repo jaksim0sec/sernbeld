@@ -23,6 +23,30 @@ class Session {
     std::optional<SourceWorldClock> source_clock_;
     std::map<std::string,uint64_t> source_acquired_;
     uint64_t resident_clock_tick()const;
+    // Bounded source scheduler checkpoint: stationary authored economic jobs
+    // and their next decision. Unported decision/travel/other jobs are not
+    // silently converted to the legacy periodic production scheduler.
+    struct SourceNpcJob {
+        Id actor=0;std::string key,action,place,recipe_or_policy,input,expected;
+        unsigned kind=0; // 0 decision, 1 produce, 2 purchase, 3 peer stationary work
+        uint64_t start=0,due=0,need_tick=0,produce_seed=0;
+        std::array<double,3> point{};
+        double duty=0,fatigue=0,affinity=0;std::optional<uint64_t> cooperation_tick;
+        Id merchant=0;unsigned price=0;
+        std::string last_key,last_action,last_reason;uint64_t last_tick=0,backoff=0;bool last_ok=false;
+    };
+    struct SourceScheduler {
+        uint64_t world_tick=0,next_serial=1,seed=0;
+        bool region_present=false;
+        std::map<std::string,unsigned> signals;
+        std::map<Id,SourceNpcJob> jobs;
+    };
+    std::optional<SourceScheduler> source_scheduler_;
+    bool import_source_scheduler_json(const std::string&);
+    bool validate_source_scheduler(bool imported)const;
+    void write_source_scheduler(std::ostream&)const;
+    bool read_source_scheduler(std::istream&);
+    void source_scheduler_tick();
     PlayerVitals vitals_;
     DodgeState dodge_;
     CombatReaction reaction_;
@@ -55,6 +79,7 @@ public:
     uint64_t source_game_minute()const;
     unsigned source_game_phase()const;
     const auto& source_acquired_at()const{return source_acquired_;}
+    const auto& source_scheduler()const{return source_scheduler_;}
     Revision revision() const {return revision_;}
     const Entity* find(Id id) const {return entities_.find(id);}
     std::vector<Entity> changes(Revision after) const {return entities_.changes(after);}
