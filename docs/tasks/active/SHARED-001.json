@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T5.1: refresh corrected owned-weapon CI 49122478126 and starter-smith JSON receipt CI 49122815902; 49122235031 failed oracle duplicate declaration, fixed 2d99181. Verify latest required Native/WASM markers and platform gates; continue general source identity/order, other holdings, wallet history, modified purchased records, acquisition metadata, reservation timebase and recoverable quarantine, then deferred/world integration. Preserve T2, rig, canonical predecessor saves and all T5 gates. No M6."
+  "next": "SHARED-001/T5.1: verify latest CI 49125593307 (quarantine) and 49125355584 (reservation clock), plus remaining browser/platform gates. 75326fb and ea4bbaf source oracle + Native/WASM step18 PASS 49124878226/49125078107; earlier emulator dependency HTTP429. Continue source-first general owner/holding/lot identity mapping, actual broader wallet/receipt/transfer history and market/scheduler reservations, acquisition metadata and original world session import. Preserve T2, rig, old canonical saves and all acceptance gates. No M6."
 }

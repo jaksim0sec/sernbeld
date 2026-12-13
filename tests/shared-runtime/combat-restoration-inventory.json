@@ -1253,7 +1253,10 @@
         "src/entities/character/training-weapons.js#quarantineWorldTestWeapons",
         "src/gameplay/gameplay.part.js#fresh",
         "src/core/shared-items.js#migrate",
-        "src/core/shared-items.js#createItemRuntime"
+        "src/core/shared-items.js#createItemRuntime",
+        "src/core/npc-movement.js#gameClockTick",
+        "src/core/shared-items.js#reserve",
+        "src/core/shared-items.js#releaseExpiredReservations"
       ],
       "originalEntry": "original saved attributes/vitals/mastery and inventory migration",
       "observable": "source JSON legacy fields and trial-weapon migrations, unknown fields/quarantine",
@@ -1264,7 +1267,7 @@
         "game/items/ledger.cpp",
         "game/application/session.hpp"
       ],
-      "wiring": "Trusted fresh Session profile + owned durable item:N records and actual starter-smith four-offer receipt/wallet subset, atomic combined rollback and existing canonical SBPROFILE1/SBVITAL1/SBWEAPONS/SBSMITH1/ledger rows. General identity, other holdings, wallet/receipt history, reservation timebase, source metadata/quarantine and full host import remain open.",
+      "wiring": "Trusted fresh Session profile, owned durable source ID/order/serial records and starter-smith receipt/wallet subset (including modified purchased instances), source owned reservation logical clock, recoverable source quarantine and one-time demo cleanup; atomic combined rollback, existing canonical rows and optional SBSMITH2/SBWEAPONIDS1/SBRESCLOCK1/SBSOURCEQUAR1. General owners, lots, wallet/receipt history, market reservations, source operation commits, acquisition metadata and full host/world import remain open.",
       "status": "PARTIAL",
       "evidence": [
         "source entry functions read; gameplay invokes weapon migrations at startup; canonical predecessor compatibility is not original JSON migration",
@@ -1272,13 +1275,17 @@
         "4279a74: pinned original JS profile and Native/WASM authority step 18 PASS 49121758700; five resource cases, canonical replay and atomic rejection.",
         "f4f18f3: actual original createItemRuntime acquisition/equip fixture and trial migration executed in isolated JS; expanded Node oracle emits JSON with owned/retired and seven refused state cases. Native/WASM candidate 49122235031 pending. No source acquisition timestamps, claims, arbitrary IDs, lots, merchant/receipt/reservation/wallet-history or quarantine migration.",
         "49122235031 authority step15 FAIL duplicate snapshot declaration; 2d99181 corrected fixture scope, actual Node oracle PASS 49122478126; corrected owned-weapon Native/WASM step 18 PASS.",
-        "630ddd5: original starter smith createFor/seedMerchant/trade/equip/reload and exact retries executed; 5 record IDs including prior player record and wallets 9/107. Added source JSON import with exact receipt and conservation validation, no canonical format changes. Expanded isolated JS oracle body PASS, 9+7 JSON cases. 49122815902 source oracle pending/not passed at observation; Native/WASM step 18 pending/not passed at observation."
+        "630ddd5: original starter smith createFor/seedMerchant/trade/equip/reload and exact retries executed; 5 record IDs including prior player record and wallets 9/107. Added source JSON import with exact receipt and conservation validation, no canonical format changes. Expanded isolated JS oracle body PASS, 9+7 JSON cases. 49122815902 source oracle pending/not passed at observation; Native/WASM step 18 pending/not passed at observation.",
+        "75326fb: changed sold instance source JS receipt replay and Native/WASM step18 PASS 49124878226; unsold stock validation and historical tag preserved. Emulator dependency HTTP429 failure.",
+        "ea4bbaf: actual legacy source IDs/order/serial allocation fixtures, original JS and Native/WASM step18 PASS 49125078107.",
+        "f173e86: original owned reservation logical-minute release fixture, exact source allocation expectations preserved; Node oracle PASS 49125355584, Native/WASM pending at observation.",
+        "125f965: recoverable quarantine and pending demo cleanup, protected live records and retired migration; full isolated source assertion body PASS, required latest CI 49125593307 pending at observation."
       ],
       "tests": [
         "tests/shared-runtime/authority.cpp",
         "tests/shared-runtime/source-save-import-oracle.mjs"
       ],
-      "execution": "PROFILE NATIVE/WASM PASS 49121758700; OWNED WEAPON CORRECTION corrected owned-weapon Native/WASM step 18 PASS 49122478126; STARTER SMITH Native/WASM step 18 pending/not passed at observation 49122815902; GENERAL IMPORT PARTIAL"
+      "execution": "PROFILE/OWNED WEAPON/STARTER SMITH AND MODIFIED SOLD/IDENTITY NATIVE-WASM PASS THROUGH 49125078107; RESERVATION NODE PASS 49125355584 NATIVE-WASM PENDING; QUARANTINE SOURCE BODY PASS 49125593307 INTEGRATION PENDING; GENERAL IMPORT PARTIAL"
     },
     {
       "id": "authority:durable-transfer",
