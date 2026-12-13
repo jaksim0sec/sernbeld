@@ -57,6 +57,9 @@ class Ledger {
  struct Reservation {Id actor;uint64_t expires;std::vector<uint32_t> ids;};
  std::map<std::string,Reservation> reservations_;
  std::set<uint32_t> locked_;
+ Id smith_=0;
+ std::array<uint32_t,4> stock_ids_{};
+ std::array<std::string,4> receipts_{};
  std::map<Id,Harvest> harvests_;
  Id primary_=0;unsigned item_count_=3;bool extended_=false;
  std::map<Id,ProductionJob> jobs_;
@@ -86,6 +89,11 @@ public:
  bool equip_weapon(Id owner,uint32_t record,unsigned slot);
  bool equip_single_weapon(Id owner,const std::string& definition);
  bool unequip_weapon(Id owner,const std::string& definition);
+ bool open_smith(Id smith);
+ const auto& smith_records()const{return stock_ids_;}
+ unsigned smith_price(uint32_t record)const;
+ bool buy_smith(Id smith,uint32_t record,unsigned price,const std::string& request);
+ bool read_smith(std::istream&,Id smith);
  void write_weapons(std::ostream&)const;
  bool read_weapons(std::istream&,bool reserved=false);
  const auto& harvests()const{return harvests_;}

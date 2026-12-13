@@ -105,8 +105,64 @@ bool Ledger::unequip_weapon(Id owner,const std::string& definition){
  for(auto& [id,w]:weapons_)if(w.owner==owner&&w.definition==definition)w.slot=0;
  ++revision_;return true;
 }
+namespace {
+// createTrainingDefinitions + seedMerchant. The pinned item oracle checks
+// price, grade, quality and instance stats for each one-off offer.
+struct TrainingOffer {const char* definition;unsigned price;int power,rate,reach;};
+constexpr TrainingOffer offers[]={
+ {"training_sword",3,720,1600,2100},{"training_greatsword",5,1200,1000,2200},
+ {"training_bow",4,600,1400,2100},{"training_wand",4,600,1400,1700}
+};
+constexpr unsigned smith_capital=100;
+}
+bool Ledger::open_smith(Id smith){
+ if(smith_)return smith_==smith;
+ if(!smith||wallets_.count(smith)||!wallets_.count(player_id))return false;
+ Ledger next=*this;
+ next.smith_=smith;next.wallets_[smith]=smith_capital;
+ for(unsigned i=0;i<next.stock_ids_.size();++i){
+  const auto& o=offers[i];
+  DurableWeapon w{0,smith,o.definition,o.power,o.rate,o.reach,0,0,50,1,0};
+  next.stock_ids_[i]=next.register_weapon(w);
+  if(!next.stock_ids_[i])return false;
+ }
+ *this=std::move(next);return true;
+}
+unsigned Ledger::smith_price(uint32_t record)const{
+ for(unsigned i=0;i<stock_ids_.size();++i)
+  if(record&&stock_ids_[i]==record&&receipts_[i].empty())return offers[i].price;
+ return 0;
+}
+bool Ledger::buy_smith(Id smith,uint32_t record,unsigned price,const std::string& request){
+ if(!smith_||smith!=smith_||!operation_id(request))return false;
+ for(unsigned i=0;i<receipts_.size();++i)
+  if(receipts_[i]==request)return stock_ids_[i]==record&&offers[i].price==price;
+ if(!price||smith_price(record)!=price||balance(player_id)<price||revision_>=UINT32_MAX-100)return false;
+ auto& w=weapons_.at(record);
+ if(w.owner!=smith||w.slot||locked_.count(record))return false;
+ const auto index=std::find(stock_ids_.begin(),stock_ids_.end(),record)-stock_ids_.begin();
+ receipts_[index]=request;w.owner=player_id;
+ wallets_.at(player_id)-=price;wallets_.at(smith)+=price;++revision_;
+ return true;
+}
+bool Ledger::read_smith(std::istream& in,Id smith){
+ if(!smith||wallets_.count(smith))return false;
+ std::set<std::string> keys;
+ for(unsigned i=0;i<stock_ids_.size();++i){
+  auto& key=receipts_[i];
+  if(!(in>>stock_ids_[i]>>key)||!stock_ids_[i])return false;
+  if(key=="-")key.clear();
+  else if(!operation_id(key)||!keys.insert(key).second)return false;
+ }
+ smith_=smith;wallets_[smith]=smith_capital;return true;
+}
 void Ledger::write_weapons(std::ostream& out)const{
  if(weapons_.empty())return;
+ if(smith_){
+  out<<"SBSMITH1 "<<smith_<<"\n";
+  for(unsigned i=0;i<stock_ids_.size();++i)
+   out<<stock_ids_[i]<<" "<<(receipts_[i].empty()?"-":receipts_[i])<<"\n";
+ }
  out<<(reservations_.empty()?"SBWEAPONS1 ":"SBWEAPONS2 ")<<weapons_.size()<<"\n";
  for(const auto& [id,w]:weapons_)out<<id<<" "<<w.owner<<" "<<w.definition<<" "<<w.power<<" "<<w.rate<<" "<<w.reach<<" "<<w.wear<<" "<<w.slot<<" "<<w.quality<<" "<<w.level<<" "<<w.grade<<"\n";
  if(reservations_.empty())return;
@@ -323,6 +379,18 @@ void Ledger::write(std::ostream& out)const{
 }
 bool Ledger::read(std::istream& in,const EconomyConfig& c,uint64_t tick){
  Ledger d(c);std::string tag;size_t n=0;
+ unsigned smith_balance=smith_capital;
+ if(smith_){
+  if(!c.enabled()||!d.wallets_.emplace(smith_,smith_capital).second)return false;
+  for(unsigned i=0;i<stock_ids_.size();++i){
+   const auto* w=weapon(stock_ids_[i]);const auto& o=offers[i];
+   const bool sold=!receipts_[i].empty();
+   if(!w||w->definition!=o.definition||w->power!=o.power||w->rate!=o.rate||w->reach!=o.reach||
+      w->quality!=50||w->grade||w->level!=1||w->wear||w->owner!=(sold?player_id:smith_)||(!sold&&w->slot))return false;
+   if(sold)smith_balance+=o.price;
+  }
+  d.smith_=smith_;d.stock_ids_=stock_ids_;d.receipts_=receipts_;
+ }
  if(!(in>>tag>>d.serial_>>d.revision_)||tag!=(d.extended_?"SBLEDGER2":"SBLEDGER1")||!d.serial_)return false;
  auto valid_job=[&](Id actor,const ProductionJob& j){
   if(j.plan>=c.plans.size()||!j.start||j.start>tick||j.stage>1)return false;
@@ -333,7 +401,7 @@ bool Ledger::read(std::istream& in,const EconomyConfig& c,uint64_t tick){
  if(!(in>>n)||n!=d.wallets_.size())return false;
  std::set<Id> seen;uint64_t total=0,expected=0;for(auto [id,v]:d.wallets_)expected+=v;
  for(size_t i=0;i<n;++i){Id id;unsigned v;if(!(in>>id>>v)||!d.wallets_.count(id)||!seen.insert(id).second||v>cap)return false;d.wallets_[id]=v;total+=v;}
- if(total!=expected)return false;
+ if(total!=expected||(smith_&&d.balance(smith_)!=smith_balance))return false;
  if(!(in>>n)||n>max_lots)return false;
  std::set<std::array<uint64_t,3>> unique;
  for(size_t i=0;i<n;++i){Lot l;if(!(in>>l.id>>l.owner>>l.item>>l.quality>>l.quantity)||!l.id||l.id>=d.serial_||!d.wallets_.count(l.owner)||l.item<1||l.item>d.item_count_||l.quality>100||!l.quantity||l.quantity>cap||!unique.insert({l.owner,l.item,l.quality}).second||!d.lots_.emplace(l.id,l).second)return false;}

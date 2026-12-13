@@ -162,5 +162,40 @@ for(const [reach,power] of [[actual.stats.reach,actual.stats.dmg],[0,actual.stat
  assert.deepEqual(releases,[5,6]);assert(runner.cancel());assert.equal(stats.current('mana'),89);
  gearVectors.push([...releases,q(stats.current('mana'))].join(' '));
 }
+// The living-world starter smith posts one of each training definition.
+// Replay real unique-record purchases, including stale and duplicate requests.
+{
+ const smith='npc:starter-smith-01';
+ const root={data:{money:16},write:()=>true};
+ let rt=createItemRuntime(root,()=>defs);rt.initialize();rt.seedMerchant(smith,'smith');
+ const offers=rt.merchantOffers(smith).filter(o=>o.definitionId.startsWith('training_'));
+ assert.equal(offers.length,4);
+ const rows=offers.map(o=>{
+  assert.equal(o.stockRecordIds.length,1);assert.equal(o.customerSellPrice,null);
+  const r=rt.holdingsFor(smith).find(h=>h.record.id===o.stockRecordIds[0]).record;
+  assert.equal(r.grade,'low');
+  return [r.definitionId,o.customerBuyPrice,q(r.stats.dmg),Math.round(r.stats.rate*1000),Math.round(r.stats.reach*1000),r.quality,r.level,r.wear].join(' ');
+ });
+ const events=[];
+ function buy(i,key,price=offers[i].customerBuyPrice){
+  const id=offers[i].stockRecordIds[0],before=rt.holdingsFor(smith).find(h=>h.record.id===id)?.record;
+  const result=rt.trade({requestId:key,actorId:rt.player,counterpartyId:smith,action:'buy',itemRecordId:id,quantity:1,expectedUnitPrice:price});
+  if(result.ok){
+   assert.equal(result.recordId,id);
+   if(before)assert.deepEqual(rt.holdingsFor(rt.player).find(h=>h.record.id===id).record,before);
+  }
+  events.push([i,key,price,+result.ok,rt.balance(),rt.balance(smith)].join(' '));
+ }
+ buy(0,'wrong',4);buy(0,'first');buy(0,'first');buy(1,'first');buy(0,'sold');
+ root.data=structuredClone(root.data);rt=createItemRuntime(root,()=>defs);rt.initialize();rt.seedMerchant(smith,'smith');
+ buy(0,'first');buy(1,'second');buy(2,'third');buy(3,'fourth');
+ assert.equal(rt.balance(),0);assert.equal(rt.balance(smith),116);
+ assert(!rt.sellDefinition(smith,'training_wand').ok);
+ const fresh=createItemRuntime({data:{money:2},write:()=>true},()=>defs);
+ fresh.initialize();fresh.seedMerchant(smith,'smith');
+ assert(!fresh.buyDefinition(smith,'training_sword').ok&&fresh.balance()===2);
+ gearVectors.push(...rows,events.length,...events);
+ console.log('PASS source starter smith unique offers / purchase receipts / no restock');
+}
 writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-weapon-vectors.txt',import.meta.url),gearVectors.join('\n')+'\n');
 console.log('PASS source durable weapon instances / owned equipment / real resolver miss and skipped release');

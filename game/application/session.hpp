@@ -92,6 +92,8 @@ public:
     void gain_player_momentum(std::int32_t amount){vitals_.add_momentum(amount);}
     Result step(Move);
     ResidentView target_view(const TownTarget& t) const;
+    bool open_smith(Id actor,uint64_t tick,Id target);
+    bool buy_smith(Id actor,uint64_t tick,Id target,uint32_t record,unsigned price,const std::string& request);
     const Ledger& ledger()const{return ledger_;}
     // Durable items are created only by trusted world/import systems.
     uint32_t register_weapon(DurableWeapon w){return scene_.economy.persistent()&&!encounter_.player_start?ledger_.register_weapon(std::move(w)):0;}

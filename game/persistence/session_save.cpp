@@ -124,6 +124,13 @@ bool Session::restore(const std::string& data) {
         if(economy_save){
             in>>std::ws;const auto pos=in.tellg();std::string tag;
             if(!(in>>tag))return false;
+            if(tag=="SBSMITH1"){
+                Id smith;if(!(in>>smith)||!scene_.economy.enabled())return false;
+                bool found=false;
+                for(const auto& t:scene_.targets)if(t.id==smith&&t.identity=="starter-smith-01")found=true;
+                if(!found||!candidate.ledger_.read_smith(in,smith)||!(in>>tag)||
+                   (tag!="SBWEAPONS1"&&tag!="SBWEAPONS2"))return false;
+            }
             if(tag=="SBWEAPONS1"||tag=="SBWEAPONS2"){
                 if(!candidate.ledger_.read_weapons(in,tag=="SBWEAPONS2"))return false;
             }

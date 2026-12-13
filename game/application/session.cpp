@@ -141,6 +141,14 @@ Id Session::nearby_gather()const{
   nearest=d;best=n.id;
  }return best;
 }
+bool Session::open_smith(Id actor,uint64_t tick,Id target){
+ const auto* t=interact(actor,tick,target);
+ return scene_.economy.enabled()&&t&&t->identity=="starter-smith-01"&&ledger_.open_smith(target);
+}
+bool Session::buy_smith(Id actor,uint64_t tick,Id target,uint32_t record,unsigned price,const std::string& request){
+ const auto* t=interact(actor,tick,target);
+ return scene_.economy.enabled()&&t&&t->identity=="starter-smith-01"&&ledger_.buy_smith(target,record,price,request);
+}
 bool Session::economy_command(Id actor,uint64_t tick,uint32_t revision,unsigned op,Id target,uint32_t lot,unsigned quantity,unsigned price){
  const auto& c=scene_.economy;
  if(!c.enabled()||actor!=player_id||tick!=tick_||revision!=ledger_.revision())return false;

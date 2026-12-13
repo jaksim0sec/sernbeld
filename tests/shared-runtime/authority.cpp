@@ -814,6 +814,67 @@ int main(int argc,char** argv) {
                 CHECK(split.save()==copy.save()&&split.vitals().mana()==remaining&&old.vitals().mana()==88*resource_unit);
                 std::cout<<"PASS source weighted mana / second release refund / legacy allocation replay\n";
             }
+            {
+                Scene town;std::ifstream ts(std::string(argv[1])+"/town/scene.txt");
+                CHECK(read_scene(ts,town)&&town.economy.player_silver==2);
+                auto target=std::find_if(town.targets.begin(),town.targets.end(),[](const auto& t){return t.identity=="starter-smith-01";});
+                CHECK(target!=town.targets.end());const auto smith=target->id;
+                {
+                    Session far(town,42,91);auto initial=far.save();
+                    CHECK(!far.open_smith(player_id,0,smith)&&far.save()==initial);
+                }
+                // Source-position fixture only. Use the real schedule,
+                // distance, visibility and collision checks for admission.
+                town.spawn_x=target->x+650;town.spawn_z=target->z;
+                {
+                    Session poor(town,42,91);
+                    CHECK(poor.open_smith(player_id,0,smith));
+                    auto initial=poor.save();
+                    CHECK(!poor.buy_smith(player_id,0,smith,poor.ledger().smith_records()[0],3,"poor")&&poor.save()==initial);
+                }
+                town.economy.player_silver=16; // Funded differential fixture only.
+                Session buyer(town,42,91);
+                const auto initial=buyer.save();
+                CHECK(!buyer.open_smith(player_id,1,smith)&&!buyer.open_smith(player_id,0,town.economy.vendor));
+                CHECK(buyer.save()==initial&&buyer.open_smith(player_id,0,smith));
+                const auto stock=buyer.ledger().smith_records();
+                for(auto id:stock){
+                    std::string definition;unsigned price,quality,level,wear;int power,rate,reach;
+                    CHECK(bool(gears>>definition>>price>>power>>rate>>reach>>quality>>level>>wear));
+                    const auto* w=buyer.ledger().weapon(id);
+                    CHECK(w&&w->owner==smith&&w->definition==definition&&w->power==power&&w->rate==rate&&w->reach==reach);
+                    CHECK(w->quality==quality&&w->level==level&&w->wear==wear&&!w->grade&&buyer.ledger().smith_price(id)==price);
+                    CHECK(!buyer.equip_weapon(player_id,0,id,1));
+                }
+                CHECK(buyer.reserve_weapons(smith,"stock",1,{stock[0]}));
+                const auto held=buyer.save();
+                CHECK(!buyer.buy_smith(player_id,0,smith,stock[0],3,"locked")&&buyer.save()==held);
+                CHECK(buyer.restore(held)&&buyer.release_weapons("stock"));
+                const auto unchanged=buyer.save();
+                CHECK(!buyer.buy_smith(player_id,1,smith,stock[0],3,"late"));
+                CHECK(!buyer.buy_smith(smith,0,smith,stock[0],3,"foreign")&&buyer.save()==unchanged);
+                unsigned trades;CHECK(bool(gears>>trades)&&trades==9);
+                for(unsigned i=0;i<trades;++i){
+                    unsigned index,price,silver,capital;bool expected;std::string key;
+                    CHECK(bool(gears>>index>>key>>price>>expected>>silver>>capital)&&index<stock.size());
+                    const auto before=buyer.save();const auto record=stock[index];
+                    const bool sold=buyer.ledger().weapon(record)->owner==player_id;
+                    const auto result=buyer.buy_smith(player_id,0,smith,record,price,key);
+                    CHECK(result==expected&&buyer.ledger().balance(player_id)==silver&&buyer.ledger().balance(smith)==capital);
+                    if(result)CHECK(buyer.ledger().weapon(record)->owner==player_id&&!buyer.ledger().smith_price(record));
+                    const auto snap=buyer.save();
+                    if(!result||sold)CHECK(snap==before);
+                    CHECK(buyer.restore(snap)&&buyer.open_smith(player_id,0,smith)&&buyer.save()==snap);
+                }
+                CHECK(buyer.equip_single_weapon(player_id,0,"training_wand")&&buyer.current_weapon().record==stock[3]);
+                CHECK(buyer.reserve_weapons(player_id,"held",2,{stock[0]}));
+                const auto done=buyer.save();CHECK(buyer.restore(done)&&buyer.save()==done);
+                auto corrupt=done;const auto marker=corrupt.find(" first\n");CHECK(marker!=std::string::npos);
+                corrupt.replace(marker,6," -");
+                CHECK(!buyer.restore(corrupt)&&buyer.save()==done);
+                CHECK(buyer.restore(initial)&&buyer.save()==initial);
+                std::cout<<"PASS source starter smith / unique purchases / receipts / wallet and stock replay\n";
+            }
             gears>>std::ws;CHECK(gears.eof());
             std::cout<<"PASS source durable weapon ownership / instance stats / paid release / save replay\n";
         }

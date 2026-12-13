@@ -715,7 +715,7 @@
         "game/combat/encounter.cpp",
         "game/persistence/session_save.cpp"
       ],
-      "wiring": "unique durable record on shared owner/serial ledger; trusted import, player/tick-validated equip, per-instance cast snapshot; owned reservations, missing source transfer, market reservations, host and lifecycle integration",
+      "wiring": "unique durable record on shared owner/serial ledger; trusted import, player/tick-validated equip, per-instance cast snapshot; owned reservations, starter smith purchase, missing generic transfer, market reservations, host and lifecycle integration",
       "status": "PARTIAL",
       "evidence": [
         "static source/target inspection; detailed behavioral oracle still required",
@@ -819,7 +819,7 @@
         "tests/shared-runtime/source-skill-cycle-oracle.mjs",
         "tests/shared-runtime/authority.cpp"
       ],
-      "execution": "JS AND NATIVE SESSION PASS; NAMED WASM PENDING"
+      "execution": "JS AND NATIVE SESSION PASS; LEGACY PREVIEW NATIVE/WASM PASS 49115842299; NAMED CI PENDING"
     },
     {
       "id": "authority:mana-nature",
@@ -1273,20 +1273,29 @@
       "source": [
         "src/core/shared-items.js#trade",
         "src/core/shared-items.js#createItemRuntime",
-        "src/core/serneld-content.js#createSerneldItems"
+        "src/core/serneld-content.js#createSerneldItems",
+        "src/core/living-world-runtime.js#seedMerchant",
+        "src/core/shared-items.js#seedMerchant",
+        "src/entities/character/training-weapons.js#createTrainingDefinitions",
+        "src/gameplay/gameplay.part.js#buy"
       ],
       "originalEntry": "original createFor / trade / transfer / pickup and acquisition",
       "observable": "unique record identity across holders and location changes; stock, price and atomic receipt",
       "target": [
-        "game/items/ledger.cpp"
+        "game/items/ledger.cpp",
+        "game/application/session.cpp",
+        "game/persistence/session_save.cpp"
       ],
-      "wiring": "shared lot transactions only; trusted durable creation not production acquisition",
-      "status": "MISSING",
+      "wiring": "Session::open_smith and buy_smith require live starter-smith-01 interaction. One-way unique training purchases with fixed quotes, immutable instance IDs, idempotent receipts and existing wallets. No generic transfer, host buttons, encounter import or general drops.",
+      "status": "PARTIAL",
       "evidence": [
-        "Ledger::trade transfers lots, durable map has no transfer/trade/drop path"
+        "24c199b Ledger::trade only moves lots. Source seedMerchant creates one each, buy price 3/5/4/4, no sell offer. Source and Session match four records and nine transactions including wrong price, conflicts, retry, sold out, restore and no restock. Two starting silver cannot buy."
       ],
-      "tests": [],
-      "execution": "STATIC SOURCE/SHARED AUDIT"
+      "tests": [
+        "tests/shared-runtime/source-player-profile-oracle.mjs",
+        "tests/shared-runtime/authority.cpp"
+      ],
+      "execution": "ORIGINAL JS AND NATIVE SESSION PASS; WASM PENDING"
     },
     {
       "id": "authority:durable-reservation",
@@ -1575,7 +1584,7 @@
         "authority:durable-transfer",
         "authority:durable-reservation"
       ],
-      "disposition": "unique durable ownership/equip subset; trusted import only, owned batch reservations, no transfer/market"
+      "disposition": "unique durable ownership/equip subset; trusted import, starter smith buys and owned batch reservations, no generic transfer"
     },
     {
       "target": "game/application/session.hpp::register_weapon / equip_weapon / equip_single_weapon / unequip_weapon",
@@ -1638,6 +1647,15 @@
         "authority:skill-cycle"
       ],
       "disposition": "Live typed workbench subset. Edits use fresh IDs per persistDraft. No external host controls or replacement of raw library records."
+    },
+    {
+      "target": "game/application/session.cpp::open_smith / buy_smith / SBSMITH1",
+      "sourceRows": [
+        "authority:durable-transfer",
+        "authority:equipment",
+        "authority:durable-reservation"
+      ],
+      "disposition": "Materialize the four original training offers at first authorized opening for compatibility. No speculative sale offer, starter grant or second global inventory."
     }
   ]
 }

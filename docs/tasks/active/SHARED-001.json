@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T5.1: verify named library Native/WASM and platform CI, inspect prior 49115842299. Continue source durable acquisition/transfer with receipt and binding ownership checks before host exposure. Keep source JSON migration, deferred actions, host controls and all T2/rig/legacy gates open. No M6."
+  "next": "SHARED-001/T5.1: verify starter smith and 49116281930 Native/WASM plus platform gates. Continue original save migration and remaining acquisition paths, deferred release and world integration. Separate actual production sources from test-only transfers. Preserve T2, rig, legacy saves and all T5 gates. No M6."
 }
