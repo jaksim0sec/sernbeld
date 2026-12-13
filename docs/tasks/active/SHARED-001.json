@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T5.2: verify Nova source world-anchor and primary mid-window restore candidate plus CI 49146696907, 49146036597 and 49145393264; correct failures. Continue actual source rig/edge sample export and runtime integration with JS comparison, not coarse fallback completion. Preserve T5.1 allocation, T2, rig, existing saves, host ABI and mandatory gates; no M6."
+  "next": "SHARED-001/T5.2: confirm newest candidate CI (primary Slash mid-window restore correction, Nova event world anchor and Android authored-save tag correction), previous 49146696907/49146036597 failures retained; verify native/WASM and Android smoke. Continue actual source rig motion-coordinate export and live integration; do not mark coarse fallback complete. Preserve T5.1 allocation, T2, rig, legacy saves, ABI and all gates, no M6."
 }

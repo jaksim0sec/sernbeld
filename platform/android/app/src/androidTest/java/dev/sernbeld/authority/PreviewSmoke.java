@@ -494,7 +494,10 @@ public final class PreviewSmoke extends Instrumentation {
                     lastCommand=Long.parseLong(t.group(1));
                     android.util.AtomicFile wandFile=new android.util.AtomicFile(new java.io.File(getTargetContext().getFilesDir(),"authority-encounter-wand-v1.save"));
                     String cast=new String(wandFile.readFully(),java.nio.charset.StandardCharsets.UTF_8);
-                    boolean active=cast.contains(spell.startsWith("Nova")?"SBAIM1 ":"SBAIM2 ")&&cast.contains("SBENCOUNTER2 ");
+                    // An immediate save can precede or follow the authored cue.
+                    // Require an actual active authored cast, not a generic save.
+                    boolean active=(spell.startsWith("Nova")?cast.contains("SBAIM4 "):
+                        (cast.contains("SBAIM3 ")||cast.contains("SBAIM2 ")))&&cast.contains("SBENCOUNTER2 ");
                     if(active&&castSaved.message.contains(spell+" accepted")){
                         acceptedHp=hpBefore;castAccepted=true;break;
                     }
