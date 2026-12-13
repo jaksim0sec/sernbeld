@@ -366,3 +366,32 @@ const wrongPrice=structuredClone(history);wrongPrice.itemEconomy.transactions[1]
 writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-npc-receipt-json.txt',import.meta.url),[history,wrongWallet,wrongPrice].map(x=>JSON.stringify(x)).join('\n')+'\n');
 console.log('PASS original interleaved NPC purchase / production / wallet history fixtures');
 }
+
+{
+// Mixed compaction crosses receipt kinds: 201 source productions followed
+// by 81 alternating player trades. The oldest 81 remaining productions
+// must be folded into the same per-recipe summary, in source order.
+const all=extendItemDefinitions({}),defs={roadside_mugwort:all.roadside_mugwort,starter_dried_mugwort:all.starter_dried_mugwort};
+const actor='npc:starter-alchemy-01',vendor='npc:starter-vendor-01',recipe='starter:craft:starter_dried_mugwort';
+const root={data:{v:1,hp:42,money:500,clock:{day:1,hour:8}},write:()=>true};
+let rt=createItemRuntime(root,()=>defs);rt.initialize();assert(rt.registerActor(actor,'npc',4));assert(rt.seedMerchant(vendor,'vendor'));
+assert.equal(rt.createFor(actor,'roadside_mugwort',201,67)[0].id,'item:1');
+assert(rt.registerRecipe(recipe,{inputs:[{definitionId:'roadside_mugwort',quantity:1}],outputs:[{definitionId:'starter_dried_mugwort',quantity:1}],qualityPolicy:x=>x[0].record.quality,validate:()=>true}).ok);
+for(let i=0;i<201;i++){
+ const allocations=rt.planSupply({actorId:actor,selector:{definitionId:'roadside_mugwort'},quantity:1}).allocations;
+ assert(rt.commitOperation({operationId:'mix.produce:'+i,actorId:actor,kind:'produce',payload:{recipeId:recipe,tick:480,seed:i,allocations,inputBindings:allocations.map(a=>({inputIndex:0,recordId:a.recordId,quantity:1}))}}).ok);
+}
+const playerLot=rt.createFor(rt.player,'roadside_mugwort',1,80)[0].id;assert.equal(playerLot,'item:203');
+const initial=structuredClone(root.data);
+for(let i=0;i<81;i++){
+ const buy=i%2===1;
+ const result=rt.trade({requestId:'mix.trade:'+i,actorId:rt.player,counterpartyId:vendor,action:buy?'buy':'sell',itemRecordId:playerLot,quantity:1,expectedUnitPrice:buy?4:2});
+ assert(result.ok);assert.equal(result.recordId,playerLot);
+}
+const after=rt.snapshot();assert.equal(after.receiptSummary.pruned,162);assert.equal(after.receiptSummary.produced[actor][recipe],162);
+assert.equal(after.transactions.length,120);assert.equal(after.transactions[0].request.requestId,'mix.produce:162');
+assert.equal(after.transactions[39].request.requestId,'mix.trade:0');assert.equal(after.transactions[119].request.requestId,'mix.trade:80');
+assert.equal(rt.balance(),422);assert.equal(rt.balance(vendor),178);assert.equal(after.nextSerial,204);
+writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-mixed-compaction-json.txt',import.meta.url),JSON.stringify(initial)+'\n');
+console.log('PASS original cross-kind receipt compaction / retained production count / chronological keys fixtures');
+}

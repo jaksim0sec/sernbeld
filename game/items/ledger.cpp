@@ -183,8 +183,7 @@ bool Ledger::valid_source_reserved_command(const SourceReservedCommand& q)const{
 }
 bool Ledger::validate_source_reserved_receipts()const{
  if(!source_lot_mode_)return source_reserved_receipts_.empty();
- // Mixed receipt compaction is not yet mapped. Fail closed before exceeding
- // the original bounded history instead of dropping operation identity.
+ // All supported receipt categories share the original retention bound.
  if(source_reserved_receipts_.size()+source_lot_receipts_.size()+source_production_receipts_.size()+std::count_if(receipts_.begin(),receipts_.end(),[](const auto& s){return !s.empty();})>200)return false;
  std::set<std::string> keys;
  for(const auto& r:source_reserved_receipts_){
@@ -278,6 +277,40 @@ void Ledger::append_source_receipt_key(const std::string& key,bool reserved){
  }
  source_receipt_order_.push_back(key);
 }
+bool Ledger::compact_source_receipts(){
+ const size_t count=source_lot_receipts_.size()+source_reserved_receipts_.size()+source_production_receipts_.size();
+ const size_t smith_count=std::count_if(receipts_.begin(),receipts_.end(),[](const auto& s){return !s.empty();});
+ if(count+smith_count<=200)return true;
+ // Smith's four one-off receipts also authenticate its historical stock.
+ // Do not discard their ownership proof until unified smith history exists.
+ if(smith_count)return false;
+ const size_t drop=count-120;
+ if(source_lot_pruned_>9007199254740991ULL-drop)return false;
+ std::vector<std::string> order=source_receipt_order_;
+ if(order.empty()){
+  if(!source_lot_receipts_.empty())for(const auto& r:source_lot_receipts_)order.push_back(r.key);
+  if(!source_reserved_receipts_.empty())for(const auto& r:source_reserved_receipts_)order.push_back(r.command.key);
+  if(!source_production_receipts_.empty())for(const auto& r:source_production_receipts_)order.push_back(r.key);
+ }
+ if(order.size()!=count)return false;
+ for(size_t i=0;i<drop;++i){
+  const auto& key=order[i];
+  const auto lot=std::find_if(source_lot_receipts_.begin(),source_lot_receipts_.end(),[&](const auto& t){return t.key==key;});
+  if(lot!=source_lot_receipts_.end()){source_lot_receipts_.erase(lot);continue;}
+  const auto operation=std::find_if(source_reserved_receipts_.begin(),source_reserved_receipts_.end(),[&](const auto& t){return t.command.key==key;});
+  if(operation!=source_reserved_receipts_.end()){source_reserved_receipts_.erase(operation);continue;}
+  const auto production=std::find_if(source_production_receipts_.begin(),source_production_receipts_.end(),[&](const auto& t){return t.key==key;});
+  if(production==source_production_receipts_.end())return false;
+  auto& n=source_production_summary_[{production->actor,production->recipe}];
+  if(n>=9007199254740991ULL)return false;
+  ++n;source_production_receipts_.erase(production);
+ }
+ source_lot_pruned_+=drop;
+ if(unsigned(!source_lot_receipts_.empty())+unsigned(!source_reserved_receipts_.empty())+unsigned(!source_production_receipts_.empty())<2)
+  source_receipt_order_.clear();
+ else source_receipt_order_.assign(order.begin()+drop,order.end());
+ return true;
+}
 void Ledger::write_source_receipt_order(std::ostream& out)const{
  if(source_receipt_order_.empty())return;
  out<<"SBRECEIPTORDER1 "<<source_receipt_order_.size()<<"\n";
@@ -367,7 +400,7 @@ bool Ledger::commit_source_reserved(const EconomyConfig& c,uint64_t now,const So
  draft.wallets_.at(q.actor)-=moved.total;
  for(const auto& [seller,cost]:sellers)draft.wallets_.at(seller)+=static_cast<unsigned>(cost);
  draft.append_source_receipt_key(q.key,true);draft.source_reserved_receipts_.push_back({q,moved});++draft.revision_;
- if(!draft.validate_source_lots(c)||!draft.validate_source_lot_reservations()||!draft.validate_source_reserved_receipts()||!draft.validate_source_receipt_order())return false;
+ if(!draft.compact_source_receipts()||!draft.validate_source_lots(c)||!draft.validate_source_lot_reservations()||!draft.validate_source_reserved_receipts()||!draft.validate_source_receipt_order())return false;
  result=std::move(moved);*this=std::move(draft);return true;
 }
 void Ledger::write_source_reserved_receipts(std::ostream& out)const{
@@ -1000,14 +1033,7 @@ bool Ledger::trade_source_lot(const EconomyConfig& c,Id npc,bool buy,const std::
  SourceLotReceipt r{key,input,draft.source_record_id(moved),npc,buy,qty,price,unsigned(uint64_t(qty)*price)};
  if(!draft.valid_source_lot_receipt(r))return false;
  draft.append_source_receipt_key(key,false);draft.source_lot_receipts_.push_back(r);
- if(draft.source_lot_receipts_.size()>200){
-  if(!draft.source_receipt_order_.empty())return false;
-  const auto drop=draft.source_lot_receipts_.size()-120;
-  if(draft.source_lot_pruned_>9007199254740991ULL-drop)return false;
-  draft.source_lot_pruned_+=drop;
-  draft.source_lot_receipts_.erase(draft.source_lot_receipts_.begin(),draft.source_lot_receipts_.begin()+drop);
- }
- if(!draft.validate_source_reserved_receipts()||!draft.validate_source_receipt_order())return false;
+ if(!draft.compact_source_receipts()||!draft.validate_source_reserved_receipts()||!draft.validate_source_receipt_order())return false;
  result=r.output;*this=std::move(draft);return true;
 }
 bool Ledger::trade_impl(const EconomyConfig& c,Id npc,bool buy,uint32_t id,unsigned qty,unsigned price,uint32_t* result){

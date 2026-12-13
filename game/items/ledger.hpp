@@ -109,6 +109,7 @@ class Ledger {
  std::vector<std::string> source_receipt_order_;
  bool validate_source_receipt_order()const;
  void append_source_receipt_key(const std::string&,bool reserved);
+ bool compact_source_receipts();
  bool validate_source_production_history(const EconomyConfig&,std::map<Id,uint64_t>&)const;
  bool validate_source_reserved_receipts()const;
  bool valid_source_reserved_command(const SourceReservedCommand&)const;

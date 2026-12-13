@@ -1174,6 +1174,32 @@ int main(int argc,char** argv) {
                     CHECK(rejected==2);
                     std::cout<<"PASS source JSON interleaved NPC purchase / production / wallet history replay\n";
                 }
+                if(std::ifstream source_json(std::string(argv[1])+"/source-mixed-compaction-json.txt");source_json.good()){
+                    std::string source;CHECK(bool(std::getline(source_json,source)));
+                    Scene funded=town;funded.economy.player_silver=500;
+                    Session imported(funded,42,91),replayed(funded,0,0);
+                    CHECK(imported.import_source_profile_and_weapons_json(source));
+                    const auto worker=funded.economy.worker,vendor=funded.economy.vendor;
+                    const auto initial=imported.save();CHECK(replayed.restore(initial)&&replayed.save()==initial);
+                    Ledger l=imported.ledger(),again=replayed.ledger();std::string result,other;
+                    for(unsigned i=0;i<81;++i){
+                        const bool buy=i%2==1;const auto key="mix.trade:"+std::to_string(i);
+                        CHECK(l.trade_source_lot(funded.economy,vendor,buy,"item:203",1,buy?4:2,key,result)&&result=="item:203");
+                        CHECK(again.trade_source_lot(funded.economy,vendor,buy,"item:203",1,buy?4:2,key,other)&&other==result);
+                    }
+                    CHECK(l.source_pruned_receipts()==162&&l.source_production_summary().at({worker,"starter:craft:starter_dried_mugwort"})==162&&l.produced(worker)==201);
+                    CHECK(l.source_production_receipts().size()==39&&l.source_lot_receipts().size()==81&&l.source_receipt_order().size()==120);
+                    CHECK(l.source_receipt_order()[0]=="mix.produce:162"&&l.source_receipt_order()[39]=="mix.trade:0"&&l.source_receipt_order()[119]=="mix.trade:80");
+                    CHECK(l.balance(player_id)==422&&l.balance(vendor)==178&&l.source_weapon_serial()==204);
+                    std::ostringstream left,right;
+                    l.write(left);again.write(right);l.write_source_lots(left);again.write_source_lots(right);
+                    l.write_source_lot_receipts(left);again.write_source_lot_receipts(right);
+                    l.write_source_production_history(left);again.write_source_production_history(right);
+                    l.write_source_receipt_order(left);again.write_source_receipt_order(right);
+                    CHECK(left.str()==right.str());
+                    CHECK(!std::getline(source_json,source));
+                    std::cout<<"PASS source JSON cross-kind receipt compaction / production count / chronological keys\n";
+                }
                 auto target=std::find_if(town.targets.begin(),town.targets.end(),[](const auto& t){return t.identity=="starter-smith-01";});
                 CHECK(target!=town.targets.end());const auto smith=target->id;
                 {
