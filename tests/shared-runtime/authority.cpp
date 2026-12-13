@@ -1298,6 +1298,46 @@ int main(int argc,char** argv) {
                     CHECK(!std::getline(source_json,source));
                     std::cout<<"PASS source JSON authored stationary NPC scheduler / logical completion / policy settlement and replay\n";
                 }
+                if(std::ifstream source_json(std::string(argv[1])+"/source-scheduler-continuation-json.txt");source_json.good()){
+                    std::string source;CHECK(bool(std::getline(source_json,source)));
+                    Session s(town,42,91),again(town,0,0);const auto worker=town.economy.worker,vendor=town.economy.vendor;
+                    CHECK(s.import_source_profile_and_weapons_json(source));
+                    for(uint64_t i=0;i<4*60;++i)CHECK(s.step({player_id,i,0,0,false})==Result::accepted);
+                    const auto& running=s.source_scheduler()->jobs.at(worker);
+                    CHECK(running.kind==1&&running.key=="npcjob:2"&&running.due==1993&&running.produce_seed==1981);
+                    CHECK(s.ledger().source_lot_reservations().at("npcjob:2").clock.expected[0]==running.expected);
+                    CHECK(s.pause_source_npc(worker,"npcjob:2")&&s.ledger().source_lot_reservations().empty());
+                    CHECK(s.source_scheduler()->jobs.at(worker).remaining==9);
+                    const auto paused=s.save();CHECK(paused.find("SBSOURCEWORLD2 ")!=std::string::npos&&again.restore(paused)&&again.save()==paused);
+                    CHECK(bool(std::getline(source_json,source)));
+                    Session fromSource(town,42,91);
+                    CHECK(fromSource.import_source_profile_and_weapons_json(source));
+                    CHECK(fromSource.source_scheduler()->jobs.at(worker).remaining==9&&fromSource.ledger().source_lot_reservations().empty());
+                    for(uint64_t i=4*60;i<6*60;++i){
+                        CHECK(s.step({player_id,i,0,0,false})==Result::accepted);
+                        CHECK(again.step({player_id,i,0,0,false})==Result::accepted);
+                        CHECK(fromSource.step({player_id,i-4*60,0,0,false})==Result::accepted);
+                    }
+                    CHECK(s.resume_source_npc(worker,"npcjob:2")&&again.resume_source_npc(worker,"npcjob:2")&&fromSource.resume_source_npc(worker,"npcjob:2"));
+                    CHECK(s.source_scheduler()->jobs.at(worker).due==1995&&s.source_scheduler()->jobs.at(worker).produce_seed==1986);
+                    const auto resumed=s.save();CHECK(again.restore(resumed)&&again.save()==resumed);
+                    for(uint64_t i=6*60;i<15*60;++i){
+                        CHECK(s.step({player_id,i,0,0,false})==Result::accepted);
+                        CHECK(again.step({player_id,i,0,0,false})==Result::accepted);
+                        CHECK(fromSource.step({player_id,i-4*60,0,0,false})==Result::accepted);
+                    }
+                    CHECK(s.save()==again.save()&&s.ledger().quantity(worker,3)==1&&fromSource.ledger().quantity(worker,3)==1);
+                    CHECK(s.source_scheduler()->jobs.at(worker).key=="npcjob:3"&&fromSource.source_scheduler()->jobs.at(worker).key=="npcjob:3");
+                    CHECK(bool(std::getline(source_json,source)));
+                    Session v(town,42,91);CHECK(v.import_source_profile_and_weapons_json(source));
+                    for(uint64_t i=0;i<26*60;++i)CHECK(v.step({player_id,i,0,0,false})==Result::accepted);
+                    const auto& work=v.source_scheduler()->jobs.at(vendor);
+                    CHECK(work.kind==3&&work.key=="npcjob:4"&&work.last_key=="npcjob:2"&&work.last_ok&&work.due==2031);
+                    CHECK(std::abs(work.duty-30.38)<1e-9&&std::abs(work.fatigue-29.34)<1e-9);
+                    CHECK(again.restore(v.save())&&again.save()==v.save());
+                    CHECK(!std::getline(source_json,source));
+                    std::cout<<"PASS source JSON authored production decision / pause resume / stationary work continuation\n";
+                }
                 if(std::ifstream source_json(std::string(argv[1])+"/source-mixed-smith-json.txt");source_json.good()){
                     std::string source;CHECK(bool(std::getline(source_json,source)));
                     Session imported(town,42,91),replayed(town,0,0);

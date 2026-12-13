@@ -6,6 +6,8 @@
 #include <limits>
 #include <stdexcept>
 #include <tuple>
+#include <sstream>
+#include <locale>
 namespace sb {
 namespace {
 bool in_range(std::int32_t v,std::int32_t limit) {return v>=-limit&&v<=limit;}
@@ -108,7 +110,7 @@ ResidentView Session::target_view(const TownTarget& t)const{
   const auto it=source_scheduler_->jobs.find(t.id);
   if(it!=source_scheduler_->jobs.end()){
    const auto& j=it->second;
-   return {j.point[0],j.point[1],j.point[2],0,0,j.kind?2u:1u,true};
+   return {j.point[0],j.point[1],j.point[2],0,0,j.kind&&!j.remaining&&j.kind!=4?2u:1u,true};
   }
  }
  const auto& c=scene_.economy;const auto j=ledger_.job(t.id);
@@ -123,6 +125,75 @@ ResidentView Session::target_view(const TownTarget& t)const{
  const double x=(a[0]+(b[0]-a[0])*u)/1000.,z=(a[2]+(b[2]-a[2])*u)/1000.,sign=j.stage?-1.:1.;
  return {x,terrain_at(scene_,x,z).height,z,(b[0]-a[0])*2.25*sign/len,(b[2]-a[2])*2.25*sign/len,3,true};
 }
+bool Session::source_vendor_at_market(const SourceNpcJob& j,uint64_t at,bool work_only)const{
+ if(!source_scheduler_||j.actor!=scene_.economy.vendor)return false;
+ const auto& signals=source_scheduler_->signals;
+ auto active=[&](const char* k){auto i=signals.find(k);return i!=signals.end()&&i->second;};
+ if(active("serneld_raid"))return false;
+ const auto minute=at%1440;const bool safe=active("serneld_road_safe");
+ if(safe&&minute>=660&&minute<1080)return false;
+ if(work_only&&(minute<480||minute>=(safe?1260:1140)))return false;
+ const auto t=std::find_if(scene_.targets.begin(),scene_.targets.end(),[&](const auto& x){return x.id==j.actor;});
+ return t!=scene_.targets.end()&&std::hypot(std::hypot(j.point[0]-t->x/1000.,j.point[1]-t->y/1000.),j.point[2]-t->z/1000.)<=.02;
+}
+bool Session::reserve_source_production(SourceNpcJob& j,const std::string& key,uint64_t at,uint64_t due){
+ // The authored alchemist's owned-input recipe is the first fully mapped
+ // decision. Choose free source IDs lexically, as planSupply does.
+ if(!source_clock_||j.actor!=scene_.economy.worker||ledger_.quantity(j.actor,3)||due<=at)return false;
+ const auto t=std::find_if(scene_.targets.begin(),scene_.targets.end(),[&](const auto& x){return x.id==j.actor;});
+ if(t==scene_.targets.end()||resident_at(scene_,*t,resident_clock_tick()).mode!=2)return false;
+ const auto& c=scene_.economy;
+ auto p=std::find_if(c.plans.begin(),c.plans.end(),[&](const auto& v){return v.actor==j.actor&&v.kind==0&&v.input==1&&v.output==3;});
+ if(p==c.plans.end()||p->route.empty())return false;
+ const auto& point=p->route.front();
+ if(std::hypot(std::hypot(j.point[0]-point[0]/1000.,j.point[1]-point[1]/1000.),j.point[2]-point[2]/1000.)>.02)return false;
+ const Lot* selected=nullptr;std::string input;
+ for(const auto& [id,l]:ledger_.lots()){
+  if(l.owner!=j.actor||l.item!=1||ledger_.source_lot_reserved_quantity(id)>=l.quantity)continue;
+  const auto name=ledger_.source_record_id(id);
+  if(!name.empty()&&(!selected||name<input)){selected=&l;input=name;}
+ }
+ if(!selected)return false;
+ const std::string owner="npc:"+t->identity;
+ // Original canonical({record,holding}) sorts object keys recursively.
+ std::ostringstream e;e.imbue(std::locale::classic());
+ e<<"{\"holding\":{\"itemRecordId\":\""<<input<<"\",\"location\":{\"holderId\":\""<<owner<<"\",\"kind\":\""
+  <<(ledger_.source_lot_storage(selected->id)?"storage":"inventory")<<"\"},\"ownerId\":\""<<owner
+  <<"\"},\"record\":{\"definitionId\":\"roadside_mugwort\",\"id\":\""<<input<<"\",\"quality\":"<<selected->quality
+  <<",\"quantity\":"<<selected->quantity<<",\"recordType\":\"lot\"}}";
+ SourceLotReservation lock;lock.key=key;lock.actor=j.actor;lock.clock.origin_minute=source_clock_->origin;
+ lock.clock.phase=source_clock_->phase;lock.clock.expiry_minute=due;lock.clock.expected={e.str()};
+ lock.allocations.push_back({selected->id,1,0,0});
+ if(!ledger_.import_source_lot_reservation(std::move(lock)))return false;
+ j.kind=1;j.key=key;j.action="starter_craft_produce";j.place="alchemy";j.recipe_or_policy="starter:craft:starter_dried_mugwort";
+ j.input=input;j.expected=e.str();j.produce_seed=at;j.merchant=0;j.price=0;j.due=due;
+ return true;
+}
+bool Session::pause_source_npc(Id actor,const std::string& key){
+ if(!source_scheduler_||source_scheduler_->world_tick!=source_game_minute())return false;
+ auto& w=*source_scheduler_;auto i=w.jobs.find(actor);if(i==w.jobs.end())return false;
+ auto& j=i->second;const auto at=w.world_tick;
+ if(j.key!=key||j.remaining||j.due<=at||(j.kind!=1&&j.kind!=3&&j.kind!=4))return false;
+ if(j.kind==1&&(actor!=scene_.economy.worker||!ledger_.release_weapons(key)))return false;
+ const auto elapsed=at-j.need_tick;
+ j.duty=std::clamp(j.duty+.13*elapsed,0.,100.);j.fatigue=std::clamp(j.fatigue+.09*elapsed,0.,100.);j.need_tick=at;
+ j.remaining=j.due-at;j.paused_at=at;j.due=0;
+ return true;
+}
+bool Session::resume_source_npc(Id actor,const std::string& key){
+ if(!source_scheduler_||source_scheduler_->world_tick!=source_game_minute())return false;
+ auto& w=*source_scheduler_;auto i=w.jobs.find(actor);if(i==w.jobs.end())return false;
+ auto& j=i->second;const auto at=w.world_tick;
+ if(j.key!=key||!j.remaining||at>9007199254740991ULL-j.remaining)return false;
+ auto next=j;const auto elapsed=at-j.need_tick;
+ next.duty=std::clamp(j.duty+.13*elapsed,0.,100.);next.fatigue=std::clamp(j.fatigue+.09*elapsed,0.,100.);next.need_tick=at;
+ const auto due=at+j.remaining;
+ if(j.kind==1){
+  if(!reserve_source_production(next,key,at,due))return false;
+ }else if((j.kind!=3&&j.kind!=4)||!source_vendor_at_market(j,at,j.kind==3))return false;
+ next.due=due;next.remaining=0;next.paused_at=0;next.resumed=true;j=std::move(next);
+ return true;
+}
 void Session::source_scheduler_tick(){
  if(!source_scheduler_)return;
  auto& w=*source_scheduler_;const auto now=source_game_minute();
@@ -132,10 +203,36 @@ void Session::source_scheduler_tick(){
  for(unsigned count=0;count<32;++count){
   auto next=w.jobs.end();
   for(auto it=w.jobs.begin();it!=w.jobs.end();++it)
-   if(next==w.jobs.end()||std::tie(it->second.due,it->second.key)<std::tie(next->second.due,next->second.key))next=it;
+   if(!it->second.remaining&&(next==w.jobs.end()||std::tie(it->second.due,it->second.key)<std::tie(next->second.due,next->second.key)))next=it;
   if(next==w.jobs.end()||next->second.due>now){w.world_tick=now;return;}
   auto& j=next->second;w.world_tick=j.due;
-  if(!j.kind||j.kind==3||j.due!=now||w.next_serial>=9007199254740991ULL||j.due>=9007199254740991ULL-5)return;
+  if(j.due!=now||w.next_serial>=9007199254740991ULL||j.due>=9007199254740991ULL-25)return;
+  if(!j.kind){
+   auto candidate=j;const auto elapsed=j.due-j.need_tick;
+   candidate.duty=std::clamp(j.duty+.13*elapsed,0.,100.);candidate.fatigue=std::clamp(j.fatigue+.09*elapsed,0.,100.);candidate.need_tick=j.due;
+   const auto key="npcjob:"+std::to_string(w.next_serial);
+   if(j.actor==c.worker&&!(j.backoff>j.due&&j.last_action=="starter_craft_produce")&&
+      reserve_source_production(candidate,key,j.due,j.due+12)){
+    candidate.start=j.due;++w.next_serial;j=std::move(candidate);continue;
+   }
+   if(source_vendor_at_market(j,j.due,false)){
+    // No unported higher-priority restock or kitchen delivery candidate.
+    bool blocked=ledger_.quantity(c.vendor,2)>0;
+    for(const auto& [id,l]:ledger_.lots())if(l.owner==c.vendor&&l.item==1&&!ledger_.source_lot_exposed(id))blocked=true;
+    if(blocked)return;
+    const bool can_work=source_vendor_at_market(j,j.due,true)&&!(j.backoff>j.due&&j.last_action=="starter_work_trade");
+    const bool can_rest=!(j.backoff>j.due&&j.last_action=="starter_rest");
+    // Authored vendor temperament 1.35 duty, .85 fatigue; lexical tie
+    // selects starter_rest before starter_work_trade.
+    const double work_score=35+1.35*candidate.duty,rest_score=.85*candidate.fatigue;
+    if(!can_work&&!can_rest)return;
+    const bool rest=can_rest&&(!can_work||rest_score>=work_score);
+    candidate.kind=rest?4:3;candidate.key=key;candidate.start=j.due;candidate.due=j.due+(rest?20:25);
+    candidate.action=rest?"starter_rest":"starter_work_trade";candidate.place="market";
+    ++w.next_serial;j=std::move(candidate);continue;
+   }
+   return; // no invented decision for unmapped actions/locations
+  }
   const auto target=[&](Id id){return std::find_if(scene_.targets.begin(),scene_.targets.end(),[&](const auto& t){return t.id==id;});};
   const auto point_near=[](const auto& p,const auto& mm){return std::hypot(std::hypot(p[0]-mm[0]/1000.,p[1]-mm[1]/1000.),p[2]-mm[2]/1000.)<=.02;};
   const auto work=[&](Id id){
@@ -146,7 +243,12 @@ void Session::source_scheduler_tick(){
    return p.actor==j.actor&&(p.kind==0||p.kind==3)&&(!j.merchant||p.peer==j.merchant);
   });
   bool ok=false;
-  if(plan!=c.plans.end()&&!plan->route.empty()){
+  if(j.kind==3||j.kind==4){
+   // Source canComplete checks arrival at the saved work/rest place,
+   // not a fresh utility choice or a shift change.
+   const auto t=target(j.actor);
+   ok=t!=scene_.targets.end()&&point_near(j.point,std::array<int32_t,3>{t->x,t->y,t->z});
+  }else if(plan!=c.plans.end()&&!plan->route.empty()){
    if(j.kind==1){
     SourceProduceCommand q;q.key=j.key;q.reservation=j.key;q.recipe=j.recipe_or_policy;q.actor=j.actor;
     q.tick=j.due;q.seed=j.produce_seed;q.input=j.input;q.expected=j.expected;
@@ -165,7 +267,7 @@ void Session::source_scheduler_tick(){
      const auto flag=[&](const char* k){const auto it=w.signals.find(k);return it!=w.signals.end()&&it->second;};
      if(flag("serneld_raid")||(flag("serneld_road_safe")&&j.due%1440>=660&&j.due%1440<1080)||
         peer==w.jobs.end()||peer->second.kind!=3||peer->second.place!="market"||
-        peer->second.due<j.due||!work(j.actor)||!work(j.merchant)||
+        peer->second.remaining||peer->second.due<j.due||!work(j.actor)||!work(j.merchant)||
         !point_near(j.point,plan->route.back())||l.quantity(j.actor,plan->input)||l.quantity(j.actor,plan->output))return false;
      const auto t=target(j.merchant);if(t==scene_.targets.end())return false;
      if(!point_near(peer->second.point,std::array<int32_t,3>{t->x,t->y,t->z}))return false;
@@ -191,13 +293,15 @@ void Session::source_scheduler_tick(){
     }
    }
   }
-  if(!ok)ledger_.release_weapons(j.key);
+  if(!ok&&(j.kind==1||j.kind==2)&&!ledger_.release_weapons(j.key))return;
   const auto elapsed=j.due-j.need_tick;
   j.duty=std::clamp(j.duty+.13*elapsed,0.,100.);j.fatigue=std::clamp(j.fatigue+.09*elapsed,0.,100.);j.need_tick=j.due;
+  if(ok&&j.kind==3){j.duty=std::clamp(j.duty-28.,0.,100.);j.fatigue=std::clamp(j.fatigue+12.,0.,100.);}
+  if(ok&&j.kind==4)j.fatigue=std::clamp(j.fatigue-30.,0.,100.);
   j.last_key=j.key;j.last_action=j.action;j.last_tick=j.due;j.last_ok=ok;j.last_reason=ok?"":"unavailable";
   j.backoff=ok?0:j.due+5;
   j.key="npcjob:"+std::to_string(w.next_serial++);++j.due;j.start=0;j.kind=0;
-  j.action.clear();j.place.clear();j.recipe_or_policy.clear();j.input.clear();j.expected.clear();j.produce_seed=0;j.merchant=0;j.price=0;
+  j.remaining=0;j.paused_at=0;j.resumed=false;j.action.clear();j.place.clear();j.recipe_or_policy.clear();j.input.clear();j.expected.clear();j.produce_seed=0;j.merchant=0;j.price=0;
  }
 }
 void Session::economy_tick(){

@@ -30,6 +30,7 @@ class Session {
         Id actor=0;std::string key,action,place,recipe_or_policy,input,expected;
         unsigned kind=0; // 0 decision, 1 produce, 2 purchase, 3 peer stationary work
         uint64_t start=0,due=0,need_tick=0,produce_seed=0;
+        uint64_t remaining=0,paused_at=0;bool resumed=false;
         std::array<double,3> point{};
         double duty=0,fatigue=0,affinity=0;std::optional<uint64_t> cooperation_tick;
         Id merchant=0;unsigned price=0;
@@ -45,7 +46,9 @@ class Session {
     bool import_source_scheduler_json(const std::string&);
     bool validate_source_scheduler(bool imported)const;
     void write_source_scheduler(std::ostream&)const;
-    bool read_source_scheduler(std::istream&);
+    bool read_source_scheduler(std::istream&,bool extended=false);
+    bool reserve_source_production(SourceNpcJob&,const std::string&,uint64_t,uint64_t);
+    bool source_vendor_at_market(const SourceNpcJob&,uint64_t,bool work_only)const;
     void source_scheduler_tick();
     PlayerVitals vitals_;
     DodgeState dodge_;
@@ -80,6 +83,9 @@ public:
     unsigned source_game_phase()const;
     const auto& source_acquired_at()const{return source_acquired_;}
     const auto& source_scheduler()const{return source_scheduler_;}
+    // Trusted scheduler controls; exact job identity and source logical time.
+    bool pause_source_npc(Id,const std::string&);
+    bool resume_source_npc(Id,const std::string&);
     Revision revision() const {return revision_;}
     const Entity* find(Id id) const {return entities_.find(id);}
     std::vector<Entity> changes(Revision after) const {return entities_.changes(after);}

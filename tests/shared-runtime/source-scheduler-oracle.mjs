@@ -20,7 +20,7 @@ const handlers=content.bindHandlers(adapters);
 const at=gameClockTick({day:2,hour:9});
 const makeRegistry=selection=>{
  const profiles=content.definitions.profiles.filter(p=>selection[p.id]);
- const roles=new Map(profiles.map(p=>[p.roleId,{...content.definitions.roles.find(r=>r.id===p.roleId),actionIds:[selection[p.id]]}]));
+ const roles=new Map(profiles.map(p=>[p.roleId,{...content.definitions.roles.find(r=>r.id===p.roleId),actionIds:selection[p.id]===true?content.definitions.roles.find(r=>r.id===p.roleId).actionIds:[selection[p.id]]}]));
  return {list:type=>type==='profiles'?profiles:content.definitions[type]??[],get(type,id){return type==='roles'?roles.get(id):type==='profiles'?profiles.find(p=>p.id===id):content.definitions[type]?.find(p=>p.id===id)}};
 };
 const make=()=>{
@@ -66,3 +66,35 @@ const cases=[];
 }
 writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-scheduler-json.txt',import.meta.url),cases.map(x=>JSON.stringify(x)).join('\n')+'\n');
 console.log('PASS original authored stationary production and market scheduler checkpoint execution');
+
+{
+// Actual full authored role selects the owned production action. Pause
+// releases its allocation; resume runs the authored plan again.
+const {root,items}=make();assert(items.registerActor(actor(worker),'npc',4));
+root.data.npcStates[worker]=npc(work);items.createFor(actor(worker),'roadside_mugwort',1,73);
+root.data.livingWorld.scheduler=[{id:'npcjob:1',npcId:worker,dueTick:at+1,status:'decision'}];
+root.data.livingWorld.nextSerial=2;
+const initial=structuredClone(root.data);
+const s=scheduler(root,{[worker]:true});assert(s.advanceTo(at+1).ok);
+let j=root.data.livingWorld.scheduler[0];assert.equal(j.actionId,'starter_craft_produce');assert.equal(j.id,'npcjob:2');
+const expected=j.plan.command.payload.allocations[0].expected;
+assert(s.advanceTo(at+4).ok);assert(s.pause(worker,j.id).ok);assert.equal(items.snapshot().reservations.length,0);
+root.data.clock.hour=9+4/60;
+const paused=structuredClone(root.data);assert.equal(paused.livingWorld.scheduler[0].remainingTicks,9);
+assert(s.advanceTo(at+6).ok);assert(s.resume(worker,j.id).resumed);
+j=root.data.livingWorld.scheduler[0];assert.equal(j.dueTick,at+15);assert.equal(j.plan.command.payload.seed,at+6);
+assert.equal(j.plan.command.payload.allocations[0].expected,expected);
+assert(s.advanceTo(at+15).ok);assert.equal(items.count('starter_dried_mugwort',actor(worker)),1);
+assert.equal(root.data.livingWorld.scheduler[0].id,'npcjob:3');
+const {root:other,items:otherItems}=make();assert(otherItems.seedMerchant(actor(vendor),'vendor'));
+other.data.npcStates[vendor]=npc(market);
+const v=scheduler(other,{[vendor]:true});assert(v.advanceTo(at).ok);
+assert.equal(other.data.livingWorld.scheduler[0].actionId,'starter_work_trade');
+const vendorInitial=structuredClone(other.data);
+assert(v.advanceTo(at+25).ok);assert.equal(other.data.npcStates[vendor].needs.starter_duty,30.25);
+assert.equal(other.data.npcStates[vendor].needs.starter_fatigue,29.25);
+assert(v.advanceTo(at+26).ok);assert.equal(other.data.livingWorld.scheduler[0].actionId,'starter_work_trade');
+assert.equal(other.data.livingWorld.scheduler[0].id,'npcjob:4');
+writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-scheduler-continuation-json.txt',import.meta.url),[initial,paused,vendorInitial].map(x=>JSON.stringify(x)).join('\n')+'\n');
+console.log('PASS original full authored role production decision / pause and resume / vendor work continuation');
+}
