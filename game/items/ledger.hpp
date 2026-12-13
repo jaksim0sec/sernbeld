@@ -54,6 +54,7 @@ bool source_training_baseline(const std::string&,DurableWeapon&);
 // Source starter-smith import evidence; existing canonical stock/receipt rows
 // remain the only live authority after the import.
 struct SourceWeaponIdentity {uint32_t record=0;std::string source;};
+struct SourceLotOffer {Id merchant=0;unsigned item=0;int buy=-1,sell=-1;unsigned minimum=0;};
 struct SourceReservationClock {
  uint64_t origin_minute=0,expiry_minute=0;unsigned phase=0;
  std::vector<std::string> expected;
@@ -69,6 +70,13 @@ class Ledger {
  // Present only when source IDs/order/serial cannot be represented by numeric IDs.
  std::vector<SourceWeaponIdentity> source_weapon_ids_;
  uint64_t source_weapon_serial_=0;
+ bool source_lot_mode_=false;
+ std::set<uint32_t> source_storage_,source_stock_;
+ std::map<std::pair<Id,unsigned>,SourceLotOffer> source_lot_offers_;
+ uint32_t allocate_source_record();
+ bool merge_source_lot(uint32_t);
+ void erase_source_record(uint32_t);
+ bool validate_source_lots(const EconomyConfig&)const;
  unsigned source_quarantine_flags_=0;
  std::vector<std::string> source_quarantine_;
  struct Reservation {Id actor;uint64_t expires;std::vector<uint32_t> ids;};
@@ -86,7 +94,7 @@ class Ledger {
  std::array<uint64_t,8> field_knowledge_{};
  bool add(Id,unsigned,unsigned,unsigned);
  bool take(uint32_t,unsigned);
- bool transfer(uint32_t,Id,unsigned,unsigned);
+ bool transfer(uint32_t,Id,unsigned,unsigned,bool expose=false);
  bool transfer_batch(Id from,Id to,unsigned item,unsigned capacity);
  const Lot* stock(Id,unsigned)const;
 public:
@@ -94,6 +102,15 @@ public:
  explicit Ledger(const EconomyConfig&);
  uint32_t revision()const{return revision_;}
  unsigned balance(Id)const;
+ bool has_wallet(Id id)const{return wallets_.count(id)!=0;}
+ bool import_source_lots(const EconomyConfig&,const std::vector<Lot>&,const std::map<Id,unsigned>&,
+     std::vector<SourceWeaponIdentity>,uint64_t,const std::set<uint32_t>&,const std::set<uint32_t>&,const std::vector<SourceLotOffer>&);
+ bool read_source_lots(std::istream&);
+ void write_source_lots(std::ostream&)const;
+ std::string source_record_id(uint32_t)const;
+ uint32_t source_record(const std::string&)const;
+ bool source_lot_storage(uint32_t id)const{return source_storage_.count(id)!=0;}
+ bool source_lot_exposed(uint32_t id)const{return source_stock_.count(id)!=0;}
  unsigned quote(const EconomyConfig&,Id actor,unsigned item,bool buy)const;
  const auto& lots()const{return lots_;}
  const auto& weapons()const{return weapons_;}

@@ -957,6 +957,38 @@ int main(int argc,char** argv) {
                     CHECK(!std::getline(source_json,source));
                     std::cout<<"PASS source JSON recoverable demo quarantine / protected live records / canonical replay\n";
                 }
+                if(std::ifstream source_json(std::string(argv[1])+"/source-lot-import-json.txt");source_json.good()){
+                    std::string source;CHECK(bool(std::getline(source_json,source)));
+                    Scene funded=town;funded.economy.player_silver=16;
+                    const auto vendor=funded.economy.vendor;
+                    Session imported(funded,42,91),replayed(funded,0,0);
+                    CHECK(imported.import_source_profile_and_weapons_json(source));
+                    const auto& l=imported.ledger();
+                    CHECK(l.lots().size()==4&&l.weapons().size()==1&&l.source_weapon_record("item:5")==5);
+                    CHECK(l.source_record("item:1")==1&&l.source_lot_storage(1)&&!l.source_lot_storage(2));
+                    CHECK(l.source_lot_exposed(3)&&!l.source_lot_exposed(4)&&l.lots().at(3).owner==vendor&&l.source_weapon_serial()==6);
+                    const auto saved=imported.save();CHECK(saved.find("SBSOURCELOTS1 ")!=std::string::npos);
+                    CHECK(replayed.restore(saved)&&replayed.save()==saved);
+                    // Exercise the exact shared ledger trade path independently of
+                    // player travel/interaction, which is covered by economy.mjs.
+                    Ledger traded=l,again=replayed.ledger();
+                    CHECK(!traded.trade(funded.economy,vendor,true,4,1,4));
+                    CHECK(traded.trade(funded.economy,vendor,false,1,2,2)&&again.trade(funded.economy,vendor,false,1,2,2));
+                    CHECK(!traded.source_record("item:1")&&traded.lots().at(3).quantity==6&&traded.source_weapon_serial()==6);
+                    CHECK(traded.trade(funded.economy,vendor,true,3,1,4)&&again.trade(funded.economy,vendor,true,3,1,4));
+                    CHECK(traded.source_weapon_serial()==7&&traded.balance(player_id)==16&&traded.balance(vendor)==100);
+                    CHECK(traded.lots().size()==3&&traded.lots().at(2).quantity==4&&traded.lots().at(3).quantity==5&&traded.lots().at(4).quantity==2);
+                    CHECK(!traded.source_record("item:6")&&traded.source_record("item:2")==2&&traded.source_lot_exposed(3)&&!traded.source_lot_exposed(4));
+                    std::ostringstream left,right;traded.write(left);again.write(right);traded.write_source_lots(left);again.write_source_lots(right);
+                    CHECK(left.str()==right.str());
+                    unsigned rejected=0;
+                    while(std::getline(source_json,source)){
+                        Session fresh(funded,42,91);const auto before=fresh.save();
+                        CHECK(!fresh.import_source_profile_and_weapons_json(source)&&fresh.save()==before);++rejected;
+                    }
+                    CHECK(rejected==3);
+                    std::cout<<"PASS source JSON mixed lot identity / holding / stock exposure / full and partial trade replay\n";
+                }
                 auto target=std::find_if(town.targets.begin(),town.targets.end(),[](const auto& t){return t.identity=="starter-smith-01";});
                 CHECK(target!=town.targets.end());const auto smith=target->id;
                 {

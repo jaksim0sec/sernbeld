@@ -71,8 +71,16 @@ struct State {
     std::vector<SourceWeaponIdentity> identities;uint64_t source_serial=0;
     std::vector<SourceOwnedReservation> reservations;
     unsigned quarantine_flags=0;std::vector<std::string> quarantine;
+    bool lot_mode=false;std::vector<Lot> lots;std::map<Id,unsigned> wallets;
+    std::set<uint32_t> storage,stock;std::vector<SourceLotOffer> lot_offers;
 };
-inline bool decode(const std::string& json,State& out,Id smith_target=0){
+inline unsigned source_lot_item(const Value* definition){
+    constexpr const char* items[]={"roadside_mugwort","wave_cap_mushroom","starter_dried_mugwort",
+        "starter_grip_wrap","starter_dried_wave_cap","starter_mushroom_stew"};
+    for(unsigned i=0;i<6;++i)if(is(definition,items[i]))return i+1;
+    return 0;
+}
+inline bool decode(const std::string& json,State& out,Id smith_target=0,const std::map<std::string,Id>& actors={}){
     Value root;if(!source_profile::Parser(json).parse(root))return false;
     unsigned version=0;
     if(root.get("v")&&(!integer(root.get("v"),version)||version!=1))return false;
@@ -93,9 +101,10 @@ inline bool decode(const std::string& json,State& out,Id smith_target=0){
     auto reservations=get(e,"reservations");if(reservations&&!array(reservations))return false;
     if(auto v=get(e,"receiptSummary");v&&(!object(v)||!v->fields.empty()))return false;
     auto owners=get(e,"owners"),wallets=get(e,"wallets"),records=get(e,"records"),holdings=get(e,"holdings");
-    if(!array(owners)||owners->elements.empty()||owners->elements.size()>2||!array(wallets)||wallets->elements.size()!=owners->elements.size()||
+    if(!array(owners)||owners->elements.empty()||owners->elements.size()>256||!array(wallets)||wallets->elements.size()!=owners->elements.size()||
        !array(records)||!array(holdings)||records->elements.size()!=holdings->elements.size()||records->elements.size()>4096)return false;
     State result;result.quarantine_flags=flags;
+    result.lot_mode=std::any_of(records->elements.begin(),records->elements.end(),[](const auto& r){return is(r.get("recordType"),"lot");});
     auto raw=[&](const Value& v){return json.substr(v.begin,v.end-v.begin);};
     size_t archive_bytes=0;
     auto archive=[&](std::string entry){
@@ -108,12 +117,15 @@ inline bool decode(const std::string& json,State& out,Id smith_target=0){
     auto owner_id=[&](const Value* v)->Id{
         if(is(v,"player:local"))return player_id;
         if(smith_target&&is(v,"npc:starter-smith-01"))return smith_target;
+        if(result.lot_mode&&string(v)){
+            const auto it=actors.find(v->text);if(it!=actors.end())return it->second;
+        }
         return 0;
     };
     for(const auto& owner:owners->elements){
         Id id=owner_id(owner.get("id"));
         if(!only(&owner,{"id","kind"})||!id||!owner_ids.insert(id).second||!is(owner.get("kind"),id==player_id?"player":"npc"))return false;
-        if(id!=player_id)result.smith=id;
+        if(id==smith_target&&id!=player_id)result.smith=id;
     }
     auto serial=get(e,"nextSerial");
     if(!owner_ids.count(player_id)||!num(serial)||serial->n<1||serial->n>9007199254740991.||std::floor(serial->n)!=serial->n)return false;
@@ -139,7 +151,7 @@ inline bool decode(const std::string& json,State& out,Id smith_target=0){
     const auto internal_next=std::max<uint64_t>(source_next<UINT32_MAX?source_next:1,uint64_t(maximum)+1);
     if(internal_next>=UINT32_MAX)return false;
     result.serial=static_cast<uint32_t>(internal_next);
-    if(extra||internal_next!=source_next)result.source_serial=source_next;
+    if(result.lot_mode||extra||internal_next!=source_next)result.source_serial=source_next;
     else result.identities.clear();
     auto record_id=[&](const Value* v,uint32_t& out){
         if(!string(v))return false;
@@ -151,10 +163,12 @@ inline bool decode(const std::string& json,State& out,Id smith_target=0){
         const Id id=owner_id(wallet.get("ownerId"));unsigned amount;
         if(!only(&wallet,{"ownerId","currencyId","balance"})||!owner_ids.count(id)||!wallet_ids.insert(id).second||
            !is(wallet.get("currencyId"),"silver")||!integer(wallet.get("balance"),amount,0,1000000))return false;
-        if(id==player_id)result.balance=amount;else result.smith_balance=amount;
+        result.wallets.emplace(id,amount);
+        if(id==player_id)result.balance=amount;else if(id==result.smith)result.smith_balance=amount;
     }
-    if(!result.smith&&(!offers->elements.empty()||!transactions->elements.empty()))return false;
-    if(result.smith&&(offers->elements.size()!=4||transactions->elements.size()>4))return false;
+    if(!result.smith&&(!transactions->elements.empty()||(!result.lot_mode&&!offers->elements.empty())))return false;
+    if(result.smith&&(transactions->elements.size()>4||(!result.lot_mode&&offers->elements.size()!=4)))return false;
+    if(offers->elements.size()>4096)return false;
     std::map<uint32_t,std::pair<Id,unsigned>> slots;
     std::map<uint32_t,const Value*> source_holdings;
     for(const auto& h:holdings->elements){
@@ -163,6 +177,7 @@ inline bool decode(const std::string& json,State& out,Id smith_target=0){
         if(!only(&h,{"itemRecordId","ownerId","location"})||!record_id(h.get("itemRecordId"),id)||
            !owner_ids.count(owner)||owner_id(get(l,"holderId"))!=owner)return false;
         if(is(get(l,"kind"),"inventory")){if(!only(l,{"kind","holderId"}))return false;}
+        else if(result.lot_mode&&is(get(l,"kind"),"storage")){if(!only(l,{"kind","holderId"}))return false;result.storage.insert(id);}
         else if(is(get(l,"kind"),"equipped")){
             if(owner!=player_id||!only(l,{"kind","holderId","slotId"}))return false;
             if(is(get(l,"slotId"),"right"))slot=1;else if(is(get(l,"slotId"),"left"))slot=2;else return false;
@@ -172,6 +187,14 @@ inline bool decode(const std::string& json,State& out,Id smith_target=0){
     }
     std::set<std::pair<Id,unsigned>> equipped;
     for(const auto& r:records->elements){
+        if(is(r.get("recordType"),"lot")){
+            Lot l;auto definition=r.get("definitionId");
+            if(!result.lot_mode||!only(&r,{"id","definitionId","recordType","quantity","quality"})||
+               !record_id(r.get("id"),l.id)||!(l.item=source_lot_item(definition))||
+               !integer(r.get("quantity"),l.quantity,1,1000000)||!integer(r.get("quality"),l.quality,0,100))return false;
+            auto slot=slots.find(l.id);if(slot==slots.end()||slot->second.second)return false;
+            l.owner=slot->second.first;result.lots.push_back(l);continue;
+        }
         DurableWeapon w;auto definition=r.get("definitionId"),stats=r.get("stats"),grade=r.get("grade"),traits=r.get("traits");
         if(!only(&r,{"id","definitionId","recordType","usageType","quality","level","grade","wear","stats","traits","legacyState"})||
            !record_id(r.get("id"),w.id)||w.id>=result.serial||!string(definition)||
@@ -181,6 +204,7 @@ inline bool decode(const std::string& json,State& out,Id smith_target=0){
         w.definition=definition->text;
         auto slot=slots.find(w.id);if(slot==slots.end())return false;
         w.owner=slot->second.first;w.slot=slot->second.second;
+        if(result.storage.count(w.id))return false;
         if(w.slot&&!equipped.emplace(w.owner,w.slot).second)return false;
         if(!migrate_retired_training_weapon(w)){
             constexpr const char* grades[]={"low","normal","high","rare","heroic","legendary"};
@@ -192,9 +216,29 @@ inline bool decode(const std::string& json,State& out,Id smith_target=0){
         result.weapons.push_back(std::move(w));
     }
     std::sort(result.weapons.begin(),result.weapons.end(),[](const auto& a,const auto& b){return a.id<b.id;});
+    if(result.lot_mode){
+        for(const auto& offer:offers->elements){
+            const auto merchant=owner_id(offer.get("merchantId"));
+            if(result.smith&&merchant==result.smith)continue;
+            SourceLotOffer o;o.merchant=merchant;o.item=source_lot_item(offer.get("definitionId"));
+            auto stock=offer.get("stockRecordIds");
+            auto price=[&](const Value* v,int& out){unsigned n;if(v&&v->kind==Value::null_value){out=-1;return true;}if(!integer(v,n,1,1000000))return false;out=int(n);return true;};
+            if(!only(&offer,{"merchantId","definitionId","customerBuyPrice","customerSellPrice","stockRecordIds","minimumQuality"})||
+               !owner_ids.count(merchant)||merchant==player_id||!o.item||!array(stock)||
+               !price(offer.get("customerBuyPrice"),o.buy)||!price(offer.get("customerSellPrice"),o.sell))return false;
+            if(auto m=offer.get("minimumQuality");m&&!integer(m,o.minimum,0,100))return false;
+            for(const auto& rid:stock->elements){
+                uint32_t id;if(!record_id(&rid,id)||!result.stock.insert(id).second)return false;
+                auto l=std::find_if(result.lots.begin(),result.lots.end(),[&](const auto& x){return x.id==id;});
+                if(l==result.lots.end()||l->owner!=merchant||l->item!=o.item)return false;
+            }
+            result.lot_offers.push_back(o);
+        }
+    }
     if(result.smith){
         std::set<std::string> definitions;
         for(const auto& raw:offers->elements){
+            if(result.lot_mode&&owner_id(raw.get("merchantId"))!=result.smith)continue;
             SourceSmithOffer o;auto d=raw.get("definitionId"),stock=raw.get("stockRecordIds"),sell=raw.get("customerSellPrice");
             unsigned minimum=0;
             if(!only(&raw,{"merchantId","definitionId","customerBuyPrice","customerSellPrice","stockRecordIds","minimumQuality"})||
@@ -223,6 +267,7 @@ inline bool decode(const std::string& json,State& out,Id smith_target=0){
             if(o==result.offers.end()||o->record||o->price!=price||!o->receipt.empty())return false;
             o->record=id;o->receipt=request->text;
         }
+        if(result.offers.size()!=4)return false;
         for(const auto& o:result.offers)if(!o.record)return false;
     }
     if(reservations&&!reservations->elements.empty()){
@@ -255,7 +300,8 @@ inline bool decode(const std::string& json,State& out,Id smith_target=0){
                    !integer(a.get("quantity"),quantity,1,1)||!integer(a.get("unitPrice"),price,0,0)||
                    !string(expected)||expected->text.size()>4096)return false;
                 auto slot=slots.find(id);
-                if(slot==slots.end()||slot->second.first!=r.actor||slot->second.second)return false;
+                if(slot==slots.end()||slot->second.first!=r.actor||slot->second.second||
+                   std::any_of(result.lots.begin(),result.lots.end(),[&](const auto& l){return l.id==id;}))return false;
                 // Preserve even stale snapshots, as original reload does. They
                 // are not authorization for an unsupported source operation.
                 Value snap;

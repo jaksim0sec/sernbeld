@@ -190,3 +190,33 @@ const bad=structuredClone(cleaned);bad.itemEconomy.quarantine[1].holding.itemRec
 writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-quarantine-json.txt',import.meta.url),[pending,cleaned,allCleaned,bad].map(x=>JSON.stringify(x)).join('\n')+'\n');
 console.log('PASS original demo quarantine / archived record and holding / idempotent reload fixtures');
 }
+
+{
+// Actual original lot creation, distinct storage/stock records, full and
+// partial trades. Keep the generated fixture's catalog to the live town item.
+const all=extendItemDefinitions(createTrainingDefinitions()),defs={roadside_mugwort:all.roadside_mugwort,training_wand:all.training_wand};
+const root={data:{v:1,hp:42,money:16},write:()=>true},vendor='npc:starter-vendor-01';
+let rt=createItemRuntime(root,()=>defs);rt.initialize();assert(rt.seedMerchant(vendor,'vendor'));
+const first=rt.createFor(rt.player,'roadside_mugwort',2,67)[0];assert.equal(first.id,'item:1');
+root.data.itemEconomy.holdings.find(h=>h.itemRecordId===first.id).location.kind='storage';
+rt=createItemRuntime(root,()=>defs);rt.initialize();
+const second=rt.createFor(rt.player,'roadside_mugwort',3,67)[0];assert.equal(second.id,'item:2');
+const stock=rt.createFor(vendor,'roadside_mugwort',4,67)[0];assert.equal(stock.id,'item:3');
+root.data.itemEconomy.offers[0].stockRecordIds=[stock.id];
+rt=createItemRuntime(root,()=>defs);rt.initialize();
+const unexposed=rt.createFor(vendor,'roadside_mugwort',2,67)[0];assert.equal(unexposed.id,'item:4');
+assert.equal(rt.createFor(rt.player,'training_wand',1)[0].id,'item:5');
+const snapshot=structuredClone(root.data);
+const trade=(id,action,quantity,price,key)=>rt.trade({requestId:key,actorId:rt.player,counterpartyId:vendor,action,itemRecordId:id,quantity,expectedUnitPrice:price});
+assert(!trade('item:4','buy',1,4,'trade.unexposed').ok);
+assert.equal(trade('item:1','sell',2,2,'trade.full').recordId,'item:3');
+assert.equal(trade('item:3','buy',1,4,'trade.split').recordId,'item:2');
+assert.equal(rt.snapshot().nextSerial,7);
+assert.equal(rt.balance(),16);assert.equal(rt.balance(vendor),100);
+assert.deepEqual(rt.snapshot().records.map(r=>[r.id,r.quantity??0]),[['item:2',4],['item:3',5],['item:4',2],['item:5',0]]);
+const invalidStock=structuredClone(snapshot);invalidStock.itemEconomy.offers[0].stockRecordIds.push('item:2');
+const invalidOwner=structuredClone(snapshot);invalidOwner.itemEconomy.owners[1].id='npc:unknown';
+const invalidWallet=structuredClone(snapshot);invalidWallet.itemEconomy.wallets[1].balance=101;
+writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-lot-import-json.txt',import.meta.url),[snapshot,invalidStock,invalidOwner,invalidWallet].map(x=>JSON.stringify(x)).join('\n')+'\n');
+console.log('PASS original mixed lot identity / holding / stock exposure / full and partial trade fixtures');
+}

@@ -25,7 +25,7 @@ std::string Session::save() const {
     prefix.replace(0,7,scene_.outer_region?"SBSAVE8":scene_.full_region?"SBSAVE7":scene_.economy.persistent()?"SBSAVE6":"SBSAVE5");
     const auto& m=movement_;
     std::ostringstream o;o.imbue(std::locale::classic());
-    o<<prefix;vitals_.write_profile(o);ledger_.write_weapons(o);ledger_.write_source_quarantine(o);
+    o<<prefix;vitals_.write_profile(o);ledger_.write_weapons(o);ledger_.write_source_quarantine(o);ledger_.write_source_lots(o);
     o<<m.x<<" "<<m.y<<" "<<m.z<<" "<<m.vx<<" "<<m.vy<<" "<<m.vz<<" "<<m.stamina<<" "<<m.wait<<" "<<m.ground<<" "<<m.exhausted<<" "<<m.swimming<<"\n";
     const auto& a=m.mantle;
     o<<m.sliding<<" "<<a.source<<" "<<a.elapsed<<" "<<a.x<<" "<<a.y<<" "<<a.z<<" "<<a.ax<<" "<<a.az<<" "<<a.tx<<" "<<a.ty<<" "<<a.tz<<"\n";
@@ -108,12 +108,19 @@ bool Session::import_source_weapons_json(const std::string& data){
         if(smith)return false;
         smith=target.id;
     }
+    std::map<std::string,Id> actors;
+    if(scene_.economy.enabled())for(const auto& target:scene_.targets)
+        if(target.kind==4&&ledger_.has_wallet(target.id))
+            if(!actors.emplace("npc:"+target.identity,target.id).second)return false;
     source_weapons::State s;
-    if(!source_weapons::decode(data,s,smith))return false;
+    if(!source_weapons::decode(data,s,smith,actors))return false;
     auto next=ledger_;
     const bool accepted=s.smith?next.import_smith_weapons(s.weapons,s.serial,s.balance,s.smith,s.smith_balance,s.offers):
         next.import_player_weapons(s.weapons,s.serial,s.balance);
-    if(!accepted||(s.source_serial&&!next.set_source_weapon_identities(std::move(s.identities),s.source_serial)))return false;
+    if(!accepted)return false;
+    if(s.lot_mode){
+        if(!next.import_source_lots(scene_.economy,s.lots,s.wallets,std::move(s.identities),s.source_serial,s.storage,s.stock,s.lot_offers))return false;
+    }else if(s.source_serial&&!next.set_source_weapon_identities(std::move(s.identities),s.source_serial))return false;
     for(auto& r:s.reservations)if(!next.import_source_reservation(r.actor,r.key,r.ids,std::move(r.clock)))return false;
     if((s.quarantine_flags||!s.quarantine.empty())&&!next.set_source_quarantine(s.quarantine_flags,std::move(s.quarantine)))return false;
     // Refuse an import that cannot be represented within the existing save cap.
@@ -204,6 +211,11 @@ bool Session::restore(const std::string& data) {
             if(tag=="SBSOURCEQUAR1"){
                 if(!source_weapons::read_quarantine(in,candidate.ledger_))return false;
             }else{in.clear();in.seekg(quarantine_pos);if(!in)return false;}
+            in>>std::ws;const auto lot_pos=in.tellg();
+            if(!(in>>tag))return false;
+            if(tag=="SBSOURCELOTS1"){
+                if(!candidate.ledger_.read_source_lots(in))return false;
+            }else{in.clear();in.seekg(lot_pos);if(!in)return false;}
         }
         if(!(in>>m.x>>m.y>>m.z>>m.vx>>m.vy>>m.vz>>m.stamina>>m.wait>>m.ground>>m.exhausted)||
            !valid_locomotion(m,scene_.encounter.enabled(),xz)||millimetres(m.x)!=p->x||millimetres(m.y)!=p->y||millimetres(m.z)!=p->z)return false;
