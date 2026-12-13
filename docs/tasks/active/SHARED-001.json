@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T5.2: verify latest slash active motion window and retry checkpoint candidate original JS and Native/WASM direct CI, plus 49146036597 Thunder cue and 49145393264 final gates; correct actual failures. Continue real source pose/edge sample integration, not NPC scheduler or enemy paid runner scope. Preserve T5.1 reclassification, T2, rig, legacy saves, host ABI and mandatory gates; no M6."
+  "next": "SHARED-001/T5.2: verify CI 49146696907 slash active motion window and retry checkpoint candidate original JS and Native/WASM direct CI, plus 49146036597 Thunder cue and 49145393264 final gates; correct actual failures. Continue real source pose/edge sample integration, not NPC scheduler or enemy paid runner scope. Preserve T5.1 reclassification, T2, rig, legacy saves, host ABI and mandatory gates; no M6."
 }
