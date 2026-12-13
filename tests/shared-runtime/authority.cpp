@@ -1273,7 +1273,7 @@ int main(int argc,char** argv) {
                     CHECK(imported.ledger().quantity(worker,3)==1&&imported.ledger().lots().at(2).quality==73&&imported.ledger().produced(worker)==1);
                     const auto& completed=imported.source_scheduler()->jobs.at(worker);
                     CHECK(completed.kind==0&&completed.key=="npcjob:3"&&completed.last_key=="npcjob:2"&&completed.last_ok&&completed.due==1993);
-                    CHECK(imported.source_scheduler()->world_tick==1992&&imported.source_scheduler()->next_serial==4&&imported.save()==replayed.save());
+                    CHECK(imported.source_scheduler()->world_tick==1992&&imported.source_scheduler()->next_serial==4&&imported.ledger().jobs().empty()&&imported.save()==replayed.save());
                     const auto after=imported.save();CHECK(replayed.restore(after)&&replayed.save()==after);
                     for(unsigned i=0;i<2;++i){
                         CHECK(bool(std::getline(source_json,source)));
@@ -1293,7 +1293,7 @@ int main(int argc,char** argv) {
                     CHECK(buying.ledger().source_reserved_receipts().size()==1&&buying.ledger().source_reserved_receipts()[0].command.key=="npcjob:4");
                     const auto& settled=buying.source_scheduler()->jobs.at(worker);const auto& peer=buying.source_scheduler()->jobs.at(vendor);
                     CHECK(settled.kind==0&&settled.key=="npcjob:5"&&settled.last_ok&&settled.affinity==1&&peer.affinity==1);
-                    CHECK(settled.cooperation_tick==1981&&peer.cooperation_tick==1981&&buying.save()==again.save());
+                    CHECK(settled.cooperation_tick==1981&&peer.cooperation_tick==1981&&buying.ledger().jobs().empty()&&buying.save()==again.save());
                     const auto after_buy=buying.save();CHECK(again.restore(after_buy)&&again.save()==after_buy);
                     CHECK(!std::getline(source_json,source));
                     std::cout<<"PASS source JSON authored stationary NPC scheduler / logical completion / policy settlement and replay\n";

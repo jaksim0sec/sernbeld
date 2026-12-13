@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <limits>
 #include <stdexcept>
+#include <tuple>
 namespace sb {
 namespace {
 bool in_range(std::int32_t v,std::int32_t limit) {return v>=-limit&&v<=limit;}
@@ -200,7 +201,10 @@ void Session::source_scheduler_tick(){
  }
 }
 void Session::economy_tick(){
- source_scheduler_tick();
+ // A source scheduler checkpoint owns its economic time slice. Starting
+ // unrelated legacy jobs would create transactions absent from the source
+ // queue and make a canonical checkpoint non-resumable.
+ if(source_scheduler_){source_scheduler_tick();return;}
  const auto& c=scene_.economy;
  const auto target=[&](Id id)->const TownTarget&{return *std::find_if(scene_.targets.begin(),scene_.targets.end(),[&](const auto& t){return t.id==id;});};
  const auto near=[](const ResidentView& v,const auto& point,double radius){return v.mode==2&&std::hypot(v.x-point[0]/1000.,v.z-point[2]/1000.)<=radius;};
@@ -218,7 +222,7 @@ void Session::economy_tick(){
  if(source_game_phase())return;
  constexpr uint64_t day=1440*60;const auto now=(resident_clock_tick()%day+480*60)%day;
  for(unsigned i=0;i<c.plans.size();++i){
-  const auto& p=c.plans[i];if(ledger_.job(p.actor).start||(source_scheduler_&&(source_scheduler_->jobs.count(p.actor)||(p.peer&&source_scheduler_->jobs.count(p.peer)))))continue;
+  const auto& p=c.plans[i];if(ledger_.job(p.actor).start)continue;
   if(!near(resident_at(scene_,target(p.actor),resident_clock_tick()),p.route.front(),.01))continue;
   if(p.peer&&!near(target_view(target(p.peer)),p.route.back(),4.))continue;
   bool fits=true;for(const auto& schedule:scene_.schedules)if(schedule.id==p.actor||schedule.id==p.peer){
