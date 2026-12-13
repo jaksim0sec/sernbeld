@@ -1396,6 +1396,34 @@ int main(int argc,char** argv) {
                     CHECK(rejected==2);
                     std::cout<<"PASS source JSON mixed smith and lot receipt order / sale-funded purchase / exact replay\n";
                 }
+                if(std::ifstream source_json(std::string(argv[1])+"/source-pruned-smith-json.txt");source_json.good()){
+                    std::string source;CHECK(bool(std::getline(source_json,source)));
+                    Scene funded;CHECK(funded_vendor_scene(funded));funded.economy.player_silver=500;
+                    Session s(funded,42,91),again(funded,0,0);const auto vendor=funded.economy.vendor;
+                    const auto smith=std::find_if(funded.targets.begin(),funded.targets.end(),[](const auto& t){return t.identity=="starter-smith-01";});CHECK(smith!=funded.targets.end());
+                    CHECK(s.import_source_profile_and_weapons_json(source));
+                    const auto& l=s.ledger();const auto wand=l.smith_records()[3];CHECK(l.source_record("item:5")==5);
+                    for(unsigned i=0;i<199;++i){
+                        const bool buy=i%2==0;
+                        CHECK(s.economy_command(player_id,0,l.revision(),buy?2:3,vendor,5,1,buy?4:2));
+                    }
+                    CHECK(l.source_pruned_receipts()==81&&l.source_lot_receipts().size()==120&&l.source_lot_receipts().front().key=="trade:6:81"&&l.source_lot_receipts().back().key=="trade:6:200");
+                    CHECK(l.balance(player_id)==296&&l.balance(vendor)==300&&l.balance(smith->id)==104&&l.weapon(wand)->owner==player_id);
+                    const auto checkpoint=s.save();CHECK(checkpoint.find("SBSMITH3 ")!=std::string::npos&&again.restore(checkpoint)&&again.save()==checkpoint);
+                    CHECK(bool(std::getline(source_json,source)));
+                    Session imported(funded,42,91);CHECK(imported.import_source_profile_and_weapons_json(source));
+                    const auto& p=imported.ledger();
+                    CHECK(p.source_pruned_receipts()==81&&p.source_lot_receipts().front().key=="trade:6:81"&&p.balance(player_id)==296&&p.balance(vendor)==300&&p.balance(smith->id)==104);
+                    CHECK(again.restore(imported.save())&&again.save()==imported.save());
+                    Ledger traded=l,other=p;
+                    CHECK(!traded.buy_smith(smith->id,wand,4,"prune.weapon"));
+                    CHECK(traded.buy_smith(smith->id,l.smith_records()[0],3,"prune.weapon")&&other.buy_smith(smith->id,p.smith_records()[0],3,"prune.weapon"));
+                    CHECK(traded.balance(player_id)==293&&other.balance(player_id)==293&&traded.balance(smith->id)==107&&traded.source_receipt_order().back()=="prune.weapon");
+                    unsigned rejected=0;
+                    while(std::getline(source_json,source)){Session bad(funded,42,91);const auto before=bad.save();CHECK(!bad.import_source_profile_and_weapons_json(source)&&bad.save()==before);++rejected;}
+                    CHECK(rejected==2);
+                    std::cout<<"PASS source JSON pruned smith mixed receipts / live compaction / checkpoint import\n";
+                }
                 auto target=std::find_if(town.targets.begin(),town.targets.end(),[](const auto& t){return t.identity=="starter-smith-01";});
                 CHECK(target!=town.targets.end());const auto smith=target->id;
                 {

@@ -471,5 +471,37 @@ writeFileSync(new URL('../../native/shared-runtime/build/authority-content/sourc
 console.log('PASS original mixed equipment and lot receipts / sale-funded purchase chronology');
 }
 
+
+{
+// Actual compacted source mixed smith / ordinary trade history. A sold
+// weapon survives after its purchase key has aged out of the live window.
+const all=extendItemDefinitions(createTrainingDefinitions()),defs={roadside_mugwort:all.roadside_mugwort};
+for(const id of ['training_sword','training_greatsword','training_bow','training_wand'])defs[id]=all[id];
+const vendor='npc:starter-vendor-01',smith='npc:starter-smith-01';
+const root={data:{v:1,hp:42,money:500},write:()=>true};
+const rt=createItemRuntime(root,()=>defs);rt.initialize();assert(rt.seedMerchant(vendor,'vendor'));assert(rt.seedMerchant(smith,'smith'));
+const lot=rt.createFor(rt.player,'roadside_mugwort',1,67)[0];assert.equal(lot.id,'item:5');
+assert(rt.trade({requestId:'prune.sale',actorId:rt.player,counterpartyId:vendor,action:'sell',itemRecordId:lot.id,quantity:1,expectedUnitPrice:2}).ok);
+const offer=rt.merchantOffers(smith).find(o=>o.definitionId==='training_wand');
+const purchase={requestId:'prune.weapon',actorId:rt.player,counterpartyId:smith,action:'buy',itemRecordId:offer.stockRecordIds[0],quantity:1,expectedUnitPrice:4};
+assert(rt.trade(purchase).ok);
+const initial=structuredClone(root.data);
+for(let i=0;i<199;i++)assert((i%2===0?rt.buyDefinition(vendor,'roadside_mugwort'):rt.sellDefinition(vendor,'roadside_mugwort')).ok);
+const final=structuredClone(root.data);
+assert.equal(final.itemEconomy.receiptSummary.pruned,81);assert.equal(final.itemEconomy.transactions.length,120);
+assert.equal(final.itemEconomy.transactions[0].request.requestId,'trade:6:81');
+assert.equal(final.itemEconomy.transactions.at(-1).request.requestId,'trade:6:200');
+assert.equal(rt.balance(),296);assert.equal(rt.balance(vendor),300);assert.equal(rt.balance(smith),104);
+assert(!rt.trade(purchase).ok); // no live idempotency receipt
+const sword=rt.merchantOffers(smith).find(o=>o.definitionId==='training_sword');
+assert(rt.trade({...purchase,itemRecordId:sword.stockRecordIds[0],expectedUnitPrice:3}).ok);
+assert.equal(rt.balance(),293);assert.equal(rt.balance(smith),107);
+const bad=structuredClone(final);bad.itemEconomy.wallets.find(w=>w.ownerId===vendor).balance++;
+const ambiguous={data:structuredClone(final),write:()=>true};const ar=createItemRuntime(ambiguous,()=>defs);ar.initialize();
+ar.createFor(ar.player,'training_wand',1,50);
+writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-pruned-smith-json.txt',import.meta.url),[initial,final,bad,ambiguous.data].map(x=>JSON.stringify(x)).join('\n')+'\n');
+console.log('PASS original mixed smith receipt pruning / stock ownership / expired key reuse');
+}
+
 // Uses actual source scheduler + authored handlers over the generated town anchors.
 await import('./source-scheduler-oracle.mjs');

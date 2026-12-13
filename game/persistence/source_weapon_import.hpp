@@ -291,7 +291,19 @@ inline bool decode(const std::string& json,State& out,Id smith_target=0,const st
             o->record=id;o->receipt=request->text;
         }
         if(result.offers.size()!=4)return false;
-        for(const auto& o:result.offers)if(!o.record)return false;
+        // A compacted smith receipt has no surviving key. Only admit
+        // the sold instance when the definition identifies one unique
+        // player-held candidate; never invent a missing request ID.
+        unsigned archived=0;
+        for(auto& o:result.offers)if(!o.record){
+            if(!result.pruned||!result.lot_mode)return false;
+            for(const auto& w:result.weapons)if(w.definition==o.definition&&w.owner==player_id){
+                if(o.record)return false;
+                o.record=w.id;
+            }
+            if(!o.record||++archived>result.pruned)return false;
+            o.receipt="~";
+        }
     }
     if(result.lot_mode){
         std::set<std::string> keys;
@@ -402,7 +414,7 @@ inline bool decode(const std::string& json,State& out,Id smith_target=0,const st
     }
     // A homogeneous history already carries its order in its receipt rows.
     if(unsigned(!result.lot_receipts.empty())+unsigned(!result.reserved_receipts.empty())+unsigned(!result.production_receipts.empty())<2&&
-       !std::any_of(result.offers.begin(),result.offers.end(),[](const auto& o){return !o.receipt.empty();}))
+       !std::any_of(result.offers.begin(),result.offers.end(),[](const auto& o){return !o.receipt.empty()&&o.receipt!="~";}))
         result.receipt_order.clear();
     if(reservations&&!reservations->elements.empty()){
         // Source deadlines are inclusive logical minutes. Keep the exact

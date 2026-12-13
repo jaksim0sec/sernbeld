@@ -145,10 +145,10 @@ bool Session::import_source_weapons_json(const std::string& data){
     }
     auto next=ledger_;
     const bool accepted=s.smith?next.import_smith_weapons(s.weapons,s.serial,s.balance,s.smith,s.smith_balance,s.offers,s.lot_mode):
-        next.import_player_weapons(s.weapons,s.serial,(s.lot_receipts.empty()&&s.reserved_receipts.empty())?s.balance:scene_.economy.player_silver);
+        next.import_player_weapons(s.weapons,s.serial,(s.lot_receipts.empty()&&s.reserved_receipts.empty()&&!s.pruned)?s.balance:scene_.economy.player_silver);
     if(!accepted)return false;
     if(s.lot_mode){
-        if(!next.import_source_lots(scene_.economy,s.lots,s.wallets,std::move(s.identities),s.source_serial,s.storage,s.stock,s.lot_offers,s.lot_receipts,s.reserved_receipts,s.receipt_order))return false;
+        if(!next.import_source_lots(scene_.economy,s.lots,s.wallets,std::move(s.identities),s.source_serial,s.storage,s.stock,s.lot_offers,s.lot_receipts,s.reserved_receipts,s.receipt_order,s.pruned))return false;
     }else if(s.source_serial&&!next.set_source_weapon_identities(std::move(s.identities),s.source_serial))return false;
     if((s.pruned||!s.production_summary.empty()||!s.production_receipts.empty())&&
        !next.import_source_production_history(scene_.economy,s.pruned,std::move(s.production_summary),std::move(s.production_receipts)))return false;
@@ -493,11 +493,11 @@ bool Session::restore(const std::string& data) {
         if(economy_save){
             in>>std::ws;const auto pos=in.tellg();std::string tag;
             if(!(in>>tag))return false;
-            if(tag=="SBSMITH1"||tag=="SBSMITH2"){
+            if(tag=="SBSMITH1"||tag=="SBSMITH2"||tag=="SBSMITH3"){
                 Id smith;if(!(in>>smith)||!scene_.economy.enabled())return false;
                 bool found=false;
                 for(const auto& t:scene_.targets)if(t.id==smith&&t.identity=="starter-smith-01")found=true;
-                if(!found||!candidate.ledger_.read_smith(in,smith)||!(in>>tag)||
+                if(!found||!candidate.ledger_.read_smith(in,smith,tag=="SBSMITH3")||!(in>>tag)||
                    (tag!="SBWEAPONS1"&&tag!="SBWEAPONS2"))return false;
             }
             if(tag=="SBWEAPONS1"||tag=="SBWEAPONS2"){

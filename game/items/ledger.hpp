@@ -114,6 +114,8 @@ class Ledger {
  bool validate_source_receipt_order()const;
  void append_source_receipt_key(const std::string&,bool reserved,bool production=false);
  bool compact_source_receipts();
+ size_t live_smith_receipts()const;
+ size_t pruned_smith_receipts()const;
  bool validate_source_production_history(const EconomyConfig&,std::map<Id,uint64_t>&)const;
  bool validate_source_reserved_receipts()const;
  bool valid_source_reserved_command(const SourceReservedCommand&)const;
@@ -153,7 +155,7 @@ public:
  unsigned balance(Id)const;
  bool has_wallet(Id id)const{return wallets_.count(id)!=0;}
  bool import_source_lots(const EconomyConfig&,const std::vector<Lot>&,const std::map<Id,unsigned>&,
-     std::vector<SourceWeaponIdentity>,uint64_t,const std::set<uint32_t>&,const std::set<uint32_t>&,const std::vector<SourceLotOffer>&,const std::vector<SourceLotReceipt>&,const std::vector<SourceReservedReceipt>&,const std::vector<std::string>&);
+     std::vector<SourceWeaponIdentity>,uint64_t,const std::set<uint32_t>&,const std::set<uint32_t>&,const std::vector<SourceLotOffer>&,const std::vector<SourceLotReceipt>&,const std::vector<SourceReservedReceipt>&,const std::vector<std::string>&,uint64_t pruned=0);
  bool read_source_lots(std::istream&);
  void write_source_lots(std::ostream&)const;
  bool read_source_lot_receipts(std::istream&);
@@ -209,7 +211,7 @@ public:
  const auto& smith_records()const{return stock_ids_;}
  unsigned smith_price(uint32_t record)const;
  bool buy_smith(Id smith,uint32_t record,unsigned price,const std::string& request);
- bool read_smith(std::istream&,Id smith);
+ bool read_smith(std::istream&,Id smith,bool archived=false);
  void write_weapons(std::ostream&)const;
  bool read_weapons(std::istream&,bool reserved=false);
  bool set_source_weapon_identities(std::vector<SourceWeaponIdentity>,uint64_t next);
