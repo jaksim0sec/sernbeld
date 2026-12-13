@@ -120,8 +120,8 @@ public:
     // Trusted fresh-session import of original JSON player profile only.
     // Does not import world, equipment or transactions; never a host command.
     bool import_source_profile_json(const std::string&);
-    // Supported player-owned durable-record component only; refuses economies
-    // with state not yet representable by the shared ledger.
+    // Trusted source economy subset (durable records, supported town lots,
+    // receipts and locks). Refuses unrepresentable source state.
     bool import_source_weapons_json(const std::string&);
     bool import_source_profile_and_weapons_json(const std::string&);
 };

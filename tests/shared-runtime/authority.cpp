@@ -957,9 +957,26 @@ int main(int argc,char** argv) {
                     CHECK(!std::getline(source_json,source));
                     std::cout<<"PASS source JSON recoverable demo quarantine / protected live records / canonical replay\n";
                 }
+                // Use actual source schedule, terrain and interact checks to
+                // admit post-import player commands. No synthetic host path.
+                auto funded_vendor_scene=[&](){
+                    Scene funded=town;funded.economy.player_silver=16;
+                    const auto vendor=funded.economy.vendor;
+                    auto t=std::find_if(funded.targets.begin(),funded.targets.end(),[&](const auto& row){return row.id==vendor;});
+                    CHECK(t!=funded.targets.end());
+                    const auto view=Session(funded,42,91).target_view(*t);
+                    bool near=false;
+                    for(const auto offset:std::array<std::array<int,2>,4>{{{650,0},{-650,0},{0,650},{0,-650}}}){
+                        funded.spawn_x=static_cast<int32_t>(std::llround(view.x*1000))+offset[0];
+                        funded.spawn_z=static_cast<int32_t>(std::llround(view.z*1000))+offset[1];
+                        Session probe(funded,42,91);
+                        if(probe.interact(player_id,0,vendor)){near=true;break;}
+                    }
+                    CHECK(near);return funded;
+                };
                 if(std::ifstream source_json(std::string(argv[1])+"/source-lot-import-json.txt");source_json.good()){
                     std::string source;CHECK(bool(std::getline(source_json,source)));
-                    Scene funded=town;funded.economy.player_silver=16;
+                    Scene funded=funded_vendor_scene();
                     const auto vendor=funded.economy.vendor;
                     Session imported(funded,42,91),replayed(funded,0,0);
                     CHECK(imported.import_source_profile_and_weapons_json(source));
@@ -985,6 +1002,16 @@ int main(int argc,char** argv) {
                     CHECK(traded.source_lot_receipts()[0].input=="item:1"&&traded.source_lot_receipts()[0].output=="item:3");
                     CHECK(traded.source_lot_receipts()[1].input=="item:3"&&traded.source_lot_receipts()[1].output=="item:2");
                     CHECK(!traded.trade(funded.economy,vendor,true,3,6,4));
+                    CHECK(!imported.economy_command(player_id,0,l.revision(),2,vendor,4,1,4)&&imported.save()==saved);
+                    CHECK(imported.economy_command(player_id,0,l.revision(),3,vendor,1,2,2));
+                    const auto after_sale=imported.save();
+                    CHECK(replayed.restore(after_sale)&&replayed.save()==after_sale);
+                    CHECK(imported.economy_command(player_id,0,l.revision(),2,vendor,3,1,4));
+                    CHECK(replayed.economy_command(player_id,0,replayed.ledger().revision(),2,vendor,3,1,4));
+                    CHECK(imported.save()==replayed.save()&&l.source_lot_receipts().size()==2);
+                    const auto after_trade=imported.save();
+                    CHECK(replayed.restore(after_trade)&&replayed.save()==after_trade);
+                    CHECK(l.source_lot_receipts()[0].output=="item:3"&&l.source_lot_receipts()[1].output=="item:2");
                     unsigned rejected=0;
                     while(std::getline(source_json,source)){
                         Session fresh(funded,42,91);const auto before=fresh.save();
@@ -1025,7 +1052,7 @@ int main(int argc,char** argv) {
                 }
                 if(std::ifstream source_json(std::string(argv[1])+"/source-lot-reservation-json.txt");source_json.good()){
                     std::string source;CHECK(bool(std::getline(source_json,source)));
-                    Scene funded=town;funded.economy.player_silver=16;const auto vendor=funded.economy.vendor;
+                    Scene funded=funded_vendor_scene();const auto vendor=funded.economy.vendor;
                     Session imported(funded,42,91),replayed(funded,0,0);
                     CHECK(imported.import_source_profile_and_weapons_json(source));
                     const auto& l=imported.ledger();const auto alias=l.source_record("legacy:mugwort");
@@ -1046,6 +1073,14 @@ int main(int argc,char** argv) {
                     std::ostringstream left,right;traded.write(left);again.write(right);traded.write_source_lots(left);again.write_source_lots(right);
                     traded.write_source_lot_receipts(left);again.write_source_lot_receipts(right);
                     traded.write_source_lot_reservations(left);again.write_source_lot_reservations(right);CHECK(left.str()==right.str());
+                    CHECK(!imported.economy_command(player_id,0,l.revision(),2,vendor,2,3,4)&&imported.save()==saved);
+                    CHECK(imported.economy_command(player_id,0,l.revision(),2,vendor,2,2,4));
+                    CHECK(l.source_lot_reserved_quantity(2)==3&&l.lots().at(2).quantity==3);
+                    const auto after_partial=imported.save();
+                    CHECK(replayed.restore(after_partial)&&replayed.save()==after_partial);
+                    CHECK(replayed.ledger().source_lot_reserved_quantity(2)==3);
+                    CHECK(imported.release_weapons("lot.market")&&replayed.release_weapons("lot.market"));
+                    CHECK(imported.save()==replayed.save());
                     unsigned rejected=0;
                     while(std::getline(source_json,source)){
                         Session fresh(funded,42,91);const auto before=fresh.save();
