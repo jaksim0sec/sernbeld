@@ -862,7 +862,7 @@
       "tests": [
         "tests/combat-resolver.mjs"
       ],
-      "execution": "ORIGINAL JS RESOLVER VECTORS / NATIVE-WASM CANDIDATE CI NOT RUN AT RECORDING"
+      "execution": "PINNED ORIGINAL JS RESOLVER 4/4 / HASH-VERIFIED C++17 COMPONENT 4/4 PASS; nearest and segment preservation PASS; full Session Native/WASM CI 49145393264 pending unless confirmed in TRACE."
     },
     {
       "id": "action:target",
