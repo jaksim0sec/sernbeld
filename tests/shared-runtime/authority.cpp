@@ -1384,6 +1384,47 @@ int main(int argc,char** argv) {
                     CHECK(!std::getline(source_json,source));
                     std::cout<<"PASS source JSON unavailable NPC resume / action backoff / exact decision replay\n";
                 }
+                if(std::ifstream source_json(std::string(argv[1])+"/source-scheduler-offer-json.txt");source_json.good()){
+                    std::string source;CHECK(bool(std::getline(source_json,source)));
+                    Session s(town,42,91),again(town,0,0);const auto vendor=town.economy.vendor,worker=town.economy.worker;
+                    CHECK(s.import_source_profile_and_weapons_json(source));
+                    const auto& j=s.source_scheduler()->jobs.at(vendor);
+                    CHECK(j.kind==6&&j.key=="npcjob:2"&&j.offer_update&&j.offer_update->expected&&!j.offer_update->expected->minimum_present);
+                    CHECK(s.ledger().source_offer(vendor,1)->stock.empty());
+                    CHECK(again.restore(s.save())&&again.save()==s.save());
+                    for(uint64_t i=0;i<120;++i){
+                        CHECK(s.step({player_id,i,0,0,false})==Result::accepted);
+                        CHECK(again.step({player_id,i,0,0,false})==Result::accepted);
+                    }
+                    const auto listed=s.ledger().source_offer(vendor,1);
+                    CHECK(listed&&listed->minimum_present&&listed->stock==std::vector<std::string>({"item:1","item:2"})&&s.save()==again.save());
+                    CHECK(s.ledger().source_offer_receipts().size()==1);
+                    CHECK(bool(std::getline(source_json,source)));Session fromSource(town,42,91);CHECK(fromSource.import_source_profile_and_weapons_json(source));
+                    CHECK(fromSource.ledger().source_offer(vendor,1)==listed&&fromSource.ledger().source_offer_receipts()[0]==s.ledger().source_offer_receipts()[0]);
+                    CHECK(again.restore(fromSource.save())&&again.save()==fromSource.save());
+                    Ledger l=fromSource.ledger();const auto q=l.source_offer_receipts()[0];unsigned calls=0;
+                    CHECK(l.commit_source_offer(town.economy,q,[&](const auto&,const auto&){++calls;return false;})&&calls==0);
+                    auto wrong=q;wrong.offer.stock.pop_back();
+                    CHECK(!l.commit_source_offer(town.economy,wrong,[&](const auto&,const auto&){++calls;return true;})&&calls==0);
+                    CHECK(bool(std::getline(source_json,source)));
+                    Session craft(town,42,91);CHECK(craft.import_source_profile_and_weapons_json(source));
+                    CHECK(craft.source_scheduler()->jobs.at(worker).kind==6&&craft.source_scheduler()->jobs.at(worker).offer_update&&!craft.source_scheduler()->jobs.at(worker).offer_update->expected);
+                    CHECK(again.restore(craft.save())&&again.save()==craft.save());
+                    for(uint64_t i=0;i<60;++i){
+                        CHECK(craft.step({player_id,i,0,0,false})==Result::accepted);
+                        CHECK(again.step({player_id,i,0,0,false})==Result::accepted);
+                    }
+                    CHECK(craft.ledger().source_offer(worker,3)->stock==std::vector<std::string>({"item:2"})&&craft.ledger().source_offer_receipts().size()==1&&craft.save()==again.save());
+                    CHECK(craft.ledger().source_receipt_order()==std::vector<std::string>({"npcjob:2","npcjob:4"}));
+                    CHECK(bool(std::getline(source_json,source)));
+                    Session listedCraft(town,42,91);CHECK(listedCraft.import_source_profile_and_weapons_json(source));
+                    CHECK(listedCraft.ledger().source_offer(worker,3)==craft.ledger().source_offer(worker,3)&&listedCraft.ledger().source_offer_receipts()[0]==craft.ledger().source_offer_receipts()[0]);
+                    CHECK(again.restore(listedCraft.save())&&again.save()==listedCraft.save());
+                    CHECK(bool(std::getline(source_json,source)));
+                    Session bad(town,42,91);const auto before=bad.save();
+                    CHECK(!bad.import_source_profile_and_weapons_json(source)&&bad.save()==before&&!std::getline(source_json,source));
+                    std::cout<<"PASS source JSON authored restock / produced goods offerUpdate / exact receipt replay\n";
+                }
                 if(std::ifstream source_json(std::string(argv[1])+"/source-mixed-smith-json.txt");source_json.good()){
                     std::string source;CHECK(bool(std::getline(source_json,source)));
                     Session imported(town,42,91),replayed(town,0,0);

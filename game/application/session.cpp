@@ -247,13 +247,65 @@ bool Session::pause_source_npc(Id actor,const std::string& key){
  if(!source_scheduler_||source_scheduler_->world_tick!=source_game_minute())return false;
  auto& w=*source_scheduler_;auto i=w.jobs.find(actor);if(i==w.jobs.end())return false;
  auto& j=i->second;const auto at=w.world_tick;
- if(j.key!=key||j.remaining||j.due<=at||(j.kind!=1&&j.kind!=3&&j.kind!=4&&j.kind!=5))return false;
+ if(j.key!=key||j.remaining||j.due<=at||(j.kind!=1&&j.kind!=3&&j.kind!=4&&j.kind!=5&&j.kind!=6))return false;
  if(j.kind==5&&!valid_source_travel(j))return false;
  if(j.kind==1&&(actor!=scene_.economy.worker||!ledger_.release_weapons(key)))return false;
  const auto elapsed=at-j.need_tick;
  j.duty=std::clamp(j.duty+.13*elapsed,0.,100.);j.fatigue=std::clamp(j.fatigue+.09*elapsed,0.,100.);j.need_tick=at;
  if(j.kind==5)j.point=source_route_sample(j,double(at-j.start));
  j.remaining=j.due-at;j.paused_at=at;j.due=0;
+ return true;
+}
+bool Session::source_offer_at_work(const SourceNpcJob& j,const SourceOfferCommand& q,uint64_t at)const{
+ if(!source_scheduler_||q.actor!=j.actor)return false;
+ if(q.policy=="starter:restock_mugwort")
+  return j.actor==scene_.economy.vendor&&j.place=="market"&&source_vendor_at_market(j,at,true);
+ if(q.policy!="starter:occupation_offer"||j.actor!=scene_.economy.worker||q.item!=3||j.place!="alchemy")return false;
+ const auto& c=scene_.economy;
+ auto p=std::find_if(c.plans.begin(),c.plans.end(),[&](const auto& v){return v.actor==j.actor&&v.kind==0&&v.output==q.item;});
+ auto t=std::find_if(scene_.targets.begin(),scene_.targets.end(),[&](const auto& v){return v.id==j.actor;});
+ if(p==c.plans.end()||p->route.empty()||t==scene_.targets.end())return false;
+ const auto flag=[&](const char* name){auto i=source_scheduler_->signals.find(name);return i!=source_scheduler_->signals.end()&&i->second;};
+ if(flag("serneld_raid"))return false;
+ const auto& point=p->route.front();
+ return resident_at(scene_,*t,resident_clock_tick()).mode==2&&
+  std::hypot(std::hypot(j.point[0]-point[0]/1000.,j.point[1]-point[1]/1000.),j.point[2]-point[2]/1000.)<=.02;
+}
+bool Session::plan_source_offer(SourceNpcJob& j,const std::string& key,uint64_t at,uint64_t remaining){
+ const auto& c=scene_.economy;SourceOfferCommand q;
+ q.key=key;q.actor=j.actor;q.tick=at;
+ std::string action,place;uint64_t duration=0;
+ if(j.actor==c.vendor){
+  q.policy="starter:restock_mugwort";q.item=1;q.expected=ledger_.source_offer(j.actor,1);
+  if(!q.expected||q.expected->buy<=0)return false;
+  q.offer=*q.expected;q.offer.minimum_present=true;
+  std::vector<std::string> extra;
+  for(const auto& [id,l]:ledger_.lots())if(l.owner==j.actor&&l.item==1&&l.quality>=q.offer.minimum&&!ledger_.source_lot_exposed(id))
+   extra.push_back(ledger_.source_record_id(id));
+  if(extra.empty())return false;
+  std::sort(extra.begin(),extra.end());q.offer.stock.insert(q.offer.stock.end(),extra.begin(),extra.end());
+  action="starter_restock_mugwort";place="market";duration=2;
+ }else if(j.actor==c.worker){
+  q.policy="starter:occupation_offer";q.item=3;q.expected=ledger_.source_offer(j.actor,3);
+  const auto price=c.quote(j.actor,3,true);if(!price)return false;
+  q.offer.buy=int(price);q.offer.minimum_present=true;
+  for(const auto& [id,l]:ledger_.lots())if(l.owner==j.actor&&l.item==3)q.offer.stock.push_back(ledger_.source_record_id(id));
+  std::sort(q.offer.stock.begin(),q.offer.stock.end());
+  if(q.offer.stock.empty())return false;
+  if(q.expected){auto old=q.expected->stock;std::sort(old.begin(),old.end());if(old==q.offer.stock)return false;}
+  action="starter_goods_list";place="alchemy";duration=1;
+ }else return false;
+ if(j.backoff>at&&j.last_action==action)return false;
+ auto candidate=j;candidate.place=place;
+ if(!source_offer_at_work(candidate,q,at))return false;
+ // Use the same compare-and-set and policy checks at admission on a
+ // disposable ledger, without creating an authoritative receipt yet.
+ Ledger draft=ledger_;
+ if(!draft.commit_source_offer(c,q,[&](const auto& cmd,const auto&){return source_offer_at_work(candidate,cmd,at);}))return false;
+ const auto delay=remaining?remaining:duration;
+ if(at>9007199254740991ULL-delay)return false;
+ candidate.kind=6;candidate.key=key;candidate.action=action;candidate.start=remaining?j.start:at;candidate.due=at+delay;
+ q.tick=candidate.due;candidate.offer_update=std::move(q);j=std::move(candidate);
  return true;
 }
 bool Session::resume_source_npc(Id actor,const std::string& key,bool* resumed){
@@ -270,6 +322,7 @@ bool Session::resume_source_npc(Id actor,const std::string& key,bool* resumed){
  if(!backed_off){
   if(j.kind==1)eligible=reserve_source_production(next,key,at,due);
   else if(j.kind==5)eligible=start_source_travel(next,key,at);
+  else if(j.kind==6)eligible=plan_source_offer(next,key,at,j.remaining);
   else if(j.kind==3||j.kind==4)eligible=source_vendor_at_market(j,at,j.kind==3);
  }
  if(!eligible){
@@ -278,7 +331,7 @@ bool Session::resume_source_npc(Id actor,const std::string& key,bool* resumed){
   next.last_key=j.key;next.last_action=j.action;next.last_tick=at;next.last_ok=false;
   next.last_reason="unavailable";next.backoff=at+5;
   next.kind=0;next.key="npcjob:"+std::to_string(w.next_serial++);next.start=0;next.due=at+1;
-  next.remaining=0;next.paused_at=0;next.resumed=false;next.route.clear();next.route_length=0;
+  next.remaining=0;next.paused_at=0;next.resumed=false;next.route.clear();next.route_length=0;next.offer_update.reset();
   next.action.clear();next.place.clear();next.recipe_or_policy.clear();next.input.clear();next.expected.clear();
   next.produce_seed=0;next.merchant=0;next.price=0;j=std::move(next);
   return true;
@@ -307,6 +360,9 @@ void Session::source_scheduler_tick(){
    if(j.actor==c.worker&&!(j.backoff>j.due&&j.last_action=="starter_travel")&&start_source_travel(candidate,key,j.due)){
     ++w.next_serial;j=std::move(candidate);continue;
    }
+   if(plan_source_offer(candidate,key,j.due)){
+    ++w.next_serial;j=std::move(candidate);continue;
+   }
    if(j.actor==c.worker&&!(j.backoff>j.due&&j.last_action=="starter_craft_produce")&&
       reserve_source_production(candidate,key,j.due,j.due+12)){
     candidate.start=j.due;++w.next_serial;j=std::move(candidate);continue;
@@ -314,7 +370,8 @@ void Session::source_scheduler_tick(){
    if(source_vendor_at_market(j,j.due,false)){
     // No unported higher-priority restock or kitchen delivery candidate.
     bool blocked=ledger_.quantity(c.vendor,2)>0;
-    for(const auto& [id,l]:ledger_.lots())if(l.owner==c.vendor&&l.item==1&&!ledger_.source_lot_exposed(id))blocked=true;
+    // A valid restock was evaluated before utility work/rest. Do not invent
+    // a lower priority action if an unmapped kitchen provision may win.
     if(blocked)return;
     const bool can_work=source_vendor_at_market(j,j.due,true)&&!(j.backoff>j.due&&j.last_action=="starter_work_trade");
     const bool can_rest=!(j.backoff>j.due&&j.last_action=="starter_rest");
@@ -339,7 +396,10 @@ void Session::source_scheduler_tick(){
    return p.actor==j.actor&&(p.kind==0||p.kind==3)&&(!j.merchant||p.peer==j.merchant);
   });
   bool ok=false;
-  if(j.kind==5){
+  if(j.kind==6&&j.offer_update){
+   const auto& q=*j.offer_update;
+   ok=ledger_.commit_source_offer(c,q,[&](const auto& cmd,const auto&){return source_offer_at_work(j,cmd,j.due);});
+  }else if(j.kind==5){
    ok=valid_source_travel(j);
    if(ok)j.point=j.route.back();
   }else if(j.kind==3||j.kind==4){
@@ -400,7 +460,7 @@ void Session::source_scheduler_tick(){
   j.last_key=j.key;j.last_action=j.action;j.last_tick=j.due;j.last_ok=ok;j.last_reason=ok?"":"unavailable";
   j.backoff=ok?0:j.due+5;
   j.key="npcjob:"+std::to_string(w.next_serial++);++j.due;j.start=0;j.kind=0;
-  j.remaining=0;j.paused_at=0;j.resumed=false;j.route.clear();j.route_length=0;j.action.clear();j.place.clear();j.recipe_or_policy.clear();j.input.clear();j.expected.clear();j.produce_seed=0;j.merchant=0;j.price=0;
+  j.remaining=0;j.paused_at=0;j.resumed=false;j.route.clear();j.route_length=0;j.offer_update.reset();j.action.clear();j.place.clear();j.recipe_or_policy.clear();j.input.clear();j.expected.clear();j.produce_seed=0;j.merchant=0;j.price=0;
  }
 }
 void Session::economy_tick(){

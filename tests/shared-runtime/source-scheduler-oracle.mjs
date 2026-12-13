@@ -161,3 +161,36 @@ console.log('PASS original full authored role production decision / pause and re
  writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-scheduler-failed-resume-json.txt',import.meta.url),JSON.stringify(checkpoint)+'\n');
  console.log('PASS original unavailable resume / exact failure / action backoff / next decision');
 }
+
+{
+// Source merchant restocking, then alchemist production and sale listing.
+// Preserve exact prior shape (including absent minimumQuality), stock order,
+// and a no-silver operation receipt after subsequent ordinary trade.
+const {root,items}=make();assert(items.seedMerchant(actor(vendor),'vendor'));assert(items.registerActor(actor(worker),'npc',4));
+items.createFor(actor(vendor),'roadside_mugwort',1,67);
+items.createFor(actor(vendor),'roadside_mugwort',1,73);
+root.data.npcStates[vendor]=npc(market);
+const v=scheduler(root,{[vendor]:true});assert(v.advanceTo(at).ok);
+let j=root.data.livingWorld.scheduler[0];
+assert.equal(j.actionId,'starter_restock_mugwort');assert.equal(j.id,'npcjob:2');assert.equal(j.dueTick,at+2);
+assert.equal(Object.hasOwn(j.plan.command.payload.expected,'minimumQuality'),false);
+const pending=structuredClone(root.data);
+assert(v.advanceTo(at+2).ok);
+const receipt=root.data.itemEconomy.transactions[0];assert.equal(receipt.request.kind,'offerUpdate');
+assert.deepEqual(receipt.result.offer.stockRecordIds,['item:1','item:2']);assert.equal(receipt.result.offer.minimumQuality,0);
+root.data.clock.hour=9+2/60;
+const listed=structuredClone(root.data);
+const {root:craftRoot,items:craftItems}=make();assert(craftItems.registerActor(actor(worker),'npc',4));
+craftItems.createFor(actor(worker),'roadside_mugwort',1,73);craftRoot.data.npcStates[worker]=npc(work);
+const s=scheduler(craftRoot,{[worker]:true});assert(s.advanceTo(at).ok);
+assert(s.advanceTo(at+12).ok);assert(s.advanceTo(at+13).ok);
+j=craftRoot.data.livingWorld.scheduler[0];assert.equal(j.actionId,'starter_goods_list');assert.equal(j.id,'npcjob:4');
+assert.equal(j.plan.command.payload.expected,null);assert.equal(j.plan.command.payload.customerBuyPrice,craft.price);
+craftRoot.data.clock.hour=9+13/60;const craftPending=structuredClone(craftRoot.data);
+assert(s.advanceTo(at+14).ok);assert.deepEqual(craftRoot.data.itemEconomy.transactions.map(t=>t.request.kind),['produce','offerUpdate']);
+assert.equal(craftItems.merchantOffers(actor(worker))[0].stockRecordIds[0],'item:2');
+craftRoot.data.clock.hour=9+14/60;const craftListed=structuredClone(craftRoot.data);
+const bad=structuredClone(craftListed);bad.itemEconomy.transactions[1].result.offer.stockRecordIds=['item:99'];
+writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-scheduler-offer-json.txt',import.meta.url),[pending,listed,craftPending,craftListed,bad].map(x=>JSON.stringify(x)).join('\n')+'\n');
+console.log('PASS original authored restock and produced goods offerUpdate / exact prior and receipt');
+}

@@ -45,6 +45,7 @@ class Session {
         uint64_t remaining=0,paused_at=0;bool resumed=false;
         std::array<double,3> point{};
         std::vector<Point3> route;double route_length=0;
+        std::optional<SourceOfferCommand> offer_update;
         double duty=0,fatigue=0,affinity=0;std::optional<uint64_t> cooperation_tick;
         Id merchant=0;unsigned price=0;
         std::string last_key,last_action,last_reason;uint64_t last_tick=0,backoff=0;bool last_ok=false;
@@ -66,6 +67,8 @@ class Session {
     static Point3 source_route_sample(const SourceNpcJob&,double,Point3* velocity=nullptr);
     bool valid_source_travel(const SourceNpcJob&)const;
     bool start_source_travel(SourceNpcJob&,const std::string&,uint64_t);
+    bool plan_source_offer(SourceNpcJob&,const std::string&,uint64_t,uint64_t remaining=0);
+    bool source_offer_at_work(const SourceNpcJob&,const SourceOfferCommand&,uint64_t)const;
     void source_scheduler_tick();
     PlayerVitals vitals_;
     DodgeState dodge_;
