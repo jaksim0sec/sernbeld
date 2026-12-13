@@ -1089,6 +1089,49 @@ int main(int argc,char** argv) {
                     CHECK(rejected==3);
                     std::cout<<"PASS source JSON partial owned and market lot locks / merge exclusion / expiry replay\n";
                 }
+                if(std::ifstream source_json(std::string(argv[1])+"/source-reserved-operation-json.txt");source_json.good()){
+                    std::string source;CHECK(bool(std::getline(source_json,source)));
+                    Scene funded=town;funded.economy.player_silver=16;const auto vendor=funded.economy.vendor;
+                    Session imported(funded,42,91),replayed(funded,0,0);
+                    CHECK(imported.import_source_profile_and_weapons_json(source));
+                    const auto& l=imported.ledger();const auto saved=imported.save();
+                    CHECK(replayed.restore(saved)&&replayed.save()==saved);
+                    auto command=[&](const std::string& key,const std::string& lock,const std::string& policy,bool purchase){
+                        SourceReservedCommand q;q.key=key;q.reservation=lock;q.policy=policy;q.actor=player_id;
+                        q.recipient=purchase?player_id:vendor;q.tick=480;q.purchase=purchase;
+                        const auto& reservation=l.source_lot_reservations().at(lock);
+                        for(size_t i=0;i<reservation.allocations.size();++i){
+                            const auto& a=reservation.allocations[i];
+                            q.allocations.push_back({l.source_record_id(a.record),reservation.clock.expected[i],a.quantity,a.merchant,a.unit_price});
+                        }
+                        return q;
+                    };
+                    const auto move=command("mix.commit","mix.lock","fixture.transfer",false),buy=command("market.commit","market.lock","fixture.purchase",true);
+                    bool allowed=false;unsigned calls=0;Ledger::SourcePolicyGuard guard=[&](const auto&,const auto&){++calls;return allowed;};
+                    SourceReservedResult result;
+                    CHECK(!imported.equip_weapon(player_id,0,2,1)&&imported.save()==saved);
+                    CHECK(!imported.commit_source_reserved(move,guard,result)&&!imported.commit_source_reserved(buy,guard,result)&&calls==2&&imported.save()==saved);
+                    allowed=true;
+                    CHECK(imported.commit_source_reserved(move,guard,result));
+                    CHECK(result.allocations.size()==2&&result.allocations[0].first=="item:4"&&result.allocations[1].first=="item:2");
+                    CHECK(l.weapon(2)&&l.weapon(2)->owner==vendor&&!l.weapon(2)->slot);
+                    const auto after_move=imported.save();CHECK(replayed.restore(after_move)&&replayed.save()==after_move);
+                    CHECK(imported.commit_source_reserved(buy,guard,result)&&result.total==8&&result.allocations[0].first=="item:1");
+                    CHECK(l.lots().at(1).quantity==4&&l.lots().at(3).quantity==3&&l.lots().at(4).quantity==2&&l.source_weapon_serial()==6);
+                    CHECK(l.balance(player_id)==8&&l.balance(vendor)==108&&l.source_lot_reservations().empty());
+                    const auto committed=imported.save();CHECK(committed.find("SBRESRECEIPTS1 ")!=std::string::npos);
+                    CHECK(replayed.restore(committed)&&replayed.save()==committed);
+                    allowed=false;const auto prior_calls=calls;
+                    CHECK(replayed.commit_source_reserved(move,guard,result)&&result.allocations[0].first=="item:4");
+                    CHECK(replayed.commit_source_reserved(buy,guard,result)&&result.total==8&&calls==prior_calls&&replayed.save()==committed);
+                    auto conflict=buy;conflict.tick=481;
+                    CHECK(!replayed.commit_source_reserved(conflict,guard,result)&&replayed.save()==committed);
+                    CHECK(bool(std::getline(source_json,source)));
+                    Session fresh(funded,42,91);const auto before=fresh.save();
+                    CHECK(!fresh.import_source_profile_and_weapons_json(source)&&fresh.save()==before);
+                    CHECK(!std::getline(source_json,source));
+                    std::cout<<"PASS source JSON mixed owned reservation transfer / guarded purchase / exact operation replay\n";
+                }
                 auto target=std::find_if(town.targets.begin(),town.targets.end(),[](const auto& t){return t.identity=="starter-smith-01";});
                 CHECK(target!=town.targets.end());const auto smith=target->id;
                 {

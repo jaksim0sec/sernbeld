@@ -9,6 +9,7 @@
 #include <vector>
 #include <string>
 #include <utility>
+#include <functional>
 namespace sb {
 // Immutable original definitions: 1 mugwort, 2 mushroom, 3 dried mugwort.
 struct GatherNode {Id id=0;unsigned item=0;std::array<int32_t,3> p{};unsigned min=0,max=0;uint64_t respawn=0;};
@@ -67,6 +68,19 @@ struct SourceLotReservation {
  std::string key,policy;Id actor=0;SourceReservationClock clock;
  std::vector<SourceLotAllocation> allocations;
 };
+struct SourceOperationAllocation {
+ std::string record,expected;unsigned quantity=0;Id merchant=0;unsigned unit_price=0;
+ bool operator==(const SourceOperationAllocation& a)const{return record==a.record&&expected==a.expected&&quantity==a.quantity&&merchant==a.merchant&&unit_price==a.unit_price;}
+};
+struct SourceReservedCommand {
+ std::string key,reservation,policy;Id actor=0,recipient=0;uint64_t tick=0;bool purchase=false;
+ std::vector<SourceOperationAllocation> allocations;
+ bool operator==(const SourceReservedCommand& q)const{return key==q.key&&reservation==q.reservation&&policy==q.policy&&actor==q.actor&&recipient==q.recipient&&tick==q.tick&&purchase==q.purchase&&allocations==q.allocations;}
+};
+struct SourceReservedResult {
+ std::vector<std::pair<std::string,unsigned>> allocations;unsigned total=0;
+};
+struct SourceReservedReceipt {SourceReservedCommand command;SourceReservedResult result;};
 struct SourceSmithOffer {std::string definition;unsigned price=0;uint32_t record=0;std::string receipt;};
 struct Harvest {uint64_t ready=0,count=0;};
 struct ProductionJob {unsigned plan=0;uint64_t start=0;unsigned stage=0;};
@@ -84,6 +98,9 @@ class Ledger {
  std::vector<SourceLotReceipt> source_lot_receipts_;
  uint64_t source_lot_pruned_=0;
  std::map<std::string,SourceLotReservation> source_lot_reservations_;
+ std::vector<SourceReservedReceipt> source_reserved_receipts_;
+ bool validate_source_reserved_receipts()const;
+ bool valid_source_reserved_command(const SourceReservedCommand&)const;
  bool validate_source_lot_reservations()const;
  unsigned free_lot_quantity(uint32_t)const;
  bool valid_source_lot_receipt(const SourceLotReceipt&)const;
@@ -130,6 +147,12 @@ public:
  bool read_source_lot_reservations(std::istream&);
  void write_source_lot_reservations(std::ostream&)const;
  const auto& source_lot_reservations()const{return source_lot_reservations_;}
+ const auto& source_reserved_receipts()const{return source_reserved_receipts_;}
+ // Trusted policy code is supplied by the caller, never by a save or host.
+ using SourcePolicyGuard=std::function<bool(const SourceReservedCommand&,const Ledger&)>;
+ bool commit_source_reserved(const EconomyConfig&,uint64_t now,const SourceReservedCommand&,const SourcePolicyGuard&,SourceReservedResult&);
+ bool read_source_reserved_receipts(std::istream&);
+ void write_source_reserved_receipts(std::ostream&)const;
  unsigned source_lot_reserved_quantity(uint32_t)const;
  bool trade_source_lot(const EconomyConfig&,Id merchant,bool buy,const std::string& input,unsigned quantity,unsigned price,const std::string& request,std::string& result);
  std::string source_record_id(uint32_t)const;

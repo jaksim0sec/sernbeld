@@ -271,3 +271,43 @@ const wrongOwner=structuredClone(snapshot);wrongOwner.itemEconomy.reservations[1
 writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-lot-reservation-json.txt',import.meta.url),[snapshot,over,conflict,wrongOwner].map(x=>JSON.stringify(x)).join('\n')+'\n');
 console.log('PASS original partial lot locks / market stock exclusion / merge prevention / expiry fixtures');
 }
+
+{
+// Original runtime executes the reserved allocations only after rechecking
+// the registered policy. Mixed owned lots/unique items preserve identities.
+const all=extendItemDefinitions(createTrainingDefinitions()),defs={roadside_mugwort:all.roadside_mugwort,training_wand:all.training_wand};
+const vendor='npc:starter-vendor-01',root={data:{v:1,hp:42,money:16,clock:{day:1,hour:8}},write:()=>true};
+let rt=createItemRuntime(root,()=>defs);rt.initialize();assert(rt.seedMerchant(vendor,'vendor'));
+assert.equal(rt.createFor(rt.player,'roadside_mugwort',4,67)[0].id,'item:1');
+assert.equal(rt.createFor(rt.player,'training_wand',1)[0].id,'item:2');
+assert.equal(rt.createFor(vendor,'roadside_mugwort',5,67)[0].id,'item:3');
+root.data.itemEconomy.offers[0].stockRecordIds=['item:3'];
+rt=createItemRuntime(root,()=>defs);rt.initialize();
+const owned=[...rt.planSupply({actorId:rt.player,selector:{definitionId:'roadside_mugwort'},quantity:2}).allocations,
+ ...rt.planSupply({actorId:rt.player,selector:{definitionId:'training_wand'},quantity:1}).allocations];
+assert(rt.reserve({operationId:'mix.lock',actorId:rt.player,allocations:owned,expiresAt:480}).ok);
+const market=rt.planSupply({actorId:rt.player,selector:{definitionId:'roadside_mugwort'},quantity:2,sourceKinds:['market'],constraints:{accessibleMerchantIds:[vendor]}}).allocations;
+assert(rt.registerMarketPolicy('fixture.purchase',()=>true).ok);
+assert(rt.reserve({operationId:'market.lock',actorId:rt.player,allocations:market,policyId:'fixture.purchase',expiresAt:480,tick:480}).ok);
+const snapshot=structuredClone(root.data);
+let allowed=false;
+rt=createItemRuntime(root,()=>defs);rt.initialize();
+assert(rt.registerTransferPolicy('fixture.transfer',()=>allowed).ok);
+assert(rt.registerMarketPolicy('fixture.purchase',()=>allowed).ok);
+const transfer={operationId:'mix.commit',kind:'transfer',actorId:rt.player,payload:{recipientId:vendor,policyId:'fixture.transfer',reservationId:'mix.lock',tick:480,allocations:owned}};
+const purchase={operationId:'market.commit',kind:'purchase',actorId:rt.player,payload:{policyId:'fixture.purchase',reservationId:'market.lock',tick:480,allocations:market}};
+assert(!rt.commitOperation(transfer).ok);assert.deepEqual(rt.snapshot(),snapshot.itemEconomy);
+assert(!rt.commitOperation(purchase).ok);assert.deepEqual(rt.snapshot(),snapshot.itemEconomy);
+allowed=true;
+assert(!rt.equip(rt.player,'item:2','right').ok);
+const transferred=rt.commitOperation(transfer);assert(transferred.ok);assert.deepEqual(transferred.allocations,[{recordId:'item:4',quantity:2},{recordId:'item:2',quantity:1}]);
+const bought=rt.commitOperation(purchase);assert(bought.ok);assert.equal(bought.total,8);assert.deepEqual(bought.allocations,[{recordId:'item:1',quantity:2}]);
+assert.equal(rt.snapshot().nextSerial,6);assert.equal(rt.balance(),8);assert.equal(rt.balance(vendor),108);
+assert.deepEqual(rt.snapshot().records.map(r=>[r.id,r.quantity??0]),[['item:1',4],['item:2',0],['item:3',3],['item:4',2]]);
+const after=structuredClone(root.data);
+allowed=false;assert.deepEqual(rt.commitOperation(transfer),transferred);assert.deepEqual(rt.commitOperation(purchase),bought);
+assert(!rt.commitOperation({...purchase,payload:{...purchase.payload,tick:481}}).ok);assert.deepEqual(rt.snapshot(),after.itemEconomy);
+const invalid=structuredClone(snapshot);invalid.itemEconomy.reservations[0].allocations[1].quantity=2;
+writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-reserved-operation-json.txt',import.meta.url),[snapshot,invalid].map(x=>JSON.stringify(x)).join('\n')+'\n');
+console.log('PASS original mixed reservation transfer / guarded purchase / exact operation retry fixtures');
+}

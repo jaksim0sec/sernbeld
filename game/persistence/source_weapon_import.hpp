@@ -208,7 +208,7 @@ inline bool decode(const std::string& json,State& out,Id smith_target=0,const st
         w.definition=definition->text;
         auto slot=slots.find(w.id);if(slot==slots.end())return false;
         w.owner=slot->second.first;w.slot=slot->second.second;
-        if(result.storage.count(w.id))return false;
+        if(result.storage.count(w.id)&&w.slot)return false;
         if(w.slot&&!equipped.emplace(w.owner,w.slot).second)return false;
         if(!migrate_retired_training_weapon(w)){
             constexpr const char* grades[]={"low","normal","high","rare","heroic","legendary"};
@@ -338,13 +338,11 @@ inline bool decode(const std::string& json,State& out,Id smith_target=0,const st
                    !is(get(snap.get("holding"),"itemRecordId"),a.get("recordId")->text.c_str())||
                    owner_id(get(snap.get("holding"),"ownerId"))!=owner)return false;
                 const bool is_lot=std::any_of(result.lots.begin(),result.lots.end(),[&](const auto& l){return l.id==id;});
-                if(is_lot){
-                    if(!r.ids.empty())return false;
+                if(is_lot||result.lot_mode){
+                    if(!is_lot&&(market||quantity!=1||!locked.insert(id).second))return false;
                     lot.allocations.push_back({id,quantity,merchant,price});
                 }else{
-                    // A mixed allocation or market durable requires the
-                    // general operation contract, not an owned-weapon lock.
-                    if(market||!lot.allocations.empty()||quantity!=1||!locked.insert(id).second)return false;
+                    if(market||quantity!=1||!locked.insert(id).second)return false;
                     r.ids.push_back(id);
                 }
                 r.clock.expected.push_back(expected->text);
@@ -360,6 +358,7 @@ inline bool decode(const std::string& json,State& out,Id smith_target=0,const st
         std::set<uint32_t> protected_ids,removed;
         for(const auto& o:result.offers)protected_ids.insert(o.record);
         for(const auto& r:result.reservations)protected_ids.insert(r.ids.begin(),r.ids.end());
+        for(const auto& r:result.lot_reservations)for(const auto& a:r.allocations)protected_ids.insert(a.record);
         for(const auto& r:records->elements){
             const auto id=mapping.at(r.get("id")->text);
             auto w=std::find_if(result.weapons.begin(),result.weapons.end(),[&](const auto& x){return x.id==id;});
