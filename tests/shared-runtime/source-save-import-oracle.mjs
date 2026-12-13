@@ -42,6 +42,7 @@ eq(migrateTrialWeaponSave(legacy,def),true,'legacy inventory migration');
 eq(legacy,{inv:{training_wand:3},uniqueItems:[{id:'same',itemId:'training_wand',wear:8}],equip:{right:'training_wand'}},'legacy ownership and identity');
 console.log('PASS original JSON save migration expectations (source only)');
 
+{
 // Produce actual player acquisition/equip state using the original item runtime,
 // then pass original JSON (not a manually translated weapon vector) to Session.
 const defs=extendItemDefinitions(createTrainingDefinitions()),root={data:{money:2},write:()=>true};
@@ -68,3 +69,4 @@ const withTraits=structuredClone(snapshot);withTraits.itemEconomy.records[0].tra
 const withReserve=structuredClone(snapshot);withReserve.itemEconomy.reservations=[{id:'order.a',actorId:'player:local',expiresAt:30,allocations:[{recordId:'item:2',source:'owned',quantity:1}]}];
 writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-weapon-import-json.txt',import.meta.url),[snapshot,retired,withReceipt,withQuarantine,withDemo,withMoney,withAlias,withTraits,withReserve].map(x=>JSON.stringify(x)).join('\n')+'\n');
 console.log('PASS original acquired/equipped durable JSON source fixtures');
+}
