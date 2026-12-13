@@ -3,7 +3,7 @@ import {readFileSync,writeFileSync} from 'node:fs';
 import {createNpcScheduler} from '../../src/core/npc-scheduler.js';
 import {createStarterLivingContent,STARTER_CRAFT_JOBS} from '../../src/core/world-layout.js';
 import {createItemRuntime,extendItemDefinitions} from '../../src/core/shared-items.js';
-import {gameClockTick} from '../../src/core/npc-movement.js';
+import {gameClockTick,buildLogicalRoute,positionOnRoute} from '../../src/core/npc-movement.js';
 const town=JSON.parse(readFileSync(new URL('../../native/shared-runtime/build/authority-content/town/scene.json',import.meta.url),'utf8'));
 const region='sernbeld-starter',worker='starter-alchemy-01',vendor='starter-vendor-01';
 const actor=id=>'npc:'+id;
@@ -13,7 +13,26 @@ assert.equal(craft.place,'alchemy');assert.equal(craft.slot,1);
 const point=mm=>({x:mm[0]/1000,y:mm[1]/1000,z:mm[2]/1000});
 const work=point(town.economy.route[0]),pickup=point(town.economy.route.at(-1));
 const market=point(town.targets.find(t=>t.identity===vendor).position);
+const returnPath=town.economy.route.slice().reverse().map(point);
+const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
+function suffix(from){
+ for(let i=0;i+1<returnPath.length;i++){
+  const a=returnPath[i],b=returnPath[i+1],len=distance(a,b);
+  if(len<=1e-6)continue;
+  const t=['x','y','z'].reduce((s,k)=>s+(from[k]-a[k])*(b[k]-a[k])/(len*len),0);
+  if(t < -1e-8||t>1+1e-8)continue;
+  const projected=Object.fromEntries(['x','y','z'].map(k=>[k,a[k]+(b[k]-a[k])*Math.max(0,Math.min(1,t))]));
+  if(distance(projected,from)>=1e-6)continue;
+  const out=[from];for(const p of returnPath.slice(i+1))if(distance(p,out.at(-1))>1e-6)out.push(p);
+  return out;
+ }
+ return [];
+}
 const adapters={positionFor:({npcId,placeId})=>npcId===worker&&placeId==='alchemy'?work:npcId===worker&&placeId==='craft_market_1'?pickup:npcId===vendor&&placeId==='market'?market:null,
+ routeFor:({npcId,from,placeId,metersPerTick})=>{
+  const path=npcId===worker&&placeId==='alchemy'?suffix(from):[];
+  return path.length>1?buildLogicalRoute({regionId:region,from,to:work,metersPerTick,findPath:()=>path.slice(1),validateSegment:()=>true}):{ok:false};
+ },
  metersPerTick:2.25,canHandoff:(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)>=1&&Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)<=4};
 const all=extendItemDefinitions({}),defs={roadside_mugwort:all.roadside_mugwort,starter_dried_mugwort:all.starter_dried_mugwort};
 const handlers=content.bindHandlers(adapters);
@@ -29,7 +48,7 @@ const make=()=>{
  const items=createItemRuntime(root,()=>defs);items.initialize();return {root,items};
 };
 const npc=(p)=>({region,logicalPosition:p,needs:{starter_duty:55,starter_fatigue:15},needUpdatedAt:at,relationships:{}});
-const scheduler=(root,selection)=>createNpcScheduler({save:root,registry:makeRegistry(selection),getDefinitions:()=>defs,handlers,configureItems:i=>content.configureItems(i,adapters)});
+const scheduler=(root,selection)=>createNpcScheduler({save:root,registry:makeRegistry(selection),getDefinitions:()=>defs,handlers,validateRoute:route=>{const path=suffix(route.points[0]);return path.length===route.points.length&&path.every((p,i)=>distance(p,route.points[i])<1e-6)},configureItems:i=>content.configureItems(i,adapters)});
 const cases=[];
 {
  const {root,items}=make();assert(items.registerActor(actor(worker),'npc',4));
@@ -97,4 +116,27 @@ assert(v.advanceTo(at+26).ok);assert.equal(other.data.livingWorld.scheduler[0].a
 assert.equal(other.data.livingWorld.scheduler[0].id,'npcjob:4');
 writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-scheduler-continuation-json.txt',import.meta.url),[initial,paused,vendorInitial].map(x=>JSON.stringify(x)).join('\n')+'\n');
 console.log('PASS original full authored role production decision / pause and resume / vendor work continuation');
+}
+
+{
+ const {root,items}=make();assert(items.registerActor(actor(worker),'npc',4));
+ items.createFor(actor(worker),'roadside_mugwort',1,73);
+ root.data.npcStates[worker]=npc(pickup);
+ root.data.livingWorld.scheduler=[{id:'npcjob:1',npcId:worker,dueTick:at+1,status:'decision'}];root.data.livingWorld.nextSerial=2;
+ const s=scheduler(root,{[worker]:true});assert(s.advanceTo(at+1).ok);
+ const running=root.data.livingWorld.scheduler[0];assert.equal(running.actionId,'starter_travel');assert.equal(running.plan.placeId,'alchemy');
+ assert(running.plan.route.duration>2);
+ root.data.clock.hour=9+1/60;const started=structuredClone(root.data);
+ assert(s.advanceTo(at+2).ok);const moved=s.logicalPosition(worker);
+ assert(distance(moved,positionOnRoute(running.plan.route,1))<1e-8);
+ assert(s.pause(worker,running.id).ok);root.data.clock.hour=9+2/60;const paused=structuredClone(root.data);
+ assert.equal(paused.livingWorld.scheduler[0].remainingTicks,running.plan.route.duration-1);
+ assert(s.advanceTo(at+3).ok);assert(distance(s.logicalPosition(worker),moved)<1e-8);
+ assert(s.resume(worker,running.id).resumed);
+ const resumed=root.data.livingWorld.scheduler[0];assert.equal(resumed.startTick,at+3);
+ assert(s.advanceTo(resumed.dueTick).ok);assert(distance(s.logicalPosition(worker),work)<1e-8);
+ assert.equal(root.data.livingWorld.scheduler[0].id,'npcjob:3');assert.equal(root.data.npcStates[worker].lastActionResult.ok,true);
+ const bad=structuredClone(started);bad.livingWorld.scheduler[0].plan.route.points[1].x+=.1;
+ writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-scheduler-travel-json.txt',import.meta.url),[started,paused,bad].map(x=>JSON.stringify(x)).join('\n')+'\n');
+ console.log('PASS original authored return route / moving pause and replan / arrival');
 }

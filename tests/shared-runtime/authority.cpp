@@ -1338,6 +1338,36 @@ int main(int argc,char** argv) {
                     CHECK(!std::getline(source_json,source));
                     std::cout<<"PASS source JSON authored production decision / pause resume / stationary work continuation\n";
                 }
+                if(std::ifstream source_json(std::string(argv[1])+"/source-scheduler-travel-json.txt");source_json.good()){
+                    std::string source;CHECK(bool(std::getline(source_json,source)));
+                    Session s(town,42,91),again(town,0,0);const auto worker=town.economy.worker;
+                    CHECK(s.import_source_profile_and_weapons_json(source));
+                    const auto& initial=s.source_scheduler()->jobs.at(worker);const auto duration=initial.due-initial.start;
+                    CHECK(initial.kind==5&&duration>2);
+                    const auto target=std::find_if(town.targets.begin(),town.targets.end(),[&](const auto& t){return t.id==worker;});CHECK(target!=town.targets.end());
+                    const auto before=s.target_view(*target);CHECK(before.mode==3);
+                    for(uint64_t i=0;i<60;++i)CHECK(s.step({player_id,i,0,0,false})==Result::accepted);
+                    const auto moved=s.target_view(*target);
+                    CHECK(std::hypot(moved.x-before.x,moved.z-before.z)>.01);
+                    CHECK(s.pause_source_npc(worker,"npcjob:2")&&s.source_scheduler()->jobs.at(worker).remaining==duration-1);
+                    CHECK(s.target_view(*target).x==moved.x&&s.target_view(*target).z==moved.z);
+                    const auto paused=s.save();CHECK(paused.find("SBSOURCEWORLD3 ")!=std::string::npos&&again.restore(paused)&&again.save()==paused);
+                    CHECK(bool(std::getline(source_json,source)));Session imported(town,42,91);CHECK(imported.import_source_profile_and_weapons_json(source));
+                    CHECK(imported.source_scheduler()->jobs.at(worker).remaining==duration-1&&std::hypot(imported.target_view(*target).x-moved.x,imported.target_view(*target).z-moved.z)<1e-6);
+                    for(uint64_t i=60;i<120;++i)CHECK(s.step({player_id,i,0,0,false})==Result::accepted);
+                    CHECK(s.resume_source_npc(worker,"npcjob:2"));
+                    CHECK(s.source_scheduler()->jobs.at(worker).start==1983);
+                    const auto resumed=s.save();CHECK(again.restore(resumed)&&again.save()==resumed);
+                    const auto finish=s.source_scheduler()->jobs.at(worker).due;
+                    for(uint64_t i=120;i<(finish-1981)*60;++i)CHECK(s.step({player_id,i,0,0,false})==Result::accepted);
+                    const auto& arrived=s.source_scheduler()->jobs.at(worker);
+                    CHECK(arrived.kind==0&&arrived.key=="npcjob:3"&&arrived.last_ok&&arrived.last_action=="starter_travel");
+                    CHECK(std::hypot(arrived.point[0]-target->x/1000.,arrived.point[2]-target->z/1000.)<=.02);
+                    CHECK(again.restore(s.save())&&again.save()==s.save());
+                    CHECK(bool(std::getline(source_json,source)));Session bad(town,42,91);const auto initialBad=bad.save();CHECK(!bad.import_source_profile_and_weapons_json(source)&&bad.save()==initialBad);
+                    CHECK(!std::getline(source_json,source));
+                    std::cout<<"PASS source JSON authored return travel / pause replan / logical arrival and replay\n";
+                }
                 if(std::ifstream source_json(std::string(argv[1])+"/source-mixed-smith-json.txt");source_json.good()){
                     std::string source;CHECK(bool(std::getline(source_json,source)));
                     Session imported(town,42,91),replayed(town,0,0);

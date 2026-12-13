@@ -195,8 +195,8 @@ bool Session::validate_source_scheduler(bool imported)const{
   const auto t=std::find_if(scene_.targets.begin(),scene_.targets.end(),[&](const auto& x){return x.id==id&&x.kind==4;});
   uint64_t serial;
   if(t==scene_.targets.end()||id!=j.actor||!ledger_.has_wallet(id)||!source_npc_job_id(j.key,serial)||serial>=w.next_serial||!keys.insert(j.key).second||
-     j.kind>4||(!j.remaining&&j.due<w.world_tick)||j.due>source_safe||j.need_tick>w.world_tick||
-     (j.remaining?(!j.kind||j.kind==2||j.due||j.paused_at>w.world_tick||j.paused_at<j.start||j.remaining>25):j.paused_at!=0)||j.need_tick>w.world_tick||j.duty<0||j.duty>100||j.fatigue<0||j.fatigue>100||
+     j.kind>5||(!j.remaining&&j.due<w.world_tick)||j.due>source_safe||j.need_tick>w.world_tick||
+     (j.remaining?(!j.kind||j.kind==2||j.due||j.paused_at>w.world_tick||j.paused_at<j.start||(j.kind!=5&&j.remaining>25)):j.paused_at!=0)||j.need_tick>w.world_tick||j.duty<0||j.duty>100||j.fatigue<0||j.fatigue>100||
      !std::isfinite(j.duty)||!std::isfinite(j.fatigue)||!std::isfinite(j.affinity)||j.affinity<0||j.affinity>20||
      (j.cooperation_tick&&*j.cooperation_tick>w.world_tick)||(!j.cooperation_tick&&j.affinity!=0))return false;
   for(double x:j.point)if(!std::isfinite(x)||std::abs(x)>scene_.horizontal_limit_mm()/1000.+1000)return false;
@@ -207,11 +207,16 @@ bool Session::validate_source_scheduler(bool imported)const{
    if(!source_npc_job_id(j.last_key,old)||old>=serial||j.last_tick>w.world_tick||
       !valid_source_item_id(j.last_action)||(j.last_ok?(!j.last_reason.empty()||j.backoff):(j.last_reason!="unavailable"||j.backoff!=j.last_tick+5)))return false;
   }
+  if(j.kind!=5&&(!j.route.empty()||j.route_length!=0))return false;
   if(!j.kind){
    if(j.start||j.remaining||j.resumed||!j.action.empty()||!j.place.empty()||!j.recipe_or_policy.empty()||!j.input.empty()||!j.expected.empty()||j.merchant||j.price||j.produce_seed)return false;
    continue;
   }
   if(j.start>w.world_tick||(!j.remaining&&j.start>j.due)||!valid_source_item_id(j.action)||!valid_source_item_id(j.place))return false;
+  if(j.kind==5){
+   if(!valid_source_travel(j)||ledger_.source_lot_reservations().count(j.key))return false;
+   continue;
+  }
   const auto duration_ok=[&](uint64_t duration){
    return j.remaining?(j.remaining<=duration&&(j.resumed||j.paused_at-j.start+j.remaining==duration)):
      (j.resumed?j.due-j.start>=duration:j.due-j.start==duration);
@@ -286,12 +291,27 @@ bool Session::import_source_scheduler_json(const std::string& data){
       !source_u64(job.get("pausedAt"),j.paused_at))return false;
   }else if(!source_u64(job.get("dueTick"),j.due))return false;
   j.key=key->text;const auto* npc=npcs->get(name->text.c_str());
-  if(!only(npc,{"region","logicalPosition","needs","needUpdatedAt","currentAction","relationships"})||
+  if(!only(npc,{"region","logicalPosition","needs","needUpdatedAt","currentAction","relationships","lastActionResult","actionBackoff"})||
      !is(npc->get("region"),"sernbeld-starter")||!source_u64(npc->get("needUpdatedAt"),j.need_tick))return false;
   auto pos=npc->get("logicalPosition"),needs=npc->get("needs"),relations=npc->get("relationships");
   if(!only(pos,{"x","y","z"})||!only(needs,{"starter_duty","starter_fatigue"})||!object(relations))return false;
   unsigned k=0;for(const char* axis:{"x","y","z"}){auto v=pos->get(axis);if(!num(v))return false;j.point[k++]=v->n;}
   auto duty=needs->get("starter_duty"),fatigue=needs->get("starter_fatigue");if(!num(duty)||!num(fatigue))return false;j.duty=duty->n;j.fatigue=fatigue->n;
+  if(const auto* result=npc->get("lastActionResult")){
+   auto old=result->get("id"),action=result->get("actionId"),ok=result->get("ok");
+   if(!only(result,{"id","actionId","tick","ok","reason"})||!string(old)||!string(action)||!ok||ok->kind!=Value::boolean||
+      !source_u64(result->get("tick"),j.last_tick))return false;
+   j.last_key=old->text;j.last_action=action->text;j.last_ok=ok->truth;
+   if(!j.last_ok){if(!is(result->get("reason"),"unavailable"))return false;j.last_reason="unavailable";}
+   else if(result->get("reason"))return false;
+  }
+  if(const auto* backoff=npc->get("actionBackoff")){
+   if(!object(backoff)||backoff->fields.size()>1)return false;
+   if(!backoff->fields.empty()){
+    const auto& [action,tick]=*backoff->fields.begin();
+    if(action!=j.last_action||!source_u64(&tick,j.backoff))return false;
+   }
+  }
   // Preserve the currently mapped bilateral cooperation edge. Other
   // relationship state is deliberately outside this checkpoint subset.
   for(const auto& [peer,v]:relations->fields){
@@ -321,8 +341,19 @@ bool Session::import_source_scheduler_json(const std::string& data){
     j.resumed=pause_flag!=nullptr;
    }
    j.action=action->text;
-   auto place=get(plan,"placeId");if(!string(place)||!is(get(plan,"activity"),j.action=="starter_rest"?"rest":"work"))return false;j.place=place->text;
-   if(j.action=="starter_work_trade"){
+   auto place=get(plan,"placeId");if(!string(place)||!is(get(plan,"activity"),j.action=="starter_travel"?"travel":j.action=="starter_rest"?"rest":"work"))return false;j.place=place->text;
+   if(j.action=="starter_travel"){
+    auto route=get(plan,"route"),points=get(route,"points"),speed=get(route,"metersPerTick"),length=get(route,"length");uint64_t duration;
+    if(!only(plan,{"placeId","activity","route"})||!only(route,{"regionId","points","metersPerTick","length","duration"})||
+       !is(route->get("regionId"),"sernbeld-starter")||!num(speed)||speed->n!=2.25||!num(length)||
+       !source_u64(route->get("duration"),duration)||!array(points)||points->elements.size()<2||points->elements.size()>4097)return false;
+    j.kind=5;j.route_length=length->n;
+    if(duration!=static_cast<uint64_t>(std::max(1.,std::ceil(j.route_length/2.25))))return false;
+    for(const auto& p:points->elements){
+     if(!only(&p,{"x","y","z"}))return false;
+     Point3 q{};unsigned i=0;for(const char* axis:{"x","y","z"}){auto v=p.get(axis);if(!num(v))return false;q[i++]=v->n;}j.route.push_back(q);
+    }
+   }else if(j.action=="starter_work_trade"){
     auto effects=plan->get("needEffects");
     if(!only(plan,{"placeId","activity","needEffects"})||!only(effects,{"starter_duty","starter_fatigue"})||
        !num(effects->get("starter_duty"))||effects->get("starter_duty")->n!=-28||
@@ -363,8 +394,9 @@ bool Session::import_source_scheduler_json(const std::string& data){
 void Session::write_source_scheduler(std::ostream& out)const{
  if(!source_scheduler_)return;
  const auto& w=*source_scheduler_;
- const bool extended=std::any_of(w.jobs.begin(),w.jobs.end(),[](const auto& p){return p.second.remaining||p.second.resumed;});
- out<<(extended?"SBSOURCEWORLD2 ":"SBSOURCEWORLD1 ")<<w.world_tick<<" "<<w.next_serial<<" "<<w.seed<<" "<<w.region_present<<" "<<w.signals.size()<<" "<<w.jobs.size()<<"\n";
+ const bool travel=std::any_of(w.jobs.begin(),w.jobs.end(),[](const auto& p){return !p.second.route.empty();});
+ const bool extended=travel||std::any_of(w.jobs.begin(),w.jobs.end(),[](const auto& p){return p.second.remaining||p.second.resumed;});
+ out<<(travel?"SBSOURCEWORLD3 ":extended?"SBSOURCEWORLD2 ":"SBSOURCEWORLD1 ")<<w.world_tick<<" "<<w.next_serial<<" "<<w.seed<<" "<<w.region_present<<" "<<w.signals.size()<<" "<<w.jobs.size()<<"\n";
  for(const auto& [key,n]:w.signals)out<<key<<" "<<n<<"\n";
  for(const auto& [id,j]:w.jobs){
   out<<id<<" "<<j.kind<<" "<<j.key<<" "<<j.start<<" "<<j.due<<" "<<j.need_tick<<" "<<j.produce_seed<<" "<<j.merchant<<" "<<j.price;
@@ -373,10 +405,15 @@ void Session::write_source_scheduler(std::ostream& out)const{
      <<" "<<std::quoted(j.action)<<" "<<std::quoted(j.place)<<" "<<std::quoted(j.recipe_or_policy)<<" "<<std::quoted(j.input)<<" "<<std::quoted(j.expected)
      <<" "<<std::quoted(j.last_key)<<" "<<std::quoted(j.last_action)<<" "<<std::quoted(j.last_reason)<<" "<<j.last_tick<<" "<<j.last_ok<<" "<<j.backoff;
   if(extended)out<<" "<<j.remaining<<" "<<j.paused_at<<" "<<j.resumed;
+  if(travel){
+   out<<" "<<motion_bits(j.route_length)<<" "<<j.route.size();
+   for(const auto& p:j.route)for(double x:p)out<<" "<<motion_bits(x);
+  }
   out<<"\n";
  }
 }
-bool Session::read_source_scheduler(std::istream& in,bool extended){
+bool Session::read_source_scheduler(std::istream& in,unsigned format){
+ const bool extended=format>=2,travel=format>=3;
  if(source_scheduler_)return false;
  SourceScheduler w;size_t n,m;unsigned region;
  if(!(in>>w.world_tick>>w.next_serial>>w.seed>>region>>n>>m)||region>1||n>2||m>32)return false;
@@ -390,6 +427,11 @@ bool Session::read_source_scheduler(std::istream& in,bool extended){
        >>std::quoted(j.last_key)>>std::quoted(j.last_action)>>std::quoted(j.last_reason)>>j.last_tick>>ok>>j.backoff)||cooperation>1||ok>1||(!cooperation&&at))return false;
   j.duty=motion_value(duty);j.fatigue=motion_value(fatigue);j.affinity=motion_value(affinity);if(cooperation)j.cooperation_tick=at;j.last_ok=ok!=0;
   if(extended){unsigned resumed;if(!(in>>j.remaining>>j.paused_at>>resumed)||resumed>1)return false;j.resumed=resumed!=0;}
+  if(travel){
+   uint64_t bits;size_t size;if(!(in>>bits>>size)||size>4097)return false;
+   j.route_length=motion_value(bits);j.route.resize(size);
+   for(auto& p:j.route)for(auto& x:p){if(!(in>>bits))return false;x=motion_value(bits);}
+  }
   const auto id=j.actor;if(!w.jobs.emplace(id,std::move(j)).second)return false;
  }
  source_scheduler_=std::move(w);return true;
@@ -527,8 +569,8 @@ bool Session::restore(const std::string& data) {
             }else{in.clear();in.seekg(acquired_pos);if(!in)return false;}
             in>>std::ws;const auto scheduler_pos=in.tellg();
             if(!(in>>tag))return false;
-            if(tag=="SBSOURCEWORLD1"||tag=="SBSOURCEWORLD2"){
-                if(!candidate.read_source_scheduler(in,tag=="SBSOURCEWORLD2"))return false;
+            if(tag=="SBSOURCEWORLD1"||tag=="SBSOURCEWORLD2"||tag=="SBSOURCEWORLD3"){
+                if(!candidate.read_source_scheduler(in,unsigned(tag.back()-'0')))return false;
             }else{in.clear();in.seekg(scheduler_pos);if(!in)return false;}
         }
         if(!(in>>m.x>>m.y>>m.z>>m.vx>>m.vy>>m.vz>>m.stamina>>m.wait>>m.ground>>m.exhausted)||
