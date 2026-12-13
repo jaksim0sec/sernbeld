@@ -1,5 +1,6 @@
 #pragma once
 #include "game/contracts/authority.hpp"
+#include "game/items/source_starter_catalog.hpp"
 #include <array>
 #include <cstdint>
 #include <istream>
@@ -122,6 +123,9 @@ struct ProductionJob {unsigned plan=0;uint64_t start=0;unsigned stage=0;};
 class Ledger {
  uint32_t serial_=1,revision_=0;
  std::map<Id,unsigned> wallets_;
+ // Additional original resident wallets exist only in imported source mode.
+ std::map<Id,unsigned> source_actor_seeds_;
+ bool source_item_allowed(unsigned item)const{return item&& (item<=item_count_||(!source_actor_seeds_.empty()&&item>7&&source_starter_material_value(item)));}
  std::map<uint32_t,Lot> lots_;
  std::map<uint32_t,DurableWeapon> weapons_;
  // Present only when source IDs/order/serial cannot be represented by numeric IDs.
@@ -188,6 +192,10 @@ public:
  uint32_t revision()const{return revision_;}
  unsigned balance(Id)const;
  bool has_wallet(Id id)const{return wallets_.count(id)!=0;}
+ bool add_source_actor(Id,unsigned initial_capital);
+ const auto& source_actor_seeds()const{return source_actor_seeds_;}
+ const auto& wallets()const{return wallets_;}
+ void write_source_actors(std::ostream&)const;
  bool import_source_lots(const EconomyConfig&,const std::vector<Lot>&,const std::map<Id,unsigned>&,
      std::vector<SourceWeaponIdentity>,uint64_t,const std::set<uint32_t>&,const std::set<uint32_t>&,const std::vector<SourceLotOffer>&,const std::vector<SourceLotReceipt>&,const std::vector<SourceReservedReceipt>&,const std::vector<std::string>&,uint64_t pruned=0,const std::vector<SourceOfferCommand>& offer_receipts={},const std::vector<SourceDurableOffer>& durable_offers={});
  bool read_source_lots(std::istream&);

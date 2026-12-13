@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync} from 'node:fs';
 import {createNpcScheduler} from '../../src/core/npc-scheduler.js';
+import {createLivingWorldState} from '../../src/core/living-world-state.js';
+import {createTrainingDefinitions} from '../../src/entities/character/training-weapons.js';
 import {createStarterLivingContent,STARTER_CRAFT_JOBS} from '../../src/core/world-layout.js';
 import {createItemRuntime,extendItemDefinitions} from '../../src/core/shared-items.js';
 import {gameClockTick,buildLogicalRoute,positionOnRoute} from '../../src/core/npc-movement.js';
@@ -193,4 +195,54 @@ craftRoot.data.clock.hour=9+14/60;const craftListed=structuredClone(craftRoot.da
 const bad=structuredClone(craftListed);bad.itemEconomy.transactions[1].result.offer.stockRecordIds=['item:99'];
 writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-scheduler-offer-json.txt',import.meta.url),[pending,listed,craftPending,craftListed,bad].map(x=>JSON.stringify(x)).join('\n')+'\n');
 console.log('PASS original authored restock and produced goods offerUpdate / exact prior and receipt');
+}
+
+{
+ const source=readFileSync(new URL('../../src/gameplay/gameplay.part.js',import.meta.url),'utf8');
+ const begin=source.indexOf('var ITEMS = {'),end=source.indexOf('\n};',begin);
+ const base=new Function('createTrainingDefinitions','createSerneldItems',source.slice(begin,end+3)+';return ITEMS;')(createTrainingDefinitions,()=>({}));
+ const complete=extendItemDefinitions(base);
+ const catalogue=Object.fromEntries(Object.entries(complete).filter(([id,d])=>(d.kind==='material'&&d.rarity==='common')||id.startsWith('training_')||id==='starter_mushroom_stew'));
+ const selection=Object.fromEntries(content.definitions.profiles.map(p=>[p.id,true]));
+ const registry=makeRegistry(selection);assert.equal(registry.list('profiles').length,35);
+ const root={data:{v:1,hp:42,money:2,clock:{day:2,hour:9},livingWorldRegionId:region},write:()=>true};
+ const rt=createItemRuntime(root,()=>catalogue);rt.initialize();
+ assert(rt.seedMerchant(actor(vendor),'vendor'));assert(rt.seedMerchant(actor('starter-smith-01'),'smith'));
+ for(const capital of content.workingCapital)assert(rt.seedWorkingCapital(capital));
+ assert(createLivingWorldState(root,registry,()=>catalogue).initialize({worldTick:at,seed:17}).ok);
+ for(const p of registry.list('profiles')){
+  const target=town.targets.find(t=>t.identity===p.id);
+  assert(target);root.data.npcStates[p.id].logicalPosition=p.id===worker?work:point(target.position);
+ }
+ assert.equal(rt.snapshot().owners.length,36);assert.equal(rt.balance(actor('starter-worker-shop-04')),10);
+ assert.equal(rt.balance(actor('starter-worker-workshop-03')),2);
+ assert.equal(rt.balance(actor('starter-carpenter-01')),0);
+ assert.equal(rt.balance(actor('starter-worker-stall-04')),8);
+ assert.equal(rt.merchantOffers(actor(vendor)).length,29);
+ // The two omitted legacy smith weapon offers are not part of this
+ // checkpoint; full source initialization still needs their mapping.
+ const cpp=readFileSync(new URL('../../game/items/source_starter_catalog.hpp',import.meta.url),'utf8');
+ const ids=JSON.parse('['+cpp.match(/source_starter_names\[\]=\{([^}]+)\}/)[1]+']');
+ const values=JSON.parse('['+cpp.match(/source_starter_values\[\]=\{([^}]+)\}/)[1]+']');
+ for(const o of rt.merchantOffers(actor(vendor)))assert.equal(values[ids.indexOf(o.definitionId)]*2,o.customerBuyPrice);
+ for(const p of registry.list('profiles')){
+  const expected=content.workingCapital.find(w=>w.actorId===actor(p.id));
+  if(expected){
+   const row=cpp.match(new RegExp('if\\(identity=="'+p.id+'"\\)return (\\d+);'));
+   assert(row);assert.equal(Number(row[1]),rt.balance(actor(p.id)));
+  }
+ }
+ rt.createFor(actor(worker),'roadside_mugwort',1,73);
+ rt.createFor(actor('starter-worker-workshop-03'),'sunpetal',1,55);
+ const s=createNpcScheduler({save:root,registry,getDefinitions:()=>catalogue,handlers,validateRoute:()=>false,configureItems:i=>content.configureItems(i,adapters)});
+ const progress=s.advanceTo(at,1);assert(progress.ok);assert.equal(progress.processed,1);
+ assert.equal(root.data.livingWorld.scheduler.length,35);
+ assert.equal(root.data.livingWorld.scheduler.find(j=>j.npcId===worker).actionId,'starter_craft_produce');
+ assert.equal(root.data.livingWorld.scheduler.filter(j=>j.status==='decision').length,34);
+ const good=structuredClone(root.data),bad=structuredClone(good),invalidActor=structuredClone(good);
+ bad.itemEconomy.wallets.find(w=>w.ownerId===actor('starter-worker-shop-04')).balance++;
+ invalidActor.itemEconomy.owners.find(o=>o.id===actor('starter-carpenter-01')).id='npc:unknown-resident';
+ invalidActor.itemEconomy.wallets.find(o=>o.ownerId===actor('starter-carpenter-01')).ownerId='npc:unknown-resident';
+ writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-scheduler-roster-json.txt',import.meta.url),[good,bad,invalidActor].map(x=>JSON.stringify(x)).join('\n')+'\n');
+ console.log('PASS original 35-resident initialization / working capital / 29 common material quotes / pending scheduler queue');
 }

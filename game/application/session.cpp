@@ -250,8 +250,7 @@ bool Session::pause_source_npc(Id actor,const std::string& key){
  if(j.key!=key||j.remaining||j.due<=at||(j.kind!=1&&j.kind!=3&&j.kind!=4&&j.kind!=5&&j.kind!=6))return false;
  if(j.kind==5&&!valid_source_travel(j))return false;
  if(j.kind==1&&(actor!=scene_.economy.worker||!ledger_.release_weapons(key)))return false;
- const auto elapsed=at-j.need_tick;
- j.duty=std::clamp(j.duty+.13*elapsed,0.,100.);j.fatigue=std::clamp(j.fatigue+.09*elapsed,0.,100.);j.need_tick=at;
+ update_source_needs(j,at);
  if(j.kind==5)j.point=source_route_sample(j,double(at-j.start));
  j.remaining=j.due-at;j.paused_at=at;j.due=0;
  return true;
@@ -314,8 +313,7 @@ bool Session::resume_source_npc(Id actor,const std::string& key,bool* resumed){
  auto& w=*source_scheduler_;auto i=w.jobs.find(actor);if(i==w.jobs.end())return false;
  auto& j=i->second;const auto at=w.world_tick;
  if(j.key!=key||!j.remaining||at>9007199254740991ULL-std::max<uint64_t>(5,j.remaining)||w.next_serial>=9007199254740991ULL)return false;
- auto next=j;const auto elapsed=at-j.need_tick;
- next.duty=std::clamp(j.duty+.13*elapsed,0.,100.);next.fatigue=std::clamp(j.fatigue+.09*elapsed,0.,100.);next.need_tick=at;
+ auto next=j;update_source_needs(next,at);
  const auto due=at+j.remaining;
  const bool backed_off=j.backoff>at&&j.last_action==j.action;
  bool eligible=false;
@@ -340,6 +338,13 @@ bool Session::resume_source_npc(Id actor,const std::string& key,bool* resumed){
  if(resumed)*resumed=true;
  return true;
 }
+void Session::update_source_needs(SourceNpcJob& j,uint64_t at){
+ const auto elapsed=at-j.need_tick;
+ j.duty=std::clamp(j.duty+.13*elapsed,0.,100.);j.fatigue=std::clamp(j.fatigue+.09*elapsed,0.,100.);
+ auto kitchen=j.extra_needs.find("starter_kitchen_supply");
+ if(kitchen!=j.extra_needs.end())kitchen->second=std::clamp(kitchen->second+.08*elapsed,0.,100.);
+ j.need_tick=at;
+}
 void Session::source_scheduler_tick(){
  if(!source_scheduler_)return;
  auto& w=*source_scheduler_;const auto now=source_game_minute();
@@ -354,8 +359,7 @@ void Session::source_scheduler_tick(){
   auto& j=next->second;w.world_tick=j.due;
   if(j.due!=now||w.next_serial>=9007199254740991ULL||j.due>=9007199254740991ULL-25)return;
   if(!j.kind){
-   auto candidate=j;const auto elapsed=j.due-j.need_tick;
-   candidate.duty=std::clamp(j.duty+.13*elapsed,0.,100.);candidate.fatigue=std::clamp(j.fatigue+.09*elapsed,0.,100.);candidate.need_tick=j.due;
+   auto candidate=j;update_source_needs(candidate,j.due);
    const auto key="npcjob:"+std::to_string(w.next_serial);
    if(j.actor==c.worker&&!(j.backoff>j.due&&j.last_action=="starter_travel")&&start_source_travel(candidate,key,j.due)){
     ++w.next_serial;j=std::move(candidate);continue;
@@ -453,8 +457,7 @@ void Session::source_scheduler_tick(){
    }
   }
   if(!ok&&(j.kind==1||j.kind==2)&&!ledger_.release_weapons(j.key))return;
-  const auto elapsed=j.due-j.need_tick;
-  j.duty=std::clamp(j.duty+.13*elapsed,0.,100.);j.fatigue=std::clamp(j.fatigue+.09*elapsed,0.,100.);j.need_tick=j.due;
+  update_source_needs(j,j.due);
   if(ok&&j.kind==3){j.duty=std::clamp(j.duty-28.,0.,100.);j.fatigue=std::clamp(j.fatigue+12.,0.,100.);}
   if(ok&&j.kind==4)j.fatigue=std::clamp(j.fatigue-30.,0.,100.);
   j.last_key=j.key;j.last_action=j.action;j.last_tick=j.due;j.last_ok=ok;j.last_reason=ok?"":"unavailable";
@@ -512,9 +515,8 @@ bool Session::open_smith(Id actor,uint64_t tick,Id target){
  return scene_.economy.enabled()&&t&&t->identity=="starter-smith-01"&&ledger_.open_smith(target);
 }
 std::map<std::string,uint64_t> Session::source_player_quantities(const Ledger& l){
- constexpr const char* definitions[]={"","roadside_mugwort","wave_cap_mushroom","starter_dried_mugwort","starter_grip_wrap","starter_dried_wave_cap","starter_mushroom_stew","serneld_bone"};
  std::map<std::string,uint64_t> out;
- for(const auto& [id,lot]:l.lots())if(lot.owner==player_id&&lot.item>0&&lot.item<sizeof(definitions)/sizeof(*definitions))out[definitions[lot.item]]+=lot.quantity;
+ for(const auto& [id,lot]:l.lots())if(lot.owner==player_id&&lot.item>0&&lot.item<source_starter_size)out[source_starter_names[lot.item]]+=lot.quantity;
  for(const auto& [id,w]:l.weapons())if(w.owner==player_id)++out[w.definition];
  return out;
 }

@@ -1384,6 +1384,33 @@ int main(int argc,char** argv) {
                     CHECK(!std::getline(source_json,source));
                     std::cout<<"PASS source JSON unavailable NPC resume / action backoff / exact decision replay\n";
                 }
+                if(std::ifstream source_json(std::string(argv[1])+"/source-scheduler-roster-json.txt");source_json.good()){
+                    std::string source;CHECK(bool(std::getline(source_json,source)));
+                    Session s(town,42,91),again(town,0,0);
+                    CHECK(s.import_source_profile_and_weapons_json(source));
+                    CHECK(s.source_scheduler()&&s.source_scheduler()->jobs.size()==35&&s.ledger().wallets().size()==36);
+                    const auto npc=[&](const std::string& name){for(const auto& t:town.targets)if(t.kind==4&&t.identity==name)return t.id;return Id(0);};
+                    CHECK(s.ledger().balance(npc("starter-worker-shop-04"))==10);
+                    CHECK(s.ledger().balance(npc("starter-worker-workshop-03"))==2);
+                    CHECK(s.ledger().balance(npc("starter-worker-stall-04"))==8);
+                    CHECK(s.ledger().has_wallet(npc("starter-carpenter-01"))&&s.ledger().balance(npc("starter-carpenter-01"))==0);
+                    CHECK(s.ledger().quantity(npc("starter-worker-workshop-03"),source_starter_item("sunpetal"))==1);
+                    CHECK(s.ledger().source_offer(town.economy.vendor,source_starter_item("salt_star_herb"))->buy==10);
+                    CHECK(s.source_scheduler()->jobs.at(town.economy.worker).kind==1);
+                    CHECK(s.source_scheduler()->jobs.at(npc("starter-carpenter-01")).default_dialogue);
+                    CHECK(s.source_scheduler()->jobs.at(town.economy.vendor).extra_needs.at("serneld_memorial")==100);
+                    CHECK(s.source_scheduler()->jobs.at(npc("starter-cook-01")).extra_needs.at("starter_kitchen_supply")==60);
+                    const auto saved=s.save();
+                    CHECK(saved.find("SBSOURCEACTORS1 ")!=std::string::npos&&saved.find("SBSOURCEWORLD5 ")!=std::string::npos);
+                    CHECK(again.restore(saved)&&again.save()==saved);
+                    CHECK(again.ledger().wallets()==s.ledger().wallets()&&again.source_scheduler()->jobs.size()==35);
+                    for(unsigned i=0;i<2;++i){
+                        CHECK(bool(std::getline(source_json,source)));Session bad(town,42,91);const auto pristine=bad.save();
+                        CHECK(!bad.import_source_profile_and_weapons_json(source)&&bad.save()==pristine);
+                    }
+                    CHECK(!std::getline(source_json,source));
+                    std::cout<<"PASS source JSON 35-resident wallet capital / common material offers / exact scheduler queue replay\n";
+                }
                 if(std::ifstream source_json(std::string(argv[1])+"/source-scheduler-offer-json.txt");source_json.good()){
                     std::string source;CHECK(bool(std::getline(source_json,source)));
                     Session s(town,42,91),again(town,0,0);const auto vendor=town.economy.vendor,worker=town.economy.worker;

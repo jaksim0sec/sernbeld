@@ -79,10 +79,7 @@ struct State {
     std::vector<SourceReservedReceipt> reserved_receipts;std::vector<SourceOfferCommand> offer_receipts;std::vector<std::string> receipt_order;
 };
 inline unsigned source_lot_item(const Value* definition){
-    constexpr const char* items[]={"roadside_mugwort","wave_cap_mushroom","starter_dried_mugwort",
-        "starter_grip_wrap","starter_dried_wave_cap","starter_mushroom_stew"};
-    for(unsigned i=0;i<6;++i)if(is(definition,items[i]))return i+1;
-    return 0;
+    return string(definition)?source_starter_item(definition->text):0;
 }
 inline bool offer_snapshot(const Value* v,SourceOfferSnapshot& s){
     auto price=[](const Value* v,int& out){unsigned n;if(v&&v->kind==Value::null_value){out=-1;return true;}if(!integer(v,n,0,1000000))return false;out=int(n);return true;};
@@ -134,6 +131,7 @@ inline bool decode(const std::string& json,State& out,Id smith_target=0,const st
     result.lot_mode=std::any_of(records->elements.begin(),records->elements.end(),[](const auto& r){return is(r.get("recordType"),"lot");})||
         std::any_of(offers->elements.begin(),offers->elements.end(),[](const auto& o){return source_lot_item(o.get("definitionId"))!=0||!is(o.get("merchantId"),"npc:starter-smith-01");})||
         (summary&&!summary->fields.empty())||std::any_of(transactions->elements.begin(),transactions->elements.end(),[](const auto& t){auto k=get(t.get("request"),"kind");return is(k,"produce")||is(k,"purchase")||is(k,"transfer")||is(k,"offerUpdate");});
+    if(!result.lot_mode)for(const auto& owner:owners->elements){auto id=owner.get("id");if(string(id)&&!is(id,"player:local")&&!is(id,"npc:starter-smith-01")&&actors.count(id->text)){result.lot_mode=true;break;}}
     auto raw=[&](const Value& v){return json.substr(v.begin,v.end-v.begin);};
     size_t archive_bytes=0;
     auto archive=[&](std::string entry){

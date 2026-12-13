@@ -924,10 +924,11 @@ bool Ledger::validate_source_lots(const EconomyConfig& c)const{
  auto source_quote=[&](Id merchant,unsigned item,bool buy){
   if(merchant==c.vendor&&item>=1&&item<=5&&item<=c.item_count)
    return c.value[item]*(buy?2u:1u);
+  if(merchant==c.vendor&&!source_actor_seeds_.empty()&&item>7)return source_starter_material_value(item)*(buy?2u:1u);
   return c.quote(merchant,item,buy);
  };
  for(const auto& [key,o]:source_lot_offers_){
-  if(key!=std::make_pair(o.merchant,o.item)||!wallets_.count(o.merchant)||o.merchant==player_id||!o.item||o.item>item_count_||
+  if(key!=std::make_pair(o.merchant,o.item)||!wallets_.count(o.merchant)||o.merchant==player_id||!source_item_allowed(o.item)||
      o.minimum>100||(o.buy!=-1&&(o.buy<=0||unsigned(o.buy)!=source_quote(o.merchant,o.item,true)))||
      (o.sell!=-1&&(o.sell<=0||unsigned(o.sell)!=source_quote(o.merchant,o.item,false))))return false;
  }
@@ -958,7 +959,7 @@ bool Ledger::import_source_lots(const EconomyConfig& c,const std::vector<Lot>& r
  if(source_lot_mode_||source_weapon_serial_||!lots_.empty()||records.size()>max_lots)return false;
  Ledger draft=*this;
  for(const auto& l:records)
-  if(!l.id||l.id>=serial_||!draft.has_wallet(l.owner)||!l.item||l.item>item_count_||l.quality>100||!l.quantity||l.quantity>cap||
+  if(!l.id||l.id>=serial_||!draft.has_wallet(l.owner)||!draft.source_item_allowed(l.item)||l.quality>100||!l.quantity||l.quantity>cap||
      draft.weapon(l.id)||!draft.lots_.emplace(l.id,l).second)return false;
  draft.source_lot_mode_=true;draft.source_weapon_serial_=next;draft.source_weapon_ids_=std::move(ids);
  draft.source_storage_=storage;draft.source_stock_=stock;
@@ -1224,6 +1225,15 @@ unsigned EconomyConfig::quote(Id actor,unsigned item,bool buy)const{
 }
 bool EconomyConfig::producer(Id actor)const{return std::any_of(plans.begin(),plans.end(),[&](const auto& p){return p.actor==actor;});}
 bool EconomyConfig::reward_actor(Id id)const{return id&&(id==reward_owner||std::find(additional_reward_owners.begin(),additional_reward_owners.end(),id)!=additional_reward_owners.end());}
+bool Ledger::add_source_actor(Id id,unsigned initial_capital){
+ if(!id||id==player_id||serial_!=1||revision_||smith_||source_lot_mode_||wallets_.count(id)||source_actor_seeds_.size()>=256||initial_capital>cap)return false;
+ source_actor_seeds_.emplace(id,initial_capital);wallets_.emplace(id,initial_capital);return true;
+}
+void Ledger::write_source_actors(std::ostream& out)const{
+ if(source_actor_seeds_.empty())return;
+ out<<"SBSOURCEACTORS1 "<<source_actor_seeds_.size()<<"\n";
+ for(const auto& [id,seed]:source_actor_seeds_)out<<id<<" "<<seed<<"\n";
+}
 Ledger::Ledger(const EconomyConfig& c):primary_(c.worker),item_count_(c.item_count),extended_(c.plans.size()>1){
  if(c.reward_owner){wallets_={{player_id,c.player_silver},{c.reward_owner,0}};for(Id id:c.additional_reward_owners)wallets_.emplace(id,0);return;}
  if(!c.enabled())return;
@@ -1247,7 +1257,7 @@ unsigned Ledger::quote(const EconomyConfig& c,Id actor,unsigned item,bool buy)co
 unsigned Ledger::quantity(Id id,unsigned item)const{unsigned q=0;for(const auto& [k,l]:lots_)if(l.owner==id&&l.item==item)q+=l.quantity;return q;}
 bool Ledger::available(Id id,uint64_t tick)const{auto i=harvests_.find(id);return i!=harvests_.end()&&tick>=i->second.ready;}
 bool Ledger::add(Id owner,unsigned item,unsigned quality,unsigned qty,uint32_t* result){
- if(!wallets_.count(owner)||item<1||item>item_count_||quality>100||!qty||qty>cap)return false;
+ if(!wallets_.count(owner)||!source_item_allowed(item)||quality>100||!qty||qty>cap)return false;
  if(source_lot_mode_){
   if(lots_.size()>=max_lots)return false;
   const auto id=allocate_source_record();if(!id)return false;
@@ -1460,6 +1470,8 @@ void Ledger::write(std::ostream& out)const{
 }
 bool Ledger::read(std::istream& in,const EconomyConfig& c,uint64_t tick){
  Ledger d(c);std::string tag;size_t n=0;
+ if(!source_actor_seeds_.empty()&&(!c.enabled()||!source_lot_mode_))return false;
+ for(const auto& [id,seed]:source_actor_seeds_)if(!d.add_source_actor(id,seed))return false;
  unsigned smith_balance=smith_capital;
  if(smith_){
   if(!c.enabled()||!d.wallets_.emplace(smith_,smith_capital).second)return false;
@@ -1484,7 +1496,7 @@ bool Ledger::read(std::istream& in,const EconomyConfig& c,uint64_t tick){
  if(total!=expected||(smith_&&d.balance(smith_)!=smith_balance))return false;
  if(!(in>>n)||n>max_lots)return false;
  std::set<std::array<uint64_t,3>> unique;
- for(size_t i=0;i<n;++i){Lot l;if(!(in>>l.id>>l.owner>>l.item>>l.quality>>l.quantity)||!l.id||l.id>=d.serial_||!d.wallets_.count(l.owner)||l.item<1||l.item>d.item_count_||l.quality>100||!l.quantity||l.quantity>cap||(!source_lot_mode_&&!unique.insert({l.owner,l.item,l.quality}).second)||!d.lots_.emplace(l.id,l).second)return false;}
+ for(size_t i=0;i<n;++i){Lot l;if(!(in>>l.id>>l.owner>>l.item>>l.quality>>l.quantity)||!l.id||l.id>=d.serial_||!d.wallets_.count(l.owner)||!d.source_item_allowed(l.item)||l.quality>100||!l.quantity||l.quantity>cap||(!source_lot_mode_&&!unique.insert({l.owner,l.item,l.quality}).second)||!d.lots_.emplace(l.id,l).second)return false;}
  if(!(in>>n)||n!=d.harvests_.size())return false;
  seen.clear();
  for(size_t i=0;i<n;++i){Id id;Harvest h;if(!(in>>id>>h.ready>>h.count)||!d.harvests_.count(id)||!seen.insert(id).second||(!h.count)!=(!h.ready)||h.count>UINT64_MAX/2)return false;auto node=std::find_if(c.nodes.begin(),c.nodes.end(),[&](const auto& x){return x.id==id;});if(node==c.nodes.end()||(h.count&&(h.ready<node->respawn||h.ready-node->respawn>tick)))return false;d.harvests_[id]=h;}
