@@ -147,13 +147,17 @@ export function compileTownSchedules({region,targets,faces,origin,end:limit,grou
   const s=schedules.find(s=>s.identity===id);assert(s,id);
   return s.events.find(e=>e.mode===2).route.at(-1);
  };
- const compileTrip=(actor,keys,destination,min,max)=>{
+ const compileTrip=(actor,keys,destination,min,max,peerSegment=false)=>{
   const a=workPoint(actor),start={x:a[0]/1000,y:a[1]/1000,z:a[2]/1000};
   for(const key of keys){
    const points=region.townV14.approachCandidates[key]??[];
    for(const q of points.map(p=>nav.outdoorPoint(...p)).filter(Boolean)){
     const dist=Math.hypot(q.x-destination[0]/1000,q.z-destination[2]/1000);
     if(dist<min||dist>max)continue;
+    if(peerSegment){
+     const peer={x:destination[0]/1000,y:destination[1]/1000,z:destination[2]/1000};
+     if(!nav.outdoorSegment(q,peer)||!nav.outdoorSegment(peer,q))continue;
+    }
     const path=pathBetween(start,q);if(!path)continue;
     const route=[start,...path.map(v=>nav.outdoorPoint(...v))];
     if(!route.every(Boolean)||route.some((v,i)=>i&&(!nav.outdoorSegment(route[i-1],v)||!nav.outdoorSegment(v,route[i-1]))))continue;
@@ -181,6 +185,16 @@ export function compileTownSchedules({region,targets,faces,origin,end:limit,grou
  trip.farmDelivery=compileTrip(farmer,['farm_kitchen'],workPoint(cook),1,3.9);
  trip.cookPurchase=compileTrip(cook,['kitchen_farm'],workPoint(farmer),1,3.9);
  trip.cookWork=[workPoint(cook)];
+ // Joint carpentry uses the original named helper anchor, with a real
+ // connected approach and an unobstructed last handoff segment.
+ const assistant='starter-worker-workshop-03',carpenter='starter-carpenter-01';
+ const hours=id=>{
+  const day=region.residents.find(n=>n.id===id).day;
+  const index=day.findIndex(e=>e[2]==='work');
+  assert(index>=0&&day[index+1]);return [Math.round(day[index][0]*60),Math.round(day[index+1][0]*60)];
+ };
+ schedules.sourceJoint={assistant:targets.find(t=>t.identity===assistant).id,carpenter:targets.find(t=>t.identity===carpenter).id,
+  assistantHours:hours(assistant),carpenterHours:hours(carpenter),route:compileTrip(assistant,['assist_carpenter'],workPoint(carpenter),1.2,3.9,true)};
  schedules.economyRoutes=trip;
  console.log('PASS additional source economy routes',Object.fromEntries(Object.entries(trip).map(([k,v])=>[k,v.length])));
  return schedules;

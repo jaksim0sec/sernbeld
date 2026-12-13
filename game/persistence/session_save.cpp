@@ -200,7 +200,7 @@ bool Session::validate_source_scheduler(bool imported)const{
   const auto t=std::find_if(scene_.targets.begin(),scene_.targets.end(),[&](const auto& x){return x.id==id&&x.kind==4;});
   uint64_t serial;
   if(t==scene_.targets.end()||id!=j.actor||!ledger_.has_wallet(id)||!source_npc_job_id(j.key,serial)||serial>=w.next_serial||!keys.insert(j.key).second||
-     j.kind>6||(!j.remaining&&j.due<w.world_tick)||j.due>source_safe||j.need_tick>w.world_tick||
+     j.kind>7||(!j.remaining&&j.due<w.world_tick)||j.due>source_safe||j.need_tick>w.world_tick||
      (j.remaining?(!j.kind||j.kind==2||j.due||j.paused_at>w.world_tick||j.paused_at<j.start||(j.kind!=5&&j.remaining>25)):j.paused_at!=0)||j.need_tick>w.world_tick||j.duty<0||j.duty>100||j.fatigue<0||j.fatigue>100||
      !std::isfinite(j.duty)||!std::isfinite(j.fatigue)||!std::isfinite(j.affinity)||j.affinity<0||j.affinity>20||
      (j.cooperation_tick&&*j.cooperation_tick>w.world_tick)||(!j.cooperation_tick&&j.affinity!=0))return false;
@@ -219,6 +219,11 @@ bool Session::validate_source_scheduler(bool imported)const{
   }
   if(j.kind!=5&&(!j.route.empty()||j.route_length!=0))return false;
   if((j.kind==6)!=bool(j.offer_update))return false;
+  if(j.kind!=7&&(j.peer_worker||!j.peer_job.empty()))return false;
+  if(j.cooperation_peer){
+   const auto& joint=scene_.source_joint;
+   if(!j.cooperation_tick||!((id==joint.assistant&&j.cooperation_peer==joint.carpenter)||(id==joint.carpenter&&j.cooperation_peer==joint.assistant)))return false;
+  }
   if(!j.kind){
    if(j.start||j.remaining||j.resumed||!j.action.empty()||!j.place.empty()||!j.recipe_or_policy.empty()||!j.input.empty()||!j.expected.empty()||j.merchant||j.price||j.produce_seed)return false;
    continue;
@@ -232,6 +237,16 @@ bool Session::validate_source_scheduler(bool imported)const{
    return j.remaining?(j.remaining<=duration&&(j.resumed||j.paused_at-j.start+j.remaining==duration)):
      (j.resumed?j.due-j.start>=duration:j.due-j.start==duration);
   };
+  if(j.kind==7){
+   const auto& joint=scene_.source_joint;uint64_t peer_serial;
+   if(!joint.assistant||id!=joint.assistant||j.peer_worker!=joint.carpenter||j.action!="starter_joint_carpentry"||j.place!="assist_carpenter"||
+      !source_npc_job_id(j.peer_job,peer_serial)||peer_serial>=w.next_serial||j.peer_job==j.key||!duration_ok(8)||joint.route.empty()||
+      !point_near(j.point,joint.route.back())||!j.recipe_or_policy.empty()||!j.input.empty()||!j.expected.empty()||j.merchant||j.price||j.produce_seed||
+      ledger_.source_lot_reservations().count(j.key)||!w.jobs.count(j.peer_worker))return false;
+   // A paused/completed/replaced peer can invalidate a running helper job.
+   // Preserve that stale dependency and fail at actual completion.
+   continue;
+  }
   if(j.kind==6){
    const auto& q=*j.offer_update;
    const bool restock=id==scene_.economy.vendor&&j.action=="starter_restock_mugwort"&&j.place=="market"&&q.policy=="starter:restock_mugwort"&&q.item==1;
@@ -254,7 +269,9 @@ bool Session::validate_source_scheduler(bool imported)const{
    continue;
   }
   if(j.kind==3||j.kind==4){
-   if(id!=scene_.economy.vendor||j.action!=(j.kind==3?"starter_work_trade":"starter_rest")||j.place!="market"||!duration_ok(j.kind==3?25:20)||
+   const bool carpenter=scene_.source_joint.carpenter&&id==scene_.source_joint.carpenter;
+   if((id!=scene_.economy.vendor&&!carpenter)||j.action!=(j.kind==3?(carpenter?"starter_work_craft":"starter_work_trade"):"starter_rest")||
+      j.place!=(carpenter?"carpenter":"market")||!duration_ok(j.kind==3?25:20)||
       !j.recipe_or_policy.empty()||!j.input.empty()||!j.expected.empty()||j.merchant||j.price||j.produce_seed||
       !point_near(j.point,std::array<int32_t,3>{t->x,t->y,t->z}))return false;
    continue;
@@ -359,9 +376,11 @@ bool Session::import_source_scheduler_json(const std::string& data){
   for(const auto& [peer,v]:relations->fields){
    if(peer=="player"&&j.default_dialogue)continue;
    const Id other=id_for(peer);
-   if((j.actor==scene_.economy.vendor?other!=scene_.economy.worker:j.actor!=scene_.economy.worker||other!=scene_.economy.vendor)||
+   const auto& joint=scene_.source_joint;
+   const bool joint_edge=joint.assistant&&((j.actor==joint.assistant&&other==joint.carpenter)||(j.actor==joint.carpenter&&other==joint.assistant));
+   if(j.cooperation_tick||(!joint_edge&&(j.actor==scene_.economy.vendor?other!=scene_.economy.worker:j.actor!=scene_.economy.worker||other!=scene_.economy.vendor))||
       !only(&v,{"affinity","affinityTicks"})||!num(v.get("affinity"))||!only(v.get("affinityTicks"),{"starter_cooperation"}))return false;
-   uint64_t at;if(!source_u64(get(v.get("affinityTicks"),"starter_cooperation"),at))return false;j.affinity=v.get("affinity")->n;j.cooperation_tick=at;
+   uint64_t at;if(!source_u64(get(v.get("affinityTicks"),"starter_cooperation"),at))return false;j.affinity=v.get("affinity")->n;j.cooperation_tick=at;if(joint_edge)j.cooperation_peer=other;
   }
   if(status->text=="decision"){
    if(!only(&job,{"id","npcId","status","dueTick"})||npc->get("currentAction"))return false;
@@ -372,7 +391,7 @@ bool Session::import_source_scheduler_json(const std::string& data){
       !string(action)||!source_u64(job.get("startTick"),j.start)||
       !only(current,{"id","actionId","kind","startTick","dueTick","interruptPolicy","paused"})||
       !is(current->get("id"),j.key.c_str())||!is(current->get("actionId"),action->text.c_str())||
-      !is(current->get("kind"),action->text=="starter_work_trade"?"starter_work":action->text.c_str())||
+      !is(current->get("kind"),(action->text=="starter_work_trade"||action->text=="starter_work_craft")?"starter_work":action->text.c_str())||
       !is(current->get("interruptPolicy"),"pauseable"))return false;
    uint64_t start,due;
    if(!source_u64(current->get("startTick"),start)||start!=j.start)return false;
@@ -402,7 +421,14 @@ bool Session::import_source_scheduler_json(const std::string& data){
     if(!only(plan,{"placeId","activity","command"})||!only(command,{"kind","payload"})||!is(get(command,"kind"),"offerUpdate")||
        get(payload,"tick")||!offer_command(payload,j.key,j.actor,"npc:"+name->text,paused?j.paused_at+j.remaining:j.due,q))return false;
     j.kind=6;j.offer_update=std::move(q);
-   }else if(j.action=="starter_work_trade"){
+   }else if(j.action=="starter_joint_carpentry"){
+    auto effects=plan->get("needEffects"),peer=plan->get("peerWork"),peer_id=get(peer,"npcId"),peer_job=get(peer,"jobId");
+    if(!only(plan,{"placeId","activity","peerWork","needEffects"})||!only(peer,{"npcId","jobId"})||
+       !string(peer_id)||!string(peer_job)||!(j.peer_worker=id_for(peer_id->text))||
+       !only(effects,{"starter_duty","starter_fatigue"})||!num(effects->get("starter_duty"))||effects->get("starter_duty")->n!=-20||
+       !num(effects->get("starter_fatigue"))||effects->get("starter_fatigue")->n!=8)return false;
+    j.kind=7;j.peer_job=peer_job->text;
+   }else if(j.action=="starter_work_trade"||j.action=="starter_work_craft"){
     auto effects=plan->get("needEffects");
     if(!only(plan,{"placeId","activity","needEffects"})||!only(effects,{"starter_duty","starter_fatigue"})||
        !num(effects->get("starter_duty"))||effects->get("starter_duty")->n!=-28||
@@ -443,11 +469,12 @@ bool Session::import_source_scheduler_json(const std::string& data){
 void Session::write_source_scheduler(std::ostream& out)const{
  if(!source_scheduler_)return;
  const auto& w=*source_scheduler_;
- const bool roster=std::any_of(w.jobs.begin(),w.jobs.end(),[](const auto& p){return p.second.default_dialogue||!p.second.extra_needs.empty();});
+ const bool joint=std::any_of(w.jobs.begin(),w.jobs.end(),[](const auto& p){return p.second.peer_worker||p.second.cooperation_peer;});
+ const bool roster=joint||std::any_of(w.jobs.begin(),w.jobs.end(),[](const auto& p){return p.second.default_dialogue||!p.second.extra_needs.empty();});
  const bool offer=roster||std::any_of(w.jobs.begin(),w.jobs.end(),[](const auto& p){return bool(p.second.offer_update);});
  const bool travel=offer||std::any_of(w.jobs.begin(),w.jobs.end(),[](const auto& p){return !p.second.route.empty();});
  const bool extended=travel||std::any_of(w.jobs.begin(),w.jobs.end(),[](const auto& p){return p.second.remaining||p.second.resumed;});
- out<<(roster?"SBSOURCEWORLD5 ":offer?"SBSOURCEWORLD4 ":travel?"SBSOURCEWORLD3 ":extended?"SBSOURCEWORLD2 ":"SBSOURCEWORLD1 ")<<w.world_tick<<" "<<w.next_serial<<" "<<w.seed<<" "<<w.region_present<<" "<<w.signals.size()<<" "<<w.jobs.size()<<"\n";
+ out<<(joint?"SBSOURCEWORLD6 ":roster?"SBSOURCEWORLD5 ":offer?"SBSOURCEWORLD4 ":travel?"SBSOURCEWORLD3 ":extended?"SBSOURCEWORLD2 ":"SBSOURCEWORLD1 ")<<w.world_tick<<" "<<w.next_serial<<" "<<w.seed<<" "<<w.region_present<<" "<<w.signals.size()<<" "<<w.jobs.size()<<"\n";
  for(const auto& [key,n]:w.signals)out<<key<<" "<<n<<"\n";
  for(const auto& [id,j]:w.jobs){
   out<<id<<" "<<j.kind<<" "<<j.key<<" "<<j.start<<" "<<j.due<<" "<<j.need_tick<<" "<<j.produce_seed<<" "<<j.merchant<<" "<<j.price;
@@ -468,11 +495,12 @@ void Session::write_source_scheduler(std::ostream& out)const{
    out<<" "<<j.default_dialogue<<" "<<j.extra_needs.size();
    for(const auto& [name,value]:j.extra_needs)out<<" "<<name<<" "<<motion_bits(value);
   }
+  if(joint)out<<" "<<j.peer_worker<<" "<<std::quoted(j.peer_job)<<" "<<j.cooperation_peer;
   out<<"\n";
  }
 }
 bool Session::read_source_scheduler(std::istream& in,unsigned format){
- const bool extended=format>=2,travel=format>=3,offer=format>=4,roster=format>=5;
+ const bool extended=format>=2,travel=format>=3,offer=format>=4,roster=format>=5,joint=format>=6;
  if(source_scheduler_)return false;
  SourceScheduler w;size_t n,m;unsigned region;
  if(!(in>>w.world_tick>>w.next_serial>>w.seed>>region>>n>>m)||region>1||n>2||m>256)return false;
@@ -500,6 +528,7 @@ bool Session::read_source_scheduler(std::istream& in,unsigned format){
    j.default_dialogue=dialogue!=0;
    for(size_t i=0;i<n;++i){std::string name;uint64_t bits;if(!(in>>name>>bits)||!j.extra_needs.emplace(name,motion_value(bits)).second)return false;}
   }
+  if(joint&&!(in>>j.peer_worker>>std::quoted(j.peer_job)>>j.cooperation_peer))return false;
   const auto id=j.actor;if(!w.jobs.emplace(id,std::move(j)).second)return false;
  }
  source_scheduler_=std::move(w);return true;
@@ -658,7 +687,7 @@ bool Session::restore(const std::string& data) {
             }else{in.clear();in.seekg(acquired_pos);if(!in)return false;}
             in>>std::ws;const auto scheduler_pos=in.tellg();
             if(!(in>>tag))return false;
-            if(tag=="SBSOURCEWORLD1"||tag=="SBSOURCEWORLD2"||tag=="SBSOURCEWORLD3"||tag=="SBSOURCEWORLD4"||tag=="SBSOURCEWORLD5"){
+            if(tag=="SBSOURCEWORLD1"||tag=="SBSOURCEWORLD2"||tag=="SBSOURCEWORLD3"||tag=="SBSOURCEWORLD4"||tag=="SBSOURCEWORLD5"||tag=="SBSOURCEWORLD6"){
                 if(!candidate.read_source_scheduler(in,unsigned(tag.back()-'0')))return false;
             }else{in.clear();in.seekg(scheduler_pos);if(!in)return false;}
         }

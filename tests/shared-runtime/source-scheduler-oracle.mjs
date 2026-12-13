@@ -246,3 +246,41 @@ console.log('PASS original authored restock and produced goods offerUpdate / exa
  writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-scheduler-roster-json.txt',import.meta.url),[good,bad,invalidActor].map(x=>JSON.stringify(x)).join('\n')+'\n');
  console.log('PASS original 35-resident initialization / working capital / 29 common material quotes / pending scheduler queue');
 }
+
+{
+ const carpenter='starter-carpenter-01',assistant='starter-worker-workshop-03';
+ const route=town.sourceJoint.route.map(point),bench=point(town.targets.find(t=>t.identity===carpenter).position),assist=route.at(-1);
+ assert.equal(town.sourceJoint.assistant,town.targets.find(t=>t.identity===assistant).id);
+ assert(distance(bench,assist)>=1&&distance(bench,assist)<=4);
+ const jointAdapters={...adapters,positionFor:({npcId,placeId})=>npcId===carpenter&&placeId==='carpenter'?bench:npcId===assistant&&placeId==='assist_carpenter'?assist:npcId===assistant&&placeId==='work_workshop_03'?route[0]:null,
+  routeFor:({npcId,from,placeId,metersPerTick})=>npcId===assistant&&placeId==='assist_carpenter'&&distance(from,route[0])<1e-6?buildLogicalRoute({regionId:region,from,to:assist,metersPerTick,findPath:()=>route.slice(1),validateSegment:()=>true}):{ok:false}};
+ const registry=makeRegistry({[carpenter]:true,[assistant]:true});
+ const sched=root=>createNpcScheduler({save:root,registry,getDefinitions:()=>defs,handlers:content.bindHandlers(jointAdapters),validateRoute:()=>true,configureItems:i=>content.configureItems(i,jointAdapters)});
+ const {root,items}=make();
+ assert(items.registerActor(actor(carpenter),'npc',0));assert(items.registerActor(actor(assistant),'npc',2));
+ root.data.npcStates[carpenter]=npc(bench);root.data.npcStates[assistant]=npc(assist);
+ const s=sched(root);assert(s.advanceTo(at,1).ok);
+ assert.equal(root.data.livingWorld.scheduler.find(j=>j.npcId===carpenter).actionId,'starter_work_craft');
+ assert.equal(root.data.livingWorld.scheduler.find(j=>j.npcId===assistant).status,'decision');
+ const decision=structuredClone(root.data);
+ assert(s.advanceTo(at).ok);
+ const helper=root.data.livingWorld.scheduler.find(j=>j.npcId===assistant),peer=root.data.livingWorld.scheduler.find(j=>j.npcId===carpenter);
+ assert.equal(helper.actionId,'starter_joint_carpentry');assert.equal(helper.dueTick,at+8);
+ assert.deepEqual(helper.plan.peerWork,{npcId:carpenter,jobId:peer.id});
+ const pending=structuredClone(root.data);
+ assert(s.advanceTo(at+8).ok);
+ const success=structuredClone(root.data);success.clock.hour=9+8/60;
+ const n=success.npcStates;
+ assert(Math.abs(n[assistant].needs.starter_duty-(55+8*.13-20))<1e-9);
+ assert(Math.abs(n[assistant].needs.starter_fatigue-(15+8*.09+8))<1e-9);
+ assert(Math.abs(n[carpenter].needs.starter_duty-(55+8*.13-12))<1e-9);
+ assert.equal(n[assistant].relationships[carpenter].affinity,1);assert.equal(n[carpenter].relationships[assistant].affinity,1);
+ assert.equal(success.livingWorld.scheduler.find(j=>j.npcId===carpenter).id,peer.id);
+ root.data=structuredClone(pending);const interrupted=sched(root);
+ assert(interrupted.advanceTo(at+1).ok);assert(interrupted.pause(carpenter,peer.id).ok);
+ assert(interrupted.advanceTo(at+8).ok);assert.equal(root.data.npcStates[assistant].lastActionResult.reason,'unavailable');
+ assert.deepEqual(root.data.npcStates[assistant].relationships,{});
+ const failed=structuredClone(root.data);failed.clock.hour=9+8/60;
+ writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-scheduler-joint-json.txt',import.meta.url),[decision,pending,success,failed].map(x=>JSON.stringify(x)).join('\n')+'\n');
+ console.log('PASS original joint carpenter / peer job overlap / both needs and cooldown / interrupted peer');
+}

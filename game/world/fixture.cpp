@@ -204,6 +204,27 @@ bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
                 }else if(plan.peer||plan.node||!plan.input||plan.input==plan.output||plan.travel_ticks||!plan.work_ticks||!plan.product_price)return fail(__LINE__);
                 c.plans.push_back(std::move(plan));
             }
+            in>>std::ws;
+            if(!in.eof()){
+                const auto pos=in.tellg();std::string extension;
+                if(!(in>>extension))return fail(__LINE__);
+                if(extension=="SBJOINT1"){
+                    auto& joint=s.source_joint;unsigned points;
+                    if(!(in>>joint.assistant>>joint.carpenter>>joint.assistant_start>>joint.assistant_end>>joint.carpenter_start>>joint.carpenter_end>>points)||
+                       !named(joint.assistant,"starter-worker-workshop-03")||!named(joint.carpenter,"starter-carpenter-01")||
+                       joint.assistant_start>=joint.assistant_end||joint.assistant_end>1440||joint.carpenter_start>=joint.carpenter_end||joint.carpenter_end>1440||
+                       points<2||points>4096)return fail(__LINE__);
+                    uint64_t length=0;
+                    for(unsigned i=0;i<points;++i){
+                        std::array<int32_t,3> q{};if(!point(q))return fail(__LINE__);
+                        if(i){const auto a=joint.route.back();const auto d=std::llround(std::hypot(double(q[0])-a[0],double(q[2])-a[2]));if(d<=0||d>400000)return fail(__LINE__);length+=d;}
+                        joint.route.push_back(q);
+                    }
+                    const auto peer=work(joint.carpenter),q=joint.route.back();
+                    const auto d=std::hypot(double(q[0])-peer[0],double(q[2])-peer[2]);
+                    if(joint.route.front()!=work(joint.assistant)||length>810000||d<1000||d>4000)return fail(__LINE__);
+                }else{in.clear();in.seekg(pos);if(!in)return fail(__LINE__);}
+            }
         }
     }
     in>>std::ws;

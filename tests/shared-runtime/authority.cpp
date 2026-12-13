@@ -1384,6 +1384,38 @@ int main(int argc,char** argv) {
                     CHECK(!std::getline(source_json,source));
                     std::cout<<"PASS source JSON unavailable NPC resume / action backoff / exact decision replay\n";
                 }
+                if(std::ifstream source_json(std::string(argv[1])+"/source-scheduler-joint-json.txt");source_json.good()){
+                    std::string source;CHECK(bool(std::getline(source_json,source)));
+                    const auto assistant=town.source_joint.assistant,carpenter=town.source_joint.carpenter;
+                    CHECK(assistant&&carpenter&&town.source_joint.route.size()>1);
+                    Session s(town,42,91),again(town,0,0);CHECK(s.import_source_profile_and_weapons_json(source));
+                    CHECK(s.source_scheduler()->jobs.at(assistant).kind==0&&s.source_scheduler()->jobs.at(carpenter).kind==3);
+                    CHECK(s.step({player_id,0,0,0,false})==Result::accepted);
+                    const auto& j=s.source_scheduler()->jobs.at(assistant);
+                    CHECK(j.kind==7&&j.peer_worker==carpenter&&j.peer_job==s.source_scheduler()->jobs.at(carpenter).key);
+                    CHECK(again.restore(s.save())&&again.save()==s.save());
+                    CHECK(bool(std::getline(source_json,source)));Session pending(town,42,91);CHECK(pending.import_source_profile_and_weapons_json(source));
+                    CHECK(pending.source_scheduler()->jobs.at(assistant).peer_job==j.peer_job);
+                    for(uint64_t i=1;i<480;++i){CHECK(s.step({player_id,i,0,0,false})==Result::accepted);CHECK(again.step({player_id,i,0,0,false})==Result::accepted);}
+                    CHECK(s.save()==again.save());
+                    const auto& a=s.source_scheduler()->jobs.at(assistant);const auto& c=s.source_scheduler()->jobs.at(carpenter);
+                    CHECK(a.kind==0&&a.last_ok&&a.last_action=="starter_joint_carpentry"&&a.cooperation_peer==carpenter&&a.affinity==1&&a.cooperation_tick==1988);
+                    CHECK(c.kind==3&&c.cooperation_peer==assistant&&c.affinity==1&&c.cooperation_tick==1988);
+                    CHECK(std::abs(a.duty-(55+8*.13-20))<1e-9&&std::abs(a.fatigue-(15+8*.09+8))<1e-9&&std::abs(c.duty-(55+8*.13-12))<1e-9);
+                    CHECK(again.restore(s.save())&&again.save()==s.save());
+                    CHECK(bool(std::getline(source_json,source)));Session success(town,42,91);CHECK(success.import_source_profile_and_weapons_json(source));
+                    CHECK(success.source_scheduler()->jobs.at(assistant).affinity==a.affinity&&success.source_scheduler()->jobs.at(carpenter).duty==c.duty);
+                    for(uint64_t i=0;i<60;++i)CHECK(pending.step({player_id,i,0,0,false})==Result::accepted);
+                    const auto peer=pending.source_scheduler()->jobs.at(carpenter).key;
+                    CHECK(pending.pause_source_npc(carpenter,peer));
+                    for(uint64_t i=60;i<480;++i)CHECK(pending.step({player_id,i,0,0,false})==Result::accepted);
+                    const auto& f=pending.source_scheduler()->jobs.at(assistant);
+                    CHECK(!f.last_ok&&f.last_reason=="unavailable"&&f.backoff==1993&&!f.cooperation_tick&&pending.source_scheduler()->jobs.at(carpenter).remaining);
+                    CHECK(again.restore(pending.save())&&again.save()==pending.save());
+                    CHECK(bool(std::getline(source_json,source)));Session failed(town,42,91);CHECK(failed.import_source_profile_and_weapons_json(source));
+                    CHECK(failed.source_scheduler()->jobs.at(assistant).last_reason=="unavailable"&&!std::getline(source_json,source));
+                    std::cout<<"PASS source JSON joint carpenter / exact peer job / two-sided needs and interrupted peer replay\n";
+                }
                 if(std::ifstream source_json(std::string(argv[1])+"/source-scheduler-roster-json.txt");source_json.good()){
                     std::string source;CHECK(bool(std::getline(source_json,source)));
                     Session s(town,42,91),again(town,0,0);

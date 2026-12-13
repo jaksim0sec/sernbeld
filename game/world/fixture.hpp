@@ -32,6 +32,7 @@ struct SurfacePatch {std::int32_t minx,minz,maxx,maxz,h0,h1,axis;};
 struct TownTarget {std::uint32_t id=0,kind=0;std::int32_t x=0,y=0,z=0;std::string identity,name,title,line;};
 struct ResidentEvent {std::uint32_t minute=0,mode=0;std::vector<std::array<std::int32_t,3>> route;std::vector<std::uint64_t> distance;};
 struct ResidentSchedule {std::uint32_t id=0;std::vector<ResidentEvent> events;};
+struct SourceJointRoute {Id assistant=0,carpenter=0;unsigned assistant_start=0,assistant_end=0,carpenter_start=0,carpenter_end=0;std::vector<std::array<int32_t,3>> route;};
 struct Scene {
     std::string content;
     std::uint32_t asset_bytes=0;
@@ -59,6 +60,7 @@ struct Scene {
     std::vector<TownTarget> targets;
     std::vector<ResidentSchedule> schedules;
     EconomyConfig economy;
+    SourceJointRoute source_joint;
     EncounterDefinition encounter;
 };
 std::vector<std::uint32_t> cylinder_candidates(const Scene&,double minx,double minz,double maxx,double maxz);

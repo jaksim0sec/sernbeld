@@ -49,6 +49,8 @@ class Session {
         double duty=0,fatigue=0,affinity=0;std::optional<uint64_t> cooperation_tick;
         bool default_dialogue=false;
         std::map<std::string,double> extra_needs;
+        Id peer_worker=0,cooperation_peer=0;
+        std::string peer_job;
         Id merchant=0;unsigned price=0;
         std::string last_key,last_action,last_reason;uint64_t last_tick=0,backoff=0;bool last_ok=false;
     };
@@ -69,6 +71,10 @@ class Session {
     static Point3 source_route_sample(const SourceNpcJob&,double,Point3* velocity=nullptr);
     bool valid_source_travel(const SourceNpcJob&)const;
     bool start_source_travel(SourceNpcJob&,const std::string&,uint64_t);
+    bool source_carpenter_at_work(const SourceNpcJob&,uint64_t)const;
+    bool source_joint_peer(const SourceNpcJob&,uint64_t,uint64_t,const std::string&,bool arrived)const;
+    bool plan_source_joint(SourceNpcJob&,const std::string&,uint64_t,uint64_t remaining=0);
+    void source_cooperate(SourceNpcJob&,SourceNpcJob&,uint64_t,bool explicit_peer);
     bool plan_source_offer(SourceNpcJob&,const std::string&,uint64_t,uint64_t remaining=0);
     bool source_offer_at_work(const SourceNpcJob&,const SourceOfferCommand&,uint64_t)const;
     static void update_source_needs(SourceNpcJob&,uint64_t);
