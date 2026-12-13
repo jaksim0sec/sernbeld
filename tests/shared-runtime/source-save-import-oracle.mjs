@@ -363,7 +363,12 @@ rt=createItemRuntime({data:structuredClone(history),write:()=>true},()=>defs);rt
 assert.deepEqual(rt.commitOperation(purchase),history.itemEconomy.transactions[1].result);assert.deepEqual(rt.snapshot(),history.itemEconomy);
 const wrongWallet=structuredClone(history);wrongWallet.itemEconomy.wallets.find(w=>w.ownerId===actor).balance=1;
 const wrongPrice=structuredClone(history);wrongPrice.itemEconomy.transactions[1].request.payload.allocations[0].unitPrice=5;
-writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-npc-receipt-json.txt',import.meta.url),[history,wrongWallet,wrongPrice].map(x=>JSON.stringify(x)).join('\n')+'\n');
+const processed=history.itemEconomy.offers.find(o=>o.definitionId==='starter_dried_mugwort');
+assert.equal(processed.customerBuyPrice,6);assert.equal(processed.customerSellPrice,3);
+assert.deepEqual(processed.stockRecordIds,[]);
+const badOffer=structuredClone(history);badOffer.itemEconomy.offers.find(o=>o.definitionId==='starter_dried_mugwort').customerBuyPrice=7;
+const foodOffer=structuredClone(history);foodOffer.itemEconomy.offers.push({merchantId:vendor,definitionId:'starter_mushroom_stew',customerBuyPrice:8,customerSellPrice:4,stockRecordIds:[]});
+writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-npc-receipt-json.txt',import.meta.url),[history,wrongWallet,wrongPrice,badOffer,foodOffer].map(x=>JSON.stringify(x)).join('\n')+'\n');
 console.log('PASS original interleaved NPC purchase / production / wallet history fixtures');
 }
 

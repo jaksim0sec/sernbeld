@@ -1300,13 +1300,14 @@
         "126a2ba guarded mixed owned transfer and reserved market purchase, exact retry and canonical replay; 49128203558 Node and Native/WASM PASS, emulator Gradle missing dependencies.",
         "c8114cd NPC production history and source compaction 201/81/120 fixture, 49128435649 Node PASS, Native/WASM pending.",
         "e31b2da interleaved NPC purchase / production / player trade history and wallet replay; 49128679441 Node PASS, Native/WASM pending.",
-        "13549a4 cross-kind compaction, original JS PASS 50 fixture rows total; 49128849819 candidate pending."
+        "13549a4 cross-kind compaction, original JS PASS 50 fixture rows total; 49128849819 candidate pending.",
+        "49128435649 authority step18 PASS production and compacted recipe history. 49128679441 step18 FAIL at valid interleaved NPC source import: source seedMerchant offered processed material item3, historical native quote only supported 1/2. Source definitions 1..5 common material, item6 food. Correct source-import quote validation using authored value*2/value, preserve historical native quote, add negative fixtures for wrong processed price and unsupported vendor food. Corrected candidate pending."
       ],
       "tests": [
         "tests/shared-runtime/authority.cpp",
         "tests/shared-runtime/source-save-import-oracle.mjs"
       ],
-      "execution": "PRIOR SOURCE IMPORT + GUARDED MIXED RESERVATION SETTLEMENT NATIVE-WASM PASS THROUGH 49128203558; PRODUCTION HISTORY AND NPC INTERLEAVED RECEIPT NODE PASS 49128435649/49128679441; CROSS-KIND COMPACTION SOURCE BODY PASS 49128849819 NATIVE-WASM PENDING; GENERAL IMPORT PARTIAL"
+      "execution": "GUARDED MIXED SETTLEMENT + PRODUCTION SUMMARY NATIVE-WASM PASS THROUGH 49128435649; NPC RECEIPT NODE PASS 49128679441 BUT STEP18 FAIL VALID SOURCE IMPORT, PROCESSED MATERIAL QUOTE FIX CANDIDATE PENDING; MIXED COMPACTION SOURCE BODY PASS; GENERAL IMPORT PARTIAL"
     },
     {
       "id": "authority:durable-transfer",

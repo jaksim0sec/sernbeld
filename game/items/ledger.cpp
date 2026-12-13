@@ -685,10 +685,19 @@ bool Ledger::validate_source_lots(const EconomyConfig& c)const{
  for(const auto& row:source_weapon_ids_)
   if((!weapon(row.record)&&!lots_.count(row.record))||!valid_source_item_id(row.source)||!ids.insert(row.record).second||!names.insert(row.source).second)return false;
  for(auto id:source_storage_)if(!lots_.count(id)&&(!weapon(id)||weapon(id)->slot))return false;
+ // Original seedMerchant(vendor) offers every common material, including
+ // the three authored processed materials. The historical native town
+ // command table only quoted items 1/2; keep it unchanged outside imports.
+ // Authored mapped definitions 1..5 are common materials; 6 is food.
+ auto source_quote=[&](Id merchant,unsigned item,bool buy){
+  if(merchant==c.vendor&&item>=1&&item<=5&&item<=c.item_count)
+   return c.value[item]*(buy?2u:1u);
+  return c.quote(merchant,item,buy);
+ };
  for(const auto& [key,o]:source_lot_offers_){
   if(key!=std::make_pair(o.merchant,o.item)||!wallets_.count(o.merchant)||o.merchant==player_id||!o.item||o.item>item_count_||
-     o.minimum>100||(o.buy!=-1&&(o.buy<=0||unsigned(o.buy)!=c.quote(o.merchant,o.item,true)))||
-     (o.sell!=-1&&(o.sell<=0||unsigned(o.sell)!=c.quote(o.merchant,o.item,false))))return false;
+     o.minimum>100||(o.buy!=-1&&(o.buy<=0||unsigned(o.buy)!=source_quote(o.merchant,o.item,true)))||
+     (o.sell!=-1&&(o.sell<=0||unsigned(o.sell)!=source_quote(o.merchant,o.item,false))))return false;
  }
  for(auto id:source_stock_){
   auto l=lots_.find(id);if(l==lots_.end()||!source_lot_offers_.count({l->second.owner,l->second.item}))return false;

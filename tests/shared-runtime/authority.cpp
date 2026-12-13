@@ -1160,6 +1160,8 @@ int main(int argc,char** argv) {
                     CHECK(l.source_lot_receipts().size()==1&&l.source_reserved_receipts().size()==1&&l.source_production_receipts().size()==1);
                     CHECK(l.source_receipt_order()==std::vector<std::string>({"player.sale","npc.purchase","npc.produce"}));
                     CHECK(!l.source_record("item:2")&&l.lots().at(3).owner==worker&&l.source_weapon_serial()==4);
+                    CHECK(l.quote(town.economy,vendor,3,true)==6&&l.quote(town.economy,vendor,3,false)==3);
+                    CHECK(town.economy.quote(vendor,3,true)==0); // legacy command table unchanged
                     const auto saved=imported.save();CHECK(saved.find("SBRECEIPTORDER1 ")!=std::string::npos);
                     CHECK(replayed.restore(saved)&&replayed.save()==saved);
                     const auto& prior=l.source_reserved_receipts().front();
@@ -1171,7 +1173,7 @@ int main(int argc,char** argv) {
                         Session fresh(town,42,91);const auto before=fresh.save();
                         CHECK(!fresh.import_source_profile_and_weapons_json(source)&&fresh.save()==before);++rejected;
                     }
-                    CHECK(rejected==2);
+                    CHECK(rejected==4);
                     std::cout<<"PASS source JSON interleaved NPC purchase / production / wallet history replay\n";
                 }
                 if(std::ifstream source_json(std::string(argv[1])+"/source-mixed-compaction-json.txt");source_json.good()){
