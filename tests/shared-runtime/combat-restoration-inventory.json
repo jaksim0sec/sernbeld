@@ -1256,7 +1256,12 @@
         "src/core/shared-items.js#createItemRuntime",
         "src/core/npc-movement.js#gameClockTick",
         "src/core/shared-items.js#reserve",
-        "src/core/shared-items.js#releaseExpiredReservations"
+        "src/core/shared-items.js#releaseExpiredReservations",
+        "src/core/shared-items.js#merge",
+        "src/core/shared-items.js#trade",
+        "src/core/shared-items.js#planSupply",
+        "src/core/shared-items.js#checkPurchase",
+        "content/worlds/prepare-starter.mjs"
       ],
       "originalEntry": "original saved attributes/vitals/mastery and inventory migration",
       "observable": "source JSON legacy fields and trial-weapon migrations, unknown fields/quarantine",
@@ -1267,7 +1272,7 @@
         "game/items/ledger.cpp",
         "game/application/session.hpp"
       ],
-      "wiring": "Trusted fresh Session profile, owned durable source ID/order/serial records and starter-smith receipt/wallet subset (including modified purchased instances), source owned reservation logical clock, recoverable source quarantine and one-time demo cleanup; atomic combined rollback, existing canonical rows and optional SBSMITH2/SBWEAPONIDS1/SBRESCLOCK1/SBSOURCEQUAR1. General owners, lots, wallet/receipt history, market reservations, source operation commits, acquisition metadata and full host/world import remain open.",
+      "wiring": "Trusted fresh Session profile, source durable and supported mixed town lot ID/order/serial, mapped NPC wallets, inventory/storage lot holdings, fixed-price finite stock exposure, full/partial lot moves and merge identity, starter-smith receipts, lot-only chronological wallet receipt replay and exact retries, owned unique and homogeneous owned/market lot reservation clock/quantity, recoverable quarantine. Optional canonical extension tags; general owners/world holdings, source operation policies and mixed/pruned history, acquisition metadata, host/world import remain open.",
       "status": "PARTIAL",
       "evidence": [
         "source entry functions read; gameplay invokes weapon migrations at startup; canonical predecessor compatibility is not original JSON migration",
@@ -1279,13 +1284,17 @@
         "75326fb: changed sold instance source JS receipt replay and Native/WASM step18 PASS 49124878226; unsold stock validation and historical tag preserved. Emulator dependency HTTP429 failure.",
         "ea4bbaf: actual legacy source IDs/order/serial allocation fixtures, original JS and Native/WASM step18 PASS 49125078107.",
         "f173e86: original owned reservation logical-minute release fixture, exact source allocation expectations preserved; Node oracle PASS 49125355584, Native/WASM pending at observation.",
-        "125f965: recoverable quarantine and pending demo cleanup, protected live records and retired migration; full isolated source assertion body PASS, required latest CI 49125593307 pending at observation."
+        "125f965: recoverable quarantine and pending demo cleanup, protected live records and retired migration; full isolated source assertion body PASS, required latest CI 49125593307 pending at observation.",
+        "49125355584/49125593307 source and Native/WASM step18 PASS, seven jobs including emulator PASS; browser aggregate pending.",
+        "1edc2ad: original mixed lot identities, holding storage, exposed stock, full/split merge fixtures; 49126662827 Node and Native/WASM step18 PASS.",
+        "5156195: lot receipt source retry and wallet deltas, 49127062509 Node PASS, Native/WASM pending.",
+        "c4112e0: partial lot owned/market locks and merge exclusion; 49127323767 Node PASS, Native/WASM pending. 52e7e1f actual Session continuation test, corrected CHECK lambda in 3d19b9d; 49127533557 pending."
       ],
       "tests": [
         "tests/shared-runtime/authority.cpp",
         "tests/shared-runtime/source-save-import-oracle.mjs"
       ],
-      "execution": "PROFILE/OWNED WEAPON/STARTER SMITH AND MODIFIED SOLD/IDENTITY NATIVE-WASM PASS THROUGH 49125078107; RESERVATION NODE PASS 49125355584 NATIVE-WASM PENDING; QUARANTINE SOURCE BODY PASS 49125593307 INTEGRATION PENDING; GENERAL IMPORT PARTIAL"
+      "execution": "PROFILE/OWNED WEAPON/STARTER SMITH/IDENTITY/UNIQUE RESERVATION/QUARANTINE/MIXED TOWN LOT NATIVE-WASM PASS THROUGH 49126662827; LOT RECEIPT AND MARKET LOCK NODE PASS 49127062509/49127323767 NATIVE-WASM PENDING; CORRECTED SESSION CONTINUATION CI 49127533557 PENDING; GENERAL IMPORT PARTIAL"
     },
     {
       "id": "authority:durable-transfer",
@@ -1305,10 +1314,11 @@
         "game/application/session.cpp",
         "game/persistence/session_save.cpp"
       ],
-      "wiring": "Session::open_smith and buy_smith require live starter-smith-01 interaction. One-way unique training purchases with fixed quotes, immutable instance IDs, idempotent receipts and existing wallets. No generic transfer, host buttons, encounter import or general drops.",
+      "wiring": "Session::open_smith and buy_smith require live starter-smith-01 interaction. One-way unique training purchases with fixed quotes, immutable instance IDs, idempotent receipts and existing wallets. No generic transfer, host buttons, encounter import or general drops. Mixed source town lots now have actual full/partial transfer and source receipt identity, but general durable transfers and source operation commits remain open.",
       "status": "PARTIAL",
       "evidence": [
-        "24c199b Ledger::trade only moves lots. Source seedMerchant creates one each, buy price 3/5/4/4, no sell offer. Source and Session match four records and nine transactions including wrong price, conflicts, retry, sold out, restore and no restock. Two starting silver cannot buy."
+        "24c199b Ledger::trade only moves lots. Source seedMerchant creates one each, buy price 3/5/4/4, no sell offer. Source and Session match four records and nine transactions including wrong price, conflicts, retry, sold out, restore and no restock. Two starting silver cannot buy.",
+        "1edc2ad: source lot transfer merge/ID parity in 49126662827; 5156195 lot receipt and wallet source oracle PASS, Native/WASM pending."
       ],
       "tests": [
         "tests/shared-runtime/source-player-profile-oracle.mjs",
@@ -1333,11 +1343,12 @@
         "game/application/session.hpp",
         "game/persistence/session_save.cpp"
       ],
-      "wiring": "Trusted Session owned unique batches, direct and single equip gates, explicit release and bounded expiry, SBWEAPONS2. No host, NPC job scheduler connection, market or general storage settlement.",
+      "wiring": "Trusted owned unique batches and source logical clock, plus bounded homogeneous source owned/market lot quantity reservations and lock-aware transfer/merge, explicit ordered release; actual policy settlement, mixed allocations and market durable locks remain open.",
       "status": "PARTIAL",
       "evidence": [
         "68d0b7a: no reservation representation, both equip requests accepted on the available instance; pinned JS refuses both after reservation and reload.",
-        "Shared source script covers atomic conflicts, identical retry, equipped rejection, two-record lock, expiry boundary, tie break, hand identity and restore. Source validation requires available inventory/storage, so equipped reservations cannot be constructed via owned reserve."
+        "Shared source script covers atomic conflicts, identical retry, equipped rejection, two-record lock, expiry boundary, tie break, hand identity and restore. Source validation requires available inventory/storage, so equipped reservations cannot be constructed via owned reserve.",
+        "f173e86: source unique logical clock Native/WASM PASS 49125355584; c4112e0 source lot market/owned partial lock Node PASS 49127323767, Native/WASM pending."
       ],
       "tests": [
         "tests/shared-runtime/source-player-profile-oracle.mjs",
