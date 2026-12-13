@@ -37,6 +37,24 @@ CombatPoint nova_contact_origin(CombatPoint actor,double cast_ground,CombatPoint
     actor[1]=cast_ground+.03+.8;
     return actor;
 }
+std::vector<CombatContact> sampled_pose_contacts(const PoseContactSample& previous,const PoseContactSample& current,CombatPoint actor,CombatPoint heading,double low,double high,const std::vector<CombatBody>& bodies,const CombatRay& ray){
+    const double n=std::hypot(heading[0],heading[2]);
+    if(n<1e-9||low<0||high>1||low>high)return {};
+    const auto world=[&](unsigned j,double t){
+        const auto mix=[&](unsigned k){return (previous[j+k]+(current[j+k]-double(previous[j+k]))*t)/1e6;};
+        const double x=mix(0),y=mix(1),z=mix(2);
+        return CombatPoint{actor[0]+(x*heading[2]+z*heading[0])/n,actor[1]+y,actor[2]+(-x*heading[0]+z*heading[2])/n};
+    };
+    const auto a=world(0,low),b=world(3,low),c=world(0,high),d=world(3,high);
+    const auto steps=std::max(1,int(std::ceil(std::max(length(delta(a,c)),length(delta(b,d)))/.085)));
+    for(int i=0;i<=steps;++i){
+        const double t=double(i)/steps;
+        const auto base=at(a,delta(a,c),t),tip=at(b,delta(b,d),t);
+        const auto hits=segment_contacts(base,tip,.075,bodies,ray);
+        if(!hits.empty())return hits;
+    }
+    return {};
+}
 std::optional<double> capsule_entry(CombatPoint from,CombatPoint d,const CombatBody& b,double padding){
     if(!valid(from)||!valid(d)||!valid(b)||!std::isfinite(padding)||padding<0)return {};
     const auto r=std::min(b.radius,b.height*.5),radius=r+padding,low=b.feet[1]+r,high=b.feet[1]+b.height-r;

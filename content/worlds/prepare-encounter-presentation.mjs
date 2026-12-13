@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
-import {readFileSync,writeFileSync} from 'node:fs';
+import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {createSkeletonRig} from '../../src/entities/character/skeleton-rig.js';
 import {createReferenceSampler} from '../../src/entities/character/claude-motion-reference.js';
 import {applyGestureTargets} from '../../src/entities/character/gesture-retarget.js';
 import {mountWeapon} from '../../src/entities/character/avatar-motion.js';
 import {serneldWeaponAssets} from '../../src/core/serneld-content.js';
+import {motionContactWindow} from '../../src/core/combat-actions.js';
+import {createCombatResolver,createCombatHealth} from '../../src/core/combat-resolver.js';
 const root=new URL('../../',import.meta.url),out=new URL('native/shared-runtime/build/authority-content/encounter/',root);
 const read=p=>readFileSync(new URL(p,root)),hash=b=>createHash('sha256').update(b).digest('hex');
 const {T,Loader}=new Function(read('src/vendor/three-gltf.part.js').toString()+';return {T:three_module_exports,Loader:GLTFLoader};')();
@@ -67,3 +69,63 @@ for(const e of entries){u(e.vertices.length/6);floats(e.vertices);floats(e.matri
 const bytes=Buffer.concat(chunks);writeFileSync(new URL('enemy.bin',out),bytes);
 writeFileSync(new URL('enemy.json',out),JSON.stringify({source,weapon,motion:sourceMotion.id,sourceHashes:[hash(read(source)),hash(read(weapon)),hash(read(motionSource))],meshes:entries.length,frames,clips:['idle','walk','slash-upper-body'],sha256:hash(bytes)}));
 console.log('PASS source skeletal rigid-mesh pose export',entries.length,frames,bytes.length);
+
+ // Bounded authored-pose trial. Keep the historical scene identity and
+ // presentation export unchanged; only the new scene opts into sampled contact.
+ // These are actual mounted source rig points, not a guessed area or reach.
+ const poseActor=createSkeletonRig(T,await model(source),{height:meta.encounter.height/1000});
+ const poseSword=await model(weapon),poseHolder=new T.Group();
+ poseSword.position.fromArray(gear.grip).multiplyScalar(-gear.scale);
+ poseSword.scale.setScalar(gear.scale);poseHolder.add(poseSword);poseHolder.userData.handleY=0;
+ poseActor.B.hand_right.add(mountWeapon(T,poseActor,'right',poseHolder));
+ const tipLocal=new T.Vector3(...gear.tipPoint).multiplyScalar(gear.scale).add(poseSword.position);
+ const baseLocal=new T.Vector3(0,poseHolder.userData.handleY,0).lerp(tipLocal,.19);
+ const poseSampler=createReferenceSampler(sourceMotion,{restHipY:poseActor.rigMetrics.restHipY});
+ const cut=sourceMotion.referencePhases.find(p=>p[3]===1),start=Math.ceil(cut[0]*60),end=Math.ceil(cut[1]*60);
+ for(let i=0;i<90;i++)poseActor.animate(1/60,i/60);
+ const edgeRows=[];
+ for(let i=0;i<=end;i++){
+  const t=i/60;
+  poseActor.animate(1/60,t);
+  applyGestureTargets(T,poseActor,poseActor.shapeAttack(poseSampler(t),{first:cut[0],melee:true,id:'sword.slash'},t),sourceMotion,()=>{},{upperBodyOnly:true});
+  poseActor.group.updateMatrixWorld(true);
+  const edge=[poseHolder.localToWorld(baseLocal.clone()),poseHolder.localToWorld(tipLocal.clone())];
+  // Integer micrometres are the committed source-data representation.
+  const row=edge.flatMap(p=>[p.x,p.y,p.z].map(x=>Math.round(x*1e6)));
+  assert(row.every(Number.isSafeInteger));edgeRows.push(row);
+ }
+ assert(edgeRows.some(r=>r.some((v,i)=>v!==edgeRows[0][i])));
+ const poseMeta={...meta,sourcePoseContact:{profile:'source-upper-body-rig-v1',start,end,edgeRows,sourceHashes:[hash(read(source)),hash(read(weapon)),hash(read(motionSource))]}};
+ delete poseMeta.identity;
+ const poseIdentity=hash(JSON.stringify(poseMeta)),poseOut=new URL('../encounter-pose/',out);mkdirSync(poseOut,{recursive:true});
+ const legacyScene=readFileSync(new URL('scene.txt',out),'utf8');
+ const poseScene=legacyScene.replace(meta.identity,poseIdentity)+'SBPOSECONTACT1 '+edgeRows.length+'\n'+edgeRows.map(r=>r.join(' ')).join('\n')+'\n';
+ writeFileSync(new URL('scene.txt',poseOut),poseScene);
+ writeFileSync(new URL('scene.json',poseOut),JSON.stringify({...poseMeta,identity:poseIdentity},null,2));
+ writeFileSync(new URL('world.glb',poseOut),readFileSync(new URL('world.glb',out)));
+ // Independent original resolver over the exported source pose at several
+ // fixed actor-relative target locations, using the original active window.
+ const origin={x:0,y:0,z:0},vec=(x,y,z)=>({x,y,z});
+ const oracle=[];
+ for(const [x,z] of [[0,0],[.3,.4],[-.3,.4],[0,.8],[.6,0],[-.6,0],[0,2]]){
+  const entities=[{id:1,region:'fixture'},{id:2,region:'fixture'}];
+  const caps=new Map([[1,{...createCombatHealth(),team:'a'}],[2,{...createCombatHealth(),team:'b',hurtboxes:()=>[{x,y:0,z,height:1.72,radius:.35}]}]]);
+  const registry={get:id=>entities.find(e=>e.id===id),list:()=>entities,getCapability:(id,key)=>key==='combat'?caps.get(id):key==='stats'?caps.get(id)?.stats:undefined};
+  const resolver=createCombatResolver({registry}),cast=resolver.begin({sourceId:1,damage:1});assert(cast);
+  let first=0;
+  for(let i=start;i<=end&&!first;i++){
+   const window=motionContactWindow(sourceMotion,(i-1)/60,i/60,0);assert(window);
+   const prev=edgeRows[i-1].map(v=>v/1e6),curr=edgeRows[i].map(v=>v/1e6);
+   const lo=Math.max(0,window[0]*60-(i-1)),hi=Math.min(1,window[1]*60-(i-1));
+   const lerp=(a,b,t)=>a+(b-a)*t,from=prev.map((v,j)=>lerp(v,curr[j],lo)),to=prev.map((v,j)=>lerp(v,curr[j],hi));
+   const n=Math.max(1,Math.ceil(Math.max(Math.hypot(...to.slice(0,3).map((v,j)=>v-from[j])),Math.hypot(...to.slice(3).map((v,j)=>v-from[j+3])))/.085));
+   for(let k=0;k<=n;k++){
+    const p=from.map((v,j)=>lerp(v,to[j],k/n));
+    if(resolver.segment(cast,vec(...p.slice(0,3)),vec(...p.slice(3)),.075)?.hit){first=i;break;}
+   }
+  }
+  oracle.push([x,z,first]);
+ }
+ assert(oracle.some(r=>r[2]>0)&&oracle.some(r=>!r[2]));
+ writeFileSync(new URL('pose-oracle.txt',poseOut),oracle.length+'\n'+oracle.map(r=>r.join(' ')).join('\n')+'\n');
+ console.log('PASS source mounted rig coordinate export and actual resolver oracle',edgeRows.length,oracle.length);

@@ -371,7 +371,10 @@ bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
         s.economy.reward_owner=encounter_actor;s.economy.item_count=encounter_bone_item;
         in>>std::ws;
         if(!in.eof()){
-            unsigned count=0;if(!(in>>extension>>count)||extension!="SBROSTER1"||!count||count>15)return fail(__LINE__);
+            const auto pos=in.tellg();if(!(in>>extension))return fail(__LINE__);
+            if(extension=="SBPOSECONTACT1"){in.clear();in.seekg(pos);}
+            else{
+            unsigned count=0;if(!(in>>count)||extension!="SBROSTER1"||!count||count>15)return fail(__LINE__);
             for(unsigned i=0;i<count;++i){
                 EncounterActorDefinition a;
                 if(!(in>>std::quoted(a.identity)>>a.x>>a.y>>a.z>>a.health>>a.speed>>a.range>>a.power>>a.height>>a.radius>>a.opening>>a.contact>>a.duration>>a.cooldown)||
@@ -382,11 +385,23 @@ bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
                 for(const auto& b:e.others)if(b.identity==a.identity)return fail(__LINE__);
                 e.others.push_back(std::move(a));s.economy.additional_reward_owners.push_back(encounter_actor+1+i);
             }
+            }
         }
         in>>std::ws;
         if(!in.eof()){
-            // Dedicated source-equipment preview. No host can alter this loadout.
-            if(!(in>>extension>>e.equipment)||extension!="SBEQUIP1"||e.equipment!=training_wand_profile)return fail(__LINE__);
+            if(!(in>>extension))return fail(__LINE__);
+            if(extension=="SBEQUIP1"){
+                if(!(in>>e.equipment)||e.equipment!=training_wand_profile)return fail(__LINE__);
+                in>>std::ws;if(!in.eof())return fail(__LINE__);
+            }else if(extension=="SBPOSECONTACT1"){
+                // The opt-in trial is bound to its source clip and distinct
+                // immutable scene identity. Historical scenes stay unchanged.
+                unsigned count;
+                if(!e.others.empty()||e.contact!=9||e.duration!=44||!(in>>count)||count!=23)return fail(__LINE__);
+                e.pose_contact.resize(count);
+                for(auto& sample:e.pose_contact)for(auto& v:sample)
+                    if(!(in>>v)||v<-4000000||v>4000000)return fail(__LINE__);
+            }else return fail(__LINE__);
         }
     }
     in>>std::ws;if(!in.eof()) return fail(__LINE__);

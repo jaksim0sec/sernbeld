@@ -2,6 +2,7 @@
 #include "game/contracts/authority.hpp"
 #include "game/combat/skill_plan.hpp"
 #include <cstdint>
+#include <array>
 #include <string>
 #include <iosfwd>
 #include <vector>
@@ -23,6 +24,8 @@ struct EncounterDefinition : EncounterActorDefinition {
     std::uint32_t player_contact=0,player_duration=0;
     // Immutable preview loadout; production inventory integration remains separate.
     unsigned equipment=0;
+    // Optional immutable authored rig samples (actor-local micrometres).
+    std::vector<std::array<std::int32_t,6>> pose_contact;
     bool enabled()const{return !identity.empty();}
     Id roster_end()const{return enabled()?encounter_actor+1+others.size():encounter_actor;}
     const EncounterActorDefinition* definition(Id id)const{

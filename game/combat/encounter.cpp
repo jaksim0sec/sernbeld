@@ -40,11 +40,18 @@ Id thrust_contact(const Scene& scene,const Entity& player,const Entity& enemy,in
     const auto hits=segment_contacts(origin,to,.12,bodies,ray);
     return hits.empty()?0:hits.front().id;
 }
-bool slash_contact(const Scene& scene,const Entity& player,const Entity& enemy,const EncounterActorDefinition& def){
+bool slash_contact(const Scene& scene,const Entity& player,const Entity& enemy,const EncounterActorDefinition& def,std::uint64_t elapsed){
     // Source authored fallback area policy, not the eventual sampled blade
     // sweep. Player hurtbox uses the canonical locomotion body dimensions.
     const std::vector<CombatBody> bodies{preview_body(player,1.72,.35)};
     const CombatPoint direction{(player.x-enemy.x)/1000.,0,(player.z-enemy.z)/1000.};
+    const auto& samples=scene.encounter.pose_contact;
+    if(!samples.empty()){
+        if(!elapsed||elapsed>=samples.size())return false;
+        const double low=std::max(0.,9.-double(elapsed-1)),high=std::min(1.,21.6-double(elapsed-1));
+        const auto hits=sampled_pose_contacts(samples[elapsed-1],samples[elapsed],point(enemy),direction,low,high,bodies,scene_ray(scene));
+        return !hits.empty()&&hits.front().id==player.id;
+    }
     const auto hits=area_contacts(point(enemy,.85),def.range/1000.,1.1,bodies,scene_ray(scene),direction,.4);
     return !hits.empty()&&hits.front().id==player.id;
 }
@@ -562,7 +569,7 @@ void Session::encounter_tick(){
                 // The original resolver does not consume a target during
                 // evasion. A later sample of the same active clip may land.
                 // Once accepted, do not apply this single-target action twice.
-                if(!dodge_.evading()&&slash_contact(scene_,*player,enemy,def)){
+                if(!dodge_.evading()&&slash_contact(scene_,*player,enemy,def,elapsed)){
                     s.enemy_resolved=true;
                     receive_encounter_contact(enemy,def.power);
                 }

@@ -27,6 +27,9 @@ struct CombatTarget {
 using CombatRay=std::function<double(CombatPoint,CombatPoint,double)>;
 // Source Nova area event: current actor XZ, committed castGround, authored local offset.
 CombatPoint nova_contact_origin(CombatPoint actor,double cast_ground,CombatPoint heading);
+// Source sampled animation geometry, clipped to the active frame interval.
+using PoseContactSample=std::array<std::int32_t,6>;
+std::vector<CombatContact> sampled_pose_contacts(const PoseContactSample&,const PoseContactSample&,CombatPoint actor,CombatPoint heading,double low,double high,const std::vector<CombatBody>&,const CombatRay&);
 std::optional<double> capsule_entry(CombatPoint from,CombatPoint delta,const CombatBody&,double padding);
 std::optional<CombatPoint> area_contact(CombatPoint origin,double radius,double vertical,const CombatBody&,std::optional<CombatPoint> forward={},double min_dot=-1);
 std::vector<CombatContact> segment_contacts(CombatPoint from,CombatPoint to,double padding,const std::vector<CombatBody>&,const CombatRay&);
