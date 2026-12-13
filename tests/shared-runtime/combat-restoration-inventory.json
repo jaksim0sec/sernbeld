@@ -1278,7 +1278,7 @@
         "game/items/ledger.cpp",
         "game/application/session.hpp"
       ],
-      "wiring": "Trusted source profile and supported mixed town durable/lot identity, inventory/storage/stock, source chronological fixed-price receipt wallet replay, mixed owned and lot-market reservation/guarded settlement, compacted production summaries and current recipe receipts, recoverable quarantine, optional canonical tags. Actual source scheduler admission, general market durable/world holding/unknown owner, mixed smith history and unrepresented operations, acquisition metadata, host/full world import remain open.",
+      "wiring": "Trusted original profile, mixed inventory/stock/lot identity, chronological wallet/receipt replay, guarded reservations, live production, compacted production summaries, absolute logical clock and acquisition timestamp import, bounded stationary source scheduler execution and unpruned mixed smith/lot chronology. Next decision, peer completion, paused/travel and complete region/society state, generic durable market, live acquisition stamping, pruned smith history and full world/host import remain open.",
       "status": "PARTIAL",
       "evidence": [
         "source entry functions read; gameplay invokes weapon migrations at startup; canonical predecessor compatibility is not original JSON migration",
@@ -1302,13 +1302,19 @@
         "e31b2da interleaved NPC purchase / production / player trade history and wallet replay; 49128679441 Node PASS, Native/WASM pending.",
         "13549a4 cross-kind compaction, original JS PASS 50 fixture rows total; 49128849819 candidate pending.",
         "49128435649 authority step18 PASS production and compacted recipe history. 49128679441 step18 FAIL at valid interleaved NPC source import: source seedMerchant offered processed material item3, historical native quote only supported 1/2. Source definitions 1..5 common material, item6 food. Correct source-import quote validation using authored value*2/value, preserve historical native quote, add negative fixtures for wrong processed price and unsupported vendor food. Corrected candidate pending.",
-        "4ce5068 source vendor quote fix pushed; corrected CI 49129137566 queued, targeted original JS fixture PASS, final Native/WASM pending."
+        "4ce5068 source vendor quote fix pushed; corrected CI 49129137566 queued, targeted original JS fixture PASS, final Native/WASM pending.",
+        "49129137566 source oracle and Native/WASM step18 PASS corrected interleaved NPC receipt and cross-kind compaction.",
+        "f4f27e2 actual reserved production, policy denial/retry, quality, consumed input and output receipt identity: 49129775066 source and Native/WASM step18 PASS; Android preview Gradle dependency failure.",
+        "676c4c2 source absolute logical clock, fractional phase, resident daily schedule and exact imported acquisition timestamp map: 49130178438 source and Native/WASM step18 PASS, seven other jobs PASS.",
+        "1cdd0d1 actual source scheduler with projected authored stationary production/purchase handlers and generated town anchors: 49130674027 source PASS, step18 FAIL line 1270 midpoint restore; ab1c19a prevents concurrent legacy job generation in imported scheduler mode, 49130795712 source PASS, step18 pending at observation.",
+        "e14f05f mixed unpruned smith/lot receipt chronology and sale-funded durable purchase: isolated original JS and 49131043713 source step15 PASS; latest Native/WASM step18 pending."
       ],
       "tests": [
         "tests/shared-runtime/authority.cpp",
-        "tests/shared-runtime/source-save-import-oracle.mjs"
+        "tests/shared-runtime/source-save-import-oracle.mjs",
+        "tests/shared-runtime/source-scheduler-oracle.mjs"
       ],
-      "execution": "GUARDED MIXED SETTLEMENT + PRODUCTION SUMMARY NATIVE-WASM PASS THROUGH 49128435649; NPC RECEIPT NODE PASS 49128679441 BUT STEP18 FAIL VALID SOURCE IMPORT, PROCESSED MATERIAL QUOTE FIX CANDIDATE PENDING; MIXED COMPACTION SOURCE BODY PASS; GENERAL IMPORT PARTIAL"
+      "execution": "LIVE RESERVED PRODUCTION AND CLOCK/ACQUISITION NATIVE-WASM PASS; STATIONARY SCHEDULER NODE PASS, MIDPOINT RESTORE FIX NATIVE-WASM PENDING; MIXED SMITH NODE PASS, FINAL NATIVE-WASM PENDING"
     },
     {
       "id": "authority:durable-transfer",
@@ -1328,13 +1334,14 @@
         "game/application/session.cpp",
         "game/persistence/session_save.cpp"
       ],
-      "wiring": "Session::open_smith and buy_smith require live starter-smith-01 interaction. One-way unique training purchases with fixed quotes, immutable instance IDs, idempotent receipts and existing wallets. No generic transfer, host buttons, encounter import or general drops. Mixed source town lots now have actual full/partial transfer and source receipt identity, but general durable transfers and source operation commits remain open. Trusted source mixed owned reserved transfer and lot-market settlement with exact operation receipt; source scheduler binding and general smith resale remain open.",
+      "wiring": "Session::open_smith and buy_smith require live starter-smith-01 interaction. One-way unique training purchases with fixed quotes, immutable instance IDs, idempotent receipts and existing wallets. No generic transfer, host buttons, encounter import or general drops. Mixed source town lots now have actual full/partial transfer and source receipt identity, but general durable transfers and source operation commits remain open. Trusted source mixed owned reserved transfer and lot-market settlement with exact operation receipt; source scheduler binding and general smith resale remain open. Mixed unpruned smith/lot chronological import and sale-funded purchase implemented e14f05f; generic durable market/resale and pruned smith history remain open.",
       "status": "PARTIAL",
       "evidence": [
         "24c199b Ledger::trade only moves lots. Source seedMerchant creates one each, buy price 3/5/4/4, no sell offer. Source and Session match four records and nine transactions including wrong price, conflicts, retry, sold out, restore and no restock. Two starting silver cannot buy.",
         "1edc2ad: source lot transfer merge/ID parity in 49126662827; 5156195 lot receipt and wallet source oracle PASS, Native/WASM pending.",
         "49127062509 Native/WASM step 18 PASS for lot receipt replay and wallet conservation.",
-        "126a2ba Native/WASM PASS 49128203558 guarded transfer/purchase; e31b2da NPC purchase history Node PASS, integration pending."
+        "126a2ba Native/WASM PASS 49128203558 guarded transfer/purchase; e31b2da NPC purchase history Node PASS, integration pending.",
+        "e14f05f mixed unpruned smith/lot receipt chronology and sale-funded durable purchase: isolated original JS and 49131043713 source step15 PASS; latest Native/WASM step18 pending."
       ],
       "tests": [
         "tests/shared-runtime/source-player-profile-oracle.mjs",
@@ -1359,13 +1366,15 @@
         "game/application/session.hpp",
         "game/persistence/session_save.cpp"
       ],
-      "wiring": "Trusted owned unique and mixed owned/lot-market locks, logical clock/quantity, merge exclusion, guarded exact reserved operation settlement and receipt replay; actual source scheduler/market durable policy and world state remain open.",
+      "wiring": "Trusted owned unique and mixed owned/lot-market locks, logical clock/quantity, merge exclusion, guarded exact reserved operation settlement and receipt replay; actual source scheduler/market durable policy and world state remain open. Guarded live reserved recipe execution and bounded stationary NPC scheduler connected; decision/travel/peer completion remains open.",
       "status": "PARTIAL",
       "evidence": [
         "68d0b7a: no reservation representation, both equip requests accepted on the available instance; pinned JS refuses both after reservation and reload.",
         "Shared source script covers atomic conflicts, identical retry, equipped rejection, two-record lock, expiry boundary, tie break, hand identity and restore. Source validation requires available inventory/storage, so equipped reservations cannot be constructed via owned reserve.",
         "f173e86: source unique logical clock Native/WASM PASS 49125355584; c4112e0 source lot market/owned partial lock Node PASS 49127323767, Native/WASM pending.",
-        "49127323767 and 49127533557 Native/WASM PASS; 126a2ba 49128203558 Native/WASM PASS mixed owned/guarded market settlement and exact retry."
+        "49127323767 and 49127533557 Native/WASM PASS; 126a2ba 49128203558 Native/WASM PASS mixed owned/guarded market settlement and exact retry.",
+        "f4f27e2 actual reserved production, policy denial/retry, quality, consumed input and output receipt identity: 49129775066 source and Native/WASM step18 PASS; Android preview Gradle dependency failure.",
+        "1cdd0d1 actual source scheduler with projected authored stationary production/purchase handlers and generated town anchors: 49130674027 source PASS, step18 FAIL line 1270 midpoint restore; ab1c19a prevents concurrent legacy job generation in imported scheduler mode, 49130795712 source PASS, step18 pending at observation."
       ],
       "tests": [
         "tests/shared-runtime/source-player-profile-oracle.mjs",
