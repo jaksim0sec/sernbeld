@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T5.1: verify corrected latest CI 49127533557 plus partial market lock 49127323767 Native/WASM step18 and remaining browser/platform gates. Mixed lot ID/holding/exposure/full-partial trade Native-WASM PASS 49126662827; lot receipts and wallet replay Native-WASM PASS 49127062509; prior unique reservation/quarantine Native-WASM PASS. Continue actual source policy-validated market/owned settlement, mixed durable/lot reservations, broader NPC operation and wallet/receipt history including pruned and mixed smith/lot, acquisition metadata and full world/session import. Preserve T2, rig, old canonical saves and all required gates; no M6."
+  "next": "SHARED-001/T5.1: verify latest CI 49128849819 (mixed compaction), 49128679441 (NPC purchase/production history), 49128435649 (production summary) Native/WASM step18 and browser/platform gates; guarded mixed settlement Native/WASM PASS 49128203558, prior Session continuation PASS 49127533557. Restore actual original living-world scheduler jobs and policy admission at NPC arrival, logical world clock/region state, production command replay, general market durable and mixed smith/lot history, acquisition metadata and world/session integration. Preserve T2, rig, old canonical saves and all required gates; no M6."
 }
