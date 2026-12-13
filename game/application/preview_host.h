@@ -38,6 +38,8 @@ const double* sb_encounter(void);
 const double* sb_encounter_roster(void);
 // Optional sampled encounter committed yaw; existing roster layout unchanged.
 const double* sb_encounter_pose_heading(void);
+// Derived source terrain support correction; no movement or save mutation.
+double sb_encounter_pose_support(void);
 uint32_t sb_encounter_focus(uint32_t op);
 int sb_dodge(uint32_t actor,uint32_t tick,int32_t x,int32_t z);
 // Active ticks remaining, invulnerable, cooldown, buffered ticks.

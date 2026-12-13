@@ -20,6 +20,24 @@ public:
         auto* start=const_cast<char*>(static_cast<const char*>(bytes));
         setg(start,start,start+length);
     }
+protected:
+    // Scene extensions use bounded lookahead. Match file-stream semantics
+    // for the actual Web/JNI memory-backed scene reader without copying.
+    pos_type seekoff(off_type offset,std::ios_base::seekdir way,std::ios_base::openmode mode) override {
+        if(!(mode&std::ios_base::in)||(mode&std::ios_base::out))return pos_type(off_type(-1));
+        const off_type length=egptr()-eback();
+        off_type origin=0;
+        if(way==std::ios_base::cur)origin=gptr()-eback();
+        else if(way==std::ios_base::end)origin=length;
+        else if(way!=std::ios_base::beg)return pos_type(off_type(-1));
+        if(offset<-origin||offset>length-origin)return pos_type(off_type(-1));
+        const auto next=origin+offset;
+        setg(eback(),eback()+next,egptr());
+        return pos_type(next);
+    }
+    pos_type seekpos(pos_type pos,std::ios_base::openmode mode) override {
+        return seekoff(off_type(pos),std::ios_base::beg,mode);
+    }
 };
 // Wall time is metadata input, never the authoritative simulation tick.
 uint64_t acquisition_wall_ms(){
@@ -196,6 +214,13 @@ extern "C" const double* sb_encounter_roster(){
   row[7]=s->collected;for(unsigned i=0;i<3;++i)row[8+i]=session->encounter_allowed(sb::player_id,t,id,i==2?2:1,i==1?4:0);
  }
  return out;
+}
+extern "C" double sb_encounter_pose_support(){
+ if(!session||session->scene().encounter.pose_support.empty())return 0;
+ const auto& s=session->encounter();const auto* e=session->encounter_enemy();
+ if(!e||!s.enemy_start||!s.has_pose_heading())return 0;
+ return sb::encounter_pose_support(session->scene(),{e->x/1000.,e->y/1000.,e->z/1000.},
+    {double(s.pose_heading_x),0,double(s.pose_heading_z)},session->tick()-(s.enemy_start-1));
 }
 extern "C" const double* sb_encounter_pose_heading(){
  if(!session||session->scene().encounter.pose_contact.empty())return nullptr;

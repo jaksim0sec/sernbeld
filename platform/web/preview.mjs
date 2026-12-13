@@ -145,7 +145,9 @@ const kitContent=town&&presentation&&(kitMode==='source'||kitMode==='candidate'|
    while(acc>=1/60){previousSim=p;const [mx,mz]=worldMove();p=host.step(mx,-mz,sprint||keys.has('shift'),jump);jump=false;acc-=1/60;}
    const c=combat?host.encounter():null,roster=combat?host.encounterRoster():[];
    const dodge=encounter?host.dodgeState():null,reaction=encounter?host.reactionState():null,aim=encounter?host.aimState():null;
-   if(c)combat.update(p,c,frameDt,roster,host.encounterFocus(),dodge,reaction,pose?host.encounterPoseHeading():null);
+   const support=fullPose?host.encounterPoseSupport():0;
+   if(c)combat.update(p,c,frameDt,roster,host.encounterFocus(),dodge,reaction,pose?host.encounterPoseHeading():null,support);
+   if(fullPose)status.dataset.poseSupport=String(support);
    const pose=studio?.update(p,frameDt,c&&c[8]>=0&&(!aim?.[0]||aim[7]===1)?combat.swing(c[8]):null,aim?.[0]?Math.atan2(aim[2],aim[4]):c&&c[8]>=0?Math.atan2(c[5]-p[0],c[7]-p[2]):null,previousSim,Math.min(1,acc*60))??0;
    marker.position.set(p[0],p[1]+.86,p[2]);const view=host.camera(orbitYaw,orbitPitch,innerWidth/Math.max(1,innerHeight),frameDt);camera.position.set(...view.slice(0,3));camera.lookAt(...view.slice(3,6));if(studio)studio.actor.group.visible=!view[7];else marker.visible=!view[7];
    const cap=dprCap(),nextDpr=adaptiveDpr?adaptiveDpr.update(frameDt,dprNow,quality.floor,cap):cap;

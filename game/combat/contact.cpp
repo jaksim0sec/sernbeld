@@ -37,6 +37,12 @@ CombatPoint nova_contact_origin(CombatPoint actor,double cast_ground,CombatPoint
     actor[1]=cast_ground+.03+.8;
     return actor;
 }
+double pose_support_delta(const PoseSupportSample& s,double left,double right){
+    if(!s[6])return 0;
+    const double l=s[2]/1e6,r=s[5]/1e6;
+    const auto shift=[](double low){return std::clamp(-low,-.075,.11);};
+    return (shift(std::min(l-left,r-right))-shift(std::min(l,r)))*s[6]/1e6;
+}
 std::vector<CombatContact> sampled_pose_contacts(const PoseContactSample& previous,const PoseContactSample& current,CombatPoint actor,CombatPoint heading,double low,double high,const std::vector<CombatBody>& bodies,const CombatRay& ray,std::optional<CombatPoint> previous_actor){
     const double n=std::hypot(heading[0],heading[2]);
     if(n<1e-9||low<0||high>1||low>high)return {};

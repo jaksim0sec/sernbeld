@@ -27,6 +27,8 @@ struct EncounterDefinition : EncounterActorDefinition {
     // Optional immutable authored rig samples (actor-local micrometres).
     std::vector<std::array<std::int32_t,6>> pose_contact;
     std::vector<std::array<std::int32_t,2>> pose_root; // cumulative requested local micrometres
+    // Pre-support local ankle XZ and lowest sole Y per side, then pelvis parent Y scale (millionths).
+    std::vector<std::array<std::int32_t,7>> pose_support;
     bool enabled()const{return !identity.empty();}
     Id roster_end()const{return enabled()?encounter_actor+1+others.size():encounter_actor;}
     const EncounterActorDefinition* definition(Id id)const{
@@ -35,6 +37,9 @@ struct EncounterDefinition : EncounterActorDefinition {
     }
 };
 // Source slash fixture uses the authored active phase, not one contact tick.
+struct Scene;
+// Source supportFeet adjustment relative to flat pose, evaluated at actual world terrain.
+double encounter_pose_support(const Scene&,std::array<double,3> actor,std::array<double,3> heading,std::uint64_t elapsed);
 unsigned encounter_contact_end(const EncounterActorDefinition&);
 bool encounter_contact_active(const EncounterActorDefinition&,std::uint64_t elapsed);
 struct EncounterEnemyState {

@@ -407,6 +407,16 @@ bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
                     for(auto& sample:e.pose_root)for(auto& v:sample)if(!(in>>v)||v<-1000000||v>1000000)return fail(__LINE__);
                     if(e.pose_root.front()[0]||e.pose_root.front()[1])return fail(__LINE__);
                     for(unsigned i=1;i<count;++i)if(std::hypot(double(e.pose_root[i][0]-e.pose_root[i-1][0]),double(e.pose_root[i][1]-e.pose_root[i-1][1]))>100000)return fail(__LINE__);
+                    in>>std::ws;
+                    if(!in.eof()){
+                        if(!(in>>extension>>s.previous_content>>count)||extension!="SBPOSESUPPORT1"||count!=e.duration+1||s.previous_content.size()!=64||s.previous_content==s.content||s.previous_content.find_first_not_of("0123456789abcdef")!=std::string::npos)return fail(__LINE__);
+                        e.pose_support.resize(count);
+                        for(unsigned i=0;i<count;++i){
+                            for(auto& v:e.pose_support[i])if(!(in>>v)||v<-4000000||v>4000000)return fail(__LINE__);
+                            if(!i){for(auto v:e.pose_support[i])if(v)return fail(__LINE__);}
+                            else if(e.pose_support[i][6]<=0||e.pose_support[i][6]>4000000)return fail(__LINE__);
+                        }
+                    }
                 }
             }else return fail(__LINE__);
         }

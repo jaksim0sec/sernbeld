@@ -51,7 +51,10 @@ bool slash_contact(const Scene& scene,const Entity& player,const Entity& enemy,c
         if(!elapsed||elapsed>=samples.size())return false;
         const double low=std::max(0.,9.-double(elapsed-1)),high=std::min(1.,21.6-double(elapsed-1));
         const CombatPoint committed=state.has_pose_heading()?CombatPoint{double(state.pose_heading_x),0,double(state.pose_heading_z)}:direction;
-        const auto hits=sampled_pose_contacts(samples[elapsed-1],samples[elapsed],point(enemy),committed,low,high,bodies,scene_ray(scene),point(previous_enemy));
+        auto current=point(enemy),previous=point(previous_enemy);
+        current[1]+=encounter_pose_support(scene,current,committed,elapsed);
+        previous[1]+=encounter_pose_support(scene,previous,committed,elapsed-1);
+        const auto hits=sampled_pose_contacts(samples[elapsed-1],samples[elapsed],current,committed,low,high,bodies,scene_ray(scene),previous);
         return !hits.empty()&&hits.front().id==player.id;
     }
     const auto hits=area_contacts(point(enemy,.85),def.range/1000.,1.1,bodies,scene_ray(scene),direction,.4);
@@ -88,6 +91,22 @@ bool valid_phase(std::uint64_t start,bool resolved,std::uint64_t tick,unsigned c
     const auto elapsed=tick-(start-1);
     return elapsed<duration&&resolved==(elapsed>=contact);
 }
+}
+double encounter_pose_support(const Scene& scene,std::array<double,3> actor,std::array<double,3> heading,std::uint64_t elapsed){
+    const auto& track=scene.encounter.pose_support;
+    if(elapsed>=track.size()||!track[elapsed][6])return 0;
+    const auto& sample=track[elapsed];
+    const double n=std::hypot(heading[0],heading[2]);
+    if(n<1e-9)return 0;
+    const auto relative_floor=[&](unsigned j){
+        const double x=sample[j]/1e6,z=sample[j+1]/1e6;
+        const double world_x=actor[0]+(x*heading[2]+z*heading[0])/n,world_z=actor[2]+(-x*heading[0]+z*heading[2])/n;
+        // The bounded encounter root uses the registered source terrain.
+        // Query the same terrain at the actual, rotated ankle XZ.
+        const auto h=terrain_at(scene,world_x,world_z).height;
+        return std::isfinite(h)?h-actor[1]:0.;
+    };
+    return pose_support_delta(sample,relative_floor(0),relative_floor(3));
 }
 unsigned encounter_contact_end(const EncounterActorDefinition& d){
     // Current authored encounter is claude.combat.slash: Cut [.15,.36].

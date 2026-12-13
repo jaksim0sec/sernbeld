@@ -182,6 +182,56 @@ console.log('PASS source skeletal rigid-mesh pose export',entries.length,frames,
  applyGestureTargets(T,fullActor,sampleStance(0),stance,solveFoot,{locomotion:.93});
  const active={from:captureGesturePose(fullActor),travel:0,action:{record:sourceMotion,rootStart:fullSample(0,0).hip,first:cut[0],melee:true,id:'sword.slash'}};
  const fullEdges=[],fullRoot=[],fullMatrices=fullMeshes.map(()=>[]);
+ const supportRows=[],supportOracle=[];
+ // Match skeleton-rig.supportFeet's exact mesh-parent and sole-vertex
+ // admission, then evaluate the original function with independently
+ // prescribed floor heights. Retain the *pre-correction* ankle XZ and
+ // sole minima, since a translated post-pose cannot recover these inputs.
+ const footSoles=[];
+ for(const side of ['left','right']){
+  const ankle=fullActor.B['foot_'+side],vertices=[];
+  fullActor.model.traverse(mesh=>{
+   if(!mesh.isMesh||mesh.parent!==ankle)return;
+   mesh.geometry.computeBoundingBox();
+   const p=mesh.geometry.attributes.position,box=mesh.geometry.boundingBox;
+   for(let j=0;j<p.count;j++){
+    const v=new T.Vector3().fromBufferAttribute(p,j);
+    if(v.y<box.min.y+.012)vertices.push([mesh,v]);
+   }
+  });
+  assert(vertices.length>0);footSoles.push({ankle,vertices});
+ }
+ const pelvis=fullActor.B.pelvis;
+ for(const mesh of fullMeshes){
+  let node=mesh;while(node&&node!==pelvis)node=node.parent;
+  assert.equal(node,pelvis,'support correction must translate every rendered part');
+ }
+ const supportSample=()=>{
+  fullActor.group.updateWorldMatrix(true,true);
+  const m=pelvis.parent.matrixWorld.elements;
+  assert(Math.abs(m[4])<1e-9&&Math.abs(m[6])<1e-9&&m[5]>0);
+  const rows=footSoles.flatMap(({ankle,vertices})=>{
+   const p=ankle.getWorldPosition(new T.Vector3());
+   const low=Math.min(...vertices.map(([mesh,v])=>v.clone().applyMatrix4(mesh.matrixWorld).y));
+   return [p.x,p.z,low];
+  });
+  const raw=[...rows,m[5]],row=raw.map(v=>Math.round(v*1e6));
+  const initial=pelvis.position.clone();
+  const sampleFloors=(left,right)=>{
+   let index=0;
+   fullActor.supportFeet(()=>[left,right][index++]);
+   assert.equal(index,2);
+   const shift=(pelvis.position.y-initial.y)*m[5];
+   pelvis.position.copy(initial);
+   fullActor.group.updateWorldMatrix(true,true);
+   return shift;
+  };
+  const flat=sampleFloors(0,0);
+  for(const [left,right] of [[0,0],[.04,-.03],[-.08,.09],[.24,.24],[-.28,-.28]]){
+   supportOracle.push([...row,left,right,sampleFloors(left,right)-flat]);
+  }
+  return row;
+ };
  for(let i=0;i<poseFrames;i++){
   const t=Math.min(sourceMotion.duration,i/60);
   if(i){
@@ -192,8 +242,10 @@ console.log('PASS source skeletal rigid-mesh pose export',entries.length,frames,
    const smooth=u=>(u=Math.max(0,Math.min(1,u)),u*u*(3-2*u));
    blendGesturePose(fullActor,active.from,1-smooth(t/.12));
    recovery(T,fullActor,sampleStance,stance,solveFoot,captureGesturePose,blendGesturePose,applyGestureTargets,t)(gait,active,t);
+   supportRows.push(supportSample());
    fullActor.supportFeet(()=>0);
   }
+  if(!i)supportRows.push([0,0,0,0,0,0,0]);
   fullActor.group.updateWorldMatrix(true,true);
   const row=[fullHolder.localToWorld(fullBase.clone()),fullHolder.localToWorld(fullTip.clone())].flatMap(p=>[p.x,p.y,p.z].map(x=>Math.round(x*1e6)));
   assert(row.every(Number.isSafeInteger));if(i<=end)fullEdges.push(row);
@@ -203,9 +255,17 @@ console.log('PASS source skeletal rigid-mesh pose export',entries.length,frames,
  assert(footCalls>=2*(poseFrames-1));assert(fullRoot.some(r=>r[0]||r[1]));assert(fullEdges.some((r,i)=>r.some((v,j)=>v!==edgeRows[i][j])));
  const fullMeta={...meta,sourcePoseContact:{profile:'source-field-full-body-flat-v1',start,end,edgeRows:fullEdges,rootRows:fullRoot,sourceHashes:[source,weapon,motionSource,stanceSource,studioSource,labSource].map(p=>hash(read(p)))}};
  delete fullMeta.identity;
- const fullIdentity=hash(JSON.stringify(fullMeta)),fullOut=new URL('../encounter-pose-full/',out);mkdirSync(fullOut,{recursive:true});
- const fullScene=legacyScene.replace(meta.identity,fullIdentity)+'SBPOSECONTACT2 '+fullEdges.length+'\n'+fullEdges.map(r=>r.join(' ')).join('\n')+'\n'+fullRoot.length+'\n'+fullRoot.map(r=>r.join(' ')).join('\n')+'\n';
+ const previousFullIdentity=hash(JSON.stringify(fullMeta)),fullOut=new URL('../encounter-pose-full/',out);mkdirSync(fullOut,{recursive:true});
+ const previousFullScene=legacyScene.replace(meta.identity,previousFullIdentity)+'SBPOSECONTACT2 '+fullEdges.length+'\n'+fullEdges.map(r=>r.join(' ')).join('\n')+'\n'+fullRoot.length+'\n'+fullRoot.map(r=>r.join(' ')).join('\n')+'\n';
+ // Keep the old identity reconstructible for a canonical save migration.
+ fullMeta.sourcePoseSupport={profile:'source-sole-minimum-v1',previousFullIdentity,supportRows};
+ const fullIdentity=hash(JSON.stringify(fullMeta));
+ const fullScene=previousFullScene.replace(previousFullIdentity,fullIdentity)+'SBPOSESUPPORT1 '+previousFullIdentity+' '+supportRows.length+'\n'+supportRows.map(r=>r.join(' ')).join('\n')+'\n';
+ writeFileSync(new URL('scene-legacy.txt',fullOut),previousFullScene);
  writeFileSync(new URL('scene.txt',fullOut),fullScene);
+ writeFileSync(new URL('support-oracle.txt',fullOut),supportOracle.length+'\n'+supportOracle.map(r=>r.join(' ')).join('\n')+'\n');
+ assert.equal(supportRows.length,poseFrames);assert.equal(supportOracle.length,(poseFrames-1)*5);
+ console.log('PASS original source supportFeet floor-response oracle',supportOracle.length);
  writeFileSync(new URL('scene.json',fullOut),JSON.stringify({...fullMeta,identity:fullIdentity},null,2));
  writeFileSync(new URL('world.glb',fullOut),readFileSync(new URL('world.glb',out)));
  const fullChunks=[Buffer.from('SBENEMY1')],fu=n=>{const b=Buffer.alloc(4);b.writeUInt32LE(n);fullChunks.push(b);},ff=a=>{const b=Buffer.alloc(a.length*4);a.forEach((v,i)=>b.writeFloatLE(v,i*4));fullChunks.push(b);};

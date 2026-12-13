@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T5.2: verify CI 49150696006 full-body field pose, original solver export, root track/native-WASM actual Session and Web/Android host scene CI; resolve actual failures including prior Maven 429 on 49149309906/49149105308 (retry, do not weaken gates). Restore terrain-dependent foot correction and source dynamic entry pose/admission without replacing preserved legacy scene saves. T5.1 reclassification, T2, rig, existing C ABI and all mandatory gates preserved; no M6."
+  "next": "SHARED-001/T5.2: verify newest terrain sole correction / previous full scene migration / actual memory-backed WASM scene open and Web/Android CI. Correct real failures, including earlier Android fixture.cpp:392 and browser duplicate declaration; preserve all original gates. Implement deterministic source live pre-cast pose capture/gait and stance state (not another fixed reference clip), integrate actual terrain-dependent joint IK where source requires it. T5.1 allocation, T2, rig, old saves and mandatory gates preserved; no M6."
 }
