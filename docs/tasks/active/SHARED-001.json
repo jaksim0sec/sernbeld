@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T5.1: verify corrected source vendor processed-material quote candidate (latest CI), mixed compaction 49128849819 (pre-fix), production summary 49128435649 Native/WASM PASS and prior guarded settlement/Session gates. Restore actual source living-world scheduler jobs and policy admission at NPC arrival, logical world clock/region state, production command replay, general market durable and mixed smith/lot history, acquisition metadata and world/session integration. Preserve T2, rig, old canonical saves and all required gates; no M6."
+  "next": "SHARED-001/T5.1: verify corrected source vendor processed-material quote candidate 49129137566, mixed compaction 49128849819 (pre-fix), production summary 49128435649 Native/WASM PASS and prior guarded settlement/Session gates. Restore actual source living-world scheduler jobs and policy admission at NPC arrival, logical world clock/region state, production command replay, general market durable and mixed smith/lot history, acquisition metadata and world/session integration. Preserve T2, rig, old canonical saves and all required gates; no M6."
 }

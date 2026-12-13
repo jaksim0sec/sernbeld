@@ -1301,7 +1301,8 @@
         "c8114cd NPC production history and source compaction 201/81/120 fixture, 49128435649 Node PASS, Native/WASM pending.",
         "e31b2da interleaved NPC purchase / production / player trade history and wallet replay; 49128679441 Node PASS, Native/WASM pending.",
         "13549a4 cross-kind compaction, original JS PASS 50 fixture rows total; 49128849819 candidate pending.",
-        "49128435649 authority step18 PASS production and compacted recipe history. 49128679441 step18 FAIL at valid interleaved NPC source import: source seedMerchant offered processed material item3, historical native quote only supported 1/2. Source definitions 1..5 common material, item6 food. Correct source-import quote validation using authored value*2/value, preserve historical native quote, add negative fixtures for wrong processed price and unsupported vendor food. Corrected candidate pending."
+        "49128435649 authority step18 PASS production and compacted recipe history. 49128679441 step18 FAIL at valid interleaved NPC source import: source seedMerchant offered processed material item3, historical native quote only supported 1/2. Source definitions 1..5 common material, item6 food. Correct source-import quote validation using authored value*2/value, preserve historical native quote, add negative fixtures for wrong processed price and unsupported vendor food. Corrected candidate pending.",
+        "4ce5068 source vendor quote fix pushed; corrected CI 49129137566 queued, targeted original JS fixture PASS, final Native/WASM pending."
       ],
       "tests": [
         "tests/shared-runtime/authority.cpp",
