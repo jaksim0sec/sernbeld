@@ -1278,7 +1278,7 @@
         "game/items/ledger.cpp",
         "game/application/session.hpp"
       ],
-      "wiring": "Trusted source profile, supported durable/lot identity, ordered offer stock and historical receipts, guarded settlement/production, compacted mixed smith history, acquisition stamps, bounded authored stationary and travel scheduler, unavailable resume/backoff and actual vendor restock/worker listing. General durable market candidate implemented; corrected CI status below. Full roster/working capital, joint work, remaining market/travel decisions, society/region events and full world/host import open.",
+      "wiring": "Trusted source profile, supported durable/lot identity, ordered offer stock/history and guarded settlement/production, compacted mixed smith history, acquisition stamps, complete 35-resident wallet/capital/pending queue checkpoint, bounded authored stationary/travel scheduler, joint peer work and alchemist market admission candidates. Remaining full society/region event/request/receipt execution, broader resident decisions and routes, full smith offer seed and world/host import open.",
       "status": "PARTIAL",
       "evidence": [
         "source entry functions read; gameplay invokes weapon migrations at startup; canonical predecessor compatibility is not original JSON migration",
@@ -1318,14 +1318,22 @@
         "5971f37: unavailable source resume records original failure, five-minute backoff and next decision, without ledger mutation; stale job key unchanged. Original authored paused-recipe failure and canonical replay, 49133806309 step15/18 PASS.",
         "7f66e90: source offerUpdate compare-and-set, exact historical snapshots and idempotent receipts, ordered stock/minimum-presence, reservations and unified compaction. Optional SBOFFERHIST1; 49134116722 step15/18 PASS; Android emulator Gradle assembly failed, gate retained.",
         "c26330e: actual authored vendor restock and alchemist goods listing decisions, admission/completion guard and pending/paused checkpoint SBOFFERHIST1/SBSOURCEWORLD4. Original scheduler and Native/WASM source-save fixtures 49134281532 step15/18 PASS, steps19–34 PASS, browser/offline and emulator pending at observation.",
-        "937dcff: source generic durable offer fixture (test-only saved vendor offer, no authored stock change), direct resale/repurchase and reserved market purchase of same modified instance; exact source ID, owner, wear/quality/level/stats, quote, balances and receipts; equip/reservation exclusions; canonical SBDURABLEMARKET1. Source JS passed after correcting test-only unequipDefinition API. 0748896 fixes mixed durable stock lookup in lot exposure validator. 49134970565: source success, Native/WASM pending, browser pending; 49135102822: source pending, Native/WASM pending, browser pending. No final platform PASS inferred."
+        "937dcff: source generic durable offer fixture (test-only saved vendor offer, no authored stock change), direct resale/repurchase and reserved market purchase of same modified instance; exact source ID, owner, wear/quality/level/stats, quote, balances and receipts; equip/reservation exclusions; canonical SBDURABLEMARKET1. Source JS passed after correcting test-only unequipDefinition API. 0748896 fixes mixed durable stock lookup in lot exposure validator. 49134970565: source success, Native/WASM pending, browser pending; 49135102822: source pending, Native/WASM pending, browser pending. No final platform PASS inferred.",
+        "49134970565 predecessor Native/WASM failed on mixed durable/lot exposure lookup; corrected 0748896 passed source and Native/WASM step18 at 49135102822, seven other jobs PASS.",
+        "33fac8d: actual original 35-resident wallet/job initialization, 18 authored craft-worker seed capitals, 29 common material offer prices, additional material identity and ownership, default dialogue and needs, full pending queue and atomic save/restore; optional SBSOURCEACTORS1/SBSOURCEWORLD5 preserve legacy indices/tags. Fixture intentionally retains historical four smith offers; original extra dagger/axe stock not yet imported. 49136164834 source PASS; test-only lambda return type broke C++ compilation, corrected a7202a0; 49136360343 source and Native/WASM step18 PASS.",
+        "7d7e505: compiled original assist_carpenter approach through source NavGrid, optional SBJOINT1 metadata outside existing geometry hash, exact running peer job/location/visibility/remaining-time guards, carpenter decisions and joint completion, both needs/affinity/cooldown, interruption and canonical checkpoint SBSOURCEWORLD6. Original JS projected two-role fixture PASS 49136737793; stationary joint and compiled route metadata covered; full assistant traversal and all-resident live behavior not established.",
+        "2448d84: source alchemist outbound mapped corridor and reservation admission, lexical free offered-record selection, budget, peer work and handoff checks, pending checkpoint replay fixtures; source/native CI results as observed below. Wait/queue and alternate markets remain open.",
+        "49135102822: source success, Native/WASM success, browser pending, outer pending, visual pending, offline pending; other jobs 7/7 PASS",
+        "49136360343: source success, Native/WASM success, browser pending, outer pending, visual pending, offline pending; other jobs 7/7 PASS",
+        "49136737793: source success, Native/WASM pending, browser pending, outer pending, visual pending, offline pending; other jobs 6/7 PASS",
+        "49137203879: source pending, Native/WASM pending, browser pending, outer pending, visual pending, offline pending; other jobs 3/7 PASS"
       ],
       "tests": [
         "tests/shared-runtime/authority.cpp",
         "tests/shared-runtime/source-save-import-oracle.mjs",
         "tests/shared-runtime/source-scheduler-oracle.mjs"
       ],
-      "execution": "49133067328/49133806309/49134116722/49134281532 SOURCE AND NATIVE-WASM PASS; DURABLE CANDIDATE 49134970565 pending; 49135102822 pending; FINAL PLATFORM GATES OPEN"
+      "execution": "49135102822: source success, Native/WASM success, browser pending, outer pending, visual pending, offline pending; other jobs 7/7 PASS; 49136360343: source success, Native/WASM success, browser pending, outer pending, visual pending, offline pending; other jobs 7/7 PASS; 49136737793: source success, Native/WASM pending, browser pending, outer pending, visual pending, offline pending; other jobs 6/7 PASS; 49137203879: source pending, Native/WASM pending, browser pending, outer pending, visual pending, offline pending; other jobs 3/7 PASS; FINAL PLATFORM GATES OPEN"
     },
     {
       "id": "authority:durable-transfer",
