@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T5.2: verify Thunder cue separation candidate original JS oracle, Native/WASM before/after cue and strike checkpoint replay, legacy SBAIM2 restore and browser/Android gates. Correct any failure, then continue source resolver contact lifecycle and remaining actual contact dependencies; no T5.1 expansion, T2/rig/host ABI/old saves preserved, no M6."
+  "next": "SHARED-001/T5.2: verify CI 49146036597 Thunder cue separation candidate (also previous 49145393264 authority and emulator) original JS oracle, Native/WASM before/after cue and strike checkpoint replay, legacy SBAIM2 restore and browser/Android gates. Correct any failure, then continue source resolver contact lifecycle and remaining actual contact dependencies; no T5.1 expansion, T2/rig/host ABI/old saves preserved, no M6."
 }
