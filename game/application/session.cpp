@@ -88,11 +88,24 @@ Result Session::step(Move m) {
     if(scene_.encounter.enabled()){encounter_tick();sync_cycle();}
     return Result::accepted;
 }
+uint64_t Session::source_game_minute()const{
+ const auto origin=source_clock_?source_clock_->origin:480;
+ const auto phase=source_clock_?source_clock_->phase:0;
+ return origin+tick_/tick_hz+(tick_%tick_hz+phase)/tick_hz;
+}
+unsigned Session::source_game_phase()const{
+ return static_cast<unsigned>((tick_%tick_hz+(source_clock_?source_clock_->phase:0))%tick_hz);
+}
+uint64_t Session::resident_clock_tick()const{
+ if(!source_clock_)return tick_;
+ constexpr uint64_t day=1440*tick_hz;
+ return (source_game_minute()%1440*tick_hz+source_game_phase()+day-480*tick_hz)%day;
+}
 ResidentView Session::target_view(const TownTarget& t)const{
  const auto& c=scene_.economy;const auto j=ledger_.job(t.id);
- if(!j.start)return resident_at(scene_,t,tick_);
+ if(!j.start)return resident_at(scene_,t,resident_clock_tick());
  const auto& p=c.plans[j.plan];const auto elapsed=tick_-j.start;
- if(elapsed>=2*p.travel_ticks)return resident_at(scene_,t,tick_);
+ if(elapsed>=2*p.travel_ticks)return resident_at(scene_,t,resident_clock_tick());
  const auto progress=std::min(p.distance.back(),elapsed*2250/tick_hz);
  const uint64_t d=j.stage?p.distance.back()-std::min(p.distance.back(),(elapsed-p.travel_ticks)*2250/tick_hz):progress;
  size_t k=std::upper_bound(p.distance.begin(),p.distance.end(),d)-p.distance.begin();
@@ -116,11 +129,11 @@ void Session::economy_tick(){
   }
   if(elapsed>=2*p.travel_ticks+p.work_ticks)ledger_.finish(c,actor);
  }
- if(tick_%tick_hz)return;
- constexpr uint64_t day=1440*60;const auto now=(tick_%day+480*60)%day;
+ if(source_game_phase())return;
+ constexpr uint64_t day=1440*60;const auto now=(resident_clock_tick()%day+480*60)%day;
  for(unsigned i=0;i<c.plans.size();++i){
   const auto& p=c.plans[i];if(ledger_.job(p.actor).start)continue;
-  if(!near(resident_at(scene_,target(p.actor),tick_),p.route.front(),.01))continue;
+  if(!near(resident_at(scene_,target(p.actor),resident_clock_tick()),p.route.front(),.01))continue;
   if(p.peer&&!near(target_view(target(p.peer)),p.route.back(),4.))continue;
   bool fits=true;for(const auto& schedule:scene_.schedules)if(schedule.id==p.actor||schedule.id==p.peer){
    auto next=day;for(const auto& event:schedule.events)if(event.minute*60>now){next=event.minute*60;break;}

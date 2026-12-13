@@ -26,6 +26,11 @@ std::string Session::save() const {
     const auto& m=movement_;
     std::ostringstream o;o.imbue(std::locale::classic());
     o<<prefix;vitals_.write_profile(o);ledger_.write_weapons(o);ledger_.write_source_quarantine(o);ledger_.write_source_lots(o);ledger_.write_source_lot_receipts(o);ledger_.write_source_lot_reservations(o);ledger_.write_source_reserved_receipts(o);ledger_.write_source_production_history(o);ledger_.write_source_receipt_order(o);
+    if(source_clock_)o<<"SBSOURCECLOCK1 "<<source_clock_->origin<<" "<<source_clock_->phase<<"\n";
+    if(!source_acquired_.empty()){
+        o<<"SBACQUIRED1 "<<source_acquired_.size()<<"\n";
+        for(const auto& [definition,stamp]:source_acquired_)o<<definition<<" "<<stamp<<"\n";
+    }
     o<<m.x<<" "<<m.y<<" "<<m.z<<" "<<m.vx<<" "<<m.vy<<" "<<m.vz<<" "<<m.stamina<<" "<<m.wait<<" "<<m.ground<<" "<<m.exhausted<<" "<<m.swimming<<"\n";
     const auto& a=m.mantle;
     o<<m.sliding<<" "<<a.source<<" "<<a.elapsed<<" "<<a.x<<" "<<a.y<<" "<<a.z<<" "<<a.ax<<" "<<a.az<<" "<<a.tx<<" "<<a.ty<<" "<<a.tz<<"\n";
@@ -114,6 +119,28 @@ bool Session::import_source_weapons_json(const std::string& data){
             if(!actors.emplace("npc:"+target.identity,target.id).second)return false;
     source_weapons::State s;
     if(!source_weapons::decode(data,s,smith,actors))return false;
+    source_profile::Value metadata;
+    if(!source_profile::Parser(data).parse(metadata))return false;
+    std::optional<SourceWorldClock> clock;
+    std::map<std::string,uint64_t> acquired;
+    constexpr double safe=9007199254740991.;
+    if(const auto* c=metadata.get("clock")){
+        const auto* day=c->get("day");const auto* hour=c->get("hour");
+        if(!source_profile::num(day)||day->n<1||day->n>safe||std::floor(day->n)!=day->n||
+           !source_profile::num(hour)||hour->n<0||hour->n>=24)return false;
+        const auto d=static_cast<uint64_t>(day->n)-1;
+        const auto minute=static_cast<unsigned>(std::floor(hour->n*60));
+        if(d>(static_cast<uint64_t>(safe)-minute)/1440)return false;
+        const auto phase=std::min(59u,static_cast<unsigned>(std::floor((hour->n*60-minute)*60+1e-8)));
+        clock=SourceWorldClock{d*1440+minute,phase};
+    }
+    if(const auto* times=metadata.get("itemAcquiredAt")){
+        if(!source_weapons::object(times)||times->fields.size()>4096)return false;
+        for(const auto& [id,stamp]:times->fields){
+            if(!valid_source_item_id(id)||!source_profile::num(&stamp)||stamp.n<0||stamp.n>safe||std::floor(stamp.n)!=stamp.n)return false;
+            acquired.emplace(id,static_cast<uint64_t>(stamp.n));
+        }
+    }
     auto next=ledger_;
     const bool accepted=s.smith?next.import_smith_weapons(s.weapons,s.serial,s.balance,s.smith,s.smith_balance,s.offers):
         next.import_player_weapons(s.weapons,s.serial,(s.lot_receipts.empty()&&s.reserved_receipts.empty())?s.balance:scene_.economy.player_silver);
@@ -127,8 +154,11 @@ bool Session::import_source_weapons_json(const std::string& data){
     for(auto& r:s.lot_reservations)if(!next.import_source_lot_reservation(std::move(r)))return false;
     if((s.quarantine_flags||!s.quarantine.empty())&&!next.set_source_quarantine(s.quarantine_flags,std::move(s.quarantine)))return false;
     // Refuse an import that cannot be represented within the existing save cap.
-    auto prior=std::move(ledger_);ledger_=std::move(next);
-    if(save().size()>max_save_bytes){ledger_=std::move(prior);return false;}
+    auto prior=std::move(ledger_);auto prior_clock=source_clock_;auto prior_acquired=std::move(source_acquired_);
+    ledger_=std::move(next);source_clock_=clock;source_acquired_=std::move(acquired);
+    if(save().size()>max_save_bytes){
+        ledger_=std::move(prior);source_clock_=prior_clock;source_acquired_=std::move(prior_acquired);return false;
+    }
     return true;
 }
 bool Session::import_source_profile_and_weapons_json(const std::string& data){
@@ -244,6 +274,24 @@ bool Session::restore(const std::string& data) {
             if(tag=="SBRECEIPTORDER1"){
                 if(!candidate.ledger_.read_source_receipt_order(in))return false;
             }else{in.clear();in.seekg(receipt_order_pos);if(!in)return false;}
+            in>>std::ws;const auto clock_pos=in.tellg();
+            if(!(in>>tag))return false;
+            if(tag=="SBSOURCECLOCK1"){
+                SourceWorldClock c;
+                if(!(in>>c.origin>>c.phase)||c.origin>9007199254740991ULL||c.phase>=tick_hz||
+                   tick/tick_hz+(tick%tick_hz+c.phase)/tick_hz>9007199254740991ULL-c.origin)return false;
+                candidate.source_clock_=c;
+            }else{in.clear();in.seekg(clock_pos);if(!in)return false;}
+            in>>std::ws;const auto acquired_pos=in.tellg();
+            if(!(in>>tag))return false;
+            if(tag=="SBACQUIRED1"){
+                size_t n;if(!(in>>n)||!n||n>4096)return false;
+                for(size_t i=0;i<n;++i){
+                    std::string id;uint64_t stamp;
+                    if(!(in>>id>>stamp)||!valid_source_item_id(id)||stamp>9007199254740991ULL||
+                       !candidate.source_acquired_.emplace(id,stamp).second)return false;
+                }
+            }else{in.clear();in.seekg(acquired_pos);if(!in)return false;}
         }
         if(!(in>>m.x>>m.y>>m.z>>m.vx>>m.vy>>m.vz>>m.stamina>>m.wait>>m.ground>>m.exhausted)||
            !valid_locomotion(m,scene_.encounter.enabled(),xz)||millimetres(m.x)!=p->x||millimetres(m.y)!=p->y||millimetres(m.z)!=p->z)return false;

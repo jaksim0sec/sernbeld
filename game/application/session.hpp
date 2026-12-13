@@ -19,6 +19,10 @@ class Session {
     Registry entities_;
     Locomotion movement_;
     Ledger ledger_;
+    struct SourceWorldClock {uint64_t origin=0;unsigned phase=0;};
+    std::optional<SourceWorldClock> source_clock_;
+    std::map<std::string,uint64_t> source_acquired_;
+    uint64_t resident_clock_tick()const;
     PlayerVitals vitals_;
     DodgeState dodge_;
     CombatReaction reaction_;
@@ -47,6 +51,10 @@ class Session {
 public:
     Session(Scene scene,std::uint64_t world_seed,std::uint64_t private_seed);
     std::uint64_t tick() const {return tick_;}
+    // Original logical minute, separate from the monotonic simulation tick.
+    uint64_t source_game_minute()const;
+    unsigned source_game_phase()const;
+    const auto& source_acquired_at()const{return source_acquired_;}
     Revision revision() const {return revision_;}
     const Entity* find(Id id) const {return entities_.find(id);}
     std::vector<Entity> changes(Revision after) const {return entities_.changes(after);}

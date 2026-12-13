@@ -425,3 +425,19 @@ assert(!rt.commitOperation({...cmd,payload:{...cmd.payload,seed:18}}).ok);assert
 writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-reserved-produce-json.txt',import.meta.url),JSON.stringify(snapshot)+'\n');
 console.log('PASS original reserved recipe execution / quality / exact retry fixtures');
 }
+
+{
+// Source acquisition timestamps outlive individual records and use a
+// monotonic wall-clock high-water mark, not the logical game minute.
+const all=extendItemDefinitions({}),defs={roadside_mugwort:all.roadside_mugwort,wave_cap_mushroom:all.wave_cap_mushroom};
+const root={data:{v:1,hp:42,money:2,clock:{day:2,hour:13.5+0.5/60},itemAcquiredAt:{'retired:material':8000000000000000}},write:()=>true};
+const rt=createItemRuntime(root,()=>defs);rt.initialize();
+assert.equal(rt.createFor(rt.player,'roadside_mugwort',1,50)[0].id,'item:1');
+assert.equal(rt.createFor(rt.player,'wave_cap_mushroom',1,50)[0].id,'item:2');
+assert.equal(gameClockTick(root.data.clock),2250);
+assert.deepEqual(root.data.itemAcquiredAt,{'retired:material':8000000000000000,roadside_mugwort:8000000000000001,wave_cap_mushroom:8000000000000002});
+const valid=structuredClone(root.data),badTime=structuredClone(valid),badClock=structuredClone(valid);
+badTime.itemAcquiredAt.roadside_mugwort=1.25;badClock.clock.day=0;
+writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-clock-acquired-json.txt',import.meta.url),[valid,badTime,badClock].map(x=>JSON.stringify(x)).join('\n')+'\n');
+console.log('PASS original logical clock / acquired timestamp high-water metadata fixtures');
+}

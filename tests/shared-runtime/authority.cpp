@@ -1226,6 +1226,34 @@ int main(int argc,char** argv) {
                     CHECK(!std::getline(source_json,source));
                     std::cout<<"PASS source JSON reserved production / quality and exact receipt retry\n";
                 }
+                if(std::ifstream source_json(std::string(argv[1])+"/source-clock-acquired-json.txt");source_json.good()){
+                    std::string source;CHECK(bool(std::getline(source_json,source)));
+                    Session imported(town,42,91),replayed(town,0,0);
+                    CHECK(imported.import_source_profile_and_weapons_json(source));
+                    CHECK(imported.source_game_minute()==2250&&imported.source_game_phase()==30);
+                    const auto& times=imported.source_acquired_at();
+                    CHECK(times.size()==3&&times.at("retired:material")==8000000000000000ULL&&times.at("roadside_mugwort")==8000000000000001ULL&&times.at("wave_cap_mushroom")==8000000000000002ULL);
+                    const auto vendor=std::find_if(town.targets.begin(),town.targets.end(),[&](const auto& t){return t.id==town.economy.vendor;});
+                    CHECK(vendor!=town.targets.end());
+                    const auto expected=resident_at(town,*vendor,330*60+30),actual=imported.target_view(*vendor);
+                    CHECK(actual.x==expected.x&&actual.y==expected.y&&actual.z==expected.z&&actual.mode==expected.mode);
+                    const auto saved=imported.save();CHECK(saved.find("SBSOURCECLOCK1 2250 30")!=std::string::npos&&saved.find("SBACQUIRED1 3")!=std::string::npos);
+                    CHECK(replayed.restore(saved)&&replayed.save()==saved);
+                    for(uint64_t i=0;i<30;++i){
+                        CHECK(imported.step({player_id,i,0,0,false})==Result::accepted);
+                        CHECK(replayed.step({player_id,i,0,0,false})==Result::accepted);
+                        if(i==28)CHECK(imported.source_game_minute()==2250&&imported.source_game_phase()==59);
+                    }
+                    CHECK(imported.source_game_minute()==2251&&imported.source_game_phase()==0&&imported.save()==replayed.save());
+                    const auto advanced=imported.save();CHECK(replayed.restore(advanced)&&replayed.save()==advanced);
+                    unsigned rejected=0;
+                    while(std::getline(source_json,source)){
+                        Session fresh(town,42,91);const auto before=fresh.save();
+                        CHECK(!fresh.import_source_profile_and_weapons_json(source)&&fresh.save()==before);++rejected;
+                    }
+                    CHECK(rejected==2);
+                    std::cout<<"PASS source JSON absolute logical clock / resident phase / acquisition metadata replay\n";
+                }
                 auto target=std::find_if(town.targets.begin(),town.targets.end(),[](const auto& t){return t.identity=="starter-smith-01";});
                 CHECK(target!=town.targets.end());const auto smith=target->id;
                 {
