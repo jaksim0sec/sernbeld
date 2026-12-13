@@ -236,3 +236,38 @@ const duplicateReceipt=structuredClone(history);duplicateReceipt.itemEconomy.tra
 writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-lot-receipt-json.txt',import.meta.url),[history,wrongTotal,wrongWallet,duplicateReceipt].map(x=>JSON.stringify(x)).join('\n')+'\n');
 console.log('PASS original lot receipt reference / vanished input / exact retry / wallet replay fixtures');
 }
+
+{
+// Actual original partial owned and market lot reservations. A locked
+// source lot is not a merge target, even if only part of it is reserved.
+const all=extendItemDefinitions({}),defs={roadside_mugwort:all.roadside_mugwort},vendor='npc:starter-vendor-01';
+const root={data:{v:1,hp:42,money:16,clock:{day:1,hour:8}},write:()=>true};
+let rt=createItemRuntime(root,()=>defs);rt.initialize();assert(rt.seedMerchant(vendor,'vendor'));
+assert.equal(rt.createFor(rt.player,'roadside_mugwort',4,67)[0].id,'item:1');
+assert.equal(rt.createFor(vendor,'roadside_mugwort',5,67)[0].id,'item:2');
+root.data.itemEconomy.records[0].id='legacy:mugwort';
+root.data.itemEconomy.holdings[0].itemRecordId='legacy:mugwort';
+root.data.itemEconomy.offers[0].stockRecordIds=['item:2'];
+rt=createItemRuntime(root,()=>defs);rt.initialize();
+const owned=rt.planSupply({actorId:rt.player,selector:{definitionId:'roadside_mugwort'},quantity:2,sourceKinds:['owned']});
+assert(owned.ok);assert(rt.reserve({operationId:'lot.owned',actorId:rt.player,allocations:owned.allocations,expiresAt:480}).ok);
+assert.equal(rt.createFor(rt.player,'roadside_mugwort',2,67)[0].id,'item:3');
+const market=rt.planSupply({actorId:rt.player,selector:{definitionId:'roadside_mugwort'},quantity:3,sourceKinds:['market'],constraints:{accessibleMerchantIds:[vendor]}});
+assert(market.ok);assert(rt.registerMarketPolicy('fixture.market',()=>true).ok);
+assert(rt.reserve({operationId:'lot.market',actorId:rt.player,policyId:'fixture.market',allocations:market.allocations,expiresAt:481,tick:480}).ok);
+const snapshot=structuredClone(root.data);
+root.data=structuredClone(snapshot);rt=createItemRuntime(root,()=>defs);rt.initialize();
+const buy=(quantity,requestId)=>rt.trade({requestId,actorId:rt.player,counterpartyId:vendor,action:'buy',itemRecordId:'item:2',quantity,expectedUnitPrice:4});
+assert(!buy(3,'lot.blocked').ok);
+assert.equal(buy(2,'lot.free').recordId,'item:3');
+assert.deepEqual(rt.snapshot().records.map(r=>[r.id,r.quantity]),[['legacy:mugwort',4],['item:2',3],['item:3',4]]);
+assert.equal(rt.snapshot().nextSerial,5);
+assert.deepEqual(rt.releaseExpiredReservations(480).released,[]);
+assert.deepEqual(rt.releaseExpiredReservations(481).released,['lot.owned']);
+assert.deepEqual(rt.releaseExpiredReservations(482).released,['lot.market']);
+const over=structuredClone(snapshot);over.itemEconomy.reservations[1].allocations[0].quantity=6;
+const conflict=structuredClone(snapshot);conflict.itemEconomy.reservations[1].id='lot.owned';
+const wrongOwner=structuredClone(snapshot);wrongOwner.itemEconomy.reservations[1].allocations[0].merchantId='player:local';
+writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-lot-reservation-json.txt',import.meta.url),[snapshot,over,conflict,wrongOwner].map(x=>JSON.stringify(x)).join('\n')+'\n');
+console.log('PASS original partial lot locks / market stock exclusion / merge prevention / expiry fixtures');
+}

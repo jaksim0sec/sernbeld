@@ -62,6 +62,11 @@ struct SourceReservationClock {
  uint64_t origin_minute=0,expiry_minute=0;unsigned phase=0;
  std::vector<std::string> expected;
 };
+struct SourceLotAllocation {uint32_t record=0;unsigned quantity=0;Id merchant=0;unsigned unit_price=0;};
+struct SourceLotReservation {
+ std::string key,policy;Id actor=0;SourceReservationClock clock;
+ std::vector<SourceLotAllocation> allocations;
+};
 struct SourceSmithOffer {std::string definition;unsigned price=0;uint32_t record=0;std::string receipt;};
 struct Harvest {uint64_t ready=0,count=0;};
 struct ProductionJob {unsigned plan=0;uint64_t start=0;unsigned stage=0;};
@@ -78,6 +83,9 @@ class Ledger {
  std::map<std::pair<Id,unsigned>,SourceLotOffer> source_lot_offers_;
  std::vector<SourceLotReceipt> source_lot_receipts_;
  uint64_t source_lot_pruned_=0;
+ std::map<std::string,SourceLotReservation> source_lot_reservations_;
+ bool validate_source_lot_reservations()const;
+ unsigned free_lot_quantity(uint32_t)const;
  bool valid_source_lot_receipt(const SourceLotReceipt&)const;
  bool validate_source_lot_receipts()const;
  bool trade_impl(const EconomyConfig&,Id,bool,uint32_t,unsigned,unsigned,uint32_t*);
@@ -118,6 +126,11 @@ public:
  bool read_source_lot_receipts(std::istream&);
  void write_source_lot_receipts(std::ostream&)const;
  const auto& source_lot_receipts()const{return source_lot_receipts_;}
+ bool import_source_lot_reservation(SourceLotReservation);
+ bool read_source_lot_reservations(std::istream&);
+ void write_source_lot_reservations(std::ostream&)const;
+ const auto& source_lot_reservations()const{return source_lot_reservations_;}
+ unsigned source_lot_reserved_quantity(uint32_t)const;
  bool trade_source_lot(const EconomyConfig&,Id merchant,bool buy,const std::string& input,unsigned quantity,unsigned price,const std::string& request,std::string& result);
  std::string source_record_id(uint32_t)const;
  uint32_t source_record(const std::string&)const;

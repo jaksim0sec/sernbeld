@@ -50,7 +50,7 @@ namespace {bool operation_id(const std::string& key){return valid_source_item_id
 bool Ledger::reserve_weapons(Id actor,const std::string& key,uint64_t expires,const std::vector<uint32_t>& ids){
  // Unique, immutable records only. Owner and inventory availability are
  // the only varying allocation fields. Revisit on transfer or wear edits.
- if(!operation_id(key)||expires>9007199254740991ULL||ids.empty()||ids.size()>weapons_.size())return false;
+ if(!operation_id(key)||source_lot_reservations_.count(key)||expires>9007199254740991ULL||ids.empty()||ids.size()>weapons_.size())return false;
  auto prior=reservations_.find(key);
  if(prior!=reservations_.end()){
   const auto& r=prior->second;
@@ -67,6 +67,11 @@ bool Ledger::reserve_weapons(Id actor,const std::string& key,uint64_t expires,co
 }
 bool Ledger::release_weapons(const std::string& key){
  if(!operation_id(key))return false;
+ auto lot=source_lot_reservations_.find(key);
+ if(lot!=source_lot_reservations_.end()){
+  if(revision_>=UINT32_MAX-100)return false;
+  source_lot_reservations_.erase(lot);++revision_;return true;
+ }
  auto it=reservations_.find(key);
  if(it==reservations_.end())return true;
  if(revision_>=UINT32_MAX-100)return false;
@@ -114,6 +119,81 @@ bool Ledger::read_source_reservation_clocks(std::istream& in){
  }
  source_reservation_clocks_=std::move(clocks);return true;
 }
+unsigned Ledger::source_lot_reserved_quantity(uint32_t id)const{
+ unsigned total=0;
+ for(const auto& [key,r]:source_lot_reservations_)for(const auto& a:r.allocations)
+  if(a.record==id)total+=a.quantity;
+ return total;
+}
+unsigned Ledger::free_lot_quantity(uint32_t id)const{
+ const auto i=lots_.find(id);if(i==lots_.end())return 0;
+ const auto reserved=source_lot_reserved_quantity(id);
+ return reserved<=i->second.quantity?i->second.quantity-reserved:0;
+}
+bool Ledger::validate_source_lot_reservations()const{
+ if(!source_lot_mode_)return source_lot_reservations_.empty();
+ if(source_lot_reservations_.size()>max_lots)return false;
+ std::map<uint32_t,uint64_t> totals;
+ for(const auto& [key,r]:source_lot_reservations_){
+  uint64_t deadline;
+  const bool market=!r.policy.empty();
+  if(key!=r.key||!operation_id(key)||reservations_.count(key)||!wallets_.count(r.actor)||
+     (market&&!operation_id(r.policy))||!source_reservation_deadline(r.clock,deadline)||
+     r.allocations.empty()||r.allocations.size()>lots_.size()||!valid_source_expectations(r.clock,r.allocations.size()))return false;
+  std::set<uint32_t> seen;
+  for(const auto& a:r.allocations){
+   auto l=lots_.find(a.record);
+   if(l==lots_.end()||!a.quantity||!seen.insert(a.record).second)return false;
+   if(market){
+    // A restored market lock may be stale. Preserve its original quote
+    // and policy; neither authorizes a purchase until that policy runs.
+    if(a.merchant==r.actor||a.merchant!=l->second.owner||!source_stock_.count(a.record)||
+       !source_lot_offers_.count({a.merchant,l->second.item}))return false;
+   }else if(a.merchant||a.unit_price||l->second.owner!=r.actor)return false;
+   auto& total=totals[a.record];total+=a.quantity;
+   if(total>l->second.quantity)return false;
+  }
+ }
+ return true;
+}
+bool Ledger::import_source_lot_reservation(SourceLotReservation r){
+ if(!source_lot_mode_||source_lot_reservations_.count(r.key)||revision_>=UINT32_MAX-100)return false;
+ const auto key=r.key;
+ source_lot_reservations_.emplace(key,std::move(r));
+ if(!validate_source_lot_reservations()){source_lot_reservations_.erase(key);return false;}
+ ++revision_;return true;
+}
+void Ledger::write_source_lot_reservations(std::ostream& out)const{
+ if(source_lot_reservations_.empty())return;
+ out<<"SBLOTLOCKS1 "<<source_lot_reservations_.size()<<"\n";
+ for(const auto& [key,r]:source_lot_reservations_){
+  out<<key<<" "<<r.actor<<" "<<(r.policy.empty()?"-":r.policy)<<" "<<r.clock.origin_minute<<" "<<r.clock.expiry_minute<<" "<<r.clock.phase<<" "<<r.allocations.size()<<"\n";
+  for(size_t i=0;i<r.allocations.size();++i){
+   const auto& a=r.allocations[i];
+   out<<a.record<<" "<<a.quantity<<" "<<a.merchant<<" "<<a.unit_price<<" "<<std::quoted(r.clock.expected[i])<<"\n";
+  }
+ }
+}
+bool Ledger::read_source_lot_reservations(std::istream& in){
+ size_t n;
+ if(!source_lot_mode_||!source_lot_reservations_.empty()||!(in>>n)||!n||n>max_lots)return false;
+ size_t allocations=0;
+ for(size_t i=0;i<n;++i){
+  SourceLotReservation r;size_t count;
+  if(!(in>>r.key>>r.actor>>r.policy>>r.clock.origin_minute>>r.clock.expiry_minute>>r.clock.phase>>count)||
+     !operation_id(r.key)||!count||count>max_lots||allocations+count>4*max_lots)return false;
+  allocations+=count;if(r.policy=="-")r.policy.clear();
+  r.allocations.resize(count);r.clock.expected.resize(count);
+  for(size_t j=0;j<count;++j){
+   auto& a=r.allocations[j];
+   if(!(in>>a.record>>a.quantity>>a.merchant>>a.unit_price>>std::quoted(r.clock.expected[j])))return false;
+  }
+  const auto key=r.key;
+  if(!source_lot_reservations_.emplace(key,std::move(r)).second)return false;
+ }
+ // Live lots are read later from the existing ledger rows.
+ return true;
+}
 unsigned Ledger::release_expired_weapons(uint64_t now,unsigned limit){
  // Source reservations already expired on import must remain locked until
  // the explicit release operation, including at native tick zero.
@@ -123,6 +203,12 @@ unsigned Ledger::release_expired_weapons(uint64_t now,unsigned limit){
   if(c!=source_reservation_clocks_.end()&&c->second.expiry_minute<c->second.origin_minute)
    due.emplace_back(0,c->second.expiry_minute,key);
   else if(r.expires<now)due.emplace_back(1,r.expires,key);
+ }
+ for(const auto& [key,r]:source_lot_reservations_){
+  uint64_t deadline;
+  if(!source_reservation_deadline(r.clock,deadline))continue;
+  if(r.clock.expiry_minute<r.clock.origin_minute)due.emplace_back(0,r.clock.expiry_minute,key);
+  else if(deadline<now)due.emplace_back(1,deadline,key);
  }
  std::sort(due.begin(),due.end());
  unsigned count=0;
@@ -310,8 +396,9 @@ void Ledger::erase_source_record(uint32_t id){
 bool Ledger::merge_source_lot(uint32_t id,uint32_t* result){
  auto it=lots_.find(id);if(it==lots_.end())return false;
  auto& l=it->second;
+ if(source_lot_reserved_quantity(id)){if(result)*result=id;return true;}
  for(const auto& row:source_weapon_ids_){
-  if(row.record==id)continue;
+  if(row.record==id||source_lot_reserved_quantity(row.record))continue;
   auto target=lots_.find(row.record);if(target==lots_.end())continue;
   auto& t=target->second;
   if(t.owner!=l.owner||t.item!=l.item||t.quality!=l.quality||
@@ -562,11 +649,11 @@ bool Ledger::add(Id owner,unsigned item,unsigned quality,unsigned qty){
  auto id=serial_++;lots_.emplace(id,Lot{id,owner,item,quality,qty});return true;
 }
 bool Ledger::take(uint32_t id,unsigned qty){
- auto i=lots_.find(id);if(i==lots_.end()||!qty||qty>i->second.quantity)return false;
+ auto i=lots_.find(id);if(i==lots_.end()||!qty||qty>free_lot_quantity(id))return false;
  if(i->second.quantity==qty){lots_.erase(i);if(source_lot_mode_)erase_source_record(id);}else i->second.quantity-=qty;return true;
 }
 bool Ledger::transfer(uint32_t id,Id buyer,unsigned qty,unsigned price,bool expose,uint32_t* result){
- auto i=lots_.find(id);if(i==lots_.end()||!qty||qty>i->second.quantity||i->second.owner==buyer||!wallets_.count(buyer))return false;
+ auto i=lots_.find(id);if(i==lots_.end()||!qty||qty>free_lot_quantity(id)||i->second.owner==buyer||!wallets_.count(buyer))return false;
  const auto l=i->second;const uint64_t cost=uint64_t(qty)*price;
  if(cost>balance(buyer)||cost>cap-balance(l.owner))return false;
  if(source_lot_mode_){
@@ -584,7 +671,7 @@ bool Ledger::transfer(uint32_t id,Id buyer,unsigned qty,unsigned price,bool expo
  wallets_[buyer]-=unsigned(cost);wallets_[l.owner]+=unsigned(cost);return true;
 }
 bool Ledger::transfer_batch(Id from,Id to,unsigned item,unsigned capacity){
- const unsigned available=quantity(from,item);
+ unsigned available=0;for(const auto& [id,l]:lots_)if(l.owner==from&&l.item==item)available+=free_lot_quantity(id);
  if(!capacity||!available)return false;
  // Original handoff policy fills the remaining batch capacity when possible,
  // otherwise transfers exactly one. Every source lot retains its quality.
@@ -592,7 +679,7 @@ bool Ledger::transfer_batch(Id from,Id to,unsigned item,unsigned capacity){
  auto draft=*this;
  while(remaining){
   const auto* l=draft.stock(from,item);if(!l)return false;
-  const auto n=std::min(remaining,l->quantity);
+  const auto n=std::min(remaining,draft.free_lot_quantity(l->id));
   if(!draft.transfer(l->id,to,n,0))return false;
   remaining-=n;
  }
@@ -600,7 +687,7 @@ bool Ledger::transfer_batch(Id from,Id to,unsigned item,unsigned capacity){
 }
 const Lot* Ledger::stock(Id owner,unsigned item)const{
  if(source_lot_mode_){
-  for(const auto& row:source_weapon_ids_){auto i=lots_.find(row.record);if(i!=lots_.end()&&i->second.owner==owner&&i->second.item==item)return &i->second;}
+  for(const auto& row:source_weapon_ids_){auto i=lots_.find(row.record);if(i!=lots_.end()&&i->second.owner==owner&&i->second.item==item&&free_lot_quantity(i->first))return &i->second;}
   return nullptr;
  }
  for(const auto& [id,l]:lots_)if(l.owner==owner&&l.item==item)return &l;return nullptr;
@@ -808,7 +895,8 @@ bool Ledger::read(std::istream& in,const EconomyConfig& c,uint64_t tick){
  d.source_weapon_ids_=source_weapon_ids_;d.source_weapon_serial_=source_weapon_serial_;
  d.source_lot_mode_=source_lot_mode_;d.source_storage_=source_storage_;d.source_stock_=source_stock_;d.source_lot_offers_=source_lot_offers_;
  d.source_lot_receipts_=source_lot_receipts_;d.source_lot_pruned_=source_lot_pruned_;
- if((d.source_lot_mode_&&!d.validate_source_lots(c))||!d.validate_source_lot_receipts())return false;
+ d.source_lot_reservations_=source_lot_reservations_;
+ if((d.source_lot_mode_&&!d.validate_source_lots(c))||!d.validate_source_lot_receipts()||!d.validate_source_lot_reservations())return false;
  d.source_reservation_clocks_=source_reservation_clocks_;
  d.source_quarantine_flags_=source_quarantine_flags_;d.source_quarantine_=source_quarantine_;
  *this=std::move(d);return true;

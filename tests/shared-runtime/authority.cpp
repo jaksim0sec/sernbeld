@@ -1023,6 +1023,37 @@ int main(int argc,char** argv) {
                     CHECK(rejected==3);
                     std::cout<<"PASS source JSON lot receipts / erased input identity / exact retry / wallet conservation\n";
                 }
+                if(std::ifstream source_json(std::string(argv[1])+"/source-lot-reservation-json.txt");source_json.good()){
+                    std::string source;CHECK(bool(std::getline(source_json,source)));
+                    Scene funded=town;funded.economy.player_silver=16;const auto vendor=funded.economy.vendor;
+                    Session imported(funded,42,91),replayed(funded,0,0);
+                    CHECK(imported.import_source_profile_and_weapons_json(source));
+                    const auto& l=imported.ledger();const auto alias=l.source_record("legacy:mugwort");
+                    CHECK(alias&&l.lots().size()==3&&l.source_record_id(alias)=="legacy:mugwort");
+                    CHECK(l.source_lot_reserved_quantity(alias)==2&&l.source_lot_reserved_quantity(2)==3);
+                    CHECK(l.source_lot_reservations().at("lot.market").policy=="fixture.market");
+                    const auto saved=imported.save();CHECK(saved.find("SBLOTLOCKS1 ")!=std::string::npos);
+                    CHECK(replayed.restore(saved)&&replayed.save()==saved);
+                    Ledger traded=l,again=replayed.ledger();std::string result,other;
+                    CHECK(!traded.trade_source_lot(funded.economy,vendor,true,"item:2",3,4,"lot.blocked",result));
+                    CHECK(traded.trade_source_lot(funded.economy,vendor,true,"item:2",2,4,"lot.free",result)&&result=="item:3");
+                    CHECK(again.trade_source_lot(funded.economy,vendor,true,"item:2",2,4,"lot.free",other)&&other==result);
+                    CHECK(traded.lots().at(alias).quantity==4&&traded.lots().at(2).quantity==3&&traded.lots().at(3).quantity==4&&traded.source_weapon_serial()==5);
+                    CHECK(traded.source_lot_reserved_quantity(2)==3&&!traded.trade(funded.economy,vendor,true,2,1,4));
+                    CHECK(traded.release_expired_weapons(59,32)==0&&traded.release_expired_weapons(60,32)==1&&traded.release_expired_weapons(120,32)==1);
+                    CHECK(again.release_expired_weapons(59,32)==0&&again.release_expired_weapons(60,32)==1&&again.release_expired_weapons(120,32)==1);
+                    CHECK(traded.source_lot_reservations().empty()&&traded.source_lot_reserved_quantity(2)==0);
+                    std::ostringstream left,right;traded.write(left);again.write(right);traded.write_source_lots(left);again.write_source_lots(right);
+                    traded.write_source_lot_receipts(left);again.write_source_lot_receipts(right);
+                    traded.write_source_lot_reservations(left);again.write_source_lot_reservations(right);CHECK(left.str()==right.str());
+                    unsigned rejected=0;
+                    while(std::getline(source_json,source)){
+                        Session fresh(funded,42,91);const auto before=fresh.save();
+                        CHECK(!fresh.import_source_profile_and_weapons_json(source)&&fresh.save()==before);++rejected;
+                    }
+                    CHECK(rejected==3);
+                    std::cout<<"PASS source JSON partial owned and market lot locks / merge exclusion / expiry replay\n";
+                }
                 auto target=std::find_if(town.targets.begin(),town.targets.end(),[](const auto& t){return t.identity=="starter-smith-01";});
                 CHECK(target!=town.targets.end());const auto smith=target->id;
                 {

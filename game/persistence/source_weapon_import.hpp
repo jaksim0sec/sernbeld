@@ -74,6 +74,7 @@ struct State {
     bool lot_mode=false;std::vector<Lot> lots;std::map<Id,unsigned> wallets;
     std::set<uint32_t> storage,stock;std::vector<SourceLotOffer> lot_offers;
     std::vector<SourceLotReceipt> lot_receipts;
+    std::vector<SourceLotReservation> lot_reservations;
 };
 inline unsigned source_lot_item(const Value* definition){
     constexpr const char* items[]={"roadside_mugwort","wave_cap_mushroom","starter_dried_mugwort",
@@ -293,11 +294,9 @@ inline bool decode(const std::string& json,State& out,Id smith_target=0,const st
         }
     }
     if(reservations&&!reservations->elements.empty()){
-        // Source scheduler deadlines are absolute logical minutes. Native
-        // Session starts at zero; preserve the deadline's remaining time and
-        // the original clock origin, without claiming to restore world time.
-        auto clock=root.get("clock");
-        auto day=get(clock,"day"),hour=get(clock,"hour");
+        // Source deadlines are inclusive logical minutes. Keep the exact
+        // allocation snapshots, including stale ones, through save/replay.
+        auto clock=root.get("clock"),day=get(clock,"day"),hour=get(clock,"hour");
         constexpr uint64_t safe=9007199254740991ULL;
         if(!num(day)||day->n<1||day->n>double(safe)||std::floor(day->n)!=day->n||
            !num(hour)||hour->n<0||hour->n>=24)return false;
@@ -307,33 +306,52 @@ inline bool decode(const std::string& json,State& out,Id smith_target=0,const st
         const auto origin=d*1440+minute;
         const auto phase=std::min(59u,static_cast<unsigned>(std::floor((hour->n*60-minute)*60+1e-8)));
         std::set<std::string> keys;std::set<uint32_t> locked;
-        if(reservations->elements.size()>result.weapons.size())return false;
+        size_t allocations_total=0;
+        if(reservations->elements.size()>4096)return false;
         for(const auto& entry:reservations->elements){
-            SourceOwnedReservation r;auto key=entry.get("id"),expiry=entry.get("expiresAt"),allocations=entry.get("allocations");
+            SourceOwnedReservation r;SourceLotReservation lot;
+            auto key=entry.get("id"),expiry=entry.get("expiresAt"),allocations=entry.get("allocations"),policy=entry.get("policyId");
+            const bool market=policy!=nullptr;
             r.actor=owner_id(entry.get("actorId"));
-            if(!only(&entry,{"id","actorId","expiresAt","allocations"})||!string(key)||!valid_source_item_id(key->text)||!keys.insert(key->text).second||
+            if(!only(&entry,{"id","actorId","expiresAt","allocations","policyId"})||!string(key)||!valid_source_item_id(key->text)||!keys.insert(key->text).second||
                !owner_ids.count(r.actor)||!num(expiry)||expiry->n<0||expiry->n>double(safe)||std::floor(expiry->n)!=expiry->n||
-               !array(allocations)||allocations->elements.empty()||allocations->elements.size()>result.weapons.size())return false;
+               !array(allocations)||allocations->elements.empty()||allocations->elements.size()>records->elements.size()||
+               (market&&(!string(policy)||!valid_source_item_id(policy->text))))return false;
+            allocations_total+=allocations->elements.size();if(allocations_total>4*4096)return false;
             r.key=key->text;r.clock.origin_minute=origin;r.clock.expiry_minute=static_cast<uint64_t>(expiry->n);r.clock.phase=phase;
+            lot.key=r.key;lot.actor=r.actor;if(market)lot.policy=policy->text;
+            std::set<uint32_t> seen;
             for(const auto& a:allocations->elements){
                 uint32_t id;unsigned quantity,price;auto expected=a.get("expected");
-                if(!only(&a,{"recordId","source","unitPrice","expected","quantity"})||
-                   !record_id(a.get("recordId"),id)||!locked.insert(id).second||!is(a.get("source"),"owned")||
-                   !integer(a.get("quantity"),quantity,1,1)||!integer(a.get("unitPrice"),price,0,0)||
+                if(!only(&a,{"recordId","source","unitPrice","expected","quantity","merchantId"})||
+                   !record_id(a.get("recordId"),id)||!seen.insert(id).second||!is(a.get("source"),market?"market":"owned")||
+                   !integer(a.get("quantity"),quantity,1,1000000)||!integer(a.get("unitPrice"),price,0,1000000)||
                    !string(expected)||expected->text.size()>4096)return false;
+                const auto merchant=market?owner_id(a.get("merchantId")):Id(0);
+                const auto owner=market?merchant:r.actor;
+                if(market?(!owner_ids.count(merchant)||merchant==r.actor):(a.get("merchantId")||price))return false;
                 auto slot=slots.find(id);
-                if(slot==slots.end()||slot->second.first!=r.actor||slot->second.second||
-                   std::any_of(result.lots.begin(),result.lots.end(),[&](const auto& l){return l.id==id;}))return false;
-                // Preserve even stale snapshots, as original reload does. They
-                // are not authorization for an unsupported source operation.
+                if(slot==slots.end()||slot->second.first!=owner||slot->second.second)return false;
                 Value snap;
                 if(!source_profile::Parser(expected->text).parse(snap)||!only(&snap,{"record","holding"})||
                    !is(get(snap.get("record"),"id"),a.get("recordId")->text.c_str())||
                    !is(get(snap.get("holding"),"itemRecordId"),a.get("recordId")->text.c_str())||
-                   owner_id(get(snap.get("holding"),"ownerId"))!=r.actor)return false;
-                r.ids.push_back(id);r.clock.expected.push_back(expected->text);
+                   owner_id(get(snap.get("holding"),"ownerId"))!=owner)return false;
+                const bool is_lot=std::any_of(result.lots.begin(),result.lots.end(),[&](const auto& l){return l.id==id;});
+                if(is_lot){
+                    if(!r.ids.empty())return false;
+                    lot.allocations.push_back({id,quantity,merchant,price});
+                }else{
+                    // A mixed allocation or market durable requires the
+                    // general operation contract, not an owned-weapon lock.
+                    if(market||!lot.allocations.empty()||quantity!=1||!locked.insert(id).second)return false;
+                    r.ids.push_back(id);
+                }
+                r.clock.expected.push_back(expected->text);
             }
-            result.reservations.push_back(std::move(r));
+            if(!lot.allocations.empty()){
+                lot.clock=std::move(r.clock);result.lot_reservations.push_back(std::move(lot));
+            }else result.reservations.push_back(std::move(r));
         }
     }
     if(cleanup){
