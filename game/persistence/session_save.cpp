@@ -25,7 +25,7 @@ std::string Session::save() const {
     prefix.replace(0,7,scene_.outer_region?"SBSAVE8":scene_.full_region?"SBSAVE7":scene_.economy.persistent()?"SBSAVE6":"SBSAVE5");
     const auto& m=movement_;
     std::ostringstream o;o.imbue(std::locale::classic());
-    o<<prefix;vitals_.write_profile(o);ledger_.write_weapons(o);
+    o<<prefix;vitals_.write_profile(o);ledger_.write_weapons(o);ledger_.write_source_quarantine(o);
     o<<m.x<<" "<<m.y<<" "<<m.z<<" "<<m.vx<<" "<<m.vy<<" "<<m.vz<<" "<<m.stamina<<" "<<m.wait<<" "<<m.ground<<" "<<m.exhausted<<" "<<m.swimming<<"\n";
     const auto& a=m.mantle;
     o<<m.sliding<<" "<<a.source<<" "<<a.elapsed<<" "<<a.x<<" "<<a.y<<" "<<a.z<<" "<<a.ax<<" "<<a.az<<" "<<a.tx<<" "<<a.ty<<" "<<a.tz<<"\n";
@@ -115,7 +115,11 @@ bool Session::import_source_weapons_json(const std::string& data){
         next.import_player_weapons(s.weapons,s.serial,s.balance);
     if(!accepted||(s.source_serial&&!next.set_source_weapon_identities(std::move(s.identities),s.source_serial)))return false;
     for(auto& r:s.reservations)if(!next.import_source_reservation(r.actor,r.key,r.ids,std::move(r.clock)))return false;
-    ledger_=std::move(next);return true;
+    if((s.quarantine_flags||!s.quarantine.empty())&&!next.set_source_quarantine(s.quarantine_flags,std::move(s.quarantine)))return false;
+    // Refuse an import that cannot be represented within the existing save cap.
+    auto prior=std::move(ledger_);ledger_=std::move(next);
+    if(save().size()>max_save_bytes){ledger_=std::move(prior);return false;}
+    return true;
 }
 bool Session::import_source_profile_and_weapons_json(const std::string& data){
     const auto old_vitals=vitals_;auto old_movement=movement_;
@@ -195,6 +199,11 @@ bool Session::restore(const std::string& data) {
                 }else{in.clear();in.seekg(after_ids);if(!in)return false;}
             }
             else{in.clear();in.seekg(pos);if(!in)return false;}
+            in>>std::ws;const auto quarantine_pos=in.tellg();
+            if(!(in>>tag))return false;
+            if(tag=="SBSOURCEQUAR1"){
+                if(!source_weapons::read_quarantine(in,candidate.ledger_))return false;
+            }else{in.clear();in.seekg(quarantine_pos);if(!in)return false;}
         }
         if(!(in>>m.x>>m.y>>m.z>>m.vx>>m.vy>>m.vz>>m.stamina>>m.wait>>m.ground>>m.exhausted)||
            !valid_locomotion(m,scene_.encounter.enabled(),xz)||millimetres(m.x)!=p->x||millimetres(m.y)!=p->y||millimetres(m.z)!=p->z)return false;

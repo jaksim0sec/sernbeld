@@ -16,6 +16,7 @@ namespace sb::source_profile {
 struct Value {
     enum Kind {other, object, number, null_value, array, string, boolean} kind=other;
     double n=0;
+    std::size_t begin=0,end=0;
     bool truth=false;
     std::string text;
     std::vector<Value> elements;
@@ -66,6 +67,11 @@ class Parser {
     }
     bool literal(std::string_view l){if(s.substr(i,l.size())!=l)return false;i+=l.size();return true;}
     bool value(Value& v,unsigned depth){
+        ws();v.begin=i;
+        if(!value_impl(v,depth))return false;
+        v.end=i;return true;
+    }
+    bool value_impl(Value& v,unsigned depth){
         ws();if(i==s.size()||depth>64||!budget)return false;--budget;
         if(s[i]=='{'){
             ++i;v.kind=Value::object;if(take('}'))return true;

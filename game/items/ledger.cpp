@@ -186,6 +186,12 @@ bool valid_smith_instance(const DurableWeapon& w,const TrainingOffer& offer,Id s
         (sold||(!w.slot&&pristine_smith_instance(w,offer)));
 }
 }
+bool source_training_baseline(const std::string& definition,DurableWeapon& w){
+ for(const auto& o:offers)if(definition==o.definition){
+  w.definition=o.definition;w.power=o.power;w.rate=o.rate;w.reach=o.reach;w.grade=0;return true;
+ }
+ return false;
+}
 bool migrate_retired_training_weapon(DurableWeapon& w){
  constexpr const char* retired[]={"apprentice_sword","trial_greatsword","trial_bow","trial_wand"};
  for(unsigned i=0;i<4;++i)if(w.definition==retired[i]){
@@ -196,7 +202,7 @@ bool migrate_retired_training_weapon(DurableWeapon& w){
 bool Ledger::import_player_weapons(const std::vector<DurableWeapon>& records,uint32_t next_serial,unsigned source_balance){
  // A source wallet must already agree with this world's conserved supply.
  // General money/merchant/receipt migration is not this component's job.
- if(serial_!=1||revision_||smith_||!weapons_.empty()||!lots_.empty()||!reservations_.empty()||
+ if(serial_!=1||revision_||smith_||source_quarantine_flags_||!source_quarantine_.empty()||!weapons_.empty()||!lots_.empty()||!reservations_.empty()||
     !jobs_.empty()||!wallets_.count(player_id)||balance(player_id)!=source_balance||
     !next_serial||next_serial==UINT32_MAX||records.size()>max_lots)return false;
  std::map<uint32_t,DurableWeapon> draft;std::set<unsigned> slots;uint32_t previous=0;
@@ -208,7 +214,7 @@ bool Ledger::import_player_weapons(const std::vector<DurableWeapon>& records,uin
  weapons_=std::move(draft);serial_=next_serial;revision_=static_cast<uint32_t>(records.size());return true;
 }
 bool Ledger::import_smith_weapons(const std::vector<DurableWeapon>& records,uint32_t next_serial,unsigned source_balance,Id smith,unsigned smith_balance,const std::vector<SourceSmithOffer>& source_offers){
- if(serial_!=1||revision_||smith_||!weapons_.empty()||!lots_.empty()||!reservations_.empty()||
+ if(serial_!=1||revision_||smith_||source_quarantine_flags_||!source_quarantine_.empty()||!weapons_.empty()||!lots_.empty()||!reservations_.empty()||
     !jobs_.empty()||!wallets_.count(player_id)||!smith||wallets_.count(smith)||
     !next_serial||next_serial==UINT32_MAX||records.size()>max_lots||source_offers.size()!=4)return false;
  std::map<uint32_t,DurableWeapon> draft;std::set<std::pair<Id,unsigned>> occupied;uint32_t previous=0;
@@ -301,6 +307,21 @@ bool Ledger::read_source_weapon_ids(std::istream& in){
  std::vector<SourceWeaponIdentity> ids(count);
  for(auto& row:ids)if(!(in>>row.record>>row.source))return false;
  return set_source_weapon_identities(std::move(ids),next);
+}
+bool Ledger::set_source_quarantine(unsigned flags,std::vector<std::string> entries){
+ if(source_quarantine_flags_||!source_quarantine_.empty()||flags>7||(!flags&&entries.empty())||entries.size()>max_lots)return false;
+ size_t remaining=256*1024;
+ for(const auto& s:entries){if(s.empty()||s.size()>remaining)return false;remaining-=s.size();}
+ source_quarantine_flags_=flags;source_quarantine_=std::move(entries);return true;
+}
+void Ledger::write_source_quarantine(std::ostream& out)const{
+ if(!source_quarantine_flags_&&source_quarantine_.empty())return;
+ out<<"SBSOURCEQUAR1 "<<source_quarantine_flags_<<" "<<source_quarantine_.size()<<"\n";
+ constexpr char hex[]="0123456789abcdef";
+ for(const auto& s:source_quarantine_){
+  for(unsigned char c:s)out<<hex[c>>4]<<hex[c&15];
+  out<<"\n";
+ }
 }
 void Ledger::write_weapons(std::ostream& out)const{
  if(weapons_.empty())return;
@@ -598,6 +619,7 @@ bool Ledger::read(std::istream& in,const EconomyConfig& c,uint64_t tick){
  d.weapons_=weapons_;d.reservations_=reservations_;d.locked_=locked_;
  d.source_weapon_ids_=source_weapon_ids_;d.source_weapon_serial_=source_weapon_serial_;
  d.source_reservation_clocks_=source_reservation_clocks_;
+ d.source_quarantine_flags_=source_quarantine_flags_;d.source_quarantine_=source_quarantine_;
  *this=std::move(d);return true;
 }
 }

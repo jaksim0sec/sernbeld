@@ -63,7 +63,7 @@ assert.deepEqual(migrated.itemEconomy.records[0],{...snapshot.itemEconomy.record
 // Explicitly unsupported components must reject without changing the Session.
 const withReceipt=structuredClone(snapshot);withReceipt.itemEconomy.transactions=[{request:{requestId:'trade.a'},result:{ok:true,recordId:'item:1'}}];
 const withQuarantine=structuredClone(snapshot);withQuarantine.itemEconomy.quarantine=[{kind:'retired-world-test-weapon',original:structuredClone(snapshot.itemEconomy.records[0]),holding:structuredClone(snapshot.itemEconomy.holdings[0])}];
-const withDemo=structuredClone(snapshot);withDemo.combatDemoSwordGranted=true;
+const withDemo=structuredClone(snapshot);withDemo.combatDemoSwordGranted='invalid';
 const withMoney=structuredClone(snapshot);withMoney.itemEconomy.wallets[0].balance=3;
 const badAlias=structuredClone(snapshot);badAlias.itemEconomy.records[0].id='Invalid ID';badAlias.itemEconomy.holdings[0].itemRecordId='Invalid ID';
 const withTraits=structuredClone(snapshot);withTraits.itemEconomy.records[0].traits=['legacy'];
@@ -158,4 +158,35 @@ const badClock=structuredClone(snapshot);badClock.clock.hour=24;
 const duplicate=structuredClone(snapshot);duplicate.itemEconomy.reservations.push(structuredClone(duplicate.itemEconomy.reservations[0]));
 writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-reservation-clock-json.txt',import.meta.url),[snapshot,wrongId,badClock,duplicate].map(x=>JSON.stringify(x)).join('\n')+'\n');
 console.log('PASS original logical clock owned reservation expiry fixtures');
+}
+
+{
+// Original demo cleanup archives the complete record and holding, without
+// removing upgraded or reserved instances or replaying grants.
+const defs=extendItemDefinitions(createTrainingDefinitions()),root={data:{v:1,hp:42,money:2,clock:{day:1,hour:8},inv:{unknown_item:1}},write:()=>true};
+let rt=createItemRuntime(root,()=>defs);rt.initialize();
+for(const definition of ['training_wand','training_wand','training_bow','training_wand','training_sword'])rt.createFor(rt.player,definition,1);
+root.data.itemEconomy.records[1].wear=2;
+rt=createItemRuntime(root,()=>defs);rt.initialize();
+const p=rt.planSupply({actorId:rt.player,selector:{definitionId:'training_bow'},quantity:1});
+assert(p.ok);assert(rt.reserve({operationId:'demo.lock',actorId:rt.player,allocations:p.allocations,expiresAt:481}).ok);
+assert(rt.equip(rt.player,'item:5','right').ok);
+const pending=structuredClone(root.data);
+pending.combatDemoSwordGranted=true;pending.itemEconomy.records[3].definitionId='trial_wand';pending.itemEconomy.records[3].grade='rare';pending.itemEconomy.records[3].stats.dmg=99;
+const cleaned=structuredClone(pending);
+assert(migrateTrialWeaponSave(cleaned,defs));assert(quarantineWorldTestWeapons(cleaned,defs));
+assert.deepEqual(cleaned.itemEconomy.records.map(r=>r.id),['item:2','item:3']);
+assert.deepEqual(cleaned.itemEconomy.quarantine.map(q=>q.original?.id??q.id),['unknown_item','item:1','item:4','item:5']);
+assert.equal(cleaned.itemEconomy.quarantine[2].original.definitionId,'training_wand');
+assert.equal(cleaned.itemEconomy.quarantine[2].original.stats.dmg,5);
+assert.equal(cleaned.itemEconomy.quarantine[3].holding.location.slotId,'right');
+assert(!quarantineWorldTestWeapons(cleaned,defs));
+rt=createItemRuntime({data:structuredClone(cleaned),write:()=>true},()=>defs);rt.initialize();
+assert(!rt.equipped('right'));assert.equal(rt.snapshot().nextSerial,6);
+const all={data:{v:1,hp:42,money:2,clock:{day:1,hour:8},combatVisualDemoEquipped:true},write:()=>true};
+rt=createItemRuntime(all,()=>defs);rt.initialize();rt.createFor(rt.player,'training_sword',1);
+const allCleaned=structuredClone(all.data);assert(quarantineWorldTestWeapons(allCleaned,defs));assert.equal(allCleaned.itemEconomy.records.length,0);
+const bad=structuredClone(cleaned);bad.itemEconomy.quarantine[1].holding.itemRecordId='item:99';
+writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-quarantine-json.txt',import.meta.url),[pending,cleaned,allCleaned,bad].map(x=>JSON.stringify(x)).join('\n')+'\n');
+console.log('PASS original demo quarantine / archived record and holding / idempotent reload fixtures');
 }

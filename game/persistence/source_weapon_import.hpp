@@ -35,6 +35,33 @@ inline bool numeric_record_id(const Value* v,uint32_t& out){
     }
     out=static_cast<uint32_t>(n);return true;
 }
+// Archive the complete JSON entry, not a reduced weapon projection.
+inline bool valid_quarantine_entry(const Value& v,unsigned flags){
+    auto kind=v.get("kind"),original=v.get("original");
+    if(!string(kind)||!original)return false;
+    if(is(kind,"money")||is(kind,"unique"))return only(&v,{"kind","original"});
+    if(is(kind,"stack"))return only(&v,{"kind","id","original"})&&string(v.get("id"));
+    if(is(kind,"equip"))return only(&v,{"kind","slot","original"})&&string(v.get("slot"));
+    if(!is(kind,"retired-world-test-weapon")||!(flags&4)||!only(&v,{"kind","original","holding"}))return false;
+    auto h=v.get("holding"),id=get(original,"id");
+    return object(original)&&object(h)&&string(id)&&valid_source_item_id(id->text)&&
+        is(get(h,"itemRecordId"),id->text.c_str())&&is(get(h,"ownerId"),"player:local")&&
+        (is(get(get(h,"location"),"kind"),"inventory")||is(get(get(h,"location"),"kind"),"equipped"));
+}
+inline bool read_quarantine(std::istream& in,Ledger& ledger){
+    unsigned flags;size_t n;
+    if(!(in>>flags>>n)||flags>7||n>4096||(!flags&&!n))return false;
+    std::vector<std::string> entries;size_t remaining=256*1024;
+    auto digit=[](char c)->int{return c>='0'&&c<='9'?c-'0':c>='a'&&c<='f'?c-'a'+10:-1;};
+    for(size_t i=0;i<n;++i){
+        std::string hex,raw;if(!(in>>hex)||hex.empty()||hex.size()%2||hex.size()/2>remaining)return false;
+        remaining-=hex.size()/2;raw.reserve(hex.size()/2);
+        for(size_t j=0;j<hex.size();j+=2){int a=digit(hex[j]),b=digit(hex[j+1]);if(a<0||b<0)return false;raw+=char(a*16+b);}
+        Value v;if(!source_profile::Parser(raw).parse(v)||!valid_quarantine_entry(v,flags))return false;
+        entries.push_back(std::move(raw));
+    }
+    return ledger.set_source_quarantine(flags,std::move(entries));
+}
 struct SourceOwnedReservation {
     Id actor=0;std::string key;std::vector<uint32_t> ids;SourceReservationClock clock;
 };
@@ -43,30 +70,41 @@ struct State {
     std::vector<DurableWeapon> weapons;std::vector<SourceSmithOffer> offers;
     std::vector<SourceWeaponIdentity> identities;uint64_t source_serial=0;
     std::vector<SourceOwnedReservation> reservations;
+    unsigned quarantine_flags=0;std::vector<std::string> quarantine;
 };
 inline bool decode(const std::string& json,State& out,Id smith_target=0){
     Value root;if(!source_profile::Parser(json).parse(root))return false;
     unsigned version=0;
     if(root.get("v")&&(!integer(root.get("v"),version)||version!=1))return false;
-    // Pending demo quarantine cannot be treated as completed acquisition.
+    // The original one-time demo cleanup is completed only after validation.
     for(const char* flag:{"combatDemoSwordGranted","combatVisualDemoEquipped","worldTestWeaponsQuarantinedV1"}){
         if(const auto* v=root.get(flag);v&&v->kind!=Value::boolean)return false;
     }
     auto enabled=[&](const char* k){auto v=root.get(k);return v&&v->truth;};
-    if((enabled("combatDemoSwordGranted")||enabled("combatVisualDemoEquipped"))&&!enabled("worldTestWeaponsQuarantinedV1"))return false;
+    const unsigned flags=(enabled("combatDemoSwordGranted")?1u:0u)|(enabled("combatVisualDemoEquipped")?2u:0u)|(enabled("worldTestWeaponsQuarantinedV1")?4u:0u);
+    const bool cleanup=(flags&3)&&!(flags&4);
     auto e=root.get("itemEconomy");
     if(!only(e,{"version","nextSerial","owners","records","holdings","wallets","offers","transactions","quarantine","reservations","receiptSummary"})||
         !integer(get(e,"version"),version)||version!=1)return false;
     // No lossy filtering of unsupported market/production/reservation or
     // quarantine state. Only the actual starter smith subset is represented.
     auto offers=get(e,"offers"),transactions=get(e,"transactions"),quarantine=get(e,"quarantine");
-    if(!array(offers)||!array(transactions)||!array(quarantine)||!quarantine->elements.empty())return false;
+    if(!array(offers)||!array(transactions)||!array(quarantine)||quarantine->elements.size()>4096)return false;
     auto reservations=get(e,"reservations");if(reservations&&!array(reservations))return false;
     if(auto v=get(e,"receiptSummary");v&&(!object(v)||!v->fields.empty()))return false;
     auto owners=get(e,"owners"),wallets=get(e,"wallets"),records=get(e,"records"),holdings=get(e,"holdings");
     if(!array(owners)||owners->elements.empty()||owners->elements.size()>2||!array(wallets)||wallets->elements.size()!=owners->elements.size()||
        !array(records)||!array(holdings)||records->elements.size()!=holdings->elements.size()||records->elements.size()>4096)return false;
-    State result;std::set<Id> owner_ids;
+    State result;result.quarantine_flags=flags;
+    auto raw=[&](const Value& v){return json.substr(v.begin,v.end-v.begin);};
+    size_t archive_bytes=0;
+    auto archive=[&](std::string entry){
+        if(result.quarantine.size()>=4096||entry.size()>256*1024-archive_bytes)return false;
+        archive_bytes+=entry.size();result.quarantine.push_back(std::move(entry));return true;
+    };
+    for(const auto& entry:quarantine->elements)
+        if(!valid_quarantine_entry(entry,flags)||!archive(raw(entry)))return false;
+    std::set<Id> owner_ids;
     auto owner_id=[&](const Value* v)->Id{
         if(is(v,"player:local"))return player_id;
         if(smith_target&&is(v,"npc:starter-smith-01"))return smith_target;
@@ -118,6 +156,7 @@ inline bool decode(const std::string& json,State& out,Id smith_target=0){
     if(!result.smith&&(!offers->elements.empty()||!transactions->elements.empty()))return false;
     if(result.smith&&(offers->elements.size()!=4||transactions->elements.size()>4))return false;
     std::map<uint32_t,std::pair<Id,unsigned>> slots;
+    std::map<uint32_t,const Value*> source_holdings;
     for(const auto& h:holdings->elements){
         auto l=h.get("location");uint32_t id;unsigned slot=0;
         const Id owner=owner_id(h.get("ownerId"));
@@ -129,6 +168,7 @@ inline bool decode(const std::string& json,State& out,Id smith_target=0){
             if(is(get(l,"slotId"),"right"))slot=1;else if(is(get(l,"slotId"),"left"))slot=2;else return false;
         }else return false;
         if(!slots.emplace(id,std::make_pair(owner,slot)).second)return false;
+        source_holdings.emplace(id,&h);
     }
     std::set<std::pair<Id,unsigned>> equipped;
     for(const auto& r:records->elements){
@@ -227,6 +267,52 @@ inline bool decode(const std::string& json,State& out,Id smith_target=0){
             }
             result.reservations.push_back(std::move(r));
         }
+    }
+    if(cleanup){
+        // Original quarantineWorldTestWeapons protects receipts, allocations
+        // and merchant offers, and removes only unmodified player demo records.
+        std::set<uint32_t> protected_ids,removed;
+        for(const auto& o:result.offers)protected_ids.insert(o.record);
+        for(const auto& r:result.reservations)protected_ids.insert(r.ids.begin(),r.ids.end());
+        for(const auto& r:records->elements){
+            const auto id=mapping.at(r.get("id")->text);
+            auto w=std::find_if(result.weapons.begin(),result.weapons.end(),[&](const auto& x){return x.id==id;});
+            DurableWeapon baseline;
+            if(w==result.weapons.end()||w->owner!=player_id||protected_ids.count(id)||w->level!=1||w->grade!=0||
+               w->quality!=50||w->wear||!source_training_baseline(w->definition,baseline))continue;
+            const bool retired=r.get("definitionId")->text!=w->definition;
+            auto stats=r.get("stats");
+            if(!retired&&(!num(get(stats,"dmg"))||get(stats,"dmg")->n!=baseline.power/double(resource_unit)||
+               !num(get(stats,"rate"))||get(stats,"rate")->n!=baseline.rate/1000.||
+               !num(get(stats,"reach"))||get(stats,"reach")->n!=baseline.reach/1000.))continue;
+            std::string original;
+            if(!retired)original=raw(r);
+            else{
+                // Original trial migration changes exactly definition, grade
+                // and base stats before quarantine; retain every other field.
+                std::ostringstream out;out.imbue(std::locale::classic());out<<"{";
+                bool first=true;
+                for(const auto& [key,value]:r.fields){
+                    if(key=="definitionId"||key=="grade"||key=="stats")continue;
+                    if(!first)out<<",";
+                    first=false;out<<"\""<<key<<"\":"<<raw(value);
+                }
+                if(!first)out<<",";
+                out<<"\"definitionId\":\""<<w->definition<<"\",\"grade\":\"low\",\"stats\":{\"dmg\":"
+                   <<baseline.power/double(resource_unit)<<",\"rate\":"<<baseline.rate/1000.<<",\"reach\":"<<baseline.reach/1000.<<"}}";
+                original=out.str();
+            }
+            if(!archive("{\"kind\":\"retired-world-test-weapon\",\"original\":"+original+
+                ",\"holding\":"+raw(*source_holdings.at(id))+"}"))return false;
+            removed.insert(id);
+        }
+        result.weapons.erase(std::remove_if(result.weapons.begin(),result.weapons.end(),[&](const auto& w){return removed.count(w.id);}),result.weapons.end());
+        result.identities.erase(std::remove_if(result.identities.begin(),result.identities.end(),[&](const auto& id){return removed.count(id.record);}),result.identities.end());
+        if(result.source_serial&&result.identities.empty()){
+            if(result.source_serial>=UINT32_MAX)return false;
+            result.serial=static_cast<uint32_t>(result.source_serial);result.source_serial=0;
+        }
+        result.quarantine_flags|=4;
     }
     out=std::move(result);return true;
 }

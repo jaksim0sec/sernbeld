@@ -1,4 +1,5 @@
 #include "game/application/session.hpp"
+#include "game/persistence/source_profile_import.hpp"
 #include "game/world/surfaces.hpp"
 #include "game/world/outer_source.hpp"
 #include <chrono>
@@ -923,6 +924,38 @@ int main(int argc,char** argv) {
                     }
                     CHECK(rejected==3);
                     std::cout<<"PASS source JSON logical reservation clock / explicit expiry / canonical replay\n";
+                }
+                if(std::ifstream source_json(std::string(argv[1])+"/source-quarantine-json.txt");source_json.good()){
+                    std::string source;
+                    for(unsigned i=0;i<3;++i){
+                        CHECK(bool(std::getline(source_json,source)));
+                        Session imported(town,42,91),replayed(town,0,0);
+                        CHECK(imported.import_source_profile_and_weapons_json(source));
+                        const auto& ledger=imported.ledger();const auto& archive=ledger.source_quarantine();
+                        CHECK(ledger.source_quarantine_flags()==(i==2?6u:5u));
+                        CHECK(archive.size()==(i==2?1u:4u)&&ledger.weapons().size()==(i==2?0u:2u));
+                        CHECK(!ledger.weapon(1)&&!ledger.equipped_weapon(player_id,1));
+                        if(i<2){
+                            CHECK(ledger.weapon(2)&&ledger.weapon(2)->wear==2&&ledger.weapon(3)&&!ledger.weapon(4)&&!ledger.weapon(5));
+                            CHECK(ledger.source_reservation_clocks().count("demo.lock"));
+                            CHECK(!imported.equip_weapon(player_id,0,3,2));
+                            source_profile::Value q;
+                            CHECK(source_profile::Parser(archive[2]).parse(q));
+                            const auto* original=q.get("original");CHECK(original&&original->get("id")->text=="item:4"&&original->get("definitionId")->text=="training_wand"&&original->get("grade")->text=="low");
+                            CHECK(original->get("stats")->get("dmg")->n==5);
+                            source_profile::Value equipped;
+                            CHECK(source_profile::Parser(archive[3]).parse(equipped)&&equipped.get("holding")->get("location")->get("slotId")->text=="right");
+                        }
+                        const auto saved=imported.save();CHECK(saved.find("SBSOURCEQUAR1 ")!=std::string::npos);
+                        CHECK(replayed.restore(saved)&&replayed.save()==saved&&replayed.ledger().source_quarantine()==archive);
+                        DurableWeapon extra{0,player_id,"training_bow",600,1400,2100,0,0,50,1,0};
+                        CHECK(imported.register_weapon(extra)==(i==2?2u:6u)&&replayed.register_weapon(extra)==(i==2?2u:6u)&&imported.save()==replayed.save());
+                    }
+                    CHECK(bool(std::getline(source_json,source)));
+                    Session fresh(town,42,91);const auto before=fresh.save();
+                    CHECK(!fresh.import_source_profile_and_weapons_json(source)&&fresh.save()==before);
+                    CHECK(!std::getline(source_json,source));
+                    std::cout<<"PASS source JSON recoverable demo quarantine / protected live records / canonical replay\n";
                 }
                 auto target=std::find_if(town.targets.begin(),town.targets.end(),[](const auto& t){return t.identity=="starter-smith-01";});
                 CHECK(target!=town.targets.end());const auto smith=target->id;

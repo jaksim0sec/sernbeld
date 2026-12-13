@@ -50,6 +50,7 @@ unsigned preferred_weapon_slot(const std::string&);
 bool wand_definition(const std::string&);
 // Source trial-definition migration, preserving the instance's other state.
 bool migrate_retired_training_weapon(DurableWeapon&);
+bool source_training_baseline(const std::string&,DurableWeapon&);
 // Source starter-smith import evidence; existing canonical stock/receipt rows
 // remain the only live authority after the import.
 struct SourceWeaponIdentity {uint32_t record=0;std::string source;};
@@ -68,6 +69,8 @@ class Ledger {
  // Present only when source IDs/order/serial cannot be represented by numeric IDs.
  std::vector<SourceWeaponIdentity> source_weapon_ids_;
  uint64_t source_weapon_serial_=0;
+ unsigned source_quarantine_flags_=0;
+ std::vector<std::string> source_quarantine_;
  struct Reservation {Id actor;uint64_t expires;std::vector<uint32_t> ids;};
  std::map<std::string,Reservation> reservations_;
  std::map<std::string,SourceReservationClock> source_reservation_clocks_;
@@ -119,6 +122,11 @@ public:
  bool read_weapons(std::istream&,bool reserved=false);
  bool set_source_weapon_identities(std::vector<SourceWeaponIdentity>,uint64_t next);
  bool read_source_weapon_ids(std::istream&);
+ // Archived source records are never active holdings, stock, or allocations.
+ bool set_source_quarantine(unsigned flags,std::vector<std::string> entries);
+ void write_source_quarantine(std::ostream&)const;
+ unsigned source_quarantine_flags()const{return source_quarantine_flags_;}
+ const auto& source_quarantine()const{return source_quarantine_;}
  std::string source_weapon_id(uint32_t record)const;
  uint32_t source_weapon_record(const std::string&)const;
  uint64_t source_weapon_serial()const{return source_weapon_serial_?source_weapon_serial_:serial_;}
