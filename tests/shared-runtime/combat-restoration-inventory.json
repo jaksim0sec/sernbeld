@@ -1278,7 +1278,7 @@
         "game/items/ledger.cpp",
         "game/application/session.hpp"
       ],
-      "wiring": "Trusted original profile, supported durable/lot identity, inventory/storage/stock and chronological wallet replay, guarded reservation and live production, compacted production/lot/smith history, source acquisition metadata and bounded authored scheduler decisions, stationary completion, pause/resume and compiled return travel. General durable markets/resale, full decision/actions/peer/society/region state, unavailable resume, alternate routes and complete world/host import remain open.",
+      "wiring": "Trusted source profile, supported durable/lot identity, ordered offer stock and historical receipts, guarded settlement/production, compacted mixed smith history, acquisition stamps, bounded authored stationary and travel scheduler, unavailable resume/backoff and actual vendor restock/worker listing. General durable market candidate implemented; corrected CI status below. Full roster/working capital, joint work, remaining market/travel decisions, society/region events and full world/host import open.",
       "status": "PARTIAL",
       "evidence": [
         "source entry functions read; gameplay invokes weapon migrations at startup; canonical predecessor compatibility is not original JSON migration",
@@ -1313,14 +1313,19 @@
         "0afe794: source-compiled alchemist market-to-bench return corridor, source 3D logical route sampling, pause at actual position, same validated corridor suffix replan, arrival and canonical checkpoint. Original JS full authored-role route fixture and 49132332279 step18 Native/WASM PASS. Android emulator Gradle assembly failed (step15); no runtime failure inferred, no gate waived.",
         "6db5d77: original mixed smith/lot 201→120 live receipt pruning, sold stock proof retained separately as ~, expired purchase key not replayable but may be reused for a different unsold weapon; source pruned balance conservation and reversal of retained monetary legs, unique sold candidate admission only. Isolated pinned JS and CI 49132692148 source step15 PASS; Native failed direct source final checkpoint import at authority.cpp:1414 after live compaction and canonical restore checks. Found obsolete explicit result.smith rejection in receiptSummary decoder; removed in 864040f, final candidate 49133067328 pending.",
         "f30ee54: source player gain-only acquisition timestamp, max(wall_ms,last+1), atomic ledger/metadata mutation for registered weapon, smith purchase, gather/trade, trusted reserved transfer, encounter collection; preview host supplies wall-clock ms via existing ABI. Source fixture (wall-time injected) PASS; 49132967957 full integration pending. No change to monotonic physical simulation tick. Old canonical saves without acquisition tag unchanged; new imported empty map has SBACQUIRED2.",
-        "864040f: obsolete mixed-compaction decoder guard removed, source route duration conversion bounded and pause prevalidation moved before need mutation. 49133067328 queued at observation; final Native/WASM and platform gates open."
+        "864040f: obsolete mixed-compaction decoder guard removed, source route duration conversion bounded and pause prevalidation moved before need mutation. 49133067328 queued at observation; final Native/WASM and platform gates open.",
+        "49133067328 source oracle and Native/WASM step18 PASS for corrected pruned mixed smith/lot import and live acquisition stamps; all seven other jobs PASS. Supersedes 49132967957's obsolete mixed-summary guard failure.",
+        "5971f37: unavailable source resume records original failure, five-minute backoff and next decision, without ledger mutation; stale job key unchanged. Original authored paused-recipe failure and canonical replay, 49133806309 step15/18 PASS.",
+        "7f66e90: source offerUpdate compare-and-set, exact historical snapshots and idempotent receipts, ordered stock/minimum-presence, reservations and unified compaction. Optional SBOFFERHIST1; 49134116722 step15/18 PASS; Android emulator Gradle assembly failed, gate retained.",
+        "c26330e: actual authored vendor restock and alchemist goods listing decisions, admission/completion guard and pending/paused checkpoint SBOFFERHIST1/SBSOURCEWORLD4. Original scheduler and Native/WASM source-save fixtures 49134281532 step15/18 PASS, steps19–34 PASS, browser/offline and emulator pending at observation.",
+        "937dcff: source generic durable offer fixture (test-only saved vendor offer, no authored stock change), direct resale/repurchase and reserved market purchase of same modified instance; exact source ID, owner, wear/quality/level/stats, quote, balances and receipts; equip/reservation exclusions; canonical SBDURABLEMARKET1. Source JS passed after correcting test-only unequipDefinition API. 0748896 fixes mixed durable stock lookup in lot exposure validator. 49134970565: source success, Native/WASM pending, browser pending; 49135102822: source pending, Native/WASM pending, browser pending. No final platform PASS inferred."
       ],
       "tests": [
         "tests/shared-runtime/authority.cpp",
         "tests/shared-runtime/source-save-import-oracle.mjs",
         "tests/shared-runtime/source-scheduler-oracle.mjs"
       ],
-      "execution": "STATIONARY DECISION/PAUSE AND RETURN TRAVEL NATIVE-WASM PASS; MIXED PRUNED DIRECT IMPORT OLD GUARD FAIL, CORRECTED FINAL CI PENDING; LIVE ACQUISITION ORIGINAL JS PASS, FINAL NATIVE-WASM PENDING"
+      "execution": "49133067328/49133806309/49134116722/49134281532 SOURCE AND NATIVE-WASM PASS; DURABLE CANDIDATE 49134970565 pending; 49135102822 pending; FINAL PLATFORM GATES OPEN"
     },
     {
       "id": "authority:durable-transfer",
@@ -1340,7 +1345,7 @@
         "game/application/session.cpp",
         "game/persistence/session_save.cpp"
       ],
-      "wiring": "Session::open_smith and buy_smith require live starter-smith-01 interaction. One-way unique training purchases with fixed quotes, immutable instance IDs, idempotent receipts and existing wallets. No generic transfer, host buttons, encounter import or general drops. Mixed source town lots now have actual full/partial transfer and source receipt identity, but general durable transfers and source operation commits remain open. Trusted source mixed owned reserved transfer and lot-market settlement with exact operation receipt; source scheduler binding and general smith resale remain open. Mixed unpruned smith/lot chronological import and sale-funded purchase implemented e14f05f; generic durable market/resale and pruned smith history remain open. Mixed smith live compaction and pruned import candidate, expired key and acquisition stamp implementation; generic durable market/resale still open.",
+      "wiring": "Fixed starter smith and source lot trades, guarded mixed transfers, compacted receipt replay and live acquisition verified. Ordered offer snapshots and authored restock/listing verified. Generic saved durable market direct resale/repurchase and guarded reserved purchase implemented; source fixture passed, corrected integration status below. Full world/host and authored market coverage remain open.",
       "status": "PARTIAL",
       "evidence": [
         "24c199b Ledger::trade only moves lots. Source seedMerchant creates one each, buy price 3/5/4/4, no sell offer. Source and Session match four records and nine transactions including wrong price, conflicts, retry, sold out, restore and no restock. Two starting silver cannot buy.",
@@ -1349,13 +1354,17 @@
         "126a2ba Native/WASM PASS 49128203558 guarded transfer/purchase; e31b2da NPC purchase history Node PASS, integration pending.",
         "e14f05f mixed unpruned smith/lot receipt chronology and sale-funded durable purchase: isolated original JS and 49131043713 source step15 PASS; latest Native/WASM step18 pending.",
         "6db5d77: original mixed smith/lot 201→120 live receipt pruning, sold stock proof retained separately as ~, expired purchase key not replayable but may be reused for a different unsold weapon; source pruned balance conservation and reversal of retained monetary legs, unique sold candidate admission only. Isolated pinned JS and CI 49132692148 source step15 PASS; Native failed direct source final checkpoint import at authority.cpp:1414 after live compaction and canonical restore checks. Found obsolete explicit result.smith rejection in receiptSummary decoder; removed in 864040f, final candidate 49133067328 pending.",
-        "f30ee54: source player gain-only acquisition timestamp, max(wall_ms,last+1), atomic ledger/metadata mutation for registered weapon, smith purchase, gather/trade, trusted reserved transfer, encounter collection; preview host supplies wall-clock ms via existing ABI. Source fixture (wall-time injected) PASS; 49132967957 full integration pending. No change to monotonic physical simulation tick. Old canonical saves without acquisition tag unchanged; new imported empty map has SBACQUIRED2."
+        "f30ee54: source player gain-only acquisition timestamp, max(wall_ms,last+1), atomic ledger/metadata mutation for registered weapon, smith purchase, gather/trade, trusted reserved transfer, encounter collection; preview host supplies wall-clock ms via existing ABI. Source fixture (wall-time injected) PASS; 49132967957 full integration pending. No change to monotonic physical simulation tick. Old canonical saves without acquisition tag unchanged; new imported empty map has SBACQUIRED2.",
+        "49133067328 source oracle and Native/WASM step18 PASS for corrected pruned mixed smith/lot import and live acquisition stamps; all seven other jobs PASS. Supersedes 49132967957's obsolete mixed-summary guard failure.",
+        "7f66e90: source offerUpdate compare-and-set, exact historical snapshots and idempotent receipts, ordered stock/minimum-presence, reservations and unified compaction. Optional SBOFFERHIST1; 49134116722 step15/18 PASS; Android emulator Gradle assembly failed, gate retained.",
+        "c26330e: actual authored vendor restock and alchemist goods listing decisions, admission/completion guard and pending/paused checkpoint SBOFFERHIST1/SBSOURCEWORLD4. Original scheduler and Native/WASM source-save fixtures 49134281532 step15/18 PASS, steps19–34 PASS, browser/offline and emulator pending at observation.",
+        "937dcff: source generic durable offer fixture (test-only saved vendor offer, no authored stock change), direct resale/repurchase and reserved market purchase of same modified instance; exact source ID, owner, wear/quality/level/stats, quote, balances and receipts; equip/reservation exclusions; canonical SBDURABLEMARKET1. Source JS passed after correcting test-only unequipDefinition API. 0748896 fixes mixed durable stock lookup in lot exposure validator. 49134970565: source success, Native/WASM pending, browser pending; 49135102822: source pending, Native/WASM pending, browser pending. No final platform PASS inferred."
       ],
       "tests": [
         "tests/shared-runtime/source-player-profile-oracle.mjs",
         "tests/shared-runtime/authority.cpp"
       ],
-      "execution": "PINNED JS / NATIVE-WASM SESSION PASS 49116732609 (tested subset)"
+      "execution": "49133067328 mixed compaction/acquisition PASS; 49134281532 authored offers Native/WASM PASS; durable 49134970565 pending; 49135102822 pending"
     },
     {
       "id": "authority:durable-reservation",
@@ -1374,7 +1383,7 @@
         "game/application/session.hpp",
         "game/persistence/session_save.cpp"
       ],
-      "wiring": "Trusted owned unique and mixed owned/lot-market locks, logical clock/quantity, merge exclusion, guarded exact reserved operation settlement and receipt replay; actual source scheduler/market durable policy and world state remain open. Guarded live reserved recipe execution and bounded stationary NPC scheduler connected; decision/travel/peer completion remains open. Alchemist owned-input decisions and successful pause/replan/resume, mapped return corridor verified; unsupported decisions/market/peer actions remain open.",
+      "wiring": "Trusted owned unique and mixed owned/lot-market locks, logical clock/quantity, merge exclusion, guarded exact reserved operation settlement and receipt replay; actual source scheduler/market durable policy and world state remain open. Guarded live reserved recipe execution and bounded stationary NPC scheduler connected; decision/travel/peer completion remains open. Alchemist owned-input decisions and successful pause/replan/resume, mapped return corridor verified; unsupported decisions/market/peer actions remain open. Unavailable source resume/backoff verified; offer updates preserve reserved stock and generic durable market reservation settlement implemented, final corrected CI status below.",
       "status": "PARTIAL",
       "evidence": [
         "68d0b7a: no reservation representation, both equip requests accepted on the available instance; pinned JS refuses both after reservation and reload.",
@@ -1384,13 +1393,16 @@
         "f4f27e2 actual reserved production, policy denial/retry, quality, consumed input and output receipt identity: 49129775066 source and Native/WASM step18 PASS; Android preview Gradle dependency failure.",
         "1cdd0d1 actual source scheduler with projected authored stationary production/purchase handlers and generated town anchors: 49130674027 source PASS, step18 FAIL line 1270 midpoint restore; ab1c19a prevents concurrent legacy job generation in imported scheduler mode, 49130795712 source PASS, step18 pending at observation.",
         "1cbad19: original full authored-role alchemist production decision selects lexically ordered owned allocation and canonical expected snapshot, exact pause release/replan/resume, merchant stationary work/rest completion and subsequent decision. 49132033279 source and Native/WASM step18 PASS; seven other jobs PASS, browser aggregate pending.",
-        "0afe794: source-compiled alchemist market-to-bench return corridor, source 3D logical route sampling, pause at actual position, same validated corridor suffix replan, arrival and canonical checkpoint. Original JS full authored-role route fixture and 49132332279 step18 Native/WASM PASS. Android emulator Gradle assembly failed (step15); no runtime failure inferred, no gate waived."
+        "0afe794: source-compiled alchemist market-to-bench return corridor, source 3D logical route sampling, pause at actual position, same validated corridor suffix replan, arrival and canonical checkpoint. Original JS full authored-role route fixture and 49132332279 step18 Native/WASM PASS. Android emulator Gradle assembly failed (step15); no runtime failure inferred, no gate waived.",
+        "5971f37: unavailable source resume records original failure, five-minute backoff and next decision, without ledger mutation; stale job key unchanged. Original authored paused-recipe failure and canonical replay, 49133806309 step15/18 PASS.",
+        "7f66e90: source offerUpdate compare-and-set, exact historical snapshots and idempotent receipts, ordered stock/minimum-presence, reservations and unified compaction. Optional SBOFFERHIST1; 49134116722 step15/18 PASS; Android emulator Gradle assembly failed, gate retained.",
+        "937dcff: source generic durable offer fixture (test-only saved vendor offer, no authored stock change), direct resale/repurchase and reserved market purchase of same modified instance; exact source ID, owner, wear/quality/level/stats, quote, balances and receipts; equip/reservation exclusions; canonical SBDURABLEMARKET1. Source JS passed after correcting test-only unequipDefinition API. 0748896 fixes mixed durable stock lookup in lot exposure validator. 49134970565: source success, Native/WASM pending, browser pending; 49135102822: source pending, Native/WASM pending, browser pending. No final platform PASS inferred."
       ],
       "tests": [
         "tests/shared-runtime/source-player-profile-oracle.mjs",
         "tests/shared-runtime/authority.cpp"
       ],
-      "execution": "PINNED JS / NATIVE-WASM SESSION PASS 49116732609 (tested subset)"
+      "execution": "49133806309 unavailable resume PASS; 49134116722 offer CAS PASS; durable 49134970565 pending; 49135102822 pending"
     },
     {
       "id": "authority:weapon-context",
