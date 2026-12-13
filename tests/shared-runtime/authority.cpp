@@ -1132,6 +1132,25 @@ int main(int argc,char** argv) {
                     CHECK(!std::getline(source_json,source));
                     std::cout<<"PASS source JSON mixed owned reservation transfer / guarded purchase / exact operation replay\n";
                 }
+                if(std::ifstream source_json(std::string(argv[1])+"/source-production-history-json.txt");source_json.good()){
+                    std::string source;CHECK(bool(std::getline(source_json,source)));
+                    Session imported(town,42,91),replayed(town,0,0);
+                    CHECK(imported.import_source_profile_and_weapons_json(source));
+                    const auto& l=imported.ledger();const auto worker=town.economy.worker;
+                    CHECK(l.source_pruned_receipts()==81&&l.source_production_receipts().size()==120);
+                    CHECK(l.source_production_summary().at({worker,"starter:craft:starter_dried_mugwort"})==81&&l.produced(worker)==201);
+                    CHECK(l.source_production_receipts().front().key=="produce:81"&&l.source_production_receipts().back().key=="produce:200");
+                    CHECK(!l.source_record("item:1")&&l.lots().size()==1&&l.lots().at(2).quantity==201&&l.lots().at(2).quality==67&&l.source_weapon_serial()==203);
+                    const auto saved=imported.save();CHECK(saved.find("SBPRODHIST1 ")!=std::string::npos);
+                    CHECK(replayed.restore(saved)&&replayed.save()==saved&&replayed.ledger().produced(worker)==201);
+                    unsigned rejected=0;
+                    while(std::getline(source_json,source)){
+                        Session fresh(town,42,91);const auto before=fresh.save();
+                        CHECK(!fresh.import_source_profile_and_weapons_json(source)&&fresh.save()==before);++rejected;
+                    }
+                    CHECK(rejected==3);
+                    std::cout<<"PASS source JSON NPC production and compacted recipe receipt history / canonical replay\n";
+                }
                 auto target=std::find_if(town.targets.begin(),town.targets.end(),[](const auto& t){return t.identity=="starter-smith-01";});
                 CHECK(target!=town.targets.end());const auto smith=target->id;
                 {

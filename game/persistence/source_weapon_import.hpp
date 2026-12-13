@@ -75,6 +75,7 @@ struct State {
     std::set<uint32_t> storage,stock;std::vector<SourceLotOffer> lot_offers;
     std::vector<SourceLotReceipt> lot_receipts;
     std::vector<SourceLotReservation> lot_reservations;
+    uint64_t pruned=0;SourceProductionSummary production_summary;std::vector<SourceProductionReceipt> production_receipts;
 };
 inline unsigned source_lot_item(const Value* definition){
     constexpr const char* items[]={"roadside_mugwort","wave_cap_mushroom","starter_dried_mugwort",
@@ -101,13 +102,14 @@ inline bool decode(const std::string& json,State& out,Id smith_target=0,const st
     auto offers=get(e,"offers"),transactions=get(e,"transactions"),quarantine=get(e,"quarantine");
     if(!array(offers)||!array(transactions)||!array(quarantine)||quarantine->elements.size()>4096)return false;
     auto reservations=get(e,"reservations");if(reservations&&!array(reservations))return false;
-    if(auto v=get(e,"receiptSummary");v&&(!object(v)||!v->fields.empty()))return false;
+    auto summary=get(e,"receiptSummary");if(summary&&!object(summary))return false;
     auto owners=get(e,"owners"),wallets=get(e,"wallets"),records=get(e,"records"),holdings=get(e,"holdings");
     if(!array(owners)||owners->elements.empty()||owners->elements.size()>256||!array(wallets)||wallets->elements.size()!=owners->elements.size()||
        !array(records)||!array(holdings)||records->elements.size()!=holdings->elements.size()||records->elements.size()>4096)return false;
     State result;result.quarantine_flags=flags;
     result.lot_mode=std::any_of(records->elements.begin(),records->elements.end(),[](const auto& r){return is(r.get("recordType"),"lot");})||
-        std::any_of(offers->elements.begin(),offers->elements.end(),[](const auto& o){return source_lot_item(o.get("definitionId"))!=0;});
+        std::any_of(offers->elements.begin(),offers->elements.end(),[](const auto& o){return source_lot_item(o.get("definitionId"))!=0;})||
+        (summary&&!summary->fields.empty())||std::any_of(transactions->elements.begin(),transactions->elements.end(),[](const auto& t){return is(get(t.get("request"),"kind"),"produce");});
     auto raw=[&](const Value& v){return json.substr(v.begin,v.end-v.begin);};
     size_t archive_bytes=0;
     auto archive=[&](std::string entry){
@@ -129,6 +131,21 @@ inline bool decode(const std::string& json,State& out,Id smith_target=0,const st
         Id id=owner_id(owner.get("id"));
         if(!only(&owner,{"id","kind"})||!id||!owner_ids.insert(id).second||!is(owner.get("kind"),id==player_id?"player":"npc"))return false;
         if(id==smith_target&&id!=player_id)result.smith=id;
+    }
+    if(summary&&!summary->fields.empty()){
+        auto pruned=summary->get("pruned"),produced=summary->get("produced");
+        constexpr double safe=9007199254740991.;
+        if(!only(summary,{"pruned","produced"})||!num(pruned)||pruned->n<0||pruned->n>safe||std::floor(pruned->n)!=pruned->n||!object(produced))return false;
+        result.pruned=static_cast<uint64_t>(pruned->n);
+        if(result.smith)return false; // mixed compacted history not yet representable
+        for(const auto& [actor,recipes]:produced->fields){
+            const auto it=actors.find(actor);
+            if(it==actors.end()||!owner_ids.count(it->second)||!object(&recipes))return false;
+            for(const auto& [recipe,n]:recipes.fields){
+                if(!valid_source_item_id(recipe)||!num(&n)||n.n<1||n.n>safe||std::floor(n.n)!=n.n||
+                   !result.production_summary.emplace(std::make_pair(it->second,recipe),static_cast<uint64_t>(n.n)).second)return false;
+            }
+        }
     }
     auto serial=get(e,"nextSerial");
     if(!owner_ids.count(player_id)||!num(serial)||serial->n<1||serial->n>9007199254740991.||std::floor(serial->n)!=serial->n)return false;
@@ -278,6 +295,43 @@ inline bool decode(const std::string& json,State& out,Id smith_target=0,const st
         std::set<std::string> keys;
         for(const auto& tx:transactions->elements){
             auto q=tx.get("request"),r=tx.get("result"),key=get(q,"requestId"),input=get(q,"itemRecordId"),output=get(r,"recordId");
+            if(is(get(q,"kind"),"produce")){
+                SourceProductionReceipt p;
+                auto payload=get(q,"payload"),recipe=get(payload,"recipeId"),reservation=get(payload,"reservationId"),tick=get(payload,"tick"),seed=get(payload,"seed");
+                auto allocations=get(payload,"allocations"),bindings=get(payload,"inputBindings"),outputs=get(r,"outputs"),moved=get(r,"allocations");
+                auto op=get(q,"operationId"),ok=get(r,"ok");
+                constexpr double safe=9007199254740991.;
+                auto safe_time=[&](const Value* v,uint64_t& out){if(!num(v)||v->n<0||v->n>safe||std::floor(v->n)!=v->n)return false;out=static_cast<uint64_t>(v->n);return true;};
+                auto valid_id=[](const Value* v){return string(v)&&valid_source_item_id(v->text);};
+                p.actor=owner_id(get(q,"actorId"));
+                if(!only(&tx,{"request","result"})||!only(q,{"requestId","operationId","kind","actorId","payload"})||
+                   !only(payload,{"recipeId","reservationId","tick","seed","allocations","inputBindings"})||
+                   !only(r,{"ok","operationId","kind","allocations","outputs"})||!valid_id(key)||!keys.insert(key->text).second||
+                   !is(op,key->text.c_str())||!is(get(r,"operationId"),key->text.c_str())||!is(get(r,"kind"),"produce")||
+                   !ok||ok->kind!=Value::boolean||!ok->truth||!owner_ids.count(p.actor)||p.actor==player_id||!valid_id(recipe)||
+                   (reservation&&!valid_id(reservation))||!safe_time(tick,p.tick)||!safe_time(seed,p.seed)||
+                   !array(allocations)||allocations->elements.size()!=1||!array(bindings)||bindings->elements.size()!=1||
+                   !array(outputs)||outputs->elements.size()!=1||!array(moved)||moved->elements.size()!=1)return false;
+                const auto& allocation=allocations->elements[0];const auto& binding=bindings->elements[0];const auto& output_row=outputs->elements[0];const auto& consumed=moved->elements[0];
+                auto record=allocation.get("recordId"),expected=allocation.get("expected"),record_ids=output_row.get("recordIds");
+                unsigned qty,price,index;
+                if(!only(&allocation,{"recordId","source","unitPrice","expected","quantity"})||!valid_id(record)||!is(allocation.get("source"),"owned")||
+                   !integer(allocation.get("quantity"),qty,1,1)||!integer(allocation.get("unitPrice"),price,0,0)||!string(expected)||expected->text.size()>4096||
+                   !only(&binding,{"inputIndex","recordId","quantity"})||!integer(binding.get("inputIndex"),index,0,0)||!is(binding.get("recordId"),record->text.c_str())||!integer(binding.get("quantity"),qty,1,1)||
+                   !only(&consumed,{"recordId","quantity"})||!is(consumed.get("recordId"),record->text.c_str())||!integer(consumed.get("quantity"),qty,1,1)||
+                   !only(&output_row,{"definitionId","quantity","quality","recordIds"})||!(p.item=source_lot_item(output_row.get("definitionId")))||
+                   !integer(output_row.get("quantity"),qty,1,1)||!integer(output_row.get("quality"),p.quality,0,100)||
+                   !array(record_ids)||record_ids->elements.size()!=1||!valid_id(&record_ids->elements[0]))return false;
+                Value snap;unsigned quality;
+                if(!source_profile::Parser(expected->text).parse(snap)||!only(&snap,{"record","holding"})||
+                   !is(get(snap.get("record"),"id"),record->text.c_str())||!is(get(snap.get("record"),"recordType"),"lot")||
+                   !integer(get(snap.get("record"),"quality"),quality,p.quality,p.quality)||
+                   !is(get(snap.get("holding"),"itemRecordId"),record->text.c_str())||owner_id(get(snap.get("holding"),"ownerId"))!=p.actor)return false;
+                const auto input=source_lot_item(get(snap.get("record"),"definitionId"));
+                if((p.item==3||p.item==4)?input!=1:(p.item==5||p.item==6)?input!=2:true)return false;
+                p.key=key->text;p.recipe=recipe->text;if(reservation)p.reservation=reservation->text;p.input=record->text;p.expected=expected->text;p.output=record_ids->elements[0].text;
+                result.production_receipts.push_back(std::move(p));continue;
+            }
             SourceLotReceipt receipt;receipt.merchant=owner_id(get(q,"counterpartyId"));unsigned result_quantity;
             auto valid_id=[](const Value* v){return string(v)&&valid_source_item_id(v->text);};
             if(!only(&tx,{"request","result"})||

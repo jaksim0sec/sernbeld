@@ -311,3 +311,30 @@ const invalid=structuredClone(snapshot);invalid.itemEconomy.reservations[0].allo
 writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-reserved-operation-json.txt',import.meta.url),[snapshot,invalid].map(x=>JSON.stringify(x)).join('\n')+'\n');
 console.log('PASS original mixed reservation transfer / guarded purchase / exact operation retry fixtures');
 }
+
+{
+// Real source compaction retains per-recipe production counts and exact
+// recent receipts, even after the consumed input record disappears.
+const all=extendItemDefinitions({}),defs={roadside_mugwort:all.roadside_mugwort,starter_dried_mugwort:all.starter_dried_mugwort};
+const actor='npc:starter-alchemy-01',recipe='starter:craft:starter_dried_mugwort';
+const root={data:{v:1,hp:42,money:2,clock:{day:1,hour:8}},write:()=>true};
+let rt=createItemRuntime(root,()=>defs);rt.initialize();assert(rt.registerActor(actor,'npc',4));
+assert.equal(rt.createFor(actor,'roadside_mugwort',201,67)[0].id,'item:1');
+assert(rt.registerRecipe(recipe,{inputs:[{definitionId:'roadside_mugwort',quantity:1}],outputs:[{definitionId:'starter_dried_mugwort',quantity:1}],qualityPolicy:x=>x[0].record.quality,validate:()=>true}).ok);
+for(let i=0;i<201;i++){
+ const allocations=rt.planSupply({actorId:actor,selector:{definitionId:'roadside_mugwort'},quantity:1}).allocations;
+ assert(rt.commitOperation({operationId:'produce:'+i,actorId:actor,kind:'produce',payload:{recipeId:recipe,tick:480,seed:i,allocations,inputBindings:allocations.map(a=>({inputIndex:0,recordId:a.recordId,quantity:1}))}}).ok);
+}
+const history=structuredClone(root.data);
+assert.equal(history.itemEconomy.receiptSummary.pruned,81);assert.equal(history.itemEconomy.receiptSummary.produced[actor][recipe],81);
+assert.equal(history.itemEconomy.transactions.length,120);assert.equal(history.itemEconomy.transactions[0].request.requestId,'produce:81');
+assert.equal(history.itemEconomy.records.length,1);assert.equal(history.itemEconomy.records[0].quantity,201);assert.equal(history.itemEconomy.nextSerial,203);
+rt=createItemRuntime({data:structuredClone(history),write:()=>true},()=>defs);rt.initialize();
+const replay=history.itemEconomy.transactions[0];assert.deepEqual(rt.commitOperation(replay.request),replay.result);
+assert.deepEqual(rt.snapshot(),history.itemEconomy);
+const badCount=structuredClone(history);badCount.itemEconomy.receiptSummary.produced[actor][recipe]=82;
+const badRecipe=structuredClone(history);badRecipe.itemEconomy.receiptSummary.produced[actor]={'starter:unknown':81};
+const badReceipt=structuredClone(history);badReceipt.itemEconomy.transactions[0].result.outputs[0].quality=66;
+writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-production-history-json.txt',import.meta.url),[history,badCount,badRecipe,badReceipt].map(x=>JSON.stringify(x)).join('\n')+'\n');
+console.log('PASS original NPC production history / receipt compaction / vanished inputs fixtures');
+}

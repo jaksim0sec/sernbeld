@@ -81,6 +81,11 @@ struct SourceReservedResult {
  std::vector<std::pair<std::string,unsigned>> allocations;unsigned total=0;
 };
 struct SourceReservedReceipt {SourceReservedCommand command;SourceReservedResult result;};
+struct SourceProductionReceipt {
+ std::string key,recipe,reservation,input,expected,output;Id actor=0;
+ uint64_t tick=0,seed=0;unsigned item=0,quality=0;
+};
+using SourceProductionSummary=std::map<std::pair<Id,std::string>,uint64_t>;
 struct SourceSmithOffer {std::string definition;unsigned price=0;uint32_t record=0;std::string receipt;};
 struct Harvest {uint64_t ready=0,count=0;};
 struct ProductionJob {unsigned plan=0;uint64_t start=0;unsigned stage=0;};
@@ -99,6 +104,9 @@ class Ledger {
  uint64_t source_lot_pruned_=0;
  std::map<std::string,SourceLotReservation> source_lot_reservations_;
  std::vector<SourceReservedReceipt> source_reserved_receipts_;
+ SourceProductionSummary source_production_summary_;
+ std::vector<SourceProductionReceipt> source_production_receipts_;
+ bool validate_source_production_history(const EconomyConfig&,std::map<Id,uint64_t>&)const;
  bool validate_source_reserved_receipts()const;
  bool valid_source_reserved_command(const SourceReservedCommand&)const;
  bool validate_source_lot_reservations()const;
@@ -148,6 +156,12 @@ public:
  void write_source_lot_reservations(std::ostream&)const;
  const auto& source_lot_reservations()const{return source_lot_reservations_;}
  const auto& source_reserved_receipts()const{return source_reserved_receipts_;}
+ const auto& source_production_summary()const{return source_production_summary_;}
+ const auto& source_production_receipts()const{return source_production_receipts_;}
+ uint64_t source_pruned_receipts()const{return source_lot_pruned_;}
+ bool import_source_production_history(const EconomyConfig&,uint64_t,SourceProductionSummary,std::vector<SourceProductionReceipt>);
+ bool read_source_production_history(std::istream&);
+ void write_source_production_history(std::ostream&)const;
  // Trusted policy code is supplied by the caller, never by a save or host.
  using SourcePolicyGuard=std::function<bool(const SourceReservedCommand&,const Ledger&)>;
  bool commit_source_reserved(const EconomyConfig&,uint64_t now,const SourceReservedCommand&,const SourcePolicyGuard&,SourceReservedResult&);
