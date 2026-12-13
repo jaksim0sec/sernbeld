@@ -889,6 +889,34 @@ int main(int argc,char** argv) {
                     CHECK(!poor.buy_smith(player_id,0,smith,poor.ledger().smith_records()[0],3,"poor")&&poor.save()==initial);
                 }
                 town.economy.player_silver=16; // Funded differential fixture only.
+                if(std::ifstream source_json(std::string(argv[1])+"/source-smith-import-json.txt");source_json.good()){
+                    std::string source;CHECK(bool(std::getline(source_json,source)));
+                    Session imported(town,42,91),replayed(town,0,0);
+                    CHECK(imported.import_source_profile_and_weapons_json(source));
+                    CHECK(imported.ledger().weapons().size()==5&&imported.ledger().balance(player_id)==9&&imported.ledger().balance(smith)==107);
+                    const auto& stock=imported.ledger().smith_records();
+                    CHECK(stock[0]==2&&stock[1]==3&&stock[2]==4&&stock[3]==5);
+                    CHECK(imported.ledger().equipped_weapon(player_id,1)&&imported.ledger().equipped_weapon(player_id,1)->id==5);
+                    CHECK(imported.ledger().equipped_weapon(player_id,2)&&imported.ledger().equipped_weapon(player_id,2)->id==1);
+                    CHECK(imported.ledger().weapon(1)->quality==73);
+                    const auto saved=imported.save();CHECK(saved.find("SBSMITH1 ")!=std::string::npos);
+                    CHECK(replayed.restore(saved)&&replayed.save()==saved);
+                    CHECK(imported.open_smith(player_id,0,smith)&&imported.save()==saved);
+                    CHECK(imported.buy_smith(player_id,0,smith,2,3,"purchase.sword")&&imported.save()==saved);
+                    CHECK(imported.buy_smith(player_id,0,smith,5,4,"purchase.wand")&&imported.save()==saved);
+                    CHECK(!imported.buy_smith(player_id,0,smith,3,5,"purchase.wand")&&imported.save()==saved);
+                    CHECK(imported.buy_smith(player_id,0,smith,4,4,"purchase.bow")&&replayed.buy_smith(player_id,0,smith,4,4,"purchase.bow")&&imported.save()==replayed.save());
+                    CHECK(imported.ledger().balance(player_id)==5&&imported.ledger().balance(smith)==111&&imported.ledger().weapon(4)->owner==player_id);
+                    DurableWeapon extra{0,player_id,"training_wand",600,1400,1700,0,0,50,1,0};
+                    CHECK(imported.register_weapon(extra)==6&&replayed.register_weapon(extra)==6&&imported.save()==replayed.save());
+                    unsigned rejected=0;
+                    while(std::getline(source_json,source)){
+                        Session fresh(town,42,91);const auto before=fresh.save();
+                        CHECK(!fresh.import_source_profile_and_weapons_json(source)&&fresh.save()==before);++rejected;
+                    }
+                    CHECK(rejected==6);
+                    std::cout<<"PASS source JSON starter smith receipts / wallet conservation / idempotent canonical replay\n";
+                }
                 Session buyer(town,42,91);
                 const auto initial=buyer.save();
                 CHECK(!buyer.open_smith(player_id,1,smith)&&!buyer.open_smith(player_id,0,town.economy.vendor));

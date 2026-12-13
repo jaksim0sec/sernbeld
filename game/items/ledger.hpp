@@ -49,6 +49,9 @@ unsigned preferred_weapon_slot(const std::string&);
 bool wand_definition(const std::string&);
 // Source trial-definition migration, preserving the instance's other state.
 bool migrate_retired_training_weapon(DurableWeapon&);
+// Source starter-smith import evidence; existing canonical stock/receipt rows
+// remain the only live authority after the import.
+struct SourceSmithOffer {std::string definition;unsigned price=0;uint32_t record=0;std::string receipt;};
 struct Harvest {uint64_t ready=0,count=0;};
 struct ProductionJob {unsigned plan=0;uint64_t start=0;unsigned stage=0;};
 class Ledger {
@@ -87,6 +90,7 @@ public:
  uint32_t register_weapon(DurableWeapon);
  // Trusted original item:N import, only into an untouched compatible ledger.
  bool import_player_weapons(const std::vector<DurableWeapon>&,uint32_t next_serial,unsigned source_balance);
+ bool import_smith_weapons(const std::vector<DurableWeapon>&,uint32_t next_serial,unsigned source_balance,Id smith,unsigned smith_balance,const std::vector<SourceSmithOffer>&);
  bool reserve_weapons(Id actor,const std::string& key,uint64_t expires,const std::vector<uint32_t>& records);
  bool release_weapons(const std::string& key);
  unsigned release_expired_weapons(uint64_t now,unsigned limit);

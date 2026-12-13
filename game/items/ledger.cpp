@@ -136,6 +136,39 @@ bool Ledger::import_player_weapons(const std::vector<DurableWeapon>& records,uin
  }
  weapons_=std::move(draft);serial_=next_serial;revision_=static_cast<uint32_t>(records.size());return true;
 }
+bool Ledger::import_smith_weapons(const std::vector<DurableWeapon>& records,uint32_t next_serial,unsigned source_balance,Id smith,unsigned smith_balance,const std::vector<SourceSmithOffer>& source_offers){
+ if(serial_!=1||revision_||smith_||!weapons_.empty()||!lots_.empty()||!reservations_.empty()||
+    !jobs_.empty()||!wallets_.count(player_id)||!smith||wallets_.count(smith)||
+    !next_serial||next_serial==UINT32_MAX||records.size()>max_lots||source_offers.size()!=4)return false;
+ std::map<uint32_t,DurableWeapon> draft;std::set<std::pair<Id,unsigned>> occupied;uint32_t previous=0;
+ for(const auto& w:records){
+  if((w.owner!=player_id&&w.owner!=smith)||w.id<=previous||w.id>=next_serial||!valid_weapon(w)||
+     (w.slot&&!occupied.emplace(w.owner,w.slot).second))return false;
+  previous=w.id;draft.emplace(w.id,w);
+ }
+ std::array<uint32_t,4> stock{};std::array<std::string,4> receipts{};
+ std::set<uint32_t> used_records;std::set<std::string> used_requests;unsigned spent=0,sold=0;
+ for(unsigned i=0;i<stock.size();++i){
+  const auto& expected=offers[i];
+  const auto it=std::find_if(source_offers.begin(),source_offers.end(),[&](const auto& o){return o.definition==expected.definition;});
+  if(it==source_offers.end()||it->price!=expected.price||!used_records.insert(it->record).second)return false;
+  auto record=draft.find(it->record);if(record==draft.end())return false;
+  const auto& w=record->second;const bool bought=!it->receipt.empty();
+  // Keep SBSMITH1's existing pristine stock contract, including purchased
+  // stock records. A modified purchased record requires a later migration
+  // of that canonical contract, not a weakened restore validator.
+  if(w.definition!=expected.definition||w.power!=expected.power||w.rate!=expected.rate||w.reach!=expected.reach||
+     w.quality!=50||w.grade||w.level!=1||w.wear||w.owner!=(bought?player_id:smith)||(!bought&&w.slot))return false;
+  if(bought){if(!operation_id(it->receipt)||!used_requests.insert(it->receipt).second)return false;spent+=it->price;++sold;}
+  stock[i]=it->record;receipts[i]=it->receipt;
+ }
+ for(const auto& entry:draft)if(entry.second.owner==smith&&!used_records.count(entry.first))return false;
+ if(balance(player_id)<spent||source_balance!=balance(player_id)-spent||smith_balance!=smith_capital+spent)return false;
+ Ledger next=*this;next.wallets_[player_id]=source_balance;next.wallets_.emplace(smith,smith_balance);
+ next.smith_=smith;next.stock_ids_=stock;next.receipts_=std::move(receipts);next.weapons_=std::move(draft);
+ next.serial_=next_serial;next.revision_=static_cast<uint32_t>(records.size())+sold;
+ *this=std::move(next);return true;
+}
 bool Ledger::open_smith(Id smith){
  if(smith_)return smith_==smith;
  if(!smith||wallets_.count(smith)||!wallets_.count(player_id))return false;

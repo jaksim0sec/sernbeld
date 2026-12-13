@@ -103,8 +103,15 @@ bool Session::import_source_profile_json(const std::string& data){
 }
 bool Session::import_source_weapons_json(const std::string& data){
     if(data.size()>max_save_bytes||tick_||!scene_.economy.persistent()||encounter_.player_start||!dodge_.pristine()||reaction_.active())return false;
+    Id smith=0;
+    if(scene_.economy.enabled())for(const auto& target:scene_.targets)if(target.identity=="starter-smith-01"){
+        if(smith)return false;
+        smith=target.id;
+    }
     source_weapons::State s;
-    return source_weapons::decode(data,s)&&ledger_.import_player_weapons(s.weapons,s.serial,s.balance);
+    if(!source_weapons::decode(data,s,smith))return false;
+    if(s.smith)return ledger_.import_smith_weapons(s.weapons,s.serial,s.balance,s.smith,s.smith_balance,s.offers);
+    return ledger_.import_player_weapons(s.weapons,s.serial,s.balance);
 }
 bool Session::import_source_profile_and_weapons_json(const std::string& data){
     const auto old_vitals=vitals_;auto old_movement=movement_;

@@ -36,8 +36,11 @@ inline bool record_id(const Value* v,uint32_t& out){
     }
     out=static_cast<uint32_t>(n);return true;
 }
-struct State {unsigned balance=0;uint32_t serial=0;std::vector<DurableWeapon> weapons;};
-inline bool decode(const std::string& json,State& out){
+struct State {
+    unsigned balance=0,smith_balance=0;uint32_t serial=0;Id smith=0;
+    std::vector<DurableWeapon> weapons;std::vector<SourceSmithOffer> offers;
+};
+inline bool decode(const std::string& json,State& out,Id smith_target=0){
     Value root;if(!source_profile::Parser(json).parse(root))return false;
     unsigned version=0;
     if(root.get("v")&&(!integer(root.get("v"),version)||version!=1))return false;
@@ -50,35 +53,51 @@ inline bool decode(const std::string& json,State& out){
     auto e=root.get("itemEconomy");
     if(!only(e,{"version","nextSerial","owners","records","holdings","wallets","offers","transactions","quarantine","reservations","receiptSummary"})||
         !integer(get(e,"version"),version)||version!=1)return false;
-    // No lossy filtering: an economy with unsupported receipts, market,
-    // reservations, non-player owners, lots or quarantine is refused.
-    for(const char* key:{"offers","transactions","quarantine"}){
-        auto v=get(e,key);if(!array(v)||!v->elements.empty())return false;
-    }
+    // No lossy filtering of unsupported market/production/reservation or
+    // quarantine state. Only the actual starter smith subset is represented.
+    auto offers=get(e,"offers"),transactions=get(e,"transactions"),quarantine=get(e,"quarantine");
+    if(!array(offers)||!array(transactions)||!array(quarantine)||!quarantine->elements.empty())return false;
     if(auto v=get(e,"reservations");v&&(!array(v)||!v->elements.empty()))return false;
     if(auto v=get(e,"receiptSummary");v&&(!object(v)||!v->fields.empty()))return false;
     auto owners=get(e,"owners"),wallets=get(e,"wallets"),records=get(e,"records"),holdings=get(e,"holdings");
-    if(!array(owners)||owners->elements.size()!=1||!array(wallets)||wallets->elements.size()!=1||
+    if(!array(owners)||owners->elements.empty()||owners->elements.size()>2||!array(wallets)||wallets->elements.size()!=owners->elements.size()||
        !array(records)||!array(holdings)||records->elements.size()!=holdings->elements.size()||records->elements.size()>4096)return false;
-    auto owner=&owners->elements[0],wallet=&wallets->elements[0];State result;unsigned serial=0;
-    if(!only(owner,{"id","kind"})||!is(get(owner,"id"),"player:local")||!is(get(owner,"kind"),"player")||
-       !only(wallet,{"ownerId","currencyId","balance"})||!is(get(wallet,"ownerId"),"player:local")||
-       !is(get(wallet,"currencyId"),"silver")||!integer(get(wallet,"balance"),result.balance,0,1000000)||
-       !integer(get(e,"nextSerial"),serial,1,UINT32_MAX-1))return false;
+    State result;unsigned serial=0;std::set<Id> owner_ids;
+    auto owner_id=[&](const Value* v)->Id{
+        if(is(v,"player:local"))return player_id;
+        if(smith_target&&is(v,"npc:starter-smith-01"))return smith_target;
+        return 0;
+    };
+    for(const auto& owner:owners->elements){
+        Id id=owner_id(owner.get("id"));
+        if(!only(&owner,{"id","kind"})||!id||!owner_ids.insert(id).second||!is(owner.get("kind"),id==player_id?"player":"npc"))return false;
+        if(id!=player_id)result.smith=id;
+    }
+    if(!owner_ids.count(player_id)||!integer(get(e,"nextSerial"),serial,1,UINT32_MAX-1))return false;
     result.serial=serial;
-    std::map<uint32_t,unsigned> slots;
+    std::set<Id> wallet_ids;
+    for(const auto& wallet:wallets->elements){
+        const Id id=owner_id(wallet.get("ownerId"));unsigned amount;
+        if(!only(&wallet,{"ownerId","currencyId","balance"})||!owner_ids.count(id)||!wallet_ids.insert(id).second||
+           !is(wallet.get("currencyId"),"silver")||!integer(wallet.get("balance"),amount,0,1000000))return false;
+        if(id==player_id)result.balance=amount;else result.smith_balance=amount;
+    }
+    if(!result.smith&&(!offers->elements.empty()||!transactions->elements.empty()))return false;
+    if(result.smith&&(offers->elements.size()!=4||transactions->elements.size()>4))return false;
+    std::map<uint32_t,std::pair<Id,unsigned>> slots;
     for(const auto& h:holdings->elements){
         auto l=h.get("location");uint32_t id;unsigned slot=0;
+        const Id owner=owner_id(h.get("ownerId"));
         if(!only(&h,{"itemRecordId","ownerId","location"})||!record_id(h.get("itemRecordId"),id)||
-           !is(h.get("ownerId"),"player:local")||!is(get(l,"holderId"),"player:local"))return false;
+           !owner_ids.count(owner)||owner_id(get(l,"holderId"))!=owner)return false;
         if(is(get(l,"kind"),"inventory")){if(!only(l,{"kind","holderId"}))return false;}
         else if(is(get(l,"kind"),"equipped")){
-            if(!only(l,{"kind","holderId","slotId"}))return false;
+            if(owner!=player_id||!only(l,{"kind","holderId","slotId"}))return false;
             if(is(get(l,"slotId"),"right"))slot=1;else if(is(get(l,"slotId"),"left"))slot=2;else return false;
         }else return false;
-        if(!slots.emplace(id,slot).second)return false;
+        if(!slots.emplace(id,std::make_pair(owner,slot)).second)return false;
     }
-    uint32_t previous=0;std::set<unsigned> equipped;
+    uint32_t previous=0;std::set<std::pair<Id,unsigned>> equipped;
     for(const auto& r:records->elements){
         DurableWeapon w;auto definition=r.get("definitionId"),stats=r.get("stats"),grade=r.get("grade"),traits=r.get("traits");
         if(!only(&r,{"id","definitionId","recordType","usageType","quality","level","grade","wear","stats","traits","legacyState"})||
@@ -86,9 +105,10 @@ inline bool decode(const std::string& json,State& out){
            !is(r.get("recordType"),"unique")||!is(r.get("usageType"),"long_use")||!array(traits)||!traits->elements.empty()||
            !integer(r.get("quality"),w.quality,0,100)||!integer(r.get("wear"),w.wear,0,100)||!integer(r.get("level"),w.level,1))return false;
         if(auto legacy=r.get("legacyState");legacy&&(!object(legacy)||!legacy->fields.empty()))return false;
-        w.definition=definition->text;w.owner=player_id;
+        w.definition=definition->text;
         auto slot=slots.find(w.id);if(slot==slots.end())return false;
-        w.slot=slot->second;if(w.slot&&!equipped.insert(w.slot).second)return false;
+        w.owner=slot->second.first;w.slot=slot->second.second;
+        if(w.slot&&!equipped.emplace(w.owner,w.slot).second)return false;
         if(!migrate_retired_training_weapon(w)){
             constexpr const char* grades[]={"low","normal","high","rare","heroic","legendary"};
             unsigned k=0;while(k<6&&!is(grade,grades[k]))++k;if(k==6)return false;w.grade=k;
@@ -97,6 +117,39 @@ inline bool decode(const std::string& json,State& out){
         }
         if(!preferred_weapon_slot(w.definition))return false;
         previous=w.id;result.weapons.push_back(std::move(w));
+    }
+    if(result.smith){
+        std::set<std::string> definitions;
+        for(const auto& raw:offers->elements){
+            SourceSmithOffer o;auto d=raw.get("definitionId"),stock=raw.get("stockRecordIds"),sell=raw.get("customerSellPrice");
+            unsigned minimum=0;
+            if(!only(&raw,{"merchantId","definitionId","customerBuyPrice","customerSellPrice","stockRecordIds","minimumQuality"})||
+               !is(raw.get("merchantId"),"npc:starter-smith-01")||!string(d)||!definitions.insert(d->text).second||
+               !integer(raw.get("customerBuyPrice"),o.price,1,1000000)||!sell||sell->kind!=Value::null_value||
+               !array(stock)||stock->elements.size()>1)return false;
+            if(auto v=raw.get("minimumQuality");v&&(!integer(v,minimum)||minimum))return false;
+            o.definition=d->text;
+            if(!stock->elements.empty()&&!record_id(&stock->elements[0],o.record))return false;
+            result.offers.push_back(std::move(o));
+        }
+        for(const auto& transaction:transactions->elements){
+            auto q=transaction.get("request"),r=transaction.get("result");unsigned quantity,price,total;uint32_t id,result_id;
+            auto request=get(q,"requestId"),ok=get(r,"ok");
+            if(!only(&transaction,{"request","result"})||
+               !only(q,{"requestId","actorId","counterpartyId","action","itemRecordId","quantity","expectedUnitPrice"})||
+               !only(r,{"ok","recordId","quantity","total"})||!string(request)||request->text.empty()||
+               !is(get(q,"actorId"),"player:local")||!is(get(q,"counterpartyId"),"npc:starter-smith-01")||!is(get(q,"action"),"buy")||
+               !record_id(get(q,"itemRecordId"),id)||!integer(get(q,"quantity"),quantity,1,1)||
+               !integer(get(q,"expectedUnitPrice"),price,1,1000000)||!ok||ok->kind!=Value::boolean||!ok->truth||
+               !record_id(get(r,"recordId"),result_id)||id!=result_id||!integer(get(r,"quantity"),quantity,1,1)||
+               !integer(get(r,"total"),total)||total!=price)return false;
+            auto w=std::find_if(result.weapons.begin(),result.weapons.end(),[&](const auto& x){return x.id==id;});
+            if(w==result.weapons.end()||w->owner!=player_id)return false;
+            auto o=std::find_if(result.offers.begin(),result.offers.end(),[&](const auto& x){return x.definition==w->definition;});
+            if(o==result.offers.end()||o->record||o->price!=price||!o->receipt.empty())return false;
+            o->record=id;o->receipt=request->text;
+        }
+        for(const auto& o:result.offers)if(!o.record)return false;
     }
     out=std::move(result);return true;
 }

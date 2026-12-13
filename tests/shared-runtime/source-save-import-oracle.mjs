@@ -70,3 +70,34 @@ const withReserve=structuredClone(snapshot);withReserve.itemEconomy.reservations
 writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-weapon-import-json.txt',import.meta.url),[snapshot,retired,withReceipt,withQuarantine,withDemo,withMoney,withAlias,withTraits,withReserve].map(x=>JSON.stringify(x)).join('\n')+'\n');
 console.log('PASS original acquired/equipped durable JSON source fixtures');
 }
+
+{
+// Actual original starter smith receipt/stock snapshot, including an
+// acquired player item before smith seeding (nontrivial record IDs).
+const defs=extendItemDefinitions(createTrainingDefinitions()),root={data:{money:16},write:()=>true};
+let rt=createItemRuntime(root,()=>defs);rt.initialize();
+const [prior]=rt.createFor(rt.player,'training_bow',1,73);
+assert.equal(prior.id,'item:1');assert(rt.equip(rt.player,prior.id,'left').ok);
+const smith='npc:starter-smith-01';assert(rt.seedMerchant(smith,'smith'));
+const offers=rt.merchantOffers(smith);
+const buy=(definition,key)=>{
+ const offer=offers.find(o=>o.definitionId===definition);
+ return {requestId:key,actorId:rt.player,counterpartyId:smith,action:'buy',itemRecordId:offer.stockRecordIds[0],quantity:1,expectedUnitPrice:offer.customerBuyPrice};
+};
+const sword=buy('training_sword','purchase.sword'),wand=buy('training_wand','purchase.wand');
+assert.equal(sword.itemRecordId,'item:2');assert.equal(wand.itemRecordId,'item:5');
+assert(rt.trade(sword).ok);assert(rt.trade(wand).ok);assert(rt.equip(rt.player,wand.itemRecordId,'right').ok);
+const snapshot={v:1,hp:42,vitals:{mana:15,maxMana:30},itemEconomy:rt.snapshot()};
+assert.equal(rt.balance(),9);assert.equal(rt.balance(smith),107);
+root.data=structuredClone(root.data);rt=createItemRuntime(root,()=>defs);rt.initialize();
+assert(rt.trade(sword).ok);assert(rt.trade(wand).ok);assert.deepEqual(rt.snapshot(),snapshot.itemEconomy);
+assert(rt.seedMerchant(smith,'smith'));assert.deepEqual(rt.snapshot(),snapshot.itemEconomy);
+const badTotal=structuredClone(snapshot);badTotal.itemEconomy.transactions[0].result.total=4;
+const badStock=structuredClone(snapshot);badStock.itemEconomy.offers.find(o=>o.definitionId==='training_wand').stockRecordIds=['item:5'];
+const badWallet=structuredClone(snapshot);badWallet.itemEconomy.wallets.find(w=>w.ownerId===rt.player).balance=10;
+const badReceipt=structuredClone(snapshot);badReceipt.itemEconomy.transactions[1].request.requestId=sword.requestId;
+const modifiedSold=structuredClone(snapshot);modifiedSold.itemEconomy.records.find(r=>r.id===wand.itemRecordId).wear=3;
+const missingOffer=structuredClone(snapshot);missingOffer.itemEconomy.offers.pop();
+writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-smith-import-json.txt',import.meta.url),[snapshot,badTotal,badStock,badWallet,badReceipt,modifiedSold,missingOffer].map(x=>JSON.stringify(x)).join('\n')+'\n');
+console.log('PASS original starter smith JSON receipts and idempotent replay fixtures');
+}
