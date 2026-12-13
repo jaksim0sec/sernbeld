@@ -114,6 +114,16 @@ constexpr TrainingOffer offers[]={
  {"training_bow",4,600,1400,2100},{"training_wand",4,600,1400,1700}
 };
 constexpr unsigned smith_capital=100;
+bool pristine_smith_instance(const DurableWeapon& w,const TrainingOffer& offer){
+ return w.power==offer.power&&w.rate==offer.rate&&w.reach==offer.reach&&w.quality==50&&
+        w.grade==0&&w.level==1&&w.wear==0;
+}
+bool valid_smith_instance(const DurableWeapon& w,const TrainingOffer& offer,Id smith,bool sold){
+ // Receipt identity, definition, ownership and price remain invariant.
+ // Only unsold stock must still equal the original authored instance.
+ return valid_weapon(w)&&w.definition==offer.definition&&w.owner==(sold?player_id:smith)&&
+        (sold||(!w.slot&&pristine_smith_instance(w,offer)));
+}
 }
 bool migrate_retired_training_weapon(DurableWeapon& w){
  constexpr const char* retired[]={"apprentice_sword","trial_greatsword","trial_bow","trial_wand"};
@@ -154,11 +164,7 @@ bool Ledger::import_smith_weapons(const std::vector<DurableWeapon>& records,uint
   if(it==source_offers.end()||it->price!=expected.price||!used_records.insert(it->record).second)return false;
   auto record=draft.find(it->record);if(record==draft.end())return false;
   const auto& w=record->second;const bool bought=!it->receipt.empty();
-  // Keep SBSMITH1's existing pristine stock contract, including purchased
-  // stock records. A modified purchased record requires a later migration
-  // of that canonical contract, not a weakened restore validator.
-  if(w.definition!=expected.definition||w.power!=expected.power||w.rate!=expected.rate||w.reach!=expected.reach||
-     w.quality!=50||w.grade||w.level!=1||w.wear||w.owner!=(bought?player_id:smith)||(!bought&&w.slot))return false;
+  if(!valid_smith_instance(w,expected,smith,bought))return false;
   if(bought){if(!operation_id(it->receipt)||!used_requests.insert(it->receipt).second)return false;spent+=it->price;++sold;}
   stock[i]=it->record;receipts[i]=it->receipt;
  }
@@ -213,7 +219,12 @@ bool Ledger::read_smith(std::istream& in,Id smith){
 void Ledger::write_weapons(std::ostream& out)const{
  if(weapons_.empty())return;
  if(smith_){
-  out<<"SBSMITH1 "<<smith_<<"\n";
+  // Old pristine receipts retain byte-identical SBSMITH1. SBSMITH2 is
+  // emitted only for a sold record whose current instance has changed.
+  bool modified=false;
+  for(unsigned i=0;i<stock_ids_.size();++i)
+   if(!receipts_[i].empty()&&!pristine_smith_instance(weapons_.at(stock_ids_[i]),offers[i]))modified=true;
+  out<<(modified?"SBSMITH2 ":"SBSMITH1 ")<<smith_<<"\n";
   for(unsigned i=0;i<stock_ids_.size();++i)
    out<<stock_ids_[i]<<" "<<(receipts_[i].empty()?"-":receipts_[i])<<"\n";
  }
@@ -439,8 +450,7 @@ bool Ledger::read(std::istream& in,const EconomyConfig& c,uint64_t tick){
   for(unsigned i=0;i<stock_ids_.size();++i){
    const auto* w=weapon(stock_ids_[i]);const auto& o=offers[i];
    const bool sold=!receipts_[i].empty();
-   if(!w||w->definition!=o.definition||w->power!=o.power||w->rate!=o.rate||w->reach!=o.reach||
-      w->quality!=50||w->grade||w->level!=1||w->wear||w->owner!=(sold?player_id:smith_)||(!sold&&w->slot))return false;
+   if(!w||!valid_smith_instance(*w,o,smith_,sold))return false;
    if(sold)smith_balance+=o.price;
   }
   d.smith_=smith_;d.stock_ids_=stock_ids_;d.receipts_=receipts_;

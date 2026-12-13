@@ -170,7 +170,7 @@ bool Session::restore(const std::string& data) {
         if(economy_save){
             in>>std::ws;const auto pos=in.tellg();std::string tag;
             if(!(in>>tag))return false;
-            if(tag=="SBSMITH1"){
+            if(tag=="SBSMITH1"||tag=="SBSMITH2"){
                 Id smith;if(!(in>>smith)||!scene_.economy.enabled())return false;
                 bool found=false;
                 for(const auto& t:scene_.targets)if(t.id==smith&&t.identity=="starter-smith-01")found=true;

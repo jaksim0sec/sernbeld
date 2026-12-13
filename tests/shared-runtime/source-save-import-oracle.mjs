@@ -96,8 +96,18 @@ const badTotal=structuredClone(snapshot);badTotal.itemEconomy.transactions[0].re
 const badStock=structuredClone(snapshot);badStock.itemEconomy.offers.find(o=>o.definitionId==='training_wand').stockRecordIds=['item:5'];
 const badWallet=structuredClone(snapshot);badWallet.itemEconomy.wallets.find(w=>w.ownerId===rt.player).balance=10;
 const badReceipt=structuredClone(snapshot);badReceipt.itemEconomy.transactions[1].request.requestId=sword.requestId;
-const modifiedSold=structuredClone(snapshot);modifiedSold.itemEconomy.records.find(r=>r.id===wand.itemRecordId).wear=3;
+const modifiedSold=structuredClone(snapshot);
+Object.assign(modifiedSold.itemEconomy.records.find(r=>r.id===wand.itemRecordId),{
+ wear:99,level:4,grade:'rare',quality:82,stats:{dmg:8.25,rate:1.125,reach:1.85}
+});
+const changedRoot={data:structuredClone(modifiedSold),write:()=>true};
+const changed=createItemRuntime(changedRoot,()=>defs);changed.initialize();
+assert(changed.trade(wand).ok);assert(changed.trade(sword).ok);
+assert.deepEqual(changed.snapshot(),modifiedSold.itemEconomy);
+assert.equal(changed.equipped('right').wear,99);
+assert.equal(changed.balance(),9);assert.equal(changed.balance(smith),107);
+const badUnsold=structuredClone(snapshot);badUnsold.itemEconomy.records.find(r=>r.id==='item:3').wear=3;
 const missingOffer=structuredClone(snapshot);missingOffer.itemEconomy.offers.pop();
-writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-smith-import-json.txt',import.meta.url),[snapshot,badTotal,badStock,badWallet,badReceipt,modifiedSold,missingOffer].map(x=>JSON.stringify(x)).join('\n')+'\n');
+writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-smith-import-json.txt',import.meta.url),[snapshot,modifiedSold,badTotal,badStock,badWallet,badReceipt,badUnsold,missingOffer].map(x=>JSON.stringify(x)).join('\n')+'\n');
 console.log('PASS original starter smith JSON receipts and idempotent replay fixtures');
 }
