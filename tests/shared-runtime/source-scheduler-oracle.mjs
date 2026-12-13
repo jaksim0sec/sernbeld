@@ -140,3 +140,24 @@ console.log('PASS original full authored role production decision / pause and re
  writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-scheduler-travel-json.txt',import.meta.url),[started,paused,bad].map(x=>JSON.stringify(x)).join('\n')+'\n');
  console.log('PASS original authored return route / moving pause and replan / arrival');
 }
+
+{
+ const {root,items}=make();assert(items.registerActor(actor(worker),'npc',4));
+ root.data.npcStates[worker]=npc(work);items.createFor(actor(worker),'roadside_mugwort',1,73);
+ const s=scheduler(root,{[worker]:true});assert(s.advanceTo(at).ok);
+ const running=root.data.livingWorld.scheduler[0];assert.equal(running.actionId,'starter_craft_produce');
+ assert(s.advanceTo(at+2).ok);assert(s.pause(worker,running.id).ok);
+ // The owned output makes the original recipe ineligible on re-plan.
+ items.createFor(actor(worker),'starter_dried_mugwort',1,73);
+ root.data.clock.hour=9+2/60;
+ const checkpoint=structuredClone(root.data);
+ const result=s.resume(worker,running.id);
+ assert.deepEqual(result,{ok:true,resumed:false,reason:'unavailable'});
+ const n=root.data.npcStates[worker],j=root.data.livingWorld.scheduler[0];
+ assert.deepEqual(n.lastActionResult,{id:running.id,actionId:running.actionId,tick:at+2,ok:false,reason:'unavailable'});
+ assert.equal(n.actionBackoff[running.actionId],at+7);assert.equal(j.status,'decision');
+ assert.equal(j.id,'npcjob:3');assert.equal(j.dueTick,at+3);
+ assert.equal(items.snapshot().reservations.length,0);
+ writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-scheduler-failed-resume-json.txt',import.meta.url),JSON.stringify(checkpoint)+'\n');
+ console.log('PASS original unavailable resume / exact failure / action backoff / next decision');
+}

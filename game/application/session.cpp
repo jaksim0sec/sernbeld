@@ -256,20 +256,35 @@ bool Session::pause_source_npc(Id actor,const std::string& key){
  j.remaining=j.due-at;j.paused_at=at;j.due=0;
  return true;
 }
-bool Session::resume_source_npc(Id actor,const std::string& key){
+bool Session::resume_source_npc(Id actor,const std::string& key,bool* resumed){
+ if(resumed)*resumed=false;
  if(!source_scheduler_||source_scheduler_->world_tick!=source_game_minute())return false;
  auto& w=*source_scheduler_;auto i=w.jobs.find(actor);if(i==w.jobs.end())return false;
  auto& j=i->second;const auto at=w.world_tick;
- if(j.key!=key||!j.remaining||at>9007199254740991ULL-j.remaining)return false;
+ if(j.key!=key||!j.remaining||at>9007199254740991ULL-std::max<uint64_t>(5,j.remaining)||w.next_serial>=9007199254740991ULL)return false;
  auto next=j;const auto elapsed=at-j.need_tick;
  next.duty=std::clamp(j.duty+.13*elapsed,0.,100.);next.fatigue=std::clamp(j.fatigue+.09*elapsed,0.,100.);next.need_tick=at;
  const auto due=at+j.remaining;
- if(j.kind==1){
-  if(!reserve_source_production(next,key,at,due))return false;
- }else if(j.kind==5){
-  if(!start_source_travel(next,key,at))return false;
- }else if((j.kind!=3&&j.kind!=4)||!source_vendor_at_market(j,at,j.kind==3))return false;
+ const bool backed_off=j.backoff>at&&j.last_action==j.action;
+ bool eligible=false;
+ if(!backed_off){
+  if(j.kind==1)eligible=reserve_source_production(next,key,at,due);
+  else if(j.kind==5)eligible=start_source_travel(next,key,at);
+  else if(j.kind==3||j.kind==4)eligible=source_vendor_at_market(j,at,j.kind==3);
+ }
+ if(!eligible){
+  // Source resume removes the paused action, records its failure, backs
+  // off that action and allocates a fresh decision on the next minute.
+  next.last_key=j.key;next.last_action=j.action;next.last_tick=at;next.last_ok=false;
+  next.last_reason="unavailable";next.backoff=at+5;
+  next.kind=0;next.key="npcjob:"+std::to_string(w.next_serial++);next.start=0;next.due=at+1;
+  next.remaining=0;next.paused_at=0;next.resumed=false;next.route.clear();next.route_length=0;
+  next.action.clear();next.place.clear();next.recipe_or_policy.clear();next.input.clear();next.expected.clear();
+  next.produce_seed=0;next.merchant=0;next.price=0;j=std::move(next);
+  return true;
+ }
  if(j.kind!=5)next.due=due;next.remaining=0;next.paused_at=0;next.resumed=true;j=std::move(next);
+ if(resumed)*resumed=true;
  return true;
 }
 void Session::source_scheduler_tick(){

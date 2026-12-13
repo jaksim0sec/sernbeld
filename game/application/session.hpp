@@ -102,7 +102,8 @@ public:
     const auto& source_scheduler()const{return source_scheduler_;}
     // Trusted scheduler controls; exact job identity and source logical time.
     bool pause_source_npc(Id,const std::string&);
-    bool resume_source_npc(Id,const std::string&);
+    // True means the resume request was processed; resumed distinguishes a new running job from the source unavailable transition.
+    bool resume_source_npc(Id,const std::string&,bool* resumed=nullptr);
     Revision revision() const {return revision_;}
     const Entity* find(Id id) const {return entities_.find(id);}
     std::vector<Entity> changes(Revision after) const {return entities_.changes(after);}

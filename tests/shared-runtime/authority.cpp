@@ -1368,6 +1368,22 @@ int main(int argc,char** argv) {
                     CHECK(!std::getline(source_json,source));
                     std::cout<<"PASS source JSON authored return travel / pause replan / logical arrival and replay\n";
                 }
+                if(std::ifstream source_json(std::string(argv[1])+"/source-scheduler-failed-resume-json.txt");source_json.good()){
+                    std::string source;CHECK(bool(std::getline(source_json,source)));
+                    Session s(town,42,91),again(town,0,0);const auto worker=town.economy.worker;
+                    CHECK(s.import_source_profile_and_weapons_json(source));
+                    const auto saved=s.save();CHECK(again.restore(saved)&&again.save()==saved);
+                    bool resumed=true;
+                    CHECK(!s.resume_source_npc(worker,"npcjob:wrong",&resumed)&&!resumed&&s.save()==saved);
+                    CHECK(s.resume_source_npc(worker,"npcjob:2",&resumed)&&!resumed);
+                    CHECK(again.resume_source_npc(worker,"npcjob:2",&resumed)&&!resumed&&again.save()==s.save());
+                    const auto& j=s.source_scheduler()->jobs.at(worker);
+                    CHECK(j.kind==0&&j.key=="npcjob:3"&&j.due==1983&&j.last_key=="npcjob:2"&&!j.last_ok&&j.last_reason=="unavailable"&&j.backoff==1987);
+                    CHECK(s.ledger().source_lot_reservations().empty()&&s.ledger().quantity(worker,1)==1&&s.ledger().quantity(worker,3)==1);
+                    CHECK(again.restore(s.save())&&again.save()==s.save());
+                    CHECK(!std::getline(source_json,source));
+                    std::cout<<"PASS source JSON unavailable NPC resume / action backoff / exact decision replay\n";
+                }
                 if(std::ifstream source_json(std::string(argv[1])+"/source-mixed-smith-json.txt");source_json.good()){
                     std::string source;CHECK(bool(std::getline(source_json,source)));
                     Session imported(town,42,91),replayed(town,0,0);
