@@ -132,10 +132,7 @@ bool EncounterState::read(std::istream& in,const EncounterDefinition& d,std::uin
     if(!(in>>tag>>next.health>>next.player_start>>next.player_resolved>>next.paid_mana>>
          next.enemy_start>>next.enemy_resolved>>next.enemy_ready>>next.collected)||
        (tag!="SBENCOUNTER1"&&tag!="SBENCOUNTER2"&&tag!="SBENCOUNTER3")||
-       next.health<0||next.health>d.health||(!next.health&&next.enemy_start)||
-       (next.collected&&next.health)||(!next.player_start&&next.paid_mana)||
-       !valid_phase(next.enemy_start,next.enemy_resolved,tick,d.contact,d.duration)||
-       (next.enemy_ready>tick&&next.enemy_ready-tick>std::max(d.opening,d.cooldown)))return false;
+       !next.EncounterEnemyState::valid(d,tick)||(!next.player_start&&next.paid_mana))return false;
     const bool configured=tag!="SBENCOUNTER1";
     if(configured){
         auto& cfg=next.config;
@@ -242,6 +239,7 @@ void Session::begin_aim_stage(AimInput input,unsigned stage){
     a.stage=stage;a.set_direction(input.x,input.y,input.z);a.begin_glide(0,0);a.clear_mark();
     const auto& skill=encounter_.plan.stages[stage];const bool targeted=skill.fragment==thunder_fragment;
     const bool melee=skill.fragment==1||skill.fragment==nova_fragment;
+    a.nova_ground=skill.fragment==nova_fragment;a.nova_ground_ready=false;a.nova_ground_mm=0;
     const Id preferred=a.target;a.target=0;cast_target_=0;
     const auto origin=point(*p,skill.fragment==1?1.32:.9);const double reach=encounter_.weapon.reach/1000.;
     const double range=targeted?14.:reach+3.2;
@@ -489,6 +487,11 @@ void Session::encounter_tick(){
            movement_.mantle.source||movement_.climb.source){
             cancel_cast_after_release();
         }else{
+            // Original gesture update fixes castGround on its first sample.
+            if(aim_.active&&aim_.nova_ground&&!aim_.nova_ground_ready){
+                aim_.nova_ground_mm=std::lround(terrain_at(scene_,player->x/1000.,player->z/1000.).height*1000);
+                aim_.nova_ground_ready=true;
+            }
             if(aim_.active&&aim_.ground_pending&&elapsed>=c.plan.stages[aim_.stage].cue)
                 aim_.dispatch_ground_cue();
             const unsigned released_before=c.released_mask;
@@ -506,8 +509,10 @@ void Session::encounter_tick(){
                     if(aim_.active&&s.fragment!=1){
                         const double m=authored_mana_scale(s.mana);CombatPoint origin{};double radius=0;
                         if(s.fragment==nova_fragment){
-                            const auto& dir=aim_.direction;const auto n=std::hypot(double(dir.x),double(dir.z));
-                            origin=point(*player,.83);if(n>1e-6){origin[0]+=.1*dir.x/n;origin[2]+=.1*dir.z/n;}radius=1.6+1.4*m;
+                            const auto& dir=aim_.direction;
+                            const double ground=aim_.nova_ground_ready?aim_.nova_ground_mm/1000.:player->y/1000.;
+                            origin=nova_contact_origin(point(*player),ground,{double(dir.x),double(dir.y),double(dir.z)});
+                            radius=1.6+1.4*m;
                         }else if(s.fragment==thunder_fragment&&aim_.ground_mark){origin={aim_.mark_x/1000.,aim_.mark_y/1000.,aim_.mark_z/1000.};radius=1.2+m;}
                         if(radius>0){c.released_mask|=1u<<stage;for(const auto& h:area_contacts(origin,radius,1.1,bodies,scene_ray(scene_),{},-1,AreaContactMode::source_multiple))hit_ids.push_back(h.id);}
                     }else if(aim_.active&&c.weapon.reach>0){

@@ -2238,6 +2238,18 @@ int main(int argc,char** argv) {
         std::cout<<"PASS source encounter / paid action / defeat / canonical drop pickup / exact replay\n";
     }
     {
+        std::ifstream nova(std::string(argv[1])+"/nova-anchor-vectors.txt");
+        if(nova){
+            unsigned n;CHECK(bool(nova>>n)&&n==20);
+            for(unsigned i=0;i<n;++i){
+                CombatPoint actor,heading,expected;double ground;
+                CHECK(bool(nova>>actor[0]>>actor[1]>>actor[2]>>ground>>heading[0]>>heading[1]>>heading[2]>>expected[0]>>expected[1]>>expected[2]));
+                const auto actual=nova_contact_origin(actor,ground,heading);
+                for(unsigned j=0;j<3;++j)CHECK(std::abs(actual[j]-expected[j])<1e-8);
+            }
+            nova>>std::ws;CHECK(nova.eof());
+            std::cout<<"PASS source Nova world anchor coordinates\n";
+        }
         std::ifstream root(std::string(argv[1])+"/authored-root-vectors.txt");
         if(root){unsigned n;CHECK(bool(root>>n)&&n>400);for(unsigned i=0;i<n;++i){unsigned fragment,tick,speed;double expected;CHECK(bool(root>>fragment>>tick>>speed>>expected));CHECK(std::abs(authored_root_distance(fragment,tick,speed)-expected)<1e-8);}root>>std::ws;CHECK(root.eof());}
         std::ifstream cue(std::string(argv[1])+"/thunder-cue-vectors.txt");
@@ -2293,6 +2305,13 @@ int main(int argc,char** argv) {
             const auto initial=live.save();CHECK(replay.restore(initial)&&replay.save()==initial);
             const auto plan=live.encounter().plan;auto hp4=live.enemy_state(4)->health,hp5=live.enemy_state(5)->health;
             const auto cue=plan.stages[0].cue;
+            int novaGround=0;
+            if(fragment==nova_fragment){
+                CHECK(live.aim().nova_ground&&!live.aim().nova_ground_ready&&initial.find("SBAIM4 ")!=std::string::npos);
+                auto legacy=initial;auto start=legacy.find("SBAIM4 ");auto end=legacy.find('\n',start);
+                CHECK(end!=std::string::npos&&legacy.substr(end-4,4)==" 0 0");legacy.erase(end-4,4);legacy.replace(start,7,"SBAIM1 ");
+                Session old(field,0,0);CHECK(old.restore(legacy)&&old.save()==legacy&&!old.aim().nova_ground);
+            }
             if(fragment==thunder_fragment){
                 CHECK(cue==3&&initial.find("SBAIM3 ")!=std::string::npos);
                 auto legacy=initial;legacy.replace(legacy.find("SBAIM3 "),7,"SBAIM2 ");
@@ -2302,6 +2321,11 @@ int main(int argc,char** argv) {
                 CHECK(live.step({player_id,live.tick(),0,0,false})==Result::accepted);
                 CHECK(replay.step({player_id,replay.tick(),0,0,false})==Result::accepted);
                 CHECK(live.save()==replay.save());
+                if(fragment==nova_fragment&&i<plan.duration){
+                    CHECK(live.aim().nova_ground&&live.aim().nova_ground_ready);
+                    if(i==1){novaGround=live.aim().nova_ground_mm;auto checkpoint=live.save();CHECK(replay.restore(checkpoint)&&replay.save()==checkpoint);}
+                    CHECK(live.aim().nova_ground_mm==novaGround);
+                }
                 if(fragment==thunder_fragment&&i<plan.duration){
                     CHECK(live.aim().ground_mark==(i>=cue)&&live.aim().ground_pending==(i<cue));
                     if(i==cue-1||i==cue){auto checkpoint=live.save();CHECK(replay.restore(checkpoint)&&replay.save()==checkpoint);}

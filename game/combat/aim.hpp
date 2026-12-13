@@ -31,6 +31,8 @@ struct AimCast {
     unsigned duration_us=0;
     bool ground_mark=false,ground_pending=false; // cue not yet dispatched
     int mark_x=0,mark_y=0,mark_z=0; // millimetres, committed area center
+    bool nova_ground=false,nova_ground_ready=false;
+    int nova_ground_mm=0; // authored castGround sampled at first update
     void clear_mark(){ground_mark=ground_pending=false;mark_x=mark_y=mark_z=0;}
     void dispatch_ground_cue(){if(ground_pending){ground_pending=false;ground_mark=true;}}
     void set_direction(double x,double y,double z){
@@ -54,6 +56,7 @@ struct AimCast {
         return {glide_x/1000000.*f,glide_z/1000000.*f};
     }
     bool valid()const{
+        if((nova_ground&&(ground_mark||ground_pending))||(!nova_ground&&(nova_ground_ready||nova_ground_mm))||(!nova_ground_ready&&nova_ground_mm)||std::abs(double(nova_ground_mm))>1000000)return false;
         if((ground_mark&&ground_pending)||(!(ground_mark||ground_pending)&&(mark_x||mark_y||mark_z))||((ground_mark||ground_pending)&&(std::abs(double(mark_x))>1000000||std::abs(double(mark_z))>1000000||mark_y<-1000000||mark_y>1000000)))return false;
         if(!active||!direction.valid()||direction.assist||stage>=9||elapsed>15||
            (has_pending?!pending.valid():(pending.x||pending.y||pending.z||pending.assist)))return false;
@@ -66,16 +69,17 @@ struct AimCast {
             elapsed<=unsigned(std::ceil(duration_us*60./1000000.));
     }
     void write(std::ostream& o)const{
-        if(active)o<<(ground_pending?"SBAIM3 ":ground_mark?"SBAIM2 ":"SBAIM1 ")<<stage<<" "<<target<<" "<<direction.x<<" "<<direction.y<<" "<<direction.z<<" "
+        if(active)o<<(nova_ground?"SBAIM4 ":ground_pending?"SBAIM3 ":ground_mark?"SBAIM2 ":"SBAIM1 ")<<stage<<" "<<target<<" "<<direction.x<<" "<<direction.y<<" "<<direction.z<<" "
           <<glide_x<<" "<<glide_z<<" "<<duration_us<<" "<<elapsed<<" "<<has_pending<<" "
           <<pending.x<<" "<<pending.y<<" "<<pending.z<<" "<<pending.assist;
-        if(active){if(ground_mark||ground_pending)o<<" "<<mark_x<<" "<<mark_y<<" "<<mark_z;o<<"\n";}
+        if(active){if(ground_mark||ground_pending)o<<" "<<mark_x<<" "<<mark_y<<" "<<mark_z;if(nova_ground)o<<" "<<nova_ground_ready<<" "<<nova_ground_mm;o<<"\n";}
     }
-    bool read(std::istream& in,bool marked=false,bool pending_cue=false){
+    bool read(std::istream& in,bool marked=false,bool pending_cue=false,bool nova=false){
         AimCast a;a.active=true;
         if(!(in>>a.stage>>a.target>>a.direction.x>>a.direction.y>>a.direction.z>>a.glide_x>>a.glide_z>>a.duration_us>>a.elapsed
              >>a.has_pending>>a.pending.x>>a.pending.y>>a.pending.z>>a.pending.assist))return false;
         a.ground_mark=marked;a.ground_pending=pending_cue;if((marked||pending_cue)&&!(in>>a.mark_x>>a.mark_y>>a.mark_z))return false;
+        a.nova_ground=nova;if(nova&&!(in>>a.nova_ground_ready>>a.nova_ground_mm))return false;
         if(!a.valid())return false;
         *this=a;return true;
     }

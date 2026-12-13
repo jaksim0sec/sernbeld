@@ -517,7 +517,7 @@ page.on('pageerror',e=>errors.push(e.message));
   await page.goto('http://127.0.0.1:'+server.address().port+'/?scene=encounter-wand');
   await wait(()=>document.querySelector('#status').dataset.ready==='true');
   await wait(()=>Number(document.querySelector('#status').dataset.actorCount)===2);
-  for(const [id,label,tag] of [[2,'Nova (25 MP)','SBAIM1 '],[3,'Thunder (25 MP)','SBAIM3 ']]){
+  for(const [id,label,tag] of [[2,'Nova (25 MP)','SBAIM4 '],[3,'Thunder (25 MP)','SBAIM3 ']]){
    for(let i=0;i<65;i++){
     const p=await state();if(p.canMana)break;
     const dx=p.enemyX-p.x,dz=p.enemyZ-p.z,key=Math.abs(dx)>Math.abs(dz)?(dx>0?'d':'a'):(dz>0?'s':'w');

@@ -31,6 +31,12 @@ void order(std::vector<CombatContact>& out){
     std::stable_sort(out.begin(),out.end(),[](auto a,auto b){return a.distance<b.distance;});
 }
 }
+CombatPoint nova_contact_origin(CombatPoint actor,double cast_ground,CombatPoint heading){
+    const double n=std::hypot(heading[0],heading[2]);
+    if(n>1e-6){actor[0]+=.1*heading[0]/n;actor[2]+=.1*heading[2]/n;}
+    actor[1]=cast_ground+.03+.8;
+    return actor;
+}
 std::optional<double> capsule_entry(CombatPoint from,CombatPoint d,const CombatBody& b,double padding){
     if(!valid(from)||!valid(d)||!valid(b)||!std::isfinite(padding)||padding<0)return {};
     const auto r=std::min(b.radius,b.height*.5),radius=r+padding,low=b.feet[1]+r,high=b.feet[1]+b.height-r;

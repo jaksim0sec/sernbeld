@@ -854,7 +854,7 @@
       "target": [
         "game/combat/contact.cpp"
       ],
-      "wiring": "Source-multiple area order and first visible hurtbox candidate wired into actual Nova/Thunder Session stage; nearest/single-target and segment helpers preserved; authored pose/contact windows remain open.; live bounded slash fallback now uses source active window and retries missed/evaded samples, single accepted contact; actual pose-derived edge remains open.",
+      "wiring": "Source-multiple area order and first visible hurtbox candidate wired into actual Nova/Thunder Session stage; nearest/single-target and segment helpers preserved; authored pose/contact windows remain open.; live bounded slash fallback now uses source active window and retries missed/evaded samples, single accepted contact; actual pose-derived edge remains open.; primary encounter restore uses window-aware validation, Nova uses source first-update ground anchor and current actor horizontal event offset; actual blade pose integration open.",
       "status": "PARTIAL",
       "evidence": [
         "static source/target inspection; detailed behavioral oracle still required"
@@ -862,7 +862,7 @@
       "tests": [
         "tests/combat-resolver.mjs"
       ],
-      "execution": "PINNED ORIGINAL JS RESOLVER 4/4 / HASH-VERIFIED C++17 COMPONENT 4/4 PASS; nearest and segment preservation PASS; full Session Native/WASM CI 49145393264 pending unless confirmed in TRACE.; SOURCE MOTION/RESOLVER ORACLE AND NATIVE-WASM RETRY CHECKPOINT CANDIDATE CI PENDING; PINNED ORIGINAL JS 44 TICK WINDOW / MISS-EVADE-ACCEPT ONCE PASS; CI 49146696907 NATIVE-WASM OPEN"
+      "execution": "PINNED ORIGINAL JS RESOLVER 4/4 / HASH-VERIFIED C++17 COMPONENT 4/4 PASS; nearest and segment preservation PASS; full Session Native/WASM CI 49145393264 pending unless confirmed in TRACE.; SOURCE MOTION/RESOLVER ORACLE AND NATIVE-WASM RETRY CHECKPOINT CANDIDATE CI PENDING; PINNED ORIGINAL JS 44 TICK WINDOW / MISS-EVADE-ACCEPT ONCE PASS; CI 49146696907 NATIVE-WASM OPEN; CANDIDATE ORIGINAL NOVA EVENT COORDINATES / LEGACY AND MIDCAST CHECKPOINT CI NOT YET OBSERVED"
     },
     {
       "id": "action:target",

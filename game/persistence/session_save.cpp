@@ -810,9 +810,9 @@ bool Session::restore(const std::string& data) {
         if(scene_.encounter.enabled()){
             in>>std::ws;const auto pos=in.tellg();std::string tag;
             if(!(in>>tag))return false;
-            if(tag=="SBAIM1"||tag=="SBAIM2"||tag=="SBAIM3"){
+            if(tag=="SBAIM1"||tag=="SBAIM2"||tag=="SBAIM3"||tag=="SBAIM4"){
                 auto& a=candidate.aim_;const auto& c=candidate.encounter_;const auto& d=scene_.encounter;
-                if(!a.read(in,tag=="SBAIM2",tag=="SBAIM3")||!c.player_start||!c.config.count||a.stage>=c.plan.stages.size()||
+                if(!a.read(in,tag=="SBAIM2",tag=="SBAIM3",tag=="SBAIM4")||!c.player_start||!c.config.count||a.stage>=c.plan.stages.size()||
                    (a.target&&!d.definition(a.target))||(!d.others.empty()&&a.target!=candidate.cast_target_))return false;
                 const auto& stage=c.plan.stages[a.stage];
                 if((a.ground_mark||a.ground_pending)!=(stage.fragment==thunder_fragment)||
@@ -821,6 +821,7 @@ bool Session::restore(const std::string& data) {
                 // Old SBAIM2 pre-cue saves already committed their mark;
                 // retain them byte-for-byte rather than re-targeting on load.
                 if(a.ground_pending&&(!stage.cue||elapsed>=stage.cue))return false;
+                if(a.nova_ground&&(stage.fragment!=nova_fragment||a.nova_ground_ready!=(elapsed>stage.begin)))return false;
                 if(c.plan.stages[a.stage].begin>elapsed||(a.stage+1<c.plan.stages.size()&&c.plan.stages[a.stage+1].begin<elapsed))return false;
                 candidate.cast_target_=a.target;
                 const auto after=in.tellg();if(!(in>>tag))return false;

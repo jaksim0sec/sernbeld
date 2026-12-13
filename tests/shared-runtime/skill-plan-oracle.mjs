@@ -70,6 +70,28 @@ for(const speed of [.75,1,1.25])for(const repeat of [1,2,3]){
 writeFileSync(new URL('thunder-cue-vectors.txt',out),cueRows.length+'\n'+cueRows.join('\n')+'\n');
 console.log('PASS actual source Thunder warning callback and cue/strike vectors',cueRows.length);
 
+// Evaluate the original Nova area event and makeCtx.at with the original Three implementation.
+const T=new Function(readFileSync(new URL('../../src/vendor/three-gltf.part.js',import.meta.url),'utf8')+';return three_module_exports;')();
+const V=(x,y,z)=>new T.Vector3(x,y,z);
+const eventStart=nova.indexOf('const m = c.m, f = c.at(0, 0.03, 0.1);');
+const eventEnd=nova.indexOf('magicCircle(f, UP',eventStart);
+assert(eventStart>=0&&eventEnd>eventStart);
+const event=new Function('c','V','onCombatQuery',nova.slice(eventStart,eventEnd));
+const atLine=props.split('\n').find(s=>s.trim().startsWith('at:(x,y,z)=>'));
+assert(atLine);
+const atFactory=new Function('V','worldEffects','actorHeading','actorOrigin','castGround','return ('+atLine.trim().slice(3,-1)+')');
+const novaRows=[];
+for(const [x,y,z,ground] of [[0,0,0,0],[3,4,-2,1],[-5,2,7,-1],[1.5,.75,-2.25,.25]])for(const yaw of [0,Math.PI/2,Math.PI,-Math.PI/2,.37]){
+ const heading=new T.Quaternion().setFromAxisAngle(V(0,1,0),yaw);
+ const at=atFactory(V,true,heading,V(x,y,z),ground);
+ let hit;event({m:1.5,at},V,q=>{hit=q;});
+ assert(hit&&hit.kind==='area'&&Math.abs(hit.radius-3.7)<1e-9);
+ const dir=V(0,0,1).applyQuaternion(heading);
+ novaRows.push([x,y,z,ground,dir.x,dir.y,dir.z,hit.origin.x,hit.origin.y,hit.origin.z].join(' '));
+}
+writeFileSync(new URL('nova-anchor-vectors.txt',out),novaRows.length+'\n'+novaRows.join('\n')+'\n');
+console.log('PASS actual source Nova event world anchors',novaRows.length);
+
 const rootRows=[];
 for(const [id,name] of [[2,'nova'],[3,'thunder']])for(const speed of [3,4,5]){
  const r=records.find(r=>r.id==='claude.combat.'+name),sample=createReferenceSampler(r),end=r.referenceEnd[1],start=sample(0,0).hip[2],recovery=motionRecoveryStart(r);
