@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T5.1: skill cycle + callback-mode completion + per-equipment bindings candidate (skill_cycle.cpp, SBCYCLE1 bindings, source-skill-cycle-oracle) native PASS locally as two stacked patches; run CI authority Native/WASM diff and host gates on it, then rerun Android preview (prior 48813973034 job 150084557750 Maven HTTP429, gate not waived). Remaining T5.1: original JSON save import, durable acquisition/transfer, library entry storage, host equip/cycle controls, deferred stage completion. Preserve T2, rig, legacy saves; no M6."
+  "next": "SHARED-001/T5.1: skill cycle + callback-mode completion + per-equipment bindings candidate (skill_cycle.cpp, SBCYCLE1 bindings, source-skill-cycle-oracle) applied locally via git am (ec633a7, f58bacc), 41 native PASS; verify remote inclusion and run CI authority Native/WASM diff and host gates on it, then rerun Android preview (prior 48813973034 job 150084557750 Maven HTTP429, gate not waived). Remaining T5.1: original JSON save import, durable acquisition/transfer, library entry storage, host equip/cycle controls, deferred stage completion. Preserve T2, rig, legacy saves; no M6."
 }
