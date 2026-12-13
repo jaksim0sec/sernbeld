@@ -342,6 +342,58 @@ console.log('PASS source skeletal rigid-mesh pose export',entries.length,frames,
  assert(liveHistories.every(h=>h.frames.length===poseFrames-1));
  writeFileSync(new URL('live-pose-oracle.json',fullOut),JSON.stringify({version:1,fixture:'controlled source steering inputs, not full source AI',height:meta.encounter.height/1000,sourceHashes:[source,weapon,motionSource,stanceSource,studioSource,labSource].map(p=>hash(read(p))),bones:liveBones,dt:1/60,histories:liveHistories}));
  console.log('PASS original dynamic admission pose and mounted coordinates / controlled gait histories',liveHistories.length,poseFrames-1);
+ // Export only immutable source rig/target inputs. Dynamic expected poses
+ // remain in a separate test oracle and never feed the evaluator.
+ const modelActor=createSkeletonRig(T,liveTemplate,{height:meta.encounter.height/1000});
+ const modelHolder=new T.Group();modelHolder.userData.handleY=0;
+ modelActor.B.hand_right.add(mountWeapon(T,modelActor,'right',modelHolder));
+ const modelTip=new T.Vector3(...gear.tipPoint).multiplyScalar(gear.scale).add(new T.Vector3(...gear.grip).multiplyScalar(-gear.scale));
+ const modelBase=new T.Vector3(0,0,0).lerp(modelTip,.19);
+ modelActor.group.updateMatrixWorld(true);
+ const modelBones=modelActor.bones,metrics=modelActor.rigMetrics;
+ const rows=['SBPOSEMODEL1 '+modelBones.length];
+ for(const b of modelBones){
+  const parent=modelBones.indexOf(b.parent);
+  assert(parent<0||parent<modelBones.indexOf(b));
+  rows.push([parent,...b.position.toArray(),...b.quaternion.toArray()].join(' '));
+ }
+ rows.push([metrics.bodyScale,metrics.restHipY,metrics.armLength,...metrics.shoulder.toArray(),...metrics.chestRest.toArray(),metrics.ankles.left,metrics.ankles.right].join(' '));
+ for(const side of ['left','right']){
+  const h=metrics.hands[side];rows.push(['h','pn','g','e','grip','palm'].flatMap(k=>h[k].toArray()).join(' '));
+ }
+ const curves=JSON.parse(modelActor.B.pelvis.userData.grip);
+ for(const side of ['left','right'])for(const key of ['fingers','thumb']){
+  const curve=curves[modelActor.B[key+'_'+side].name];rows.push(String(curve.times.length));
+  curve.times.forEach((t,i)=>rows.push([t,...curve.q[i]].join(' ')));
+ }
+ for(const side of ['left','right']){
+  const foot=modelActor.B['foot_'+side],points=[];
+  modelActor.model.traverse(mesh=>{
+   if(!mesh.isMesh||mesh.parent!==foot)return;
+   mesh.geometry.computeBoundingBox();const a=mesh.geometry.attributes.position,box=mesh.geometry.boundingBox;
+   for(let i=0;i<a.count;i++){const p=new T.Vector3().fromBufferAttribute(a,i);if(p.y<box.min.y+.012)points.push(p.applyMatrix4(mesh.matrix).toArray());}
+  });
+  assert(points.length);rows.push(String(points.length),...points.map(p=>p.join(' ')));
+ }
+ for(const p of [modelBase,modelTip])rows.push(modelActor.B.hand_right.worldToLocal(modelHolder.localToWorld(p.clone())).toArray().join(' '));
+ const channels=['hip','yaw','pel','wst','chest','neck','head','lf','rf','kp','rh','lh','rp','lp','g','hs','l2','fs'];
+ for(const clip of [stance,sourceMotion]){
+  assert.deepEqual(clip.handModes,['palm','grip']);assert.equal(clip.secondaryGripOffset,-.1);
+  rows.push([clip.duration,+!!clip.loop].join(' '));
+  for(const ch of channels){
+   const keys=clip.keys.filter(k=>Object.hasOwn(k,ch));assert(keys.length);
+   rows.push([keys[0][ch].length,keys.length].join(' '));
+   for(const k of keys){const e=['s','io','o','o3','o5','i','i3','h'].indexOf(k.e||'s');assert(e>=0);rows.push([k.t,e,...k[ch]].join(' '));}
+  }
+ }
+ writeFileSync(new URL('live-pose-model.txt',fullOut),rows.join('\n')+'\n');
+ const oracleRows=[String(liveHistories.length)];
+ const serializePose=p=>[...p.pelvis,...p.rotations.flat(),...p.edge,...p.position,p.yaw].join(' ');
+ for(const h of liveHistories){
+  oracleRows.push([h.inputs.length,h.frames.length,...h.gradient].join(' '),...h.inputs.map(x=>x.join(' ')),serializePose(h.entry),...h.frames.map(serializePose));
+ }
+ writeFileSync(new URL('live-pose-oracle.txt',fullOut),oracleRows.join('\n')+'\n');
+
 
  const previousFullScene=legacyScene.replace(meta.identity,previousFullIdentity)+'SBPOSECONTACT2 '+fullEdges.length+'\n'+fullEdges.map(r=>r.join(' ')).join('\n')+'\n'+fullRoot.length+'\n'+fullRoot.map(r=>r.join(' ')).join('\n')+'\n';
  // Keep the old identity reconstructible for a canonical save migration.

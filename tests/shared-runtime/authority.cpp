@@ -1,4 +1,5 @@
 #include "game/application/session.hpp"
+#include "tests/shared-runtime/encounter_live_pose.hpp"
 #include "game/persistence/source_profile_import.hpp"
 #include "game/world/surfaces.hpp"
 #include "game/world/outer_source.hpp"
@@ -595,6 +596,7 @@ int main(int argc,char** argv) {
         Scene field;std::ifstream fs(path+"scene.txt"),fg(path+"world.glb",std::ios::binary);
         CHECK(read_scene(fs,field)&&validate_glb(fg,field.asset_bytes));
         const auto& d=field.encounter;CHECK(d.pose_contact.size()==23&&d.pose_root.size()==45&&d.pose_support.size()==45);
+        CHECK(source_live_pose_test(path));
         std::ifstream gait_oracle(path+"gait-oracle.txt");unsigned histories;CHECK(bool(gait_oracle>>histories)&&histories==4);
         std::array<std::int64_t,4> final_phase{};
         for(unsigned k=0;k<histories;++k){
