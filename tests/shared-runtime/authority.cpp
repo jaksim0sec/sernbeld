@@ -1389,7 +1389,7 @@ int main(int argc,char** argv) {
                     Session s(town,42,91),again(town,0,0);
                     CHECK(s.import_source_profile_and_weapons_json(source));
                     CHECK(s.source_scheduler()&&s.source_scheduler()->jobs.size()==35&&s.ledger().wallets().size()==36);
-                    const auto npc=[&](const std::string& name){for(const auto& t:town.targets)if(t.kind==4&&t.identity==name)return t.id;return Id(0);};
+                    const auto npc=[&](const std::string& name)->Id{for(const auto& t:town.targets)if(t.kind==4&&t.identity==name)return t.id;return 0;};
                     CHECK(s.ledger().balance(npc("starter-worker-shop-04"))==10);
                     CHECK(s.ledger().balance(npc("starter-worker-workshop-03"))==2);
                     CHECK(s.ledger().balance(npc("starter-worker-stall-04"))==8);
