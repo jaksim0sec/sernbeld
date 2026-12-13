@@ -248,10 +248,11 @@ bool Session::pause_source_npc(Id actor,const std::string& key){
  auto& w=*source_scheduler_;auto i=w.jobs.find(actor);if(i==w.jobs.end())return false;
  auto& j=i->second;const auto at=w.world_tick;
  if(j.key!=key||j.remaining||j.due<=at||(j.kind!=1&&j.kind!=3&&j.kind!=4&&j.kind!=5))return false;
+ if(j.kind==5&&!valid_source_travel(j))return false;
  if(j.kind==1&&(actor!=scene_.economy.worker||!ledger_.release_weapons(key)))return false;
  const auto elapsed=at-j.need_tick;
  j.duty=std::clamp(j.duty+.13*elapsed,0.,100.);j.fatigue=std::clamp(j.fatigue+.09*elapsed,0.,100.);j.need_tick=at;
- if(j.kind==5){if(!valid_source_travel(j))return false;j.point=source_route_sample(j,double(at-j.start));}
+ if(j.kind==5)j.point=source_route_sample(j,double(at-j.start));
  j.remaining=j.due-at;j.paused_at=at;j.due=0;
  return true;
 }

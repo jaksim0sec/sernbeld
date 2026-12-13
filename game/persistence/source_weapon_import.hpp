@@ -138,7 +138,6 @@ inline bool decode(const std::string& json,State& out,Id smith_target=0,const st
         constexpr double safe=9007199254740991.;
         if(!only(summary,{"pruned","produced"})||!num(pruned)||pruned->n<0||pruned->n>safe||std::floor(pruned->n)!=pruned->n||!object(produced))return false;
         result.pruned=static_cast<uint64_t>(pruned->n);
-        if(result.smith)return false; // mixed compacted history not yet representable
         for(const auto& [actor,recipes]:produced->fields){
             const auto it=actors.find(actor);
             if(it==actors.end()||!owner_ids.count(it->second)||!object(&recipes))return false;

@@ -348,7 +348,7 @@ bool Session::import_source_scheduler_json(const std::string& data){
        !is(route->get("regionId"),"sernbeld-starter")||!num(speed)||speed->n!=2.25||!num(length)||
        !source_u64(route->get("duration"),duration)||!array(points)||points->elements.size()<2||points->elements.size()>4097)return false;
     j.kind=5;j.route_length=length->n;
-    if(duration!=static_cast<uint64_t>(std::max(1.,std::ceil(j.route_length/2.25))))return false;
+    if(j.route_length<=.02||j.route_length>double(source_safe)||duration!=static_cast<uint64_t>(std::max(1.,std::ceil(j.route_length/2.25))))return false;
     for(const auto& p:points->elements){
      if(!only(&p,{"x","y","z"}))return false;
      Point3 q{};unsigned i=0;for(const char* axis:{"x","y","z"}){auto v=p.get(axis);if(!num(v))return false;q[i++]=v->n;}j.route.push_back(q);
