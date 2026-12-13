@@ -1,6 +1,8 @@
 #include "game/items/ledger.hpp"
 #include <algorithm>
 #include <set>
+#include <tuple>
+#include <iomanip>
 namespace sb {
 namespace {constexpr unsigned cap=1000000;constexpr uint32_t max_lots=4096;constexpr unsigned herb_batch=2;}
 unsigned preferred_weapon_slot(const std::string& id){
@@ -77,15 +79,63 @@ bool Ledger::release_weapons(const std::string& key){
  if(it==reservations_.end())return true;
  if(revision_>=UINT32_MAX-100)return false;
  for(auto id:it->second.ids)locked_.erase(id);
- reservations_.erase(it);++revision_;return true;
+ source_reservation_clocks_.erase(key);reservations_.erase(it);++revision_;return true;
+}
+namespace {
+bool source_reservation_deadline(const SourceReservationClock& c,uint64_t& out){
+ constexpr uint64_t safe=9007199254740991ULL;
+ if(c.origin_minute>safe||c.expiry_minute>safe||c.phase>=tick_hz)return false;
+ if(c.expiry_minute<c.origin_minute){out=0;return true;}
+ const auto delta=c.expiry_minute-c.origin_minute;
+ if(delta>(safe-(tick_hz-1-c.phase))/tick_hz)return false;
+ out=delta*tick_hz+(tick_hz-1-c.phase);return true;
+}
+bool valid_source_expectations(const SourceReservationClock& c,size_t count){
+ if(c.expected.size()!=count)return false;
+ for(const auto& s:c.expected){
+  if(s.empty()||s.size()>4096||s.front()!='{'||s.back()!='}')return false;
+  for(unsigned char ch:s)if(ch<32)return false;
+ }
+ return true;
+}
+}
+bool Ledger::import_source_reservation(Id actor,const std::string& key,const std::vector<uint32_t>& ids,SourceReservationClock clock){
+ uint64_t deadline;
+ if(reservations_.count(key)||!source_reservation_deadline(clock,deadline)||
+    !valid_source_expectations(clock,ids.size())||!reserve_weapons(actor,key,deadline,ids))return false;
+ source_reservation_clocks_.emplace(key,std::move(clock));return true;
+}
+bool Ledger::read_source_reservation_clocks(std::istream& in){
+ size_t n;
+ if(!(in>>n)||!n||n>reservations_.size()||!source_reservation_clocks_.empty())return false;
+ std::map<std::string,SourceReservationClock> clocks;
+ for(size_t i=0;i<n;++i){
+  std::string key;SourceReservationClock clock;uint64_t deadline;size_t count;
+  if(!(in>>key>>clock.origin_minute>>clock.expiry_minute>>clock.phase>>count))return false;
+  auto r=reservations_.find(key);
+  if(r==reservations_.end()||count!=r->second.ids.size()||clocks.count(key)||
+     !source_reservation_deadline(clock,deadline)||deadline!=r->second.expires)return false;
+  clock.expected.resize(count);
+  for(auto& s:clock.expected)if(!(in>>std::quoted(s)))return false;
+  if(!valid_source_expectations(clock,count))return false;
+  clocks.emplace(std::move(key),std::move(clock));
+ }
+ source_reservation_clocks_=std::move(clocks);return true;
 }
 unsigned Ledger::release_expired_weapons(uint64_t now,unsigned limit){
- std::vector<std::pair<uint64_t,std::string>> due;
- for(const auto& [key,r]:reservations_)if(r.expires<now)due.emplace_back(r.expires,key);
+ // Source reservations already expired on import must remain locked until
+ // the explicit release operation, including at native tick zero.
+ std::vector<std::tuple<unsigned,uint64_t,std::string>> due;
+ for(const auto& [key,r]:reservations_){
+  const auto c=source_reservation_clocks_.find(key);
+  if(c!=source_reservation_clocks_.end()&&c->second.expiry_minute<c->second.origin_minute)
+   due.emplace_back(0,c->second.expiry_minute,key);
+  else if(r.expires<now)due.emplace_back(1,r.expires,key);
+ }
  std::sort(due.begin(),due.end());
  unsigned count=0;
  for(const auto& entry:due){
-  if(count==limit||!release_weapons(entry.second))break;
+  if(count==limit||!release_weapons(std::get<2>(entry)))break;
   ++count;
  }
  return count;
@@ -277,6 +327,14 @@ void Ledger::write_weapons(std::ostream& out)const{
  if(source_weapon_serial_){
   out<<"SBWEAPONIDS1 "<<source_weapon_serial_<<" "<<source_weapon_ids_.size()<<"\n";
   for(const auto& row:source_weapon_ids_)out<<row.record<<" "<<row.source<<"\n";
+ }
+ if(!source_reservation_clocks_.empty()){
+  out<<"SBRESCLOCK1 "<<source_reservation_clocks_.size()<<"\n";
+  for(const auto& [key,c]:source_reservation_clocks_){
+   out<<key<<" "<<c.origin_minute<<" "<<c.expiry_minute<<" "<<c.phase<<" "<<c.expected.size();
+   for(const auto& expected:c.expected)out<<" "<<std::quoted(expected);
+   out<<"\n";
+  }
  }
 }
 bool Ledger::read_weapons(std::istream& in,bool reserved){
@@ -539,6 +597,7 @@ bool Ledger::read(std::istream& in,const EconomyConfig& c,uint64_t tick){
  for(const auto& [id,w]:weapons_)if(id>=d.serial_||d.lots_.count(id)||!d.wallets_.count(w.owner))return false;
  d.weapons_=weapons_;d.reservations_=reservations_;d.locked_=locked_;
  d.source_weapon_ids_=source_weapon_ids_;d.source_weapon_serial_=source_weapon_serial_;
+ d.source_reservation_clocks_=source_reservation_clocks_;
  *this=std::move(d);return true;
 }
 }

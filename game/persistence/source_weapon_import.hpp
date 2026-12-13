@@ -35,10 +35,14 @@ inline bool numeric_record_id(const Value* v,uint32_t& out){
     }
     out=static_cast<uint32_t>(n);return true;
 }
+struct SourceOwnedReservation {
+    Id actor=0;std::string key;std::vector<uint32_t> ids;SourceReservationClock clock;
+};
 struct State {
     unsigned balance=0,smith_balance=0;uint32_t serial=0;Id smith=0;
     std::vector<DurableWeapon> weapons;std::vector<SourceSmithOffer> offers;
     std::vector<SourceWeaponIdentity> identities;uint64_t source_serial=0;
+    std::vector<SourceOwnedReservation> reservations;
 };
 inline bool decode(const std::string& json,State& out,Id smith_target=0){
     Value root;if(!source_profile::Parser(json).parse(root))return false;
@@ -57,7 +61,7 @@ inline bool decode(const std::string& json,State& out,Id smith_target=0){
     // quarantine state. Only the actual starter smith subset is represented.
     auto offers=get(e,"offers"),transactions=get(e,"transactions"),quarantine=get(e,"quarantine");
     if(!array(offers)||!array(transactions)||!array(quarantine)||!quarantine->elements.empty())return false;
-    if(auto v=get(e,"reservations");v&&(!array(v)||!v->elements.empty()))return false;
+    auto reservations=get(e,"reservations");if(reservations&&!array(reservations))return false;
     if(auto v=get(e,"receiptSummary");v&&(!object(v)||!v->fields.empty()))return false;
     auto owners=get(e,"owners"),wallets=get(e,"wallets"),records=get(e,"records"),holdings=get(e,"holdings");
     if(!array(owners)||owners->elements.empty()||owners->elements.size()>2||!array(wallets)||wallets->elements.size()!=owners->elements.size()||
@@ -180,6 +184,49 @@ inline bool decode(const std::string& json,State& out,Id smith_target=0){
             o->record=id;o->receipt=request->text;
         }
         for(const auto& o:result.offers)if(!o.record)return false;
+    }
+    if(reservations&&!reservations->elements.empty()){
+        // Source scheduler deadlines are absolute logical minutes. Native
+        // Session starts at zero; preserve the deadline's remaining time and
+        // the original clock origin, without claiming to restore world time.
+        auto clock=root.get("clock");
+        auto day=get(clock,"day"),hour=get(clock,"hour");
+        constexpr uint64_t safe=9007199254740991ULL;
+        if(!num(day)||day->n<1||day->n>double(safe)||std::floor(day->n)!=day->n||
+           !num(hour)||hour->n<0||hour->n>=24)return false;
+        const auto d=static_cast<uint64_t>(day->n)-1;
+        const auto minute=static_cast<unsigned>(std::floor(hour->n*60));
+        if(d>(safe-minute)/1440)return false;
+        const auto origin=d*1440+minute;
+        const auto phase=std::min(59u,static_cast<unsigned>(std::floor((hour->n*60-minute)*60+1e-8)));
+        std::set<std::string> keys;std::set<uint32_t> locked;
+        if(reservations->elements.size()>result.weapons.size())return false;
+        for(const auto& entry:reservations->elements){
+            SourceOwnedReservation r;auto key=entry.get("id"),expiry=entry.get("expiresAt"),allocations=entry.get("allocations");
+            r.actor=owner_id(entry.get("actorId"));
+            if(!only(&entry,{"id","actorId","expiresAt","allocations"})||!string(key)||!valid_source_item_id(key->text)||!keys.insert(key->text).second||
+               !owner_ids.count(r.actor)||!num(expiry)||expiry->n<0||expiry->n>double(safe)||std::floor(expiry->n)!=expiry->n||
+               !array(allocations)||allocations->elements.empty()||allocations->elements.size()>result.weapons.size())return false;
+            r.key=key->text;r.clock.origin_minute=origin;r.clock.expiry_minute=static_cast<uint64_t>(expiry->n);r.clock.phase=phase;
+            for(const auto& a:allocations->elements){
+                uint32_t id;unsigned quantity,price;auto expected=a.get("expected");
+                if(!only(&a,{"recordId","source","unitPrice","expected","quantity"})||
+                   !record_id(a.get("recordId"),id)||!locked.insert(id).second||!is(a.get("source"),"owned")||
+                   !integer(a.get("quantity"),quantity,1,1)||!integer(a.get("unitPrice"),price,0,0)||
+                   !string(expected)||expected->text.size()>4096)return false;
+                auto slot=slots.find(id);
+                if(slot==slots.end()||slot->second.first!=r.actor||slot->second.second)return false;
+                // Preserve even stale snapshots, as original reload does. They
+                // are not authorization for an unsupported source operation.
+                Value snap;
+                if(!source_profile::Parser(expected->text).parse(snap)||!only(&snap,{"record","holding"})||
+                   !is(get(snap.get("record"),"id"),a.get("recordId")->text.c_str())||
+                   !is(get(snap.get("holding"),"itemRecordId"),a.get("recordId")->text.c_str())||
+                   owner_id(get(snap.get("holding"),"ownerId"))!=r.actor)return false;
+                r.ids.push_back(id);r.clock.expected.push_back(expected->text);
+            }
+            result.reservations.push_back(std::move(r));
+        }
     }
     out=std::move(result);return true;
 }

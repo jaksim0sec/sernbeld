@@ -53,6 +53,10 @@ bool migrate_retired_training_weapon(DurableWeapon&);
 // Source starter-smith import evidence; existing canonical stock/receipt rows
 // remain the only live authority after the import.
 struct SourceWeaponIdentity {uint32_t record=0;std::string source;};
+struct SourceReservationClock {
+ uint64_t origin_minute=0,expiry_minute=0;unsigned phase=0;
+ std::vector<std::string> expected;
+};
 struct SourceSmithOffer {std::string definition;unsigned price=0;uint32_t record=0;std::string receipt;};
 struct Harvest {uint64_t ready=0,count=0;};
 struct ProductionJob {unsigned plan=0;uint64_t start=0;unsigned stage=0;};
@@ -66,6 +70,7 @@ class Ledger {
  uint64_t source_weapon_serial_=0;
  struct Reservation {Id actor;uint64_t expires;std::vector<uint32_t> ids;};
  std::map<std::string,Reservation> reservations_;
+ std::map<std::string,SourceReservationClock> source_reservation_clocks_;
  std::set<uint32_t> locked_;
  Id smith_=0;
  std::array<uint32_t,4> stock_ids_{};
@@ -98,6 +103,9 @@ public:
  bool import_smith_weapons(const std::vector<DurableWeapon>&,uint32_t next_serial,unsigned source_balance,Id smith,unsigned smith_balance,const std::vector<SourceSmithOffer>&);
  bool reserve_weapons(Id actor,const std::string& key,uint64_t expires,const std::vector<uint32_t>& records);
  bool release_weapons(const std::string& key);
+ bool import_source_reservation(Id actor,const std::string& key,const std::vector<uint32_t>& ids,SourceReservationClock);
+ bool read_source_reservation_clocks(std::istream&);
+ const auto& source_reservation_clocks()const{return source_reservation_clocks_;}
  unsigned release_expired_weapons(uint64_t now,unsigned limit);
  bool equip_weapon(Id owner,uint32_t record,unsigned slot);
  bool equip_single_weapon(Id owner,const std::string& definition);

@@ -897,6 +897,33 @@ int main(int argc,char** argv) {
                     CHECK(!std::getline(source_json,source));
                     std::cout<<"PASS source JSON legacy item identities / original order / serial allocation / canonical replay\n";
                 }
+                if(std::ifstream source_json(std::string(argv[1])+"/source-reservation-clock-json.txt");source_json.good()){
+                    std::string source;CHECK(bool(std::getline(source_json,source)));
+                    Session imported(town,42,91),replayed(town,0,0);
+                    CHECK(imported.import_source_profile_and_weapons_json(source));
+                    const auto& clocks=imported.ledger().source_reservation_clocks();
+                    CHECK(clocks.size()==3&&clocks.at("order.now").origin_minute==1920&&clocks.at("order.now").phase==30&&clocks.at("order.now").expiry_minute==1920);
+                    CHECK(!clocks.at("order.now").expected.empty());
+                    const auto saved=imported.save();CHECK(saved.find("SBRESCLOCK1 ")!=std::string::npos);
+                    CHECK(replayed.restore(saved)&&replayed.save()==saved);
+                    CHECK(!imported.equip_single_weapon(player_id,0,"training_wand"));
+                    CHECK(imported.release_expired_weapons()==1&&replayed.release_expired_weapons()==1&&imported.save()==replayed.save());
+                    CHECK(!clocks.count("order.past")&&imported.release_expired_weapons()==0);
+                    for(unsigned t=1;t<=90;++t){
+                        CHECK(imported.step({player_id,t-1,0,0,false})==Result::accepted&&replayed.step({player_id,t-1,0,0,false})==Result::accepted);
+                        const unsigned expected=(t==30||t==90)?1:0;
+                        CHECK(imported.release_expired_weapons()==expected&&replayed.release_expired_weapons()==expected&&imported.save()==replayed.save());
+                        if(t==29||t==89)CHECK(replayed.restore(imported.save())&&replayed.save()==imported.save());
+                    }
+                    CHECK(clocks.empty()&&imported.equip_single_weapon(player_id,90,"training_wand"));
+                    unsigned rejected=0;
+                    while(std::getline(source_json,source)){
+                        Session fresh(town,42,91);const auto before=fresh.save();
+                        CHECK(!fresh.import_source_profile_and_weapons_json(source)&&fresh.save()==before);++rejected;
+                    }
+                    CHECK(rejected==3);
+                    std::cout<<"PASS source JSON logical reservation clock / explicit expiry / canonical replay\n";
+                }
                 auto target=std::find_if(town.targets.begin(),town.targets.end(),[](const auto& t){return t.identity=="starter-smith-01";});
                 CHECK(target!=town.targets.end());const auto smith=target->id;
                 {

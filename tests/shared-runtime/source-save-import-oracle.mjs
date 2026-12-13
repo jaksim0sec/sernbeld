@@ -4,7 +4,8 @@ import {createHash} from 'node:crypto';
 import {createPlayerStats} from '../../src/core/entity-stats.js';
 import {migrateTrialWeaponSave,quarantineWorldTestWeapons,createTrainingDefinitions} from '../../src/entities/character/training-weapons.js';
 import {createItemRuntime,extendItemDefinitions} from '../../src/core/shared-items.js';
-const pinned={'core/shared-items.js':'24baaf43dfc0f2ab9cb91d9e4deaed84a1238f67','core/entity-stats.js':'3d0ce6e88d6fcb122318f783fd82c61c896bb520','entities/character/training-weapons.js':'a1c0295e9c591307f1a7ab56a210711612f7d340'};
+import {gameClockTick} from '../../src/core/npc-movement.js';
+const pinned={'core/npc-movement.js':'b557d85dbcc5c2feeeefd5e6fede507c4428882d','core/shared-items.js':'24baaf43dfc0f2ab9cb91d9e4deaed84a1238f67','core/entity-stats.js':'3d0ce6e88d6fcb122318f783fd82c61c896bb520','entities/character/training-weapons.js':'a1c0295e9c591307f1a7ab56a210711612f7d340'};
 for(const [path,sha] of Object.entries(pinned)){
  const b=readFileSync(new URL('../../src/'+path,import.meta.url));
  assert.equal(createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex'),sha,'source baseline changed: '+path);
@@ -132,4 +133,29 @@ assert(rt.equipSingleDefinition('training_wand').ok);assert.equal(rt.equipped('r
 const duplicate=structuredClone(snapshot);duplicate.itemEconomy.records[1].id='legacy:alpha';
 writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-weapon-identities-json.txt',import.meta.url),[snapshot,reversed,duplicate].map(x=>JSON.stringify(x)).join('\n')+'\n');
 console.log('PASS original legacy item ID / record order / serial allocation fixtures');
+}
+
+{
+// Exact original game-clock reservation semantics, including an already
+// expired lock that remains present until explicit release.
+const defs=extendItemDefinitions(createTrainingDefinitions()),root={data:{v:1,hp:42,money:2,clock:{day:2,hour:8+0.5/60}},write:()=>true};
+let rt=createItemRuntime(root,()=>defs);rt.initialize();
+for(const name of ['training_sword','training_wand','training_bow'])rt.createFor(rt.player,name,1);
+const now=gameClockTick(root.data.clock);assert.equal(now,1920);
+for(const [definition,operationId,expiresAt] of [['training_sword','order.past',now-1],['training_wand','order.now',now],['training_bow','order.next',now+1]]){
+ const p=rt.planSupply({actorId:rt.player,selector:{definitionId:definition},quantity:1});
+ assert(p.ok);assert(rt.reserve({actorId:rt.player,operationId,expiresAt,allocations:p.allocations}).ok);
+}
+const snapshot=structuredClone(root.data);
+root.data=structuredClone(snapshot);rt=createItemRuntime(root,()=>defs);rt.initialize();
+assert(!rt.equipSingleDefinition('training_wand').ok);
+assert.deepEqual(rt.releaseExpiredReservations(now).released,['order.past']);
+assert.deepEqual(rt.releaseExpiredReservations(now).released,[]);
+assert.deepEqual(rt.releaseExpiredReservations(now+1).released,['order.now']);
+assert.deepEqual(rt.releaseExpiredReservations(now+2).released,['order.next']);
+const wrongId=structuredClone(snapshot);wrongId.itemEconomy.reservations[0].allocations[0].recordId='item:99';
+const badClock=structuredClone(snapshot);badClock.clock.hour=24;
+const duplicate=structuredClone(snapshot);duplicate.itemEconomy.reservations.push(structuredClone(duplicate.itemEconomy.reservations[0]));
+writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-reservation-clock-json.txt',import.meta.url),[snapshot,wrongId,badClock,duplicate].map(x=>JSON.stringify(x)).join('\n')+'\n');
+console.log('PASS original logical clock owned reservation expiry fixtures');
 }

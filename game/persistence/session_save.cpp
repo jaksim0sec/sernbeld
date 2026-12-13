@@ -114,6 +114,7 @@ bool Session::import_source_weapons_json(const std::string& data){
     const bool accepted=s.smith?next.import_smith_weapons(s.weapons,s.serial,s.balance,s.smith,s.smith_balance,s.offers):
         next.import_player_weapons(s.weapons,s.serial,s.balance);
     if(!accepted||(s.source_serial&&!next.set_source_weapon_identities(std::move(s.identities),s.source_serial)))return false;
+    for(auto& r:s.reservations)if(!next.import_source_reservation(r.actor,r.key,r.ids,std::move(r.clock)))return false;
     ledger_=std::move(next);return true;
 }
 bool Session::import_source_profile_and_weapons_json(const std::string& data){
@@ -187,6 +188,11 @@ bool Session::restore(const std::string& data) {
                 if(tag=="SBWEAPONIDS1"){
                     if(!candidate.ledger_.read_source_weapon_ids(in))return false;
                 }else{in.clear();in.seekg(after);if(!in)return false;}
+                in>>std::ws;const auto after_ids=in.tellg();
+                if(!(in>>tag))return false;
+                if(tag=="SBRESCLOCK1"){
+                    if(!candidate.ledger_.read_source_reservation_clocks(in))return false;
+                }else{in.clear();in.seekg(after_ids);if(!in)return false;}
             }
             else{in.clear();in.seekg(pos);if(!in)return false;}
         }
