@@ -307,10 +307,10 @@ bool Session::start_skill(Id actor,std::uint64_t tick,Id target,const SkillConfi
     auto& c=encounter_;c.config=config;c.plan=std::move(*plan);c.player_start=tick_+1;c.player_resolved=false;c.paid_mana=config.mana*resource_unit;c.weapon=combat_weapon();c.released_mask=0;cast_target_=target;
     return true;
 }
-bool Session::encounter_command(Id actor,std::uint64_t tick,Id target,unsigned op,unsigned mana){
+bool Session::encounter_command(Id actor,std::uint64_t tick,Id target,unsigned op,unsigned mana,uint64_t wall_ms){
     if(!encounter_allowed(actor,tick,target,op,mana))return false;
     if(op==2){
-        if(!ledger_.collect_encounter_reward(scene_.economy,target))return false;
+        if(!with_source_acquisition(wall_ms,[&](Ledger& l){return l.collect_encounter_reward(scene_.economy,target);}))return false;
         mutable_enemy_state(target)->collected=true;return true;
     }
     if(!start_skill(actor,tick,target,single_thrust(mana)))return false;

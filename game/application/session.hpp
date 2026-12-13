@@ -22,6 +22,18 @@ class Session {
     struct SourceWorldClock {uint64_t origin=0;unsigned phase=0;};
     std::optional<SourceWorldClock> source_clock_;
     std::map<std::string,uint64_t> source_acquired_;
+    bool source_acquisition_tracking_=false;
+    static std::map<std::string,uint64_t> source_player_quantities(const Ledger&);
+    bool source_acquisition_delta(const Ledger&,uint64_t,std::map<std::string,uint64_t>&)const;
+    template<class F> auto with_source_acquisition(uint64_t wall_ms,F&& f)->decltype(f(ledger_)){
+        if(!source_acquisition_tracking_)return f(ledger_);
+        Ledger draft=ledger_;
+        const auto result=f(draft);
+        if(!result)return result;
+        auto stamps=source_acquired_;
+        if(!source_acquisition_delta(draft,wall_ms,stamps))return {};
+        ledger_=std::move(draft);source_acquired_=std::move(stamps);return result;
+    }
     uint64_t resident_clock_tick()const;
     // Bounded source scheduler checkpoint: stationary authored economic jobs
     // and their next decision. Unported decision/travel/other jobs are not
@@ -123,7 +135,7 @@ public:
     Id cast_target()const{return cast_target_;}
     Id encounter_focus(unsigned op=1)const;
     // op 1: registered player skill (mana 0 or 4); op 2: collect source drop.
-    bool encounter_command(Id actor,std::uint64_t tick,Id target,unsigned op,unsigned mana=0);
+    bool encounter_command(Id actor,std::uint64_t tick,Id target,unsigned op,unsigned mana=0,uint64_t wall_ms=0);
     bool encounter_allowed(Id actor,std::uint64_t tick,Id target,unsigned op,unsigned mana=0) const;
     bool start_skill(Id actor,std::uint64_t tick,Id target,const SkillConfig&);
     bool skill_context(Id actor,std::uint64_t tick,Id target)const;
@@ -137,18 +149,24 @@ public:
     Result step(Move);
     ResidentView target_view(const TownTarget& t) const;
     bool open_smith(Id actor,uint64_t tick,Id target);
-    bool buy_smith(Id actor,uint64_t tick,Id target,uint32_t record,unsigned price,const std::string& request);
+    bool buy_smith(Id actor,uint64_t tick,Id target,uint32_t record,unsigned price,const std::string& request,uint64_t wall_ms=0);
     const Ledger& ledger()const{return ledger_;}
     // Durable items are created only by trusted world/import systems.
-    uint32_t register_weapon(DurableWeapon w){return scene_.economy.persistent()&&!encounter_.player_start?ledger_.register_weapon(std::move(w)):0;}
+    uint32_t register_weapon(DurableWeapon w,uint64_t wall_ms=0){
+        if(!scene_.economy.persistent()||encounter_.player_start)return 0;
+        return with_source_acquisition(wall_ms,[&](Ledger& l){return l.register_weapon(std::move(w));});
+    }
     // Trusted owned allocations only. Expiry is explicit, after the due tick.
     bool reserve_weapons(Id actor,const std::string& key,uint64_t expires,const std::vector<uint32_t>& records){
         return scene_.economy.persistent()&&ledger_.reserve_weapons(actor,key,expires,records);
     }
     bool release_weapons(const std::string& key){return ledger_.release_weapons(key);}
     // Trusted world policy entry point; not exposed through the host command ABI.
-    bool commit_source_reserved(const SourceReservedCommand& q,const Ledger::SourcePolicyGuard& guard,SourceReservedResult& result){
-        return scene_.economy.enabled()&&ledger_.commit_source_reserved(scene_.economy,tick_,q,guard,result);
+    bool commit_source_reserved(const SourceReservedCommand& q,const Ledger::SourcePolicyGuard& guard,SourceReservedResult& result,uint64_t wall_ms=0){
+        if(!scene_.economy.enabled())return false;
+        SourceReservedResult next;
+        if(!with_source_acquisition(wall_ms,[&](Ledger& l){return l.commit_source_reserved(scene_.economy,tick_,q,guard,next);}))return false;
+        result=std::move(next);return true;
     }
     bool commit_source_produce(const SourceProduceCommand& q,const Ledger::SourceProduceGuard& guard,SourceProductionReceipt& result){
         return scene_.economy.enabled()&&ledger_.commit_source_produce(scene_.economy,tick_,q,guard,result);
@@ -159,7 +177,7 @@ public:
     bool unequip_weapon(Id actor,uint64_t tick,const std::string& definition){return actor==player_id&&tick==tick_&&ledger_.unequip_weapon(actor,definition);}
     CastWeapon current_weapon()const{return combat_weapon();}
     Id nearby_gather()const;
-    bool economy_command(Id actor,uint64_t tick,uint32_t revision,unsigned op,Id target,uint32_t lot,unsigned quantity,unsigned price);
+    bool economy_command(Id actor,uint64_t tick,uint32_t revision,unsigned op,Id target,uint32_t lot,unsigned quantity,unsigned price,uint64_t wall_ms=0);
     const TownTarget* nearby_target() const;
     const TownTarget* interact(Id actor,std::uint64_t tick,Id target) const;
     // Trusted world systems only; not part of the untrusted host command ABI.

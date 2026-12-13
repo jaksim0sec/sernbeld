@@ -28,8 +28,8 @@ std::string Session::save() const {
     std::ostringstream o;o.imbue(std::locale::classic());
     o<<prefix;vitals_.write_profile(o);ledger_.write_weapons(o);ledger_.write_source_quarantine(o);ledger_.write_source_lots(o);ledger_.write_source_lot_receipts(o);ledger_.write_source_lot_reservations(o);ledger_.write_source_reserved_receipts(o);ledger_.write_source_production_history(o);ledger_.write_source_receipt_order(o);
     if(source_clock_)o<<"SBSOURCECLOCK1 "<<source_clock_->origin<<" "<<source_clock_->phase<<"\n";
-    if(!source_acquired_.empty()){
-        o<<"SBACQUIRED1 "<<source_acquired_.size()<<"\n";
+    if(source_acquisition_tracking_||!source_acquired_.empty()){
+        o<<(source_acquired_.empty()?"SBACQUIRED2 ":"SBACQUIRED1 ")<<source_acquired_.size()<<"\n";
         for(const auto& [definition,stamp]:source_acquired_)o<<definition<<" "<<stamp<<"\n";
     }
     write_source_scheduler(o);
@@ -156,10 +156,10 @@ bool Session::import_source_weapons_json(const std::string& data){
     for(auto& r:s.lot_reservations)if(!next.import_source_lot_reservation(std::move(r)))return false;
     if((s.quarantine_flags||!s.quarantine.empty())&&!next.set_source_quarantine(s.quarantine_flags,std::move(s.quarantine)))return false;
     // Refuse an import that cannot be represented within the existing save cap.
-    auto prior=std::move(ledger_);auto prior_clock=source_clock_;auto prior_acquired=std::move(source_acquired_);auto prior_scheduler=std::move(source_scheduler_);
-    ledger_=std::move(next);source_clock_=clock;source_acquired_=std::move(acquired);
+    auto prior=std::move(ledger_);auto prior_clock=source_clock_;auto prior_acquired=std::move(source_acquired_);auto prior_scheduler=std::move(source_scheduler_);const auto prior_tracking=source_acquisition_tracking_;
+    ledger_=std::move(next);source_clock_=clock;source_acquired_=std::move(acquired);source_acquisition_tracking_=true;
     if(!import_source_scheduler_json(data)||save().size()>max_save_bytes){
-        ledger_=std::move(prior);source_clock_=prior_clock;source_acquired_=std::move(prior_acquired);source_scheduler_=std::move(prior_scheduler);return false;
+        ledger_=std::move(prior);source_clock_=prior_clock;source_acquired_=std::move(prior_acquired);source_scheduler_=std::move(prior_scheduler);source_acquisition_tracking_=prior_tracking;return false;
     }
     return true;
 }
@@ -559,8 +559,9 @@ bool Session::restore(const std::string& data) {
             }else{in.clear();in.seekg(clock_pos);if(!in)return false;}
             in>>std::ws;const auto acquired_pos=in.tellg();
             if(!(in>>tag))return false;
-            if(tag=="SBACQUIRED1"){
-                size_t n;if(!(in>>n)||!n||n>4096)return false;
+            if(tag=="SBACQUIRED1"||tag=="SBACQUIRED2"){
+                size_t n;if(!(in>>n)||n>4096||(tag=="SBACQUIRED1"?!n:n!=0))return false;
+                candidate.source_acquisition_tracking_=true;
                 for(size_t i=0;i<n;++i){
                     std::string id;uint64_t stamp;
                     if(!(in>>id>>stamp)||!valid_source_item_id(id)||stamp>9007199254740991ULL||

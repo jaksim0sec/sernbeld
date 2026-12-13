@@ -435,22 +435,44 @@ bool Session::open_smith(Id actor,uint64_t tick,Id target){
  const auto* t=interact(actor,tick,target);
  return scene_.economy.enabled()&&t&&t->identity=="starter-smith-01"&&ledger_.open_smith(target);
 }
-bool Session::buy_smith(Id actor,uint64_t tick,Id target,uint32_t record,unsigned price,const std::string& request){
- const auto* t=interact(actor,tick,target);
- return scene_.economy.enabled()&&t&&t->identity=="starter-smith-01"&&ledger_.buy_smith(target,record,price,request);
+std::map<std::string,uint64_t> Session::source_player_quantities(const Ledger& l){
+ constexpr const char* definitions[]={"","roadside_mugwort","wave_cap_mushroom","starter_dried_mugwort","starter_grip_wrap","starter_dried_wave_cap","starter_mushroom_stew","serneld_bone"};
+ std::map<std::string,uint64_t> out;
+ for(const auto& [id,lot]:l.lots())if(lot.owner==player_id&&lot.item>0&&lot.item<sizeof(definitions)/sizeof(*definitions))out[definitions[lot.item]]+=lot.quantity;
+ for(const auto& [id,w]:l.weapons())if(w.owner==player_id)++out[w.definition];
+ return out;
 }
-bool Session::economy_command(Id actor,uint64_t tick,uint32_t revision,unsigned op,Id target,uint32_t lot,unsigned quantity,unsigned price){
+bool Session::source_acquisition_delta(const Ledger& after,uint64_t wall_ms,std::map<std::string,uint64_t>& stamps)const{
+ auto before=source_player_quantities(ledger_);const auto next=source_player_quantities(after);
+ std::vector<std::string> gained;
+ for(const auto& [definition,n]:next)if(n>before[definition])gained.push_back(definition);
+ if(gained.empty())return true;
+ constexpr uint64_t safe=9007199254740991ULL;
+ uint64_t high=0;for(const auto& [definition,n]:stamps)high=std::max(high,n);
+ if(high>=safe||wall_ms>safe)return false;
+ const auto stamp=std::max(wall_ms,high+1);
+ for(const auto& definition:gained){
+  if(!stamps.count(definition)&&stamps.size()>=4096)return false;
+  stamps[definition]=stamp;
+ }
+ return true;
+}
+bool Session::buy_smith(Id actor,uint64_t tick,Id target,uint32_t record,unsigned price,const std::string& request,uint64_t wall_ms){
+ const auto* t=interact(actor,tick,target);
+ return scene_.economy.enabled()&&t&&t->identity=="starter-smith-01"&&with_source_acquisition(wall_ms,[&](Ledger& l){return l.buy_smith(target,record,price,request);});
+}
+bool Session::economy_command(Id actor,uint64_t tick,uint32_t revision,unsigned op,Id target,uint32_t lot,unsigned quantity,unsigned price,uint64_t wall_ms){
  const auto& c=scene_.economy;
  if(!c.enabled()||actor!=player_id||tick!=tick_||revision!=ledger_.revision())return false;
  if(op==1){
   if(lot||quantity||price||target!=nearby_gather()||!target)return false;
-  for(const auto& n:c.nodes)if(n.id==target)return ledger_.gather(n,tick_,secret_);
+  for(const auto& n:c.nodes)if(n.id==target)return with_source_acquisition(wall_ms,[&](Ledger& l){return l.gather(n,tick_,secret_);});
   return false;
  }
  if(op!=2&&op!=3)return false;
  const auto* recipient=interact(actor,tick,target);if(!recipient)return false;
  if(c.producer(target)&&(target_view(*recipient).mode!=2||ledger_.job(target).start))return false;
- return ledger_.trade(c,target,op==2,lot,quantity,price);
+ return with_source_acquisition(wall_ms,[&](Ledger& l){return l.trade(c,target,op==2,lot,quantity,price);});
 }
 const TownTarget* Session::interact(Id actor,std::uint64_t tick,Id id)const {
     if(actor!=player_id||tick!=tick_||!find(actor)||!find(id)||movement_.swimming||movement_.climb.source||movement_.mantle.source)return nullptr;

@@ -7,6 +7,7 @@
 #include <memory>
 #include <sstream>
 #include <streambuf>
+#include <chrono>
 namespace {
 std::unique_ptr<sb::Session> session;
 std::string save_buffer,interaction_buffer,open_error,economy_buffer;
@@ -20,6 +21,11 @@ public:
         setg(start,start,start+length);
     }
 };
+// Wall time is metadata input, never the authoritative simulation tick.
+uint64_t acquisition_wall_ms(){
+ const auto n=std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+ return n>0?static_cast<uint64_t>(n):0;
+}
 uint64_t join(uint32_t lo,uint32_t hi) {return uint64_t(lo)|(uint64_t(hi)<<32);}
 }
 extern "C" int sb_open(const char* scene,size_t scene_len,const void* glb,size_t glb_len,
@@ -172,7 +178,7 @@ extern "C" const char* sb_economy(){
  o<<"]}";economy_buffer=o.str();return economy_buffer.c_str();
 }
 extern "C" int sb_economy_command(uint32_t actor,uint32_t tick,uint32_t revision,uint32_t op,uint32_t target,uint32_t lot,uint32_t quantity,uint32_t price){
- return session&&session->economy_command(actor,tick,revision,op,target,lot,quantity,price);
+ return session&&session->economy_command(actor,tick,revision,op,target,lot,quantity,price,acquisition_wall_ms());
 }
 extern "C" uint32_t sb_encounter_focus(uint32_t op){
  if(!session||!session->scene().encounter.enabled()||(op!=1&&op!=2))return 0;
@@ -218,7 +224,7 @@ extern "C" const double* sb_reaction_state(){
  out[0]=unsigned(r.kind);out[1]=r.age_seconds();out[2]=r.duration()/60.;out[3]=r.locked();return out;
 }
 extern "C" int sb_encounter_command(uint32_t actor,uint32_t tick,uint32_t target,uint32_t op,uint32_t mana){
- return session&&session->encounter_command(actor,tick,target,op,mana);
+ return session&&session->encounter_command(actor,tick,target,op,mana,acquisition_wall_ms());
 }
 extern "C" int sb_skill_command(uint32_t actor,uint32_t tick,uint32_t target,uint32_t mana,uint32_t last_only,uint32_t count,const uint32_t* blocks){
  if(!session||!blocks||!count||count>3||last_only>1)return 0;

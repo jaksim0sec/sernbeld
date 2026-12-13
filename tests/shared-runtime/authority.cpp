@@ -1424,6 +1424,23 @@ int main(int argc,char** argv) {
                     CHECK(rejected==2);
                     std::cout<<"PASS source JSON pruned smith mixed receipts / live compaction / checkpoint import\n";
                 }
+                if(std::ifstream source_json(std::string(argv[1])+"/source-live-acquired-json.txt");source_json.good()){
+                    std::string source;CHECK(bool(std::getline(source_json,source)));
+                    Scene funded;CHECK(funded_vendor_scene(funded));const auto vendor=funded.economy.vendor;
+                    Session s(funded,42,91),again(funded,0,0);CHECK(s.import_source_profile_and_weapons_json(source));
+                    const auto& l=s.ledger();const auto& times=s.source_acquired_at();
+                    CHECK(times.at("roadside_mugwort")==8000000000000001ULL&&l.source_record("item:1")==1);
+                    CHECK(s.economy_command(player_id,0,l.revision(),2,vendor,1,1,4,1700000000000ULL));
+                    CHECK(times.at("roadside_mugwort")==8000000000000002ULL);
+                    CHECK(s.economy_command(player_id,0,l.revision(),3,vendor,1,1,2,1700000000000ULL));
+                    CHECK(times.at("roadside_mugwort")==8000000000000002ULL);
+                    CHECK(s.economy_command(player_id,0,l.revision(),2,vendor,1,1,4,8000000000000100ULL));
+                    CHECK(times.at("roadside_mugwort")==8000000000000100ULL);
+                    const auto saved=s.save();CHECK(!s.economy_command(player_id,0,l.revision(),2,vendor,1,1,4,8000000000000200ULL)&&s.save()==saved);
+                    CHECK(again.restore(saved)&&again.save()==saved);
+                    CHECK(!std::getline(source_json,source));
+                    std::cout<<"PASS source JSON live acquisition gain-only wall stamp / monotonic metadata replay\n";
+                }
                 auto target=std::find_if(town.targets.begin(),town.targets.end(),[](const auto& t){return t.identity=="starter-smith-01";});
                 CHECK(target!=town.targets.end());const auto smith=target->id;
                 {

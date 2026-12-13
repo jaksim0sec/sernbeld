@@ -503,5 +503,32 @@ writeFileSync(new URL('../../native/shared-runtime/build/authority-content/sourc
 console.log('PASS original mixed smith receipt pruning / stock ownership / expired key reuse');
 }
 
+
+{
+// Date.now is a wall-clock metadata input, not a simulation tick. The
+// original acquires only on quantity gain; selling and failed buys do not stamp.
+const all=extendItemDefinitions({}),defs={roadside_mugwort:all.roadside_mugwort};
+const vendor='npc:starter-vendor-01',root={data:{v:1,hp:42,money:16,itemAcquiredAt:{'retired:material':8000000000000000}},write:()=>true};
+const now=Date.now;Date.now=()=>1700000000000;
+try{
+ const rt=createItemRuntime(root,()=>defs);rt.initialize();assert(rt.seedMerchant(vendor,'vendor'));
+ const id=rt.createFor(rt.player,'roadside_mugwort',1,67)[0].id;
+ assert(rt.sellDefinition(vendor,'roadside_mugwort').ok);
+ const initial=structuredClone(root.data);
+ assert.equal(initial.itemAcquiredAt.roadside_mugwort,8000000000000001);
+ assert(rt.buyDefinition(vendor,'roadside_mugwort').ok);
+ assert.equal(root.data.itemAcquiredAt.roadside_mugwort,8000000000000002);
+ assert(rt.sellDefinition(vendor,'roadside_mugwort').ok);
+ assert.equal(root.data.itemAcquiredAt.roadside_mugwort,8000000000000002);
+ Date.now=()=>8000000000000100;
+ assert(rt.buyDefinition(vendor,'roadside_mugwort').ok);
+ assert.equal(root.data.itemAcquiredAt.roadside_mugwort,8000000000000100);
+ assert(!rt.buyDefinition(vendor,'roadside_mugwort').ok);
+ assert.equal(root.data.itemAcquiredAt.roadside_mugwort,8000000000000100);
+ writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-live-acquired-json.txt',import.meta.url),JSON.stringify(initial)+'\n');
+ console.log('PASS original live acquisition / gain only / wall time and high-water mark');
+}finally{Date.now=now}
+}
+
 // Uses actual source scheduler + authored handlers over the generated town anchors.
 await import('./source-scheduler-oracle.mjs');
