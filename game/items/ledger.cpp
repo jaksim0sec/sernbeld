@@ -290,9 +290,10 @@ bool Ledger::import_source_production_history(const EconomyConfig& c,uint64_t pr
  draft.produced_=std::move(counts);++draft.revision_;*this=std::move(draft);return true;
 }
 bool Ledger::validate_source_receipt_order()const{
- if(source_receipt_order_.empty())return true;
- if(!source_lot_mode_)return false;
+ if(source_receipt_order_.empty())return !source_smith_ordered_;
+ if(!source_lot_mode_||(source_smith_ordered_&&!smith_))return false;
  std::set<std::string> expected;
+ if(source_smith_ordered_)for(const auto& key:receipts_)if(!key.empty()&&!expected.insert(key).second)return false;
  for(const auto& r:source_lot_receipts_)if(!expected.insert(r.key).second)return false;
  for(const auto& r:source_reserved_receipts_)if(!expected.insert(r.command.key).second)return false;
  for(const auto& r:source_production_receipts_)if(!expected.insert(r.key).second)return false;
@@ -355,13 +356,13 @@ bool Ledger::compact_source_receipts(){
 }
 void Ledger::write_source_receipt_order(std::ostream& out)const{
  if(source_receipt_order_.empty())return;
- out<<"SBRECEIPTORDER1 "<<source_receipt_order_.size()<<"\n";
+ out<<(source_smith_ordered_?"SBRECEIPTORDER2 ":"SBRECEIPTORDER1 ")<<source_receipt_order_.size()<<"\n";
  for(const auto& key:source_receipt_order_)out<<key<<"\n";
 }
-bool Ledger::read_source_receipt_order(std::istream& in){
+bool Ledger::read_source_receipt_order(std::istream& in,bool smith_ordered){
  size_t n;
  if(!source_lot_mode_||!source_receipt_order_.empty()||!(in>>n)||!n||n>200)return false;
- source_receipt_order_.resize(n);
+ source_smith_ordered_=smith_ordered;source_receipt_order_.resize(n);
  for(auto& key:source_receipt_order_)if(!(in>>key)||!operation_id(key))return false;
  return validate_source_receipt_order();
 }
@@ -601,7 +602,7 @@ bool Ledger::import_player_weapons(const std::vector<DurableWeapon>& records,uin
  }
  weapons_=std::move(draft);serial_=next_serial;revision_=static_cast<uint32_t>(records.size());return true;
 }
-bool Ledger::import_smith_weapons(const std::vector<DurableWeapon>& records,uint32_t next_serial,unsigned source_balance,Id smith,unsigned smith_balance,const std::vector<SourceSmithOffer>& source_offers){
+bool Ledger::import_smith_weapons(const std::vector<DurableWeapon>& records,uint32_t next_serial,unsigned source_balance,Id smith,unsigned smith_balance,const std::vector<SourceSmithOffer>& source_offers,bool defer_wallet){
  if(serial_!=1||revision_||smith_||source_quarantine_flags_||!source_quarantine_.empty()||!weapons_.empty()||!lots_.empty()||!reservations_.empty()||
     !jobs_.empty()||!wallets_.count(player_id)||!smith||wallets_.count(smith)||
     !next_serial||next_serial==UINT32_MAX||records.size()>max_lots||source_offers.size()!=4)return false;
@@ -624,8 +625,12 @@ bool Ledger::import_smith_weapons(const std::vector<DurableWeapon>& records,uint
   stock[i]=it->record;receipts[i]=it->receipt;
  }
  for(const auto& entry:draft)if(entry.second.owner==smith&&!used_records.count(entry.first))return false;
- if(balance(player_id)<spent||source_balance!=balance(player_id)-spent||smith_balance!=smith_capital+spent)return false;
- Ledger next=*this;next.wallets_[player_id]=source_balance;next.wallets_.emplace(smith,smith_balance);
+ if(smith_balance!=smith_capital+spent||(!defer_wallet&&(balance(player_id)<spent||source_balance!=balance(player_id)-spent)))return false;
+ Ledger next=*this;
+ // In a mixed source history the earlier lot sale may fund this purchase.
+ // Install ownership/stock proof now, and replay all money legs together.
+ if(!defer_wallet)next.wallets_[player_id]=source_balance;
+ next.wallets_.emplace(smith,defer_wallet?smith_capital:smith_balance);
  next.smith_=smith;next.stock_ids_=stock;next.receipts_=std::move(receipts);next.weapons_=std::move(draft);
  next.serial_=next_serial;next.revision_=static_cast<uint32_t>(records.size())+sold;
  *this=std::move(next);return true;
@@ -653,12 +658,31 @@ bool Ledger::buy_smith(Id smith,uint32_t record,unsigned price,const std::string
  for(unsigned i=0;i<receipts_.size();++i)
   if(receipts_[i]==request)return stock_ids_[i]==record&&offers[i].price==price;
  if(!price||smith_price(record)!=price||balance(player_id)<price||revision_>=UINT32_MAX-100)return false;
- auto& w=weapons_.at(record);
- if(w.owner!=smith||w.slot||locked_.count(record))return false;
+ const auto& w=weapons_.at(record);
+ if(w.owner!=smith||w.slot||locked_.count(record)||source_lot_reserved_quantity(record))return false;
  const auto index=std::find(stock_ids_.begin(),stock_ids_.end(),record)-stock_ids_.begin();
- receipts_[index]=request;w.owner=player_id;
- wallets_.at(player_id)-=price;wallets_.at(smith)+=price;++revision_;
- return true;
+ Ledger draft=*this;
+ if(source_lot_mode_){
+  if(!draft.source_smith_ordered_){
+   const auto smith_count=std::count_if(receipts_.begin(),receipts_.end(),[](const auto& x){return !x.empty();});
+   // An old source-lot save may omit the historical smith chronology.
+   // Preserve it on read, but never invent an ordering for multiple
+   // pre-extension purchases mixed with other receipt categories.
+   if(smith_count>1||(smith_count&&(!source_lot_receipts_.empty()||!source_reserved_receipts_.empty()||!source_production_receipts_.empty())))return false;
+   if(smith_count==1)for(const auto& key:receipts_)if(!key.empty())draft.source_receipt_order_.push_back(key);
+   if(draft.source_receipt_order_.empty()){
+    for(const auto& row:source_lot_receipts_)draft.source_receipt_order_.push_back(row.key);
+    for(const auto& row:source_reserved_receipts_)draft.source_receipt_order_.push_back(row.command.key);
+    for(const auto& row:source_production_receipts_)draft.source_receipt_order_.push_back(row.key);
+   }
+   draft.source_smith_ordered_=true;
+  }
+  draft.source_receipt_order_.push_back(request);
+ }
+ draft.receipts_[index]=request;draft.weapons_.at(record).owner=player_id;draft.source_storage_.erase(record);
+ draft.wallets_.at(player_id)-=price;draft.wallets_.at(smith)+=price;++draft.revision_;
+ if(!draft.validate_source_reserved_receipts()||!draft.validate_source_receipt_order())return false;
+ *this=std::move(draft);return true;
 }
 bool Ledger::read_smith(std::istream& in,Id smith){
  if(!smith||wallets_.count(smith))return false;
@@ -757,6 +781,8 @@ bool Ledger::import_source_lots(const EconomyConfig& c,const std::vector<Lot>& r
  draft.source_storage_=storage;draft.source_stock_=stock;
  for(const auto& o:offers)if(!draft.source_lot_offers_.emplace(std::make_pair(o.merchant,o.item),o).second)return false;
  draft.source_lot_receipts_=receipts;draft.source_reserved_receipts_=operations;draft.source_receipt_order_=order;
+ draft.source_smith_ordered_=std::any_of(draft.receipts_.begin(),draft.receipts_.end(),[](const auto& x){return !x.empty();});
+ if(draft.source_smith_ordered_&&order.empty())return false;
  if(!draft.validate_source_lots(c)||!draft.validate_source_lot_receipts()||!draft.validate_source_reserved_receipts())return false;
  // Holdings already reflect history. Replay the money legs, in original
  // receipt order, without executing item or production operations again.
@@ -780,6 +806,12 @@ bool Ledger::import_source_lots(const EconomyConfig& c,const std::vector<Lot>& r
   for(const auto& receipt:receipts)if(!apply_trade(receipt))return false;
   for(const auto& receipt:operations)if(!apply_operation(receipt))return false;
  }else for(const auto& key:order){
+  const auto smith_receipt=std::find(draft.receipts_.begin(),draft.receipts_.end(),key);
+  if(smith_receipt!=draft.receipts_.end()){
+   const auto slot=smith_receipt-draft.receipts_.begin();
+   if(!draft.smith_||!delta(player_id,draft.smith_,sb::offers[slot].price))return false;
+   continue;
+  }
   const auto t=std::find_if(receipts.begin(),receipts.end(),[&](const auto& x){return x.key==key;});
   if(t!=receipts.end()){if(!apply_trade(*t))return false;continue;}
   const auto o=std::find_if(operations.begin(),operations.end(),[&](const auto& x){return x.command.key==key;});
@@ -1231,7 +1263,7 @@ bool Ledger::read(std::istream& in,const EconomyConfig& c,uint64_t tick){
  d.source_lot_receipts_=source_lot_receipts_;d.source_lot_pruned_=source_lot_pruned_;
  d.source_lot_reservations_=source_lot_reservations_;d.source_reserved_receipts_=source_reserved_receipts_;
  d.source_production_summary_=source_production_summary_;d.source_production_receipts_=source_production_receipts_;
- d.source_receipt_order_=source_receipt_order_;
+ d.source_receipt_order_=source_receipt_order_;d.source_smith_ordered_=source_smith_ordered_;
  std::map<Id,uint64_t> historical_production;
  if(!d.validate_source_production_history(c,historical_production))return false;
  for(const auto& [actor,count]:historical_production)if(d.produced(actor)<count)return false;

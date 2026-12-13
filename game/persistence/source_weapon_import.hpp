@@ -188,7 +188,7 @@ inline bool decode(const std::string& json,State& out,Id smith_target=0,const st
         if(id==player_id)result.balance=amount;else if(id==result.smith)result.smith_balance=amount;
     }
     if(!result.smith&&!result.lot_mode&&(!transactions->elements.empty()||!offers->elements.empty()))return false;
-    if(result.smith&&(transactions->elements.size()>4||(!result.lot_mode&&offers->elements.size()!=4)))return false;
+    if(result.smith&&!result.lot_mode&&(transactions->elements.size()>4||offers->elements.size()!=4))return false;
     if(transactions->elements.size()>200)return false;
     if(offers->elements.size()>4096)return false;
     std::map<uint32_t,std::pair<Id,unsigned>> slots;
@@ -274,6 +274,7 @@ inline bool decode(const std::string& json,State& out,Id smith_target=0,const st
         }
         for(const auto& transaction:transactions->elements){
             auto q=transaction.get("request"),r=transaction.get("result");unsigned quantity,price,total;uint32_t id,result_id;
+            if(result.lot_mode&&!is(get(q,"counterpartyId"),"npc:starter-smith-01"))continue;
             auto request=get(q,"requestId"),ok=get(r,"ok");
             if(!only(&transaction,{"request","result"})||
                !only(q,{"requestId","actorId","counterpartyId","action","itemRecordId","quantity","expectedUnitPrice"})||
@@ -292,12 +293,16 @@ inline bool decode(const std::string& json,State& out,Id smith_target=0,const st
         if(result.offers.size()!=4)return false;
         for(const auto& o:result.offers)if(!o.record)return false;
     }
-    if(result.lot_mode&&!result.smith){
+    if(result.lot_mode){
         std::set<std::string> keys;
         for(const auto& tx:transactions->elements){
             auto q=tx.get("request"),r=tx.get("result"),key=get(q,"requestId"),input=get(q,"itemRecordId"),output=get(r,"recordId");
             if(!string(key)||!valid_source_item_id(key->text))return false;
             result.receipt_order.push_back(key->text);
+            if(result.smith&&is(get(q,"counterpartyId"),"npc:starter-smith-01")){
+                if(!keys.insert(key->text).second)return false;
+                continue; // exact stock/receipt contract was validated above
+            }
             if(is(get(q,"kind"),"purchase")||is(get(q,"kind"),"transfer")){
                 SourceReservedReceipt receipt;auto& cmd=receipt.command;
                 auto payload=get(q,"payload"),policy=get(payload,"policyId"),reservation=get(payload,"reservationId"),tick=get(payload,"tick");
@@ -396,7 +401,8 @@ inline bool decode(const std::string& json,State& out,Id smith_target=0,const st
         }
     }
     // A homogeneous history already carries its order in its receipt rows.
-    if(unsigned(!result.lot_receipts.empty())+unsigned(!result.reserved_receipts.empty())+unsigned(!result.production_receipts.empty())<2)
+    if(unsigned(!result.lot_receipts.empty())+unsigned(!result.reserved_receipts.empty())+unsigned(!result.production_receipts.empty())<2&&
+       !std::any_of(result.offers.begin(),result.offers.end(),[](const auto& o){return !o.receipt.empty();}))
         result.receipt_order.clear();
     if(reservations&&!reservations->elements.empty()){
         // Source deadlines are inclusive logical minutes. Keep the exact

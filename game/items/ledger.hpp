@@ -110,6 +110,7 @@ class Ledger {
  SourceProductionSummary source_production_summary_;
  std::vector<SourceProductionReceipt> source_production_receipts_;
  std::vector<std::string> source_receipt_order_;
+ bool source_smith_ordered_=false;
  bool validate_source_receipt_order()const;
  void append_source_receipt_key(const std::string&,bool reserved,bool production=false);
  bool compact_source_receipts();
@@ -166,7 +167,7 @@ public:
  const auto& source_production_summary()const{return source_production_summary_;}
  const auto& source_production_receipts()const{return source_production_receipts_;}
  const auto& source_receipt_order()const{return source_receipt_order_;}
- bool read_source_receipt_order(std::istream&);
+ bool read_source_receipt_order(std::istream&,bool smith_ordered=false);
  void write_source_receipt_order(std::ostream&)const;
  uint64_t source_pruned_receipts()const{return source_lot_pruned_;}
  bool import_source_production_history(const EconomyConfig&,uint64_t,SourceProductionSummary,std::vector<SourceProductionReceipt>);
@@ -194,7 +195,7 @@ public:
  uint32_t register_weapon(DurableWeapon);
  // Trusted original item:N import, only into an untouched compatible ledger.
  bool import_player_weapons(const std::vector<DurableWeapon>&,uint32_t next_serial,unsigned source_balance);
- bool import_smith_weapons(const std::vector<DurableWeapon>&,uint32_t next_serial,unsigned source_balance,Id smith,unsigned smith_balance,const std::vector<SourceSmithOffer>&);
+ bool import_smith_weapons(const std::vector<DurableWeapon>&,uint32_t next_serial,unsigned source_balance,Id smith,unsigned smith_balance,const std::vector<SourceSmithOffer>&,bool defer_wallet=false);
  bool reserve_weapons(Id actor,const std::string& key,uint64_t expires,const std::vector<uint32_t>& records);
  bool release_weapons(const std::string& key);
  bool import_source_reservation(Id actor,const std::string& key,const std::vector<uint32_t>& ids,SourceReservationClock);

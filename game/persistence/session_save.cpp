@@ -144,7 +144,7 @@ bool Session::import_source_weapons_json(const std::string& data){
         }
     }
     auto next=ledger_;
-    const bool accepted=s.smith?next.import_smith_weapons(s.weapons,s.serial,s.balance,s.smith,s.smith_balance,s.offers):
+    const bool accepted=s.smith?next.import_smith_weapons(s.weapons,s.serial,s.balance,s.smith,s.smith_balance,s.offers,s.lot_mode):
         next.import_player_weapons(s.weapons,s.serial,(s.lot_receipts.empty()&&s.reserved_receipts.empty())?s.balance:scene_.economy.player_silver);
     if(!accepted)return false;
     if(s.lot_mode){
@@ -476,8 +476,8 @@ bool Session::restore(const std::string& data) {
             }else{in.clear();in.seekg(production_pos);if(!in)return false;}
             in>>std::ws;const auto receipt_order_pos=in.tellg();
             if(!(in>>tag))return false;
-            if(tag=="SBRECEIPTORDER1"){
-                if(!candidate.ledger_.read_source_receipt_order(in))return false;
+            if(tag=="SBRECEIPTORDER1"||tag=="SBRECEIPTORDER2"){
+                if(!candidate.ledger_.read_source_receipt_order(in,tag=="SBRECEIPTORDER2"))return false;
             }else{in.clear();in.seekg(receipt_order_pos);if(!in)return false;}
             in>>std::ws;const auto clock_pos=in.tellg();
             if(!(in>>tag))return false;

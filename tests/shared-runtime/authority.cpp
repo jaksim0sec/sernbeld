@@ -1298,6 +1298,34 @@ int main(int argc,char** argv) {
                     CHECK(!std::getline(source_json,source));
                     std::cout<<"PASS source JSON authored stationary NPC scheduler / logical completion / policy settlement and replay\n";
                 }
+                if(std::ifstream source_json(std::string(argv[1])+"/source-mixed-smith-json.txt");source_json.good()){
+                    std::string source;CHECK(bool(std::getline(source_json,source)));
+                    Session imported(town,42,91),replayed(town,0,0);
+                    CHECK(imported.import_source_profile_and_weapons_json(source));
+                    const auto& l=imported.ledger();const auto vendor=town.economy.vendor;
+                    const auto smith=std::find_if(town.targets.begin(),town.targets.end(),[](const auto& t){return t.identity=="starter-smith-01";});
+                    CHECK(smith!=town.targets.end()&&l.balance(player_id)==4&&l.balance(vendor)==94&&l.balance(smith->id)==104);
+                    CHECK(l.source_lot_receipts().size()==3&&l.source_receipt_order()==std::vector<std::string>({"mixed.sale.1","mixed.weapon","mixed.sale.2","mixed.sale.3"}));
+                    CHECK(l.equipped_weapon(player_id,2)&&l.equipped_weapon(player_id,2)->definition=="training_wand");
+                    const auto saved=imported.save();CHECK(saved.find("SBRECEIPTORDER2 ")!=std::string::npos);
+                    CHECK(replayed.restore(saved)&&replayed.save()==saved);
+                    Ledger traded=l,again=replayed.ledger();const auto wand=l.equipped_weapon(player_id,2)->id;
+                    CHECK(traded.buy_smith(smith->id,wand,4,"mixed.weapon")&&traded.balance(player_id)==4);
+                    CHECK(!traded.buy_smith(smith->id,wand,3,"mixed.weapon"));
+                    const auto sword=l.smith_records()[0];
+                    CHECK(traded.buy_smith(smith->id,sword,3,"mixed.weapon.2")&&again.buy_smith(smith->id,sword,3,"mixed.weapon.2"));
+                    CHECK(traded.balance(player_id)==1&&traded.balance(smith->id)==107&&traded.source_receipt_order().back()=="mixed.weapon.2");
+                    std::ostringstream left,right;traded.write(left);again.write(right);traded.write_weapons(left);again.write_weapons(right);
+                    traded.write_source_lots(left);again.write_source_lots(right);traded.write_source_lot_receipts(left);again.write_source_lot_receipts(right);
+                    traded.write_source_receipt_order(left);again.write_source_receipt_order(right);CHECK(left.str()==right.str());
+                    unsigned rejected=0;
+                    while(std::getline(source_json,source)){
+                        Session fresh(town,42,91);const auto before=fresh.save();
+                        CHECK(!fresh.import_source_profile_and_weapons_json(source)&&fresh.save()==before);++rejected;
+                    }
+                    CHECK(rejected==2);
+                    std::cout<<"PASS source JSON mixed smith and lot receipt order / sale-funded purchase / exact replay\n";
+                }
                 auto target=std::find_if(town.targets.begin(),town.targets.end(),[](const auto& t){return t.identity=="starter-smith-01";});
                 CHECK(target!=town.targets.end());const auto smith=target->id;
                 {

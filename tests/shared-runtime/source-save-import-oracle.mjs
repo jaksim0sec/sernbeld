@@ -442,5 +442,34 @@ writeFileSync(new URL('../../native/shared-runtime/build/authority-content/sourc
 console.log('PASS original logical clock / acquired timestamp high-water metadata fixtures');
 }
 
+
+{
+// Mixed live receipt history: initial silver is insufficient for the
+// weapon, but the preceding lot sale pays for it. Preserve chronology.
+const all=extendItemDefinitions(createTrainingDefinitions()),defs={roadside_mugwort:all.roadside_mugwort};
+for(const id of ['training_sword','training_greatsword','training_bow','training_wand'])defs[id]=all[id];
+const vendor='npc:starter-vendor-01',smith='npc:starter-smith-01';
+const root={data:{v:1,hp:42,money:2},write:()=>true};
+let rt=createItemRuntime(root,()=>defs);rt.initialize();assert(rt.seedMerchant(vendor,'vendor'));assert(rt.seedMerchant(smith,'smith'));
+const lot=rt.createFor(rt.player,'roadside_mugwort',3,67)[0];assert.equal(lot.id,'item:5');
+const sell=(key)=>rt.trade({requestId:key,actorId:rt.player,counterpartyId:vendor,action:'sell',itemRecordId:lot.id,quantity:1,expectedUnitPrice:2});
+assert(sell('mixed.sale.1').ok);assert.equal(rt.balance(),4);
+const buy=(definition,key)=>{const o=rt.merchantOffers(smith).find(x=>x.definitionId===definition);return {requestId:key,actorId:rt.player,counterpartyId:smith,action:'buy',itemRecordId:o.stockRecordIds[0],quantity:1,expectedUnitPrice:o.customerBuyPrice}};
+const purchase=buy('training_wand','mixed.weapon');const bought=rt.trade(purchase);assert(bought.ok);assert.equal(rt.balance(),0);
+assert(sell('mixed.sale.2').ok);assert.equal(rt.balance(),2);
+assert(sell('mixed.sale.3').ok);assert.equal(rt.balance(),4);
+assert(rt.equip(rt.player,bought.recordId,'left').ok);
+const snapshot=structuredClone(root.data);
+assert.equal(rt.balance(vendor),94);assert.equal(rt.balance(smith),104);
+assert.equal(snapshot.itemEconomy.transactions.length,4);
+assert.deepEqual(snapshot.itemEconomy.transactions.map(t=>t.request.requestId),['mixed.sale.1','mixed.weapon','mixed.sale.2','mixed.sale.3']);
+rt=createItemRuntime({data:structuredClone(snapshot),write:()=>true},()=>defs);rt.initialize();assert.deepEqual(rt.trade(purchase),bought);
+const later=buy('training_sword','mixed.weapon.2');assert(rt.trade(later).ok);assert.equal(rt.balance(),1);assert.equal(rt.balance(smith),107);
+const wrongOrder=structuredClone(snapshot);[wrongOrder.itemEconomy.transactions[0],wrongOrder.itemEconomy.transactions[1]]=[wrongOrder.itemEconomy.transactions[1],wrongOrder.itemEconomy.transactions[0]];
+const wrongWallet=structuredClone(snapshot);wrongWallet.itemEconomy.wallets.find(w=>w.ownerId===vendor).balance=95;
+writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-mixed-smith-json.txt',import.meta.url),[snapshot,wrongOrder,wrongWallet].map(x=>JSON.stringify(x)).join('\n')+'\n');
+console.log('PASS original mixed equipment and lot receipts / sale-funded purchase chronology');
+}
+
 // Uses actual source scheduler + authored handlers over the generated town anchors.
 await import('./source-scheduler-oracle.mjs');
