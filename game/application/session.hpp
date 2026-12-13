@@ -64,6 +64,7 @@ public:
     // executor with release-callback semantics. Each step reloads the cycle
     // when the equipment key's binding changes (Combat.cycleFor).
     const SkillCycle& skill_cycle()const{return cycle_;}
+    std::optional<LegacyCyclePreview> preview_legacy_cycle(const SkillConfig&)const;
     bool equip_skill_cycle(Id actor,std::uint64_t tick,const std::vector<CycleSlot>& slots);
     bool reset_skill_cycle(Id actor,std::uint64_t tick);
     bool cast_skill_cycle(Id actor,std::uint64_t tick,AimInput input);

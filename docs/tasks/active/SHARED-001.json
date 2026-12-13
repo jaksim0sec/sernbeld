@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T5.1: CI 49088515286 all eight jobs PASS. Check 49115075975 and weighted allocation / cycle replay CI for Native/WASM, hosts and Android. Remaining T5.1: original JSON save import, durable acquisition/transfer, library entry storage, host equip/cycle controls, deferred stage completion. Preserve T2, rig, legacy saves; no M6."
+  "next": "SHARED-001/T5.1: CI 49088515286 all eight jobs PASS. Check legacy preview CI, 49115075975 and 49115508845. Next restore named cycle storage and equipment-linked library edits against pinned JS. Remaining T5.1: original JSON save import, durable acquisition/transfer, library entry storage, host equip/cycle controls, deferred stage completion. Preserve T2, rig, legacy saves; no M6."
 }

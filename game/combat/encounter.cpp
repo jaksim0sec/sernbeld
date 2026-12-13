@@ -1,3 +1,4 @@
+#include <limits>
 #include "game/application/session.hpp"
 #include "game/combat/numbers.hpp"
 #include "game/combat/contact.hpp"
@@ -332,6 +333,29 @@ void Session::sync_cycle(){
     const auto key=cycle_equipment_key();
     const std::uint32_t next=cycle_.bindings.count(key)?key:0;
     if(next!=cycle_.loaded){cycle_.loaded=next;cycle_.cursor=0;}
+}
+std::optional<LegacyCyclePreview> Session::preview_legacy_cycle(const SkillConfig& config)const{
+    if(!scene_.encounter.enabled())return std::nullopt;
+    // validateStoredSkill uses a free actor and the storable catalog, even
+    // for unequipped fragments. Reuse compilation for exact weighted shares.
+    constexpr unsigned free=std::numeric_limits<unsigned>::max();
+    auto plan=compile_skill(config,{free,free,free,3},encounter_skill_catalog(training_wand_profile));
+    if(!plan)return std::nullopt;
+    LegacyCyclePreview preview;
+    for(unsigned i=0;i<config.count;++i){
+        const auto& b=config.blocks[i];
+        unsigned total=0;
+        for(const auto& stage:plan->stages)if(stage.action_index==i)total+=stage.mana;
+        preview.draft.push_back({b.fragment,total,b.repeat,b.nature,
+            config.last_only&&b.repeat>1&&total>0,b.speed!=4||b.power!=4});
+        const auto& slot=preview.draft.back();
+        if(!slot.uneven()&&!slot.last_only&&!slot.reset_modifiers)
+            preview.ready.push_back({b.fragment,total/b.repeat,b.repeat,b.nature});
+    }
+    if(preview.ready.size()!=config.count||
+       !valid_live_cycle(preview.ready,cycle_actor(),encounter_skill_catalog(combat_weapon().catalog)))
+        preview.ready.clear();
+    return preview;
 }
 bool Session::equip_skill_cycle(Id actor,std::uint64_t tick,const std::vector<CycleSlot>& slots){
     if(!scene_.encounter.enabled()||actor!=player_id||tick!=tick_||encounter_.player_start)return false;

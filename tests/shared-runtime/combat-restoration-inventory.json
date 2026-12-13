@@ -776,7 +776,7 @@
         "game/application/session.cpp",
         "game/persistence/session_save.cpp"
       ],
-      "wiring": "Session cycles bound per durable weapon record (source SkillLibrary equippedSkillCycles keyed by worldEquipment equipmentKey: exactly one usable hand weapon of a supported model in its preferred hand), Combat.cycleFor reload with cursor reset when the key's binding changes and no paid plan is active, weapon-type fragment compatibility, source cycle profiles, live capacity/mastery/max-mana/production-catalog validation, busy-gated bind/unbind/reset, release-advanced cursor and canonical SBCYCLE1 bindings. Library/workbench named entries, legacy preview import and host controls are not migrated",
+      "wiring": "Session cycles bound per durable weapon record (source SkillLibrary equippedSkillCycles keyed by worldEquipment equipmentKey: exactly one usable hand weapon of a supported model in its preferred hand), Combat.cycleFor reload with cursor reset when the key's binding changes and no paid plan is active, weapon-type fragment compatibility, source cycle profiles, live capacity/mastery/max-mana/production-catalog validation, busy-gated bind/unbind/reset, release-advanced cursor and canonical SBCYCLE1 bindings. Library/workbench named entries, original save import and host controls are not migrated",
       "status": "PARTIAL",
       "evidence": [
         "pinned skill-cycle.js 3843743f executed with original createResourceSkillRunner, createPlayerStats and real prepareThrustStage resolver: 3 timelines x 3 casts x 150 ticks (valid miss 0->1->0; zero reach and zero power keep slot 0 with full completion refund), cancellation after first release, 10 live validation cases and 2 mana admission cases",
@@ -793,24 +793,29 @@
     {
       "id": "authority:skill-library",
       "source": [
-        "src/core/skill-library.js"
+        "src/core/skill-library.js",
+        "src/ui/skill-workbench.js#openRecord",
+        "src/core/skill-cycle.js#previewLegacyCycle"
       ],
       "originalEntry": "source skill library + workbench",
       "observable": "store, validate, equip, persist configurations",
       "target": [
         "game/combat/skill_plan.cpp",
-        "game/combat/skill_cycle.cpp"
+        "game/combat/skill_cycle.cpp",
+        "game/combat/encounter.cpp"
       ],
-      "wiring": "active preview config; per-equipment cycle bindings (equippedSkillCycles/equipmentKey) via authority:skill-cycle. Named library entries, workbench drafts and storage persistence are not migrated",
+      "wiring": "Read-only legacy preview from normalized SkillConfig, explicit per-equipment bind and cast. Named storage, JSON decoding, workbench UI and unported fragments remain open.",
       "status": "PARTIAL",
       "evidence": [
-        "equipment-bound cycle binding/reload executed from pinned skill-library.js cda07611 in source-skill-cycle-oracle; named entry storage still static inspection only"
+        "equipment-bound cycle binding/reload executed from pinned skill-library.js cda07611 in source-skill-cycle-oracle; named entry storage still static inspection only",
+        "Pinned JS previewLegacyCycle and Native Session compared 22 v1/v2 cases. Preserves fractional drafts, flags uneven/last-only/reset and applies live gates; no implicit bind or spend."
       ],
       "tests": [
         "tests/skill-library.mjs",
-        "tests/shared-runtime/source-skill-cycle-oracle.mjs"
+        "tests/shared-runtime/source-skill-cycle-oracle.mjs",
+        "tests/shared-runtime/authority.cpp"
       ],
-      "execution": "BINDING SUBSET ORIGINAL JS + NATIVE EXECUTED; library storage NOT-RUN"
+      "execution": "LEGACY PREVIEW JS AND NATIVE PASS; WASM PENDING"
     },
     {
       "id": "authority:mana-nature",
@@ -825,12 +830,15 @@
       "wiring": "nature encoded in plan; full source effect use unverified",
       "status": "PARTIAL",
       "evidence": [
-        "static source/target inspection; detailed behavioral oracle still required"
+        "static source/target inspection; detailed behavioral oracle still required",
+        "All six explicit source nature IDs survive legacy preview, equip, cast and restore. No default palette, tint or visual equivalence claimed."
       ],
       "tests": [
-        "tests/skill-engine.mjs"
+        "tests/skill-engine.mjs",
+        "tests/shared-runtime/source-skill-cycle-oracle.mjs",
+        "tests/shared-runtime/authority.cpp"
       ],
-      "execution": "NOT-RUN"
+      "execution": "EXPLICIT NATURE ID REPLAY NATIVE PASS; VISUALS NOT RUN"
     },
     {
       "id": "action:contact",
@@ -1303,7 +1311,7 @@
         "tests/shared-runtime/source-player-profile-oracle.mjs",
         "tests/shared-runtime/authority.cpp"
       ],
-      "execution": "PINNED JS / NATIVE SESSION 26 STEPS; WASM PENDING"
+      "execution": "PINNED JS / NATIVE-WASM SESSION PASS 49115075975"
     },
     {
       "id": "authority:weapon-context",
@@ -1609,6 +1617,15 @@
         "authority:mana-nature"
       ],
       "disposition": "source cycle selection and callback completion through the existing aimed paid executor; per-equipment bindings, no host controls"
+    },
+    {
+      "target": "game/combat/encounter.cpp::Session::preview_legacy_cycle",
+      "sourceRows": [
+        "authority:skill-library",
+        "authority:skill-cycle",
+        "authority:mana-nature"
+      ],
+      "disposition": "Read-only draft and validation result; only explicit equip mutates bindings. Limited to normalized configurations of supported fragments."
     }
   ]
 }

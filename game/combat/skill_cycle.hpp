@@ -16,6 +16,17 @@ struct CycleSlot {
     unsigned mana()const{return mana_per_repeat*repeat;}
     bool operator==(const CycleSlot& o)const{return fragment==o.fragment&&mana_per_repeat==o.mana_per_repeat&&repeat==o.repeat&&nature==o.nature;}
 };
+// A legacy draft preserves the rational cost even when it needs editing.
+// Only a warning-free, live-valid draft exposes ready-to-bind slots.
+struct LegacyCycleSlot {
+    unsigned fragment,total_mana,repeat,nature;
+    bool last_only,reset_modifiers;
+    bool uneven()const{return repeat&&total_mana%repeat;}
+};
+struct LegacyCyclePreview {
+    std::vector<LegacyCycleSlot> draft;
+    std::vector<CycleSlot> ready;
+};
 // Source cycleFragmentProfile: provisional paid-cycle bounds per fragment.
 struct CyclePolicy {unsigned min_mana=0,max_mana=0,max_repeat=0;};
 std::optional<CyclePolicy> cycle_fragment_profile(unsigned fragment);

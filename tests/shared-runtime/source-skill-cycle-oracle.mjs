@@ -10,7 +10,8 @@ import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {createPlayerStats} from '../../src/core/entity-stats.js';
 import {createResourceSkillRunner} from '../../src/core/skill-runner.js';
-import {createSkillCycle,cycleCapacity,slotSkillConfig} from '../../src/core/skill-cycle.js';
+import {MANA_NATURES} from "../../src/core/mana-natures.js";
+import {createSkillCycle,cycleCapacity,slotSkillConfig,cycleActorFromStats,previewLegacyCycle} from '../../src/core/skill-cycle.js';
 import {createSkillLibrary} from '../../src/core/skill-library.js';
 import {createItemRuntime,extendItemDefinitions} from '../../src/core/shared-items.js';
 import {createTrainingDefinitions} from '../../src/entities/character/training-weapons.js';
@@ -198,5 +199,39 @@ for(const [spent,expected] of [[93,false],[92,true]]){
  lines.push([spent,+expected].join(' '));
 }
 mkdirSync(new URL('../../native/shared-runtime/build/authority-content/',import.meta.url),{recursive:true});
+// G) Workbench legacy import. Preserve fractional drafts as total/repeat,
+// including warnings. Opening a record never implicitly binds or spends.
+{
+ const v1={discipline:'physical',baseAction:'thrust',manaInjection:12,repeat:2,speed:1,power:1,energyDistribution:'even',manaNature:'erosion'};
+ const multi={discipline:'physical',manaInjection:15,actions:[32,44,24].map((share,slot)=>({action:'thrust',share,slot,repeat:1,speed:1,power:1}))};
+ const tests=[
+  ...MANA_NATURES.map(manaNature=>[{...v1,manaNature}]),[{...v1,manaInjection:13}],[{...v1,energyDistribution:'last'}],
+  [{...v1,speed:1.25}],[{...v1,power:.75}],[{...v1,manaInjection:0}],
+  [v1,0,0],[multi],[{...multi,actions:multi.actions.map(a=>({...a,share:20}))}],
+  [{...multi,actions:multi.actions.map(a=>({...a,repeat:2,power:.75}))}],
+  ...['wand.nova','wand.thunder'].flatMap(baseAction=>[0,2].map(weapon=>[{...v1,baseAction,repeat:1,manaInjection:40},weapon])),
+  [{...v1,baseAction:'wand.nova',repeat:1,manaInjection:0}],
+  [{...v1,baseAction:'wand.nova',repeat:1,manaInjection:40},0,1,32],
+  [{...multi,manaInjection:72,actions:[{action:'wand.nova',share:55,slot:0,repeat:1,speed:1,power:1},{action:'wand.thunder',share:45,slot:1,repeat:1,speed:1,power:1}]}]
+ ];
+ lines.push(String(tests.length));
+ const motions=JSON.parse(readFileSync(new URL('../../assets/motions/claude-v1/combat.json',import.meta.url),'utf8'));
+ for(const [cfg,weapon=0,control=1,max=0] of tests){
+  const w=world({physicalControl:control,maxOverrides:max?{mana:max}:{}});
+  assert(w.equip(weapon,1));
+  const context={...w.combat.authoredRuntime.authoredContext(),motionRegistry:new Map(motions.map(m=>[m.id,m])),canExecute:()=>true};
+  const v=previewLegacyCycle(cfg,cycleActorFromStats(w.stats,w.combat.mastery()),context);
+  const actions=cfg.actions??[{...cfg,action:cfg.baseAction,share:100,slot:0}];
+  const fields=[weapon,control,max,cfg.manaInjection,+(cfg.energyDistribution==='last'),actions.length];
+  for(const a of actions)fields.push(fragmentId[a.action],a.share,a.repeat,a.speed*4,a.power*4,a.slot,MANA_NATURES.indexOf(a.manaNature)+1);
+  fields.push(+!!v.config,+v.ok);
+  for(const [i,s] of (v.config?.slots??[]).entries()){
+   const warned=text=>+v.errors.some(e=>e.startsWith('slot '+(i+1)+': '+text));
+   fields.push(fragmentId[s.fragmentId],Math.round(s.manaPerRepeat*s.repeat),s.repeat,MANA_NATURES.indexOf(s.manaNature)+1,
+    warned('uneven legacy'),warned('last-only'),warned('speed/power'));
+  }
+  lines.push(fields.join(' '));
+ }
+}
 writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-skill-cycle-vectors.txt',import.meta.url),lines.join('\n')+'\n');
 console.log('PASS source skill cycle / equipment-bound reload / release-advanced cursor / callback completion refund / live validation');

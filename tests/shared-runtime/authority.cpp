@@ -979,6 +979,42 @@ int main(int argc,char** argv) {
                 corrupt.replace(at+prefix.size(),std::to_string(last).size(),std::to_string(first));
                 CHECK(!restored.restore(corrupt)&&restored.save()==snap);
             }
+            unsigned drafts;CHECK(bool(cycles>>drafts)&&drafts==22);
+            for(unsigned i=0;i<drafts;++i){
+                unsigned weapon,control,max;SkillConfig config;
+                CHECK(bool(cycles>>weapon>>control>>max>>config.mana>>config.last_only>>config.count));
+                CHECK(weapon<loadout.size()&&config.count<=config.blocks.size());
+                for(unsigned j=0;j<config.count;++j){
+                    auto& b=config.blocks[j];
+                    CHECK(bool(cycles>>b.fragment>>b.share>>b.repeat>>b.speed>>b.power>>b.slot>>b.nature));
+                }
+                bool valid,ready;CHECK(bool(cycles>>valid>>ready));
+                Session s(calm,42,91),restored(calm,0,0);
+                const auto ids=make(s,live_reach,live_power,control,1200,max*resource_unit);
+                CHECK(setup&&s.equip_weapon(player_id,0,ids[weapon],1));
+                const auto before=s.save();
+                const auto result=s.preview_legacy_cycle(config);
+                CHECK(s.save()==before&&bool(result)==valid);
+                if(!valid)continue;
+                CHECK(result->draft.size()==config.count&&(!result->ready.empty())==ready);
+                for(const auto& slot:result->draft){
+                    unsigned fragment,total,repeat,nature;bool uneven,last,reset;
+                    CHECK(bool(cycles>>fragment>>total>>repeat>>nature>>uneven>>last>>reset));
+                    CHECK(slot.fragment==fragment&&slot.total_mana==total&&slot.repeat==repeat&&slot.nature==nature);
+                    CHECK(slot.uneven()==uneven&&slot.last_only==last&&slot.reset_modifiers==reset);
+                }
+                if(ready){
+                    CHECK(s.equip_skill_cycle(player_id,0,result->ready));
+                    CHECK(s.cast_skill_cycle(player_id,0,up));
+                    const auto snap=s.save();
+                    CHECK(restored.restore(snap)&&restored.save()==snap);
+                    CHECK(restored.skill_cycle().slots()==result->ready);
+                    CHECK(restored.encounter().plan.mana==result->draft.front().total_mana);
+                    for(const auto& stage:restored.encounter().plan.stages)
+                        CHECK(stage.nature==result->draft.front().nature);
+                }
+            }
+            std::cout<<"PASS source legacy cycle drafts / warnings / explicit equip and paid cast replay\n";
             cycles>>std::ws;CHECK(cycles.eof());
             std::cout<<"PASS source skill cycle / equipment-bound reload / release-advanced cursor / callback completion refund / save replay\n";
         }
