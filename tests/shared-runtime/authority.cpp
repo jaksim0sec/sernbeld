@@ -405,6 +405,33 @@ int main(int argc,char** argv) {
     const auto defeated=stats.save();CHECK(!stats.spend_skill(0,0)&&stats.save()==defeated);
     CHECK(statsReplay.restore(defeated)&&statsReplay.vitals().health()==0);
     std::cout<<"PASS original resource profile / shared locomotion SP / numeric rules / atomic spending / save replay\n";
+    {
+        // Matches pinned source-save-import-oracle.mjs; exercise real Session
+        // state and the unchanged canonical save/restore path on both targets.
+        const char* raw[]={
+            R"json({"hp":42,"vitals":{"mana":15,"maxMana":30,"stamina":25}})json",
+            R"json({"hp":42,"vitals":{"mana":15,"maxMana":30,"stamina":25},"stats":{"v":1,"attributes":{"intellect":20},"current":{"mana":15,"stamina":25},"maxOverrides":{"mana":30}}})json",
+            R"json({"hp":42,"vitals":{"mana":18,"maxMana":60,"stamina":25}})json",
+            R"json({"hp":42,"vitals":{"mana":0,"maxMana":30,"stamina":0}})json",
+            R"json({"hp":90,"stats":{"v":1,"current":{"health":42,"mana":0,"stamina":0,"momentum":12},"wait":{"health":2,"mana":0.5,"stamina":0.8}},"mastery":{"physicalControl":2,"magicControl":1},"unrelated":["\uD83D\uDE00",{"x":true}]})json"
+        };
+        const int expected[][4]={{42,50,100,100},{42,75,25,150},{42,18,100,60},{42,0,100,100},{42,0,0,100}};
+        for(unsigned i=0;i<5;++i){
+            Session imported(scene,42,91),replayed(scene,0,0);
+            CHECK(imported.import_source_profile_json(raw[i]));
+            CHECK(imported.vitals().health()==expected[i][0]*resource_unit&&imported.vitals().mana()==expected[i][1]*resource_unit&&imported.movement().stamina==expected[i][2]*resource_unit&&imported.vitals().max_mana()==expected[i][3]*resource_unit);
+            if(i==4)CHECK(imported.movement().wait==48&&imported.movement().exhausted&&imported.vitals().momentum()==12*resource_unit&&imported.vitals().profile().physical_control==2&&imported.vitals().profile().magic_control==1);
+            const auto imported_save=imported.save();
+            CHECK(replayed.restore(imported_save)&&replayed.save()==imported_save);
+            CHECK(!imported.import_source_profile_json("{\"hp\":1,\"hp\":2}")&&imported.save()==imported_save);
+            CHECK(!imported.import_source_profile_json("{\"hp\":1,}")&&imported.save()==imported_save);
+            CHECK(!imported.import_source_profile_json("{\"stats\":{\"v\":1,\"attributes\":{\"intellect\":9999999999999}}}")&&imported.save()==imported_save);
+            CHECK(imported.step({player_id,0,0,0,false})==Result::accepted&&replayed.step({player_id,0,0,0,false})==Result::accepted&&imported.save()==replayed.save());
+            const auto after=imported.save();
+            CHECK(!imported.import_source_profile_json(raw[i])&&imported.save()==after);
+        }
+        std::cout<<"PASS source JSON player profile import / canonical replay / atomic rejection\n";
+    }
     if(std::ifstream(std::string(argv[1])+"/skill-plan-vectors.txt").good()){
         std::ifstream vectors(std::string(argv[1])+"/skill-plan-vectors.txt");
         unsigned n;CHECK(bool(vectors>>n)&&n>150&&n<1000);

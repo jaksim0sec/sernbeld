@@ -117,5 +117,8 @@ public:
     std::uint64_t draw(Id,std::uint32_t domain);
     std::string save() const;
     bool restore(const std::string&);
+    // Trusted fresh-session import of original JSON player profile only.
+    // Does not import world, equipment or transactions; never a host command.
+    bool import_source_profile_json(const std::string&);
 };
 }

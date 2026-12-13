@@ -1,4 +1,5 @@
 #include "game/application/session.hpp"
+#include "game/persistence/source_profile_import.hpp"
 #include <sstream>
 #include <locale>
 #include <cstring>
@@ -72,6 +73,32 @@ std::string Session::save() const {
     }
     if(scene_.economy.persistent())ledger_.write(o);
     return o.str();
+}
+bool Session::import_source_profile_json(const std::string& data){
+    if(data.size()>max_save_bytes||tick_||encounter_.player_start||!dodge_.pristine()||reaction_.active())return false;
+    source_profile::State s;
+    if(!source_profile::decode(data,s))return false;
+    // A dead encounter needs source reaction/lifecycle migration as well.
+    if(scene_.encounter.enabled()&&!s.current[0])return false;
+    auto m=movement_;PlayerVitals v;
+    if(!v.set_profile(m,s.profile))return false;
+    if(!s.profile.is_default()){
+        std::ostringstream row;row.imbue(std::locale::classic());
+        for(auto x:s.profile.attributes)row<<x<<" ";
+        for(auto x:s.profile.overrides)row<<x<<" ";
+        row<<s.profile.physical_control<<" "<<s.profile.magic_control<<" 0";
+        std::istringstream in(row.str());in.imbue(std::locale::classic());
+        if(!v.read_profile(in,m))return false;
+    }
+    m.stamina=s.current[2];m.wait=static_cast<std::int32_t>(s.wait[2]);m.exhausted=!m.stamina;
+    if(s.current[0]!=v.max_health()||s.current[1]!=v.max_mana()||s.current[3]||s.wait[0]||s.wait[1]){
+        std::ostringstream row;row.imbue(std::locale::classic());
+        row<<s.current[0]<<" "<<s.current[1]<<" "<<s.current[3]<<" "<<s.wait[0]<<" "<<s.wait[1];
+        std::istringstream in(row.str());in.imbue(std::locale::classic());
+        if(!v.read(in))return false;
+    }
+    if(!valid_locomotion(m,false,scene_.horizontal_limit_mm()))return false;
+    movement_=std::move(m);vitals_=v;return true;
 }
 bool Session::restore(const std::string& data) {
     if(data.size()>max_save_bytes)return false;
