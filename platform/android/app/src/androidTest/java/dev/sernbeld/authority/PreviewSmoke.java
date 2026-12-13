@@ -44,7 +44,7 @@ public final class PreviewSmoke extends Instrumentation {
     private State state() {
         AtomicReference<String> text=new AtomicReference<>("");
         runOnMainSync(()->{
-            TextView v=find(activity.getWindow().getDecorView(),s->s.startsWith("Original V10 geometry")||s.startsWith("Original motion-lab subset")||s.startsWith("Original starter terrain")||s.startsWith("Original town corridor")||s.startsWith("Original skeletal encounter")||s.startsWith("Original skeletal group")||s.startsWith("Original equipped wand group")||s.startsWith("Authority ")||s.startsWith("Loading original"));
+            TextView v=find(activity.getWindow().getDecorView(),s->s.startsWith("Original V10 geometry")||s.startsWith("Original motion-lab subset")||s.startsWith("Original starter terrain")||s.startsWith("Original town corridor")||s.startsWith("Original skeletal encounter")||s.startsWith("Original skeletal group")||s.startsWith("Original equipped wand group")||s.startsWith("Source sampled pose encounter")||s.startsWith("Source full-body pose encounter")||s.startsWith("Authority ")||s.startsWith("Loading original"));
             if(v!=null)text.set(v.getText().toString());
         });
         String s=text.get();
