@@ -40,6 +40,11 @@ struct EncounterEnemyState {
     std::int32_t health=0;
     std::uint64_t enemy_start=0,enemy_ready=0;
     bool enemy_resolved=false,collected=false;
+    // Optional committed orientation for the sampled source pose scene.
+    // Zero pair retains the pre-heading checkpoint behavior.
+    std::int32_t pose_heading_x=0,pose_heading_z=0;
+    bool has_pose_heading()const{return pose_heading_x||pose_heading_z;}
+    void clear_pose_heading(){pose_heading_x=pose_heading_z=0;}
     bool valid(const EncounterActorDefinition&,std::uint64_t tick)const;
 };
 struct CastWeapon {

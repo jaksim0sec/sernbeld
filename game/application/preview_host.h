@@ -36,6 +36,8 @@ int sb_economy_command(uint32_t actor,uint32_t tick,uint32_t revision,uint32_t o
 const double* sb_encounter(void);
 // Roster count, then 11 doubles per actor: id, HP/max, xyz, action phase, collected, thrust/mana/pickup allowed.
 const double* sb_encounter_roster(void);
+// Optional sampled encounter committed yaw; existing roster layout unchanged.
+const double* sb_encounter_pose_heading(void);
 uint32_t sb_encounter_focus(uint32_t op);
 int sb_dodge(uint32_t actor,uint32_t tick,int32_t x,int32_t z);
 // Active ticks remaining, invulnerable, cooldown, buffered ticks.

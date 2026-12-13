@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T5.2: verify latest playable encounter-pose scene packaging, synchronized 45-frame display and browser/Android save restore, plus CI 49148265626 stricter actual Session gate and 49147780441 final gates. Correct actual failures. Continue source dynamic stance, constrained foot IK, root movement and committed heading; do not claim full parity for upper-body trial. Preserve T5.1 allocation, T2, rig, historical saves, ABI and mandatory gates; no M6."
+  "next": "SHARED-001/T5.2: verify latest committed action direction, legacy pose save roundtrip, live Session and host pose scene CI including 49149105308 and 49148265626. Correct actual failures. Restore actual source stance blending, constrained foot IK and root travel with source JS comparison and real Session replay. Existing C ABI preserved (additive read-only heading getter), T5.1 allocation/T2/rig/old saves/mandatory gates retained; no M6."
 }

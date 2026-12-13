@@ -28,14 +28,14 @@ export async function openEncounterPreview(T,scene,host,content,checked){
  combo.onclick=()=>{hud.dataset.result=host.skillCommand({mana:7,blocks:[[1,50,1,4,3,0,0],[1,50,1,3,5,1,0]]})?'accepted':'rejected';};
  const focus=document.createElement('button');focus.textContent='Focused thrust (40 MP)';focus.hidden=!content.pathname.includes('encounter-group');document.querySelector('#actions').append(focus);
  focus.onclick=()=>{hud.dataset.result=host.skillCommand({mana:40,blocks:[[1,100,1,4,5,0,0]]})?'accepted':'rejected';};
- return {count,swing,update(p,c,dt,roster,active,dodge,reaction){
+ return {count,swing,update(p,c,dt,roster,active,dodge,reaction,poseHeading=null){
   for(const r of roster){
    const view=actorView(r[0]),{group,meshes,ring}=view;
    const moved=view.last&&Math.hypot(r[3]-view.last[0],r[5]-view.last[1])>.0001;
    if(moved)view.walkPhase=(view.walkPhase+dt)%1;
    const clip=r[6]>=0?2:moved?1:0,t=clip===2?r[6]:clip===1?view.walkPhase:(p[3]/60)%1;
    const k=Math.min(samples-1,Math.max(0,Math.round(t*(samples-1))));
-   group.visible=r[1]>0;group.position.set(r[3],r[4],r[5]);group.rotation.y=Math.atan2(p[0]-r[3],p[2]-r[5]);
+   group.visible=r[1]>0;group.position.set(r[3],r[4],r[5]);group.rotation.y=poseHeading&&r[6]>=0?Math.atan2(poseHeading[0],poseHeading[1]):Math.atan2(p[0]-r[3],p[2]-r[5]);
    meshes.forEach((mesh,i)=>{mesh.matrix.fromArray(parts[i].m,(clip*samples+k)*16);mesh.matrixWorldNeedsUpdate=true;});
    view.last=[r[3],r[5]];ring.visible=r[1]===0&&!r[7]||r[0]===active&&c[8]>=.50&&c[8]<=.67||r[6]>=.20&&r[6]<=.40;
    ring.position.set(r[3],r[4]+.035,r[5]);ring.material.color.set(r[1]===0?0xe8d5a2:0xf5bc74);

@@ -71,6 +71,7 @@ std::string Session::save() const {
     vitals_.write(o);
     if(scene_.encounter.enabled()){
         encounter_.write(o,tick_);
+        if(encounter_.has_pose_heading())o<<"SBPOSEHEADING1 "<<encounter_.pose_heading_x<<" "<<encounter_.pose_heading_z<<"\n";
         if(!scene_.encounter.others.empty()){
             o<<"SBROSTER1 "<<cast_target_<<" "<<encounter_others_.size()<<"\n";
             for(const auto& [id,s]:encounter_others_)o<<id<<" "<<s.health<<" "<<s.enemy_start<<" "<<s.enemy_resolved<<" "<<s.enemy_ready<<" "<<s.collected<<"\n";
@@ -792,6 +793,13 @@ bool Session::restore(const std::string& data) {
         if(scene_.encounter.enabled()){
             const auto& d=scene_.encounter;
             if(next<d.roster_end()||!candidate.encounter_.read(in,d,tick,{unsigned(m.stamina_max/resource_unit),unsigned(candidate.vitals_.max_mana()/resource_unit),unsigned(candidate.vitals_.max_mana()/resource_unit),candidate.vitals_.profile().physical_control}))return false;
+            if(!d.pose_contact.empty()){
+                in>>std::ws;const auto pos=in.tellg();std::string tag;if(!(in>>tag))return false;
+                if(tag=="SBPOSEHEADING1"){
+                    auto& s=candidate.encounter_;
+                    if(!(in>>s.pose_heading_x>>s.pose_heading_z)||!s.has_pose_heading()||!s.valid(d,tick))return false;
+                }else{in.clear();in.seekg(pos);if(!in)return false;}
+            }
             if(!candidate.valid_cast_weapon()||(candidate.dodge_.active()&&candidate.encounter_.player_start))return false;
             candidate.cast_target_=candidate.encounter_.player_start?encounter_actor:0;
             if(!d.others.empty()){

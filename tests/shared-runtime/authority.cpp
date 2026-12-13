@@ -549,6 +549,10 @@ int main(int argc,char** argv) {
             }
             CHECK(live.encounter().enemy_start);
             auto before=live.save();CHECK(replay.restore(before)&&replay.save()==before);
+            CHECK(live.encounter().has_pose_heading()&&before.find("SBPOSEHEADING1 ")!=std::string::npos);
+            const auto hx=live.encounter().pose_heading_x,hz=live.encounter().pose_heading_z;
+            auto legacy=before;const auto at=legacy.find("SBPOSEHEADING1 ");legacy.erase(at,legacy.find('\n',at)-at+1);
+            Session old(pose,0,0);CHECK(old.restore(legacy)&&old.save()==legacy&&!old.encounter().has_pose_heading());
             const auto started=live.encounter().enemy_start;bool touched=false;
             for(unsigned i=0;i<d.duration;++i){
                 const auto hp=live.vitals().health();const bool pending=!live.encounter().enemy_resolved;
@@ -561,11 +565,13 @@ int main(int argc,char** argv) {
                 CHECK(replay.step({player_id,replay.tick(),x,z,false})==Result::accepted);
                 CHECK(live.save()==replay.save());
                 const auto age=live.tick()-(started-1);
+                if(age<d.duration)CHECK(live.encounter().pose_heading_x==hx&&live.encounter().pose_heading_z==hz);
+                else CHECK(!live.encounter().has_pose_heading());
                 bool expected=false;
                 if(pending&&encounter_contact_active(d,age)){
                     p=live.find(player_id);e=live.encounter_enemy();
                     const CombatPoint actor{e->x/1000.,e->y/1000.,e->z/1000.};
-                    const CombatPoint dir{(p->x-e->x)/1000.,0,(p->z-e->z)/1000.};
+                    const CombatPoint dir{double(hx),0,double(hz)};
                     const std::vector<CombatBody> target{{player_id,{p->x/1000.,p->y/1000.,p->z/1000.},1.72,.35}};
                     const auto low=std::max(0.,9.-double(age-1)),high=std::min(1.,21.6-double(age-1));
                     expected=!sampled_pose_contacts(samples[age-1],samples[age],actor,dir,low,high,target,ray).empty();

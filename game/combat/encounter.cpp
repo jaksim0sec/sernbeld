@@ -40,7 +40,7 @@ Id thrust_contact(const Scene& scene,const Entity& player,const Entity& enemy,in
     const auto hits=segment_contacts(origin,to,.12,bodies,ray);
     return hits.empty()?0:hits.front().id;
 }
-bool slash_contact(const Scene& scene,const Entity& player,const Entity& enemy,const EncounterActorDefinition& def,std::uint64_t elapsed){
+bool slash_contact(const Scene& scene,const Entity& player,const Entity& enemy,const EncounterActorDefinition& def,const EncounterEnemyState& state,std::uint64_t elapsed){
     // Source authored fallback area policy, not the eventual sampled blade
     // sweep. Player hurtbox uses the canonical locomotion body dimensions.
     const std::vector<CombatBody> bodies{preview_body(player,1.72,.35)};
@@ -49,7 +49,8 @@ bool slash_contact(const Scene& scene,const Entity& player,const Entity& enemy,c
     if(!samples.empty()){
         if(!elapsed||elapsed>=samples.size())return false;
         const double low=std::max(0.,9.-double(elapsed-1)),high=std::min(1.,21.6-double(elapsed-1));
-        const auto hits=sampled_pose_contacts(samples[elapsed-1],samples[elapsed],point(enemy),direction,low,high,bodies,scene_ray(scene));
+        const CombatPoint committed=state.has_pose_heading()?CombatPoint{double(state.pose_heading_x),0,double(state.pose_heading_z)}:direction;
+        const auto hits=sampled_pose_contacts(samples[elapsed-1],samples[elapsed],point(enemy),committed,low,high,bodies,scene_ray(scene));
         return !hits.empty()&&hits.front().id==player.id;
     }
     const auto hits=area_contacts(point(enemy,.85),def.range/1000.,1.1,bodies,scene_ray(scene),direction,.4);
@@ -71,6 +72,7 @@ bool encounter_contact_active(const EncounterActorDefinition& d,std::uint64_t el
     return elapsed>=d.contact&&elapsed<=encounter_contact_end(d);
 }
 bool EncounterEnemyState::valid(const EncounterActorDefinition& d,std::uint64_t tick)const{
+    if(has_pose_heading()&&(!enemy_start||std::abs(std::hypot(double(pose_heading_x),double(pose_heading_z))-1000000.)>1.))return false;
     bool phase=!enemy_resolved;
     if(enemy_start&&enemy_start-1<=tick){
         const auto elapsed=tick-(enemy_start-1);
@@ -540,7 +542,7 @@ void Session::encounter_tick(){
                         if(result){
                             if(result->remaining)state.health=result->remaining;
                             else if(ledger_.drop_encounter_reward(scene_.economy,hit)){
-                                state.health=0;auto row=*encounter_enemy(hit);row.alive=false;mark(row);state.enemy_start=0;state.enemy_resolved=false;
+                                state.health=0;auto row=*encounter_enemy(hit);row.alive=false;mark(row);state.enemy_start=0;state.enemy_resolved=false;state.clear_pose_heading();
                             }
                         }
                     }
@@ -562,26 +564,34 @@ void Session::encounter_tick(){
     for(Id id=encounter_actor;id<d.roster_end();++id){
         const auto& def=*d.definition(id);auto& s=*mutable_enemy_state(id);
         const auto* raw=encounter_enemy(id);if(!raw)continue;Entity enemy=*raw;
-        if(!enemy.alive||!vitals_.alive()){s.enemy_start=0;s.enemy_resolved=false;continue;}
+        if(!enemy.alive||!vitals_.alive()){s.enemy_start=0;s.enemy_resolved=false;s.clear_pose_heading();continue;}
         if(s.enemy_start){
             const auto elapsed=tick_-(s.enemy_start-1);
             if(!s.enemy_resolved&&encounter_contact_active(def,elapsed)){
                 // The original resolver does not consume a target during
                 // evasion. A later sample of the same active clip may land.
                 // Once accepted, do not apply this single-target action twice.
-                if(!dodge_.evading()&&slash_contact(scene_,*player,enemy,def,elapsed)){
+                if(!dodge_.evading()&&slash_contact(scene_,*player,enemy,def,s,elapsed)){
                     s.enemy_resolved=true;
                     receive_encounter_contact(enemy,def.power);
                 }
                 if(elapsed>=encounter_contact_end(def))s.enemy_resolved=true;
             }
-            if(elapsed>=def.duration){s.enemy_start=0;s.enemy_resolved=false;s.enemy_ready=tick_+std::min<std::uint64_t>(def.cooldown,UINT64_MAX-tick_);}
+            if(elapsed>=def.duration){s.enemy_start=0;s.enemy_resolved=false;s.clear_pose_heading();s.enemy_ready=tick_+std::min<std::uint64_t>(def.cooldown,UINT64_MAX-tick_);}
             continue;
         }
         if(player->x<d.minx||player->x>d.maxx||player->z<d.minz||player->z>d.maxz)continue;
         const auto dist=horizontal(*player,enemy);
         if(dist<=def.range){
-            if(tick_>=s.enemy_ready&&in_melee(scene_,*player,enemy,def.range,def.height)){s.enemy_start=tick_+1;s.enemy_resolved=false;}
+            if(tick_>=s.enemy_ready&&in_melee(scene_,*player,enemy,def.range,def.height)){
+                s.enemy_start=tick_+1;s.enemy_resolved=false;s.clear_pose_heading();
+                if(!d.pose_contact.empty()){
+                    // The source freezes actor yaw while an action is active.
+                    // The bounded encounter currently faces the target at admission.
+                    s.pose_heading_x=dist>0?std::lround((player->x-enemy.x)*1000000./dist):0;
+                    s.pose_heading_z=dist>0?std::lround((player->z-enemy.z)*1000000./dist):1000000;
+                }
+            }
             continue;
         }
         const double travel=std::min(double(def.speed)/tick_hz,dist-def.range*.90);

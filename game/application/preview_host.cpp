@@ -197,6 +197,12 @@ extern "C" const double* sb_encounter_roster(){
  }
  return out;
 }
+extern "C" const double* sb_encounter_pose_heading(){
+ if(!session||session->scene().encounter.pose_contact.empty())return nullptr;
+ const auto& s=session->encounter();
+ if(!s.enemy_start||!s.has_pose_heading())return nullptr;
+ static double out[2];out[0]=s.pose_heading_x/1000000.;out[1]=s.pose_heading_z/1000000.;return out;
+}
 extern "C" const double* sb_encounter(){
  if(!session||!session->scene().encounter.enabled())return nullptr;
  static double out[15];const auto& d=session->scene().encounter;const auto& c=session->encounter();

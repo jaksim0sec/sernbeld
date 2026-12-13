@@ -38,6 +38,7 @@ object Native {
     external fun reactionState():DoubleArray?
     external fun encounter(): DoubleArray?
     external fun encounterRoster(): DoubleArray?
+    external fun encounterPoseHeading(): DoubleArray?
     external fun encounterFocus(op:Int):Int
     external fun encounterCommand(op:Int,mana:Int):Boolean
     external fun skillCommand(mana:Int,last:Boolean,blocks:IntArray):Boolean
@@ -382,7 +383,7 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
                 val hp=roster[j+1];val ex=roster[j+3];val ey=roster[j+4];val ez=roster[j+5];val phase=roster[j+6];val collected=roster[j+7]!=0.0
                 enemyTotalHp+=hp;if(hp>0)living++ else if(!collected)pendingDrops++
                 if(id==drop){dropX=ex;dropZ=ez}
-                GL.glUniform1i(mode,0);enemy?.draw(mvp,p,id,hp,ex,ey,ez,phase,frameDt,loc)
+                GL.glUniform1i(mode,0);enemy?.draw(mvp,p,id,hp,ex,ey,ez,phase,frameDt,loc,if(pose)Native.encounterPoseHeading() else null)
                 if((hp==0.0&&!collected)||(id==focus&&combat[8] in 0.50..0.67)||phase in 0.20..0.40){
                     GL.glBindVertexArray(vao);GL.glUniform1i(mode,1);mvp.copyInto(markerMvp);Matrix.translateM(markerMvp,0,ex.toFloat(),ey.toFloat(),ez.toFloat());Matrix.scaleM(markerMvp,0,.8f,.06f,.8f);GL.glUniformMatrix4fv(loc,1,false,markerMvp,0);GL.glDrawArrays(GL.GL_LINES,sceneCount,markerCount)
                 }
