@@ -734,13 +734,15 @@
     {
       "id": "authority:payment",
       "source": [
-        "src/core/skill-runner.js"
+        "src/core/skill-runner.js",
+        "src/core/skill-engine.js#weightedMana"
       ],
       "originalEntry": "createPaidRunner / claimPaidStage",
       "observable": "atomic spend, release once, reject duplicate and refund unreleased",
       "target": [
         "game/combat/encounter.cpp",
-        "game/persistence/session_save.cpp"
+        "game/persistence/session_save.cpp",
+        "game/combat/skill_plan.cpp"
       ],
       "wiring": "atomic spend, actual committed release mask, cancellation refund and optional canonical replay; ordinary custom completion; cycle callback refunds wired; delayed authored completion open",
       "status": "PARTIAL",
@@ -750,12 +752,14 @@
         "Source runner receipts claimed once, release idempotent, paid totals 110 and 7 in executed profile cases; source gear-dependent and deferred/no-release accounting still open.",
         "Source resolver begin rejects power<=0; prepareThrustStage rejects reach<=0, valid miss releases receipt; cancellation refunds unreleased stages not scheduled stages. Candidate tracks released stage mask separately; optional SBRELEASE1 preserves skipped-release replay. Ordinary custom completion unchanged; cycle callback completion and delayed authored executor still open.",
         "Local original JS actual resolver: 7 MP / 2 repeats, first valid miss then cancel leaves 96 MP; zero reach and zero base power leave 100 MP after cancel, actual hit from 7.25 damage 4 MP source instance 9.156999442295003 HP (1099 fixed units).",
-        "62779ae direct source-derived gear and release authority fixture passed both Native and WASM, canonical replay parity."
+        "62779ae direct source-derived gear and release authority fixture passed both Native and WASM, canonical replay parity.",
+        "196ee61 RED at 15 MP, 32/44/24: 5/7/3; source 5/6/4. Native source split, cancellation after two releases (89 MP), old SBENCOUNTER2 replay (88 MP) and 788 compiler cases passed locally. SBENCOUNTER3 only for changed allocations."
       ],
       "tests": [
         "tests/paid-combat-runtime.mjs",
         "tests/shared-runtime/source-player-profile-oracle.mjs",
-        "tests/shared-runtime/authority.cpp"
+        "tests/shared-runtime/authority.cpp",
+        "tests/shared-runtime/skill-plan-oracle.mjs"
       ],
       "execution": "ORIGINAL JS / NATIVE-WASM DIRECT RELEASE AND REFUND PASS 48813973034"
     },
@@ -777,7 +781,8 @@
       "evidence": [
         "pinned skill-cycle.js 3843743f executed with original createResourceSkillRunner, createPlayerStats and real prepareThrustStage resolver: 3 timelines x 3 casts x 150 ticks (valid miss 0->1->0; zero reach and zero power keep slot 0 with full completion refund), cancellation after first release, 10 live validation cases and 2 mana admission cases",
         "pinned skill-library.js cda07611, gameplay worldEquipment and Combat.cycleFor/equipCycle/castCycle (gameplay.part c6ec0cc9) executed with the original item runtime: unbound weapon loads nothing, per-weapon bind, switch back reloads with cursor 0, mid-cast swap reload deferred until completion, two hands / wrong hand / unequip give no key, null unbinds",
-        "native Session matches every exported MP/cursor/active/loaded-weapon row with per-tick save/restore replay; WASM parity runs in CI only"
+        "native Session matches every exported MP/cursor/active/loaded-weapon row with per-tick save/restore replay; WASM parity runs in CI only",
+        "Native: restored 1025 bindings for 1025 records, rejected a cross-record paid cycle swap, matched physicalControl UINT32_MAX source admission. Extended WASM checks pending."
       ],
       "tests": [
         "tests/shared-runtime/source-skill-cycle-oracle.mjs",

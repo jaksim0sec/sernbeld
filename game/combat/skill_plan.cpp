@@ -5,6 +5,19 @@
 #include "game/progression/vitals.hpp"
 namespace sb {
 namespace {
+// JS weightedMana ranks the fractional part *after* binary64 division.
+// Even equal hundredths can differ (15 MP at 44% vs 24%). Express the
+// rounded fraction in Q59: .01 is the smallest nonzero share, exponent -7.
+// The resource cap bounds the largest exponent at 24. No half-way case
+// exists because the remaining denominator after scaling divides 25.
+std::uint64_t source_fraction(unsigned hundredths){
+    if(hundredths%100==0)return 0;
+    unsigned shift=52,normalized=hundredths;
+    while(normalized<100){normalized*=2;++shift;}
+    while(normalized>=200){normalized/=2;--shift;}
+    const auto scaled=std::uint64_t(hundredths%100)<<shift;
+    return ((scaled+50)/100)<<(59-shift);
+}
 unsigned ceil_div(unsigned n,unsigned d){return (n+d-1)/d;}
 }
 const std::vector<SkillFragment>& encounter_skill_catalog(unsigned equipment){
@@ -55,7 +68,7 @@ double authored_root_distance(unsigned fragment,unsigned tick,unsigned speed){
 SkillConfig single_thrust(unsigned mana){
     SkillConfig c;c.count=1;c.mana=mana;c.blocks[0]={1,100,1,4,4,0,0};return c;
 }
-std::optional<SkillPlan> compile_skill(const SkillConfig& c,const SkillActor& actor,const std::vector<SkillFragment>& catalog){
+std::optional<SkillPlan> compile_skill(const SkillConfig& c,const SkillActor& actor,const std::vector<SkillFragment>& catalog,ManaSplit split){
     if(!c.count||c.count>3||c.mana>actor.mana||c.mana>actor.max_mana||c.mana>unsigned(std::numeric_limits<std::int32_t>::max()/resource_unit)||
        (c.last_only&&c.count!=1))return std::nullopt;
     std::array<const SkillFragment*,3> fragments{};
@@ -77,7 +90,17 @@ std::optional<SkillPlan> compile_skill(const SkillConfig& c,const SkillActor& ac
     }
     if(share!=100||p.stamina>actor.stamina)return std::nullopt;
     std::stable_sort(priority.begin(),priority.begin()+c.count,[&](auto a,auto b){return remainder[a]>remainder[b];});
-    for(unsigned i=0;i<c.mana-allocated;++i)++alloc[priority[i]];
+    const unsigned extra=c.mana-allocated;
+    if(extra&&split==ManaSplit::source&&remainder[priority[extra-1]]==remainder[priority[extra]]){
+        const auto legacy=priority;
+        std::stable_sort(priority.begin(),priority.begin()+c.count,[&](unsigned a,unsigned b){
+            return source_fraction(c.mana*c.blocks[a].share)>source_fraction(c.mana*c.blocks[b].share);
+        });
+        // For at most three blocks, either one wins or only one loses.
+        const unsigned decisive=extra==1?0:extra;
+        p.source_split=priority[decisive]!=legacy[decisive];
+    }
+    for(unsigned i=0;i<extra;++i)++alloc[priority[i]];
     // 1/15 ms is exactly divisible by every supported quarter-speed ratio.
     // Round only at the committed tick boundary, not each block separately.
     unsigned offset=0;

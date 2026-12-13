@@ -35,7 +35,7 @@ bool valid_stored_cycle(const std::vector<CycleSlot>& slots){
 }
 bool valid_live_cycle(const std::vector<CycleSlot>& slots,const CycleActor& actor,const std::vector<SkillFragment>& catalog){
     if(!valid_stored_cycle(slots)||actor.max_mana<0||actor.intellect<0)return false;
-    const unsigned repeat_limit=std::min(3u,1u+actor.physical_control);
+    const unsigned repeat_limit=std::min(3u,1u+std::min(2u,actor.physical_control));
     std::uint64_t used=0;
     for(const auto& s:slots){
         if(std::none_of(catalog.begin(),catalog.end(),[&](const auto& f){return f.id==s.fragment;}))return false;
@@ -79,9 +79,9 @@ void SkillCycle::write(std::ostream& out)const{
         out<<"\n";
     }
 }
-bool SkillCycle::read(std::istream& in){
+bool SkillCycle::read(std::istream& in,std::size_t weapon_count){
     std::size_t count=0;SkillCycle next;
-    if(!(in>>count>>next.loaded>>next.cursor>>next.casting)||!count||count>max_cycle_slots)return false;
+    if(!(in>>count>>next.loaded>>next.cursor>>next.casting)||!count||count>weapon_count)return false;
     for(std::size_t i=0;i<count;++i){
         std::uint32_t record;std::size_t n;
         if(!(in>>record>>n)||!record||!n||n>max_cycle_slots||(!next.bindings.empty()&&record<=next.bindings.rbegin()->first))return false;

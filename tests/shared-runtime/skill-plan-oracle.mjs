@@ -27,6 +27,9 @@ add(actor(0,100,3),4,[block(100,1,1,1)]);
 add(actor(0),4,[block(99,1,1,1)]);
 add(actor(0),4,[block(50,1,1,1,0),block(50,1,1,1,0)]);
 add(actor(0),4,[{...block(100,1,1,1),action:'sword.slash'}]);
+// Equal decimal remainders can have different JS priorities after division.
+for(const shares of [[32,44,24],[24,32,44],[5,45,50],[15,55,30],[1,49,50],[5,85,10]])
+ for(let mana=1;mana<=100;mana++)add(actor(),mana,shares.map((share,i)=>block(share,1,1,1,i)));
 writeFileSync(out,cases.length+'\n'+cases.join('\n')+'\n');
 console.log('PASS generated',cases.length,'original skill compiler conformance cases');
 

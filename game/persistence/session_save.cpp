@@ -275,7 +275,7 @@ bool Session::restore(const std::string& data) {
             if(!in.eof()){
                 const auto pos=in.tellg();std::string tag;if(!(in>>tag))return false;
                 if(tag=="SBCYCLE1"){
-                    if(!candidate.cycle_.read(in))return false;
+                    if(!candidate.cycle_.read(in,candidate.ledger_.weapons().size()))return false;
                     // Bindings name existing durable weapons of a supported
                     // model; stored slots must suit that weapon type.
                     for(const auto& [record,slots]:candidate.cycle_.bindings){
@@ -286,7 +286,7 @@ bool Session::restore(const std::string& data) {
             }
             // A cycle cast is the aimed paid plan of the slot that started it.
             const auto& y=candidate.cycle_;const auto& c=candidate.encounter_;
-            if(y.casting&&(!c.player_start||!candidate.aim_.active||
+            if(y.casting&&(!c.player_start||!candidate.aim_.active||y.loaded!=c.weapon.record||
                !same_skill_config(c.config,cycle_slot_config(y.slots()[y.casting_index(c.released_mask)]))))return false;
         }
         if(economy_save&&!candidate.ledger_.read(in,scene_.economy,tick))return false;

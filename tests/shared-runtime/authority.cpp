@@ -793,6 +793,27 @@ int main(int argc,char** argv) {
                 CHECK(inventory.save().find("SBWEAPONS1 ")!=std::string::npos);
                 std::cout<<"PASS source owned reservations / atomic equipment / expiry / save replay\n";
             }
+            {
+                unsigned first,second;int remaining;CHECK(bool(gears>>first>>second>>remaining));
+                Session split(calm,42,91),old(calm,0,0),copy(calm,0,0);
+                SkillConfig paid;paid.count=3;paid.mana=15;
+                paid.blocks={SkillBlock{1,32,1,4,4,0,0},SkillBlock{1,44,1,4,4,1,0},SkillBlock{1,24,1,4,4,2,0}};
+                CHECK(split.start_aimed_skill(player_id,0,paid,{0,1000000,0,false}));
+                for(unsigned i=0;i<51;++i)CHECK(split.step({player_id,split.tick(),0,0,false})==Result::accepted);
+                const auto& stages=split.encounter().plan.stages;
+                CHECK(split.encounter().released_mask==3&&stages[0].mana==first&&stages[1].mana==second);
+                const auto mid=split.save();
+                CHECK(copy.restore(mid)&&copy.save()==mid);
+                auto prior=mid;const auto tag=prior.find("SBENCOUNTER3 ");CHECK(tag!=std::string::npos);
+                prior.replace(tag,12,"SBENCOUNTER2");
+                CHECK(old.restore(prior)&&old.save()==prior&&old.encounter().unreleased_mana()==3);
+                for(auto* session:{&split,&copy,&old}){
+                    CHECK(session->apply_player_loss(session->vitals().health())>0);
+                    CHECK(session->step({player_id,session->tick(),0,0,false})==Result::accepted);
+                }
+                CHECK(split.save()==copy.save()&&split.vitals().mana()==remaining&&old.vitals().mana()==88*resource_unit);
+                std::cout<<"PASS source weighted mana / second release refund / legacy allocation replay\n";
+            }
             gears>>std::ws;CHECK(gears.eof());
             std::cout<<"PASS source durable weapon ownership / instance stats / paid release / save replay\n";
         }
@@ -940,6 +961,23 @@ int main(int argc,char** argv) {
                 CHECK(setup&&s.equip_weapon(player_id,0,ids[0],1)&&s.equip_skill_cycle(player_id,0,slots)&&s.spend_skill(std::int32_t(spent)*resource_unit,0));
                 const auto before=s.save();
                 CHECK(s.cast_skill_cycle(player_id,0,up)==bool(ok)&&s.skill_cycle().cursor==0&&(ok||s.save()==before));
+            }
+            {
+                // Binding count follows record count, not slots in one cycle.
+                Session s(calm,42,91),restored(calm,0,0);
+                uint32_t first=0,last=0;
+                for(unsigned i=0;i<1025;++i){
+                    last=s.register_weapon(loadout[0]);if(!i)first=last;
+                    CHECK(last&&s.equip_weapon(player_id,0,last,1)&&s.equip_skill_cycle(player_id,0,single));
+                }
+                CHECK(s.cast_skill_cycle(player_id,0,up));
+                const auto snap=s.save();
+                CHECK(restored.restore(snap)&&restored.save()==snap);
+                // Identical stats and slots still cannot move a paid cast to another record.
+                auto corrupt=snap;const std::string prefix="SBCYCLE1 1025 ";
+                const auto at=corrupt.find(prefix);CHECK(at!=std::string::npos);
+                corrupt.replace(at+prefix.size(),std::to_string(last).size(),std::to_string(first));
+                CHECK(!restored.restore(corrupt)&&restored.save()==snap);
             }
             cycles>>std::ws;CHECK(cycles.eof());
             std::cout<<"PASS source skill cycle / equipment-bound reload / release-advanced cursor / callback completion refund / save replay\n";

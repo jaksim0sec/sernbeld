@@ -171,6 +171,7 @@ for(const [reach,dmg] of timelines){
 // A max-MP override of exactly 30 is the source legacy-save sentinel removed by
 // createCyclePlayerStats; 32 exercises the real maximum check.
 const validation=[
+ ['unsigned-max-mastery',0,{physicalControl:4294967295},[{fragmentId:'thrust',manaPerRepeat:4,repeat:3}]],
  ['capacity',0,{physicalControl:2},[{fragmentId:'thrust',manaPerRepeat:12,repeat:3},{fragmentId:'thrust',manaPerRepeat:12,repeat:2},{fragmentId:'thrust',manaPerRepeat:4,repeat:1}]],
  ['capacity-intellect',0,{physicalControl:2,attributes:{intellect:12.5}},[{fragmentId:'thrust',manaPerRepeat:12,repeat:3},{fragmentId:'thrust',manaPerRepeat:12,repeat:2},{fragmentId:'thrust',manaPerRepeat:4,repeat:1}]],
  ['mastery-repeat',0,{physicalControl:1},[{fragmentId:'thrust',manaPerRepeat:4,repeat:3}]],

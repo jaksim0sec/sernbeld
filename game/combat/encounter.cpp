@@ -96,7 +96,7 @@ double EncounterState::visual_phase(std::uint64_t tick,const EncounterDefinition
     return std::min(1.,source_contact+(1-source_contact)*double(elapsed-active->at)/std::max(1u,finish-active->at));
 }
 void EncounterState::write(std::ostream& out,std::uint64_t tick)const{
-    out<<(config.count?"SBENCOUNTER2 ":"SBENCOUNTER1 ")<<health<<" "<<player_start<<" "<<player_resolved<<" "<<paid_mana<<" "
+    out<<(!config.count?"SBENCOUNTER1 ":plan.source_split?"SBENCOUNTER3 ":"SBENCOUNTER2 ")<<health<<" "<<player_start<<" "<<player_resolved<<" "<<paid_mana<<" "
        <<enemy_start<<" "<<enemy_resolved<<" "<<enemy_ready<<" "<<collected<<"\n";
     if(config.count){
         out<<config.count<<" "<<config.mana<<" "<<config.last_only<<"\n";
@@ -114,12 +114,12 @@ bool EncounterState::read(std::istream& in,const EncounterDefinition& d,std::uin
     std::string tag;EncounterState next;
     if(!(in>>tag>>next.health>>next.player_start>>next.player_resolved>>next.paid_mana>>
          next.enemy_start>>next.enemy_resolved>>next.enemy_ready>>next.collected)||
-       (tag!="SBENCOUNTER1"&&tag!="SBENCOUNTER2")||
+       (tag!="SBENCOUNTER1"&&tag!="SBENCOUNTER2"&&tag!="SBENCOUNTER3")||
        next.health<0||next.health>d.health||(!next.health&&next.enemy_start)||
        (next.collected&&next.health)||(!next.player_start&&next.paid_mana)||
        !valid_phase(next.enemy_start,next.enemy_resolved,tick,d.contact,d.duration)||
        (next.enemy_ready>tick&&next.enemy_ready-tick>std::max(d.opening,d.cooldown)))return false;
-    const bool configured=tag=="SBENCOUNTER2";
+    const bool configured=tag!="SBENCOUNTER1";
     if(configured){
         auto& cfg=next.config;
         if(!next.player_start||!(in>>cfg.count>>cfg.mana>>cfg.last_only)||!cfg.count||cfg.count>3)return false;
@@ -134,7 +134,8 @@ bool EncounterState::read(std::istream& in,const EncounterDefinition& d,std::uin
         }else{in.clear();in.seekg(pos);if(!in)return false;}
     }
     if(configured){
-        auto plan=compile_skill(next.config,actor,encounter_skill_catalog(next.weapon.catalog));
+        auto plan=compile_skill(next.config,actor,encounter_skill_catalog(next.weapon.catalog),
+                                tag=="SBENCOUNTER2"?ManaSplit::legacy_save:ManaSplit::source);
         if(!plan||next.paid_mana!=int(next.config.mana)*resource_unit||
            !valid_phase(next.player_start,next.player_resolved,tick,plan->stages.front().at,plan->duration))return false;
         next.plan=std::move(*plan);

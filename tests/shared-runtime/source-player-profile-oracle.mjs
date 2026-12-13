@@ -146,5 +146,21 @@ for(const [reach,power] of [[actual.stats.reach,actual.stats.dmg],[0,actual.stat
  gearVectors.push(rows.length,...rows);
  console.log('PASS source owned reservations',rows.length,'steps',rows.slice(4,6));
 }
+// Paid composite at an exact decimal tie. Capture real releases and
+// cancellation after the second step, before the final 4 MP can release.
+{
+ const stats=createPlayerStats({}),source={id:'player',region:'test'};
+ const cap={alive:()=>true,team:'player',stats};
+ const resolver=createCombatResolver({registry:{get:()=>source,getCapability:(id,key)=>key==='stats'?stats:cap,list:()=>[source]}});
+ const releases=[];
+ const runner=createResourceSkillRunner({stats,onRelease:step=>releases.push(step.mana),onStep:(step,i,receipt)=>{
+  prepareThrustStage({resolver,sourceId:'player',receipt,basePower:actual.stats.dmg,origin:{x:0,y:1.32,z:0},forward:{x:1,y:0,z:0},reach:actual.stats.reach,assist:false})?.release();
+ }});
+ const actions=[32,44,24].map((share,slot)=>({action:'thrust',share,slot,repeat:1,speed:1,power:1}));
+ assert(runner.start({discipline:'physical',manaInjection:15,actions}).ok);
+ for(let i=0;i<51;i++)runner.advance(1/60);
+ assert.deepEqual(releases,[5,6]);assert(runner.cancel());assert.equal(stats.current('mana'),89);
+ gearVectors.push([...releases,q(stats.current('mana'))].join(' '));
+}
 writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-weapon-vectors.txt',import.meta.url),gearVectors.join('\n')+'\n');
 console.log('PASS source durable weapon instances / owned equipment / real resolver miss and skipped release');

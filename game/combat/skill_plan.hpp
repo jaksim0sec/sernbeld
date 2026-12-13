@@ -26,8 +26,10 @@ struct SkillStage {
 struct SkillPlan {
     unsigned duration=0,stamina=0,mana=0;
     std::vector<SkillStage> stages;
+    bool source_split=false; // Only when a legacy save would rebuild different allocations.
 };
-std::optional<SkillPlan> compile_skill(const SkillConfig&,const SkillActor&,const std::vector<SkillFragment>&);
+enum class ManaSplit { source, legacy_save };
+std::optional<SkillPlan> compile_skill(const SkillConfig&,const SkillActor&,const std::vector<SkillFragment>&,ManaSplit=ManaSplit::source);
 SkillConfig single_thrust(unsigned mana);
 // Stable IDs: 1 procedural thrust; 2 authored Nova; 3 authored Thunder.
 // A nonzero equipment profile is provided by immutable scene data, not a cast.

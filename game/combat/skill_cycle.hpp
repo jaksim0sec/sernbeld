@@ -58,6 +58,6 @@ struct SkillCycle {
     }
     void write(std::ostream&)const;
     // Structural read; record ownership and weapon types are checked by Session.
-    bool read(std::istream&);
+    bool read(std::istream&,std::size_t weapon_count);
 };
 }
