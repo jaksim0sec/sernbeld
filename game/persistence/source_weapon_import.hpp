@@ -76,13 +76,36 @@ struct State {
     std::vector<SourceLotReceipt> lot_receipts;
     std::vector<SourceLotReservation> lot_reservations;
     uint64_t pruned=0;SourceProductionSummary production_summary;std::vector<SourceProductionReceipt> production_receipts;
-    std::vector<SourceReservedReceipt> reserved_receipts;std::vector<std::string> receipt_order;
+    std::vector<SourceReservedReceipt> reserved_receipts;std::vector<SourceOfferCommand> offer_receipts;std::vector<std::string> receipt_order;
 };
 inline unsigned source_lot_item(const Value* definition){
     constexpr const char* items[]={"roadside_mugwort","wave_cap_mushroom","starter_dried_mugwort",
         "starter_grip_wrap","starter_dried_wave_cap","starter_mushroom_stew"};
     for(unsigned i=0;i<6;++i)if(is(definition,items[i]))return i+1;
     return 0;
+}
+inline bool offer_snapshot(const Value* v,SourceOfferSnapshot& s){
+    auto price=[](const Value* v,int& out){unsigned n;if(v&&v->kind==Value::null_value){out=-1;return true;}if(!integer(v,n,0,1000000))return false;out=int(n);return true;};
+    auto stock=get(v,"stockRecordIds");
+    if(!price(get(v,"customerBuyPrice"),s.buy)||!price(get(v,"customerSellPrice"),s.sell)||!array(stock)||stock->elements.size()>4096)return false;
+    if(auto m=get(v,"minimumQuality")){s.minimum_present=true;if(!integer(m,s.minimum,0,100))return false;}
+    std::set<std::string> keys;
+    for(const auto& id:stock->elements){if(!string(&id)||!valid_source_item_id(id.text)||!keys.insert(id.text).second)return false;s.stock.push_back(id.text);}
+    return true;
+}
+inline bool offer_command(const Value* payload,const std::string& key,Id actor,const std::string& owner,uint64_t tick,SourceOfferCommand& q){
+    if(!only(payload,{"policyId","definitionId","customerBuyPrice","customerSellPrice","minimumQuality","stockRecordIds","expected","tick"})||
+       !string(get(payload,"policyId"))||!valid_source_item_id(get(payload,"policyId")->text)||!(q.item=source_lot_item(get(payload,"definitionId")))||
+       !offer_snapshot(payload,q.offer)||!q.offer.minimum_present)return false;
+    q.key=key;q.actor=actor;q.tick=tick;q.policy=get(payload,"policyId")->text;
+    auto prior=get(payload,"expected");if(!prior)return false;
+    if(prior->kind!=Value::null_value){
+        SourceOfferSnapshot s;
+        if(!only(prior,{"merchantId","definitionId","customerBuyPrice","customerSellPrice","minimumQuality","stockRecordIds"})||
+           !is(get(prior,"merchantId"),owner.c_str())||source_lot_item(get(prior,"definitionId"))!=q.item||!offer_snapshot(prior,s))return false;
+        q.expected=std::move(s);
+    }
+    return true;
 }
 inline bool decode(const std::string& json,State& out,Id smith_target=0,const std::map<std::string,Id>& actors={}){
     Value root;if(!source_profile::Parser(json).parse(root))return false;
@@ -110,7 +133,7 @@ inline bool decode(const std::string& json,State& out,Id smith_target=0,const st
     State result;result.quarantine_flags=flags;
     result.lot_mode=std::any_of(records->elements.begin(),records->elements.end(),[](const auto& r){return is(r.get("recordType"),"lot");})||
         std::any_of(offers->elements.begin(),offers->elements.end(),[](const auto& o){return source_lot_item(o.get("definitionId"))!=0;})||
-        (summary&&!summary->fields.empty())||std::any_of(transactions->elements.begin(),transactions->elements.end(),[](const auto& t){auto k=get(t.get("request"),"kind");return is(k,"produce")||is(k,"purchase")||is(k,"transfer");});
+        (summary&&!summary->fields.empty())||std::any_of(transactions->elements.begin(),transactions->elements.end(),[](const auto& t){auto k=get(t.get("request"),"kind");return is(k,"produce")||is(k,"purchase")||is(k,"transfer")||is(k,"offerUpdate");});
     auto raw=[&](const Value& v){return json.substr(v.begin,v.end-v.begin);};
     size_t archive_bytes=0;
     auto archive=[&](std::string entry){
@@ -247,11 +270,13 @@ inline bool decode(const std::string& json,State& out,Id smith_target=0,const st
             if(!only(&offer,{"merchantId","definitionId","customerBuyPrice","customerSellPrice","stockRecordIds","minimumQuality"})||
                !owner_ids.count(merchant)||merchant==player_id||!o.item||!array(stock)||
                !price(offer.get("customerBuyPrice"),o.buy)||!price(offer.get("customerSellPrice"),o.sell))return false;
+            o.shape_known=true;o.minimum_present=offer.get("minimumQuality")!=nullptr;
             if(auto m=offer.get("minimumQuality");m&&!integer(m,o.minimum,0,100))return false;
             for(const auto& rid:stock->elements){
                 uint32_t id;if(!record_id(&rid,id)||!result.stock.insert(id).second)return false;
                 auto l=std::find_if(result.lots.begin(),result.lots.end(),[&](const auto& x){return x.id==id;});
                 if(l==result.lots.end()||l->owner!=merchant||l->item!=o.item)return false;
+                o.stock_order.push_back(id);
             }
             result.lot_offers.push_back(o);
         }
@@ -313,6 +338,20 @@ inline bool decode(const std::string& json,State& out,Id smith_target=0,const st
             if(result.smith&&is(get(q,"counterpartyId"),"npc:starter-smith-01")){
                 if(!keys.insert(key->text).second)return false;
                 continue; // exact stock/receipt contract was validated above
+            }
+            if(is(get(q,"kind"),"offerUpdate")){
+                SourceOfferCommand command;auto actor=get(q,"actorId"),payload=get(q,"payload"),tick=get(payload,"tick"),offer=get(r,"offer"),ok=get(r,"ok");
+                const auto owner=owner_id(actor);
+                SourceOfferSnapshot returned;
+                if(!only(&tx,{"request","result"})||!only(q,{"requestId","operationId","kind","actorId","payload"})||
+                   !only(r,{"ok","operationId","kind","offer"})||!keys.insert(key->text).second||!owner_ids.count(owner)||owner==player_id||
+                   !is(get(q,"operationId"),key->text.c_str())||!is(get(r,"operationId"),key->text.c_str())||!is(get(r,"kind"),"offerUpdate")||
+                   !ok||ok->kind!=Value::boolean||!ok->truth||!num(tick)||tick->n<0||tick->n>9007199254740991.||std::floor(tick->n)!=tick->n||
+                   !offer_command(payload,key->text,owner,actor->text,static_cast<uint64_t>(tick->n),command)||
+                   !only(offer,{"merchantId","definitionId","customerBuyPrice","customerSellPrice","minimumQuality","stockRecordIds"})||
+                   !is(get(offer,"merchantId"),actor->text.c_str())||source_lot_item(get(offer,"definitionId"))!=command.item||
+                   !offer_snapshot(offer,returned)||returned!=command.offer)return false;
+                result.offer_receipts.push_back(std::move(command));continue;
             }
             if(is(get(q,"kind"),"purchase")||is(get(q,"kind"),"transfer")){
                 SourceReservedReceipt receipt;auto& cmd=receipt.command;
@@ -412,7 +451,7 @@ inline bool decode(const std::string& json,State& out,Id smith_target=0,const st
         }
     }
     // A homogeneous history already carries its order in its receipt rows.
-    if(unsigned(!result.lot_receipts.empty())+unsigned(!result.reserved_receipts.empty())+unsigned(!result.production_receipts.empty())<2&&
+    if(unsigned(!result.lot_receipts.empty())+unsigned(!result.reserved_receipts.empty())+unsigned(!result.production_receipts.empty())+unsigned(!result.offer_receipts.empty())<2&&
        !std::any_of(result.offers.begin(),result.offers.end(),[](const auto& o){return !o.receipt.empty()&&o.receipt!="~";}))
         result.receipt_order.clear();
     if(reservations&&!reservations->elements.empty()){

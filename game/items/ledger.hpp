@@ -10,6 +10,7 @@
 #include <string>
 #include <utility>
 #include <functional>
+#include <optional>
 namespace sb {
 // Immutable original definitions: 1 mugwort, 2 mushroom, 3 dried mugwort.
 struct GatherNode {Id id=0;unsigned item=0;std::array<int32_t,3> p{};unsigned min=0,max=0;uint64_t respawn=0;};
@@ -55,7 +56,29 @@ bool source_training_baseline(const std::string&,DurableWeapon&);
 // Source starter-smith import evidence; existing canonical stock/receipt rows
 // remain the only live authority after the import.
 struct SourceWeaponIdentity {uint32_t record=0;std::string source;};
-struct SourceLotOffer {Id merchant=0;unsigned item=0;int buy=-1,sell=-1;unsigned minimum=0;};
+struct SourceLotOffer {
+ Id merchant=0;unsigned item=0;int buy=-1,sell=-1;unsigned minimum=0;
+ bool shape_known=false,minimum_present=false;
+ std::vector<uint32_t> stock_order;
+};
+struct SourceOfferSnapshot {
+ int buy=-1,sell=-1;unsigned minimum=0;bool minimum_present=false;
+ std::vector<std::string> stock;
+ bool operator==(const SourceOfferSnapshot& s)const{
+  return buy==s.buy&&sell==s.sell&&minimum==s.minimum&&minimum_present==s.minimum_present&&stock==s.stock;
+ }
+ bool operator!=(const SourceOfferSnapshot& s)const{return !(*this==s);}
+};
+struct SourceOfferCommand {
+ std::string key,policy;Id actor=0;unsigned item=0;uint64_t tick=0;
+ std::optional<SourceOfferSnapshot> expected;SourceOfferSnapshot offer;
+ bool operator==(const SourceOfferCommand& q)const{
+  return key==q.key&&policy==q.policy&&actor==q.actor&&item==q.item&&tick==q.tick&&expected==q.expected&&offer==q.offer;
+ }
+};
+// OfferUpdate's successful result is exactly the new offer snapshot.
+void write_source_offer_command(std::ostream&,const SourceOfferCommand&);
+bool read_source_offer_command(std::istream&,SourceOfferCommand&);
 struct SourceLotReceipt {
  std::string key,input,output;Id merchant=0;bool buy=false;unsigned quantity=0,price=0,total=0;
 };
@@ -104,6 +127,11 @@ class Ledger {
  std::set<uint32_t> source_storage_,source_stock_;
  std::map<std::pair<Id,unsigned>,SourceLotOffer> source_lot_offers_;
  std::vector<SourceLotReceipt> source_lot_receipts_;
+ std::vector<SourceOfferCommand> source_offer_receipts_;
+ bool source_offer_key(const std::string&)const;
+ bool validate_source_offer_receipts(const EconomyConfig&)const;
+ void unexpose_source_stock(uint32_t);
+ void expose_source_stock(uint32_t);
  uint64_t source_lot_pruned_=0;
  std::map<std::string,SourceLotReservation> source_lot_reservations_;
  std::vector<SourceReservedReceipt> source_reserved_receipts_;
@@ -112,7 +140,7 @@ class Ledger {
  std::vector<std::string> source_receipt_order_;
  bool source_smith_ordered_=false;
  bool validate_source_receipt_order()const;
- void append_source_receipt_key(const std::string&,bool reserved,bool production=false);
+ void append_source_receipt_key(const std::string&,bool reserved,bool production=false,bool offer=false);
  bool compact_source_receipts();
  size_t live_smith_receipts()const;
  size_t pruned_smith_receipts()const;
@@ -155,12 +183,18 @@ public:
  unsigned balance(Id)const;
  bool has_wallet(Id id)const{return wallets_.count(id)!=0;}
  bool import_source_lots(const EconomyConfig&,const std::vector<Lot>&,const std::map<Id,unsigned>&,
-     std::vector<SourceWeaponIdentity>,uint64_t,const std::set<uint32_t>&,const std::set<uint32_t>&,const std::vector<SourceLotOffer>&,const std::vector<SourceLotReceipt>&,const std::vector<SourceReservedReceipt>&,const std::vector<std::string>&,uint64_t pruned=0);
+     std::vector<SourceWeaponIdentity>,uint64_t,const std::set<uint32_t>&,const std::set<uint32_t>&,const std::vector<SourceLotOffer>&,const std::vector<SourceLotReceipt>&,const std::vector<SourceReservedReceipt>&,const std::vector<std::string>&,uint64_t pruned=0,const std::vector<SourceOfferCommand>& offer_receipts={});
  bool read_source_lots(std::istream&);
  void write_source_lots(std::ostream&)const;
  bool read_source_lot_receipts(std::istream&);
  void write_source_lot_receipts(std::ostream&)const;
  const auto& source_lot_receipts()const{return source_lot_receipts_;}
+ const auto& source_offer_receipts()const{return source_offer_receipts_;}
+ std::optional<SourceOfferSnapshot> source_offer(Id,unsigned)const;
+ using SourceOfferGuard=std::function<bool(const SourceOfferCommand&,const Ledger&)>;
+ bool commit_source_offer(const EconomyConfig&,const SourceOfferCommand&,const SourceOfferGuard&);
+ void write_source_offer_history(std::ostream&)const;
+ bool read_source_offer_history(std::istream&);
  bool import_source_lot_reservation(SourceLotReservation);
  bool read_source_lot_reservations(std::istream&);
  void write_source_lot_reservations(std::ostream&)const;
