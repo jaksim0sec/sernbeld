@@ -530,5 +530,43 @@ try{
 }finally{Date.now=now}
 }
 
+
+{
+// A valid general durable-offer checkpoint, not a new authored world offer.
+const all=extendItemDefinitions(createTrainingDefinitions()),defs={roadside_mugwort:all.roadside_mugwort};
+for(const id of ['training_sword','training_greatsword','training_bow','training_wand'])defs[id]=all[id];
+const vendor='npc:starter-vendor-01',smith='npc:starter-smith-01';
+const root={data:{v:1,hp:42,money:16,clock:{day:1,hour:8}},write:()=>true};
+let rt=createItemRuntime(root,()=>defs);rt.initialize();assert(rt.seedMerchant(vendor,'vendor'));assert(rt.seedMerchant(smith,'smith'));
+root.data.itemEconomy.offers.push({merchantId:vendor,definitionId:'training_wand',customerBuyPrice:7,customerSellPrice:3,minimumQuality:30,stockRecordIds:[]});
+const id=rt.merchantOffers(smith).find(o=>o.definitionId==='training_wand').stockRecordIds[0];
+const buy={requestId:'durable.first',actorId:rt.player,counterpartyId:smith,action:'buy',itemRecordId:id,quantity:1,expectedUnitPrice:4};
+assert(rt.trade(buy).ok);
+let w=root.data.itemEconomy.records.find(r=>r.id===id);w.wear=17;w.quality=82;w.level=3;w.grade='rare';w.stats={dmg:8.25,rate:1.125,reach:1.85};
+const initial=structuredClone(root.data),sell={requestId:'durable.resale',actorId:rt.player,counterpartyId:vendor,action:'sell',itemRecordId:id,quantity:1,expectedUnitPrice:3};
+assert(rt.equip(rt.player,id,'left').ok);assert(!rt.trade(sell).ok);assert(rt.unequipDefinition('training_wand').ok);
+assert(rt.trade(sell).ok);assert.equal(rt.balance(),15);assert.equal(rt.balance(vendor),97);
+assert.equal(root.data.itemEconomy.holdings.find(h=>h.itemRecordId===id).ownerId,vendor);
+assert.deepEqual(rt.merchantOffers(vendor).find(o=>o.definitionId==='training_wand').stockRecordIds,[id]);
+const sold=structuredClone(root.data);
+const direct={requestId:'durable.rebuy',actorId:rt.player,counterpartyId:vendor,action:'buy',itemRecordId:id,quantity:1,expectedUnitPrice:7};
+assert(rt.trade(direct).ok);assert.equal(rt.balance(),8);
+assert.deepEqual(root.data.itemEconomy.records.find(r=>r.id===id),w);
+const rebought=structuredClone(root.data);
+root.data=structuredClone(sold);rt=createItemRuntime(root,()=>defs);rt.initialize();
+assert(rt.registerMarketPolicy('fixture:durable_market',()=>true).ok);
+const a=rt.planSupply({actorId:rt.player,selector:{definitionId:'training_wand'},quantity:1,sourceKinds:['market'],constraints:{accessibleMerchantIds:[vendor]}}).allocations;
+assert.equal(a[0].recordId,id);
+assert(rt.reserve({operationId:'durable.lock',actorId:rt.player,allocations:a,expiresAt:480,policyId:'fixture:durable_market',tick:480}).ok);
+const locked=structuredClone(root.data);assert(!rt.trade(direct).ok);
+const q={operationId:'durable.reserved',actorId:rt.player,kind:'purchase',payload:{policyId:'fixture:durable_market',allocations:a,reservationId:'durable.lock',tick:480}};
+assert(rt.commitOperation(q).ok);assert.equal(rt.balance(),8);
+const settled=structuredClone(root.data);
+assert.equal(settled.itemEconomy.records.find(r=>r.id===id).wear,17);
+const bad=structuredClone(sold);bad.itemEconomy.offers.find(o=>o.merchantId===vendor&&o.definitionId==='training_wand').stockRecordIds=['item:1'];
+writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-durable-market-json.txt',import.meta.url),[initial,sold,rebought,locked,settled,bad].map(x=>JSON.stringify(x)).join('\n')+'\n');
+console.log('PASS original general durable market / modified instance resale / reserved repurchase');
+}
+
 // Uses actual source scheduler + authored handlers over the generated town anchors.
 await import('./source-scheduler-oracle.mjs');

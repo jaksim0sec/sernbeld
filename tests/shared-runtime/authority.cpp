@@ -1498,6 +1498,44 @@ int main(int argc,char** argv) {
                     CHECK(!std::getline(source_json,source));
                     std::cout<<"PASS source JSON live acquisition gain-only wall stamp / monotonic metadata replay\n";
                 }
+                if(std::ifstream source_json(std::string(argv[1])+"/source-durable-market-json.txt");source_json.good()){
+                    std::string source;CHECK(bool(std::getline(source_json,source)));
+                    Scene funded;CHECK(funded_vendor_scene(funded));const auto vendor=funded.economy.vendor;
+                    Session s(funded,42,91),again(funded,0,0);CHECK(s.import_source_profile_and_weapons_json(source));
+                    const auto& l=s.ledger();const auto id=l.smith_records()[3];const auto name=l.source_record_id(id);
+                    CHECK(l.weapon(id)->owner==player_id&&l.weapon(id)->wear==17&&l.weapon(id)->power==990&&l.weapon(id)->quality==82);
+                    CHECK(s.equip_weapon(player_id,0,id,2));
+                    CHECK(!s.economy_command(player_id,0,l.revision(),3,vendor,id,1,3));
+                    CHECK(s.unequip_weapon(player_id,0,"training_wand"));
+                    CHECK(s.economy_command(player_id,0,l.revision(),3,vendor,id,1,3)&&l.weapon(id)->owner==vendor&&l.balance(player_id)==15);
+                    CHECK(l.source_durable_offers().at({vendor,"training_wand"}).stock_order==std::vector<uint32_t>({id}));
+                    CHECK(again.restore(s.save())&&again.save()==s.save());
+                    CHECK(bool(std::getline(source_json,source)));Session sold(funded,42,91);CHECK(sold.import_source_profile_and_weapons_json(source));
+                    CHECK(sold.ledger().weapon(id)->owner==vendor&&sold.ledger().balance(player_id)==15);
+                    CHECK(again.restore(sold.save())&&again.save()==sold.save());
+                    CHECK(s.economy_command(player_id,0,l.revision(),2,vendor,id,1,7)&&l.weapon(id)->owner==player_id&&l.balance(player_id)==8);
+                    CHECK(l.weapon(id)->wear==17&&l.weapon(id)->grade==3&&l.weapon(id)->level==3&&l.source_record_id(id)==name);
+                    CHECK(again.restore(s.save())&&again.save()==s.save());
+                    CHECK(bool(std::getline(source_json,source)));Session rebought(funded,42,91);CHECK(rebought.import_source_profile_and_weapons_json(source));
+                    CHECK(rebought.ledger().weapon(id)->owner==player_id&&rebought.ledger().balance(player_id)==8);
+                    CHECK(bool(std::getline(source_json,source)));Session locked(funded,42,91);CHECK(locked.import_source_profile_and_weapons_json(source));
+                    const auto& k=locked.ledger();CHECK(k.source_lot_reserved_quantity(id)==1&&k.weapon(id)->owner==vendor);
+                    CHECK(!locked.economy_command(player_id,0,k.revision(),2,vendor,id,1,7));
+                    CHECK(again.restore(locked.save())&&again.save()==locked.save());
+                    SourceReservedCommand q;q.key="durable.reserved";q.reservation="durable.lock";q.policy="fixture:durable_market";q.actor=player_id;q.recipient=player_id;q.tick=480;q.purchase=true;
+                    q.allocations.push_back({name,k.source_lot_reservations().at(q.reservation).clock.expected[0],1,vendor,7});
+                    SourceReservedResult result;const auto before=locked.save();
+                    CHECK(!locked.commit_source_reserved(q,[](const auto&,const auto&){return false;},result)&&locked.save()==before);
+                    CHECK(locked.commit_source_reserved(q,[](const auto&,const auto&){return true;},result)&&k.weapon(id)->owner==player_id&&k.balance(player_id)==8&&result.total==7&&result.allocations[0].first==name);
+                    CHECK(again.restore(locked.save())&&again.save()==locked.save());
+                    CHECK(locked.commit_source_reserved(q,[](const auto&,const auto&){return false;},result)&&locked.save()==again.save());
+                    CHECK(bool(std::getline(source_json,source)));Session settled(funded,42,91);CHECK(settled.import_source_profile_and_weapons_json(source));
+                    CHECK(settled.ledger().weapon(id)->owner==player_id&&settled.ledger().weapon(id)->wear==17&&settled.ledger().balance(player_id)==8);
+                    CHECK(again.restore(settled.save())&&again.save()==settled.save());
+                    CHECK(bool(std::getline(source_json,source)));Session bad(funded,42,91);const auto pristine=bad.save();
+                    CHECK(!bad.import_source_profile_and_weapons_json(source)&&bad.save()==pristine&&!std::getline(source_json,source));
+                    std::cout<<"PASS source JSON general durable market / modified resale / guarded reserved repurchase\n";
+                }
                 auto target=std::find_if(town.targets.begin(),town.targets.end(),[](const auto& t){return t.identity=="starter-smith-01";});
                 CHECK(target!=town.targets.end());const auto smith=target->id;
                 {

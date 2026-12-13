@@ -26,7 +26,7 @@ std::string Session::save() const {
     prefix.replace(0,7,scene_.outer_region?"SBSAVE8":scene_.full_region?"SBSAVE7":scene_.economy.persistent()?"SBSAVE6":"SBSAVE5");
     const auto& m=movement_;
     std::ostringstream o;o.imbue(std::locale::classic());
-    o<<prefix;vitals_.write_profile(o);ledger_.write_weapons(o);ledger_.write_source_quarantine(o);ledger_.write_source_lots(o);ledger_.write_source_lot_receipts(o);ledger_.write_source_lot_reservations(o);ledger_.write_source_reserved_receipts(o);ledger_.write_source_production_history(o);ledger_.write_source_offer_history(o);ledger_.write_source_receipt_order(o);
+    o<<prefix;vitals_.write_profile(o);ledger_.write_weapons(o);ledger_.write_source_quarantine(o);ledger_.write_source_lots(o);ledger_.write_source_durable_market(o);ledger_.write_source_lot_receipts(o);ledger_.write_source_lot_reservations(o);ledger_.write_source_reserved_receipts(o);ledger_.write_source_production_history(o);ledger_.write_source_offer_history(o);ledger_.write_source_receipt_order(o);
     if(source_clock_)o<<"SBSOURCECLOCK1 "<<source_clock_->origin<<" "<<source_clock_->phase<<"\n";
     if(source_acquisition_tracking_||!source_acquired_.empty()){
         o<<(source_acquired_.empty()?"SBACQUIRED2 ":"SBACQUIRED1 ")<<source_acquired_.size()<<"\n";
@@ -148,7 +148,7 @@ bool Session::import_source_weapons_json(const std::string& data){
         next.import_player_weapons(s.weapons,s.serial,(s.lot_receipts.empty()&&s.reserved_receipts.empty()&&!s.pruned)?s.balance:scene_.economy.player_silver);
     if(!accepted)return false;
     if(s.lot_mode){
-        if(!next.import_source_lots(scene_.economy,s.lots,s.wallets,std::move(s.identities),s.source_serial,s.storage,s.stock,s.lot_offers,s.lot_receipts,s.reserved_receipts,s.receipt_order,s.pruned,s.offer_receipts))return false;
+        if(!next.import_source_lots(scene_.economy,s.lots,s.wallets,std::move(s.identities),s.source_serial,s.storage,s.stock,s.lot_offers,s.lot_receipts,s.reserved_receipts,s.receipt_order,s.pruned,s.offer_receipts,s.durable_offers))return false;
     }else if(s.source_serial&&!next.set_source_weapon_identities(std::move(s.identities),s.source_serial))return false;
     if((s.pruned||!s.production_summary.empty()||!s.production_receipts.empty())&&
        !next.import_source_production_history(scene_.economy,s.pruned,std::move(s.production_summary),std::move(s.production_receipts)))return false;
@@ -561,6 +561,11 @@ bool Session::restore(const std::string& data) {
             if(tag=="SBSOURCELOTS1"){
                 if(!candidate.ledger_.read_source_lots(in))return false;
             }else{in.clear();in.seekg(lot_pos);if(!in)return false;}
+            in>>std::ws;const auto durable_market_pos=in.tellg();
+            if(!(in>>tag))return false;
+            if(tag=="SBDURABLEMARKET1"){
+                if(!candidate.ledger_.read_source_durable_market(in))return false;
+            }else{in.clear();in.seekg(durable_market_pos);if(!in)return false;}
             in>>std::ws;const auto receipt_pos=in.tellg();
             if(!(in>>tag))return false;
             if(tag=="SBLOTRECEIPTS1"){

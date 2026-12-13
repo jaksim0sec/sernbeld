@@ -61,6 +61,10 @@ struct SourceLotOffer {
  bool shape_known=false,minimum_present=false;
  std::vector<uint32_t> stock_order;
 };
+struct SourceDurableOffer {
+ Id merchant=0;std::string definition;int buy=-1,sell=-1;unsigned minimum=0;bool minimum_present=false;
+ std::vector<uint32_t> stock_order;
+};
 struct SourceOfferSnapshot {
  int buy=-1,sell=-1;unsigned minimum=0;bool minimum_present=false;
  std::vector<std::string> stock;
@@ -126,6 +130,8 @@ class Ledger {
  bool source_lot_mode_=false;
  std::set<uint32_t> source_storage_,source_stock_;
  std::map<std::pair<Id,unsigned>,SourceLotOffer> source_lot_offers_;
+ std::map<std::pair<Id,std::string>,SourceDurableOffer> source_durable_offers_;
+ bool trade_source_weapon(Id,bool,uint32_t,unsigned,unsigned,uint32_t*);
  std::vector<SourceLotReceipt> source_lot_receipts_;
  std::vector<SourceOfferCommand> source_offer_receipts_;
  bool source_offer_key(const std::string&)const;
@@ -183,7 +189,7 @@ public:
  unsigned balance(Id)const;
  bool has_wallet(Id id)const{return wallets_.count(id)!=0;}
  bool import_source_lots(const EconomyConfig&,const std::vector<Lot>&,const std::map<Id,unsigned>&,
-     std::vector<SourceWeaponIdentity>,uint64_t,const std::set<uint32_t>&,const std::set<uint32_t>&,const std::vector<SourceLotOffer>&,const std::vector<SourceLotReceipt>&,const std::vector<SourceReservedReceipt>&,const std::vector<std::string>&,uint64_t pruned=0,const std::vector<SourceOfferCommand>& offer_receipts={});
+     std::vector<SourceWeaponIdentity>,uint64_t,const std::set<uint32_t>&,const std::set<uint32_t>&,const std::vector<SourceLotOffer>&,const std::vector<SourceLotReceipt>&,const std::vector<SourceReservedReceipt>&,const std::vector<std::string>&,uint64_t pruned=0,const std::vector<SourceOfferCommand>& offer_receipts={},const std::vector<SourceDurableOffer>& durable_offers={});
  bool read_source_lots(std::istream&);
  void write_source_lots(std::ostream&)const;
  bool read_source_lot_receipts(std::istream&);
@@ -195,6 +201,9 @@ public:
  bool commit_source_offer(const EconomyConfig&,const SourceOfferCommand&,const SourceOfferGuard&);
  void write_source_offer_history(std::ostream&)const;
  bool read_source_offer_history(std::istream&);
+ const auto& source_durable_offers()const{return source_durable_offers_;}
+ void write_source_durable_market(std::ostream&)const;
+ bool read_source_durable_market(std::istream&);
  bool import_source_lot_reservation(SourceLotReservation);
  bool read_source_lot_reservations(std::istream&);
  void write_source_lot_reservations(std::ostream&)const;
