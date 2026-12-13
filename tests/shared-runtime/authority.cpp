@@ -959,11 +959,11 @@ int main(int argc,char** argv) {
                 }
                 // Use actual source schedule, terrain and interact checks to
                 // admit post-import player commands. No synthetic host path.
-                auto funded_vendor_scene=[&](){
-                    Scene funded=town;funded.economy.player_silver=16;
+                auto funded_vendor_scene=[&](Scene& funded){
+                    funded=town;funded.economy.player_silver=16;
                     const auto vendor=funded.economy.vendor;
                     auto t=std::find_if(funded.targets.begin(),funded.targets.end(),[&](const auto& row){return row.id==vendor;});
-                    CHECK(t!=funded.targets.end());
+                    if(t==funded.targets.end())return false;
                     const auto view=Session(funded,42,91).target_view(*t);
                     bool near=false;
                     for(const auto offset:std::array<std::array<int,2>,4>{{{650,0},{-650,0},{0,650},{0,-650}}}){
@@ -972,11 +972,11 @@ int main(int argc,char** argv) {
                         Session probe(funded,42,91);
                         if(probe.interact(player_id,0,vendor)){near=true;break;}
                     }
-                    CHECK(near);return funded;
+                    return near;
                 };
                 if(std::ifstream source_json(std::string(argv[1])+"/source-lot-import-json.txt");source_json.good()){
                     std::string source;CHECK(bool(std::getline(source_json,source)));
-                    Scene funded=funded_vendor_scene();
+                    Scene funded;CHECK(funded_vendor_scene(funded));
                     const auto vendor=funded.economy.vendor;
                     Session imported(funded,42,91),replayed(funded,0,0);
                     CHECK(imported.import_source_profile_and_weapons_json(source));
@@ -1052,7 +1052,7 @@ int main(int argc,char** argv) {
                 }
                 if(std::ifstream source_json(std::string(argv[1])+"/source-lot-reservation-json.txt");source_json.good()){
                     std::string source;CHECK(bool(std::getline(source_json,source)));
-                    Scene funded=funded_vendor_scene();const auto vendor=funded.economy.vendor;
+                    Scene funded;CHECK(funded_vendor_scene(funded));const auto vendor=funded.economy.vendor;
                     Session imported(funded,42,91),replayed(funded,0,0);
                     CHECK(imported.import_source_profile_and_weapons_json(source));
                     const auto& l=imported.ledger();const auto alias=l.source_record("legacy:mugwort");
