@@ -55,6 +55,9 @@ bool source_training_baseline(const std::string&,DurableWeapon&);
 // remain the only live authority after the import.
 struct SourceWeaponIdentity {uint32_t record=0;std::string source;};
 struct SourceLotOffer {Id merchant=0;unsigned item=0;int buy=-1,sell=-1;unsigned minimum=0;};
+struct SourceLotReceipt {
+ std::string key,input,output;Id merchant=0;bool buy=false;unsigned quantity=0,price=0,total=0;
+};
 struct SourceReservationClock {
  uint64_t origin_minute=0,expiry_minute=0;unsigned phase=0;
  std::vector<std::string> expected;
@@ -73,8 +76,13 @@ class Ledger {
  bool source_lot_mode_=false;
  std::set<uint32_t> source_storage_,source_stock_;
  std::map<std::pair<Id,unsigned>,SourceLotOffer> source_lot_offers_;
+ std::vector<SourceLotReceipt> source_lot_receipts_;
+ uint64_t source_lot_pruned_=0;
+ bool valid_source_lot_receipt(const SourceLotReceipt&)const;
+ bool validate_source_lot_receipts()const;
+ bool trade_impl(const EconomyConfig&,Id,bool,uint32_t,unsigned,unsigned,uint32_t*);
  uint32_t allocate_source_record();
- bool merge_source_lot(uint32_t);
+ bool merge_source_lot(uint32_t,uint32_t* result=nullptr);
  void erase_source_record(uint32_t);
  bool validate_source_lots(const EconomyConfig&)const;
  unsigned source_quarantine_flags_=0;
@@ -94,7 +102,7 @@ class Ledger {
  std::array<uint64_t,8> field_knowledge_{};
  bool add(Id,unsigned,unsigned,unsigned);
  bool take(uint32_t,unsigned);
- bool transfer(uint32_t,Id,unsigned,unsigned,bool expose=false);
+ bool transfer(uint32_t,Id,unsigned,unsigned,bool expose=false,uint32_t* result=nullptr);
  bool transfer_batch(Id from,Id to,unsigned item,unsigned capacity);
  const Lot* stock(Id,unsigned)const;
 public:
@@ -104,9 +112,13 @@ public:
  unsigned balance(Id)const;
  bool has_wallet(Id id)const{return wallets_.count(id)!=0;}
  bool import_source_lots(const EconomyConfig&,const std::vector<Lot>&,const std::map<Id,unsigned>&,
-     std::vector<SourceWeaponIdentity>,uint64_t,const std::set<uint32_t>&,const std::set<uint32_t>&,const std::vector<SourceLotOffer>&);
+     std::vector<SourceWeaponIdentity>,uint64_t,const std::set<uint32_t>&,const std::set<uint32_t>&,const std::vector<SourceLotOffer>&,const std::vector<SourceLotReceipt>&);
  bool read_source_lots(std::istream&);
  void write_source_lots(std::ostream&)const;
+ bool read_source_lot_receipts(std::istream&);
+ void write_source_lot_receipts(std::ostream&)const;
+ const auto& source_lot_receipts()const{return source_lot_receipts_;}
+ bool trade_source_lot(const EconomyConfig&,Id merchant,bool buy,const std::string& input,unsigned quantity,unsigned price,const std::string& request,std::string& result);
  std::string source_record_id(uint32_t)const;
  uint32_t source_record(const std::string&)const;
  bool source_lot_storage(uint32_t id)const{return source_storage_.count(id)!=0;}

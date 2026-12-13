@@ -128,6 +128,7 @@ jobs:
           grep -F 'PASS source JSON logical reservation clock / explicit expiry / canonical replay' native/shared-runtime/build/authority-native.txt
           grep -F 'PASS source JSON recoverable demo quarantine / protected live records / canonical replay' native/shared-runtime/build/authority-native.txt
           grep -F 'PASS source JSON mixed lot identity / holding / stock exposure / full and partial trade replay' native/shared-runtime/build/authority-native.txt
+          grep -F 'PASS source JSON lot receipts / erased input identity / exact retry / wallet conservation' native/shared-runtime/build/authority-native.txt
           grep -F 'PASS source JSON starter smith receipts / wallet conservation / idempotent canonical replay' native/shared-runtime/build/authority-native.txt
           grep -F 'PASS source durable weapon ownership / instance stats / paid release / save replay' native/shared-runtime/build/authority-native.txt
           grep -F 'PASS source skill cycle / equipment-bound reload / release-advanced cursor / callback completion refund / save replay' native/shared-runtime/build/authority-native.txt

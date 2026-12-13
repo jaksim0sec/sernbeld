@@ -73,6 +73,7 @@ struct State {
     unsigned quarantine_flags=0;std::vector<std::string> quarantine;
     bool lot_mode=false;std::vector<Lot> lots;std::map<Id,unsigned> wallets;
     std::set<uint32_t> storage,stock;std::vector<SourceLotOffer> lot_offers;
+    std::vector<SourceLotReceipt> lot_receipts;
 };
 inline unsigned source_lot_item(const Value* definition){
     constexpr const char* items[]={"roadside_mugwort","wave_cap_mushroom","starter_dried_mugwort",
@@ -104,7 +105,8 @@ inline bool decode(const std::string& json,State& out,Id smith_target=0,const st
     if(!array(owners)||owners->elements.empty()||owners->elements.size()>256||!array(wallets)||wallets->elements.size()!=owners->elements.size()||
        !array(records)||!array(holdings)||records->elements.size()!=holdings->elements.size()||records->elements.size()>4096)return false;
     State result;result.quarantine_flags=flags;
-    result.lot_mode=std::any_of(records->elements.begin(),records->elements.end(),[](const auto& r){return is(r.get("recordType"),"lot");});
+    result.lot_mode=std::any_of(records->elements.begin(),records->elements.end(),[](const auto& r){return is(r.get("recordType"),"lot");})||
+        std::any_of(offers->elements.begin(),offers->elements.end(),[](const auto& o){return source_lot_item(o.get("definitionId"))!=0;});
     auto raw=[&](const Value& v){return json.substr(v.begin,v.end-v.begin);};
     size_t archive_bytes=0;
     auto archive=[&](std::string entry){
@@ -166,8 +168,9 @@ inline bool decode(const std::string& json,State& out,Id smith_target=0,const st
         result.wallets.emplace(id,amount);
         if(id==player_id)result.balance=amount;else if(id==result.smith)result.smith_balance=amount;
     }
-    if(!result.smith&&(!transactions->elements.empty()||(!result.lot_mode&&!offers->elements.empty())))return false;
+    if(!result.smith&&!result.lot_mode&&(!transactions->elements.empty()||!offers->elements.empty()))return false;
     if(result.smith&&(transactions->elements.size()>4||(!result.lot_mode&&offers->elements.size()!=4)))return false;
+    if(transactions->elements.size()>200)return false;
     if(offers->elements.size()>4096)return false;
     std::map<uint32_t,std::pair<Id,unsigned>> slots;
     std::map<uint32_t,const Value*> source_holdings;
@@ -269,6 +272,25 @@ inline bool decode(const std::string& json,State& out,Id smith_target=0,const st
         }
         if(result.offers.size()!=4)return false;
         for(const auto& o:result.offers)if(!o.record)return false;
+    }
+    if(result.lot_mode&&!result.smith){
+        std::set<std::string> keys;
+        for(const auto& tx:transactions->elements){
+            auto q=tx.get("request"),r=tx.get("result"),key=get(q,"requestId"),input=get(q,"itemRecordId"),output=get(r,"recordId");
+            SourceLotReceipt receipt;receipt.merchant=owner_id(get(q,"counterpartyId"));unsigned result_quantity;
+            auto valid_id=[](const Value* v){return string(v)&&valid_source_item_id(v->text);};
+            if(!only(&tx,{"request","result"})||
+               !only(q,{"requestId","actorId","counterpartyId","action","itemRecordId","quantity","expectedUnitPrice"})||
+               !only(r,{"ok","recordId","quantity","total"})||!valid_id(key)||!keys.insert(key->text).second||
+               !is(get(q,"actorId"),"player:local")||!owner_ids.count(receipt.merchant)||receipt.merchant==player_id||
+               (!is(get(q,"action"),"buy")&&!is(get(q,"action"),"sell"))||!valid_id(input)||!valid_id(output)||
+               !integer(get(q,"quantity"),receipt.quantity,1,1000000)||!integer(get(q,"expectedUnitPrice"),receipt.price,1,1000000)||
+               !integer(get(r,"quantity"),result_quantity,receipt.quantity,receipt.quantity)||
+               !integer(get(r,"total"),receipt.total,1,1000000)||uint64_t(receipt.quantity)*receipt.price!=receipt.total||
+               !get(r,"ok")||get(r,"ok")->kind!=Value::boolean||!get(r,"ok")->truth)return false;
+            receipt.key=key->text;receipt.input=input->text;receipt.output=output->text;receipt.buy=is(get(q,"action"),"buy");
+            result.lot_receipts.push_back(std::move(receipt));
+        }
     }
     if(reservations&&!reservations->elements.empty()){
         // Source scheduler deadlines are absolute logical minutes. Native

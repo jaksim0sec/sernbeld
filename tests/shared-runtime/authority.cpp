@@ -981,6 +981,10 @@ int main(int argc,char** argv) {
                     CHECK(!traded.source_record("item:6")&&traded.source_record("item:2")==2&&traded.source_lot_exposed(3)&&!traded.source_lot_exposed(4));
                     std::ostringstream left,right;traded.write(left);again.write(right);traded.write_source_lots(left);again.write_source_lots(right);
                     CHECK(left.str()==right.str());
+                    CHECK(traded.source_lot_receipts().size()==2);
+                    CHECK(traded.source_lot_receipts()[0].input=="item:1"&&traded.source_lot_receipts()[0].output=="item:3");
+                    CHECK(traded.source_lot_receipts()[1].input=="item:3"&&traded.source_lot_receipts()[1].output=="item:2");
+                    CHECK(!traded.trade(funded.economy,vendor,true,3,6,4));
                     unsigned rejected=0;
                     while(std::getline(source_json,source)){
                         Session fresh(funded,42,91);const auto before=fresh.save();
@@ -988,6 +992,36 @@ int main(int argc,char** argv) {
                     }
                     CHECK(rejected==3);
                     std::cout<<"PASS source JSON mixed lot identity / holding / stock exposure / full and partial trade replay\n";
+                }
+                if(std::ifstream source_json(std::string(argv[1])+"/source-lot-receipt-json.txt");source_json.good()){
+                    std::string source;CHECK(bool(std::getline(source_json,source)));
+                    Scene funded=town;funded.economy.player_silver=16;const auto vendor=funded.economy.vendor;
+                    Session imported(funded,42,91),replayed(funded,0,0);
+                    CHECK(imported.import_source_profile_and_weapons_json(source));
+                    const auto& l=imported.ledger();const auto& receipts=l.source_lot_receipts();
+                    CHECK(receipts.size()==3&&l.balance(player_id)==18&&l.balance(vendor)==98&&l.source_weapon_serial()==8);
+                    CHECK(!l.source_record("item:1")&&receipts[0].input=="item:1"&&receipts[0].output=="item:3");
+                    const auto saved=imported.save();CHECK(saved.find("SBLOTRECEIPTS1 ")!=std::string::npos);
+                    CHECK(replayed.restore(saved)&&replayed.save()==saved);
+                    Ledger traded=l,again=replayed.ledger();std::string result,other;
+                    CHECK(traded.trade_source_lot(funded.economy,vendor,false,"item:1",2,2,"trade.full",result)&&result=="item:3");
+                    CHECK(traded.trade_source_lot(funded.economy,vendor,true,"item:3",1,4,"trade.split",result)&&result=="item:2");
+                    CHECK(!traded.trade_source_lot(funded.economy,vendor,false,"item:1",1,2,"trade.full",result));
+                    CHECK(traded.balance(player_id)==18&&traded.source_lot_receipts().size()==3);
+                    CHECK(traded.trade_source_lot(funded.economy,vendor,true,"item:7",1,4,"trade.return",result)&&result=="item:7");
+                    CHECK(again.trade_source_lot(funded.economy,vendor,true,"item:7",1,4,"trade.return",other)&&other==result);
+                    CHECK(traded.source_record("item:7")==7&&traded.lots().at(7).owner==player_id&&!traded.source_lot_exposed(7));
+                    CHECK(traded.source_weapon_serial()==8&&traded.balance(player_id)==14&&traded.balance(vendor)==102);
+                    std::ostringstream left,right;
+                    traded.write(left);again.write(right);traded.write_source_lots(left);again.write_source_lots(right);
+                    traded.write_source_lot_receipts(left);again.write_source_lot_receipts(right);CHECK(left.str()==right.str());
+                    unsigned rejected=0;
+                    while(std::getline(source_json,source)){
+                        Session fresh(funded,42,91);const auto before=fresh.save();
+                        CHECK(!fresh.import_source_profile_and_weapons_json(source)&&fresh.save()==before);++rejected;
+                    }
+                    CHECK(rejected==3);
+                    std::cout<<"PASS source JSON lot receipts / erased input identity / exact retry / wallet conservation\n";
                 }
                 auto target=std::find_if(town.targets.begin(),town.targets.end(),[](const auto& t){return t.identity=="starter-smith-01";});
                 CHECK(target!=town.targets.end());const auto smith=target->id;

@@ -219,4 +219,20 @@ const invalidOwner=structuredClone(snapshot);invalidOwner.itemEconomy.owners[1].
 const invalidWallet=structuredClone(snapshot);invalidWallet.itemEconomy.wallets[1].balance=101;
 writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-lot-import-json.txt',import.meta.url),[snapshot,invalidStock,invalidOwner,invalidWallet].map(x=>JSON.stringify(x)).join('\n')+'\n');
 console.log('PASS original mixed lot identity / holding / stock exposure / full and partial trade fixtures');
+assert.equal(rt.createFor(rt.player,'roadside_mugwort',1,81)[0].id,'item:7');
+assert.equal(trade('item:7','sell',1,2,'trade.retained').recordId,'item:7');
+const history=structuredClone(root.data);
+assert.equal(history.itemEconomy.nextSerial,8);assert.equal(rt.balance(),18);assert.equal(rt.balance(vendor),98);
+root.data=structuredClone(history);rt=createItemRuntime(root,()=>defs);rt.initialize();
+assert.equal(trade('item:1','sell',2,2,'trade.full').recordId,'item:3');
+assert.equal(trade('item:3','buy',1,4,'trade.split').recordId,'item:2');
+assert(!trade('item:1','sell',1,2,'trade.full').ok);
+assert.deepEqual(rt.snapshot(),history.itemEconomy);
+assert.equal(trade('item:7','buy',1,4,'trade.return').recordId,'item:7');
+assert.equal(rt.snapshot().nextSerial,8);assert.equal(rt.balance(),14);
+const wrongTotal=structuredClone(history);wrongTotal.itemEconomy.transactions[0].result.total=5;
+const wrongWallet=structuredClone(history);wrongWallet.itemEconomy.wallets[0].balance=19;
+const duplicateReceipt=structuredClone(history);duplicateReceipt.itemEconomy.transactions[1].request.requestId='trade.full';
+writeFileSync(new URL('../../native/shared-runtime/build/authority-content/source-lot-receipt-json.txt',import.meta.url),[history,wrongTotal,wrongWallet,duplicateReceipt].map(x=>JSON.stringify(x)).join('\n')+'\n');
+console.log('PASS original lot receipt reference / vanished input / exact retry / wallet replay fixtures');
 }
