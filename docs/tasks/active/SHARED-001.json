@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T5.2: validate source rigid pose evaluator against all 21 joint / mounted coordinates / terrain original dynamic oracle in Native/WASM; fix real failures. Then select validated evaluator in live Session, capture actual entry pose/attachment, integrate dynamic terrain and both host render matrices; preserve existing saved history and mandatory gates. Oracle only expected test data, no fixed entry samples; T5.1/T2/rig/old saves preserved; no M6."
+  "next": "SHARED-001/T5.2: verify new encounter-pose-live Session and WASM/JNI render integration CI, correct demonstrated failures; verify actual active pose draw, prior-save migration, dynamic terrain and entry/replay against original, and remaining per-foot terrain behavior. Preserve both sampled predecessors, T5.1/T2/rig/old saves and all mandatory gates; no M6."
 }
