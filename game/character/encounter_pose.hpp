@@ -42,5 +42,5 @@ EncounterTargets sample_encounter_targets(const EncounterTargetClip&,double time
 EncounterRigidPose encounter_stance_pose(const EncounterPoseModel&,const EncounterGait&);
 double encounter_requested_travel(const EncounterPoseModel&,unsigned elapsed);
 EncounterRigidPose encounter_action_pose(const EncounterPoseModel&,const EncounterGait&,const EncounterRigidPose& entry,
-    unsigned elapsed,Vec3 world_root,double heading,const EncounterFloor&);
+    unsigned elapsed,Vec3 world_root,double heading,const EncounterFloor&,bool adapt_feet=false);
 }

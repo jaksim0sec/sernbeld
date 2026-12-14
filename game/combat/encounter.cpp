@@ -36,7 +36,7 @@ std::optional<EncounterRigidPose> live_pose(const Scene& scene,const EncounterEn
     if(!s.gait||!s.gait_entry)return {}; // historical active save: no invented admission
     const auto entry=encounter_stance_pose(model,*s.gait_entry);
     return encounter_action_pose(model,*s.gait,entry,unsigned(elapsed),point(e),live_yaw(s),
-        [&scene](double x,double z){return terrain_at(scene,x,z).height;});
+        [&scene](double x,double z){return terrain_at(scene,x,z).height;},true);
 }
 CombatRay scene_ray(const Scene& s){return [&s](CombatPoint origin,CombatPoint direction,double length){return camera_ray(s,origin,direction,length);};}
 Id thrust_contact(const Scene& scene,const Entity& player,const Entity& enemy,int reach_mm,const std::vector<CombatBody>& bodies){

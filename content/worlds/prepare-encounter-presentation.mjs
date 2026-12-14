@@ -302,10 +302,16 @@ console.log('PASS source skeletal rigid-mesh pose export',entries.length,frames,
   const actionSampler=createReferenceSampler(sourceMotion,{restHipY:actor.rigMetrics.restHipY});
   const clock=liveClock(),gradient=k===3?[.12,-.08]:[0,0],ground=(x,z)=>gradient[0]*x+gradient[1]*z;
   const move=(dx,dz)=>{actor.group.position.x+=dx;actor.group.position.z+=dz;actor.group.position.y=ground(actor.group.position.x,actor.group.position.z);return true;};
+  const renderMeshes=[];actor.group.traverse(o=>{if(o.isMesh&&o.visible)renderMeshes.push(o);});
+  assert.equal(renderMeshes.length,fullMeshes.length);
+  renderMeshes.forEach((o,j)=>assert.equal(o.name,fullMeshes[j].name));
   const state=()=>{
    actor.group.updateWorldMatrix(true,true);
    const pose=captureGesturePose(actor);
-   const row={pelvis:pose.pelvis.toArray(),rotations:pose.rotations.map(q=>q.toArray()),
+   const inverse=actor.group.matrixWorld.clone().invert();
+   const matrices=renderMeshes.flatMap(o=>inverse.clone().multiply(o.matrixWorld).elements);
+   assert(matrices.every(Number.isFinite));
+   const row={matrices,pelvis:pose.pelvis.toArray(),rotations:pose.rotations.map(q=>q.toArray()),
     edge:[base,tip].flatMap(p=>actor.group.worldToLocal(holder.localToWorld(p.clone())).toArray()),
     position:actor.group.position.toArray(),yaw:actor.group.rotation.y};
    assert([...row.pelvis,...row.rotations.flat(),...row.edge,...row.position,row.yaw].every(Number.isFinite));
@@ -332,7 +338,26 @@ console.log('PASS source skeletal rigid-mesh pose export',entries.length,frames,
    advanceRoot(frame,cast);applyGestureTargets(T,actor,actor.shapeAttack(frame,cast.action,t),sourceMotion,sourceFoot);
    const u=Math.max(0,Math.min(1,t/.12));blendGesturePose(actor,cast.from,1-u*u*(3-2*u));
    recovery(T,actor,stanceSampler,stance,sourceFoot,captureGesturePose,blendGesturePose,applyGestureTargets,age)(gait,cast,t);
-   actor.supportFeet(ground);frames.push(state());
+   // First record the untouched original source response.
+   const raw=captureGesturePose(actor);
+   actor.supportFeet(ground);const original=state(),originalPose=captureGesturePose(actor);
+   // Independent reference for the additional per-foot refinement. Use the
+   // original JS foot solver, preserving authored lift and ankle orientation.
+   blendGesturePose(actor,raw,1);
+   actor.supportFeet(()=>actor.group.position.y);actor.group.updateMatrixWorld(true);
+   const feet=['left','right'].map(side=>{
+    const foot=actor.B['foot_'+side],target=foot.getWorldPosition(new T.Vector3()),rotation=foot.getWorldQuaternion(new T.Quaternion());
+    target.y+=ground(target.x,target.z)-actor.group.position.y;return {side,target,rotation};
+   });
+   blendGesturePose(actor,originalPose,1);actor.group.updateMatrixWorld(true);
+   for(const {side,target,rotation} of feet){
+    const foot=actor.B['foot_'+side];
+    if(Math.abs(target.y-foot.getWorldPosition(new T.Vector3()).y)<1e-7)continue;
+    const pole=actor.B['shin_'+side].getWorldPosition(new T.Vector3()).sub(actor.B['thigh_'+side].getWorldPosition(new T.Vector3()));
+    sourceFoot(actor,side,target,rotation,pole);
+   }
+   const adapted=state();original.terrainMatrices=adapted.matrices;
+   blendGesturePose(actor,originalPose,1);frames.push(original);
   }
   liveHistories.push({inputs,gradient,entry,frames});
  }
@@ -393,6 +418,14 @@ console.log('PASS source skeletal rigid-mesh pose export',entries.length,frames,
   oracleRows.push([h.inputs.length,h.frames.length,...h.gradient].join(' '),...h.inputs.map(x=>x.join(' ')),serializePose(h.entry),...h.frames.map(serializePose));
  }
  writeFileSync(new URL('live-pose-oracle.txt',fullOut),oracleRows.join('\n')+'\n');
+ // Expected render matrices are test-only and never packed into either host.
+ const renderRows=[fullMeshes.length+' '+liveHistories.length];
+ for(const h of liveHistories){
+  renderRows.push(h.entry.matrices.join(' '));
+  for(const f of h.frames)renderRows.push(f.matrices.join(' '),f.terrainMatrices.join(' '));
+ }
+ writeFileSync(new URL('live-pose-render-oracle.txt',fullOut),renderRows.join('\n')+'\n');
+ assert(liveHistories[3].frames.some(f=>f.matrices.some((v,i)=>Math.abs(v-f.terrainMatrices[i])>1e-4)),'slope must actually change render transforms');
 
 
  const previousFullScene=legacyScene.replace(meta.identity,previousFullIdentity)+'SBPOSECONTACT2 '+fullEdges.length+'\n'+fullEdges.map(r=>r.join(' ')).join('\n')+'\n'+fullRoot.length+'\n'+fullRoot.map(r=>r.join(' ')).join('\n')+'\n';

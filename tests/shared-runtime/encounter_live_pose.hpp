@@ -1,5 +1,6 @@
 #pragma once
 #include "game/character/encounter_pose.hpp"
+#include "game/world/fixture.hpp"
 #include <fstream>
 #include <iostream>
 #include <cmath>
@@ -8,6 +9,19 @@ inline bool source_live_pose_test(const std::string& path){
     EncounterPoseModel model;std::ifstream model_file(path+"live-pose-model.txt"),oracle(path+"live-pose-oracle.txt");
     if(!read_encounter_pose_model(model_file,model)){std::cerr<<"live pose model rejected\n";return false;}
     unsigned histories;if(!(oracle>>histories)||histories!=4)return false;
+    Scene scene;std::ifstream scene_file(path+"../encounter-pose-live/scene.txt"),render(path+"live-pose-render-oracle.txt");
+    unsigned parts,render_histories;
+    if(!read_scene(scene_file,scene)||!(render>>parts>>render_histories)||parts!=scene.encounter.live_pose_parts.size()||render_histories!=histories)return false;
+    bool terrain_changed=false;
+    auto check_render=[&](const EncounterRigidPose& pose,unsigned history,unsigned frame,bool adapted){
+        double error=0;
+        for(const auto& part:scene.encounter.live_pose_parts){
+            const auto actual=encounter_part_matrix(pose,part);
+            for(auto v:actual){double expected;if(!(render>>expected)||!std::isfinite(v))return false;error=std::max(error,std::abs(v-expected));}
+        }
+        if(error>2e-4){std::cerr<<"live mesh matrix mismatch history "<<history<<" frame "<<frame<<" adapted "<<adapted<<" error "<<error<<"\n";return false;}
+        return true;
+    };
     double max_position=0,max_quaternion=0,max_attachment=0;
     for(unsigned k=0;k<histories;++k){
         unsigned n,frames;double gx,gz;if(!(oracle>>n>>frames>>gx>>gz)||n!=180||frames!=44)return false;
@@ -31,19 +45,24 @@ inline bool source_live_pose_test(const std::string& path){
                 std::cerr<<"live pose mismatch history "<<k<<" frame "<<frame<<" pelvis "<<pe<<" quaternion "<<qe<<" attachment "<<ae<<" root "<<re<<"\n";return false;
             }return true;
         };
-        const auto entry=encounter_stance_pose(model,gait);if(!check(entry,0))return false;
+        const auto entry=encounter_stance_pose(model,gait);if(!check(entry,0)||!check_render(entry,k,0,false))return false;
         double prior=0;
         for(unsigned i=1;i<=frames;++i){
             gait.advance(0,0,false,false);
             const auto travel=encounter_requested_travel(model,i),step=travel-prior;prior=travel;
             root[0]+=std::sin(yaw)*step;root[2]+=std::cos(yaw)*step;root[1]=gx*root[0]+gz*root[2];
             auto pose=encounter_action_pose(model,gait,entry,i,root,yaw,[&](double x,double z){return gx*x+gz*z;});
-            if(!check(pose,i))return false;
+            if(!check(pose,i)||!check_render(pose,k,i,false))return false;
+            const auto adapted=encounter_action_pose(model,gait,entry,i,root,yaw,[&](double x,double z){return gx*x+gz*z;},true);
+            if(!check_render(adapted,k,i,true))return false;
+            if(k<3&&adapted.rotations!=pose.rotations)return false;
+            if(k==3&&adapted.rotations!=pose.rotations)terrain_changed=true;
         }
     }
-    oracle>>std::ws;if(!oracle.eof())return false;
+    oracle>>std::ws;render>>std::ws;if(!oracle.eof()||!render.eof()||!terrain_changed)return false;
     // Do not print noncanonical floating point diagnostics into the
     // byte-compared Native/WASM successful output.
     std::cout<<"PASS dynamic source rigid pose / prior stance / all 21 joints / mounted coordinates / terrain oracle\n";
+    std::cout<<"PASS original live mesh matrices / independent per-foot terrain solver / unchanged flat pose\n";
     return true;
 }

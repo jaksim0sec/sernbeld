@@ -119,6 +119,26 @@ void solve_foot(const EncounterPoseModel& m,EncounterRigidPose& p,int s,Vec3 tar
     set_world(m,p,j,product(from_unit(unit(add(p.frames[k].position,p.frames[j].position,-1)),unit(add(goal,p.frames[j].position,-1))),p.frames[j].rotation));
     set_world(m,p,k,q);
 }
+// Optional live-scene refinement, deliberately separate from original
+// supportFeet parity: keep each authored flat-ground sole clearance while
+// adapting the ankle target to its own sampled terrain height.
+void support_individual_feet(const EncounterPoseModel& m,EncounterRigidPose& p,Vec3 root,double yaw,const EncounterFloor& floor){
+    if(!floor){support(m,p,root,yaw,floor);return;}
+    auto flat=p;support(m,flat,root,yaw,{});
+    support(m,p,root,yaw,floor);
+    const auto world=axis({0,1,0},yaw);
+    for(int s=0;s<2;++s){
+        auto target=flat.frames[foot(s)].position;
+        const auto at=add(root,rotate(world,target));
+        const double h=floor(at[0],at[2]);
+        if(!std::isfinite(h))continue;
+        target[1]+=h-root[1];
+        const auto current=p.frames[foot(s)].position;
+        if(std::abs(target[1]-current[1])<1e-7)continue;
+        const auto pole=add(p.frames[knee(s)].position,p.frames[hip(s)].position,-1);
+        solve_foot(m,p,s,target,flat.frames[foot(s)].rotation,pole);
+    }
+}
 void solve_arm(const EncounterPoseModel& m,EncounterRigidPose& p,int s,Vec3 target,Quat q,Vec3 pole){
     const int i=arm(s),j=fore(s),k=hand(s);const auto shoulder=p.frames[i].position;
     const auto upper=unit(m.joints[j].rest),lower=unit(m.joints[k].rest);const double l1=len(m.joints[j].rest),l2=len(m.joints[k].rest);
@@ -227,7 +247,7 @@ double encounter_requested_travel(const EncounterPoseModel& m,unsigned elapsed){
     const auto start=sample_encounter_targets(m.action,0,0)[ecHip][2];double travel=0;
     for(unsigned i=1;i<=elapsed;++i){auto row=sample_encounter_targets(m.action,std::min(m.action.duration,i/60.));travel=std::max(travel,std::min(.12,row[ecHip][2]-start));}return travel;
 }
-EncounterRigidPose encounter_action_pose(const EncounterPoseModel& m,const EncounterGait& g,const EncounterRigidPose& entry,unsigned elapsed,Vec3 root,double heading,const EncounterFloor& floor){
+EncounterRigidPose encounter_action_pose(const EncounterPoseModel& m,const EncounterGait& g,const EncounterRigidPose& entry,unsigned elapsed,Vec3 root,double heading,const EncounterFloor& floor,bool adapt_feet){
     if(!elapsed)return entry;
     const double time=std::min(m.action.duration,elapsed/60.),travel=encounter_requested_travel(m,elapsed);
     const auto gait=gait_pose(m,g);auto p=gait;auto ch=sample_encounter_targets(m.action,time);
@@ -236,6 +256,6 @@ EncounterRigidPose encounter_action_pose(const EncounterPoseModel& m,const Encou
     for(int s=0;s<2;++s)ch[ecKp][s]=std::max(8.,ch[ecKp][s]);ch[ecHs][1]=std::min(.36,ch[ecHs][1]);
     apply(m,p,ch,0);blend_pose(m,p,entry,1-smooth(time/.12));
     const auto remaining=m.action.duration-time;if(remaining<=.22){const auto latest=p;p=gait;apply(m,p,sample_encounter_targets(m.stance,g.age/60.),1);blend_pose(m,p,latest,smooth(remaining/.22));}
-    support(m,p,root,heading,floor);return p;
+    if(adapt_feet)support_individual_feet(m,p,root,heading,floor);else support(m,p,root,heading,floor);return p;
 }
 }
