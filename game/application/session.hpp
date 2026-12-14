@@ -15,6 +15,7 @@ namespace sb {
 class Session {
     static constexpr std::size_t max_save_bytes=4*1024*1024;
     Scene scene_;
+    void initialize_encounter();
     std::uint64_t seed_,secret_,tick_=0,revision_=0,next_id_=4;
     Registry entities_;
     Locomotion movement_;

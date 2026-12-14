@@ -1,4 +1,5 @@
-import {mkdirSync,copyFileSync,cpSync,readFileSync} from 'node:fs';
+import {mkdirSync,copyFileSync,cpSync,readFileSync,writeFileSync} from 'node:fs';
+import {composeRegion} from '../../content/worlds/compose-region.mjs';
 const root=new URL('../../',import.meta.url),build=new URL('native/shared-runtime/build/',root);
 const out=new URL('authority-preview-web/',build);
 mkdirSync(new URL('generated/',out),{recursive:true});
@@ -24,7 +25,8 @@ mkdirSync(new URL('generated/region-roof/',out),{recursive:true});
 for(const f of ['scene.txt','scene.json'])copyFileSync(new URL('authority-content/region/roof-'+f,build),new URL('generated/region-roof/'+f,out));
 for(const [src,dst] of [['highland-parts.json','highland-parts.json'],['rock-nature.json','nature.json']])copyFileSync(new URL('authority-content/region/'+src,build),new URL('generated/region-roof/'+dst,out));
 mkdirSync(new URL('generated/region-outer/',out),{recursive:true});
-for(const f of ['scene.txt','scene.json','render.json','render.f32'])copyFileSync(new URL('authority-content/region/outer-'+f,build),new URL('generated/region-outer/'+(f.startsWith('render')?'outer-'+f:f),out));
+composeRegion(new URL('authority-content/',build),new URL('generated/region-outer/',out));
+for(const f of ['render.json','render.f32'])copyFileSync(new URL('authority-content/region/outer-'+f,build),new URL('generated/region-outer/'+(f.startsWith('render')?'outer-'+f:f),out));
 for(const [src,dst] of [['highland-parts.json','highland-parts.json'],['rock-nature.json','nature.json']])copyFileSync(new URL('authority-content/region/'+src,build),new URL('generated/region-outer/'+dst,out));
 cpSync(new URL('authority-content/region/roads/',build),new URL('generated/region/roads/',out),{recursive:true});
 for(const mode of ['encounter','encounter-pose','encounter-pose-full','encounter-pose-live','encounter-pose-live-equipped'])for(const f of ['enemy.bin','enemy.json'])copyFileSync(new URL('authority-content/'+mode+'/'+f,build),new URL('generated/'+mode+'/'+f,out));
@@ -51,4 +53,11 @@ for(const body of ['male','female']){
  for(const file of manifest.parts){if(!/^runtime[.]\d+[.]part$/.test(file))throw Error('Invalid shirt part '+file);copyAsset(base+file);}
 }
 copyFileSync(new URL('content/worlds/encounter-player-pose.mjs',root),new URL('encounter-player-pose.mjs',out));
+// Keep the original HUD materials and icon symbols available offline.
+const source=p=>readFileSync(new URL(p,root),'utf8');
+const styles=['seed','tokens','hud','combat-hud'].map(name=>source('styles/'+name+'.css').replace('@import url("./seed.css");','')).join('\n');
+const icons=source('assets/ui-icons.svg').replace('<svg ','<svg style="position:absolute;width:0;height:0" ');
+writeFileSync(new URL('generated/hud.json',out),JSON.stringify({styles,icons}));
+copyFileSync(new URL('platform/web/region-hud.mjs',root),new URL('region-hud.mjs',out));
+copyFileSync(new URL('authority-content/encounter-pose-live/enemy.bin',build),new URL('generated/region-outer/enemy.bin',out));
 console.log('Web preview:',out.pathname);

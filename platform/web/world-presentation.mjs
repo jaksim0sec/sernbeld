@@ -65,19 +65,19 @@ export async function openWorldPresentation(T,scene,renderer,camera,model,host,c
  const w=(nx-1)*cell,d=(nz-1)*cell;
  ocean.scale.set(w,1,d);ocean.position.set(x+w/2,meta.config.seaLevel,z+d/2);scene.add(ocean);
  let farRing=null,farTriangles=0,outer=null;
- if(world.version===13||world.version===14){
+ if(world.version===13||world.version>=14){
   const b=await bytes('far-ring.bin'),v=new DataView(b),count=v.getUint32(8,true),indices=v.getUint32(12,true);
   if(new TextDecoder().decode(b.slice(0,6))!=='SBFAR1'||count!==meta.farRing.vertices||indices!==meta.farRing.triangles*3||b.byteLength!==16+(count*6+indices)*4)throw Error('Invalid source far-ring geometry');
   const pos=new Float32Array(count*3),normal=new Float32Array(count*3),idx=new Uint32Array(indices);let at=16;
   for(const a of [pos,normal])for(let i=0;i<a.length;i++,at+=4){a[i]=v.getFloat32(at,true);if(!Number.isFinite(a[i]))throw Error('Invalid far-ring vertex');}
   for(let i=0;i<idx.length;i++,at+=4){idx[i]=v.getUint32(at,true);if(idx[i]>=count)throw Error('Invalid far-ring index');}
-  const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pos,3));g.setAttribute('normal',new T.BufferAttribute(normal,3));const drawIndices=world.version===14?clipFar(pos,idx,world.outer.render.extent):idx;
-   if(world.version===14&&drawIndices.length/3!==world.outer.render.farTriangles)throw Error('Outer far cut registration');
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pos,3));g.setAttribute('normal',new T.BufferAttribute(normal,3));const drawIndices=world.version>=14?clipFar(pos,idx,world.outer.render.extent):idx;
+   if(world.version>=14&&drawIndices.length/3!==world.outer.render.farTriangles)throw Error('Outer far cut registration');
    g.setIndex(new T.BufferAttribute(drawIndices,1));g.computeBoundingSphere();
   farRing=new T.Mesh(g,terrainMaterial);farRing.name='original-far-ring';farRing.matrixAutoUpdate=false;scene.add(farRing);farTriangles=drawIndices.length/3;
   ocean.scale.set(40000,1,40000);ocean.position.set(0,meta.config.seaLevel,0);
  }
- if(world.version===14)outer=await openOuterTerrain(T,scene,terrainMaterial,content,world,checked,camera,splitOuter);
+ if(world.version>=14)outer=await openOuterTerrain(T,scene,terrainMaterial,content,world,checked,camera,splitOuter);
  const rivers=world.riverPaths?.length?api.makeRivers():null;if(rivers)scene.add(rivers);
  let riverMeshCount=0;rivers?.traverse(o=>{if(o.isMesh)riverMeshCount++;});
  // Original instance/LOD classes, textures, grass coverage and materials.
@@ -172,7 +172,7 @@ export async function openWorldPresentation(T,scene,renderer,camera,model,host,c
   rivers?.userData.update(tick/60);
   forest?.update(camera.position);rocks?.update(camera.position);grass?.update(camera);landmark?.userData.setViewport(renderer.domElement.height,camera.projectionMatrix.elements[5]);
   // Both exact region scene versions use the local authoritative water surface.
-  const water=(world.version===13||world.version===14)?host.water(camera.position.x,camera.position.z):meta.config.seaLevel;
+  const water=(world.version===13||world.version>=14)?host.water(camera.position.x,camera.position.z):meta.config.seaLevel;
   shared.uUnderwaterSurface.value=water!==null&&camera.position.y<water?water:-1e6;
   if(tick<lastTick||chunkCount!==lastChunk)dirty=true;
   if(dirty||tick-lastShadow>=15){

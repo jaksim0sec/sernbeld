@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T5.2: verify corrected Android instrumentation Java build and actual owned equipment GLES draw/save, and exact offline J/mouse + desktop/mobile layout gates on latest integrated SHA. Inspect new screenshots, fix actual failures; continue authored player gesture and material fidelity; preserve T5.1/T2/rig/old saves/all gates, no M6."
+  "next": "SHARED-001/T5: use the existing region as the playable integration target. Verify the integrated Web journey and compare with main. Preserve the source economy, old saves and original rigs. Isolated encounters remain regression controls. Android still needs full region support."
 }

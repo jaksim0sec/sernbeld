@@ -550,10 +550,20 @@ bool Session::restore(const std::string& data) {
     std::string version,content;
     std::uint64_t seed,secret,tick,revision,next;
     if(!(in>>version>>content>>seed>>secret>>tick>>revision>>next))return false;
+    // Decode old region saves against their original ledger and entity
+    // layout first. Only a canonical save may acquire the new actor.
+    const bool upgrade=!scene_.region_without_encounter.empty()&&
+        (content==scene_.region_without_encounter||content==scene_.previous_content);
+    Scene layout=scene_;
+    if(upgrade){
+        if(next!=encounter_actor)return false; // do not overwrite a dynamic entity
+        layout.content=scene_.region_without_encounter;
+        layout.encounter={};layout.economy.reward_owner=0;layout.economy.item_count=6;
+    }
     const bool economy_save=version=="SBSAVE6"||version=="SBSAVE7"||version=="SBSAVE8";
-    if((version!="SBSAVE1"&&version!="SBSAVE2"&&version!="SBSAVE3"&&version!="SBSAVE4"&&version!="SBSAVE5"&&!economy_save)||(scene_.economy.persistent()!=economy_save)||(scene_.full_region!=(version=="SBSAVE7"||version=="SBSAVE8"))||(scene_.outer_region!=(version=="SBSAVE8"))||(content!=scene_.content&&(scene_.previous_content.empty()||content!=scene_.previous_content)&&(scene_.live_pose_legacy.empty()||content!=scene_.live_pose_legacy)&&(scene_.live_pose_previous.empty()||content!=scene_.live_pose_previous))||next<4||next>4097)return false;
+    if((version!="SBSAVE1"&&version!="SBSAVE2"&&version!="SBSAVE3"&&version!="SBSAVE4"&&version!="SBSAVE5"&&!economy_save)||(layout.economy.persistent()!=economy_save)||(layout.full_region!=(version=="SBSAVE7"||version=="SBSAVE8"))||(layout.outer_region!=(version=="SBSAVE8"))||(content!=layout.content&&(layout.previous_content.empty()||content!=layout.previous_content)&&(layout.live_pose_legacy.empty()||content!=layout.live_pose_legacy)&&(layout.live_pose_previous.empty()||content!=layout.live_pose_previous))||next<4||next>4097)return false;
     const auto xz=scene_.horizontal_limit_mm();
-    Session candidate(scene_,seed,secret);
+    Session candidate(std::move(layout),seed,secret);
     candidate.tick_=tick;candidate.revision_=revision;candidate.next_id_=next;
     std::size_t n=0;if(!(in>>n)||n>4096||n>revision)return false;
     Id previous=0;Revision maximum=0;
@@ -564,7 +574,7 @@ bool Session::restore(const std::string& data) {
            e.x < -xz||e.x>xz||e.z < -xz||e.z>xz||
            e.y< -position_limit||e.y>position_limit||e.id==smithy_id||
            (e.id==player_id?(e.definition!=1||e.owner!=player_id||!e.alive):
-            scene_.encounter.definition(e.id)?(e.definition!=5||e.owner!=0):(e.definition!=3||e.owner!=0)))return false;
+            candidate.scene_.encounter.definition(e.id)?(e.definition!=5||e.owner!=0):(e.definition!=3||e.owner!=0)))return false;
         previous=e.id;if(e.revision>maximum)maximum=e.revision;candidate.entities_.put(e);
     }
     if(maximum!=revision)return false;
@@ -596,19 +606,19 @@ bool Session::restore(const std::string& data) {
             in>>std::ws;auto pos=in.tellg();std::string tag;
             if(!(in>>tag))return false;
             if(tag=="SBSOURCEACTORS1"){
-                size_t count;if(!scene_.economy.enabled()||!(in>>count)||!count||count>256)return false;
+                size_t count;if(!candidate.scene_.economy.enabled()||!(in>>count)||!count||count>256)return false;
                 for(size_t i=0;i<count;++i){
                     Id id;unsigned seed;
                     if(!(in>>id>>seed))return false;
-                    auto t=std::find_if(scene_.targets.begin(),scene_.targets.end(),[&](const auto& t){return t.id==id&&t.kind==4&&t.identity!="starter-smith-01";});
-                    if(t==scene_.targets.end()||seed!=source_starter_seed_capital(t->identity)||!candidate.ledger_.add_source_actor(id,seed))return false;
+                    auto t=std::find_if(candidate.scene_.targets.begin(),candidate.scene_.targets.end(),[&](const auto& t){return t.id==id&&t.kind==4&&t.identity!="starter-smith-01";});
+                    if(t==candidate.scene_.targets.end()||seed!=source_starter_seed_capital(t->identity)||!candidate.ledger_.add_source_actor(id,seed))return false;
                 }
                 in>>std::ws;pos=in.tellg();if(!(in>>tag))return false;
             }
             if(tag=="SBSMITH1"||tag=="SBSMITH2"||tag=="SBSMITH3"){
-                Id smith;if(!(in>>smith)||!scene_.economy.enabled())return false;
+                Id smith;if(!(in>>smith)||!candidate.scene_.economy.enabled())return false;
                 bool found=false;
-                for(const auto& t:scene_.targets)if(t.id==smith&&t.identity=="starter-smith-01")found=true;
+                for(const auto& t:candidate.scene_.targets)if(t.id==smith&&t.identity=="starter-smith-01")found=true;
                 if(!found||!candidate.ledger_.read_smith(in,smith,tag=="SBSMITH3")||!(in>>tag)||
                    (tag!="SBWEAPONS1"&&tag!="SBWEAPONS2"))return false;
             }
@@ -697,13 +707,13 @@ bool Session::restore(const std::string& data) {
             }else{in.clear();in.seekg(scheduler_pos);if(!in)return false;}
         }
         if(!(in>>m.x>>m.y>>m.z>>m.vx>>m.vy>>m.vz>>m.stamina>>m.wait>>m.ground>>m.exhausted)||
-           !valid_locomotion(m,scene_.encounter.enabled(),xz)||millimetres(m.x)!=p->x||millimetres(m.y)!=p->y||millimetres(m.z)!=p->z)return false;
+           !valid_locomotion(m,candidate.scene_.encounter.enabled(),xz)||millimetres(m.x)!=p->x||millimetres(m.y)!=p->y||millimetres(m.z)!=p->z)return false;
         if((version=="SBSAVE3"||version=="SBSAVE4"||(version=="SBSAVE5"||economy_save))&&!(in>>m.swimming))return false;
         auto& a=m.mantle;
         if((version=="SBSAVE4"||(version=="SBSAVE5"||economy_save))&&!(in>>m.sliding>>a.source>>a.elapsed>>a.x>>a.y>>a.z>>a.ax>>a.az>>a.tx>>a.ty>>a.tz))return false;
         auto& c=m.climb;
         if((version=="SBSAVE5"||economy_save)&&!(in>>m.grab>>m.climb_drain>>c.source>>c.face>>c.elapsed>>c.ticks>>c.lead>>c.boost>>c.x>>c.y>>c.z>>c.tx>>c.ty>>c.tz))return false;
-        if(!valid_locomotion(m,scene_.encounter.enabled(),xz))return false;
+        if(!valid_locomotion(m,candidate.scene_.encounter.enabled(),xz))return false;
         // Read the optional continuous state without consuming legacy tags.
         if(version=="SBSAVE5"||economy_save){
             in>>std::ws;
@@ -743,7 +753,7 @@ bool Session::restore(const std::string& data) {
                 if(tag=="SBPLAN1"){
                     if(!m.mesh_action)return false;
                     auto& a=*m.mesh_action;bool approach=false,via=false;std::size_t n=0;
-                    if(!(in>>approach>>via>>a.pull>>n)||n>scene_.boxes.size()+scene_.highland_primitives.size()||(!approach&&!via&&!a.pull&&!n))return false;
+                    if(!(in>>approach>>via>>a.pull>>n)||n>candidate.scene_.boxes.size()+candidate.scene_.highland_primitives.size()||(!approach&&!via&&!a.pull&&!n))return false;
                     auto read=[&](double& x){std::uint64_t b;if(!(in>>b))return false;x=motion_value(b);return true;};
                     if(approach){Point3 p;for(double& x:p)if(!read(x))return false;a.approach=p;}
                     if(via){Point3 p;for(double& x:p)if(!read(x))return false;a.entry_via=p;}
@@ -784,7 +794,7 @@ bool Session::restore(const std::string& data) {
                 const auto pos=in.tellg();std::string tag;
                 if(!(in>>tag))return false;
                 if(tag=="SBDODGE1"){
-                    if(!scene_.encounter.enabled()||!candidate.dodge_.read(in))return false;
+                    if(!candidate.scene_.encounter.enabled()||!candidate.dodge_.read(in))return false;
                     const auto after=in.tellg();if(!(in>>tag))return false;
                     if(tag!="SBVITAL1"){in.clear();in.seekg(after);tag.clear();}
                 }
@@ -794,8 +804,8 @@ bool Session::restore(const std::string& data) {
         }
         if(!valid_locomotion(m,candidate.dodge_.active(),xz)||(!candidate.vitals_.alive()&&!candidate.dodge_.pristine())||
            (candidate.dodge_.active()&&(!m.ground||m.swimming||m.sliding||m.mantle.source||m.climb.source)))return false;
-        if(scene_.encounter.enabled()){
-            const auto& d=scene_.encounter;
+        if(candidate.scene_.encounter.enabled()){
+            const auto& d=candidate.scene_.encounter;
             if(next<d.roster_end()||!candidate.encounter_.read(in,d,tick,{unsigned(m.stamina_max/resource_unit),unsigned(candidate.vitals_.max_mana()/resource_unit),unsigned(candidate.vitals_.max_mana()/resource_unit),candidate.vitals_.profile().physical_control}))return false;
             if(!d.pose_contact.empty()){
                 in>>std::ws;const auto pos=in.tellg();std::string tag;if(!(in>>tag))return false;
@@ -828,11 +838,11 @@ bool Session::restore(const std::string& data) {
                 if(!enemy||!s||!s->valid(*d.definition(id),tick)||enemy->alive!=(s->health>0)||enemy->x<d.minx||enemy->x>d.maxx||enemy->z<d.minz||enemy->z>d.maxz)return false;
             }
         }
-        if(scene_.encounter.enabled()){
+        if(candidate.scene_.encounter.enabled()){
             in>>std::ws;const auto pos=in.tellg();std::string tag;
             if(!(in>>tag))return false;
             if(tag=="SBAIM1"||tag=="SBAIM2"||tag=="SBAIM3"||tag=="SBAIM4"){
-                auto& a=candidate.aim_;const auto& c=candidate.encounter_;const auto& d=scene_.encounter;
+                auto& a=candidate.aim_;const auto& c=candidate.encounter_;const auto& d=candidate.scene_.encounter;
                 if(!a.read(in,tag=="SBAIM2",tag=="SBAIM3",tag=="SBAIM4")||!c.player_start||!c.config.count||a.stage>=c.plan.stages.size()||
                    (a.target&&!d.definition(a.target))||(!d.others.empty()&&a.target!=candidate.cast_target_))return false;
                 const auto& stage=c.plan.stages[a.stage];
@@ -858,7 +868,7 @@ bool Session::restore(const std::string& data) {
                    (r.locked()&&(candidate.encounter_.player_start||candidate.dodge_.active())))return false;
             }else if(!tag.empty()){in.clear();in.seekg(pos);if(!in)return false;}
         }
-        if(scene_.encounter.enabled()){
+        if(candidate.scene_.encounter.enabled()){
             in>>std::ws;
             if(!in.eof()){
                 const auto pos=in.tellg();std::string tag;if(!(in>>tag))return false;
@@ -879,17 +889,21 @@ bool Session::restore(const std::string& data) {
             if(y.casting&&(!c.player_start||!candidate.aim_.active||y.loaded!=c.weapon.record||
                !same_skill_config(c.config,cycle_slot_config(y.slots()[y.casting_index(c.released_mask)]))))return false;
         }
-        if(economy_save&&!candidate.ledger_.read(in,scene_.economy,tick))return false;
+        if(economy_save&&!candidate.ledger_.read(in,candidate.scene_.economy,tick))return false;
         if(!candidate.validate_source_scheduler(false))return false;
-        if(scene_.encounter.enabled()){
+        if(candidate.scene_.encounter.enabled()){
             const auto& ledger=candidate.ledger_;unsigned collected=0;
-            for(Id id=encounter_actor;id<scene_.encounter.roster_end();++id){
+            for(Id id=encounter_actor;id<candidate.scene_.encounter.roster_end();++id){
                 const auto& s=*candidate.enemy_state(id);
                 if(ledger.quantity(id,encounter_bone_item)!=(s.health||s.collected?0u:2u))return false;
                 if(s.collected)collected+=2;
             }
             if(ledger.quantity(player_id,encounter_bone_item)!=collected)return false;
-            for(const auto& [id,lot]:ledger.lots())if(lot.item!=encounter_bone_item||lot.quality!=50)return false;
+            for(const auto& [id,lot]:ledger.lots()){
+                if(lot.item==encounter_bone_item){
+                    if(lot.quality!=50||(lot.owner!=player_id&&!candidate.scene_.economy.reward_actor(lot.owner)))return false;
+                }else if(!candidate.scene_.economy.enabled()||candidate.scene_.economy.reward_actor(lot.owner))return false;
+            }
         }
         auto canonical=candidate.save();
         if(version!="SBSAVE5"&&!economy_save){canonical.resize(canonical.rfind('\n',canonical.size()-2)+1);canonical.replace(0,7,version);}
@@ -897,18 +911,25 @@ bool Session::restore(const std::string& data) {
         if(version=="SBSAVE2")canonical.erase(canonical.size()-3,2);
         // A single explicit v5 predecessor is accepted after full canonical
         // state and traversal validation. New saves use the new identity.
-        if(content!=scene_.content)canonical.replace(8,scene_.content.size(),content);
+        if(content!=candidate.scene_.content)canonical.replace(8,candidate.scene_.content.size(),content);
         if(canonical!=data)return false;
     }
-    if(scene_.bounded&&!scene_.outer_region){
-        const auto& t=scene_.terrain;const auto x=candidate.movement_.x,z=candidate.movement_.z;
+    if(candidate.scene_.bounded&&!candidate.scene_.outer_region){
+        const auto& t=candidate.scene_.terrain;const auto x=candidate.movement_.x,z=candidate.movement_.z;
         if(x<std::int64_t(t.x+348)*1000||z<std::int64_t(t.z+348)*1000||x>(std::int64_t(t.x)+std::int64_t(t.nx-1)*t.cell-348)*1000||z>(std::int64_t(t.z)+std::int64_t(t.nz-1)*t.cell-348)*1000)return false;
     }
     // Validate the entire historical canonical record first. A sampled
     // predecessor's already active action keeps its historical presentation
     // until recovery; only a subsequent admission uses the live evaluator.
-    if(scene_.encounter.live_pose_model&&candidate.encounter_.enemy_start&&
-       (content==scene_.previous_content||content==scene_.live_pose_legacy))candidate.encounter_.gait_entry.reset();
+    if(candidate.scene_.encounter.live_pose_model&&candidate.encounter_.enemy_start&&
+       (content==candidate.scene_.previous_content||content==candidate.scene_.live_pose_legacy))candidate.encounter_.gait_entry.reset();
+    if(upgrade){
+        if(!candidate.ledger_.attach_region_rewards(scene_.economy))return false;
+        candidate.scene_.content=scene_.content;
+        candidate.scene_.economy=scene_.economy;
+        candidate.scene_.encounter=scene_.encounter;
+        candidate.initialize_encounter();
+    }
     *this=std::move(candidate);return true;
 }
 }

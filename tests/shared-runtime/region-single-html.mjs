@@ -1,4 +1,5 @@
 // Real offline full-world user path, independent of HTTP preview and lab.
+import {journey} from './region-journey.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
@@ -8,6 +9,8 @@ import {openAuthority} from '../../platform/web/host.mjs';
 import factory from '../../native/shared-runtime/build/authority-wasm/authority_preview.mjs';
 const require=createRequire(resolve(process.env.SB_BROWSER_PREFIX,'package.json')),{chromium}=require('playwright'),root=resolve('native/shared-runtime/build/authority-preview-web/generated'),build=resolve(root,'../..');
 const read=p=>readFileSync(resolve(root,p)),scene=read('region-outer/scene.txt').toString(),meta=JSON.parse(read('region-outer/scene.json')),glb=read('town/world.glb'),grounding=JSON.parse(read('town/smithy-grounding.json')),open=s=>openAuthority(factory,s,glb,{secret:[91,0]});
+const run=await open(scene);let admission;
+try{admission=journey(run,meta);}finally{run.close();}
 const [bx,by,bz]=meta.building.position,yaw=meta.building.yaw,canonical=await open(scene);let fixture,pos;
 try{
  for(const distance of [8,10,12]){
@@ -55,6 +58,12 @@ try{
  await page.locator('#save').click();await wait(()=>document.querySelector('#status').dataset.message==='Saved');const saved=await state();
  await page.locator('#load').click();await wait(()=>document.querySelector('#status').dataset.message==='Restored');const restored=await state();assert(Math.hypot(saved.x-restored.x,saved.z-restored.z)<.15);
  await page.screenshot({path:resolve(build,'authority-single-region.png'),timeout:90000});
+ await page.evaluate(({key,admission})=>globalThis.__sbOfflineSave(key,admission),{key,admission});
+ await page.locator('#load').click();
+ await wait(()=>{const d=document.querySelector('#status').dataset;return +d.canAttack===1&&+d.livePoseParts>5&&+d.actorCount===1;});
+ await page.keyboard.press('j');
+ await wait(()=>+document.querySelector('#status').dataset.attackAccepted>0);
+ await page.screenshot({path:resolve(build,'authority-region-action.png'),timeout:90000});
  assert.deepEqual(network,[]);assert.deepEqual(errors,[]);
  console.log('PASS offline file:// region v5, source shaders/kit/grounding actual draw, exact grid coverage, save/restore, zero HTTP requests',JSON.stringify(restored));
 }finally{await browser.close();}

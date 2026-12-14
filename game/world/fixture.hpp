@@ -48,6 +48,7 @@ struct Scene {
     // registered for stable traversal features and old save references.
     std::set<std::uint32_t> walking_mesh_sources;
     std::string previous_content;
+    std::string region_without_encounter;
     // Additional explicitly registered ancestors of the live-pose preview.
     std::string live_pose_legacy,live_pose_previous;
     // Explicit isolated equipped live-pose evaluation, never a world grant.

@@ -92,6 +92,6 @@ inline bool read(std::istream& in,Source& s){
  if(!read_field(in,s.beach)||!read_field(in,s.river)||!read_field(in,s.road)||!read_field(in,s.townRoad)||!(in>>n)||n>512)return false;
  s.islands.resize(n);for(auto& i:s.islands)if(!(in>>i.x>>i.z>>i.r>>i.h)||!finite({i.x,i.z,i.r,i.h})||i.r<=0)return false;
  if(!(in>>n)||n!=1025)return false;s.edit.resize(n);for(auto& q:s.edit)for(auto& v:q)if(!(in>>v)||!finite({v}))return false;
- in>>std::ws;return in.eof();
+ in>>std::ws;return !in.bad(); // enclosing scene validates any suffix
 }
 }

@@ -34,6 +34,9 @@ Session::Session(Scene scene,std::uint64_t seed,std::uint64_t secret)
     auto x=static_cast<int>(random_at(seed_,3,1,0)%2001)-1000;
     entities_.put({3,0,0,3,1,x,0,8000,true});
     for(const auto& t:scene_.targets)entities_.put({t.id,0,0,t.kind,1,t.x,t.y,t.z,true});
+    initialize_encounter();
+}
+void Session::initialize_encounter(){
     if(scene_.encounter.enabled()){
         const auto& e=scene_.encounter;next_id_=e.roster_end();
         for(Id id=encounter_actor;id<e.roster_end();++id){

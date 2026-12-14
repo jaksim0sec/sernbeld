@@ -189,6 +189,11 @@ class Ledger {
 public:
  Ledger()=default;
  explicit Ledger(const EconomyConfig&);
+ bool attach_region_rewards(const EconomyConfig& c){
+  if(!c.enabled()||!c.reward_owner||item_count_!=6||c.item_count!=7||
+     !wallets_.emplace(c.reward_owner,0).second)return false;
+  item_count_=c.item_count;return true;
+ }
  uint32_t revision()const{return revision_;}
  unsigned balance(Id)const;
  bool has_wallet(Id id)const{return wallets_.count(id)!=0;}

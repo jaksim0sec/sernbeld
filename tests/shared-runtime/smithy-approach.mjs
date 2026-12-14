@@ -12,14 +12,16 @@ const [bx,by,bz]=meta.building.position,yaw=meta.building.yaw,dx=Math.sin(yaw),d
 const localZ=p=>(p[0]-bx)*dx+(p[2]-bz)*dz;
 const open=s=>openAuthority(factory,s,glb,{secret:[91,0]});
 const results=[];
-const oldRows=scene.split('\n'),wi=oldRows.findIndex(r=>r.startsWith('SBWALKBOX1 '));
+const baseScene=readFileSync(resolve(root,'../../authority-content/region/outer-scene.txt'),'utf8');
+assert(scene.startsWith(baseScene.replace('SBSCENE14 '+meta.regionIdentity,'SBSCENE15 '+meta.identity)));
+const oldRows=baseScene.split('\n'),wi=oldRows.findIndex(r=>r.startsWith('SBWALKBOX1 '));
 assert(wi>0);const [,oldId,count]=oldRows[wi].split(' ');assert.equal(oldId,meta.walkBoxes.previousIdentity);
-oldRows.splice(wi,1+Number(count));oldRows[0]=oldRows[0].replace(meta.identity,oldId);
+oldRows.splice(wi,1+Number(count));oldRows[0]=oldRows[0].replace(meta.regionIdentity,oldId);
 const previousScene=oldRows.join('\n');
 const previous=await open(previousScene);let previousSave;
 try{for(let i=0;i<30;i++)previous.step(1,0);for(let i=0;i<90;i++)previous.step(0,0);previousSave=previous.save();}finally{previous.close();}
-const migrated=await open(scene);
-try{assert(migrated.restore(previousSave));assert.equal(migrated.save(),previousSave.replace(oldId,meta.identity));assert(migrated.restore(migrated.save()));}finally{migrated.close();}
+const migrated=await open(baseScene);
+try{assert(migrated.restore(previousSave));assert.equal(migrated.save(),previousSave.replace(oldId,meta.regionIdentity));assert(migrated.restore(migrated.save()));}finally{migrated.close();}
 console.log('PASS explicit v5 predecessor canonical migration');
 // Actual active analytic traversal saves from the predecessor's original
 // west-gate pillar. Preserve the action and feature identifiers, not just
@@ -36,14 +38,16 @@ for(const sign of [-1,1]){
   for(let i=0;i<180;i++){h.step(-sign*ps,sign*pc,false,i===24);if(h.poseAction()?.[0]){saved=h.save();break;}}
   assert(saved?.includes('SBTRAVERSE1'),'No actual predecessor active action');
  }finally{h.close();}
- const a=await open(previousScene),b=await open(scene);
+ const a=await open(previousScene),b=await open(baseScene),world=await open(scene);
  try{
-  assert(a.restore(saved));assert.equal(a.save(),saved);assert(b.restore(saved));assert.equal(b.save(),saved.replace(oldId,meta.identity));
+  assert(a.restore(saved));assert.equal(a.save(),saved);assert(b.restore(saved));assert.equal(b.save(),saved.replace(oldId,meta.regionIdentity));
+  assert(world.restore(saved));assert.deepEqual(world.state(),a.state());assert.deepEqual(world.poseAction(),a.poseAction());
+  assert(world.restore(world.save()));assert(world.encounter());
   assert.deepEqual(a.state(),b.state());assert.deepEqual(a.poseAction(),b.poseAction());
   assert(a.poseAction()[71]>=1073741824,'Original analytic feature must be active');
-  for(let i=0;i<120;i++){assert.deepEqual(a.step(-sign*ps,sign*pc),b.step(-sign*ps,sign*pc));assert.deepEqual(a.poseAction(),b.poseAction());}
+  for(let i=0;i<120;i++){assert.deepEqual(a.step(-sign*ps,sign*pc),b.step(-sign*ps,sign*pc));assert.deepEqual(a.poseAction(),b.poseAction());assert.deepEqual(world.step(-sign*ps,sign*pc),a.state());assert.deepEqual(world.poseAction(),a.poseAction());}
   console.log('PASS predecessor actual active traversal migration and 120-tick replay',JSON.stringify({source,sign}));
- }finally{a.close();b.close();}
+ }finally{a.close();b.close();world.close();}
 }
 for(const lateral of [0,-.8,.8]){
  const x=bx+dx*8+cx*lateral,z=bz+dz*8-dx*lateral,rows=scene.split('\n');

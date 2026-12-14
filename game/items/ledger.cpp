@@ -1235,9 +1235,14 @@ void Ledger::write_source_actors(std::ostream& out)const{
  for(const auto& [id,seed]:source_actor_seeds_)out<<id<<" "<<seed<<"\n";
 }
 Ledger::Ledger(const EconomyConfig& c):primary_(c.worker),item_count_(c.item_count),extended_(c.plans.size()>1){
- if(c.reward_owner){wallets_={{player_id,c.player_silver},{c.reward_owner,0}};for(Id id:c.additional_reward_owners)wallets_.emplace(id,0);return;}
+ if(!c.persistent())return;
+ wallets_.emplace(player_id,c.player_silver);
+ if(c.reward_owner){
+  wallets_.emplace(c.reward_owner,0);
+  for(Id id:c.additional_reward_owners)wallets_.emplace(id,0);
+ }
  if(!c.enabled())return;
- wallets_={{player_id,c.player_silver},{c.vendor,c.vendor_silver},{c.worker,c.worker_silver}};
+ wallets_.emplace(c.vendor,c.vendor_silver);wallets_.emplace(c.worker,c.worker_silver);
  for(const auto& p:c.plans){wallets_.emplace(p.actor,p.capital);if(p.peer)wallets_.emplace(p.peer,0);}
  for(const auto& n:c.nodes)harvests_.emplace(n.id,Harvest{});
 }

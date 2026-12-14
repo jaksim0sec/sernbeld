@@ -60,11 +60,12 @@ std::optional<double> highland_support(const Scene& s,double x,double z,double m
 bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
     Scene s; std::string tag; unsigned n=0;
     auto fail=[&](int line){if(diagnostic)*diagnostic="scene "+tag+" rejected at fixture.cpp:"+std::to_string(line)+", count="+std::to_string(n)+", grid="+std::to_string(s.terrain.nx)+"x"+std::to_string(s.terrain.nz)+", faces="+std::to_string(s.mesh.faces.size())+", targets="+std::to_string(s.targets.size())+", schedules="+std::to_string(s.schedules.size());return false;};
-    if(!(in>>tag>>s.content>>s.asset_bytes>>n) || (tag!="SBSCENE1"&&tag!="SBSCENE2"&&tag!="SBSCENE3"&&tag!="SBSCENE4"&&tag!="SBSCENE5"&&tag!="SBSCENE6"&&tag!="SBSCENE7"&&tag!="SBSCENE8"&&tag!="SBSCENE9"&&tag!="SBSCENE10"&&tag!="SBSCENE11"&&tag!="SBSCENE12"&&tag!="SBSCENE13"&&tag!="SBSCENE14") ||
+    if(!(in>>tag>>s.content>>s.asset_bytes>>n) || (tag!="SBSCENE1"&&tag!="SBSCENE2"&&tag!="SBSCENE3"&&tag!="SBSCENE4"&&tag!="SBSCENE5"&&tag!="SBSCENE6"&&tag!="SBSCENE7"&&tag!="SBSCENE8"&&tag!="SBSCENE9"&&tag!="SBSCENE10"&&tag!="SBSCENE11"&&tag!="SBSCENE12"&&tag!="SBSCENE13"&&tag!="SBSCENE14"&&tag!="SBSCENE15") ||
        s.content.size()!=64 || s.content.find_first_not_of("0123456789abcdef")!=std::string::npos ||
        s.asset_bytes<20 || s.asset_bytes>32u*1024*1024 || (tag=="SBSCENE1"&&n==0) || n>256) return fail(__LINE__);
-    const bool full_region=tag=="SBSCENE13"||tag=="SBSCENE14";
-    s.full_region=full_region;s.outer_region=tag=="SBSCENE14";
+    const bool integrated=tag=="SBSCENE15";
+    const bool full_region=tag=="SBSCENE13"||tag=="SBSCENE14"||integrated;
+    s.full_region=full_region;s.outer_region=tag=="SBSCENE14"||integrated;
     const auto xz=full_region?source_grid_position_limit:position_limit;
     const auto playable=s.horizontal_limit_mm();
     for(unsigned i=0;i<n;++i) {
@@ -347,15 +348,21 @@ bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
                     if(!outer_source::read(in,*source))return fail(__LINE__);
                     s.outer=std::move(source);
                 }
-                if(!in.eof())return fail(__LINE__);
+                if(!integrated&&!in.eof())return fail(__LINE__);
             }
         }
     }
+    const auto region_predecessor=s.previous_content;
+    if(integrated){
+        std::string marker;
+        auto& prior=s.region_without_encounter;
+        if(!s.outer||!s.economy.enabled()||!(in>>marker>>prior)||marker!="SBWORLD1"||
+           prior.size()!=64||prior==s.content||prior==region_predecessor||
+           prior.find_first_not_of("0123456789abcdef")!=std::string::npos)return fail(__LINE__);
+    }
     if(!in.eof()){
-        // Backward compatible optional source encounter on the bounded
-        // terrain-only scene. Existing town and traversal formats unchanged.
         std::string extension;auto& e=s.encounter;
-        if(tag!="SBSCENE7"||!s.bounded||!(in>>extension)||extension!="SBENCOUNTER1"||
+        if((tag!="SBSCENE7"&&!integrated)||!s.bounded||!(in>>extension)||extension!="SBENCOUNTER1"||
            !(in>>std::quoted(e.identity)>>e.x>>e.y>>e.z>>e.minx>>e.minz>>e.maxx>>e.maxz>>
              e.health>>e.speed>>e.range>>e.power>>e.height>>e.opening>>e.contact>>e.duration>>e.cooldown>>
              e.player_power>>e.player_range>>e.player_cost>>e.player_contact>>e.player_duration)||
@@ -449,6 +456,12 @@ bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
     }
     in>>std::ws;if(!in.eof()) return fail(__LINE__);
     if(s.outer_region&&(!s.outer||s.water.size()!=1||s.water[0].minx!=-playable||s.water[0].minz!=-playable||s.water[0].maxx!=playable||s.water[0].maxz!=playable||s.water[0].surface!=0))return fail(__LINE__);
+    if(integrated){
+        // Never accept a pose-only checkpoint as a region save.
+        if(!s.encounter.live_pose_model||!s.live_pose_fixture_weapon.empty()||!s.encounter.others.empty())return fail(__LINE__);
+        s.previous_content=region_predecessor;
+        s.live_pose_legacy.clear();s.live_pose_previous.clear();
+    }
     out=std::move(s);return true;
 }
 bool validate_glb(std::istream& in,std::uint32_t expected) {
