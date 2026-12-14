@@ -15,6 +15,13 @@ try{
  assert.equal(await status.getAttribute('data-ready'),'true',await status.textContent());
  await wait(()=>{const d=document.querySelector('#status').dataset;return d.playerEquipment==='training_sword'&&+d.playerEquipmentRecords>0&&+d.playerEquipmentDraws>0&&+d.livePoseParts>5;});
  const start=await state();assert.equal(+start.rig,47);
+ for(const viewport of [{width:1000,height:720},{width:390,height:844}]){
+  await page.setViewportSize(viewport);
+  const boxes=await page.evaluate(()=>{const pad=document.querySelector('#pad').getBoundingClientRect(),actions=document.querySelector('#actions').getBoundingClientRect();return {padRight:pad.right,actionsLeft:actions.left,actionsRight:actions.right,width:innerWidth};});
+  assert(boxes.padRight<boxes.actionsLeft&&boxes.actionsRight<=boxes.width,'Movement and action controls overlap or overflow: '+JSON.stringify(boxes));
+ }
+ await page.setViewportSize({width:1000,height:720});
+ console.log('PASS exact portable equipped desktop/mobile control separation');
  await page.screenshot({path:resolve(build,'authority-single-equipped-start.png'),timeout:90000});
  for(let i=0;i<100;i++){
   const p=await state();if(+p.canAttack)break;
