@@ -575,6 +575,39 @@ page.on('pageerror',e=>errors.push(e.message));
   await page.getByRole('button',{name:'Load',exact:true}).click();
   await wait(()=>document.querySelector('#status').dataset.message==='Restored');
   assert.equal(errors.length,0,errors.join('\n'));
+  // Exercise actual predecessor migration through ordinary Load/Save UI.
+  const liveKey='sernbeld.authority.preview.v1.encounter-pose-live.v1';
+  await page.evaluate(([key,save])=>localStorage.setItem(key,save),[liveKey,fullPoseSave]);
+  await page.getByRole('button',{name:'Load',exact:true}).click();
+  await wait(()=>document.querySelector('#status').dataset.message==='Restored');
+  await page.getByRole('button',{name:'Save',exact:true}).click();
+  const migrated=await page.evaluate(key=>localStorage.getItem(key),liveKey);
+  assert(migrated?.startsWith('SBSAVE6 '+liveMeta.identity+' '));
+  // Create a real admission checkpoint by accepted movement through the
+  // production WASM authority, then load it into the real browser renderer.
+  const liveDir=resolve(root,'generated/encounter-pose-live');
+  const liveHost=await openAuthority(factory,readFileSync(resolve(liveDir,'scene.txt'),'utf8'),readFileSync(resolve(liveDir,'world.glb')),{secret:[91,0]});
+  let activeSave,faceYaw;
+  try{
+   for(let i=0;i<1200&&liveHost.encounter()[9]<0;i++){
+    const p=liveHost.state(),e=liveHost.encounter(),dx=e[5]-p[0],dz=p[2]-e[7],len=Math.hypot(dx,dz);
+    liveHost.step(len>1.1?dx/len:0,len>1.1?dz/len:0);
+   }
+   assert(liveHost.encounter()[9]>=0&&liveHost.encounterLivePose());
+   const p=liveHost.state(),e=liveHost.encounter();faceYaw=Math.atan2(p[0]-e[5],p[2]-e[7]);activeSave=liveHost.save();
+  }finally{liveHost.close();}
+  // Orient the actual camera using its pointer input before loading.
+  let remaining=-faceYaw/.006;
+  while(Math.abs(remaining)>.5){
+   const dx=Math.max(-170,Math.min(170,remaining));
+   await page.mouse.move(620,260);await page.mouse.down();await page.mouse.move(620+dx,260,{steps:3});await page.mouse.up();remaining-=dx;
+  }
+  await page.evaluate(([key,save])=>localStorage.setItem(key,save),[liveKey,activeSave]);
+  await page.getByRole('button',{name:'Load',exact:true}).click();
+  await wait(()=>{const d=document.querySelector('#status').dataset;return d.message==='Restored'&&+d.liveActionDraws>=2&&+d.liveActionChanges>=1;});
+  const liveDraw=await state();assert(liveDraw.livePoseParts>5&&liveDraw.liveActionDraws>=2);
+  assert.equal(errors.length,0,errors.join('\n'));
   console.log('PASS Chromium source live pose matrices / independent save restore');
+  console.log('PASS Chromium actual active live pose draw / changing matrices / predecessor migration',JSON.stringify({draws:liveDraw.liveActionDraws,changes:liveDraw.liveActionChanges}));
   assert.equal(regionFailures.length,0,regionFailures.join('\n'));
 }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}

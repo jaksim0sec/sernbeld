@@ -140,6 +140,22 @@ public final class PreviewSmoke extends Instrumentation {
             byte[] b=new byte[16384];int n;while((n=in.read(b))>=0)out.write(b,0,n);return out.toByteArray();
         }
     }
+    private String prepareLiveAdmissionSave()throws Exception{
+        Native n=Native.INSTANCE;
+        try{
+            if(!n.init(readAsset("encounter-pose-live/scene.txt"),readAsset("encounter-pose-live/world.glb"),91,0,new int[0]))throw new AssertionError(n.error());
+            for(int i=0;i<1200&&n.encounter()[9]<0;i++){
+                double[] p=n.state(),e=n.encounter();double dx=e[5]-p[0],dz=p[2]-e[7],len=Math.hypot(dx,dz);
+                int x=len>1.1?(int)Math.round(dx/len*1000):0,z=len>1.1?(int)Math.round(dz/len*1000):0;
+                if(n.step(x,z,false,false)==null)throw new AssertionError(n.error());
+            }
+            if(n.encounter()[9]<0||n.encounterLivePose()==null)throw new AssertionError("Live admission not reached");
+            String save=n.save();if(save==null)throw new AssertionError("Live admission save missing");return save;
+        }finally{n.close();}
+    }
+    private void writePoseSave(android.util.AtomicFile file,byte[] bytes)throws Exception{
+        java.io.FileOutputStream stream=file.startWrite();try{stream.write(bytes);file.finishWrite(stream);}catch(Exception e){file.failWrite(stream);throw e;}
+    }
     private String nearTownSave,farTownSave,gatherTownSave;
     private void writeTownSave(String save)throws Exception{
         android.util.AtomicFile file=new android.util.AtomicFile(new java.io.File(getTargetContext().getFilesDir(),"authority-town-v9.save"));
@@ -531,13 +547,22 @@ public final class PreviewSmoke extends Instrumentation {
             if(!new String(fullFile.readFully(),java.nio.charset.StandardCharsets.UTF_8).startsWith("SBSAVE6 "))throw new AssertionError("Missing full-body pose save");
             click("Load");await(s->s.message.contains("Restored"),"full-body pose scene restore");
             closeActivity();
+            final String liveAdmission=prepareLiveAdmissionSave();
             activity=startActivitySync(new Intent(getTargetContext(),AuthorityActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("sceneMode","encounter-pose-live"));
             await(s->s.tick>=2&&s.message.startsWith("Source live pose encounter")&&s.message.matches(".* / live pose parts [1-9][0-9]*.*"),"live pose matrices startup");
             click("Save");await(s->s.message.contains("Saved"),"live pose save");
             android.util.AtomicFile liveFile=new android.util.AtomicFile(new java.io.File(getTargetContext().getFilesDir(),"authority-encounter-pose-live-v1.save"));
             if(!new String(liveFile.readFully(),java.nio.charset.StandardCharsets.UTF_8).startsWith("SBSAVE6 "))throw new AssertionError("Missing live pose save");
             click("Load");await(s->s.message.contains("Restored"),"live pose restore");
-            result.putString("stream","PASS Android source live pose matrices / independent save restore\nPASS Android source full-body pose scene / independent save restore\nPASS Android source sampled pose scene / independent save restore\nPASS native source traversal contact, authored rig matrices, visual root and actual stair support / final posed hinge constraints: "+landed.message+"\nPASS native actual movement-driven pivot: "+turnEvidence.message+"\nPASS native actual stair profile: "+stairRest.message+"\nPASS Android actual equipped Nova and Thunder and restore\nPASS Android aimed combo control and canonical restore\nPASS Android actual dodge UI, resource and restore\nPASS Android actual original group and two rewards restore\nPASS Android actual source composite encounter and loot restore\nPASS Android actual gather UI and committed lot save\nPASS Android actual cross-region chunk eviction and reload: "+returned.message+"\nPASS Android named resident rendering, dialogue and actual V10 interior detail: "+named.message+"\nPASS Android original town corridor startup and movement\nPASS Android authored lab scene and ledge traversal\nPASS Android authority-contact IK and mantle: "+mantle.message+"\nPASS Android original starter tile\nPASS Android Activity / GLES draw / JNI / held touch / jump / local save and restore\n");
+            writePoseSave(liveFile,fullFile.readFully());click("Load");await(s->s.message.contains("Restored"),"live predecessor restore");
+            click("Save");await(s->s.message.contains("Saved"),"live predecessor resave");
+            String migrated=new String(liveFile.readFully(),java.nio.charset.StandardCharsets.UTF_8);
+            org.json.JSONObject liveMeta=new org.json.JSONObject(new String(readAsset("encounter-pose-live/scene.json"),java.nio.charset.StandardCharsets.UTF_8));
+            if(!migrated.startsWith("SBSAVE6 "+liveMeta.getString("identity")+" "))throw new AssertionError("Migration did not save new identity");
+            writePoseSave(liveFile,liveAdmission.getBytes(java.nio.charset.StandardCharsets.UTF_8));click("Load");
+            State liveDraw=await(s->s.message.contains("Restored")&&metric(s,"live action frames")>=2&&metric(s,"live action changes")>=1,"actual active live GLES draw");
+            android.util.Log.i("SERNBELD","LIVE_ACTIVE_DRAW "+liveDraw.message);
+            result.putString("stream","PASS Android actual active live pose draw / changing matrices / predecessor migration\nPASS Android source live pose matrices / independent save restore\nPASS Android source full-body pose scene / independent save restore\nPASS Android source sampled pose scene / independent save restore\nPASS native source traversal contact, authored rig matrices, visual root and actual stair support / final posed hinge constraints: "+landed.message+"\nPASS native actual movement-driven pivot: "+turnEvidence.message+"\nPASS native actual stair profile: "+stairRest.message+"\nPASS Android actual equipped Nova and Thunder and restore\nPASS Android aimed combo control and canonical restore\nPASS Android actual dodge UI, resource and restore\nPASS Android actual original group and two rewards restore\nPASS Android actual source composite encounter and loot restore\nPASS Android actual gather UI and committed lot save\nPASS Android actual cross-region chunk eviction and reload: "+returned.message+"\nPASS Android named resident rendering, dialogue and actual V10 interior detail: "+named.message+"\nPASS Android original town corridor startup and movement\nPASS Android authored lab scene and ledge traversal\nPASS Android authority-contact IK and mantle: "+mantle.message+"\nPASS Android original starter tile\nPASS Android Activity / GLES draw / JNI / held touch / jump / local save and restore\n");
             code=Activity.RESULT_OK;
         }catch(Throwable e){result.putString("stream","FAIL "+e.toString()+"\n");}
         finally{

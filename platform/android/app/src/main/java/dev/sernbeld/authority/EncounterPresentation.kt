@@ -18,6 +18,11 @@ internal class EncounterPresentation(bytes:ByteArray,expectedSamples:Int=24){
     val count get()=parts.size
     var liveParts=0;private set
     private val liveMatrices=FloatArray(128*16)
+    var liveActionFrames=0;private set
+    var liveActionChanges=0;private set
+    private var lastActionTick=-1.0
+    private val lastActionMatrices=FloatArray(128*16)
+    fun resetLiveEvidence(){liveActionFrames=0;liveActionChanges=0;lastActionTick=-1.0}
     init{
         val b=ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
         val magic=ByteArray(8);b.get(magic);require(String(magic,Charsets.US_ASCII)=="SBENEMY1")
@@ -50,5 +55,10 @@ internal class EncounterPresentation(bytes:ByteArray,expectedSamples:Int=24){
         Matrix.multiplyMM(tmp,0,mvp,0,root,0)
         for((i,m) in parts.withIndex()){Matrix.multiplyMM(transformed,0,tmp,0,if(evaluated!=null)liveMatrices else m.matrices,if(evaluated!=null)i*16 else (clip*samples+k)*16);GL.glUniformMatrix4fv(loc,1,false,transformed,0);GL.glBindVertexArray(m.vao);GL.glDrawArrays(GL.GL_TRIANGLES,0,m.count)}
         GL.glBindVertexArray(0)
+        // Count only after actual GLES draw submission using live matrices.
+        if(evaluated!=null&&action>=0&&p[3]!=lastActionTick){
+            if(lastActionTick>=0&&lastActionMatrices.indices.take(parts.size*16).any{abs(lastActionMatrices[it]-liveMatrices[it])>1e-6f})liveActionChanges++
+            liveMatrices.copyInto(lastActionMatrices,0,0,parts.size*16);lastActionTick=p[3];liveActionFrames++
+        }
     }
 }

@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T5.2: verify new encounter-pose-live Session and WASM/JNI render integration CI, correct demonstrated failures; verify actual active pose draw, prior-save migration, dynamic terrain and entry/replay against original, and remaining per-foot terrain behavior. Preserve both sampled predecessors, T5.1/T2/rig/old saves and all mandatory gates; no M6."
+  "next": "SHARED-001/T5.2: verify final live render matrix and terrain-refinement oracle, actual predecessor migration and active Chromium/GLES draw CI; fix demonstrated failures without weakening source comparison. Preserve T5.1/T2/rig/old saves/all mandatory gates; no M6. Then assess user-visible access and handoff if technically ready."
 }
