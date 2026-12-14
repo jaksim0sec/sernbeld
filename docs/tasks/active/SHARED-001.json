@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T5.2: verify final live render matrix and terrain-refinement oracle, actual predecessor migration and active Chromium/GLES draw CI; fix demonstrated failures without weakening source comparison. Preserve T5.1/T2/rig/old saves/all mandatory gates; no M6. Then assess user-visible access and handoff if technically ready."
+  "next": "SHARED-001/T5.2: verify latest integrated CI plus 49194592340 and 49194270046; inspect actual active Chromium/GLES draws and predecessor replay; fix demonstrated failures, retain Maven retry as non-waiving infrastructure mitigation. Confirm final direct original/terrain render oracle, canonical restore and user-visible access; no fixed pose substitution, T5.1/T2/rig/old saves/all gates preserved, no M6."
 }
