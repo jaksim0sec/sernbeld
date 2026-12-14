@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T5: use the existing region as the playable integration target. Verify the integrated Web journey and compare with main. Preserve the source economy, old saves and original rigs. Isolated encounters remain regression controls. Android still needs full region support."
+  "next": "SHARED-001: reconcile the actual region with pinned original main and prioritize the largest non-combat user-visible integration gap under its existing applicable T. T5 combat expansion paused pending fresh design; preserve approved T2 V1, original assets, real user saves and required final gates. Do not resume superseded fixture work. No M6 expansion or branch/Pages changes authorized."
 }

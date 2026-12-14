@@ -1,5 +1,7 @@
 # 공용 TRACE 문서 색인
 
+현행 상태·다음 작업은 [SHARED-001](../tasks/active/SHARED-001.md)과 [TODO](TODO.md)로만 라우팅한다. 원래 증거는 [고정 SHA 보관 색인](../tasks/archive/SHARED-001-history.md)에서 필요할 때 조회한다. 과거 문서의 next, 과거 FAIL/PASS, 실험 호환성은 최신 목표를 지시하거나 현재 결과를 보증하지 않는다.
+
 [기계 색인](TRACE_DOCUMENTS.json)은 기존 main의 127개 Markdown/JSON/CSV 및 루트 진입 문서의 원래 경로와 blob을 추적한다. 기존 문서 및 역사적 검증 근거는 보존한다. 새로운 실행·데이터·플랫폼의 우선 계약은 [공통 개발 기반](DEVELOPMENT_BASE.md)이다.
 
 | 책임 | 공용 진입점 | 기존 제작/검증 증거 |

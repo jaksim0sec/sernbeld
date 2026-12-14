@@ -1,5 +1,7 @@
 # SERNBELD — 공통 개발 기반 명세
 
+> **현행 적용 경계 (2026-12-15):** 이 문서는 아키텍처와 승인 계약의 원본이지 활성 작업 큐가 아니다. §9 채택 결정이 이전 제안보다 우선하며, 실제 상태·현재 작업·전투 보류는 [현행 SHARED-001](../tasks/active/SHARED-001.md)에서만 읽는다. M0~M7은 의존성 지도이지 모든 과거 실험을 완료해야 하는 직렬 게이트가 아니다. 승인되지 않은 게임 규칙의 구현/검증을 정식 설계로 해석하지 않는다. 이전 [정확한 원문](https://github.com/jaksim0sec/sernbeld/blob/53527b4b0b1c9a4fa80a78318f09869e248bcad6/docs/core/DEVELOPMENT_BASE.md) 보존.
+
 - 문서 역할: 콘텐츠 범위, 시스템 분류, 실행 구조, 소유권, 제작 및 이식의 공통 기준
 - 대상: 오프라인 우선 공유 런타임 기반 Web/WASM 및 Android 네이티브 게임. Android를 우선 네이티브 대상으로 한다. Linux는 헤드리스 검증 대상이다.
 - 상태: sernbeld_main 채택본. §9의 확정 결정과 제한을 함께 적용한다.
@@ -416,5 +418,5 @@ M0~M7은 이식의 의존 순서다. 기존 NATIVE-001의 T 번호를 무단 변
 ### 연구의 실증 범위와 통합 게이트
 - 이전 연구 CI [47962277714](https://github.com/jaksim0sec/sernbeld/actions/runs/47962277714): 실제 기존 BVH 알고리즘에서 추출한 합성 삼각형 fixture의 Native/WASM 순서 일치와 ARM64 컴파일 PASS. 8193개 삼각형/503회 조회 데스크톱 p50 기존 JS .967ms, flat JS .458ms, WASM .424ms, native .104ms(FFI 제외). WASM 7048B. 실제 게임 FPS/모바일 성능 결과가 아니다.
 - [47963387385](https://github.com/jaksim0sec/sernbeld/actions/runs/47963387385): QuickJS/cgltf desktop/WASM compile PASS, Android debug APK build PASS, 이동 비교 FAIL(AbortController missing), 원본 캐릭터/텍스처 PARTIAL, S22 실행 NOT RUN. 기존 TRACE main 점유 충돌 별도 보존. 기존 연구의 단계 ID 및 기록은 [NATIVE-001](../tasks/active/NATIVE-001.md)에서 확인한다.
-- M0은 채택·이식 기준 정립, M1은 실제 권위 헤드리스 코어/데이터/엔티티/명령/RNG/저장/원본 에셋을 세 대상에 연결하는 단계다. 동일 기준 생성·RNG 격리·저장 복원·동작 parity·원본 제작 도구 보존을 직접 검증한다. 현재는 분기·계승 및 빌드/TRACE 착수 기반만 등록한다. M1 완료 선언 금지. M2부터 기존 물리·리그·모션·카메라의 동작 의미를 검증한다.
+- M0은 채택·이식 기준 정립, M1은 실제 권위 헤드리스 코어/데이터/엔티티/명령/RNG/저장/원본 에셋을 세 대상에 연결하는 단계다. 동일 기준 생성·RNG 격리·저장 복원·동작 parity·원본 제작 도구 보존을 직접 검증한다. 이 문장의 초기 착수 상태는 과거 기록이다. M1의 scoped 결과와 남은 제품 검증은 SHARED-001/T1 현행 체크포인트를 따른다. M2부터 기존 물리·리그·모션·카메라의 동작 의미를 검증한다.
 - 작업은 [SHARED-001](../tasks/active/SHARED-001.md)에서 재개한다. 실제 구현/검증/승인은 별도 기록하며 M 번호는 이식 마일스톤, T 번호는 TRACE 작업 내 기능 단위다.

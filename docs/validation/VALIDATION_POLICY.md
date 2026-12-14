@@ -31,6 +31,8 @@ Pages 배포는 GitHub 저장소의 Settings → Pages → Source가 **GitHub Ac
 
 ## 단계 검증과 최종 게이트
 
+- Before scheduling a gate, identify its current product/contract dependency. A historical fixture result remains evidence; it is not automatically a universal prerequisite. Distinguish real user save compatibility from experimental scene saves. Retain approved mandatory gates and failed results; do not remove tests or waive product requirements through a documentation cleanup. Reuse applicable evidence, test affected behavior, and group final integration gates at the relevant product boundary.
+
 - V1~V5는 입증 범위의 분류이지 모든 T가 순서대로 통과해야 하는 체크리스트가 아니다. 변경 범위와 실패 위험에 직접 필요한 검증을 선택한다. S 문서/데이터/국소 코드 변경은 링크·형식·관련 정적/격리 회귀 등 적절한 최소 검사로 충분하다. UI·물리·성능 등 실제 화면/환경이 요구의 핵심이면 그 검증은 유지한다.
 - T별 직접 검증과 전체 작업 최종 게이트를 계획 단계에서 구분한다. 전체 CI·배포·공통 브라우저 회귀는 필요한 경우 최종 통합 SHA에서 한 번으로 합친다. 개별 T의 변경을 main에 올리면 기존 workflow가 자동 실행될 수 있으나 그 완료를 다음 T 착수의 일반 선행조건으로 삼지 않는다. 배포 아티팩트의 기존 CI 통과 조건은 변경하지 않는다.
 - 필요한 직접 검증이 통과한 범위만 종결한다. CI가 진행 중이거나 새 커밋으로 취소됐거나 해당 T와 무관한 검증이 남은 상태는 다음 T를 자동 차단하지 않는다. 실제 관련 실패·미충족 선행 계약·회귀 위험은 먼저 해소한다. 필요한 경우 독립 단계는 미완료 기록을 유지한 채 진행한다.

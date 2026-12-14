@@ -22,6 +22,10 @@
 
 ## 실패에서 얻은 기준
 
+### TRACE direction drift (2026-12-15)
+At product 53527b4, SHARED-001's active log had accumulated roughly 387 KB of dated checkpoints and repeated next actions. The old TODO repeated T2/T5 instructions and mixed inherited backlog with local priority. The owner rejected the experimental combat direction; prior CI and pose/fixture evidence did not establish the intended overall game or approve combat. The remedy is a replaceable live checkpoint, immutable [historical evidence](../tasks/archive/SHARED-001-history.md) and demand-driven technical knowledge. Before deepening a narrow subsystem, compare its actual dependency against the user-visible goal; reclassify obsolete plans and fixture-only obligations rather than blindly continuing. Preserve approved contracts, failure evidence and reusable techniques; no product performance improvement is claimed from this documentation change.
+
+
 | ID | 조건과 관찰 | 다음 작업에서 사용할 근거 |
 | --- | --- | --- |
 | F01–F02 | 세션마다 구조 탐색·인체/뷰어 재구성 | [라우팅](../../AGENTS.md), [같은 입력을 쓰는 개발 화면](../../tools/dev/index.html) |
