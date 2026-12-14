@@ -551,7 +551,7 @@ bool Session::restore(const std::string& data) {
     std::uint64_t seed,secret,tick,revision,next;
     if(!(in>>version>>content>>seed>>secret>>tick>>revision>>next))return false;
     const bool economy_save=version=="SBSAVE6"||version=="SBSAVE7"||version=="SBSAVE8";
-    if((version!="SBSAVE1"&&version!="SBSAVE2"&&version!="SBSAVE3"&&version!="SBSAVE4"&&version!="SBSAVE5"&&!economy_save)||(scene_.economy.persistent()!=economy_save)||(scene_.full_region!=(version=="SBSAVE7"||version=="SBSAVE8"))||(scene_.outer_region!=(version=="SBSAVE8"))||(content!=scene_.content&&(scene_.previous_content.empty()||content!=scene_.previous_content))||next<4||next>4097)return false;
+    if((version!="SBSAVE1"&&version!="SBSAVE2"&&version!="SBSAVE3"&&version!="SBSAVE4"&&version!="SBSAVE5"&&!economy_save)||(scene_.economy.persistent()!=economy_save)||(scene_.full_region!=(version=="SBSAVE7"||version=="SBSAVE8"))||(scene_.outer_region!=(version=="SBSAVE8"))||(content!=scene_.content&&(scene_.previous_content.empty()||content!=scene_.previous_content)&&(scene_.live_pose_legacy.empty()||content!=scene_.live_pose_legacy)&&(scene_.live_pose_previous.empty()||content!=scene_.live_pose_previous))||next<4||next>4097)return false;
     const auto xz=scene_.horizontal_limit_mm();
     Session candidate(scene_,seed,secret);
     candidate.tick_=tick;candidate.revision_=revision;candidate.next_id_=next;
@@ -904,6 +904,11 @@ bool Session::restore(const std::string& data) {
         const auto& t=scene_.terrain;const auto x=candidate.movement_.x,z=candidate.movement_.z;
         if(x<std::int64_t(t.x+348)*1000||z<std::int64_t(t.z+348)*1000||x>(std::int64_t(t.x)+std::int64_t(t.nx-1)*t.cell-348)*1000||z>(std::int64_t(t.z)+std::int64_t(t.nz-1)*t.cell-348)*1000)return false;
     }
+    // Validate the entire historical canonical record first. A sampled
+    // predecessor's already active action keeps its historical presentation
+    // until recovery; only a subsequent admission uses the live evaluator.
+    if(scene_.encounter.live_pose_model&&candidate.encounter_.enemy_start&&
+       (content==scene_.previous_content||content==scene_.live_pose_legacy))candidate.encounter_.gait_entry.reset();
     *this=std::move(candidate);return true;
 }
 }

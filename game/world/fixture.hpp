@@ -48,6 +48,8 @@ struct Scene {
     // registered for stable traversal features and old save references.
     std::set<std::uint32_t> walking_mesh_sources;
     std::string previous_content;
+    // Additional explicitly registered ancestors of the live-pose preview.
+    std::string live_pose_legacy,live_pose_previous;
     std::vector<SurfacePatch> patches;
     MeshCollision mesh;
     std::int32_t spawn_x=0,spawn_z=6000;

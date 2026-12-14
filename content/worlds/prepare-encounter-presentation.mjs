@@ -418,7 +418,7 @@ console.log('PASS source skeletal rigid-mesh pose export',entries.length,frames,
   oracleRows.push([h.inputs.length,h.frames.length,...h.gradient].join(' '),...h.inputs.map(x=>x.join(' ')),serializePose(h.entry),...h.frames.map(serializePose));
  }
  writeFileSync(new URL('live-pose-oracle.txt',fullOut),oracleRows.join('\n')+'\n');
- // Expected render matrices are test-only and never packed into either host.
+ // Expected render matrices are test-only; neither runtime consumes them.
  const renderRows=[fullMeshes.length+' '+liveHistories.length];
  for(const h of liveHistories){
   renderRows.push(h.entry.matrices.join(' '));
@@ -461,9 +461,14 @@ console.log('PASS source skeletal rigid-mesh pose export',entries.length,frames,
   assert(matrix.every(Number.isFinite));return [fullActor.bones.indexOf(joint),...matrix];
  });
  const liveOut=new URL('../encounter-pose-live/',out);mkdirSync(liveOut,{recursive:true});
- const liveMeta={...fullMeta,sourceLivePose:{profile:'source-rigid-live-v1',previous:fullIdentity,modelSha256:hash(rows.join('\n')+'\n'),bindings}};
+ const liveMetaV1={...fullMeta,sourceLivePose:{profile:'source-rigid-live-v1',previous:fullIdentity,modelSha256:hash(rows.join('\n')+'\n'),bindings}};
+ const liveV1Identity=hash(JSON.stringify(liveMetaV1));
+ const liveMeta={...liveMetaV1,sourceLivePose:{...liveMetaV1.sourceLivePose,terrainProfile:'authored-relative-per-foot-v1',previousLiveIdentity:liveV1Identity,legacySampledIdentity:previousFullIdentity}};
  const liveIdentity=hash(JSON.stringify(liveMeta));
- const liveScene=fullScene.replace(fullIdentity,liveIdentity).replace(previousFullIdentity,fullIdentity)+'SBPOSELIVE1 '+bindings.length+'\n'+bindings.map(r=>r.join(' ')).join('\n')+'\n'+rows.join('\n')+'\n';
+ const bindingRows=bindings.map(r=>r.join(' ')).join('\n')+'\n'+rows.join('\n')+'\n';
+ const liveV1Scene=fullScene.replace(fullIdentity,liveV1Identity).replace(previousFullIdentity,fullIdentity)+'SBPOSELIVE1 '+bindings.length+'\n'+bindingRows;
+ const liveScene=fullScene.replace(fullIdentity,liveIdentity).replace(previousFullIdentity,fullIdentity)+'SBPOSELIVE2 '+previousFullIdentity+' '+liveV1Identity+' '+bindings.length+'\n'+bindingRows;
+ writeFileSync(new URL('scene-live-v1.txt',liveOut),liveV1Scene);
  writeFileSync(new URL('scene.txt',liveOut),liveScene);
  writeFileSync(new URL('scene.json',liveOut),JSON.stringify({...liveMeta,identity:liveIdentity},null,2));
  writeFileSync(new URL('world.glb',liveOut),readFileSync(new URL('world.glb',fullOut)));

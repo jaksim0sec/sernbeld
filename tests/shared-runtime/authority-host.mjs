@@ -38,6 +38,7 @@ console.log('PASS WASM preview command/state/save bridge');
 
  // Exercise the same sb_open memory stream used by the real browser and JNI.
  // A native ifstream-only scene test did not catch the missing seek contract.
+ let sampledCheckpoint=null;
  for(const mode of ['encounter-pose','encounter-pose-full','encounter-pose-live']){
   const content=new URL(mode+'/',dir),asset=readFileSync(new URL('world.glb',content)),text=readFileSync(new URL('scene.txt',content),'utf8');
   const trial=await openAuthority(factory,text,asset,{secret:[91,0]});
@@ -62,7 +63,12 @@ console.log('PASS WASM preview command/state/save bridge');
    const meta=JSON.parse(readFileSync(new URL('scene.json',content),'utf8'));
    const previous=meta.sourcePoseSupport.previousFullIdentity;
    const old=checkpoint.replace(meta.identity,previous);
-   assert.notEqual(old,checkpoint);assert(trial.restore(old));assert.equal(trial.save(),checkpoint);
+   assert.notEqual(old,checkpoint);assert(trial.restore(old));assert.equal(trial.save(),checkpoint);sampledCheckpoint=checkpoint;
+  }
+  if(mode==='encounter-pose-live'){
+   assert(sampledCheckpoint&&trial.restore(sampledCheckpoint));assert.equal(trial.encounterLivePose(),null,'historical active action must keep legacy render path');
+   const migrated=trial.save();assert(trial.restore(migrated));assert.equal(trial.save(),migrated);assert.equal(trial.encounterLivePose(),null);
+   assert(trial.restore(checkpoint));assert.deepEqual(trial.encounterLivePose(),matrices);
   }
   trial.close();
   console.log('PASS actual WASM memory scene open / source pose checkpoint / support getter',mode);

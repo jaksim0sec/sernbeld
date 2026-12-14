@@ -724,11 +724,15 @@ int main(int argc,char** argv) {
         Scene field;std::ifstream fs(path+"scene.txt"),fg(path+"world.glb",std::ios::binary);
         CHECK(read_scene(fs,field)&&validate_glb(fg,field.asset_bytes)&&field.encounter.live_pose_model&&field.encounter.live_pose_parts.size()>5);
         Session live(field,42,91),copy(field,0,0);CHECK(live.encounter_live_pose());
-        for(unsigned i=0;i<1200&&!live.encounter().enemy_start;++i){
-            const auto* p=live.find(player_id);const auto* e=live.encounter_enemy();const double dx=e->x-p->x,dz=p->z-e->z,len=std::hypot(dx,dz);
-            auto axis=[&](double v){return len>0?std::int32_t(std::lround(v/len*1000)):0;};
-            CHECK(live.step({player_id,live.tick(),len>1100?axis(dx):0,len>1100?axis(dz):0,false})==Result::accepted);
-        }
+        auto approach=[](Session& s){
+            for(unsigned i=0;i<1200&&!s.encounter().enemy_start;++i){
+                const auto* p=s.find(player_id);const auto* e=s.encounter_enemy();const double dx=e->x-p->x,dz=p->z-e->z,len=std::hypot(dx,dz);
+                auto axis=[&](double v){return len>0?std::int32_t(std::lround(v/len*1000)):0;};
+                if(s.step({player_id,s.tick(),len>1100?axis(dx):0,len>1100?axis(dz):0,false})!=Result::accepted)return false;
+            }
+            return s.encounter().enemy_start!=0;
+        };
+        CHECK(approach(live));
         CHECK(live.encounter().enemy_start&&live.encounter().gait_entry&&live.encounter_live_pose());
         auto before=live.save();CHECK(copy.restore(before)&&copy.save()==before);
         auto first=live.encounter_live_pose();bool varied=false;
@@ -740,6 +744,32 @@ int main(int argc,char** argv) {
             if(i==12){before=live.save();CHECK(copy.restore(before)&&copy.save()==before);}
         }
         CHECK(varied);std::cout<<"PASS live Session evaluated rigid pose / render matrices / canonical replay\n";
+        // Real predecessor files and actual accepted movement, not just a
+        // changed content hash on a modern checkpoint.
+        for(const auto& item:std::array<std::pair<std::string,bool>,3>{{
+            {path+"../encounter-pose-full/scene.txt",true},
+            {path+"../encounter-pose-full/scene-legacy.txt",true},
+            {path+"scene-live-v1.txt",false}}}){
+            Scene old_scene;std::ifstream old_file(item.first);
+            CHECK(read_scene(old_file,old_scene)&&old_scene.content!=field.content);
+            Session old(old_scene,42,91),migrated(field,0,0),reload(field,0,0);
+            CHECK(approach(old)&&old.encounter().enemy_start);
+            CHECK(migrated.restore(old.save()));
+            CHECK(migrated.tick()==old.tick()&&migrated.encounter().enemy_start==old.encounter().enemy_start);
+            CHECK(bool(migrated.encounter_live_pose())==!item.second);
+            CHECK(reload.restore(migrated.save())&&reload.save()==migrated.save());
+            for(unsigned i=0;i<44;++i){
+                CHECK(migrated.step({player_id,migrated.tick(),0,0,false})==Result::accepted);
+                CHECK(reload.step({player_id,reload.tick(),0,0,false})==Result::accepted&&reload.save()==migrated.save());
+                if(item.first==path+"../encounter-pose-full/scene.txt"){
+                    CHECK(old.step({player_id,old.tick(),0,0,false})==Result::accepted);
+                    CHECK(old.vitals().health()==migrated.vitals().health()&&old.encounter().enemy_start==migrated.encounter().enemy_start&&old.encounter().enemy_resolved==migrated.encounter().enemy_resolved);
+                    const auto* a=old.encounter_enemy();const auto* b=migrated.encounter_enemy();
+                    CHECK(a->x==b->x&&a->y==b->y&&a->z==b->z);
+                }
+            }
+        }
+        std::cout<<"PASS live pose predecessor scene migration / historical active action / canonical replay\n";
     }
     // Source-world T5.2 end-to-end. Only movement and validated skill/
     // collection commands drive the encounter; no test teleport, raw damage,

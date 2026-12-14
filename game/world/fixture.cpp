@@ -418,7 +418,13 @@ bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
                         }
                         in>>std::ws;
                         if(!in.eof()){
-                            if(!(in>>extension>>count)||extension!="SBPOSELIVE1"||!count||count>128)return fail(__LINE__);
+                            if(!(in>>extension)||(extension!="SBPOSELIVE1"&&extension!="SBPOSELIVE2"))return fail(__LINE__);
+                            if(extension=="SBPOSELIVE2"){
+                                if(!(in>>s.live_pose_legacy>>s.live_pose_previous))return fail(__LINE__);
+                                const auto valid_identity=[&](const std::string& id){return id.size()==64&&id!=s.content&&id!=s.previous_content&&id.find_first_not_of("0123456789abcdef")==std::string::npos;};
+                                if(!valid_identity(s.live_pose_legacy)||!valid_identity(s.live_pose_previous)||s.live_pose_legacy==s.live_pose_previous)return fail(__LINE__);
+                            }
+                            if(!(in>>count)||!count||count>128)return fail(__LINE__);
                             e.live_pose_parts.resize(count);
                             for(auto& part:e.live_pose_parts){
                                 if(!(in>>part.joint)||part.joint>=encounter_joints)return fail(__LINE__);
