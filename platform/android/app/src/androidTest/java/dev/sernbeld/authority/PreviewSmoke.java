@@ -44,7 +44,7 @@ public final class PreviewSmoke extends Instrumentation {
     private State state() {
         AtomicReference<String> text=new AtomicReference<>("");
         runOnMainSync(()->{
-            TextView v=find(activity.getWindow().getDecorView(),s->s.startsWith("Original V10 geometry")||s.startsWith("Original motion-lab subset")||s.startsWith("Original starter terrain")||s.startsWith("Original town corridor")||s.startsWith("Original skeletal encounter")||s.startsWith("Original skeletal group")||s.startsWith("Original equipped wand group")||s.startsWith("Source sampled pose encounter")||s.startsWith("Source full-body pose encounter")||s.startsWith("Source live pose encounter")||s.startsWith("Authority ")||s.startsWith("Loading original"));
+            TextView v=find(activity.getWindow().getDecorView(),s->s.startsWith("Original V10 geometry")||s.startsWith("Original motion-lab subset")||s.startsWith("Original starter terrain")||s.startsWith("Original town corridor")||s.startsWith("Original skeletal encounter")||s.startsWith("Original skeletal group")||s.startsWith("Original equipped wand group")||s.startsWith("Source sampled pose encounter")||s.startsWith("Source full-body pose encounter")||s.startsWith("Source equipped live pose encounter")||s.startsWith("Source live pose encounter")||s.startsWith("Authority ")||s.startsWith("Loading original"));
             if(v!=null)text.set(v.getText().toString());
         });
         String s=text.get();
@@ -151,6 +151,21 @@ public final class PreviewSmoke extends Instrumentation {
             }
             if(n.encounter()[9]<0||n.encounterLivePose()==null)throw new AssertionError("Live admission not reached");
             String save=n.save();if(save==null)throw new AssertionError("Live admission save missing");return save;
+        }finally{n.close();}
+    }
+    private String prepareEquippedReadySave()throws Exception{
+        Native n=Native.INSTANCE;
+        try{
+            String mode="encounter-pose-live-equipped";
+            if(!n.init(readAsset(mode+"/scene.txt"),readAsset(mode+"/world.glb"),91,0,new int[0]))throw new AssertionError(n.error());
+            for(int i=0;i<1200&&n.encounter()[11]==0;i++){
+                double[] p=n.state(),e=n.encounter();double dx=e[5]-p[0],dz=p[2]-e[7],len=Math.hypot(dx,dz);
+                int x=len>1.2?(int)Math.round(dx/len*1000):0,z=len>1.2?(int)Math.round(dz/len*1000):0;
+                if(n.step(x,z,false,false)==null)throw new AssertionError(n.error());
+            }
+            org.json.JSONArray rows=new org.json.JSONArray(n.playerEquipment());
+            if(rows.length()!=1||rows.getJSONArray(0).getLong(1)<=0||!rows.getJSONArray(0).getString(2).equals("training_sword")||rows.getJSONArray(0).getBoolean(3)||n.encounter()[11]==0)throw new AssertionError("Missing owned equipped ready state");
+            String save=n.save();if(save==null)throw new AssertionError("Missing equipped save");return save;
         }finally{n.close();}
     }
     private void writePoseSave(android.util.AtomicFile file,byte[] bytes)throws Exception{
@@ -562,7 +577,27 @@ public final class PreviewSmoke extends Instrumentation {
             writePoseSave(liveFile,liveAdmission.getBytes(java.nio.charset.StandardCharsets.UTF_8));click("Load");
             State liveDraw=await(s->s.message.contains("Restored")&&metric(s,"live action frames")>=2&&metric(s,"live action changes")>=1,"actual active live GLES draw");
             android.util.Log.i("SERNBELD","LIVE_ACTIVE_DRAW "+liveDraw.message);
-            result.putString("stream","PASS Android actual active live pose draw / changing matrices / predecessor migration\nPASS Android source live pose matrices / independent save restore\nPASS Android source full-body pose scene / independent save restore\nPASS Android source sampled pose scene / independent save restore\nPASS native source traversal contact, authored rig matrices, visual root and actual stair support / final posed hinge constraints: "+landed.message+"\nPASS native actual movement-driven pivot: "+turnEvidence.message+"\nPASS native actual stair profile: "+stairRest.message+"\nPASS Android actual equipped Nova and Thunder and restore\nPASS Android aimed combo control and canonical restore\nPASS Android actual dodge UI, resource and restore\nPASS Android actual original group and two rewards restore\nPASS Android actual source composite encounter and loot restore\nPASS Android actual gather UI and committed lot save\nPASS Android actual cross-region chunk eviction and reload: "+returned.message+"\nPASS Android named resident rendering, dialogue and actual V10 interior detail: "+named.message+"\nPASS Android original town corridor startup and movement\nPASS Android authored lab scene and ledge traversal\nPASS Android authority-contact IK and mantle: "+mantle.message+"\nPASS Android original starter tile\nPASS Android Activity / GLES draw / JNI / held touch / jump / local save and restore\n");
+            closeActivity();
+            String equippedReady=prepareEquippedReadySave();
+            activity=startActivitySync(new Intent(getTargetContext(),AuthorityActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("sceneMode","encounter-pose-live-equipped"));
+            await(s->s.tick>=2&&s.message.startsWith("Source equipped live pose encounter")&&metric(s,"equipment record")>0&&metric(s,"equipment draws")>0,"owned equipment source GLB draw");
+            android.util.AtomicFile equippedFile=new android.util.AtomicFile(new java.io.File(getTargetContext().getFilesDir(),"authority-encounter-pose-live-equipped-v1.save"));
+            boolean drawn=false;
+            for(int attempt=0;attempt<3&&!drawn;attempt++){
+                writePoseSave(equippedFile,equippedReady.getBytes(java.nio.charset.StandardCharsets.UTF_8));click("Load");
+                await(s->s.message.contains("Restored")&&s.message.contains(" attack 1 "),"owned equipment action ready");
+                clickTogether("Thrust","Save");
+                State acted=await(s->s.message.contains("Saved"),"owned equipment save");
+                String saved=new String(equippedFile.readFully(),java.nio.charset.StandardCharsets.UTF_8);
+                if(!saved.contains("SBWEAPONS1 ")||!saved.contains("training_sword"))throw new AssertionError("Owned equipment not persisted");
+                if(metric(acted,"equipment active frames")>0||!acted.message.contains("phase -1.000")){
+                    State active=await(s->metric(s,"equipment active frames")>=2&&metric(s,"equipment active changes")>=1,"actual active player equipment draw");
+                    android.util.Log.i("SERNBELD","EQUIPPED_ACTIVE_DRAW "+active.message);drawn=true;
+                }
+            }
+            if(!drawn)throw new AssertionError("No accepted equipped action draw");
+            click("Load");await(s->s.message.contains("Restored")&&metric(s,"equipment record")>0&&metric(s,"equipment draws")>0,"owned equipment restore");
+            result.putString("stream","PASS Android actual owned source equipment draw / active hand matrices / independent save restore\nPASS Android actual active live pose draw / changing matrices / predecessor migration\nPASS Android source live pose matrices / independent save restore\nPASS Android source full-body pose scene / independent save restore\nPASS Android source sampled pose scene / independent save restore\nPASS native source traversal contact, authored rig matrices, visual root and actual stair support / final posed hinge constraints: "+landed.message+"\nPASS native actual movement-driven pivot: "+turnEvidence.message+"\nPASS native actual stair profile: "+stairRest.message+"\nPASS Android actual equipped Nova and Thunder and restore\nPASS Android aimed combo control and canonical restore\nPASS Android actual dodge UI, resource and restore\nPASS Android actual original group and two rewards restore\nPASS Android actual source composite encounter and loot restore\nPASS Android actual gather UI and committed lot save\nPASS Android actual cross-region chunk eviction and reload: "+returned.message+"\nPASS Android named resident rendering, dialogue and actual V10 interior detail: "+named.message+"\nPASS Android original town corridor startup and movement\nPASS Android authored lab scene and ledge traversal\nPASS Android authority-contact IK and mantle: "+mantle.message+"\nPASS Android original starter tile\nPASS Android Activity / GLES draw / JNI / held touch / jump / local save and restore\n");
             code=Activity.RESULT_OK;
         }catch(Throwable e){result.putString("stream","FAIL "+e.toString()+"\n");}
         finally{

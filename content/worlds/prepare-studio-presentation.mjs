@@ -9,7 +9,9 @@ import {createStudioGeometry} from '../../src/entities/character/studio-geometry
 import {createStudioModel} from '../../src/entities/character/studio-model.js';
 import {normalizeStudioCharacter,resolveNpcAppearance} from '../../src/entities/character/appearance.js';
 import {traversalBase} from '../../platform/web/traversal-pose.mjs';
-import {animatePlayer,strideLength,gripFrame} from '../../src/entities/character/avatar-motion.js';
+import {animatePlayer,strideLength,gripFrame,mountWeapon,armTargets,poseGrip} from '../../src/entities/character/avatar-motion.js';
+import {createTrainingDefinitions,createTrainingPresentation} from '../../src/entities/character/training-weapons.js';
+import {createCarryPresentation,applyWeaponCarry} from '../../src/entities/character/weapon-carry.js';
 import {createSchoolyardMotion,pivotFootTarget} from '../../src/entities/character/schoolyard-motion.js';
 import {sourceThrustPoseFactory} from './encounter-player-pose.mjs';
 const root=new URL('../../',import.meta.url),out=new URL('native/shared-runtime/build/authority-content/lab/',root);
@@ -17,12 +19,12 @@ globalThis.fetch=async input=>{
  const url=new URL(input);if(url.protocol!=='file:')throw Error('Unexpected exporter request '+url);
  url.search='';try{return new Response(readFileSync(url));}catch(e){return new Response(String(e),{status:404});}
 };
-const T=new Function(readFileSync(new URL('src/vendor/three-gltf.part.js',root),'utf8')+';return three_module_exports;')();
+const {T,Loader}=new Function(readFileSync(new URL('src/vendor/three-gltf.part.js',root),'utf8')+';return {T:three_module_exports,Loader:GLTFLoader};')();
 const [source,lod]=await Promise.all([loadStudioSource(),loadStudioLod()]);
 assert(source.garmentBakes&&lod,'Canonical garment/LOD sidecars required');source.lod=lod;
 const factory=createStudioGeometry(source);
 const thrust=sourceThrustPoseFactory(readFileSync(new URL('src/gameplay/gameplay.part.js',root),'utf8'));
-const exportActor=(profile,actorScale,dir,filename,identity=null)=>{
+const exportActor=(profile,actorScale,dir,filename,identity=null,equipped=false)=>{
 const actor=createStudioModel(T,factory,profile,{clothing:true,scale:actorScale});
 assert.equal(actor.bones.length,47);assert(actor.clothing.getEquipped('top')&&actor.clothing.getEquipped('pants'));
 actor.setLOD(identity?2:1);actor.group.updateMatrixWorld(true);
@@ -115,7 +117,7 @@ actor.pose({});actor.group.updateMatrixWorld(true);
 for(const m of meshes)m.reference=capture(m);
 // Independent source-base FK oracle, generated from the approved Web
 // expression itself, before any runtime hand/foot reach fitting.
-if(!identity){
+if(!identity&&!equipped){
  const src=readFileSync(new URL('platform/web/source-pose.mjs',root),'utf8');
  const phase=src.slice(src.indexOf('const clamp01='),src.indexOf('const traversalEase='));
  const pose=src.slice(src.indexOf(' function poseTraversal('));
@@ -225,12 +227,30 @@ const count=32,dt=1/60;
 for(const clip of clips){
  actor._schoolyardMotion=null;actor.phase=0;
  const player={vel:{x:0,y:clip.ground||clip.swim?0:-1,z:clip.speed},onGround:clip.ground,swimming:clip.swim,pitch:0,yaw:0,keyboardSteering:false,slide:clip.slide?{ux:0,uz:-1,k:2}:null,stepRise:0};
- for(let i=0;i<120;i++)animatePlayer(actor,dt,i*dt,player,null,{}, {runSpeed:7.5,gaitSpeed:clip.speed});
+ const carry=createCarryPresentation();
+ const pivot=id=>new T.Vector3(...actor.data.bones.find(b=>b.id===id).pivot).multiplyScalar(actor.units/1428).add(actor.model.position);
+ const chest=pivot('upper_arm_left').add(pivot('upper_arm_right')).multiplyScalar(.5);
+ const animate=(step,time,swing)=>{
+  animatePlayer(actor,step,time,player,swing,equipped?{right:true}:{},{runSpeed:7.5,gaitSpeed:clip.speed});
+  if(!equipped||clip.swim||clip.slide||clip.traversal)return;
+  const frame=carry.update(step,null,clip.speed,7.5);
+  if(!swing)applyWeaponCarry(T,actor,'sword',frame,{side:'right',spine:true});
+  else {
+   actor.group.updateMatrixWorld(true);
+   const m=actor.group.matrixWorld;
+   for(const side of ['right','left']){
+    const armed=side==='right',target=armTargets(T,side,swing,{armed,first:false,phase:actor.phase,moving:Math.min(1,clip.speed/2)});
+    if(!armed&&!target.show)continue;
+    poseGrip(T,actor,side,target.grip.add(chest).applyMatrix4(m),target.blade.transformDirection(m),target.inward.transformDirection(m),target.pole.transformDirection(m));
+   }
+  }
+ };
+ for(let i=0;i<120;i++)animate(dt,i*dt,null);
  actor.phase=0;
  for(let i=0;i<count;i++){
   const step=clip.duration/count;
   if(clip.traversal)traversalBase(actor,i/(count-1),clip.traversal===1);
-  else animatePlayer(actor,step,2+i*step,player,clip.thrust?thrust(i/(count-1)):null,{}, {runSpeed:7.5,gaitSpeed:clip.speed});
+  else animate(step,2+i*step,clip.thrust?thrust(i/(count-1)):null);
   actor.group.updateMatrixWorld(true);
   for(const m of meshes){const values=capture(m);assert.equal(values.length,m.palette*8);assert(values.every(Number.isFinite));m.frames.push(...values);}
  }
@@ -254,6 +274,59 @@ console.log('PASS exported original clothed Studio presentation',meshes.length,'
 actor.dispose();return hash(bytes);
 };
 exportActor(normalizeStudioCharacter(),1,out,'studio-preview');
+const equippedDir=new URL('../encounter-pose-live-equipped/',out);
+exportActor(normalizeStudioCharacter(),1,equippedDir,'studio-equipped-preview',null,true);
+// Export the actual approved GLB in the source hand's coordinate frame. The
+// existing Android diagnostic shader consumes source base colours, not textures.
+async function exportEquippedSword(){
+ const actor=createStudioModel(T,factory,normalizeStudioCharacter(),{clothing:true,scale:1});
+ const game=readFileSync(new URL('src/gameplay/gameplay.part.js',root),'utf8');
+ const a=game.indexOf('var COL = { steel:'),b=game.indexOf('const worldAssetMaterials=',a);
+ assert(a>=0&&b>a);
+ const names=['BufferAttribute','BufferGeometry','Matrix4','Vector3','Quaternion','Euler','CylinderGeometry','ConeGeometry','BoxGeometry','SphereGeometry'];
+ const models=new Function(...names,game.slice(a,b)+';return MODELS;')(...names.map(n=>T[n]));
+ const def={...createTrainingDefinitions().training_sword,id:'training_sword'};
+ const asset=new URL('assets/models/weapons/'+def.asset,root),raw=readFileSync(asset);
+ const load=async url=>{
+  assert.equal(new URL(url).href,asset.href);
+  // Match the existing skeletal exporter: preserve geometry and base colour
+  // while dropping texture-dependent material features in the headless loader.
+  const len=raw.readUInt32LE(12),doc=JSON.parse(raw.subarray(20,20+len).toString()),bin=raw.subarray(20+len+8);
+  for(const m of doc.materials??[]){
+   for(const k of Object.keys(m))if(/Texture$/.test(k))delete m[k];
+   for(const k of Object.keys(m.pbrMetallicRoughness??{}))if(/Texture$/.test(k))delete m.pbrMetallicRoughness[k];
+   delete m.extensions;
+  }
+  delete doc.images;delete doc.textures;delete doc.samplers;
+  const omit=k=>!k.startsWith('KHR_texture')&&!k.startsWith('KHR_materials');
+  if(doc.extensionsRequired)doc.extensionsRequired=doc.extensionsRequired.filter(omit);
+  if(doc.extensionsUsed)doc.extensionsUsed=doc.extensionsUsed.filter(omit);
+  let j=Buffer.from(JSON.stringify(doc));j=Buffer.concat([j,Buffer.alloc((4-j.length%4)%4,32)]);
+  const h=Buffer.alloc(20),bh=Buffer.alloc(8);h.writeUInt32LE(0x46546c67);h.writeUInt32LE(2,4);h.writeUInt32LE(20+j.length+8+bin.length,8);h.writeUInt32LE(j.length,12);h.writeUInt32LE(0x4e4f534a,16);bh.writeUInt32LE(bin.length);bh.writeUInt32LE(0x004e4942,4);
+  const glb=Buffer.concat([h,j,bh,bin]);return new Promise((resolve,reject)=>new Loader().parse(glb.buffer.slice(glb.byteOffset,glb.byteOffset+glb.byteLength),'',resolve,reject));
+ };
+ const weapon=new T.Mesh(models.sword(),new T.MeshBasicMaterial({visible:false}));weapon.userData.handleY=-.08;
+ createTrainingPresentation(T,load)(weapon,def);assert(await weapon.userData.assetReady,'Approved sword GLB unavailable');
+ const hand=actor.B.hand_right;hand.add(mountWeapon(T,actor,'right',weapon));actor.group.updateMatrixWorld(true);
+ const inv=hand.matrixWorld.clone().invert(),scale=hand.getWorldScale(new T.Vector3()).x,vertices=[];
+ const v=new T.Vector3(),matrix=new T.Matrix4();
+ let meshes=0;
+ weapon.traverse(o=>{
+  if(o===weapon||!o.isMesh)return;
+  meshes++;const p=o.geometry.attributes.position,c=o.geometry.attributes.color,ix=o.geometry.index;
+  const color=o.material.color??new T.Color(0xffffff);matrix.copy(inv).multiply(o.matrixWorld);
+  const n=ix?ix.count:p.count;assert(n%3===0);
+  for(let j=0;j<n;j++){const i=ix?ix.getX(j):j;v.fromBufferAttribute(p,i).applyMatrix4(matrix).multiplyScalar(scale);
+   vertices.push(v.x,v.y,v.z,color.r*(c?c.getX(i):1),color.g*(c?c.getY(i):1),color.b*(c?c.getZ(i):1));}
+ });
+ assert(meshes>0&&vertices.length>0&&vertices.every(Number.isFinite));
+ const bytes=Buffer.alloc(12+vertices.length*4);bytes.write('SBEQGEO1');bytes.writeUInt32LE(vertices.length/6,8);vertices.forEach((x,i)=>bytes.writeFloatLE(x,12+i*4));
+ writeFileSync(new URL('training-sword-hand.bin',equippedDir),bytes);
+ writeFileSync(new URL('training-sword-hand.json',equippedDir),JSON.stringify({definition:def.id,source:def.asset,sourceSha256:createHash('sha256').update(raw).digest('hex'),sha256:createHash('sha256').update(bytes).digest('hex'),meshes,vertices:vertices.length/6,coordinate:'source-right-hand-metres',materials:'source-base-colour'},null,2));
+ console.log('PASS original training sword source hand geometry',meshes,vertices.length/6);
+ weapon.removeFromParent();weapon.geometry.dispose();actor.dispose();
+}
+await exportEquippedSword();
 const townDir=new URL('../town/',out),data=JSON.parse(readFileSync(new URL('scene.json',townDir),'utf8'));
 const assets=[];
 for(const t of data.targets.filter(t=>t.kind===4)){

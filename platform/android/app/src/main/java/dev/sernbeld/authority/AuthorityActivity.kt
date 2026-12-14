@@ -32,6 +32,7 @@ object Native {
     external fun nearby(): Int
     external fun interact(id:Int): String?
     external fun economy(): String?
+    external fun playerEquipment(): String?
     external fun economyCommand(revision:Int,op:Int,target:Int,lot:Int,quantity:Int,price:Int):Boolean
     external fun dodge(x:Int,z:Int):Boolean
     external fun dodgeState():DoubleArray?
@@ -91,7 +92,7 @@ class AuthorityActivity: Activity() {
         val root=FrameLayout(this)
         val status=TextView(this).apply { text="Loading original V10 model / C++ authority…";setTextColor(-1);setPadding(16,8,16,8);setBackgroundColor(0xAA17221D.toInt()) }
         val mode=intent.getStringExtra("sceneMode")?:if(intent.getBooleanExtra("motionLab",false))"lab" else "v10"
-        val lab=mode=="lab";val starter=mode=="starter";val town=mode=="town";val wand=mode=="encounter-wand";val group=mode=="encounter-group"||wand;val livePose=mode=="encounter-pose-live";val fullPose=mode=="encounter-pose-full"||livePose;val pose=mode=="encounter-pose"||fullPose;val encounter=mode=="encounter"||group||pose
+        val lab=mode=="lab";val starter=mode=="starter";val town=mode=="town";val wand=mode=="encounter-wand";val group=mode=="encounter-group"||wand;val armedPose=mode=="encounter-pose-live-equipped";val livePose=armedPose||mode=="encounter-pose-live";val fullPose=mode=="encounter-pose-full"||livePose;val pose=mode=="encounter-pose"||fullPose;val encounter=mode=="encounter"||group||pose
         val renderer=SliceRenderer(assets,controls,mode,intent.getBooleanExtra("profilePose",false)){s->runOnUiThread{status.text=s}};sceneRenderer=renderer
         gl=GLSurfaceView(this).apply {
             setEGLContextClientVersion(3);setEGLConfigChooser(8,8,8,8,24,0)
@@ -145,8 +146,8 @@ class AuthorityActivity: Activity() {
         val buttons=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         buttons.addView(Button(this).apply{text="Run";setOnClickListener{controls.run=!controls.run;text=if(controls.run)"Walk" else "Run"}})
         buttons.addView(Button(this).apply{text="Jump";setOnClickListener{controls.jump.set(true)}})
-        val storage=AtomicFile(File(filesDir,if(wand)"authority-encounter-wand-v1.save" else if(group)"authority-encounter-group-v1.save" else if(pose)if(livePose)"authority-encounter-pose-live-v1.save" else if(fullPose)"authority-encounter-pose-full-v1.save" else "authority-encounter-pose-v1.save" else if(encounter)"authority-encounter-v1.save" else if(town)"authority-town-v9.save" else if(starter)"authority-starter-v1.save" else if(lab)"authority-lab-v1.save" else "authority-preview-v1.save"))
-        buttons.addView(Button(this).apply{text=if(wand)"Blacksmith" else if(group)"Wand encounter" else if(pose)if(livePose)"Combat group" else if(fullPose)"Live pose encounter" else "Full-body pose encounter" else if(encounter)"Source pose encounter" else if(town)"Combat encounter" else if(starter)"Town corridor" else if(lab)"Starter terrain" else "Motion lab";setOnClickListener{intent.putExtra("sceneMode",if(wand)"v10" else if(group)"encounter-wand" else if(pose)if(livePose)"encounter-group" else if(fullPose)"encounter-pose-live" else "encounter-pose-full" else if(encounter)"encounter-pose" else if(town)"encounter" else if(starter)"town" else if(lab)"starter" else "lab");recreate()}})
+        val storage=AtomicFile(File(filesDir,if(wand)"authority-encounter-wand-v1.save" else if(group)"authority-encounter-group-v1.save" else if(pose)if(armedPose)"authority-encounter-pose-live-equipped-v1.save" else if(livePose)"authority-encounter-pose-live-v1.save" else if(fullPose)"authority-encounter-pose-full-v1.save" else "authority-encounter-pose-v1.save" else if(encounter)"authority-encounter-v1.save" else if(town)"authority-town-v9.save" else if(starter)"authority-starter-v1.save" else if(lab)"authority-lab-v1.save" else "authority-preview-v1.save"))
+        buttons.addView(Button(this).apply{text=if(wand)"Blacksmith" else if(group)"Wand encounter" else if(pose)if(armedPose)"Combat group" else if(livePose)"Equipped live pose" else if(fullPose)"Live pose encounter" else "Full-body pose encounter" else if(encounter)"Source pose encounter" else if(town)"Combat encounter" else if(starter)"Town corridor" else if(lab)"Starter terrain" else "Motion lab";setOnClickListener{intent.putExtra("sceneMode",if(wand)"v10" else if(group)"encounter-wand" else if(pose)if(armedPose)"encounter-group" else if(livePose)"encounter-pose-live-equipped" else if(fullPose)"encounter-pose-live" else "encounter-pose-full" else if(encounter)"encounter-pose" else if(town)"encounter" else if(starter)"town" else if(lab)"starter" else "lab");recreate()}})
         if(encounter){
             if(wand)for((fragment,label) in listOf(2 to "Nova (25 MP)",3 to "Thunder (25 MP)")){
                 buttons.addView(Button(this).apply{text=label;setOnClickListener{gl.queueEvent{
@@ -260,7 +261,8 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
     private val town=mode=="town"
     private val wand=mode=="encounter-wand"
     private val group=mode=="encounter-group"||wand
-    private val livePose=mode=="encounter-pose-live"
+    private val armedPose=mode=="encounter-pose-live-equipped"
+    private val livePose=armedPose||mode=="encounter-pose-live"
     private val fullPose=mode=="encounter-pose-full"||livePose
     private val pose=mode=="encounter-pose"||fullPose
     private val encounter=mode=="encounter"||group||pose
@@ -273,6 +275,11 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
     private var room=DoubleArray(0);private var detailIds=IntArray(0)
     private var detailVao=0;private var detailVbo=0;private var detailCount=0;private var detailMode=0;private var detailLastUsed=0L
     private var studio:StudioPresentation?=null
+    private var unarmedStudio:StudioPresentation?=null
+    private var equippedStudio:StudioPresentation?=null
+    private var sword:PlayerEquipmentPresentation?=null
+    private var equipmentJson:String?=null
+    private var equippedRecord=0L
     private val residentModels=mutableMapOf<Int,StudioPresentation>()
     private var nextResidentUpdate=0L
     private var nextGatherUpdate=0L
@@ -287,7 +294,7 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
     private var previous=0L;private var acc=0.0;private var nextStatus=0L
     private var p=doubleArrayOf(0.0,0.0,6.0,0.0,0.0)
     private var priorPose:DoubleArray?=null
-    fun resetPresentation(){priorPose=null;acc=0.0;studio?.resetPresentation();enemy?.resetLiveEvidence()}
+    fun resetPresentation(){priorPose=null;acc=0.0;studio?.resetPresentation();enemy?.resetLiveEvidence();sword?.resetEvidence();equipmentJson=null}
     private val projection=FloatArray(16);private val view=FloatArray(16);private val mvp=FloatArray(16);private val markerMvp=FloatArray(16)
     private fun shader(type:Int,source:String):Int{
         val id=GL.glCreateShader(type);GL.glShaderSource(id,source);GL.glCompileShader(id)
@@ -325,6 +332,10 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
             GL.glEnable(GL.GL_DEPTH_TEST);GL.glClearColor(.60f,.69f,.67f,1f)
             val poseData=if(world)read("lab/studio-preview.bin") else null
             studio=poseData?.let{StudioPresentation(it).apply{this.profilePose=this@SliceRenderer.profilePose}}
+            unarmedStudio=studio
+            equippedStudio=if(armedPose)StudioPresentation(read("$mode/studio-equipped-preview.bin")).apply{this.profilePose=this@SliceRenderer.profilePose} else null
+            sword=if(armedPose)PlayerEquipmentPresentation(read("$mode/training-sword-hand.bin")) else null
+            equipmentJson=null;equippedRecord=0L
             enemy=if(encounter)EncounterPresentation(read(if(pose)"$mode/enemy.bin" else "encounter/enemy.bin"),if(pose)45 else 24) else null
             residentModels.clear();nextResidentUpdate=0L
             if(town){
@@ -376,7 +387,26 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
         val dodge=if(encounter)Native.dodgeState() else null
         val reaction=if(encounter)Native.reactionState() else null
         val aim=if(encounter)Native.aimState() else null
+        if(armedPose){
+            val raw=Native.playerEquipment()?:error("Missing authority equipment projection")
+            if(raw!=equipmentJson){
+                val rows=org.json.JSONArray(raw);equippedRecord=0L
+                for(i in 0 until rows.length()){
+                    val row=rows.getJSONArray(i)
+                    if(row.getInt(0)==1&&row.getString(2)=="training_sword"&&!row.getBoolean(3))equippedRecord=row.getLong(1)
+                }
+                equipmentJson=raw
+            }
+            val selected=if(equippedRecord>0)equippedStudio else unarmedStudio
+            if(studio!==selected){studio=selected;studio?.resetPresentation()}
+        }
         if(camera[7]==0.0){if(studio!=null)studio!!.draw(mvp,p,frameDt,if(p[12]>0)Native.contacts() else null,(if(aim!=null&&aim[0]>0&&aim[7]!=1.0)-1.0 else combat?.get(8)?:-1.0),aim?.takeIf{it[0]>0}?.let{atan2(it[2],it[4])}?:combat?.takeIf{it[8]>=0}?.let{atan2(it[5]-p[0],it[7]-p[2])},if(p[12]>0)Native.poseAction() else null,priorPose,(acc*60).coerceIn(0.0,1.0),true) else {mvp.copyInto(markerMvp);Matrix.translateM(markerMvp,0,x,y,z);GL.glUniform1i(mode,1);GL.glUniformMatrix4fv(loc,1,false,markerMvp,0);GL.glDrawArrays(GL.GL_LINES,sceneCount,markerCount)}}
+        if(armedPose&&equippedRecord>0&&camera[7]==0.0&&p[10]==0.0&&p[11]==0.0&&p[12]==0.0){
+            studio?.rightHandMatrix?.let{hand->
+                GL.glUseProgram(program);GL.glUniform1i(mode,0)
+                sword?.draw(mvp,hand,combat!=null&&combat[8]>=0.0&&(aim==null||aim[0]==0.0||aim[7]==1.0),p[3].toLong(),loc)
+            }
+        }
         val roster=if(combat!=null)Native.encounterRoster() else null
         var living=0;var pendingDrops=0;var dropX=0.0;var dropZ=0.0;var enemyTotalHp=0.0
         if(combat!=null&&roster!=null){
@@ -431,6 +461,6 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
             val error=GL.glGetError()
             if(error!=GL.GL_NO_ERROR){ready=false;status("Authority GL draw failed: "+error);return}
         }
-        if(now>nextStatus){status(((if(wand)"Original equipped wand group" else if(group)"Original skeletal group" else if(pose)if(livePose)"Source live pose encounter" else if(fullPose)"Source full-body pose encounter" else "Source sampled pose encounter" else if(encounter)"Original skeletal encounter" else if(town)"Original town corridor" else if(starter)"Original starter terrain / V10 plot" else if(lab)"Original motion-lab subset" else "Original V10 geometry")+" / C++ authority / "+(if(p[12]==2.0)"climb" else if(p[12]>0)"mantle" else if(p[11]>0)"slide" else if(p[10]>0)"swim" else "ground/air")+(if(studio!=null)" / Studio 47 bones "+studio!!.meshCount+" meshes / IK "+studio!!.contactCount+" err "+String.format(java.util.Locale.ROOT,"%.3f",studio!!.contactError)+(if(studio!!.rawPose) " / raw pose 1" else "")+String.format(java.util.Locale.ROOT," / posed %d hinge %.8f limit %.8f",studio!!.posedFrames,studio!!.maxHingeError,studio!!.maxHingeLimit)+String.format(java.util.Locale.ROOT," / pivot %d %.6f wrist %d %.6f sole %d %.6f",studio!!.pivotFrames,studio!!.pivotWeight,studio!!.plantedSamples,studio!!.finalWristGap,studio!!.soleSamples,studio!!.finalSoleDepth)+(if(profilePose) " / profile "+studio!!.poseTiming else "")+String.format(java.util.Locale.ROOT," / visual %.6f %.6f %.6f renderY %.6f lean %.6f",studio!!.visualPosition[0],studio!!.visualPosition[1],studio!!.visualPosition[2],studio!!.renderRootY,studio!!.visualLean) else "")+(if(town)" / residents "+visibleResidents+" / nearby "+Native.nearby()+" / interior "+detailMode+" detail "+detailCount+" / chunks "+(townChunks?.count?:0)+"/"+(townChunks?.total?:0)+" wanted "+(townChunks?.wanted?:0)+" loaded "+(townChunks?.loads?:0)+" evicted "+(townChunks?.evictions?:0) else "")+(if(combat!=null)String.format(java.util.Locale.ROOT," / HP %.1f MP %.1f / enemy HP %.1f / enemy pos %.3f %.3f / attack %.0f mana %.0f collect %.0f / loot %.0f / enemy meshes %d / phase %.3f",combat[0],combat[1],combat[3],combat[5],combat[7],combat[11],combat[12],combat[13],combat[10],enemy?.count?:0,combat[8]) else "")+(if(livePose)" / live pose parts "+(enemy?.liveParts?:0)+" / live action frames "+(enemy?.liveActionFrames?:0)+" / live action changes "+(enemy?.liveActionChanges?:0) else "")+(if(group&&roster!=null)String.format(java.util.Locale.ROOT," / actors %d living %d drops %d drop pos %.3f %.3f",roster[0].toInt(),living,pendingDrops,dropX,dropZ) else "")+(if(dodge!=null)String.format(java.util.Locale.ROOT," / dodge %.0f evade %.0f cooldown %.0f buffer %.0f",dodge[0],dodge[1],dodge[2],dodge[3]) else "")+(if(reaction!=null)String.format(java.util.Locale.ROOT," / reaction %.0f age %.3f locked %.0f",reaction[0],reaction[1],reaction[3]) else "")+(if(aim!=null)String.format(java.util.Locale.ROOT," / aim %.0f target %.0f stage %.0f approach %.0f",aim[0],aim[1],aim[5],aim[6]) else "")+(if(wand&&aim!=null)String.format(java.util.Locale.ROOT," / fragment %.0f total enemy HP %.1f",aim[7],enemyTotalHp) else "")+" | pos %.2f %.2f %.2f | tick %.0f | SP %.1f | %s").format(java.util.Locale.ROOT,x,y,z,p[3],p[9],message));nextStatus=now+250_000_000L}
+        if(now>nextStatus){status(((if(wand)"Original equipped wand group" else if(group)"Original skeletal group" else if(pose)if(armedPose)"Source equipped live pose encounter" else if(livePose)"Source live pose encounter" else if(fullPose)"Source full-body pose encounter" else "Source sampled pose encounter" else if(encounter)"Original skeletal encounter" else if(town)"Original town corridor" else if(starter)"Original starter terrain / V10 plot" else if(lab)"Original motion-lab subset" else "Original V10 geometry")+" / C++ authority / "+(if(p[12]==2.0)"climb" else if(p[12]>0)"mantle" else if(p[11]>0)"slide" else if(p[10]>0)"swim" else "ground/air")+(if(studio!=null)" / Studio 47 bones "+studio!!.meshCount+" meshes / IK "+studio!!.contactCount+" err "+String.format(java.util.Locale.ROOT,"%.3f",studio!!.contactError)+(if(studio!!.rawPose) " / raw pose 1" else "")+String.format(java.util.Locale.ROOT," / posed %d hinge %.8f limit %.8f",studio!!.posedFrames,studio!!.maxHingeError,studio!!.maxHingeLimit)+String.format(java.util.Locale.ROOT," / pivot %d %.6f wrist %d %.6f sole %d %.6f",studio!!.pivotFrames,studio!!.pivotWeight,studio!!.plantedSamples,studio!!.finalWristGap,studio!!.soleSamples,studio!!.finalSoleDepth)+(if(profilePose) " / profile "+studio!!.poseTiming else "")+String.format(java.util.Locale.ROOT," / visual %.6f %.6f %.6f renderY %.6f lean %.6f",studio!!.visualPosition[0],studio!!.visualPosition[1],studio!!.visualPosition[2],studio!!.renderRootY,studio!!.visualLean) else "")+(if(town)" / residents "+visibleResidents+" / nearby "+Native.nearby()+" / interior "+detailMode+" detail "+detailCount+" / chunks "+(townChunks?.count?:0)+"/"+(townChunks?.total?:0)+" wanted "+(townChunks?.wanted?:0)+" loaded "+(townChunks?.loads?:0)+" evicted "+(townChunks?.evictions?:0) else "")+(if(combat!=null)String.format(java.util.Locale.ROOT," / HP %.1f MP %.1f / enemy HP %.1f / enemy pos %.3f %.3f / attack %.0f mana %.0f collect %.0f / loot %.0f / enemy meshes %d / phase %.3f",combat[0],combat[1],combat[3],combat[5],combat[7],combat[11],combat[12],combat[13],combat[10],enemy?.count?:0,combat[8]) else "")+(if(livePose)" / live pose parts "+(enemy?.liveParts?:0)+" / live action frames "+(enemy?.liveActionFrames?:0)+" / live action changes "+(enemy?.liveActionChanges?:0) else "")+(if(armedPose)" / equipment record "+equippedRecord+" / equipment draws "+(sword?.draws?:0)+" / equipment active frames "+(sword?.activeFrames?:0)+" / equipment active changes "+(sword?.activeChanges?:0) else "")+(if(group&&roster!=null)String.format(java.util.Locale.ROOT," / actors %d living %d drops %d drop pos %.3f %.3f",roster[0].toInt(),living,pendingDrops,dropX,dropZ) else "")+(if(dodge!=null)String.format(java.util.Locale.ROOT," / dodge %.0f evade %.0f cooldown %.0f buffer %.0f",dodge[0],dodge[1],dodge[2],dodge[3]) else "")+(if(reaction!=null)String.format(java.util.Locale.ROOT," / reaction %.0f age %.3f locked %.0f",reaction[0],reaction[1],reaction[3]) else "")+(if(aim!=null)String.format(java.util.Locale.ROOT," / aim %.0f target %.0f stage %.0f approach %.0f",aim[0],aim[1],aim[5],aim[6]) else "")+(if(wand&&aim!=null)String.format(java.util.Locale.ROOT," / fragment %.0f total enemy HP %.1f",aim[7],enemyTotalHp) else "")+" | pos %.2f %.2f %.2f | tick %.0f | SP %.1f | %s").format(java.util.Locale.ROOT,x,y,z,p[3],p[9],message));nextStatus=now+250_000_000L}
     }
 }

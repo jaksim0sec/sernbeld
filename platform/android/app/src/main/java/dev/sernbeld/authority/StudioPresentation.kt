@@ -117,10 +117,11 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
     private data class Boundary(val offset:DoubleArray,val rotation:DoubleArray?,val locals:Array<DoubleArray>,val pelvis:DoubleArray,val duration:Double,var elapsed:Double=0.0)
     private var boundary:Boundary?=null
     private fun resetContactFit(){for(i in arms.indices)arms[i]=NativeArmPose.Motion();reachOffset.fill(0.0);ankleAngle.fill(Double.NaN);legPoles.fill(null);legLean=0.0;legDrop=0.0;legLeanFrom=0.0;legDropFrom=0.0}
-    fun resetPresentation(){headingTarget=null;turn.reset();turnFeet.fill(null);pivotFrames=0;pivotWeight=0.0;resetContactFit();plantedSamples=0;finalWristGap=0.0;soleSamples=0;finalSoleDepth=0.0;posedFrames=0;maxHingeError=0.0;maxHingeLimit=0.0;gaitFeet.fill(null);treadFeet.fill(Double.NaN);boundary=null;lastLocals=null;lastVisualRoot=null;lastTraversal=false;visual.reset();traversalKey=null;previousTick=-1.0;phase=0.0;transition=1.0}
+    fun resetPresentation(){rightHandMatrix=null;headingTarget=null;turn.reset();turnFeet.fill(null);pivotFrames=0;pivotWeight=0.0;resetContactFit();plantedSamples=0;finalWristGap=0.0;soleSamples=0;finalSoleDepth=0.0;posedFrames=0;maxHingeError=0.0;maxHingeLimit=0.0;gaitFeet.fill(null);treadFeet.fill(Double.NaN);boundary=null;lastLocals=null;lastVisualRoot=null;lastTraversal=false;visual.reset();traversalKey=null;previousTick=-1.0;phase=0.0;transition=1.0}
     private val world=FloatArray(16);private val model=FloatArray(16)
     val meshCount:Int get()=meshes.size
     var poseSignal=0f;private set
+    var rightHandMatrix:FloatArray?=null;private set
     init{
         val magic=ByteArray(8);b.get(magic);require(String(magic,Charsets.US_ASCII)=="SBAV6\u0000\u0000\u0000")
         val n=uint();clipCount=uint();samples=uint();require(uint()==47&&n in 4..12&&clipCount in 8..9&&samples in 16..120)
@@ -639,6 +640,14 @@ void main(){if(covered>.999)discard;vec3 n=normalize(cross(dFdx(point),dFdy(poin
         val angle=2*acos(rotation[3].coerceIn(-1.0,1.0))
         val axis=mth.unit(rotation.copyOfRange(0,3))
         if(mth.norm(axis)>1e-9)Matrix.rotateM(world,0,(angle*180/PI).toFloat(),axis[0].toFloat(),axis[1].toFloat(),axis[2].toFloat())
+        if(player){
+            val body=meshes.first{it.mode==0};val id=chains[5]
+            val at=joint(body,id);val q=mth.unit(jointRotation(body,id))
+            val hand=FloatArray(16);Matrix.setIdentityM(hand,0);Matrix.translateM(hand,0,at[0].toFloat(),at[1].toFloat(),at[2].toFloat())
+            val a=2*acos(q[3].coerceIn(-1.0,1.0));val axis=mth.unit(q.copyOfRange(0,3))
+            if(mth.norm(axis)>1e-9)Matrix.rotateM(hand,0,(a*180/PI).toFloat(),axis[0].toFloat(),axis[1].toFloat(),axis[2].toFloat())
+            val result=rightHandMatrix?:FloatArray(16);Matrix.multiplyMM(result,0,world,0,hand,0);rightHandMatrix=result
+        }
         val mode=if(raw!=null)2 else if(turn.weight>0)1 else 0
         val poseEnd=if(player)System.nanoTime() else 0L
         val synchronize=player&&profilePose&&timing.sample(mode)

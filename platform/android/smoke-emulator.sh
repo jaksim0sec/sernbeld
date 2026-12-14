@@ -30,3 +30,5 @@ grep -q 'PASS Android source full-body pose scene / independent save restore' "$
 
 grep -q 'PASS Android source live pose matrices / independent save restore' "$out"
 grep -q 'PASS Android actual active live pose draw / changing matrices / predecessor migration' "$out"
+
+grep -q 'PASS Android actual owned source equipment draw / active hand matrices / independent save restore' "$out"
