@@ -26,9 +26,10 @@ try{
  const context=await browser.newContext({viewport:{width:900,height:540},hasTouch:true,isMobile:true,deviceScaleFactor:1,offline:true}),page=await context.newPage(),network=[],errors=[];
  page.on('request',r=>{if(/^https?:/.test(r.url()))network.push(r.url());});
  page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error'&&/THREE.WebGLProgram|Shader Error|VALIDATE_STATUS|GL_INVALID_OPERATION/.test(m.text()))errors.push(m.text());});
- await page.goto(pathToFileURL(resolve(build,'authority-single-html/sernbeld-region-v5.html')).href);
+ await page.goto(pathToFileURL(resolve(build,'authority-single-html/sernbeld-region-v5.html')).href+'?scene=lab&kit=baseline&render=base&lod=baseline');
  const status=page.locator('#status'),state=()=>status.evaluate(e=>Object.fromEntries(Object.entries(e.dataset).map(([k,v])=>[k,['ready','message'].includes(k)?v:Number(v)]))),wait=(f,a)=>page.waitForFunction(f,a,{timeout:120000});
  await wait(()=>['true','false'].includes(document.querySelector('#status').dataset.ready));assert.equal(await status.getAttribute('data-ready'),'true',await status.textContent());
+ assert.equal(await page.locator('body').getAttribute('data-entry'),'region');assert.equal(await page.locator('body').getAttribute('data-scene'),'region');assert.equal(await page.locator('#scene-switch').count(),0);
  await wait(()=>+document.querySelector('#status').dataset.sourceKitApplied>0);
  const start=await state();assert.equal(start.outerTiles,meta.outer.render.tiles);assert.equal(start.regionCoveredTiles,64);assert.equal(start.shadowResolution,512,'Original mobile medium shadow map resolution');assert(Math.abs(start.sourceTreeRange-68.8)<1e-8,'Original medium tree range');assert(start.sourceRockRange>0,'Source rock quality range');assert.equal(start.smithyGroundingMeshes,grounding.meshes.length);assert(grounding.boxes>0&&start.sourceKitMaterials===6&&start.rig===47);
  const key='sernbeld.authority.preview.v1.region.v5';

@@ -2,24 +2,29 @@ import {createTownChunks} from './town-chunks.mjs';
 import {createInteriorPreview} from './interior-preview.mjs';
 import {openAuthority} from './host.mjs';
 import factory from './generated/authority_preview.mjs';
+export async function startRuntime({mode=null,query=new URLSearchParams(),diagnostic=true,resetLabel=null,wasmBytes=null,saveStore=null}={}){
 const status=document.querySelector('#status');
+const storage=saveStore??{setItem:(k,v)=>localStorage.setItem(k,v),getItem:k=>localStorage.getItem(k)};
 try{
- const dir=new URL('./generated/',import.meta.url),mode=new URL(location.href).searchParams.get('scene'),lab=mode==='lab',starter=mode==='starter',outerRegion=mode==='region'||mode==='region-outer',roofRegion=mode==='region-roof',highlandRegion=mode==='region-highland',region=outerRegion||roofRegion||highlandRegion||mode==='region-rock',town=mode==='town'||region,wand=mode==='encounter-wand',group=mode==='encounter-group'||wand,armedPose=mode==='encounter-pose-live-equipped',livePose=armedPose||mode==='encounter-pose-live',fullPose=mode==='encounter-pose-full'||livePose,pose=mode==='encounter-pose'||fullPose,isolated=mode==='encounter'||group||pose,encounter=outerRegion||isolated,world=lab||starter||town||encounter;
- document.body.dataset.scene=mode??'v10';
+ const dir=new URL('./generated/',import.meta.url),lab=mode==='lab',starter=mode==='starter',outerRegion=mode==='region'||mode==='region-outer',roofRegion=mode==='region-roof',highlandRegion=mode==='region-highland',region=outerRegion||roofRegion||highlandRegion||mode==='region-rock',town=mode==='town'||region,wand=mode==='encounter-wand',group=mode==='encounter-group'||wand,armedPose=mode==='encounter-pose-live-equipped',livePose=armedPose||mode==='encounter-pose-live',fullPose=mode==='encounter-pose-full'||livePose,pose=mode==='encounter-pose'||fullPose,isolated=mode==='encounter'||group||pose,encounter=outerRegion||isolated,world=lab||starter||town||encounter;
+ document.body.dataset.scene=mode??'v10';document.body.dataset.entry=diagnostic?'diagnostic':'region';
  const content=new URL(wand?'encounter-wand/':group?'encounter-group/':pose?(armedPose?'encounter-pose-live-equipped/':livePose?'encounter-pose-live/':fullPose?'encounter-pose-full/':'encounter-pose/'):isolated?'encounter/':region?(outerRegion?'region-outer/':roofRegion?'region-roof/':highlandRegion?'region-highland/':'region/'):town?'town/':starter?'starter/':lab?'lab/':'./',dir),label=wand?'Original equipped wand group':group?'Original skeletal group':pose?(armedPose?'Source equipped live pose evaluation':livePose?'Source live pose encounter':fullPose?'Source full-body pose encounter':'Source sampled pose encounter'):isolated?'Original skeletal encounter':region?'Original full terrain grid':town?'Original town corridor':starter?'Original starter terrain / V10 plot':lab?'Original motion-lab subset':'V10 original GLB',saveKey='sernbeld.authority.preview.v1'+(wand?'.encounter-wand.v1':group?'.encounter-group.v1':pose?(armedPose?'.encounter-pose-live-equipped.v1':livePose?'.encounter-pose-live.v1':fullPose?'.encounter-pose-full.v1':'.encounter-pose.v1'):isolated?'.encounter.v1':region?(outerRegion?'.region.v5':roofRegion?'.region.v4':highlandRegion?'.region.v3':'.region.v2'):town?'.town.v9':starter?'.starter':lab?'.lab':'');
+ if(diagnostic){
  document.querySelector('#scene-switch').href=wand?'?scene=v10':group?'?scene=encounter-wand':pose?(armedPose?'?scene=encounter-group':livePose?'?scene=encounter-pose-live-equipped':fullPose?'?scene=encounter-pose-live':'?scene=encounter-pose-full'):isolated?'?scene=encounter-pose':region?'?scene=encounter':town?'?scene=region':starter?'?scene=town':lab?'?scene=starter':'?scene=lab';document.querySelector('#scene-switch').textContent=wand?'Blacksmith':group?'Wand encounter':pose?(armedPose?'Combat group':livePose?'Equipped live pose':fullPose?'Live pose encounter':'Full-body pose encounter'):isolated?'Source pose encounter':region?'Combat encounter':town?'Full region':starter?'Town corridor':lab?'Starter terrain':'Motion lab';
+ if(resetLabel){const link=document.querySelector('#scene-switch');link.textContent=resetLabel;link.href='#';link.onclick=e=>{e.preventDefault();location.reload();};}
+ }
  const assets=region?new URL('town/',dir):content;
  const checked=async url=>{const r=await fetch(url);if(!r.ok)throw Error(url+' '+r.status);return r;};
  const [v,s,g]=await Promise.all([checked(new URL('three-gltf.part.js',dir)).then(r=>r.text()),checked(new URL('scene.txt',content)).then(r=>r.text()),checked(new URL(world?'world.glb':'blacksmith.glb',assets)).then(r=>r.arrayBuffer())]);
  const {T,Loader}=new Function(v+';return {T:three_module_exports,Loader:GLTFLoader};')();
- const host=await openAuthority(factory,s,g),scene=new T.Scene();scene.background=new T.Color('#a6b6b1');
+ const host=await openAuthority(wasmBytes?()=>factory({wasmBinary:wasmBytes}):factory,s,g),scene=new T.Scene();scene.background=new T.Color('#a6b6b1');
  const render=new T.WebGLRenderer({antialias:true});render.setPixelRatio(Math.min(1.5,devicePixelRatio));document.body.prepend(render.domElement);
- const regionHorizon=region&&(outerRegion||new URL(location.href).searchParams.get('render')!=='base');
+ const regionHorizon=region&&(outerRegion||query.get('render')!=='base');
  const camera=new T.PerspectiveCamera(52,1,regionHorizon?.2:.05,regionHorizon?14000:(starter||town)?320:100);
  const hemisphere=new T.HemisphereLight(0xffffff,0x8b8474,2);scene.add(hemisphere);const sun=new T.DirectionalLight(0xfff0d5,2);sun.position.set(6,10,5);scene.add(sun);
  const model=await new Promise((resolve,reject)=>new Loader().parse(g,'',resolve,reject));scene.add(model.scene);
- const sourceRender=(starter||town)&&(outerRegion||new URL(location.href).searchParams.get('render')!=='base');
- const presentation=sourceRender?await (await import('./world-presentation.mjs')).openWorldPresentation(T,scene,render,camera,model,host,content,checked,sun,hemisphere,new URL(location.href).searchParams.get('outerCull')!=='baseline'):null;
+ const sourceRender=(starter||town)&&(outerRegion||query.get('render')!=='base');
+ const presentation=sourceRender?await (await import('./world-presentation.mjs')).openWorldPresentation(T,scene,render,camera,model,host,content,checked,sun,hemisphere,query.get('outerCull')!=='baseline'):null;
  const interior=town?createInteriorPreview(T,model,await checked(new URL('interior.json',assets)).then(r=>r.json()),host):null;
  let meshes=0;model.scene.traverse(o=>{if(o.isMesh)meshes++;});if(!meshes)throw Error('World contains no meshes');
  const ground=new T.Mesh(new T.PlaneGeometry(60,60),new T.MeshStandardMaterial({color:0x82927a}));ground.rotation.x=-Math.PI/2;if(!world)scene.add(ground);
@@ -28,7 +33,7 @@ try{
  const townData=town?await checked(new URL('scene.json',content)).then(r=>r.json()):null,targets=townData?.targets??[];
  const roadContent=region&&townData.roadTails?new URL('region/roads/',dir):null;
  let roadManifest=null;if(roadContent){const raw=await checked(new URL('manifest.json',roadContent)).then(r=>r.text());const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw))),b=>b.toString(16).padStart(2,'0')).join('');if(digest!==townData.roadTails.sha256)throw Error('Road tail manifest digest');roadManifest=JSON.parse(raw);if(roadManifest.version!==1||roadManifest.visualOnly!==true||roadManifest.chunks.length!==townData.roadTails.chunks||roadManifest.chunks.reduce((n,r)=>n+r.triangles,0)!==townData.roadTails.triangles)throw Error('Road tail registration mismatch');}
- const kitMode=new URL(location.href).searchParams.get('kit');
+ const kitMode=query.get('kit');
 // The verified combined region and standalone town use source materials.
 // Explicit baseline retains identical authority and saves; older region routes stay unchanged.
 const kitContent=town&&presentation&&(kitMode==='source'||kitMode==='candidate'||((mode==='town'||outerRegion)&&kitMode!=='baseline'))?new URL('town-kit/',dir):null;
@@ -36,9 +41,9 @@ const kitContent=town&&presentation&&(kitMode==='source'||kitMode==='candidate'|
  if(kitManifest&&(kitManifest.version!==1||kitManifest.visualOnly!==true||kitManifest.sourceSha256!==townData.assetSha256||!Array.isArray(kitManifest.chunks)||!kitManifest.chunks.length||!kitManifest.materials))throw Error('V10 kit candidate registration mismatch');
  const townSurfaces=town&&presentation?await (await import('./town-surfaces.mjs')).openTownSurfaces(T,kitContent??assets,checked,render,roadContent?[roadContent]:[],kitManifest?{sourceModel:model,recipes:kitManifest.materials,camera}:null):null;
  if(townSurfaces){presentation.attachTown(townSurfaces);await townSurfaces.mountSmithyGrounding(scene,assets,townData,camera);}
- const chunks=town?createTownChunks(Loader,scene,host,kitContent??assets,kitManifest?.chunks??townData.renderChunks,render,townSurfaces?.apply,outerRegion?{T,camera,enabled:new URL(location.href).searchParams.get('townCull')!=='baseline'}:null):null;
+ const chunks=town?createTownChunks(Loader,scene,host,kitContent??assets,kitManifest?.chunks??townData.renderChunks,render,townSurfaces?.apply,outerRegion?{T,camera,enabled:query.get('townCull')!=='baseline'}:null):null;
  const roads=roadManifest?createTownChunks(Loader,scene,host,roadContent,roadManifest.chunks,render,townSurfaces?.apply):null;
- const query=new URL(location.href).searchParams,adaptive=outerRegion&&query.get('lod')!=='baseline',renderQuality=outerRegion?presentation.graphics(query.get('graphics')):null,quality=adaptive?renderQuality:null,adaptiveDpr=quality&&query.get('dpr')!=='baseline'?presentation.createAdaptiveDpr():null;
+ const adaptive=outerRegion&&query.get('lod')!=='baseline',renderQuality=outerRegion?presentation.graphics(query.get('graphics')):null,quality=adaptive?renderQuality:null,adaptiveDpr=quality&&query.get('dpr')!=='baseline'?presentation.createAdaptiveDpr():null;
  if(renderQuality)presentation.applyGraphics(renderQuality);
  const dprCap=()=>Math.min(devicePixelRatio||1,quality?.dpr??1.5);let dprNow=dprCap(),viewWidth=0,viewHeight=0;render.setPixelRatio(dprNow);
  const regionTerrain=region?await (await import('./region-terrain.mjs')).createRegionTerrain(T,model,s,townData,320,presentation?.createCoarseNode,quality):null;
@@ -156,7 +161,7 @@ const kitContent=town&&presentation&&(kitMode==='source'||kitMode==='candidate'|
  const releaseInput=()=>{keys.clear();padPointers.clear();jump=false;attackQueued=null;drag=null;clearStick();};
  addEventListener('blur',releaseInput);document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseInput();});
  for(const b of document.querySelectorAll('[data-key]')){b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);padPointers.set(e.pointerId,b.dataset.key);};b.onpointerup=b.onpointercancel=b.onlostpointercapture=e=>padPointers.delete(e.pointerId);}
- document.querySelector('#run').onclick=()=>{sprint=!sprint;document.querySelector('#run').textContent=sprint?'Walk':'Run';};document.querySelector('#jump').onclick=()=>{jump=true;};document.querySelector('#save').onclick=()=>{try{localStorage.setItem(saveKey,host.save());message='Saved';}catch(e){message=String(e);}};document.querySelector('#load').onclick=()=>{try{const restored=host.restore(localStorage.getItem(saveKey)||'');message=restored?'Restored':'No compatible save';if(restored){attackQueued=null;studio?.reset();combat?.resetLiveEvidence();previousSim=null;acc=0;}economyPanel.dataset.key='';refreshEconomy();}catch(e){message=String(e);}};
+ document.querySelector('#run').onclick=()=>{sprint=!sprint;document.querySelector('#run').textContent=sprint?'Walk':'Run';};document.querySelector('#jump').onclick=()=>{jump=true;};document.querySelector('#save').onclick=()=>{try{storage.setItem(saveKey,host.save());message='Saved';}catch(e){message=String(e);}};document.querySelector('#load').onclick=()=>{try{const restored=host.restore(storage.getItem(saveKey)||'');message=restored?'Restored':'No compatible save';if(restored){attackQueued=null;studio?.reset();combat?.resetLiveEvidence();previousSim=null;acc=0;}economyPanel.dataset.key='';refreshEconomy();}catch(e){message=String(e);}};
  const hud=outerRegion?await (await import('./region-hud.mjs')).mountRegionHud({
   townData,regionTerrain,presentation,host,assets:await checked(new URL('hud.json',dir)).then(r=>r.json()),interaction,economyButton,gatherButton,
   attack:()=>queueAttack('touch'),dodge:requestDodge,run:value=>{sprint=value;},collect:()=>host.encounterCommand(2)
@@ -193,3 +198,6 @@ const kitContent=town&&presentation&&(kitMode==='source'||kitMode==='candidate'|
  }
  requestAnimationFrame(frame);addEventListener('pagehide',e=>{if(!e.persisted){disposed=true;chunks?.dispose();roads?.dispose();townSurfaces?.dispose();interior?.dispose();for(const v of residentViews.values())v.actor.dispose();studio?.equipped?.dispose();studio?.actor.dispose();combat?.dispose();regionTerrain?.dispose();presentation?.dispose();render.dispose();host.close();}});
 }catch(e){status.dataset.ready='false';status.textContent=String(e);console.error(e);}
+
+}
+export function startRegion({wasmBytes,saveStore}={}){return startRuntime({mode:'region',diagnostic:false,wasmBytes,saveStore});}

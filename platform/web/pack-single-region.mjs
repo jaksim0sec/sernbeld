@@ -22,20 +22,11 @@ if(equipped){
  for(const p of ['assets','generated/region-outer','generated/region/roads','generated/town-kit','generated/world-presentation'])walk(p);
  for(const p of ['generated/authority_preview.wasm','generated/three-gltf.part.js','generated/hud.json','generated/town/interior.json','generated/town/world.glb','generated/town/smithy-grounding.json','src/gameplay/gameplay.part.js','src/render/world-render.part.js','src/world/region.part.js','src/world/town-v14.js'])add(p);
 }
-const result=await build({absWorkingDir:root,entryPoints:['preview.mjs'],bundle:true,write:false,format:'esm',platform:'browser',target:'es2022',external:['node:*','module','fs','path','url','crypto','worker_threads'],plugins:[{name:'offline-region-assets',setup(b){
+const result=await build({absWorkingDir:root,stdin:{contents:equipped?"import {startRuntime} from './preview.mjs';startRuntime({mode:'encounter-pose-live-equipped',query:new URLSearchParams('kit=source'),resetLabel:'Reset world',wasmBytes:globalThis.__sbOfflineWasm,saveStore:{setItem:globalThis.__sbOfflineSave,getItem:globalThis.__sbOfflineLoad}});":"import {startRegion} from './preview.mjs';startRegion({wasmBytes:globalThis.__sbOfflineWasm,saveStore:{setItem:globalThis.__sbOfflineSave,getItem:globalThis.__sbOfflineLoad}});",resolveDir:root,sourcefile:'offline-entry.mjs'},bundle:true,write:false,format:'esm',platform:'browser',target:'es2022',external:['node:*','module','fs','path','url','crypto','worker_threads'],plugins:[{name:'offline-region-assets',setup(b){
  b.onLoad({filter:/\.(?:mjs|js)$/},args=>{
   const p=relative(root,args.path).split(sep).join('/');if(p.startsWith('../'))throw Error('External module '+args.path);
   let js=readFileSync(args.path,'utf8').replace(/\bimport\.meta\.url\b/g,JSON.stringify(origin+p));
   const replace=(a,v)=>{if(!js.includes(a))throw Error('Offline adapter boundary '+p+': '+a);js=js.replace(a,v);};
-  if(p==='preview.mjs'){
-   replace("mode=new URL(location.href).searchParams.get('scene')",equipped?"mode='encounter-pose-live-equipped'":"mode='region'");
-   replace("const kitMode=new URL(location.href).searchParams.get('kit');","const kitMode='source';");
-   const a="document.querySelector('#scene-switch').textContent=wand?",i=js.indexOf(a),end=js.indexOf(';',i);if(i<0||end<0)throw Error('Preview switch boundary');
-   js=js.slice(0,i)+"document.querySelector('#scene-switch').textContent='Reset world';document.querySelector('#scene-switch').href='#';document.querySelector('#scene-switch').onclick=e=>{e.preventDefault();location.reload();};"+js.slice(end+1);
-   replace('openAuthority(factory,s,g)','openAuthority(()=>factory({wasmBinary:globalThis.__sbOfflineWasm}),s,g)');
-   replace("localStorage.setItem(saveKey,host.save())","globalThis.__sbOfflineSave(saveKey,host.save())");
-   replace("localStorage.getItem(saveKey)","globalThis.__sbOfflineLoad(saveKey)");
-  }
   if(p==='src/world/architecture-assets.js')replace("const t=await loader.loadAsync(new URL(k+'.png',PIGMENT_ROOT).href);","const blob=await (await fetch(new URL(k+'.png',PIGMENT_ROOT))).blob(),url=URL.createObjectURL(blob);let t;try{t=await loader.loadAsync(url);}finally{URL.revokeObjectURL(url);}");
   return {contents:js,loader:'js',resolveDir:dirname(args.path)};
  });
@@ -54,7 +45,7 @@ const boot=async()=>{
   try{await import(url);}finally{URL.revokeObjectURL(url);}
  }catch(e){status.dataset.ready='false';status.textContent='Offline load failed: '+String(e);console.error(e);}
 };
-const marker='<script type="module" src="preview.mjs"></script>',html=readFileSync(resolve(root,'index.html'),'utf8');if(!html.includes(marker))throw Error('Packed HTML entry');
+const marker='<script type="module" src="'+(equipped?'preview-entry.mjs':'game-entry.mjs')+'"></script>',html=readFileSync(resolve(root,equipped?'index.html':'game.html'),'utf8');if(!html.includes(marker))throw Error('Packed HTML entry');
 const revision=process.env.GITHUB_SHA??'local';if(!/^(?:[a-f0-9]{40}|local)$/.test(revision))throw Error('Revision');
 const js=result.outputFiles[0].text.replace(/<\/script/gi,'<\\/script'),payload=JSON.stringify(assets).replace(/</g,'\\u003c');
 const output=html.replace(marker,()=>'<script id="sb-assets" type="application/json">'+payload+'</script><script id="sb-region-module" type="text/plain">'+js+'</script><script>('+boot.toString()+')();</script>');

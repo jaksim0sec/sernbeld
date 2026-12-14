@@ -36,7 +36,7 @@ try{
   const key=relative(stage,p).split(sep).join('/'),b=readFileSync(p);
   files[key]={type:mime[extname(p)]||'application/octet-stream',data:b.toString('base64'),sha256:sha(b)};
  }
- const code=await bundle({absWorkingDir:stage,entryPoints:['preview.mjs'],bundle:true,write:false,format:'esm',platform:'browser',target:'es2022',external:['node:*','module','fs','path','url','crypto','worker_threads'],plugins:[{name:'portable-assets',setup(b){
+ const code=await bundle({absWorkingDir:stage,stdin:{contents:"import {startRuntime} from './preview.mjs';startRuntime({mode:'lab',resetLabel:'Reset lab',wasmBytes:globalThis.__sbOfflineBytes('generated/authority_preview.wasm'),saveStore:{setItem:globalThis.__sbOfflineSave,getItem:globalThis.__sbOfflineLoad}});",resolveDir:stage,sourcefile:'offline-entry.mjs'},bundle:true,write:false,format:'esm',platform:'browser',target:'es2022',external:['node:*','module','fs','path','url','crypto','worker_threads'],plugins:[{name:'portable-assets',setup(b){
   b.onLoad({filter:/\.(?:mjs|js)$/},args=>{
    const p=relative(stage,args.path).split(sep).join('/');
    if(p.startsWith('../'))throw Error('External module '+args.path);
@@ -44,19 +44,8 @@ try{
    // Keep each module's original relative asset references after bundling.
    js=js.replace(/\bimport\.meta\.url\b/g,JSON.stringify(origin+p));
    if(p==='preview.mjs'){
-    const from="mode=new URL(location.href).searchParams.get('scene')";
-    if(!js.includes(from))throw Error('Preview scene selector changed');
-    js=js.replace(from,"mode='lab'");
-    const a="document.querySelector('#scene-switch').textContent=wand?";
-    if(!js.includes(a))throw Error('Preview switch changed');
-    const i=js.indexOf(a),end=js.indexOf(';',i);
-    js=js.slice(0,i)+ "document.querySelector('#scene-switch').textContent='Reset lab';document.querySelector('#scene-switch').href='#';document.querySelector('#scene-switch').onclick=e=>{e.preventDefault();location.reload();};"+js.slice(end+1);
-    // Explicit WASM bytes: file:// cannot load a sibling binary.
-    if(!js.includes('openAuthority(factory,s,g)'))throw Error('WASM host entry changed');
-    js=js.replace('openAuthority(factory,s,g)','openAuthority(()=>factory({wasmBinary:globalThis.__sbOfflineBytes("generated/authority_preview.wasm")}),s,g)');
     js=js.replace('marker.visible=!studio;', "marker.visible=!studio;const bodyToggle=document.createElement('button');bodyToggle.textContent='Body bounds';bodyToggle.onclick=()=>{bodyToggle.dataset.on=bodyToggle.dataset.on==='1'?'0':'1';};document.querySelector('#actions').append(bodyToggle);");
     js=js.replace('else marker.visible=!view[7];','marker.visible=!view[7]&&(!studio||bodyToggle.dataset.on==="1");');
-    js=js.replace("localStorage.setItem(saveKey,host.save())","globalThis.__sbOfflineSave(saveKey,host.save())").replace("localStorage.getItem(saveKey)","globalThis.__sbOfflineLoad(saveKey)");
     js=js.replace("drawCalls:String(render.info.render.calls)","fps:String(1/Math.max(frameDt,.000001)),drawCalls:String(render.info.render.calls)");
     js=js.replace("+' | tick '+p[3]+' | '+message","+' | FPS '+Math.round(1/Math.max(frameDt,.000001))+' | tick '+p[3]+' | '+message");
    }
@@ -82,7 +71,7 @@ try{
  const revision=process.env.GITHUB_SHA||'local';
  if(!/^(?:[a-f0-9]{40}|local)$/.test(revision))throw Error('Invalid revision');
  let html=readFileSync(resolve(source,'index.html'),'utf8');
- const marker='<script type="module" src="preview.mjs"></script>';
+ const marker='<script type="module" src="preview-entry.mjs"></script>';
  if(!html.includes(marker))throw Error('Preview HTML entry changed');
  const js=code.outputFiles[0].text.replace(/<\/script/gi,'<\\/script');
  html=html.replace(marker,()=>'<aside style="position:fixed;top:12px;right:12px;max-width:44%;background:#17221ddd;padding:8px;pointer-events:none">C++ / WASM · offline physics lab<br>Current preview controls; camera parity pending<br>Build '+revision.slice(0,12)+'</aside><script id="sb-assets" type="application/json">'+assets+'</script><script>'+boot+'</script><script type="module">'+js+'</script>');
