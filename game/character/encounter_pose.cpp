@@ -185,6 +185,14 @@ bool read_clip(std::istream& in,EncounterTargetClip& c){
     }return true;
 }
 }
+std::array<double,16> encounter_part_matrix(const EncounterRigidPose& pose,const EncounterRigidPart& part){
+    const auto& f=pose.frames[part.joint];std::array<double,16> out{};
+    for(unsigned i=0;i<4;++i){
+        const unsigned j=i*4;auto v=rotate(f.rotation,{part.local[j],part.local[j+1],part.local[j+2]});
+        v=add(v,f.position,part.local[j+3]);for(unsigned k=0;k<3;++k)out[j+k]=v[k];out[j+3]=part.local[j+3];
+    }
+    return out;
+}
 bool read_encounter_pose_model(std::istream& in,EncounterPoseModel& out){
     EncounterPoseModel m;std::string tag;unsigned n;if(!(in>>tag>>n)||tag!="SBPOSEMODEL1"||n!=encounter_joints)return false;
     for(unsigned i=0;i<n;++i){auto& b=m.joints[i];if(!(in>>b.parent)||b.parent!=parents[i]||!array(in,b.rest,2)||!quaternion(in,b.rotation))return false;if(i&&len(b.rest)<1e-5)return false;}

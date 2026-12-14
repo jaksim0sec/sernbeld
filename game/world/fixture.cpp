@@ -416,6 +416,18 @@ bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
                             if(!i){for(auto v:e.pose_support[i])if(v)return fail(__LINE__);}
                             else if(e.pose_support[i][6]<=0||e.pose_support[i][6]>4000000)return fail(__LINE__);
                         }
+                        in>>std::ws;
+                        if(!in.eof()){
+                            if(!(in>>extension>>count)||extension!="SBPOSELIVE1"||!count||count>128)return fail(__LINE__);
+                            e.live_pose_parts.resize(count);
+                            for(auto& part:e.live_pose_parts){
+                                if(!(in>>part.joint)||part.joint>=encounter_joints)return fail(__LINE__);
+                                for(auto& v:part.local)if(!(in>>v)||!std::isfinite(v)||std::abs(v)>10)return fail(__LINE__);
+                                if(std::abs(part.local[3])+std::abs(part.local[7])+std::abs(part.local[11])>1e-8||std::abs(part.local[15]-1)>1e-8)return fail(__LINE__);
+                            }
+                            auto model=std::make_shared<EncounterPoseModel>();if(!read_encounter_pose_model(in,*model))return fail(__LINE__);
+                            e.live_pose_model=std::move(model);
+                        }
                     }
                 }
             }else return fail(__LINE__);

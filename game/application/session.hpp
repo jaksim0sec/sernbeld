@@ -147,6 +147,8 @@ public:
     const EncounterState& encounter()const{return encounter_;}
     const Entity* encounter_enemy(Id id=encounter_actor)const;
     const EncounterEnemyState* enemy_state(Id id)const;
+    std::optional<EncounterRigidPose> encounter_live_pose()const;
+    double encounter_live_yaw()const;
     Id cast_target()const{return cast_target_;}
     Id encounter_focus(unsigned op=1)const;
     // op 1: registered player skill (mana 0 or 4); op 2: collect source drop.

@@ -2,6 +2,8 @@
 #include "game/contracts/authority.hpp"
 #include "game/combat/skill_plan.hpp"
 #include "game/character/encounter_gait.hpp"
+#include "game/character/encounter_pose.hpp"
+#include <memory>
 #include <optional>
 #include <cstdint>
 #include <array>
@@ -31,6 +33,8 @@ struct EncounterDefinition : EncounterActorDefinition {
     std::vector<std::array<std::int32_t,2>> pose_root; // cumulative requested local micrometres
     // Pre-support local ankle XZ and lowest sole Y per side, then pelvis parent Y scale (millionths).
     std::vector<std::array<std::int32_t,7>> pose_support;
+    std::shared_ptr<const EncounterPoseModel> live_pose_model;
+    std::vector<EncounterRigidPart> live_pose_parts;
     bool enabled()const{return !identity.empty();}
     Id roster_end()const{return enabled()?encounter_actor+1+others.size():encounter_actor;}
     const EncounterActorDefinition* definition(Id id)const{

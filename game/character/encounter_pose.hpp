@@ -28,6 +28,7 @@ struct EncounterPoseModel {
     std::array<Vec3,2> attachment;
     EncounterTargetClip stance,action;
 };
+struct EncounterRigidPart {unsigned joint=0;std::array<double,16> local{};};
 struct EncounterRigidPose {
     Vec3 pelvis{};
     std::array<Quat,encounter_joints> rotations{};
@@ -35,6 +36,7 @@ struct EncounterRigidPose {
     std::array<Vec3,2> attachment{};
 };
 using EncounterFloor=std::function<double(double,double)>;
+std::array<double,16> encounter_part_matrix(const EncounterRigidPose&,const EncounterRigidPart&);
 bool read_encounter_pose_model(std::istream&,EncounterPoseModel&);
 EncounterTargets sample_encounter_targets(const EncounterTargetClip&,double time,double lag_scale=1);
 EncounterRigidPose encounter_stance_pose(const EncounterPoseModel&,const EncounterGait&);

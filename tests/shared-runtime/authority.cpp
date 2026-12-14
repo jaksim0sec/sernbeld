@@ -719,6 +719,28 @@ int main(int argc,char** argv) {
         std::cout<<"PASS source terrain sole correction / actual Session contact / predecessor save migration\n";
         std::cout<<"PASS source live gait clock / prior-frame admission inputs / canonical replay\n";
     }
+    {
+        const std::string path=std::string(argv[1])+"/encounter-pose-live/";
+        Scene field;std::ifstream fs(path+"scene.txt"),fg(path+"world.glb",std::ios::binary);
+        CHECK(read_scene(fs,field)&&validate_glb(fg,field.asset_bytes)&&field.encounter.live_pose_model&&field.encounter.live_pose_parts.size()>5);
+        Session live(field,42,91),copy(field,0,0);CHECK(live.encounter_live_pose());
+        for(unsigned i=0;i<1200&&!live.encounter().enemy_start;++i){
+            const auto* p=live.find(player_id);const auto* e=live.encounter_enemy();const double dx=e->x-p->x,dz=p->z-e->z,len=std::hypot(dx,dz);
+            auto axis=[&](double v){return len>0?std::int32_t(std::lround(v/len*1000)):0;};
+            CHECK(live.step({player_id,live.tick(),len>1100?axis(dx):0,len>1100?axis(dz):0,false})==Result::accepted);
+        }
+        CHECK(live.encounter().enemy_start&&live.encounter().gait_entry&&live.encounter_live_pose());
+        auto before=live.save();CHECK(copy.restore(before)&&copy.save()==before);
+        auto first=live.encounter_live_pose();bool varied=false;
+        for(unsigned i=0;i<44;++i){
+            CHECK(live.step({player_id,live.tick(),0,0,false})==Result::accepted&&copy.step({player_id,copy.tick(),0,0,false})==Result::accepted&&copy.save()==live.save());
+            const auto p=live.encounter_live_pose(),q=copy.encounter_live_pose();CHECK(bool(p)==bool(q));
+            if(p){CHECK(p->rotations==q->rotations&&p->pelvis==q->pelvis&&p->attachment==q->attachment);varied|=p->attachment!=first->attachment;
+                for(const auto& part:field.encounter.live_pose_parts){const auto m=encounter_part_matrix(*p,part);CHECK(m==encounter_part_matrix(*q,part));for(auto v:m)CHECK(std::isfinite(v));}}
+            if(i==12){before=live.save();CHECK(copy.restore(before)&&copy.save()==before);}
+        }
+        CHECK(varied);std::cout<<"PASS live Session evaluated rigid pose / render matrices / canonical replay\n";
+    }
     // Source-world T5.2 end-to-end. Only movement and validated skill/
     // collection commands drive the encounter; no test teleport, raw damage,
     // currency grant or mock collision.

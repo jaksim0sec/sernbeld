@@ -421,6 +421,21 @@ console.log('PASS source skeletal rigid-mesh pose export',entries.length,frames,
  const fullBytes=Buffer.concat(fullChunks);
  writeFileSync(new URL('enemy.bin',fullOut),fullBytes);
  writeFileSync(new URL('enemy.json',fullOut),JSON.stringify({source,weapon,motion:sourceMotion.id,frames:poseFrames,clips:['idle','walk','slash-full-body-60hz'],sha256:hash(fullBytes),sceneIdentity:fullIdentity}));
+ fullActor.group.updateMatrixWorld(true);
+ const bindings=fullMeshes.map(mesh=>{
+  let joint=mesh;while(joint&&!fullActor.bones.includes(joint))joint=joint.parent;
+  assert(joint);const matrix=joint.matrixWorld.clone().invert().multiply(mesh.matrixWorld).elements;
+  assert(matrix.every(Number.isFinite));return [fullActor.bones.indexOf(joint),...matrix];
+ });
+ const liveOut=new URL('../encounter-pose-live/',out);mkdirSync(liveOut,{recursive:true});
+ const liveMeta={...fullMeta,sourceLivePose:{profile:'source-rigid-live-v1',previous:fullIdentity,modelSha256:hash(rows.join('\n')+'\n'),bindings}};
+ const liveIdentity=hash(JSON.stringify(liveMeta));
+ const liveScene=fullScene.replace(fullIdentity,liveIdentity).replace(previousFullIdentity,fullIdentity)+'SBPOSELIVE1 '+bindings.length+'\n'+bindings.map(r=>r.join(' ')).join('\n')+'\n'+rows.join('\n')+'\n';
+ writeFileSync(new URL('scene.txt',liveOut),liveScene);
+ writeFileSync(new URL('scene.json',liveOut),JSON.stringify({...liveMeta,identity:liveIdentity},null,2));
+ writeFileSync(new URL('world.glb',liveOut),readFileSync(new URL('world.glb',fullOut)));
+ writeFileSync(new URL('enemy.bin',liveOut),fullBytes);
+ writeFileSync(new URL('enemy.json',liveOut),JSON.stringify({source,weapon,frames:poseFrames,sha256:hash(fullBytes),sceneIdentity:liveIdentity,liveParts:bindings.length}));
  const fullOracle=[];
  for(const [x,z] of [[0,0],[.3,.4],[-.3,.4],[0,.8],[.6,0],[-.6,0],[0,2]]){
   const entities=[{id:1,region:'fixture'},{id:2,region:'fixture'}];

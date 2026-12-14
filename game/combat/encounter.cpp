@@ -25,6 +25,19 @@ bool in_melee(const Scene& s,const Entity& player,const Entity& enemy,int range,
            visible(s,point(player,1.25),point(enemy,height/2000.));
 }
 CombatBody preview_body(const Entity& e,double height,double radius){return {e.id,point(e),height,radius};}
+double live_yaw(const EncounterEnemyState& s){
+    if(s.enemy_start&&s.has_pose_heading())return std::atan2(double(s.pose_heading_x),double(s.pose_heading_z));
+    return s.gait?EncounterGait::value(s.gait->yaw):-EncounterGait::pi/2;
+}
+std::optional<EncounterRigidPose> live_pose(const Scene& scene,const EncounterEnemyState& s,const Entity& e,std::uint64_t elapsed){
+    if(!scene.encounter.live_pose_model||!e.alive)return {};
+    const auto& model=*scene.encounter.live_pose_model;
+    if(!s.enemy_start)return encounter_stance_pose(model,s.gait.value_or(EncounterGait{}));
+    if(!s.gait||!s.gait_entry)return {}; // historical active save: no invented admission
+    const auto entry=encounter_stance_pose(model,*s.gait_entry);
+    return encounter_action_pose(model,*s.gait,entry,unsigned(elapsed),point(e),live_yaw(s),
+        [&scene](double x,double z){return terrain_at(scene,x,z).height;});
+}
 CombatRay scene_ray(const Scene& s){return [&s](CombatPoint origin,CombatPoint direction,double length){return camera_ray(s,origin,direction,length);};}
 Id thrust_contact(const Scene& scene,const Entity& player,const Entity& enemy,int reach_mm,const std::vector<CombatBody>& bodies){
     // Original player eye-height minus .18; all registered living hostile bodies.
@@ -41,7 +54,7 @@ Id thrust_contact(const Scene& scene,const Entity& player,const Entity& enemy,in
     const auto hits=segment_contacts(origin,to,.12,bodies,ray);
     return hits.empty()?0:hits.front().id;
 }
-bool slash_contact(const Scene& scene,const Entity& player,const Entity& enemy,const EncounterActorDefinition& def,const EncounterEnemyState& state,std::uint64_t elapsed,const Entity& previous_enemy){
+bool slash_contact(const Scene& scene,const Entity& player,const Entity& enemy,const EncounterActorDefinition& def,const EncounterEnemyState& state,std::uint64_t elapsed,const Entity& previous_enemy,const EncounterEnemyState& previous_state){
     // Source authored fallback area policy, not the eventual sampled blade
     // sweep. Player hurtbox uses the canonical locomotion body dimensions.
     const std::vector<CombatBody> bodies{preview_body(player,1.72,.35)};
@@ -52,9 +65,15 @@ bool slash_contact(const Scene& scene,const Entity& player,const Entity& enemy,c
         const double low=std::max(0.,9.-double(elapsed-1)),high=std::min(1.,21.6-double(elapsed-1));
         const CombatPoint committed=state.has_pose_heading()?CombatPoint{double(state.pose_heading_x),0,double(state.pose_heading_z)}:direction;
         auto current=point(enemy),previous=point(previous_enemy);
-        current[1]+=encounter_pose_support(scene,current,committed,elapsed);
-        previous[1]+=encounter_pose_support(scene,previous,committed,elapsed-1);
-        const auto hits=sampled_pose_contacts(samples[elapsed-1],samples[elapsed],current,committed,low,high,bodies,scene_ray(scene),previous);
+        auto first=samples[elapsed-1],second=samples[elapsed];
+        const auto live=live_pose(scene,state,enemy,elapsed),prior=live_pose(scene,previous_state,previous_enemy,elapsed-1);
+        if(live&&prior){
+            for(unsigned i=0;i<2;++i)for(unsigned j=0;j<3;++j){first[i*3+j]=std::lround(prior->attachment[i][j]*1e6);second[i*3+j]=std::lround(live->attachment[i][j]*1e6);}
+        }else{
+            current[1]+=encounter_pose_support(scene,current,committed,elapsed);
+            previous[1]+=encounter_pose_support(scene,previous,committed,elapsed-1);
+        }
+        const auto hits=sampled_pose_contacts(first,second,current,committed,low,high,bodies,scene_ray(scene),previous);
         return !hits.empty()&&hits.front().id==player.id;
     }
     const auto hits=area_contacts(point(enemy,.85),def.range/1000.,1.1,bodies,scene_ray(scene),direction,.4);
@@ -232,6 +251,11 @@ const Entity* Session::encounter_enemy(Id id)const{
     if(!scene_.encounter.definition(id))return nullptr;
     auto i=entities_.rows().find(id);return i==entities_.rows().end()?nullptr:&i->second;
 }
+std::optional<EncounterRigidPose> Session::encounter_live_pose()const{
+    const auto* e=encounter_enemy();if(!e)return {};
+    const auto& s=encounter_;return live_pose(scene_,s,*e,s.enemy_start?tick_-(s.enemy_start-1):0);
+}
+double Session::encounter_live_yaw()const{return live_yaw(encounter_);}
 const EncounterEnemyState* Session::enemy_state(Id id)const{
     if(!scene_.encounter.definition(id))return nullptr;
     if(id==encounter_actor)return &encounter_;
@@ -622,6 +646,7 @@ void Session::encounter_tick(){
         if(s.enemy_start){
             // Source active actions decay the prior gait at zero steering
             // speed, independently of authored root displacement.
+            const auto previous_state=s;
             animate(0,0,false,false);
             const auto elapsed=tick_-(s.enemy_start-1);
             const auto previous_enemy=enemy;
@@ -631,7 +656,7 @@ void Session::encounter_tick(){
                 // The original resolver does not consume a target during
                 // evasion. A later sample of the same active clip may land.
                 // Once accepted, do not apply this single-target action twice.
-                if(!dodge_.evading()&&slash_contact(scene_,*player,enemy,def,s,elapsed,previous_enemy)){
+                if(!dodge_.evading()&&slash_contact(scene_,*player,enemy,def,s,elapsed,previous_enemy,previous_state)){
                     s.enemy_resolved=true;
                     receive_encounter_contact(enemy,def.power);
                 }
@@ -659,6 +684,10 @@ void Session::encounter_tick(){
                 }
             }
             animate(0,heading,true,!s.enemy_start);
+            if(d.live_pose_model&&s.enemy_start==tick_+1&&s.gait_entry&&s.gait){
+                const double yaw=EncounterGait::value(s.gait->yaw);
+                s.pose_heading_x=std::lround(std::sin(yaw)*1e6);s.pose_heading_z=std::lround(std::cos(yaw)*1e6);
+            }
             continue;
         }
         const double travel=std::min(double(def.speed)/tick_hz,dist-def.range*.90);
