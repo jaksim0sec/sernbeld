@@ -23,10 +23,29 @@ try{
   else await page.waitForTimeout(150);
  }
  await wait(()=>+document.querySelector('#status').dataset.canAttack===1);
+ // Keep the previous button path and exercise both original input paths from the same saved scene.
+ await page.locator('#save').click();await wait(()=>document.querySelector('#status').dataset.message==='Saved');
+ const restoreReady=async()=>{await page.locator('#load').click();await wait(()=>document.querySelector('#status').dataset.message==='Restored');await wait(()=>+document.querySelector('#status').dataset.canAttack===1);};
+ const waitDraw=before=>wait(b=>{const d=document.querySelector('#status').dataset;return +d.playerEquipmentActiveDraws>b[0]&&+d.playerEquipmentActiveChanges>b[1];},[+before.playerEquipmentActiveDraws,+before.playerEquipmentActiveChanges]);
+ let before=await state();
  await wait(()=>{const d=document.querySelector('#status').dataset;if(+d.canAttack!==1)return false;
   const b=[...document.querySelectorAll('#actions button')].find(x=>x.textContent==='Thrust');
   if(!b||b.disabled)return false;b.click();return true;});
- await wait(()=>{const d=document.querySelector('#status').dataset;return +d.playerEquipmentActiveDraws>0&&+d.playerEquipmentActiveChanges>0;});
+ await waitDraw(before);
+ await restoreReady();before=await state();
+ await page.keyboard.press('j');
+ await wait(n=>{const d=document.querySelector('#status').dataset;return +d.attackAccepted===n+1&&d.attackSource==='keyboard';},+before.attackAccepted);
+ await waitDraw(before);
+ await restoreReady();before=await state();
+ const canvas=page.locator('canvas'),box=await canvas.boundingBox();assert(box);
+ const cx=box.x+box.width*.55,cy=box.y+box.height*.52;
+ await page.mouse.move(cx,cy);await page.mouse.down();await page.mouse.move(cx+30,cy,{steps:3});await page.mouse.up();
+ await wait(y=>Math.abs(+document.querySelector('#status').dataset.yaw-y)>.01,+before.yaw);
+ const afterDrag=await state();assert.equal(afterDrag.attackRequests,before.attackRequests,'camera drag queued an attack');
+ await wait(()=>+document.querySelector('#status').dataset.canAttack===1);
+ before=await state();await page.mouse.click(cx,cy);
+ await wait(n=>{const d=document.querySelector('#status').dataset;return +d.attackAccepted===n+1&&d.attackSource==='mouse';},+before.attackAccepted);
+ await waitDraw(before);console.log('PASS original J and mouse click accepted / camera drag does not attack / actual equipment draw');
  await page.screenshot({path:resolve(build,'authority-single-equipped-action.png'),timeout:90000});
  await page.locator('#save').click();
  await wait(()=>document.querySelector('#status').dataset.message==='Saved');

@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T5.2: verify integrated equipped-live scene, actual source-owned item, canonical Native/WASM replay, source GLB draws and exact offline HTML gate; inspect actual screenshots and fix failures. Continue source player authored motion/controls and Android equipment presentation, without changing original unarmed/old-save scenes or granting production items. No premature owner handoff; T5.1/T2/rig/old saves/all gates preserved, no M6."
+  "next": "SHARED-001/T5.2: verify original Web J/mouse input in exact offline Chromium, inspect actual screenshots and Android retry; fix observed failures. Continue original authored player gesture and Android source-owned equipment rendering. Preserve T5.1/T2/rig/old saves/all gates, no M6."
 }
