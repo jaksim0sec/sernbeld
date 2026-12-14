@@ -588,8 +588,8 @@ public final class PreviewSmoke extends Instrumentation {
                 await(s->s.message.contains("Restored")&&s.message.contains(" attack 1 "),"owned equipment action ready");
                 clickTogether("Thrust","Save");
                 State acted=await(s->s.message.contains("Saved"),"owned equipment save");
-                String saved=new String(equippedFile.readFully(),java.nio.charset.StandardCharsets.UTF_8);
-                if(!saved.contains("SBWEAPONS1 ")||!saved.contains("training_sword"))throw new AssertionError("Owned equipment not persisted");
+                String equippedSaved=new String(equippedFile.readFully(),java.nio.charset.StandardCharsets.UTF_8);
+                if(!equippedSaved.contains("SBWEAPONS1 ")||!equippedSaved.contains("training_sword"))throw new AssertionError("Owned equipment not persisted");
                 if(metric(acted,"equipment active frames")>0||!acted.message.contains("phase -1.000")){
                     State active=await(s->metric(s,"equipment active frames")>=2&&metric(s,"equipment active changes")>=1,"actual active player equipment draw");
                     android.util.Log.i("SERNBELD","EQUIPPED_ACTIVE_DRAW "+active.message);drawn=true;

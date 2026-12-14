@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T5.2: check latest CI for actual source equipment export, Android compile/GLES/replay, exact offline J/mouse and desktop/mobile control separation; inspect exact new screenshots and repair real failures. Continue original authored player gesture and material fidelity, preserve T5.1/T2/rig/old saves/all gates, no M6."
+  "next": "SHARED-001/T5.2: verify corrected Android instrumentation Java build and actual owned equipment GLES draw/save, and exact offline J/mouse + desktop/mobile layout gates on latest integrated SHA. Inspect new screenshots, fix actual failures; continue authored player gesture and material fidelity; preserve T5.1/T2/rig/old saves/all gates, no M6."
 }
