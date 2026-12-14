@@ -43,7 +43,7 @@ export async function createRegionTerrain(T,model,sceneText,meta,far,createCoars
    const cap=Math.max(limit,active.size+16);
    for(const [key,m] of [...cache].filter(([key])=>!active.has(key)).sort((a,b)=>a[1].userData.used-b[1].userData.used).slice(0,Math.max(0,cache.size-cap))){m.geometry.dispose();cache.delete(key);}
   }
-  return {update:adaptiveUpdate,get count(){return [...active.values()].filter(m=>m.userData.size===160).length;},get coarseCount(){return [...active.values()].filter(m=>m.userData.size>160).length;},get coveredTiles(){return [...active.values()].reduce((n,m)=>n+(m.userData.size/320)**2,0);},get triangles(){return [...active.values()].reduce((n,m)=>n+m.geometry.index.count/3,0);},get cached(){return cache.size;},dispose(){for(const m of cache.values())m.geometry.dispose();cache.clear();active.clear();group.removeFromParent();old.visible=true;}};
+  return {heights:h,update:adaptiveUpdate,get count(){return [...active.values()].filter(m=>m.userData.size===160).length;},get coarseCount(){return [...active.values()].filter(m=>m.userData.size>160).length;},get coveredTiles(){return [...active.values()].reduce((n,m)=>n+(m.userData.size/320)**2,0);},get triangles(){return [...active.values()].reduce((n,m)=>n+m.geometry.index.count/3,0);},get cached(){return cache.size;},dispose(){for(const m of cache.values())m.geometry.dispose();cache.clear();active.clear();group.removeFromParent();old.visible=true;}};
  }
  const height=(x,z)=>h[Math.max(0,Math.min(nz-1,z))*nx+Math.max(0,Math.min(nx-1,x))]/1000;
  function create(tx,tz){
@@ -81,5 +81,5 @@ export async function createRegionTerrain(T,model,sceneText,meta,far,createCoars
    for(const [id,mesh] of coarse)if(!wanted.has(id)){mesh.removeFromParent();mesh.geometry.dispose();coarse.delete(id);}
   }
  }
- return {update,get triangles(){return [...tiles.values(),...coarse.values()].reduce((n,m)=>n+m.geometry.index.count/3,0);},get cached(){return tiles.size+coarse.size;},get count(){return tiles.size;},get coarseCount(){return coarse.size;},get coveredTiles(){return tiles.size+[...coarse.keys()].reduce((n,k)=>n+Number(k.split(',')[2])**2,0);},dispose(){for(const mesh of [...tiles.values(),...coarse.values()])mesh.geometry.dispose();tiles.clear();coarse.clear();group.removeFromParent();old.visible=true;}};
+ return {heights:h,update,get triangles(){return [...tiles.values(),...coarse.values()].reduce((n,m)=>n+m.geometry.index.count/3,0);},get cached(){return tiles.size+coarse.size;},get count(){return tiles.size;},get coarseCount(){return coarse.size;},get coveredTiles(){return tiles.size+[...coarse.keys()].reduce((n,k)=>n+Number(k.split(',')[2])**2,0);},dispose(){for(const mesh of [...tiles.values(),...coarse.values()])mesh.geometry.dispose();tiles.clear();coarse.clear();group.removeFromParent();old.visible=true;}};
 }

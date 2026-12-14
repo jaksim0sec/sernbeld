@@ -11,18 +11,35 @@ export function journey(h,meta){
   const p=h.state(),x=target[0]-round(p[0]*1000),z=round(p[2]*1000)-target[2],n=Math.hypot(x,z);
   return [n,round(1000*x/(n||1))/1000,round(1000*z/(n||1))/1000];
  }
- function walk(target,radius){
+ function walk(target,radius,arrived=()=>true){
   for(let i=0;i<9000;i++){
    const [n,x,z]=toward(target);
-   if(n<radius)return;
+   if(n<radius&&arrived())return;
    h.step(x,z,true,i%90===89);
   }
   assert.fail('Route blocked at '+h.state().slice(0,3));
  }
  assert.equal(h.state()[3],0);assert(h.encounter());
- walk(node.position,950);
- for(let i=0;i<60;i++)h.step(0,0,true);
+ walk(node.position,3000,()=>h.economy().gather);
+
  const e=h.economy();assert(e.gather);assert(h.economyCommand(e.revision,1,e.gather));checkpoint();
+ // Earn the missing silver and purchase from the actual scheduled smith.
+ const vendor=meta.targets.find(t=>t.id===e.vendor),smith=meta.targets.find(t=>t.identity==='starter-smith-01');
+ const transact=(...args)=>{assert(h.economyCommand(h.economy().revision,...args));checkpoint();};
+ walk(vendor.position,3000,()=>h.economy().vendorReach);
+ const herb=h.economy().lots.find(l=>l[1]===1&&l[2]===1);
+ transact(3,vendor.id,herb[0],1,meta.economy.items[0].value);
+ walk([-725000,0,544000],3000);
+ walk([-758000,0,540000],3000);
+ walk(smith.position,3000,()=>h.economy().smith===smith.id);
+ transact(4,smith.id);
+ const [record,,,price]=h.economy().equipment.find(row=>row[1]==='training_sword');
+ assert(!h.economyCommand(h.economy().revision,5,smith.id,record,0,price-1));
+ transact(5,smith.id,record,0,price);transact(6,0,record);
+ assert.deepEqual(h.playerEquipment(),[[1,record,'training_sword',false]]);
+ walk([-725000,0,544000],3000);
+ walk(meta.economy.nodes[2].position,3000,()=>h.economy().gather);
+ transact(1,h.economy().gather);
  walk(meta.encounter.position,12000);
  let admission;
  for(let i=0;i<1800;i++){

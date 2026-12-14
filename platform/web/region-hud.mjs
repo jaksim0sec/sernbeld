@@ -1,6 +1,42 @@
+import {createTrainingDefinitions} from './src/entities/character/training-weapons.js';
+import {createSerneldItems} from './src/core/serneld-content.js';
+import {createTownV14Layout,TOWN_V14_LAYOUT,TOWN_V14_YAW,townProject} from './src/world/town-v14.js';
+
+// The packer inserts the original class here with its layout and terrain dependencies.
+export function sourceMap(canvas,meta,heights,mask,host){
+ const GRID_N=meta.nx,CFG={cell:meta.cell/1000,seaLevel:0},HALF=-meta.origin[0]/1000;
+ const World={mask,surfaceProvider:{waterLevel:host.water}};
+ function sampleClamped(x,z){
+  const u=Math.max(0,Math.min(GRID_N-1,(x+HALF)/CFG.cell));
+  const v=Math.max(0,Math.min(GRID_N-1,(z+HALF)/CFG.cell));
+  const i=Math.min(GRID_N-2,Math.floor(u)),j=Math.min(GRID_N-2,Math.floor(v));
+  const a=u-i,b=v-j,k=j*GRID_N+i,h=heights;
+  return (a+b<=1?h[k]+a*(h[k+1]-h[k])+b*(h[k+GRID_N]-h[k]):
+   h[k+GRID_N+1]+(1-a)*(h[k+GRID_N]-h[k+GRID_N+1])+(1-b)*(h[k+1]-h[k+GRID_N+1]))/1000;
+ }
+ // SOURCE_MINIMAP
+ return new Minimap(canvas,{name:'세른벨드',townV14:createTownV14Layout()});
+}
+
+const items={...createTrainingDefinitions(),...createSerneldItems()};
+
+export function renderEquipment(panel,e,command){
+ const action=(name,fn,disabled=false)=>{
+  const b=document.createElement('button');b.textContent=name;b.disabled=disabled;b.onclick=fn;
+  panel.append(b);
+ };
+ action('닫기',()=>panel.style.display='none');
+ if(e.smith&&!e.equipment.some(row=>row[3]))action('대장간 물품 보기',()=>command(4,e.smith,0,0));
+ for(const [record,id,slot,price] of e.equipment){
+  const name=items[id]?.name??id;
+  if(price)action(name+' · 구매 '+price+' 은화',()=>command(5,e.smith,record,price),price>e.silver);
+  else action(name+(slot?' · 해제':' · 장착'),()=>command(slot?7:6,0,record,0));
+ }
+}
+
 // Bind the original HUD controls to one shared region session.
 // No simulation state or separate encounter inventory lives here.
-export function mountRegionHud({assets,interaction,economyButton,gatherButton,attack,dodge,run,collect}){
+export function mountRegionHud({townData,regionTerrain,presentation,host,assets,interaction,economyButton,gatherButton,attack,dodge,run,collect}){
  const el=id=>document.getElementById(id);
  const style=document.createElement('style');
  style.textContent=assets.styles+`
@@ -8,17 +44,20 @@ export function mountRegionHud({assets,interaction,economyButton,gatherButton,at
  #world-actions{position:fixed;display:flex;gap:6px;right:14px;top:14px;align-items:center}
  #world-actions button,#context-action{padding:9px 14px;font-size:13px;color:white}
  #context-action{position:fixed;bottom:24%;left:50%;transform:translateX(-50%)}
- #world-guide{position:fixed;top:15px;left:16px;color:white;text-shadow:0 1px 4px #122618,0 0 8px #152519;pointer-events:none;font-weight:600;line-height:1.6}
+ #route-map{position:fixed;top:var(--ui-top);left:var(--ui-edge);padding:0}
+ #world-guide{position:fixed;top:calc(var(--ui-map-size) + var(--ui-top) + 6px);left:var(--ui-edge);color:white;text-shadow:0 1px 4px #122618,0 0 8px #152519;pointer-events:none;font-weight:600;line-height:1.6}
  #world-guide span{display:inline-block;margin-right:6px}
  #world-notice{position:fixed;top:16%;left:50%;transform:translateX(-50%);padding:7px 13px;pointer-events:none}
  #world-notice:empty{display:none}
  #economy-panel,#town-dialogue{z-index:6}
- #economy-panel button{padding:7px 12px;color:#fff;background:#ffffff1a}
- @media(max-width:600px){#world-guide{font-size:12px;top:9px;left:10px}#world-actions{right:8px;top:9px;gap:3px}#world-actions button{padding:8px;font-size:12px}.hud-vitals{left:12px;transform:none}}
+ #economy-panel button:disabled{opacity:.5}
+ #economy-panel button{margin:4px;display:block;padding:7px 12px;color:#fff;background:#ffffff1a}
+ @media(max-width:600px){#world-guide{font-size:12px;left:10px}#world-actions{right:8px;top:9px;gap:3px}#world-actions button{padding:8px;font-size:12px}.hud-vitals{left:12px;transform:none}}
  `;
  document.head.append(style);
  document.title='세른벨드';
  document.body.insertAdjacentHTML('beforeend',assets.icons+`
+ <button id="route-map" class="hud-map" aria-label="안내 목적지 변경" title="눌러서 목적지 변경">${assets.map}</button>
  <div id="world-guide"><span>↑</span><b></b><div></div></div>
  <div id="world-actions"></div><output id="world-notice" class="ui-hud-surface pill"></output>
  <div class="hud-vitals"><span class="hud-vitals-kicker">체력</span><div id="hp" class="hp"></div></div>
@@ -32,6 +71,11 @@ export function mountRegionHud({assets,interaction,economyButton,gatherButton,at
   b.innerHTML='<svg class="hud-icon" viewBox="0 0 24 24"><use href="#hud-'+icon+'"/></svg>';
   document.body.append(b);
  }
+ const map=sourceMap(el('miniMap'),townData,regionTerrain.heights,presentation.mapMask,host);
+ const routes=[null,...townData.economy.nodes.slice(0,1).map(n=>({...n,name:townData.economy.items[n.item-1].name})),
+  ...['starter-vendor-01','starter-smith-01'].map(id=>townData.targets.find(t=>t.identity===id))];
+ let route=0;
+ el('route-map').onclick=()=>{route=(route+1)%routes.length;map.lastDraw=-Infinity;};
  const sprint=el('sprint'),context=el('context-action'),guide=el('world-guide'),hp=el('hp');
  const cells=Array.from({length:10},()=>hp.appendChild(document.createElement('i')));
  el('atk').onclick=attack;
@@ -50,11 +94,17 @@ export function mountRegionHud({assets,interaction,economyButton,gatherButton,at
   timer=setTimeout(()=>el('world-notice').textContent='',2200);
  }
  return {update(p,c,yaw,message){
-  const dx=c[5]-p[0],dz=c[7]-p[2],distance=Math.hypot(dx,dz);
+  const destination=routes[route],pos=destination?.position;
+  const x=pos?pos[0]/1000:c[5],z=pos?pos[2]/1000:c[7];
+  const dx=x-p[0],dz=z-p[2],distance=Math.hypot(dx,dz);
+  map.target=!destination&&c[10]?null:{x,z};
+  map.update({pos:{x:p[0],z:p[2]},yaw},performance.now());
+  const time=Math.floor(presentation.hour*60);
+  el('miniMapTime').textContent=[Math.floor(time/60),time%60].map(n=>String(n).padStart(2,'0')).join(':');
   guide.firstElementChild.style.transform='rotate('+(Math.atan2(dx,-dz)+yaw)+'rad)';
-  guide.firstElementChild.hidden=!!c[10];
-  guide.querySelector('b').textContent=c[10]?'유골 조각 × '+c[10]:(c[3]?'유골 검병':'전리품')+' · '+Math.round(distance)+'m';
-  guide.lastElementChild.textContent=!c[0]?'쓰러짐':distance<25&&c[3]?'체력 '+Math.ceil(c[3])+' / '+c[4]:'';
+  guide.firstElementChild.style.display=map.target?'inline-block':'none';
+  guide.querySelector('b').textContent=destination?destination.name+' · '+Math.round(distance)+'m':c[10]?'유골 조각 × '+c[10]:(c[3]?'유골 검병':'전리품')+' · '+Math.round(distance)+'m';
+  guide.lastElementChild.textContent=!c[0]?'쓰러짐':Math.hypot(c[5]-p[0],c[7]-p[2])<25&&c[3]?'체력 '+Math.ceil(c[3])+' / '+c[4]:p[3]<600?'지도 눌러 목적지 변경':'';
   hp.classList.toggle('full',c[0]>=100);
   cells.forEach((cell,i)=>cell.style.setProperty('--f',Math.max(0,Math.min(100,c[0]*10-i*100))+'%'));
   const action=c[13]?collect:!gatherButton.disabled?()=>gatherButton.click():!interaction.disabled?()=>interaction.click():null;
@@ -64,7 +114,7 @@ export function mountRegionHud({assets,interaction,economyButton,gatherButton,at
   looted=!!c[10];
   if(message!==last){
    last=message;
-   const label={Saved:'저장했어',Restored:'불러왔어','No compatible save':'불러올 저장이 없어',Gathered:'채집 완료','Trade complete':'거래 완료'}[message];
+   const label={Saved:'저장했어',Restored:'불러왔어','No compatible save':'불러올 저장이 없어',Gathered:'채집 완료','Trade complete':'가방을 갱신했어','Trade rejected':'지금은 할 수 없어'}[message];
    if(label)notice(label);
   }
  }};

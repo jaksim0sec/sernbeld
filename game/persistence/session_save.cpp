@@ -895,7 +895,7 @@ bool Session::restore(const std::string& data) {
             const auto& ledger=candidate.ledger_;unsigned collected=0;
             for(Id id=encounter_actor;id<candidate.scene_.encounter.roster_end();++id){
                 const auto& s=*candidate.enemy_state(id);
-                if(ledger.quantity(id,encounter_bone_item)!=(s.health||s.collected?0u:2u))return false;
+                if(ledger.balance(id)!=0||ledger.quantity(id,encounter_bone_item)!=(s.health||s.collected?0u:2u))return false;
                 if(s.collected)collected+=2;
             }
             if(ledger.quantity(player_id,encounter_bone_item)!=collected)return false;

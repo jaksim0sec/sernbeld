@@ -62,7 +62,7 @@ try{
  await page.locator('#load').click();
  await wait(()=>{const d=document.querySelector('#status').dataset;return +d.canAttack===1&&+d.livePoseParts>5&&+d.actorCount===1;});
  await page.keyboard.press('j');
- await wait(()=>+document.querySelector('#status').dataset.attackAccepted>0);
+ await wait(()=>{const d=document.querySelector('#status').dataset;return +d.attackAccepted>0&&d.playerEquipment==='training_sword'&&+d.playerEquipmentRecords>0;});
  await page.screenshot({path:resolve(build,'authority-region-action.png'),timeout:90000});
  assert.deepEqual(network,[]);assert.deepEqual(errors,[]);
  console.log('PASS offline file:// region v5, source shaders/kit/grounding actual draw, exact grid coverage, save/restore, zero HTTP requests',JSON.stringify(restored));

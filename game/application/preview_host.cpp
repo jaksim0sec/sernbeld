@@ -194,6 +194,18 @@ extern "C" const char* sb_economy(){
   unsigned price=r.owner==sb::player_id?l.quote(c,c.vendor,r.item,false):l.quote(c,r.owner,r.item,true);
   o<<"["<<id<<","<<r.owner<<","<<r.item<<","<<r.quality<<","<<r.quantity<<","<<price<<"]";
  }
+ if(session->scene().encounter.enabled()){
+  sb::Id smith=0;
+  for(const auto& t:session->scene().targets)
+   if(t.identity=="starter-smith-01"&&session->interact(sb::player_id,session->tick(),t.id)){smith=t.id;break;}
+  o<<"],\"smith\":"<<smith<<",\"equipment\":[";comma=false;
+  for(const auto& [id,w]:l.weapons()){
+   const auto price=l.smith_price(id);
+   if(w.owner!=sb::player_id&&(!smith||w.owner!=smith||!price))continue;
+   if(comma)o<<",";comma=true;
+   o<<"["<<id<<","<<std::quoted(w.definition)<<","<<w.slot<<","<<price<<"]";
+  }
+ }
  o<<"]}";economy_buffer=o.str();return economy_buffer.c_str();
 }
 extern "C" const char* sb_player_equipment(){

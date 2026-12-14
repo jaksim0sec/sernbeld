@@ -687,6 +687,17 @@ bool Session::economy_command(Id actor,uint64_t tick,uint32_t revision,unsigned 
   for(const auto& n:c.nodes)if(n.id==target)return with_source_acquisition(wall_ms,[&](Ledger& l){return l.gather(n,tick_,secret_);});
   return false;
  }
+ // Original smith stock and bag actions share the town revision guard.
+ if(op>=4&&op<=7){
+  if(!scene_.encounter.enabled()||!vitals_.alive()||encounter_.player_start||quantity)return false;
+  if(op==4)return !lot&&!price&&open_smith(actor,tick,target);
+  if(op==5)return price&&buy_smith(actor,tick,target,lot,price,
+       "smith."+std::to_string(target)+"."+std::to_string(lot),wall_ms);
+  const auto* w=ledger_.weapon(lot);
+  if(target||price||!w||w->owner!=actor)return false;
+  if(op==6)return !w->slot&&equip_weapon(actor,tick,lot,preferred_weapon_slot(w->definition));
+  return w->slot&&unequip_weapon(actor,tick,w->definition);
+ }
  if(op!=2&&op!=3)return false;
  const auto* recipient=interact(actor,tick,target);if(!recipient)return false;
  if(c.producer(target)&&(target_view(*recipient).mode!=2||ledger_.job(target).start))return false;

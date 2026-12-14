@@ -51,17 +51,22 @@ const kitContent=town&&presentation&&(kitMode==='source'||kitMode==='candidate'|
   document.querySelector('#actions').append(economyButton,gatherButton);
   for(const n of townData.economy.nodes){const marker=new T.Mesh(new T.SphereGeometry(.23,8,6),new T.MeshStandardMaterial({color:n.item===1?0x769a62:0xa98e75}));marker.position.set(n.position[0]/1000,n.position[1]/1000+.23,n.position[2]/1000);scene.add(marker);gatherMarkers.set(n.id,marker);}
  }
+ const bag=outerRegion?(await import('./region-hud.mjs')).renderEquipment:null;
  const itemName=id=>id===7?"유골 조각":townData?.economy.items[id-1]?.name??String(id);
  function refreshEconomy(){
   if(!town)return;const e=host.economy();if(!e)return;
   for(const n of e.nodes)gatherMarkers.get(n[0]).visible=!!n[5];
   gatherButton.disabled=!e.gather;gatherButton.textContent=e.gather?'Gather · '+itemName(e.nodes.find(n=>n[0]===e.gather)[1]):'Gather';
   if(economyPanel.style.display==='none')return;
-  const key=JSON.stringify([e.revision,e.offers]);if(economyPanel.dataset.key===key)return;
+  const key=JSON.stringify([e.revision,e.offers,e.smith]);if(economyPanel.dataset.key===key)return;
   economyPanel.dataset.key=key;economyPanel.replaceChildren();
-  const h=document.createElement('div');h.textContent='Silver '+e.silver+' · Inventory';economyPanel.append(h);
+  const h=document.createElement('div');h.textContent=outerRegion?'가방 · 은화 '+e.silver:'Silver '+e.silver+' · Inventory';economyPanel.append(h);
+  bag?.(economyPanel,e,(op,target,record,price)=>{
+   const ok=host.economyCommand(e.revision,op,target,record,0,price);
+   message=ok?'Trade complete':'Trade rejected';economyPanel.dataset.key='';refreshEconomy();
+  });
   for(const [item,count,min,max,regrow] of e.knowledge??[]){
-   const row=document.createElement('div');row.textContent='Field knowledge · '+itemName(item)+' · '+count+' harvests · yield '+min+'–'+max+' · regrowth '+(regrow/60)+'s';economyPanel.append(row);
+   const row=document.createElement('div');row.textContent=outerRegion?itemName(item)+' · 채집 '+count+'회':'Field knowledge · '+itemName(item)+' · '+count+' harvests · yield '+min+'–'+max+' · regrowth '+(regrow/60)+'s';economyPanel.append(row);
   }
   for(const [id,owner,item,quality,qty] of e.lots){
    const offers=e.offers.filter(o=>o[1]===item&&o[4]&&(owner===1?o[3]>0:o[0]===owner&&o[2]>0));
@@ -69,7 +74,7 @@ const kitContent=town&&presentation&&(kitMode==='source'||kitMode==='candidate'|
    const row=document.createElement('div');row.textContent=itemName(item)+' ×'+qty+' · Q'+quality+' ';
    for(const [npc,,buy,sell] of offers){
     const buying=owner!==1,price=buying?buy:sell,b=document.createElement('button');
-    b.textContent=(buying?'Buy ':'Sell ')+price+' silver';b.onclick=()=>{message=host.economyCommand(e.revision,buying?2:3,npc,id,1,price)?'Trade complete':'Trade rejected';economyPanel.dataset.key='';refreshEconomy();};row.append(b);
+    b.textContent=outerRegion?(buying?'구매 ':'판매 ')+price+' 은화':(buying?'Buy ':'Sell ')+price+' silver';b.onclick=()=>{message=host.economyCommand(e.revision,buying?2:3,npc,id,1,price)?'Trade complete':'Trade rejected';economyPanel.dataset.key='';refreshEconomy();};row.append(b);
    }
    economyPanel.append(row);
   }
@@ -94,7 +99,15 @@ const kitContent=town&&presentation&&(kitMode==='source'||kitMode==='candidate'|
  }
  const interaction=document.createElement('button');interaction.textContent='Interact';interaction.disabled=true;interaction.hidden=!town;document.querySelector('#actions').append(interaction);
  const dialogue=document.createElement('div');dialogue.id='town-dialogue';Object.assign(dialogue.style,{whiteSpace:'pre-line',background:'#17221dee',color:'white',position:'fixed',left:'12px',right:'12px',bottom:'145px',padding:'14px',display:'none'});document.body.append(dialogue);
- dialogue.onclick=()=>dialogue.style.display='none';interaction.onclick=()=>{const result=host.interact(host.nearby());if(result){dialogue.textContent=result;dialogue.style.display='block';}};
+ dialogue.onclick=()=>dialogue.style.display='none';interaction.onclick=()=>{
+  if(outerRegion){
+   const e=host.economy();
+   if(e.smith||e.vendorReach||e.workerReach){
+    if(e.smith)host.economyCommand(e.revision,4,e.smith);
+    economyPanel.style.display='block';economyPanel.dataset.key='';refreshEconomy();return;
+   }
+  }
+  const result=host.interact(host.nearby());if(result){dialogue.textContent=result;dialogue.style.display='block';}};
  const studio=world?await studioModule.openStudioPreview(T,scene,host,{equipment:encounter?{Loader,checked}:null}):null;
  const combat=encounter?await (await import('./encounter-preview.mjs')).openEncounterPreview(T,scene,host,content,checked,outerRegion):null;
  marker.visible=!studio;
@@ -145,7 +158,7 @@ const kitContent=town&&presentation&&(kitMode==='source'||kitMode==='candidate'|
  for(const b of document.querySelectorAll('[data-key]')){b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);padPointers.set(e.pointerId,b.dataset.key);};b.onpointerup=b.onpointercancel=b.onlostpointercapture=e=>padPointers.delete(e.pointerId);}
  document.querySelector('#run').onclick=()=>{sprint=!sprint;document.querySelector('#run').textContent=sprint?'Walk':'Run';};document.querySelector('#jump').onclick=()=>{jump=true;};document.querySelector('#save').onclick=()=>{try{localStorage.setItem(saveKey,host.save());message='Saved';}catch(e){message=String(e);}};document.querySelector('#load').onclick=()=>{try{const restored=host.restore(localStorage.getItem(saveKey)||'');message=restored?'Restored':'No compatible save';if(restored){attackQueued=null;studio?.reset();combat?.resetLiveEvidence();previousSim=null;acc=0;}economyPanel.dataset.key='';refreshEconomy();}catch(e){message=String(e);}};
  const hud=outerRegion?await (await import('./region-hud.mjs')).mountRegionHud({
-  assets:await checked(new URL('hud.json',dir)).then(r=>r.json()),interaction,economyButton,gatherButton,
+  townData,regionTerrain,presentation,host,assets:await checked(new URL('hud.json',dir)).then(r=>r.json()),interaction,economyButton,gatherButton,
   attack:()=>queueAttack('touch'),dodge:requestDodge,run:value=>{sprint=value;},collect:()=>host.encounterCommand(2)
  }):null;
  let last=performance.now(),acc=0,previousSim=null;

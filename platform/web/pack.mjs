@@ -57,7 +57,11 @@ copyFileSync(new URL('content/worlds/encounter-player-pose.mjs',root),new URL('e
 const source=p=>readFileSync(new URL(p,root),'utf8');
 const styles=['seed','tokens','hud','combat-hud'].map(name=>source('styles/'+name+'.css').replace('@import url("./seed.css");','')).join('\n');
 const icons=source('assets/ui-icons.svg').replace('<svg ','<svg style="position:absolute;width:0;height:0" ');
-writeFileSync(new URL('generated/hud.json',out),JSON.stringify({styles,icons}));
-copyFileSync(new URL('platform/web/region-hud.mjs',root),new URL('region-hud.mjs',out));
+const html=source('index.html'),start=html.indexOf('<canvas id="miniMap"'),end=html.indexOf('</button>',start);
+const game=source('src/gameplay/gameplay.part.js'),a=game.indexOf('var Minimap = class {'),b=game.indexOf('var WorldMapPanel = class',a);
+if(start<0||end<=start||a<0||b<=a)throw Error('Source minimap boundary');
+const map=html.slice(start,end).replaceAll('./assets/ui-icons.svg#','#');
+writeFileSync(new URL('generated/hud.json',out),JSON.stringify({styles,icons,map}));
+writeFileSync(new URL('region-hud.mjs',out),source('platform/web/region-hud.mjs').replace('// SOURCE_MINIMAP',()=>game.slice(a,b)));
 copyFileSync(new URL('authority-content/encounter-pose-live/enemy.bin',build),new URL('generated/region-outer/enemy.bin',out));
 console.log('Web preview:',out.pathname);
