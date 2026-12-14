@@ -770,6 +770,35 @@ int main(int argc,char** argv) {
             }
         }
         std::cout<<"PASS live pose predecessor scene migration / historical active action / canonical replay\n";
+        Scene armed_field;const std::string armed_path=path+"../encounter-pose-live-equipped/";
+        std::ifstream af(armed_path+"scene.txt"),ag(armed_path+"world.glb",std::ios::binary);
+        CHECK(read_scene(af,armed_field)&&validate_glb(ag,armed_field.asset_bytes));
+        CHECK(armed_field.content!=field.content&&armed_field.live_pose_fixture_weapon=="training_sword"&&armed_field.previous_content.empty()&&armed_field.live_pose_legacy.empty()&&armed_field.live_pose_previous.empty());
+        Session armed(armed_field,42,91),armed_copy(armed_field,0,0);
+        const auto* sword=armed.ledger().equipped_weapon(player_id,1);
+        CHECK(sword&&sword->definition=="training_sword"&&sword->id);
+        const auto record=sword->id;const auto weapon=armed.current_weapon();
+        CHECK(weapon.bound&&weapon.record==record&&weapon.power==sword->power&&weapon.reach==sword->reach);
+        const auto initial_armed=armed.save();CHECK(armed_copy.restore(initial_armed)&&armed_copy.save()==initial_armed);
+        CHECK(!armed.restore(live.save())&&armed.save()==initial_armed);
+        CHECK(!live.restore(initial_armed));
+        bool admitted=false;
+        for(unsigned i=0;i<1200&&!admitted;++i){
+            admitted=armed.encounter_command(player_id,armed.tick(),encounter_actor,1);
+            if(admitted)break;
+            const auto* p=armed.find(player_id);const auto* e=armed.encounter_enemy();
+            const double dx=e->x-p->x,dz=p->z-e->z,len=std::hypot(dx,dz);
+            const auto axis=[&](double v){return len>0?std::int32_t(std::lround(v/len*1000)):0;};
+            CHECK(armed.step({player_id,armed.tick(),len>1600?axis(dx):0,len>1600?axis(dz):0,false})==Result::accepted);
+        }
+        CHECK(admitted&&armed.encounter().player_start&&armed.encounter().weapon.record==record);
+        CHECK(armed_copy.restore(armed.save())&&armed_copy.save()==armed.save());
+        for(unsigned i=0;i<44;++i){
+            CHECK(armed.step({player_id,armed.tick(),0,0,false})==Result::accepted);
+            CHECK(armed_copy.step({player_id,armed_copy.tick(),0,0,false})==Result::accepted&&armed_copy.save()==armed.save());
+        }
+        CHECK(armed.ledger().equipped_weapon(player_id,1)&&armed.ledger().equipped_weapon(player_id,1)->id==record);
+        std::cout<<"PASS equipped live pose actual ledger ownership / action admission / exact replay / separate scene identity\n";
     }
     // Source-world T5.2 end-to-end. Only movement and validated skill/
     // collection commands drive the encounter; no test teleport, raw damage,

@@ -163,6 +163,7 @@ jobs:
           grep -F 'PASS live Session evaluated rigid pose / render matrices / canonical replay' native/shared-runtime/build/authority-native.txt
           grep -F 'PASS original live mesh matrices / independent per-foot terrain solver / unchanged flat pose' native/shared-runtime/build/authority-native.txt
           grep -F 'PASS live pose predecessor scene migration / historical active action / canonical replay' native/shared-runtime/build/authority-native.txt
+          grep -F 'PASS equipped live pose actual ledger ownership / action admission / exact replay / separate scene identity' native/shared-runtime/build/authority-native.txt
           grep -F 'PASS original multi-actor encounter / independent defeat / two canonical rewards / replay' native/shared-runtime/build/authority-native.txt
           grep -F 'PASS source dodge resource / motion / immunity / exact replay' native/shared-runtime/build/authority-native.txt
           grep -F 'PASS source reaction priority / protected cast / blast refund / lock and replay' native/shared-runtime/build/authority-native.txt
@@ -219,6 +220,17 @@ jobs:
         run: |
           SB_BROWSER_PREFIX="$RUNNER_TEMP/sb-browser" node platform/web/pack-single-region.mjs
           SB_BROWSER_PREFIX="$RUNNER_TEMP/sb-browser" node tests/shared-runtime/region-single-html.mjs
+      - name: Verified offline equipped live encounter HTML
+        if: ${{ !cancelled() && steps.packed-preview.outcome == 'success' && steps.browser-tools.outcome == 'success' }}
+        run: |
+          SB_BROWSER_PREFIX="$RUNNER_TEMP/sb-browser" node platform/web/pack-single-region.mjs --equipped-encounter
+          SB_BROWSER_PREFIX="$RUNNER_TEMP/sb-browser" node tests/shared-runtime/encounter-single-html.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sernbeld-equipped-live-encounter-html
+          path: native/shared-runtime/build/authority-single-html/sernbeld-equipped-live-encounter.html
+          if-no-files-found: error
+          retention-days: 30
       - uses: actions/upload-artifact@v4
         with:
           name: sernbeld-region-v5-html
@@ -241,6 +253,8 @@ jobs:
             native/shared-runtime/build/authority-region-outer.png
             native/shared-runtime/build/authority-single-region.png
             native/shared-runtime/build/authority-encounter.png
+            native/shared-runtime/build/authority-single-equipped-start.png
+            native/shared-runtime/build/authority-single-equipped-action.png
       - uses: actions/upload-artifact@v4
         if: always()
         with:

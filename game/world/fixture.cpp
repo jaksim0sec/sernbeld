@@ -431,6 +431,14 @@ bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
                                 for(auto& v:part.local)if(!(in>>v)||!std::isfinite(v)||std::abs(v)>10)return fail(__LINE__);
                                 if(std::abs(part.local[3])+std::abs(part.local[7])+std::abs(part.local[11])>1e-8||std::abs(part.local[15]-1)>1e-8)return fail(__LINE__);
                             }
+                            in>>std::ws;const auto model_pos=in.tellg();std::string model_tag;
+                            if(!(in>>model_tag))return fail(__LINE__);
+                            if(model_tag=="SBPOSEGEAR1"){
+                                if(extension!="SBPOSELIVE2"||!(in>>s.live_pose_fixture_weapon)||s.live_pose_fixture_weapon!="training_sword")return fail(__LINE__);
+                                // Equipment changes the initial canonical state. Never
+                                // import an unarmed predecessor into this isolated trial.
+                                s.previous_content.clear();s.live_pose_legacy.clear();s.live_pose_previous.clear();
+                            }else{in.clear();in.seekg(model_pos);if(!in)return fail(__LINE__);}
                             auto model=std::make_shared<EncounterPoseModel>();if(!read_encounter_pose_model(in,*model))return fail(__LINE__);
                             e.live_pose_model=std::move(model);
                         }

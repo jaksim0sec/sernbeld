@@ -15,6 +15,15 @@ bool in_range(std::int32_t v,std::int32_t limit) {return v>=-limit&&v<=limit;}
 Session::Session(Scene scene,std::uint64_t seed,std::uint64_t secret)
     :scene_(std::move(scene)),seed_(seed),secret_(secret) {
     scene_.economy.register_primary();ledger_=Ledger(scene_.economy);
+    if(!scene_.live_pose_fixture_weapon.empty()){
+        // The isolated original training item is a real owned durable record,
+        // not a visual-only item or a production inventory grant.
+        DurableWeapon w;w.owner=player_id;
+        if(!scene_.encounter.live_pose_model||scene_.live_pose_fixture_weapon!="training_sword"||
+           !source_training_baseline(scene_.live_pose_fixture_weapon,w))throw std::logic_error("Invalid live pose equipment fixture");
+        const auto record=ledger_.register_weapon(w);
+        if(!record||!ledger_.equip_weapon(player_id,record,preferred_weapon_slot(w.definition)))throw std::logic_error("Live pose fixture equipment registration failed");
+    }
     movement_.x=std::int64_t(scene_.spawn_x)*1000;movement_.z=std::int64_t(scene_.spawn_z)*1000;
     const double spawn_y=terrain_at(scene_,scene_.spawn_x/1000.,scene_.spawn_z/1000.).height;
     movement_.y=std::llround(spawn_y*micro);

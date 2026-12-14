@@ -50,6 +50,8 @@ struct Scene {
     std::string previous_content;
     // Additional explicitly registered ancestors of the live-pose preview.
     std::string live_pose_legacy,live_pose_previous;
+    // Explicit isolated equipped live-pose evaluation, never a world grant.
+    std::string live_pose_fixture_weapon;
     std::vector<SurfacePatch> patches;
     MeshCollision mesh;
     std::int32_t spawn_x=0,spawn_z=6000;

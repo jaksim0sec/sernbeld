@@ -7,6 +7,7 @@ import {applyGestureTargets,captureGesturePose,blendGesturePose} from '../../src
 import {groundLegDistance,solveGroundHinge} from '../../src/entities/character/studio-integration.js';
 import {mountWeapon,guideSurfacePole,gaitPhaseStep} from '../../src/entities/character/avatar-motion.js';
 import {serneldWeaponAssets} from '../../src/core/serneld-content.js';
+import {createTrainingDefinitions} from '../../src/entities/character/training-weapons.js';
 import {motionContactWindow} from '../../src/core/combat-actions.js';
 import {createCombatResolver,createCombatHealth} from '../../src/core/combat-resolver.js';
 const root=new URL('../../',import.meta.url),out=new URL('native/shared-runtime/build/authority-content/encounter/',root);
@@ -474,6 +475,19 @@ console.log('PASS source skeletal rigid-mesh pose export',entries.length,frames,
  writeFileSync(new URL('world.glb',liveOut),readFileSync(new URL('world.glb',fullOut)));
  writeFileSync(new URL('enemy.bin',liveOut),fullBytes);
  writeFileSync(new URL('enemy.json',liveOut),JSON.stringify({source,weapon,frames:poseFrames,sha256:hash(fullBytes),sceneIdentity:liveIdentity,liveParts:bindings.length}));
+ // Separate opt-in training evaluation. The source item is registered by
+ // Session's trusted fixture initializer and saved as actual ledger state.
+ const def=createTrainingDefinitions().training_sword,sourceEquipment={definition:'training_sword',asset:def.asset,assetSha256:hash(read('assets/models/weapons/'+def.asset)),scope:'isolated-training-evaluation'};
+ const equippedMeta={...liveMeta,sourceFixtureEquipment:sourceEquipment,acceptsUnarmedPredecessors:false};
+ const equippedIdentity=hash(JSON.stringify(equippedMeta)),equippedOut=new URL('../encounter-pose-live-equipped/',out);
+ mkdirSync(equippedOut,{recursive:true});
+ assert(liveScene.includes('\nSBPOSEMODEL1 '));
+ const equippedScene=liveScene.replace(liveIdentity,equippedIdentity).replace('\nSBPOSEMODEL1 ','\nSBPOSEGEAR1 training_sword\nSBPOSEMODEL1 ');
+ writeFileSync(new URL('scene.txt',equippedOut),equippedScene);
+ writeFileSync(new URL('scene.json',equippedOut),JSON.stringify({...equippedMeta,identity:equippedIdentity},null,2));
+ writeFileSync(new URL('world.glb',equippedOut),readFileSync(new URL('world.glb',liveOut)));
+ writeFileSync(new URL('enemy.bin',equippedOut),fullBytes);
+ writeFileSync(new URL('enemy.json',equippedOut),JSON.stringify({source,weapon,frames:poseFrames,sha256:hash(fullBytes),sceneIdentity:equippedIdentity,liveParts:bindings.length}));
  const fullOracle=[];
  for(const [x,z] of [[0,0],[.3,.4],[-.3,.4],[0,.8],[.6,0],[-.6,0],[0,2]]){
   const entities=[{id:1,region:'fixture'},{id:2,region:'fixture'}];

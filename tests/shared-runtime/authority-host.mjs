@@ -46,6 +46,14 @@ console.log('PASS WASM preview command/state/save bridge');
   assert.deepEqual(trial.playerEquipment(),[[1,0,'training_wand',true]]);trial.close();
   console.log('PASS read-only explicit wand fixture equipment and save preservation');
  }
+ {
+  const content=new URL('encounter-pose-live-equipped/',dir),asset=readFileSync(new URL('world.glb',content)),text=readFileSync(new URL('scene.txt',content),'utf8');
+  const trial=await openAuthority(factory,text,asset,{secret:[91,0]});
+  const rows=trial.playerEquipment(),saved=trial.save();assert.equal(rows.length,1);
+  assert.equal(rows[0][0],1);assert(rows[0][1]>0);assert.equal(rows[0][2],'training_sword');assert.equal(rows[0][3],false);
+  assert(saved.includes('SBWEAPONS1 '));assert(trial.restore(saved));assert.equal(trial.save(),saved);assert.deepEqual(trial.playerEquipment(),rows);
+  trial.close();console.log('PASS actual WASM equipped live pose source-owned record and canonical reload');
+ }
  // Exercise the same sb_open memory stream used by the real browser and JNI.
  // A native ifstream-only scene test did not catch the missing seek contract.
  let sampledCheckpoint=null;

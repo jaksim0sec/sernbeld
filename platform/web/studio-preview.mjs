@@ -24,7 +24,7 @@ async function openPlayerEquipment(T,actor,host,{Loader,checked}){
  const load=async url=>new Promise((resolve,reject)=>checked(url).then(r=>r.arrayBuffer()).then(bytes=>new Loader().parse(bytes,'',resolve,reject),reject));
  const training=createTrainingPresentation(T,load),serneld=createTrainingPresentation(T,load,serneldWeaponAssets);
  const material=new T.MeshBasicMaterial({visible:false});
- const slots=new Map();let key=null,generation=0,draws=0,changes=0,error=null,pending=Promise.resolve(),disposed=false;
+ const slots=new Map();let key=null,generation=0,draws=0,changes=0,activeDraws=0,activeChanges=0,error=null,pending=Promise.resolve(),disposed=false;
  const remove=entry=>{entry.dissolve?.dispose?.();entry.root.removeFromParent();entry.root.geometry.dispose();};
  const sync=()=>{
   if(disposed)return pending;
@@ -42,11 +42,12 @@ async function openPlayerEquipment(T,actor,host,{Loader,checked}){
    if(!await root.userData.assetReady){root.geometry.dispose();throw Error('Approved equipped GLB unavailable '+id);}
    if(disposed||epoch!==generation){root.geometry.dispose();return;}
    mountWeapon(T,actor,side,root);actor.B['hand_'+side].add(root);
-   const entry={root,id,record,fixture,model,carry:createCarryPresentation(),dissolve:createWeaponDissolve(T,root),last:null};
-   root.traverse(o=>{if(o===root||!o.isMesh)return;o.onAfterRender=()=>{
-    draws++;const m=o.matrixWorld.elements;
-    if(entry.last&&m.some((v,i)=>Math.abs(v-entry.last[i])>1e-6))changes++;
-    entry.last=Array.from(m);
+   const entry={root,id,record,fixture,model,carry:createCarryPresentation(),dissolve:createWeaponDissolve(T,root),active:false};
+   root.traverse(o=>{if(o===root||!o.isMesh)return;let last=null;o.onAfterRender=()=>{
+    draws++;if(entry.active)activeDraws++;
+    const m=o.matrixWorld.elements;
+    if(last&&m.some((v,i)=>Math.abs(v-last[i])>1e-6)){changes++;if(entry.active)activeChanges++;}
+    last=Array.from(m);
    };});
    slots.set(side,entry);
   })).catch(e=>{if(epoch===generation)error=e;});
@@ -56,11 +57,12 @@ async function openPlayerEquipment(T,actor,host,{Loader,checked}){
  const pivot=id=>new T.Vector3(...actor.data.bones.find(b=>b.id===id).pivot).multiplyScalar(actor.units/1428).add(actor.model.position);
  const chest=pivot('upper_arm_left').add(pivot('upper_arm_right')).multiplyScalar(.5);
  return {sync,flags:()=>Object.fromEntries([...slots].map(([side])=>[side,true])),
-  get ids(){return [...slots.values()].map(e=>e.id).sort().join(',');},get draws(){return draws;},get changes(){return changes;},get error(){return error;},
+  get ids(){return [...slots.values()].map(e=>e.id).sort().join(',');},get draws(){return draws;},get changes(){return changes;},get records(){return [...slots.values()].map(e=>e.record).join(',');},get activeDraws(){return activeDraws;},get activeChanges(){return activeChanges;},get error(){return error;},
   update(state,dt,swing){
    if(error)throw error;
    const speed=Math.hypot(state[5],state[7]),activity=state[12]?'climb':state[10]?'swim':state[11]?'both_hands':null;
    for(const [side,e] of slots){
+    e.active=!!swing&&!activity;
     const f=e.carry.update(dt,activity,speed,7.5);e.dissolve.set(f.visible);
     if(activity)continue;
     if(!swing)applyWeaponCarry(T,actor,e.model,f,{side,spine:side==='right'||!slots.has('right')});

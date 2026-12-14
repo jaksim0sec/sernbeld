@@ -1,9 +1,10 @@
-// Offline evaluation transport for the exact CI-packed region v5.
+// Offline evaluation transport for the exact CI-packed region or equipped live encounter.
 import {readFileSync,writeFileSync,mkdirSync,readdirSync} from 'node:fs';
 import {resolve,relative,dirname,extname,sep} from 'node:path';
 import {createRequire} from 'node:module';
 import {createHash} from 'node:crypto';
 import {gzipSync,gunzipSync} from 'node:zlib';
+const equipped=process.argv.includes('--equipped-encounter');
 const root=resolve('native/shared-runtime/build/authority-preview-web'),out=resolve(root,'../authority-single-html');
 const require=createRequire(resolve(process.env.SB_BROWSER_PREFIX,'package.json')),{build}=require('esbuild'),origin='https://sernbeld-offline.invalid/';
 const sha=b=>createHash('sha256').update(b).digest('hex'),assets={};
@@ -14,15 +15,20 @@ const add=p=>{
  assets[p]=[+compressed,mime[extname(p)]??'application/octet-stream',bytes.toString('base64'),raw.length,sha(raw)];
 };
 function walk(p){for(const e of readdirSync(resolve(root,p),{withFileTypes:true})){const key=p+'/'+e.name;if(e.isDirectory())walk(key);else add(key);}}
-for(const p of ['assets','generated/region-outer','generated/region/roads','generated/town-kit','generated/world-presentation'])walk(p);
-for(const p of ['generated/authority_preview.wasm','generated/three-gltf.part.js','generated/town/interior.json','generated/town/world.glb','generated/town/smithy-grounding.json','src/gameplay/gameplay.part.js','src/render/world-render.part.js','src/world/region.part.js','src/world/town-v14.js'])add(p);
+if(equipped){
+ for(const p of ['assets/models/characters','assets/models/clothing','assets/models/weapons','generated/encounter-pose-live-equipped'])walk(p);
+ for(const p of ['generated/authority_preview.wasm','generated/three-gltf.part.js','src/gameplay/gameplay.part.js'])add(p);
+}else{
+ for(const p of ['assets','generated/region-outer','generated/region/roads','generated/town-kit','generated/world-presentation'])walk(p);
+ for(const p of ['generated/authority_preview.wasm','generated/three-gltf.part.js','generated/town/interior.json','generated/town/world.glb','generated/town/smithy-grounding.json','src/gameplay/gameplay.part.js','src/render/world-render.part.js','src/world/region.part.js','src/world/town-v14.js'])add(p);
+}
 const result=await build({absWorkingDir:root,entryPoints:['preview.mjs'],bundle:true,write:false,format:'esm',platform:'browser',target:'es2022',external:['node:*','module','fs','path','url','crypto','worker_threads'],plugins:[{name:'offline-region-assets',setup(b){
  b.onLoad({filter:/\.(?:mjs|js)$/},args=>{
   const p=relative(root,args.path).split(sep).join('/');if(p.startsWith('../'))throw Error('External module '+args.path);
   let js=readFileSync(args.path,'utf8').replace(/\bimport\.meta\.url\b/g,JSON.stringify(origin+p));
   const replace=(a,v)=>{if(!js.includes(a))throw Error('Offline adapter boundary '+p+': '+a);js=js.replace(a,v);};
   if(p==='preview.mjs'){
-   replace("mode=new URL(location.href).searchParams.get('scene')","mode='region'");
+   replace("mode=new URL(location.href).searchParams.get('scene')",equipped?"mode='encounter-pose-live-equipped'":"mode='region'");
    replace("const kitMode=new URL(location.href).searchParams.get('kit');","const kitMode='source';");
    const a="document.querySelector('#scene-switch').textContent=wand?",i=js.indexOf(a),end=js.indexOf(';',i);if(i<0||end<0)throw Error('Preview switch boundary');
    js=js.slice(0,i)+"document.querySelector('#scene-switch').textContent='Reset world';document.querySelector('#scene-switch').href='#';document.querySelector('#scene-switch').onclick=e=>{e.preventDefault();location.reload();};"+js.slice(end+1);
@@ -52,5 +58,5 @@ const marker='<script type="module" src="preview.mjs"></script>',html=readFileSy
 const revision=process.env.GITHUB_SHA??'local';if(!/^(?:[a-f0-9]{40}|local)$/.test(revision))throw Error('Revision');
 const js=result.outputFiles[0].text.replace(/<\/script/gi,'<\\/script'),payload=JSON.stringify(assets).replace(/</g,'\\u003c');
 const output=html.replace(marker,()=>'<script id="sb-assets" type="application/json">'+payload+'</script><script id="sb-region-module" type="text/plain">'+js+'</script><script>('+boot.toString()+')();</script>');
-mkdirSync(out,{recursive:true});const file=resolve(out,'sernbeld-region-v5.html');writeFileSync(file,output);
-console.log('PORTABLE_REGION',JSON.stringify({revision,bytes:Buffer.byteLength(output),sha256:sha(output),assets:Object.keys(assets).length,wasmSha256:assets['generated/authority_preview.wasm'][4]}));
+mkdirSync(out,{recursive:true});const file=resolve(out,equipped?'sernbeld-equipped-live-encounter.html':'sernbeld-region-v5.html');writeFileSync(file,output);
+console.log(equipped?'PORTABLE_EQUIPPED_ENCOUNTER':'PORTABLE_REGION',JSON.stringify({revision,bytes:Buffer.byteLength(output),sha256:sha(output),assets:Object.keys(assets).length,wasmSha256:assets['generated/authority_preview.wasm'][4]}));
