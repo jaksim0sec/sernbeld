@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T5.2: owner rejected playable preview; restore missing source player equipped-item presentation and actual attachment/carry/action coupling in bounded preview without placeholder or fake loadout; preserve existing T5.6 integration allocation. Verify exact standalone delivered artifact with real rendered input-to-result and visible equipped item before renewed owner handoff; preserve enemy oracle, T5.1/T2/rig/old saves/all gates, no M6."
+  "next": "SHARED-001/T5.2: verify Web player-equipment ABI/source GLB candidate in actual Native/WASM and Chromium; fix real failures. Restore legitimately equipped live-pose evaluation route and original motion coupling, Android parity and exact standalone rendered evaluation. No fake ownership, no premature owner handoff; preserve T5.1/T2/rig/old saves/all gates; no M6."
 }

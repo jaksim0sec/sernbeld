@@ -42,6 +42,7 @@ cpSync(new URL('src/',root),new URL('src/',out),{recursive:true});
 // Keep ES modules loadable by the preview's HTTP server; assets remain raw gzip bytes.
 const copyAsset=p=>{const dest=new URL(p,out);mkdirSync(new URL('.',dest),{recursive:true});copyFileSync(new URL(p,root),dest);};
 for(const p of ['assets/models/characters/studio-v1.json.gz','assets/models/characters/studio-v1.lod.json.gz','assets/models/clothing/runtime-bindings-v1.json.gz','assets/models/clothing/pants-v1/pants_male.json.gz','assets/models/clothing/pants-v1/pants_female.json.gz'])copyAsset(p);
+for(const f of ['training_sword_v2.glb','training_greatsword_v3.glb','training_bow_v3.glb','training_staff_v3.glb','skeleton_soldier_sword.glb','skeleton_archer_bow.glb','skeleton_mage_staff.glb','skeleton_king_open_grimoire.glb'])copyAsset('assets/models/weapons/'+f);
 for(const family of ['wood','stone','plaster','tile','cloth','iron','brass','glass'])copyAsset('assets/textures/architecture/broken-color-v1/'+family+'.png');
 for(const body of ['male','female']){
  const base='assets/models/clothing/shirt-v1/'+body+'/';

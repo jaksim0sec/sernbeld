@@ -31,6 +31,8 @@ const double* sb_targets(void);
 uint32_t sb_nearby(void);
 const char* sb_interact(uint32_t actor,uint32_t tick,uint32_t id);
 const char* sb_economy(void);
+// Read-only equipped records; explicit legacy fixture is labeled, never an owned item.
+const char* sb_player_equipment(void);
 int sb_economy_command(uint32_t actor,uint32_t tick,uint32_t revision,uint32_t op,uint32_t target,uint32_t lot,uint32_t quantity,uint32_t price);
 // HP, MP, momentum, enemy HP/max, xyz, player/enemy phase (-1 idle), loot, allowed thrust/paid thrust/collect, paid mana.
 const double* sb_encounter(void);

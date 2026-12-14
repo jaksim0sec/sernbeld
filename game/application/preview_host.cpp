@@ -6,6 +6,7 @@
 #include <cmath>
 #include <memory>
 #include <sstream>
+#include <iomanip>
 #include <streambuf>
 #include <chrono>
 namespace {
@@ -194,6 +195,23 @@ extern "C" const char* sb_economy(){
   o<<"["<<id<<","<<r.owner<<","<<r.item<<","<<r.quality<<","<<r.quantity<<","<<price<<"]";
  }
  o<<"]}";economy_buffer=o.str();return economy_buffer.c_str();
+}
+extern "C" const char* sb_player_equipment(){
+ if(!session)return nullptr;
+ static std::string result;std::ostringstream out;out<<"[";bool comma=false;
+ const auto& ledger=session->ledger();
+ for(unsigned slot=1;slot<=2;++slot){
+  const auto* w=ledger.equipped_weapon(sb::player_id,slot);
+  if(!w||w->wear>=100)continue;
+  if(comma)out<<",";comma=true;
+  out<<"["<<slot<<","<<w->id<<","<<std::quoted(w->definition)<<",false]";
+ }
+ // Only the pre-existing immutable wand lab profile has compatibility gear.
+ // In particular an unarmed live-pose scene must not acquire a display-only item.
+ if(ledger.weapons().empty()&&session->scene().encounter.enabled()&&
+    session->scene().encounter.equipment==sb::training_wand_profile)
+  out<<"[1,0,\"training_wand\",true]";
+ out<<"]";result=out.str();return result.c_str();
 }
 extern "C" int sb_economy_command(uint32_t actor,uint32_t tick,uint32_t revision,uint32_t op,uint32_t target,uint32_t lot,uint32_t quantity,uint32_t price){
  return session&&session->economy_command(actor,tick,revision,op,target,lot,quantity,price,acquisition_wall_ms());

@@ -517,6 +517,10 @@ page.on('pageerror',e=>errors.push(e.message));
   await page.goto('http://127.0.0.1:'+server.address().port+'/?scene=encounter-wand');
   await wait(()=>document.querySelector('#status').dataset.ready==='true');
   await wait(()=>Number(document.querySelector('#status').dataset.actorCount)===2);
+  await wait(()=>document.querySelector('#status').dataset.playerEquipment==='training_wand'&&+document.querySelector('#status').dataset.playerEquipmentDraws>0);
+  await page.keyboard.down('w');await page.waitForTimeout(250);await page.keyboard.up('w');
+  await wait(()=>+document.querySelector('#status').dataset.playerEquipmentChanges>0);
+  console.log('PASS Chromium actual equipped source GLB draw and moving hand matrices');
   for(const [id,label,tag] of [[2,'Nova (25 MP)','SBAIM4 '],[3,'Thunder (25 MP)','SBAIM3 ']]){
    for(let i=0;i<65;i++){
     const p=await state();if(p.canMana)break;

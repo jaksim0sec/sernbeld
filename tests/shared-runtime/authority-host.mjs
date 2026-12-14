@@ -33,9 +33,19 @@ const p=host.state();assert(p[2]<3&&p[2]>=1.62);assert(Math.abs(p[1]-.316)<1e-6)
 const save=host.save();host.step(-1,0);assert.notDeepEqual(host.state(),p);
 assert(host.restore(save));assert.deepEqual(host.state(),p);assert(!host.restore(save+'junk'));
 assert.throws(()=>host.step(2,0));assert.deepEqual(host.state(),p);
+assert.deepEqual(host.playerEquipment(),[]);assert.equal(host.save(),save,'Equipment view changed save');
 host.close();assert.throws(()=>host.state());
 console.log('PASS WASM preview command/state/save bridge');
 
+ // Existing explicit compatibility equipment is not an owned durable record.
+ {
+  const content=new URL('encounter-wand/',dir),asset=readFileSync(new URL('world.glb',content)),text=readFileSync(new URL('scene.txt',content),'utf8');
+  const trial=await openAuthority(factory,text,asset,{secret:[91,0]}),saved=trial.save();
+  assert.deepEqual(trial.playerEquipment(),[[1,0,'training_wand',true]]);
+  assert.equal(trial.save(),saved);assert(trial.restore(saved));
+  assert.deepEqual(trial.playerEquipment(),[[1,0,'training_wand',true]]);trial.close();
+  console.log('PASS read-only explicit wand fixture equipment and save preservation');
+ }
  // Exercise the same sb_open memory stream used by the real browser and JNI.
  // A native ifstream-only scene test did not catch the missing seek contract.
  let sampledCheckpoint=null;
@@ -43,6 +53,7 @@ console.log('PASS WASM preview command/state/save bridge');
   const content=new URL(mode+'/',dir),asset=readFileSync(new URL('world.glb',content)),text=readFileSync(new URL('scene.txt',content),'utf8');
   const trial=await openAuthority(factory,text,asset,{secret:[91,0]});
   assert.equal(trial.encounterRoster().length,1);
+  assert.deepEqual(trial.playerEquipment(),[],'Unarmed pose fixture must not invent equipment');
   assert.equal(trial.encounterPoseSupport(),0);
   if(mode==='encounter-pose-live'){const matrices=trial.encounterLivePose();assert(matrices?.[0]>5&&matrices.every(Number.isFinite));}
   for(let i=0;i<1200&&trial.encounter()[9]<0;i++){
