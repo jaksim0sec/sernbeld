@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T5.2: verify latest integrated CI plus 49194592340 and 49194270046; inspect actual active Chromium/GLES draws and predecessor replay; fix demonstrated failures, retain Maven retry as non-waiving infrastructure mitigation. Confirm final direct original/terrain render oracle, canonical restore and user-visible access; no fixed pose substitution, T5.1/T2/rig/old saves/all gates preserved, no M6."
+  "next": "SHARED-001/T5.2: owner evaluation of verified 372a411 live-pose preview (CI 49194794884; Web artifact 16711373111, Android APK 16710017558); assess original-relative entry/turn continuity, terrain footing and reload. Preserve validated baseline, correct demonstrated defects, verify remaining original admission/pursuit and T5.2 gates before advancing. T5.1/T2/rig/old saves/all gates preserved; no M6."
 }
