@@ -564,5 +564,17 @@ page.on('pageerror',e=>errors.push(e.message));
   await page.getByRole('button',{name:'Load',exact:true}).click();
   await wait(()=>document.querySelector('#status').dataset.message==='Restored');
   console.log('PASS Chromium source full-body pose scene / independent save restore');
+  await page.goto('http://127.0.0.1:'+server.address().port+'/?scene=encounter-pose-live');
+  await page.waitForFunction(()=>['true','false'].includes(document.querySelector('#status').dataset.ready),{},{timeout:90000});
+  assert.equal(await status.getAttribute('data-ready'),'true',await status.textContent());
+  await wait(()=>+document.querySelector('#status').dataset.livePoseParts>5&&document.querySelector('#status').dataset.livePoseParts===document.querySelector('#status').dataset.enemyMeshes);
+  await page.getByRole('button',{name:'Save',exact:true}).click();
+  const liveSave=await page.evaluate(()=>localStorage.getItem('sernbeld.authority.preview.v1.encounter-pose-live.v1'));
+  const liveMeta=JSON.parse(readFileSync(resolve(root,'generated/encounter-pose-live/scene.json'),'utf8'));
+  assert(liveSave?.startsWith('SBSAVE6 '+liveMeta.identity+' '));
+  await page.getByRole('button',{name:'Load',exact:true}).click();
+  await wait(()=>document.querySelector('#status').dataset.message==='Restored');
+  assert.equal(errors.length,0,errors.join('\n'));
+  console.log('PASS Chromium source live pose matrices / independent save restore');
   assert.equal(regionFailures.length,0,regionFailures.join('\n'));
 }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}

@@ -215,8 +215,16 @@ extern "C" const double* sb_encounter_roster(){
  }
  return out;
 }
+extern "C" const double* sb_encounter_live_pose(){
+    if(!session)return nullptr;const auto pose=session->encounter_live_pose();if(!pose)return nullptr;
+    const auto& parts=session->scene().encounter.live_pose_parts;
+    static double out[2+128*16];out[0]=parts.size();out[1]=session->encounter_live_yaw();
+    for(unsigned i=0;i<parts.size();++i){const auto m=sb::encounter_part_matrix(*pose,parts[i]);for(unsigned j=0;j<16;++j)out[2+i*16+j]=m[j];}
+    return out;
+}
 extern "C" double sb_encounter_pose_support(){
  if(!session||session->scene().encounter.pose_support.empty())return 0;
+ if(session->encounter_live_pose())return 0; // evaluated pelvis includes terrain response
  const auto& s=session->encounter();const auto* e=session->encounter_enemy();
  if(!e||!s.enemy_start||!s.has_pose_heading())return 0;
  return sb::encounter_pose_support(session->scene(),{e->x/1000.,e->y/1000.,e->z/1000.},

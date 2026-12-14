@@ -38,11 +38,12 @@ console.log('PASS WASM preview command/state/save bridge');
 
  // Exercise the same sb_open memory stream used by the real browser and JNI.
  // A native ifstream-only scene test did not catch the missing seek contract.
- for(const mode of ['encounter-pose','encounter-pose-full']){
+ for(const mode of ['encounter-pose','encounter-pose-full','encounter-pose-live']){
   const content=new URL(mode+'/',dir),asset=readFileSync(new URL('world.glb',content)),text=readFileSync(new URL('scene.txt',content),'utf8');
   const trial=await openAuthority(factory,text,asset,{secret:[91,0]});
   assert.equal(trial.encounterRoster().length,1);
   assert.equal(trial.encounterPoseSupport(),0);
+  if(mode==='encounter-pose-live'){const matrices=trial.encounterLivePose();assert(matrices?.[0]>5&&matrices.every(Number.isFinite));}
   for(let i=0;i<1200&&trial.encounter()[9]<0;i++){
    const p=trial.state(),e=trial.encounter(),dx=e[5]-p[0],dz=p[2]-e[7],len=Math.hypot(dx,dz);
    trial.step(len>1.1?dx/len:0,len>1.1?dz/len:0);
@@ -53,8 +54,9 @@ console.log('PASS WASM preview command/state/save bridge');
   const checkpoint=trial.save(),support=trial.encounterPoseSupport(),heading=trial.encounterPoseHeading();
   assert(Number.isFinite(support)&&Math.abs(support)<=.185&&heading?.length===2);
   if(mode==='encounter-pose')assert.equal(support,0);
-  const run=()=>{const rows=[];for(let i=0;i<32;i++){trial.step(0,0);rows.push([trial.save(),trial.encounterPoseSupport()]);}return rows;};
-  const expected=run();assert(trial.restore(checkpoint));assert.equal(trial.save(),checkpoint);
+  const run=()=>{const rows=[];for(let i=0;i<32;i++){trial.step(0,0);rows.push([trial.save(),trial.encounterPoseSupport(),trial.encounterLivePose()]);}return rows;};
+  const matrices=trial.encounterLivePose();if(mode==='encounter-pose-live')assert(matrices?.[0]>5&&matrices.every(Number.isFinite));
+  const expected=run();assert(trial.restore(checkpoint));assert.deepEqual(trial.encounterLivePose(),matrices);assert.equal(trial.save(),checkpoint);
   assert.equal(trial.encounterPoseSupport(),support);assert.deepEqual(trial.encounterPoseHeading(),heading);assert.deepEqual(run(),expected);
   if(mode==='encounter-pose-full'){
    const meta=JSON.parse(readFileSync(new URL('scene.json',content),'utf8'));
