@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {createStudioGeometry,assembleStudioAsset,controls,applyFeatureAdjustments} from '../src/entities/character/studio-geometry.js';
 import {createStudioModel} from '../src/entities/character/studio-model.js';
+import {studioHead} from '../src/entities/character/hair/geometry.js';
 import {normalizeStudioCharacter,resolveNpcAppearance,facePresetValues,FACE_KEYS,normalizeFeatureAdjustments,resolveFeatureAdjustments,DEFAULT_FEATURE_ADJUSTMENTS} from '../src/entities/character/appearance.js';
 import {calculateFemalePose} from '../src/entities/character/female-base.js';
 import {animatePlayer,armTargets,solveArm,gripFrame,fitSurfaceReachOffset} from '../src/entities/character/avatar-motion.js';
@@ -83,6 +84,33 @@ for(const body of ['male','female']){
  actor.dispose();
 }
 console.log('PASS resolved body/face asset ownership and actual runtime buffers');
+// The head/hat fit is lazy, but its input must be frozen when the actor is
+// created. Interleave actual seeded residents before the first fit lookup.
+for(const body of ['male','female']){
+ const profile=normalizeStudioCharacter({...uploadedDefault,body});
+ const expected=studioHead(factory.build(profile).body);
+ const actor=createStudioModel(T,factory,profile,{clothing:false});
+ const residents=['resident-head-a','resident-head-b'].map(id=>createStudioModel(T,factory,resolveNpcAppearance({id,gender:body}).character,{clothing:false}));
+ const modified=createStudioModel(T,factory,normalizeStudioCharacter({...profile,values:profile.values.map((v,i)=>i===0?1:v)}),{clothing:false});
+ assert.notDeepEqual(modified.asset.head.positions,actor.asset.head.positions,'Head profile fixture must differ');
+ const fit=actor.getHeadFit();
+ assert.deepEqual(fit.positions,expected.positions,'Late head fit must not use another actor’s morph');
+ assert.deepEqual(fit.normals,expected.normals);
+ assert.deepEqual(fit.indices,expected.indices);
+ assert.deepEqual(fit.center,expected.center);
+ const previousBuild=factory.build;let calls=0;
+ factory.build=(...args)=>{calls++;return previousBuild(...args);};
+ let twin;
+ try{
+  twin=createStudioModel(T,factory,profile,{clothing:false});
+  assert.equal(calls,0,'A live cached profile must not invoke procedural generation');
+  assert.equal(twin.asset,actor.asset);
+  assert.equal(twin.getHeadFit(),fit);
+ }finally{factory.build=previousBuild;twin?.dispose();}
+ modified.dispose();residents.forEach(a=>a.dispose());actor.dispose();
+}
+console.log('PASS stable delayed head fit and generation-free live cache hits across residents');
+
 
 
 // Check the actual male and female arm rigs against the fixed editor stance.

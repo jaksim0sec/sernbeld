@@ -1,5 +1,6 @@
 import { makeReferenceEyes, depthSampler } from './reference-eyes.js';
 import {featureAdjustmentKey,resolveFeatureAdjustments} from './appearance.js';
+import {studioHeadSurface} from './hair/geometry.js';
 
 // Extracted from the supplied neck-seam-fixed Character Studio. Geometry and morph limits are unchanged.
 export const groups = {
@@ -579,5 +580,5 @@ export function assembleStudioAsset(built,lod,profile){
   material:{palette,blush,cheek,headOffset:data.headOffset.map(x=>x/HEIGHT),headScale:data.face.scale.map(x=>x/UNIT)},
   features:features.map(f=>({key:f.key,name:f.name,extra:f.extra,material:f.material}))
  }));
- return {version:1,body:profile.body,coordinateSpace:'studio-rest',attributes:{position,normal,color,skinWeight,skinIndex,aSkin,aArm},indices:lodIndex,firstIndex,bodyVertexCount,...metadata};
+ return {version:1,body:profile.body,coordinateSpace:'studio-rest',attributes:{position,normal,color,skinWeight,skinIndex,aSkin,aArm},indices:lodIndex,firstIndex,bodyVertexCount,head:studioHeadSurface(body),...metadata};
 }

@@ -2112,7 +2112,7 @@
       "bytes": 27918,
       "kind": "source-candidate",
       "disposition": "retain",
-      "currentPath": "src/entities/character/hair/geometry.js"
+      "currentPath": "legacy/asset-preservation/src/entities/character/hair/geometry.js"
     },
     {
       "path": "src/entities/character/hair/material.js",
@@ -2136,7 +2136,7 @@
       "bytes": 2874,
       "kind": "source-candidate",
       "disposition": "retain",
-      "currentPath": "src/entities/character/hair/runtime.js"
+      "currentPath": "legacy/asset-preservation/src/entities/character/hair/runtime.js"
     },
     {
       "path": "src/entities/character/hair/specimen.js",
@@ -2152,7 +2152,7 @@
       "bytes": 13901,
       "kind": "source-candidate",
       "disposition": "retain",
-      "currentPath": "src/entities/character/hair/styles.js"
+      "currentPath": "legacy/asset-preservation/src/entities/character/hair/styles.js"
     },
     {
       "path": "src/entities/character/lab-combatant.js",

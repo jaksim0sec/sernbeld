@@ -3,7 +3,7 @@ import {HAIR_TONE_GLSL,RIBBON_COLOR} from './material.js';
 
 const pools=new WeakMap();
 
-export function attachStudioHair(T,factory,body,profile,bone){
+export function attachStudioHair(T,factory,getHeadFit,profile,bone){
  const hair=profile.hair;
  if(!hair)return null;
  const pool=pools.get(factory)??new Map();
@@ -11,7 +11,7 @@ export function attachStudioHair(T,factory,body,profile,bone){
  const key=JSON.stringify([profile.body,profile.values,hair.style,hair.front,hair.flyaway]);
  let shared=pool.get(key);
  if(!shared){
-  const meshes=buildHairLevels(body,hair);
+  const meshes=buildHairLevels(getHeadFit(),hair);
   const levels=meshes.map(mesh=>{
    const geometry=new T.BufferGeometry();
    geometry.setAttribute('position',new T.BufferAttribute(mesh.positions,3));

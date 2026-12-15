@@ -265,7 +265,6 @@ export function buildHair(body,hair,{detail='full',lod=0}={}){
  return assembleHair(studioHead(body),hair,detail,lod);
 }
 
-export function buildHairLevels(body,hair){
- const fit=studioHead(body);
+export function buildHairLevels(fit,hair){
  return [0,1,2].map(lod=>assembleHair(fit,hair,'full',lod));
 }

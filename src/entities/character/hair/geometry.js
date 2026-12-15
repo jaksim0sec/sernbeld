@@ -91,7 +91,8 @@ function createHairKit(){
   function anchor(theta,phi,clearance=0){const d=direction(theta,phi),r=radius(d);if(r===null)throw Error('scalp ray missed: '+theta+','+phi);return {position:add(center,mul(d,r+clearance)),normal:d,theta,phi,clearance};}
   return {positions,indices,center,radius,anchor};
  }
- function studioHead(body){
+ // Capture only the fitted head surface, not the mutable generator body.
+ function studioHeadSurface(body){
   const {data,worldPositions:p,indices:ix}=body;
   const pivot=data.bones.find(b=>b.id==='head')?.pivot?.map(v=>v/1428);if(!pivot)throw Error('missing head pivot');
   let lo=Infinity,hi=-Infinity,faceLo=Infinity,faceHi=-Infinity;for(let i=1;i<p.length;i+=3){lo=Math.min(lo,p[i]);hi=Math.max(hi,p[i]);if(i>=data.face.start*3){faceLo=Math.min(faceLo,p[i]);faceHi=Math.max(faceHi,p[i]);}}
@@ -103,8 +104,10 @@ function createHairKit(){
   let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity;
   for(let i=0;i<positions.length;i+=3)if(positions[i+1]>=bottom+(top-bottom)*.55){x0=Math.min(x0,positions[i]);x1=Math.max(x1,positions[i]);z0=Math.min(z0,positions[i+2]);z1=Math.max(z1,positions[i+2]);}
   const center=[(x0+x1)/2,bottom+(top-bottom)*.58,(z0+z1)/2];
-  return {...surface(Float32Array.from(positions),Uint32Array.from(indices),center),units,pivot,...(normals.length?{normals:Float32Array.from(normals)}:{})};
+  return {positions:Float32Array.from(positions),indices:Uint32Array.from(indices),center,units,pivot,...(normals.length?{normals:Float32Array.from(normals)}:{})};
  }
+ function fitStudioHead(head){return {...head,...surface(head.positions,head.indices,head.center)};}
+ function studioHead(body){return fitStudioHead(studioHeadSurface(body));}
  // Front +Z, left/right +/-X, Y up; cap and parts use the same angular anchor convention.
  function hairline(phi){const c=Math.cos(rad(phi));return c>=0?lerp(83,60,c*c):lerp(83,112,c*c);}
  function scalpCap(fit,{rings=18,sides=48,clearance=.002,hem=hairline,offset=()=>clearance,shape=point=>point,rim=null,tangentFlow=false}={}){
@@ -357,6 +360,6 @@ function createHairKit(){
  function makePart(fit,part){validatePart(part);const built=[];for(const c of part.clumps){if(c.edgeCompanion){const parent=built[part.clumps.findIndex(x=>x.role===c.edgeCompanion.parent)],neighbor=built[part.clumps.findIndex(x=>x.role===c.edgeCompanion.neighbor)];if(!parent||!neighbor)throw Error('missing edge references');built.push(edgeCompanion(fit,c,parent,neighbor));continue;}built.push((()=>{if(c.detail)return detailedRibbon(fit,c);if(c.angularWidth)return ribbon(fit,c);const a=fit.anchor(...c.controlPoints[0]);const points=c.controlPoints.map(v=>fit.anchor(...v).position);return loft({...c,controlPoints:points,rootNormal:a.normal});})());}return built;}
  function penetration(fit,g){let max=0,count=0,miss=0,eligible=0;for(let i=0;i<g.positions.length;i+=3){if(g.rootMask[i/3])continue;eligible++;const v=sub(Array.from(g.positions.slice(i,i+3)),fit.center),l=length(v),r=fit.radius(v);if(r===null){miss++;continue;}const depth=Math.max(0,r-l);if(depth>1e-6){count++;max=Math.max(max,depth);}}return {maxMetres:max,count,eligible,miss};}
  function signedVolume(g){let sum=0;for(let i=0;i<g.indices.length;i+=3){const a=Array.from(g.positions.slice(g.indices[i]*3,g.indices[i]*3+3)),b=Array.from(g.positions.slice(g.indices[i+1]*3,g.indices[i+1]*3+3)),c=Array.from(g.positions.slice(g.indices[i+2]*3,g.indices[i+2]*3+3));sum+=dot(a,cross(b,c))/6;}return sum;}
- return {frontDepth,fringePanel,loft,ribbon,surface,studioHead,scalpCap,frontFoundation,regionFoundations,hairline,validatePart,compatible,makePart,penetration,signedVolume,direction};
+ return {frontDepth,fringePanel,loft,ribbon,surface,studioHead,studioHeadSurface,fitStudioHead,scalpCap,frontFoundation,regionFoundations,hairline,validatePart,compatible,makePart,penetration,signedVolume,direction};
 }
-export const {frontDepth,fringePanel,loft,ribbon,surface,studioHead,scalpCap,frontFoundation,regionFoundations,hairline,validatePart,compatible,makePart,penetration,signedVolume,direction}=createHairKit();
+export const {frontDepth,fringePanel,loft,ribbon,surface,studioHead,studioHeadSurface,fitStudioHead,scalpCap,frontFoundation,regionFoundations,hairline,validatePart,compatible,makePart,penetration,signedVolume,direction}=createHairKit();

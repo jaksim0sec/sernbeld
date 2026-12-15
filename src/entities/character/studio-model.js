@@ -4,22 +4,12 @@ import {createSchoolyardMotion} from './schoolyard-motion.js';
 import {createResidentGestureDriver} from './resident-gesture.js';
 import {createClothingController} from './clothing/registry.js';
 import {attachStudioHair} from './hair/runtime.js';
-import {studioHead} from './hair/geometry.js';
+import {fitStudioHead} from './hair/geometry.js';
 import {STUDIO_SKIN_TONE_GLSL,assembleStudioAsset} from './studio-geometry.js';
 // Immutable geometry attributes can be shared by identical character profiles.
 const geometryPools=new WeakMap();
 // Native Three.js skinning of the supplied studio geometry. One material/draw per character.
 export function createStudioModel(T, factory, profile, {scale=1,clothing=true,painterlyEnvironment=null}={}){
- const built=factory.build(profile),{body,features,palette,blush,cheek}=built,data=body.data;
- const group=new T.Group(),model=new T.Group();group.add(model);group.scale.setScalar(scale);
- group.name='SERNBELD Studio Character';group.userData.appearance=profile;
- const bones=data.bones.map(b=>{const o=new T.Bone();o.name=b.id;return o;});
- const B=Object.fromEntries(bones.map(b=>[b.name,b]));
- data.bones.forEach((b,i)=>{
-  const parent=data.bones.find(p=>p.id===b.parent);
-  bones[i].position.fromArray(b.pivot.map((v,k)=>(v-(parent?.pivot[k]??0))/1428));
-  (B[b.parent]??model).add(bones[i]);
- });
  // Typed-array assembly. Level 0 owns the vertex buffer; levels 1-2 and the
  // first-person arm list reference a subset of the same vertices.
  const pool=geometryPools.get(factory)??new Map();
@@ -36,7 +26,7 @@ export function createStudioModel(T, factory, profile, {scale=1,clothing=true,pa
   lodIndex=shared.lodIndex;firstIndex=shared.firstIndex;bodyVertexCount=shared.bodyVertexCount;
   shared.geometries.add(geometry);shared.users++;
  }else{
- const asset=assembleStudioAsset(built,factory.source.lod,profile);
+ const asset=assembleStudioAsset(factory.build(profile),factory.source.lod,profile);
  geometry=new T.BufferGeometry();
  for(const [key,values] of Object.entries(asset.attributes)){
   const size=key==='skinWeight'||key==='skinIndex'?4:key==='aSkin'||key==='aArm'?1:3;
@@ -46,9 +36,21 @@ export function createStudioModel(T, factory, profile, {scale=1,clothing=true,pa
  firstIndex=new T.BufferAttribute(asset.firstIndex,1);
  bodyVertexCount=asset.bodyVertexCount;
  geometry.setIndex(lodIndex[0]);geometry.computeBoundingBox();
- shared={template:geometry,lodIndex,firstIndex,bodyVertexCount,users:1,geometries:new Set([geometry])};
+ shared={asset,template:geometry,lodIndex,firstIndex,bodyVertexCount,users:1,geometries:new Set([geometry])};
  pool.set(geometryKey,shared);
  }
+ const asset=shared.asset,{palette,blush,cheek,headOffset,headScale}=asset.material;
+ const data=factory.source.bodies[profile.body],rig=asset.rig;
+ const getHeadFit=()=>shared.headFit??=fitStudioHead(asset.head);
+ const group=new T.Group(),model=new T.Group();group.add(model);group.scale.setScalar(scale);
+ group.name='SERNBELD Studio Character';group.userData.appearance=profile;
+ const bones=rig.bones.map(b=>{const o=new T.Bone();o.name=b.id;return o;});
+ const B=Object.fromEntries(bones.map(b=>[b.name,b]));
+ rig.bones.forEach((b,i)=>{
+  const parent=rig.bones.find(p=>p.id===b.parent);
+  bones[i].position.fromArray(b.pivot.map((v,k)=>(v-(parent?.pivot[k]??0))/1428));
+  (B[b.parent]??model).add(bones[i]);
+ });
  let distanceLOD=0,firstPerson=false;
  function applyIndex(){
   const target=firstPerson?firstIndex:lodIndex[distanceLOD];
@@ -60,7 +62,7 @@ export function createStudioModel(T, factory, profile, {scale=1,clothing=true,pa
  model.scale.setScalar(units);model.position.y=-geometry.boundingBox.min.y*units;
  const vecColor=hex=>new T.Color(hex);
  const uniforms={...characterToneUniforms(T,painterlyEnvironment),uSkinLight:{value:vecColor(palette.light)},uSkinShadow:{value:vecColor(palette.shadow)},
-  uHeadOffset:{value:new T.Vector3(...data.headOffset.map(x=>x/1428))},uHeadScale:{value:new T.Vector3(...data.face.scale.map(x=>x/(32*1428)))},
+  uHeadOffset:{value:new T.Vector3(...headOffset)},uHeadScale:{value:new T.Vector3(...headScale)},
   uCheekCenter:{value:new T.Vector3(...cheek)},uBlushColor:{value:vecColor(blush.color)},uBlushStrength:{value:blush.strength},
   uHeadForward:{value:new T.Vector3(0,0,1)},uFirst:{value:0},uClothCover:{value:0}};
  const material=new T.ShaderMaterial({uniforms,side:T.DoubleSide,vertexShader:`
@@ -112,16 +114,16 @@ export function createStudioModel(T, factory, profile, {scale=1,clothing=true,pa
  model.add(mesh);model.updateMatrixWorld(true);
  const skeleton=new T.Skeleton(bones);
  mesh.bind(skeleton);mesh.frustumCulled=false;mesh.castShadow=true;mesh.receiveShadow=true;
- mesh.userData.studioFeatures=features.map(f=>f.extra);mesh.userData.faceStrength=body.editor.strength;
+ mesh.userData.studioFeatures=asset.features.map(f=>f.extra);mesh.userData.faceStrength=asset.morph.strength;
  mesh.onBeforeRender=()=>uniforms.uHeadForward.value.set(0,0,1).transformDirection(B.head.matrixWorld);
  const rest=Object.fromEntries(bones.map(b=>[b.name,b.position.clone()]));
  // Rig axes never change. Allocate them once, not once per bone per animation frame.
- const axes=new Map(data.bones.map(b=>[b.id,b.axes.map(a=>new T.Vector3(...a.d))]));
- const limits=new Map(data.bones.map(b=>[b.id,b.axes.map(a=>[a.min,a.max])]));
- const handData=Object.fromEntries(data.hands.map(h=>[h.id.split('_')[1],h]));
+ const axes=new Map(rig.bones.map(b=>[b.id,b.axes.map(a=>new T.Vector3(...a.d))]));
+ const limits=new Map(rig.bones.map(b=>[b.id,b.axes.map(a=>[a.min,a.max])]));
+ const handData=Object.fromEntries(rig.hands.map(h=>[h.id.split('_')[1],h]));
  const rotationStep=new T.Quaternion();
  function pose(angles={}){
-  for(const b of data.bones){
+  for(const b of rig.bones){
    const q=B[b.id].quaternion;q.identity();
    const rotations=angles[b.id],jointAxes=axes.get(b.id);
    if(!rotations)continue;
@@ -156,9 +158,8 @@ export function createStudioModel(T, factory, profile, {scale=1,clothing=true,pa
  // Coverage is mutable per actor; never share it through the immutable body pool.
  const coverAttribute=new T.BufferAttribute(new Uint8Array(geometry.attributes.position.count),1,true);
  geometry.setAttribute('aClothCover',coverAttribute);
- const hair=attachStudioHair(T,factory,body,profile,B.head);
- let headFit;
- const api={painterlyEnvironment,hair,group,model,mesh,B,bones,skeleton,data,rest,units,profile,bodyVertexCount,getHeadFit(){return headFit??=studioHead(body);},garmentBakes:factory.source.garmentBakes?.[profile.body],garmentLayers:factory.source.garmentLayers?.[profile.body],shirtAsset:factory.source.defaultShirts?.[profile.body],pantsAsset:factory.source.defaultPants?.[profile.body],speed:0,talk:0,phase:0,pose,grip,
+ const hair=attachStudioHair(T,factory,getHeadFit,profile,B.head);
+ const api={painterlyEnvironment,hair,group,model,mesh,B,bones,skeleton,data,rest,units,profile,asset,bodyVertexCount,getHeadFit,garmentBakes:factory.source.garmentBakes?.[profile.body],garmentLayers:factory.source.garmentLayers?.[profile.body],shirtAsset:factory.source.defaultShirts?.[profile.body],pantsAsset:factory.source.defaultPants?.[profile.body],speed:0,talk:0,phase:0,pose,grip,
   setLOD(i){distanceLOD=Math.max(0,Math.min(2,i|0));applyIndex();api.clothing.setLOD(distanceLOD);hair?.setLOD(distanceLOD);},
   get lodLevels(){return lodIndex.map(i=>i.count/3);},
   setShadow(on){mesh.castShadow=on;if(hair)hair.mesh.castShadow=on;},

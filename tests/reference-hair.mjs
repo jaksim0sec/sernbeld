@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {HAIR_COLOR,HAIR_STYLES,normalizeHair} from '../src/entities/character/hair/catalog.js';
 import {buildHairLevels} from '../src/entities/character/hair/styles.js';
+import {studioHead} from '../src/entities/character/hair/geometry.js';
 import {FACE_KEYS,normalizeStudioCharacter,resolveNpcAppearance} from '../src/entities/character/appearance.js';
 import {createStudioGeometry} from '../src/entities/character/studio-geometry.js';
 import {createStudioModel} from '../src/entities/character/studio-model.js';
@@ -29,7 +30,7 @@ for(const body of ['female','male']){
    const profile={...legacy,values};
    const fitted=factory.build(profile).body;
    const original=fitted.worldPositions.slice();
-   const levels=buildHairLevels(fitted,hair);
+   const levels=buildHairLevels(studioHead(fitted),hair);
    assert.deepEqual(fitted.worldPositions,original,'Hair cannot mutate the fitted head');
    for(const [lod,g] of levels.entries()){
     assert(g.positions.every(Number.isFinite));
