@@ -3,9 +3,9 @@
 이 문서는 실행 순서만 관리한다. 상태·증거·기술 지식은 각각 [현행 상태](CURRENT_STATE.md), [작업 기록](../tasks/active/SHARED-001.md), [지식](../knowledge/INDEX.md)에 둔다. 사용자의 최신 지시 우선. 전체 [2026-12-15 이전 TODO 원문](https://github.com/jaksim0sec/sernbeld/blob/53527b4b0b1c9a4fa80a78318f09869e248bcad6/docs/core/TODO.md)은 유실 없이 보존되며 아래 분류는 완료 선언이 아니다.
 
 ## 현재 우선순위
-1. [SHARED-001](../tasks/active/SHARED-001.md): actual region과 original main의 제품 차이를 확인하고, 전투를 제외한 가장 큰 실제 플레이 누락을 우선 처리. 진단 장면 확장이 아니라 연속된 실제 월드의 이동·시설·주민·상호작용·경제·인벤토리·UI·저장·표현을 기준으로 판단.
+1. [SHARED-001](../tasks/active/SHARED-001.md): 원본 게임을 유지하면서 신규 공용 런타임의 실제 개발·유지보수 비용을 줄인다. 실제 제품 흐름을 기준으로 상태 소유권, 중복 경로, 진단 의존성, 빌드·검증 비용을 확인하고 입증된 공통 원인을 먼저 제거한다. 기능 이식은 개선 효과를 검증할 때 선택하며 시설/UI를 자동 다음 작업으로 지정하지 않는다.
 2. 승인된 이동·리그·카메라 보호: [T2](../tasks/active/SHARED-001.md#t2--authoritative-traversal-and-original-character-m2)의 실제 회귀 및 남은 기기 검증은 영향 범위에 맞게 수행. 이미 합격한 반복 작업은 원래 기준에 변화가 없으면 재개하지 않는다.
-3. [T3/T4](../tasks/active/SHARED-001.md): 전체 지역 및 Android 표현, 기존 NPC·경제·사회/지식/대화의 미이식 범위, 실제 전체 지도와 원본 UI, 실제 성능의 차이를 확인하고 제품 의존성 순서대로 처리.
+3. [T3/T4](../tasks/active/SHARED-001.md): 전체 지역·Android·NPC·경제·사회/지식·대화·지도·UI의 남은 제품 범위는 보존한다. 구조 개선과 실제 의존성에 따라 필요한 기능을 선택하고, 동작·성능을 측정한다.
 4. T5 전투: **기존 방향 확장 보류**. 기획 재정립 전 전투 특화 모션/스킬/조작/전투 fixture 호환성은 자동 작업 대상 아님. 공용 기술은 보존. [현행 T5 상태](../tasks/active/SHARED-001.md#t5--combat-vertical-slice-m5).
 5. 최종 제품 통합: 원본 주요 기능 보존 및 실제 Web/Android 품질, S22급 기기 측정, 저장 이관·배포 게이트는 제품 변경과 함께 해당 시점에 검증. M6/M7 전체 착수나 배포 전환을 이 목록만으로 승인하지 않는다.
 

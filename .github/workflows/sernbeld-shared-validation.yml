@@ -3,6 +3,11 @@ on:
   push:
     branches: [sernbeld_main]
   workflow_dispatch:
+# Coalesce superseded automatic pushes, not explicit historical evidence runs.
+# Every job still runs on the final push SHA; dispatches and reruns are independent.
+concurrency:
+  group: shared-validation-${{ github.ref }}-${{ github.event_name == 'push' && github.run_attempt == 1 && 'push' || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'push' && github.run_attempt == 1 }}
 permissions:
   contents: read
 jobs:

@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T3: confirm original product world map pin navigation on offline Web region, fix real failures, then restore original facility interaction and inventory UI against shared authority. Discovery and fast travel remain unported, not fabricated. Preserve T2 V1, assets, real saves, mandatory gates. T5 paused, no M6 or deployment changes."
+  "next": "SHARED-001: remove demonstrated shared-runtime development bottlenecks, not feature-by-feature porting. Verify the bounded CI coalescing change and trace a real non-combat product workflow against original main; inspect product/diagnostic startup and packaging, Session ownership and save coupling; implement and verify the smallest evidence-backed structural improvement. Facility/inventory UI is a possible proof, not the next mandatory task. Preserve T2 V1, original assets, real saves, mandatory gates; T5 paused, no M6/deployment."
 }
