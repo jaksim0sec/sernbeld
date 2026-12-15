@@ -520,7 +520,7 @@ export function assembleStudioAsset(built,lod,profile){
   sources.push({levels,p:f.positions,n:f.normals,ji:f.jointIds,we:f.weights,pal:f.skins,isSkin:f.skin??true,col:f.colors,material:f.material});
  }
  const boneIndex=new Map(data.bones.map((b,i)=>[b.id,i]));
- let vertexCount=0;
+ let vertexCount=0,bodyVertexCount=0;
  const marks=sources.map((src,i)=>{
   const remap=new Int32Array(src.p.length/3).fill(-1);
   for(const id of src.levels[0])if(remap[id]<0)remap[id]=vertexCount++;
