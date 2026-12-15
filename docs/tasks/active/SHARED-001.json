@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001: remove demonstrated shared-runtime development bottlenecks, not feature-by-feature porting. Verify the bounded CI coalescing change and trace a real non-combat product workflow against original main; inspect product/diagnostic startup and packaging, Session ownership and save coupling; implement and verify the smallest evidence-backed structural improvement. Facility/inventory UI is a possible proof, not the next mandatory task. Preserve T2 V1, original assets, real saves, mandatory gates; T5 paused, no M6/deployment."
+  "next": "SHARED-001: verify independent product packaging and diagnostic profile preservation with existing gates; fix real regressions. Then trace boot/movement/facility/ledger/save workflow against original main and remove a demonstrated Session/host ownership or dependency bottleneck. No mechanical refactor or feature queue; preserve T2 V1, original assets, real saves and mandatory gates; T5 paused, no M6/deployment."
 }

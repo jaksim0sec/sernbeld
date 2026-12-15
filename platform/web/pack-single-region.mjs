@@ -5,7 +5,9 @@ import {createRequire} from 'node:module';
 import {createHash} from 'node:crypto';
 import {gzipSync,gunzipSync} from 'node:zlib';
 const equipped=process.argv.includes('--equipped-encounter');
-const root=resolve('native/shared-runtime/build/authority-preview-web'),out=resolve(root,'../authority-single-html');
+const productOnly=process.argv.includes('--product-only');
+if(equipped&&productOnly)throw Error('Equipped encounter requires diagnostic package');
+const root=resolve('native/shared-runtime/build',productOnly?'authority-product-web':'authority-preview-web'),out=resolve(root,'../authority-single-html');
 const require=createRequire(resolve(process.env.SB_BROWSER_PREFIX,'package.json')),{build}=require('esbuild'),origin='https://sernbeld-offline.invalid/';
 const sha=b=>createHash('sha256').update(b).digest('hex'),assets={};
 const add=p=>{
@@ -22,7 +24,7 @@ if(equipped){
  for(const p of ['assets','generated/region-outer','generated/region/roads','generated/town-kit','generated/world-presentation'])walk(p);
  for(const p of ['generated/authority_preview.wasm','generated/three-gltf.part.js','generated/hud.json','generated/town/interior.json','generated/town/world.glb','generated/town/smithy-grounding.json','src/gameplay/gameplay.part.js','src/render/world-render.part.js','src/world/region.part.js','src/world/town-v14.js'])add(p);
 }
-const result=await build({absWorkingDir:root,stdin:{contents:equipped?"import {startRuntime} from './preview.mjs';startRuntime({mode:'encounter-pose-live-equipped',query:new URLSearchParams('kit=source'),resetLabel:'Reset world',wasmBytes:globalThis.__sbOfflineWasm,saveStore:{setItem:globalThis.__sbOfflineSave,getItem:globalThis.__sbOfflineLoad}});":"import {startRegion} from './preview.mjs';startRegion({wasmBytes:globalThis.__sbOfflineWasm,saveStore:{setItem:globalThis.__sbOfflineSave,getItem:globalThis.__sbOfflineLoad}});",resolveDir:root,sourcefile:'offline-entry.mjs'},bundle:true,write:false,format:'esm',platform:'browser',target:'es2022',external:['node:*','module','fs','path','url','crypto','worker_threads'],plugins:[{name:'offline-region-assets',setup(b){
+const result=await build({absWorkingDir:root,stdin:{contents:equipped?"import {startDiagnostic} from './diagnostic-entry.mjs';startDiagnostic({mode:'encounter-pose-live-equipped',query:new URLSearchParams('kit=source'),resetLabel:'Reset world',wasmBytes:globalThis.__sbOfflineWasm,saveStore:{setItem:globalThis.__sbOfflineSave,getItem:globalThis.__sbOfflineLoad}});":"import {startRegion} from './preview.mjs';startRegion({wasmBytes:globalThis.__sbOfflineWasm,saveStore:{setItem:globalThis.__sbOfflineSave,getItem:globalThis.__sbOfflineLoad}});",resolveDir:root,sourcefile:'offline-entry.mjs'},bundle:true,write:false,format:'esm',platform:'browser',target:'es2022',external:['node:*','module','fs','path','url','crypto','worker_threads'],plugins:[{name:'offline-region-assets',setup(b){
  b.onLoad({filter:/\.(?:mjs|js)$/},args=>{
   const p=relative(root,args.path).split(sep).join('/');if(p.startsWith('../'))throw Error('External module '+args.path);
   let js=readFileSync(args.path,'utf8').replace(/\bimport\.meta\.url\b/g,JSON.stringify(origin+p));

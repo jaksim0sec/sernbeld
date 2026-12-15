@@ -14,7 +14,7 @@ const copy=(from,to)=>{mkdirSync(resolve(to,'..'),{recursive:true});copyFileSync
 const asset=p=>copy(resolve(root,p),resolve(stage,p));
 const sha=b=>createHash('sha256').update(b).digest('hex');
 try{
- for(const f of ['preview.mjs','region-hud.mjs','host.mjs','studio-preview.mjs','source-pose.mjs','traversal-pose.mjs','interior-preview.mjs','town-chunks.mjs','encounter-preview.mjs','world-presentation.mjs','town-surfaces.mjs','region-terrain.mjs','outer-terrain.mjs','triangle-partition.mjs'])copy(resolve(source,f),resolve(stage,f));
+ for(const f of ['preview.mjs','diagnostic-entry.mjs','region-hud.mjs','host.mjs','studio-preview.mjs','source-pose.mjs','traversal-pose.mjs','interior-preview.mjs','town-chunks.mjs','encounter-preview.mjs','world-presentation.mjs','town-surfaces.mjs','region-terrain.mjs','outer-terrain.mjs','triangle-partition.mjs'])copy(resolve(source,f),resolve(stage,f));
  cpSync(resolve(root,'src'),resolve(stage,'src'),{recursive:true});
  copy(resolve(root,'content/worlds/encounter-player-pose.mjs'),resolve(stage,'encounter-player-pose.mjs'));
  for(const f of ['authority_preview.mjs','authority_preview.wasm'])copy(resolve(build,'authority-wasm',f),resolve(stage,'generated',f));
@@ -36,7 +36,7 @@ try{
   const key=relative(stage,p).split(sep).join('/'),b=readFileSync(p);
   files[key]={type:mime[extname(p)]||'application/octet-stream',data:b.toString('base64'),sha256:sha(b)};
  }
- const code=await bundle({absWorkingDir:stage,stdin:{contents:"import {startRuntime} from './preview.mjs';startRuntime({mode:'lab',resetLabel:'Reset lab',wasmBytes:globalThis.__sbOfflineBytes('generated/authority_preview.wasm'),saveStore:{setItem:globalThis.__sbOfflineSave,getItem:globalThis.__sbOfflineLoad}});",resolveDir:stage,sourcefile:'offline-entry.mjs'},bundle:true,write:false,format:'esm',platform:'browser',target:'es2022',external:['node:*','module','fs','path','url','crypto','worker_threads'],plugins:[{name:'portable-assets',setup(b){
+ const code=await bundle({absWorkingDir:stage,stdin:{contents:"import {startDiagnostic} from './diagnostic-entry.mjs';startDiagnostic({mode:'lab',resetLabel:'Reset lab',wasmBytes:globalThis.__sbOfflineBytes('generated/authority_preview.wasm'),saveStore:{setItem:globalThis.__sbOfflineSave,getItem:globalThis.__sbOfflineLoad}});",resolveDir:stage,sourcefile:'offline-entry.mjs'},bundle:true,write:false,format:'esm',platform:'browser',target:'es2022',external:['node:*','module','fs','path','url','crypto','worker_threads'],plugins:[{name:'portable-assets',setup(b){
   b.onLoad({filter:/\.(?:mjs|js)$/},args=>{
    const p=relative(stage,args.path).split(sep).join('/');
    if(p.startsWith('../'))throw Error('External module '+args.path);

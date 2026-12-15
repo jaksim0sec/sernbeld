@@ -1,3 +1,3 @@
-import {startRuntime} from './preview.mjs';
+import {startDiagnostic} from './diagnostic-entry.mjs';
 const query=new URL(location.href).searchParams;
-startRuntime({mode:query.get('scene'),query});
+startDiagnostic({mode:query.get('scene'),query});

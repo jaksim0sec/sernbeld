@@ -214,8 +214,9 @@ jobs:
         id: playable
         if: ${{ !cancelled() && steps.packed-preview.outcome == 'success' && steps.browser-tools.outcome == 'success' }}
         run: |
-          SB_BROWSER_PREFIX="$RUNNER_TEMP/sb-browser" node platform/web/pack-single-region.mjs
-          SB_BROWSER_PREFIX="$RUNNER_TEMP/sb-browser" node tests/shared-runtime/region-single-html.mjs
+          node platform/web/pack.mjs --product-only
+          SB_BROWSER_PREFIX="$RUNNER_TEMP/sb-browser" node platform/web/pack-single-region.mjs --product-only
+          SB_BROWSER_PREFIX="$RUNNER_TEMP/sb-browser" node tests/shared-runtime/region-single-html.mjs --product-only
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() && steps.playable.outcome == 'success' }}
         with:

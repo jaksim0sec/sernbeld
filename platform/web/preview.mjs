@@ -2,17 +2,31 @@ import {createTownChunks} from './town-chunks.mjs';
 import {createInteriorPreview} from './interior-preview.mjs';
 import {openAuthority} from './host.mjs';
 import factory from './generated/authority_preview.mjs';
-export async function startRuntime({mode=null,query=new URLSearchParams(),diagnostic=true,resetLabel=null,wasmBytes=null,saveStore=null}={}){
+export const regionProfile=Object.freeze({
+  "mode": "region",
+  "starter": false,
+  "outerRegion": true,
+  "region": true,
+  "town": true,
+  "wand": false,
+  "livePose": false,
+  "fullPose": false,
+  "pose": false,
+  "isolated": false,
+  "encounter": true,
+  "world": true,
+  "contentPath": "region-outer/",
+  "label": "Original full terrain grid",
+  "saveKey": "sernbeld.authority.preview.v1.region.v5"
+});
+export async function startRuntime({profile,query=new URLSearchParams(),diagnostic=false,configureEntry=null,wasmBytes=null,saveStore=null}){
 const status=document.querySelector('#status');
 const storage=saveStore??{setItem:(k,v)=>localStorage.setItem(k,v),getItem:k=>localStorage.getItem(k)};
 try{
- const dir=new URL('./generated/',import.meta.url),lab=mode==='lab',starter=mode==='starter',outerRegion=mode==='region'||mode==='region-outer',roofRegion=mode==='region-roof',highlandRegion=mode==='region-highland',region=outerRegion||roofRegion||highlandRegion||mode==='region-rock',town=mode==='town'||region,wand=mode==='encounter-wand',group=mode==='encounter-group'||wand,armedPose=mode==='encounter-pose-live-equipped',livePose=armedPose||mode==='encounter-pose-live',fullPose=mode==='encounter-pose-full'||livePose,pose=mode==='encounter-pose'||fullPose,isolated=mode==='encounter'||group||pose,encounter=outerRegion||isolated,world=lab||starter||town||encounter;
+ const {mode,starter,outerRegion,region,town,wand,livePose,fullPose,pose,isolated,encounter,world,contentPath,label,saveKey}=profile;
+ const dir=new URL('./generated/',import.meta.url),content=new URL(contentPath,dir);
  document.body.dataset.scene=mode??'v10';document.body.dataset.entry=diagnostic?'diagnostic':'region';
- const content=new URL(wand?'encounter-wand/':group?'encounter-group/':pose?(armedPose?'encounter-pose-live-equipped/':livePose?'encounter-pose-live/':fullPose?'encounter-pose-full/':'encounter-pose/'):isolated?'encounter/':region?(outerRegion?'region-outer/':roofRegion?'region-roof/':highlandRegion?'region-highland/':'region/'):town?'town/':starter?'starter/':lab?'lab/':'./',dir),label=wand?'Original equipped wand group':group?'Original skeletal group':pose?(armedPose?'Source equipped live pose evaluation':livePose?'Source live pose encounter':fullPose?'Source full-body pose encounter':'Source sampled pose encounter'):isolated?'Original skeletal encounter':region?'Original full terrain grid':town?'Original town corridor':starter?'Original starter terrain / V10 plot':lab?'Original motion-lab subset':'V10 original GLB',saveKey='sernbeld.authority.preview.v1'+(wand?'.encounter-wand.v1':group?'.encounter-group.v1':pose?(armedPose?'.encounter-pose-live-equipped.v1':livePose?'.encounter-pose-live.v1':fullPose?'.encounter-pose-full.v1':'.encounter-pose.v1'):isolated?'.encounter.v1':region?(outerRegion?'.region.v5':roofRegion?'.region.v4':highlandRegion?'.region.v3':'.region.v2'):town?'.town.v9':starter?'.starter':lab?'.lab':'');
- if(diagnostic){
- document.querySelector('#scene-switch').href=wand?'?scene=v10':group?'?scene=encounter-wand':pose?(armedPose?'?scene=encounter-group':livePose?'?scene=encounter-pose-live-equipped':fullPose?'?scene=encounter-pose-live':'?scene=encounter-pose-full'):isolated?'?scene=encounter-pose':region?'?scene=encounter':town?'?scene=region':starter?'?scene=town':lab?'?scene=starter':'?scene=lab';document.querySelector('#scene-switch').textContent=wand?'Blacksmith':group?'Wand encounter':pose?(armedPose?'Combat group':livePose?'Equipped live pose':fullPose?'Live pose encounter':'Full-body pose encounter'):isolated?'Source pose encounter':region?'Combat encounter':town?'Full region':starter?'Town corridor':lab?'Starter terrain':'Motion lab';
- if(resetLabel){const link=document.querySelector('#scene-switch');link.textContent=resetLabel;link.href='#';link.onclick=e=>{e.preventDefault();location.reload();};}
- }
+ configureEntry?.();
  const assets=region?new URL('town/',dir):content;
  const checked=async url=>{const r=await fetch(url);if(!r.ok)throw Error(url+' '+r.status);return r;};
  const [v,s,g]=await Promise.all([checked(new URL('three-gltf.part.js',dir)).then(r=>r.text()),checked(new URL('scene.txt',content)).then(r=>r.text()),checked(new URL(world?'world.glb':'blacksmith.glb',assets)).then(r=>r.arrayBuffer())]);
@@ -200,4 +214,4 @@ const kitContent=town&&presentation&&(kitMode==='source'||kitMode==='candidate'|
 }catch(e){status.dataset.ready='false';status.textContent=String(e);console.error(e);}
 
 }
-export function startRegion({wasmBytes,saveStore}={}){return startRuntime({mode:'region',diagnostic:false,wasmBytes,saveStore});}
+export function startRegion({wasmBytes,saveStore}={}){return startRuntime({profile:regionProfile,wasmBytes,saveStore});}

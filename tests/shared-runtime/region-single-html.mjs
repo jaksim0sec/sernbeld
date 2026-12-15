@@ -1,13 +1,14 @@
 // Real offline full-world user path, independent of HTTP preview and lab.
 import {journey} from './region-journey.mjs';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readFileSync,existsSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {openAuthority} from '../../platform/web/host.mjs';
 import factory from '../../native/shared-runtime/build/authority-wasm/authority_preview.mjs';
-const require=createRequire(resolve(process.env.SB_BROWSER_PREFIX,'package.json')),{chromium}=require('playwright'),root=resolve('native/shared-runtime/build/authority-preview-web/generated'),build=resolve(root,'../..');
+const require=createRequire(resolve(process.env.SB_BROWSER_PREFIX,'package.json')),{chromium}=require('playwright'),root=resolve('native/shared-runtime/build',process.argv.includes('--product-only')?'authority-product-web/generated':'authority-preview-web/generated'),build=resolve(root,'../..');
+if(process.argv.includes('--product-only'))for(const p of ['../index.html','../preview-entry.mjs','../diagnostic-entry.mjs','lab','starter','region-highland','region-roof','encounter-pose-live-equipped'])assert(!existsSync(resolve(root,p)),'Unexpected diagnostic package member '+p);
 const read=p=>readFileSync(resolve(root,p)),scene=read('region-outer/scene.txt').toString(),meta=JSON.parse(read('region-outer/scene.json')),glb=read('town/world.glb'),grounding=JSON.parse(read('town/smithy-grounding.json')),open=s=>openAuthority(factory,s,glb,{secret:[91,0]});
 const run=await open(scene);let admission;
 try{admission=journey(run,meta);}finally{run.close();}

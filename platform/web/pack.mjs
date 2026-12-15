@@ -1,10 +1,13 @@
 import {mkdirSync,copyFileSync,cpSync,readFileSync,writeFileSync} from 'node:fs';
 import {composeRegion} from '../../content/worlds/compose-region.mjs';
 const root=new URL('../../',import.meta.url),build=new URL('native/shared-runtime/build/',root);
-const out=new URL('authority-preview-web/',build);
+const productOnly=process.argv.includes('--product-only');
+const out=new URL(productOnly?'authority-product-web/':'authority-preview-web/',build);
 mkdirSync(new URL('generated/',out),{recursive:true});
-for(const f of ['index.html','game.html','game-entry.mjs','preview-entry.mjs','preview.mjs','host.mjs','studio-preview.mjs','source-pose.mjs','traversal-pose.mjs','interior-preview.mjs','town-chunks.mjs','encounter-preview.mjs','world-presentation.mjs','town-surfaces.mjs','region-terrain.mjs','outer-terrain.mjs','triangle-partition.mjs'])copyFileSync(new URL(f,import.meta.url),new URL(f,out));
+for(const f of ['game.html','game-entry.mjs','preview.mjs','host.mjs','studio-preview.mjs','source-pose.mjs','traversal-pose.mjs','interior-preview.mjs','town-chunks.mjs','encounter-preview.mjs','world-presentation.mjs','town-surfaces.mjs','region-terrain.mjs','outer-terrain.mjs','triangle-partition.mjs'])copyFileSync(new URL(f,import.meta.url),new URL(f,out));
+if(!productOnly)for(const f of ['index.html','preview-entry.mjs','diagnostic-entry.mjs'])copyFileSync(new URL(f,import.meta.url),new URL(f,out));
 for(const f of ['authority_preview.mjs','authority_preview.wasm'])copyFileSync(new URL('authority-wasm/'+f,build),new URL('generated/'+f,out));
+if(!productOnly){
 for(const f of ['scene.txt','blacksmith.glb','scene.json'])copyFileSync(new URL('authority-content/'+f,build),new URL('generated/'+f,out));
 for(const mode of ['lab','starter','town','encounter','encounter-group','encounter-wand','encounter-pose','encounter-pose-full','encounter-pose-live','encounter-pose-live-equipped']){mkdirSync(new URL('generated/'+mode+'/',out),{recursive:true});
 for(const f of ['scene.txt','world.glb','scene.json'])copyFileSync(new URL('authority-content/'+mode+'/'+f,build),new URL('generated/'+mode+'/'+f,out));}
@@ -24,12 +27,16 @@ copyFileSync(new URL('authority-content/region/rock-nature.json',build),new URL(
 mkdirSync(new URL('generated/region-roof/',out),{recursive:true});
 for(const f of ['scene.txt','scene.json'])copyFileSync(new URL('authority-content/region/roof-'+f,build),new URL('generated/region-roof/'+f,out));
 for(const [src,dst] of [['highland-parts.json','highland-parts.json'],['rock-nature.json','nature.json']])copyFileSync(new URL('authority-content/region/'+src,build),new URL('generated/region-roof/'+dst,out));
+}else{
+ mkdirSync(new URL('generated/town/',out),{recursive:true});
+ copyFileSync(new URL('authority-content/town/world.glb',build),new URL('generated/town/world.glb',out));
+}
 mkdirSync(new URL('generated/region-outer/',out),{recursive:true});
 composeRegion(new URL('authority-content/',build),new URL('generated/region-outer/',out));
 for(const f of ['render.json','render.f32'])copyFileSync(new URL('authority-content/region/outer-'+f,build),new URL('generated/region-outer/'+(f.startsWith('render')?'outer-'+f:f),out));
 for(const [src,dst] of [['highland-parts.json','highland-parts.json'],['rock-nature.json','nature.json']])copyFileSync(new URL('authority-content/region/'+src,build),new URL('generated/region-outer/'+dst,out));
 cpSync(new URL('authority-content/region/roads/',build),new URL('generated/region/roads/',out),{recursive:true});
-for(const mode of ['encounter','encounter-pose','encounter-pose-full','encounter-pose-live','encounter-pose-live-equipped'])for(const f of ['enemy.bin','enemy.json'])copyFileSync(new URL('authority-content/'+mode+'/'+f,build),new URL('generated/'+mode+'/'+f,out));
+if(!productOnly)for(const mode of ['encounter','encounter-pose','encounter-pose-full','encounter-pose-live','encounter-pose-live-equipped'])for(const f of ['enemy.bin','enemy.json'])copyFileSync(new URL('authority-content/'+mode+'/'+f,build),new URL('generated/'+mode+'/'+f,out));
 for(const f of ['interior.json','chunks.json','surfaces.json','lights.json','smithy-grounding.json'])copyFileSync(new URL('authority-content/town/'+f,build),new URL('generated/town/'+f,out));
 cpSync(new URL('authority-content/town/chunks/',build),new URL('generated/town/chunks/',out),{recursive:true});
 cpSync(new URL('authority-content/town/surfaces/',build),new URL('generated/town/surfaces/',out),{recursive:true});
@@ -66,4 +73,4 @@ const map=html.slice(start,end).replaceAll('./assets/ui-icons.svg#','#');
 writeFileSync(new URL('generated/hud.json',out),JSON.stringify({styles,icons,map,worldMap}));
 writeFileSync(new URL('region-hud.mjs',out),source('platform/web/region-hud.mjs').replace('// SOURCE_MINIMAP',()=>game.slice(a,b)).replace('// SOURCE_WORLD_MAP',()=>game.slice(b,c)));
 copyFileSync(new URL('authority-content/encounter-pose-live/enemy.bin',build),new URL('generated/region-outer/enemy.bin',out));
-console.log('Web preview:',out.pathname);
+console.log(productOnly?'Web product:':'Web preview:',out.pathname);
