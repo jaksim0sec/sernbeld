@@ -1,6 +1,15 @@
 # SERNBELD / 세른벨드
 
-카엘 항구 3D 오픈월드 프로토타입. 개발은 [AGENTS.md](AGENTS.md)에서 시작한다. 공용 제작 화면은 저장소의 HTTP 서버에서 [개발 스튜디오](tools/dev/index.html)를 연다.
+스토리에 얽매여있는 NPC들
+정해져있는 스킬 트리
+정해져 있는 플레이 흐름
+내가 주인공인 비현실적인 스토리들
+
+세른벨드는 다릅니다!
+
+자유롭고 광활한 월드를 탐색하고, 건축, 성장 해보세요!!
+
+개발은 [AGENTS.md](AGENTS.md)에서 시작한다. 공용 제작 화면은 저장소의 HTTP 서버에서 [개발 스튜디오](tools/dev/index.html)를 연다.
 
 ## 실행
 정적 HTTP 서버에서 `index.html`을 연다. 예: `python -m http.server 8000` 또는 GitHub Pages.
