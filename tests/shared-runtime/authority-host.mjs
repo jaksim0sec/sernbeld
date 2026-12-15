@@ -4,7 +4,29 @@ import factory from '../../native/shared-runtime/build/authority-wasm/authority_
 import {openAuthority} from '../../platform/web/host.mjs';
 const dir=new URL('../../native/shared-runtime/build/authority-content/',import.meta.url);
 const scene=readFileSync(new URL('scene.txt',dir),'utf8'),glb=readFileSync(new URL('blacksmith.glb',dir));
-const host=await openAuthority(factory,scene,glb,{secret:[91,0]});
+// Count real module snapshot/clock calls; the host must not own simulation time.
+let module,stateReads=0,tickReads=0;
+const host=await openAuthority(async()=>{
+  module=await factory();
+  const snapshot=module._sb_state,clock=module._sb_command_tick;
+  module._sb_state=()=>{stateReads++;return snapshot();};
+  module._sb_command_tick=()=>{tickReads++;return clock();};
+  return module;
+},scene,glb,{secret:[91,0]});
+{
+ const initial=host.save(),first=host.state(),reads=stateReads,ticks=tickReads;
+ assert.equal(host.interact(0),null);assert.equal(stateReads,reads);assert.equal(tickReads,ticks+1);
+ const next=host.step(0,0);
+ assert.equal(stateReads,reads+1);assert.equal(tickReads,ticks+2);
+ assert.equal(next[3],1);assert.equal(first[3],0,'prior presentation snapshot must remain detached');
+ const after=host.save();
+ assert.equal(module._sb_step(1,0,0,0,0),0,'explicit stale commands must still be rejected');
+ assert.equal(host.save(),after);
+ assert(host.restore(initial));assert.deepEqual(host.state(),first);
+ assert.equal(host.step(0,0)[3],1,'command tick must be read after restore, never cached');
+ assert(host.restore(initial));assert.equal(host.save(),initial);
+ console.log('PASS authoritative command clock separated from render snapshots');
+}
 assert.deepEqual(host.state(),[0,0,6,0,0,0,0,0,1,100,0,0,0]);
 // Evaluate the pinned original source's actual input transform independently.
 const source=readFileSync(new URL('../../src/gameplay/gameplay.part.js',import.meta.url),'utf8');
@@ -34,7 +56,7 @@ const save=host.save();host.step(-1,0);assert.notDeepEqual(host.state(),p);
 assert(host.restore(save));assert.deepEqual(host.state(),p);assert(!host.restore(save+'junk'));
 assert.throws(()=>host.step(2,0));assert.deepEqual(host.state(),p);
 assert.deepEqual(host.playerEquipment(),[]);assert.equal(host.save(),save,'Equipment view changed save');
-host.close();assert.throws(()=>host.state());
+host.close();assert.throws(()=>host.state());assert.equal(module._sb_command_tick(),-1);assert.throws(()=>host.step(0,0));
 console.log('PASS WASM preview command/state/save bridge');
 
  // Existing explicit compatibility equipment is not an owned durable record.

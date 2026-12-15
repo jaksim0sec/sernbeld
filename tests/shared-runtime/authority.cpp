@@ -2669,6 +2669,8 @@ int main(int argc,char** argv) {
         std::cout<<"PASS original multi-actor encounter / independent defeat / two canonical rewards / replay\n";
     }
     Session a(scene,42,91),b(scene,42,91),c(scene,42,92);
+    const auto projection_matches=[](const Session& s){const auto* p=s.find(player_id);return p&&s.movement().position_mm()==std::array<std::int32_t,3>{p->x,p->y,p->z};};
+    CHECK(projection_matches(a));
     CHECK(a.save()==b.save());CHECK(a.find(3)->x==c.find(3)->x);
     auto initial=a.save();
     CHECK(a.step({smithy_id,0,0,0,false})==Result::invalid_actor);
@@ -2682,7 +2684,7 @@ int main(int argc,char** argv) {
     auto generated=a.spawn_fixture(10,20);CHECK(generated==4);CHECK(a.erase_fixture(generated));
     CHECK(!a.find(generated));CHECK(!a.erase_fixture(player_id));
     CHECK(a.changes(0).size()==1&&!a.changes(0)[0].alive);
-    for(int i=0;i<150;++i)CHECK(a.step({player_id,a.tick(),0,1000,false})==Result::accepted);
+    for(int i=0;i<150;++i){CHECK(a.step({player_id,a.tick(),0,1000,false})==Result::accepted);CHECK(projection_matches(a));}
     CHECK(a.find(player_id)->z<3000);CHECK(a.find(player_id)->y==316);
     CHECK(a.find(player_id)->z>=1620); // anvil proxy stops straight movement
     // Save mid-motion and replay exact continuation, including jump and stamina.
@@ -2691,14 +2693,14 @@ int main(int argc,char** argv) {
     CHECK(moving.movement().stamina==9000);
     CHECK(moving.step({1,moving.tick(),0,-1000,false,true})==Result::accepted);
     CHECK(!moving.movement().ground);
-    auto mid=moving.save();Session replay(scene,0,0);CHECK(replay.restore(mid));
+    auto mid=moving.save();Session replay(scene,0,0);CHECK(replay.restore(mid));CHECK(projection_matches(moving)&&projection_matches(replay));
     for(int i=0;i<90;++i){CHECK(moving.step({1,moving.tick(),0,0,false})==Result::accepted);CHECK(replay.step({1,replay.tick(),0,0,false})==Result::accepted);}
     CHECK(moving.save()==replay.save());CHECK(moving.movement().ground);
     // Compatibility with prototype SBSAVE1; old position survives, velocity restarts.
     auto v4=initial.substr(0,initial.rfind('\n',initial.size()-2)+1);
     auto v3=v4.substr(0,v4.rfind('\n',v4.size()-2)+1);
     auto v1=v3.substr(0,v3.rfind('\n',v3.size()-2)+1);v1.replace(0,7,"SBSAVE1");
-    Session migrated(scene,0,0);CHECK(migrated.restore(v1));CHECK(migrated.find(1)->z==6000);
+    Session migrated(scene,0,0);CHECK(migrated.restore(v1));CHECK(migrated.find(1)->z==6000);CHECK(projection_matches(migrated));
     // A pre-extension SBSAVE5 must still restore and re-encode byte for byte.
     const auto motionAt=mid.find("SBMOTION1 ");CHECK(motionAt!=std::string::npos);
     const auto motionEnd=mid.find('\n',motionAt);CHECK(motionEnd!=std::string::npos);

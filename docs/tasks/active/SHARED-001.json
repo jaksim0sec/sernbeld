@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001: verify independent product packaging and diagnostic profile preservation with existing gates; fix real regressions. Then trace boot/movement/facility/ledger/save workflow against original main and remove a demonstrated Session/host ownership or dependency bottleneck. No mechanical refactor or feature queue; preserve T2 V1, original assets, real saves and mandatory gates; T5 paused, no M6/deployment."
+  "next": "SHARED-001: verify the shared command-clock/position projection change (native/WASM, Web host, Android), resolve actual failures. Then inspect actual economy/equipment read models and scheduler/ledger boundaries through a facility/save workflow; remove demonstrated duplicate ownership or translation cost without broad Session extraction or feature queue. Preserve T2 V1, assets, real saves, mandatory gates; T5 paused, no M6/deployment."
 }

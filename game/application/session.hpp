@@ -17,9 +17,11 @@ class Session {
     Scene scene_;
     void initialize_encounter();
     std::uint64_t seed_,secret_,tick_=0,revision_=0,next_id_=4;
+    // Registry owns identity/liveness/revision; player coordinates are its
+    // millimetre projection, not a second movement authority.
     Registry entities_;
-    Locomotion movement_;
-    Ledger ledger_;
+    Locomotion movement_; // root, velocity, contacts, current stamina
+    Ledger ledger_; // item ownership, currency and committed transactions
     struct SourceWorldClock {uint64_t origin=0;unsigned phase=0;};
     std::optional<SourceWorldClock> source_clock_;
     std::map<std::string,uint64_t> source_acquired_;
@@ -82,7 +84,7 @@ class Session {
     bool source_offer_at_work(const SourceNpcJob&,const SourceOfferCommand&,uint64_t)const;
     static void update_source_needs(SourceNpcJob&,uint64_t);
     void source_scheduler_tick();
-    PlayerVitals vitals_;
+    PlayerVitals vitals_; // health, mana, momentum and derived resource limits
     DodgeState dodge_;
     CombatReaction reaction_;
     AimCast aim_;

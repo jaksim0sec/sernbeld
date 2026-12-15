@@ -13,7 +13,7 @@ namespace {
 std::unique_ptr<sb::Session> session;
 std::string save_buffer,interaction_buffer,open_error,economy_buffer;
 double target_state[1+512*9]{};
-double state[13]{},camera_state[8]{},contacts_state[34]{},ik_state[9]{},pose_action_state[82]{};
+double state[SB_PLAYER_STATE_COUNT]{},camera_state[8]{},contacts_state[34]{},ik_state[9]{},pose_action_state[82]{};
 sb::CameraView camera;
 class MemoryInput:public std::streambuf {
 public:
@@ -63,10 +63,13 @@ extern "C" int sb_step(uint32_t actor,uint32_t tick,int32_t x,int32_t z,uint32_t
     if(!session||flags>3||tick==UINT32_MAX)return 0;
     return session->step({actor,tick,x,z,(flags&1)!=0,(flags&2)!=0})==sb::Result::accepted;
 }
+extern "C" double sb_command_tick(){
+    if(!session||!session->find(sb::player_id)||session->tick()>UINT32_MAX)return -1;
+    return double(session->tick());
+}
 extern "C" const double* sb_state() {
-    if(!session)return nullptr;
-    auto p=session->find(sb::player_id);if(!p)return nullptr;
-    state[0]=p->x/1000.;state[1]=p->y/1000.;state[2]=p->z/1000.;
+    if(!session||!session->find(sb::player_id))return nullptr;
+    // Render reads the precise movement root, never the rounded registry projection.
     state[3]=double(session->tick());state[4]=double(session->revision());
     const auto& m=session->movement();
     const auto root=m.position_metres(),velocity=m.velocity_metres();

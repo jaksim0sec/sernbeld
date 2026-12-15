@@ -707,7 +707,7 @@ bool Session::restore(const std::string& data) {
             }else{in.clear();in.seekg(scheduler_pos);if(!in)return false;}
         }
         if(!(in>>m.x>>m.y>>m.z>>m.vx>>m.vy>>m.vz>>m.stamina>>m.wait>>m.ground>>m.exhausted)||
-           !valid_locomotion(m,candidate.scene_.encounter.enabled(),xz)||millimetres(m.x)!=p->x||millimetres(m.y)!=p->y||millimetres(m.z)!=p->z)return false;
+           !valid_locomotion(m,candidate.scene_.encounter.enabled(),xz)||m.position_mm()!=std::array<std::int32_t,3>{p->x,p->y,p->z})return false;
         if((version=="SBSAVE3"||version=="SBSAVE4"||(version=="SBSAVE5"||economy_save))&&!(in>>m.swimming))return false;
         auto& a=m.mantle;
         if((version=="SBSAVE4"||(version=="SBSAVE5"||economy_save))&&!(in>>m.sliding>>a.source>>a.elapsed>>a.x>>a.y>>a.z>>a.ax>>a.az>>a.tx>>a.ty>>a.tz))return false;

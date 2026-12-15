@@ -63,12 +63,12 @@ extern "C" JNIEXPORT jboolean JNICALL Java_dev_sernbeld_authority_Native_init(JN
 }
 static jdoubleArray snapshot(JNIEnv* e) {
     auto p=sb_state();if(!p)return nullptr;
-    auto a=e->NewDoubleArray(13);if(a)e->SetDoubleArrayRegion(a,0,13,p);return a;
+    auto a=e->NewDoubleArray(SB_PLAYER_STATE_COUNT);if(a)e->SetDoubleArrayRegion(a,0,SB_PLAYER_STATE_COUNT,p);return a;
 }
 extern "C" JNIEXPORT jdoubleArray JNICALL Java_dev_sernbeld_authority_Native_state(JNIEnv* e,jobject){return snapshot(e);}
 extern "C" JNIEXPORT jdoubleArray JNICALL Java_dev_sernbeld_authority_Native_step(JNIEnv* e,jobject,jint x,jint z,jboolean run,jboolean jump){
-    auto p=sb_state();
-    if(!p||!sb_step(1,uint32_t(p[3]),x,z,(run?1:0)|(jump?2:0))){error="Rejected movement command";return nullptr;}
+    const auto tick=sb_command_tick();
+    if(tick<0||!sb_step(1,uint32_t(tick),x,z,(run?1:0)|(jump?2:0))){error="Rejected movement command";return nullptr;}
     return snapshot(e);
 }
 extern "C" JNIEXPORT jdoubleArray JNICALL Java_dev_sernbeld_authority_Native_poseAction(JNIEnv* e,jobject){
@@ -124,10 +124,10 @@ extern "C" JNIEXPORT jdoubleArray JNICALL Java_dev_sernbeld_authority_Native_tar
     const auto* p=sb_targets();if(!p)return nullptr;auto count=jsize(1+9*p[0]);auto a=e->NewDoubleArray(count);if(a)e->SetDoubleArrayRegion(a,0,count,p);return a;
 }
 extern "C" JNIEXPORT jint JNICALL Java_dev_sernbeld_authority_Native_nearby(JNIEnv*,jobject){return jint(sb_nearby());}
-extern "C" JNIEXPORT jstring JNICALL Java_dev_sernbeld_authority_Native_interact(JNIEnv* e,jobject,jint id){auto state=sb_state();if(!state)return nullptr;const auto* s=sb_interact(1,uint32_t(state[3]),uint32_t(id));return s?e->NewStringUTF(s):nullptr;}
+extern "C" JNIEXPORT jstring JNICALL Java_dev_sernbeld_authority_Native_interact(JNIEnv* e,jobject,jint id){const auto tick=sb_command_tick();if(tick<0)return nullptr;const auto* s=sb_interact(1,uint32_t(tick),uint32_t(id));return s?e->NewStringUTF(s):nullptr;}
 extern "C" JNIEXPORT jstring JNICALL Java_dev_sernbeld_authority_Native_economy(JNIEnv* e,jobject){const auto* p=sb_economy();return p?e->NewStringUTF(p):nullptr;}
 extern "C" JNIEXPORT jstring JNICALL Java_dev_sernbeld_authority_Native_playerEquipment(JNIEnv* e,jobject){const auto* p=sb_player_equipment();return p?e->NewStringUTF(p):nullptr;}
-extern "C" JNIEXPORT jboolean JNICALL Java_dev_sernbeld_authority_Native_economyCommand(JNIEnv*,jobject,jint revision,jint op,jint target,jint lot,jint quantity,jint price){auto state=sb_state();return state&&sb_economy_command(1,uint32_t(state[3]),uint32_t(revision),uint32_t(op),uint32_t(target),uint32_t(lot),uint32_t(quantity),uint32_t(price));}
+extern "C" JNIEXPORT jboolean JNICALL Java_dev_sernbeld_authority_Native_economyCommand(JNIEnv*,jobject,jint revision,jint op,jint target,jint lot,jint quantity,jint price){const auto tick=sb_command_tick();return tick>=0&&sb_economy_command(1,uint32_t(tick),uint32_t(revision),uint32_t(op),uint32_t(target),uint32_t(lot),uint32_t(quantity),uint32_t(price));}
 extern "C" JNIEXPORT jdoubleArray JNICALL Java_dev_sernbeld_authority_Native_encounter(JNIEnv* e,jobject){
     const auto* p=sb_encounter();if(!p)return nullptr;auto a=e->NewDoubleArray(15);if(a)e->SetDoubleArrayRegion(a,0,15,p);return a;
 }
@@ -135,7 +135,7 @@ extern "C" JNIEXPORT jdoubleArray JNICALL Java_dev_sernbeld_authority_Native_enc
     const auto* p=sb_encounter_roster();if(!p)return nullptr;const int n=1+11*int(p[0]);auto a=e->NewDoubleArray(n);if(a)e->SetDoubleArrayRegion(a,0,n,p);return a;
 }
 extern "C" JNIEXPORT jboolean JNICALL Java_dev_sernbeld_authority_Native_dodge(JNIEnv*,jobject,jint x,jint z){
-    const auto* p=sb_state();return p&&sb_dodge(1,uint32_t(p[3]),x,z);
+    const auto tick=sb_command_tick();return tick>=0&&sb_dodge(1,uint32_t(tick),x,z);
 }
 extern "C" JNIEXPORT jdoubleArray JNICALL Java_dev_sernbeld_authority_Native_reactionState(JNIEnv* e,jobject){
     const auto* p=sb_reaction_state();if(!p)return nullptr;auto a=e->NewDoubleArray(4);if(a)e->SetDoubleArrayRegion(a,0,4,p);return a;
@@ -152,24 +152,24 @@ extern "C" JNIEXPORT jdoubleArray JNICALL Java_dev_sernbeld_authority_Native_enc
 }
 extern "C" JNIEXPORT jint JNICALL Java_dev_sernbeld_authority_Native_encounterFocus(JNIEnv*,jobject,jint op){return jint(sb_encounter_focus(uint32_t(op)));}
 extern "C" JNIEXPORT jboolean JNICALL Java_dev_sernbeld_authority_Native_encounterCommand(JNIEnv*,jobject,jint op,jint mana){
-    auto state=sb_state();return state&&sb_encounter_command(1,uint32_t(state[3]),sb_encounter_focus(uint32_t(op)),uint32_t(op),uint32_t(mana));
+    const auto tick=sb_command_tick();return tick>=0&&sb_encounter_command(1,uint32_t(tick),sb_encounter_focus(uint32_t(op)),uint32_t(op),uint32_t(mana));
 }
 extern "C" JNIEXPORT jboolean JNICALL Java_dev_sernbeld_authority_Native_skillCommand(JNIEnv* e,jobject,jint mana,jboolean last,jintArray words){
     if(!words||mana<0)return JNI_FALSE;
     auto n=e->GetArrayLength(words);if(n<7||n>21||n%7)return JNI_FALSE;
     jint input[21];e->GetIntArrayRegion(words,0,n,input);uint32_t blocks[21];
     for(int i=0;i<n;++i){if(input[i]<0)return JNI_FALSE;blocks[i]=uint32_t(input[i]);}
-    auto state=sb_state();return state&&sb_skill_command(1,uint32_t(state[3]),sb_encounter_focus(1),uint32_t(mana),last?1:0,n/7,blocks);
+    const auto tick=sb_command_tick();return tick>=0&&sb_skill_command(1,uint32_t(tick),sb_encounter_focus(1),uint32_t(mana),last?1:0,n/7,blocks);
 }
 extern "C" JNIEXPORT jboolean JNICALL Java_dev_sernbeld_authority_Native_aimedSkill(JNIEnv* e,jobject,jint mana,jboolean last,jintArray words,jint x,jint y,jint z,jboolean assist){
     if(!words||mana<0)return JNI_FALSE;
     auto n=e->GetArrayLength(words);if(n<7||n>21||n%7)return JNI_FALSE;
     jint input[21];e->GetIntArrayRegion(words,0,n,input);uint32_t blocks[21];
     for(int i=0;i<n;++i){if(input[i]<0)return JNI_FALSE;blocks[i]=uint32_t(input[i]);}
-    auto state=sb_state();return state&&sb_aimed_skill_command(1,uint32_t(state[3]),uint32_t(mana),last?1:0,n/7,blocks,x,y,z,assist?1:0);
+    const auto tick=sb_command_tick();return tick>=0&&sb_aimed_skill_command(1,uint32_t(tick),uint32_t(mana),last?1:0,n/7,blocks,x,y,z,assist?1:0);
 }
 extern "C" JNIEXPORT jboolean JNICALL Java_dev_sernbeld_authority_Native_aimInput(JNIEnv*,jobject,jint x,jint y,jint z,jboolean assist){
-    auto state=sb_state();return state&&sb_aim_input(1,uint32_t(state[3]),x,y,z,assist?1:0);
+    const auto tick=sb_command_tick();return tick>=0&&sb_aim_input(1,uint32_t(tick),x,y,z,assist?1:0);
 }
 extern "C" JNIEXPORT jdoubleArray JNICALL Java_dev_sernbeld_authority_Native_aimState(JNIEnv* e,jobject){
     const auto* p=sb_aim_state();if(!p)return nullptr;auto a=e->NewDoubleArray(8);if(a)e->SetDoubleArrayRegion(a,0,8,p);return a;

@@ -28,7 +28,8 @@ Session::Session(Scene scene,std::uint64_t seed,std::uint64_t secret)
     const double spawn_y=terrain_at(scene_,scene_.spawn_x/1000.,scene_.spawn_z/1000.).height;
     movement_.y=std::llround(spawn_y*micro);
     if(spawn_y!=movement_.y/double(micro))movement_.continuous=std::array<double,6>{scene_.spawn_x/1000.,spawn_y,scene_.spawn_z/1000.,0,0,0};
-    entities_.put({player_id,0,player_id,1,1,scene_.spawn_x,millimetres(movement_.y),scene_.spawn_z,true});
+    const auto [px,py,pz]=movement_.position_mm();
+    entities_.put({player_id,0,player_id,1,1,px,py,pz,true});
     entities_.put({smithy_id,0,0,2,1,0,0,0,true});
     // Generated diagnostic marker; fixed stable identity and independently keyed world seed.
     auto x=static_cast<int>(random_at(seed_,3,1,0)%2001)-1000;
@@ -94,7 +95,7 @@ Result Session::step(Move m) {
        (source_clock_&&source_game_minute()==9007199254740991ULL&&source_game_phase()==tick_hz-1))return Result::limit;
     Entity p=*find(m.actor);
     advance_player(m);
-    p.x=millimetres(movement_.x);p.y=millimetres(movement_.y);p.z=millimetres(movement_.z);
+    const auto [px,py,pz]=movement_.position_mm();p.x=px;p.y=py;p.z=pz;
     // Match the source frame's manaWasActive: the finishing/canceling tick
     // still holds the delay. A zero-mana cast does not hold it.
     ++tick_;vitals_.tick(encounter_.player_start!=0&&encounter_.paid_mana>0);if(scene_.economy.enabled())economy_tick();

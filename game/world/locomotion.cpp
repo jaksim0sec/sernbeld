@@ -1482,6 +1482,7 @@ TraversalFrame traversal_frame(const Scene& s,const Locomotion& m){
     }return frame;
 }
 std::int32_t millimetres(std::int64_t n){return static_cast<std::int32_t>(n>=0?(n+500)/1000:(n-500)/1000);}
+std::array<std::int32_t,3> Locomotion::position_mm()const{return {millimetres(x),millimetres(y),millimetres(z)};}
 bool valid_locomotion(const Locomotion& m,bool active_dodge,std::int32_t horizontal_limit_mm){
     const auto lim=std::int64_t(horizontal_limit_mm)*1000;
     constexpr auto ylim=std::int64_t(position_limit)*1000;
