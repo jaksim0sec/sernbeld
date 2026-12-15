@@ -31,6 +31,23 @@ try{
  await wait(()=>['true','false'].includes(document.querySelector('#status').dataset.ready));assert.equal(await status.getAttribute('data-ready'),'true',await status.textContent());
  assert.equal(await page.locator('body').getAttribute('data-entry'),'region');assert.equal(await page.locator('body').getAttribute('data-scene'),'region');assert.equal(await page.locator('#scene-switch').count(),0);
  await wait(()=>+document.querySelector('#status').dataset.sourceKitApplied>0);
+ // Real product map: source panel, terrain, arbitrary target, input isolation.
+ await page.locator('#hudMapOpen').click();
+ assert(await page.locator('#worldMap').isVisible());
+ assert(await page.locator('#worldMapCanvas').evaluate(c=>c.width>100&&c.height>100));
+ assert(!(await page.locator('#mapTravelBtn').isVisible()),'Unported travel must not be offered');
+ const stage=await page.locator('#worldMapStage').boundingBox();
+ assert(stage&&stage.width>100&&stage.height>100);
+ await page.mouse.click(stage.x+stage.width/2,stage.y+stage.height/2);
+ assert(await page.locator('#mapTargetBtn').isEnabled());
+ await page.locator('#mapTargetBtn').click();
+ assert.equal(await page.locator('#mapTargetBtn').textContent(),'표시 중');
+ await page.locator('#mapClose').click();
+ assert(!(await page.locator('#worldMap').isVisible()));
+ await wait(()=>document.querySelector('#world-guide b').textContent.includes('임시 표식'));
+ await page.keyboard.press('m');assert(await page.locator('#worldMap').isVisible());
+ await page.keyboard.press('Escape');assert(!(await page.locator('#worldMap').isVisible()));
+
  const start=await state();assert.equal(start.outerTiles,meta.outer.render.tiles);assert.equal(start.regionCoveredTiles,64);assert.equal(start.shadowResolution,512,'Original mobile medium shadow map resolution');assert(Math.abs(start.sourceTreeRange-68.8)<1e-8,'Original medium tree range');assert(start.sourceRockRange>0,'Source rock quality range');assert.equal(start.smithyGroundingMeshes,grounding.meshes.length);assert(grounding.boxes>0&&start.sourceKitMaterials===6&&start.rig===47);
  const key='sernbeld.authority.preview.v1.region.v5';
  await page.evaluate(({key,fixture})=>globalThis.__sbOfflineSave(key,fixture),{key,fixture});

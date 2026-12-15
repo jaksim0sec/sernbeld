@@ -55,13 +55,15 @@ for(const body of ['male','female']){
 copyFileSync(new URL('content/worlds/encounter-player-pose.mjs',root),new URL('encounter-player-pose.mjs',out));
 // Keep the original HUD materials and icon symbols available offline.
 const source=p=>readFileSync(new URL(p,root),'utf8');
-const styles=['seed','tokens','hud','combat-hud'].map(name=>source('styles/'+name+'.css').replace('@import url("./seed.css");','')).join('\n');
+const styles=['seed','tokens','hud','combat-hud','world-map'].map(name=>source('styles/'+name+'.css').replace('@import url("./seed.css");','')).join('\n');
 const icons=source('assets/ui-icons.svg').replace('<svg ','<svg style="position:absolute;width:0;height:0" ');
 const html=source('index.html'),start=html.indexOf('<canvas id="miniMap"'),end=html.indexOf('</button>',start);
 const game=source('src/gameplay/gameplay.part.js'),a=game.indexOf('var Minimap = class {'),b=game.indexOf('var WorldMapPanel = class',a);
-if(start<0||end<=start||a<0||b<=a)throw Error('Source minimap boundary');
+const c=game.indexOf('function motionLabURL(',b),ms=html.indexOf('<section class="world-map-screen"'),me=html.indexOf('</section>',ms)+10;
+if(start<0||end<=start||a<0||b<=a||c<=b||ms<0||me<=ms)throw Error('Source map boundary');
+const worldMap=html.slice(ms,me);
 const map=html.slice(start,end).replaceAll('./assets/ui-icons.svg#','#');
-writeFileSync(new URL('generated/hud.json',out),JSON.stringify({styles,icons,map}));
-writeFileSync(new URL('region-hud.mjs',out),source('platform/web/region-hud.mjs').replace('// SOURCE_MINIMAP',()=>game.slice(a,b)));
+writeFileSync(new URL('generated/hud.json',out),JSON.stringify({styles,icons,map,worldMap}));
+writeFileSync(new URL('region-hud.mjs',out),source('platform/web/region-hud.mjs').replace('// SOURCE_MINIMAP',()=>game.slice(a,b)).replace('// SOURCE_WORLD_MAP',()=>game.slice(b,c)));
 copyFileSync(new URL('authority-content/encounter-pose-live/enemy.bin',build),new URL('generated/region-outer/enemy.bin',out));
 console.log('Web preview:',out.pathname);

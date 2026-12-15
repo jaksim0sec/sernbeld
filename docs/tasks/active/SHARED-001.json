@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001/T3: confirm product entry and affected portable packaging/browser evidence, then connect the most important missing original non-combat map/UI/interaction path to the actual region. Keep diagnostic index separate, protect T2 V1, original assets, product saves and required final gates. T5 experimental combat expansion paused; no M6 or branch/Pages changes."
+  "next": "SHARED-001/T3: confirm original product world map pin navigation on offline Web region, fix real failures, then restore original facility interaction and inventory UI against shared authority. Discovery and fast travel remain unported, not fabricated. Preserve T2 V1, assets, real saves, mandatory gates. T5 paused, no M6 or deployment changes."
 }

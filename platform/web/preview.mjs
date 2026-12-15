@@ -156,7 +156,7 @@ const kitContent=town&&presentation&&(kitMode==='source'||kitMode==='candidate'|
  if(isolated){const b=document.createElement('button');b.id='aimed-combo';b.textContent='Aimed combo';b.onclick=()=>{message=host.aimedSkillCommand({blocks:[[1,50,1,4,3,0,0],[1,50,1,3,5,1,0]],direction:currentAim(),assist:aimAssist})?'Aimed accepted':'Aimed rejected';};document.querySelector('#actions').append(b);const assist=document.createElement('button');assist.textContent='Aim assist: On';assist.onclick=()=>{aimAssist=!aimAssist;assist.textContent='Aim assist: '+(aimAssist?'On':'Off');host.aimInput(currentAim(false),aimAssist);};document.querySelector('#actions').append(assist);}
  const requestDodge=()=>{let [x,z]=worldMove();if(Math.hypot(x,z)<=.3)[x,z]=host.viewDirection(orbitYaw,0,-1);return host.dodge(x,-z);};
  if(isolated){const b=document.createElement('button');b.id='dodge';b.textContent='Dodge';b.onclick=()=>{message=requestDodge()?'Dodge requested':'Dodge rejected';};document.querySelector('#actions').append(b);}
- addEventListener('keydown',e=>{if(e.target?.closest?.('input, select, textarea, [contenteditable]'))return;const key=e.key.toLowerCase();keys.add(key);if(e.code==='KeyJ'&&!e.repeat)queueAttack('keyboard');if(key.startsWith('arrow'))e.preventDefault();if(e.code==='Space'&&!e.repeat){e.preventDefault();jump=true;}if(encounter&&(e.code==='ShiftLeft'||e.code==='ShiftRight')&&!e.repeat)requestDodge();});
+ addEventListener('keydown',e=>{if(document.querySelector('#worldMap:not([hidden])')||e.target?.closest?.('input, select, textarea, [contenteditable]'))return;const key=e.key.toLowerCase();keys.add(key);if(e.code==='KeyJ'&&!e.repeat)queueAttack('keyboard');if(key.startsWith('arrow'))e.preventDefault();if(e.code==='Space'&&!e.repeat){e.preventDefault();jump=true;}if(encounter&&(e.code==='ShiftLeft'||e.code==='ShiftRight')&&!e.repeat)requestDodge();});
  addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
  const releaseInput=()=>{keys.clear();padPointers.clear();jump=false;attackQueued=null;drag=null;clearStick();};
  addEventListener('blur',releaseInput);document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseInput();});
@@ -164,7 +164,7 @@ const kitContent=town&&presentation&&(kitMode==='source'||kitMode==='candidate'|
  document.querySelector('#run').onclick=()=>{sprint=!sprint;document.querySelector('#run').textContent=sprint?'Walk':'Run';};document.querySelector('#jump').onclick=()=>{jump=true;};document.querySelector('#save').onclick=()=>{try{storage.setItem(saveKey,host.save());message='Saved';}catch(e){message=String(e);}};document.querySelector('#load').onclick=()=>{try{const restored=host.restore(storage.getItem(saveKey)||'');message=restored?'Restored':'No compatible save';if(restored){attackQueued=null;studio?.reset();combat?.resetLiveEvidence();previousSim=null;acc=0;}economyPanel.dataset.key='';refreshEconomy();}catch(e){message=String(e);}};
  const hud=outerRegion?await (await import('./region-hud.mjs')).mountRegionHud({
   townData,regionTerrain,presentation,host,assets:await checked(new URL('hud.json',dir)).then(r=>r.json()),interaction,economyButton,gatherButton,
-  attack:()=>queueAttack('touch'),dodge:requestDodge,run:value=>{sprint=value;},collect:()=>host.encounterCommand(2)
+  attack:()=>queueAttack('touch'),dodge:requestDodge,run:value=>{sprint=value;},collect:()=>host.encounterCommand(2),product:!diagnostic,releaseInput:()=>{releaseInput();sprint=false;}
  }):null;
  let last=performance.now(),acc=0,previousSim=null;
  function frame(now){
