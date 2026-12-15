@@ -14,7 +14,7 @@ android {
         versionName = "0.1-authority"
         ndk { abiFilters += smokeAbi }
         testInstrumentationRunner = "dev.sernbeld.authority.PreviewSmoke"
-        externalNativeBuild { cmake { arguments += "-DSERNBELD_AUTHORITY_PREVIEW=ON"; targets += "sernbeld_authority_preview" } }
+        externalNativeBuild { cmake { arguments += listOf("-DSERNBELD_AUTHORITY_PREVIEW=ON", "-DSERNBELD_BUILD_TESTS=OFF"); targets += "sernbeld_authority_preview" } }
     }
     externalNativeBuild { cmake { path = file("../../../CMakeLists.txt"); version = "3.22.1" } }
     sourceSets.getByName("main").assets.srcDir("../../../native/shared-runtime/build/authority-content")

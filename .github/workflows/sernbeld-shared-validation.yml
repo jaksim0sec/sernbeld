@@ -104,7 +104,8 @@ jobs:
       - run: |
           set -euo pipefail
           cmake -S . -B native/shared-runtime/build/authority-native -DCMAKE_BUILD_TYPE=Release
-          cmake --build native/shared-runtime/build/authority-native --target authority_fixture --parallel
+          cmake --build native/shared-runtime/build/authority-native --target authority_fixture authority_host_native --parallel
+          native/shared-runtime/build/authority-native/authority_host_native native/shared-runtime/build/authority-content
           native/shared-runtime/build/authority-native/authority_fixture native/shared-runtime/build/authority-content | tee native/shared-runtime/build/authority-native.txt
           # Diagnose the previous opaque WASM abort using the original 64 KiB
           # stack with overflow checks. Then execute the required parity gate

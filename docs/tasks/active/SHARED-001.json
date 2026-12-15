@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001: resolve actual combined CI failures; reassess the entire shared engine (lifecycle, simulation ownership, platform boundaries, resource memory, persistence and verification), select the highest-evidence safe common-cause improvement, implement and verify it. No automatic domain-specific next, including NPC/economy or persistence. Preserve original product, T2 V1, real saves, assets and final gates; T5 paused, no M6/deployment."
+  "next": "SHARED-001 evidence checkpoint; implementation follows DEVELOPMENT_BASE §3.1.1. Verify shared runtime build and native ABI; establish common product content artifact from original definitions, decouple product package from diagnostic scene selection, connect platform product execution; then address actual state/resource/frame coupling. Preserve original game, approved movement, saves and assets; T5 paused, no M6/deployment."
 }

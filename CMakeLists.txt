@@ -1,10 +1,11 @@
 cmake_minimum_required(VERSION 3.16)
 project(sernbeld_shared LANGUAGES CXX)
+option(SERNBELD_BUILD_TESTS "Configure native and WASM verification executables" ON)
 # First inherited kernel. This is not yet the complete simulation.
 add_library(sernbeld_query SHARED "${CMAKE_CURRENT_LIST_DIR}/engine/spatial/query.cpp")
 target_compile_features(sernbeld_query PUBLIC cxx_std_17)
 target_compile_options(sernbeld_query PRIVATE -O3 -fno-fast-math)
-if(NOT ANDROID AND NOT EMSCRIPTEN)
+if(SERNBELD_BUILD_TESTS AND NOT ANDROID AND NOT EMSCRIPTEN)
   add_executable(query_native "${CMAKE_CURRENT_LIST_DIR}/native/shared-runtime/native_main.cpp")
   target_link_libraries(query_native PRIVATE sernbeld_query)
   target_compile_features(query_native PRIVATE cxx_std_17)
@@ -17,8 +18,6 @@ add_library(sernbeld_authority STATIC
 target_include_directories(sernbeld_authority PUBLIC "${CMAKE_CURRENT_LIST_DIR}")
 target_compile_features(sernbeld_authority PUBLIC cxx_std_17)
 target_compile_options(sernbeld_authority PRIVATE -Wall -Wextra -Wpedantic -fno-fast-math -ffp-contract=off)
-add_executable(authority_fixture tests/shared-runtime/authority.cpp)
-target_link_libraries(authority_fixture PRIVATE sernbeld_authority)
 if(EMSCRIPTEN)
   # A budget exhaustion unwinds only the active synchronous planner. Keep
   # its C++ exception handling identical to native/Android.
@@ -26,6 +25,19 @@ if(EMSCRIPTEN)
   # ordinary hot collision calls. Native and Android remain unchanged.
   target_compile_options(sernbeld_authority PUBLIC -fwasm-exceptions)
   target_link_options(sernbeld_authority INTERFACE -fwasm-exceptions)
+endif()
+set_target_properties(sernbeld_authority PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+# The existing local command/state ABI is a shared runtime boundary, not
+# a dependency on either presentation or its verification programs.
+add_library(sernbeld_runtime OBJECT game/application/preview_host.cpp)
+target_link_libraries(sernbeld_runtime PUBLIC sernbeld_authority)
+set_target_properties(sernbeld_runtime PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+if(SERNBELD_BUILD_TESTS)
+add_executable(authority_fixture tests/shared-runtime/authority.cpp)
+target_link_libraries(authority_fixture PRIVATE sernbeld_authority)
+if(EMSCRIPTEN)
   # The monolithic test fixture holds many Session copies in one main frame.
   # Diagnose stack use explicitly; do not alter the production preview heap/stack.
   set(SB_AUTHORITY_FIXTURE_STACK 1048576 CACHE STRING "WASM test fixture stack in bytes")
@@ -38,10 +50,15 @@ target_link_libraries(authority_rig_fixture PRIVATE sernbeld_authority)
 if(EMSCRIPTEN)
   target_link_options(authority_rig_fixture PRIVATE -sALLOW_MEMORY_GROWTH=1 -sEXIT_RUNTIME=1 -sNODERAWFS=1 -sENVIRONMENT=node)
 endif()
-set_target_properties(sernbeld_authority PROPERTIES POSITION_INDEPENDENT_CODE ON)
+if(NOT ANDROID AND NOT EMSCRIPTEN)
+  add_executable(authority_host_native tests/shared-runtime/authority-host-native.cpp)
+  target_link_libraries(authority_host_native PRIVATE sernbeld_runtime)
+endif()
+endif() # SERNBELD_BUILD_TESTS
+
 if(EMSCRIPTEN)
-  add_executable(authority_preview game/application/preview_host.cpp)
-  target_link_libraries(authority_preview PRIVATE sernbeld_authority)
+  add_executable(authority_preview)
+  target_link_libraries(authority_preview PRIVATE sernbeld_runtime)
   set_target_properties(authority_preview PROPERTIES SUFFIX ".mjs")
   target_link_options(authority_preview PRIVATE --no-entry -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,node
     -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=33554432 -sMAXIMUM_MEMORY=268435456
@@ -58,13 +75,13 @@ if(ANDROID AND SERNBELD_AUTHORITY_PREVIEW)
   if(NOT authority_cgltf_POPULATED)
     FetchContent_Populate(authority_cgltf)
   endif()
-  add_library(sernbeld_authority_preview SHARED game/application/preview_host.cpp platform/android/preview_jni.cpp)
-  target_link_libraries(sernbeld_authority_preview PRIVATE sernbeld_authority)
+  add_library(sernbeld_authority_preview SHARED platform/android/preview_jni.cpp)
+  target_link_libraries(sernbeld_authority_preview PRIVATE sernbeld_runtime)
   target_include_directories(sernbeld_authority_preview PRIVATE ${authority_cgltf_SOURCE_DIR})
 endif()
 
 # Original WorldCollision / Player conformance probe (test-only, native).
-if(NOT ANDROID AND NOT EMSCRIPTEN)
+if(SERNBELD_BUILD_TESTS AND NOT ANDROID AND NOT EMSCRIPTEN)
   # Compile the actual locomotion source with diagnostics only in this test executable.
   # The normal authority library remains uninstrumented.
   add_executable(collision_probe tests/shared-runtime/collision_probe.cpp game/world/locomotion.cpp)

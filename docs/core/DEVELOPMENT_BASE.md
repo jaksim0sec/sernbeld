@@ -188,6 +188,38 @@ sernbeld/
 └── docs/
 ```
 
+### 3.1.1 공용 엔진 정상화: 현재 구현과 목표 경계 (2026-12-15)
+
+목표 산출물은 **원본 게임의 실행 가능한 신규 개발 기반**이다. 다음은 기존 작업 ID가 아니라 제품에 필요한 실제 구성과 의존 관계다.
+
+```text
+원본 정의·에셋 (src/, assets/)
+        ↓ 공용 콘텐츠 준비 (content/worlds/)
+  버전 고정 월드 정의 + 표현 자산
+        ↓
+  sernbeld_authority (Scene, Session, domain owners)
+        ↓
+  sernbeld_runtime (공용 명령, 조회, 복원, 수명 경계)
+       ↙                              ↘
+ Web/WASM host + 기존 렌더             Android JNI + native renderer
+       ↓                              ↓
+ 원본 제품 Web / offline HTML         동일 콘텐츠의 Android 제품
+```
+
+Native headless는 같은 공용 코어와 런타임을 실행할 수 있다. 테스트/진단 실행기는 위 계층의 소비자다. 제품은 테스트 실행기 또는 진단 장면을 필요로 하지 않아야 한다.
+
+| 현재 코드의 실질적인 간극 | 만들 결과 / 직접 완료 증거 |
+| --- | --- |
+| CMake 공용 코어는 존재하지만 host 연결이 플랫폼 대상별 직접 소스로 포함되고 test targets가 항상 생성됨 | 공용 runtime target, 제품-only 구성, 실제 native ABI 실행; WASM/Android는 같은 타깃을 링크 |
+| 제품 Web package 생성이 region 조합, 기존 소스 조각 추출, 진단 자산 준비에 의존; Android는 전체 authority-content를 패키징하는 별도 진입 | 원본 정의에서 한 번 생성되는 제품 콘텐츠 계약; 각 플랫폼이 같은 콘텐츠 ID/해시·월드 정의를 소비, 진단 선택은 독립 |
+| Session이 세계 데이터, 권위 상태와 tick 중재, 보존 포맷을 소유; Scene에는 원본 데이터와 mutable collision cache가 혼재 | 원본 데이터의 명시적 수명과 권위 상태의 단일 갱신 경계, 저장 복원에서 안전한 재사용; 승인된 동작을 변경하지 않는 의존성 분리 |
+| Web preview는 제품/진단 공용 렌더 경로이며 Android Activity는 별도 프레임 루프와 표현을 구현 | 공통 실행/입력/스냅샷 계약, 플랫폼 독립적인 시간·명령 정책, 표현 자원과 수명은 각 플랫폼 소유; 실제 플레이 동작 비교 |
+| Web 전체 지역은 동작하나 Android는 별도 diagnostic scene 실행; 원본 UI 및 콘텐츠 범위 일부 미연결 | 동일 원본 지역의 실제 제품 실행을 양 플랫폼에서 검증; 미구현 기능은 개별 개발로 돌아갈 수 있는 상태를 명시 |
+
+실행 순서는 의존성으로 정한다. 먼저 런타임과 제품 빌드 경계를 확립하고, 공용 제품 콘텐츠 계약을 연결한 뒤, 실제 제품 경로에서 프레임·상태·리소스 결합을 정리한다. 원본 플레이 경험 및 저장을 보존하며 양 플랫폼의 실행 결과를 비교한다. 어느 단계도 특정 도메인 전체 완료를 요구하지 않는다. 전투 기획 확장이나 새 렌더 엔진 채택은 이 정상화의 요건이 아니다. 기존 단일 HTML/실기기 품질 게이트를 유지하고 완료 판단은 실제 제품 실행, 콘텐츠 재사용, 독립 빌드, 변경 범위에 근거한다.
+
+**빌드 사용:** `cmake -S . -B build/runtime -DCMAKE_BUILD_TYPE=Release -DSERNBELD_BUILD_TESTS=OFF`, `cmake --build build/runtime --target sernbeld_runtime --parallel`. Web은 기존 `authority_preview` 타깃, Android는 기존 `sernbeld_authority_preview` 타깃 이름을 호환 유지한다. 검증은 기본 ON 구성의 기존 타깃을 사용하며 `authority_host_native`는 기존 생성 콘텐츠로 같은 host ABI의 짧은 직접 실행 검증을 제공한다. 별도 새 엔진이나 별도 게임 규칙이 아니다.
+
 ### 3.2 언어 및 런타임 정책
 
 - C++는 공유 엔진 및 측정으로 필요성이 확인된 연산의 기본 후보로 한다. Web은 WASM, Android는 NDK 빌드로 동일한 소스를 실행한다.
