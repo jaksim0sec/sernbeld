@@ -544,12 +544,12 @@ bool Session::import_source_profile_and_weapons_json(const std::string& data){
     if(import_source_weapons_json(data))return true;
     vitals_=old_vitals;movement_=std::move(old_movement);return false;
 }
-bool Session::restore(const std::string& data) {
+bool Session::restore(const std::string& data,std::uint64_t max_tick,Revision max_revision) {
     if(data.size()>max_save_bytes)return false;
     std::istringstream in(data);in.imbue(std::locale::classic());
     std::string version,content;
     std::uint64_t seed,secret,tick,revision,next;
-    if(!(in>>version>>content>>seed>>secret>>tick>>revision>>next))return false;
+    if(!(in>>version>>content>>seed>>secret>>tick>>revision>>next)||tick>max_tick||revision>max_revision)return false;
     // Decode old region saves against their original ledger and entity
     // layout first. Only a canonical save may acquire the new actor.
     const bool upgrade=!scene_.region_without_encounter.empty()&&
@@ -930,6 +930,8 @@ bool Session::restore(const std::string& data) {
         candidate.scene_.encounter=scene_.encounter;
         candidate.initialize_encounter();
     }
+    // Enforce the caller's contract on the fully migrated candidate too.
+    if(candidate.tick_>max_tick||candidate.revision_>max_revision)return false;
     *this=std::move(candidate);return true;
 }
 }

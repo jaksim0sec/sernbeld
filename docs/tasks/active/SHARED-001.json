@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001: verify host instrumentation correction and narrow economy read/shared trade admission on actual native/WASM/Web/Android gates. Then measure acquisition tracking and scheduler/ledger transaction-copy/validation costs in actual facility workflows including imported source mode; preserve atomicity, existing saves and approved movement. No speculative ownership merge, feature queue, T5 expansion, M6 or deployment."
+  "next": "SHARED-001: resolve actual combined CI failures; reassess the entire shared engine (lifecycle, simulation ownership, platform boundaries, resource memory, persistence and verification), select the highest-evidence safe common-cause improvement, implement and verify it. No automatic domain-specific next, including NPC/economy or persistence. Preserve original product, T2 V1, real saves, assets and final gates; T5 paused, no M6/deployment."
 }

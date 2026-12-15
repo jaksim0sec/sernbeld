@@ -207,7 +207,9 @@ public:
     bool erase_fixture(Id);
     std::uint64_t draw(Id,std::uint32_t domain);
     std::string save() const;
-    bool restore(const std::string&);
+    // Atomic decode/validate/commit. A narrower caller can impose numeric
+    // admission limits without copying the entire current Session first.
+    bool restore(const std::string&,std::uint64_t max_tick=UINT64_MAX,Revision max_revision=UINT64_MAX);
     // Trusted fresh-session import of original JSON player profile only.
     // Does not import world, equipment or transactions; never a host command.
     bool import_source_profile_json(const std::string&);

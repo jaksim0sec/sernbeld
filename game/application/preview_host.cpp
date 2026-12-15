@@ -337,9 +337,9 @@ extern "C" const char* sb_save() {
 }
 extern "C" int sb_restore(const char* data,size_t length) {
     if(!session||!data||length>4u*1024*1024)return 0;
-    auto candidate=*session;
-    if(!candidate.restore(std::string(data,length))||candidate.tick()>=UINT32_MAX||
-       candidate.revision()>UINT32_MAX)return 0;
-    *session=std::move(candidate);camera={};save_buffer.clear();return 1;
+    // Session::restore already validates a separate candidate before commit.
+    // Keep the same 32-bit local ABI limits inside that atomic boundary.
+    if(!session->restore(std::string(data,length),UINT32_MAX-1,UINT32_MAX))return 0;
+    camera={};save_buffer.clear();return 1;
 }
 extern "C" void sb_close(){session.reset();camera={};save_buffer.clear();}

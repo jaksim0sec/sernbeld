@@ -2694,6 +2694,7 @@ int main(int argc,char** argv) {
     CHECK(moving.step({1,moving.tick(),0,-1000,false,true})==Result::accepted);
     CHECK(!moving.movement().ground);
     auto mid=moving.save();Session replay(scene,0,0);CHECK(replay.restore(mid));CHECK(projection_matches(moving)&&projection_matches(replay));
+    {const auto before=replay.save();CHECK(replay.tick()>0&&replay.revision()>0);CHECK(!replay.restore(mid,replay.tick()-1,UINT64_MAX));CHECK(replay.save()==before);CHECK(!replay.restore(mid,UINT64_MAX,replay.revision()-1));CHECK(replay.save()==before);CHECK(replay.restore(mid,replay.tick(),replay.revision()));CHECK(replay.save()==before);}
     for(int i=0;i<90;++i){CHECK(moving.step({1,moving.tick(),0,0,false})==Result::accepted);CHECK(replay.step({1,replay.tick(),0,0,false})==Result::accepted);}
     CHECK(moving.save()==replay.save());CHECK(moving.movement().ground);
     // Compatibility with prototype SBSAVE1; old position survives, velocity restarts.
@@ -2701,6 +2702,15 @@ int main(int argc,char** argv) {
     auto v3=v4.substr(0,v4.rfind('\n',v4.size()-2)+1);
     auto v1=v3.substr(0,v3.rfind('\n',v3.size()-2)+1);v1.replace(0,7,"SBSAVE1");
     Session migrated(scene,0,0);CHECK(migrated.restore(v1));CHECK(migrated.find(1)->z==6000);CHECK(projection_matches(migrated));
+    {
+        // A valid legacy checkpoint can exceed the local host's tick width.
+        auto late=v1;const auto end=late.find('\n');std::istringstream h(late.substr(0,end));
+        std::string tag,content;uint64_t seed,secret,tick,rev,next;CHECK(bool(h>>tag>>content>>seed>>secret>>tick>>rev>>next));
+        std::ostringstream header;header<<tag<<" "<<content<<" "<<seed<<" "<<secret<<" "<<uint64_t(UINT32_MAX)<<" "<<rev<<" "<<next;
+        late.replace(0,end,header.str());const auto before=migrated.save();
+        CHECK(!migrated.restore(late,UINT32_MAX-1,UINT32_MAX));CHECK(migrated.save()==before);
+        CHECK(migrated.restore(late)&&migrated.tick()==UINT32_MAX);
+    }
     // A pre-extension SBSAVE5 must still restore and re-encode byte for byte.
     const auto motionAt=mid.find("SBMOTION1 ");CHECK(motionAt!=std::string::npos);
     const auto motionEnd=mid.find('\n',motionAt);CHECK(motionEnd!=std::string::npos);
