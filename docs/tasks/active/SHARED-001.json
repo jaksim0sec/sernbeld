@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001 evidence checkpoint; implementation follows DEVELOPMENT_BASE §3.1.1. Verify shared runtime build and native ABI; establish common product content artifact from original definitions, decouple product package from diagnostic scene selection, connect platform product execution; then address actual state/resource/frame coupling. Preserve original game, approved movement, saves and assets; T5 paused, no M6/deployment."
+  "next": "SHARED-001.md#engine-roadmap governs A–F. Start at A: produce the same region before Web packaging without diagnostic scene files; preserve identities, saves, V1 and required checks. Verify runtime and native ABI evidence at current HEAD. Advance by first unmet product outcome. T5 paused, no M6/deployment."
 }
