@@ -200,6 +200,8 @@ public:
     bool economy_command(Id actor,uint64_t tick,uint32_t revision,unsigned op,Id target,uint32_t lot,unsigned quantity,unsigned price,uint64_t wall_ms=0);
     const TownTarget* nearby_target() const;
     const TownTarget* interact(Id actor,std::uint64_t tick,Id target) const;
+    // Shared producer readiness and spatial admission for offers and transactions.
+    bool trade_reachable(Id actor,uint64_t tick,Id target) const;
     // Trusted world systems only; not part of the untrusted host command ABI.
     Id spawn_fixture(std::int32_t x,std::int32_t z);
     bool erase_fixture(Id);

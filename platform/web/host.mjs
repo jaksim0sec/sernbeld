@@ -41,6 +41,7 @@ export async function openAuthority(factory,scene,glb,{seed=[42,0],secret}={}) {
     nearby(){if(closed)throw Error('closed');return wasm._sb_nearby();},
     interact(id){if(closed)throw Error('closed');const p=wasm._sb_interact(1,commandTick(),id);return p?wasm.UTF8ToString(p):null;},
     playerEquipment(){if(closed)throw Error('closed');const p=wasm._sb_player_equipment();if(!p)throw Error('Equipment state unavailable');return JSON.parse(wasm.UTF8ToString(p));},
+    gatherState(){if(closed)throw Error('closed');const p=wasm._sb_gather_state();return p?JSON.parse(wasm.UTF8ToString(p)):null;},
     economy(){if(closed)throw Error('closed');const p=wasm._sb_economy();return p?JSON.parse(wasm.UTF8ToString(p)):null;},
     economyCommand(revision,op,target,lot=0,quantity=0,price=0){if(closed)throw Error('closed');if(![revision,op,target,lot,quantity,price].every(n=>Number.isInteger(n)&&n>=0&&n<=0xffffffff))return false;return !!wasm._sb_economy_command(1,commandTick(),revision,op,target,lot,quantity,price);},
     encounter(){if(closed)throw Error('closed');const p=wasm._sb_encounter();return p?Array.from(wasm.HEAPF64.subarray(p/8,p/8+15)):null;},

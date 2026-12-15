@@ -35,6 +35,9 @@ int sb_chunk(double x0,double z0,double x1,double z1,int active);
 const double* sb_targets(void);
 uint32_t sb_nearby(void);
 const char* sb_interact(uint32_t actor,uint32_t tick,uint32_t id);
+// Small read-only projection for gather markers and command admission.
+// Full economy/offer/lot view is only needed when inventory/trade is inspected.
+const char* sb_gather_state(void);
 const char* sb_economy(void);
 // Read-only equipped records; explicit legacy fixture is labeled, never an owned item.
 const char* sb_player_equipment(void);

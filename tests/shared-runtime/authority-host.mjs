@@ -8,10 +8,13 @@ const scene=readFileSync(new URL('scene.txt',dir),'utf8'),glb=readFileSync(new U
 let module,stateReads=0,tickReads=0;
 const host=await openAuthority(async()=>{
   module=await factory();
-  const snapshot=module._sb_state,clock=module._sb_command_tick;
-  module._sb_state=()=>{stateReads++;return snapshot();};
-  module._sb_command_tick=()=>{tickReads++;return clock();};
-  return module;
+  // Emscripten lazily replaces exported wrappers on first use. Observe
+  // calls through a separate facade instead of mutating those exports.
+  return new Proxy({}, {get(_,key){
+    if(key==='_sb_state')return (...args)=>{stateReads++;return module[key](...args);};
+    if(key==='_sb_command_tick')return (...args)=>{tickReads++;return module[key](...args);};
+    return module[key];
+  }});
 },scene,glb,{secret:[91,0]});
 {
  const initial=host.save(),first=host.state(),reads=stateReads,ticks=tickReads;
@@ -28,6 +31,7 @@ const host=await openAuthority(async()=>{
  console.log('PASS authoritative command clock separated from render snapshots');
 }
 assert.deepEqual(host.state(),[0,0,6,0,0,0,0,0,1,100,0,0,0]);
+assert.equal(host.gatherState(),null);
 // Evaluate the pinned original source's actual input transform independently.
 const source=readFileSync(new URL('../../src/gameplay/gameplay.part.js',import.meta.url),'utf8');
 const original=source.match(/const sy=Math.sin\(movementYaw\),cy=Math.cos\(movementYaw\);\s*const dx=([^,;]+),dz=([^;]+);/);

@@ -700,9 +700,12 @@ bool Session::economy_command(Id actor,uint64_t tick,uint32_t revision,unsigned 
   return w->slot&&unequip_weapon(actor,tick,w->definition);
  }
  if(op!=2&&op!=3)return false;
- const auto* recipient=interact(actor,tick,target);if(!recipient)return false;
- if(c.producer(target)&&(target_view(*recipient).mode!=2||ledger_.job(target).start))return false;
+ if(!trade_reachable(actor,tick,target))return false;
  return with_source_acquisition(wall_ms,[&](Ledger& l){return l.trade(c,target,op==2,lot,quantity,price);});
+}
+bool Session::trade_reachable(Id actor,uint64_t tick,Id target)const{
+ const auto* recipient=interact(actor,tick,target);if(!recipient)return false;
+ return !scene_.economy.producer(target)||(target_view(*recipient).mode==2&&!ledger_.job(target).start);
 }
 const TownTarget* Session::interact(Id actor,std::uint64_t tick,Id id)const {
     if(actor!=player_id||tick!=tick_||!find(actor)||!find(id)||movement_.swimming||movement_.climb.source||movement_.mantle.source)return nullptr;

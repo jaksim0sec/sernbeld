@@ -73,10 +73,10 @@ const kitContent=town&&presentation&&(kitMode==='source'||kitMode==='candidate'|
  const bag=outerRegion?(await import('./region-hud.mjs')).renderEquipment:null;
  const itemName=id=>id===7?"유골 조각":townData?.economy.items[id-1]?.name??String(id);
  function refreshEconomy(){
-  if(!town)return;const e=host.economy();if(!e)return;
+  if(!town)return;const panelOpen=economyPanel.style.display!=='none',e=panelOpen?host.economy():host.gatherState();if(!e)return;
   for(const n of e.nodes)gatherMarkers.get(n[0]).visible=!!n[5];
   gatherButton.disabled=!e.gather;gatherButton.textContent=e.gather?'Gather · '+itemName(e.nodes.find(n=>n[0]===e.gather)[1]):'Gather';
-  if(economyPanel.style.display==='none')return;
+  if(!panelOpen)return;
   const key=JSON.stringify([e.revision,e.offers,e.smith]);if(economyPanel.dataset.key===key)return;
   economyPanel.dataset.key=key;economyPanel.replaceChildren();
   const h=document.createElement('div');h.textContent=outerRegion?'가방 · 은화 '+e.silver:'Silver '+e.silver+' · Inventory';economyPanel.append(h);
@@ -99,7 +99,7 @@ const kitContent=town&&presentation&&(kitMode==='source'||kitMode==='candidate'|
   }
  }
  economyButton.onclick=()=>{economyPanel.style.display=economyPanel.style.display==='none'?'block':'none';economyPanel.dataset.key='';refreshEconomy();};
- gatherButton.onclick=()=>{const e=host.economy();if(e?.gather){message=host.economyCommand(e.revision,1,e.gather)?'Gathered':'Gather rejected';refreshEconomy();}};
+ gatherButton.onclick=()=>{const e=host.gatherState();if(e?.gather){message=host.economyCommand(e.revision,1,e.gather)?'Gathered':'Gather rejected';refreshEconomy();}};
  let nextEconomyRefresh=0;
  const {resolveNpcAppearance}=town?await import('./src/entities/character/appearance.js'):{};
  const profiles=new Map(targets.filter(t=>t.kind===4).map(t=>{const def=townData.residents.find(n=>n.id===t.identity);return [t.id,{profile:resolveNpcAppearance(def.appearanceTitle?{...def,title:def.appearanceTitle}:def).character,scale:def.scale??1,resident:true}];}));

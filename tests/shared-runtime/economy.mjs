@@ -13,6 +13,12 @@ assert.equal(cfg.nodes.length,5);
 for(const n of cfg.nodes){const item=defs[cfg.items[n.item-1].id];assert.equal(n.min,item.yieldMin);assert.equal(n.max,item.yieldMax);assert.equal(n.respawn,n.item===1?36000:54000);}
 const open=s=>openAuthority(factory,s,glb,{seed:[42,0],secret:[91,0]});
 const host=await open(scene);
+const checkGatherView=h=>{
+ const save=h.save(),full=h.economy(),small=h.gatherState();
+ assert.deepEqual(small,{revision:full.revision,gather:full.gather,nodes:full.nodes});
+ assert.equal(h.save(),save,'Read models must not mutate the committed ledger or scheduler');
+ return small;
+};
 const lot=(owner,item)=>host.economy().lots.find(r=>r[1]===owner&&r[2]===item);
 const count=item=>host.economy().lots.filter(r=>r[2]===item).reduce((n,r)=>n+r[4],0);
 // Both source mugwort recipes consume one unit and preserve its quality.
@@ -23,27 +29,30 @@ const tick=()=>host.state()[3];
 const step=n=>{for(let i=0;i<n;i++)host.step(0,0);};
 const trade=(op,npc,r,qty,price)=>host.economyCommand(host.economy().revision,op,npc,r[0],qty,price);
 try{
+ checkGatherView(host);
  assert.equal(host.economy().silver,cfg.playerSilver);
  assert.equal(host.economy().lots.length,0);assert.deepEqual(host.economy().knowledge,[]);
  let harvestCount=0;
  const original=host.save();assert(!host.economyCommand(0,1,99999));assert.equal(host.save(),original);
  for(const n of cfg.nodes.filter(x=>x.item===1)){
   await relocateEconomy(open,scene,meta,host,n.position,h=>h.economy().gather===n.id);
-  const before=host.economy(),oldCount=count(1);
+  const before=checkGatherView(host),oldCount=count(1);
   assert(host.economyCommand(before.revision,1,n.id));
   const gained=count(1)-oldCount;assert(gained>=n.min&&gained<=n.max);
   assert.deepEqual(host.economy().knowledge,[[1,++harvestCount,n.min,n.max,n.respawn]]);
-  assert.equal(host.economy().nodes.find(x=>x[0]===n.id)[5],0);
+  assert.equal(checkGatherView(host).nodes.find(x=>x[0]===n.id)[5],0);
   const harvested=host.save();
   assert(!host.economyCommand(before.revision,1,n.id),'stale command must not commit');
   assert(!host.economyCommand(host.economy().revision,1,n.id),'depleted node cannot gather');
   assert.equal(host.save(),harvested);assert(host.restore(harvested));assert.equal(host.save(),harvested);
+  checkGatherView(host);
   assert.deepEqual(host.economy().knowledge,[[1,harvestCount,n.min,n.max,n.respawn]]);
  }
  const total=count(1);assert(total>=3);
  const vendor=host.targets().find(x=>x.id===cfg.vendor);
  await relocateEconomy(open,scene,meta,host,vendor.position.map(v=>Math.round(v*1000)),h=>!!h.interact(cfg.vendor));
  const invalid=host.save(),first=lot(1,1);
+ assert.equal(host.economy().vendorReach,1);assert(host.economy().offers.some(o=>o[0]===cfg.vendor&&o[4]===1));
  assert(!trade(3,cfg.vendor,first,1,999));assert(!trade(3,cfg.vendor,first,first[4]+1,2));assert.equal(host.save(),invalid);
  for(const row of host.economy().lots.filter(r=>r[1]===1&&r[2]===1))assert(trade(3,cfg.vendor,row,row[4],cfg.items[0].value));
  assert.equal(host.economy().silver,cfg.playerSilver+total*cfg.items[0].value);assert.equal(count(1),total);
@@ -65,11 +74,12 @@ try{
  const worker=host.targets().find(x=>x.id===cfg.worker);
  assert.equal(worker.mode,2);
  await relocateEconomy(open,scene,meta,host,worker.position.map(v=>Math.round(v*1000)),h=>!!h.interact(cfg.worker));
+ assert.equal(host.economy().workerReach,1);assert(host.economy().offers.some(o=>o[0]===cfg.worker&&o[4]===1));
  const beforeBuy=host.economy().silver;assert(trade(2,cfg.worker,product,1,cfg.productPrice));
  assert.equal(host.economy().silver,beforeBuy-cfg.productPrice);assert(lot(1,3));assert(!lot(cfg.worker,3));
  const committed=host.save(),lines=committed.split('\n'),at=lines.findIndex(x=>x.startsWith('SBLEDGER2 '));lines[at+2]='1 999999';
  assert(!host.restore(lines.join('\n')),'Currency conservation must reject malformed save');assert.equal(host.save(),committed);
- assert(host.restore(committed));assert.equal(host.save(),committed);
+ assert(host.restore(committed));assert.equal(host.save(),committed);checkGatherView(host);
  console.log('PASS original harvest / finite vendor inventory / physical alchemist production / customer purchase / mid-trip deterministic restore',JSON.stringify({harvested:total,quality:product[3],tripTicks:ticks,clock:tick(),silver:host.economy().silver}));
  // A fresh unassisted world must yield a real farm crop and cooked meal
  // with the original one-time free delivery, then permit a paid sale.

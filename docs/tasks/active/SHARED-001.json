@@ -47,5 +47,5 @@
     "docs/contracts/DELIVERABLES.md"
   ],
   "dependencies": [],
-  "next": "SHARED-001: verify the shared command-clock/position projection change (native/WASM, Web host, Android), resolve actual failures. Then inspect actual economy/equipment read models and scheduler/ledger boundaries through a facility/save workflow; remove demonstrated duplicate ownership or translation cost without broad Session extraction or feature queue. Preserve T2 V1, assets, real saves, mandatory gates; T5 paused, no M6/deployment."
+  "next": "SHARED-001: verify host instrumentation correction and narrow economy read/shared trade admission on actual native/WASM/Web/Android gates. Then measure acquisition tracking and scheduler/ledger transaction-copy/validation costs in actual facility workflows including imported source mode; preserve atomicity, existing saves and approved movement. No speculative ownership merge, feature queue, T5 expansion, M6 or deployment."
 }

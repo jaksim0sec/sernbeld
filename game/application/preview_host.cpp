@@ -166,18 +166,34 @@ extern "C" const char* sb_interact(uint32_t actor,uint32_t tick,uint32_t id){
     if(!session)return nullptr;const auto* t=session->interact(actor,tick,id);if(!t)return nullptr;
     interaction_buffer=t->name+" — "+t->title+"\n"+t->line;return interaction_buffer.c_str();
 }
+namespace {
+// Both economy read models serialize the same authoritative node projection.
+void write_gather_nodes(std::ostream& o,const sb::Session& s){
+ const auto& l=s.ledger();bool comma=false;
+ o<<"[";
+ for(const auto& n:s.scene().economy.nodes){
+  if(comma)o<<",";comma=true;
+  o<<"["<<n.id<<","<<n.item<<","<<n.p[0]<<","<<n.p[1]<<","<<n.p[2]<<","<<l.available(n.id,s.tick())<<"]";
+ }
+ o<<"]";
+}
+}
+extern "C" const char* sb_gather_state(){
+ if(!session||!session->scene().economy.enabled())return nullptr;
+ static std::string result;std::ostringstream o;
+ o<<"{\"revision\":"<<session->ledger().revision()<<",\"gather\":"<<session->nearby_gather()<<",\"nodes\":";
+ write_gather_nodes(o,*session);o<<"}";result=o.str();return result.c_str();
+}
 extern "C" const char* sb_economy(){
  if(!session||!session->scene().economy.enabled())return nullptr;
  const auto& c=session->scene().economy;const auto& l=session->ledger();
- const auto* vendor=session->interact(sb::player_id,session->tick(),c.vendor);const auto* worker=session->interact(sb::player_id,session->tick(),c.worker);
- const bool workerOpen=worker&&session->target_view(*worker).mode==2&&!l.job(c.worker).start;
- std::ostringstream o;o<<"{\"vendorReach\":"<<(vendor?1:0)<<",\"workerReach\":"<<workerOpen<<",\"revision\":"<<l.revision()<<",\"silver\":"<<l.balance(sb::player_id)<<",\"gather\":"<<session->nearby_gather()<<",\"vendor\":"<<c.vendor<<",\"worker\":"<<c.worker<<",\"job\":"<<(l.job()?1:0)<<",\"nodes\":[";
- bool comma=false;for(const auto& n:c.nodes){if(comma)o<<",";comma=true;o<<"["<<n.id<<","<<n.item<<","<<n.p[0]<<","<<n.p[1]<<","<<n.p[2]<<","<<l.available(n.id,session->tick())<<"]";}
- o<<"],\"offers\":[";comma=false;
+ const bool vendor=session->trade_reachable(sb::player_id,session->tick(),c.vendor),workerOpen=session->trade_reachable(sb::player_id,session->tick(),c.worker);
+ std::ostringstream o;o<<"{\"vendorReach\":"<<(vendor?1:0)<<",\"workerReach\":"<<workerOpen<<",\"revision\":"<<l.revision()<<",\"silver\":"<<l.balance(sb::player_id)<<",\"gather\":"<<session->nearby_gather()<<",\"vendor\":"<<c.vendor<<",\"worker\":"<<c.worker<<",\"job\":"<<(l.job()?1:0)<<",\"nodes\":";
+ write_gather_nodes(o,*session);
+ o<<",\"offers\":[";bool comma=false;
  for(const auto& t:session->scene().targets){
   if(t.id!=c.vendor&&!c.producer(t.id))continue;
-  const auto* near=session->interact(sb::player_id,session->tick(),t.id);
-  const bool reach=near&&(t.id==c.vendor||(session->target_view(t).mode==2&&!l.job(t.id).start));
+  const bool reach=t.id==c.vendor?vendor:t.id==c.worker?workerOpen:session->trade_reachable(sb::player_id,session->tick(),t.id);
   for(unsigned item=1;item<=c.item_count;++item){auto buy=l.quote(c,t.id,item,true),sell=l.quote(c,t.id,item,false);if(!buy&&!sell)continue;
    if(comma)o<<",";comma=true;o<<"["<<t.id<<","<<item<<","<<buy<<","<<sell<<","<<reach<<"]";}
  }

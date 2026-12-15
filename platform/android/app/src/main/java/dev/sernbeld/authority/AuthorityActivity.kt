@@ -31,6 +31,7 @@ object Native {
     external fun targets(): DoubleArray?
     external fun nearby(): Int
     external fun interact(id:Int): String?
+    external fun gatherState(): String?
     external fun economy(): String?
     external fun playerEquipment(): String?
     external fun economyCommand(revision:Int,op:Int,target:Int,lot:Int,quantity:Int,price:Int):Boolean
@@ -191,7 +192,7 @@ class AuthorityActivity: Activity() {
             val names=(0 until itemDefs.length()).associate{it+1 to itemDefs.getJSONObject(it).getString("name")}
             buttons.addView(Button(this).apply{text="Gather";setOnClickListener{
                 gl.queueEvent{
-                    val data=Native.economy()?.let{org.json.JSONObject(it)}
+                    val data=Native.gatherState()?.let{org.json.JSONObject(it)}
                     val id=data?.optInt("gather")?:0
                     renderer.message=if(id!=0&&Native.economyCommand(data!!.getInt("revision"),1,id,0,0,0))"Gathered" else "No available gather node"
                 }
@@ -426,7 +427,7 @@ private class SliceRenderer(private val assets:AssetManager,private val controls
         visibleResidents=0
         if(town){
             if(now>=nextGatherUpdate){
-                val data=Native.economy()?.let{org.json.JSONObject(it)}?.getJSONArray("nodes")
+                val data=Native.gatherState()?.let{org.json.JSONObject(it)}?.getJSONArray("nodes")
                 gatherNodes=if(data==null)emptyList() else (0 until data.length()).map{data.getJSONArray(it)}.filter{it.getInt(5)>0}.map{doubleArrayOf(it.getDouble(2)/1000,it.getDouble(3)/1000,it.getDouble(4)/1000)}
                 nextGatherUpdate=now+200_000_000L
             }
