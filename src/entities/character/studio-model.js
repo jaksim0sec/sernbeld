@@ -5,7 +5,7 @@ import {createResidentGestureDriver} from './resident-gesture.js';
 import {createClothingController} from './clothing/registry.js';
 import {attachStudioHair} from './hair/runtime.js';
 import {studioHead} from './hair/geometry.js';
-import {STUDIO_SKIN_TONE_GLSL} from './studio-geometry.js';
+import {STUDIO_SKIN_TONE_GLSL,assembleStudioAsset} from './studio-geometry.js';
 // Immutable geometry attributes can be shared by identical character profiles.
 const geometryPools=new WeakMap();
 // Native Three.js skinning of the supplied studio geometry. One material/draw per character.
@@ -15,7 +15,6 @@ export function createStudioModel(T, factory, profile, {scale=1,clothing=true,pa
  group.name='SERNBELD Studio Character';group.userData.appearance=profile;
  const bones=data.bones.map(b=>{const o=new T.Bone();o.name=b.id;return o;});
  const B=Object.fromEntries(bones.map(b=>[b.name,b]));
- const boneIndex=new Map(data.bones.map((b,i)=>[b.id,i]));
  data.bones.forEach((b,i)=>{
   const parent=data.bones.find(p=>p.id===b.parent);
   bones[i].position.fromArray(b.pivot.map((v,k)=>(v-(parent?.pivot[k]??0))/1428));
@@ -37,78 +36,16 @@ export function createStudioModel(T, factory, profile, {scale=1,clothing=true,pa
   lodIndex=shared.lodIndex;firstIndex=shared.firstIndex;bodyVertexCount=shared.bodyVertexCount;
   shared.geometries.add(geometry);shared.users++;
  }else{
- const lod=factory.source.lod,bodyLod=lod?.bodies?.[profile.body]??null;
- const unpack=(encoded)=>{const bin=atob(encoded),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new Uint32Array(u.buffer);};
- const sources=[];
- data.parts.forEach((part,k)=>{
-  const full=body.indices.subarray(part.start,part.start+part.count);
-  const levels=bodyLod?bodyLod.levels.map(l=>unpack(l[k])):[full,null,null];
-  sources.push({levels,p:body.worldPositions,n:body.normals,ji:body.joints,we:body.weights,pal:part.skin,isSkin:true,col:null,material:null});
- });
- for(const f of features){
-  const reduced=lod?.features?.[f.key];
-  // Facial features: the 40% list is visually identical at speaking distance.
-  const levels=reduced?(()=>{const [near,far]=reduced.map(unpack);return [near,far,far];})():[f.indices,f.indices,f.indices];
-  sources.push({levels,p:f.positions,n:f.normals,ji:f.jointIds,we:f.weights,pal:f.skins,isSkin:f.skin??true,col:f.colors,material:f.material});
- }
- let vertexCount=0;
- const marks=sources.map((src,i)=>{
-  const remap=new Int32Array(src.p.length/3).fill(-1);
-  for(const id of src.levels[0])if(remap[id]<0)remap[id]=vertexCount++;
-  if(i===data.parts.length-1)bodyVertexCount=vertexCount;
-  return remap;
- });
- const position=new Float32Array(vertexCount*3),normal=new Float32Array(vertexCount*3),color=new Float32Array(vertexCount*3);
- // Preserve the original 8-bit studio weights exactly. The normalized vertex
- // attribute restores weight/255 on the GPU without 32-bit weight buffers.
- // All 47 bone indices fit in an unnormalized uint8 vertex attribute.
- const skinWeight=new Uint8Array(vertexCount*4),skinIndex=new Uint8Array(vertexCount*4),aSkin=new Uint8Array(vertexCount),aArm=new Uint8Array(vertexCount);
- const armBone=new Uint8Array(data.bones.length);
- data.bones.forEach((b,i)=>{armBone[i]=/arm|hand|thumb|index|middle|ring|pinky/.test(b.id)?1:0;});
- sources.forEach((src,s)=>{
-  const remap=marks[s],base=src.material?.pbrMetallicRoughness?.baseColorFactor??[1,1,1],palette=src.pal.map(name=>boneIndex.get(name)??0);
-  for(let id=0;id<remap.length;id++){
-   const v=remap[id];if(v<0)continue;
-   for(let k=0;k<3;k++){position[v*3+k]=src.p[id*3+k];normal[v*3+k]=src.n[id*3+k];color[v*3+k]=base[k]*(src.col?.[id*3+k]??1);}
-   let arm=0;
-   for(let k=0;k<4;k++){const bone=palette[src.ji[id*4+k]]??0,w=src.we[id*4+k]/255;skinIndex[v*4+k]=bone;skinWeight[v*4+k]=src.we[id*4+k];if(armBone[bone])arm+=src.we[id*4+k];}
-   aArm[v]=Math.min(255,arm);aSkin[v]=src.isSkin?255:0;
-  }
- });
- const IndexArray=vertexCount<=65536?Uint16Array:Uint32Array;
- const levelIndex=level=>{
-  let count=0;for(const src of sources)count+=(src.levels[level]??src.levels[0]).length;
-  const out=new IndexArray(count);let o=0;
-  sources.forEach((src,s)=>{const remap=marks[s];for(const id of src.levels[level]??src.levels[0]){const v=remap[id];if(v<0||v===undefined)throw Error('Invalid character LOD topology');out[o++]=v;}});
-  return out;
- };
+ const asset=assembleStudioAsset(built,factory.source.lod,profile);
  geometry=new T.BufferGeometry();
- for(const [key,values,size] of [['position',position,3],['normal',normal,3],['color',color,3],['skinWeight',skinWeight,4],['aSkin',aSkin,1],['aArm',aArm,1]])
+ for(const [key,values] of Object.entries(asset.attributes)){
+  const size=key==='skinWeight'||key==='skinIndex'?4:key==='aSkin'||key==='aArm'?1:3;
   geometry.setAttribute(key,new T.BufferAttribute(values,size,key==='skinWeight'||key==='aSkin'||key==='aArm'));
- geometry.setAttribute('skinIndex',new T.BufferAttribute(skinIndex,4));
- geometry.setAttribute('aClothCover',new T.BufferAttribute(new Uint8Array(vertexCount),1,true));
- const fullIndex=new T.BufferAttribute(levelIndex(0),1);
- geometry.setIndex(fullIndex);geometry.computeBoundingBox();
- if(bodyLod)lodIndex=[fullIndex,new T.BufferAttribute(levelIndex(1),1),new T.BufferAttribute(levelIndex(2),1)];
- else{
-  // Fallback when the LOD sidecar is missing: vertex clustering (complete surfaces only).
-  const indices=fullIndex.array,cluster=cell=>{
-   const clusters=new Map(),rep=new Uint32Array(vertexCount);
-   for(let i=0;i<vertexCount;i++){
-    let dominant=0;for(let k=1;k<4;k++)if(skinWeight[i*4+k]>skinWeight[i*4+dominant])dominant=k;
-    const key=Math.round(position[i*3]/cell)+','+Math.round(position[i*3+1]/cell)+','+Math.round(position[i*3+2]/cell)+','+skinIndex[i*4+dominant]+','+aSkin[i]+','+Math.round(color[i*3]*5)+','+Math.round(color[i*3+1]*5)+','+Math.round(color[i*3+2]*5);
-    let r=clusters.get(key);if(r===undefined){r=i;clusters.set(key,i);}rep[i]=r;
-   }
-   const low=[];
-   for(let i=0;i<indices.length;i+=3){const a=rep[indices[i]],b=rep[indices[i+1]],c=rep[indices[i+2]];if(a!==b&&b!==c&&a!==c)low.push(a,b,c);}
-   return new T.BufferAttribute(IndexArray.from(low),1);
-  };
-  const low=cluster(.012);lodIndex=[fullIndex,low,low];
  }
- // First person draws only complete triangles touching the arms.
- firstIndex=(()=>{const src=fullIndex.array,out=[];
-  for(let i=0;i<src.length;i+=3)if(aArm[src[i]]>127||aArm[src[i+1]]>127||aArm[src[i+2]]>127)out.push(src[i],src[i+1],src[i+2]);
-  return new T.BufferAttribute(IndexArray.from(out),1);})();
+ lodIndex=asset.indices.map(indices=>new T.BufferAttribute(indices,1));
+ firstIndex=new T.BufferAttribute(asset.firstIndex,1);
+ bodyVertexCount=asset.bodyVertexCount;
+ geometry.setIndex(lodIndex[0]);geometry.computeBoundingBox();
  shared={template:geometry,lodIndex,firstIndex,bodyVertexCount,users:1,geometries:new Set([geometry])};
  pool.set(geometryKey,shared);
  }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {attentionRotations} from '../src/entities/character/attention-pose.js';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
-import {createStudioGeometry,controls,applyFeatureAdjustments} from '../src/entities/character/studio-geometry.js';
+import {createStudioGeometry,assembleStudioAsset,controls,applyFeatureAdjustments} from '../src/entities/character/studio-geometry.js';
 import {createStudioModel} from '../src/entities/character/studio-model.js';
 import {normalizeStudioCharacter,resolveNpcAppearance,facePresetValues,FACE_KEYS,normalizeFeatureAdjustments,resolveFeatureAdjustments,DEFAULT_FEATURE_ADJUSTMENTS} from '../src/entities/character/appearance.js';
 import {calculateFemalePose} from '../src/entities/character/female-base.js';
@@ -64,6 +64,26 @@ for(const body of ['male','female']){
  for(const f of reverted.features)assert.deepEqual(f.positions,parts.get(f.key),'Correction leaked to an unadjusted profile');
 }
 console.log('PASS per-variant feature correction isolation and legacy geometry restoration');
+
+// Resolved assets are independent of the factory's mutable working buffers.
+// Game actors must consume the exact same compiled positions/normals/weights.
+for(const body of ['male','female']){
+ const profile=normalizeStudioCharacter({...uploadedDefault,body,eye:'reference-round',glasses:'round'});
+ const asset=assembleStudioAsset(factory.build(profile),factory.source.lod,profile);
+ const original=asset.attributes.position.slice(),normal=asset.attributes.normal.slice();
+ factory.build(normalizeStudioCharacter({...profile,values:profile.values.map((v,i)=>i===0?.7:v),eye:'reference-sharp'}));
+ assert.deepEqual(asset.attributes.position,original);
+ assert.deepEqual(asset.attributes.normal,normal);
+ assert.equal(asset.rig.bones.length,47);
+ assert.deepEqual(asset.morph.values,profile.values);
+ const actor=createStudioModel(T,factory,profile,{clothing:false});
+ for(const [key,values] of Object.entries(asset.attributes))assert.deepEqual(actor.mesh.geometry.attributes[key].array,values,'Compiled attribute mismatch: '+key);
+ for(let i=0;i<3;i++){actor.setLOD(i);assert.deepEqual(actor.mesh.geometry.index.array,asset.indices[i]);}
+ actor.setFirst(true);assert.deepEqual(actor.mesh.geometry.index.array,asset.firstIndex);
+ actor.dispose();
+}
+console.log('PASS resolved body/face asset ownership and actual runtime buffers');
+
 
 // Check the actual male and female arm rigs against the fixed editor stance.
 for(const body of ['male','female']){

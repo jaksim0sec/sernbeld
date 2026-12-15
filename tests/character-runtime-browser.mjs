@@ -96,14 +96,15 @@ try{
    const comparison=await page.evaluate(()=>{
     const s=document.querySelector('iframe').contentWindow.CharacterStudio,d=__dev;
     s.setWeights(Array.from({length:30},(_,i)=>i===0?.22:i===14?.3:0));s.setStyle('eye','round');s.setStyle('glasses','round');
-    const p=s.snapshot(),ref=s.getGeometry(),actual=d.studioFactory.build(p);let error=0;
-    for(let i=0;i<ref.body.worldPositions.length;i++)error=Math.max(error,Math.abs(ref.body.worldPositions[i]-actual.body.worldPositions[i]));
+    const p=s.snapshot(),ref=s.getGeometry(),actual=d.studioFactory.build(p);let error=0,normalError=0;
+    for(let i=0;i<ref.body.worldPositions.length;i++){error=Math.max(error,Math.abs(ref.body.worldPositions[i]-actual.body.worldPositions[i]));normalError=Math.max(normalError,Math.abs(ref.body.normals[i]-actual.body.normals[i]));}
     const featureError=ref.features.reduce((max,f,i)=>{
-     for(let j=0;j<f.positions.length;j++)max=Math.max(max,Math.abs(f.positions[j]-actual.features[i].positions[j]));return max;
+     if(f.key!==actual.features[i]?.key||f.indices.length!==actual.features[i].indices.length)return Infinity;
+     for(let j=0;j<f.positions.length;j++){max=Math.max(max,Math.abs(f.positions[j]-actual.features[i].positions[j]));normalError=Math.max(normalError,Math.abs(f.normals[j]-actual.features[i].normals[j]));}return max;
     },0);
-    return {error,featureError,features:actual.features.length,eye:p.eye};
+    return {error,featureError,normalError,features:actual.features.length,editorFeatures:ref.features.length,eye:p.eye};
    });
-   assert(comparison.eye==='reference-round'&&comparison.error<1e-7&&comparison.featureError<1e-7,'Game geometry differs from original editor: '+JSON.stringify(comparison));
+   assert(comparison.eye==='reference-round'&&comparison.error<1e-7&&comparison.featureError<1e-7&&comparison.normalError<1e-7&&comparison.features===comparison.editorFeatures,'Game geometry differs from original editor: '+JSON.stringify(comparison));
    await iframe.getByRole('button',{name:'적용하기',exact:true}).click();
    await page.waitForFunction(()=>!__dev.avatars.isOpen);
    for(let i=0;i<5&&await page.locator('#intro').isVisible();i++)await page.locator('#intro').click();

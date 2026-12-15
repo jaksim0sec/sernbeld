@@ -2,7 +2,7 @@ import { makeReferenceEyes, depthSampler } from './reference-eyes.js';
 import {featureAdjustmentKey,resolveFeatureAdjustments} from './appearance.js';
 
 // Extracted from the supplied neck-seam-fixed Character Studio. Geometry and morph limits are unchanged.
-const groups = {
+export const groups = {
   head:'두상 · 이마 · 관자', eye:'눈자리 · 눈썹뼈', cheek:'광대 · 볼',
   nose:'미간 · 코', mouth:'입 주변 · 인중', jaw:'턱각 · 턱선 · 턱끝'
 };
@@ -423,7 +423,7 @@ export function prepareFeatureGeometry(objects,profile,editor,face,anchors){
 }
 
 export function createStudioGeometry(source) {
-let state; const bodyCache=new Map();
+let state,shapeKey; const bodyCache=new Map();
 function palette(){return source.palettes.find(p=>p.id===state.skin);}
 function blush(){return source.blushes.find(p=>p.id===state.blush);}
 function cheekCenter(){
@@ -488,5 +488,96 @@ function updateColors(){
  for(const object of featureObjects.filter(visible))object.colors=faceFeatureColors(object,state.iris,skin);
 }
 
-return {source,build(profile){state=profile;const body=updateGeometry();updateColors();return {body,features:featureObjects.filter(visible),palette:palette(),blush:blush(),cheek:cheekCenter()};}};
+// The generator owns mutable working buffers. Consumers that retain a result
+// across builds must use the owned assembled asset, not these editor buffers.
+return {source,catalog:featureObjects,build(profile){
+ state=profile;
+ const key=JSON.stringify([profile.body,profile.values,profile.eye,profile.brow,profile.mouth,profile.glasses,profile.moustache,profile.featureAdjustments]);
+ const body=key===shapeKey?getBody():updateGeometry();
+ shapeKey=key;
+ updateColors();
+ return {body,features:featureObjects.filter(visible),palette:palette(),blush:blush(),cheek:cheekCenter()};
+}};
+}
+
+// Resolved body/face asset in Studio rest space (+Y up, +Z front).
+// All vertex/index buffers are owned by the result; no Three.js or mutable
+// generator buffers are retained. LOD and first-person lists share vertices.
+export function assembleStudioAsset(built,lod,profile){
+ const {body,features,palette,blush,cheek}=built,data=body.data;
+ const bodyLod=lod?.bodies?.[profile.body]??null;
+ const unpack=(encoded)=>{const bin=atob(encoded),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new Uint32Array(u.buffer);};
+ const sources=[];
+ data.parts.forEach((part,k)=>{
+  const full=body.indices.subarray(part.start,part.start+part.count);
+  const levels=bodyLod?bodyLod.levels.map(l=>unpack(l[k])):[full,null,null];
+  sources.push({levels,p:body.worldPositions,n:body.normals,ji:body.joints,we:body.weights,pal:part.skin,isSkin:true,col:null,material:null});
+ });
+ for(const f of features){
+  const reduced=lod?.features?.[f.key];
+  // Facial features: the 40% list is visually identical at speaking distance.
+  const levels=reduced?(()=>{const [near,far]=reduced.map(unpack);return [near,far,far];})():[f.indices,f.indices,f.indices];
+  sources.push({levels,p:f.positions,n:f.normals,ji:f.jointIds,we:f.weights,pal:f.skins,isSkin:f.skin??true,col:f.colors,material:f.material});
+ }
+ const boneIndex=new Map(data.bones.map((b,i)=>[b.id,i]));
+ let vertexCount=0;
+ const marks=sources.map((src,i)=>{
+  const remap=new Int32Array(src.p.length/3).fill(-1);
+  for(const id of src.levels[0])if(remap[id]<0)remap[id]=vertexCount++;
+  if(i===data.parts.length-1)bodyVertexCount=vertexCount;
+  return remap;
+ });
+ const position=new Float32Array(vertexCount*3),normal=new Float32Array(vertexCount*3),color=new Float32Array(vertexCount*3);
+ // Preserve the original 8-bit studio weights exactly. The normalized vertex
+ // attribute restores weight/255 on the GPU without 32-bit weight buffers.
+ // All 47 bone indices fit in an unnormalized uint8 vertex attribute.
+ const skinWeight=new Uint8Array(vertexCount*4),skinIndex=new Uint8Array(vertexCount*4),aSkin=new Uint8Array(vertexCount),aArm=new Uint8Array(vertexCount);
+ const armBone=new Uint8Array(data.bones.length);
+ data.bones.forEach((b,i)=>{armBone[i]=/arm|hand|thumb|index|middle|ring|pinky/.test(b.id)?1:0;});
+ sources.forEach((src,s)=>{
+  const remap=marks[s],base=src.material?.pbrMetallicRoughness?.baseColorFactor??[1,1,1],palette=src.pal.map(name=>boneIndex.get(name)??0);
+  for(let id=0;id<remap.length;id++){
+   const v=remap[id];if(v<0)continue;
+   for(let k=0;k<3;k++){position[v*3+k]=src.p[id*3+k];normal[v*3+k]=src.n[id*3+k];color[v*3+k]=base[k]*(src.col?.[id*3+k]??1);}
+   let arm=0;
+   for(let k=0;k<4;k++){const bone=palette[src.ji[id*4+k]]??0,w=src.we[id*4+k]/255;skinIndex[v*4+k]=bone;skinWeight[v*4+k]=src.we[id*4+k];if(armBone[bone])arm+=src.we[id*4+k];}
+   aArm[v]=Math.min(255,arm);aSkin[v]=src.isSkin?255:0;
+  }
+ });
+ const IndexArray=vertexCount<=65536?Uint16Array:Uint32Array;
+ const levelIndex=level=>{
+  let count=0;for(const src of sources)count+=(src.levels[level]??src.levels[0]).length;
+  const out=new IndexArray(count);let o=0;
+  sources.forEach((src,s)=>{const remap=marks[s];for(const id of src.levels[level]??src.levels[0]){const v=remap[id];if(v<0||v===undefined)throw Error('Invalid character LOD topology');out[o++]=v;}});
+  return out;
+ };
+ const fullIndex=levelIndex(0);let lodIndex;
+ if(bodyLod)lodIndex=[fullIndex,levelIndex(1),levelIndex(2)];
+ else{
+  // Fallback when the LOD sidecar is missing: vertex clustering (complete surfaces only).
+  const indices=fullIndex,cluster=cell=>{
+   const clusters=new Map(),rep=new Uint32Array(vertexCount);
+   for(let i=0;i<vertexCount;i++){
+    let dominant=0;for(let k=1;k<4;k++)if(skinWeight[i*4+k]>skinWeight[i*4+dominant])dominant=k;
+    const key=Math.round(position[i*3]/cell)+','+Math.round(position[i*3+1]/cell)+','+Math.round(position[i*3+2]/cell)+','+skinIndex[i*4+dominant]+','+aSkin[i]+','+Math.round(color[i*3]*5)+','+Math.round(color[i*3+1]*5)+','+Math.round(color[i*3+2]*5);
+    let r=clusters.get(key);if(r===undefined){r=i;clusters.set(key,i);}rep[i]=r;
+   }
+   const low=[];
+   for(let i=0;i<indices.length;i+=3){const a=rep[indices[i]],b=rep[indices[i+1]],c=rep[indices[i+2]];if(a!==b&&b!==c&&a!==c)low.push(a,b,c);}
+   return IndexArray.from(low);
+  };
+  const low=cluster(.012);lodIndex=[fullIndex,low,low];
+ }
+ // First person draws only complete triangles touching the arms.
+ const firstIndex=(()=>{const src=fullIndex,out=[];
+  for(let i=0;i<src.length;i+=3)if(aArm[src[i]]>127||aArm[src[i+1]]>127||aArm[src[i+2]]>127)out.push(src[i],src[i+1],src[i+2]);
+  return IndexArray.from(out);})();
+
+ const metadata=JSON.parse(JSON.stringify({
+  rig:{bones:data.bones,hands:data.hands},
+  morph:{values:profile.values,strength:body.editor.strength,featureAdjustments:resolveFeatureAdjustments(profile.featureAdjustments)},
+  material:{palette,blush,cheek,headOffset:data.headOffset.map(x=>x/HEIGHT),headScale:data.face.scale.map(x=>x/UNIT)},
+  features:features.map(f=>({key:f.key,name:f.name,extra:f.extra,material:f.material}))
+ }));
+ return {version:1,body:profile.body,coordinateSpace:'studio-rest',attributes:{position,normal,color,skinWeight,skinIndex,aSkin,aArm},indices:lodIndex,firstIndex,bodyVertexCount,...metadata};
 }

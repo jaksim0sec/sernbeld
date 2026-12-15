@@ -1,0 +1,1373 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>세른벨드 · 캐릭터 만들기</title>
+
+<link rel="stylesheet" href="./studio-ui.css">
+</head>
+<body data-mode="basic">
+<header class="studio-header"><button type="button" id="studio-back" hidden aria-label="돌아가기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg></button><h1>캐릭터 설정</h1></header>
+<main>
+<section class="viewer" aria-label="캐릭터 미리보기">
+  <div class="viewer-top">
+    <div class="segmented" role="group" aria-label="체형 선택">
+      <button type="button" data-body="male" aria-pressed="false">남성</button>
+      <button type="button" data-body="female" aria-pressed="true">여성</button>
+    </div>
+    <button type="button" class="detail-toggle" id="detail-toggle" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10" cy="17" r="2"/></svg><span>세부 조정</span></button>
+  </div>
+  <div class="stage" id="stage" tabindex="0" aria-label="드래그로 캐릭터 회전, 두 손가락으로 확대">
+    <canvas id="viewport" aria-label="실시간 캐릭터 미리보기"></canvas><div class="handles" id="handles"></div>
+  </div>
+  <p id="feedback" aria-live="polite">드래그로 회전 · 두 손가락으로 확대</p>
+
+</section>
+<section class="editor" aria-label="캐릭터 설정" data-snap="middle">
+  <button type="button" id="sheet-grip" aria-label="설정 패널 높이 조절" aria-controls="panel" aria-expanded="true"><span aria-hidden="true"></span></button>
+  <nav class="tabs" role="tablist" aria-label="캐릭터 편집 항목">
+    <button type="button" role="tab" data-tab="face" data-level="both" aria-controls="panel" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3.2c5.2 0 8.1 3.6 8.1 8.5 0 5.2-3.8 9.1-8.1 9.1S3.9 16.9 3.9 11.7c0-4.9 2.9-8.5 8.1-8.5Z"/><path d="M9.1 12.5h.01M14.9 12.5h.01M9.7 16.1c1.3.9 3.2.9 4.6 0"/></svg><span>얼굴형</span></button><button type="button" role="tab" data-tab="eye" data-level="both" aria-controls="panel" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2.4 12c2.8-3.8 6-5.7 9.6-5.7s6.8 1.9 9.6 5.7c-2.8 3.8-6 5.7-9.6 5.7S5.2 15.8 2.4 12Z"/><circle cx="12" cy="12" r="2.7"/></svg><span>눈</span></button><button type="button" role="tab" data-tab="brow" data-level="basic" aria-controls="panel" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 11.2c2.3-3.7 4.8-4.5 8-3.7 3.2.8 5.5 1.8 8 3.7M5 15.5h.01M19 15.5h.01"/></svg><span>눈썹</span></button>
+    <button type="button" role="tab" data-tab="mouth" data-level="both" aria-controls="panel" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4.7 10.5c2.7 1.2 5.2 1.7 7.3 1.7s4.6-.5 7.3-1.7M6.4 14.3c1.7 2.2 3.7 3.3 5.6 3.3s3.9-1.1 5.6-3.3"/></svg><span>입</span></button><button type="button" role="tab" data-tab="color" data-level="basic" aria-controls="panel" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3C7 7.4 5.1 10.7 5.1 14a6.9 6.9 0 0 0 13.8 0C18.9 10.7 17 7.4 12 3Z"/><path d="M9.2 16a3.1 3.1 0 0 0 2.8 2.4"/></svg><span>색상</span></button><button type="button" role="tab" data-tab="decoration" data-level="basic" aria-controls="panel" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2.7 9.5h3.1l.7-1h3.2l.5 1h3.6l.5-1h3.2l.7 1h3.1M3.2 9.5v3.3c0 2.6 1.3 3.9 3.7 3.9s3.8-1.3 3.8-3.9v-3.3m2.6 0v3.3c0 2.6 1.4 3.9 3.8 3.9s3.7-1.3 3.7-3.9V9.5"/></svg><span>장식</span></button>
+    <button type="button" role="tab" data-tab="hair" data-level="both" aria-controls="panel" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 18V10a7 7 0 0 1 14 0v8m-14-5c4 0 7-3 8-6 1 4 4 6 6 6M8 17l-1 4m9-4 1 4"/></svg><span>헤어</span></button>
+    <button type="button" role="tab" data-tab="tools" data-level="advanced" aria-controls="panel" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="1.8" fill="#121318"/><circle cx="15" cy="12" r="1.8" fill="#121318"/><circle cx="10.5" cy="17" r="1.8" fill="#121318"/></svg><span>관리</span></button>
+  </nav>
+  <div class="panel" id="panel" role="tabpanel" aria-label="선택한 설정"></div>
+  <div class="studio-utilities" id="studio-utilities" hidden>
+    <p class="studio-tools-hint">지금 외형을 파일로 저장하거나 이전 설정을 불러올 수 있어.</p>
+    <button type="button" id="save-project">설정 저장</button><button type="button" id="load-project">설정 불러오기</button>
+    <button type="button" id="export">GLB 내보내기</button><button type="button" id="reset-all">전체 초기화</button>
+  </div>
+  <div class="footer-actions">
+    <button type="button" id="developer-toggle" aria-pressed="false" aria-controls="panel">개발자 모드</button>
+    <button type="button" id="undo" disabled aria-label="마지막 수정 되돌리기" title="되돌리기"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 11a8 8 0 1 1 1.7 5M4 5v6h6"/></svg></button>
+    <button type="button" class="primary" id="play" disabled>적용하기</button>
+  </div>
+  <input id="file-input" type="file" accept=".json,application/json">
+</section>
+</main>
+
+<script type="module">
+import {loadStudioBody} from "./studio-source.js";
+import {attentionRotations} from "./attention-pose.js";
+import {REFERENCE_EYES} from "./reference-eyes.js";
+import {DEFAULT_FACE_WEIGHTS,facePresetValues,normalizeEyeStyle,normalizeStudioCharacter,FEATURE_ADJUSTMENT_CONTROLS,featureAdjustmentKey,normalizeFeatureAdjustments,DEFAULT_FEATURE_ADJUSTMENTS} from "./appearance.js";
+import {createFaceFeatures,faceFeatureColors,studioSkinTone,STUDIO_SKIN_TONE_GLSL,prepareFeatureGeometry} from "./studio-geometry.js";
+import {HAIR_STYLES,HAIR_COLOR,normalizeHair} from "./hair/catalog.js";
+import {buildHair} from "./hair/styles.js";
+import {HAIR_TONE_GLSL,RIBBON_COLOR,bakedHairColor} from "./hair/material.js";
+const studioSource=await loadStudioBody();
+"use strict";
+const groups = {
+  head:'두상 · 이마 · 관자', eye:'눈자리 · 눈썹뼈', cheek:'광대 · 볼',
+  nose:'미간 · 코', mouth:'입 주변 · 인중', jaw:'턱각 · 턱선 · 턱끝'
+};
+const controls = [
+  ['head','headWidth','전체 너비','좁게','넓게',.10,'두상 전체의 X 폭'],
+  ['head','headHeight','전체 높이','낮게','높게',.08,'두상 전체의 Y 길이'],
+  ['head','skull','뒤통수 깊이','얕게','깊게',.055,'뒤통수와 정수리 뒤쪽'],
+  ['head','forehead','이마 돌출','뒤로','앞으로',.052,'이마 곡면 전체와 미간 위쪽'],
+  ['head','foreheadHeight','이마 높이','낮게','높게',.045,'이마 상단과 두상 위쪽'],
+  ['head','temple','관자 폭','좁게','넓게',.035,'관자에서 이마 옆면과 광대로 전이'],
+  ['eye','brow','눈썹뼈 돌출','뒤로','앞으로',.030,'눈자리 위쪽의 융기'],
+  ['eye','socket','눈자리 깊이','얕게','깊게',.023,'눈자리의 오목한 면과 양쪽 테두리'],
+  ['eye','eyeHeight','눈자리 위치','아래로','위로',.033,'눈자리와 눈썹뼈·눈 밑의 높이'],
+  ['eye','eyeGap','눈자리 간격','가깝게','멀게',.022,'좌우 눈자리 영역을 대칭 이동'],
+  ['eye','eyeSpan','눈자리 폭','좁게','넓게',.18,'각 눈자리 중심을 기준으로 가로로 조정'],
+  ['eye','eyeTilt','눈 바깥 기울기','낮게','높게',.17,'눈자리 안팎 높이차 조정'],
+  ['eye','under','눈 밑 볼륨','낮게','도톰하게',.017,'눈 아래와 앞볼의 연결면'],
+  ['cheek','zygoma','광대 폭','좁게','넓게',.041,'바깥 광대와 관자·턱 사이의 옆면'],
+  ['cheek','cheek','앞볼 볼륨','납작하게','도톰하게',.042,'광대 아래의 전방 볼륨'],
+  ['cheek','cheekLift','볼 위치','낮게','높게',.027,'볼 중심과 주변 곡면을 함께 이동'],
+  ['nose','bridge','콧대 돌출','낮게','높게',.034,'코뿌리와 코끝 사이의 콧대'],
+  ['nose','bridgeW','콧대 폭','좁게','넓게',.25,'콧대 중앙과 양옆 경사'],
+  ['nose','tip','코끝 돌출','뒤로','앞으로',.040,'코끝부터 코밑까지 이어지는 면'],
+  ['nose','noseY','코끝 높이','아래로','위로',.025,'코끝과 코밑을 함께 이동'],
+  ['nose','wing','코 옆면 너비','좁게','넓게',.23,'코 옆면을 대칭 확대·축소'],
+  ['mouth','mouthY','입자리 높이','아래로','위로',.033,'인중 아래와 입 주변 면의 Y 위치'],
+  ['mouth','mouthZ','입 주변 돌출','뒤로','앞으로',.026,'입술이 놓일 전체 곡면과 턱 위쪽'],
+  ['mouth','mouthW','입 주변 폭','좁게','넓게',.18,'입자리와 좌우 가이드 폭'],
+  ['mouth','philtrum','인중 길이','짧게','길게',.023,'코밑 기준으로 입 위 영역 길이 조정'],
+  ['jaw','jawWidth','턱각 너비','좁게','넓게',.041,'턱선 바깥과 뒤쪽 연결면'],
+  ['jaw','jawY','턱선 높이','아래로','위로',.038,'턱각부터 턱밑까지의 Y 위치'],
+  ['jaw','chinY','턱 길이','짧게','길게',.051,'턱끝과 아래턱 전체의 길이'],
+  ['jaw','chinZ','턱끝 돌출','뒤로','앞으로',.051,'턱끝 앞면과 턱밑의 전후 위치'],
+  ['jaw','chinWidth','턱끝 너비','좁게','넓게',.25,'턱끝 양옆과 아래턱의 폭']
+].map(([group,key,label,minus,plus,limit,note])=>({group,key,label,minus,plus,limit,note}));
+
+function smooth(lo,hi,value) {
+  const t=Math.min(1,Math.max(0,(value-lo)/(hi-lo)));
+  return t*t*t*(10+t*(-15+6*t));
+}
+function region(x,y,z,cx,cy,cz,rx,ry,rz) {
+  const squared=((x-cx)/rx)**2+((y-cy)/ry)**2+((z-cz)/rz)**2;
+  return Math.max(0,1-squared*.57)**3;
+}
+function buildFields(vertices, anchors) {
+  const a=Object.fromEntries(anchors.filter(p=>p.side===1).map(p=>[p.id,p.p]));
+  const fields=controls.map(()=>new Float32Array(vertices.length));
+  for(let j=0;j<vertices.length;j+=3){
+    const x=vertices[j], y=vertices[j+1], z=vertices[j+2], ax=Math.abs(x), s=Math.sign(x);
+    const local=(id,rx,ry,rz)=>region(ax,y,z,...a[id],rx,ry,rz);
+    const front=smooth(.07,.30,z);
+    const symmetry=s*smooth(0,.10,ax);
+    const eye=local('socket',.159,.141,.19)*front*smooth(.010,.092,ax);
+    const cheek=local('cheek',.168,.157,.24)*front;
+    const outer=local('zygoma',.174,.185,.31);
+    const jaw=local('jaw',.206,.182,.39);
+    const chin=local('chin',.231,.197,.34);
+    const bridge=local('bridge',.107,.146,.163)*front;
+    const tip=local('tip',.133,.104,.177)*front;
+    const mouth=local('mouth',.225,.137,.24)*front;
+    const philtrum=local('base',.112,.127,.18)*front*smooth(-.458,-.538,y);
+    const back=(1-smooth(-.43,-.06,z))*smooth(-.54,-.18,y);
+    const forehead=local('forehead',.45,.34,.33)*front;
+    const temple=local('temple',.15,.21,.45);
+    const brow=region(ax,y,z,a.socket[0],a.brow[1]+.004,a.brow[2]-.022,.175,.087,.23)*front;
+    const under=local('under',.160,.110,.22)*front;
+    const targets=[
+      [x,0,0], [0,y+.132,0], [0,0,-back],
+      [0,0,forehead], [0,smooth(-.14,.37,y),0], [symmetry*temple,0,0],
+      [0,0,brow], [0,0,-eye], [0,eye,0], [symmetry*eye,0,0],
+      [s*(ax-a.socket[0])*eye,0,0], [0,(ax-a.socket[0])*eye,0], [.12*symmetry*under,0,under],
+      [symmetry*outer,0,.18*outer], [.32*symmetry*cheek,0,cheek], [0,cheek,0],
+      [0,0,bridge], [x*bridge,0,0], [0,.08*tip,tip], [0,tip,0], [x*tip,0,0],
+      [0,mouth,0], [0,0,mouth], [x*mouth,0,0], [0,-philtrum,0],
+      [symmetry*jaw,0,.09*jaw], [0,jaw,0], [0,-chin,0], [0,0,chin], [x*chin,0,0]
+    ];
+    for(let k=0;k<fields.length;k++)fields[k].set(targets[k],j);
+  }
+  return fields;
+}
+function displace(base, output, fields, values, strength=1) {
+  output.set(base);
+  for(let k=0;k<fields.length;k++){
+    const amount=values[k]*controls[k].limit*strength;
+    if(!amount)continue;
+    const field=fields[k];
+    for(let i=0;i<output.length;i++)output[i]+=field[i]*amount;
+  }
+}
+function triangleCross(p, i, ix, out) {
+  const a=ix[i]*3,b=ix[i+1]*3,c=ix[i+2]*3;
+  const ux=p[b]-p[a],uy=p[b+1]-p[a+1],uz=p[b+2]-p[a+2];
+  const vx=p[c]-p[a],vy=p[c+1]-p[a+1],vz=p[c+2]-p[a+2];
+  out[0]=uy*vz-uz*vy;out[1]=uz*vx-ux*vz;out[2]=ux*vy-uy*vx;
+}
+function makeDeformer(base, indices, fields) {
+  const rest=new Float64Array(indices.length);
+  const cross=[0,0,0];
+  for(let i=0;i<indices.length;i+=3){
+    triangleCross(base,i,indices,cross);rest.set(cross,i);
+  }
+  function withinLimit(pose){
+    for(let i=0;i<indices.length;i+=3){
+      const x=rest[i],y=rest[i+1],z=rest[i+2],squared=x*x+y*y+z*z;
+      if(squared<1e-22)continue;
+      triangleCross(pose,i,indices,cross);
+      const [a,b,c]=cross;
+      if(a*x+b*y+c*z<=0||a*a+b*b+c*c<squared*.04)return false;
+    }
+    return true;
+  }
+  return (pose,values)=>{
+    displace(base,pose,fields,values);
+    if(withinLimit(pose))return 1;
+    let low=0,high=1;
+    for(let i=0;i<8;i++){
+      const mid=(low+high)*.5;
+      displace(base,pose,fields,values,mid);
+      if(withinLimit(pose))low=mid;else high=mid;
+    }
+    displace(base,pose,fields,values,low);
+    return low;
+  };
+}
+function normalsFor(p, indices, normals) {
+  normals.fill(0);
+  for(let i=0;i<indices.length;i+=3){
+    const a=3*indices[i],b=3*indices[i+1],c=3*indices[i+2];
+    const ux=p[b]-p[a],uy=p[b+1]-p[a+1],uz=p[b+2]-p[a+2];
+    const vx=p[c]-p[a],vy=p[c+1]-p[a+1],vz=p[c+2]-p[a+2];
+    const x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx;
+    for(const j of [a,b,c]){normals[j]+=x;normals[j+1]+=y;normals[j+2]+=z;}
+  }
+  for(let j=0;j<normals.length;j+=3){
+    const length=Math.hypot(normals[j],normals[j+1],normals[j+2])||1;
+    normals[j]/=length;normals[j+1]/=length;normals[j+2]/=length;
+  }
+  return normals;
+}
+
+function rotate(m,[x,y,z]) {
+  return [m[0]*x+m[3]*y+m[6]*z,m[1]*x+m[4]*y+m[7]*z,m[2]*x+m[5]*y+m[8]*z];
+}
+
+function multiply(left,right) {
+  return [0,3,6].flatMap(start => rotate(left,right.slice(start,start+3)));
+}
+
+function turn([x,y,z],degrees) {
+  const angle = degrees*Math.PI/180;
+  const s = Math.sin(angle), c = Math.cos(angle), t = 1-c;
+  return [
+    c+x*x*t, y*x*t+z*s, z*x*t-y*s,
+    x*y*t-z*s, c+y*y*t, z*y*t+x*s,
+    x*z*t+y*s, y*z*t-x*s, c+z*z*t
+  ];
+}
+
+function worldTransforms(data,pose) {
+  const transforms = new Map();
+  for (const bone of data.bones) {
+    const parent = transforms.get(bone.parent) || {rotation:identity,offset:origin};
+    const local=pose[bone.id]??identity;
+    const pivot = bone.pivot.map(value => value/HEIGHT);
+    const movedPivot = rotate(local,pivot);
+    const displacement = rotate(parent.rotation,pivot.map((value,i) => value-movedPivot[i]));
+    transforms.set(bone.id,{
+      rotation:multiply(parent.rotation,local),
+      offset:parent.offset.map((value,i) => value+displacement[i])
+    });
+  }
+  return transforms;
+}
+
+
+function makeIntegratedFace(data,position,normal,indices) {
+  const face=data.face;
+  const base=unpack(face.positions,Float32Array), topology=unpack(face.triangles,Uint16Array);
+  const fields=buildFields(base,face.anchors);
+  const deform=makeDeformer(base,topology,fields);
+  const rest=position.slice(face.start*3), edited=base.slice(), n=new Float32Array(position.length);
+  const ids=unpack(face.sourceIds,Uint16Array), factors=unpack(face.sourceFactors,Float32Array);
+  const radialFreedom=new Float32Array(ids.length/2);
+  const [rx,rz]=face.collarRadii;
+  for(let i=0;i<radialFreedom.length;i++){
+    const r=Math.hypot(rest[i*3]/rx,(rest[i*3+2]-face.collarCenterZ)/rz);
+    const y=base[ids[i*2]*3+1];
+    const heightBlend=smooth(-.39,-.25,y);
+    const radiusBlend=smooth(1.01,1.65,r);
+    radialFreedom[i]=1-(1-heightBlend)*(1-radiusBlend);
+  }
+  // Recompute the shared collar normals with neighboring head and neck faces.
+  const affected=new Uint8Array(position.length/3);
+  for(let i=face.start;i<affected.length;i++)affected[i]=1;
+  face.rimOriginal.forEach(i=>affected[i]=1);
+  const adjacent=[];
+  for(let i=0;i<data.parts[0].count;i+=3){
+    if(affected[indices[i]]||affected[indices[i+1]]||affected[indices[i+2]]) adjacent.push(i);
+  }
+  const cross=[0,0,0];
+  return {
+    base,edited,fields,
+    values:controls.map(()=>0),strength:1,dirty:true,status:()=>{},
+    update(){
+      if(!this.dirty)return false;
+      this.strength=deform(edited,this.values);
+      for(let i=0;i<ids.length;i+=2){
+        const a=ids[i]*3,b=ids[i+1]*3,t=factors[i],influence=factors[i+1];
+        const k=i/2*3, destination=face.start*3+k;
+        for(let axis=0;axis<3;axis++){
+          const shift=(edited[a+axis]-base[a+axis])*(1-t)+(edited[b+axis]-base[b+axis])*t;
+          position[destination+axis]=rest[k+axis]+shift*influence*face.scale[axis]*(axis===1?1:radialFreedom[i/2]);
+        }
+      }
+      n.fill(0);
+      for(const i of adjacent){
+        triangleCross(position,i,indices,cross);
+        for(let j=0;j<3;j++){
+          const a=3*indices[i+j];n[a]+=cross[0];n[a+1]+=cross[1];n[a+2]+=cross[2];
+        }
+      }
+      for(let i=0;i<affected.length;i++){
+        if(!affected[i])continue;
+        const k=i*3,length=Math.hypot(n[k],n[k+1],n[k+2]);
+        if(length)for(let axis=0;axis<3;axis++)normal[k+axis]=Math.round(127*n[k+axis]/length);
+      }
+      this.dirty=false;this.status();return true;
+    }
+  };
+}
+
+const $=id=>document.getElementById(id);
+const source=studioSource;
+const HEIGHT=1428,UNIT=32*HEIGHT;
+const identity=[1,0,0,0,1,0,0,0,1],origin=[0,0,0];
+const names={
+ eye:{...REFERENCE_EYES},
+ brow:{soft:'완만한 눈썹',straight:'일자 눈썹',angled:'각진 눈썹',thick:'굵은 눈썹',thin:'가는 눈썹',worried:'처진 눈썹',raised:'둥근 아치',short:'짧은 눈썹'},
+ mouth:{closed:'다문 입',smile:'미소',parted:'살짝 벌림',frown:'시무룩한 입',smirk:'한쪽 미소',cat:'고양이 입',small:'작은 입',surprised:'놀란 입',grin:'활짝 웃는 입'}
+};
+names.glasses={none:'없음',round:'얇은 동그란 테',square:'네모난 안경',biground:'큰 완전 원형 안경'};
+names.moustache={none:'없음',classic:'클래식 수염',box:'네모 수염',pencil:'가는 일자 수염'};
+names.blush=Object.fromEntries(source.blushes.map(b=>[b.id,b.name]));
+const titles={hair:'헤어 스타일',decoration:'안경과 얼굴 장식',face:'얼굴형',eye:'눈매',brow:'눈썹',mouth:'입',color:'피부와 눈동자'};
+const presetFaces={slim:'기본',base:'둥그런',round:'부드러운',angular:'각진'};
+const defaults=()=>normalizeStudioCharacter();
+let state=defaults();
+let tab='face',mode='basic',focus=true,part='outline',plane='shape';
+let developerReturnMode='basic';
+let yaw=0,pitch=0,zoom=1,view='front',pending=false,geometryDirty=true,colorDirty=true;
+let focusMix=1,focusFrameTime=0,angleTarget=null,zoomTarget=null;
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+let lastView={u:[1,0,0],v:[0,1,0],d:[0,0,1],center:[0,0,0],scale:1,width:1,height:1};
+const undoStack=[],pointers=new Map(),bodyCache=new Map();
+const parts={
+ outline:{label:'머리 전체',anchor:'temple',x:'headWidth',y:'headHeight',z:'forehead'},
+ forehead:{label:'이마',anchor:'forehead',x:'temple',y:'foreheadHeight',z:'forehead'},
+ eye:{label:'눈',anchor:'socket',x:'eyeSpan',y:'eyeHeight',z:'socket'},
+ nose:{label:'코',anchor:'tip',x:'wing',y:'noseY',z:'tip'},
+ mouth:{label:'입',anchor:'mouth',x:'mouthW',y:'mouthY',z:'mouthZ'},
+ jaw:{label:'턱선',anchor:'jaw',x:'jawWidth',y:'jawY',z:'chinZ'},
+ chin:{label:'턱끝',anchor:'chin',x:'chinWidth',y:'chinY',z:'chinZ'}
+};
+const controlIndex=new Map(controls.map((control,i)=>[control.key,i]));
+const stage=$('stage'),canvas=$('viewport'),handleLayer=$('handles');
+function unpack(encoded,Type){
+ const binary=atob(encoded),bytes=new Uint8Array(binary.length);
+ for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+ return new Type(bytes.buffer);
+}
+function clone(value){return JSON.parse(JSON.stringify(value));}
+function snapshot(){return clone(state);}
+function remember(){
+ undoStack.push(snapshot());if(undoStack.length>30)undoStack.shift();
+ $('undo').disabled=false;
+}
+function persist(){
+ try{localStorage.setItem('sernbeld.character-studio.v1',JSON.stringify({format:'SERNBELD-Character/1',character:state}));}catch{}
+}
+function validate(value){
+ if(!value||!['male','female'].includes(value.body))throw Error('체형 정보를 확인해 줘.');
+ value={glasses:'none',moustache:'none',blush:'none',...value,eye:normalizeEyeStyle(value.eye,null)};
+ for(const key of ['eye','brow','mouth','moustache','blush','glasses'])if(!Object.hasOwn(names[key],value[key]))throw Error('지원하지 않는 얼굴 모양이야.');
+ if(!source.palettes.some(p=>p.id===value.skin)||!/^#[0-9a-f]{6}$/i.test(value.iris))throw Error('색상 정보를 확인해 줘.');
+ if(!Array.isArray(value.values)||value.values.length!==controls.length||value.values.some(v=>!Number.isFinite(v)||Math.abs(v)>1))throw Error('얼굴형 정보를 확인해 줘.');
+ // Legacy joint settings must not override the fixed preview stance.
+ const result=clone(value);result.pose={};
+ const hair=normalizeHair(result.hair);
+ if(hair)result.hair=hair;else delete result.hair;
+ const corrections=normalizeFeatureAdjustments(result.featureAdjustments);
+ if(Object.keys(corrections).length)result.featureAdjustments=corrections;else delete result.featureAdjustments;
+ return result;
+}
+try{
+ const previous=localStorage.getItem('sernbeld.character-studio.v1');
+ if(previous)state=validate(JSON.parse(previous).character);
+}catch{}
+function markDirty(shape=true){
+ if(shape)geometryDirty=true;
+ colorDirty=true;persist();schedule();
+}
+function linear(hex){
+ return [1,3,5].map(i=>{const v=parseInt(hex.slice(i,i+2),16)/255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;});
+}
+function srgb(v){return Math.round(255*(v<=.0031308?v*12.92:1.055*Math.pow(v,1/2.4)-.055));}
+function ramp(a,b,value){const t=Math.max(0,Math.min(1,(value-a)/(b-a)));return t*t*(3-2*t);}
+function palette(){return source.palettes.find(p=>p.id===state.skin);}
+function blush(){return source.blushes.find(p=>p.id===state.blush);}
+function cheekCenter(){
+ const body=getBody(),anchor=anchors.find(a=>a.id==='cheek'&&a.side===1),point=[0,0,0];
+ for(let j=0;j<anchor.ids.length;j++)for(let axis=0;axis<3;axis++)point[axis]+=body.editor.edited[anchor.ids[j]*3+axis]*anchor.w[j];
+ return point;
+}
+function blushWeight(point,center=cheekCenter()){
+ const squared=((Math.abs(point[0])-Math.abs(center[0]))/.085)**2+((point[1]-center[1])/.065)**2;
+ return Math.exp(-squared)*ramp(.20,.30,point[2])*blush().strength;
+}
+function faceScale(data){return data.face.scale.map(v=>v/UNIT);}
+function faceOffset(data){return data.headOffset.map(v=>v/HEIGHT);}
+
+const anchors=source.bodies.female.face.anchors;
+const featureObjects=createFaceFeatures(source);
+function visible(object){
+ const e=object.extra;
+ if(e.feature==='nose'||e.feature==='ear')return true;
+ if(e.feature==='glasses')return e.variant===state.glasses;
+ if(e.feature==='moustache')return e.variant===state.moustache;
+ if(e.feature==='brow')return e.variant===state.brow;
+ if(e.feature==='mouth')return e.variant===state.mouth;
+ return e.eyeStyle===state.eye;
+}
+function getBody(){
+ if(bodyCache.has(state.body))return bodyCache.get(state.body);
+ const data=source.bodies[state.body],base=unpack(data.p,Int16Array),fitted=unpack(data.face.fitted,Float32Array);
+ const position=new Float32Array(Math.max(base.length,data.face.start*3+fitted.length));
+ position.set(base);position.set(fitted,data.face.start*3);
+ const packedNormals=unpack(data.n,Int8Array),indices=unpack(data.f,data.indexType==='Uint32Array'?Uint32Array:Uint16Array);
+ const joints=unpack(data.wi,Uint8Array),weights=unpack(data.ww,Uint8Array);
+ const editor=makeIntegratedFace(data,position,packedNormals,indices);
+ const worldPositions=new Float32Array(position.length),normals=new Float32Array(position.length);
+ const result={data,position,packedNormals,indices:Uint32Array.from(indices),editor,worldPositions,normals,joints,weights,gpu:null};
+ bodyCache.set(state.body,result);return result;
+}
+// Use the same fixed rotation for the preview and GLB export.
+const attentionPoseCache=new WeakMap();
+function poseFor(data){
+ if(!attentionPoseCache.has(data))attentionPoseCache.set(data,attentionRotations(data.bones));
+ return attentionPoseCache.get(data);
+}
+function matrices(){const body=getBody();return worldTransforms(body.data,poseFor(body.data));}
+function updateGeometry(){
+ const body=getBody(),editor=body.editor;
+ editor.values=state.values.slice();editor.dirty=true;editor.update();
+ for(let i=0;i<body.position.length;i++){body.worldPositions[i]=body.position[i]/UNIT;body.normals[i]=body.packedNormals[i]/127;}
+ const scale=faceScale(body.data),offset=faceOffset(body.data);
+ prepareFeatureGeometry(featureObjects,state,editor,body.data.face,anchors);
+ for(const object of featureObjects){
+  // Keep the large circular lenses truly round for both body presets.
+  const objectScale=object.extra.feature==='glasses'&&object.extra.variant==='biground'?[scale[0],scale[0],scale[2]]:scale;
+  for(let i=0;i<object.edited.length;i+=3){
+   const n=object.localNormals.subarray(i,i+3),length=Math.hypot(n[0]/objectScale[0],n[1]/objectScale[1],n[2]/objectScale[2])||1;
+   for(let axis=0;axis<3;axis++){
+    object.positions[i+axis]=object.edited[i+axis]*objectScale[axis]+offset[axis];
+    object.normals[i+axis]=n[axis]/objectScale[axis]/length;
+   }
+  }
+ }
+ geometryDirty=false;
+ if(editor.strength<.99)$('feedback').textContent='면이 뒤집히지 않는 범위까지 조정했어.';
+ return body;
+}
+function updateColors(){
+ const skin=palette().light;
+ for(const object of featureObjects)object.colors=faceFeatureColors(object,state.iris,skin);
+ colorDirty=false;
+}
+let gl=null,program=null;
+const uniforms={},attributes={};
+const VERTEX_SOURCE=`attribute vec3 aPosition,aNormal,aColor;
+attribute vec4 aJoints,aWeights,aHairFlow;
+varying mediump vec4 vHairFlow;
+uniform mat4 uBones[16];
+uniform vec3 uRight,uUp,uToward,uCenter,uHeadScale,uHeadOffset;
+uniform vec2 uScale;
+varying mediump vec3 vNormal,vWorldNormal,vLocal;
+varying highp vec3 vColor;
+void main(){
+ mat4 bone=aWeights.x*uBones[int(aJoints.x)]+aWeights.y*uBones[int(aJoints.y)]+aWeights.z*uBones[int(aJoints.z)]+aWeights.w*uBones[int(aJoints.w)];
+ vec3 p=(bone*vec4(aPosition,1.)).xyz,n=normalize(mat3(bone)*aNormal),q=p-uCenter;
+ vNormal=vec3(dot(n,uRight),dot(n,uUp),dot(n,uToward));vWorldNormal=n;
+ vec3 t=mat3(bone)*aHairFlow.xyz;
+ vHairFlow=vec4(dot(t,uRight),dot(t,uUp),dot(t,uToward),aHairFlow.w);
+ vColor=aColor;vLocal=(aPosition-uHeadOffset)/uHeadScale;
+ gl_Position=vec4(dot(q,uRight)*uScale.x,dot(q,uUp)*uScale.y,-dot(q,uToward)*.6,1.);
+}`;
+const FRAGMENT_SOURCE=`precision highp float;
+varying mediump vec4 vHairFlow;
+varying mediump vec3 vNormal,vWorldNormal,vLocal;
+varying highp vec3 vColor;
+uniform vec3 uRight,uUp,uToward,uBase,uSkinLight,uSkinShadow,uHeadForward;
+uniform float uSkin,uUnlit,uBlushStrength,uHairMode;
+uniform vec3 uRibbon;
+uniform vec3 uBlushColor,uCheekCenter;
+${STUDIO_SKIN_TONE_GLSL}
+${HAIR_TONE_GLSL}
+vec3 toSrgb(vec3 c){return mix(c*12.92,1.055*pow(max(c,0.),vec3(1./2.4))-.055,step(vec3(.0031308),c));}
+void main(){
+ if(uHairMode>.5){
+  vec3 dye=mix(uBase,uRibbon,hairRibbon(vColor.z));
+  vec3 hair=hairColor(dye,normalize(vNormal),vHairFlow.xyz,vColor,vHairFlow.w);
+  gl_FragColor=vec4(toSrgb(hair),1.);
+  return;
+ }
+ vec3 normal=normalize(vWorldNormal);
+ float neckMask=smoothstep(.22,.31,vLocal.z)*(1.-smoothstep(.24,.36,abs(vLocal.x)))*smoothstep(-.66,-.58,vLocal.y)*(1.-smoothstep(.02,.14,vLocal.y));
+ // Gently align only the upper neck / lower face so head and neck shading connect without a hard seam.
+ normal=normalize(mix(normal,uHeadForward,neckMask*.38));
+ vec3 shaped=vec3(dot(normal,uRight),dot(normal,uUp),dot(normal,uToward));
+ float tone=studioSkinTone(dot(shaped,normalize(vec3(-.42,.68,.61))),vLocal.y);
+ vec3 skin=mix(uSkinShadow,uSkinLight,tone);
+ float underChin=smoothstep(.14,.30,vLocal.z)*(1.-smoothstep(.16,.34,abs(vLocal.x)))*smoothstep(.14,.26,-vLocal.y)*(1.-smoothstep(.30,.46,-vLocal.y));
+ float neckBridge=smoothstep(.18,.30,vLocal.z)*(1.-smoothstep(.24,.42,abs(vLocal.x)))*smoothstep(.34,.46,-vLocal.y)*(1.-smoothstep(.52,.66,-vLocal.y));
+ skin=mix(skin,uSkinShadow,.18*underChin+.10*neckBridge);
+ vec2 cheek=vec2((abs(vLocal.x)-abs(uCheekCenter.x))/.085,(vLocal.y-uCheekCenter.y)/.065);
+ float blush=exp(-dot(cheek,cheek))*smoothstep(.20,.30,vLocal.z)*uBlushStrength;
+ skin=mix(skin,uBlushColor,blush);
+ float diffuse=.66+.34*max(0.,dot(normalize(vNormal),normalize(vec3(-.42,.68,.61))));
+ vec3 ordinary=uBase*vColor*mix(diffuse,1.,uUnlit);
+ gl_FragColor=vec4(toSrgb(mix(ordinary,skin,uSkin)),1.);
+}`;
+function attachShader(kind,text){
+ const shader=gl.createShader(kind);gl.shaderSource(shader,text);gl.compileShader(shader);
+ if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(shader));
+ gl.attachShader(program,shader);gl.deleteShader(shader);
+}
+function initGL(){
+ gl=canvas.getContext('webgl',{antialias:true,alpha:true});
+ if(!gl)throw Error('이 브라우저에서 WebGL을 켜야 캐릭터를 볼 수 있어.');
+ if(!gl.getExtension('OES_element_index_uint'))throw Error('32비트 메시를 지원하는 브라우저가 필요해.');
+ const derivatives=gl.getExtension('OES_standard_derivatives');
+ const derivativeSource=derivatives?'#extension GL_OES_standard_derivatives : enable\n#define HAIR_SCREEN_DERIVATIVES\n':'';
+ program=gl.createProgram();attachShader(gl.VERTEX_SHADER,VERTEX_SOURCE);attachShader(gl.FRAGMENT_SHADER,derivativeSource+FRAGMENT_SOURCE);
+ gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
+ gl.useProgram(program);gl.enable(gl.DEPTH_TEST);
+ for(const name of ['aPosition','aNormal','aColor','aJoints','aWeights','aHairFlow'])attributes[name]=gl.getAttribLocation(program,name);
+ for(const name of ['uBones[0]','uRight','uUp','uToward','uCenter','uHeadScale','uHeadOffset','uScale','uBase','uSkinLight','uSkinShadow','uSkin','uUnlit','uHairMode','uRibbon','uHeadForward','uBlushStrength','uBlushColor','uCheekCenter'])uniforms[name]=gl.getUniformLocation(program,name);
+ if(hairObject)hairObject.gpu=null;
+ for(const body of bodyCache.values())body.gpu=null;
+ for(const object of featureObjects)object.gpu=null;
+ geometryDirty=true;colorDirty=true;schedule();
+}
+function gpuBuffer(array,target){
+ const buffer=gl.createBuffer();gl.bindBuffer(target,buffer);gl.bufferData(target,array,gl.DYNAMIC_DRAW);return buffer;
+}
+function uploadObject(object,body=false){
+ if(!object.gpu){
+  object.gpu={
+   position:gpuBuffer(body?object.worldPositions:object.positions,gl.ARRAY_BUFFER),
+   normal:gpuBuffer(object.normals,gl.ARRAY_BUFFER),
+   joints:gpuBuffer(body?object.joints:object.jointIds,gl.ARRAY_BUFFER),
+   weights:gpuBuffer(object.weights,gl.ARRAY_BUFFER),
+   color:!body&&object.colors?gpuBuffer(object.colors,gl.ARRAY_BUFFER):null,
+   hairFlow:object.hairFlow?gpuBuffer(object.hairFlow,gl.ARRAY_BUFFER):null,
+   indices:gpuBuffer(object.indices,gl.ELEMENT_ARRAY_BUFFER)
+  };
+  return;
+ }
+ gl.bindBuffer(gl.ARRAY_BUFFER,object.gpu.position);gl.bufferSubData(gl.ARRAY_BUFFER,0,body?object.worldPositions:object.positions);
+ gl.bindBuffer(gl.ARRAY_BUFFER,object.gpu.normal);gl.bufferSubData(gl.ARRAY_BUFFER,0,object.normals);
+ if(!body&&object.colors&&object.gpu.color){gl.bindBuffer(gl.ARRAY_BUFFER,object.gpu.color);gl.bufferSubData(gl.ARRAY_BUFFER,0,object.colors);}
+}
+function bindAttributes(object){
+ function attribute(name,buffer,type,size,normalized=false){
+  const location=attributes[name];if(location<0)return;
+  if(!buffer){gl.disableVertexAttribArray(location);gl.vertexAttrib3f(location,1,1,1);return;}
+  gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.enableVertexAttribArray(location);gl.vertexAttribPointer(location,size,type,normalized,0,0);
+ }
+ const g=object.gpu;
+ attribute('aPosition',g.position,gl.FLOAT,3);attribute('aNormal',g.normal,gl.FLOAT,3);
+ attribute('aHairFlow',g.hairFlow,gl.FLOAT,4);
+ attribute('aColor',g.color,gl.FLOAT,3);attribute('aJoints',g.joints,gl.UNSIGNED_BYTE,4);attribute('aWeights',g.weights,gl.UNSIGNED_BYTE,4,true);
+ gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,g.indices);
+}
+const matrixBuffer=new Float32Array(16*16);
+function setBones(ids,transforms){
+ for(let i=0;i<ids.length;i++){
+  const transform=transforms.get(ids[i]),r=transform.rotation,t=transform.offset;
+  matrixBuffer.set([r[0],r[1],r[2],0,r[3],r[4],r[5],0,r[6],r[7],r[8],0,t[0],t[1],t[2],1],i*16);
+ }
+ gl.uniformMatrix4fv(uniforms['uBones[0]'],false,matrixBuffer.subarray(0,ids.length*16));
+}
+function schedule(){if(!pending){pending=true;requestAnimationFrame(draw);}}
+function project(world){
+ const q=world.map((v,i)=>v-lastView.center[i]);
+ return [lastView.width/2+q.reduce((sum,v,i)=>sum+v*lastView.u[i],0)*lastView.scale,
+  lastView.height/2-q.reduce((sum,v,i)=>sum+v*lastView.v[i],0)*lastView.scale];
+}
+function transformPoint(p,transform){return rotate(transform.rotation,p).map((v,i)=>v+transform.offset[i]);}
+let hairObject=null,hairKey=null;
+function creatorHair(body){
+ const hair=state.hair,key=hair&&JSON.stringify([state.body,state.values,hair.style,hair.front,hair.flyaway]);
+ if(key===hairKey)return hairObject;
+ if(hairObject?.gpu)for(const buffer of Object.values(hairObject.gpu))if(buffer)gl.deleteBuffer(buffer);
+ hairKey=key;
+ if(!hair)return hairObject=null;
+ const data=buildHair(body,hair);
+ const positions=data.positions.map((p,i)=>p/data.units+data.pivot[i%3]);
+ const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
+ for(let i=0;i<positions.length;i++){
+  const axis=i%3;
+  min[axis]=Math.min(min[axis],positions[i]);max[axis]=Math.max(max[axis],positions[i]);
+ }
+ const weights=new Uint8Array(positions.length/3*4);
+ for(let i=0;i<weights.length;i+=4)weights[i]=255;
+ return hairObject={
+  name:'Hair · '+HAIR_STYLES[hair.style],skin:false,hair:true,skins:['head'],positions,min,max,
+  normals:data.normals,indices:Uint32Array.from(data.indices),colors:data.surface,hairFlow:data.flow,
+  jointIds:new Uint8Array(weights.length),weights,
+  material:{name:'Hair • two tone',extensions:{KHR_materials_unlit:{}}}
+ };
+}
+function frameHair(hair,head,u,v,width,height,fallback){
+ const controls=stage.previousElementSibling;
+ const top=controls.offsetTop+controls.offsetHeight+14;
+ const bottom=height-20;
+ const available=bottom-top;
+ if(available<60)return {target:fallback,scale:Math.min(width/.23,height/.29)};
+ const center=hair.min.map((lo,i)=>(lo+hair.max[i])*.5);
+ const extent=hair.max.map((hi,i)=>(hi-hair.min[i])*.5);
+ const projectExtent=axis=>[0,1,2].reduce((sum,i)=>{
+  const basis=head.rotation.slice(i*3,i*3+3);
+  const projection=basis.reduce((dot,value,j)=>dot+value*axis[j],0);
+  return sum+Math.abs(projection)*extent[i];
+ },0);
+ const halfWidth=projectExtent(u),halfHeight=projectExtent(v);
+ const scale=Math.min(width/(.030+2*halfWidth),available/(.015+2*halfHeight));
+ const target=transformPoint(center,head);
+ const lower=(top+bottom-height)*.5/scale;
+ return {target:target.map((p,i)=>p+v[i]*lower),scale};
+}
+function draw(){
+ pending=false;if(!gl)return;
+ const needGeometry=geometryDirty,needColor=colorDirty,body=needGeometry?updateGeometry():getBody();
+ if(needColor)updateColors();
+ if(!body.gpu||needGeometry)uploadObject(body,true);
+ for(const object of featureObjects)if(!object.gpu||needGeometry||needColor)uploadObject(object);
+ const hair=creatorHair(body);
+ if(hair&&!hair.gpu)uploadObject(hair);
+ const width=stage.clientWidth,height=stage.clientHeight;
+ if(!width||!height)return;
+ const ratio=Math.min(devicePixelRatio||1,2);
+ if(canvas.width!==Math.round(width*ratio))canvas.width=Math.round(width*ratio);
+ if(canvas.height!==Math.round(height*ratio))canvas.height=Math.round(height*ratio);
+ const now=performance.now(),delta=focusFrameTime?Math.min(50,now-focusFrameTime):16;
+ focusFrameTime=now;
+ const damping=reducedMotion.matches?1:1-Math.exp(-delta/75);
+ if(angleTarget){const diff=Math.atan2(Math.sin(angleTarget[0]-yaw),Math.cos(angleTarget[0]-yaw));yaw+=diff*damping;pitch+=(angleTarget[1]-pitch)*damping;if(Math.abs(diff)+Math.abs(angleTarget[1]-pitch)<.003){[yaw,pitch]=angleTarget;angleTarget=null;}}
+ if(zoomTarget!==null){zoom+=(zoomTarget-zoom)*damping;if(Math.abs(zoomTarget-zoom)<.003){zoom=zoomTarget;zoomTarget=null;}}
+ const u=[Math.cos(yaw),0,-Math.sin(yaw)];
+ const v=[-Math.sin(yaw)*Math.sin(pitch),Math.cos(pitch),-Math.cos(yaw)*Math.sin(pitch)];
+ const d=[Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)];
+ const transforms=matrices(),head=transforms.get('head');
+ const goal=focus?1:0;
+ focusMix=reducedMotion.matches?goal:focusMix+(goal-focusMix)*(1-Math.exp(-delta/95));
+ if(Math.abs(focusMix-goal)<.002)focusMix=goal;
+ const t=focusMix*focusMix*(3-2*focusMix);
+ const fullTarget=[0,.015,.015],faceTarget=transformPoint(body.data.face.focus.map(x=>x/HEIGHT),head);
+ const inspected=tab==='hair'&&hair?frameHair(hair,head,u,v,width,height,faceTarget):
+  {target:faceTarget,scale:Math.min(width/.20,height/.245)};
+ const target=fullTarget.map((v,i)=>v+(inspected.target[i]-v)*t);
+ const fullScale=Math.min(width/.76,height/1.12)*zoom;
+ const detailScale=inspected.scale*zoom;
+ const scale=fullScale+(detailScale-fullScale)*t;
+ lastView={u,v,d,center:target,scale,width,height};
+ gl.viewport(0,0,canvas.width,canvas.height);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+ for(const [name,value] of Object.entries({uRight:u,uUp:v,uToward:d,uCenter:target,uHeadScale:faceScale(body.data),uHeadOffset:faceOffset(body.data),uSkinLight:linear(palette().light),uSkinShadow:linear(palette().shadow),uHeadForward:rotate(head.rotation,[0,0,1]),uBlushColor:linear(blush().color),uCheekCenter:cheekCenter()}))gl.uniform3fv(uniforms[name],value);
+ gl.uniform1f(uniforms.uBlushStrength,blush().strength);
+ gl.uniform2f(uniforms.uScale,2*scale/width,2*scale/height);
+ gl.uniform1f(uniforms.uHairMode,0);
+ bindAttributes(body);gl.uniform1f(uniforms.uSkin,1);gl.uniform1f(uniforms.uUnlit,0);gl.uniform3fv(uniforms.uBase,[1,1,1]);
+ for(const part of body.data.parts){setBones(part.skin,transforms);gl.drawElements(gl.TRIANGLES,part.count,gl.UNSIGNED_INT,part.start*4);}
+ for(const object of featureObjects){
+  if(!visible(object))continue;
+  bindAttributes(object);setBones(object.skins,transforms);
+  gl.uniform1f(uniforms.uSkin,Number(object.skin));gl.uniform1f(uniforms.uUnlit,Number(!!object.material.extensions?.KHR_materials_unlit));
+  gl.uniform3fv(uniforms.uBase,(object.material.pbrMetallicRoughness?.baseColorFactor??[1,1,1,1]).slice(0,3));
+  gl.drawElements(gl.TRIANGLES,object.indices.length,gl.UNSIGNED_INT,0);
+ }
+ if(hair){
+  bindAttributes(hair);setBones(hair.skins,transforms);
+  gl.uniform1f(uniforms.uHairMode,1);gl.uniform3fv(uniforms.uBase,linear(state.hair.color));
+  gl.uniform3fv(uniforms.uRibbon,linear(RIBBON_COLOR));
+  gl.drawElements(gl.TRIANGLES,hair.indices.length,gl.UNSIGNED_INT,0);
+  gl.uniform1f(uniforms.uHairMode,0);
+ }
+ placeHandles();
+ if(focusMix!==(focus?1:0)||angleTarget||zoomTarget!==null)schedule();
+}
+function anchorPosition(id,side=1){
+ const body=getBody(),anchor=anchors.find(a=>a.id===id&&a.side===side)??anchors.find(a=>a.id===id);
+ const point=[0,0,0];
+ for(let j=0;j<anchor.ids.length;j++)for(let axis=0;axis<3;axis++)point[axis]+=body.editor.edited[anchor.ids[j]*3+axis]*anchor.w[j];
+ const scale=faceScale(body.data),offset=faceOffset(body.data);
+ return transformPoint(point.map((v,i)=>v*scale[i]+offset[i]),matrices().get('head'));
+}
+function placeHandles(){
+ const show=mode==='advanced'&&focus&&focusMix>.92&&['face','eye','mouth'].includes(tab);
+ handleLayer.hidden=!show;
+ if(!show)return;
+ for(const button of handleLayer.querySelectorAll('[data-anchor]')){
+  const [key,sideText]=button.dataset.anchor.split(':');
+  const xy=project(anchorPosition(parts[key].anchor,Number(sideText)));
+  button.style.left=xy[0]+'px';button.style.top=xy[1]+'px';
+  button.hidden=!activeParts().includes(key)||(Math.abs(yaw)>1.25&&Number(sideText)===1&&['eye','jaw','outline'].includes(key));
+  button.setAttribute('aria-pressed',String(key===part));
+ }
+ const label=handleLayer.querySelector('.handle-label');
+ const selected=handleLayer.querySelector('[data-anchor="'+part+':1"]')??handleLayer.querySelector('[data-anchor="'+part+':-1"]');
+ if(label&&selected){label.style.left=selected.style.left;label.style.top=selected.style.top;label.textContent=parts[part].label;}
+}
+function createHandles(){
+ handleLayer.replaceChildren();
+ for(const [key,info] of Object.entries(parts)){
+  for(const side of ['outline','eye','jaw'].includes(key)?[1,-1]:[1]){
+   const button=document.createElement('button');button.className='handle';button.type='button';button.dataset.anchor=key+':'+side;
+   button.setAttribute('aria-label',info.label+' 드래그 편집');button.onclick=()=>selectPart(key);
+   handleLayer.append(button);
+  }
+ }
+ const label=document.createElement('span');label.className='handle-label';handleLayer.append(label);
+}
+function activeParts(){return tab==='eye'?['eye','forehead']:tab==='mouth'?['mouth','chin']:Object.keys(parts);}
+function selectPart(key){
+ if(!parts[key])return;
+ if(mode!=='advanced')chooseMode('advanced');
+ if(!activeParts().includes(key)){tab='face';chooseTab('face');}
+ part=key;if(!focus)setFocus(true);
+ renderPanel();schedule();
+}
+function setFocus(on){
+ focus=Boolean(on);zoomTarget=1;
+ $('feedback').textContent=on&&mode==='advanced'?'얼굴 점을 드래그해 세부 비율 조정':'드래그로 회전 · 두 손가락으로 확대';
+ schedule();
+}
+function setAngle(key){
+ const angles={front:[0,0],quarter:[-.60,.025],side:[-Math.PI/2,0]};
+ if(!angles[key])return;
+ angleTarget=angles[key];view=key;
+ schedule();
+}
+function setBody(body){
+ if(state.body===body)return;
+ remember();state.body=body;geometryDirty=true;colorDirty=true;
+ document.querySelectorAll('[data-body]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.body===body)));
+ renderPanel();persist();schedule();
+}
+function setStyle(kind,value){
+ if(kind==='eye'){value=normalizeEyeStyle(value,null);if(!value)throw Error('지원하지 않는 눈매야.');}
+ if(state[kind]===value)return;remember();state[kind]=value;
+ markDirty(['eye','brow','mouth'].includes(kind));renderPanel();
+}
+function button(text,fn,selected=false){
+ const b=document.createElement('button');b.type='button';b.textContent=text;b.onclick=fn;b.setAttribute('aria-pressed',String(selected));return b;
+}
+function eyeThumb(context,objects){
+ // Every eye card uses the same scale and face anchor. Draw the outline of
+ // each layer at once so per-triangle antialiasing cannot leave seams.
+ const scale=245,cx=120,cy=55,anchorY=-.24;
+ const screenY=y=>cy-(y-anchorY)*scale;
+ const skin=palette().light;
+ for(const object of objects){
+  const colors=faceFeatureColors(object,state.iris,skin);
+  const point=i=>[cx+object.base[i*3]*scale,screenY(object.base[i*3+1])];
+  const ink=i=>'rgb('+Array.from(colors.subarray(i*3,i*3+3),srgb).join(',')+')';
+  for(const {start,columns,rows} of object.previewStrips??[]){
+   const middle=start+Math.floor(columns/2)*rows;
+   const top=point(middle)[1],bottom=point(middle+rows-1)[1];
+   const gradient=context.createLinearGradient(0,top,0,bottom);
+   for(let i=0;i<rows;i++)gradient.addColorStop(i/(rows-1),ink(middle+i));
+   context.fillStyle=Math.abs(bottom-top)<.01?ink(middle):gradient;
+   context.beginPath();
+   context.moveTo(...point(start));
+   for(let i=1;i<columns;i++)context.lineTo(...point(start+i*rows));
+   for(let i=columns-1;i>=0;i--)context.lineTo(...point(start+i*rows+rows-1));
+   context.closePath();
+   context.fill();
+  }
+ }
+}
+function thumb(canvas,kind,value){
+ canvas.width=240;canvas.height=110;
+ const context=canvas.getContext('2d');
+ if(!context)return;
+ context.fillStyle='#a8a8a8';context.fillRect(0,0,240,110);
+ const objects=featureObjects.filter(({extra})=>{
+  if(kind==='eye')return extra.eyeStyle===value;
+  if(extra.feature!==kind)return false;
+  return extra.variant===value;
+ });
+ if(kind==='eye'){eyeThumb(context,objects);return;}
+ const visiblePoints=objects.flatMap(o=>Array.from({length:o.base.length/3},(_,i)=>[o.base[i*3],o.base[i*3+1]]));
+ if(!visiblePoints.length)return;
+ const xmin=Math.min(...visiblePoints.map(p=>p[0])),xmax=Math.max(...visiblePoints.map(p=>p[0]));
+ const ymin=Math.min(...visiblePoints.map(p=>p[1])),ymax=Math.max(...visiblePoints.map(p=>p[1]));
+ const scale=Math.min(208/(xmax-xmin),78/Math.max(.045,ymax-ymin));
+ for(const o of objects){
+  const color=o.material.pbrMetallicRoughness?.baseColorFactor??[1,1,1,1],c=faceFeatureColors(o,state.iris,palette().light);
+  for(let i=0;i<o.indices.length;i+=3){
+   const ids=Array.from(o.indices.subarray(i,i+3));
+   const rgb=color.slice(0,3).map((base,k)=>base*(c?ids.reduce((sum,id)=>sum+c[id*3+k],0)/3:1));
+   context.fillStyle='rgb('+rgb.map(v=>srgb(Math.max(0,Math.min(1,v)))).join(',')+')';
+   context.beginPath();
+   ids.forEach((id,j)=>{const x=120+(o.base[id*3]-(xmin+xmax)/2)*scale,y=55-(o.base[id*3+1]-(ymin+ymax)/2)*scale;if(j)context.lineTo(x,y);else context.moveTo(x,y);});
+   context.closePath();context.fill();
+  }
+ }
+}
+function selectionCards(kind,options=names[kind]){
+ const grid=document.createElement('div');grid.className='cards';
+ for(const [id,label] of Object.entries(options)){
+  const card=button('',()=>setStyle(kind,id),state[kind]===id);card.className='card';
+  card.setAttribute('aria-label',label);card.dataset.style=kind+':'+id;
+  const preview=document.createElement('canvas');preview.setAttribute('aria-hidden','true');
+  const title=document.createElement('span');title.textContent=label;card.append(preview,title);grid.append(card);thumb(preview,kind,id);
+ }
+ $('panel').append(grid);
+}
+function partButtons(){
+ const list=document.createElement('div');list.className='part-list';
+ const keys=activeParts();
+ for(const key of keys)list.append(button(parts[key].label,()=>selectPart(key),part===key));
+ $('panel').append(list);
+}
+function adjust(dx,dy){
+ const info=parts[part],side=plane==='depth';
+ const xkey=side?info.z:info.x,ykey=info.y;
+ const xi=controlIndex.get(xkey),yi=controlIndex.get(ykey);
+ const xSign=xkey==='socket'?-1:1,ySign=['chinY'].includes(ykey)?-1:1;
+ if(xi!==undefined)state.values[xi]=Math.max(-1,Math.min(1,state.values[xi]+dx*xSign));
+ if(yi!==undefined)state.values[yi]=Math.max(-1,Math.min(1,state.values[yi]+dy*ySign));
+ markDirty();
+}
+function editPad(){
+ const wrap=document.createElement('div');wrap.className='pad-wrap';
+ const title=document.createElement('div');title.className='pad-title';
+ const modes=document.createElement('div');modes.className='segmented';
+ modes.setAttribute('role','group');modes.setAttribute('aria-label','조정 방향');
+ modes.append(button('너비·높이',()=>{plane='shape';setAngle('front');renderPanel();},plane==='shape'),button('깊이·높이',()=>{plane='depth';setAngle('side');renderPanel();},plane==='depth'));
+ title.append(modes);
+ const pad=document.createElement('div');pad.className='pad';pad.tabIndex=0;pad.setAttribute('role','application');pad.setAttribute('aria-label',parts[part].label+' 조정. 드래그하거나 방향키를 사용하세요.');
+ for(const [position,text] of [['left',plane==='depth'?'뒤로':'좁게'],['right',plane==='depth'?'앞으로':'넓게'],['top','위로'],['bottom','아래로']]){
+  const label=document.createElement('small');label.className=position;label.textContent=text;pad.append(label);
+ }
+ let drag=null;
+ pad.onpointerdown=e=>{e.preventDefault();remember();drag=[e.clientX,e.clientY,e.pointerId];pad.setPointerCapture(e.pointerId);};
+ pad.onpointermove=e=>{if(!drag||drag[2]!==e.pointerId)return;adjust((e.clientX-drag[0])/.145/stage.clientWidth,(drag[1]-e.clientY)/.145/stage.clientWidth);drag=[e.clientX,e.clientY,e.pointerId];};
+ pad.onpointerup=pad.onpointercancel=()=>drag=null;
+ pad.onkeydown=e=>{
+  const moves={ArrowLeft:[-.04,0],ArrowRight:[.04,0],ArrowUp:[0,.04],ArrowDown:[0,-.04]};
+  if(!moves[e.key])return;e.preventDefault();remember();adjust(...moves[e.key]);
+ };
+ const steps=document.createElement('div');steps.className='step-buttons';
+ steps.append(button('←',()=>{remember();adjust(-.04,0);}),button('↑',()=>{remember();adjust(0,.04);}));
+ const reset=button('부위 초기화',()=>{
+  remember();const info=parts[part];
+  for(const key of [info.x,info.y,info.z])state.values[controlIndex.get(key)]=DEFAULT_FACE_WEIGHTS[key];
+  markDirty();
+ });reset.className='reset-part';steps.append(reset,button('↓',()=>{remember();adjust(0,-.04);}),button('→',()=>{remember();adjust(.04,0);}));
+ wrap.append(title,pad,steps);$('panel').append(wrap);
+}
+function renderHair(){
+ const panel=$('panel');
+ const row=document.createElement('div');row.className='face-presets';
+ for(const [id,label] of [['none','없음'],...Object.entries(HAIR_STYLES)]){
+  row.append(button(label,()=>{
+   remember();
+   if(id==='none')delete state.hair;
+   else state.hair=normalizeHair({version:1,...state.hair,style:id});
+   markDirty(false);renderPanel();
+  },(state.hair?.style??'none')===id));
+ }
+ panel.append(row);
+ if(!state.hair)return;
+ const options=document.createElement('div');options.className='part-list';
+ const edit=(key,value)=>{remember();state.hair[key]=value;markDirty(false);renderPanel();};
+ options.append(
+  button('기본 가르마',()=>edit('front','swept'),state.hair.front==='swept'),
+  button('반대 가르마',()=>edit('front','mirrored'),state.hair.front==='mirrored'),
+  button('정수리 잔머리',()=>edit('flyaway',!state.hair.flyaway),state.hair.flyaway)
+ );
+ panel.append(options);
+ const label=document.createElement('label');label.className='color-input';label.htmlFor='hair-color';label.textContent='머리색';
+ const input=document.createElement('input');input.type='color';input.id='hair-color';input.value=state.hair.color??HAIR_COLOR;
+ let editing=false;
+ input.oninput=()=>{if(!editing){remember();editing=true;}state.hair.color=input.value;markDirty(false);};
+ input.onchange=()=>{if(!editing)remember();state.hair.color=input.value;editing=false;markDirty(false);};
+ label.append(input);panel.append(label);
+}
+function renderColors(){
+ const grid=document.createElement('div');grid.className='palette-grid';
+ for(const p of source.palettes){
+  const swatch=button('',()=>{remember();state.skin=p.id;markDirty(false);renderPanel();},state.skin===p.id);swatch.className='swatch';swatch.setAttribute('aria-label',p.name);
+  const circle=document.createElement('i');circle.style.background='linear-gradient(135deg,'+p.light+' 60%,'+p.shadow+' 60%)';
+  const label=document.createElement('span');label.textContent=p.name;swatch.append(circle,label);grid.append(swatch);
+ }
+ $('panel').append(grid);
+ const heading=document.createElement('h3');heading.className='color-heading';heading.textContent='눈동자';$('panel').append(heading);
+ const colors=document.createElement('div');colors.className='iris-colors';
+ for(const [hex,name] of [['#9e71a4','보라'],['#328f91','청록'],['#4d81b5','파랑'],['#648653','초록'],['#99643c','갈색'],['#bca049','금색'],['#ab5762','붉은색'],['#43424c','흑갈색']]){
+  const swatch=button('',()=>{remember();state.iris=hex;markDirty(false);renderPanel();},state.iris===hex);swatch.style.background=hex;swatch.setAttribute('aria-label',name);colors.append(swatch);
+ }
+ $('panel').append(colors);
+ const label=document.createElement('label');label.className='color-input';label.textContent='직접 고르기';
+ const input=document.createElement('input');input.type='color';input.value=state.iris;input.id='iris-custom';
+ let editingColor=false;
+ input.oninput=()=>{if(!editingColor){remember();editingColor=true;}state.iris=input.value;markDirty(false);};
+ input.onchange=()=>{if(!editingColor)remember();state.iris=input.value;editingColor=false;markDirty(false);};
+ label.append(input);$('panel').append(label);
+}
+const utilityPanel=$('studio-utilities');
+// Expose the existing morph contract without changing the rig or profile schema.
+function renderFeatureAdjustments(panel){
+ const heading=document.createElement('h3');heading.className='developer-heading';heading.textContent='파츠별 보정';
+ const hint=document.createElement('p');hint.className='studio-tools-hint';hint.textContent='얼굴형과 독립적으로 현재 선택한 파츠만 조정해. 눈·눈썹의 가로 위치는 양쪽 간격을 뜻해.';
+ panel.append(heading,hint);
+ for(const [kind,label] of [['eye','눈'],['brow','눈썹'],['nose','코'],['mouth','입']]){
+  const section=document.createElement('details');section.className='developer-feature';section.dataset.feature=kind;
+  section.open=developerOpenFeatures.has(kind);
+  section.ontoggle=()=>{if(section.open)developerOpenFeatures.add(kind);else developerOpenFeatures.delete(kind);};
+  const summary=document.createElement('summary');summary.textContent=label+(kind==='nose'?'':' · '+names[kind][state[kind]]);section.append(summary);
+  if(kind!=='nose'){
+   const select=document.createElement('select');select.setAttribute('aria-label',label+' 프리셋');select.className='developer-select';
+   for(const [id,text] of Object.entries(names[kind])){const option=document.createElement('option');option.value=id;option.textContent=text;select.append(option);}
+   select.value=state[kind];select.onchange=()=>setStyle(kind,select.value);section.append(select);
+  }
+  const key=featureAdjustmentKey(kind,state[kind]);
+  for(const control of FEATURE_ADJUSTMENT_CONTROLS){
+   const {key:field,label:fieldLabel,min,max,initial}=control;
+   const row=document.createElement('div');row.className='developer-row';row.dataset.featureControl=kind+':'+field;
+   const name=document.createElement('label');name.htmlFor='feature-'+kind+'-'+field;name.textContent=fieldLabel;
+   const range=document.createElement('input'),number=document.createElement('input');range.type='range';number.type='number';number.inputMode='decimal';
+   const read=()=>state.featureAdjustments?.[key]?.[field]??DEFAULT_FEATURE_ADJUSTMENTS[key]?.[field]??initial;
+   for(const input of [range,number]){input.min=String(min);input.max=String(max);input.step='0.001';input.value=String(read());}
+   range.id=name.htmlFor;number.setAttribute('aria-label',label+' '+fieldLabel+' 수치');
+   const apply=value=>{
+    if(!Number.isFinite(value))return;
+    const next=Math.min(max,Math.max(min,Math.round(value*1000)/1000));
+    const all=normalizeFeatureAdjustments({...state.featureAdjustments,[key]:{...state.featureAdjustments?.[key],[field]:next}});
+    if(Object.keys(all).length)state.featureAdjustments=all;else delete state.featureAdjustments;
+    range.value=number.value=String(read());markDirty();
+   };
+   let editing=false;
+   range.oninput=()=>{if(!editing){remember();editing=true;}apply(range.valueAsNumber);};
+   range.onchange=range.onblur=()=>{editing=false;};
+   number.onchange=()=>{if(Number.isFinite(number.valueAsNumber)&&number.valueAsNumber!==read()){remember();apply(number.valueAsNumber);}else number.value=String(read());};
+   number.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();number.blur();}};
+   row.append(name,number,range);section.append(row);
+  }
+  section.append(button(label+' 보정 초기화',()=>{
+   if(!state.featureAdjustments?.[key])return;
+   remember();delete state.featureAdjustments[key];if(!Object.keys(state.featureAdjustments).length)delete state.featureAdjustments;markDirty();renderPanel();
+  }));
+  panel.append(section);
+ }
+}
+const developerOpenFeatures=new Set(['eye','brow']);
+
+function renderDeveloperPanel(panel){
+ const title=document.createElement('h3');title.className='developer-heading';title.textContent='개발자 모드 · 정밀 조정';
+ const hint=document.createElement('p');hint.className='studio-tools-hint';hint.textContent='-1 ~ 1 범위에서 0.001 단위로 조정해. 기존 메시 보호 한계는 유지돼.';
+ const actions=document.createElement('div');actions.className='developer-actions';
+ const exportButton=button('JSON 내보내기',exportCharacterJSON);exportButton.id='developer-export';
+ actions.append(exportButton,button('JSON 불러오기',()=>$('file-input').click()));panel.append(title,hint,actions);
+ renderFeatureAdjustments(panel);
+ const morphHeading=document.createElement('h3');morphHeading.className='developer-heading';morphHeading.textContent='얼굴형 변형';panel.append(morphHeading);
+ for(const [group,label] of Object.entries(groups)){
+  const section=document.createElement('section');section.className='developer-group';
+  const heading=document.createElement('h3');heading.className='developer-heading';heading.textContent=label;section.append(heading);
+  controls.forEach((control,index)=>{
+   if(control.group!==group)return;
+   const row=document.createElement('div');row.className='developer-row';row.dataset.morph=control.key;
+   const name=document.createElement('label');name.htmlFor='morph-range-'+control.key;name.textContent=control.label;
+   const range=document.createElement('input'),number=document.createElement('input');
+   range.type='range';number.type='number';number.inputMode='decimal';
+   for(const input of [range,number]){
+    input.min='-1';input.max='1';input.step='0.001';input.value=String(state.values[index]);
+   }
+   range.id=name.htmlFor;number.setAttribute('aria-label',control.label+' 수치');range.title=control.note;
+   let rangeEditing=false;
+   const apply=value=>{
+    if(!Number.isFinite(value))return;
+    state.values[index]=Math.max(-1,Math.min(1,Math.round(value*1000)/1000));
+    range.value=number.value=String(state.values[index]);markDirty();
+   };
+   range.oninput=()=>{if(!rangeEditing){remember();rangeEditing=true;}apply(range.valueAsNumber);};
+   range.onchange=range.onblur=()=>{rangeEditing=false;};
+   number.onchange=()=>{
+    const value=number.valueAsNumber;
+    if(Number.isFinite(value)&&value!==state.values[index]){remember();apply(value);}
+    else number.value=String(state.values[index]);
+   };
+   number.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();number.blur();}};
+   row.append(name,number,range);section.append(row);
+  });
+  panel.append(section);
+ }
+}
+function renderPanel(){
+  const panel=$('panel'),scroll=panel.scrollTop;
+  renderPanelContents();panel.scrollTop=scroll;
+}
+function renderPanelContents(){
+  const panel=$('panel');utilityPanel.hidden=true;panel.replaceChildren();
+  if(mode==='developer'){panel.setAttribute('aria-label','개발자 모드 정밀 조정');renderDeveloperPanel(panel);return;}
+  if(mode==='advanced'&&tab==='tools'){utilityPanel.hidden=false;panel.append(utilityPanel);return;}
+  if(mode==='basic')panel.setAttribute('aria-label',titles[tab]??'외형 설정');
+  else panel.setAttribute('aria-label','세부 조정');
+  if(tab==='hair'){renderHair();return;}
+  if(mode==='advanced'){
+    if(['face','eye','mouth'].includes(tab)){partButtons();editPad();}
+    return;
+  }
+  if(tab==='color'){renderColors();return;}
+  if(tab==='decoration'){
+    const eyewear=document.createElement('h3');eyewear.className='color-heading';eyewear.textContent='안경';panel.append(eyewear);selectionCards('glasses');
+    const heading=document.createElement('h3');heading.className='color-heading';heading.textContent='볼터치';panel.append(heading);
+    const grid=document.createElement('div');grid.className='palette-grid';
+    for(const option of source.blushes){
+      const card=button('',()=>setStyle('blush',option.id),state.blush===option.id);card.className='swatch';card.dataset.style='blush:'+option.id;
+      const circle=document.createElement('i');circle.style.background=option.id==='none'?'#777777':'radial-gradient(circle,'+option.color+',#a79b9b 76%)';
+      const label=document.createElement('span');label.textContent=option.name;card.append(circle,label);grid.append(card);
+    }
+    panel.append(grid);
+    const label=document.createElement('h3');label.className='color-heading';label.textContent='수염';panel.append(label);
+    selectionCards('moustache');return;
+  }
+  if(tab==='face'){
+    const presets=document.createElement('div');presets.className='face-presets';
+    for(const [id,label] of Object.entries(presetFaces)){
+      const values=facePresetValues(id);
+      const selected=values.every((value,i)=>Math.abs(state.values[i]-value)<.0001);
+      const card=button(label,()=>{
+        remember();state.values=facePresetValues(id);markDirty();renderPanel();
+      },selected);card.dataset.facePreset=id;presets.append(card);
+    }
+    panel.append(presets);
+
+  }else if(tab==='eye')selectionCards('eye',{...REFERENCE_EYES,'reference-slit':'실눈 · 살짝 뜸'});
+  else selectionCards(tab);
+}
+// Non-modal, three-position bottom sheet. Only the handle owns vertical drag;
+// option scrolling, adjustment pads and character gestures stay independent.
+const sheet=document.querySelector('.editor'),sheetGrip=$('sheet-grip'),sheetPanel=$('panel');
+const sheetMedia=matchMedia('(max-width:55rem) and (orientation:portrait)');
+const sheetStops=['collapsed','middle','expanded'];
+let sheetSnap='middle',sheetDrag=null,ignoreSheetClick=false;
+function sheetHeights(){
+ const h=document.querySelector('main').clientHeight;
+ const chrome=sheetGrip.offsetHeight+sheet.querySelector('.tabs').offsetHeight+sheet.querySelector('.footer-actions').offsetHeight;
+ const max=Math.max(chrome+12,h-170);
+ const low=Math.min(max,chrome);
+ const mid=Math.min(max,Math.max(low+80,h*(mode==='advanced'?.49:.42)));
+ return [low,mid,Math.max(mid,Math.min(max,h*.71))];
+}
+function setSheetSnap(next,{animate=true}={}){
+ if(!sheetStops.includes(next))return;
+ sheetSnap=next;sheet.dataset.snap=next;
+ sheetGrip.setAttribute('aria-expanded',String(next!=='collapsed'));
+ if(!sheetMedia.matches){sheet.style.removeProperty('--sheet-height');sheetPanel.inert=false;return;}
+ sheet.classList.toggle('sheet-no-transition',!animate);
+ sheet.style.setProperty('--sheet-height',sheetHeights()[sheetStops.indexOf(next)]+'px');
+ sheetPanel.inert=next==='collapsed';
+ if(!animate)requestAnimationFrame(()=>{if(!sheetDrag)sheet.classList.remove('sheet-no-transition');});
+}
+function toggleSheet(){setSheetSnap(sheetSnap==='collapsed'?'middle':sheetSnap==='middle'?'expanded':'middle');}
+sheetGrip.addEventListener('pointerdown',e=>{
+ if(!sheetMedia.matches||!e.isPrimary||e.button!==0)return;
+ ignoreSheetClick=false;
+ sheetDrag={id:e.pointerId,y:e.clientY,height:sheet.getBoundingClientRect().height,lastY:e.clientY,lastT:performance.now(),velocity:0,moved:false};
+ sheetGrip.setPointerCapture(e.pointerId);
+ sheet.classList.add('sheet-no-transition');
+ sheetPanel.inert=false;
+});
+sheetGrip.addEventListener('pointermove',e=>{
+ const drag=sheetDrag;if(!drag||drag.id!==e.pointerId)return;
+ const now=performance.now(),dy=e.clientY-drag.y,heights=sheetHeights();
+ if(Math.abs(dy)>5)drag.moved=true;
+ if(!drag.moved)return;
+ drag.velocity=(drag.lastY-e.clientY)/Math.max(1,now-drag.lastT);
+ drag.lastY=e.clientY;drag.lastT=now;
+ const height=Math.min(heights[2],Math.max(heights[0],drag.height-dy));
+ sheet.style.setProperty('--sheet-height',height+'px');
+});
+function finishSheetDrag(e,cancelled=false){
+ const drag=sheetDrag;if(!drag||drag.id!==e.pointerId)return;
+ sheetDrag=null;sheet.classList.remove('sheet-no-transition');
+ if(cancelled){setSheetSnap(sheetSnap);return;}
+ if(!drag.moved){setSheetSnap(sheetSnap);return;}
+ ignoreSheetClick=true;
+ const heights=sheetHeights(),height=sheet.getBoundingClientRect().height;
+ const velocity=performance.now()-drag.lastT<120?drag.velocity:0;
+ const projected=height+Math.max(-110,Math.min(110,velocity*110));
+ const index=heights.reduce((best,value,i)=>Math.abs(value-projected)<Math.abs(heights[best]-projected)?i:best,0);
+ setSheetSnap(sheetStops[index]);
+}
+sheetGrip.addEventListener('pointerup',e=>finishSheetDrag(e));
+sheetGrip.addEventListener('pointercancel',e=>finishSheetDrag(e,true));
+sheetGrip.addEventListener('lostpointercapture',e=>finishSheetDrag(e,true));
+sheetGrip.addEventListener('click',()=>{if(ignoreSheetClick){ignoreSheetClick=false;return;}toggleSheet();});
+sheetGrip.addEventListener('keydown',e=>{
+ const direction=e.key==='ArrowUp'?1:e.key==='ArrowDown'?-1:0;
+ if(!direction)return;e.preventDefault();
+ setSheetSnap(sheetStops[Math.max(0,Math.min(2,sheetStops.indexOf(sheetSnap)+direction))]);
+});
+function syncSheet(){if(!sheetDrag)setSheetSnap(sheetSnap,{animate:false});}
+sheetMedia.addEventListener('change',syncSheet);
+window.addEventListener('resize',syncSheet);
+requestAnimationFrame(syncSheet);
+function chooseTab(key){
+  const basic=['face','eye','brow','mouth','color','decoration','hair'],advanced=['face','eye','mouth','hair','tools'];
+  const allowed=mode==='advanced'?advanced:basic;
+  if(!allowed.includes(key)){
+    const other=mode==='basic'?advanced:basic;
+    if(!other.includes(key))return;
+    mode=mode==='basic'?'advanced':'basic';
+    updateMode();
+  }
+  tab=key;
+  if(sheetMedia.matches&&sheetSnap==='collapsed')setSheetSnap('middle');
+  if(key==='eye')part='eye';if(key==='mouth')part='mouth';if(key==='brow')part='forehead';
+  document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===key)));
+  if(!activeParts().includes(part))part=activeParts()[0];
+  plane='shape';setFocus(true);
+  if(key!=='tools')setAngle('front');
+  renderPanel();$('panel').scrollTop=0;
+  if(!reducedMotion.matches&&typeof $('panel').animate==='function'){
+    $('panel').getAnimations().forEach(animation=>animation.cancel());
+    $('panel').animate([{opacity:.5,transform:'translateY(6px)'},{opacity:1,transform:'translateY(0)'}],{duration:230,easing:'cubic-bezier(.2,.7,.2,1)'});
+  }
+  schedule();
+}
+function updateMode(){
+ document.body.dataset.mode=mode;
+ $('detail-toggle').hidden=mode==='developer';
+ $('detail-toggle').setAttribute('aria-pressed',String(mode==='advanced'));
+ $('detail-toggle').querySelector('span').textContent=mode==='advanced'?'기본 설정':'세부 조정';
+ $('developer-toggle').setAttribute('aria-pressed',String(mode==='developer'));
+}
+function toggleDeveloperMode(){
+ if(mode==='developer'){mode=developerReturnMode;updateMode();chooseTab(tab);return;}
+ developerReturnMode=mode;mode='developer';updateMode();
+ if(sheetMedia.matches&&sheetSnap==='collapsed')setSheetSnap('middle');
+ setFocus(true);renderPanel();$('panel').scrollTop=0;schedule();
+}
+$('developer-toggle').onclick=toggleDeveloperMode;
+function chooseMode(next){
+  if(next===mode||!['basic','advanced'].includes(next))return;
+  mode=next;updateMode();
+  if(sheetMedia.matches)setSheetSnap(sheetSnap==='collapsed'?'middle':sheetSnap);
+  chooseTab(['face','eye','mouth','hair'].includes(tab)?tab:'face');
+}
+$('detail-toggle').onclick=()=>chooseMode(mode==='basic'?'advanced':'basic');
+document.querySelectorAll('[data-body]').forEach(b=>b.onclick=()=>setBody(b.dataset.body));
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>chooseTab(b.dataset.tab));
+
+$('undo').onclick=()=>{
+ if(!undoStack.length)return;state=undoStack.pop();$('undo').disabled=!undoStack.length;
+ geometryDirty=true;colorDirty=true;document.querySelectorAll('[data-body]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.body===state.body)));
+ persist();renderPanel();schedule();
+};
+$('reset-all').onclick=()=>{remember();const body=state.body;state=defaults();state.body=body;markDirty();renderPanel();};
+let directDrag=null;
+stage.onpointerdown=e=>{
+ if(e.button!==undefined&&e.button!==0&&e.pointerType==='mouse')return;
+ const key=e.target.closest?.('[data-anchor]')?.dataset.anchor;
+ pointers.set(e.pointerId,[e.clientX,e.clientY]);stage.setPointerCapture(e.pointerId);
+ angleTarget=null;zoomTarget=null;
+ if(pointers.size>1){directDrag=null;return;}
+ if(key&&focus&&mode==='advanced'&&activeParts().includes(key.split(':')[0])){
+  const [selected,side]=key.split(':');part=selected;remember();directDrag={id:e.pointerId,side:Number(side),x:e.clientX,y:e.clientY};renderPanel();
+ }
+};
+stage.onpointermove=e=>{
+ const previous=pointers.get(e.pointerId);if(!previous)return;
+ const next=[e.clientX,e.clientY];
+ if(pointers.size===2){
+  const other=[...pointers.entries()].find(([id])=>id!==e.pointerId)[1];
+  const a=Math.hypot(previous[0]-other[0],previous[1]-other[1]),b=Math.hypot(next[0]-other[0],next[1]-other[1]);
+  if(a>4)zoom=Math.max(.65,Math.min(2.8,zoom*b/a));pointers.set(e.pointerId,next);schedule();return;
+ }
+ pointers.set(e.pointerId,next);
+ if(directDrag&&directDrag.id===e.pointerId){
+  const scale=.145*stage.clientWidth;
+  const side=plane==='depth'?1:directDrag.side;
+  adjust((next[0]-previous[0])*side/scale,(previous[1]-next[1])/scale);return;
+ }
+ yaw-=(next[0]-previous[0])*.009;pitch=Math.max(-.7,Math.min(.7,pitch+(next[1]-previous[1])*.008));view='free';
+ schedule();
+};
+for(const type of ['pointerup','pointercancel','lostpointercapture'])stage.addEventListener(type,e=>{pointers.delete(e.pointerId);if(directDrag?.id===e.pointerId)directDrag=null;});
+stage.addEventListener('wheel',e=>{e.preventDefault();zoomTarget=null;zoom=Math.max(.65,Math.min(2.8,zoom*Math.exp(-e.deltaY*.001)));schedule();},{passive:false});
+stage.onkeydown=e=>{
+ const keys={ArrowLeft:()=>yaw+=.12,ArrowRight:()=>yaw-=.12,ArrowUp:()=>pitch=Math.max(-.7,pitch-.1),ArrowDown:()=>pitch=Math.min(.7,pitch+.1)};
+ if(!keys[e.key])return;e.preventDefault();angleTarget=null;keys[e.key]();schedule();
+};
+function download(bytes,name,type){
+ const url=URL.createObjectURL(new Blob([bytes],{type})),link=document.createElement('a');link.href=url;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
+}
+function exportCharacterJSON(){
+ const payload={format:'SERNBELD-Character/1',character:snapshot()};
+ download(JSON.stringify(payload,null,2),'SERNBELD_character.json','application/json');
+}
+$('save-project').onclick=exportCharacterJSON;
+$('load-project').onclick=()=>$('file-input').click();
+$('file-input').onchange=async e=>{
+ const file=e.target.files?.[0];if(!file)return;
+ try{
+  const value=JSON.parse(await file.text());if(value.format!=='SERNBELD-Character/1')throw Error('이 파일은 세른벨드 캐릭터 설정이 아니야.');
+  const loaded=validate(value.character);remember();state=loaded;geometryDirty=true;colorDirty=true;
+  document.querySelectorAll('[data-body]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.body===state.body)));
+  persist();renderPanel();schedule();
+ }catch(error){$('feedback').textContent=error.message;}
+ e.target.value='';
+};
+canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();gl=null;$('feedback').textContent='그래픽 연결을 복구하는 중이야.';});
+canvas.addEventListener('webglcontextrestored',()=>{try{initGL();}catch(e){$('feedback').textContent=e.message;}});
+function quaternion(matrix){
+ const m00=matrix[0],m11=matrix[4],m22=matrix[8],trace=m00+m11+m22;
+ let x,y,z,w;
+ if(trace>0){
+  const scale=Math.sqrt(trace+1)*2;
+  w=.25*scale;x=(matrix[5]-matrix[7])/scale;y=(matrix[6]-matrix[2])/scale;z=(matrix[1]-matrix[3])/scale;
+ }else if(m00>m11&&m00>m22){
+  const scale=Math.sqrt(1+m00-m11-m22)*2;
+  w=(matrix[5]-matrix[7])/scale;x=.25*scale;y=(matrix[3]+matrix[1])/scale;z=(matrix[6]+matrix[2])/scale;
+ }else if(m11>m22){
+  const scale=Math.sqrt(1+m11-m00-m22)*2;
+  w=(matrix[6]-matrix[2])/scale;x=(matrix[3]+matrix[1])/scale;y=.25*scale;z=(matrix[7]+matrix[5])/scale;
+ }else{
+  const scale=Math.sqrt(1+m22-m00-m11)*2;
+  w=(matrix[1]-matrix[3])/scale;x=(matrix[6]+matrix[2])/scale;y=(matrix[7]+matrix[5])/scale;z=.25*scale;
+ }
+ return [x,y,z,w];
+}
+function exportGLB(){
+ if(geometryDirty)updateGeometry();if(colorDirty)updateColors();
+ const body=getBody(),data=body.data,pose=poseFor(data),transforms=matrices();
+ const document={
+  asset:{version:'2.0',generator:'SERNBELD Character Studio'},scene:0,scenes:[{nodes:[0]}],
+  nodes:[{name:'SERNBELD Character',children:[]}],meshes:[],skins:[],materials:[],accessors:[],bufferViews:[],buffers:[],
+  extensionsUsed:['KHR_materials_unlit'],extras:{format:'SERNBELD-Character/1',character:snapshot(),twoTone:palette(),lighting:'vertex colors baked at export view'}
+ };
+ const chunks=[];let byteLength=0;
+ function addBuffer(array,type,componentType,target,minMax=false){
+  while(byteLength%4){chunks.push(new Uint8Array(1));byteLength++;}
+  const view=document.bufferViews.length;
+  document.bufferViews.push({buffer:0,byteOffset:byteLength,byteLength:array.byteLength,...(target?{target}:{})});
+  chunks.push(new Uint8Array(array.buffer,array.byteOffset,array.byteLength));byteLength+=array.byteLength;
+  const spec={bufferView:view,componentType,count:array.length/({SCALAR:1,VEC3:3,VEC4:4,MAT4:16}[type]),type};
+  if(minMax){
+   spec.min=[Infinity,Infinity,Infinity];spec.max=[-Infinity,-Infinity,-Infinity];
+   for(let i=0;i<array.length;i++){spec.min[i%3]=Math.min(spec.min[i%3],array[i]);spec.max[i%3]=Math.max(spec.max[i%3],array[i]);}
+  }
+  document.accessors.push(spec);return document.accessors.length-1;
+ }
+ const boneIndex=new Map(data.bones.map((bone,i)=>[bone.id,i]));
+ const boneNode=new Map(data.bones.map((bone,i)=>[bone.id,i+1]));
+ for(const bone of data.bones){
+  const parent=data.bones.find(b=>b.id===bone.parent);
+  const rotation=pose[bone.id]??identity;
+  document.nodes.push({
+   name:bone.id,translation:bone.pivot.map((v,i)=>(v-(parent?.pivot[i]??0))/HEIGHT),
+   rotation:quaternion(rotation),children:[]
+  });
+ }
+ for(const bone of data.bones){
+  const parent=bone.parent?document.nodes[boneNode.get(bone.parent)]:document.nodes[0];
+  parent.children.push(boneNode.get(bone.id));
+ }
+ const bind=new Float32Array(data.bones.length*16);
+ data.bones.forEach((bone,i)=>bind.set([1,0,0,0,0,1,0,0,0,0,1,0,...bone.pivot.map(v=>-v/HEIGHT),1],i*16));
+ const bindAccessor=addBuffer(bind,'MAT4',5126);
+ document.skins.push({name:'SERNBELD Rig',joints:data.bones.map(b=>boneNode.get(b.id)),skeleton:boneNode.get('pelvis'),inverseBindMatrices:bindAccessor});
+ const materialMap=new Map();
+ function material(object){
+  const base=object.material??{name:'Skin',extensions:{KHR_materials_unlit:{}},pbrMetallicRoughness:{baseColorFactor:[1,1,1,1]}};
+  const key=object.skin?'skin':JSON.stringify(base);
+  if(materialMap.has(key))return materialMap.get(key);
+  const result=object.skin?
+   {name:'Skin • two tone',pbrMetallicRoughness:{baseColorFactor:[1,1,1,1]},extensions:{KHR_materials_unlit:{}},doubleSided:true,extras:{twoTone:palette()}}:
+   {...clone(base),doubleSided:true};
+  document.materials.push(result);materialMap.set(key,document.materials.length-1);return document.materials.length-1;
+ }
+ function exportColors(object,positions,normals,joints,weights,localSkin,used){
+  const colors=new Float32Array(positions.length),light=linear(palette().light),shadow=linear(palette().shadow);
+  const cheek=cheekCenter(),tint=linear(blush().color);
+  const hairDyes=object.hair?[linear(state.hair.color),linear(RIBBON_COLOR)]:null;
+  const headRotation=transforms.get('head').rotation;
+  const toView=vector=>{
+   const world=rotate(headRotation,Array.from(vector));
+   return [lastView.u,lastView.v,lastView.d].map(axis=>axis.reduce((sum,x,k)=>sum+x*world[k],0));
+  };
+  const key=[-.42,.68,.61],keyLength=Math.hypot(...key),headScale=faceScale(data),headOffset=faceOffset(data);
+  for(const index of used){
+   const i=index*3;
+   if(object.hair){
+    const surface=object.colors.subarray(i,i+3),flow=object.hairFlow.subarray(index*4,index*4+4);
+    const dye=hairDyes[surface[2]===1?1:0];
+    colors.set(bakedHairColor(dye,toView(normals.subarray(i,i+3)),toView(flow.subarray(0,3)),surface,flow[3]),i);
+    continue;
+   }
+   if(!object.skin){
+    colors.set(object.colors?.subarray(i,i+3)??[1,1,1],i);continue;
+   }
+   let world=[0,0,0];
+   for(let k=0;k<4;k++){
+    const weight=weights[index*4+k]/255;if(!weight)continue;
+    const bone=localSkin[joints[index*4+k]],n=rotate(transforms.get(bone).rotation,Array.from(normals.subarray(i,i+3)));
+    world=world.map((v,j)=>v+n[j]*weight);
+   }
+   const local=Array.from(positions.subarray(i,i+3),(v,j)=>(v-headOffset[j])/headScale[j]);
+   const neckMask=ramp(.22,.31,local[2])*(1-ramp(.24,.36,Math.abs(local[0])))*ramp(-.66,-.58,local[1])*(1-ramp(.02,.14,local[1]));
+   const forward=rotate(transforms.get("head").rotation,[0,0,1]);
+   world=world.map((v,j)=>v*(1-neckMask*.38)+forward[j]*(neckMask*.38));
+   const length=Math.hypot(...world)||1;
+   const normal=[lastView.u,lastView.v,lastView.d].map(axis=>axis.reduce((sum,v,j)=>sum+v*world[j],0)/length);
+   const dot=normal.reduce((sum,v,j)=>sum+v*key[j]/keyLength,0);
+   const underChin=ramp(.14,.30,local[2])*(1-ramp(.16,.34,Math.abs(local[0])))*ramp(.14,.26,-local[1])*(1-ramp(.30,.46,-local[1]));
+   const neckBridge=ramp(.18,.30,local[2])*(1-ramp(.24,.42,Math.abs(local[0])))*ramp(.34,.46,-local[1])*(1-ramp(.52,.66,-local[1]));
+   const tone=studioSkinTone(dot,local[1])*(1-.18*underChin-.10*neckBridge);
+   const base=shadow.map((v,k)=>v+(light[k]-v)*tone),weight=blushWeight(local,cheek);
+   colors.set(base.map((v,k)=>v*(1-weight)+tint[k]*weight),i);
+  }
+  return colors;
+ }
+ function mesh(name,object,indices,positions,normals,joints,weights,localSkin){
+  const used=Array.from(new Set(indices)),map=new Map(used.map((id,i)=>[id,i]));
+  const compactPositions=new Float32Array(used.length*3),compactNormals=new Float32Array(used.length*3);
+  const compactWeights=new Float32Array(used.length*4),globalJoints=new Uint8Array(used.length*4);
+  const allColors=exportColors(object,positions,normals,joints,weights,localSkin,used),colors=new Float32Array(used.length*3);
+  used.forEach((id,i)=>{
+   compactPositions.set(positions.subarray(id*3,id*3+3),i*3);compactNormals.set(normals.subarray(id*3,id*3+3),i*3);colors.set(allColors.subarray(id*3,id*3+3),i*3);
+   for(let k=0;k<4;k++){
+    globalJoints[i*4+k]=boneIndex.get(localSkin[joints[id*4+k]])??0;
+    compactWeights[i*4+k]=weights[id*4+k]/255;
+   }
+  });
+  const mapped=Uint32Array.from(indices,id=>map.get(id));
+  const primitive={attributes:{
+   POSITION:addBuffer(compactPositions,'VEC3',5126,34962,true),NORMAL:addBuffer(compactNormals,'VEC3',5126,34962),
+   COLOR_0:addBuffer(colors,'VEC3',5126,34962),JOINTS_0:addBuffer(globalJoints,'VEC4',5121,34962),WEIGHTS_0:addBuffer(compactWeights,'VEC4',5126,34962)
+  },indices:addBuffer(mapped,'SCALAR',5125,34963),material:material(object),mode:4};
+  document.meshes.push({name,primitives:[primitive]});
+  const node=document.nodes.length;document.nodes.push({name,mesh:document.meshes.length-1,skin:0});
+  document.nodes[0].children.push(node);
+ }
+ for(const part of data.parts){
+  mesh(part.name,{skin:true},body.indices.subarray(part.start,part.start+part.count),body.worldPositions,body.normals,body.joints,body.weights,part.skin);
+ }
+ for(const object of featureObjects.filter(visible))mesh(object.name,object,object.indices,object.positions,object.normals,object.jointIds,object.weights,object.skins);
+ const hair=creatorHair(body);
+ if(hair)mesh(hair.name,hair,hair.indices,hair.positions,hair.normals,hair.jointIds,hair.weights,hair.skins);
+ while(byteLength%4){chunks.push(new Uint8Array(1));byteLength++;}
+ document.buffers=[{byteLength}];
+ const json=new TextEncoder().encode(JSON.stringify(document)),length=Math.ceil(json.length/4)*4;
+ const output=new Uint8Array(28+length+byteLength),header=new DataView(output.buffer);
+ header.setUint32(0,0x46546c67,true);header.setUint32(4,2,true);header.setUint32(8,output.length,true);
+ header.setUint32(12,length,true);header.setUint32(16,0x4e4f534a,true);output.fill(32,20,20+length);output.set(json,20);
+ header.setUint32(20+length,byteLength,true);header.setUint32(24+length,0x004e4942,true);
+ let offset=28+length;for(const chunk of chunks){output.set(chunk,offset);offset+=chunk.length;}
+ return output;
+}
+$('export').onclick=()=>{
+ try{download(exportGLB(),'SERNBELD_'+state.body+'_character.glb','model/gltf-binary');$('feedback').textContent='선택한 외형과 차렷 자세가 포함된 GLB를 저장했어.';}
+ catch(error){$('feedback').textContent='저장 중 문제가 생겼어. '+error.message;}
+};
+
+window.CharacterStudio={
+ snapshot,validate,exportGLB,setBody,setStyle,setFocus,setAngle,chooseTab,adjust,
+ getPreviewRotations:()=>clone(poseFor(getBody().data)),
+ setWeights(values){const candidate=snapshot();candidate.values=values;state=validate(candidate);markDirty();if(mode==='developer')renderPanel();},
+ selectPart,keyIndex:key=>controlIndex.get(key),
+ getGeometry(){if(geometryDirty)updateGeometry();if(colorDirty)updateColors();return {body:getBody(),features:featureObjects.filter(visible)};},
+ shader:{vertex:VERTEX_SOURCE,fragment:FRAGMENT_SOURCE}
+};
+createHandles();renderPanel();
+document.querySelectorAll('[data-body]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.body===state.body)));
+try{initGL();}catch(error){$('feedback').textContent=error.message;$('export').disabled=true;}
+new ResizeObserver(schedule).observe(stage);
+
+
+function applyGameProfile(profile){
+ state=validate(profile);geometryDirty=colorDirty=true;undoStack.length=0;$('undo').disabled=true;
+ mode='basic';updateMode();tab='face';part='outline';plane='shape';
+ document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===tab)));
+ setFocus(true);setAngle('front');
+ document.querySelectorAll('[data-body]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.body===state.body)));
+ renderPanel();schedule();
+}
+addEventListener('message',e=>{
+ if(e.source!==parent||e.origin!==location.origin||e.data?.type!=='sernbeld:edit-character')return;
+ applyGameProfile(e.data.character);
+ $('studio-back').hidden=Boolean(e.data.first);
+ $('play').textContent='적용하기';
+ $('play').disabled=false;
+});
+$('play').onclick=()=>parent.postMessage({type:'sernbeld:apply-character',character:snapshot()},location.origin);
+$('studio-back').onclick=()=>parent.postMessage({type:'sernbeld:cancel-character'},location.origin);
+if(parent===window)$('play').disabled=false;
+parent.postMessage({type:'sernbeld:studio-ready'},location.origin);
+</script>
+</body>
+</html>

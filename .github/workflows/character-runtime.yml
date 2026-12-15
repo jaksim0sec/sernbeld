@@ -1,7 +1,7 @@
 name: Character runtime integration
 on:
   push:
-    branches: [refactor/structure-phase1, fix/character-runtime-rebuild]
+    branches: [sernbeld_main, refactor/structure-phase1, fix/character-runtime-rebuild]
   workflow_dispatch:
 jobs:
   characters:

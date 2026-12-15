@@ -2240,7 +2240,7 @@
       "bytes": 24623,
       "kind": "source-candidate",
       "disposition": "retain",
-      "currentPath": "src/entities/character/studio-geometry.js"
+      "currentPath": "legacy/asset-preservation/src/entities/character/studio-geometry.js"
     },
     {
       "path": "src/entities/character/studio-integration.js",
@@ -2256,7 +2256,7 @@
       "bytes": 16307,
       "kind": "source-candidate",
       "disposition": "retain",
-      "currentPath": "src/entities/character/studio-model.js"
+      "currentPath": "legacy/asset-preservation/src/entities/character/studio-model.js"
     },
     {
       "path": "src/entities/character/studio-source.js",
@@ -2280,7 +2280,7 @@
       "bytes": 82353,
       "kind": "source-candidate",
       "disposition": "retain",
-      "currentPath": "src/entities/character/studio.html"
+      "currentPath": "legacy/asset-preservation/src/entities/character/studio.html"
     },
     {
       "path": "src/entities/character/training-weapons.js",
