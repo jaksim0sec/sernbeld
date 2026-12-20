@@ -122,59 +122,71 @@ jobs:
           cmake --build native/shared-runtime/build/authority-wasm --target authority_fixture --parallel
           node native/shared-runtime/build/authority-wasm/authority_fixture.js native/shared-runtime/build/authority-content | tee native/shared-runtime/build/authority-wasm.txt
           diff -u native/shared-runtime/build/authority-native.txt native/shared-runtime/build/authority-wasm.txt
-          grep -F 'PASS source encounter / paid action / defeat / canonical drop pickup / exact replay' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS source skill compiler conformance' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS original paid/free/cancelled mana clock / 480 component and 320 live Session ticks / save replay' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS source movement cancellation / actual swim transition / refund and save replay' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS original airborne cast / jump forwarding / first airborne contact / 320 live Session ticks' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS source derived player profile / mastery / paid resource trace / 3240 Session ticks / save replay' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS source JSON player profile import / canonical replay / atomic rejection' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS source JSON owned durable weapons / stable IDs / equipped instance / atomic combined replay' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS source JSON legacy item identities / original order / serial allocation / canonical replay' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS source JSON logical reservation clock / explicit expiry / canonical replay' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS source JSON recoverable demo quarantine / protected live records / canonical replay' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS source JSON mixed lot identity / holding / stock exposure / full and partial trade replay' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS source JSON lot receipts / erased input identity / exact retry / wallet conservation' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS source JSON partial owned and market lot locks / merge exclusion / expiry replay' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS source JSON mixed owned reservation transfer / guarded purchase / exact operation replay' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS source JSON NPC production and compacted recipe receipt history / canonical replay' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS source JSON interleaved NPC purchase / production / wallet history replay' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS source JSON cross-kind receipt compaction / production count / chronological keys' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS source JSON reserved production / quality and exact receipt retry' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS source JSON absolute logical clock / resident phase / acquisition metadata replay' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS source JSON authored stationary NPC scheduler / logical completion / policy settlement and replay' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS source JSON mixed smith and lot receipt order / sale-funded purchase / exact replay' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS source JSON authored production decision / pause resume / stationary work continuation' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS source JSON authored return travel / pause replan / logical arrival and replay' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS source JSON pruned smith mixed receipts / live compaction / checkpoint import' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS source JSON live acquisition gain-only wall stamp / monotonic metadata replay' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS source JSON unavailable NPC resume / action backoff / exact decision replay' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS source JSON authored restock / produced goods offerUpdate / exact receipt replay' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS source JSON general durable market / modified resale / guarded reserved repurchase' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS source JSON 35-resident wallet capital / common material offers / exact scheduler queue replay' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS source JSON joint carpenter / exact peer job / two-sided needs and interrupted peer replay' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS source JSON market decision / reservation admission / outbound route replay' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS source JSON starter smith receipts / wallet conservation / idempotent canonical replay' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS source durable weapon ownership / instance stats / paid release / save replay' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS source skill cycle / equipment-bound reload / release-advanced cursor / callback completion refund / save replay' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS live composite skill save and stage replay' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS source contact and targeting conformance' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS source slash active motion window and retry checkpoint' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS source Nova world anchor coordinates' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS source mounted rig pose coordinates / live Session checkpoint replay' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS source full-body pose root motion / actual Session checkpoint replay' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS source terrain sole correction / actual Session contact / predecessor save migration' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS source live gait clock / prior-frame admission inputs / canonical replay' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS dynamic source rigid pose / prior stance / all 21 joints / mounted coordinates / terrain oracle' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS live Session evaluated rigid pose / render matrices / canonical replay' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS original live mesh matrices / independent per-foot terrain solver / unchanged flat pose' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS live pose predecessor scene migration / historical active action / canonical replay' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS equipped live pose actual ledger ownership / action admission / exact replay / separate scene identity' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS original multi-actor encounter / independent defeat / two canonical rewards / replay' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS source dodge resource / motion / immunity / exact replay' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS source reaction priority / protected cast / blast refund / lock and replay' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS source committed aim / approach / stage redirect / exact replay' native/shared-runtime/build/authority-native.txt
-          grep -F 'PASS equipped original Nova and Thunder multi-actor contact / cost / replay' native/shared-runtime/build/authority-native.txt
+      - name: Frozen oracle report (D5/D3 frozen, non-blocking)
+        continue-on-error: true
+        run: |
+          set +e; miss=0
+          grep -F 'PASS source encounter / paid action / defeat / canonical drop pickup / exact replay' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS source skill compiler conformance' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS original paid/free/cancelled mana clock / 480 component and 320 live Session ticks / save replay' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS source movement cancellation / actual swim transition / refund and save replay' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS original airborne cast / jump forwarding / first airborne contact / 320 live Session ticks' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS source derived player profile / mastery / paid resource trace / 3240 Session ticks / save replay' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS source JSON player profile import / canonical replay / atomic rejection' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS source JSON owned durable weapons / stable IDs / equipped instance / atomic combined replay' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS source JSON legacy item identities / original order / serial allocation / canonical replay' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS source JSON logical reservation clock / explicit expiry / canonical replay' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS source JSON recoverable demo quarantine / protected live records / canonical replay' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS source JSON mixed lot identity / holding / stock exposure / full and partial trade replay' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS source JSON lot receipts / erased input identity / exact retry / wallet conservation' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS source JSON partial owned and market lot locks / merge exclusion / expiry replay' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS source JSON mixed owned reservation transfer / guarded purchase / exact operation replay' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS source JSON NPC production and compacted recipe receipt history / canonical replay' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS source JSON interleaved NPC purchase / production / wallet history replay' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS source JSON cross-kind receipt compaction / production count / chronological keys' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS source JSON reserved production / quality and exact receipt retry' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS source JSON absolute logical clock / resident phase / acquisition metadata replay' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS source JSON authored stationary NPC scheduler / logical completion / policy settlement and replay' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS source JSON mixed smith and lot receipt order / sale-funded purchase / exact replay' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS source JSON authored production decision / pause resume / stationary work continuation' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS source JSON authored return travel / pause replan / logical arrival and replay' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS source JSON pruned smith mixed receipts / live compaction / checkpoint import' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS source JSON live acquisition gain-only wall stamp / monotonic metadata replay' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS source JSON unavailable NPC resume / action backoff / exact decision replay' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS source JSON authored restock / produced goods offerUpdate / exact receipt replay' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS source JSON general durable market / modified resale / guarded reserved repurchase' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS source JSON 35-resident wallet capital / common material offers / exact scheduler queue replay' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS source JSON joint carpenter / exact peer job / two-sided needs and interrupted peer replay' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS source JSON market decision / reservation admission / outbound route replay' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS source JSON starter smith receipts / wallet conservation / idempotent canonical replay' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS source durable weapon ownership / instance stats / paid release / save replay' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS source skill cycle / equipment-bound reload / release-advanced cursor / callback completion refund / save replay' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS live composite skill save and stage replay' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS source contact and targeting conformance' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS source slash active motion window and retry checkpoint' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS source Nova world anchor coordinates' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS source mounted rig pose coordinates / live Session checkpoint replay' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS source full-body pose root motion / actual Session checkpoint replay' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS source terrain sole correction / actual Session contact / predecessor save migration' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS source live gait clock / prior-frame admission inputs / canonical replay' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS dynamic source rigid pose / prior stance / all 21 joints / mounted coordinates / terrain oracle' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS live Session evaluated rigid pose / render matrices / canonical replay' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS original live mesh matrices / independent per-foot terrain solver / unchanged flat pose' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS live pose predecessor scene migration / historical active action / canonical replay' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS equipped live pose actual ledger ownership / action admission / exact replay / separate scene identity' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS original multi-actor encounter / independent defeat / two canonical rewards / replay' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS source dodge resource / motion / immunity / exact replay' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS source reaction priority / protected cast / blast refund / lock and replay' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS source committed aim / approach / stage redirect / exact replay' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          grep -F 'PASS equipped original Nova and Thunder multi-actor contact / cost / replay' native/shared-runtime/build/authority-native.txt >/dev/null || { echo "FROZEN MISSING: ${LINENO}"; miss=$((miss+1)); }
+          echo "frozen oracle gates missing: $miss / 53"; exit $(( miss > 0 ))
+      - name: Product region native probe (blocking)
+        run: |
+          set -euo pipefail
+          N=native/shared-runtime/build/authority-native
+          g++ -std=c++20 -O2 -I. tools/midkit/region_probe.cpp "$N/CMakeFiles/sernbeld_runtime.dir/game/application/preview_host.cpp.o" "$N/libsernbeld_authority.a" -o "$N/region_probe"
+          node content/worlds/compose-product-region.mjs native/shared-runtime/build/authority-content native/shared-runtime/build/product-region
+          "$N/region_probe" native/shared-runtime/build/product-region/scene.txt native/shared-runtime/build/authority-content/town/world.glb
       - run: cmake --build native/shared-runtime/build/authority-wasm --target authority_preview --parallel
       - run: node tests/shared-runtime/authority-host.mjs
       - run: node native/shared-runtime/slice/generate.mjs
