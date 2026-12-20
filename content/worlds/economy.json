@@ -1,0 +1,160 @@
+{
+  "roles": {
+    "vendor": "starter-vendor-01",
+    "worker": "starter-alchemy-01",
+    "farmer": "starter-farmer-01",
+    "cook": "starter-cook-01",
+    "herbalist": "starter-herbalist-01",
+    "carrier": "starter-worker-farm-05",
+    "smith": "starter-smith-01"
+  },
+  "playerSilver": 2,
+  "vendorSilver": 100,
+  "batch": 2,
+  "primary": {
+    "input": "roadside_mugwort",
+    "output": "starter_dried_mugwort",
+    "productPrice": 6,
+    "workTicks": 720
+  },
+  "items": [
+    {
+      "id": "roadside_mugwort",
+      "name": "길뚝쑥",
+      "value": 2,
+      "vendor": true,
+      "harvest": {
+        "min": 1,
+        "max": 3,
+        "respawn": 36000
+      }
+    },
+    {
+      "id": "wave_cap_mushroom",
+      "name": "물결갓버섯",
+      "value": 4,
+      "vendor": true,
+      "harvest": {
+        "min": 1,
+        "max": 2,
+        "respawn": 54000
+      }
+    },
+    {
+      "id": "starter_dried_mugwort",
+      "name": "말린 길뚝쑥",
+      "value": 3,
+      "recipe": "starter:craft:starter_dried_mugwort",
+      "place": "alchemy"
+    },
+    {
+      "id": "starter_grip_wrap",
+      "name": "쑥 기름 손잡이 감개",
+      "value": 4,
+      "recipe": "starter:craft:starter_grip_wrap",
+      "place": "work_workshop_07"
+    },
+    {
+      "id": "starter_dried_wave_cap",
+      "name": "말린 물결갓버섯",
+      "value": 4,
+      "recipe": "starter:craft:starter_dried_wave_cap",
+      "place": "work_stall_04"
+    },
+    {
+      "id": "starter_mushroom_stew",
+      "name": "물결갓버섯 스튜",
+      "value": 4,
+      "recipe": "starter:mushroom_stew",
+      "place": "restaurant"
+    }
+  ],
+  "plans": [
+    {
+      "actor": "starter-worker-workshop-07",
+      "kind": 0,
+      "route": "starter-worker-workshop-07",
+      "output": "starter_grip_wrap",
+      "workTicks": 720,
+      "input": "roadside_mugwort",
+      "peer": "starter-vendor-01",
+      "price": 4,
+      "capital": 4,
+      "productPrice": 8
+    },
+    {
+      "actor": "starter-worker-stall-04",
+      "kind": 0,
+      "route": "starter-worker-stall-04",
+      "output": "starter_dried_wave_cap",
+      "workTicks": 720,
+      "input": "wave_cap_mushroom",
+      "peer": "starter-vendor-01",
+      "price": 8,
+      "capital": 8,
+      "productPrice": 10
+    },
+    {
+      "actor": "starter-worker-farm-05",
+      "kind": 5,
+      "route": "herbDrop",
+      "output": "roadside_mugwort",
+      "workTicks": 60,
+      "input": "roadside_mugwort",
+      "peer": "starter-vendor-01"
+    },
+    {
+      "actor": "starter-worker-farm-05",
+      "kind": 4,
+      "route": "herbPickup",
+      "output": "roadside_mugwort",
+      "workTicks": 60,
+      "input": "roadside_mugwort",
+      "peer": "starter-herbalist-01"
+    },
+    {
+      "actor": "starter-herbalist-01",
+      "kind": 1,
+      "route": "gather",
+      "output": "roadside_mugwort",
+      "workTicks": 60
+    },
+    {
+      "actor": "starter-farmer-01",
+      "kind": 2,
+      "route": "farmDelivery",
+      "output": "starter_mushroom_stew",
+      "workTicks": 60,
+      "input": "wave_cap_mushroom",
+      "peer": "starter-cook-01"
+    },
+    {
+      "actor": "starter-farmer-01",
+      "kind": 1,
+      "route": "gather",
+      "output": "wave_cap_mushroom",
+      "workTicks": 60,
+      "productPrice": 4
+    },
+    {
+      "actor": "starter-cook-01",
+      "kind": 3,
+      "route": "cookWork",
+      "output": "starter_mushroom_stew",
+      "workTicks": 720,
+      "input": "wave_cap_mushroom",
+      "productPrice": 8
+    },
+    {
+      "actor": "starter-cook-01",
+      "kind": 0,
+      "route": "cookPurchase",
+      "output": "starter_mushroom_stew",
+      "workTicks": 720,
+      "input": "wave_cap_mushroom",
+      "peer": "starter-farmer-01",
+      "price": 4,
+      "productPrice": 8
+    }
+  ]
+}

@@ -2697,14 +2697,15 @@ int main(int argc,char** argv) {
     {const auto before=replay.save();CHECK(replay.tick()>0&&replay.revision()>0);CHECK(!replay.restore(mid,replay.tick()-1,UINT64_MAX));CHECK(replay.save()==before);CHECK(!replay.restore(mid,UINT64_MAX,replay.revision()-1));CHECK(replay.save()==before);CHECK(replay.restore(mid,replay.tick(),replay.revision()));CHECK(replay.save()==before);}
     for(int i=0;i<90;++i){CHECK(moving.step({1,moving.tick(),0,0,false})==Result::accepted);CHECK(replay.step({1,replay.tick(),0,0,false})==Result::accepted);}
     CHECK(moving.save()==replay.save());CHECK(moving.movement().ground);
-    // Compatibility with prototype SBSAVE1; old position survives, velocity restarts.
-    auto v4=initial.substr(0,initial.rfind('\n',initial.size()-2)+1);
-    auto v3=v4.substr(0,v4.rfind('\n',v4.size()-2)+1);
-    auto v1=v3.substr(0,v3.rfind('\n',v3.size()-2)+1);v1.replace(0,7,"SBSAVE1");
-    Session migrated(scene,0,0);CHECK(migrated.restore(v1));CHECK(migrated.find(1)->z==6000);CHECK(projection_matches(migrated));
+    Session migrated(scene,0,0);
+    CHECK(migrated.restore(initial));
+    for(char obsolete='1';obsolete<='4';++obsolete){
+        auto invalid=initial;invalid[6]=obsolete;
+        CHECK(!migrated.restore(invalid));CHECK(migrated.save()==initial);
+    }
+    CHECK(migrated.find(1)->z==6000);CHECK(projection_matches(migrated));
     {
-        // A valid legacy checkpoint can exceed the local host's tick width.
-        auto late=v1;const auto end=late.find('\n');std::istringstream h(late.substr(0,end));
+        auto late=initial;const auto end=late.find('\n');std::istringstream h(late.substr(0,end));
         std::string tag,content;uint64_t seed,secret,tick,rev,next;CHECK(bool(h>>tag>>content>>seed>>secret>>tick>>rev>>next));
         std::ostringstream header;header<<tag<<" "<<content<<" "<<seed<<" "<<secret<<" "<<uint64_t(UINT32_MAX)<<" "<<rev<<" "<<next;
         late.replace(0,end,header.str());const auto before=migrated.save();
@@ -2726,9 +2727,6 @@ int main(int argc,char** argv) {
     CHECK(!replay.restore(wrongMotion)&&replay.save()==beforeReject);
     CHECK(moving.movement().continuous==replay.movement().continuous);
     std::cout<<"PASS binary64 motion exact save replay / old SBSAVE5 migration / corrupt state rejection\n";
-    auto old4=oldMid.substr(0,oldMid.rfind('\n',oldMid.size()-2)+1);
-    auto v2=old4.substr(0,old4.rfind('\n',old4.size()-2)+1);v2.replace(0,7,"SBSAVE2");v2.erase(v2.size()-3,2);
-    Session oldMotion(scene,0,0);CHECK(oldMotion.restore(v2));CHECK(oldMotion.movement().grab==0);CHECK(oldMotion.save().substr(0,oldMotion.save().rfind('\n',oldMotion.save().size()-2)+1)==old4.replace(0,7,"SBSAVE5"));
     // Same authored dense-boundary geometry as the independent JS oracle.
     // Persist every deferred prefix and compare the entire subsequent session.
     {

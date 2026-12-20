@@ -18,7 +18,7 @@ try {
   const errors=[];
   page.on('pageerror',error=>errors.push(String(error)));
   await page.goto('http://127.0.0.1:'+port+'/index.html',{waitUntil:'domcontentloaded'});
-  await page.waitForFunction(()=>!!window.__dev,{timeout:180000});
+  await page.waitForFunction(()=>!!window.__dev,undefined,{timeout:180000});
   await completeCharacterCreation(page);
   await page.evaluate(()=>{window.__dev.renderer.setAnimationLoop(null);window.__dev.frame();});
   const initial=await page.evaluate(()=>({
@@ -51,7 +51,7 @@ try {
   assert.equal(result.stored.name,'브라우저 찌르기');
   assert.equal(result.version,1);
   await page.reload({waitUntil:'domcontentloaded'});
-  await page.waitForFunction(()=>!!window.__dev,{timeout:180000});
+  await page.waitForFunction(()=>!!window.__dev,undefined,{timeout:180000});
   const recovered=await page.evaluate(()=>({saved:window.__dev.skills.library.get('browser-thrust'),version:window.__dev.Save.data.v,hasGuild:window.__dev.Guild.state.registered}));
   assert.deepEqual(recovered.saved,result.stored,'custom skill lost after reload');
   assert.equal(recovered.version,1);
@@ -200,7 +200,7 @@ try {
   assert.equal(new Set(allAuthored.map(f=>f.id)).size,17);
   console.log('AUTHORED INVENTORY CASTS '+JSON.stringify(allAuthored));
   await page.reload({waitUntil:'domcontentloaded'});
-  await page.waitForFunction(()=>!!window.__dev,{timeout:180000});
+  await page.waitForFunction(()=>!!window.__dev,undefined,{timeout:180000});
   const savedFragments=await page.evaluate(()=>window.__dev.skills.library.list().filter(e=>e.id.startsWith('browser-fragment-')).map(e=>e.config.actions[0].action).sort());
   assert.deepEqual(savedFragments,allAuthored.map(e=>e.id).sort(),'registered authored skills lost after reload');
   assert.deepEqual(errors,[],'browser runtime errors');

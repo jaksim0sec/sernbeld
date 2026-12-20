@@ -216,7 +216,7 @@ extern "C" const char* sb_economy(){
  if(session->scene().outer_region||session->scene().encounter.enabled()){
   sb::Id smith=0;
   for(const auto& t:session->scene().targets)
-   if(t.identity=="starter-smith-01"&&session->interact(sb::player_id,session->tick(),t.id)){smith=t.id;break;}
+   if(t.id==c.smith&&session->interact(sb::player_id,session->tick(),t.id)){smith=t.id;break;}
   o<<"],\"smith\":"<<smith<<",\"equipment\":[";comma=false;
   for(const auto& [id,w]:l.weapons()){
    const auto price=l.smith_price(id);
@@ -296,7 +296,7 @@ extern "C" const double* sb_encounter(){
  out[0]=session->vitals().health()/120.;out[1]=session->vitals().mana()/120.;out[2]=session->vitals().momentum()/120.;
  out[3]=s->health/120.;out[4]=def->health/120.;out[5]=e->x/1000.;out[6]=e->y/1000.;out[7]=e->z/1000.;
  out[8]=c.visual_phase(t,d);out[9]=s->enemy_start?double(t-(s->enemy_start-1))/def->duration:-1.;
- out[10]=session->ledger().quantity(sb::player_id,sb::encounter_bone_item);
+ out[10]=session->ledger().quantity(sb::player_id,session->scene().economy.item_count);
  out[11]=session->encounter_allowed(sb::player_id,t,target,1,0);
  out[12]=session->encounter_allowed(sb::player_id,t,target,1,4);
  out[13]=session->encounter_allowed(sb::player_id,t,drop,2,0);out[14]=c.paid_mana/120.;

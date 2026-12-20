@@ -19,8 +19,8 @@ try{
   try{
    await installKaelFixture(page);
  await page.goto('http://127.0.0.1:8797/',{waitUntil:'domcontentloaded'});
-   await page.waitForFunction(()=>!!window.__dev,{timeout:180000});
-   await page.waitForFunction(()=>!!document.querySelector('iframe')?.contentWindow?.CharacterStudio,{timeout:120000});
+   await page.waitForFunction(()=>!!window.__dev,undefined,{timeout:180000});
+   await page.waitForFunction(()=>!!document.querySelector('iframe')?.contentWindow?.CharacterStudio,undefined,{timeout:120000});
    assert(await page.locator('#character-chooser').evaluate(e=>e.open),'First launch did not open character creator');
    const iframe=page.frameLocator('#character-chooser iframe');
    const initial=await page.evaluate(()=>document.querySelector('iframe').contentWindow.CharacterStudio.snapshot());
@@ -245,7 +245,7 @@ try{
    }
    await writeFile(`${root}/${label}-metrics.json`,JSON.stringify({...stats,comparison,errors},null,2));
    assert.deepEqual(errors,[],'Browser rendering errors');
-   await page.reload({waitUntil:'domcontentloaded'});await page.waitForFunction(()=>!!window.__dev,{timeout:180000});
+   await page.reload({waitUntil:'domcontentloaded'});await page.waitForFunction(()=>!!window.__dev,undefined,{timeout:180000});
    const reload=await page.evaluate(()=>({open:__dev.avatars.isOpen,profile:__dev.avatars.profile}));
    assert(!reload.open&&reload.profile.body==='female'&&reload.profile.eye==='reference-round'&&reload.profile.glasses==='round','Character was not restored on reload');
    console.log('PASS',label,JSON.stringify({geometry:comparison,grip:stats.gripError,NPCs:stats.npc.length,calls:stats.calls}));

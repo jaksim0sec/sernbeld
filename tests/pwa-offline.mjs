@@ -26,14 +26,16 @@ try {
   context=await browser.newContext({viewport:{width:780,height:360},isMobile:true,hasTouch:true,serviceWorkers:'allow'});
   const page=await context.newPage();
   const errors=[];
+  page.on('requestfailed',r=>console.warn('Request failed',r.url(),r.failure()?.errorText));
+  page.on('pageerror',e=>console.error(e.message));
   page.on('pageerror',e=>errors.push(String(e)));
   const home='http://127.0.0.1:'+port+'/';
   await page.goto(home,{waitUntil:'domcontentloaded'});
-  await page.waitForFunction(()=>!!window.__dev,{timeout:180000});
+  await page.waitForFunction(()=>!!window.__dev,undefined,{timeout:180000});
   await completeCharacterCreation(page);
   await page.evaluate(()=>{window.__dev.renderer.setAnimationLoop(null);window.__dev.frame();});
   // Service worker must control the current page after installing ALL game assets.
-  await page.waitForFunction(()=>navigator.serviceWorker.controller!==null,{timeout:90000});
+  await page.waitForFunction(()=>navigator.serviceWorker.controller!==null,undefined,{timeout:90000});
   const worldBefore=await page.evaluate(()=>({layout:__dev.region.layoutId,residents:__dev.folk.list.length,active:__dev.regions.isActive(__dev.region.id),archive:__dev.Save.data.retiredKaelLocation}));
   assert(worldBefore.layout==='starter-v1'&&worldBefore.active&&worldBefore.residents===35&&worldBefore.archive,'starter world startup bridge');
   const controller=await page.evaluate(async()=>{
@@ -86,7 +88,7 @@ try {
     'Network-first service worker served obsolete cached data');
   await context.setOffline(true);
   await page.reload({waitUntil:'domcontentloaded'});
-  await page.waitForFunction(()=>!!window.__dev,{timeout:120000});
+  await page.waitForFunction(()=>!!window.__dev,undefined,{timeout:120000});
   await page.evaluate(()=>{window.__dev.renderer.setAnimationLoop(null);window.__dev.frame();});
   const worldAfter=await page.evaluate(()=>({layout:__dev.region.layoutId,residents:__dev.folk.list.length,active:__dev.regions.isActive(__dev.region.id),archive:__dev.Save.data.retiredKaelLocation}));
   assert.deepEqual(worldAfter,worldBefore,'starter world offline restart');

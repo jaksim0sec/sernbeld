@@ -22,7 +22,7 @@ if(equipped){
  for(const p of ['generated/authority_preview.wasm','generated/three-gltf.part.js','src/gameplay/gameplay.part.js'])add(p);
 }else{
  for(const p of ['assets','generated/region-product','generated/region/roads','generated/town-kit','generated/world-presentation'])walk(p);
- for(const p of ['generated/authority_preview.wasm','generated/three-gltf.part.js','generated/hud.json','generated/town/interior.json','generated/town/world.glb','generated/town/smithy-grounding.json','src/gameplay/gameplay.part.js','src/render/world-render.part.js','src/world/region.part.js','src/world/town-v14.js'])add(p);
+ for(const p of ['generated/authority_preview.wasm','generated/three-gltf.part.js','generated/hud.json','generated/town/interior.json','generated/town/world.glb','generated/town/smithy-grounding.json'])add(p);
 }
 const result=await build({absWorkingDir:root,stdin:{contents:equipped?"import {startDiagnostic} from './diagnostic-entry.mjs';startDiagnostic({mode:'encounter-pose-live-equipped',query:new URLSearchParams('kit=source'),resetLabel:'Reset world',wasmBytes:globalThis.__sbOfflineWasm,saveStore:{setItem:globalThis.__sbOfflineSave,getItem:globalThis.__sbOfflineLoad}});":"import {startRegion} from './preview.mjs';startRegion({wasmBytes:globalThis.__sbOfflineWasm,saveStore:{setItem:globalThis.__sbOfflineSave,getItem:globalThis.__sbOfflineLoad}});",resolveDir:root,sourcefile:'offline-entry.mjs'},bundle:true,write:false,format:'esm',platform:'browser',target:'es2022',external:['node:*','module','fs','path','url','crypto','worker_threads'],plugins:[{name:'offline-region-assets',setup(b){
  b.onLoad({filter:/\.(?:mjs|js)$/},args=>{

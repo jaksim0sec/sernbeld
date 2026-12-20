@@ -1,21 +1,16 @@
+import {townMaterials,townSourceDigest} from './generated/presentation.mjs';
 // Restore the original source town's material recipes and canonical V10
 // pigments on the registered geometry, without replacing its authority.
 import {loadArchitecturePigments,pigmentWithStructure} from './src/world/architecture-assets.js';
-function cut(s,a,b){const i=s.indexOf(a),j=s.indexOf(b,i);if(i<0||j<=i)throw Error('Town material source boundary '+a);return s.slice(i,j);}
 export async function openTownSurfaces(T,content,checked,renderer,extraContent=[],kit=null){
- const [source,index,pigment,lights]=await Promise.all([
-  checked(new URL('./src/world/town-v14.js',import.meta.url)).then(r=>r.text()),
+ const [index,pigment,lights]=await Promise.all([
   checked(new URL('surfaces.json',content)).then(r=>r.json()),
   loadArchitecturePigments(T,Math.min(4,renderer.capabilities.getMaxAnisotropy())),
   checked(new URL('lights.json',content)).then(r=>r.json())
  ]);
  if(index.version!==1)throw Error('Unknown town surface index');
  const anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
- const {MT,TX,retainedTextures}=new Function('THREE','anisotropy','pigment','pigmentWithStructure',
-  cut(source,'function mulberry32(a)','const kit=createArchitectureKit')+
-  '\nconst kit={materials:new Map()};\n'+cut(source,'const MT=Object.fromEntries(kit.materials)','/* ---------- batching ---------- */')+
-  '\nreturn {MT,TX,retainedTextures};'
- )(T,anisotropy,pigment,pigmentWithStructure);
+ const {MT,TX,retainedTextures}=townMaterials(T,anisotropy,pigment,pigmentWithStructure);
  // These are the original street/field materials outside the source batch.
  MT.pave=new T.MeshStandardMaterial({map:TX.pave,roughness:.95,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
  MT.dirt=new T.MeshStandardMaterial({color:'#c9b088',roughness:1,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
@@ -43,7 +38,7 @@ export async function openTownSurfaces(T,content,checked,renderer,extraContent=[
  let groundingMeshes=0;
  async function mountSmithyGrounding(scene,assets,meta,camera){
   const g=await checked(new URL('smithy-grounding.json',assets)).then(r=>r.json());
-  const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(source))),b=>b.toString(16).padStart(2,'0')).join('');
+  const digest=townSourceDigest;
   if(g.version!==1||g.townIdentity!==(meta.sourceTownIdentity??meta.identity)||g.sourceSha256!==digest||JSON.stringify(g.building)!==JSON.stringify(meta.building)||!Number.isInteger(g.boxes)||g.boxes<0||g.boxes>11||!Array.isArray(g.meshes))throw Error('Smithy grounding registration');
   if(g.meshes.reduce((n,m)=>n+m.indices.length/3,0)!==g.boxes*12)throw Error('Smithy grounding triangle count');
   grounding=new T.Group();grounding.name='original-smithy-grounding';

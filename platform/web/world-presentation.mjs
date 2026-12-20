@@ -1,18 +1,13 @@
+import {environment} from './generated/presentation.mjs';
 // Reuse the source environment shaders verbatim on the registered C++ world.
 // No new physics, independently advancing clock, or change to the approved lab.
 import {openOuterTerrain,clipFar} from './outer-terrain.mjs';
 import {createTownLightPool} from './src/world/town-v14.js';
 import {PAINTERLY_GLSL,PAINTERLY_WATER_GLSL,PAINTERLY_PROFILES,createPainterlyEnvironment} from './src/render/materials/painterly-standard.js';
-function cut(s,a,b){
- const i=s.indexOf(a),j=s.indexOf(b,i);if(i<0||j<=i)throw Error('Original rendering source boundary: '+a);return s.slice(i,j);
-}
 export async function openWorldPresentation(T,scene,renderer,camera,model,host,content,checked,sun,hemisphere,splitOuter=true){
- const base=new URL('../world-presentation/',content),src=new URL('./src/',import.meta.url);
- const [meta,region,source,game,world]=await Promise.all([
+ const base=new URL('../world-presentation/',content);
+ const [meta,world]=await Promise.all([
   checked(new URL('manifest.json',base)).then(r=>r.json()),
-  checked(new URL('world/region.part.js',src)).then(r=>r.text()),
-  checked(new URL('render/world-render.part.js',src)).then(r=>r.text()),
-  checked(new URL('gameplay/gameplay.part.js',src)).then(r=>r.text()),
   checked(new URL('scene.json',content)).then(r=>r.json())
  ]);
  if(meta.version!==1||meta.region!==world.region||meta.config.cell!==world.cell/1000)throw Error('World presentation identity mismatch');
@@ -26,17 +21,9 @@ export async function openWorldPresentation(T,scene,renderer,camera,model,host,c
  const [hb,mb,bb]=await Promise.all(['height.u16','mask.rgba','bake.rgba'].map(bytes));
  const {gridN,bakeN}=meta;
  if(hb.byteLength!==gridN*gridN*2||mb.byteLength!==gridN*gridN*4||bb.byteLength!==bakeN*bakeN*4)throw Error('Invalid source texture dimensions');
- // Same source functions, texture generators, GLSL and phase table used in
- // the original game. The source is pinned to the checkout, not user input.
- const aliases='const {Vector3,Vector2,ShaderMaterial,UniformsUtils,UniformsLib,FrontSide,BackSide,DoubleSide,DataTexture,RGBAFormat,RepeatWrapping,LinearFilter,LinearMipmapLinearFilter,Mesh,SphereGeometry,PlaneGeometry,CanvasTexture,Group,BufferGeometry,Float32BufferAttribute,SpriteMaterial,Sprite,Vector4,LinearMipmapNearestFilter,Matrix4,Quaternion,Euler,Color,Box3,Sphere,InstancedMesh,InstancedBufferGeometry,InstancedBufferAttribute,WebGLRenderTarget,Scene,OrthographicCamera,MeshDepthMaterial,RGBADepthPacking,Points,BufferAttribute,Frustum,IcosahedronGeometry,Matrix3,BoxGeometry,CylinderGeometry,LatheGeometry,Shape,ExtrudeGeometry}=T; const three_module_exports=T,CFG=meta.config,GRID_N=meta.gridN,CHUNK_CELLS=CFG.chunk/CFG.cell,World={rivers:meta.riverPaths??[],region:{id:meta.region}}; const IS_MOBILE=matchMedia("(pointer: coarse)").matches||Math.min(innerWidth,innerHeight)<600; const WorldCollision=null; const addCyl=()=>{}; const sample=(x,z)=>meta.greatTree?.y+.5;';
  const nature=world.nature?await (async()=>{const raw=await checked(new URL('nature.json',content)).then(r=>r.text());const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw))),v=>v.toString(16).padStart(2,'0')).join('');if(digest!==world.nature.sha256)throw Error('Nature digest mismatch');const v=JSON.parse(raw);if(v.trees.length!==world.nature.trees||v.rocks.length!==(world.nature.rocks??world.nature.decorativeRocks)||v.rocks.filter(r=>r.s>.8).length!==(world.nature.collidableRocks??0)||v.trees.length+Number(!!v.greatTree)!==world.nature.cylinders)throw Error('Nature registration count mismatch');return v;})():null;
  const highland=world.highland?await (async()=>{const raw=await checked(new URL('highland-parts.json',content)).then(r=>r.text());const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw))),v=>v.toString(16).padStart(2,'0')).join('');if(digest!==world.highland.partsHash)throw Error('Highland placement digest mismatch');const data=JSON.parse(raw);if(data.version!==1||data.parts.length!==world.highland.parts||data.meshCount!==world.highland.meshCount||data.primitiveCount!==world.highland.primitiveCount||data.visualTriangles!==world.highland.visualTriangles)throw Error('Highland placement registration mismatch');return data;})():null;
- const highlandCode=highland?cut(game,'function mesh(geo','function box(g,')+'\n'+cut(game,'function labProfileGeometry(','function curvedLabGeometry(')+'\n'+cut(game,'function worldPlacementGeometry(','function placeWorldSurface(')+'\n'+cut(game,'function combineWorldPlacementVisuals(','function mountWorldPlacements(')+'\nfunction makeHighlandMaterials(){'+cut(game,'const stonework=(tint,course)','for(const batch of highland)')+'return materials;}':'';
- const api=new Function('T','meta','PAINTERLY_GLSL','PAINTERLY_WATER_GLSL','PAINTERLY_PROFILES','createPainterlyEnvironment',
-  aliases+'\n'+cut(region,'function mulberry32(','var N3 = makePerlin(4242);')+'\nvar N3=makePerlin(4242);\n'+
-  cut(source,'var shared =','var SPLIT =')+'\n'+cut(source,'var SPLIT =','// The terrain cut needs a vertical boundary')+'\n'+cut(source,'var WATER_COMMON =','var CELL = 32;')+'\n'+
-  cut(game,'var LEAF_CELL =','var RANGE2 = 90;')+'\n'+cut(game,'var CLOCK_RATE =','var NavGrid = class')+'\n'+highlandCode+'\nreturn {Forest,Rocks,Grass,makeLeafAtlas,buildGreatTree,shared,makeNoiseTexture,makeNatureNoiseTexture,makeStrokeTexture,makeTerrainMaterial,makeSky,makeOcean,makeRivers,GameClock,buildNodeGeometry,GRAPHICS,graphicsKey,createAdaptiveDpr,setNodeHeights:h=>{World.H=h;}'+(highland?',worldPlacementGeometry,combineWorldPlacementVisuals,makeHighlandMaterials':'')+'};'
- )(T,{...meta,riverPaths:world.riverPaths??[],greatTree:nature?.greatTree},PAINTERLY_GLSL,PAINTERLY_WATER_GLSL,PAINTERLY_PROFILES,createPainterlyEnvironment);
+ const api=environment(T,{...meta,riverPaths:world.riverPaths??[],greatTree:nature?.greatTree},PAINTERLY_GLSL,PAINTERLY_WATER_GLSL,PAINTERLY_PROFILES,createPainterlyEnvironment);
  const {shared}=api;
  const texture=(data,size,format,type)=>{
   const t=new T.DataTexture(data,size,size,format,type);

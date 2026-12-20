@@ -44,6 +44,9 @@ else
   PRODUCT=$C/region/outer-scene.txt
 fi
 step probe-product "$OUT/region_probe" "$PRODUCT" "$C/town/world.glb"
+step catalog-generate node tests/shared-runtime/economy-content.mjs "$OUT/catalog.txt"
+step catalog-build g++ -std=c++17 -I"$ROOT" tests/shared-runtime/economy-content.cpp "$N/libsernbeld_authority.a" -o "$OUT/catalog"
+step catalog-production "$OUT/catalog" "$OUT/catalog.txt"
 log "INFO Product scene: $PRODUCT"
 
 log "== 5. Artifact hashes"

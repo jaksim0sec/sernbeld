@@ -170,7 +170,7 @@ std::vector<Point3> source_corridor(const std::vector<std::array<int32_t,3>>& ro
 }
 std::vector<Point3> Session::source_bench_route(const Point3& from,bool reverse)const{
  const auto& c=scene_.economy;
- auto p=std::find_if(c.plans.begin(),c.plans.end(),[&](const auto& v){return v.actor==c.worker&&v.kind==0&&v.input==1&&v.output==3;});
+ auto p=std::find_if(c.plans.begin(),c.plans.end(),[&](const auto& v){return v.actor==c.worker&&v.kind==0&&v.input==c.primary_input&&v.output==c.primary_output;});
  return p==c.plans.end()?std::vector<Point3>{}:source_corridor(p->route,reverse,from);
 }
 Point3 Session::source_route_sample(const SourceNpcJob& j,double elapsed,Point3* velocity){
@@ -225,7 +225,7 @@ bool Session::source_market_destination(const SourceNpcJob& j,uint64_t at)const{
 bool Session::reserve_source_purchase(SourceNpcJob& j,const std::string& key,uint64_t at){
  const auto& c=scene_.economy;
  if(!source_clock_||!source_market_destination(j,at)||at>=9007199254740991ULL)return false;
- const auto plan=std::find_if(c.plans.begin(),c.plans.end(),[&](const auto& v){return v.actor==j.actor&&v.kind==0&&v.input==1&&v.output==3&&v.peer==c.vendor;});
+ const auto plan=std::find_if(c.plans.begin(),c.plans.end(),[&](const auto& v){return v.actor==j.actor&&v.kind==0&&v.input==c.primary_input&&v.output==c.primary_output&&v.peer==c.vendor;});
  if(plan==c.plans.end()||plan->route.empty())return false;
  const auto& endpoint=plan->route.back();
  if(source_distance(j.point,Point3{endpoint[0]/1000.,endpoint[1]/1000.,endpoint[2]/1000.})>.02)return false;
@@ -339,7 +339,7 @@ bool Session::reserve_source_production(SourceNpcJob& j,const std::string& key,u
  const auto t=std::find_if(scene_.targets.begin(),scene_.targets.end(),[&](const auto& x){return x.id==j.actor;});
  if(t==scene_.targets.end()||resident_at(scene_,*t,resident_clock_tick()).mode!=2)return false;
  const auto& c=scene_.economy;
- auto p=std::find_if(c.plans.begin(),c.plans.end(),[&](const auto& v){return v.actor==j.actor&&v.kind==0&&v.input==1&&v.output==3;});
+ auto p=std::find_if(c.plans.begin(),c.plans.end(),[&](const auto& v){return v.actor==j.actor&&v.kind==0&&v.input==c.primary_input&&v.output==c.primary_output;});
  if(p==c.plans.end()||p->route.empty())return false;
  const auto& point=p->route.front();
  if(std::hypot(std::hypot(j.point[0]-point[0]/1000.,j.point[1]-point[1]/1000.),j.point[2]-point[2]/1000.)>.02)return false;
@@ -357,8 +357,8 @@ bool Session::reserve_source_production(SourceNpcJob& j,const std::string& key,u
   <<(ledger_.source_lot_storage(selected->id)?"storage":"inventory")<<"\"},\"ownerId\":\""<<owner
   <<"\"},\"record\":{\"definitionId\":\"roadside_mugwort\",\"id\":\""<<input<<"\",\"quality\":"<<selected->quality
   <<",\"quantity\":"<<selected->quantity<<",\"recordType\":\"lot\"}}";
- const auto* place=scene_.economy.place(3);
- const auto* recipe=scene_.economy.recipe(3);
+ const auto* place=c.place(p->output);
+ const auto* recipe=c.recipe(p->output);
  if(!place||!recipe)return false;
  SourceLotReservation lock;lock.key=key;lock.actor=j.actor;lock.clock.origin_minute=source_clock_->origin;
  lock.clock.phase=source_clock_->phase;lock.clock.expiry_minute=due;lock.clock.expected={e.str()};
@@ -656,7 +656,7 @@ Id Session::nearby_gather()const{
 }
 bool Session::open_smith(Id actor,uint64_t tick,Id target){
  const auto* t=interact(actor,tick,target);
- return scene_.economy.enabled()&&t&&t->identity=="starter-smith-01"&&ledger_.open_smith(target);
+ return scene_.economy.enabled()&&t&&t->id==scene_.economy.smith&&ledger_.open_smith(target);
 }
 std::map<std::string,uint64_t> Session::source_player_quantities(const Ledger& l){
  std::map<std::string,uint64_t> out;
@@ -681,7 +681,7 @@ bool Session::source_acquisition_delta(const Ledger& after,uint64_t wall_ms,std:
 }
 bool Session::buy_smith(Id actor,uint64_t tick,Id target,uint32_t record,unsigned price,const std::string& request,uint64_t wall_ms){
  const auto* t=interact(actor,tick,target);
- return scene_.economy.enabled()&&t&&t->identity=="starter-smith-01"&&with_source_acquisition(wall_ms,[&](Ledger& l){return l.buy_smith(target,record,price,request);});
+ return scene_.economy.enabled()&&t&&t->id==scene_.economy.smith&&with_source_acquisition(wall_ms,[&](Ledger& l){return l.buy_smith(target,record,price,request);});
 }
 bool Session::economy_command(Id actor,uint64_t tick,uint32_t revision,unsigned op,Id target,uint32_t lot,unsigned quantity,unsigned price,uint64_t wall_ms){
  const auto& c=scene_.economy;

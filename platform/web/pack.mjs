@@ -1,10 +1,11 @@
+import {compilePresentation} from './compile-presentation.mjs';
 import {rmSync,mkdirSync,copyFileSync,cpSync,readFileSync,writeFileSync} from 'node:fs';
 import {composeRegion} from '../../content/worlds/compose-region.mjs';
 import {composeProductRegion} from '../../content/worlds/compose-product-region.mjs';
 const root=new URL('../../',import.meta.url),build=new URL('native/shared-runtime/build/',root);
 const productOnly=process.argv.includes('--product-only');
 const out=new URL(productOnly?'authority-product-web/':'authority-preview-web/',build);
-if(productOnly)rmSync(new URL('generated/region-outer/',out),{recursive:true,force:true});
+if(productOnly)rmSync(out,{recursive:true,force:true});
 mkdirSync(new URL('generated/',out),{recursive:true});
 for(const f of ['game.html','game-entry.mjs','preview.mjs','host.mjs','studio-preview.mjs','source-pose.mjs','traversal-pose.mjs','interior-preview.mjs','town-chunks.mjs','encounter-preview.mjs','world-presentation.mjs','town-surfaces.mjs','region-terrain.mjs','outer-terrain.mjs','triangle-partition.mjs'])copyFileSync(new URL(f,import.meta.url),new URL(f,out));
 if(!productOnly)for(const f of ['index.html','preview-entry.mjs','diagnostic-entry.mjs'])copyFileSync(new URL(f,import.meta.url),new URL(f,out));
@@ -54,7 +55,7 @@ cpSync(new URL('authority-content/world-presentation/',build),new URL('generated
 copyFileSync(new URL('src/vendor/three-gltf.part.js',root),new URL('generated/three-gltf.part.js',out));
 // Original browser renderer modules and only the required canonical assets.
 // This is a presentation adapter, not a second authority or a new authoring source.
-cpSync(new URL('src/',root),new URL('src/',out),{recursive:true});
+cpSync(new URL('src/',root),new URL('src/',out),{recursive:true,filter:path=>!productOnly||!path.endsWith('.part.js')});
 // Keep ES modules loadable by the preview's HTTP server; assets remain raw gzip bytes.
 const copyAsset=p=>{const dest=new URL(p,out);mkdirSync(new URL('.',dest),{recursive:true});copyFileSync(new URL(p,root),dest);};
 for(const p of ['assets/models/characters/studio-v1.json.gz','assets/models/characters/studio-v1.lod.json.gz','assets/models/clothing/runtime-bindings-v1.json.gz','assets/models/clothing/pants-v1/pants_male.json.gz','assets/models/clothing/pants-v1/pants_female.json.gz'])copyAsset(p);
@@ -69,6 +70,7 @@ for(const body of ['male','female']){
 copyFileSync(new URL('content/worlds/encounter-player-pose.mjs',root),new URL('encounter-player-pose.mjs',out));
 // Keep the original HUD materials and icon symbols available offline.
 const source=p=>readFileSync(new URL(p,root),'utf8');
+writeFileSync(new URL('generated/presentation.mjs',out),compilePresentation(source));
 const styles=['seed','tokens','hud','combat-hud','world-map'].map(name=>source('styles/'+name+'.css').replace('@import url("./seed.css");','')).join('\n');
 const icons=source('assets/ui-icons.svg').replace('<svg ','<svg style="position:absolute;width:0;height:0" ');
 const html=source('index.html'),start=html.indexOf('<canvas id="miniMap"'),end=html.indexOf('</button>',start);

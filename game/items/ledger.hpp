@@ -30,7 +30,11 @@ struct EconomyConfig {
  const char* recipe(unsigned output)const;
  const char* place(unsigned output)const;
  Id vendor=0,worker=0,reward_owner=0;unsigned player_silver=0,vendor_silver=0,worker_silver=0;
- std::array<unsigned,8> value{};unsigned product_price=0;
+ static constexpr unsigned max_items=255;
+ Id smith=0;
+ unsigned primary_input=1,primary_output=3,primary_ticks=0,batch=2;
+ std::array<bool,max_items+1> traded{false,true,true};
+ std::array<unsigned,max_items+1> value{};unsigned product_price=0;
  std::vector<ProductionPlan> plans;
  std::vector<Id> additional_reward_owners;
  bool reward_actor(Id id)const;
@@ -180,11 +184,11 @@ class Ledger {
  std::array<uint32_t,4> stock_ids_{};
  std::array<std::string,4> receipts_{};
  std::map<Id,Harvest> harvests_;
- Id primary_=0;unsigned item_count_=3;bool extended_=false;
+ Id primary_=0;unsigned item_count_=3;
  std::map<Id,ProductionJob> jobs_;
  std::map<Id,uint64_t> produced_;
  // Successful player gathering, not NPC jobs or attempted commands.
- std::array<uint64_t,8> field_knowledge_{};
+ std::array<uint64_t,EconomyConfig::max_items+1> field_knowledge_{};
  bool add(Id,unsigned,unsigned,unsigned,uint32_t* result=nullptr);
  bool take(uint32_t,unsigned);
  bool transfer(uint32_t,Id,unsigned,unsigned,bool expose=false,uint32_t* result=nullptr);
@@ -194,7 +198,7 @@ public:
  Ledger()=default;
  explicit Ledger(const EconomyConfig&);
  bool attach_region_rewards(const EconomyConfig& c){
-  if(!c.enabled()||!c.reward_owner||item_count_!=6||c.item_count!=7||
+  if(!c.enabled()||!c.reward_owner||item_count_+1!=c.item_count||
      !wallets_.emplace(c.reward_owner,0).second)return false;
   item_count_=c.item_count;return true;
  }

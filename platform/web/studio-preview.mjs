@@ -1,3 +1,4 @@
+import {equipmentModels} from './generated/presentation.mjs';
 // Reuse the approved browser presentation modules, not a new model or
 // invented motion driver. C++ remains the only position/gameplay authority.
 import {loadStudioSource,loadStudioLod} from './src/entities/character/studio-source.js';
@@ -15,11 +16,7 @@ import {createWeaponDissolve} from './src/entities/character/weapon-dissolve.js'
 // Geometry is the original calibration carrier; only the approved GLB child
 // may be displayed. Ownership and explicit fixture metadata come from C++.
 async function openPlayerEquipment(T,actor,host,{Loader,checked}){
- const source=await checked(new URL('./src/gameplay/gameplay.part.js',import.meta.url)).then(r=>r.text());
- const a=source.indexOf('var COL = { steel:'),b=source.indexOf('const worldAssetMaterials=',a);
- if(a<0||b<=a)throw Error('Original equipment calibration unavailable');
- const names=['BufferAttribute','BufferGeometry','Matrix4','Vector3','Quaternion','Euler','CylinderGeometry','ConeGeometry','BoxGeometry','SphereGeometry'];
- const models=new Function(...names,source.slice(a,b)+';return MODELS;')(...names.map(n=>T[n]));
+ const models=equipmentModels(T);
  const defs={...createTrainingDefinitions(),...createSerneldItems()};
  const load=async url=>new Promise((resolve,reject)=>checked(url).then(r=>r.arrayBuffer()).then(bytes=>new Loader().parse(bytes,'',resolve,reject),reject));
  const training=createTrainingPresentation(T,load),serneld=createTrainingPresentation(T,load,serneldWeaponAssets);

@@ -187,6 +187,9 @@ jobs:
           g++ -std=c++20 -O2 -I. tools/midkit/region_probe.cpp "$N/CMakeFiles/sernbeld_runtime.dir/game/application/preview_host.cpp.o" "$N/libsernbeld_authority.a" -o "$N/region_probe"
           node content/worlds/compose-product-region.mjs native/shared-runtime/build/authority-content native/shared-runtime/build/product-region
           "$N/region_probe" native/shared-runtime/build/product-region/scene.txt native/shared-runtime/build/authority-content/town/world.glb
+          node tests/shared-runtime/economy-content.mjs "$N/catalog.txt"
+          g++ -std=c++17 -I. tests/shared-runtime/economy-content.cpp "$N/libsernbeld_authority.a" -o "$N/catalog"
+          "$N/catalog" "$N/catalog.txt"
       - run: cmake --build native/shared-runtime/build/authority-wasm --target authority_preview --parallel
       - run: node tests/shared-runtime/authority-host.mjs
       - run: node native/shared-runtime/slice/generate.mjs

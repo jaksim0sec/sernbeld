@@ -28,13 +28,11 @@ const host=await openAuthority(async()=>{
  assert(host.restore(initial));assert.deepEqual(host.state(),first);
  assert.equal(host.step(0,0)[3],1,'command tick must be read after restore, never cached');
  assert(host.restore(initial));assert.equal(host.save(),initial);
- // A canonical legacy checkpoint at the local ABI boundary. Preserve the
+ // A canonical checkpoint at the local ABI boundary. Preserve the
  // previous live state on rejection and admit the largest allowed tick.
  const rows=initial.split('\n'),header=rows[0].split(' ');
  assert.equal(header[0],'SBSAVE5');
- const legacy=rows.slice(0,3+Number(rows[1])+Number(rows[2+Number(rows[1])]));
- header[0]='SBSAVE1';
- const atTick=t=>[header.map((v,i)=>i===4?String(t):v).join(' '),...legacy.slice(1)].join('\n')+'\n';
+ const atTick=t=>[header.map((v,i)=>i===4?String(t):v).join(' '),...rows.slice(1)].join('\n');
  assert(host.restore(atTick(0xfffffffe)));assert.equal(host.state()[3],0xfffffffe);
  const boundary=host.save();
  assert(!host.restore(atTick(0xffffffff)));assert.equal(host.save(),boundary);
