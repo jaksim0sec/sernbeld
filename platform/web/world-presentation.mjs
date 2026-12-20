@@ -1,4 +1,4 @@
-import {environment} from './generated/presentation.mjs';
+import {environment} from './render/environment.mjs';
 // Reuse the source environment shaders verbatim on the registered C++ world.
 // No new physics, independently advancing clock, or change to the approved lab.
 import {openOuterTerrain,clipFar} from './outer-terrain.mjs';

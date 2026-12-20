@@ -17,6 +17,9 @@ for(const plan of e.plans){
 const compile=()=>serializeEconomy(compileEconomy(catalog,targets,schedules,resources)).join('\n')+'\n';
 assert.equal(compile(),scene.slice(start,end));
 const workshop=catalog.plans.find(r=>r.kind===0&&r.peer===catalog.roles.vendor);
+catalog.scheduler.hours=[420,1000,1100,540,600];
+catalog.scheduler.pickup='weaving_market';
+catalog.scheduler.utility.trade=1.75;
 catalog.items.push({id:'test_fiber',name:'Fiber',value:1,vendor:true});
 catalog.items.push({id:'test_binding',name:'Binding',value:9,recipe:'workshop:binding',place:'weaving'});
 catalog.plans.unshift({...workshop,output:'test_binding',productPrice:17});

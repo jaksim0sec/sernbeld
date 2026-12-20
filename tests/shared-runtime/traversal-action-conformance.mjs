@@ -1,3 +1,4 @@
+import {sceneHeader} from '../../content/worlds/scene-header.mjs';
 // Actual Player versus integrated authority, including traversal rather
 // than ending comparison at its activation. Original source and geometry
 // are independent of the candidate implementation.
@@ -66,7 +67,7 @@ assert.equal(failures,0,'full source traversal parity remains incomplete');
   add([.55,0,z0],[.55,0,z1],[.55,6,z0]);add([.55,6,z0],[.55,0,z1],[.55,6,z1]);
   add([.55,6,z0],[.55,6,z1],[4.55,6,z0]);add([4.55,6,z0],[.55,6,z1],[4.55,6,z1]);
  }
- writeFileSync(file,['SBSCENE6 '+'d'.repeat(64)+' 64 0','-20000 -20000 20000 3 3','0 0 0 0 0 0 0 0 0','0','0 6000 0',String(faces.length),...faces.map(f=>f.join(' '))].join('\n')+'\n');
+ writeFileSync(file,[sceneHeader('d'.repeat(64),64,0),'-20000 -20000 20000 3 3','0 0 0 0 0 0 0 0 0','0','0 6000 0 0',String(faces.length),...faces.map(f=>f.join(' '))].join('\n')+'\n');
  const query=cmd=>JSON.parse(execFileSync(probe,[file],{input:cmd+'\n',encoding:'utf8',maxBuffer:128*1024*1024}));
  const world=createOriginalWorld(query('dump'),{authoredTraversal:true}),p=world.player(.12,null,5.6),start=vec(p.pos);
  const moves=Array.from({length:260},(_,i)=>i<18?[1,0,0,+(i===0)]:i<190?[0,-1,0,0]:i<220?[-1,0,0,0]:[0,0,0,0]);
@@ -91,7 +92,7 @@ assert.equal(failures,0,'full source traversal parity remains incomplete');
 // regression fixture. The production motion lab uses actual closed profiles.
 {
  const dir=mkdtempSync(join(tmpdir(),'sb-heightfield-')),file=join(dir,'scene.txt');
- writeFileSync(file,['SBSCENE6 '+'e'.repeat(64)+' 64 0','-20000 -20000 20000 3 3','0 0 0 0 0 0 0 0 0','0','6000 -14000 2','2500 -19464 9500 -16000 6000 0 1','2500 -23464 9500 -19464 6000 6000 1','0'].join('\n')+'\n');
+ writeFileSync(file,[sceneHeader('e'.repeat(64),64,0),'-20000 -20000 20000 3 3','0 0 0 0 0 0 0 0 0','0','6000 -14000 2 0','2500 -19464 9500 -16000 6000 0 1','2500 -23464 9500 -19464 6000 6000 1','0'].join('\n')+'\n');
  const query=cmd=>JSON.parse(execFileSync(probe,[file],{input:cmd+'\n',encoding:'utf8',maxBuffer:128*1024*1024}));
  const w=createOriginalWorld(query('dump'),{authoredTraversal:true});
  const p=w.player(6,null,-14),start=vec(p.pos);
@@ -137,7 +138,7 @@ assert.equal(failures,0,'full source traversal parity remains incomplete');
 // The synthetic geometry is registered in both engines, with authored policy.
 function fullSolidCase(name,boxes,faces,startPos,moves){
  const dir=mkdtempSync(join(tmpdir(),'sb-solid-')),file=join(dir,'scene.txt');
- writeFileSync(file,[`SBSCENE6 ${'a'.repeat(64)} 64 ${boxes.length}`,...boxes.map(b=>b.join(' ')),'-20000 -20000 20000 3 3','0 0 0 0 0 0 0 0 0','0','0 6000 0',String(faces.length),...faces.map(f=>f.join(' '))].join('\n')+'\n');
+ writeFileSync(file,[sceneHeader('a'.repeat(64),64,boxes.length),...boxes.map(b=>b.join(' ')),'-20000 -20000 20000 3 3','0 0 0 0 0 0 0 0 0','0','0 6000 0 0',String(faces.length),...faces.map(f=>f.join(' '))].join('\n')+'\n');
  const query=cmd=>JSON.parse(execFileSync(probe,[file],{input:cmd+'\n',encoding:'utf8',maxBuffer:128*1024*1024}));
  const world=createOriginalWorld(query('dump'),{authoredTraversal:true}),p=world.player(...startPos),start=vec(p.pos);
  const cpp=query(`V ${start.join(' ')} ${+p.onGround} ${moves.length} `+moves.map(a=>a.join(' ')).join(' '));

@@ -192,6 +192,7 @@ jobs:
           "$N/catalog" "$N/catalog.txt"
       - run: cmake --build native/shared-runtime/build/authority-wasm --target authority_preview --parallel
       - run: node tests/shared-runtime/authority-host.mjs
+      - run: node tests/shared-runtime/catalog-session.mjs
       - run: node native/shared-runtime/slice/generate.mjs
       - run: node tests/shared-runtime/legacy-locomotion.mjs
       - run: node tests/shared-runtime/traversal-surfaces.mjs

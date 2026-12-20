@@ -24,7 +24,18 @@ struct ProductionPlan {
  std::vector<std::array<int32_t,3>> route;
  std::vector<uint64_t> distance;
 };
+struct SchedulerPolicy {
+ Id cook=0;
+ std::string input_id,safe,blocked,market,pickup,assistant,partner,travel,purchase,purchase_policy,cooperate,produce,restock_policy,offer_policy,restock,list_goods,rest,craft,trade,supply_need,vendor_need,memorial,cook_action;
+ unsigned open=0,close=0,extended=0,break_start=0,break_end=0;
+ double duty=0,fatigue=0,supply=0,base=0,trade_weight=0,craft_weight=0,rest_weight=0;
+ bool on_break(unsigned minute)const{return minute>=break_start&&minute<break_end;}
+ bool working(unsigned minute,bool extended_day)const{
+  return minute>=open&&minute<(extended_day?extended:close)&&!(extended_day&&on_break(minute));
+ }
+};
 struct EconomyConfig {
+ SchedulerPolicy policy;
  struct RecipeFact {unsigned output=0;std::string recipe,place;};
  std::vector<RecipeFact> recipes;
  const char* recipe(unsigned output)const;

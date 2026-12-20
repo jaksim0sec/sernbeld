@@ -1,3 +1,4 @@
+import {sceneHeader} from '../../content/worlds/scene-header.mjs';
 // Synthetic conformance scene (test-only, not game content). Exercises the
 // original WorldCollision branches the exported scenes do not reach: open
 // support meshes with seams, block-only (non-support) faces, rotated closed
@@ -36,9 +37,9 @@ export function writeCollisionScene(dir){
   // Authored boxes: pillar, low step, thin wall with a 0.68 m gap, stacked plinth.
   const boxes=[[3000,0,3000,4000,2500,4000,1],[-6000,0,1000,-4500,300,2500,1],[-8000,0,-1000,-7900,2000,3000,1],
     [-8000,0,3680,-7900,2000,6000,1],[10000,0,2000,12000,600,4000,1],[10500,600,2500,11500,2200,3500,1]];
-  const lines=['SBSCENE6 '+'c'.repeat(64)+' 64 '+boxes.length,...boxes.map(b=>b.join(' ')),
+  const lines=[sceneHeader('c'.repeat(64),64,boxes.length),...boxes.map(b=>b.join(' ')),
     '-20000 -20000 20000 3 3','0 0 0 0 0 0 0 0 0','1','12000 -12000 16000 -8000 1200',
-    '0 6000 0',String(faces.length),...faces.map(f=>f.join(' '))];
+    '0 6000 0 0',String(faces.length),...faces.map(f=>f.join(' '))];
   writeFileSync(dir+'/scene.txt',lines.join('\n')+'\n');
   return dir+'/scene.txt';
 }

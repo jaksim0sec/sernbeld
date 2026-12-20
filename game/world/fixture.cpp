@@ -60,18 +60,17 @@ std::optional<double> highland_support(const Scene& s,double x,double z,double m
 bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
     Scene s; std::string tag; unsigned n=0;
     auto fail=[&](int line){if(diagnostic)*diagnostic="scene "+tag+" rejected at fixture.cpp:"+std::to_string(line)+", count="+std::to_string(n)+", grid="+std::to_string(s.terrain.nx)+"x"+std::to_string(s.terrain.nz)+", faces="+std::to_string(s.mesh.faces.size())+", targets="+std::to_string(s.targets.size())+", schedules="+std::to_string(s.schedules.size());return false;};
-    if(!(in>>tag>>s.content>>s.asset_bytes>>n)||tag.compare(0,7,"SBSCENE")!=0)return fail(__LINE__);
-    unsigned version=0;
-    for(char digit:tag.substr(7)){
-        if(digit<'0'||digit>'9'||version>1)return fail(__LINE__);
-        version=version*10+unsigned(digit-'0');
-    }
-    if(!version||version==11||version>15||tag[7]=='0'||
+    // Single wire format. Geometry uses the same fields in labs and worlds.
+    std::string bounds;
+    bool terrain=false,residents=false,integrated=false;
+    if(!(in>>tag>>s.content>>s.asset_bytes>>n>>bounds>>terrain>>residents>>integrated)||
+       tag!="SBSCENE16"||(bounds!="local"&&bounds!="region"&&bounds!="outer")||
        s.content.size()!=64 || s.content.find_first_not_of("0123456789abcdef")!=std::string::npos ||
-       s.asset_bytes<20 || s.asset_bytes>32u*1024*1024 || (version==1&&n==0) || n>256) return fail(__LINE__);
-    const bool integrated=version==15;
-    const bool full_region=version>=13;
-    s.full_region=full_region;s.outer_region=version>=14;
+       s.asset_bytes<20 || s.asset_bytes>32u*1024*1024 || n>256 ||
+       (!terrain&&(!n||residents))||(!residents&&bounds!="local")||
+       (integrated&&bounds!="outer"))return fail(__LINE__);
+    const bool full_region=bounds!="local";
+    s.full_region=full_region;s.outer_region=bounds=="outer";
     const auto xz=full_region?source_grid_position_limit:position_limit;
     const auto playable=s.horizontal_limit_mm();
     for(unsigned i=0;i<n;++i) {
@@ -80,12 +79,12 @@ bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
         const std::int32_t vals[]={b.minx,b.miny,b.minz,b.maxx,b.maxy,b.maxz};
         for(unsigned j=0;j<6;++j){const auto limit=j%3==1?position_limit:xz;if(vals[j]<-limit||vals[j]>limit)return fail(__LINE__);}
         if(b.minx>=b.maxx||b.miny>=b.maxy||b.minz>=b.maxz) return fail(__LINE__);
-        if(version>=3&&!(in>>b.climbable))return fail(__LINE__);
+        if(!(in>>b.climbable))return fail(__LINE__);
         s.boxes.push_back(b);
     }
-    if(version>=2){
+    if(terrain){
         auto& t=s.terrain;
-        const unsigned axis_cap=full_region?1025u:version>=10?256u:128u;
+        const unsigned axis_cap=full_region?1025u:residents?256u:128u;
         const unsigned grid_cap=full_region?1025u*1025u:(axis_cap==256u?65536u:8192u);
         if(!(in>>t.x>>t.z>>t.cell>>t.nx>>t.nz)||t.cell<10||t.cell>100000||
            t.nx<2||t.nz<2||t.nx>axis_cap||t.nz>axis_cap||std::uint64_t(t.nx)*t.nz>grid_cap||
@@ -100,9 +99,9 @@ bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
             w.minx>=w.maxx||w.minz>=w.maxz||w.surface< -1000000||w.surface>1000000)return fail(__LINE__);
             s.water.push_back(w);}
     }
-    if(version>=4){
+    if(terrain){
         if(!(in>>s.spawn_x>>s.spawn_z>>n)||n>128||s.spawn_x< -playable||s.spawn_x>playable||s.spawn_z< -playable||s.spawn_z>playable)return fail(__LINE__);
-        if(version>=7&&!(in>>s.bounded))return fail(__LINE__);
+        if(!(in>>s.bounded))return fail(__LINE__);
         if(full_region&&!s.bounded)return fail(__LINE__);
         if(s.bounded&&!s.outer_region){const auto& t=s.terrain;const auto maxx=std::int64_t(t.x)+std::int64_t(t.nx-1)*t.cell,maxz=std::int64_t(t.z)+std::int64_t(t.nz-1)*t.cell;
             if(s.spawn_x<t.x+350||s.spawn_x>maxx-350||s.spawn_z<t.z+350||s.spawn_z>maxz-350)return fail(__LINE__);}
@@ -115,17 +114,17 @@ bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
             s.patches.push_back(p);
         }
     }
-    if(version>=5){
+    if(terrain){
         if(!(in>>n)||n>100000)return fail(__LINE__);s.mesh.faces.reserve(n);
         for(unsigned i=0;i<n;++i){
             MeshFace f{};if(!(in>>f.source>>f.support)||!f.source)return fail(__LINE__);
-            if(version>=6&&!(in>>f.traverse))return fail(__LINE__);
+            if(!(in>>f.traverse))return fail(__LINE__);
             for(auto& point:f.points)for(unsigned j=0;j<3;++j){std::int32_t mm;const auto limit=j==1?position_limit:xz;if(!(in>>mm)||mm< -limit||mm>limit)return fail(__LINE__);point[j]=mm/1000.;}
             s.mesh.faces.push_back(f);
         }
         if(!s.mesh.build())return fail(__LINE__);
     }
-    if(version>=8){
+    if(residents){
         if(!(in>>n)||n>512||!s.bounded)return fail(__LINE__);
         std::set<std::string> names;
         for(unsigned i=0;i<n;++i){
@@ -138,7 +137,7 @@ bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
             s.targets.push_back(std::move(t));
         }
     }
-    if(version>=9){
+    if(residents){
         if(!(in>>n)||n>512)return fail(__LINE__);
         std::set<std::uint32_t> ids;
         for(unsigned i=0;i<n;++i){
@@ -171,7 +170,7 @@ bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
         }
         if(ids.size()!=std::count_if(s.targets.begin(),s.targets.end(),[](const auto& t){return t.kind==4;}))return fail(__LINE__);
     }
-    if(version>=12){
+    if(residents){
         auto& c=s.economy;
         std::string schema;
         auto resident=[&](Id id){return std::any_of(s.targets.begin(),s.targets.end(),[&](const auto& t){return t.id==id&&t.kind==4;});};
@@ -241,6 +240,21 @@ bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
                 for(const auto& p:c.plans)
                     if((p.kind==0||p.kind==3)&&!seen[p.output])return fail(__LINE__);
             }
+            auto& policy=c.policy;
+            if(!(in>>schema>>policy.cook)||schema!="SBSCHEDULE1"||!resident(policy.cook))return fail(__LINE__);
+            std::set<std::string> bindings;
+            for(auto field:{&policy.input_id,&policy.safe,&policy.blocked,&policy.market,&policy.pickup,&policy.assistant,&policy.partner,&policy.travel,&policy.purchase,&policy.purchase_policy,&policy.cooperate,&policy.produce,&policy.restock_policy,&policy.offer_policy,&policy.restock,&policy.list_goods,&policy.rest,&policy.craft,&policy.trade,&policy.supply_need,&policy.vendor_need,&policy.memorial,&policy.cook_action}){
+                if(!(in>>*field)||field->empty()||field->size()>128||
+                   field->find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_:-")!=std::string::npos||
+                   !bindings.insert(*field).second)return fail(__LINE__);
+            }
+            if(!(in>>policy.open>>policy.close>>policy.extended>>policy.break_start>>policy.break_end)||
+               policy.open>=policy.close||policy.close>policy.extended||policy.extended>1440||
+               policy.break_start>=policy.break_end||policy.break_end>1440)return fail(__LINE__);
+            for(auto rate:{&policy.duty,&policy.fatigue,&policy.supply,&policy.base,&policy.trade_weight,
+                           &policy.craft_weight,&policy.rest_weight}){
+                if(!(in>>*rate)||!std::isfinite(*rate)||*rate<0||*rate>100)return fail(__LINE__);
+            }
             in>>std::ws;
             if(!in.eof()){
                 const auto pos=in.tellg();std::string extension;
@@ -290,7 +304,7 @@ bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
         }
         in>>std::ws;
         if(!in.eof()){
-            // Source vegetation extension follows SBRIVER1, only in SBSCENE13.
+            // Source vegetation extension follows SBRIVER1, in region scenes.
             if(!(in>>extension>>n)||extension!="SBNATURE1"||!n||n>30000)return fail(__LINE__);
             s.cylinders.reserve(n);
             for(unsigned i=0;i<n;++i){
@@ -398,7 +412,7 @@ bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
     }
     if(!in.eof()){
         std::string extension;auto& e=s.encounter;
-        if((version!=7&&!integrated)||!s.bounded||!(in>>extension)||extension!="SBENCOUNTER1"||
+        if((residents&&!integrated)||!s.bounded||!(in>>extension)||extension!="SBENCOUNTER1"||
            !(in>>std::quoted(e.identity)>>e.x>>e.y>>e.z>>e.minx>>e.minz>>e.maxx>>e.maxz>>
              e.health>>e.speed>>e.range>>e.power>>e.height>>e.opening>>e.contact>>e.duration>>e.cooldown>>
              e.player_power>>e.player_range>>e.player_cost>>e.player_contact>>e.player_duration)||

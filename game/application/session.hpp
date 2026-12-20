@@ -82,7 +82,7 @@ class Session {
     void source_cooperate(SourceNpcJob&,SourceNpcJob&,uint64_t,bool explicit_peer);
     bool plan_source_offer(SourceNpcJob&,const std::string&,uint64_t,uint64_t remaining=0);
     bool source_offer_at_work(const SourceNpcJob&,const SourceOfferCommand&,uint64_t)const;
-    static void update_source_needs(SourceNpcJob&,uint64_t);
+    void update_source_needs(SourceNpcJob&,uint64_t);
     void source_scheduler_tick();
     PlayerVitals vitals_; // health, mana, momentum and derived resource limits
     DodgeState dodge_;

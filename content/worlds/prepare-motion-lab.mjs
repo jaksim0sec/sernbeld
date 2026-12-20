@@ -1,3 +1,4 @@
+import {sceneHeader} from './scene-header.mjs';
 // Derive render and collision coordinates from the actual legacy authoring.
 import assert from 'node:assert/strict';
 import {readFileSync,mkdirSync,writeFileSync} from 'node:fs';
@@ -127,5 +128,5 @@ jh.writeUInt32LE(json.length);jh.writeUInt32LE(0x4e4f534a,4);bh.writeUInt32LE(bi
 const glb=Buffer.concat([header,jh,json,bh,bin]),data={version:6,source:'src/gameplay/gameplay.part.js#createMotionLabFixtures',sourceSha256:hash(block),glbSha256:hash(glb),spawn:[0,6000],boxes,patches,water,faces};
 const id=hash(JSON.stringify(data));mkdirSync(out,{recursive:true});writeFileSync(new URL('world.glb',out),glb);
 writeFileSync(new URL('scene.json',out),JSON.stringify({...data,identity:id,excluded:['training dummy','full production world']},null,2));
-writeFileSync(new URL('scene.txt',out),[['SBSCENE6',id,glb.length,boxes.length].join(' '),...boxes.map(b=>b.join(' ')),'-90000 -90000 90000 3 3','0 0 0 0 0 0 0 0 0',String(water.length),...water.map(w=>w.join(' ')),[...data.spawn,patches.length].join(' '),...patches.map(p=>p.join(' ')),String(faces.length),...faces.map(f=>f.join(' '))].join('\n')+'\n');
+writeFileSync(new URL('scene.txt',out),[sceneHeader(id,glb.length,boxes.length),...boxes.map(b=>b.join(' ')),'-90000 -90000 90000 3 3','0 0 0 0 0 0 0 0 0',String(water.length),...water.map(w=>w.join(' ')),[...data.spawn,patches.length,0].join(' '),...patches.map(p=>p.join(' ')),String(faces.length),...faces.map(f=>f.join(' '))].join('\n')+'\n');
 console.log('Source-derived motion lab',boxes.length,'boxes',patches.length,'patches',glb.length,'bytes',id);

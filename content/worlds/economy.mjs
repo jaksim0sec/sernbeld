@@ -37,7 +37,17 @@ export function compileEconomy(config,targets,schedules,resources){
     productPrice:rule.productPrice??0,workTicks:rule.workTicks,route};
   });
  });
- return {...roles,items,recipeRows,playerSilver,vendorSilver,batch,workerSilver:items[item(primary.input)-1].value*2,
+ const policy=config.scheduler;
+ const names=["safe", "blocked", "market", "pickup", "assistant", "partner", "travel", "purchase", "purchase_policy", "cooperate", "produce", "restock_policy", "offer_policy", "restock", "list_goods", "rest", "craft", "trade", "supply_need", "vendor_need", "memorial", "cook_action"];
+ const bindings=names.map(k=>policy[k]);
+ assert(bindings.every(v=>typeof v==='string'&&/^[a-zA-Z0-9_:-]{1,128}$/.test(v)),'Invalid scheduler binding');
+ assert.equal(new Set(bindings).size,bindings.length,'Ambiguous scheduler binding');
+ assert(policy.hours.length===5&&policy.hours.every(m=>Number.isInteger(m)&&m>=0&&m<=1440));
+ const {needs,utility}=policy;
+ const rates=[needs.duty,needs.fatigue,needs.supply,utility.base,utility.trade,utility.craft,utility.rest];
+ assert(rates.every(r=>Number.isFinite(r)&&r>=0&&r<=100),'Invalid scheduler rate');
+ const scheduler=[roles.cook,primary.input,...bindings,...policy.hours,...rates];
+ return {...roles,scheduler,items,recipeRows,playerSilver,vendorSilver,batch,workerSilver:items[item(primary.input)-1].value*2,
   primaryInput:item(primary.input),primaryOutput:item(primary.output),primaryTicks:primary.workTicks,
   productPrice:primary.productPrice,nodes,route:schedules.craftRoute,plans};
 }
@@ -50,6 +60,7 @@ export function serializeEconomy(e){
   String(e.nodes.length),...e.nodes.map(n=>[n.id,n.item,...n.position,n.min,n.max,n.respawn].join(' ')),
   String(e.route.length),...e.route.map(p=>p.join(' ')),String(e.plans.length),
   ...e.plans.flatMap(p=>[[p.actor,p.peer,p.node,p.kind,p.input,p.output,p.price,p.capital,p.productPrice,p.workTicks,p.route.length].join(' '),...p.route.map(q=>q.join(' '))]),
-  'SBRECIPE1 '+e.recipeRows.length,...e.recipeRows.map(r=>r.join(' '))
+  'SBRECIPE1 '+e.recipeRows.length,...e.recipeRows.map(r=>r.join(' ')),
+  ['SBSCHEDULE1',...e.scheduler].join(' ')
  ];
 }

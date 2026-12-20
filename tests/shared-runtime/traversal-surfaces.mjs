@@ -1,3 +1,4 @@
+import {sceneHeader} from '../../content/worlds/scene-header.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
@@ -9,9 +10,9 @@ const legacy=new Function(read('slice/build/content/movement.js').toString()+';r
 const grid=fn=>({x:-10,z:-10,cell:2,nx:16,nz:16,heights:Array.from({length:256},(_,i)=>fn(-10+(i%16)*2,-10+Math.floor(i/16)*2))});
 const mm=x=>Math.round(x*1000);
 function scene(terrain,water=[],boxes=[]){
-  const lines=[[boxes.length?'SBSCENE3':'SBSCENE2',createHash('sha256').update(JSON.stringify({terrain,water,boxes})).digest('hex'),glb.length,boxes.length].join(' '),
+  const lines=[sceneHeader(createHash('sha256').update(JSON.stringify({terrain,water,boxes})).digest('hex'),glb.length,boxes.length),
    ...boxes.map(([,c,s,climbable])=>[...c.map((x,i)=>mm(x-s[i]/2)),...c.map((x,i)=>mm(x+s[i]/2)),+climbable].join(' ')),
-   [mm(terrain.x),mm(terrain.z),mm(terrain.cell),terrain.nx,terrain.nz].join(' '),terrain.heights.map(mm).join(' '),String(water.length),...water.map(w=>w.map(mm).join(' '))];
+   [mm(terrain.x),mm(terrain.z),mm(terrain.cell),terrain.nx,terrain.nz].join(' '),terrain.heights.map(mm).join(' '),String(water.length),...water.map(w=>w.map(mm).join(' ')),'0 6000 0 0','0'];
   return lines.join('\n')+'\n';
 }
 async function compare(name,terrain,water,segments,boxes=[]){

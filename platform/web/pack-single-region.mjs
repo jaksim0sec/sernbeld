@@ -19,17 +19,15 @@ const add=p=>{
 function walk(p){for(const e of readdirSync(resolve(root,p),{withFileTypes:true})){const key=p+'/'+e.name;if(e.isDirectory())walk(key);else add(key);}}
 if(equipped){
  for(const p of ['assets/models/characters','assets/models/clothing','assets/models/weapons','generated/encounter-pose-live-equipped'])walk(p);
- for(const p of ['generated/authority_preview.wasm','generated/three-gltf.part.js','src/gameplay/gameplay.part.js'])add(p);
+ for(const p of ['generated/authority_preview.wasm'])add(p);
 }else{
  for(const p of ['assets','generated/region-product','generated/region/roads','generated/town-kit','generated/world-presentation'])walk(p);
- for(const p of ['generated/authority_preview.wasm','generated/three-gltf.part.js','generated/hud.json','generated/town/interior.json','generated/town/world.glb','generated/town/smithy-grounding.json'])add(p);
+ for(const p of ['generated/authority_preview.wasm','generated/hud.json','generated/town/interior.json','generated/town/world.glb','generated/town/smithy-grounding.json'])add(p);
 }
 const result=await build({absWorkingDir:root,stdin:{contents:equipped?"import {startDiagnostic} from './diagnostic-entry.mjs';startDiagnostic({mode:'encounter-pose-live-equipped',query:new URLSearchParams('kit=source'),resetLabel:'Reset world',wasmBytes:globalThis.__sbOfflineWasm,saveStore:{setItem:globalThis.__sbOfflineSave,getItem:globalThis.__sbOfflineLoad}});":"import {startRegion} from './preview.mjs';startRegion({wasmBytes:globalThis.__sbOfflineWasm,saveStore:{setItem:globalThis.__sbOfflineSave,getItem:globalThis.__sbOfflineLoad}});",resolveDir:root,sourcefile:'offline-entry.mjs'},bundle:true,write:false,format:'esm',platform:'browser',target:'es2022',external:['node:*','module','fs','path','url','crypto','worker_threads'],plugins:[{name:'offline-region-assets',setup(b){
  b.onLoad({filter:/\.(?:mjs|js)$/},args=>{
   const p=relative(root,args.path).split(sep).join('/');if(p.startsWith('../'))throw Error('External module '+args.path);
   let js=readFileSync(args.path,'utf8').replace(/\bimport\.meta\.url\b/g,JSON.stringify(origin+p));
-  const replace=(a,v)=>{if(!js.includes(a))throw Error('Offline adapter boundary '+p+': '+a);js=js.replace(a,v);};
-  if(p==='src/world/architecture-assets.js')replace("const t=await loader.loadAsync(new URL(k+'.png',PIGMENT_ROOT).href);","const blob=await (await fetch(new URL(k+'.png',PIGMENT_ROOT))).blob(),url=URL.createObjectURL(blob);let t;try{t=await loader.loadAsync(url);}finally{URL.revokeObjectURL(url);}");
   return {contents:js,loader:'js',resolveDir:dirname(args.path)};
  });
 }}]});

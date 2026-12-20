@@ -13,7 +13,7 @@ const localZ=p=>(p[0]-bx)*dx+(p[2]-bz)*dz;
 const open=s=>openAuthority(factory,s,glb,{secret:[91,0]});
 const results=[];
 const baseScene=readFileSync(resolve(root,'../../authority-content/region/outer-scene.txt'),'utf8');
-assert(scene.startsWith(baseScene.replace('SBSCENE14 '+meta.regionIdentity,'SBSCENE15 '+meta.identity)));
+assert(scene.startsWith(baseScene.replace('SBSCENE16 '+meta.regionIdentity,'SBSCENE16 '+meta.identity).replace(' outer 1 1 0\n',' outer 1 1 1\n')));
 const oldRows=baseScene.split('\n'),wi=oldRows.findIndex(r=>r.startsWith('SBWALKBOX1 '));
 assert(wi>0);const [,oldId,count]=oldRows[wi].split(' ');assert.equal(oldId,meta.walkBoxes.previousIdentity);
 oldRows.splice(wi,1+Number(count));oldRows[0]=oldRows[0].replace(meta.regionIdentity,oldId);

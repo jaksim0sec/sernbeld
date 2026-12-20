@@ -1,6 +1,16 @@
-// Adapter for the original procedural pose, not an authority rule.
-export function sourceThrustPoseFactory(game){
- const a=game.indexOf('function maktwoAttackSpec('),b=game.indexOf('function maktwoWorldRay(',a);
- if(a<0||b<=a)throw Error('Missing original attack pose source');
- return new Function('clamp2','return (()=>{'+game.slice(a,b)+';return (progress)=>{const dur=.36,spec=maktwoAttackSpec(null,dur),strike=spec.windup+spec.swing*.35,phase=18/33,t=progress<phase?strike*progress/phase:strike+(dur-strike)*(progress-phase)/(1-phase);return maktwoAttackPose({customVisual:true,hand:"right",t,dur,spec,contact:null});};})()')((x,l,h)=>Math.max(l,Math.min(h,x)));
+// The diagnostic thrust reaches contact at frame 18 of a 33-frame clip.
+function ease(value){
+ const t=Math.max(0,Math.min(1,value));
+ return t*t*t*(t*(6*t-15)+10);
+}
+export function sourceThrustPoseFactory(){
+ const duration=.36,scale=duration/.84,wind=.27*scale,swing=.25*scale;
+ const strike=wind+swing*.35,phase=18/33;
+ return progress=>{
+  const t=progress<phase?strike*progress/phase:strike+(duration-strike)*(progress-phase)/(1-phase);
+  const charge=ease(t/wind),travel=ease((t-wind)/swing);
+  const settle=1-ease((t-(wind+swing))/(duration-(wind+swing)));
+  return {side:1,weight:charge*settle,arc:0,pull:(t<wind?charge:1-ease(travel/.43))*settle,
+   extension:Math.sin(Math.PI*travel)*settle,recoil:0,travel,yaw:0,pitch:0};
+ };
 }

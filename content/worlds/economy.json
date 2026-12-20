@@ -156,5 +156,47 @@
       "price": 4,
       "productPrice": 8
     }
-  ]
+  ],
+  "scheduler": {
+    "safe": "serneld_road_safe",
+    "blocked": "serneld_raid",
+    "market": "market",
+    "pickup": "craft_market_1",
+    "assistant": "assist_carpenter",
+    "partner": "carpenter",
+    "travel": "starter_travel",
+    "purchase": "starter_craft_supply",
+    "purchase_policy": "starter:occupation_purchase",
+    "cooperate": "starter_joint_carpentry",
+    "produce": "starter_craft_produce",
+    "restock_policy": "starter:restock_mugwort",
+    "offer_policy": "starter:occupation_offer",
+    "restock": "starter_restock_mugwort",
+    "list_goods": "starter_goods_list",
+    "rest": "starter_rest",
+    "craft": "starter_work_craft",
+    "trade": "starter_work_trade",
+    "supply_need": "starter_kitchen_supply",
+    "vendor_need": "starter_mugwort_supply",
+    "memorial": "serneld_memorial",
+    "cook_action": "starter_kitchen_prepare",
+    "hours": [
+      480,
+      1140,
+      1260,
+      660,
+      1080
+    ],
+    "needs": {
+      "duty": 0.13,
+      "fatigue": 0.09,
+      "supply": 0.08
+    },
+    "utility": {
+      "base": 35,
+      "trade": 1.35,
+      "craft": 1.4,
+      "rest": 0.85
+    }
+  }
 }

@@ -1,3 +1,4 @@
+import {sceneHeader} from '../../content/worlds/scene-header.mjs';
 // Exercise the actual original traversal scheduler at its unmodified 384
 // query limit. A dense registered boundary is not a synthetic cache API:
 // each entry must search real triangles, reject missing footholds, and
@@ -63,7 +64,7 @@ if(probe){
  const dir=mkdtempSync(join(tmpdir(),'sb-budget-'));
  try{
   const scene=join(dir,'scene.txt');
-  writeFileSync(scene,['SBSCENE6 '+'b'.repeat(64)+' 64 0','-20000 -20000 20000 3 3','0 0 0 0 0 0 0 0 0','0','120 6000 0',String(dump.faces.length),...dump.faces.map(f=>f.join(' '))].join('\n')+'\n');
+  writeFileSync(scene,[sceneHeader('b'.repeat(64),64,0),'-20000 -20000 20000 3 3','0 0 0 0 0 0 0 0 0','0','120 6000 0 0',String(dump.faces.length),...dump.faces.map(f=>f.join(' '))].join('\n')+'\n');
   const p=w.player(.12,null,6),start=p.pos.toArray(),n=180;
   const moves=Array.from({length:n},(_,i)=>[i<150?1:0,0,0,0]);
   const cpp=JSON.parse(execFileSync(probe,[scene],{input:'V '+start.join(' ')+' '+(+p.onGround)+' '+n+' '+moves.map(m=>m.join(' ')).join(' ')+'\n',encoding:'utf8',maxBuffer:128*1024*1024}));

@@ -1,13 +1,14 @@
-import {compilePresentation} from './compile-presentation.mjs';
+import {stageRender} from './stage-render.mjs';
+import {fileURLToPath} from 'node:url';
 import {rmSync,mkdirSync,copyFileSync,cpSync,readFileSync,writeFileSync} from 'node:fs';
 import {composeRegion} from '../../content/worlds/compose-region.mjs';
 import {composeProductRegion} from '../../content/worlds/compose-product-region.mjs';
 const root=new URL('../../',import.meta.url),build=new URL('native/shared-runtime/build/',root);
 const productOnly=process.argv.includes('--product-only');
 const out=new URL(productOnly?'authority-product-web/':'authority-preview-web/',build);
-if(productOnly)rmSync(out,{recursive:true,force:true});
+rmSync(out,{recursive:true,force:true});
 mkdirSync(new URL('generated/',out),{recursive:true});
-for(const f of ['game.html','game-entry.mjs','preview.mjs','host.mjs','studio-preview.mjs','source-pose.mjs','traversal-pose.mjs','interior-preview.mjs','town-chunks.mjs','encounter-preview.mjs','world-presentation.mjs','town-surfaces.mjs','region-terrain.mjs','outer-terrain.mjs','triangle-partition.mjs'])copyFileSync(new URL(f,import.meta.url),new URL(f,out));
+for(const f of ['game.html','region-hud.mjs','game-entry.mjs','preview.mjs','host.mjs','studio-preview.mjs','source-pose.mjs','traversal-pose.mjs','interior-preview.mjs','town-chunks.mjs','encounter-preview.mjs','world-presentation.mjs','town-surfaces.mjs','region-terrain.mjs','outer-terrain.mjs','triangle-partition.mjs'])copyFileSync(new URL(f,import.meta.url),new URL(f,out));
 if(!productOnly)for(const f of ['index.html','preview-entry.mjs','diagnostic-entry.mjs'])copyFileSync(new URL(f,import.meta.url),new URL(f,out));
 for(const f of ['authority_preview.mjs','authority_preview.wasm'])copyFileSync(new URL('authority-wasm/'+f,build),new URL('generated/'+f,out));
 if(!productOnly){
@@ -52,10 +53,7 @@ cpSync(new URL('authority-content/town/surfaces/',build),new URL('generated/town
 // town assets for explicit rollback and legacy region comparisons.
 cpSync(new URL('authority-content/town-kit/',build),new URL('generated/town-kit/',out),{recursive:true});
 cpSync(new URL('authority-content/world-presentation/',build),new URL('generated/world-presentation/',out),{recursive:true});
-copyFileSync(new URL('src/vendor/three-gltf.part.js',root),new URL('generated/three-gltf.part.js',out));
-// Original browser renderer modules and only the required canonical assets.
-// This is a presentation adapter, not a second authority or a new authoring source.
-cpSync(new URL('src/',root),new URL('src/',out),{recursive:true,filter:path=>!productOnly||!path.endsWith('.part.js')});
+stageRender(fileURLToPath(root),fileURLToPath(out));
 // Keep ES modules loadable by the preview's HTTP server; assets remain raw gzip bytes.
 const copyAsset=p=>{const dest=new URL(p,out);mkdirSync(new URL('.',dest),{recursive:true});copyFileSync(new URL(p,root),dest);};
 for(const p of ['assets/models/characters/studio-v1.json.gz','assets/models/characters/studio-v1.lod.json.gz','assets/models/clothing/runtime-bindings-v1.json.gz','assets/models/clothing/pants-v1/pants_male.json.gz','assets/models/clothing/pants-v1/pants_female.json.gz'])copyAsset(p);
@@ -70,16 +68,10 @@ for(const body of ['male','female']){
 copyFileSync(new URL('content/worlds/encounter-player-pose.mjs',root),new URL('encounter-player-pose.mjs',out));
 // Keep the original HUD materials and icon symbols available offline.
 const source=p=>readFileSync(new URL(p,root),'utf8');
-writeFileSync(new URL('generated/presentation.mjs',out),compilePresentation(source));
+
 const styles=['seed','tokens','hud','combat-hud','world-map'].map(name=>source('styles/'+name+'.css').replace('@import url("./seed.css");','')).join('\n');
 const icons=source('assets/ui-icons.svg').replace('<svg ','<svg style="position:absolute;width:0;height:0" ');
-const html=source('index.html'),start=html.indexOf('<canvas id="miniMap"'),end=html.indexOf('</button>',start);
-const game=source('src/gameplay/gameplay.part.js'),a=game.indexOf('var Minimap = class {'),b=game.indexOf('var WorldMapPanel = class',a);
-const c=game.indexOf('function motionLabURL(',b),ms=html.indexOf('<section class="world-map-screen"'),me=html.indexOf('</section>',ms)+10;
-if(start<0||end<=start||a<0||b<=a||c<=b||ms<0||me<=ms)throw Error('Source map boundary');
-const worldMap=html.slice(ms,me);
-const map=html.slice(start,end).replaceAll('./assets/ui-icons.svg#','#');
+const {map,worldMap}=JSON.parse(source('platform/web/map-layout.json'));
 writeFileSync(new URL('generated/hud.json',out),JSON.stringify({styles,icons,map,worldMap}));
-writeFileSync(new URL('region-hud.mjs',out),source('platform/web/region-hud.mjs').replace('// SOURCE_MINIMAP',()=>game.slice(a,b)).replace('// SOURCE_WORLD_MAP',()=>game.slice(b,c)));
 if(!productOnly)copyFileSync(new URL('authority-content/encounter-pose-live/enemy.bin',build),new URL('generated/region-outer/enemy.bin',out));
 console.log(productOnly?'Web product:':'Web preview:',out.pathname);

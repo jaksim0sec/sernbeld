@@ -1,11 +1,20 @@
-import {townMaterials,townSourceDigest} from './generated/presentation.mjs';
+import {digest} from './generated/town-registration.mjs';
+import {townMaterials} from './render/town.mjs';
 // Restore the original source town's material recipes and canonical V10
 // pigments on the registered geometry, without replacing its authority.
 import {loadArchitecturePigments,pigmentWithStructure} from './src/world/architecture-assets.js';
 export async function openTownSurfaces(T,content,checked,renderer,extraContent=[],kit=null){
+ // Fetch through the host transport so HTTP and embedded assets use the same loader.
+ class PigmentLoader extends T.TextureLoader {
+  async loadAsync(path){
+   const blob=await (await checked(path)).blob();
+   const url=URL.createObjectURL(blob);
+   try{return await super.loadAsync(url);}finally{URL.revokeObjectURL(url);}
+  }
+ }
  const [index,pigment,lights]=await Promise.all([
   checked(new URL('surfaces.json',content)).then(r=>r.json()),
-  loadArchitecturePigments(T,Math.min(4,renderer.capabilities.getMaxAnisotropy())),
+  loadArchitecturePigments({TextureLoader:PigmentLoader,SRGBColorSpace:T.SRGBColorSpace,RepeatWrapping:T.RepeatWrapping},Math.min(4,renderer.capabilities.getMaxAnisotropy())),
   checked(new URL('lights.json',content)).then(r=>r.json())
  ]);
  if(index.version!==1)throw Error('Unknown town surface index');
@@ -38,7 +47,6 @@ export async function openTownSurfaces(T,content,checked,renderer,extraContent=[
  let groundingMeshes=0;
  async function mountSmithyGrounding(scene,assets,meta,camera){
   const g=await checked(new URL('smithy-grounding.json',assets)).then(r=>r.json());
-  const digest=townSourceDigest;
   if(g.version!==1||g.townIdentity!==(meta.sourceTownIdentity??meta.identity)||g.sourceSha256!==digest||JSON.stringify(g.building)!==JSON.stringify(meta.building)||!Number.isInteger(g.boxes)||g.boxes<0||g.boxes>11||!Array.isArray(g.meshes))throw Error('Smithy grounding registration');
   if(g.meshes.reduce((n,m)=>n+m.indices.length/3,0)!==g.boxes*12)throw Error('Smithy grounding triangle count');
   grounding=new T.Group();grounding.name='original-smithy-grounding';

@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 export function composeProductRegion(base,out){
  const scene=readFileSync(new URL('region/outer-scene.txt',base),'utf8');
  const meta=JSON.parse(readFileSync(new URL('region/outer-scene.json',base),'utf8'));
- assert(scene.startsWith('SBSCENE14 '+meta.identity+' '),'outer region header/identity mismatch');
+ assert(scene.startsWith('SBSCENE16 '+meta.identity+' '),'outer region header/identity mismatch');
  assert(!scene.includes('\nSBENCOUNTER'),'product region must not contain an encounter');
  const {encounter,...productMeta}=meta;
  mkdirSync(out,{recursive:true});

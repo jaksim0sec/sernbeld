@@ -1,38 +1,6 @@
 import {createTrainingDefinitions} from './src/entities/character/training-weapons.js';
 import {createSerneldItems} from './src/core/serneld-content.js';
-import {createTownV14Layout,TOWN_V14_LAYOUT,TOWN_V14_YAW,townProject} from './src/world/town-v14.js';
-
-// The packer inserts the original class here with its layout and terrain dependencies.
-export function sourceMap(canvas,meta,heights,mask,host,player,onClose){
- const GRID_N=meta.nx,CFG={cell:meta.cell/1000,seaLevel:0},HALF=-meta.origin[0]/1000;
- const World={mask,surfaceProvider:{waterLevel:host.water}};
- function sampleClamped(x,z){
-  const u=Math.max(0,Math.min(GRID_N-1,(x+HALF)/CFG.cell));
-  const v=Math.max(0,Math.min(GRID_N-1,(z+HALF)/CFG.cell));
-  const i=Math.min(GRID_N-2,Math.floor(u)),j=Math.min(GRID_N-2,Math.floor(v));
-  const a=u-i,b=v-j,k=j*GRID_N+i,h=heights;
-  return (a+b<=1?h[k]+a*(h[k+1]-h[k])+b*(h[k+GRID_N]-h[k]):
-   h[k+GRID_N+1]+(1-a)*(h[k+GRID_N]-h[k+GRID_N+1])+(1-b)*(h[k+1]-h[k+GRID_N+1]))/1000;
- }
- // SOURCE_MINIMAP
- const region={name:'세른벨드',townV14:createTownV14Layout()};
- const map=new Minimap(canvas,region);
- if(!player)return {map,fullMap:null};
- // Use the same terrain and town geometry as the minimap. Other source overlays
- // and authoritative waypoint discovery/travel are not connected yet.
- World.kaelPaths=region.townV14.streets.map(s=>({pts:s.worldPts,width:s.w}));
- const BUILDINGS=map.townBuildings,TERRACES=[],SKYLINE_BUILDINGS=[],PIERS=[];
- // SOURCE_WORLD_MAP
- const fullMap=new WorldMapPanel({player,region,onClose,onTravel:()=>{}});
- fullMap.discovered=()=>[];
- fullMap.refreshList=()=>{
-  fullMap.els.count.textContent='발견 기능 미연결';
-  fullMap.els.list.textContent='웨이포인트 발견 기능은 아직 이식되지 않았어.';
- };
- fullMap.els.travel.hidden=true;
- fullMap.root.querySelector('.world-map-aside-footer').textContent='실제 지역 지형과 마을 도로를 표시해. 웨이포인트 발견과 빠른 이동은 아직 연결되지 않았어.';
- return {map,fullMap};
-}
+import {sourceMap} from './render/map.mjs';
 
 const items={...createTrainingDefinitions(),...createSerneldItems()};
 
@@ -93,7 +61,7 @@ export function mountRegionHud({townData,regionTerrain,presentation,host,assets,
  const {map,fullMap}=sourceMap(el('miniMap'),townData,regionTerrain.heights,presentation.mapMask,host,product?player:null,releaseInput);
  const toggleMap=()=>{if(fullMap.isOpen())fullMap.close();else{releaseInput();fullMap.open();}};
  const routes=[null,...townData.economy.nodes.slice(0,1).map(n=>({...n,name:townData.economy.items[n.item-1].name})),
-  ...['starter-vendor-01','starter-smith-01'].map(id=>townData.targets.find(t=>t.identity===id))];
+  ...[townData.economy.vendor,townData.economy.smith].map(id=>townData.targets.find(t=>t.id===id))];
  let route=0;
  if(product)el('hudMapOpen').onclick=toggleMap;
  else el('route-map').onclick=()=>{route=(route+1)%routes.length;map.lastDraw=-Infinity;};

@@ -192,7 +192,7 @@ bool Session::validate_source_scheduler(bool imported)const{
  const auto& w=*source_scheduler_;
  if(w.world_tick>source_game_minute()||w.next_serial<1||w.next_serial>source_safe||w.seed>source_safe||w.jobs.size()>256||
     (!w.region_present&&!w.signals.empty())||(imported&&w.world_tick!=source_game_minute()))return false;
- for(const auto& [k,v]:w.signals)if((k!="serneld_road_safe"&&k!="serneld_raid")||v>1)return false;
+ for(const auto& [k,v]:w.signals)if((k!=scene_.economy.policy.safe&&k!=scene_.economy.policy.blocked)||v>1)return false;
  std::set<std::string> keys;
  auto point_near=[](const auto& p,const auto& mm){return std::hypot(std::hypot(p[0]-mm[0]/1000.,p[1]-mm[1]/1000.),p[2]-mm[2]/1000.)<=.02;};
  for(const auto& [id,j]:w.jobs){
@@ -206,8 +206,8 @@ bool Session::validate_source_scheduler(bool imported)const{
   for(double x:j.point)if(!std::isfinite(x)||std::abs(x)>scene_.horizontal_limit_mm()/1000.+1000)return false;
   for(const auto& [name,value]:j.extra_needs){
    if(!std::isfinite(value)||value<0||value>100)return false;
-   if(name=="starter_kitchen_supply"){if(t->identity!="starter-cook-01")return false;}
-   else if((name!="starter_mugwort_supply"&&name!="serneld_memorial")||id!=scene_.economy.vendor)return false;
+   if(name==scene_.economy.policy.supply_need){if(id!=scene_.economy.policy.cook)return false;}
+   else if((name!=scene_.economy.policy.vendor_need&&name!=scene_.economy.policy.memorial)||id!=scene_.economy.vendor)return false;
   }
   if(j.last_key.empty()){
    if(!j.last_action.empty()||!j.last_reason.empty()||j.last_tick||j.last_ok||j.backoff)return false;
@@ -238,7 +238,7 @@ bool Session::validate_source_scheduler(bool imported)const{
   };
   if(j.kind==7){
    const auto& joint=scene_.source_joint;uint64_t peer_serial;
-   if(!joint.assistant||id!=joint.assistant||j.peer_worker!=joint.carpenter||j.action!="starter_joint_carpentry"||j.place!="assist_carpenter"||
+   if(!joint.assistant||id!=joint.assistant||j.peer_worker!=joint.carpenter||j.action!=scene_.economy.policy.cooperate||j.place!=scene_.economy.policy.assistant||
       !source_npc_job_id(j.peer_job,peer_serial)||peer_serial>=w.next_serial||j.peer_job==j.key||!duration_ok(8)||joint.route.empty()||
       !point_near(j.point,joint.route.back())||!j.recipe_or_policy.empty()||!j.input.empty()||!j.expected.empty()||j.merchant||j.price||j.produce_seed||
       ledger_.source_lot_reservations().count(j.key)||!w.jobs.count(j.peer_worker))return false;
@@ -248,8 +248,8 @@ bool Session::validate_source_scheduler(bool imported)const{
   }
   if(j.kind==6){
    const auto& q=*j.offer_update;
-   const bool restock=id==scene_.economy.vendor&&j.action=="starter_restock_mugwort"&&j.place=="market"&&q.policy=="starter:restock_mugwort"&&q.item==1;
-   const bool listing=id==scene_.economy.worker&&j.action=="starter_goods_list"&&j.place=="alchemy"&&q.policy=="starter:occupation_offer"&&q.item==3;
+   const bool restock=id==scene_.economy.vendor&&j.action==scene_.economy.policy.restock&&j.place==scene_.economy.policy.market&&q.policy==scene_.economy.policy.restock_policy&&q.item==scene_.economy.primary_input;
+   const bool listing=id==scene_.economy.worker&&j.action==scene_.economy.policy.list_goods&&j.place==scene_.economy.place(scene_.economy.primary_output)&&q.policy==scene_.economy.policy.offer_policy&&q.item==scene_.economy.primary_output;
    if((!restock&&!listing)||q.actor!=id||q.key!=j.key||(!j.remaining&&q.tick!=j.due)||
       (j.remaining&&q.tick!=j.paused_at+j.remaining)||!duration_ok(restock?2:1)||
       !j.recipe_or_policy.empty()||!j.input.empty()||!j.expected.empty()||j.merchant||j.price||j.produce_seed||
@@ -269,8 +269,8 @@ bool Session::validate_source_scheduler(bool imported)const{
   }
   if(j.kind==3||j.kind==4){
    const bool carpenter=scene_.source_joint.carpenter&&id==scene_.source_joint.carpenter;
-   if((id!=scene_.economy.vendor&&!carpenter)||j.action!=(j.kind==3?(carpenter?"starter_work_craft":"starter_work_trade"):"starter_rest")||
-      j.place!=(carpenter?"carpenter":"market")||!duration_ok(j.kind==3?25:20)||
+   if((id!=scene_.economy.vendor&&!carpenter)||j.action!=(j.kind==3?(carpenter?scene_.economy.policy.craft:scene_.economy.policy.trade):scene_.economy.policy.rest)||
+      j.place!=(carpenter?scene_.economy.policy.partner:scene_.economy.policy.market)||!duration_ok(j.kind==3?25:20)||
       !j.recipe_or_policy.empty()||!j.input.empty()||!j.expected.empty()||j.merchant||j.price||j.produce_seed||
       !point_near(j.point,std::array<int32_t,3>{t->x,t->y,t->z}))return false;
    continue;
@@ -282,14 +282,14 @@ bool Session::validate_source_scheduler(bool imported)const{
      j.expected.front()!='{'||j.expected.back()!='}'||j.produce_seed>source_safe)return false;
   if(j.kind==1){
    const auto* recipe=scene_.economy.recipe(plan->output);const auto* place=scene_.economy.place(plan->output);
-   if(!recipe||!place||j.recipe_or_policy!=recipe||j.place!=place||j.action!=(plan->output==6?"starter_kitchen_prepare":"starter_craft_produce")||
+   if(!recipe||!place||j.recipe_or_policy!=recipe||j.place!=place||j.action!=(plan->actor==scene_.economy.policy.cook?scene_.economy.policy.cook_action:scene_.economy.policy.produce)||
       !duration_ok(12)||j.merchant||j.price||!point_near(j.point,plan->route.front())||(j.remaining&&id!=scene_.economy.worker))return false;
   }else{
    // The original alchemist's exact authored pickup slot is represented
    // by the source-compiled native craft route. Other market variants
    // require their own authored anchor mapping before admission.
-   if(id!=scene_.economy.worker||j.merchant!=scene_.economy.vendor||j.action!="starter_craft_supply"||
-      j.place!="craft_market_1"||j.recipe_or_policy!="starter:occupation_purchase"||j.due-j.start!=1||
+   if(id!=scene_.economy.worker||j.merchant!=scene_.economy.vendor||j.action!=scene_.economy.policy.purchase||
+      j.place!=scene_.economy.policy.pickup||j.recipe_or_policy!=scene_.economy.policy.purchase_policy||j.due-j.start!=1||
       j.price!=plan->price||j.produce_seed||!point_near(j.point,plan->route.back()))return false;
    const auto peer=w.jobs.find(j.merchant);if(peer==w.jobs.end()||peer->second.kind!=3)return false;
   }

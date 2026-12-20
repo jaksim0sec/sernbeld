@@ -1,3 +1,4 @@
+import {equipmentModels} from '../../platform/web/render/equipment.mjs';
 // Build-time adapter of the canonical Studio, not a second character authoring source.
 // Export original indexed geometry, coverage, palette influences and sampled
 // bone transforms; Android performs actual GPU skinning, not vertex-frame playback.
@@ -23,7 +24,7 @@ const {T,Loader}=new Function(readFileSync(new URL('src/vendor/three-gltf.part.j
 const [source,lod]=await Promise.all([loadStudioSource(),loadStudioLod()]);
 assert(source.garmentBakes&&lod,'Canonical garment/LOD sidecars required');source.lod=lod;
 const factory=createStudioGeometry(source);
-const thrust=sourceThrustPoseFactory(readFileSync(new URL('src/gameplay/gameplay.part.js',root),'utf8'));
+const thrust=sourceThrustPoseFactory();
 const exportActor=(profile,actorScale,dir,filename,identity=null,equipped=false)=>{
 const actor=createStudioModel(T,factory,profile,{clothing:true,scale:actorScale});
 assert.equal(actor.bones.length,47);assert(actor.clothing.getEquipped('top')&&actor.clothing.getEquipped('pants'));
@@ -280,11 +281,7 @@ exportActor(normalizeStudioCharacter(),1,equippedDir,'studio-equipped-preview',n
 // existing Android diagnostic shader consumes source base colours, not textures.
 async function exportEquippedSword(){
  const actor=createStudioModel(T,factory,normalizeStudioCharacter(),{clothing:true,scale:1});
- const game=readFileSync(new URL('src/gameplay/gameplay.part.js',root),'utf8');
- const a=game.indexOf('var COL = { steel:'),b=game.indexOf('const worldAssetMaterials=',a);
- assert(a>=0&&b>a);
- const names=['BufferAttribute','BufferGeometry','Matrix4','Vector3','Quaternion','Euler','CylinderGeometry','ConeGeometry','BoxGeometry','SphereGeometry'];
- const models=new Function(...names,game.slice(a,b)+';return MODELS;')(...names.map(n=>T[n]));
+ const models=equipmentModels(T);
  const def={...createTrainingDefinitions().training_sword,id:'training_sword'};
  const asset=new URL('assets/models/weapons/'+def.asset,root),raw=readFileSync(asset);
  const load=async url=>{

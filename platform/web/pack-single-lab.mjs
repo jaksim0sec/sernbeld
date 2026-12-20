@@ -1,3 +1,4 @@
+import {stageRender} from './stage-render.mjs';
 // A portable evaluation artifact, not a second simulation or a production host.
 import {readFileSync,writeFileSync,mkdirSync,cpSync,copyFileSync,mkdtempSync,rmSync,readdirSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -15,10 +16,9 @@ const asset=p=>copy(resolve(root,p),resolve(stage,p));
 const sha=b=>createHash('sha256').update(b).digest('hex');
 try{
  for(const f of ['preview.mjs','diagnostic-entry.mjs','region-hud.mjs','host.mjs','studio-preview.mjs','source-pose.mjs','traversal-pose.mjs','interior-preview.mjs','town-chunks.mjs','encounter-preview.mjs','world-presentation.mjs','town-surfaces.mjs','region-terrain.mjs','outer-terrain.mjs','triangle-partition.mjs'])copy(resolve(source,f),resolve(stage,f));
- cpSync(resolve(root,'src'),resolve(stage,'src'),{recursive:true});
+ stageRender(root,stage);
  copy(resolve(root,'content/worlds/encounter-player-pose.mjs'),resolve(stage,'encounter-player-pose.mjs'));
  for(const f of ['authority_preview.mjs','authority_preview.wasm'])copy(resolve(build,'authority-wasm',f),resolve(stage,'generated',f));
- copy(resolve(root,'src/vendor/three-gltf.part.js'),resolve(stage,'generated/three-gltf.part.js'));
  for(const f of ['scene.txt','world.glb','scene.json'])copy(resolve(build,'authority-content/lab',f),resolve(stage,'generated/lab',f));
  for(const p of ['assets/models/characters/studio-v1.json.gz','assets/models/characters/studio-v1.lod.json.gz','assets/models/clothing/runtime-bindings-v1.json.gz','assets/models/clothing/pants-v1/pants_male.json.gz','assets/models/clothing/pants-v1/pants_female.json.gz'])asset(p);
  for(const sex of ['male','female']){
@@ -43,12 +43,6 @@ try{
    let js=readFileSync(args.path,'utf8');
    // Keep each module's original relative asset references after bundling.
    js=js.replace(/\bimport\.meta\.url\b/g,JSON.stringify(origin+p));
-   if(p==='preview.mjs'){
-    js=js.replace('marker.visible=!studio;', "marker.visible=!studio;const bodyToggle=document.createElement('button');bodyToggle.textContent='Body bounds';bodyToggle.onclick=()=>{bodyToggle.dataset.on=bodyToggle.dataset.on==='1'?'0':'1';};document.querySelector('#actions').append(bodyToggle);");
-    js=js.replace('else marker.visible=!view[7];','marker.visible=!view[7]&&(!studio||bodyToggle.dataset.on==="1");');
-    js=js.replace("drawCalls:String(render.info.render.calls)","fps:String(1/Math.max(frameDt,.000001)),drawCalls:String(render.info.render.calls)");
-    js=js.replace("+' | tick '+p[3]+' | '+message","+' | FPS '+Math.round(1/Math.max(frameDt,.000001))+' | tick '+p[3]+' | '+message");
-   }
    return {contents:js,loader:'js',resolveDir:dirname(args.path)};
   });
  }}]});

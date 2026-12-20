@@ -8,11 +8,11 @@ export function composeRegion(base,out){
  const region=read('region/outer-scene.txt'),meta=JSON.parse(read('region/outer-scene.json'));
  const live=read('encounter-pose-live/scene.txt'),actor=JSON.parse(read('encounter-pose-live/scene.json'));
  const offset=live.indexOf('\nSBENCOUNTER1 ');
- assert(offset>=0&&region.startsWith('SBSCENE14 '+meta.identity+' '));
+ assert(offset>=0&&region.startsWith('SBSCENE16 '+meta.identity+' '));
  const data=live.slice(offset+1);
  assert(data.includes('\nSBPOSELIVE2 ')&&!data.includes('SBPOSEGEAR1'));
  const identity=createHash('sha256').update(region).update(data).digest('hex');
- const scene=region.replace('SBSCENE14 '+meta.identity,'SBSCENE15 '+identity)+
+ const scene=region.replace('SBSCENE16 '+meta.identity,'SBSCENE16 '+identity).replace(' outer 1 1 0\n',' outer 1 1 1\n')+
    '\nSBWORLD1 '+meta.identity+'\n'+data;
  assert(Buffer.byteLength(scene)<=16*1024*1024);
  writeFileSync(new URL('scene.txt',out),scene);

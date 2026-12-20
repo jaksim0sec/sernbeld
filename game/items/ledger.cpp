@@ -324,12 +324,12 @@ bool read_offer_snapshot(std::istream& in,SourceOfferSnapshot& s){
 bool valid_offer_command(const EconomyConfig& c,const SourceOfferCommand& q){
  if(!operation_id(q.key)||q.tick>9007199254740991ULL||!q.actor||q.actor==player_id||
     !valid_offer_snapshot(q.offer)||!q.offer.minimum_present||(q.expected&&!valid_offer_snapshot(*q.expected)))return false;
- if(q.policy=="starter:restock_mugwort"){
-  if(q.actor!=c.vendor||q.item!=1||!q.expected||q.expected->buy<=0||q.offer.buy!=q.expected->buy||
+ if(q.policy==c.policy.restock_policy){
+  if(q.actor!=c.vendor||q.item!=c.primary_input||!q.expected||q.expected->buy<=0||q.offer.buy!=q.expected->buy||
      q.offer.sell!=q.expected->sell||q.offer.minimum!=q.expected->minimum||q.offer.stock.size()<=q.expected->stock.size())return false;
   return std::all_of(q.expected->stock.begin(),q.expected->stock.end(),[&](const auto& id){return std::find(q.offer.stock.begin(),q.offer.stock.end(),id)!=q.offer.stock.end();});
  }
- if(q.policy!="starter:occupation_offer"||q.offer.sell!=-1||q.offer.minimum||q.offer.stock.empty())return false;
+ if(q.policy!=c.policy.offer_policy||q.offer.sell!=-1||q.offer.minimum||q.offer.stock.empty())return false;
  return std::any_of(c.plans.begin(),c.plans.end(),[&](const auto& p){
   return (p.kind==0||p.kind==3)&&p.actor==q.actor&&p.output==q.item&&p.product_price&&int(p.product_price)==q.offer.buy;
  });

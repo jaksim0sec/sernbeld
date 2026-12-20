@@ -108,7 +108,7 @@ const invalidNature=rows.slice();invalidNature[natureIndex]='SBNATURE1 30001';aw
 const malformed=rows.slice();malformed[riverIndex]='SBRIVER1 20001';await assert.rejects(open(malformed.join('\n')),/Invalid authority content/);
 const bad=rows.slice();bad[1]='-1280000 -1280000 2500 1026 1025';
 await assert.rejects(open(bad.join('\n')),/Invalid authority content/);
-await assert.rejects(open(text.replace(/^SBSCENE13/,'SBSCENE12')),/Invalid authority content/);
+await assert.rejects(open(text.replace(/^SBSCENE16/,'SBSCENE12')),/Invalid authority content/);
 console.log('PASS full registered source grid, bounded compatibility and invalid scene/save gates');
 
 // Candidate scene is deliberately not packed into the active Web route until

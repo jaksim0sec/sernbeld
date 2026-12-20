@@ -57,8 +57,7 @@ struct Scene {
     MeshCollision mesh;
     std::int32_t spawn_x=0,spawn_z=6000;
     bool bounded=false;
-    // SBSCENE14 adds the original procedural fallback outside the immutable
-    // SBSCENE13 grid. Legacy limits and content remain unchanged.
+    // Outer worlds extend the immutable grid with procedural terrain.
     bool full_region=false,outer_region=false;
     std::shared_ptr<const outer_source::Source> outer;
     std::int32_t horizontal_limit_mm()const{return outer_region?1500000:full_region?source_grid_position_limit:position_limit;}

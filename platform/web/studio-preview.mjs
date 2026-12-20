@@ -1,4 +1,4 @@
-import {equipmentModels} from './generated/presentation.mjs';
+import {equipmentModels} from './render/equipment.mjs';
 // Reuse the approved browser presentation modules, not a new model or
 // invented motion driver. C++ remains the only position/gameplay authority.
 import {loadStudioSource,loadStudioLod} from './src/entities/character/studio-source.js';

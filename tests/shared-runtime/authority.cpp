@@ -1768,6 +1768,14 @@ int main(int argc,char** argv) {
                     CHECK(saved.find("SBSOURCEACTORS1 ")!=std::string::npos&&saved.find("SBSOURCEWORLD5 ")!=std::string::npos);
                     CHECK(again.restore(saved)&&again.save()==saved);
                     CHECK(again.ledger().wallets()==s.ledger().wallets()&&again.source_scheduler()->jobs.size()==35);
+                    for(unsigned i=0;i<30*60;++i){
+                        CHECK(s.step({player_id,i,0,0,false})==Result::accepted);
+                        CHECK(again.step({player_id,i,0,0,false})==Result::accepted);
+                        CHECK(s.source_scheduler()->world_tick==s.source_game_minute());
+                        if(i==899)CHECK(again.restore(s.save()));
+                    }
+                    CHECK(s.save()==again.save()&&again.restore(s.save()));
+                    CHECK(s.source_scheduler()->jobs.at(town.economy.worker).last_ok);
                     for(unsigned i=0;i<2;++i){
                         CHECK(bool(std::getline(source_json,source)));Session bad(town,42,91);const auto pristine=bad.save();
                         CHECK(!bad.import_source_profile_and_weapons_json(source)&&bad.save()==pristine);
