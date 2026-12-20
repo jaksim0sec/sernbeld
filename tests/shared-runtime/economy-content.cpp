@@ -11,6 +11,7 @@ int main(int argc,char** argv){
  assert(sb::read_scene(in,world));
  const auto& c=world.economy;
  const auto& plan=c.plans.at(1);
+ assert(plan.output==8);
  assert(c.recipe(plan.output)&&std::string(c.recipe(plan.output))=="workshop:binding");
  assert(c.place(plan.output)&&std::string(c.place(plan.output))=="weaving");
  sb::Ledger ledger(c);

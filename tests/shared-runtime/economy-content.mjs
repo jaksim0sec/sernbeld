@@ -17,8 +17,11 @@ for(const plan of e.plans){
 const compile=()=>serializeEconomy(compileEconomy(catalog,targets,schedules,resources)).join('\n')+'\n';
 assert.equal(compile(),scene.slice(start,end));
 const workshop=catalog.plans.find(r=>r.kind===0&&r.peer===catalog.roles.vendor);
+catalog.items.push({id:'test_fiber',name:'Fiber',value:1,vendor:true});
 catalog.items.push({id:'test_binding',name:'Binding',value:9,recipe:'workshop:binding',place:'weaving'});
 catalog.plans.unshift({...workshop,output:'test_binding',productPrice:17});
 writeFileSync(process.argv[2],scene.slice(0,start)+compile()+scene.slice(end));
+delete catalog.items.at(-1).recipe;
+assert.throws(compile,/Missing recipe/);
 catalog.items.push(catalog.items.at(-1));
 assert.throws(compile,/Duplicate item/);

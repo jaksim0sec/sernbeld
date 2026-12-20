@@ -4,6 +4,11 @@ export function compileEconomy(config,targets,schedules,resources){
  const {items,primary,playerSilver,vendorSilver,batch}=config;
  const ids=new Map(items.map(({id},i)=>[id,i+1]));
  assert.equal(ids.size,items.length,'Duplicate item');
+ assert(items.length>0&&items.length<=255,'Invalid catalog size');
+ for(const {id,value} of items){
+  assert(typeof id==='string'&&id.length&&!/\s/.test(id),'Invalid item ID');
+  assert(Number.isInteger(value)&&value>0&&value<=1000,`Invalid value for ${id}`);
+ }
  const item=id=>{assert(ids.has(id),`Unknown item ${id}`);return ids.get(id);};
  const actor=id=>{const target=targets.find(t=>t.identity===id&&t.kind===4);assert(target,`Unknown resident ${id}`);return target.id;};
  const roles=Object.fromEntries(Object.entries(config.roles).map(([key,id])=>[key,actor(id)]));
@@ -12,6 +17,9 @@ export function compileEconomy(config,targets,schedules,resources){
   assert(place&&!/\s/.test(recipe+place));
   return [[i+1,recipe,place]];
  });
+ const outputs=new Set(recipeRows.map(([output])=>output));
+ for(const id of [primary.output,...config.plans.filter(p=>p.kind===0||p.kind===3).map(p=>p.output)])
+  assert(outputs.has(item(id)),`Missing recipe for ${id}`);
  const nodes=resources.map(({identity,type,position},i)=>{
   const index=item(type),yieldData=items[index-1].harvest;
   assert(yieldData,`Missing harvest rule for ${type}`);
