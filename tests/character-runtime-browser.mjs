@@ -108,7 +108,7 @@ try{
    await iframe.getByRole('button',{name:'적용하기',exact:true}).click();
    await page.waitForFunction(()=>!__dev.avatars.isOpen);
    for(let i=0;i<5&&await page.locator('#intro').isVisible();i++)await page.locator('#intro').click();
-   const stats=await page.evaluate(()=>{
+   const stats=await page.evaluate(async()=>{
     const d=__dev,a=d.avatars,T=d.characterTypes;d.renderer.setAnimationLoop(null);
     // Find genuine camera clearance: the previous fixed hillside compressed the boom
     // below one metre and hid the very hands/framing that these captures should verify.
@@ -129,13 +129,19 @@ try{
     d.frame();
     const projectedBody=[0,1.76].map(y=>d.player.pos.clone().add(new T.Vector3(0,y,0)).project(d.camera).toArray());
     const root=a.bodyRoot,before=d.camera.position.toArray(),q=d.camera.quaternion.toArray();
-    const npc=d.folk.list.map(n=>{const ch=d.folk.ensureActor(n);return {id:n.def.id,gender:n.def.gender,body:ch.profile.body,vertices:ch.mesh.geometry.attributes.position.count,features:ch.mesh.userData.studioFeatures.length,eye:ch.profile.eye,eyeParts:ch.mesh.userData.studioFeatures.filter(f=>f.eyeStyle===ch.profile.eye).length,legacyEye:ch.mesh.userData.studioFeatures.some(f=>f.eyeStyle&&!f.eyeStyle.startsWith('reference-')),faceParts:['nose','ear','brow','mouth'].every(part=>ch.mesh.userData.studioFeatures.some(f=>f.feature===part)),values:ch.profile.values};});
+    const npc=d.folk.list.map(n=>{const ch=d.folk.ensureActor(n);return {id:n.def.id,gender:n.def.gender,body:ch.profile.body,vertices:ch.mesh.geometry.attributes.position.count,features:ch.mesh.userData.studioFeatures.length,eye:ch.profile.eye,eyeLayers:ch.mesh.userData.studioFeatures.filter(f=>f.eyeStyle===ch.profile.eye).map(f=>f.eyeLayer),legacyEye:ch.mesh.userData.studioFeatures.some(f=>f.eyeStyle&&!f.eyeStyle.startsWith('reference-')),faceParts:['nose','ear','brow','mouth'].every(part=>ch.mesh.userData.studioFeatures.some(f=>f.feature===part)),values:ch.profile.values};});
+    await d.skills.loadAuthored();
+    d.Save.data.mastery.physicalControl=3;
+    if(!d.inventory.count('training_sword'))d.inventory.add('training_sword',1);
+    d.combat.equip('training_sword','right');
+    for(let i=0;i<60;i++)a.update(1/60,i/60,d.combat);
     const equipped=d.inventory.equipped('right');
-    if(equipped?.definitionId!=='training_sword')throw Error('Default item not equipped in canonical ledger');
+    if(equipped?.definitionId!=='training_sword')throw Error('Sword fixture not equipped in canonical ledger');
     const grip=a.handWeapons.right;
     if(!grip)throw Error('Canonical equipped sword not mounted on character');
     const palm=grip.userData.grip;
-    const handle=new T.Vector3(0,-.08,0).applyMatrix4(grip.matrix);
+    grip.updateMatrix();
+    const handle=new T.Vector3(0,grip.userData.handleY,0).applyMatrix4(grip.matrix);
     const gripError=handle.distanceTo(palm)*a.actor.units;
     // Checking a transform-only handle point used to pass while the fingers
     // visibly missed the shaft. Sample the actual animated digit bones.
@@ -149,19 +155,37 @@ try{
     }
     const thirdGripClearance=gripClearance();
     const tip=()=>grip.localToWorld(new T.Vector3(0,.7,0)).toArray();
-    const idleTip=tip();const bladeRise=idleTip[1]-grip.localToWorld(new T.Vector3(0,-.08,0)).y;
-    d.combat.attack();const swing=d.combat.swing;
+    const idleTip=tip();const bladeRise=idleTip[1]-grip.localToWorld(new T.Vector3(0,grip.userData.handleY,0)).y;
+    // Drive the actual authored motion through the same input and frame path as play.
+    let clock=performance.now();
+    const step=()=>d.frame(clock+=1000/60);
     const poses=[];
-    for(const t of [0,swing.spec.windup*.65,swing.spec.windup,swing.spec.windup+swing.spec.swing*.5,swing.spec.windup+swing.spec.swing,swing.dur*.99]){
-     swing.t=t;d.rig.update(0,d.player);d.combat.view.update(0,swing,false,true);a.update(0,1,d.combat);a.applyThirdCamera(0,d.rig);a.updateTrail(d.combat);
-     poses.push({t,tip:tip(),camera:d.camera.position.toArray(),q:d.camera.quaternion.toArray(),elbow:a.actor.B.forearm_right.getWorldPosition(new T.Vector3()).toArray()});
-    }
-    d.combat.swing=null;
-    a.setThird(false);d.rig.reset(d.player);d.frame();
-    const firstIdle={position:d.camera.position.toArray(),q:d.camera.quaternion.toArray()};
-    const firstGripClearance=gripClearance();
-    d.combat.attack();d.combat.swing.t=d.combat.swing.spec.windup;d.frame();
-    const firstAttack={position:d.camera.position.toArray(),q:d.camera.quaternion.toArray()};
+    const render=d.renderer.render;
+    // Sample simulation and rig transforms without submitting every frame to WebGL.
+    d.renderer.render=()=>{};
+    let firstIdle,firstAttack,firstGripClearance;
+    try{
+     for(let i=0;i<30;i++)step();
+     const origin=d.player.pos.clone();
+     before.splice(0,3,...d.camera.position.toArray());q.splice(0,4,...d.camera.quaternion.toArray());
+     d.input.attackQueued=true;
+     for(let t=0;t<120;t++){
+      step();
+      poses.push({t,tip:tip(),camera:d.camera.position.clone().sub(d.player.pos).add(origin).toArray(),q:d.camera.quaternion.toArray(),elbow:a.actor.B.forearm_right.getWorldPosition(new T.Vector3()).toArray()});
+     }
+     a.setThird(false);d.rig.reset(d.player);
+     for(let i=0;i<30;i++)step();
+     firstIdle={position:d.camera.position.toArray(),q:d.camera.quaternion.toArray()};
+     firstGripClearance=gripClearance();
+     d.input.attackQueued=true;
+     let peak=-1;
+     for(let i=0;i<120;i++){
+      step();
+      const rotation=d.camera.quaternion.angleTo(new T.Quaternion(...firstIdle.q));
+      if(rotation>peak){peak=rotation;firstAttack={position:d.camera.position.toArray(),q:d.camera.quaternion.toArray()};}
+     }
+    }finally{d.renderer.render=render;}
+    step();
     const firstArmOnly=a.actor.mesh.material.uniforms.uFirst.value===1&&Object.values(d.combat.view.hands).every(h=>!h.g.visible);
     function visibleArmVertices(){
      const mesh=a.actor.mesh,g=mesh.geometry;let count=0;d.camera.updateMatrixWorld(true);mesh.updateWorldMatrix(true,false);
@@ -172,10 +196,11 @@ try{
      }
      return count;
     }
-    d.combat.swing=null;d.rig.reset(d.player);d.frame();
+    d.combat.swing=null;d.rig.reset(d.player);step();
     const visibleArms=visibleArmVertices();
     const wrist=a.actor.B.hand_right.getWorldPosition(new T.Vector3()).project(d.camera).toArray();
-    d.combat.swing=null;a.setThird(true);d.frame();
+    d.combat.swing=null;a.setThird(true);step();
+    await new Promise(resolve=>setTimeout(resolve,Math.max(0,clock-performance.now())));
     return{comparison:undefined,npc,profile:a.profile,created:d.Save.data.characterCreated,before,q,projectedBody,visibleArms,wrist,poses,idleTip,bladeRise,gripError,thirdGripClearance,firstGripClearance,firstIdle,firstAttack,firstArmOnly,rootPosition:root.position.toArray(),playerPosition:d.player.pos.toArray(),calls:d.renderer.info.render.calls};
    });
    await writeFile(`${root}/${label}-metrics.json`,JSON.stringify({...stats,comparison,errors},null,2));
@@ -183,7 +208,7 @@ try{
    // The approved Kael population was doubled from 25 to 50; verify count and geometry independently.
    assert.equal(stats.npc.length,50,'Kael must retain its 50 registered residents');
    assert.equal(new Set(stats.npc.map(n=>n.id)).size,stats.npc.length,'NPC IDs must be unique');
-   const invalidNpcGeometry=stats.npc.filter(n=>!(n.body===n.gender&&n.eye.startsWith('reference-')&&n.eyeParts===2&&!n.legacyEye&&n.faceParts&&n.vertices>20000&&n.vertices<120000));
+   const invalidNpcGeometry=stats.npc.filter(n=>!(n.body===n.gender&&n.eye.startsWith('reference-')&&['sclera','lid','iris','highlight','crease'].every(layer=>n.eyeLayers.includes(layer))&&!n.legacyEye&&n.faceParts&&n.vertices>20000&&n.vertices<120000));
    assert.deepEqual(invalidNpcGeometry.map(({id,gender,body,features,vertices})=>({id,gender,body,features,vertices})),[],'NPCs must use optimized studio body/face');
    assert(stats.gripError<.0001,'Sword handle misses actual palm: '+stats.gripError);
    for(const [mode,d] of Object.entries({third:stats.thirdGripClearance,first:stats.firstGripClearance})){
@@ -191,7 +216,9 @@ try{
     assert(d.middle>.008&&d.middle<.027,'Fingers miss sword handle ('+mode+'): '+JSON.stringify(d));
    }
    assert(stats.bladeRise>.3,'The sword points into the wrist instead of away from the grip: '+stats.bladeRise);
-   assert.deepEqual(stats.rootPosition,stats.playerPosition,'Player body is not attached to the physics actor');
+   // Foot support shifts only the rendered height on this flat capture surface.
+   assert.deepEqual([stats.rootPosition[0],stats.rootPosition[2]],[stats.playerPosition[0],stats.playerPosition[2]],'Body detached horizontally');
+   assert(Math.abs(stats.rootPosition[1]-stats.playerPosition[1])<.04,'Unexpected vertical separation on flat ground');
    const distance=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
    assert(stats.poses.some(p=>distance(p.tip,stats.idleTip)>.4),'Sword never made a real sweep: '+JSON.stringify({idleTip:stats.idleTip,poses:stats.poses.map(p=>({t:p.t,tip:p.tip,elbow:p.elbow}))}));
    assert(stats.poses.every(p=>distance(p.camera,stats.before)<.003&&distance(p.q,stats.q)<.00001),'3P camera follows attack recoil');

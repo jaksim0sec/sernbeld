@@ -31,7 +31,7 @@ const pinned={
  'core/combat-actions.js':'119acbbf09a1dc191bc5a05dc1e1d6eab65381f8',
  'core/combat-resolver.js':'2195215f979f19985846dfc151be3c29ee94f6cb',
  'entities/character/training-weapons.js':'a1c0295e9c591307f1a7ab56a210711612f7d340',
- 'gameplay/gameplay.part.js':'c6ec0cc95b2a69e04acb079e612b96a8b9e61037'
+ 'gameplay/gameplay.part.js':'cecb6c0f3b34938e1bb9c07e5ca056795eabd3f0'
 };
 for(const [path,sha] of Object.entries(pinned)){
  const b=readFileSync(new URL('../../src/'+path,import.meta.url));

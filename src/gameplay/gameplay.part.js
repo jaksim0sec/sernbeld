@@ -2130,8 +2130,8 @@ var FADE = 16;
 // Graphics settings never alter interaction reach, collision, or game time.
 var GRAPHICS = Object.freeze({
   high: Object.freeze({dpr:CFG.dprMax, floor:IS_MOBILE ? .85 : 1, terrainSplit:.85, terrainCache:140, trees:1, grass:1, rocks:1, npcRange:105, npcDetail:1, shadowScale:1, shadowMs:IS_MOBILE ? 32 : 0}),
-  medium: Object.freeze({dpr:IS_MOBILE ? 1.25 : 1.5, floor:.75, terrainSplit:.76, terrainCache:120, trees:.86, grass:.85, rocks:.88, npcRange:100, npcDetail:.86, shadowScale:.5, shadowMs:50}),
-  low: Object.freeze({dpr:1, floor:.65, terrainSplit:.65, terrainCache:100, trees:.70, grass:.70, rocks:.75, npcRange:85, npcDetail:.70, shadowScale:.25, shadowMs:66})
+  medium: Object.freeze({dpr:IS_MOBILE ? 1.25 : 1.5, floor:.75, terrainSplit:.76, terrainCache:120, trees:.86, grass:.85, rocks:.88, npcRange:100, npcDetail:.86, shadowScale:.5, shadowMs:0}),
+  low: Object.freeze({dpr:1, floor:.65, terrainSplit:.65, terrainCache:100, trees:.70, grass:.70, rocks:.75, npcRange:85, npcDetail:.70, shadowScale:.25, shadowMs:0})
 });
 function graphicsKey(value) {
   return Object.hasOwn(GRAPHICS, value) ? value : IS_MOBILE ? "medium" : "high";
@@ -6717,7 +6717,7 @@ var Townsfolk = class {
       n.ch.residentSocial={mode:speakingToPlayer||speaker===n.def.id?"speaker":groupId&&n.social?.arrived?"listener":"idle",seed:n.poseOffset??0};
       n.ch.residentActivity=managed?n.managedActivity:null;
       n.ch.residentWorkContact=workContact&&Math.hypot(n.x-workContact.position[0],n.z-workContact.position[1])<.04&&Math.abs(Math.atan2(Math.sin(n.yaw-workContact.facing),Math.cos(n.yaw-workContact.facing)))<.12?workContact:null;
-      const interval = n.talkT > 0 || d < 4 ? 0 : d < 12 ? 1/30 : d < 28 ? 1/20 : 1/10;
+      const interval = n.talkT > 0 || d < 12 ? 0 : d < 28 ? 1/20 : 1/10;
       n.poseAge = (n.poseAge ?? interval * n.poseOffset) + dt;
       if (n.poseAge >= interval) {
         n.ch.animate(Math.min(.12, n.poseAge), t);
@@ -7582,8 +7582,13 @@ function updatePlayerPresentation(dt,t,player,combat,avatars,rig,worldRay=maktwo
  follow.update(dt,player,token,target,manual,enabled);
  player.manualLookThisFrame=false;
  rig.update(dt,player,worldRay,avatars.mode==='third');
- if(player.mode==='walk'&&avatars.mode==='first'&&!player.traversal)
-  maktwoAttackCamera(rig.cam,combat.swing,rig.motion,worldRay);
+ if(player.mode==='walk'&&avatars.mode==='first'&&!player.traversal){
+  if(authored){
+   // The authored controller owns the action clock; never stack legacy recoil.
+   const phase=clamp2(authored.elapsed/.32,0,1);
+   rig.cam.rotation.x=clamp2(rig.cam.rotation.x+.04*Math.sin(Math.PI*phase)*rig.motion,-1.55,1.55);
+  }else maktwoAttackCamera(rig.cam,combat.swing,rig.motion,worldRay);
+ }
  avatars.update(dt,t,combat,true);
  // Sample after animation/pose blending, before any camera visibility fallback.
  follow.poseToken=enabled?token:null;

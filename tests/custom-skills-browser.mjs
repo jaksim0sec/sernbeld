@@ -64,7 +64,8 @@ try {
     const wrap=(object,method,label,observe)=>{
       const original=object[method];patches.push([object,method,original]);
       object[method]=function(...args){
-        order.push(label);const result=original.apply(this,args);observe?.(result,args);return result;
+        if(label!=='render'||args[0]===d.scene)order.push(label);
+        const result=original.apply(this,args);observe?.(result,args);return result;
       };
     };
     const previous={view:settings.view,yaw:p.yaw,pitch:p.pitch,heading:p.heading};

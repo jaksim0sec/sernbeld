@@ -52,7 +52,7 @@ const pinnedText=(path,sha)=>{
  assert.equal(createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex'),sha,'source baseline changed: '+path);
  return bytes.toString('utf8');
 };
-const gameplay=pinnedText('src/gameplay/gameplay.part.js','c6ec0cc95b2a69e04acb079e612b96a8b9e61037');
+const gameplay=pinnedText('src/gameplay/gameplay.part.js','cecb6c0f3b34938e1bb9c07e5ca056795eabd3f0');
 const reaction=pinnedText('src/entities/character/combat-reaction.js','4f81dd638bbbe3b979d80be7510c3d7f8877def5');
 const start=gameplay.indexOf('var Combat = class {'),end=gameplay.indexOf('\nvar hud = new Hud();',start);
 assert(start>=0&&end>start);
