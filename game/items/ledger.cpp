@@ -206,22 +206,36 @@ bool Ledger::validate_source_reserved_receipts()const{
  return true;
 }
 namespace {
-const char* source_recipe(unsigned output){
- switch(output){
- case 3:return "starter:craft:starter_dried_mugwort";
- case 4:return "starter:craft:starter_grip_wrap";
- case 5:return "starter:craft:starter_dried_wave_cap";
- case 6:return "starter:mushroom_stew";
- default:return nullptr;
+const EconomyConfig::RecipeFact* find_recipe(const EconomyConfig& c,unsigned output){
+ // legacy scenes without SBRECIPE1
+ static const EconomyConfig::RecipeFact legacy[]={
+  {3,"starter:craft:starter_dried_mugwort","alchemy"},
+  {4,"starter:craft:starter_grip_wrap","work_workshop_07"},
+  {5,"starter:craft:starter_dried_wave_cap","work_stall_04"},
+  {6,"starter:mushroom_stew","restaurant"}
+ };
+ if(c.recipes.empty()){
+  for(const auto& row:legacy)if(row.output==output)return &row;
+ }else{
+  for(const auto& row:c.recipes)if(row.output==output)return &row;
  }
+ return nullptr;
 }
+}
+const char* EconomyConfig::recipe(unsigned output)const{
+ const auto* row=find_recipe(*this,output);
+ return row?row->recipe.c_str():nullptr;
+}
+const char* EconomyConfig::place(unsigned output)const{
+ const auto* row=find_recipe(*this,output);
+ return row?row->place.c_str():nullptr;
 }
 bool Ledger::validate_source_production_history(const EconomyConfig& c,std::map<Id,uint64_t>& counts)const{
  if(!source_lot_mode_)return source_production_summary_.empty()&&source_production_receipts_.empty()&&!pruned_smith_receipts();
  constexpr uint64_t safe=9007199254740991ULL;
  auto recipe_plan=[&](Id actor,const std::string& recipe,unsigned output){
   return std::any_of(c.plans.begin(),c.plans.end(),[&](const auto& p){
-   const auto* name=source_recipe(p.output);
+   const auto* name=c.recipe(p.output);
    return (p.kind==0||p.kind==3)&&p.actor==actor&&name&&recipe==name&&(!output||output==p.output);
   });
  };
@@ -256,7 +270,7 @@ bool Ledger::commit_source_produce(const EconomyConfig& c,uint64_t now,const Sou
     std::any_of(source_lot_receipts_.begin(),source_lot_receipts_.end(),[&](const auto& r){return r.key==q.key;})||
     std::any_of(source_reserved_receipts_.begin(),source_reserved_receipts_.end(),[&](const auto& r){return r.command.key==q.key;}))return false;
  const auto plan=std::find_if(c.plans.begin(),c.plans.end(),[&](const auto& p){
-  const auto* recipe=source_recipe(p.output);
+  const auto* recipe=c.recipe(p.output);
   return p.actor==q.actor&&(p.kind==0||p.kind==3)&&recipe&&q.recipe==recipe;
  });
  if(plan==c.plans.end()||quantity(q.actor,plan->output))return false;

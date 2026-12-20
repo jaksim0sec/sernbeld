@@ -357,11 +357,14 @@ bool Session::reserve_source_production(SourceNpcJob& j,const std::string& key,u
   <<(ledger_.source_lot_storage(selected->id)?"storage":"inventory")<<"\"},\"ownerId\":\""<<owner
   <<"\"},\"record\":{\"definitionId\":\"roadside_mugwort\",\"id\":\""<<input<<"\",\"quality\":"<<selected->quality
   <<",\"quantity\":"<<selected->quantity<<",\"recordType\":\"lot\"}}";
+ const auto* place=scene_.economy.place(3);
+ const auto* recipe=scene_.economy.recipe(3);
+ if(!place||!recipe)return false;
  SourceLotReservation lock;lock.key=key;lock.actor=j.actor;lock.clock.origin_minute=source_clock_->origin;
  lock.clock.phase=source_clock_->phase;lock.clock.expiry_minute=due;lock.clock.expected={e.str()};
  lock.allocations.push_back({selected->id,1,0,0});
  if(!ledger_.import_source_lot_reservation(std::move(lock)))return false;
- j.kind=1;j.key=key;j.action="starter_craft_produce";j.place="alchemy";j.recipe_or_policy="starter:craft:starter_dried_mugwort";
+ j.kind=1;j.key=key;j.action="starter_craft_produce";j.place=place;j.recipe_or_policy=recipe;
  j.input=input;j.expected=e.str();j.produce_seed=at;j.merchant=0;j.price=0;j.due=due;
  return true;
 }

@@ -25,6 +25,10 @@ struct ProductionPlan {
  std::vector<uint64_t> distance;
 };
 struct EconomyConfig {
+ struct RecipeFact {unsigned output=0;std::string recipe,place;};
+ std::vector<RecipeFact> recipes;
+ const char* recipe(unsigned output)const;
+ const char* place(unsigned output)const;
  Id vendor=0,worker=0,reward_owner=0;unsigned player_silver=0,vendor_silver=0,worker_silver=0;
  std::array<unsigned,8> value{};unsigned product_price=0;
  std::vector<ProductionPlan> plans;

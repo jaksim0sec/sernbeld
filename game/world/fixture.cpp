@@ -207,6 +207,25 @@ bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
             }
             in>>std::ws;
             if(!in.eof()){
+                const auto pos=in.tellg();std::string tag;
+                if(!(in>>tag))return fail(__LINE__);
+                if(tag=="SBRECIPE1"){
+                    unsigned rows=0;
+                    if(!(in>>rows)||!rows||rows>64)return fail(__LINE__);
+                    std::array<bool,9> seen{};
+                    for(unsigned i=0;i<rows;++i){
+                        EconomyConfig::RecipeFact row;
+                        if(!(in>>row.output>>row.recipe>>row.place)||!row.output||row.output>=seen.size()||
+                           seen[row.output]||row.recipe.empty()||row.place.empty())return fail(__LINE__);
+                        seen[row.output]=true;
+                        c.recipes.push_back(std::move(row));
+                    }
+                }else{
+                    in.clear();in.seekg(pos);
+                }
+            }
+            in>>std::ws;
+            if(!in.eof()){
                 const auto pos=in.tellg();std::string extension;
                 if(!(in>>extension))return fail(__LINE__);
                 if(extension=="SBJOINT1"){

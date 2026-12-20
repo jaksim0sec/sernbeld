@@ -185,12 +185,6 @@ bool source_npc_job_id(const std::string& key,uint64_t& n){
  n=0;for(size_t i=7;i<key.size();++i){const char c=key[i];if(c<'0'||c>'9'||n>(source_safe-unsigned(c-'0'))/10)return false;n=n*10+unsigned(c-'0');}
  return n>0;
 }
-const char* source_local_recipe(unsigned item){
- switch(item){case 3:return "starter:craft:starter_dried_mugwort";case 4:return "starter:craft:starter_grip_wrap";case 5:return "starter:craft:starter_dried_wave_cap";case 6:return "starter:mushroom_stew";default:return nullptr;}
-}
-const char* source_local_place(unsigned item){
- switch(item){case 3:return "alchemy";case 4:return "work_workshop_07";case 5:return "work_stall_04";case 6:return "restaurant";default:return nullptr;}
-}
 }
 bool Session::validate_source_scheduler(bool imported)const{
  if(!source_scheduler_)return true;
@@ -287,7 +281,7 @@ bool Session::validate_source_scheduler(bool imported)const{
   if(plan==scene_.economy.plans.end()||plan->route.empty()||!valid_source_item_id(j.input)||j.expected.empty()||j.expected.size()>4096||
      j.expected.front()!='{'||j.expected.back()!='}'||j.produce_seed>source_safe)return false;
   if(j.kind==1){
-   const auto* recipe=source_local_recipe(plan->output);const auto* place=source_local_place(plan->output);
+   const auto* recipe=scene_.economy.recipe(plan->output);const auto* place=scene_.economy.place(plan->output);
    if(!recipe||!place||j.recipe_or_policy!=recipe||j.place!=place||j.action!=(plan->output==6?"starter_kitchen_prepare":"starter_craft_produce")||
       !duration_ok(12)||j.merchant||j.price||!point_near(j.point,plan->route.front())||(j.remaining&&id!=scene_.economy.worker))return false;
   }else{

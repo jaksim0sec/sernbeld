@@ -235,6 +235,18 @@ if(town){
  const actor=id=>{const t=targets.find(t=>t.identity===id);assert(t,id);return t.id;};
  const farmer=actor('starter-farmer-01'),cook=actor('starter-cook-01'),herbalist=actor('starter-herbalist-01'),carrier=actor('starter-worker-farm-05'),r=schedules.economyRoutes;
  assert(/const batch=2;/.test(source),'Original herb cargo capacity changed');
+ const recipeRows=['starter-alchemy-01','starter-worker-workshop-07','starter-worker-stall-04'].map(id=>{
+  const job=STARTER_CRAFT_JOBS.find(c=>c.id===id);
+  assert(job, `Missing craft job ${id}`);
+  return [items.indexOf(job.output)+1,'starter:craft:'+job.output,job.place];
+ });
+ recipeRows.push([items.indexOf('starter_mushroom_stew')+1,'starter:mushroom_stew','restaurant']);
+ assert.deepEqual(recipeRows,[
+  [3,'starter:craft:starter_dried_mugwort','alchemy'],
+  [4,'starter:craft:starter_grip_wrap','work_workshop_07'],
+  [5,'starter:craft:starter_dried_wave_cap','work_stall_04'],
+  [6,'starter:mushroom_stew','restaurant']
+ ]);
  const plans=[];
  const plan=(a,peer,node,kind,input,output,price,capital,productPrice,workSeconds,route)=>({actor:a,peer,node,kind,input,output,price,capital,productPrice,workTicks:workSeconds*60,route});
  for(const id of ['starter-worker-workshop-07','starter-worker-stall-04']){
@@ -251,7 +263,7 @@ if(town){
  for(const n of nodes.filter(n=>n.item===2))plans.push(plan(farmer,0,n.id,1,0,2,0,0,farmPrice,1,r[n.identity]));
  plans.push(plan(cook,0,0,3,2,6,0,0,mealPrice,12,r.cookWork));
  plans.push(plan(cook,farmer,0,0,2,6,farmPrice,0,mealPrice,12,r.cookPurchase));
- economy={items:items.map(id=>({id,name:defs[id].name,value:defs[id].value})),vendor,worker,farmer,cook,herbalist,carrier,playerSilver:silver,vendorSilver:100,workerSilver:defs[items[0]].value*2,productPrice:recipe.price,nodes,route:schedules.craftRoute,plans};
+ economy={recipeRows,items:items.map(id=>({id,name:defs[id].name,value:defs[id].value})),vendor,worker,farmer,cook,herbalist,carrier,playerSilver:silver,vendorSilver:100,workerSilver:defs[items[0]].value*2,productPrice:recipe.price,nodes,route:schedules.craftRoute,plans};
 }
 doc.buffers[0].byteLength=offset;
 let json=Buffer.from(JSON.stringify(doc));json=Buffer.concat([json,Buffer.alloc((4-json.length%4)%4,32)]);
@@ -267,7 +279,7 @@ if(town)writeFileSync(new URL('smithy-grounding.json',out),JSON.stringify(await 
 // Optional scheduler metadata is derived from the same source geometry;
 // keep the approved geometry/content identity stable for predecessor saves.
 writeFileSync(new URL('scene.json',out),JSON.stringify({...data,identity:id,...(town?{sourceJoint:schedules.sourceJoint}:{})},null,2));
-writeFileSync(new URL('scene.txt',out),[[town?'SBSCENE12':'SBSCENE7',id,glb.length,0].join(' '),[...data.origin,data.cell,nx,nz].join(' '),heights.join(' '),String(water.length),...water.map(w=>w.join(' ')),[...data.spawn,0,1].join(' '),String(faces.length),...faces.map(f=>f.join(' ')),...(town?[String(targets.length),...targets.map(t=>[t.id,t.kind,...t.position,JSON.stringify(t.identity),JSON.stringify(t.name),JSON.stringify(t.title),JSON.stringify(t.line)].join(' ')),String(schedules.length),...schedules.flatMap(s=>[[s.id,s.events.length].join(' '),...s.events.flatMap(e=>[[e.minute,e.mode,e.route.length].join(' '),...e.route.map(p=>p.join(' '))])]),[economy.vendor,economy.worker,economy.playerSilver,economy.vendorSilver,economy.workerSilver,economy.items[0].value,economy.items[1].value,economy.productPrice].join(' '),String(economy.nodes.length),...economy.nodes.map(n=>[n.id,n.item,...n.position,n.min,n.max,n.respawn].join(' ')),String(economy.route.length),...economy.route.map(p=>p.join(' ')),[...economy.items.slice(2).map(i=>i.value),economy.plans.length].join(' '),...economy.plans.flatMap(p=>[[p.actor,p.peer,p.node,p.kind,p.input,p.output,p.price,p.capital,p.productPrice,p.workTicks,p.route.length].join(' '),...p.route.map(q=>q.join(' '))]),['SBJOINT1',schedules.sourceJoint.assistant,schedules.sourceJoint.carpenter,...schedules.sourceJoint.assistantHours,...schedules.sourceJoint.carpenterHours,schedules.sourceJoint.route.length].join(' '),...schedules.sourceJoint.route.map(q=>q.join(' '))]:[])].join('\n')+'\n');
+writeFileSync(new URL('scene.txt',out),[[town?'SBSCENE12':'SBSCENE7',id,glb.length,0].join(' '),[...data.origin,data.cell,nx,nz].join(' '),heights.join(' '),String(water.length),...water.map(w=>w.join(' ')),[...data.spawn,0,1].join(' '),String(faces.length),...faces.map(f=>f.join(' ')),...(town?[String(targets.length),...targets.map(t=>[t.id,t.kind,...t.position,JSON.stringify(t.identity),JSON.stringify(t.name),JSON.stringify(t.title),JSON.stringify(t.line)].join(' ')),String(schedules.length),...schedules.flatMap(s=>[[s.id,s.events.length].join(' '),...s.events.flatMap(e=>[[e.minute,e.mode,e.route.length].join(' '),...e.route.map(p=>p.join(' '))])]),[economy.vendor,economy.worker,economy.playerSilver,economy.vendorSilver,economy.workerSilver,economy.items[0].value,economy.items[1].value,economy.productPrice].join(' '),String(economy.nodes.length),...economy.nodes.map(n=>[n.id,n.item,...n.position,n.min,n.max,n.respawn].join(' ')),String(economy.route.length),...economy.route.map(p=>p.join(' ')),[...economy.items.slice(2).map(i=>i.value),economy.plans.length].join(' '),...economy.plans.flatMap(p=>[[p.actor,p.peer,p.node,p.kind,p.input,p.output,p.price,p.capital,p.productPrice,p.workTicks,p.route.length].join(' '),...p.route.map(q=>q.join(' '))]),'SBRECIPE1 '+economy.recipeRows.length,...economy.recipeRows.map(row=>row.join(' ')),['SBJOINT1',schedules.sourceJoint.assistant,schedules.sourceJoint.carpenter,...schedules.sourceJoint.assistantHours,...schedules.sourceJoint.carpenterHours,schedules.sourceJoint.route.length].join(' '),...schedules.sourceJoint.route.map(q=>q.join(' '))]:[])].join('\n')+'\n');
 // Compare independent production heightfield and committed millimetre tile
 // at the spawn and each walked reference point.
 const reference=[];
