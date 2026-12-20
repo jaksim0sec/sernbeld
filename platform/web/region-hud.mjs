@@ -120,23 +120,26 @@ export function mountRegionHud({townData,regionTerrain,presentation,host,assets,
   player.pos.x=p[0];player.pos.z=p[2];player.yaw=yaw;
   fullMap?.update(performance.now());
   const destination=product?(fullMap.target?{name:fullMap.target.name,position:[fullMap.target.x*1000,0,fullMap.target.z*1000]}:null):routes[route],pos=destination?.position;
-  const x=pos?pos[0]/1000:c[5],z=pos?pos[2]/1000:c[7];
+  const x=pos?pos[0]/1000:(c?.[5]??p[0]),z=pos?pos[2]/1000:(c?.[7]??p[2]);
   const dx=x-p[0],dz=z-p[2],distance=Math.hypot(dx,dz);
-  map.target=product?(destination?{x,z}:null):!destination&&c[10]?null:{x,z};
+  map.target=product||!c?(destination?{x,z}:null):!destination&&c[10]?null:{x,z};
   map.update({pos:{x:p[0],z:p[2]},yaw},performance.now());
   const time=Math.floor(presentation.hour*60);
   el('miniMapTime').textContent=[Math.floor(time/60),time%60].map(n=>String(n).padStart(2,'0')).join(':');
   guide.firstElementChild.style.transform='rotate('+(Math.atan2(dx,-dz)+yaw)+'rad)';
   guide.firstElementChild.style.display=map.target?'inline-block':'none';
-  guide.querySelector('b').textContent=destination?destination.name+' · '+Math.round(distance)+'m':product?'지도 · M':c[10]?'유골 조각 × '+c[10]:(c[3]?'유골 검병':'전리품')+' · '+Math.round(distance)+'m';
-  guide.lastElementChild.textContent=!c[0]?'쓰러짐':product?'':Math.hypot(c[5]-p[0],c[7]-p[2])<25&&c[3]?'체력 '+Math.ceil(c[3])+' / '+c[4]:p[3]<600?'지도 눌러 목적지 변경':'';
-  hp.classList.toggle('full',c[0]>=100);
-  cells.forEach((cell,i)=>cell.style.setProperty('--f',Math.max(0,Math.min(100,c[0]*10-i*100))+'%'));
-  const action=c[13]?collect:!gatherButton.disabled?()=>gatherButton.click():!interaction.disabled?()=>interaction.click():null;
+  guide.querySelector('b').textContent=destination?destination.name+' · '+Math.round(distance)+'m':product||!c?'지도 · M':c[10]?'유골 조각 × '+c[10]:(c[3]?'유골 검병':'전리품')+' · '+Math.round(distance)+'m';
+  guide.lastElementChild.textContent=!c?'':!c[0]?'쓰러짐':product?'':Math.hypot(c[5]-p[0],c[7]-p[2])<25&&c[3]?'체력 '+Math.ceil(c[3])+' / '+c[4]:p[3]<600?'지도 눌러 목적지 변경':'';
+  hp.hidden=!c;
+  if(c){
+   hp.classList.toggle('full',c[0]>=100);
+   cells.forEach((cell,i)=>cell.style.setProperty('--f',Math.max(0,Math.min(100,c[0]*10-i*100))+'%'));
+  }
+  const action=c?.[13]?collect:!gatherButton.disabled?()=>gatherButton.click():!interaction.disabled?()=>interaction.click():null;
   context.hidden=!action;context.onclick=action;
-  if(action)context.textContent='E  '+(c[13]?'유골 조각 줍기':!gatherButton.disabled?'채집':interaction.textContent.replace('Interact · ','대화 · '));
-  if(c[10]&&!looted)notice('유골 조각 × '+c[10]+' 획득');
-  looted=!!c[10];
+  if(action)context.textContent='E  '+(c?.[13]?'유골 조각 줍기':!gatherButton.disabled?'채집':interaction.textContent.replace('Interact · ','대화 · '));
+  if(c?.[10]&&!looted)notice('유골 조각 × '+c?.[10]+' 획득');
+  looted=!!c?.[10];
   if(message!==last){
    last=message;
    const label={Saved:'저장했어',Restored:'불러왔어','No compatible save':'불러올 저장이 없어',Gathered:'채집 완료','Trade complete':'가방을 갱신했어','Trade rejected':'지금은 할 수 없어'}[message];

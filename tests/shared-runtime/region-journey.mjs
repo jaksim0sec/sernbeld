@@ -1,7 +1,7 @@
 // Walk from the unchanged spawn. Keep the same authority and movement inputs
 // through gathering, the source outskirts actor, looting and return.
 import assert from 'node:assert/strict';
-export function journey(h,meta){
+export function journey(h,meta,{combat=true}={}){
  const node=meta.economy.nodes[0],round=v=>v<0?-Math.round(-v):Math.round(v);
  function checkpoint(){
   const save=h.save();assert(h.restore(save));assert.equal(h.save(),save);
@@ -19,7 +19,7 @@ export function journey(h,meta){
   }
   assert.fail('Route blocked at '+h.state().slice(0,3));
  }
- assert.equal(h.state()[3],0);assert(h.encounter());
+ assert.equal(h.state()[3],0);assert(combat?h.encounter():!h.encounter());
  walk(node.position,3000,()=>h.economy().gather);
 
  const e=h.economy();assert(e.gather);assert(h.economyCommand(e.revision,1,e.gather));checkpoint();
@@ -37,6 +37,7 @@ export function journey(h,meta){
  assert(!h.economyCommand(h.economy().revision,5,smith.id,record,0,price-1));
  transact(5,smith.id,record,0,price);transact(6,0,record);
  assert.deepEqual(h.playerEquipment(),[[1,record,'training_sword',false]]);
+ if(!combat){const save=checkpoint();console.log('PASS one product region: spawn, gather, sell, smith purchase, equip',h.state().slice(0,4));return save;}
  walk([-725000,0,544000],3000);
  walk(meta.economy.nodes[2].position,3000,()=>h.economy().gather);
  transact(1,h.economy().gather);

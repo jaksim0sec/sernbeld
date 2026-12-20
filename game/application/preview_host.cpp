@@ -213,7 +213,7 @@ extern "C" const char* sb_economy(){
   unsigned price=r.owner==sb::player_id?l.quote(c,c.vendor,r.item,false):l.quote(c,r.owner,r.item,true);
   o<<"["<<id<<","<<r.owner<<","<<r.item<<","<<r.quality<<","<<r.quantity<<","<<price<<"]";
  }
- if(session->scene().encounter.enabled()){
+ if(session->scene().outer_region||session->scene().encounter.enabled()){
   sb::Id smith=0;
   for(const auto& t:session->scene().targets)
    if(t.identity=="starter-smith-01"&&session->interact(sb::player_id,session->tick(),t.id)){smith=t.id;break;}

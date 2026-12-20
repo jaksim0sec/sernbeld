@@ -8,10 +8,10 @@ import {pathToFileURL} from 'node:url';
 import {openAuthority} from '../../platform/web/host.mjs';
 import factory from '../../native/shared-runtime/build/authority-wasm/authority_preview.mjs';
 const require=createRequire(resolve(process.env.SB_BROWSER_PREFIX,'package.json')),{chromium}=require('playwright'),root=resolve('native/shared-runtime/build',process.argv.includes('--product-only')?'authority-product-web/generated':'authority-preview-web/generated'),build=resolve(root,'../..');
-if(process.argv.includes('--product-only'))for(const p of ['../index.html','../preview-entry.mjs','../diagnostic-entry.mjs','lab','starter','region-highland','region-roof','encounter-pose-live-equipped'])assert(!existsSync(resolve(root,p)),'Unexpected diagnostic package member '+p);
-const read=p=>readFileSync(resolve(root,p)),scene=read('region-outer/scene.txt').toString(),meta=JSON.parse(read('region-outer/scene.json')),glb=read('town/world.glb'),grounding=JSON.parse(read('town/smithy-grounding.json')),open=s=>openAuthority(factory,s,glb,{secret:[91,0]});
+if(process.argv.includes('--product-only'))for(const p of ['../index.html','../preview-entry.mjs','../diagnostic-entry.mjs','lab','starter','region-highland','region-roof','encounter-pose-live-equipped','region-outer'])assert(!existsSync(resolve(root,p)),'Unexpected diagnostic package member '+p);
+const read=p=>readFileSync(resolve(root,p)),scene=read('region-product/scene.txt').toString(),meta=JSON.parse(read('region-product/scene.json')),glb=read('town/world.glb'),grounding=JSON.parse(read('town/smithy-grounding.json')),open=s=>openAuthority(factory,s,glb,{secret:[91,0]});
 const run=await open(scene);let admission;
-try{admission=journey(run,meta);}finally{run.close();}
+try{admission=journey(run,meta,{combat:false});}finally{run.close();}
 const [bx,by,bz]=meta.building.position,yaw=meta.building.yaw,canonical=await open(scene);let fixture,pos;
 try{
  for(const distance of [8,10,12]){
@@ -50,7 +50,7 @@ try{
  await page.keyboard.press('Escape');assert(!(await page.locator('#worldMap').isVisible()));
 
  const start=await state();assert.equal(start.outerTiles,meta.outer.render.tiles);assert.equal(start.regionCoveredTiles,64);assert.equal(start.shadowResolution,512,'Original mobile medium shadow map resolution');assert(Math.abs(start.sourceTreeRange-68.8)<1e-8,'Original medium tree range');assert(start.sourceRockRange>0,'Source rock quality range');assert.equal(start.smithyGroundingMeshes,grounding.meshes.length);assert(grounding.boxes>0&&start.sourceKitMaterials===6&&start.rig===47);
- const key='sernbeld.authority.preview.v1.region.v5';
+ const key='sernbeld.authority.preview.v1.region.v6';
  await page.evaluate(({key,fixture})=>globalThis.__sbOfflineSave(key,fixture),{key,fixture});
  await page.locator('#load').click();
  await wait(p=>{const d=document.querySelector('#status').dataset;return d.message==='Restored'&&+d.ground===1&&Math.hypot(+d.x-p[0],+d.z-p[2])<.2;},pos);
@@ -79,9 +79,8 @@ try{
  await page.screenshot({path:resolve(build,'authority-single-region.png'),timeout:90000});
  await page.evaluate(({key,admission})=>globalThis.__sbOfflineSave(key,admission),{key,admission});
  await page.locator('#load').click();
- await wait(()=>{const d=document.querySelector('#status').dataset;return +d.canAttack===1&&+d.livePoseParts>5&&+d.actorCount===1;});
- await page.keyboard.press('j');
- await wait(()=>{const d=document.querySelector('#status').dataset;return +d.attackAccepted>0&&d.playerEquipment==='training_sword'&&+d.playerEquipmentRecords>0;});
+ // D5: product region has no combat encounter; the restored equip state must still draw the bought sword.
+ await wait(()=>{const d=document.querySelector('#status').dataset;return d.playerEquipment==='training_sword'&&+d.playerEquipmentRecords>0&&!d.actorCount;});
  await page.screenshot({path:resolve(build,'authority-region-action.png'),timeout:90000});
  assert.deepEqual(network,[]);assert.deepEqual(errors,[]);
  console.log('PASS offline file:// region v5, source shaders/kit/grounding actual draw, exact grid coverage, save/restore, zero HTTP requests',JSON.stringify(restored));

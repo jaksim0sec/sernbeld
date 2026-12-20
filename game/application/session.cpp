@@ -690,7 +690,7 @@ bool Session::economy_command(Id actor,uint64_t tick,uint32_t revision,unsigned 
  }
  // Original smith stock and bag actions share the town revision guard.
  if(op>=4&&op<=7){
-  if(!scene_.encounter.enabled()||!vitals_.alive()||encounter_.player_start||quantity)return false;
+  if((!scene_.outer_region&&!scene_.encounter.enabled())||!vitals_.alive()||encounter_.player_start||quantity)return false;
   if(op==4)return !lot&&!price&&open_smith(actor,tick,target);
   if(op==5)return price&&buy_smith(actor,tick,target,lot,price,
        "smith."+std::to_string(target)+"."+std::to_string(lot),wall_ms);
