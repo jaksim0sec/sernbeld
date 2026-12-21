@@ -8,7 +8,7 @@ constexpr std::int32_t axis_scale = 1000;
 constexpr std::int32_t position_limit = 1000000;
 // Horizontal extent of the original 1025 x 1025 terrain grid, in mm.
 constexpr std::int32_t source_grid_position_limit = 1280000;
-constexpr Id player_id = 1, smithy_id = 2;
+constexpr Id player_id = 1;
 enum class Kind : std::uint32_t { player=1, building=2, fixture=3 };
 enum class Result : std::uint32_t { accepted, invalid_actor, invalid_input, stale_tick, limit };
 struct Move { Id actor; std::uint64_t tick; std::int32_t x,z; bool run; bool jump=false; };

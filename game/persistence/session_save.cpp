@@ -566,7 +566,7 @@ bool Session::restore(const std::string& data,std::uint64_t max_tick,Revision ma
         if(!(in>>e.id>>e.revision>>e.owner>>e.definition>>e.region>>e.x>>e.y>>e.z>>e.alive)||
            e.id<=previous||e.id>=next||!e.revision||e.revision>revision||e.region!=1||
            e.x < -xz||e.x>xz||e.z < -xz||e.z>xz||
-           e.y< -position_limit||e.y>position_limit||e.id==smithy_id||
+           e.y< -position_limit||e.y>position_limit||(e.id<4&&!candidate.find(e.id))||
            (e.id==player_id?(e.definition!=1||e.owner!=player_id||!e.alive):
             candidate.scene_.encounter.definition(e.id)?(e.definition!=5||e.owner!=0):(e.definition!=3||e.owner!=0)))return false;
         previous=e.id;if(e.revision>maximum)maximum=e.revision;candidate.entities_.put(e);

@@ -19,7 +19,7 @@ Session::Session(Scene scene,std::uint64_t seed,std::uint64_t secret)
         // The isolated original training item is a real owned durable record,
         // not a visual-only item or a production inventory grant.
         DurableWeapon w;w.owner=player_id;
-        if(!scene_.encounter.live_pose_model||scene_.live_pose_fixture_weapon!="training_sword"||
+        if(!scene_.encounter.live_pose_model||
            !source_training_baseline(scene_.live_pose_fixture_weapon,w))throw std::logic_error("Invalid live pose equipment fixture");
         const auto record=ledger_.register_weapon(w);
         if(!record||!ledger_.equip_weapon(player_id,record,preferred_weapon_slot(w.definition)))throw std::logic_error("Live pose fixture equipment registration failed");
@@ -30,10 +30,10 @@ Session::Session(Scene scene,std::uint64_t seed,std::uint64_t secret)
     if(spawn_y!=movement_.y/double(micro))movement_.continuous=std::array<double,6>{scene_.spawn_x/1000.,spawn_y,scene_.spawn_z/1000.,0,0,0};
     const auto [px,py,pz]=movement_.position_mm();
     entities_.put({player_id,0,player_id,1,1,px,py,pz,true});
-    entities_.put({smithy_id,0,0,2,1,0,0,0,true});
-    // Generated diagnostic marker; fixed stable identity and independently keyed world seed.
-    auto x=static_cast<int>(random_at(seed_,3,1,0)%2001)-1000;
-    entities_.put({3,0,0,3,1,x,0,8000,true});
+    if(scene_.diagnostic){
+        const auto x=static_cast<int>(random_at(seed_,3,1,0)%2001)-1000;
+        entities_.put({3,0,0,3,1,x,0,8000,true});
+    }
     for(const auto& t:scene_.targets)entities_.put({t.id,0,0,t.kind,1,t.x,t.y,t.z,true});
     initialize_encounter();
 }

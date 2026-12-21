@@ -12,7 +12,7 @@ export function composeRegion(base,out){
  const data=live.slice(offset+1);
  assert(data.includes('\nSBPOSELIVE2 ')&&!data.includes('SBPOSEGEAR1'));
  const identity=createHash('sha256').update(region).update(data).digest('hex');
- const scene=region.replace('SBSCENE16 '+meta.identity,'SBSCENE16 '+identity).replace(' outer 1 1 0\n',' outer 1 1 1\n')+
+ const scene=region.replace('SBSCENE16 '+meta.identity,'SBSCENE16 '+identity).replace(' outer 1 1 0 0\n',' outer 1 1 1 0\n')+
    '\nSBWORLD1 '+meta.identity+'\n'+data;
  assert(Buffer.byteLength(scene)<=16*1024*1024);
  writeFileSync(new URL('scene.txt',out),scene);

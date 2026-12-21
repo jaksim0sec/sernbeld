@@ -83,8 +83,11 @@ if(baseline)assert.equal(baseline.size,26);
 for(const body of ['male','female'])for(const c of cases){
  const p=world.player(Math.round(c.x*1000)/1000,null,Math.round(c.z*1000)/1000);
  const lines=scene.trimEnd().split('\n'),spawn=1+data.boxes.length+3+data.water.length;
- assert.equal(lines[spawn].split(' ').length,3,'spawn row');
- lines[spawn]=[Math.round(p.pos.x*1000),Math.round(p.pos.z*1000),data.patches.length].join(' ');
+ // SBSCENE16 spawn row: x z patchCount bounded (fixture.cpp terrain block).
+ const spawnRow=lines[spawn].split(' ');
+ assert.equal(spawnRow.length,4,'spawn row');
+ assert.equal(+spawnRow[2],data.patches.length,'spawn row patch count');
+ lines[spawn]=[Math.round(p.pos.x*1000),Math.round(p.pos.z*1000),data.patches.length,spawnRow[3]].join(' ');
  const host=await openAuthority(factory,lines.join('\n')+'\n',glb,{secret:[91,0]});
  const preview=await openStudioPreview(T,new T.Scene(),host,{profile:normalizeStudioCharacter({body}),reachTrial});
  const main=createCharacterRuntime({T,scene:new T.Scene(),camera:new T.PerspectiveCamera(),player:p,Save:{data:{character:{body},settings:{view:'third'}},write(){}},getEquipped:()=>null,makeCharacter:profile=>createStudioModel(T,geometry,profile,{clothing:true}),attackPose:()=>null,runSpeed:7.5,groundSurface:(x,z,y)=>{const h=world.env.playerFloor(x,z,y+.48,0);return Number.isFinite(h)?h:null;}});

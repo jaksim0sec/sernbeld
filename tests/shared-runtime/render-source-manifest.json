@@ -1,0 +1,615 @@
+{
+ "environment.mjs": {
+  "mulberry32": {
+   "source": "src/world/region.part.js",
+   "sourceHash": "c2ab38226a7eb573",
+   "verbatim": true
+  },
+  "makePerlin": {
+   "source": "src/world/region.part.js",
+   "sourceHash": "bba5274a7c416950",
+   "verbatim": true
+  },
+  "shared": {
+   "source": "src/render/world-render.part.js",
+   "sourceHash": "59ebd85ba8e05eaa",
+   "verbatim": true
+  },
+  "GLSL_WORLD": {
+   "source": "src/render/world-render.part.js",
+   "sourceHash": "9f1acc47d4d9eae1",
+   "verbatim": true
+  },
+  "GLSL_ATMOS": {
+   "source": "src/render/world-render.part.js",
+   "sourceHash": "10c3b67514340699",
+   "verbatim": true
+  },
+  "GLSL_NATURE_FIELD": {
+   "source": "src/render/world-render.part.js",
+   "sourceHash": "5edbf09a3b7d0397",
+   "verbatim": true
+  },
+  "vec2": {
+   "source": "src/render/world-render.part.js",
+   "sourceHash": "f1cbb0560987495d",
+   "verbatim": true
+  },
+  "GLSL_NATURE_LIGHT": {
+   "source": "src/render/world-render.part.js",
+   "sourceHash": "fa1dc72d29cf4acc",
+   "verbatim": true
+  },
+  "makeNatureNoiseTexture": {
+   "source": "src/render/world-render.part.js",
+   "sourceHash": "3540624a496c00f0",
+   "verbatim": true
+  },
+  "GLSL_GRASS": {
+   "source": "src/render/world-render.part.js",
+   "sourceHash": "e1b30aefb98b422c",
+   "verbatim": true
+  },
+  "GLSL_TOON": {
+   "source": "src/render/world-render.part.js",
+   "sourceHash": "d5b3e9487c33328c",
+   "verbatim": true
+  },
+  "makeLitMaterial": {
+   "source": "src/render/world-render.part.js",
+   "sourceHash": "d76b3431ad92654d",
+   "verbatim": true
+  },
+  "bindShared": {
+   "source": "src/render/world-render.part.js",
+   "sourceHash": "7c81e80193da9705",
+   "verbatim": true
+  },
+  "makeNoiseTexture": {
+   "source": "src/render/world-render.part.js",
+   "sourceHash": "16ca725b787cb968",
+   "verbatim": true
+  },
+  "strokeLayer": {
+   "source": "src/render/world-render.part.js",
+   "sourceHash": "1ae278e0c43ea683",
+   "verbatim": true
+  },
+  "makeStrokeTexture": {
+   "source": "src/render/world-render.part.js",
+   "sourceHash": "61ac06cf9ea656d7",
+   "verbatim": true
+  },
+  "repeatTex": {
+   "source": "src/render/world-render.part.js",
+   "sourceHash": "de38e1088c3e431b",
+   "verbatim": true
+  },
+  "makeSoftSpriteTexture": {
+   "source": "src/render/world-render.part.js",
+   "sourceHash": "02ec9a37478d15d6",
+   "verbatim": true
+  },
+  "makeSky": {
+   "source": "src/render/world-render.part.js",
+   "sourceHash": "ebec5824645251a9",
+   "verbatim": true
+  },
+  "makeTerrainMaterial": {
+   "source": "src/render/world-render.part.js",
+   "sourceHash": "0168833c6cc00073",
+   "verbatim": true
+  },
+  "SPLIT": {
+   "source": "src/render/world-render.part.js",
+   "sourceHash": "9ae47ba2e44a625a",
+   "verbatim": true
+  },
+  "ROOT": {
+   "source": "src/render/world-render.part.js",
+   "sourceHash": "3bed949461786e6f",
+   "verbatim": true
+  },
+  "indexAttr": {
+   "source": "src/render/world-render.part.js",
+   "sourceHash": "d602e03dd9a1dd9d",
+   "verbatim": true
+  },
+  "nodeIndex": {
+   "source": "src/render/world-render.part.js",
+   "sourceHash": "0e90a36ee7769ef7",
+   "verbatim": true
+  },
+  "buildNodeGeometry": {
+   "source": "src/render/world-render.part.js",
+   "sourceHash": "98924fd93f3209aa",
+   "verbatim": true
+  },
+  "WATER_COMMON": {
+   "source": "src/render/world-render.part.js",
+   "sourceHash": "c8989f96116ad21a",
+   "verbatim": true
+  },
+  "waterMaterial": {
+   "source": "src/render/world-render.part.js",
+   "sourceHash": "97ade0a57d991d2a",
+   "verbatim": true
+  },
+  "makeOcean": {
+   "source": "src/render/world-render.part.js",
+   "sourceHash": "e2d87f667f178614",
+   "verbatim": true
+  },
+  "makeRivers": {
+   "source": "src/render/world-render.part.js",
+   "sourceHash": "697df637c71f761d",
+   "verbatim": true
+  },
+  "createRiverWaterSampler": {
+   "source": "src/render/world-render.part.js",
+   "sourceHash": "19105ecf67121a31",
+   "verbatim": true
+  },
+  "ribbon": {
+   "source": "src/render/world-render.part.js",
+   "sourceHash": "94c035800fe435c5",
+   "verbatim": true
+  },
+  "fallSheet": {
+   "source": "src/render/world-render.part.js",
+   "sourceHash": "262e09e4a328ba93",
+   "verbatim": true
+  },
+  "mistTex": {
+   "source": "src/render/world-render.part.js",
+   "sourceHash": "8762c4efd88c8a6a",
+   "verbatim": true
+  },
+  "fallMist": {
+   "source": "src/render/world-render.part.js",
+   "sourceHash": "6f7382d9c3190059",
+   "verbatim": true
+  },
+  "LEAF_CELL": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "726db70e9dd96c46",
+   "verbatim": true
+  },
+  "leafShape": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "3440b887c9054af2",
+   "verbatim": true
+  },
+  "canvas": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "626f8a2e497aeb25",
+   "verbatim": true
+  },
+  "makeLeafAtlas": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "9a0c4ca77762e033",
+   "verbatim": true
+  },
+  "makeGrassAtlas": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "e833f0b39ead793d",
+   "verbatim": true
+  },
+  "toTexture": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "1f6e594481c04aef",
+   "verbatim": true
+  },
+  "UP2": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "64c0a9d46240c5d8",
+   "verbatim": true
+  },
+  "Mesher": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "46da478795486d66",
+   "verbatim": true
+  },
+  "tube": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "350c921518412525",
+   "verbatim": true
+  },
+  "branchPath": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "305197dc5aa4ca9d",
+   "verbatim": true
+  },
+  "cardBasis": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "04e398a4108d2373",
+   "verbatim": true
+  },
+  "foliage": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "e9011fe075bdbec1",
+   "verbatim": true
+  },
+  "generateBroadleaf": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "6af9da748cfc2190",
+   "verbatim": true
+  },
+  "generateConifer": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "97838aa1ac72d104",
+   "verbatim": true
+  },
+  "generateGreatTree": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "4056b88135d4e346",
+   "verbatim": true
+  },
+  "finish": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "fcc9b8225772d28d",
+   "verbatim": true
+  },
+  "VARIANTS": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "9c0e5752ec733ef6",
+   "verbatim": true
+  },
+  "buildVariant": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "97de729711b6645f",
+   "verbatim": true
+  },
+  "Grid2D": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "f574668a2cb1fc61",
+   "verbatim": true
+  },
+  "NEAR": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "12bb243872e4a731",
+   "verbatim": true
+  },
+  "FADE": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "154e807e42909186",
+   "verbatim": true
+  },
+  "GRAPHICS": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "87801a4f9ff30c3c",
+   "verbatim": true
+  },
+  "graphicsKey": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "0836577e5f161c7e",
+   "verbatim": true
+  },
+  "createAdaptiveDpr": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "c6ba689d9776d2c1",
+   "verbatim": true
+  },
+  "WIND_HEAD": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "a152b28e82c34342",
+   "verbatim": true
+  },
+  "WIND_BODY": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "3d84a9280a11b061",
+   "verbatim": true
+  },
+  "FADE_GLSL": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "b86c9fee302dafce",
+   "verbatim": true
+  },
+  "makeBarkMaterial": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "ab8f29572548e7c1",
+   "verbatim": true
+  },
+  "makeLeafMaterial": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "06ec3075baa61f76",
+   "verbatim": true
+  },
+  "leafDepthMaterial": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "51daab1eb09188d9",
+   "verbatim": true
+  },
+  "COLS": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "232119ff7f756c70",
+   "verbatim": true
+  },
+  "ROWS": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "7ab7f16bcef7bece",
+   "verbatim": true
+  },
+  "YOFF": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "b9b33f88803dc9d7",
+   "verbatim": true
+  },
+  "bakeImpostors": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "e37eda8de35b1174",
+   "verbatim": true
+  },
+  "impostorMaterial": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "11efa74a5520f875",
+   "verbatim": true
+  },
+  "_m2": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "f4fc0d740ce82dab",
+   "verbatim": true
+  },
+  "_q2": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "d5f348dce270601e",
+   "verbatim": true
+  },
+  "_p2": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "e9d95c2b45d72414",
+   "verbatim": true
+  },
+  "_s2": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "b1132ea99a6e85c6",
+   "verbatim": true
+  },
+  "UP3": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "556a96805583fd7f",
+   "verbatim": true
+  },
+  "vegetationQuadrant": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "4d92dbd1d30e6a02",
+   "verbatim": true
+  },
+  "refreshVegetationBounds": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "650defeffd1914f8",
+   "verbatim": true
+  },
+  "impostorBounds": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "1bb4c0111589b4f8",
+   "verbatim": true
+  },
+  "Forest": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "c950314b366597e9",
+   "verbatim": false
+  },
+  "buildGreatTree": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "c1c4229119a32884",
+   "verbatim": false
+  },
+  "worldDensityFieldUniforms": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "a951e343b0e68f54",
+   "verbatim": true
+  },
+  "worldDensityFieldGLSL": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "b7b0e09ef978de6f",
+   "verbatim": true
+  },
+  "grassMaterial": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "a637b37bc172d868",
+   "verbatim": true
+  },
+  "NATURE_GRASS_PRESETS": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "ff1aae0b3c836388",
+   "verbatim": true
+  },
+  "grassWrappedSpans": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "ef7a487a9abb17eb",
+   "verbatim": true
+  },
+  "grassSeedBuckets": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "38a44e41f225f5f3",
+   "verbatim": true
+  },
+  "Grass": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "4d8763ff0590bb3d",
+   "verbatim": true
+  },
+  "RANGE": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "e2a06ae50f11c482",
+   "verbatim": true
+  },
+  "rockGeometry": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "51cb680c376e0d3e",
+   "verbatim": true
+  },
+  "rockMaterial": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "860411ee7367ff24",
+   "verbatim": true
+  },
+  "_m32": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "34cf963bb5f147ee",
+   "verbatim": true
+  },
+  "_q3": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "a1c4cdd2e42b48fa",
+   "verbatim": true
+  },
+  "_p3": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "2253d35f80740058",
+   "verbatim": true
+  },
+  "_s3": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "a76e03c3df84b699",
+   "verbatim": true
+  },
+  "rockInstanceMatrix": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "9fd5e813c98fe9ac",
+   "verbatim": true
+  },
+  "Rocks": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "2ca11edfa0158e02",
+   "verbatim": false
+  },
+  "CLOCK_RATE": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "00fbf1163fdc03db",
+   "verbatim": true
+  },
+  "PHASES": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "c185123995d61430",
+   "verbatim": true
+  },
+  "lerp3": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "f74baa7767ab40b7",
+   "verbatim": true
+  },
+  "GameClock": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "885f7ab50f8d98f2",
+   "verbatim": true
+  },
+  "mesh": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "808494671a884649",
+   "verbatim": true
+  },
+  "labProfileGeometry": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "f3d4b91cc5008a8e",
+   "verbatim": true
+  },
+  "worldPlacementGeometry": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "0dc7277178e90358",
+   "verbatim": true
+  },
+  "combineWorldPlacementVisuals": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "eab704b1defb5e9d",
+   "verbatim": true
+  }
+ },
+ "equipment.mjs": {
+  "COL": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "d68efbcd05fca0e8",
+   "verbatim": true
+  },
+  "colored": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "8882a8f300fc1440",
+   "verbatim": true
+  },
+  "merge": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "57a815a7f343a445",
+   "verbatim": true
+  },
+  "blade": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "96413c5ea38a0e4e",
+   "verbatim": true
+  },
+  "MODELS": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "09303488456f75bd",
+   "verbatim": true
+  }
+ },
+ "map.mjs": {
+  "Minimap": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "6c935db7f0f71c11",
+   "verbatim": false
+  },
+  "WorldMapPanel": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "06708fba6abe9ccc",
+   "verbatim": false
+  }
+ },
+ "town.mjs": {
+  "mulberry32": {
+   "source": "src/world/town-v14.js",
+   "sourceHash": "ff14198342130e7c",
+   "verbatim": true
+  },
+  "rng": {
+   "source": "src/world/town-v14.js",
+   "sourceHash": "8862c9bf7a8ba51b",
+   "verbatim": true
+  },
+  "sstep": {
+   "source": "src/world/town-v14.js",
+   "sourceHash": "802c99fe4acdac4c",
+   "verbatim": true
+  },
+  "col": {
+   "source": "src/world/town-v14.js",
+   "sourceHash": "b8a0948aee11a833",
+   "verbatim": true
+  },
+  "hexA": {
+   "source": "src/world/town-v14.js",
+   "sourceHash": "7d92a2b8ab8b97db",
+   "verbatim": true
+  },
+  "tex": {
+   "source": "src/world/town-v14.js",
+   "sourceHash": "d810ab0c72879e02",
+   "verbatim": true
+  },
+  "soft": {
+   "source": "src/world/town-v14.js",
+   "sourceHash": "e56453cdcc3ae00a",
+   "verbatim": true
+  },
+  "texWH": {
+   "source": "src/world/town-v14.js",
+   "sourceHash": "1e25bb785c496f26",
+   "verbatim": true
+  },
+  "strokes": {
+   "source": "src/world/town-v14.js",
+   "sourceHash": "6ff779faa3d37864",
+   "verbatim": true
+  },
+  "kit": {
+   "source": "src/world/town-v14.js",
+   "sourceHash": "1913c8a272b33561",
+   "verbatim": false
+  },
+  "retainedTextures": {
+   "source": "src/world/town-v14.js",
+   "sourceHash": "4e64f4b9d799f383",
+   "verbatim": true
+  }
+ }
+}

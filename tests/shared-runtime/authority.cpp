@@ -774,6 +774,13 @@ int main(int argc,char** argv) {
         std::ifstream af(armed_path+"scene.txt"),ag(armed_path+"world.glb",std::ios::binary);
         CHECK(read_scene(af,armed_field)&&validate_glb(ag,armed_field.asset_bytes));
         CHECK(armed_field.content!=field.content&&armed_field.live_pose_fixture_weapon=="training_sword"&&armed_field.previous_content.empty()&&armed_field.live_pose_legacy.empty()&&armed_field.live_pose_previous.empty());
+        {
+            auto alternate=armed_field;
+            alternate.live_pose_fixture_weapon="training_bow";
+            Session trial(alternate,42,91);
+            const auto* bow=trial.ledger().equipped_weapon(player_id,preferred_weapon_slot(alternate.live_pose_fixture_weapon));
+            CHECK(bow&&bow->definition==alternate.live_pose_fixture_weapon);
+        }
         Session armed(armed_field,42,91),armed_copy(armed_field,0,0);
         const auto* sword=armed.ledger().equipped_weapon(player_id,1);
         CHECK(sword&&sword->definition=="training_sword"&&sword->id);
@@ -1154,6 +1161,11 @@ int main(int argc,char** argv) {
             {
                 Scene town;std::ifstream ts(std::string(argv[1])+"/town/scene.txt");
                 CHECK(read_scene(ts,town)&&town.economy.player_silver==2);
+                {
+                    Session current(town,42,91);
+                    CHECK(!current.find(2)&&!current.find(3));
+                    for(const auto& target:town.targets)CHECK(current.find(target.id));
+                }
                 if(std::ifstream source_json(std::string(argv[1])+"/source-weapon-import-json.txt");source_json.good()){
                     std::string source;
                     for(unsigned i=0;i<2;++i){
@@ -2681,7 +2693,7 @@ int main(int argc,char** argv) {
     CHECK(projection_matches(a));
     CHECK(a.save()==b.save());CHECK(a.find(3)->x==c.find(3)->x);
     auto initial=a.save();
-    CHECK(a.step({smithy_id,0,0,0,false})==Result::invalid_actor);
+    CHECK(a.step({3,0,0,0,false})==Result::invalid_actor);
     CHECK(a.step({player_id,1,0,0,false})==Result::stale_tick);
     CHECK(a.step({player_id,0,1001,0,false})==Result::invalid_input);
     CHECK(a.save()==initial);
@@ -2734,7 +2746,7 @@ int main(int argc,char** argv) {
     auto wrongMotion=mid;wrongMotion.replace(motionAt,motionEnd-motionAt,"SBMOTION1 0 0 0 0 0 0");
     CHECK(!replay.restore(wrongMotion)&&replay.save()==beforeReject);
     CHECK(moving.movement().continuous==replay.movement().continuous);
-    std::cout<<"PASS binary64 motion exact save replay / old SBSAVE5 migration / corrupt state rejection\n";
+    std::cout<<"PASS binary64 motion exact save replay / obsolete SBSAVE1-4 rejection / corrupt state rejection\n";
     // Same authored dense-boundary geometry as the independent JS oracle.
     // Persist every deferred prefix and compare the entire subsequent session.
     {

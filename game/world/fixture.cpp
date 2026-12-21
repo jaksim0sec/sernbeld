@@ -63,7 +63,7 @@ bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
     // Single wire format. Geometry uses the same fields in labs and worlds.
     std::string bounds;
     bool terrain=false,residents=false,integrated=false;
-    if(!(in>>tag>>s.content>>s.asset_bytes>>n>>bounds>>terrain>>residents>>integrated)||
+    if(!(in>>tag>>s.content>>s.asset_bytes>>n>>bounds>>terrain>>residents>>integrated>>s.diagnostic)||
        tag!="SBSCENE16"||(bounds!="local"&&bounds!="region"&&bounds!="outer")||
        s.content.size()!=64 || s.content.find_first_not_of("0123456789abcdef")!=std::string::npos ||
        s.asset_bytes<20 || s.asset_bytes>32u*1024*1024 || n>256 ||
@@ -494,7 +494,9 @@ bool read_scene(std::istream& in,Scene& out,std::string* diagnostic) {
                             in>>std::ws;const auto model_pos=in.tellg();std::string model_tag;
                             if(!(in>>model_tag))return fail(__LINE__);
                             if(model_tag=="SBPOSEGEAR1"){
-                                if(extension!="SBPOSELIVE2"||!(in>>s.live_pose_fixture_weapon)||s.live_pose_fixture_weapon!="training_sword")return fail(__LINE__);
+                                DurableWeapon baseline;
+                                if(extension!="SBPOSELIVE2"||!(in>>s.live_pose_fixture_weapon)||
+                                   !source_training_baseline(s.live_pose_fixture_weapon,baseline))return fail(__LINE__);
                                 // Equipment changes the initial canonical state. Never
                                 // import an unarmed predecessor into this isolated trial.
                                 s.previous_content.clear();s.live_pose_legacy.clear();s.live_pose_previous.clear();

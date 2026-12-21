@@ -22,6 +22,6 @@ const scene={version:1,asset:manifest.id,sha256:manifest.sha256,units:'mm',up:'Y
 const identity=hash(JSON.stringify(scene));
 mkdirSync(out,{recursive:true});
 writeFileSync(new URL('blacksmith.glb',out),glb);
-writeFileSync(new URL('scene.txt',out),[sceneHeader(identity,glb.length,boxes.length,{terrain:false}),...boxes.map(b=>[...b,0].join(' '))].join('\n')+'\n');
+writeFileSync(new URL('scene.txt',out),[sceneHeader(identity,glb.length,boxes.length,{terrain:false,diagnostic:true}),...boxes.map(b=>[...b,0].join(' '))].join('\n')+'\n');
 writeFileSync(new URL('scene.json',out),JSON.stringify({...scene,identity},null,2));
 console.log('V10 source verified:',glb.length,'bytes,',boxes.length,'proxies,',identity);
