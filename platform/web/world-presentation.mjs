@@ -157,7 +157,7 @@ export async function openWorldPresentation(T,scene,renderer,camera,model,host,c
   }
   surfaces?.update(nightGain);
   rivers?.userData.update(tick/60);
-  forest?.update(camera.position);rocks?.update(camera.position);grass?.update(camera);landmark?.userData.setViewport(renderer.domElement.height,camera.projectionMatrix.elements[5]);
+  forest?.update(camera.position);rocks?.update(camera.position);grass?.update(camera,p);landmark?.userData.setViewport(renderer.domElement.height,camera.projectionMatrix.elements[5]);
   // Both exact region scene versions use the local authoritative water surface.
   const water=(world.version===13||world.version>=14)?host.water(camera.position.x,camera.position.z):meta.config.seaLevel;
   shared.uUnderwaterSurface.value=water!==null&&camera.position.y<water?water:-1e6;

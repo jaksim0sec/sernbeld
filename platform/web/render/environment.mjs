@@ -1583,16 +1583,23 @@ function grassMaterial(tile,flower=false,fields=[]){
  const {zones,profiles}=worldDensityFieldUniforms(fields);
  const mat=new ShaderMaterial({
   lights:true,side:DoubleSide,
-  uniforms:UniformsUtils.merge([UniformsLib.lights,{uTile:{value:tile},uGrassCenter:{value:new Vector2()},...(zones.length?{uDensityZones:{value:zones},uDensityProfiles:{value:profiles}}:{})}]),
+  uniforms:UniformsUtils.merge([UniformsLib.lights,{uTile:{value:tile},uGrassCenter:{value:new Vector2()},uPlayer:{value:new Vector3(0,-1e4,0)},...(zones.length?{uDensityZones:{value:zones},uDensityProfiles:{value:profiles}}:{})}]),
   vertexShader:`
   #include <common>
   #include <shadowmap_pars_vertex>
   ${GLSL_WORLD}
-  uniform float uTime,uTile;uniform vec2 uGrassCenter;uniform sampler2D uHeight,uMask;
+  uniform float uTime,uTile;uniform vec2 uGrassCenter;uniform vec3 uPlayer;uniform sampler2D uHeight,uMask;
   ${GLSL_NATURE_FIELD}
   ${worldDensityFieldGLSL(zones.length)}
-  attribute vec4 aInst;
-  varying vec3 vWP,vN;varying vec2 vXZ,vFlowerUV;varying float vT,vHL,vR,vU;
+  attribute vec4 aInst;attribute float aRole;
+  varying vec3 vWP,vN,vCol;varying vec2 vXZ;varying float vT,vU;
+  // Windfield meadow wind: two travelling breezes plus a soft push around the player.
+  vec2 meadowBend(vec2 xz){
+   float breeze=.42+.35*sin(dot(xz,vec2(1.6,.67))-uTime*2.25)+.2*sin(xz.x*2.8+xz.y*2.4-uTime*3.4);
+   vec2 r=xz-uPlayer.xz;
+   return (vec2(breeze,.24*sin(uTime+xz.x))+r*4.8*exp(-dot(r,r)*5.))*.42;
+  }
+  float meadowSoil(vec2 xz){return textureLod(uNatureNoise,xz*.0475,0.).r*.69+.31*textureLod(uNatureNoise,xz*.1425+.37,0.).r;}
   void main(){
    vec2 c=uGrassCenter;
    vec2 xz=c+mod(aInst.xy-c+.5*uTile,uTile)-.5*uTile;
@@ -1611,39 +1618,58 @@ function grassMaterial(tile,flower=false,fields=[]){
    density*=.6+.4*smoothstep(.25,.55,textureLod(uNatureNoise,xz/26.,0.).r);
    float fadeH=1.-smoothstep(uNatureFade.x*.3,uNatureFade.y,dist);
    float keep=step(aInst.z,density*(.35+.65*(1.-smoothstep(uNatureFade.x,uNatureFade.y,dist))));
-   float gust=natureGust(xz),wave=natureWave(xz,gust);
    vec3 p=vec3(xz.x,hg,xz.y);
    float t=position.y;
    ${flower ? `
    float patchN=textureLod(uNatureNoise,xz*.021+.5,0.).g;
    keep=step(.62,density)*step(.58,patchN+aInst.z*.22)*step(.15,m.b)*(1.-smoothstep(uNatureFade.x*.7,uNatureFade.y*.95,dist));
    if(keep<=.001){gl_Position=vec4(2.,2.,2.,1.);return;}
-   p.y+=mix(.20,.48,aInst.w);
-   p.xz+=NATURE_WD*(.04+.12*gust*(.5+.5*wave));
-   float s=mix(.065,.11,aInst.z)*keep;
-   vec3 right=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]);
-   vec3 cu=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
-   vec3 up=normalize(mix(vec3(0.,1.,0.),cu,.5));
-   p+=(right*position.x+up*position.y)*s;
+   // Meadow flower: stem plus a tilted 5-petal disc with a gold centre.
+   float soil=meadowSoil(xz),r1=aInst.z,r2=aInst.w;
+   float sh=(.14*(.7+.53*soil)+.07+.12*r2)*keep;
+   float radius=(.099+.132*fract(r1*7.3+r2*3.1))*.47*keep;
+   float turn=fract(r1*17.3+r2*5.1)*6.2831853,tilt=(fract(r2*23.7)-.5)*.74,uu=.08*fract(r1*11.7);
+   float mk=textureLod(uNatureNoise,xz*.0093+.31,0.).r+.087*fract(r1*5.9);
+   vec3 petal=mk>.6?vec3(1.,.792,.137):mk<.42?vec3(.522,.565,1.):vec3(1.,.976,.843);
+   if(textureLod(uNatureNoise,xz*.0021+.73,0.).b>.68)petal=mk>.6?petal:vec3(1.,.314,.196);
+   if(fract(r2*31.1)<.13)petal=vec3(1.,.996,.89);
+   float lift=0.;
+   if(aRole<1.5){
+    p.x+=position.x*.011+aRole*uu;lift=aRole*sh;
+    vCol=aRole<.5?vec3(.295,.52,.221):vec3(.514,.678,.286);
+   }else{
+    float c=cos(turn),sn=sin(turn);vec2 q=vec2(c*position.x-sn*position.z,sn*position.x+c*position.z)*radius;
+    p.x+=uu+q.x;p.z+=q.y;lift=sh+radius*position.y+tilt*q.y+(dot(position,position)<1e-6?.013:0.);
+    vCol=aRole<2.5?vec3(1.,.675,.094):petal*(aRole<3.5?.9:1.1);
+   }
+   p.y+=lift;
+   float bw=aRole<.5?0.:sh;
+   p.xz+=meadowBend(xz)*bw;
+   vec2 pr=xz-uPlayer.xz;p.y-=bw*.32*exp(-dot(pr,pr)*6.);
+   t=aRole<.5?0.:1.;
    ` : `
    if(keep<.5||fadeH<=.001){gl_Position=vec4(2.,2.,2.,1.);return;}
-   float clump=textureLod(uNatureNoise,xz*.016,0.).r;
-   float h=.62*mix(.55,1.35,clump)*mix(.75,1.2,aInst.w)*keep*smoothstep(0.,.3,density)*pow(fadeH,.75);
-   float wind=(.25+.75*gust)*(.6+.4*wave);
-   float ang=fract(aInst.w*13.7+aInst.z*7.1)*6.2831853;
+   // Meadow tuft: three single-triangle blades. Template x=-1/+1 base, 0 tip; y=t; z=blade index.
+   float soil=meadowSoil(xz),slope=sqrt(max(1./(N.y*N.y)-1.,0.));
+   float h=(.14+.27*aInst.w)*(.7+.53*soil)*(1.-.4*smoothstep(.8,1.5,slope))*1.45*keep*smoothstep(0.,.3,density)*pow(fadeH,.75);
+   float j=position.z-1.,bi=position.z;
+   float rA=fract(aInst.w*13.7+aInst.z*7.1),rB=fract(aInst.w*29.3+bi*.37),rC=fract(aInst.z*41.9+bi*.61),rD=fract(aInst.z*17.3+bi*.29);
+   float ang=rA*6.2831853;
    vec2 fd=vec2(cos(ang),sin(ang)),tc=normalize(cameraPosition.xz-xz+vec2(1e-3));
-   fd=normalize(mix(fd,tc,.5)+vec2(1e-4));
-   vec2 rt=vec2(-fd.y,fd.x);
-   float w=.085*mix(.75,1.3,aInst.z)*pow(max(1.-t,0.),.7)*(.6+.4*fadeH);
-   float flutter=sin(uTime*6.+aInst.w*50.+xz.x*.5)*.08;
-   float bend=.25+.15*aInst.z+wind*.8+flutter;
-   vec2 bd=normalize(NATURE_WD+fd*.35);
-   float bt=bend*t*t;
-   p.xz+=rt*position.x*w+bd*bt*h*.85;
-   p.y+=t*h*(1.-.3*bt*bt);
+   fd=normalize(mix(fd,tc,.5)+vec2(1e-4));vec2 rt=vec2(-fd.y,fd.x);
+   float sh=h*(.53+.58*rB),ww=(.014+.026*rC)*1.5*(.6+.4*fadeH),lean=.12*sin(xz.x*2.+xz.y)+.06;
+   if(t<.5){p.xz+=rt*(j*.06+position.x*ww)+fd*step(0.,position.x)*.015;p.y-=.035;}
+   else{
+    p.xz+=rt*(j*.06+sh*(lean+.48*j))+fd*.11*rD;p.y+=sh;
+    p.xz+=meadowBend(xz)*sh;
+    vec2 pr=xz-uPlayer.xz;p.y-=sh*.32*exp(-dot(pr,pr)*6.);
+    p.y-=sh*(1.-smoothstep(.36,1.6,dist));
+   }
+   vec3 tip=soil>.63?vec3(.835,.914,.455):soil>.43?vec3(.718,.898,.439):vec3(.522,.871,.439);
+   // Root takes the terrain's own grass colour so tufts merge into the painted ground.
+   vCol=t<.5?natureGrass(xz)*.92:tip*(.86+.29*rB);
    `}
-   vWP=p;vXZ=xz;vN=N;vT=t;vR=aInst.w;vU=natureUnder(dist);vFlowerUV=position.xy;
-   vHL=${flower?"fract(aInst.z*31.7+aInst.w*3.3)":"smoothstep(.5,.85,gust)*wave*wave"};
+   vWP=p;vXZ=xz;vN=N;vT=t;vU=natureUnder(dist);
    vec4 worldPosition=vec4(xz.x,hg+.25,xz.y,1.);
    vec3 transformedNormal=(viewMatrix*vec4(N,0.)).xyz;
    #include <shadowmap_vertex>
@@ -1660,29 +1686,15 @@ function grassMaterial(tile,flower=false,fields=[]){
   ${GLSL_NATURE_FIELD}
   ${GLSL_NATURE_LIGHT}
   uniform sampler2D uBake;
-  varying vec3 vWP,vN;varying vec2 vXZ,vFlowerUV;varying float vT,vHL,vR,vU;
+  varying vec3 vWP,vN,vCol;varying vec2 vXZ;varying float vT,vU;
   void main(){
    float bs=smoothstep(.12,.88,texture2D(uBake,bakeUV(vXZ)).r);
    float sh=min(getShadowMask(),bs)*natureCloud(vXZ);
    ${flower ? `
-   float r=length(vFlowerUV),a=atan(vFlowerUV.y,vFlowerUV.x);
-   float pet=.58+.42*abs(cos(2.5*a));if(r>pet)discard;
-   vec3 col=vHL<.58?vec3(.98,.97,.93):(vHL<.82?vec3(.72,.80,1.):vec3(1.,.86,.38));
-   col=mix(col,vec3(1.,.78,.28),1.-smoothstep(.22,.32,r));
-   col*=mix(.86,1.,smoothstep(0.,.6,r/pet));
-   vec3 c=natureLight(col,vec3(0.,1.,0.),sh);
+   vec3 c=natureLight(vCol,vec3(0.,1.,0.),.09+.91*sh);
    ` : `
-   float t=clamp(vT,0.,1.),hl=clamp(vHL,0.,2.),rr=clamp(vR,0.,1.),u=clamp(vU,0.,1.);
-   vec3 base=natureGrass(vXZ);
-   float far=smoothstep(uNatureFade.x*.5,uNatureFade.y,distance(vWP,cameraPosition));
-   vec3 col=mix(base*u*.94,mix(base*1.15+vec3(.06,.05,-.01),base*1.07,far),smoothstep(0.,1.,t));
-   col=mix(col,col*vec3(1.07,1.05,.9),rr*.3);
-   col+=vec3(.13,.13,.05)*hl*t;
-   vec3 N=normalize(vN+vec3(0.,.8,0.));
-   vec3 c=natureLight(col,N,sh);
-   vec3 V=normalize(vWP-cameraPosition);
-   c+=natureSun()*vec3(.20,.24,.05)*pow(max(dot(V,uSunDir),0.),3.)*t*sh*uDay;
-   c+=vec3(.85,.9,.45)*pow(1.-abs(V.y),4.)*.12*t*sh*uDay;
+   float t=clamp(vT,0.,1.);
+   vec3 c=natureLight(vCol*mix(clamp(vU,0.,1.),1.,t),normalize(vN),sh);
    `}
    gl_FragColor=vec4(clamp(natureAtmos(c,vWP),0.,1.),1.);
   }`
@@ -1690,9 +1702,9 @@ function grassMaterial(tile,flower=false,fields=[]){
  return bindShared(mat);
 }
 var NATURE_GRASS_PRESETS=Object.freeze([
- {tile:54,count:60000,fade:[14,22],flowers:2500},
- {tile:72,count:150000,fade:[20,31],flowers:5000},
- {tile:92,count:320000,fade:[28,41],flowers:9000}
+ {tile:54,count:80000,fade:[14,22],flowers:2500},
+ {tile:72,count:200000,fade:[20,31],flowers:5000},
+ {tile:92,count:430000,fade:[28,41],flowers:9000}
 ]);
 // A seed cell can cross the camera-relative torus seam. Return both wrapped
 // intervals rather than culling the part that moved to the opposite edge.
@@ -1735,16 +1747,21 @@ var Grass=class{
   this.meshes=[];this.materials=[];this.preset=preset;shared.uNatureFade.value.set(...preset.fade);
   for(const flower of [false,true]){
    const tile=flower?Math.min(preset.tile,60):preset.tile,count=flower?preset.flowers:preset.count;
-   const P=[],I=[];
-   if(flower){P.push(-1,-1,0,1,-1,0,1,1,0,-1,1,0);I.push(0,1,2,0,2,3);}
-   else{
-    for(const t of [0,.28,.55,.8])P.push(-1,t,0,1,t,0);P.push(0,1,0);
-    for(let s=0;s<3;s++){const a=s*2;I.push(a,a+1,a+3,a,a+3,a+2);}I.push(6,7,8);
-   }
+   const P=[],R=[];
+   if(flower){
+    // Meadow flower template (non-indexed): stem, then per petal a gold inner triangle and a two-tone petal.
+    P.push(-1,0,0,1,0,0,0,0,0);R.push(0,0,1);
+    const ring=(a,f,lift)=>[f*Math.cos(a),f*lift,f*Math.sin(a)];
+    for(let k=0;k<5;k++){
+     const a=k*Math.PI*2/5,b=a+Math.PI*2/5,l=ring(a,.33,.14),mm=ring(b,.33,.14),e=ring(a+.12,1,.28),q=ring(b-.12,1,.28);
+     P.push(0,0,0,...l,...mm);R.push(2,2,2);
+     P.push(...l,...e,...q,...q,...mm,...l);R.push(3,4,4,4,3,3);
+    }
+   }else for(let j=0;j<3;j++){P.push(-1,0,j,1,0,j,0,1,j);R.push(0,0,1);}
    const material=grassMaterial(tile,flower,this.densityFields);this.materials.push(material);
    for(const bucket of grassSeedBuckets(tile,count,mulberry32(flower?77:11))){
     const geo=new InstancedBufferGeometry();
-    geo.setAttribute("position",new Float32BufferAttribute(P,3));geo.setIndex(I);
+    geo.setAttribute("position",new Float32BufferAttribute(P,3));geo.setAttribute("aRole",new Float32BufferAttribute(R,1));
     geo.setAttribute("aInst",new InstancedBufferAttribute(bucket.data,4));geo.instanceCount=bucket.data.length/4;
     const m=new Mesh(geo,material);
     // Bounds depend on the toroidal wrap; cull explicitly using all wrapped
@@ -1755,7 +1772,8 @@ var Grass=class{
    }
   }
  }
- update(camera){
+ update(camera,player){
+  if(player)for(const material of this.materials)material.uniforms.uPlayer.value.set(player[0],player[1],player[2]);
   camera.getWorldDirection(this.forward);
   this.frustum.setFromProjectionMatrix(this.viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
   const f=this.forward,len=Math.hypot(f.x,f.z)||1,tile=this.preset.tile,p=camera.position;
