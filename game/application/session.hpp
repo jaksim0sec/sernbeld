@@ -166,7 +166,7 @@ public:
     bool spend_skill(std::int32_t mana,std::int32_t stamina){return vitals_.spend(movement_,mana,stamina);}
     std::int32_t apply_player_loss(std::int32_t amount){return vitals_.lose_health(amount);}
     void gain_player_momentum(std::int32_t amount){vitals_.add_momentum(amount);}
-    Result step(Move);
+    Result step(Move,double forced_speed=-1);
     ResidentView target_view(const TownTarget& t) const;
     bool open_smith(Id actor,uint64_t tick,Id target);
     bool buy_smith(Id actor,uint64_t tick,Id target,uint32_t record,unsigned price,const std::string& request,uint64_t wall_ms=0);

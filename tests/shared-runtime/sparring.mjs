@@ -62,3 +62,12 @@ for(const [ticks,hits] of [[14,0],[15,1]]){
  assert.equal(s(0).hits,hits);
 }
 console.log('PASS zero-MP basic, regeneration at 10.8 seconds and dodge boundary');
+// A movement correction must be applied before contact and replay identically.
+d.reset();equip(bolt);assert.equal(cmd('action',0,1),0);
+assert.equal(s(0).id,bolt.key);
+const advanceWorld=()=>d.worldStep((a,b)=>[a.x,a.z,b.x,b.z,true]);
+for(let i=0;i<90;i++)advanceWorld();
+assert.equal(s(0).hits,0);
+const recording=d.save(),final=[s(0),s(1)];d.restore(recording);
+assert.deepEqual([s(0),s(1)],final);
+console.log('PASS zero-cost wand bolt, world obstruction and reconciliation');

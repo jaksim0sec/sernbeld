@@ -8,7 +8,7 @@ export async function loadCombatReactions(){
  return registry=await loadGestureRegistry();
 }
 
-export function startCombatReaction(hit,position,yaw,weapon='none'){
+export function startCombatReaction(hit,position,yaw,weapon='none',motions=registry){
  const {reaction}=hit;
  if(!reaction)return null;
  const dx=hit.origin.x-position.x,dz=hit.origin.z-position.z;
@@ -18,12 +18,12 @@ export function startCombatReaction(hit,position,yaw,weapon='none'){
  const front=Math.cos(sourceYaw-yaw),side=Math.sin(sourceYaw-yaw);
  const direction=launch?'front':Math.abs(front)>=Math.abs(side)?front>=0?'front':'back':side>=0?'left':'right';
  const prefix='claude.reaction.'+type+'.'+direction+'.';
- const record=registry?.get(prefix+weapon)??registry?.get(prefix+'none');
+ const record=motions?.get(prefix+weapon)??motions?.get(prefix+'none');
  const fatal=reaction==='fatal';
  const down=record?.referencePhases?.find(p=>p[2]==='Down');
  const landingAge=down?.[0]??.62,downEnd=down?.[1]??1.5;
  const maxAge=fatal?downEnd:(record?.duration??.65);
- return {hit,record,fatal,launch,landingAge,downEnd,settled:false,age:0,maxAge,yaw:launch?sourceYaw:yaw,dx:-Math.sin(sourceYaw),dz:-Math.cos(sourceYaw),
+ return {motions,hit,record,fatal,launch,landingAge,downEnd,settled:false,age:0,maxAge,yaw:launch?sourceYaw:yaw,dx:-Math.sin(sourceYaw),dz:-Math.cos(sourceYaw),
   shove:launch?1.62:reaction==='heavy'?.32:0,shoveTime:launch?.74:.5,lock:launch?maxAge:reaction==='heavy'?.5:.16};
 }
 
@@ -105,7 +105,7 @@ export function poseCombatReaction(T,actor,reaction,solveFoot,{groundSurface}={}
  const {record,age,maxAge,fatal,shove,launch,downEnd}=reaction;
  if(reaction.actor!==actor){
   reaction.actor=actor;reaction.downPose=null;
-  reaction.sample=registry.sample(record.id,gestureRigMetrics(T,actor));
+  reaction.sample=(reaction.motions??registry).sample(record.id,gestureRigMetrics(T,actor));
   if(reaction.from?.actor!==actor)reaction.from=captureGesturePose(actor);
  }
  if(launch&&age<=downEnd){

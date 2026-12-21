@@ -63,6 +63,17 @@ extern "C" int sb_step(uint32_t actor,uint32_t tick,int32_t x,int32_t z,uint32_t
     if(!session||flags>3||tick==UINT32_MAX)return 0;
     return session->step({actor,tick,x,z,(flags&1)!=0,(flags&2)!=0})==sb::Result::accepted;
 }
+extern "C" double sb_scene_ray(double x,double y,double z,double dx,double dy,double dz,double length){
+    if(!session||!std::isfinite(x+y+z+dx+dy+dz+length)||length<=0)return 0;
+    return sb::camera_ray(session->scene(),{x,y,z},{dx,dy,dz},length);
+}
+extern "C" int sb_action_cost(uint32_t tick,int32_t stamina){
+    if(!session||session->tick()!=tick||session->scene().encounter.enabled()||stamina<0||stamina>sb::resource_max)return 0;
+    return session->spend_skill(0,stamina);
+}
+extern "C" int sb_motion_step(uint32_t tick,int32_t x,int32_t z,double speed){
+    return session&&speed>=0&&session->step({sb::player_id,tick,x,z,false,false},speed)==sb::Result::accepted;
+}
 extern "C" double sb_command_tick(){
     if(!session||!session->find(sb::player_id)||session->tick()>UINT32_MAX)return -1;
     return double(session->tick());

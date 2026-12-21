@@ -11,6 +11,14 @@ enum Shape { Arc, Ray, Ground, Radial };
 struct Move {
  int weapon,shape,lo,hi,limit;
  double power,sp,reach,range,radius,growth,dot,duration,release,end,recovery,travel;
+ vector<double> curve;
+ double progress(double t)const{
+  if(curve.empty())return 0;
+  double index=min(t/dtStep,double(curve.size()-1));
+  size_t i=size_t(index);
+  return curve[i]+(curve[min(i+1,curve.size()-1)]-curve[i])*(index-i);
+ }
+ double dtStep=1;
 };
 struct Slot {int id,mp,count,nature;};
 struct Vec {
@@ -111,7 +119,7 @@ bool advance(Seat& s,const Seat& other){
  bool tail=before>=m.recovery;
  s.t+=dt*(tail?(s.remaining==1&&(s.buffer>0||s.input.length())?3.5:1.25):1);
  auto progress=[&](double t){return min(1.,t/m.release);};
- if(!blocked)s.pos=s.pos+(s.slide+s.face*m.travel)*(progress(s.t)-progress(before));
+ if(!blocked)s.pos=s.pos+s.slide*(progress(s.t)-progress(before))+s.face*(m.travel*(m.progress(s.t)-m.progress(before)));
  if(!s.released&&s.t+1e-9>=m.release){
   s.released=true;++s.releases;
   if(s.paid&&!s.committed){s.cursor=(s.cursor+1)%s.slots.size();s.committed=true;}
@@ -156,6 +164,14 @@ API int define(int weapon,int shape,int lo,int hi,int limit,double power,double 
  moves.push_back({weapon,shape,lo,hi,limit,power,sp,reach,range,radius,growth,dot,duration,release,end,tail,travel});
  return moves.size()-1;
 }
+API void rootSample(int id,double progress){
+ auto& m=moves.at(id);m.curve.push_back(progress);m.dtStep=dt;
+}
+API void stamina(int i,double value){seats.at(i).sp=clamp(value,0.,spMax);}
+API void anchor(int i,double x,double z,double fx,double fz){
+ auto& s=seats.at(i);s.pos={x,z};
+ if(!s.id&&!locked(s)&&hypot(fx,fz)>0)s.face=Vec{fx,fz}.unit();
+}
 API void reset(double I,double R,int control,double health,double stamina,double separation){
  intellect=I;recovery=R;mastery=control;maximum=50+5*I;capacity=floor(40+2*I);hpMax=health;spMax=stamina;
  seats={};blocked=false;draft.clear();
@@ -167,6 +183,11 @@ API int slot(int id,int mp,int count,int nature){
  auto& m=moves[id];
  if(mp<m.lo||mp>m.hi||mp<=0||count<1||count>min(m.limit,1+mastery)||nature<0)return 0;
  draft.push_back({id,mp,count,nature});return 1;
+}
+API int unarmed(int i,int basic){
+ auto& s=seats.at(i);
+ if(s.id||s.dodge||locked(s)||basic<=0||basic>=int(moves.size()))return 0;
+ s.weapon=0;s.basic=basic;s.slots.clear();s.cursor=0;return 1;
 }
 API int equip(int i,int weapon,int basic){
  auto& s=seats.at(i);
@@ -189,9 +210,12 @@ API int action(int i,int mode){
  if(s.id||locked(s)||s.cool){s.buffer=bufferTime;return 6;}
  beginDodge(s);return 0;
 }
-API void tick(){
- bool active[2],hit[2];double damage[2]={};
+bool active[2];
+API void integrate(){
  for(int i:{0,1})active[i]=advance(seats[i],seats[1-i]);
+}
+API void resolveHits(){
+ bool hit[2];double damage[2]={};
  for(int i:{0,1}){
   auto& a=seats[i];auto& b=seats[1-i];
   hit[i]=active[i]&&contact(a,b);
@@ -213,6 +237,7 @@ API void tick(){
   }
  }
 }
+API void tick(){integrate();resolveHits();}
 API double value(int i,int field){
  auto& s=seats.at(i);
  double row[]={s.pos.x,s.pos.z,s.face.x,s.face.z,s.hp,s.mp,s.sp,double(s.cursor),double(s.id),s.t,double(s.stage),double(s.side),s.age,double(s.hits),double(s.releases),s.dodge,s.damage,double(s.nature),double(s.paid),s.aim.x,s.aim.z,s.delay,double(s.remaining),double(s.weapon),s.buffer,s.away.x,s.away.z,s.stun};

@@ -9,6 +9,9 @@ extern "C" {
 int sb_open(const char* scene,size_t scene_len,const void* glb,size_t glb_len,
             uint32_t seed_lo,uint32_t seed_hi,uint32_t secret_lo,uint32_t secret_hi);
 const char* sb_open_error(void);
+double sb_scene_ray(double x,double y,double z,double dx,double dy,double dz,double length);
+int sb_action_cost(uint32_t tick,int32_t stamina);
+int sb_motion_step(uint32_t tick,int32_t x,int32_t z,double speed);
 int sb_step(uint32_t actor,uint32_t tick,int32_t x,int32_t z,uint32_t flags); // bit 0 run, bit 1 jump
 // Commands use the current authoritative tick without constructing a render
 // snapshot. Exact uint32 value as double; -1 means no usable local session.

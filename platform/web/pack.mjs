@@ -1,6 +1,6 @@
 import {stageRender} from './stage-render.mjs';
 import {fileURLToPath} from 'node:url';
-import {rmSync,mkdirSync,copyFileSync,cpSync,readFileSync,writeFileSync} from 'node:fs';
+import {readdirSync,rmSync,mkdirSync,copyFileSync,cpSync,readFileSync,writeFileSync} from 'node:fs';
 import {composeRegion} from '../../content/worlds/compose-region.mjs';
 import {composeProductRegion} from '../../content/worlds/compose-product-region.mjs';
 const root=new URL('../../',import.meta.url),build=new URL('native/shared-runtime/build/',root);
@@ -69,9 +69,24 @@ copyFileSync(new URL('content/worlds/encounter-player-pose.mjs',root),new URL('e
 // Keep the original HUD materials and icon symbols available offline.
 const source=p=>readFileSync(new URL(p,root),'utf8');
 
-const styles=['seed','tokens','hud','combat-hud','world-map'].map(name=>source('styles/'+name+'.css').replace('@import url("./seed.css");','')).join('\n');
+const page=source('index.html');
+const fragment=(from,to)=>{
+ const i=page.indexOf(from),j=page.indexOf(to,i+1);
+ if(i<0||j<0)throw Error('Missing game markup '+from);
+ return page.slice(i,j).replaceAll('./assets/ui-icons.svg#','#');
+};
+for(const f of ['combat','reactions','stances'])copyAsset('assets/motions/claude-v1/'+f+'.json');
+const thumbnails=Object.fromEntries(readdirSync(new URL('assets/ui/items/',root)).filter(p=>p.endsWith('.webp')).map(p=>[p.slice(0,-5),'data:image/webp;base64,'+readFileSync(new URL('assets/ui/items/'+p,root)).toString('base64')]));
+const controls=fragment('<svg class="stamina-ring"','<section class="world-map-screen"')+
+ fragment('<button type="button" class="jump pill"','<div class="loading"')+
+ fragment('<div class="labels"','<section class="panel" id="board"');
+cpSync(new URL('sparring/',import.meta.url),new URL('platform/web/sparring/',out),{recursive:true});
+const wasmDir=new URL('native/shared-runtime/build/sparring/',out);
+mkdirSync(wasmDir,{recursive:true});
+copyFileSync(new URL('sparring/duel.mjs',build),new URL('duel.mjs',wasmDir));
+const styles=['seed','tokens','hud','menus-and-overlays','responsive','world-map','skill-workbench','main-menu','combat-hud'].map(name=>source('styles/'+name+'.css').replace('@import url("./seed.css");','')).join('\n');
 const icons=source('assets/ui-icons.svg').replace('<svg ','<svg style="position:absolute;width:0;height:0" ');
 const {map,worldMap}=JSON.parse(source('platform/web/map-layout.json'));
-writeFileSync(new URL('generated/hud.json',out),JSON.stringify({styles,icons,map,worldMap}));
+writeFileSync(new URL('generated/hud.json',out),JSON.stringify({styles,icons,map,worldMap,controls,thumbnails}));
 if(!productOnly)copyFileSync(new URL('authority-content/encounter-pose-live/enemy.bin',build),new URL('generated/region-outer/enemy.bin',out));
 console.log(productOnly?'Web product:':'Web preview:',out.pathname);

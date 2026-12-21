@@ -23,9 +23,10 @@ async function openPlayerEquipment(T,actor,host,{Loader,checked}){
  const material=new T.MeshBasicMaterial({visible:false});
  const slots=new Map();let key=null,generation=0,draws=0,changes=0,activeDraws=0,activeChanges=0,error=null,pending=Promise.resolve(),disposed=false;
  const remove=entry=>{entry.dissolve?.dispose?.();entry.root.removeFromParent();entry.root.geometry.dispose();};
+ let loan=null;
  const sync=()=>{
   if(disposed)return pending;
-  const rows=host.playerEquipment(),next=JSON.stringify(rows);
+  const rows=loan?[[defs[loan].preferredSlot==='left'?2:1,0,loan,false]]:host.playerEquipment(),next=JSON.stringify(rows);
   if(next===key)return pending;
   key=next;const epoch=++generation;
   for(const entry of slots.values())remove(entry);slots.clear();
@@ -53,7 +54,7 @@ async function openPlayerEquipment(T,actor,host,{Loader,checked}){
  await sync();if(error)throw error;
  const pivot=id=>new T.Vector3(...actor.data.bones.find(b=>b.id===id).pivot).multiplyScalar(actor.units/1428).add(actor.model.position);
  const chest=pivot('upper_arm_left').add(pivot('upper_arm_right')).multiplyScalar(.5);
- return {sync,flags:()=>Object.fromEntries([...slots].map(([side])=>[side,true])),
+ return {sync,loan:id=>{loan=id;return sync();},weapon:()=>slots.get('right')??slots.get('left'),flags:()=>Object.fromEntries([...slots].map(([side])=>[side,true])),
   get ids(){return [...slots.values()].map(e=>e.id).sort().join(',');},get draws(){return draws;},get changes(){return changes;},get records(){return [...slots.values()].map(e=>e.record).join(',');},get activeDraws(){return activeDraws;},get activeChanges(){return activeChanges;},get error(){return error;},
   update(state,dt,swing){
    if(error)throw error;
@@ -100,7 +101,7 @@ export async function openStudioPreview(T,scene,host,{profile,scale=1,resident=f
  }
  const player={pos:new T.Vector3(),vel:{x:0,y:0,z:0},onGround:true,swimming:false,pitch:0,yaw:0,keyboardSteering:false,slide:null,stepRise:0};
  const sourcePose=createSourcePose(T,actor,host,player,{reachTrial});let diagnostics={};
- return {actor,equipped,get contactCount(){return contactCount;},get diagnostics(){return diagnostics;},reset(){previous=null;sourcePose.reset();equipped?.sync();},update(state,dt,swing=null,face=null,previousSim=null,alpha=1){
+ return {actor,equipped,solveFoot:sourcePose.solveFoot,get contactCount(){return contactCount;},get diagnostics(){return diagnostics;},reset(){previous=null;sourcePose.reset();equipped?.sync();},update(state,dt,swing=null,face=null,previousSim=null,alpha=1){
    contactCount=0;
    const speed=Math.hypot(state[5],state[7]);dt=Math.max(0,Math.min(.05,dt));
    if(speed>.12){const target=Math.atan2(state[5],state[7]);yaw+=Math.atan2(Math.sin(target-yaw),Math.cos(target-yaw))*(1-Math.exp(-12*dt));}

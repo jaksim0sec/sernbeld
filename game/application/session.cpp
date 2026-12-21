@@ -87,14 +87,16 @@ void Session::advance_player(Move m){
         advance_aim(m);
     }else advance_locomotion(scene_,p,m);
 }
-Result Session::step(Move m) {
+Result Session::step(Move m,double forced_speed) {
+    if(!std::isfinite(forced_speed)||forced_speed>80||(forced_speed!=-1&&(forced_speed<0||scene_.encounter.enabled())))return Result::invalid_input;
     if(m.actor!=player_id||!find(m.actor))return Result::invalid_actor;
     if(m.tick!=tick_)return Result::stale_tick;
     if(m.x < -axis_scale||m.x>axis_scale||m.z < -axis_scale||m.z>axis_scale)return Result::invalid_input;
     if(tick_==UINT64_MAX||revision_>UINT64_MAX-(1+scene_.encounter.roster_end()-encounter_actor)||
        (source_clock_&&source_game_minute()==9007199254740991ULL&&source_game_phase()==tick_hz-1))return Result::limit;
     Entity p=*find(m.actor);
-    advance_player(m);
+    if(forced_speed>=0)advance_locomotion(scene_,movement_,m,forced_speed);
+    else advance_player(m);
     const auto [px,py,pz]=movement_.position_mm();p.x=px;p.y=py;p.z=pz;
     // Match the source frame's manaWasActive: the finishing/canceling tick
     // still holds the delay. A zero-mana cast does not hold it.

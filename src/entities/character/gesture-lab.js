@@ -271,9 +271,6 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
  }
  // Preserve a real-time .18 s blend at the end of paid recovery, without
  // fading into idle before the authored recovery starts. Other clips are unchanged.
- function motionExitFade(action,duration){
-  return action.paid&&action.recovery<duration?Math.min(duration-action.recovery,.18*action.speed*PLAYER_RECOVERY_RATE):.18;
- }
  function prepareRootMotion(dt){
   const a=active,r=a?.root;if(!r||!castAllowed())return null;
   const step=Math.max(0,Math.min(.12,dt));
@@ -338,25 +335,11 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
    const chained=a.cast&&nextAction&&nextAction!=='thrust';
    // Carry the last non-neutral recovery pose into the next clip. Contacts,
    // hit stop and the root still use the actual authored clock.
-   const handoff=chained&&(!a.root||a.root.progress>=1)?Math.min(.16,(stageDuration-a.recovery)*.35):0;
-   const blendAt=stageDuration-2*handoff;
-   const poseTime=handoff>0&&time>blendAt?time-handoff*((time-blendAt)/(2*handoff))**2:time;
-   const sample=a.sampler(poseTime);
-   if(a.root){
-    // Remove the commanded displacement even if a wall clipped it: the
-    // rejected movement must not reappear as a visual lunge through a wall.
-    const x=a.root.x*a.root.progress,z=a.root.z*a.root.progress;
-    for(const key of ['hip','lf','rf']){sample[key][0]-=x;sample[key][2]-=z;}
-   }
-   const record=a.record.format==='additive-targets-v1'?{...a.record,handModes:['palm','palm']}:a.record;
-   // Only the preview owns the visual pose during playback.
-   if(!worldEquipment)for(const item of Object.values(getWeapons()))if(item)item.visible=false;
-   applyGestureTargets(T,actor,sample,record,solveFoot);
-   blendGesturePose(actor,a.from,1-smooth(a.elapsed/a.fade));
    const next=sequence?sequence.recipe.steps[sequence.index+1]?.id:NEXT[a.id];
    const hold=!sequence&&HOLD_END.has(a.id);
    const repeatEnd=!a.cast&&repeat&&!next;
-   if(Number.isFinite(stageDuration)&&!next&&!hold&&!repeatEnd&&!chained){const fade=motionExitFade(a,stageDuration);blendGesturePose(actor,base,smooth((a.elapsed-(stageDuration-fade))/fade));}
+   if(!worldEquipment)for(const item of Object.values(getWeapons()))if(item)item.visible=false;
+   poseAuthoredGesture(T,actor,a,solveFoot,base,time,stageDuration,chained,!next&&!hold&&!repeatEnd);
    actor.group.updateWorldMatrix(true,true);
    lastPose=captureGesturePose(actor);props?.update(time,step*(a.cast?1:rate));
    if(props?.ritualFailed){stop();return;}
@@ -469,4 +452,28 @@ export function createGestureLab({T,getActor,getPlayer,setThird,getThird,getWeap
    const phase=record.referencePhases?.find(([from,to])=>elapsed>=from&&elapsed<to)?.[2];
    return {serial,elapsed,phase};
   },get castActive(){return active?.cast===true;},get castYaw(){return active?.yaw??null;},get castPitch(){return active?.pitch??null;},get recovering(){return active?.lastContact!=null&&active.elapsed>=active.lastContact;},get paused(){return paused;},get visuals(){return (props??tail??gear)?.stats()??null;},get sequence(){return sequence?{id:sequence.recipe.id,index:sequence.index}:null;}};
+}
+
+ function motionExitFade(action,duration){
+  return action.paid&&action.recovery<duration?Math.min(duration-action.recovery,.18*action.speed*PLAYER_RECOVERY_RATE):.18;
+ }
+
+export function poseAuthoredGesture(T,actor,a,solveFoot,base,time,stageDuration,chained,exit=true){
+   const handoff=chained&&(!a.root||a.root.progress>=1)?Math.min(.16,(stageDuration-a.recovery)*.35):0;
+   const blendAt=stageDuration-2*handoff;
+   const poseTime=handoff>0&&time>blendAt?time-handoff*((time-blendAt)/(2*handoff))**2:time;
+   const sample=a.sampler(poseTime);
+   if(a.root){
+    // Remove the commanded displacement even if a wall clipped it: the
+    // rejected movement must not reappear as a visual lunge through a wall.
+    const x=a.root.x*a.root.progress,z=a.root.z*a.root.progress;
+    for(const key of ['hip','lf','rf']){sample[key][0]-=x;sample[key][2]-=z;}
+   }
+   const record=a.record.format==='additive-targets-v1'?{...a.record,handModes:['palm','palm']}:a.record;
+   // Only the preview owns the visual pose during playback.
+
+   applyGestureTargets(T,actor,sample,record,solveFoot);
+   blendGesturePose(actor,a.from,1-smooth(a.elapsed/a.fade));
+
+   if(Number.isFinite(stageDuration)&&exit&&!chained){const fade=motionExitFade(a,stageDuration);blendGesturePose(actor,base,smooth((a.elapsed-(stageDuration-fade))/fade));}
 }

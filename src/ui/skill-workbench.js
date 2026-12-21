@@ -36,7 +36,7 @@ export function arrangeCycleSlots(items,slot,from,to){
   order.splice(Math.max(0,Math.min(to,order.length)),0,slot);return order;
 }
 
-export function createSkillWorkbench({library,canOpen,enter,leave,equipCycle,castCycle,cycleState,canCast=canOpen,canBuffer=()=>false,onBuffer=()=>{},isBusy=()=>false,inputStamp=()=>'',actor,context=()=>undefined,loadActions}) {
+export function createSkillWorkbench({fragments=skillFragments.list().filter(f=>f.handlerId==='authored-combat'&&cycleFragmentProfile(f.id)),library,canOpen,enter,leave,equipCycle,castCycle,cycleState,canCast=canOpen,canBuffer=()=>false,onBuffer=()=>{},isBusy=()=>false,inputStamp=()=>'',actor,context=()=>undefined,loadActions}) {
   const byId=id=>document.getElementById(id),panel=byId('skillWorkbench'),toolbar=byId('skillsBtn'),satellite=byId('skillSatellite'),stage=byId('skillStage'),core=byId('skillCore'),diagram=byId('skillDiagram'),ring=byId('skillManaRing'),slots=byId('skillSlots'),mini=byId('skillOptions'),preview=byId('skillPreview'),save=byId('skillSave'),status=byId('skillStatus'),close=byId('skillClose'),tools=save.parentElement;
   const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;return n;};
   const button=(parent,cls,label,fn)=>{const b=el('button',cls,label);b.type='button';b.onclick=fn;parent.append(b);return b;};
@@ -68,7 +68,7 @@ export function createSkillWorkbench({library,canOpen,enter,leave,equipCycle,cas
   const PAGE_SIZE=MAX_SKILL_ACTIONS, pageCount=()=>Math.max(1,Math.ceil((config.slots.length+1)/PAGE_SIZE));
   const clone=x=>JSON.parse(JSON.stringify(x)),validate=()=>validateCycle(config,actor(),context());
   const savedMatches=()=>{const e=id&&library.get(id);return e?.version===3&&e.name===name.value.trim()&&JSON.stringify(e.config)===JSON.stringify(config);};
-  const availableFragments=()=>skillFragments.list().filter(f=>f.handlerId==='authored-combat'&&cycleFragmentProfile(f.id)&&productionSkillFragment(f.id,context()));
+  const availableFragments=()=>fragments.filter(f=>productionSkillFragment(f.id,context()));
   let paletteFilter='compatible';
   const newSlot=fragmentId=>({fragmentId,manaPerRepeat:cycleFragmentProfile(fragmentId).minMana,repeat:1});
   const readOptions=()=>{records.replaceChildren();option(records,'','마법진 선택',true);const ctx=context();for(const e of library.list())if([1,2,3].includes(e.version)){
@@ -244,7 +244,7 @@ export function createSkillWorkbench({library,canOpen,enter,leave,equipCycle,cas
       heading.append(el('strong','','스킬 선택'));
       body.append(heading);
       const grid=el('div','skill-palette-grid');grid.setAttribute('role','group');grid.setAttribute('aria-label','사용 가능한 기술');
-      const all=skillFragments.list().filter(f=>f.handlerId==='authored-combat'&&cycleFragmentProfile(f.id));
+      const all=fragments;
       const compatible=new Set(availableFragments().map(f=>f.id));
       const filters=el('div','skill-palette-filter'),filter=field('select','기술 분류');
       for(const [value,label] of [['compatible','호환 기술'],['all','전체 기술'],['common','공통'],['sword','한손검'],['greatsword','대검'],['bow','활'],['wand','마법봉']])option(filter,value,label);

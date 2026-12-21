@@ -29,6 +29,15 @@ export async function openAuthority(factory,scene,glb,{seed=[42,0],secret}={}) {
     limb(values){if(values.length!==16)throw Error('invalid IK input');const p=upload(new Uint8Array(Float64Array.from(values).buffer));try{const q=wasm._sb_limb_ik(p);return q?Array.from(wasm.HEAPF64.subarray(q/8,q/8+9)):null;}finally{wasm._free(p);}},
     viewDirection(yaw,right,forward){if(closed)throw Error('closed');const p=wasm._sb_view_direction(yaw,right,forward);if(!p)throw Error('Invalid view input');return Array.from(wasm.HEAPF64.subarray(p/8,p/8+2));},
     camera(yaw,pitch,aspect,dt,reset=false){if(closed)throw Error('closed');const p=wasm._sb_camera(yaw,pitch,aspect,dt,+reset);if(!p)throw Error('camera unavailable');return Array.from(wasm.HEAPF64.subarray(p/8,p/8+8));},
+    ray(o,d,length){return wasm._sb_scene_ray(o.x,o.y,o.z,d.x,d.y,d.z,length);},
+    payStamina(cost){
+      if(!wasm._sb_action_cost(commandTick(),Math.round(cost*120)))throw Error('Stamina payment rejected');
+    },
+    motionStep(dx,dz){
+      const length=Math.hypot(dx,dz),k=length?1000/length:0;
+      if(!wasm._sb_motion_step(commandTick(),Math.round(dx*k),Math.round(-dz*k),length*60))throw Error('Rejected root displacement');
+      return state();
+    },
     step(x,z,run=false,jump=false){
       const tick=commandTick();
       if(!Number.isFinite(x)||!Number.isFinite(z)||Math.abs(x)>1||Math.abs(z)>1||

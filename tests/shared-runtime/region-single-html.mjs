@@ -45,14 +45,14 @@ try{
  assert.equal(await page.locator('#mapTargetBtn').textContent(),'표시 중');
  await page.locator('#mapClose').click();
  assert(!(await page.locator('#worldMap').isVisible()));
- await wait(()=>document.querySelector('#world-guide b').textContent.includes('임시 표식'));
+ await wait(()=>document.querySelector('#goal').textContent.includes('임시 표식'));
  await page.keyboard.press('m');assert(await page.locator('#worldMap').isVisible());
  await page.keyboard.press('Escape');assert(!(await page.locator('#worldMap').isVisible()));
 
  const start=await state();assert.equal(start.outerTiles,meta.outer.render.tiles);assert.equal(start.regionCoveredTiles,64);assert.equal(start.shadowResolution,512,'Original mobile medium shadow map resolution');assert(Math.abs(start.sourceTreeRange-68.8)<1e-8,'Original medium tree range');assert(start.sourceRockRange>0,'Source rock quality range');assert.equal(start.smithyGroundingMeshes,grounding.meshes.length);assert(grounding.boxes>0&&start.sourceKitMaterials===6&&start.rig===47);
  const key='sernbeld.authority.preview.v1.region.v6';
  await page.evaluate(({key,fixture})=>globalThis.__sbOfflineSave(key,fixture),{key,fixture});
- await page.locator('#load').click();
+ await page.locator('#tpBtn').click();await page.locator('#load').click();
  await wait(p=>{const d=document.querySelector('#status').dataset;return d.message==='Restored'&&+d.ground===1&&Math.hypot(+d.x-p[0],+d.z-p[2])<.2;},pos);
  for(let i=0;i<5&&!(await state()).smithyGroundingDraws;i++){await page.mouse.move(320,270);await page.mouse.down();await page.mouse.move(582,270,{steps:3});await page.mouse.up();const tick=(await state()).tick;await wait(t=>+document.querySelector('#status').dataset.tick>t+12,tick);}
  assert((await state()).smithyGroundingDraws>0,'Original smithy grounding was not drawn');
@@ -74,11 +74,11 @@ try{
  const ascended=await state();
  await page.keyboard.down('s');try{await page.waitForFunction(a=>{const d=document.querySelector('#status').dataset;return (+d.x-a.bx)*a.dx+(+d.z-a.bz)*a.dz>7.7&&+d.ground===1&&+d.swim===0&&+d.mantle===0;},axis,{timeout:240000});}finally{await page.keyboard.up('s');}
  console.log('PASS actual offline smithy keyboard ascent and descent',JSON.stringify({ascended,descended:await state()}));
- await page.locator('#save').click();await wait(()=>document.querySelector('#status').dataset.message==='Saved');const saved=await state();
- await page.locator('#load').click();await wait(()=>document.querySelector('#status').dataset.message==='Restored');const restored=await state();assert(Math.hypot(saved.x-restored.x,saved.z-restored.z)<.15);
+ await page.locator('#tpBtn').click();await page.locator('#save').click();await wait(()=>document.querySelector('#status').dataset.message==='Saved');const saved=await state();
+ await page.locator('#tpBtn').click();await page.locator('#load').click();await wait(()=>document.querySelector('#status').dataset.message==='Restored');const restored=await state();assert(Math.hypot(saved.x-restored.x,saved.z-restored.z)<.15);
  await page.screenshot({path:resolve(build,'authority-single-region.png'),timeout:90000});
  await page.evaluate(({key,admission})=>globalThis.__sbOfflineSave(key,admission),{key,admission});
- await page.locator('#load').click();
+ await page.locator('#tpBtn').click();await page.locator('#load').click();
  // D5: product region has no combat encounter; the restored equip state must still draw the bought sword.
  await wait(()=>{const d=document.querySelector('#status').dataset;return d.playerEquipment==='training_sword'&&+d.playerEquipmentRecords>0&&!d.actorCount;});
  await page.screenshot({path:resolve(build,'authority-region-action.png'),timeout:90000});

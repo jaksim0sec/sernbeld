@@ -8,6 +8,8 @@ export function stageRender(root,out){
  mkdirSync(generated,{recursive:true});
  cpSync(resolve(root,'platform/web/render'),resolve(out,'render'),{recursive:true});
  cpSync(resolve(root,'src'),resolve(out,'src'),{recursive:true,filter:path=>!path.endsWith('.part.js')});
+ const workbench=resolve(out,'src/ui/skill-workbench.js');
+ writeFileSync(workbench,readFileSync(workbench,'utf8').replaceAll('./assets/ui-icons.svg#','#'));
  const three=readFileSync(resolve(root,'src/vendor/three-gltf.part.js'),'utf8');
  writeFileSync(resolve(generated,'three-gltf.mjs'),three+'\nexport {three_module_exports as T,GLTFLoader as Loader};\n');
  const digest=createHash('sha256').update(readFileSync(resolve(out,'src/world/town-v14.js'))).digest('hex');
