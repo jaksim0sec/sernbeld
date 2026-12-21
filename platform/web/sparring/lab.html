@@ -1,0 +1,18 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1">
+<title>Sernbeld · Sparring court</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#f6f4eb;background:#101a21;font:14px system-ui;overflow:hidden}
+canvas{position:fixed;inset:0;z-index:-1}header,footer,main{display:flex;justify-content:space-between;padding:2vh 3vw;gap:2vw}
+header{background:linear-gradient(#0a141efc,transparent);padding-bottom:6vh}
+section{width:min(45vw,420px);--tone:#ffbc7a}section+section{--tone:#71e2dd;text-align:right}
+b{letter-spacing:.14em;color:var(--tone)}span{font:12px monospace}i{display:block;background:#12232c;height:5px;margin:4px 0}
+em{display:block;height:100%;background:var(--tone)}i+i em{background:#8cbfff}i+i+i em{background:#b4d591}
+section+section em{margin-left:auto}footer{position:fixed;bottom:0;width:100%;align-items:end;background:linear-gradient(transparent,#0a141e);padding-top:4vh}
+button,select,input{border:1px solid #ffffff40;background:#11202aed;color:inherit;border-radius:5px;padding:7px;margin:2px;max-width:95%;font:inherit}
+input{width:54px}button{cursor:pointer;touch-action:none}button:active{background:#516879}main{position:fixed;top:0;width:100%;justify-content:center;pointer-events:none}main button{pointer-events:auto}
+output{display:block;color:var(--tone);text-shadow:0 1px 4px #000;font-weight:bold}
+@media(max-width:1000px){main{top:21%;padding:0}body{font-size:12px}button,select,input{padding:4px}}
+</style>
+<header></header><main><button id=reset>Reset</button><button id=save>Save</button><button id=restore>Restore</button></main>
+<footer>Loading Studio…</footer>
+<script>onerror=(m)=>document.querySelector('footer').textContent=m;onunhandledrejection=e=>onerror(e.reason)</script>

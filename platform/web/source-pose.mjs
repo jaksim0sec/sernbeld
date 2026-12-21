@@ -624,5 +624,5 @@ export function createSourcePose(T,actor,host,player,{reachTrial=true}={}){
   actor.group.updateWorldMatrix(true,false);
   return {yaw:bodyYaw,contacts,wristGap,plantedHands,trialMaxShift,visualY:actor.group.position.y,renderY:root.y,tilt:action?.tilt??0,kind:action?.kind??''};
  }
- return {update,reset};
+ return {update,reset,solveFoot};
 }
