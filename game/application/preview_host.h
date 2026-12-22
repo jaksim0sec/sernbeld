@@ -58,6 +58,11 @@ double sb_encounter_pose_support(void);
 // Read-only evaluated pose: part count, actor yaw, column-major matrices.
 const double* sb_encounter_live_pose(void);
 uint32_t sb_encounter_focus(uint32_t op);
+// Accepted x, y, z and moved flag for one non-player body. Scene query only.
+const double* sb_actor_move(double x,double y,double z,double dx,double dz,double radius,double height);
+int sb_respawn(uint32_t tick);
+// Presentation framing: boom and pivot in metres, vertical field of view in degrees.
+int sb_camera_frame(double boom,double pivot,double fov);
 int sb_dodge(uint32_t actor,uint32_t tick,int32_t x,int32_t z);
 // Active ticks remaining, invulnerable, cooldown, buffered ticks.
 const double* sb_dodge_state(void);

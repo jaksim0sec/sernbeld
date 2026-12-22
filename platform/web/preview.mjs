@@ -147,7 +147,8 @@ const kitContent=town&&presentation&&(kitMode==='source'||kitMode==='candidate'|
  const keys=new Set(),padPointers=new Map();let sprint=false,jump=false,message='',aimAssist=true,attackQueued=null,attackRequests=0,attackAccepted=0,lastAttackSource='';
  const held=(key,arrow)=>keys.has(key)||keys.has(arrow)||[...padPointers.values()].includes(key);
  const localMove=()=>[+held('d','arrowright')-+held('a','arrowleft')+stickX,+held('w','arrowup')-+held('s','arrowdown')+stickY];
- const worldMove=()=>host.viewDirection(orbitYaw,...localMove());
+ let assist=null;
+ const worldMove=()=>host.viewDirection(assist?.basis(orbitYaw)??orbitYaw,...localMove());
  const stick=document.createElement('div'),knob=document.createElement('div');
  Object.assign(stick.style,{position:'fixed',width:'88px',height:'88px',border:'1px solid #fff8',borderRadius:'50%',background:'#17221d66',transform:'translate(-50%,-50%)',pointerEvents:'none',display:'none'});
  Object.assign(knob.style,{position:'absolute',width:'30px',height:'30px',left:'29px',top:'29px',borderRadius:'50%',background:'#fffc'});stick.append(knob);document.body.append(stick);
@@ -166,7 +167,7 @@ const kitContent=town&&presentation&&(kitMode==='source'||kitMode==='candidate'|
    stickX=dx*gain;stickY=-dy*gain;knob.style.transform='translate('+dx*visual+'px,'+dy*visual+'px)';return;
   }
   if(drag?.[0]!==e.pointerId)return;
-  orbitYaw-=(e.clientX-drag[1])*.006;orbitPitch=Math.max(-1.53,Math.min(1.53,orbitPitch-(e.clientY-drag[2])*.006));
+  assist?.look();orbitYaw-=(e.clientX-drag[1])*.006;orbitPitch=Math.max(-1.53,Math.min(1.53,orbitPitch-(e.clientY-drag[2])*.006));
   drag[4]+=Math.abs(e.clientX-drag[1])+Math.abs(e.clientY-drag[2]);drag[1]=e.clientX;drag[2]=e.clientY;if(encounter)host.aimInput(currentAim(false),aimAssist);
  };
  let fight=null;
@@ -187,18 +188,23 @@ const kitContent=town&&presentation&&(kitMode==='source'||kitMode==='candidate'|
  const releaseInput=()=>{keys.clear();padPointers.clear();jump=false;attackQueued=null;drag=null;clearStick();};
  addEventListener('blur',releaseInput);document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseInput();});
  for(const b of document.querySelectorAll('[data-key]')){b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);padPointers.set(e.pointerId,b.dataset.key);};b.onpointerup=b.onpointercancel=b.onlostpointercapture=e=>padPointers.delete(e.pointerId);}
- document.querySelector('#run').onclick=()=>{sprint=!sprint;document.querySelector('#run').textContent=sprint?'Walk':'Run';};document.querySelector('#jump').onclick=()=>{jump=true;};document.querySelector('#save').onclick=()=>{try{const world=host.save();storage.setItem(saveKey,world);if(fight)storage.setItem(saveKey+'.combat',JSON.stringify({world,combat:fight.snapshot()}));message='Saved';}catch(e){message=String(e);}};document.querySelector('#load').onclick=async()=>{try{const world=storage.getItem(saveKey)||'',restored=host.restore(world);if(restored&&fight){const saved=JSON.parse(storage.getItem(saveKey+'.combat')||'null');await fight.restore(saved?.world===world?saved.combat:null);}message=restored?'Restored':'No compatible save';if(restored){attackQueued=null;studio?.reset();combat?.resetLiveEvidence();previousSim=null;acc=0;}economyPanel.dataset.key='';refreshEconomy();}catch(e){message=String(e);}};
+ document.querySelector('#run').onclick=()=>{sprint=!sprint;document.querySelector('#run').textContent=sprint?'Walk':'Run';};document.querySelector('#jump').onclick=()=>{jump=true;};document.querySelector('#save').onclick=()=>{try{const world=host.save();storage.setItem(saveKey,world);if(fight)storage.setItem(saveKey+'.combat',JSON.stringify({world,combat:fight.snapshot()}));message='Saved';}catch(e){message=String(e);}};document.querySelector('#load').onclick=async()=>{try{const world=storage.getItem(saveKey)||'',restored=host.restore(world);if(restored&&fight){const saved=JSON.parse(storage.getItem(saveKey+'.combat')||'null');await fight.restore(saved?.world===world?saved.combat:null);}message=restored?'Restored':'No compatible save';if(restored){attackQueued=null;studio?.reset();assist?.reset();combat?.resetLiveEvidence();previousSim=null;acc=0;}economyPanel.dataset.key='';refreshEconomy();}catch(e){message=String(e);}};
  const hud=outerRegion?await (await import('./region-hud.mjs')).mountRegionHud({
   townData,regionTerrain,presentation,host,assets:await checked(new URL('hud.json',dir)).then(r=>r.json()),interaction,economyButton,gatherButton,
   notify:text=>message=text,jump:()=>{jump=true;},attack:()=>queueAttack('touch'),dodge:requestDodge,run:value=>{sprint=value;},collect:()=>host.encounterCommand(2),product:!diagnostic,releaseInput:()=>{releaseInput();sprint=false;}
  }):null;
- if(outerRegion&&!diagnostic)fight=await (await import('./platform/web/sparring/world.mjs')).openWorldCombat({
+ if(outerRegion&&!diagnostic){
+  assist=(await import('./platform/web/sparring/view.mjs')).createViewAssist();
+  fight=await (await import('./platform/web/sparring/world.mjs')).openWorldCombat({
+  mark:hud.mark,notify:text=>message=text,
   T,scene,camera,host,studio,openStudioPreview:studioModule.openStudioPreview,equipment:{Loader,checked},releaseInput,aim:currentAim,storage,saveKey
- });
+  });
+ }
  let last=performance.now(),acc=0,previousSim=null;
  function frame(now){
   if(disposed)return;
   try{const frameDt=Math.min(.1,(now-last)/1000);acc=Math.min(.1,acc+frameDt);last=now;let p=host.state();
+   if(assist){if(drag)assist.look();assist.input(...localMove(),orbitYaw);}
    while(acc>=1/60){if(attackQueued){lastAttackSource=attackQueued;attackQueued=null;attackRequests++;if(host.encounterCommand(1,0)){attackAccepted++;message='Attack accepted';}else message='Attack rejected';}previousSim=p;const [mx,mz]=worldMove();p=fight?fight.step(p,mx,mz,sprint||keys.has('shift'),jump):host.step(mx,-mz,sprint||keys.has('shift'),jump);jump=false;acc-=1/60;}
    const c=combat?host.encounter():null,roster=combat?host.encounterRoster():[];
    const dodge=encounter?host.dodgeState():null,reaction=encounter?host.reactionState():null,aim=encounter?host.aimState():null;
@@ -210,7 +216,12 @@ const kitContent=town&&presentation&&(kitMode==='source'||kitMode==='candidate'|
    if(fullPose)status.dataset.poseSupport=String(support);
    const playerPose=studio?.update(p,frameDt,c&&c[8]>=0&&(!aim?.[0]||aim[7]===1)?combat.swing(c[8]):fight?.swing()??null,aim?.[0]?Math.atan2(aim[2],aim[4]):c&&c[8]>=0?Math.atan2(c[5]-p[0],c[7]-p[2]):fight?.face??null,previousSim,Math.min(1,acc*60))??0;
    fight?.render(p,frameDt);
-   marker.position.set(p[0],p[1]+.86,p[2]);const view=host.camera(orbitYaw,orbitPitch,innerWidth/Math.max(1,innerHeight),frameDt);camera.position.set(...view.slice(0,3));camera.lookAt(...view.slice(3,6));if(studio)studio.actor.group.visible=!view[7];marker.visible=!view[7]&&(!studio||showBounds);
+   marker.position.set(p[0],p[1]+.86,p[2]);
+   if(assist){
+    const v=assist.update(frameDt,p,orbitYaw,fight?.focus(p)??null);orbitYaw=v.yaw;host.frameCamera(v.boom,v.pivot,v.fov);
+    if(Math.abs(camera.fov-v.fov)>1e-3){camera.fov=v.fov;camera.updateProjectionMatrix();}
+   }
+   const view=host.camera(orbitYaw,orbitPitch,innerWidth/Math.max(1,innerHeight),frameDt);camera.position.set(...view.slice(0,3));camera.lookAt(...view.slice(3,6));if(studio)studio.actor.group.visible=!view[7];marker.visible=!view[7]&&(!studio||showBounds);
    const cap=dprCap(),nextDpr=adaptiveDpr?adaptiveDpr.update(frameDt,dprNow,quality.floor,cap):cap;
    if(nextDpr!==dprNow){dprNow=nextDpr;render.setPixelRatio(dprNow);viewWidth=0;}
    if(viewWidth!==innerWidth||viewHeight!==innerHeight){viewWidth=innerWidth;viewHeight=innerHeight;render.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();}

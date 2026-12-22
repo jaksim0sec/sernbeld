@@ -66,17 +66,17 @@ std::array<double,2> view_direction(double yaw,double right,double forward){
  const double sy=std::sin(yaw),cy=std::cos(yaw);
  return {std::clamp(cy*right-sy*forward,-1.,1.),std::clamp(-sy*right-cy*forward,-1.,1.)};
 }
-CameraView third_person_camera(const Scene& s,const Locomotion& m,CameraView prev,double yaw,double pitch,double aspect,double dt,bool reset){
+CameraView third_person_camera(const Scene& s,const Locomotion& m,CameraView prev,double yaw,double pitch,double aspect,double dt,bool reset,CameraFrame frame){
  CameraView v;v.initialized=true;reset|=!prev.initialized;
  const Point3 feet=m.position_metres();
  const double y=feet[1],rate=m.ground&&!m.swimming?8.:14.;
  dt=std::clamp(dt,0.,.1);pitch=std::clamp(pitch,-1.53,1.53);aspect=std::clamp(aspect,.5,4.);
  v.aim_y=reset?y:std::clamp(y+(prev.aim_y-y)*std::exp(-dt*rate),y-.42,y+.42);
- constexpr double desired=3.1,near=.05,margin=.075,height=1.76,pivotHeight=1.43;
+ constexpr double near=.05,margin=.075,height=1.76;const double desired=frame.boom,pivotHeight=frame.pivot;
  const double sy=std::sin(yaw),cy=std::cos(yaw),sp=std::sin(pitch),cp=std::cos(pitch);
  const Point3 direction{sy*cp,-sp,cy*cp},right{cy,0,-sy},up{sy*sp,cp,cy*sp},pivot{feet[0],y+pivotHeight,feet[2]};
  const Point3 target{feet[0],v.aim_y+pivotHeight,feet[2]};
- const double h=std::tan(52*pi/360)*near+.025,w=h*aspect;
+ const double h=std::tan(frame.fov*pi/360)*near+.025,w=h*aspect;
  auto point=[&](double len,double x=0,double z=0){return add(add(add(target,direction,len),right,x),up,z);};
  auto ray=[&](Point3 end){auto d=add(end,pivot,-1);auto l=std::sqrt(dot(d,d));if(l<1e-6)return true;for(auto& x:d)x/=l;return camera_ray(s,pivot,d,l+margin)>=l+margin-.001;};
  auto outside=[&](Point3 p){return p[1]<y-.18||p[1]>y+height+.22||std::hypot(p[0]-feet[0],p[2]-feet[2])>=.50;};

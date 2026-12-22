@@ -1,245 +1,144 @@
-// Two symmetric human seats. No renderer, asset names, AI or encounter dependencies.
+// WebAssembly binding of the shared combat authority. Rules live in game/action.
+#include "game/action/arena.hpp"
 #include <algorithm>
-#include <array>
-#include <cmath>
-#include <vector>
+#ifdef __EMSCRIPTEN__
 #include <emscripten/emscripten.h>
-using namespace std;
 #define API extern "C" EMSCRIPTEN_KEEPALIVE
+#else
+#define API extern "C"
+#endif
+using namespace sb::action;
 namespace {
-enum Shape { Arc, Ray, Ground, Radial };
-struct Move {
- int weapon,shape,lo,hi,limit;
- double power,sp,reach,range,radius,growth,dot,duration,release,end,recovery,travel;
- vector<double> curve;
- double progress(double t)const{
-  if(curve.empty())return 0;
-  double index=min(t/dtStep,double(curve.size()-1));
-  size_t i=size_t(index);
-  return curve[i]+(curve[min(i+1,curve.size()-1)]-curve[i])*(index-i);
- }
- double dtStep=1;
-};
-struct Slot {int id,mp,count,nature;};
-struct Vec {
- double x=0,z=0;
- Vec operator+(Vec b)const{return {x+b.x,z+b.z};}
- Vec operator-(Vec b)const{return {x-b.x,z-b.z};}
- Vec operator*(double k)const{return {x*k,z*k};}
- double dot(Vec b)const{return x*b.x+z*b.z;}
- double length()const{return hypot(x,z);}
- Vec unit()const{return length()?*this*(1/length()):Vec{};}
-};
-struct Seat {
- Vec pos,face,input,aim,slide,away;
- vector<Slot> slots;
- int weapon=0,basic=0,cursor=0,id=0,remaining=0,paid=0,nature=0,stage=0,side=0,hits=0,releases=0,queued=0;
- bool committed=false,released=false,connected=false;
- double spDelay=0,hp=0,mp=0,sp=0,t=0,delay=0,dodge=0,buffer=0,cool=0,age=0,damage=0,stun=0;
-};
-array<Seat,2> seats;
-vector<Move> moves(1);
-vector<Slot> draft;
-struct Reaction {double duration,lock,shove,time;};
-array<Reaction,5> reaction;
-double dt,magnet,nearby,meleeCos,rangedCos,rangedRange,roll,evade,distanceCost,dodgeSP,bufferTime,cooldown,walk;
-double intellect,recovery,maximum,capacity,hpMax,spMax;
-int mastery;
-bool blocked=false;
-void stop(Seat& s){
- if(s.paid){
-  s.mp=min(maximum,s.mp+s.paid*(s.remaining-int(s.released)));
-  s.delay=1.2;
- }
- s.id=s.remaining=s.paid=s.queued=0;s.t=0;s.released=s.connected=false;
-}
-bool locked(const Seat& s){return s.hp<=0||s.stun>0||(s.stage&&s.age<reaction[s.stage].lock);}
-void aim(Seat& s,const Seat& b){
- const auto& m=moves[s.id];
- Vec delta=b.pos-s.pos;
- double d=delta.length();
- bool melee=m.shape==Arc;
- if(s.input.length())s.face=s.input;
- double range=melee?m.reach+magnet:rangedRange;
- if(!blocked&&d>0&&d<=range&&(d<=nearby||delta.unit().dot(s.face)>=(melee?meleeCos:rangedCos))){
-  s.face=delta.unit();
-  if(melee&&d-m.reach*.78>.05)s.slide=s.face*max(0.,min(magnet,d-m.reach*.78)-max(0.,m.travel));
- }else s.slide={};
- s.aim=s.pos+s.face*min(d,m.range);
-}
-int start(Seat& s,const Seat& b,bool paid){
- if(locked(s)||s.dodge>0)return 1;
- if(s.id){
-  if(!s.queued&&s.remaining==1&&s.t>=moves[s.id].recovery&&s.released){s.queued=paid?2:1;return 6;}
-  return 2;
- }
- if(paid&&s.slots.empty())return 3;
- Slot v=paid?s.slots[s.cursor]:Slot{s.basic,0,1,0};
- if(!v.id)return 3;
- auto& m=moves[v.id];
- if(m.weapon&&m.weapon!=s.weapon)return 3;
- if(s.mp+1e-9<v.mp*v.count)return 4;
- if(s.sp+1e-9<m.sp*v.count)return 5;
- s.spDelay=.8;s.mp=max(0.,s.mp-v.mp*v.count);s.sp=max(0.,s.sp-m.sp*v.count);
- s.committed=false;s.id=v.id;s.remaining=v.count;s.paid=v.mp;s.nature=v.nature;
- s.t=0;s.released=s.connected=false;s.slide={};aim(s,b);return 0;
-}
-void beginDodge(Seat& s){
- s.spDelay=.8;s.dodge=roll;s.sp-=dodgeSP;s.buffer=0;s.cool=roll+cooldown;s.queued=0;
- s.slide=s.input.length()?s.input:s.face;
-}
-double ease(double x){x=clamp(x,0.,1.);return x*x*(3-2*x);}
-bool advance(Seat& s,const Seat& other){
- auto decay=[](double& v){v=max(0.,v-dt);if(v<1e-9)v=0;};
- decay(s.spDelay);decay(s.cool);decay(s.stun);
- if(s.stage){
-  auto r=reaction[s.stage];
-  if(r.shove)s.pos=s.pos+s.away*(r.shove*(ease((s.age+dt)/r.time)-ease(s.age/r.time)));
-  if(s.hp<=0){s.age=min(s.age+dt,r.duration);return false;}
-  s.age+=dt;if(s.age>=r.duration)s.stage=0;
- }
- if(!s.paid){
-  if(s.delay>0)decay(s.delay);
-  else s.mp=min(maximum,s.mp+dt*5*(.5+recovery/20));
- }
- if(s.buffer>0&&!s.id&&!locked(s)&&!s.cool&&s.sp>=dodgeSP)beginDodge(s);
- decay(s.buffer);
- if(s.dodge>0){
-  double before=s.dodge;decay(s.dodge);
-  s.pos=s.pos+s.slide*(distanceCost*(before*before-s.dodge*s.dodge)/(roll*roll));
-  return false;
- }
- if(!s.id){
-  if(!s.spDelay)s.sp=min(spMax,s.sp+dt*25);
-  if(!locked(s)&&s.input.length()){s.face=s.input;s.pos=s.pos+s.input*(walk*dt);}
-  return false;
- }
- auto& m=moves[s.id];
- double before=s.t;
- bool tail=before>=m.recovery;
- s.t+=dt*(tail?(s.remaining==1&&(s.buffer>0||s.input.length())?3.5:1.25):1);
- auto progress=[&](double t){return min(1.,t/m.release);};
- if(!blocked)s.pos=s.pos+s.slide*(progress(s.t)-progress(before))+s.face*(m.travel*(m.progress(s.t)-m.progress(before)));
- if(!s.released&&s.t+1e-9>=m.release){
-  s.released=true;++s.releases;
-  if(s.paid&&!s.committed){s.cursor=(s.cursor+1)%s.slots.size();s.committed=true;}
- }
- if(s.t+1e-9>=m.duration){
-  if(--s.remaining){
-   s.t=0;s.connected=s.released=false;s.slide={};aim(s,other);
-  }else{
-   int q=s.queued;s.released=false;stop(s);
-   if(q&&!s.buffer)start(s,other,q==2);
-  }
-  return false;
- }
- return s.released&&!s.connected&&s.t<m.end;
-}
-bool contact(const Seat& a,const Seat& b){
- if(blocked||b.hp<=0||b.dodge>roll-evade+1e-9)return false;
- const auto& m=moves[a.id];Vec v=b.pos-a.pos;
- double d=v.length(),along=v.dot(a.face);
- double radius=m.radius+m.growth*min(3.,.5+a.paid/25.);
- switch(m.shape){
- case Arc:return d<=m.reach&&(!d||along>=d*m.dot);
- case Ray:return along>=0&&along<=m.range&&abs(v.x*a.face.z-v.z*a.face.x)<=radius;
- case Ground:return (b.pos-a.aim).length()<=radius;
- case Radial:return d<=radius;
- }
- return false;
+Arena arena;
+std::vector<double> saved,incoming;
+Seat& at(int i){return arena.seats.at(std::size_t(i));}
+bool ready(int i,int basic){
+ const auto& s=at(i);
+ return !s.id&&s.dodge<=0&&!arena.locked(s)&&basic>0&&basic<int(arena.moves.size());
 }
 }
-API int classify(double maxHP,double hp,double damage){
- if(hp<=0||damage<=0)return 0;
- if(damage>=hp)return 4;
- double q=damage/((maxHP+hp)/2);
- return q>=.35?3:q>=.15?2:1;
+API int classify(double maximum,double hp,double damage){return sb::action::classify(maximum,hp,damage);}
+API void controls(double tick,double glide,double close,double melee,double ranged,double range,double duration,double inv,double distance,double cost,double buffer,double cd,double speed,double sticky,double vertical){
+ auto& t=arena.tuning;
+ t.dt=tick;t.magnet=glide;t.nearby=close;t.meleeCos=melee;t.rangedCos=ranged;t.rangedRange=range;
+ t.roll=duration;t.evade=inv;t.distance=distance;t.dodgeSP=cost;t.buffer=buffer;t.cooldown=cd;t.walk=speed;t.sticky=sticky;t.vertical=vertical;
 }
-API void controls(double tick,double glide,double close,double melee,double ranged,double range,double duration,double inv,double distance,double cost,double buffer,double cd,double speed){
- dt=tick;magnet=glide;nearby=close;meleeCos=melee;rangedCos=ranged;rangedRange=range;
- roll=duration;evade=inv;distanceCost=distance;dodgeSP=cost;bufferTime=buffer;cooldown=cd;walk=speed;
-}
-API void response(int i,double duration,double lock,double shove,double time){reaction.at(i)={duration,lock,shove,time};}
+API void response(int i,double duration,double lock,double shove,double time,double momentum){if(i>0&&i<5)arena.responses[i]={duration,lock,shove,time,momentum};}
 API int define(int weapon,int shape,int lo,int hi,int limit,double power,double sp,double reach,double range,double radius,double growth,double dot,double duration,double release,double end,double tail,double travel){
- moves.push_back({weapon,shape,lo,hi,limit,power,sp,reach,range,radius,growth,dot,duration,release,end,tail,travel});
- return moves.size()-1;
+ Move m;m.weapon=weapon;m.shape=shape;m.lo=lo;m.hi=hi;m.limit=limit;m.power=power;m.sp=sp;m.reach=reach;m.range=range;m.radius=radius;m.growth=growth;
+ m.dot=dot;m.duration=duration;m.release=release;m.end=end;m.recovery=tail;m.travel=travel;
+ arena.moves.push_back(m);return int(arena.moves.size())-1;
 }
-API void rootSample(int id,double progress){
- auto& m=moves.at(id);m.curve.push_back(progress);m.dtStep=dt;
+API void deliver(int id,int multiple,int targeted,double speed,double speedMana,double speedInverse,double life,double lifeMana,double delay,double cue,double forward,double forwardMana,double stop){
+ auto& m=arena.moves.at(std::size_t(id));
+ m.multiple=multiple;m.targeted=targeted;m.speed=speed;m.speedMana=speedMana;m.speedInverse=speedInverse;m.life=life;m.lifeMana=lifeMana;
+ m.delay=delay;m.cue=cue;m.forward=forward;m.forwardMana=forwardMana;m.stop=stop;
 }
-API void stamina(int i,double value){seats.at(i).sp=clamp(value,0.,spMax);}
-API void anchor(int i,double x,double z,double fx,double fz){
- auto& s=seats.at(i);s.pos={x,z};
- if(!s.id&&!locked(s)&&hypot(fx,fz)>0)s.face=Vec{fx,fz}.unit();
+API void rootSample(int id,double progress){auto& m=arena.moves.at(std::size_t(id));m.curve.push_back(progress);m.curveStep=arena.tuning.dt;}
+API void reset(double I,double R,int control){
+ arena.intellect=I;arena.recovery=R;arena.mastery=control;arena.capacity=std::floor(40+2*I);
+ arena.barrier=false;arena.seats.clear();arena.shots.clear();arena.groups.clear();arena.hits.clear();arena.draft.clear();
 }
-API void reset(double I,double R,int control,double health,double stamina,double separation){
- intellect=I;recovery=R;mastery=control;maximum=50+5*I;capacity=floor(40+2*I);hpMax=health;spMax=stamina;
- seats={};blocked=false;draft.clear();
- for(int i:{0,1}){auto& s=seats[i];s.pos={0,(i?1:-1)*separation/2};s.face={0,i?-1.:1.};s.hp=health;s.mp=maximum;s.sp=stamina;}
+API int enlist(int team,double x,double y,double z,double fx,double fz,double radius,double health,double stamina){
+ Seat s;s.team=team;s.pos={x,z};s.y=y;s.face=Vec{fx,fz}.unit();if(s.face.length()<=0)s.face={0,1};
+ s.radius=radius;s.hp=s.hpMax=health;s.sp=s.spMax=stamina;
+ s.mp=s.mpMax=50+5*arena.intellect;s.mpRate=5*(.5+arena.recovery/20);s.mpWait=1.2;s.spRate=25;s.spWait=.8;
+ for(std::size_t i=0;i<arena.seats.size();++i)if(!arena.seats[i].present){arena.seats[i]=s;return int(i);}
+ if(arena.seats.size()>=32)return -1;
+ arena.seats.push_back(s);return int(arena.seats.size())-1;
 }
-API void clearSlots(){draft.clear();}
+API void dismiss(int i){
+ at(i)=Seat{};at(i).present=false;at(i).hpMax=1;
+ for(auto& q:arena.shots)if(q.owner==i)q.dead=true;
+}
+API void vital(int i,double mana,double manaRate,double manaWait,double staminaRate,double staminaWait,double healthRate,double healthWait){
+ auto& s=at(i);
+ if(mana>0){s.mpMax=mana;s.mp=std::min(s.mp,mana);s.mpRate=manaRate;s.mpWait=manaWait;s.spRate=staminaRate;s.spWait=staminaWait;}
+ s.hpRate=healthRate;s.hpWait=healthWait;
+}
+API int territory(double x0,double z0,double x1,double z1,int limit){
+ Group g;g.on=true;g.x0=x0;g.z0=z0;g.x1=x1;g.z1=z1;g.limit=limit;
+ for(std::size_t i=0;i<arena.groups.size();++i)if(!arena.groups[i].on){arena.groups[i]=g;return int(i);}
+ arena.groups.push_back(g);return int(arena.groups.size())-1;
+}
+API void disband(int g){arena.groups.at(std::size_t(g)).on=arena.groups[std::size_t(g)].engaged=false;}
+API int engaged(int g){return arena.groups.at(std::size_t(g)).engaged;}
+API void command(int i,int group,double standby,double keep,double strafe,double speed,double rest,double opening,double power,double reach){
+ auto& s=at(i);auto& b=s.brain;b=Brain{};
+ b.on=true;b.group=group;b.home=s.pos;b.homeFace=s.face;b.yaw=std::atan2(s.face.x,s.face.z);
+ b.standby=standby;b.keep=keep;b.strafe=strafe;b.speed=speed;b.rest=rest;b.opening=b.wait=opening;s.power=power;s.reach=reach;
+}
+API int attack(int i,int id,int mp,int nature,double range){
+ if(id<=0||id>=int(arena.moves.size())||mp<0||nature<0||range<=0||!at(i).brain.on)return 0;
+ at(i).brain.attacks.push_back({id,mp,nature,range});return 1;
+}
+API void sees(int i,int clear){at(i).brain.sees=clear;}
+API void occlude(int i,int j,int hidden){auto& m=at(i).occluded;if(hidden)m|=1u<<j;else m&=~(1u<<j);}
+API void stamina(int i,double value){at(i).sp=std::clamp(value,0.,at(i).spMax);}
+API void anchor(int i,double x,double y,double z,double fx,double fz){
+ auto& s=at(i);s.pos={x,z};s.y=y;
+ if(!s.id&&!arena.locked(s)&&std::hypot(fx,fz)>0)s.face=Vec{fx,fz}.unit();
+}
+API void clearSlots(){arena.draft.clear();}
 API int slot(int id,int mp,int count,int nature){
- if(id<=0||id>=int(moves.size()))return 0;
- auto& m=moves[id];
- if(mp<m.lo||mp>m.hi||mp<=0||count<1||count>min(m.limit,1+mastery)||nature<0)return 0;
- draft.push_back({id,mp,count,nature});return 1;
+ if(id<=0||id>=int(arena.moves.size()))return 0;
+ const auto& m=arena.moves[std::size_t(id)];
+ if(mp<m.lo||mp>m.hi||mp<=0||count<1||count>std::min(m.limit,1+arena.mastery)||nature<0)return 0;
+ arena.draft.push_back({id,mp,count,nature});return 1;
 }
 API int unarmed(int i,int basic){
- auto& s=seats.at(i);
- if(s.id||s.dodge||locked(s)||basic<=0||basic>=int(moves.size()))return 0;
- s.weapon=0;s.basic=basic;s.slots.clear();s.cursor=0;return 1;
+ if(!ready(i,basic))return 0;
+ auto& s=at(i);s.weapon=0;s.basic=basic;s.slots.clear();s.cursor=0;return 1;
 }
 API int equip(int i,int weapon,int basic){
- auto& s=seats.at(i);
- if(s.id||s.dodge||locked(s)||basic<=0||basic>=int(moves.size())||moves[basic].weapon!=weapon||draft.empty())return 0;
- int sum=0;
- for(auto v:draft){
-  if((moves[v.id].weapon&&moves[v.id].weapon!=weapon)||v.mp*v.count>maximum)return 0;
-  sum+=v.mp*v.count;if(sum>capacity)return 0;
+ if(!ready(i,basic)||arena.moves[std::size_t(basic)].weapon!=weapon||arena.draft.empty())return 0;
+ auto& s=at(i);int sum=0;
+ for(auto v:arena.draft){
+  const auto& m=arena.moves[std::size_t(v.id)];
+  if((m.weapon&&m.weapon!=weapon)||v.mp*v.count>s.mpMax)return 0;
+  sum+=v.mp*v.count;if(sum>arena.capacity)return 0;
  }
- s.slots=draft;s.weapon=weapon;s.basic=basic;s.cursor=0;return 1;
+ s.slots=arena.draft;s.weapon=weapon;s.basic=basic;s.cursor=0;return 1;
 }
-API void steer(int i,double x,double z){seats.at(i).input=Vec{x,z}.unit();}
-API void statusStun(int i,double duration){auto& s=seats.at(i);if(duration>0&&s.hp>0){if(s.id)stop(s);s.stun=duration;}}
-API void barrier(int enabled){blocked=enabled;}
-API int action(int i,int mode){
- auto& s=seats.at(i);
- if(mode!=3)return start(s,seats.at(1-i),mode==2);
- if(s.hp<=0)return 1;
- if(s.sp<dodgeSP)return 5;
- if(s.id||locked(s)||s.cool){s.buffer=bufferTime;return 6;}
- beginDodge(s);return 0;
+API void steer(int i,double x,double z){at(i).input=Vec{x,z}.unit();}
+API void statusStun(int i,double duration){arena.stun(i,duration);}
+API void barrier(int enabled){arena.barrier=enabled;}
+API int action(int i,int mode){return mode==3?arena.dodge(i):arena.start(i,mode==2);}
+API void integrate(){arena.integrate();}
+API void settle(int i,double x,double y,double z){arena.settle(i,x,y,z);}
+API void resolveHits(){arena.resolve();}
+API void tick(){arena.integrate();arena.resolve();}
+API void revive(int i,int rising){arena.revive(i,rising);}
+// Reopen a persisted combatant. Zero restores a finished defeat.
+API void wounded(int i,double hp){
+ auto& s=at(i);s.hp=std::clamp(hp,0.,s.hpMax);
+ if(s.hp<=0){s.stage=4;s.age=arena.responses[4].duration;s.away=s.face*-1;}
 }
-bool active[2];
-API void integrate(){
- for(int i:{0,1})active[i]=advance(seats[i],seats[1-i]);
+API int count(int kind){return int(kind==0?arena.seats.size():kind==1?arena.shots.size():arena.hits.size());}
+API double shot(int k,int field){
+ const auto& q=arena.shots.at(std::size_t(k));
+ const double row[]={q.from.x,q.fromY,q.from.z,q.pos.x,q.y,q.pos.z,double(q.area),double(q.owner),double(q.move)};
+ return row[field];
 }
-API void resolveHits(){
- bool hit[2];double damage[2]={};
- for(int i:{0,1}){
-  auto& a=seats[i];auto& b=seats[1-i];
-  hit[i]=active[i]&&contact(a,b);
-  if(hit[i]){
-   a.connected=true;++a.hits;
-   damage[i]=moves[a.id].power*log2(2+a.paid*((intellect+10)/20)/10);
-  }
- }
- for(int i:{0,1})if(hit[i]){
-  auto& a=seats[i];auto& b=seats[1-i];
-  int stage=classify(hpMax,b.hp,damage[i]);
-  b.damage=damage[i];b.hp=max(0.,b.hp-damage[i]);
-  if(stage>=3&&b.id)stop(b);
-  if(stage>b.stage){
-   b.stage=stage;b.age=0;b.away=(b.pos-a.pos).unit();
-   auto incoming=b.away*(-1);
-   double front=incoming.dot(b.face),side=incoming.x*b.face.z-incoming.z*b.face.x;
-   b.side=abs(front)>=abs(side)?(front>=0?0:1):(side>=0?2:3);
-  }
- }
+// The host found world geometry before the projectile's next position.
+API void clip(int k,double fraction){
+ auto& q=arena.shots.at(std::size_t(k));
+ q.pos=q.from+(q.pos-q.from)*fraction;q.y=q.fromY+(q.y-q.fromY)*fraction;q.life=0;
 }
-API void tick(){integrate();resolveHits();}
+API double hit(int k,int field){
+ const auto& h=arena.hits.at(std::size_t(k));
+ const double row[]={double(h.source),double(h.target),double(h.stage),h.damage,h.x,h.y,h.z,h.ox,h.oy,h.oz,double(h.move),double(h.paid),double(h.nature),double(h.serial)};
+ return row[field];
+}
+API void clearHits(){arena.hits.clear();}
+API int saveSize(){saved=arena.save();return int(saved.size());}
+API double saveValue(int k){return saved.at(std::size_t(k));}
+API void loadBegin(){incoming.clear();}
+API void loadValue(double v){incoming.push_back(v);}
+API int loadEnd(){return arena.load(incoming);}
 API double value(int i,int field){
- auto& s=seats.at(i);
- double row[]={s.pos.x,s.pos.z,s.face.x,s.face.z,s.hp,s.mp,s.sp,double(s.cursor),double(s.id),s.t,double(s.stage),double(s.side),s.age,double(s.hits),double(s.releases),s.dodge,s.damage,double(s.nature),double(s.paid),s.aim.x,s.aim.z,s.delay,double(s.remaining),double(s.weapon),s.buffer,s.away.x,s.away.z,s.stun};
+ const auto& s=at(i);
+ const double row[]={s.pos.x,s.pos.z,s.face.x,s.face.z,s.hp,s.mp,s.sp,double(s.cursor),double(s.id),s.t,double(s.stage),double(s.side),s.age,double(s.hits),double(s.releases),s.dodge,s.damage,double(s.nature),double(s.paid),s.aim.x,s.aim.z,s.delay,double(s.remaining),double(s.weapon),s.buffer,s.away.x,s.away.z,s.stun,
+  s.y,s.hpMax,double(s.team),double(s.target),double(s.present),s.radius,s.brain.on?double(s.brain.mode):-1.,s.mpMax,s.aimY,s.hold,s.momentum};
  return row[field];
 }

@@ -24,10 +24,7 @@ Session::Session(Scene scene,std::uint64_t seed,std::uint64_t secret)
         const auto record=ledger_.register_weapon(w);
         if(!record||!ledger_.equip_weapon(player_id,record,preferred_weapon_slot(w.definition)))throw std::logic_error("Live pose fixture equipment registration failed");
     }
-    movement_.x=std::int64_t(scene_.spawn_x)*1000;movement_.z=std::int64_t(scene_.spawn_z)*1000;
-    const double spawn_y=terrain_at(scene_,scene_.spawn_x/1000.,scene_.spawn_z/1000.).height;
-    movement_.y=std::llround(spawn_y*micro);
-    if(spawn_y!=movement_.y/double(micro))movement_.continuous=std::array<double,6>{scene_.spawn_x/1000.,spawn_y,scene_.spawn_z/1000.,0,0,0};
+    place_at_spawn();
     const auto [px,py,pz]=movement_.position_mm();
     entities_.put({player_id,0,player_id,1,1,px,py,pz,true});
     if(scene_.diagnostic){
@@ -36,6 +33,21 @@ Session::Session(Scene scene,std::uint64_t seed,std::uint64_t secret)
     }
     for(const auto& t:scene_.targets)entities_.put({t.id,0,0,t.kind,1,t.x,t.y,t.z,true});
     initialize_encounter();
+}
+void Session::place_at_spawn(){
+    movement_.x=std::int64_t(scene_.spawn_x)*1000;movement_.z=std::int64_t(scene_.spawn_z)*1000;
+    const double spawn_y=terrain_at(scene_,scene_.spawn_x/1000.,scene_.spawn_z/1000.).height;
+    movement_.y=std::llround(spawn_y*micro);
+    if(spawn_y!=movement_.y/double(micro))movement_.continuous=std::array<double,6>{scene_.spawn_x/1000.,spawn_y,scene_.spawn_z/1000.,0,0,0};
+}
+// Defeat outside the frozen encounter: return to the world spawn, rested.
+bool Session::respawn(){
+    if(scene_.encounter.enabled())return false;
+    const auto maximum=movement_.stamina_max;
+    movement_=Locomotion{};movement_.stamina=movement_.stamina_max=maximum;place_at_spawn();
+    Entity p=*find(player_id);const auto [x,y,z]=movement_.position_mm();
+    if(p.x!=x||p.y!=y||p.z!=z){p.x=x;p.y=y;p.z=z;mark(p);}
+    return true;
 }
 void Session::initialize_encounter(){
     if(scene_.encounter.enabled()){

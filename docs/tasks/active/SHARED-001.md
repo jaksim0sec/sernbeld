@@ -221,6 +221,17 @@ main은 비교 기준이며 원본 자산과 규칙의 출처를 구분한다. �
 
 이 문서는 소스 검토를 바탕으로 등록한 실행 순서다. A~F의 검증 결과나 구현 완료 기록이 아니다.
 
-### Product combat checkpoint · 2026-12-21
+### Product combat checkpoint · 2026-12-22
 
-From 640c59e, build authority_preview with Emscripten and run `bash platform/web/sparring/build.sh` before `node platform/web/pack.mjs --product-only` and `node platform/web/pack-single-region.mjs --product-only` (SB_BROWSER_PREFIX points at the esbuild installation prefix). The main region uses the Studio cast and reaction functions, original HUD markup, skill workbench and per-item library. J attacks, K casts, Shift dodges. The menu offers four temporary training loadouts and a human partner controlled with U/O/P. Ending practice restores ledger equipment. Player root motion passes through Movement V1 with scene clipping before contact, and action stamina is charged to the region. Independent C++ combat state uses a replay saved alongside the region. The offline run exercised bag, wand selection, thunder engraving, release, hit and restoration. Scope limits include manual sparring only, floor-constrained partner movement, thumbnail inventory details and a reduced system menu. The original game and frozen encounter remain separate. No frame comparison was requested.
+`game/action/arena.*` is the portable combat authority: any number of combatants, autonomous opponents, projectiles, delayed areas and exact snapshots. It links into `sernbeld_authority`; `game/sparring/duel.cpp` is only its WebAssembly binding. Rules follow SKILL-001, stat-system-design §9 and CONTROL-001, then the original resolver, encounter and lab-combatant behavior. The frozen `game/combat` encounter and the skeleton roster are unused.
+
+- **World.** Two original human opponents (`labOpponents`) hold the original `southwest-outskirts` site. Placement lives in `platform/web/sparring/encounters.mjs`. A defeated opponent returns on a later game day while the player is away. Opponents and projectiles use scene collision through `sb_actor_move` and `sb_scene_ray`. A defeated player fades and returns to the spawn through `sb_respawn`.
+- **Practice.** The menu lends each training weapon and starts one opponent that uses that weapon's basic attack and techniques in order.
+- **Timing.** Damage follows the authored effect timeline: bolts and arrows travel, the volley lands 0.78 s after release, bloom 0.22 s. Basic attacks cost no MP or SP.
+- **Contact freeze.** A contact stops the struck body, and the attacker of a direct strike, for the authored `c.stop` time scaled by mana (0.13 s at most). Other bodies and projectiles continue.
+- **Momentum.** The AP bonus `1+K/400` and decay of 8/s at willpower 10 follow stat-system-design §5. This task fixes its open values: a dodge begun within 0.16 s before a contact that would have struck its starting place gives 50, once per dodge; decay starts after 6 s; hit, heavy, blast and fatal remove 10, 25, 50 and 100. The attack button warms with momentum.
+- **Sound.** `platform/web/render/combat-audio.mjs` synthesizes swings, contacts, falls and perfect dodges. Training weapons sound like wood. The menu switch is stored per profile.
+- **View.** `platform/web/sparring/view.mjs` ports movement follow and combat framing. `sb_camera_frame` sets boom, pivot and field of view; the default frame is unchanged.
+- **Save.** Combat state version 3 is an exact snapshot with bounded size. Earlier states keep their techniques and restart combat rested.
+
+Build order is unchanged: authority_preview, `bash platform/web/sparring/build.sh`, then the product packers. `tests/shared-runtime/sparring.mjs` covers rules, timing, opponents and snapshots. Open: the original 20% silver loss on defeat, loot, combat HUD redesign, Android presentation and device frame rate.

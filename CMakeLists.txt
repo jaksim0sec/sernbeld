@@ -14,7 +14,7 @@ endif()
 
 # Local authority: same translation units on desktop, WASM and Android NDK.
 add_library(sernbeld_authority STATIC
-  game/application/session.cpp game/world/locomotion.cpp game/world/fixture.cpp game/world/surfaces.cpp game/persistence/session_save.cpp game/character/rig.cpp game/character/encounter_pose.cpp game/world/mesh_collision.cpp game/world/world_collision.cpp engine/spatial/query.cpp game/character/camera.cpp game/character/limb_ik.cpp game/world/resident_schedule.cpp game/items/ledger.cpp game/progression/vitals.cpp game/combat/numbers.cpp game/combat/encounter.cpp game/combat/skill_plan.cpp game/combat/skill_cycle.cpp game/combat/contact.cpp)
+  game/application/session.cpp game/world/locomotion.cpp game/world/fixture.cpp game/world/surfaces.cpp game/persistence/session_save.cpp game/character/rig.cpp game/character/encounter_pose.cpp game/world/mesh_collision.cpp game/world/world_collision.cpp engine/spatial/query.cpp game/character/camera.cpp game/character/limb_ik.cpp game/world/resident_schedule.cpp game/items/ledger.cpp game/progression/vitals.cpp game/combat/numbers.cpp game/combat/encounter.cpp game/combat/skill_plan.cpp game/combat/skill_cycle.cpp game/combat/contact.cpp game/action/arena.cpp)
 target_include_directories(sernbeld_authority PUBLIC "${CMAKE_CURRENT_LIST_DIR}")
 target_compile_features(sernbeld_authority PUBLIC cxx_std_17)
 target_compile_options(sernbeld_authority PRIVATE -Wall -Wextra -Wpedantic -fno-fast-math -ffp-contract=off)
@@ -62,7 +62,7 @@ if(EMSCRIPTEN)
   set_target_properties(authority_preview PROPERTIES SUFFIX ".mjs")
   target_link_options(authority_preview PRIVATE --no-entry -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,node
     -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=33554432 -sMAXIMUM_MEMORY=268435456
-    "-sEXPORTED_FUNCTIONS=['_malloc','_free','_sb_open','_sb_open_error','_sb_step','_sb_motion_step','_sb_action_cost','_sb_scene_ray','_sb_command_tick','_sb_state','_sb_camera','_sb_view_direction','_sb_contacts','_sb_pose_action','_sb_presentation_floor','_sb_presentation_water','_sb_limb_ik','_sb_interior','_sb_chunk','_sb_targets','_sb_nearby','_sb_interact','_sb_gather_state','_sb_economy','_sb_player_equipment','_sb_economy_command','_sb_encounter','_sb_encounter_roster','_sb_encounter_pose_heading','_sb_encounter_pose_support','_sb_encounter_live_pose','_sb_encounter_focus','_sb_dodge','_sb_dodge_state','_sb_reaction_state','_sb_encounter_command','_sb_skill_command','_sb_aimed_skill_command','_sb_aim_input','_sb_aim_state','_sb_save','_sb_restore','_sb_close']"
+    "-sEXPORTED_FUNCTIONS=['_malloc','_free','_sb_open','_sb_open_error','_sb_step','_sb_motion_step','_sb_action_cost','_sb_actor_move','_sb_respawn','_sb_camera_frame','_sb_scene_ray','_sb_command_tick','_sb_state','_sb_camera','_sb_view_direction','_sb_contacts','_sb_pose_action','_sb_presentation_floor','_sb_presentation_water','_sb_limb_ik','_sb_interior','_sb_chunk','_sb_targets','_sb_nearby','_sb_interact','_sb_gather_state','_sb_economy','_sb_player_equipment','_sb_economy_command','_sb_encounter','_sb_encounter_roster','_sb_encounter_pose_heading','_sb_encounter_pose_support','_sb_encounter_live_pose','_sb_encounter_focus','_sb_dodge','_sb_dodge_state','_sb_reaction_state','_sb_encounter_command','_sb_skill_command','_sb_aimed_skill_command','_sb_aim_input','_sb_aim_state','_sb_save','_sb_restore','_sb_close']"
     "-sEXPORTED_RUNTIME_METHODS=['UTF8ToString']")
 endif()
 

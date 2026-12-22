@@ -11,26 +11,36 @@ import stances from '../../../assets/motions/claude-v1/stances.json' with {type:
 export const records=new Map([...attacks,...reactions,...stances].map(m=>[m.id,m]));
 export const weapons=Object.keys(trainingWeaponForType),natures=MANA_NATURES;
 const defs=createTrainingDefinitions(),wp=w=>defs[trainingWeaponForType[w]];
-// Contact geometry from combat-actions and gesture-props. One receipt per
-// target per repetition, including multiple active phases of the same swing.
+// Contact geometry and delivery from combat-actions and the authored effect
+// timelines in gesture-props. Damage lands when the visible blade, projectile
+// or falling volley does, never when the animation phase merely opens.
+const arrow={shape:1,range:13,radius:.06},bolt={shape:1,release:.31,range:6,radius:.025,growth:.03,speed:8,speedInverse:3,life:.55,lifeMana:.1};
+const instant={end:.02,multiple:true};
 const shapes={
- 'greatsword.gsweep':{dot:.15},'greatsword.gspin':{dot:-1},
- 'greatsword.gslam':{shape:2,range:2.2,radius:1.4,growth:.9,release:.46},
- 'bow.shot':{shape:1,release:.27},'bow.pierce':{shape:1,release:.45},
- 'bow.backstep':{shape:1,release:.35},'bow.rain':{shape:2,range:6,radius:1,growth:.4,release:.39},
- 'wand.bolt':{shape:1},'wand.boltL':{shape:1},
- 'wand.thunder':{shape:2,range:4.2,radius:1.2,growth:1,release:.42},
- 'wand.nova':{shape:3,radius:1.6,growth:1.4},
- 'wand.bloomcast':{shape:2,range:4.8,radius:2.3*.8,growth:2.3*.3,release:.66}
+ 'greatsword.gsweep':{dot:.15,multiple:true},'greatsword.gspin':{dot:-1,multiple:true},
+ 'greatsword.gslam':{shape:2,range:1.6,radius:1.4,growth:.9,release:.46,cue:.2,...instant},
+ 'bow.shot':{...arrow,release:.27,speed:24,speedMana:6,life:.55},'bow.pierce':{...arrow,release:.45,speed:40,life:.5,range:20,multiple:true},
+ 'bow.backstep':{...arrow,release:.35,speed:28,life:.55},
+ 'bow.rain':{shape:2,targeted:true,range:6,radius:1,growth:.4,release:.39,delay:.78,forward:3.6,forwardMana:.4,...instant},
+ 'wand.bolt':bolt,'wand.boltL':bolt,
+ 'wand.thunder':{shape:2,targeted:true,range:4.2,radius:1.2,growth:1,release:.42,cue:.04,forward:2.6,forwardMana:.3,...instant},
+ 'wand.nova':{shape:3,radius:1.6,growth:1.4,release:.41,...instant},
+ 'wand.bloomcast':{shape:2,targeted:true,range:4.8,radius:2.3*.8,growth:2.3*.3,release:.42,delay:.22,forward:3,forwardMana:.4,...instant}
 };
+// Contact freeze: authored c.stop values; effects without one use a near neighbour.
+const stops={'basic.unarmed':.03,'sword.cleave':.07,'sword.dash':.05,'greatsword.gsweep':.05,'greatsword.gspin':.05,'greatsword.gslam':.08,
+ 'wand.bolt':.03,'wand.boltL':.03,'wand.thunder':.05,'wand.nova':.05,'wand.bloomcast':.06,'bow.shot':.03,'bow.pierce':.05,'bow.backstep':.03,'bow.rain':.04};
+const delivery={multiple:false,targeted:false,speed:0,speedMana:0,speedInverse:0,life:0,lifeMana:0,delay:0,cue:-1,forward:0,forwardMana:0};
 export const skills=skillFragments.list().filter(f=>f.id!=='wand.reassemble').map((f,i)=>{
- const weapon=f.weaponTypes[0]??'sword',record=records.get(f.motionId);
- const active=record?.referencePhases.filter(p=>p[3])??[[f.timing.start,f.timing.interval]];
+ const weapon=f.weaponTypes[0]??'sword',record=records.get(f.motionId),shape=shapes[f.id]??{};
+ const phases=record?.referencePhases.filter(p=>p[3])??[[f.timing.start,f.timing.interval]];
+ const at=shape.release??phases[0][0];
+ const active=shape.speed?[[at,at+shape.life+(shape.lifeMana??0)]]:shape.end?[[at+(shape.delay??0),at+(shape.delay??0)+.05]]:phases;
  return {...f,...cycleFragmentProfile(f.id),key:i+1,weapon,record,active,
-  shape:0,range:8,radius:.35+.06,growth:0,dot:.4,release:active[0][0],...shapes[f.id]};
+  shape:0,range:8,radius:0,growth:0,dot:.4,...delivery,...shape,release:at,end:shape.end?at+shape.end:phases.at(-1)[1]};
 });
 const fist={...skills[0],id:'basic.unarmed',key:skills.length+1,weapon:'none',basePower:4,reach:1.4,staminaBase:0,
- timing:{recovery:.18},release:.2,active:[[.2,1.15/2.2-.18]]};
+ timing:{recovery:.18},release:.2,end:1.15/2.2-.18,active:[[.2,1.15/2.2-.18]]};
 export const byKey=[null,...skills,fist];
 const basic=w=>skills.find(f=>f.id===basicFragmentForWeapon(w)).key;
 export const preset=f=>({fragmentId:f.id,manaPerRepeat:f.minMana,repeat:1,manaNature:defaultManaNature(f.motionId)});
@@ -47,26 +57,31 @@ export function rootCurve(r){
  }
  return curve;
 }
-const fields='x z fx fz hp mp sp cursor id time stage side age hits releases dodge damage nature paid tx tz delay remaining weapon buffer awayX awayZ stun'.split(' ');
+const fields='x z fx fz hp mp sp cursor id time stage side age hits releases dodge damage nature paid tx tz delay remaining weapon buffer awayX awayZ stun y hpMax team target present radius mode mpMax ty hold momentum'.split(' ');
+export const MODES=['idle','returning','pursuit','guard','casting','recovering','staggered','down'];
+const hitFields='source target stage damage x y z ox oy oz move paid nature serial'.split(' ');
+export const REACTIONS=['evade','hit','heavy','blast','fatal'];
 export async function createSession(config={}){
- const m=await boot(),c={intellect:10,recovery:10,control:3,health:100,stamina:100,separation:2,...config};
+ const m=await boot(),c={intellect:10,recovery:10,control:3,health:100,stamina:100,separation:2,solo:false,...config};
  const cos=d=>Math.cos(d*Math.PI/180);
- m._controls(1/hz,TARGETING.meleeMagnet,TARGETING.closeRange,cos(TARGETING.meleeHalfAngle),cos(TARGETING.rangedHalfAngle),TARGETING.rangedRange,DODGE.duration,DODGE.evade,DODGE.distance,DODGE.stamina,DODGE.buffer,DODGE.cooldown,2.6);
+ m._controls(1/hz,TARGETING.meleeMagnet,TARGETING.closeRange,cos(TARGETING.meleeHalfAngle),cos(TARGETING.rangedHalfAngle),TARGETING.rangedRange,DODGE.duration,DODGE.evade,DODGE.distance,DODGE.stamina,DODGE.buffer,DODGE.cooldown,2.6,TARGETING.stickyBonus,TARGETING.verticalLimit);
  const blast=records.get('claude.reaction.blast.front.sword');
  for(const [k,name] of ['hit','heavy','blast','blast'].entries()){
   const r=records.get('claude.reaction.'+name+'.front.sword');
-  m._response(k+1,k===3?blast.referencePhases.find(p=>p[2]==='Down')[1]:r.duration,[.16,.5,r.duration,r.duration][k],[0,.32,1.62,1.62][k],k<2?.5:.74);
+  m._response(k+1,k===3?blast.referencePhases.find(p=>p[2]==='Down')[1]:r.duration,[.16,.5,r.duration,r.duration][k],[0,.32,1.62,1.62][k],k<2?.5:.74,[10,25,50,100][k]);
  }
  for(const f of byKey.slice(1)){
-  const r=f.record,end=f.active.at(-1)[1],duration=r?.duration??end+f.timing.recovery;
-  if(m._define(f.weaponTypes.length?weapons.indexOf(f.weapon)+1:0,f.shape,f.minMana,f.maxMana,f.maxRepeat,f.basePower??wp(f.weapon).dmg,f.staminaBase,f.reach??wp(f.weapon).reach,f.range,f.radius,f.growth,f.dot,duration,f.release,end,r?motionRecoveryStart(r):end,r?.referenceEnd[1]??0)!==f.key)throw Error('Invalid move catalog');
+  const r=f.record,last=f.active.at(-1)[1],duration=r?.duration??last+f.timing.recovery;
+  if(m._define(f.weaponTypes.length?weapons.indexOf(f.weapon)+1:0,f.shape,f.minMana,f.maxMana,f.maxRepeat,f.basePower??wp(f.weapon).dmg,f.staminaBase,f.reach??wp(f.weapon).reach,f.range,f.radius,f.growth,f.dot,duration,f.release,f.end,r?motionRecoveryStart(r):last,r?.referenceEnd[1]??0)!==f.key)throw Error('Invalid move catalog');
+  m._deliver(f.key,+f.multiple,+f.targeted,f.speed,f.speedMana,f.speedInverse,f.life,f.lifeMana,f.delay,f.cue,f.forward,f.forwardMana,stops[f.id]??.035);
   if(r)for(const p of rootCurve(r))m._rootSample(f.key,p);
  }
  const state=i=>Object.fromEntries(fields.map((name,k)=>[name,m._value(i,k)]));
- let time=0,events=[],kits=[];
+ let time=0,kits=[];
  function reset(){
-  m._reset(c.intellect,c.recovery,c.control,c.health,c.stamina,c.separation);
-  time=0;events=[];kits=[];
+  m._reset(c.intellect,c.recovery,c.control);
+  time=0;kits=[];
+  for(const i of c.solo?[0]:[0,1])m._enlist(i,0,0,(i?1:-1)*c.separation/2,0,i?-1:1,.35,c.health,c.stamina);
  }
  const methods={
   equip(i,w,slots){
@@ -82,44 +97,61 @@ export async function createSession(config={}){
   },
   unarmed:i=>{if(!m._unarmed(i,fist.key))return 0;kits[i]=null;return 1;},
   stamina:(i,value)=>m._stamina(i,value),
-  anchor:(i,x,z,fx=0,fz=0)=>m._anchor(i,x,z,fx,fz),
+  anchor:(i,x,z,fx=0,fz=0,y=0)=>m._anchor(i,x,y,z,fx,fz),
   steer:(i,x,z)=>m._steer(i,x,z),action:(i,kind)=>m._action(i,kind),
-  block:(i,b)=>m._barrier(+b),stun:(i,seconds)=>m._statusStun(i,seconds)
+  block:(_i,b)=>m._barrier(+b),stun:(i,seconds)=>m._statusStun(i,seconds),
+  occlude:(i,j,hidden)=>m._occlude(i,j,+hidden),revive:(i,rising=false)=>m._revive(i,+rising),wounded:(i,hp)=>m._wounded(i,hp),
+  vital:(i,{mana=0,manaRate=0,manaWait=0,staminaRate=0,staminaWait=0,healthRate=0,healthWait=0})=>m._vital(i,mana,manaRate,manaWait,staminaRate,staminaWait,healthRate,healthWait),
+  dismiss(i){m._dismiss(i);kits[i]=null;}
  };
- function command(op,...args){
-  if(!Object.hasOwn(methods,op)||![0,1].includes(args[0]))throw Error('Invalid command');
-  const result=methods[op](...args);
-  if(op!=='equip'||result)events.push([time,op,...structuredClone(args)]);
-  return result;
+ function command(op,i,...args){
+  if(!Object.hasOwn(methods,op)||!Number.isInteger(i)||i<0||i>=m._count(0))throw Error('Invalid command');
+  return methods[op](i,...args);
+ }
+ // Autonomous opponent. Attacks repeat in order; all timing is authoritative.
+ function enlist({group,weapon,x,y,z,fx=0,fz=1,health,radius=.33,standby,keep=.85,strafe=1,speed,rest,opening=0,power=0,reach=0,mana=40,attacks}){
+  const i=m._enlist(1,x,y,z,fx,fz,radius,health,100);if(i<0)throw Error('Arena is full');
+  m._vital(i,mana,12,.4,18,.6,0,0);
+  m._command(i,group,standby,keep,strafe,speed,rest,opening,power,reach);
+  for(const a of attacks){
+   const f=skills.find(f=>f.id===a.fragment);
+   if(!f||!m._attack(i,f.key,a.mana??0,Math.max(0,natures.indexOf(a.nature??defaultManaNature(f.motionId))),a.range))throw Error('Invalid opponent attack '+a.fragment);
+  }
+  kits[i]={w:weapon,slots:[]};
+  return i;
+ }
+ const territory=({x0,z0,x1,z1},limit=2)=>m._territory(x0,z0,x1,z1,limit);
+ function hits(){
+  const rows=Array.from({length:m._count(2)},(_,k)=>Object.fromEntries(hitFields.map((name,f)=>[name,m._hit(k,f)])));
+  m._clearHits();
+  return rows.map(h=>({...h,reaction:REACTIONS[h.stage],skill:byKey[h.move],nature:h.paid?natures[h.nature]:null}));
  }
  function step(n=1){while(n-->0){m._tick();time++;}}
- // World collision resolves root travel before contact. Replay uses the same
- // accepted positions without re-running terrain or render code.
- function project(x,z,bx,bz,obstructed=false){
-  m._anchor(0,x,z,0,0);m._anchor(1,bx,bz,0,0);
-  m._barrier(+obstructed);m._resolveHits();m._barrier(0);
- }
- function worldStep(resolve){
+ // World collision resolves every body and projectile before contact.
+ function worldStep({move,obstruct=()=>1,observe=()=>{}}){
   m._integrate();
-  const a=state(0),b=state(1),accepted=resolve(a,b);
-  project(...accepted);
-  if(a.x!==accepted[0]||a.z!==accepted[1]||b.x!==accepted[2]||b.z!==accepted[3]||accepted[4])events.push([time,'project',...accepted]);
-  time++;
- }
- const save=()=>JSON.stringify({version:1,config:c,time,events});
- function replay(data){
-  const s=JSON.parse(data);
-  if(s.version!==1||JSON.stringify(s.config)!==JSON.stringify(c)||!Number.isSafeInteger(s.time)||s.time<0||!Array.isArray(s.events))throw Error('Incompatible recording');
-  reset();
-  for(const [t,op,...args] of s.events){
-   if(!Number.isInteger(t)||t<time||t>s.time)throw Error('Bad tick');
-   step(t-time);
-   if(op==='project'){m._integrate();project(...args);time++;}
-   else command(op,...args);
+  for(let i=0;i<m._count(0);i++){
+   const s=state(i);if(!s.present)continue;
+   m._settle(i,...move(i,s));
   }
-  step(s.time-time);
+  for(let k=0;k<m._count(1);k++)if(!m._shot(k,6)){
+   const clear=obstruct([0,1,2].map(f=>m._shot(k,f)),[3,4,5].map(f=>m._shot(k,f)));
+   if(clear<1)m._clip(k,Math.max(0,clear));
+  }
+  observe();
+  m._resolveHits();time++;
+ }
+ // The exact state, not an input history: size does not grow with play time.
+ const save=()=>JSON.stringify({version:3,config:c,time,kits,state:Array.from({length:m._saveSize()},(_,k)=>m._saveValue(k))});
+ function restore(data){
+  const s=JSON.parse(data);
+  if(s.version!==3||JSON.stringify(s.config)!==JSON.stringify(c)||!Number.isSafeInteger(s.time)||s.time<0||!Array.isArray(s.kits)||!Array.isArray(s.state)||!s.state.every(Number.isFinite))throw Error('Incompatible combat state');
+  m._loadBegin();for(const v of s.state)m._loadValue(v);
+  if(!m._loadEnd())throw Error('Invalid combat state');
+  m._clearHits();time=s.time;kits=s.kits;
  }
  reset();
- return {state,step,worldStep,save,reset,command,classify:m._classify,kit:i=>kits[i],get time(){return time;},
-  restore(data){const old=save();try{replay(data);}catch(e){replay(old);throw e;}}};
+ return {state,step,worldStep,save,restore,reset,command,enlist,territory,hits,classify:m._classify,kit:i=>kits[i],
+  sees:(i,clear)=>m._sees(i,+clear),engaged:g=>!!m._engaged(g),disband:g=>m._disband(g),
+  get count(){return m._count(0);},get projectiles(){return m._count(1);},get time(){return time;}};
 }

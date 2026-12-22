@@ -46,7 +46,8 @@ export function mountRegionHud({townData,regionTerrain,presentation,host,assets,
   document.querySelector('body > canvas').id='view';
   document.body.insertAdjacentHTML('beforeend',assets.icons+assets.controls+assets.worldMap);
   for(const id of ['atk','jump','sprint'])el(id).hidden=false;
-  el('jump').onclick=jump;
+  el('jump').onpointerdown=e=>{if(e.button===0){e.preventDefault();jump();}};
+  el('jump').onclick=e=>{if(e.detail===0)jump();};
   document.body.insertAdjacentHTML('beforeend','<output id="world-notice" class="ui-hud-surface pill"></output><button id="context-action" class="ui-hud-surface pill" hidden></button>');
   economyButton.onclick=bindRegionBag(host,townData,assets.thumbnails,releaseInput,notify);
   el('speechDismiss').onclick=()=>el('speech').hidden=true;
@@ -89,7 +90,9 @@ export function mountRegionHud({townData,regionTerrain,presentation,host,assets,
  else el('route-map').onclick=()=>{route=(route+1)%routes.length;map.lastDraw=-Infinity;};
  const sprint=el('sprint'),context=el('context-action'),guide=el('world-guide'),hp=el('hp');
  const cells=Array.from({length:10},()=>hp.appendChild(document.createElement('i')));
- el('atk').onclick=attack;
+ // A second finger produces no click while the first one steers.
+ el('atk').onpointerdown=e=>{if(e.button===0){e.preventDefault();attack();}};
+ el('atk').onclick=e=>{if(e.detail===0)attack();};
  sprint.onpointerdown=e=>{sprint.setPointerCapture(e.pointerId);dodge();run(true);};
  sprint.onpointerup=sprint.onpointercancel=sprint.onlostpointercapture=()=>run(false);
  window.addEventListener('blur',()=>run(false));
@@ -108,7 +111,7 @@ export function mountRegionHud({townData,regionTerrain,presentation,host,assets,
   clearTimeout(timer);el('world-notice').textContent=text;
   timer=setTimeout(()=>el('world-notice').textContent='',2200);
  }
- return {update(p,c,yaw,message){
+ return {mark(name,x,z){if(fullMap)fullMap.target={name,x,z};},update(p,c,yaw,message){
   player.pos.x=p[0];player.pos.z=p[2];player.yaw=yaw;
   fullMap?.update(performance.now());
   const destination=product?(fullMap.target?{name:fullMap.target.name,position:[fullMap.target.x*1000,0,fullMap.target.z*1000]}:null):routes[route],pos=destination?.position;
@@ -140,7 +143,7 @@ export function mountRegionHud({townData,regionTerrain,presentation,host,assets,
   looted=!!c?.[10];
   if(message!==last){
    last=message;
-   const label={Saved:'저장했어',Restored:'불러왔어','No compatible save':'불러올 저장이 없어',Gathered:'채집 완료','Trade complete':'가방을 갱신했어','Trade rejected':'지금은 할 수 없어'}[message];
+   const label={Saved:'저장했어',Restored:'불러왔어','No compatible save':'불러올 저장이 없어',Gathered:'채집 완료','Trade complete':'가방을 갱신했어','Trade rejected':'지금은 할 수 없어'}[message]??(/^[가-힣]/.test(message)?message:null);
    if(label)notice(label);
   }
  }};

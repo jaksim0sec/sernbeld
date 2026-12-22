@@ -17,6 +17,7 @@ const read=p=>readFileSync(new URL(p,root),'utf8');
 const manifestPath='tests/shared-runtime/render-source-manifest.json';
 const gameplay='src/gameplay/gameplay.part.js';
 const sources={
+ 'combat-impacts.mjs':[gameplay],
  'environment.mjs':[gameplay,'src/world/region.part.js','src/render/world-render.part.js'],
  'equipment.mjs':[gameplay],
  'map.mjs':[gameplay],

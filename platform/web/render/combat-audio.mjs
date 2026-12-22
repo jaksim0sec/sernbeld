@@ -1,0 +1,96 @@
+// Synthesized combat sounds. No sample files; every voice is short, softly
+// limited and freed when it ends. scene(ctx,out) is separate from playback so
+// the same recipes can be rendered and measured offline.
+const vary=(x,r=.06)=>x*(1+(Math.random()*2-1)*r);
+export function combatVoices(ctx,out){
+ let noiseBuffer;
+ function noise(){
+  if(!noiseBuffer){
+   noiseBuffer=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);
+   const d=noiseBuffer.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+  }
+  const n=ctx.createBufferSource();n.buffer=noiseBuffer;n.loop=true;return n;
+ }
+ function envelope(at,peak,attack,length){
+  const g=ctx.createGain();g.gain.setValueAtTime(.0001,at);
+  g.gain.exponentialRampToValueAtTime(Math.max(.0002,peak),at+attack);g.gain.exponentialRampToValueAtTime(.0001,at+length);
+  return g;
+ }
+ // offset lets a noise voice start anywhere so repeats never sound identical.
+ function run(source,nodes,at,length,offset){
+  let last=source;for(const n of nodes)last=last.connect(n);
+  last.connect(out);offset===undefined?source.start(at):source.start(at,offset);source.stop(at+length+.02);
+  source.onended=()=>{source.disconnect();for(const n of nodes)n.disconnect();};
+ }
+ function tone(at,{from,to=from,length,peak,type='sine',attack=.002}){
+  const o=ctx.createOscillator();o.type=type;o.frequency.setValueAtTime(from,at);
+  if(to!==from)o.frequency.exponentialRampToValueAtTime(to,at+length*.8);
+  run(o,[envelope(at,peak,attack,length)],at,length);
+ }
+ function burst(at,{kind='bandpass',from,to=from,q=.8,length,peak,attack=.002}){
+  const f=ctx.createBiquadFilter();f.type=kind;f.Q.value=q;f.frequency.setValueAtTime(from,at);
+  if(to!==from)f.frequency.exponentialRampToValueAtTime(to,at+length*.7);
+  run(noise(),[f,envelope(at,peak,attack,length)],at,length,Math.random()*.9);
+ }
+ const knock=(at,base,k)=>{for(const [r,p,l] of [[1,.42,.2],[2.71,.3,.12],[4.6,.14,.07]])tone(at,{from:base*r,to:base*r*.94,length:l,peak:p*k,type:'triangle'});};
+ const ring=(at,base,k)=>{for(const [r,p,l] of [[1,.17,.34],[1.51,.13,.27],[2.37,.08,.2]])tone(at,{from:base*r,length:l,peak:p*k});};
+ return {
+  swing(at,weapon,heavy=false){
+   if(weapon==='bow'){tone(at,{from:vary(235),to:150,length:.18,peak:.26,type:'triangle'});burst(at,{from:2600,to:900,length:.14,peak:.5});return;}
+   if(weapon==='wand'){tone(at,{from:vary(340),to:880,length:.24,peak:.17,attack:.03});burst(at,{from:900,to:3200,q:1.4,length:.26,peak:.5,attack:.04});return;}
+   const large=weapon==='greatsword'||heavy;
+   burst(at,{from:vary(large?330:620),to:large?1050:1900,q:1,length:large?.36:.24,peak:large?1.15:.85,attack:large?.08:.045});
+  },
+  impact(at,{weapon,wood,magic,reaction}){
+   const strong={hit:0,heavy:.5,blast:1,fatal:1}[reaction]??0,k=.8+.35*strong;
+   if(magic){
+    tone(at,{from:vary(720),to:190,length:.3,peak:.34*k});tone(at+.01,{from:vary(1440),to:620,length:.22,peak:.17*k,type:'triangle'});
+    burst(at,{from:3600,to:700,length:.24,peak:.6*k});
+   }else if(weapon==='bow'){knock(at,vary(390),.7*k);burst(at,{from:1900,to:700,length:.1,peak:.8*k});}
+   else if(weapon==='none'){burst(at,{from:760,to:340,q:.6,length:.13,peak:1.3*k});}
+   else{
+    const large=weapon==='greatsword';
+    if(wood)knock(at,vary(large?270:430),(large?1.05:.8)*k);
+    else{ring(at,vary(large?1150:2050),k);burst(at,{kind:'highpass',from:3800,length:.1,peak:.42*k});}
+    burst(at,{from:large?900:1700,to:large?380:700,length:large?.18:.12,peak:(large?1.2:.9)*k});
+   }
+   // Body weight under every contact. It stays above 200 Hz long enough to be
+   // audible on a phone speaker before it sinks.
+   tone(at,{from:vary(weapon==='greatsword'||magic?270:320),to:82,length:.15+.14*strong,peak:.26+.12*strong,type:'triangle'});
+   if(strong===1)burst(at+.015,{from:480,to:210,q:.6,length:.4,peak:1});
+  },
+  fall(at){tone(at,{from:240,to:78,length:.22,peak:.26,type:'triangle'});burst(at,{from:620,to:260,q:.6,length:.26,peak:.95});},
+  evade(at){
+   burst(at,{from:700,to:3400,q:1.1,length:.3,peak:.95,attack:.05});
+   tone(at+.03,{from:1175,length:.5,peak:.15,attack:.006});tone(at+.09,{from:1762,length:.46,peak:.1,attack:.006});
+  }
+ };
+}
+export function createCombatAudio(camera,{enabled=true}={}){
+ let ctx,master,voices=0;
+ function unlock(){
+  if(!enabled)return;
+  const Context=globalThis.AudioContext;if(!Context)return;
+  try{
+   if(!ctx){
+    ctx=new Context();const limit=ctx.createDynamicsCompressor();
+    limit.threshold.value=-14;limit.ratio.value=8;limit.attack.value=.002;limit.release.value=.12;
+    master=ctx.createGain();master.gain.value=.55;master.connect(limit).connect(ctx.destination);
+   }
+   if(ctx.state==='suspended')ctx.resume().catch(()=>{});
+  }catch{ctx=null;}
+ }
+ // Distance and stereo position from the camera; one small bus per event.
+ function play(name,point,...args){
+  const delay=name==='fall'?args.shift():0;
+  if(!enabled||ctx?.state!=='running'||voices>=10)return;
+  const e=camera.matrixWorldInverse.elements,x=e[0]*point.x+e[4]*point.y+e[8]*point.z+e[12],y=e[1]*point.x+e[5]*point.y+e[9]*point.z+e[13],z=e[2]*point.x+e[6]*point.y+e[10]*point.z+e[14];
+  const distance=Math.hypot(x,y,z);if(distance>32)return;
+  const bus=ctx.createGain(),pan=ctx.createStereoPanner();
+  bus.gain.value=1/(1+Math.max(0,distance-5)*.16);pan.pan.value=Math.max(-.7,Math.min(.7,x/Math.max(3,distance)));
+  bus.connect(pan).connect(master);voices++;
+  combatVoices(ctx,bus)[name](ctx.currentTime+.002+delay,...args);
+  setTimeout(()=>{voices--;bus.disconnect();pan.disconnect();},(delay+.8)*1000);
+ }
+ return {unlock,play,get enabled(){return enabled;},set enabled(v){enabled=!!v;if(v)unlock();else ctx?.suspend();}};
+}

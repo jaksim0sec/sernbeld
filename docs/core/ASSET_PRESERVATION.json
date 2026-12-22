@@ -2033,7 +2033,8 @@
       "bytes": 6234,
       "kind": "source-candidate",
       "disposition": "retain",
-      "currentPath": "src/entities/character/combat-reaction.js"
+      "currentPath": "src/entities/character/combat-reaction.js",
+      "currentBlob": "5f3f87fd899bafbce508c595061d013cbbf2f424"
     },
     {
       "path": "src/entities/character/combat-stance.js",
@@ -2057,7 +2058,8 @@
       "bytes": 38689,
       "kind": "source-candidate",
       "disposition": "retain",
-      "currentPath": "src/entities/character/gesture-lab.js"
+      "currentPath": "src/entities/character/gesture-lab.js",
+      "currentBlob": "6e72015b95182d9cae8380e603476c3c2e536ea2"
     },
     {
       "path": "src/entities/character/gesture-props.js",
@@ -2394,7 +2396,8 @@
       "bytes": 32198,
       "kind": "source-candidate",
       "disposition": "retain",
-      "currentPath": "src/ui/skill-workbench.js"
+      "currentPath": "src/ui/skill-workbench.js",
+      "currentBlob": "253ec9261d1ea84deb0e47c175627fd7827bef07"
     },
     {
       "path": "src/vendor/three-gltf.part.js",

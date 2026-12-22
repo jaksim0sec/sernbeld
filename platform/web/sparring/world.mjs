@@ -1,19 +1,43 @@
-import {createSession,skills,byKey,preset,records,weapons} from './session.mjs';
+import {createSession,skills,byKey,preset,records,weapons,MODES} from './session.mjs';
 import {createCombatView,thrustPose} from './presentation.mjs';
+import {encounters,sparringPartner} from './encounters.mjs';
+import {createCombatAudio} from '../../../render/combat-audio.mjs';
+import {openCombatImpacts} from '../../../render/combat-impacts.mjs';
 import {createSkillLibrary} from '../../../src/core/skill-library.js';
 import {validateCycle} from '../../../src/core/skill-cycle.js';
 import {createSkillWorkbench} from '../../../src/ui/skill-workbench.js';
 import {createEntityHealthArcs} from '../../../src/ui/entity-health-arcs.js';
 import {trainingWeaponForType,createTrainingDefinitions} from '../../../src/entities/character/training-weapons.js';
+import {createWeaponDissolve} from '../../../src/entities/character/weapon-dissolve.js';
 import {normalizeStudioCharacter} from '../../../src/entities/character/appearance.js';
 
 const el=id=>document.getElementById(id),defs=createTrainingDefinitions();
-export async function openWorldCombat({T,scene,camera,host,studio,openStudioPreview,equipment,releaseInput,aim,storage,saveKey}){
- const d=await createSession(),cmd=d.command,player=()=>d.state(0),gear=studio.equipped;
- const floor=(x,z,y)=>host.floor(x,z,y+.48);
- const makeView=v=>createCombatView(T,v.actor,v.solveFoot,camera,floor);
+const LOAD=70,UNLOAD=110,BODY=1.65,ASH=.85,lockTime=[0,.16,.5,Infinity,Infinity];
+const gameDay=p=>Math.floor((480+p[3]/60)/1440);
+export async function openWorldCombat({T,scene,camera,host,studio,openStudioPreview,equipment,releaseInput,aim,storage,saveKey,mark=()=>{},notify=()=>{}}){
+ const d=await createSession({solo:true}),cmd=d.command,player=()=>d.state(0),gear=studio.equipped;
+ // Original player profile: 4 HP/s, six seconds after the last hit.
+ cmd('vital',0,{healthRate:4,healthWait:6});
+ const floor=(x,z,y)=>host.floor(x,z,y+.48),impacts=openCombatImpacts(T,scene,camera),soundKey=saveKey+'.sound';
+ let quiet=false,graceAge=Infinity;try{quiet=storage.getItem(soundKey)==='off';}catch{}
+ const audio=createCombatAudio(camera,{enabled:!quiet}),released=new Map();
+ const ray=(a,b)=>{
+  const dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2],n=Math.hypot(dx,dy,dz);
+  return n<.01?1:Math.min(1,host.ray({x:a[0],y:a[1],z:a[2]},{x:dx/n,y:dy/n,z:dz/n},n)/n);
+ };
+ const foes=new Map(),records_=new Map(),sites=new Map(),shown=[];
+ function intercept(from,to,team,move){
+  let best=ray([from.x,from.y,from.z],[to.x,to.y,to.z]),found=best<.999;
+  if(!move.multiple)for(let i=0;i<d.count;i++){
+   const s=d.state(i);if(!s.present||s.team===team||s.hp<=0||s.dodge>0)continue;
+   const dx=to.x-from.x,dz=to.z-from.z,n=dx*dx+dz*dz,k=n?Math.max(0,Math.min(1,((s.x-from.x)*dx+(s.z-from.z)*dz)/n)):0;
+   if(k<best&&Math.hypot(from.x+dx*k-s.x,from.z+dz*k-s.z)<=s.radius+move.radius&&Math.abs(from.y-s.y-.9)<1){best=k;found=true;}
+  }
+  return found?{point:{x:from.x+(to.x-from.x)*best,y:from.y+(to.y-from.y)*best,z:from.z+(to.z-from.z)*best}}:null;
+ }
+ const makeView=v=>createCombatView(T,v.actor,v.solveFoot,camera,floor,{intercept});
  const view=makeView(studio);
- let partner=null,otherView,otherY,loan=null,activeKey='',lastWeapon='',pending=false,epoch=0;
+ let loan=null,activeKey='',lastWeapon='',pending=false,epoch=0,practice=null,falling=null,opening=false,generation=0,dirty=[];
  const data={data:{},write(){storage.setItem(saveKey+'.skills',JSON.stringify(this.data));}};
  try{data.data=JSON.parse(storage.getItem(saveKey+'.skills')||'{}');}catch{}
  const library=createSkillLibrary(data);
@@ -24,7 +48,8 @@ export async function openWorldCombat({T,scene,camera,host,studio,openStudioPrev
  };
  library.bindEquipmentContext(context);
  const actor=()=>({intellect:10,physicalControl:3,magicControl:3,stamina:host.state()[9],mana:player().mp,maxMana:100});
- function busy(){const s=player();return !!(pending||s.id||s.dodge||s.hp<=0||s.stun||s.stage>=3);}
+ const locked=s=>s.hp<=0||s.hold>0||s.stun>0||s.stage>0&&s.age<lockTime[s.stage];
+ function busy(){const s=player();return !!(pending||s.id||s.dodge||locked(s));}
  function sync(){
   const {weaponType:w,equipmentKey:key}=context(),current=library.equippedCycle();
   if(!weapons.includes(w)){
@@ -42,20 +67,26 @@ export async function openWorldCombat({T,scene,camera,host,studio,openStudioPrev
   const config=library.equippedCycle()?.config,cursor=player().cursor;
   return {config,cursor,current:config?.slots[cursor],next:config?.slots[(cursor+1)%config.slots.length],validation:config&&validateCycle(config,actor(),context())};
  }
+ const menuOpen=()=>!el('worldMap').hidden||!el('travel').hidden||!el('bag').hidden||!el('speech').hidden;
  function canAct(){
   const p=host.state();
-  return !pending&&player().hp>0&&p[8]&&!p[10]&&!p[11]&&!p[12]&&el('worldMap').hidden&&el('travel').hidden&&el('bag').hidden&&el('speech').hidden;
+  return !pending&&!falling&&player().hp>0&&p[8]&&!p[10]&&!p[11]&&!p[12]&&!menuOpen();
  }
- function face(){
-  const [x,,z]=aim(),p=host.state();
-  cmd('anchor',0,p[0],p[2],x,z);
-  if(!partner)cmd('anchor',1,p[0]+x*1000,p[2]+z*1000);
+ // Sight lines decide both target choice and melee contact.
+ function observe(all=false){
+  const p=host.state(),a=[p[0],p[1]+1,p[2]];
+  for(const f of foes.values()){
+   if(!all&&(d.time+f.seat*2)%6)continue;
+   const s=d.state(f.seat);if(s.hp<=0||Math.hypot(s.x-p[0],s.z-p[2])>24)continue;
+   const clear=ray(a,[s.x,s.y+.95,s.z])>.97;
+   cmd('occlude',0,f.seat,!clear);cmd('occlude',f.seat,0,!clear);d.sees(f.seat,clear&&Math.abs(s.y-p[1])<1.2);
+  }
  }
  function action(k){
   if(!canAct()||book.isOpen())return false;
-  if(k!==3&&!sync()){el('tpBtn').click();return false;}
-  face();
-  const sp=host.state()[9];cmd('stamina',0,sp);
+  if(k!==3&&!sync()&&!player().id){el('tpBtn').click();return false;}
+  const [x,,z]=aim(),p=host.state(),sp=p[9];
+  cmd('anchor',0,p[0],p[2],x,z,p[1]);cmd('stamina',0,sp);observe(true);
   const result=cmd('action',0,k),cost=sp-player().sp;
   if(cost>1e-6)host.payStamina(cost);
   return result===0||result===6;
@@ -67,88 +98,232 @@ export async function openWorldCombat({T,scene,camera,host,studio,openStudioPrev
    activeKey='';return {ok:sync()};
   },castCycle:()=>({ok:action(2),reason:'지금은 시전할 수 없어'})});
  const arcs=createEntityHealthArcs({root:el('labels'),ray:host.ray,registry:{list(){
-  if(!partner)return [];
-  const s=d.state(1);
-  return [{id:'partner',ref:partner.actor,capabilities:{combat:{alive:()=>s.hp>0,body:()=>({x:s.x,y:otherY,z:s.z,height:1.75})},stats:{current:()=>s.hp,maximum:()=>100}}}];
+  return [...foes.values()].filter(f=>!f.gone).map(f=>{
+   const s=d.state(f.seat);
+   return {id:f.id,ref:f.preview.actor,capabilities:{combat:{alive:()=>s.hp>0,body:()=>({x:s.x,y:s.y,z:s.z,height:1.75})},stats:{current:()=>s.hp,maximum:()=>s.hpMax}}};
+  });
  }}});
- async function attach(w){
-  if(!partner){
-   partner=await openStudioPreview(T,scene,host,{profile:normalizeStudioCharacter({body:'male'}),equipment});
-   otherView=makeView(partner);
-  }
-  await partner.equipped.loan(trainingWeaponForType[w]);
+ for(const type of ['pointerdown','keydown'])addEventListener(type,()=>{if(audio.enabled){impacts.enableSound();audio.unlock();}},{passive:true});
+
+ // Opponents enter the authority only once their body can be drawn.
+ async function openFoe(spec,site,group){
+  const preview=await openStudioPreview(T,scene,host,{profile:normalizeStudioCharacter({body:spec.gender}),equipment});
+  await preview.equipped.loan(trainingWeaponForType[spec.weapon]);
+  const f={id:spec.id,spec,site,preview,view:makeView(preview),dissolve:createWeaponDissolve(T,preview.actor.group),group,ash:0,gone:false,windup:0,x:0,y:0,z:0};
+  preview.actor.group.visible=false;
+  return f;
  }
+ function closeFoe(f){
+  foes.delete(f.id);f.view.clear();f.dissolve.dispose?.();f.preview.equipped.dispose();f.preview.actor.group.removeFromParent();f.preview.actor.dispose();
+ }
+ function place(f,x,y,z,fx,fz){
+  const {spec}=f,w=defs[trainingWeaponForType[spec.weapon]];
+  f.seat=d.enlist({group:f.group,weapon:spec.weapon,x,y,z,fx,fz,health:spec.health,standby:spec.standby,keep:spec.keep,strafe:spec.strafe,speed:spec.speed,rest:spec.cooldown,
+   opening:spec.opening,power:spec.basePower??0,reach:spec.reach??w.reach,attacks:spec.attacks});
+  Object.assign(f,{x,y,z});foes.set(f.id,f);
+ }
+ function ground(x,z,y){
+  for(const top of [y+.48,y+3,y+12,400]){const v=host.floor(x,z,top);if(v!=null)return v;}
+  return null;
+ }
+ async function manage(p){
+  if(opening||pending)return;
+  for(const site of encounters){
+   const distance=Math.hypot(site.x-p[0],site.z-p[2]),state=sites.get(site.id);
+   if(!state&&distance<LOAD){
+    opening=true;const token=generation;
+    try{
+     const loaded=await Promise.all(site.opponents.map(spec=>openFoe(spec,site.id)));
+     if(token!==generation){for(const f of loaded)closeFoe(f);return;}
+     const group=d.territory({x0:site.x-site.half,z0:site.z-site.half,x1:site.x+site.half,z1:site.z+site.half});
+     sites.set(site.id,{group});
+     for(const f of loaded){
+      const x=site.x+f.spec.dx,z=site.z+f.spec.dz,y=ground(x,z,host.state()[1]);
+      f.group=group;place(f,x,y,z,0,1);
+      const old=records_.get(f.id);if(old)cmd('wounded',f.seat,old.hp);
+      if(old?.hp===0){f.ash=ASH;f.gone=true;}
+     }
+    }finally{opening=false;}
+   }else if(state&&distance>UNLOAD){
+    for(const f of [...foes.values()].filter(f=>f.site===site.id)){remember(f);cmd('dismiss',f.seat);closeFoe(f);}
+    d.disband(state.group);sites.delete(site.id);
+   }
+  }
+ }
+ function remember(f){records_.set(f.id,{hp:d.state(f.seat).hp,day:records_.get(f.id)?.day??null});}
+ // A defeated group returns on a later day, never in front of the player.
+ function renew(p){
+  const day=gameDay(p);
+  for(const site of encounters){
+   const away=Math.max(Math.abs(p[0]-site.x),Math.abs(p[2]-site.z))>site.half+12;
+   for(const spec of site.opponents){
+    const old=records_.get(spec.id);if(!old||old.day==null||day<=old.day||!away)continue;
+    records_.delete(spec.id);
+    const f=foes.get(spec.id);if(!f)continue;
+    const x=site.x+spec.dx,z=site.z+spec.dz,y=ground(x,z,f.y);
+    cmd('revive',f.seat);cmd('anchor',f.seat,x,z,0,1,y);restoreBody(f);
+   }
+  }
+ }
+ function restoreBody(f){f.ash=0;f.gone=false;f.dissolve.set(1);f.view.clear();}
+ const spread=[[0,1],[.6,.8],[-.6,.8],[1,0],[-1,0],[0,-1]];
  async function trial(w){
-  if(pending)return;
+  if(pending||falling)return;
   pending=true;releaseInput();book.clearInput();epoch++;
   try{
-   view.clear();otherView?.clear();d.reset();activeKey='';loan=w;
+   if(practice){const f=practice;practice=null;cmd('dismiss',f.seat);d.disband(f.group);closeFoe(f);}
+   if(player().id)cmd('stun',0,1e-6);
+   view.clear();activeKey='';loan=w;
    await gear.loan(w?trainingWeaponForType[w]:null);sync();
    if(w){
-    await attach(w);
-    const p=host.state(),[x,,z]=aim(),len=Math.hypot(x,z)||1;
-    const bx=p[0]+2*x/len,bz=p[2]+2*z/len;
-    otherY=floor(bx,bz,p[1])??p[1];
-    cmd('anchor',0,p[0],p[2],x,z);cmd('anchor',1,bx,bz,-x,-z);
-    const f=skills.find(f=>f.weapon===w&&f.record);
-    cmd('equip',1,w,[preset(f)]);
-   }else if(partner){
-    partner.equipped.dispose();partner.actor.group.removeFromParent();partner.actor.dispose();partner=otherView=null;
+    const f=await openFoe(sparringPartner(w,skills),null),p=host.state(),[ax,,az]=aim(),n=Math.hypot(ax,az)||1,fx=ax/n,fz=az/n;
+    let at=null;
+    for(const [side,ahead] of spread){
+     const x=p[0]+3.4*(fx*ahead-fz*side),z=p[2]+3.4*(fz*ahead+fx*side),y=host.floor(x,z,p[1]+.8);
+     if(y!=null&&Math.abs(y-p[1])<.8&&ray([p[0],p[1]+1,p[2]],[x,y+1,z])>.97){at=[x,y,z];break;}
+    }
+    at??=[p[0]+2*fx,p[1],p[2]+2*fz];
+    f.group=d.territory({x0:-1e6,z0:-1e6,x1:1e6,z1:1e6},1);
+    place(f,...at,p[0]-at[0],p[2]-at[2]);practice=f;
    }
    el('travel').hidden=true;
   }finally{pending=false;}
  }
  const menu=el('travel').querySelector('.system-menu-body');
- for(const w of [...weapons,null]){
-  const b=document.createElement('button');b.type='button';b.className='system-menu-link';b.dataset.trial=w??'end';
-  b.textContent=w?'대련 · '+defs[trainingWeaponForType[w]].name:'대련 종료 · 보유 장비로 복귀';
-  b.onclick=()=>trial(w);menu.append(b);
- }
- const hint=document.createElement('p');hint.textContent='J 기본 공격 · K 마법진 · Shift 회피 · U/O/P 상대 공격 / 기술 / 회피';menu.append(hint);
+ const entry=(text,trialId,fn)=>{
+  const b=document.createElement('button');b.type='button';b.className='system-menu-link';if(trialId)b.dataset.trial=trialId;
+  b.textContent=text;b.onclick=fn;menu.append(b);
+ };
+ for(const w of [...weapons,null])entry(w?'대련 · '+defs[trainingWeaponForType[w]].name:'대련 종료 · 보유 장비로 복귀',w??'end',()=>trial(w));
+ for(const site of encounters)entry(site.name+' 교전지 · 지도에 표시',null,()=>{mark(site.name,site.x,site.z);el('travel').hidden=true;});
+ entry('',null,e=>{
+  audio.enabled=!audio.enabled;storage.setItem(soundKey,audio.enabled?'on':'off');
+  e.currentTarget.textContent='전투 효과음 · '+(audio.enabled?'켜짐':'꺼짐');
+ });
+ menu.lastElementChild.textContent='전투 효과음 · '+(audio.enabled?'켜짐':'꺼짐');menu.lastElementChild.id='combatSound';
+ // Momentum warms the attack button itself: no extra gauge, ring or number.
+ const style=document.createElement('style');
+ style.textContent=`#atk::before{content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none;z-index:1;
+  background:radial-gradient(circle at 50% 62%,rgba(255,214,150,.95),rgba(236,140,74,.72) 58%,rgba(206,96,52,.5));opacity:calc(var(--momentum,0)*.8);transition:opacity .35s ease-out}
+  #atk.is-graced::before{animation:combat-graced .5s ease-out}@keyframes combat-graced{0%{opacity:1;filter:brightness(1.5)}}
+  @media(prefers-reduced-motion:reduce){#atk.is-graced::before{animation:none}}`;
+ document.head.append(style);
  addEventListener('keydown',e=>{
   if(e.code==='Escape'&&book.isOpen()){book.dismiss();return;}
   if(e.repeat||e.target.closest?.('input,select,textarea,[contenteditable]')||!canAct()||book.isOpen())return;
   if(e.code==='KeyK')book.requestCast();
-  const k=['KeyU','KeyO','KeyP'].indexOf(e.code)+1;
-  if(k&&partner){
-   const a=player(),b=d.state(1);cmd('anchor',1,b.x,b.z,a.x-b.x,a.z-b.z);cmd('action',1,k);
-  }
  });
+ const overlay=(cls,id)=>{const n=document.createElement('div');n.className=cls;n.id=id;document.body.append(n);return n;};
+ const vignette=overlay('vignette','combatHurt'),fade=overlay('fade','combatFade');fade.style.pointerEvents='none';
+ function hurt(h,s){
+  vignette.style.transition='none';vignette.style.opacity=String(Math.min(1,.35+h.damage/s.hpMax*3));
+  void vignette.offsetWidth;vignette.style.transition='opacity .7s';vignette.style.opacity=String(s.hp/s.hpMax<.3?.35:0);
+ }
+ function present(rows){
+  for(const h of rows){
+   const point={x:h.x,y:h.y,z:h.z};
+   if(!h.stage){
+    if(h.target)continue;
+    audio.play('evade',point);graceAge=0;
+    const b=el('atk');b.classList.remove('is-graced');void b.offsetWidth;b.classList.add('is-graced');continue;
+   }
+   const held=h.source?[...foes.values()].find(f=>f.seat===h.source)?.spec.weapon:lastWeapon??'none',id=h.source?'training_':gear.weapon()?.id??'';
+   audio.play('impact',point,{weapon:held??'none',wood:id.startsWith('training_'),magic:h.paid>0&&h.skill.fieldTag==='magic'||held==='wand',reaction:h.reaction});
+   if(h.stage>=3)audio.play('fall',point,.62);
+   impacts.hit({damage:h.damage,mana:h.paid,skillId:h.skill.id,nature:h.nature,point:{x:h.x,y:h.y,z:h.z},origin:{x:h.ox,y:h.oy,z:h.oz},reaction:h.reaction,castId:h.serial});
+   if(h.target===0)hurt(h,player());
+   shown.push(h);if(shown.length>32)shown.shift();
+  }
+ }
+ // A body cannot be walked through; motion along it stays free.
+ function slide(p,x,z){
+  for(const f of foes.values()){
+   const s=d.state(f.seat);if(s.hp<=0||s.stage>=3||Math.abs(s.y-p[1])>1.5)continue;
+   const dx=s.x-p[0],dz=s.z-p[2],n=Math.hypot(dx,dz),into=n?(x*dx+z*dz)/n:0;
+   if(n>1e-6&&n<.35+s.radius+.04+Math.hypot(p[5],p[7])*.05&&into>0){x-=dx/n*into;z-=dz/n*into;}
+  }
+  return [x,z];
+ }
+ function defeat(){
+  if(practice){cmd('revive',0,true);if(d.state(practice.seat).hp<=0)rise(practice);notify('대련에서 졌어 · 다시 시작');return;}
+  // Original defeat: fade, return to the starting point with full health.
+  falling={age:0,moved:false};epoch++;releaseInput();fade.textContent='쓰러졌다…';fade.classList.add('on');
+ }
+ function rise(f){cmd('revive',f.seat,true);f.down=0;}
  function step(p,mx,mz,run,jump){
+  // Menus and the technique editor suspend combat, as in the original.
+  book.update();
   if(pending)return p;
-  sync();book.update();
-  const a=player();
-  if(!partner&&!a.id&&!a.dodge&&!a.stage&&!a.buffer&&!a.delay&&a.sp>=100&&a.mp>=100)return host.step(mx,-mz,run,jump);
-  const b=d.state(1),sp=host.state()[9];
-  if(Math.abs(a.sp-sp)>1e-6)cmd('stamina',0,sp);
-  const forced=a.id||a.dodge||a.stage>=2||!a.hp;
+  if(menuOpen()||book.isOpen())return host.step(0,0);
+  sync();
+  if(d.time%30===0||!foes.size){manage(p).catch(e=>{notify('전투 준비 실패');console.error(e);});if(records_.size)renew(p);}
+  const a=player(),sp=host.state()[9];
+  if(falling){mx=mz=0;run=jump=false;}
+  if(!foes.size&&!a.id&&!a.dodge&&!a.stage&&!a.buffer&&!a.delay&&!d.projectiles&&a.sp>=100&&sp>=100&&a.mp>=a.mpMax&&a.hp>=a.hpMax)return host.step(mx,-mz,run,jump);
+  cmd('stamina',0,sp);cmd('anchor',0,p[0],p[2],0,0,p[1]);cmd('steer',0,mx,mz);
+  const from=new Map([...foes.values()].map(f=>[f.seat,f]));
   let next;
-  d.worldStep((s,t)=>{
-   if(sp-s.sp>1e-6)host.payStamina(sp-s.sp);
-   next=forced?host.motionStep(s.x-a.x,s.z-a.z):host.step(mx,-mz,run,jump);
-   let bx=t.x,bz=t.z;
-   if(partner){
-    const y=floor(bx,bz,otherY);
-    if(y==null||Math.abs(y-otherY)>.48){bx=b.x;bz=b.z;}else otherY=y;
-   }
-   let obstructed=false;
-   if(partner&&(s.id||t.id)){
-    const dx=bx-next[0],dy=otherY-next[1],dz=bz-next[2],dist=Math.hypot(dx,dy,dz);
-    obstructed=dist>.01&&host.ray({x:next[0],y:next[1]+.85,z:next[2]},{x:dx/dist,y:dy/dist,z:dz/dist},dist)<dist-.01;
-   }
-   return [next[0],next[2],bx,bz,obstructed];
+  d.worldStep({
+   move(i,s){
+    if(i===0){
+     if(sp-s.sp>1e-6)host.payStamina(sp-s.sp);
+     const forced=a.id||s.id||a.dodge||s.dodge||locked(a)||locked(s);
+     next=forced?host.motionStep(s.x-p[0],s.z-p[2]):host.step(...slide(p,mx,mz).map((v,k)=>k?-v:v),run,jump);
+     return next;
+    }
+    const f=from.get(i);if(!f)return [s.x,s.y,s.z];
+    const q=host.moveActor(f.x,f.y,f.z,s.x-f.x,s.z-f.z,s.radius,BODY);
+    [f.x,f.y,f.z]=q;return q;
+   },
+   obstruct:ray,observe
   });
+  dirty.push(...d.hits());
+  const after=player();
+  if(!falling&&after.hp<=0&&after.age>=1.45&&(!practice||(practice.wait=(practice.wait??0)+1/60)>1)){if(practice)practice.wait=0;defeat();}
+  for(const f of foes.values()){
+   const s=d.state(f.seat);
+   if(s.hp<=0&&!f.site){f.down=(f.down??0)+1/60;if(f.down>3.4)rise(f);}
+   else if(s.hp<=0&&records_.get(f.id)?.hp!==0)records_.set(f.id,{hp:0,day:gameDay(p)});
+  }
   return next;
+ }
+ function drawFoe(f,p,dt){
+  const s=d.state(f.seat),group=f.preview.actor.group,w=f.spec.weapon;
+  if(f.gone){group.visible=false;return;}
+  group.visible=true;
+  const k=dt>0?1/dt:0,still=s.id||s.stage||f.seen==null;
+  const vx=still?0:(s.x-f.seen[0])*k,vz=still?0:(s.z-f.seen[1])*k;
+  f.vx=(f.vx??0)+(vx-(f.vx??0))*(1-Math.exp(-14*dt));f.vz=(f.vz??0)+(vz-(f.vz??0))*(1-Math.exp(-14*dt));f.seen=[s.x,s.z];
+  const mode=MODES[s.mode];
+  f.preview.update([s.x,s.y,s.z,p[3],0,still?0:f.vx,0,still?0:f.vz,1,100,0,0,0],dt,thrustPose(s,w),Math.atan2(s.fx,s.fz));
+  f.view.draw(s,dt,w,{actual:f.preview.equipped.weapon()?.root,guard:!['idle','returning'].includes(mode)});
+  const cast=s.id*8+s.remaining;
+  if(s.id&&f.windup!==cast){const m=byKey[s.id];impacts.windup(group.position,m.release,!m.speed&&!m.targeted,16);}
+  f.windup=s.id?cast:0;
+  if(s.hp<=0&&s.age>=1.45){
+   if(!f.site)return;
+   if(!f.ash)impacts.ash(f.preview.actor);
+   f.ash=Math.min(ASH,f.ash+Math.max(dt,1e-6));f.dissolve.set(1-f.ash/ASH);
+   if(f.ash>=ASH){f.gone=true;f.view.clear();}
+  }
  }
  function render(p,dt){
   if(pending)return;
-  const a=player(),item=gear.weapon();
-  if(item&&weapons.includes(item.model)&&!p[12]&&!p[10])view.draw(a,dt,item.model,item.root);
+  const a=player(),item=gear.weapon(),w=item&&weapons.includes(item.model)?item.model:'none';
+  if(!p[12]&&!p[10])view.draw(a,dt,w,{actual:item?.root,rest:false});
   else view.clear();
-  if(partner){
-   const b=d.state(1),w=d.kit(1).w;
-   partner.update([b.x,otherY,b.z,p[3],0,0,0,0,1,1,0,0,0],dt,thrustPose(b,w),Math.atan2(b.fx,b.fz));
-   otherView.draw(b,dt,w,partner.equipped.weapon()?.root);
+  for(const f of foes.values())drawFoe(f,p,dt);
+  // A swing is heard when it is released, not when its wind-up starts.
+  for(const [seat,w] of [[0,lastWeapon??'none'],...[...foes.values()].map(f=>[f.seat,f.spec.weapon])]){
+   const s=d.state(seat),n=released.get(seat);released.set(seat,s.releases);
+   if(n!==undefined&&s.releases>n)audio.play('swing',{x:s.x,y:s.y+1.1,z:s.z},w,s.paid>=12);
+  }
+  graceAge+=dt;el('atk').style.setProperty('--momentum',(a.momentum/100).toFixed(2));
+  present(dirty);dirty=[];impacts.update(dt);
+  if(falling){
+   falling.age+=dt;
+   if(!falling.moved&&falling.age>1){falling.moved=true;host.respawn();cmd('revive',0);view.clear();activeKey='';studio.reset();notify('쓰러져서 시작 지점으로 돌아왔어');}
+   if(falling.age>1.5){fade.classList.remove('on');falling=null;}
   }
   book.refreshHud();
   const ring=el('staminaRing'),percent=p[9];
@@ -157,14 +332,47 @@ export async function openWorldCombat({T,scene,camera,host,studio,openStudioPrev
   ring.querySelector('.stamina-fill').style.strokeDashoffset=100-percent;
   const anchor=studio.actor.group.position.clone();anchor.y+=.95;anchor.project(camera);
   ring.style.transform='translate3d('+((anchor.x*.5+.5)*innerWidth+48)+'px,'+((.5-anchor.y*.5)*innerHeight)+'px,0) translate(-50%,-50%)';
-  Object.assign(el('status').dataset,{skill:byKey[a.id]?.id??'',hits:a.hits,mana:a.mp,partnerHp:partner?d.state(1).hp:'',weapon:item?.model??''});
+  const living=[...foes.values()].filter(f=>d.state(f.seat).hp>0);
+  const threat=living.map(f=>d.state(f.seat)).find(q=>q.id&&q.time<byKey[q.id].end);
+  Object.assign(el('status').dataset,{threat:threat?byKey[threat.id].id+' '+(byKey[threat.id].release-threat.time).toFixed(3):'',skill:byKey[a.id]?.id??'',hits:a.hits,mana:a.mp,health:a.hp,momentum:a.momentum,hold:a.hold,reaction:a.stage,weapon:item?.model??'',partnerHp:practice?d.state(practice.seat).hp:'',
+   opponents:String(foes.size),livingOpponents:String(living.length),lastHit:shown.length?JSON.stringify([shown.at(-1).source,shown.at(-1).target,shown.at(-1).skill.id,shown.at(-1).damage]):''});
  }
- function snapshot(){return {loan,otherY,activeKey,lastWeapon,recording:d.save(),library:data.data};}
+ // Camera framing reads the same authority state; it never feeds back.
+ function focus(p){
+  const a=player();
+  return {acting:!!(a.id||a.dodge||a.stage),hp:a.hp,pulse:Math.max(0,1-graceAge/.35),targets:[...foes.values()].flatMap(f=>{
+   const s=d.state(f.seat),distance=Math.hypot(s.x-p[0],s.z-p[2]);
+   return s.hp>0&&Math.abs(s.y-p[1])<4?[{x:s.x,y:s.y,z:s.z,distance,preferred:a.target===f.seat}]:[];
+  }).sort((x,y)=>x.distance-y.distance)};
+ }
+ function snapshot(){
+  for(const f of foes.values())if(f.site)remember(f);
+  return {version:3,loan,activeKey,lastWeapon,practice:!!practice,sites:[...sites].map(([id,s])=>[id,s.group]),state:d.save(),library:data.data,
+   roster:[...foes.values()].map(f=>({id:f.id,site:f.site,seat:f.seat,group:f.group,ash:f.ash})),records:[...records_]};
+ }
  async function restore(saved){
-  await trial(saved?.loan??null);
-  if(!saved)return;
-  data.data=saved.library;data.write();d.restore(saved.recording);otherY=saved.otherY;activeKey=saved.activeKey;lastWeapon=saved.lastWeapon;
+  generation++;while(opening)await new Promise(r=>setTimeout(r,20));
+  pending=true;
+  try{
+   for(const f of [...foes.values()])closeFoe(f);
+   practice=null;falling=null;fade.classList.remove('on');sites.clear();records_.clear();dirty=[];shown.length=0;released.clear();graceAge=Infinity;view.clear();d.reset();cmd('vital',0,{healthRate:4,healthWait:6});activeKey='';
+   if(saved?.library){data.data=saved.library;data.write();}
+   // Older saves held an input recording; keep their techniques, start rested.
+   if(saved?.version!==3){loan=null;await gear.loan(null);return;}
+   loan=saved.loan;await gear.loan(loan?trainingWeaponForType[loan]:null);
+   for(const [id,r] of saved.records)records_.set(id,r);
+   const opened=[];
+   for(const r of saved.roster){
+    const spec=r.site?encounters.find(s=>s.id===r.site)?.opponents.find(o=>o.id===r.id):sparringPartner(loan,skills);
+    if(!spec)throw Error('Unknown opponent '+r.id);
+    const f=await openFoe(spec,r.site,r.group);Object.assign(f,{seat:r.seat,ash:r.ash,gone:r.ash>=ASH});opened.push(f);
+   }
+   d.restore(saved.state);
+   for(const f of opened){const s=d.state(f.seat);Object.assign(f,{x:s.x,y:s.y,z:s.z});foes.set(f.id,f);if(!f.site)practice=f;}
+   for(const [id,group] of saved.sites)sites.set(id,{group});
+   activeKey=saved.activeKey;lastWeapon=saved.lastWeapon;
+  }finally{pending=false;epoch++;}
  }
- return {step,render,book,action,player,snapshot,restore,after:()=>arcs.update(camera,'region',!book.isOpen(),performance.now()),
+ return {step,render,book,action,player,snapshot,restore,focus,after:()=>arcs.update(camera,'region',!book.isOpen(),performance.now()),
   swing:()=>thrustPose(player(),lastWeapon),get face(){const s=player();return s.id||s.stage?Math.atan2(s.fx,s.fz):null;}};
 }

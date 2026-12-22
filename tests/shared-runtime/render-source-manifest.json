@@ -1,4 +1,11 @@
 {
+ "combat-impacts.mjs": {
+  "createCombatImpacts": {
+   "source": "src/gameplay/gameplay.part.js",
+   "sourceHash": "7349bfdb570ee7a6",
+   "verbatim": true
+  }
+ },
  "environment.mjs": {
   "mulberry32": {
    "source": "src/world/region.part.js",

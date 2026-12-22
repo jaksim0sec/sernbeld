@@ -38,6 +38,13 @@ export async function openAuthority(factory,scene,glb,{seed=[42,0],secret}={}) {
       if(!wasm._sb_motion_step(commandTick(),Math.round(dx*k),Math.round(-dz*k),length*60))throw Error('Rejected root displacement');
       return state();
     },
+    // Sweep one non-player body through the scene. Returns accepted [x,y,z].
+    moveActor(x,y,z,dx,dz,radius,height){
+      const p=wasm._sb_actor_move(x,y,z,dx,dz,radius,height);
+      return p?Array.from(wasm.HEAPF64.subarray(p/8,p/8+3)):[x,y,z];
+    },
+    respawn(){return !!wasm._sb_respawn(commandTick());},
+    frameCamera(boom,pivot,fov){return !!wasm._sb_camera_frame(boom,pivot,fov);},
     step(x,z,run=false,jump=false){
       const tick=commandTick();
       if(!Number.isFinite(x)||!Number.isFinite(z)||Math.abs(x)>1||Math.abs(z)>1||

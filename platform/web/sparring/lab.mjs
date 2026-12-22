@@ -83,7 +83,7 @@ const seats=[0,1].map(i=>{
    player.yaw=actor.group.rotation.y-Math.PI;
    animatePlayer(actor,Math.min(dt,.05),d.time/hz,player,swing,{right:true},{runSpeed:7.5,gaitSpeed:moving?Math.min(7.5,player.vel.length()):0});
   }
-  view.draw(s,dt,w,null,moving);
+  view.draw(s,dt,w,{walking:moving});
   const type=['','hit','heavy','blast','fatal'][s.stage];
   hud.querySelector('span').textContent=' HP '+Math.ceil(s.hp)+'   MP '+Math.floor(s.mp)+'   SP '+Math.floor(s.sp);
   hud.querySelectorAll('em').forEach((el,j)=>el.style.width=[s.hp,s.mp,s.sp][j]+'%');

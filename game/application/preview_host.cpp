@@ -3,6 +3,7 @@
 #include "game/character/camera.hpp"
 #include "game/character/limb_ik.hpp"
 #include "game/world/surfaces.hpp"
+#include "game/world/world_collision.hpp"
 #include <cmath>
 #include <memory>
 #include <sstream>
@@ -15,6 +16,8 @@ std::string save_buffer,interaction_buffer,open_error,economy_buffer;
 double target_state[1+512*9]{};
 double state[SB_PLAYER_STATE_COUNT]{},camera_state[8]{},contacts_state[34]{},ik_state[9]{},pose_action_state[82]{};
 sb::CameraView camera;
+sb::CameraFrame camera_frame;
+double actor_state[4]{};
 class MemoryInput:public std::streambuf {
 public:
     MemoryInput(const void* bytes,size_t length) {
@@ -56,7 +59,7 @@ extern "C" int sb_open(const char* scene,size_t scene_len,const void* glb,size_t
     if(!sb::read_scene(si,definition,&open_error))return 0;
     if(glb_len!=definition.asset_bytes||!sb::validate_glb(gi,definition.asset_bytes)){open_error="GLB length/container rejected";return 0;}
     session=std::make_unique<sb::Session>(std::move(definition),join(seed_lo,seed_hi),join(secret_lo,secret_hi));
-    camera={};save_buffer.clear();return 1;
+    camera={};camera_frame={};save_buffer.clear();return 1;
 }
 extern "C" const char* sb_open_error(){return open_error.c_str();}
 extern "C" int sb_step(uint32_t actor,uint32_t tick,int32_t x,int32_t z,uint32_t flags) {
@@ -73,6 +76,32 @@ extern "C" int sb_action_cost(uint32_t tick,int32_t stamina){
 }
 extern "C" int sb_motion_step(uint32_t tick,int32_t x,int32_t z,double speed){
     return session&&speed>=0&&session->step({sb::player_id,tick,x,z,false,false},speed)==sb::Result::accepted;
+}
+// Swept placement of one non-player body: floor step, closed geometry and
+// deep water, with a single axis slide. Reads the scene only; no tick.
+extern "C" const double* sb_actor_move(double x,double y,double z,double dx,double dz,double radius,double height){
+    if(!session||!std::isfinite(x+y+z+dx+dz)||!(radius>0&&radius<2)||!(height>0&&height<4)||std::hypot(dx,dz)>4)return nullptr;
+    const auto& scene=session->scene();
+    auto attempt=[&](double mx,double mz){
+        const double tx=x+mx,tz=z+mz,floor=sb::presentation_floor(scene,tx,tz,y+.48);
+        if(!std::isfinite(floor)||std::abs(floor-y)>.28)return false;
+        if(const auto water=sb::water_at(scene,tx,tz);water&&water->surface-floor>.6)return false;
+        const double from[]={x,z,y};
+        if(!sb::collision::contacts(scene,tx,tz,floor,radius,height,from).empty()||
+           !sb::collision::static_sweep(scene,x,z,y,mx,mz,radius,height).empty())return false;
+        actor_state[0]=tx;actor_state[1]=floor;actor_state[2]=tz;return true;
+    };
+    actor_state[0]=x;actor_state[1]=y;actor_state[2]=z;
+    actor_state[3]=attempt(dx,dz)||(dx!=0&&dz!=0&&(attempt(dx,0)||attempt(0,dz)))?1:0;
+    return actor_state;
+}
+extern "C" int sb_respawn(uint32_t tick){
+    if(!session||session->tick()!=tick||!session->respawn())return 0;
+    camera={};return 1;
+}
+extern "C" int sb_camera_frame(double boom,double pivot,double fov){
+    if(!(boom>=1&&boom<=8)||!(pivot>=.5&&pivot<=3)||!(fov>=30&&fov<=90))return 0;
+    camera_frame={boom,pivot,fov};return 1;
 }
 extern "C" double sb_command_tick(){
     if(!session||!session->find(sb::player_id)||session->tick()>UINT32_MAX)return -1;
@@ -135,7 +164,7 @@ extern "C" const double* sb_view_direction(double yaw,double right,double forwar
 }
 extern "C" const double* sb_camera(double yaw,double pitch,double aspect,double dt,int reset){
     if(!session||!std::isfinite(yaw)||!std::isfinite(pitch)||!std::isfinite(aspect)||!std::isfinite(dt))return nullptr;
-    camera=sb::third_person_camera(session->scene(),session->movement(),camera,yaw,pitch,aspect,dt,reset!=0);
+    camera=sb::third_person_camera(session->scene(),session->movement(),camera,yaw,pitch,aspect,dt,reset!=0,camera_frame);
     for(int i=0;i<3;++i){camera_state[i]=camera.eye[i];camera_state[i+3]=camera.target[i];}
     camera_state[6]=camera.boom;camera_state[7]=camera.fallback?1:0;return camera_state;
 }
@@ -351,6 +380,6 @@ extern "C" int sb_restore(const char* data,size_t length) {
     // Session::restore already validates a separate candidate before commit.
     // Keep the same 32-bit local ABI limits inside that atomic boundary.
     if(!session->restore(std::string(data,length),UINT32_MAX-1,UINT32_MAX))return 0;
-    camera={};save_buffer.clear();return 1;
+    camera={};camera_frame={};save_buffer.clear();return 1;
 }
 extern "C" void sb_close(){session.reset();camera={};save_buffer.clear();}
