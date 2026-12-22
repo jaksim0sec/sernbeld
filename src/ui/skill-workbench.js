@@ -36,7 +36,7 @@ export function arrangeCycleSlots(items,slot,from,to){
   order.splice(Math.max(0,Math.min(to,order.length)),0,slot);return order;
 }
 
-export function createSkillWorkbench({fragments=skillFragments.list().filter(f=>f.handlerId==='authored-combat'&&cycleFragmentProfile(f.id)),library,canOpen,enter,leave,equipCycle,castCycle,cycleState,canCast=canOpen,canBuffer=()=>false,onBuffer=()=>{},isBusy=()=>false,inputStamp=()=>'',actor,context=()=>undefined,loadActions}) {
+export function createSkillWorkbench({fragments=skillFragments.list().filter(f=>f.handlerId==='authored-combat'&&cycleFragmentProfile(f.id)),library,canOpen,enter,leave,equipCycle,castCycle,cycleState,canCast=canOpen,canBuffer=()=>false,onBuffer=()=>{},isBusy=()=>false,inputStamp=()=>'',describeNature=null,actor,context=()=>undefined,loadActions}) {
   const byId=id=>document.getElementById(id),panel=byId('skillWorkbench'),toolbar=byId('skillsBtn'),satellite=byId('skillSatellite'),stage=byId('skillStage'),core=byId('skillCore'),diagram=byId('skillDiagram'),ring=byId('skillManaRing'),slots=byId('skillSlots'),mini=byId('skillOptions'),preview=byId('skillPreview'),save=byId('skillSave'),status=byId('skillStatus'),close=byId('skillClose'),tools=save.parentElement;
   const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;return n;};
   const button=(parent,cls,label,fn)=>{const b=el('button',cls,label);b.type='button';b.onclick=fn;parent.append(b);return b;};
@@ -282,6 +282,8 @@ export function createSkillWorkbench({fragments=skillFragments.list().filter(f=>
     const nature=field('select','마력 성질');option(nature,'','기본 성질');
     for(const p of manaNatureProfiles)option(nature,p.id,p.name);
     nature.value=s.manaNature??'';const natureLabel=el('label','','마력 성질');natureLabel.append(nature);settings.append(natureLabel);center.append(settings);
+    const natureNote=describeNature?el('small','skill-nature-note'):null;if(natureNote)center.append(natureNote);
+    const showNature=()=>{if(natureNote)natureNote.textContent=describeNature(resolveManaNature({natureId:s.manaNature||undefined,mana:1,motionId:skillFragments.get(s.fragmentId)?.motionId}).natureId);};showNature();
     const total=el('div','skill-detail-total'),totalValue=el('strong','',String(slotMana(s)));total.append(el('span','','슬롯 소모량'),totalValue,el('small','','MP'));center.append(total);
     function updateDetail(){
       cancelPreview();totalValue.textContent=String(slotMana(s));renderSlots();renderSummary();
@@ -289,7 +291,7 @@ export function createSkillWorkbench({fragments=skillFragments.list().filter(f=>
     range.oninput=()=>{s.manaPerRepeat=range.valueAsNumber;mana.value=range.value;updateDetail();};
     mana.onchange=()=>{if(Number.isFinite(mana.valueAsNumber)){s.manaPerRepeat=Math.max(Number(mana.min),Math.min(Number(mana.max),Math.round(mana.valueAsNumber)));}mana.value=range.value=String(s.manaPerRepeat);updateDetail();};
     repeats.onchange=()=>{s.repeat=Number(repeats.value);updateDetail();};
-    nature.onchange=()=>{if(nature.value)s.manaNature=nature.value;else delete s.manaNature;updateDetail();};
+    nature.onchange=()=>{if(nature.value)s.manaNature=nature.value;else delete s.manaNature;showNature();updateDetail();};
     body.append(center);
   }
   function render(){

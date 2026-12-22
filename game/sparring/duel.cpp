@@ -68,9 +68,25 @@ API void command(int i,int group,double standby,double keep,double strafe,double
  b.on=true;b.group=group;b.home=s.pos;b.homeFace=s.face;b.yaw=std::atan2(s.face.x,s.face.z);
  b.standby=standby;b.keep=keep;b.strafe=strafe;b.speed=speed;b.rest=rest;b.opening=b.wait=opening;s.power=power;s.reach=reach;
 }
-API int attack(int i,int id,int mp,int nature,double range){
- if(id<=0||id>=int(arena.moves.size())||mp<0||nature<0||range<=0||!at(i).brain.on)return 0;
- at(i).brain.attacks.push_back({id,mp,nature,range});return 1;
+API void nature(int i,int effect,int jumps,double share,double radius,double radiusMana,double duration,double durationMana,double amount){
+ if(i<0||i>15)return;
+ if(int(arena.natures.size())<=i)arena.natures.resize(std::size_t(i)+1);
+ arena.natures[std::size_t(i)]={effect,jumps,share,radius,radiusMana,duration,durationMana,amount};
+}
+API void seed(unsigned value){arena.seed(value);}
+API void wits(int i,double reaction,double evade,double threat,double courage,double regroup,double kite,int poise,int rank,int ordered){
+ at(i).brain.wits={reaction,evade,threat,courage,regroup,kite,poise,rank,ordered!=0};
+}
+API int pattern(int i,double near,double far,double low,double high,double weight,double rest,int cost,int once){
+ auto& b=at(i).brain;
+ if(!b.on||b.patterns.size()>=24||near<0||far<=near||low<0||high<=low||weight<=0||rest<0||cost<1)return -1;
+ Pattern p;p.near=near;p.far=far;p.low=low;p.high=high;p.weight=weight;p.rest=rest;p.cost=cost;p.once=once;
+ b.patterns.push_back(p);return int(b.patterns.size())-1;
+}
+API int patternStep(int i,int k,int id,int mp,int nature,double tell,double gap,int turn){
+ auto& b=at(i).brain;
+ if(id<=0||id>=int(arena.moves.size())||mp<0||nature<0||tell<.5||tell>4||gap<0||k<0||k>=int(b.patterns.size())||b.patterns[std::size_t(k)].steps.size()>=12)return 0;
+ b.patterns[std::size_t(k)].steps.push_back({id,mp,nature,tell,gap,turn!=0});return 1;
 }
 API void sees(int i,int clear){at(i).brain.sees=clear;}
 API void occlude(int i,int j,int hidden){auto& m=at(i).occluded;if(hidden)m|=1u<<j;else m&=~(1u<<j);}
@@ -127,7 +143,7 @@ API void clip(int k,double fraction){
 }
 API double hit(int k,int field){
  const auto& h=arena.hits.at(std::size_t(k));
- const double row[]={double(h.source),double(h.target),double(h.stage),h.damage,h.x,h.y,h.z,h.ox,h.oy,h.oz,double(h.move),double(h.paid),double(h.nature),double(h.serial)};
+ const double row[]={double(h.source),double(h.target),double(h.stage),h.damage,h.x,h.y,h.z,h.ox,h.oy,h.oz,double(h.move),double(h.paid),double(h.nature),double(h.serial),double(h.link)};
  return row[field];
 }
 API void clearHits(){arena.hits.clear();}
@@ -139,6 +155,6 @@ API int loadEnd(){return arena.load(incoming);}
 API double value(int i,int field){
  const auto& s=at(i);
  const double row[]={s.pos.x,s.pos.z,s.face.x,s.face.z,s.hp,s.mp,s.sp,double(s.cursor),double(s.id),s.t,double(s.stage),double(s.side),s.age,double(s.hits),double(s.releases),s.dodge,s.damage,double(s.nature),double(s.paid),s.aim.x,s.aim.z,s.delay,double(s.remaining),double(s.weapon),s.buffer,s.away.x,s.away.z,s.stun,
-  s.y,s.hpMax,double(s.team),double(s.target),double(s.present),s.radius,s.brain.on?double(s.brain.mode):-1.,s.mpMax,s.aimY,s.hold,s.momentum};
+  s.y,s.hpMax,double(s.team),double(s.target),double(s.present),s.radius,s.brain.on?double(s.brain.mode):-1.,s.mpMax,s.aimY,s.hold,s.momentum,s.bind,s.flow,s.wear,double(s.brain.foe),double(s.brain.combo)};
  return row[field];
 }

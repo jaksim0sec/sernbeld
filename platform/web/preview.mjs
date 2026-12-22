@@ -109,24 +109,29 @@ const kitContent=town&&presentation&&(kitMode==='source'||kitMode==='candidate'|
  // At most four near-resident presentation rigs. Identity/position is owned by
  // C++; each named model uses the original stable appearance profile.
  async function updateResidents(p,dt){
-  const nearby=host.targets().filter(t=>t.kind===4&&t.visible).filter(t=>Math.hypot(t.position[0]-p[0],t.position[2]-p[2])<(residentViews.has(t.id)?29:25)).sort((a,b)=>Math.hypot(a.position[0]-p[0],a.position[2]-p[2])-(residentViews.has(a.id)?3:0)-Math.hypot(b.position[0]-p[0],b.position[2]-p[2])+(residentViews.has(b.id)?3:0)).slice(0,4);
+  const placed=t=>{const q=fight?.overlay(t.id);return q?{...t,visible:!q.hidden,position:[q.x,q.y,q.z],vx:q.vx,vz:q.vz,face:q.yaw}:t;};
+  const nearby=host.targets().filter(t=>t.kind===4).map(placed).filter(t=>t.visible).filter(t=>Math.hypot(t.position[0]-p[0],t.position[2]-p[2])<(residentViews.has(t.id)?29:25)).sort((a,b)=>Math.hypot(a.position[0]-p[0],a.position[2]-p[2])-(residentViews.has(a.id)?3:0)-Math.hypot(b.position[0]-p[0],b.position[2]-p[2])+(residentViews.has(b.id)?3:0)).slice(0,4);
   for(const [id,v] of residentViews)if(!nearby.some(t=>t.id===id)){v.actor.dispose();v.actor.group.removeFromParent();residentViews.delete(id);}
-  for(const t of nearby){const v=residentViews.get(t.id);if(v)v.update([...t.position,p[3],0,t.vx,0,t.vz,1,100,0,0,0],dt);}
+  for(const t of nearby){const v=residentViews.get(t.id);if(v)v.update([...t.position,p[3],0,t.vx,0,t.vz,1,100,0,0,0],dt,null,t.face??null);}
   if(!residentLoading){const t=nearby.find(t=>!residentViews.has(t.id));if(t){residentLoading=true;try{
     const v=await studioModule.openStudioPreview(T,scene,host,profiles.get(t.id));if(disposed){v.actor.dispose();return;}v.update([...t.position,p[3],0,t.vx,0,t.vz,1,100,0,0,0],0);residentViews.set(t.id,v);
    }finally{residentLoading=false;}}}
  }
  const interaction=document.createElement('button');interaction.textContent='Interact';interaction.disabled=true;interaction.hidden=!town;document.querySelector('#actions').append(interaction);
  const dialogue=document.createElement('div');dialogue.id='town-dialogue';Object.assign(dialogue.style,{whiteSpace:'pre-line',background:'#17221dee',color:'white',position:'fixed',left:'12px',right:'12px',bottom:'145px',padding:'14px',display:'none'});document.body.append(dialogue);
- dialogue.onclick=()=>dialogue.style.display='none';interaction.onclick=()=>{
-  if(outerRegion){
+ dialogue.onclick=()=>dialogue.style.display='none';
+ // Someone who stepped aside is spoken to where they stand.
+ const present=()=>{const moved=fight?.near(host.state());if(moved)return moved;const id=host.nearby(),q=id&&fight?.overlay(id);return q?0:id;};
+ const converse=id=>{const moved=fight?.near(host.state())===id,line=moved?targets.find(t=>t.id===id)?.line:host.interact(id);return line?fight?.remark(id)??line:line;};
+ interaction.onclick=()=>{
+  if(outerRegion&&!fight?.near(host.state())){
    const e=host.economy();
    if(e.smith||e.vendorReach||e.workerReach){
     if(e.smith)host.economyCommand(e.revision,4,e.smith);
     if(!diagnostic){economyButton.click();return;}economyPanel.style.display='block';economyPanel.dataset.key='';refreshEconomy();return;
    }
   }
-  const result=host.interact(host.nearby());if(result&&outerRegion&&!diagnostic){
+  const result=converse(present());if(result&&outerRegion&&!diagnostic){
    releaseInput();document.querySelector('#speech').hidden=false;
    document.querySelector('#speechName').textContent=interaction.textContent.replace('Interact · ','');
    for(const id of ['speechText','speechAnnouncement'])document.getElementById(id).textContent=result;
@@ -197,7 +202,8 @@ const kitContent=town&&presentation&&(kitMode==='source'||kitMode==='candidate'|
   assist=(await import('./platform/web/sparring/view.mjs')).createViewAssist();
   fight=await (await import('./platform/web/sparring/world.mjs')).openWorldCombat({
   mark:hud.mark,notify:text=>message=text,
-  T,scene,camera,host,studio,openStudioPreview:studioModule.openStudioPreview,equipment:{Loader,checked},releaseInput,aim:currentAim,storage,saveKey
+  T,scene,camera,host,studio,openStudioPreview:studioModule.openStudioPreview,equipment:{Loader,checked},releaseInput,aim:currentAim,storage,saveKey,
+  residents:targets.filter(t=>t.kind===4),profileOf:id=>profiles.get(id)
   });
  }
  let last=performance.now(),acc=0,previousSim=null;
@@ -225,7 +231,7 @@ const kitContent=town&&presentation&&(kitMode==='source'||kitMode==='candidate'|
    const cap=dprCap(),nextDpr=adaptiveDpr?adaptiveDpr.update(frameDt,dprNow,quality.floor,cap):cap;
    if(nextDpr!==dprNow){dprNow=nextDpr;render.setPixelRatio(dprNow);viewWidth=0;}
    if(viewWidth!==innerWidth||viewHeight!==innerHeight){viewWidth=innerWidth;viewHeight=innerHeight;render.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();}
-   if(town){updateResidents(p,frameDt).catch(e=>{message='Resident presentation: '+String(e);});const id=host.nearby(),target=targets.find(t=>t.id===id);interaction.disabled=!target;interaction.textContent=target?'Interact · '+target.name:'Interact';if(!target)dialogue.style.display='none';}
+   if(town){updateResidents(p,frameDt).catch(e=>{message='Resident presentation: '+String(e);});const id=present(),target=targets.find(t=>t.id===id);interaction.disabled=!target;interaction.textContent=target?'Interact · '+target.name:'Interact';if(!target)dialogue.style.display='none';}
    const interiorMode=interior?.update(now/1000)??0;
    if(town&&now>=nextEconomyRefresh){refreshEconomy();nextEconomyRefresh=now+200;}
    regionTerrain?.update(p);chunks?.update(p);roads?.update(p);if(chunks?.error||roads?.error)message=chunks?.error||roads?.error;
