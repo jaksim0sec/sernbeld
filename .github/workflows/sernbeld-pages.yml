@@ -1,0 +1,73 @@
+# Playable web demo on GitHub Pages: the ordinary multi-file product, built and
+# opened once. The long validation runs separately and does not hold it back.
+# Repository settings: Pages source "GitHub Actions"; the github-pages
+# environment must allow the sernbeld_main branch.
+name: SERNBELD web demo
+on:
+  push:
+    branches: [sernbeld_main]
+    paths:
+      - '.github/workflows/sernbeld-pages.yml'
+      - 'platform/web/**'
+      - 'game/**'
+      - 'engine/**'
+      - 'native/**'
+      - 'CMakeLists.txt'
+      - 'content/**'
+      - 'src/**'
+      - 'styles/**'
+      - 'assets/**'
+      - 'tests/shared-runtime/pages-smoke.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: sernbeld-web-demo
+  cancel-in-progress: true
+jobs:
+  build:
+    if: github.ref == 'refs/heads/sernbeld_main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      SITE: native/shared-runtime/build/authority-product-web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: '3.1.64'
+      - run: node content/worlds/prepare-authority.mjs
+      - run: node content/worlds/prepare-starter.mjs
+      - run: node content/worlds/prepare-starter.mjs --town --kit-candidate
+      - run: |
+          emcmake cmake -S . -B native/shared-runtime/build/authority-wasm -DCMAKE_BUILD_TYPE=Release
+          cmake --build native/shared-runtime/build/authority-wasm --target authority_preview --parallel
+      - run: bash platform/web/sparring/build.sh
+      - name: Pack multi-file site
+        run: |
+          node platform/web/pack.mjs --product-only
+          cp "$SITE/game.html" "$SITE/index.html"
+          printf '{"commit":"%s"}\n' "$GITHUB_SHA" > "$SITE/version.json"
+      - name: Open it once under the project subpath
+        run: |
+          npm install --prefix "$RUNNER_TEMP/sb-browser" --no-save playwright@1.51.1
+          "$RUNNER_TEMP/sb-browser/node_modules/.bin/playwright" install --with-deps chromium
+          SB_BROWSER_PREFIX="$RUNNER_TEMP/sb-browser" node tests/shared-runtime/pages-smoke.mjs "$SITE"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ env.SITE }}
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - id: publish
+        uses: actions/deploy-pages@v4
