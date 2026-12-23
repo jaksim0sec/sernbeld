@@ -36,7 +36,7 @@ export function arrangeCycleSlots(items,slot,from,to){
   order.splice(Math.max(0,Math.min(to,order.length)),0,slot);return order;
 }
 
-export function createSkillWorkbench({fragments=skillFragments.list().filter(f=>f.handlerId==='authored-combat'&&cycleFragmentProfile(f.id)),library,canOpen,enter,leave,equipCycle,castCycle,cycleState,canCast=canOpen,canBuffer=()=>false,onBuffer=()=>{},isBusy=()=>false,inputStamp=()=>'',describeNature=null,actor,context=()=>undefined,loadActions}) {
+export function createSkillWorkbench({fragments=skillFragments.list().filter(f=>f.handlerId==='authored-combat'&&cycleFragmentProfile(f.id)),library,canOpen,enter,leave,equipCycle,castCycle,cycleState,canCast=canOpen,canBuffer=()=>false,onBuffer=()=>{},isBusy=()=>false,inputStamp=()=>'',rhythm=false,describeNature=null,actor,context=()=>undefined,loadActions}) {
   const byId=id=>document.getElementById(id),panel=byId('skillWorkbench'),toolbar=byId('skillsBtn'),satellite=byId('skillSatellite'),stage=byId('skillStage'),core=byId('skillCore'),diagram=byId('skillDiagram'),ring=byId('skillManaRing'),slots=byId('skillSlots'),mini=byId('skillOptions'),preview=byId('skillPreview'),save=byId('skillSave'),status=byId('skillStatus'),close=byId('skillClose'),tools=save.parentElement;
   const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;return n;};
   const button=(parent,cls,label,fn)=>{const b=el('button',cls,label);b.type='button';b.onclick=fn;parent.append(b);return b;};
@@ -282,6 +282,15 @@ export function createSkillWorkbench({fragments=skillFragments.list().filter(f=>
     const nature=field('select','마력 성질');option(nature,'','기본 성질');
     for(const p of manaNatureProfiles)option(nature,p.id,p.name);
     nature.value=s.manaNature??'';const natureLabel=el('label','','마력 성질');natureLabel.append(nature);settings.append(natureLabel);center.append(settings);
+    const tempo=field('select','박자');for(const [id,name] of [['','보통'],['quick','빠르게'],['gathered','모아서']])option(tempo,id,name);
+    tempo.value=s.tempo==='steady'?'':s.tempo??'';const tempoLabel=el('label','','박자');tempoLabel.append(tempo);if(rhythm)settings.append(tempoLabel);
+    const spread=field('select','마나 배분');option(spread,'','고르게');option(spread,'last','마지막에 집중');
+    spread.value=s.focused?'last':'';const spreadLabel=el('label','','마나 배분');spreadLabel.append(spread);if(rhythm)settings.append(spreadLabel);
+    const tempoNote=el('small','skill-nature-note'),spreadNote=el('small','skill-nature-note','남는 마나는 마지막 타격에 몰아');if(rhythm)center.append(tempoNote,spreadNote);
+    const showTempo=()=>{
+      tempoNote.textContent={quick:'40% 빠르고 위력은 20% 낮아',gathered:'잠시 모았다가 45% 강하게 쳐서 상대를 띄워'}[s.tempo]??'';tempoNote.hidden=!tempoNote.textContent;
+      spreadLabel.hidden=s.repeat<2;spreadNote.hidden=s.repeat<2||!s.focused;
+    };showTempo();
     const natureNote=describeNature?el('small','skill-nature-note'):null;if(natureNote)center.append(natureNote);
     const showNature=()=>{if(natureNote)natureNote.textContent=describeNature(resolveManaNature({natureId:s.manaNature||undefined,mana:1,motionId:skillFragments.get(s.fragmentId)?.motionId}).natureId);};showNature();
     const total=el('div','skill-detail-total'),totalValue=el('strong','',String(slotMana(s)));total.append(el('span','','슬롯 소모량'),totalValue,el('small','','MP'));center.append(total);
@@ -290,7 +299,9 @@ export function createSkillWorkbench({fragments=skillFragments.list().filter(f=>
     }
     range.oninput=()=>{s.manaPerRepeat=range.valueAsNumber;mana.value=range.value;updateDetail();};
     mana.onchange=()=>{if(Number.isFinite(mana.valueAsNumber)){s.manaPerRepeat=Math.max(Number(mana.min),Math.min(Number(mana.max),Math.round(mana.valueAsNumber)));}mana.value=range.value=String(s.manaPerRepeat);updateDetail();};
-    repeats.onchange=()=>{s.repeat=Number(repeats.value);updateDetail();};
+    repeats.onchange=()=>{s.repeat=Number(repeats.value);if(s.repeat<2)delete s.focused;showTempo();updateDetail();};
+    tempo.onchange=()=>{if(tempo.value)s.tempo=tempo.value;else delete s.tempo;showTempo();updateDetail();};
+    spread.onchange=()=>{if(spread.value)s.focused=true;else delete s.focused;showTempo();updateDetail();};
     nature.onchange=()=>{if(nature.value)s.manaNature=nature.value;else delete s.manaNature;showNature();updateDetail();};
     body.append(center);
   }

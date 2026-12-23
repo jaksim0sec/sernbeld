@@ -6,6 +6,7 @@ import {TARGETING,DODGE} from '../../../src/core/combat-control.js';
 import {MANA_NATURES} from '../../../src/core/mana-natures.js';
 import {natureEffects,EFFECTS} from './natures.mjs';
 import {behaviour} from './behaviours.mjs';
+import {styles,cancels,lifts,tempoIndex} from './styles.mjs';
 import {createTrainingDefinitions,trainingWeaponForType} from '../../../src/entities/character/training-weapons.js';
 import attacks from '../../../assets/motions/claude-v1/combat.json' with {type:'json'};
 import reactions from '../../../assets/motions/claude-v1/reactions.json' with {type:'json'};
@@ -59,13 +60,14 @@ export function rootCurve(r){
  }
  return curve;
 }
-const fields='x z fx fz hp mp sp cursor id time stage side age hits releases dodge damage nature paid tx tz delay remaining weapon buffer awayX awayZ stun y hpMax team target present radius mode mpMax ty hold momentum bind flow wear foe combo'.split(' ');
+const fields='x z fx fz hp mp sp cursor id time stage side age hits releases dodge damage nature paid tx tz delay remaining weapon buffer awayX awayZ stun y hpMax team target present radius mode mpMax ty hold momentum bind flow wear foe combo lift act link surge lull answer tempo gather juggle rate linger flung vx vy vz'.split(' ');
 export const MODES=['idle','returning','pursuit','guard','casting','recovering','staggered','down','fleeing','regrouping'];
 const hitFields='source target stage damage x y z ox oy oz move paid nature serial link'.split(' ');
+export const ACTS=[null,'swing','technique','evade','rush','plunge'];
 export const REACTIONS=['evade','hit','heavy','blast','fatal'];
 // seed varies opponents' choices between visits; the running value is saved.
 export async function createSession({seed=1,...config}={}){
- const m=await boot(),c={intellect:10,recovery:10,control:3,health:100,stamina:100,separation:2,solo:false,...config};
+ const m=await boot(),c={intellect:10,recovery:10,control:3,health:100,stamina:100,separation:2,solo:false,flow:false,...config};
  const cos=d=>Math.cos(d*Math.PI/180);
  m._controls(1/hz,TARGETING.meleeMagnet,TARGETING.closeRange,cos(TARGETING.meleeHalfAngle),cos(TARGETING.rangedHalfAngle),TARGETING.rangedRange,DODGE.duration,DODGE.evade,DODGE.distance,DODGE.stamina,DODGE.buffer,DODGE.cooldown,2.6,TARGETING.stickyBonus,TARGETING.verticalLimit);
  const blast=records.get('claude.reaction.blast.front.sword');
@@ -77,7 +79,14 @@ export async function createSession({seed=1,...config}={}){
   const r=f.record,last=f.active.at(-1)[1],duration=r?.duration??last+f.timing.recovery;
   if(m._define(f.weaponTypes.length?weapons.indexOf(f.weapon)+1:0,f.shape,f.minMana,f.maxMana,f.maxRepeat,f.basePower??wp(f.weapon).dmg,f.staminaBase,f.reach??wp(f.weapon).reach,f.range,f.radius,f.growth,f.dot,duration,f.release,f.end,r?motionRecoveryStart(r):last,r?.referenceEnd[1]??0)!==f.key)throw Error('Invalid move catalog');
   m._deliver(f.key,+f.multiple,+f.targeted,f.speed,f.speedMana,f.speedInverse,f.life,f.lifeMana,f.delay,f.cue,f.forward,f.forwardMana,stops[f.id]??.035);
+  const [lift,pop]=c.flow?lifts[f.id]??[0,0]:[0,0];
+  m._flow(f.key,cancels[f.id]??(r?motionRecoveryStart(r):f.end),lift,pop);
   if(r)for(const p of rootCurve(r))m._rootSample(f.key,p);
+ }
+ // flow: strings, taking over, tosses, parries and full momentum. Without it a
+ // session measures single techniques, as the lab does.
+ if(c.flow)for(const [w,s] of Object.entries(styles))for(const [kind,list] of [s.string,[s.counter],[s.rush],[s.plunge]].entries())for(const b of list){
+  if(b&&!m._style(weapons.indexOf(w)+1,kind,byKey.findIndex(f=>f?.id===b.move),b.power,b.rate,b.lift??0,b.pop??0,b.push??.5))throw Error('Invalid blow '+b.move);
  }
  natures.forEach((id,k)=>{
   const e=natureEffects[id];
@@ -97,7 +106,7 @@ export async function createSession({seed=1,...config}={}){
    for(const s of slots){
     const f=skills.find(f=>f.id===s.fragmentId);
     if(!f||!Number.isSafeInteger(s.manaPerRepeat)||!Number.isSafeInteger(s.repeat)||s.repeat>f.maxRepeat||s.repeat<1||s.manaPerRepeat<f.minMana||s.manaPerRepeat>f.maxMana||
-      !m._slot(f.key,s.manaPerRepeat,s.repeat,natures.indexOf(s.manaNature??defaultManaNature(f.motionId))))return 0;
+      !m._slot(f.key,s.manaPerRepeat,s.repeat,natures.indexOf(s.manaNature??defaultManaNature(f.motionId)),tempoIndex(s.tempo),+!!s.focused))return 0;
    }
    if(!m._equip(i,weapons.indexOf(w)+1,basic(w)))return 0;
    kits[i]={w,slots:structuredClone(slots)};return 1;
@@ -106,6 +115,7 @@ export async function createSession({seed=1,...config}={}){
   stamina:(i,value)=>m._stamina(i,value),
   anchor:(i,x,z,fx=0,fz=0,y=0)=>m._anchor(i,x,y,z,fx,fz),
   steer:(i,x,z)=>m._steer(i,x,z),action:(i,kind)=>m._action(i,kind),
+  grounded:(i,on)=>m._grounded(i,+on),
   block:(_i,b)=>m._barrier(+b),stun:(i,seconds)=>m._statusStun(i,seconds),
   occlude:(i,j,hidden)=>m._occlude(i,j,+hidden),revive:(i,rising=false)=>m._revive(i,+rising),wounded:(i,hp)=>m._wounded(i,hp),
   vital:(i,{mana=0,manaRate=0,manaWait=0,staminaRate=0,staminaWait=0,healthRate=0,healthWait=0})=>m._vital(i,mana,manaRate,manaWait,staminaRate,staminaWait,healthRate,healthWait),
@@ -121,7 +131,7 @@ export async function createSession({seed=1,...config}={}){
   m._vital(i,mana,12,.4,18,.6,healthRate,healthWait);
   m._command(i,group,standby,keep,strafe,speed,rest,opening,power,reach);
   const w=mind.wits;
-  m._wits(i,w.reaction,w.evade,w.threat,w.courage,w.regroup,w.kite,w.poise,w.rank,+w.ordered);
+  m._wits(i,w.reaction,w.evade,w.threat,w.courage,w.regroup,w.kite,w.poise,w.rank,+w.ordered);m._weight(i,w.weight);
   for(const p of mind.patterns){
    const k=m._pattern(i,p.near,p.far,p.health[0],p.health[1],p.weight,p.rest,p.cost,+p.once);
    if(k<0)throw Error('Invalid pattern');
@@ -137,7 +147,7 @@ export async function createSession({seed=1,...config}={}){
  function hits(){
   const rows=Array.from({length:m._count(2)},(_,k)=>Object.fromEntries(hitFields.map((name,f)=>[name,m._hit(k,f)])));
   m._clearHits();
-  return rows.map(h=>({...h,reaction:REACTIONS[h.stage],skill:byKey[h.move],link:EFFECTS[h.link],nature:h.paid?natures[h.nature]:null}));
+  return rows.map(h=>({...h,reaction:REACTIONS[h.stage],skill:byKey[h.move],link:EFFECTS[h.link]??{7:'parry',8:'reflect'}[h.link],nature:h.paid?natures[h.nature]:null}));
  }
  function step(n=1){while(n-->0){m._tick();time++;}}
  // World collision resolves every body and projectile before contact.
@@ -155,10 +165,10 @@ export async function createSession({seed=1,...config}={}){
   m._resolveHits();time++;
  }
  // The exact state, not an input history: size does not grow with play time.
- const save=()=>JSON.stringify({version:4,config:c,time,kits,state:Array.from({length:m._saveSize()},(_,k)=>m._saveValue(k))});
+ const save=()=>JSON.stringify({version:6,config:c,time,kits,state:Array.from({length:m._saveSize()},(_,k)=>m._saveValue(k))});
  function restore(data){
   const s=JSON.parse(data);
-  if(s.version!==4||JSON.stringify(s.config)!==JSON.stringify(c)||!Number.isSafeInteger(s.time)||s.time<0||!Array.isArray(s.kits)||!Array.isArray(s.state)||!s.state.every(Number.isFinite))throw Error('Incompatible combat state');
+  if(s.version!==6||JSON.stringify(s.config)!==JSON.stringify(c)||!Number.isSafeInteger(s.time)||s.time<0||!Array.isArray(s.kits)||!Array.isArray(s.state)||!s.state.every(Number.isFinite))throw Error('Incompatible combat state');
   m._loadBegin();for(const v of s.state)m._loadValue(v);
   if(!m._loadEnd())throw Error('Invalid combat state');
   m._clearHits();time=s.time;kits=s.kits;
@@ -166,5 +176,6 @@ export async function createSession({seed=1,...config}={}){
  reset();
  return {state,step,worldStep,save,restore,reset,command,enlist,territory,hits,classify:m._classify,kit:i=>kits[i],
   sees:(i,clear)=>m._sees(i,+clear),engaged:g=>!!m._engaged(g),disband:g=>m._disband(g),
+  turned:()=>Array.from({length:m._count(1)},(_,k)=>k).filter(k=>m._shot(k,9)).map(k=>[3,4,5].map(f=>m._shot(k,f))),
   get count(){return m._count(0);},get projectiles(){return m._count(1);},get time(){return time;}};
 }

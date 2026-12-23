@@ -21,13 +21,86 @@ int classify(double maximum,double hp,double damage){
  return q>=.35?3:q>=.15?2:1;
 }
 bool Arena::locked(const Seat& s)const{return s.hp<=0||s.stun>0||(s.stage&&s.age<responses[s.stage].lock);}
+double Arena::pace(int i)const{
+ const auto& s=seats[i];if(!s.brain.on)return 1;
+ double k=1;
+ for(const auto& b:seats)if(b.present&&b.hp>0&&b.team!=s.team){
+  if(b.lull>0)k=std::min(k,s.brain.wits.rank>1?.6:.3);
+  if(b.surge>0)k=std::min(k,s.brain.wits.rank>1?.8:.5);
+ }
+ return k;
+}
+// Momentum comes from contact with a living opponent, never from the air.
+void Arena::drive(Seat& s,double gain){
+ if(s.brain.on||s.surge>0||s.hp<=0)return;
+ s.momentum=std::min(100.,s.momentum+gain);s.momentumDelay=tuning.momentumWait;
+}
+// Full momentum breaks out by itself. Lesser opponents nearby are staggered.
+void Arena::ignite(int i){
+ auto& s=seats[i];s.surge=tuning.surge;
+ for(int j=0;j<int(seats.size());++j){
+  auto& b=seats[j];if(!hostile(i,j)||!b.brain.on||b.stage>1||b.brain.wits.poise>1)continue;
+  const Vec v=b.pos-s.pos;if(v.length()>5)continue;
+  if(b.id)stop(b);
+  b.stage=2;b.age=0;b.away=v.length()>tiny?v.unit():b.face*-1;b.side=0;b.thrown=1.6;b.brain.combo=false;b.brain.plan=-1;b.brain.spent=true;
+ }
+}
+// A thrown body keeps the velocity of the blow: it flies, falls and skids until
+// friction has used it up. Weight takes from both parts alike.
+void Arena::hurl(Seat& b,Vec away,double along,double up){
+ const double k=1/(1+.3*std::min(3,b.brain.on?b.brain.wits.weight:0));
+ b.away=away;b.fling=away*(along*k);b.climb=up*k;b.lift=std::max(b.lift,.02);++b.flung;b.thrown=0;
+}
+// A body in full flight knocks over whoever of its own side stands in the way.
+void Arena::bowl(){
+ for(auto& a:seats){
+  if(!a.present||a.stage<3||a.hold>0||a.fling.length()<3||a.lift>1.3)continue;
+  for(auto& b:seats){
+   if(&a==&b||!b.present||b.hp<=0||!b.brain.on||b.team!=a.team||b.stage>1||b.lift>0||b.dodge>0||b.brain.wits.poise>1||std::abs(a.y-b.y)>1)continue;
+   const Vec v=b.pos-a.pos;const double d=v.length();
+   if(d>a.radius+b.radius+.12||v.dot(a.fling)<=0)continue;
+   if(b.id)stop(b);
+   const double speed=a.fling.length();const Vec away=(a.fling.unit()+v.unit()*.6).unit();
+   b.dodge=b.buffer=0;b.side=0;b.brain.spent=true;b.brain.combo=false;b.brain.plan=-1;b.brain.wait=std::max(b.brain.wait,.6);
+   if(speed>4.5&&b.brain.wits.weight<2){b.stage=3;b.age=.04;hurl(b,away,speed*.6,2.6);}
+   else{b.stage=2;b.age=0;b.thrown=1.4;b.away=away;}
+   a.fling=a.fling*.55;
+  }
+ }
+}
+// An upward blow. Every further one in the same fall lifts less.
+void Arena::toss(Seat& b,int source,double pop,double push){
+ if(b.id)stop(b);
+ const Vec v=b.pos-seats[source].pos;
+ const Vec away=v.length()>tiny?v.unit():b.face*-1;b.side=0;b.dodge=b.buffer=0;b.want=0;
+ // Never much above head height, and the eighth blow drives it down.
+ double up=pop*1.32*std::pow(.93,b.juggle)*std::clamp(1.6-b.lift*.6,.3,1.);
+ if(++b.juggle>7&&b.lift>.2){up=-9;push=1.6;}
+ b.stage=b.hp>0?3:4;b.age=.04;hurl(b,away,push*3.6,up);
+ if(b.brain.on){b.brain.spent=true;b.brain.combo=false;b.brain.plan=-1;b.brain.wait=std::max(b.brain.wait,.4);}
+}
+// A swing timed into an incoming one throws it back: no guard stance needed.
+// Taps made in advance only continue the string.
+bool Arena::deflect(int source,int target,Vec from){
+ auto& b=seats[target];
+ if(!fluid()||b.brain.on||b.parried||!b.timed||b.stage||moves[b.id].shape!=arc||!b.id||b.t>moves[b.id].release+.1)return false;
+ const Vec v=from-b.pos;if(v.length()>tiny&&v.unit().dot(b.face)<.1)return false;
+ b.parried=true;drive(b,20);b.hold=std::max(b.hold,.1);
+ return source!=target;
+}
 bool Arena::hostile(int a,int b)const{return a!=b&&seats[b].present&&seats[b].hp>0&&seats[a].team!=seats[b].team;}
 void Arena::stop(Seat& s){
  if(s.paid){
-  s.mp=std::min(s.mpMax,s.mp+s.paid*(s.remaining-int(s.released)));
+  if(s.focused){
+   // Mana not yet released: the coming blows, the last holding the surplus.
+   const Slot v{s.id,s.gatherMp,s.remainingAll,0,0,true};double back=0;
+   for(int k=s.remaining-int(s.released);k>0;--k)back+=paid(v,k);
+   s.mp=std::min(s.mpMax,s.mp+back);
+  }else s.mp=std::min(s.mpMax,s.mp+s.paid*(s.remaining-int(s.released)));
   s.delay=s.mpWait;
  }
  s.id=s.remaining=s.paid=s.queued=0;s.t=0;s.released=false;s.struck=0;
+ s.act=0;s.power_=s.rate=1;s.rise=0;s.pop=s.push=s.gather=s.soar=0;s.focused=s.parried=false;s.tempo=0;
 }
 void Arena::stun(int i,double duration){
  auto& s=seats.at(i);
@@ -48,13 +121,18 @@ void Arena::aim(int i){
    const auto& b=seats[j];
    if(barrier||!hostile(i,j)||s.occluded>>j&1||std::abs(b.y-s.y)>tuning.vertical)continue;
    const Vec v=b.pos-s.pos;const double d=v.length(),flat=std::max(0.,d-b.radius);
-   if(flat>range)continue;
+   // The answer goes to whoever was evaded, wherever the dodge has led.
+   const bool owed=s.rival==j+1&&flat<=range+2;
+   if(flat>range&&!owed)continue;
    const double alignment=d>1e-6?v.dot(s.face)/d:1;
    const bool close=flat<=tuning.nearby;
-   if(!close&&alignment<limit)continue;
+   if(!close&&!owed&&alignment<limit)continue;
    double score=(1-alignment)*1.4+flat/std::max(range,1e-6);
+   if(owed)score-=4;
    if(close)score-=.25*(1-flat/tuning.nearby);
    if(s.brain.chosen==j+1)score-=tuning.sticky;
+   // Someone in the air is the obvious next target; someone lying down is not.
+   if(b.lift>.2)score-=.4;else if(b.stage>=3)score+=.5;
    if(score<best){best=score;s.target=j;}
   }
   if(s.target>=0)s.brain.chosen=s.target+1;
@@ -68,39 +146,87 @@ void Arena::aim(int i){
   const double wanted=std::max(0.,d-b.radius)-reach(s)*.78;
   if(wanted>.05)s.slide=s.face*std::max(0.,std::min(tuning.magnet,wanted)-std::max(0.,m.travel));
  }
- if(m.targeted||m.shape==ray){s.aim=s.pos+s.face*std::min(d,m.range);s.aimY=b.y;}
+ if(m.targeted||m.shape==ray){s.aim=s.pos+s.face*std::min(d,m.range);s.aimY=b.y+b.lift;}
+ // Follow a tossed opponent up; the string keeps both there.
+ if(!s.brain.on&&fluid()&&b.lift>.35&&melee)s.soar=std::clamp(b.lift*.85,.4,1.7);
 }
-void Arena::begin(int i,Slot v,bool paid){
+// Mana of the blow that has this many repeats left, itself included.
+int Arena::paid(const Slot& v,int remaining)const{
+ if(!v.focused||v.count<2)return v.mp;
+ const int least=moves[v.id].lo;return remaining>1?least:v.mp*v.count-least*(v.count-1);
+}
+void Arena::begin(int i,Slot v,bool paid,const Link* own){
  auto& s=seats[i];const auto& m=moves[v.id];
  s.spDelay=s.spWait;s.mp=std::max(0.,s.mp-v.mp*v.count);s.sp=std::max(0.,s.sp-(paid?m.sp*v.count:0));
- s.committed=false;s.id=v.id;s.remaining=v.count;s.paid=v.mp;s.nature=v.nature;
- s.t=0;s.released=s.spread=false;s.struck=0;++s.casts;aim(i);
+ s.committed=false;s.id=v.id;s.remaining=s.remainingAll=v.count;s.gatherMp=v.mp;s.focused=paid&&v.focused&&v.count>1;s.paid=this->paid(v,v.count);s.nature=v.nature;
+ s.t=0;s.released=s.spread=s.parried=false;s.struck=0;++s.casts;s.want=0;s.soar=0;
+ s.power_=own?own->power:v.tempo==1?.8:v.tempo==2?1.45:1;s.rate=own?own->rate:v.tempo==1?1.4:1;s.tempo=v.tempo;s.gather=v.tempo==2?.5:0;
+ s.rise=own?own->lift:m.lift+(v.tempo==2);s.pop=own?own->pop:m.pop;s.push=own?own->push:.6;
+ if(s.tempo==2&&s.rise&&!s.pop)s.pop=4.6;
+ aim(i);
 }
-int Arena::start(int i,bool paid){
- auto& s=seats.at(i);
- if(!s.present||locked(s)||s.dodge>0)return 1;
- if(s.id){
-  if(!s.queued&&s.remaining==1&&s.t>=moves[s.id].recovery&&s.released){s.queued=paid?2:1;return 6;}
-  return 2;
+// Whether a new intent may take over the running action now. A string flows
+// from its contact; a technique first finishes what the user paid for.
+bool Arena::cancels(const Seat& s,int intent)const{
+ const auto& m=moves[s.id];
+ if(!s.id)return true;
+ if(intent==evade)return s.act!=technique||(s.released&&s.remaining==1&&s.t>=m.end);
+ if(!s.released||s.remaining>1)return false;
+ return s.t>=(s.act!=technique&&intent==technique?std::min(m.end,m.cancel):m.cancel);
+}
+int Arena::start(int i,int intent,bool pressed){
+ auto& s=seats.at(i);const bool flows=fluid()&&!s.brain.on;
+ const bool pays=intent==technique;
+ if(!s.present||s.hp<=0)return 1;
+ // A pending technique or dodge is not replaced by further taps.
+ auto later=[&]{if(intent==swing&&(s.want==technique||s.want==evade))return 6;s.want=intent;s.wantTime=tuning.patience;return 6;};
+ if(flows){
+  if(locked(s)||s.dodge>0)return s.stun>0||s.stage>=3?1:later();
+  if(s.id&&!cancels(s,intent))return later();
+ }else{
+  if(locked(s)||s.dodge>0)return 1;
+  if(s.id){
+   if(!s.queued&&s.remaining==1&&s.t>=moves[s.id].recovery&&s.released){s.queued=pays?2:1;return 6;}
+   return 2;
+  }
  }
- if(paid&&s.slots.empty())return 3;
- const Slot v=paid?s.slots[s.cursor]:Slot{s.basic,0,1,0};
+ if(pays&&s.slots.empty())return 3;
+ const Style* style=flows&&s.weapon<int(styles.size())&&!styles[s.weapon].string.empty()?&styles[s.weapon]:nullptr;
+ const Link* own=nullptr;
+ if(style&&!pays){
+  if(intent==plunging&&style->plunge.id)own=&style->plunge;
+  else if(s.answer>0&&style->counter.id)own=&style->counter;
+  else if(intent==rushing&&style->rush.id&&s.linger<=0)own=&style->rush;
+  else own=&style->string[std::size_t(s.linger>0?s.link:0)%style->string.size()];
+ }
+ if(intent==plunging&&(!style||own!=&style->plunge))return 3;
+ const Slot v=pays?s.slots[s.cursor]:Slot{own?own->id:s.basic,0,1,0};
  if(!v.id)return 3;
  const auto& m=moves[v.id];
  if(m.weapon&&m.weapon!=s.weapon)return 3;
  if(s.mp+tiny<v.mp*v.count)return 4;
- if(paid&&s.sp+tiny<m.sp*v.count)return 5;
- begin(i,v,paid);return 0;
+ if(pays&&s.sp+tiny<m.sp*v.count)return 5;
+ if(s.id)stop(s);
+ if(style&&!pays){
+  const int n=int(style->string.size());
+  // Openers and answers join the string at its second blow.
+  s.link=own==&style->string[std::size_t(s.link)%std::size_t(n)]&&s.linger>0?(s.link+1)%n:1%n;
+  if(own!=&style->counter)s.rival=0;
+  s.answer=0;
+ }else s.rival=0;
+ begin(i,v,pays,own);s.rival=0;s.act=intent;s.timed=pressed;s.linger=tuning.open;s.fall=0;
+ return 0;
 }
 void Arena::beginDodge(Seat& s){
  s.spDelay=s.spWait;s.dodge=tuning.roll;s.sp-=tuning.dodgeSP;s.buffer=0;s.cool=tuning.roll+tuning.cooldown;s.queued=0;
- s.slide=s.input.length()>0?s.input:s.face;s.left=s.pos;s.graced=false;if(s.bind>0){s.bind=0;s.free=2;}
+ s.slide=s.input.length()>0?s.input:s.face;s.left=s.pos;s.graced=false;s.want=0;s.climb=std::min(s.climb,-4.);if(s.bind>0){s.bind=0;s.free=2;}
 }
 int Arena::dodge(int i){
  auto& s=seats.at(i);
  if(!s.present||s.hp<=0)return 1;
  if(s.sp<tuning.dodgeSP)return 5;
- if(s.id||locked(s)||s.cool>0){s.buffer=tuning.buffer;return 6;}
+ if((s.id&&(!fluid()||!cancels(s,evade)))||locked(s)||s.cool>0){s.buffer=tuning.buffer;return 6;}
+ if(s.id)stop(s);
  beginDodge(s);return 0;
 }
 // A released projectile or delayed area is an independent world effect.
@@ -111,29 +237,48 @@ void Arena::release(int i){
  if(m.shape==ground&&!m.targeted){s.aim=s.pos+s.face*m.range;s.aimY=s.y;}
  if(m.shape!=ray&&m.delay<=0)return;
  Shot q;q.owner=i;q.team=s.team;q.move=s.id;q.paid=s.paid;q.nature=s.nature;q.origin=s.pos;
- q.power=force(s);
+ q.power=force(s);q.lift=s.rise+(s.surge>0);q.pop=s.pop;q.push=s.push;
  const double k=charge(s.paid);
  if(m.shape==ray){
-  q.pos=q.from=s.pos+s.face*.35;q.dir=s.face;q.y=q.fromY=s.y+1.1;
+  q.pos=q.from=s.pos+s.face*.35;q.dir=s.face;q.y=q.fromY=s.y+s.lift+1.1;
   q.speed=m.speed+m.speedMana*k+m.speedInverse/(k>0?k:1);q.life=m.life+m.lifeMana*k;q.radius=m.radius+m.growth*k;
   if(s.target>=0){const double flat=(s.aim-q.pos).length();if(flat>.2)q.rise=std::clamp((s.aimY+.9-q.y)/flat,-1.2,1.2);}
  }else{q.area=true;q.pos=q.from=s.aim;q.y=q.fromY=s.aimY;q.delay=m.delay;q.radius=m.radius+m.growth*k;}
  shots.push_back(q);
 }
 bool Arena::advance(int i){
- auto& s=seats[i];const double dt=tuning.dt;
+ auto& s=seats[i];const double real=tuning.dt,dt=real*(fluid()?pace(i):1);
  auto decay=[&](double& v){v=std::max(0.,v-dt);if(v<tiny)v=0;};
+ if(s.lull>0)decay(s.lull);
+ if(s.surge>0){decay(s.surge);s.momentum=s.surge>0?100:0;}
+ else if(fluid()&&!s.brain.on&&s.momentum>=100&&s.hp>0)ignite(i);
  // Contact freeze stops this body's own clock only; the world keeps moving.
  if(s.hold>0){decay(s.hold);return false;}
+ if(!s.id)decay(s.linger);decay(s.answer);if(s.want){decay(s.wantTime);if(!s.wantTime)s.want=0;}
  decay(s.spDelay);decay(s.cool);decay(s.stun);decay(s.free);decay(s.wear);
  if(s.bind>0){decay(s.bind);if(!s.bind)s.free=2;}
  if(s.flow>0){decay(s.flow);if(s.hp>0)s.hp=std::min(s.hpMax,s.hp+2*(.5+recovery/20)*dt);}
  if(s.momentumDelay>0)decay(s.momentumDelay);else s.momentum=std::max(0.,s.momentum-tuning.momentumDecay*dt);
+ // Height. A body in the air waits for the ground before its reaction goes on.
+ // Everything follows the same gravity; pursuing someone up is a jump.
+ if(s.soar>0&&s.id){s.climb=std::max(s.climb,std::sqrt(2*tuning.gravity*std::max(.12,s.soar-s.lift)));s.soar=0;}
+ if(s.lift>0||s.climb>0){
+  s.climb-=tuning.gravity*dt;s.lift=std::max(0.,s.lift+s.climb*dt);
+  if(s.lift<=0){s.lift=s.climb=0;if(s.stage>=3)s.age=std::max(s.age,.55);}
+ }
+ const double speed=s.fling.length();
+ if(speed>0){
+  s.pos=s.pos+s.fling*dt;
+  const double left=s.lift>0?speed*(1-.25*dt):speed-tuning.skid*dt;
+  s.fling=left>.05&&s.stage>=3?s.fling*(left/speed):Vec{};
+ }
+ const bool aloft=s.stage>=3&&(s.lift>0||s.climb>0);
  if(s.stage){
   const auto& r=responses[s.stage];
-  if(r.shove)s.pos=s.pos+s.away*(r.shove*(ease((s.age+dt)/r.time)-ease(s.age/r.time)));
+  if(r.shove&&!(fluid()&&s.stage>=3))s.pos=s.pos+s.away*(s.thrown*r.shove*(ease((s.age+dt)/r.time)-ease(s.age/r.time)));
+  if(aloft){s.age=std::min(s.age+dt,.36);if(s.hp<=0)return false;return false;}
   if(s.hp<=0){s.age=std::min(s.age+dt,r.duration);return false;}
-  s.age+=dt;if(s.age>=r.duration)s.stage=0;
+  s.age+=dt;if(s.age>=r.duration){s.stage=0;s.thrown=1;s.juggle=0;s.fling={};}
  }
  if(s.hp<=0)return false;
  if(s.hpRate>0&&s.hp<s.hpMax){
@@ -143,7 +288,8 @@ bool Arena::advance(int i){
   if(s.delay>0)decay(s.delay);
   else s.mp=std::min(s.mpMax,s.mp+dt*s.mpRate);
  }
- if(s.buffer>0&&!s.id&&!locked(s)&&s.cool<=0&&s.sp>=tuning.dodgeSP)beginDodge(s);
+ if(s.buffer>0&&(!s.id||(fluid()&&!s.brain.on&&cancels(s,evade)))&&!locked(s)&&s.cool<=0&&s.sp>=tuning.dodgeSP){if(s.id)stop(s);beginDodge(s);}
+ if(s.want&&!locked(s)&&s.dodge<=0&&cancels(s,s.want)){const int k=s.want;s.want=0;start(i,k,false);}
  decay(s.buffer);
  if(s.dodge>0){
   const double before=s.dodge;decay(s.dodge);
@@ -166,16 +312,26 @@ bool Arena::advance(int i){
   const double lead=m.release-m.cue;
   rate=lead/(lead+(m.radius+m.growth*charge(s.paid)+.35)/tuning.walk);
  }
+ if(!s.brain.on&&fluid()){
+  // Steering away takes over as soon as the blow is done.
+  if(s.input.length()>0&&!s.want&&s.buffer<=0&&s.remaining==1&&s.released&&before>=m.cancel){stop(s);return false;}
+  rate=(tail?1.25:1)*s.rate*(s.surge>0?1.25:1);
+  // Gathering holds the raised weapon, then lets go.
+  const double raise=m.release*.45,ready=m.release*.75;
+  if(s.gather>0&&before>=raise&&before<ready)rate=(ready-raise)/(ready-raise+s.gather);
+  // A diving blow waits for the ground.
+  if(s.act==plunging&&!s.grounded){s.fall+=dt;s.t=std::min(before+dt*rate,m.release*.8);return false;}
+ }
  if(s.brain.on&&before<m.release)rate/=s.brain.tell;
  s.t+=dt*rate;
  auto progress=[&](double t){return std::min(1.,t/m.release);};
  if(!barrier&&s.bind<=0)s.pos=s.pos+s.slide*(progress(s.t)-progress(before))+s.face*(m.travel*(m.progress(s.t)-m.progress(before)));
  if(!s.released&&s.t+tiny>=m.release)release(i);
  if(s.t+tiny>=m.duration){
-  if(--s.remaining){s.t=0;s.released=s.spread=false;s.struck=0;aim(i);}
+  if(--s.remaining){s.t=0;s.released=s.spread=s.parried=false;s.struck=0;if(s.focused)s.paid=paid({s.id,s.gatherMp,s.remainingAll,0,0,true},s.remaining);aim(i);}
   else{
    const int q=s.queued;s.released=false;stop(s);
-   if(q&&s.buffer<=0)start(i,q==2);
+   if(q&&s.buffer<=0)start(i,q==2?technique:swing);
   }
   return false;
  }
@@ -275,8 +431,10 @@ void Arena::steer(Seat& s,Vec v,double maximum){
  b.drive=facing(b.heading+offsets[b.probe]*b.strafe)*speed;
 }
 void Arena::think(int i,bool turn,bool may){
- auto& s=seats[i];auto& b=s.brain;const auto& w=b.wits;const double dt=tuning.dt;
+ auto& s=seats[i];auto& b=s.brain;const auto& w=b.wits;const double dt=tuning.dt*(fluid()?pace(i):1);
  if(s.hold>0)return;
+ // Lesser opponents lose their nerve before an overwhelming one.
+ if(b.foe>=0&&seats[b.foe].surge>0&&w.rank<1)b.shaken=std::max(b.shaken,.35);
  for(double* v:{&b.wait,&b.probeTime,&b.replan,&b.shaken,&b.alert})*v=std::max(0.,*v-dt);
  for(auto& p:b.patterns)p.ready=std::max(0.,p.ready-dt);
  if(b.probeTime<=0)b.probe=0;
@@ -402,7 +560,7 @@ void Arena::coordinate(){
  for(int i=0;i<n;++i)if(seats[i].present&&seats[i].brain.on)think(i,seats[i].brain.slotted,may[i]);
 }
 void Arena::separate(){
- auto solid=[](const Seat& s){return s.present&&s.hp>0&&s.dodge<=0&&s.stage<3;};
+ auto solid=[](const Seat& s){return s.present&&s.hp>0&&s.dodge<=0&&s.stage<3&&s.lift<.3;};
  for(std::size_t i=0;i<seats.size();++i)for(std::size_t j=i+1;j<seats.size();++j){
   auto &a=seats[i],&b=seats[j];if(!solid(a)||!solid(b)||std::abs(a.y-b.y)>1.5)continue;
   const Vec v=b.pos-a.pos;const double d=v.length(),overlap=a.radius+b.radius-d;if(overlap<=0)continue;
@@ -416,20 +574,22 @@ void Arena::integrate(){
  coordinate();
  active_.assign(seats.size(),0);
  for(auto& q:shots){
-  q.from=q.pos;q.fromY=q.y;
-  if(q.area)q.delay-=tuning.dt;
+  q.from=q.pos;q.fromY=q.y;const double dt=tuning.dt*(fluid()?pace(q.owner):1);
+  if(q.area)q.delay-=dt;
   else{
-   const double step=std::min(tuning.dt,q.life);
-   q.pos=q.pos+q.dir*(q.speed*step);q.y+=q.rise*q.speed*step;q.life-=tuning.dt;
+   const double step=std::min(dt,q.life);
+   q.pos=q.pos+q.dir*(q.speed*step);q.y+=q.rise*q.speed*step;q.life-=dt;
   }
  }
  for(int i=0;i<int(seats.size());++i)if(seats[i].present)active_[i]=advance(i);
- separate();
- for(auto& s:seats)if(s.brain.on)s.brain.asked=s.pos;
+ separate();if(fluid())bowl();
+ for(auto& s:seats)if(s.brain.on||s.stage>=3)s.brain.asked=s.pos;
 }
 void Arena::settle(int i,double x,double y,double z){
  auto& s=seats.at(i);auto& b=s.brain;
  if(b.on&&b.drive.length()>0&&(Vec{x,z}-b.asked).length()>b.drive.length()*tuning.dt*.6){b.probe=(b.probe+1)%6;b.probeTime=.4;}
+ // Something solid in the way sends a thrown body back.
+ if(s.stage>=3&&s.fling.length()>1.5&&(Vec{x,z}-b.asked).length()>s.fling.length()*tuning.dt*.6){s.fling=s.fling*-.3;++s.flung;}
  s.pos={x,z};s.y=y;
 }
 // The body left the contact in time only if it would have been struck where
@@ -437,7 +597,7 @@ void Arena::settle(int i,double x,double y,double z){
 bool Arena::grace(int source,int target,int move,Vec from,double y){
  auto& b=seats[target];
  if(b.graced||tuning.roll-b.dodge>tuning.perfect+tiny)return false;
- b.graced=true;if(!b.brain.on){b.momentum=std::min(100.,b.momentum+tuning.gain);b.momentumDelay=tuning.momentumWait;}
+ b.graced=true;drive(b,tuning.gain);if(fluid()&&!b.brain.on){b.answer=tuning.answer;b.rival=source+1;b.lull=.55;}
  b.hold=std::max(b.hold,.05);if(!moves[move].speed)seats[source].hold=std::max(seats[source].hold,.12);
  if(hits.size()<64)hits.push_back({source,target,0,move,0,0,++serial_,0,0,b.left.x,b.y+1,b.left.z,from.x,y,from.z});
  return true;
@@ -450,16 +610,26 @@ double Arena::damage(const Contact& c){
  const Vec toward=b.pos-c.from;const double d=toward.length();
  const Vec point=d>b.radius?b.pos-toward.unit()*b.radius:b.pos;
  b.damage=amount;b.hp=std::max(0.,b.hp-amount);b.hpDelay=b.hpWait;++seats[c.source].hits;
- b.momentum=std::max(0.,b.momentum-responses[stage].momentum);
+ if(b.surge<=0)b.momentum=std::max(0.,b.momentum-responses[stage].momentum);
+ const bool flows=fluid()&&!seats[c.source].brain.on;
+ if(flows)drive(seats[c.source],(c.link?1:c.paid?5:3)+(b.hp<=0?10:0));
  const double weight=std::clamp(.35+.65*charge(c.paid),1.,2.4),hold=c.link?.02:moves[c.move].stop>0?std::min(.13,moves[c.move].stop*weight+(stage>=3?.03:0)):0;
  b.hold=std::max(b.hold,hold);if(c.direct)seats[c.source].hold=std::max(seats[c.source].hold,hold);
  // A player's committed cast is only broken by a launch or a defeat; poise lets
  // a large opponent keep acting through lighter reactions.
- const bool guarded=b.brain.on?stage<4&&stage<=b.brain.wits.poise:b.id&&stage<3;
- if(stage>b.stage&&!guarded){
+ const bool guarded=b.brain.on?stage<4&&stage<=b.brain.wits.poise:b.id&&stage<(b.surge>0||b.tempo==2?4:3);
+ // A light body goes up; one already in the air is kept there.
+ const bool air=b.lift>0||b.climb>0,tossed=flows&&b.brain.on&&!c.link&&(air||(b.juggle<8&&c.lift>b.brain.wits.weight&&c.pop>0));
+ // How far follows the damage: a string keeps its target near, a great blow
+ // sends it away.
+ const double far=stage>=3?(4.2+4*std::clamp(amount/b.hpMax,0.,1.))/3.6*(air?.8:1):0;
+ if(tossed)toss(b,c.source,air&&c.pop<=0?3.1:c.pop,std::max(far,b.hp<=0?1.9:air?.3:c.push));
+ else if(stage>b.stage&&!guarded){
   if(b.id)stop(b);
   b.dodge=b.buffer=0;b.queued=0;
-  b.stage=stage;b.age=0;b.away=d>tiny?toward.unit():b.face*-1;
+  b.stage=stage;b.age=0;b.thrown=flows&&stage<3?1+c.push*.5:1;b.away=d>tiny?toward.unit():b.face*-1;
+  // A heavy or a final blow throws the body; how hard follows the damage.
+  if(fluid()&&stage>=3){const double k=std::clamp(amount/b.hpMax,0.,1.);b.age=.04;hurl(b,b.away,4.6+3.4*k,3.4+2.2*k);}
   const Vec incoming=b.away*-1;
   const double front=incoming.dot(b.face),side=incoming.x*b.face.z-incoming.z*b.face.x;
   b.side=std::abs(front)>=std::abs(side)?(front>=0?0:1):(side>=0?2:3);
@@ -468,7 +638,7 @@ double Arena::damage(const Contact& c){
  if(seats[c.source].brain.on&&b.stage>=2){auto& g=groups[seats[c.source].brain.group];g.wait=std::max(g.wait,b.stage>=3?.9:.45);}
  if(b.brain.on&&b.hp<=0)for(auto& ally:seats)if(ally.present&&ally.hp>0&&ally.brain.on&&ally.brain.group==b.brain.group&&ally.brain.wits.regroup>0)
   ally.brain.shaken=std::max(ally.brain.shaken,ally.brain.wits.regroup*(.7+.6*roll()));
- if(hits.size()<64)hits.push_back({c.source,c.target,stage,c.move,c.paid,c.nature,++serial_,c.link,amount,point.x,std::clamp(c.y,b.y+.5,b.y+1.5),point.z,c.from.x,c.y,c.from.z});
+ if(hits.size()<64)hits.push_back({c.source,c.target,tossed?std::max(stage,3):stage,c.move,c.paid,c.nature,++serial_,c.link,amount,point.x,std::clamp(c.y,b.y+b.lift+.5,b.y+b.lift+1.5),point.z,c.from.x,c.y,c.from.z});
  return amount;
 }
 // Burst and conduction divide the mana already paid between the first contact
@@ -497,7 +667,7 @@ void Arena::spread(std::vector<Contact>& found){
   // Equal shares for a wave; each jump of a chain carries less than the last.
   double sum=0;for(std::size_t j=0;j<links.size();++j)sum+=wide?1:1./double(j+1);
   for(std::size_t j=0;j<links.size();++j){
-   Contact q=c;q.target=links[j].second;q.from=seats[links[j].first].pos;q.y=seats[links[j].first].y+.95;q.direct=false;q.link=wide?wave:chain;
+   Contact q=c;q.lift=0;q.pop=0;q.target=links[j].second;q.from=seats[links[j].first].pos;q.y=seats[links[j].first].y+.95;q.direct=false;q.link=wide?wave:chain;
    q.mana=total*(wide?1:1./double(j+1))/sum;found.push_back(q);
   }
  }
@@ -514,35 +684,43 @@ void Arena::linger(const Contact& c,double dealt){
  a.spread=true;
 }
 void Arena::resolve(){
- std::vector<Contact> found;
+ std::vector<Contact> found;std::vector<std::pair<int,int>> clashes;
  auto open=[&](int team,int j){const auto& b=seats[j];return b.present&&b.hp>0&&b.team!=team;};
  auto evading=[&](int j){return seats[j].dodge>tuning.roll-tuning.evade+tiny;};
  for(int i=0;i<int(seats.size());++i){
   if(!active_.size()||!active_[i]||barrier)continue;
   auto& a=seats[i];if(!a.id)continue;
-  const auto& m=moves[a.id];const double k=charge(a.paid),radius=m.radius+m.growth*k;
-  if(!m.multiple&&a.struck)continue;
+  const auto& m=moves[a.id];const double k=charge(a.paid),wide=a.surge>0?1.25:a.tempo==2?1.15:1,radius=(m.radius+m.growth*k)*wide;
+  // Weapon strings sweep everyone in front of them.
+  const bool multiple=m.multiple||(fluid()&&!a.brain.on&&a.act!=technique)||a.surge>0;
+  const int lift=a.rise+(a.surge>0);const double pop=a.pop>0?a.pop:a.surge>0&&a.rise?4.2:0;
+  if(!multiple&&a.struck)continue;
   int nearest=-1;double least=INFINITY;
   for(int j=0;j<int(seats.size());++j){
    const auto& b=seats[j];
-   if(j==i||!open(a.team,j)||a.struck>>j&1||a.occluded>>j&1||std::abs(b.y-(m.shape==ground?a.aimY:a.y))>tuning.body)continue;
+   if(j==i||!open(a.team,j)||a.struck>>j&1||a.occluded>>j&1||std::abs(b.y-(m.shape==ground?a.aimY-(a.target>=0?seats[a.target].lift:0):a.y))>tuning.body)continue;
    double d=0;
    auto inside=[&](Vec at){
     const Vec v=at-(m.shape==ground?a.aim:a.pos);d=v.length();
-    return m.shape==arc?d<=reach(a)+b.radius&&(d<1e-6||v.dot(a.face)>=d*m.dot):d<=radius+b.radius;
+    return m.shape==arc?d<=reach(a)*wide+b.radius&&(d<1e-6||v.dot(a.face)>=d*m.dot):d<=radius+b.radius;
    };
    if(evading(j)){if(inside(b.left)&&grace(i,j,a.id,a.pos,a.y+.95))a.struck|=1u<<j;continue;}
    if(!inside(b.pos))continue;
-   if(m.multiple){a.struck|=1u<<j;found.push_back({i,j,a.id,a.paid,a.nature,force(a),m.shape==ground?a.aim:a.pos,a.y+.95,true,double(a.paid)});}
+   if(m.shape==arc&&a.brain.on&&deflect(i,j,a.pos)){
+    a.struck=~0u;clashes.push_back({i,j});
+    if(hits.size()<64)hits.push_back({j,i,0,b.id,0,0,++serial_,parry,0,(a.pos.x+b.pos.x)*.5,b.y+1.15,(a.pos.z+b.pos.z)*.5,b.pos.x,b.y+1,b.pos.z});
+    break;
+   }
+   if(multiple){a.struck|=1u<<j;found.push_back({i,j,a.id,a.paid,a.nature,force(a),m.shape==ground?a.aim:a.pos,a.y+a.lift+.95,true,double(a.paid),0,lift,pop,a.push});}
    else if(d<least){least=d;nearest=j;}
   }
-  if(nearest>=0){a.struck|=1u<<nearest;found.push_back({i,nearest,a.id,a.paid,a.nature,force(a),a.pos,a.y+.95,true,double(a.paid)});}
+  if(nearest>=0){a.struck|=1u<<nearest;found.push_back({i,nearest,a.id,a.paid,a.nature,force(a),a.pos,a.y+a.lift+.95,true,double(a.paid),0,lift,pop,a.push});}
  }
  for(auto& q:shots){
   if(barrier){q.dead=true;continue;}
   if(q.dead)continue;
   const auto& m=moves[q.move];
-  auto add=[&](int j,Vec from,double y){q.struck|=1u<<j;found.push_back({q.owner,j,q.move,q.paid,q.nature,q.power,from,y,false,double(q.paid)});};
+  auto add=[&](int j,Vec from,double y){q.struck|=1u<<j;found.push_back({q.owner,j,q.move,q.paid,q.nature,q.power,from,y,false,double(q.paid),0,q.lift,q.pop,q.push});};
   if(q.area){
    if(q.delay>tiny)continue;
    for(int j=0;j<int(seats.size());++j){
@@ -558,22 +736,39 @@ void Arena::resolve(){
   for(int j=0;j<int(seats.size());++j){
    const auto& b=seats[j];if(!open(q.team,j)||q.struck>>j&1)continue;
    const bool out=evading(j);const Vec v=(out?b.left:b.pos)-q.from;const double along=n>tiny?std::clamp(v.dot(step)/n,0.,n):0,y=q.fromY+q.rise*along;
-   if((v-q.dir*along).length()<=b.radius+q.radius&&y>=b.y-.1&&y<=b.y+1.85){if(!out)order.push_back({along,j});else if(grace(q.owner,j,q.move,q.origin,y))q.struck|=1u<<j;}
+   if((v-q.dir*along).length()<=b.radius+q.radius&&y>=b.y+b.lift-.1&&y<=b.y+b.lift+1.85){if(!out)order.push_back({along,j});else if(grace(q.owner,j,q.move,q.origin,y))q.struck|=1u<<j;}
   }
   std::sort(order.begin(),order.end());
+  if(!order.empty()&&seats[q.owner].brain.on&&deflect(q.owner,order[0].second,q.from)){
+   // Struck back at whoever sent it.
+   auto& b=seats[order[0].second];const Vec home=seats[q.owner].pos-b.pos;
+   if(hits.size()<64)hits.push_back({order[0].second,q.owner,0,b.id,0,0,++serial_,reflect,0,q.pos.x,q.y,q.pos.z,b.pos.x,b.y+1,b.pos.z});
+   q.pos=b.pos+b.face*.5;q.dir=home.length()>tiny?home.unit():q.dir*-1;q.rise=0;q.y=b.y+1.1;q.owner=order[0].second;q.team=b.team;q.speed=std::max(9.,q.speed*1.2);q.life=1.2;q.struck=0;q.power*=1.3;q.turned=true;q.lift=1;q.pop=3.6;q.push=.6;
+   continue;
+  }
   for(auto [along,j]:order){add(j,q.origin,q.fromY+q.rise*along);if(!m.multiple){q.dead=true;break;}}
   if(q.life<=0)q.dead=true;
  }
  // All contacts of a tick are read before any is applied: trades are fair.
  spread(found);
  for(auto& c:found)linger(c,damage(c));
+ // A parried body is thrown open; only a great one merely stops.
+ for(auto [i,j]:clashes){
+  auto& a=seats[i];if(a.hp<=0||a.stage>=3)continue;
+  a.hold=std::max(a.hold,.14);
+  if(a.brain.wits.poise>2)continue;
+  if(a.id)stop(a);
+  const Vec v=a.pos-seats[j].pos;
+  a.stage=2;a.age=0;a.thrown=1.2;a.away=v.length()>tiny?v.unit():a.face*-1;a.side=0;
+  a.brain.combo=false;a.brain.plan=-1;a.brain.spent=true;a.brain.wait=std::max(a.brain.wait,1.3);
+ }
  shots.erase(std::remove_if(shots.begin(),shots.end(),[](const Shot& q){return q.dead;}),shots.end());
  active_.assign(seats.size(),0);
 }
 void Arena::revive(int i,bool rising){
  auto& s=seats.at(i);
  s.id=s.remaining=s.paid=s.queued=0;s.t=0;s.released=false;s.struck=0;
- s.stage=0;s.age=s.stun=s.dodge=s.buffer=s.cool=s.hpDelay=s.damage=s.hold=s.momentum=s.momentumDelay=s.bind=s.free=s.flow=s.wear=0;s.hp=s.hpMax;s.slide=s.input={};
+ s.stage=0;s.age=s.stun=s.dodge=s.buffer=s.cool=s.hpDelay=s.damage=s.hold=s.momentum=s.momentumDelay=s.bind=s.free=s.flow=s.wear=s.linger=s.wantTime=s.gather=s.lift=s.climb=s.soar=s.answer=s.lull=s.surge=s.fall=0;s.act=s.link=s.want=s.tempo=s.rise=s.juggle=s.rival=s.flung=0;s.fling={};s.focused=s.parried=s.timed=false;s.power_=s.rate=s.thrown=1;s.hp=s.hpMax;s.slide=s.input={};
  if(rising){s.stage=3;s.age=responses[4].duration;}
  auto& b=s.brain;b.slotted=b.spent=b.steering=b.combo=b.fled=false;b.drive={};b.probe=0;b.plan=-1;b.flee=b.shaken=b.alert=b.waited=0;for(auto& p:b.patterns){p.used=false;p.ready=0;}b.wait=b.opening;b.mode=idle;
  shots.erase(std::remove_if(shots.begin(),shots.end(),[&](const Shot& q){return q.owner==i;}),shots.end());
@@ -597,7 +792,7 @@ struct Reader {
 template<class V> void fields(V& f,Vec& v){f(v.x);f(v.z);}
 template<class V> void fields(V& f,Brain& b){
  f(b.on);f(b.slotted);f(b.spent);f(b.sees);f(b.steering);f(b.group);f(b.mode);f(b.order);f(b.probe);f(b.chosen);
- for(int* v:{&b.foe,&b.plan,&b.step,&b.judged,&b.judgedCast,&b.turn,&b.wits.poise,&b.wits.rank})f(*v);
+ for(int* v:{&b.foe,&b.plan,&b.step,&b.judged,&b.judgedCast,&b.turn,&b.wits.poise,&b.wits.rank,&b.wits.weight})f(*v);
  f(b.combo);f(b.fled);f(b.wits.ordered);
  for(double* v:{&b.gap,&b.tell,&b.replan,&b.waited,&b.flee,&b.shaken,&b.alert,&b.wits.reaction,&b.wits.evade,&b.wits.threat,&b.wits.courage,&b.wits.regroup,&b.wits.kite})f(*v);
  for(Vec* v:{&b.home,&b.homeFace,&b.drive,&b.asked})fields(f,*v);
@@ -610,18 +805,22 @@ template<class V> void fields(V& f,Brain& b){
  }
 }
 template<class V> void fields(V& f,Seat& s){
+ for(int* v:{&s.act,&s.link,&s.want,&s.tempo,&s.rise,&s.juggle,&s.gatherMp,&s.remainingAll,&s.rival,&s.flung})f(*v);
+ f(s.focused);f(s.parried);f(s.grounded);f(s.timed);
+ for(double* v:{&s.linger,&s.wantTime,&s.power_,&s.rate,&s.pop,&s.push,&s.gather,&s.lift,&s.climb,&s.soar,&s.thrown,&s.answer,&s.lull,&s.surge,&s.fall})f(*v);
+ fields(f,s.fling);
  f(s.present);f(s.committed);f(s.released);f(s.graced);f(s.spread);f(s.casts);for(double* v:{&s.bind,&s.free,&s.flow,&s.wear,&s.worn})f(*v);f(s.hold);f(s.momentum);f(s.momentumDelay);
  for(int* v:{&s.team,&s.weapon,&s.basic,&s.cursor,&s.id,&s.remaining,&s.paid,&s.nature,&s.stage,&s.side,&s.hits,&s.releases,&s.queued,&s.target})f(*v);
  for(Vec* v:{&s.pos,&s.face,&s.input,&s.aim,&s.slide,&s.away,&s.left})fields(f,*v);
  for(double* v:{&s.y,&s.aimY,&s.radius,&s.spDelay,&s.hp,&s.mp,&s.sp,&s.t,&s.delay,&s.dodge,&s.buffer,&s.cool,&s.age,&s.damage,&s.stun,&s.hpDelay,
   &s.hpMax,&s.mpMax,&s.spMax,&s.mpRate,&s.mpWait,&s.spRate,&s.spWait,&s.hpRate,&s.hpWait,&s.power,&s.reach})f(*v);
  f(s.struck);f(s.occluded);
- f.list(s.slots);for(auto& q:s.slots){f(q.id);f(q.mp);f(q.count);f(q.nature);}
+ f.list(s.slots);for(auto& q:s.slots){f(q.id);f(q.mp);f(q.count);f(q.nature);f(q.tempo);f(q.focused);}
  fields(f,s.brain);
 }
 template<class V> void fields(V& f,Shot& q){
  for(int* v:{&q.owner,&q.team,&q.move,&q.paid,&q.nature})f(*v);
- f(q.area);f(q.dead);f(q.spread);for(Vec* v:{&q.from,&q.pos,&q.dir,&q.origin})fields(f,*v);
+ f(q.area);f(q.dead);f(q.spread);f(q.turned);f(q.lift);f(q.pop);f(q.push);for(Vec* v:{&q.from,&q.pos,&q.dir,&q.origin})fields(f,*v);
  for(double* v:{&q.y,&q.fromY,&q.rise,&q.speed,&q.life,&q.radius,&q.delay,&q.power})f(*v);
  f(q.struck);
 }
@@ -644,9 +843,9 @@ bool Arena::load(const std::vector<double>& data){
  auto move=[&](int id){return id>=0&&id<n;};
  if(!count||count>32||!next.dice_)return false;
  for(const auto& s:next.seats){
-  if(!move(s.id)||!move(s.basic)||s.stage<0||s.stage>4||s.target<-1||s.target>=count||s.hpMax<=0||s.hp<0||s.hp>s.hpMax||s.radius<=0||s.momentum<0||s.momentum>100||
+  if(!move(s.id)||!move(s.basic)||s.stage<0||s.stage>4||s.target<-1||s.target>=count||s.hpMax<=0||s.hp<0||s.hp>s.hpMax||s.radius<=0||s.momentum<0||s.momentum>100||s.act<0||s.act>5||s.want<0||s.want>5||s.link<0||s.link>15||s.lift<0||s.lift>8||!(s.rate>0)||
      s.cursor<0||(s.cursor&&s.cursor>=int(s.slots.size())))return false;
-  for(const auto& q:s.slots)if(!q.id||!move(q.id)||q.count<1||q.mp<0)return false;
+  for(const auto& q:s.slots)if(!q.id||!move(q.id)||q.count<1||q.mp<0||q.tempo<0||q.tempo>2)return false;
   if(s.brain.on&&(s.brain.group<0||s.brain.group>=int(next.groups.size())||s.brain.probe<0||s.brain.probe>5||s.brain.order<0))return false;
   const auto& b=s.brain;
   for(const auto& p:b.patterns){

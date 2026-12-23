@@ -34,6 +34,17 @@ API void deliver(int id,int multiple,int targeted,double speed,double speedMana,
  m.multiple=multiple;m.targeted=targeted;m.speed=speed;m.speedMana=speedMana;m.speedInverse=speedInverse;m.life=life;m.lifeMana=lifeMana;
  m.delay=delay;m.cue=cue;m.forward=forward;m.forwardMana=forwardMana;m.stop=stop;
 }
+API void flow(int id,double cancel,int lift,double pop){auto& m=arena.moves.at(std::size_t(id));m.cancel=cancel;m.lift=lift;m.pop=pop;}
+// kind: 0 next blow of the string, 1 answer after a perfect dodge, 2 running, 3 diving.
+API int style(int weapon,int kind,int id,double power,double rate,int lift,double pop,double push){
+ if(weapon<0||weapon>15||id<=0||id>=int(arena.moves.size())||power<=0||rate<.5||rate>3||lift<0||pop<0||push<0)return 0;
+ if(int(arena.styles.size())<=weapon)arena.styles.resize(std::size_t(weapon)+1);
+ auto& s=arena.styles[std::size_t(weapon)];const Link l{id,power,rate,lift,pop,push};
+ if(kind==0){if(s.string.size()>=8)return 0;s.string.push_back(l);}else (kind==1?s.counter:kind==2?s.rush:s.plunge)=l;
+ return 1;
+}
+API void grounded(int i,int on){at(i).grounded=on;}
+API void weight(int i,int value){at(i).brain.wits.weight=value;}
 API void rootSample(int id,double progress){auto& m=arena.moves.at(std::size_t(id));m.curve.push_back(progress);m.curveStep=arena.tuning.dt;}
 API void reset(double I,double R,int control){
  arena.intellect=I;arena.recovery=R;arena.mastery=control;arena.capacity=std::floor(40+2*I);
@@ -75,7 +86,7 @@ API void nature(int i,int effect,int jumps,double share,double radius,double rad
 }
 API void seed(unsigned value){arena.seed(value);}
 API void wits(int i,double reaction,double evade,double threat,double courage,double regroup,double kite,int poise,int rank,int ordered){
- at(i).brain.wits={reaction,evade,threat,courage,regroup,kite,poise,rank,ordered!=0};
+ at(i).brain.wits={reaction,evade,threat,courage,regroup,kite,poise,rank,0,ordered!=0};
 }
 API int pattern(int i,double near,double far,double low,double high,double weight,double rest,int cost,int once){
  auto& b=at(i).brain;
@@ -96,11 +107,11 @@ API void anchor(int i,double x,double y,double z,double fx,double fz){
  if(!s.id&&!arena.locked(s)&&std::hypot(fx,fz)>0)s.face=Vec{fx,fz}.unit();
 }
 API void clearSlots(){arena.draft.clear();}
-API int slot(int id,int mp,int count,int nature){
+API int slot(int id,int mp,int count,int nature,int tempo,int focused){
  if(id<=0||id>=int(arena.moves.size()))return 0;
  const auto& m=arena.moves[std::size_t(id)];
- if(mp<m.lo||mp>m.hi||mp<=0||count<1||count>std::min(m.limit,1+arena.mastery)||nature<0)return 0;
- arena.draft.push_back({id,mp,count,nature});return 1;
+ if(mp<m.lo||mp>m.hi||mp<=0||count<1||count>std::min(m.limit,1+arena.mastery)||nature<0||tempo<0||tempo>2)return 0;
+ arena.draft.push_back({id,mp,count,nature,tempo,focused!=0});return 1;
 }
 API int unarmed(int i,int basic){
  if(!ready(i,basic))return 0;
@@ -119,7 +130,7 @@ API int equip(int i,int weapon,int basic){
 API void steer(int i,double x,double z){at(i).input=Vec{x,z}.unit();}
 API void statusStun(int i,double duration){arena.stun(i,duration);}
 API void barrier(int enabled){arena.barrier=enabled;}
-API int action(int i,int mode){return mode==3?arena.dodge(i):arena.start(i,mode==2);}
+API int action(int i,int mode){return mode==3?arena.dodge(i):arena.start(i,mode);}
 API void integrate(){arena.integrate();}
 API void settle(int i,double x,double y,double z){arena.settle(i,x,y,z);}
 API void resolveHits(){arena.resolve();}
@@ -133,7 +144,7 @@ API void wounded(int i,double hp){
 API int count(int kind){return int(kind==0?arena.seats.size():kind==1?arena.shots.size():arena.hits.size());}
 API double shot(int k,int field){
  const auto& q=arena.shots.at(std::size_t(k));
- const double row[]={q.from.x,q.fromY,q.from.z,q.pos.x,q.y,q.pos.z,double(q.area),double(q.owner),double(q.move)};
+ const double row[]={q.from.x,q.fromY,q.from.z,q.pos.x,q.y,q.pos.z,double(q.area),double(q.owner),double(q.move),double(q.turned)};
  return row[field];
 }
 // The host found world geometry before the projectile's next position.
@@ -155,6 +166,6 @@ API int loadEnd(){return arena.load(incoming);}
 API double value(int i,int field){
  const auto& s=at(i);
  const double row[]={s.pos.x,s.pos.z,s.face.x,s.face.z,s.hp,s.mp,s.sp,double(s.cursor),double(s.id),s.t,double(s.stage),double(s.side),s.age,double(s.hits),double(s.releases),s.dodge,s.damage,double(s.nature),double(s.paid),s.aim.x,s.aim.z,s.delay,double(s.remaining),double(s.weapon),s.buffer,s.away.x,s.away.z,s.stun,
-  s.y,s.hpMax,double(s.team),double(s.target),double(s.present),s.radius,s.brain.on?double(s.brain.mode):-1.,s.mpMax,s.aimY,s.hold,s.momentum,s.bind,s.flow,s.wear,double(s.brain.foe),double(s.brain.combo)};
+  s.y,s.hpMax,double(s.team),double(s.target),double(s.present),s.radius,s.brain.on?double(s.brain.mode):-1.,s.mpMax,s.aimY,s.hold,s.momentum,s.bind,s.flow,s.wear,double(s.brain.foe),double(s.brain.combo),s.lift,double(s.act),double(s.link),s.surge,s.lull,s.answer,double(s.tempo),s.gather,double(s.juggle),s.rate,s.linger,double(s.flung),s.fling.x,s.climb,s.fling.z};
  return row[field];
 }

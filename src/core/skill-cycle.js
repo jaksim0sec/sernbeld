@@ -24,11 +24,13 @@ function validate(config,actor,context,live){
   return {ok:false,errors:[...errors,'invalid cycle'],used,capacity};
  for(const [i,s] of config.slots.entries()){
   const prefix='slot '+(i+1)+': ';
-  if(!record(s)||!only(s,['fragmentId','manaPerRepeat','repeat','manaNature'])){errors.push(prefix+'invalid slot');continue;}
+  if(!record(s)||!only(s,['fragmentId','manaPerRepeat','repeat','manaNature','tempo','focused'])){errors.push(prefix+'invalid slot');continue;}
   const policy=cycleFragmentProfile(s.fragmentId),fragment=live?productionSkillFragment(s.fragmentId,context):storableSkillFragment(s.fragmentId);
   if(!policy||!fragment){errors.push(prefix+'unsupported action');continue;}
   if(!Number.isSafeInteger(s.manaPerRepeat)||s.manaPerRepeat<policy.minMana||s.manaPerRepeat>policy.maxMana)errors.push(prefix+'invalid mana');
   if(!Number.isSafeInteger(s.repeat)||s.repeat<1||s.repeat>policy.maxRepeat)errors.push(prefix+'invalid repeat');
+  if(s.tempo!==undefined&&!['steady','quick','gathered'].includes(s.tempo))errors.push(prefix+'invalid tempo');
+  if(s.focused!==undefined&&typeof s.focused!=='boolean')errors.push(prefix+'invalid distribution');
   if(!validManaNature(s.manaNature))errors.push(prefix+'invalid mana nature');
   if(Number.isSafeInteger(s.manaPerRepeat)&&s.manaPerRepeat>0&&Number.isSafeInteger(s.repeat)&&s.repeat>0){
    const cost=slotMana(s);used+=cost;

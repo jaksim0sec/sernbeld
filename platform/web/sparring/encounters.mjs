@@ -9,18 +9,26 @@ const [warden,weaver]=labOpponents;
 const human=(source,id,dx,dz,mind,side)=>Object.freeze({...source,id,dx,dz,weapon:source.fragment.split('.')[0],wits:mind,
  patterns:[{...single({...source,range:source.attackRange}),weight:3},...side]});
 const outskirts=site('southwest-outskirts');
+function follower(id,dx,dz,gender,strafe){
+ return {id,name:'추종자',gender,dx,dz,weapon:'sword',health:62,basePower:6,speed:2.1,strafe,cooldown:1.5,opening:.8,standby:2.6,keep:.86,wits:'soldier',
+  patterns:[{far:1.45,weight:2,steps:[{fragment:'sword.slash',tell:1.25}]},{far:1.45,steps:[{fragment:'sword.backhand',tell:1.25}]},{near:1.7,far:2.6,rest:7,steps:[{fragment:'sword.dash',tell:1.3}]}]};
+}
 export const encounters=Object.freeze([
  {id:outskirts.id,name:'남서부 외곽',x:outskirts.x,z:outskirts.z,half:14,
   opponents:[
-   // Heavy and stubborn; cornered, it sweeps before the slam and takes the whole turn.
-   human(warden,'outskirts:rust-warden',-4,-3,{...wits.soldier,evade:.3,courage:0},[
+   // Heavy and stubborn: light blows do not stop it. Cornered, it sweeps before the slam and takes the whole turn.
+   human(warden,'outskirts:rust-warden',-4,-3,{...wits.soldier,evade:.3,courage:0,poise:1,weight:2},[
     {far:1.9,weight:1.4,steps:[{fragment:'greatsword.gsweep',tell:1.25}]},
     {far:1.9,health:[0,.5],weight:2,rest:7,cost:2,steps:[{fragment:'greatsword.gsweep',tell:1.2},{fragment:'greatsword.gslam',mana:10,nature:'burst',gap:.25,tell:1.15}]}]),
    // Stays behind the warden; pushes away whoever comes close.
    human(weaver,'outskirts:storm-weaver',4,-4,'caster',[
     {near:1.6,far:5.4,weight:2,steps:[{fragment:'wand.bolt',tell:1.2}]},
-    {far:1.5,weight:2.5,rest:6,steps:[{fragment:'wand.nova',mana:10,nature:'conduction',tell:1.5}]}])]}
+    {far:1.5,weight:2.5,rest:6,steps:[{fragment:'wand.nova',mana:10,nature:'conduction',tell:1.5}]}]),
+   // Two light followers: the ones a finisher sends flying.
+   follower('outskirts:follower-1',-1,-5.5,'male',1),follower('outskirts:follower-2',2,-2,'female',-1)]}
 ]);
+// Practice against several at once: light bodies that come from all sides.
+export const crowd=Object.freeze([['male',1,.6],['female',-1,1.3],['male',-1,2]].map(([gender,strafe,opening],i)=>({...follower('crowd:'+i,0,0,gender,strafe),health:55,opening,name:'대련 상대'})));
 // A town guard who comes to help: plain sword work, no techniques of his own.
 export function townGuard(resident){
  const at=(fragment,range,over={})=>({far:range,steps:[{fragment}],...over});

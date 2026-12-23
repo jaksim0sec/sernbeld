@@ -1,5 +1,6 @@
 import {digest} from './generated/town-registration.mjs';
 import {townMaterials} from './render/town.mjs';
+import {PAVING_LAYER} from './render/meadow.mjs';
 // Restore the original source town's material recipes and canonical V10
 // pigments on the registered geometry, without replacing its authority.
 import {loadArchitecturePigments,pigmentWithStructure} from './src/world/architecture-assets.js';
@@ -22,7 +23,7 @@ export async function openTownSurfaces(T,content,checked,renderer,extraContent=[
  const {MT,TX,retainedTextures}=townMaterials(T,anisotropy,pigment,pigmentWithStructure);
  // These are the original street/field materials outside the source batch.
  MT.pave=new T.MeshStandardMaterial({map:TX.pave,roughness:.95,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
- MT.dirt=new T.MeshStandardMaterial({color:'#c9b088',roughness:1,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
+ MT.dirt=new T.MeshStandardMaterial({color:'#d9b577',roughness:1,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
  MT.field=new T.MeshStandardMaterial({vertexColors:true,roughness:1,polygonOffset:true,polygonOffsetFactor:-1});
  MT.glass.emissive.set('#e3a45d');MT.lamp.emissive.set('#ffb55b');
  // Candidate material recipes reference the unmodified original GLB indices,
@@ -93,6 +94,7 @@ export async function openTownSurfaces(T,content,checked,renderer,extraContent=[
    }
    for(const m of Array.isArray(mesh.material)?mesh.material:[mesh.material])old.add(m);
    mesh.material=materials.get(r.material);mesh.castShadow=r.castShadow;mesh.receiveShadow=r.receiveShadow;
+   if(['pave','dirt','field'].includes(r.material))mesh.layers.enable(PAVING_LAYER);
    if(kitKeys.has(r.material)){kitApplied++;mesh.onBeforeRender=(_r,_s,c)=>{if(c===kit.camera)kitDraws++;};}
   }
   for(const m of old)m.dispose();if(entry.extra)appliedExtra++;else applied++;

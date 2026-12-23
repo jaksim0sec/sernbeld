@@ -59,7 +59,19 @@ export function combatVoices(ctx,out){
    tone(at,{from:vary(weapon==='greatsword'||magic?270:320),to:82,length:.15+.14*strong,peak:.26+.12*strong,type:'triangle'});
    if(strong===1)burst(at+.015,{from:480,to:210,q:.6,length:.4,peak:1});
   },
-  fall(at){tone(at,{from:240,to:78,length:.22,peak:.26,type:'triangle'});burst(at,{from:620,to:260,q:.6,length:.26,peak:.95});},
+  fall(at,k=.7){tone(at,{from:240,to:70,length:.16+.1*k,peak:.14+.2*k,type:'triangle'});burst(at,{from:620,to:240,q:.6,length:.2+.12*k,peak:.4+.8*k});},
+  // A blow thrown back: two edges ringing, or a bright knock for bare hands.
+  parry(at,{weapon='sword'}={}){
+   if(weapon==='none')knock(at,vary(620),1);else for(const [f,p,l] of [[2350,.2,.62],[3120,.14,.5],[4410,.08,.36]])tone(at,{from:vary(f,.02),length:l,peak:p,attack:.001});
+   burst(at,{kind:'highpass',from:4200,length:.09,peak:.7});tone(at,{from:360,to:120,length:.18,peak:.36,type:'triangle'});
+  },
+  // Full momentum: a breath drawn in, then a wide warm release.
+  surge(at){
+   burst(at,{from:260,to:1500,q:.7,length:.34,peak:.8,attack:.24});
+   for(const [f,p] of [[196,.24],[294,.17],[392,.13],[588,.07]])tone(at+.22,{from:f,length:.55,peak:p,attack:.02,type:'triangle'});
+   burst(at+.22,{from:900,to:240,q:.6,length:.5,peak:1.2});
+  },
+  toss(at){burst(at,{from:420,to:1500,q:.9,length:.24,peak:.6,attack:.03});},
   evade(at){
    burst(at,{from:700,to:3400,q:1.1,length:.3,peak:.95,attack:.05});
    tone(at+.03,{from:1175,length:.5,peak:.15,attack:.006});tone(at+.09,{from:1762,length:.46,peak:.1,attack:.006});

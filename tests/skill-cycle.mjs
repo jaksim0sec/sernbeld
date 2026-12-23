@@ -21,6 +21,7 @@ assert.deepEqual(validateCycle(low,actor(),context),{ok:true,errors:[],used:60,c
 for(const f of skillFragments.list())assert.ok(cycleFragmentProfile(f.id).minMana>0);
 assert.equal(basicFragmentForWeapon('wand'),'wand.bolt');assert.equal(basicFragmentForWeapon('bow'),'bow.shot');
 for(const cfg of [circuit(slot('wand.bolt',8,2),slot('wand.bloomcast',48)),circuit(slot('wand.bloomcast',48,2)),circuit(slot('wand.bolt',0)),circuit(slot('wand.bolt',21))])assert.equal(validateCycle(cfg,actor(),context).ok,false);
+for(const [extra,ok] of [[{tempo:'quick'},true],[{tempo:'gathered',focused:true},true],[{tempo:'fast'},false],[{focused:1},false]])assert.equal(validateCycle(circuit({...slot('wand.bolt',8,2),...extra}),actor(),context).ok,ok);
 assert.equal(validateCycle(low,{...actor(),physicalControl:0},context).ok,false);
 assert.equal(validateCycle(low,{...actor(),mana:0},context).ok,true);
 assert.equal(validateCycle(low,{...actor(),maxMana:30},context).ok,false);

@@ -4,6 +4,7 @@ import {createGestureProps} from '../../../src/entities/character/gesture-props.
 import {poseAuthoredGesture} from '../../../src/entities/character/gesture-lab.js';
 import {startCombatReaction,poseCombatReaction} from '../../../src/entities/character/combat-reaction.js';
 import {applyGestureTargets,captureGesturePose,blendGesturePose} from '../../../src/entities/character/gesture-retarget.js';
+import {createTumble,createRagRig} from './tumble.mjs';
 import {maktwoAttackPose,maktwoAttackSpec} from '../../../src/entities/character/attack-pose.js';
 import {motionRecoveryStart} from '../../../src/core/skill-fragments.js';
 
@@ -15,10 +16,45 @@ export function thrustPose(s,w,hand='right'){
  const t=customVisual?Math.max(0,s.time-move.release+spec.windup+spec.swing*.35):s.time;
  return maktwoAttackPose({customVisual,hand,spec,dur,t,aimYaw:Math.atan2(-s.fx,-s.fz)});
 }
-// intercept stops a drawn projectile where the authority would stop it.
-export function createCombatView(T,actor,solveFoot,camera,floor,{intercept=()=>null}={}){
- let gear,key,cast,reaction,stance,previous,clock=0,ready=0,shake=1;
- function clear(){gear?.dispose();gear=cast=reaction=stance=key=previous=null;ready=0;}
+// intercept stops a drawn projectile where the authority would stop it. touch
+// tells when a thrown body strikes the ground, how fast and where.
+export function createCombatView(T,actor,plantFoot,camera,floor,{intercept=()=>null,touch=()=>{}}={}){
+ let gear,key,cast,reaction,stance,previous,clock=0,ready=0,shake=1,aloft=0,tail=null,tumble=null,rig=null,flung,arch=0;
+ const plane={y:0,x:0,z:0,dx:0,dz:0},under=(x,z)=>plane.y+(x-plane.x)*plane.dx+(z-plane.z)*plane.dz;
+ function clear(){gear?.dispose();gear=cast=reaction=stance=key=previous=tail=tumble=null;flung=undefined;ready=0;}
+ // Off the ground the legs gather under the body instead of standing on air.
+ const back=new T.Vector3();
+ function solveFoot(a,side,target,...rest){
+  if(aloft>0){
+   back.set(0,0,-1).transformDirection(actor.group.matrixWorld);
+   target.addScaledVector(back,aloft*(side==='left'?.2:.06));target.y+=aloft*(side==='left'?.26:.12);
+  }
+  return plantFoot(a,side,target,...rest);
+ }
+ // A thrown body flies by its own momentum, then gathers itself and rises with
+ // the authored motion from wherever and however it came to lie.
+ function thrown(s,dt){
+  const g=actor.group,h=(x,z)=>floor(x,z,s.y)??s.y,fatal=reaction.fatal;
+  Object.assign(plane,{y:h(s.x,s.z),x:s.x,z:s.z,dx:(h(s.x+.5,s.z)-h(s.x-.5,s.z)),dz:(h(s.x,s.z+.5)-h(s.x,s.z-.5))});
+  if(s.flung!==flung){
+   rig??=createRagRig(T,actor);
+   if(!tumble){blendGesturePose(actor,previous,1);tumble=createTumble(rig.read(),under,{impact:touch});}
+   const fast=Math.hypot(s.vx,s.vz),side=s.flung%2?1:-1;
+   tumble.strike([s.vx,s.vy,s.vz],{turn:s.vy<0?1:s.hp<=0?Math.min(8,2+fast*.8):2.3+fast*.3,twist:side*(1+fast*.3)});arch=-.45;
+  }
+  if(s.hold<=0){tumble.step(dt,[s.x,s.y,s.z],[s.vx,s.vy,s.vz],s.lift>0);arch+=((tumble.landed?.06:.3)-arch)*(1-Math.exp(-7*dt));}
+  const gather=reaction.downEnd-.42;
+  if(fatal||s.age<gather||s.lift>0){rig.write(tumble,arch);return;}
+  if(reaction.lie===undefined){const {up}=tumble.axes();reaction.lie=Math.atan2(-up[0],-up[2]);reaction.downPose=null;}
+  if(s.age<=reaction.downEnd){
+   g.rotation.y=reaction.lie;rig.write(tumble,arch);const from=captureGesturePose(actor),age=reaction.age,u=(s.age-gather)/.42;
+   reaction.age=reaction.downEnd;poseCombatReaction(T,actor,reaction,solveFoot,{groundSurface:floor});reaction.age=age;
+   blendGesturePose(actor,from,1-u*u*(3-2*u));actor.group.updateMatrixWorld(true);return;
+  }
+  const u=Math.min(1,(s.age-reaction.downEnd)/Math.max(.1,reaction.maxAge-reaction.downEnd-.15)),to=Math.atan2(s.fx,s.fz)-reaction.lie;
+  g.rotation.y=reaction.lie+Math.atan2(Math.sin(to),Math.cos(to))*u*u*(3-2*u);
+  poseCombatReaction(T,actor,reaction,solveFoot,{groundSurface:floor});
+ }
  function draw(s,dt,w,{actual=null,walking=false,guard=false,rest=!actual}={}){
   const g=actor.group,move=byKey[s.id],record=move?.record;
   const identity=actual??w;
@@ -30,6 +66,8 @@ export function createCombatView(T,actor,solveFoot,camera,floor,{intercept=()=>n
     getGround:p=>floor(p.x,p.z,p.y),getCamera:()=>camera,...(actual?{actualWeapon:()=>actual}:{})});
   }
   clock+=dt;
+  aloft=Math.min(1,(s.lift||0)*2);
+  if(s.lift>0){g.position.y+=s.lift;g.updateMatrixWorld(true);}
   ready+=((guard&&!s.stage?1:0)-ready)*(1-Math.exp(-8*dt));
   if(rest&&!thrustPose(s,w)&&!s.stage)applyGestureTargets(T,actor,stance.sample(clock),stance.record,solveFoot,{upperBodyOnly:walking});
   else if(ready>.02&&!record&&!thrustPose(s,w)&&!s.stage){
@@ -39,7 +77,10 @@ export function createCombatView(T,actor,solveFoot,camera,floor,{intercept=()=>n
    blendGesturePose(actor,gait,1-ready);
   }
   const start=record&&(!cast||cast.record!==record||s.time<cast.elapsed||cast.remaining!==s.remaining);
+  // An action given up midway eases into whatever follows.
+  if(cast&&!record&&!s.stage)tail={from:previous,age:0};
   if(cast&&(!record||start)){gear.finish();cast=null;}
+  if(start)tail=null;
   if(start){
    const [x,z]=record.referenceEnd,curve=rootCurve(record);
    cast={record,curve,root:curve.length?{x,z}:null,sampler:motions.sample(record.id),elapsed:0,
@@ -56,7 +97,10 @@ export function createCombatView(T,actor,solveFoot,camera,floor,{intercept=()=>n
    if(cast.root)cast.root.progress=cast.curve[Math.min(cast.curve.length-1,Math.round(s.time*hz))];
    poseAuthoredGesture(T,actor,cast,solveFoot,captureGesturePose(actor),s.time,record.duration,s.remaining>1);
    g.updateMatrixWorld(true);gear.update(s.time,dt);
-  }else gear.idle(dt);
+  }else{
+   if(tail&&!s.stage){tail.age+=dt;const u=Math.min(1,tail.age/.2);blendGesturePose(actor,tail.from,(1-u)*(1-u)*(1+2*u));if(u>=1)tail=null;}
+   gear.idle(dt);
+  }
   if(actual&&gear.weapon)gear.weapon.visible=false;
   const type=['','hit','heavy','blast','fatal'][s.stage]||(s.stun?'stun':'');
   if(type){
@@ -66,13 +110,18 @@ export function createCombatView(T,actor,solveFoot,camera,floor,{intercept=()=>n
    }
    reaction.age=s.stun&&!s.stage?reaction.age+dt:s.age;
    g.rotation.y=reaction.yaw;
+   if(!reaction.launch)tumble=null;
+   if(reaction.launch&&s.flung&&(tumble||(s.flung!==flung&&s.age<.2&&previous)))thrown(s,dt);
+   else{
    if(reaction.launch&&reaction.age>reaction.downEnd&&!reaction.downPose){
     // Joined on the ground (revival or restore): establish that pose first.
     const age=reaction.age;reaction.age=reaction.downEnd;
     poseCombatReaction(T,actor,reaction,solveFoot,{groundSurface:floor});reaction.age=age;
    }
    poseCombatReaction(T,actor,reaction,solveFoot,{groundSurface:floor});
-  }else reaction=null;
+   }
+  }else reaction=tumble=null;
+  flung=s.flung;
   previous=captureGesturePose(actor);
   // The struck body trembles while contact is frozen. Drawn root only.
   if(s.hold>0&&s.stage){
@@ -80,5 +129,14 @@ export function createCombatView(T,actor,solveFoot,camera,floor,{intercept=()=>n
    g.position.x+=s.awayZ*n;g.position.z-=s.awayX*n;g.updateMatrixWorld(true);
   }
  }
- return {draw,clear,get weaponVisible(){return !!gear?.weapon?.visible;}};
+ // Both ends of the held blade in the world, for its wake.
+ const handle=new T.Vector3(),tip=new T.Vector3();
+ function edge(mesh,from=.25){
+  const box=mesh?.geometry?.boundingBox;if(!box)return null;
+  mesh.updateWorldMatrix(true,false);const low=mesh.userData.handleY??box.min.y;
+  if(mesh.userData.weaponTipLocal)tip.copy(mesh.userData.weaponTipLocal);else tip.set(0,box.max.y,0);
+  handle.set(0,low,0).lerp(tip,from).applyMatrix4(mesh.matrixWorld);tip.applyMatrix4(mesh.matrixWorld);
+  return [handle.x,handle.y,handle.z,tip.x,tip.y,tip.z];
+ }
+ return {draw,clear,edge,get weaponVisible(){return !!gear?.weapon?.visible;}};
 }

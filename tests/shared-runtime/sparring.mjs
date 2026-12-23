@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import {createSession,skills,preset,hz,byKey,MODES} from '../../platform/web/sparring/session.mjs';
+import {styles} from '../../platform/web/sparring/styles.mjs';
+import {createTumble} from '../../platform/web/sparring/tumble.mjs';
 import {createBystanders,remarkText} from '../../platform/web/sparring/bystanders.mjs';
 const d=await createSession(),s=d.state,cmd=d.command;
 const equip=(f,slots=[preset(f)])=>cmd('equip',0,f.weapon,slots);
@@ -336,3 +338,172 @@ console.log('PASS wits, dodging, retreat, flight, data-only boss phases, shared 
  assert.match(remarkText(residents[0],{minute:100,place:'외곽',result:'lost'},5000),/^얼마 전 외곽에서 쓰러졌다면서요/);
 }
 console.log('PASS residents make room and return, guards help or come late, talk is remembered once');
+
+// Flow: the string, taking over, tosses and pursuit, answers, full momentum.
+{
+ const make=async(weapon,foes=[],slots)=>{
+  const a=await createSession({solo:true,flow:true}),group=a.territory({x0:100,z0:100,x1:101,z1:101});a.command('anchor',0,0,0,0,1);
+  const ids=foes.map(q=>a.enlist({group,...open({x:0,z:1.3,health:400,...q})}));
+  if(weapon)assert.equal(a.command('equip',0,weapon,slots??[preset(skills.find(f=>f.weapon===weapon&&f.record))]),1);
+  else a.command('unarmed',0);
+  return {a,ids,log:[],hits:[]};
+ };
+ // Mashing plays the whole string, without a gap and without skipping.
+ for(const weapon of ['sword','greatsword','bow','wand',null]){
+  const r=await make(weapon,[{z:weapon==='bow'||weapon==='wand'?3:1.3}]),{a}=r;let casts=-1,idle=0,start=0;
+  const n=styles[weapon??'none'].string.length;
+  for(let k=0;r.log.length<n+1&&k<900;k++){
+   if(k%7===0)a.command('action',0,1);
+   world(a,1);const q=a.state(0),key=q.link+':'+q.id;
+   if(q.id&&key!==casts){casts=key;r.log.push(byKey[q.id].id);if(r.log.length===1)start=k;}
+   if(r.log.length&&!q.id)idle++;
+   r.hits.push(...a.hits());r.end=k-start;
+  }
+  assert.deepEqual(r.log.slice(0,n),styles[weapon??'none'].string.map(b=>b.move),String(weapon));assert.equal(idle,0,'Gap in '+weapon);
+  assert(r.hits.length>=n-1,weapon+' hits '+r.hits.length);assert(r.end/60<3.2,weapon+' string '+r.end/60);
+  assert(r.hits.some(h=>h.reaction==='blast'),'No toss '+weapon);
+  console.log('string',weapon??'none',(r.end/60).toFixed(2)+'s',r.hits.map(h=>h.damage.toFixed(0)).join(' '),'momentum',a.state(0).momentum.toFixed(0));
+ }
+ {
+  // One tap is one blow; the string remembers its place for a moment, also through a dodge and a technique.
+  const {a}=await make('sword',[{}]);a.command('action',0,1);world(a,60);assert.equal(a.state(0).id,0);assert.equal(a.state(0).releases,1);
+  a.command('action',0,3);world(a,24);a.command('action',0,1);assert.equal(byKey[a.state(0).id].id,'sword.backhand');
+  world(a,24);a.command('action',0,2);world(a,20);assert.equal(a.state(0).act,2);
+  for(let k=0;k<60&&byKey[a.state(0).id]?.id!=='sword.slash'||a.state(0).act===2;k++){a.command('action',0,1);world(a,1);}
+  assert.equal(a.state(0).act,1);world(a,200);a.command('action',0,1);assert.equal(a.state(0).link,1,'The string starts over after a rest');
+  // A dodge interrupts a swing at once, a paid technique only after its blow.
+  world(a,200);a.command('action',0,1);world(a,3);assert.equal(a.command('action',0,3),0);world(a,60);
+  a.command('action',0,2);world(a,3);assert.equal(a.command('action',0,3),6);
+ }
+ {
+  // Light bodies go up and stay up while they are hit; heavy ones do not.
+  const loft=async weight=>{
+   const {a,ids:[i]}=await make('sword',[{wits:{weight}}]);let top=0,mine=0,air=0;
+   for(let k=0;k<420;k++){if(k%6===0)a.command('action',0,1);world(a,1);const q=a.state(i);top=Math.max(top,q.lift);mine=Math.max(mine,a.state(0).lift);air+=q.lift>0;}
+   const saved=a.save();world(a,40);const end=a.save();a.restore(saved);world(a,40);assert.equal(a.save(),end);
+   world(a,400);assert.equal(a.state(i).lift,0);assert.equal(a.state(0).lift,0);return {top,mine,air};
+  };
+  const light=await loft(0),heavy=await loft(1);
+  assert(light.top>.8&&light.top<2.6&&light.air<300,'Height '+light.top);assert(light.mine>.3,'No pursuit '+light.mine);assert(light.air>60);
+  assert.equal(heavy.top,0);console.log('toss',light);
+ }
+ {
+  // A thrown body keeps moving in the air at the speed it was given, skids, and
+  // knocks over whoever stands behind it. Harder is farther.
+  const flight=async mana=>{
+   const f=get('greatsword.gspin'),{a,ids:[i,k]}=await make('greatsword',[{health:110},{x:.1,z:3.2,health:200}],[{...preset(f),manaPerRepeat:mana,repeat:1}]);
+   const start=a.state(i).z,air=[];let bowled=false,most=0;a.command('action',0,2);
+   for(let n=0;n<260;n++){world(a,1);const s=a.state(i);if(s.lift>.05&&!s.hold)air.push(Math.hypot(s.vx,s.vz));most=Math.max(most,s.z-start);bowled||=a.state(k).stage>=2;}
+   assert.equal(a.state(i).vz,0);return {air,most,bowled};
+  };
+  const strong=await flight(get('greatsword.gspin').maxMana);
+  assert(strong.air.length>15&&strong.most>1,'Flight '+strong.most);assert(strong.bowled,'Nobody was knocked over');
+  const free=async mana=>{const f=get('greatsword.gspin'),{a,ids:[i]}=await make('greatsword',[{health:110}],[{...preset(f),manaPerRepeat:mana,repeat:1}]);const from=a.state(i).z;let last=null;a.command('action',0,2);
+   for(let n=0;n<260;n++){world(a,1);const s=a.state(i);if(last&&s.flung===last.flung&&last.lift>.05&&s.lift>.05&&!s.hold&&!last.hold)assert(Math.hypot(s.x-last.x,s.z-last.z)*60>.85*Math.hypot(last.vx,last.vz),'Stopped in the air');last=s;}
+   return a.state(i).z-from;};
+  const near=await free(get('greatsword.gspin').minMana),wide=await free(get('greatsword.gspin').maxMana);assert(wide>near+.4,'Reach '+near+' '+wide);
+  console.log('thrown',near.toFixed(1)+' m',wide.toFixed(1)+' m');
+ }
+ {
+  // The drawn body: joints hold, it stays above ground, turns over and rests.
+  const joints=[[.13,1.42,0],[-.13,1.42,0],[.08,.95,0],[-.08,.95,0],[0,1.7,.02],[.2,1.15,-.03],[-.2,1.15,-.03],[.22,.92,.08],[-.22,.92,.08],[.08,.52,.05],[-.08,.52,.05],[.08,.09,0],[-.08,.09,0]];
+  for(const [along,up,turn,slope] of [[1.6,6.6,2.5,0],[6,4.5,7,.12],[-5,3.5,4,-.2]]){
+   let landed=0;const ground=(_x,z)=>z*slope,t=createTumble(joints,ground,{impact:()=>landed++,random:()=>.4}),r=[0,0,0],v=[0,up,along];let lift=.02,turned=0;t.strike(v,{turn,twist:1});
+   for(let n=0;n<200;n++){
+    v[1]-=18/60;lift=Math.max(0,lift+v[1]/60);if(!lift){v[1]=0;const s=Math.abs(v[2]);v[2]*=s>.15?(s-.15)/s:0;}
+    r[2]+=v[2]/60;t.step(1/60,r,v,lift>0);turned=Math.max(turned,1-t.axes().up[1]);
+    for(const [i,j,l] of t.rods)assert(Math.abs(Math.hypot(...[0,1,2].map(q=>t.points[i][q]-t.points[j][q]))-l)<.08);
+    for(const p of t.points)assert(p.every(Number.isFinite)&&p[1]>ground(0,p[2])-.05);
+   }
+   assert(landed>0&&t.resting&&turned>.8);assert(Math.hypot(t.centre()[0]-r[0],t.centre()[2]-r[2])<.2);
+  }
+ }
+ {
+  // A swing begun into an incoming one throws it back; standing still does not.
+  const clash=async active=>{
+   const a=await createSession({solo:true,flow:true}),group=a.territory({x0:-50,z0:-50,x1:50,z1:50});a.command('anchor',0,0,0,0,1);
+   const i=a.enlist({group,...open({x:0,z:1.4,fz:-1,health:400,opening:.2,rest:9,power:20,patterns:[{far:1.9,steps:[{fragment:'greatsword.gsweep'}]}]})});
+   a.command('equip',0,'greatsword',[preset(get('greatsword.gsweep'))]);
+   const rows=[];let done=false;
+   world(a,240,()=>{const q=a.state(i);if(active&&!done&&q.id&&byKey[q.id].release-q.time<.12){a.command('action',0,1);done=true;}rows.push(...a.hits());});
+   return {a,i,rows};
+  };
+  const plain=await clash(false),met=await clash(true);
+  {
+   // Mashing continues the string but throws nothing back.
+   const a=await createSession({solo:true,flow:true}),group=a.territory({x0:-50,z0:-50,x1:50,z1:50});a.command('anchor',0,0,0,0,1);
+   a.enlist({group,...open({x:0,z:1.4,fz:-1,health:4000,opening:.2,rest:.4,power:5,wits:{poise:3,weight:9},patterns:[{far:1.9,steps:[{fragment:'greatsword.gsweep'}]}]})});
+   a.command('equip',0,'greatsword',[preset(get('greatsword.gsweep'))]);let back=0,taken=0,k=0;a.command('action',0,1);
+   world(a,900,()=>{if(++k%4===0&&a.state(0).id)a.command('action',0,1);for(const h of a.hits()){back+=h.link==='parry';taken+=h.target===0&&h.damage>0;}});
+   assert(back<=1&&taken>3,'Mashing parried '+back+', took '+taken);
+  }
+  assert(plain.a.state(0).hp<100);assert.equal(met.a.state(0).hp,100);
+  const p=met.rows.find(h=>h.link==='parry');assert(p&&p.source===0&&p.damage===0);assert(met.a.state(0).momentum>=20);
+  // Projectiles return to their sender.
+  const a=await createSession({solo:true,flow:true}),group=a.territory({x0:-50,z0:-50,x1:50,z1:50});a.command('anchor',0,0,0,0,1);
+  const i=a.enlist({group,...open({x:0,z:4.5,fz:-1,health:400,opening:.2,rest:9,weapon:'bow',patterns:[{far:8,steps:[{fragment:'bow.shot'}]}]})});
+  a.command('equip',0,'sword',[preset(get('sword.slash'))]);const rows=[];
+  world(a,240,()=>{if(a.projectiles&&!a.state(0).id&&!rows.length)a.command('action',0,1);rows.push(...a.hits());});
+  assert(rows.some(h=>h.link==='reflect'));assert(rows.some(h=>h.source===0&&h.target===i&&h.damage>0));assert.equal(a.state(0).hp,100);
+ }
+ {
+  // A perfect dodge slows only the others and turns the next tap into an answer.
+  const {a,ids:[i]}=await make('sword',[{z:3}]);
+  a.command('wounded',0,60);const base=a.save(),q=JSON.parse(base);assert.equal(q.version,6);
+  const b=await createSession({solo:true,flow:true}),group=b.territory({x0:-50,z0:-50,x1:50,z1:50});b.command('anchor',0,0,0,0,1);
+  const j=b.enlist({group,...open({x:0,z:1.4,fz:-1,health:400,opening:.2,rest:2,power:20,patterns:[{far:1.9,steps:[{fragment:'greatsword.gsweep'}]}]})});
+  b.command('equip',0,'sword',[preset(get('sword.slash'))]);let dodged=false,answer=null;
+  world(b,200,()=>{
+   const e=b.state(j),s=b.state(0);
+   if(!dodged&&e.id&&byKey[e.id].release-e.time<.05){b.command('steer',0,1,0);b.command('action',0,3);b.command('steer',0,0,0);dodged=true;}
+   if(s.answer>0&&!s.dodge&&!answer){b.command('action',0,1);answer=byKey[b.state(0).id]?.id;}
+  });
+  assert.equal(answer,'sword.dash');assert.equal(b.state(0).hp,100);
+  // Dodging past the attacker still answers the attacker.
+  const c=await createSession({solo:true,flow:true}),area=c.territory({x0:-50,z0:-50,x1:50,z1:50});c.command('anchor',0,0,0,0,1);
+  const k=c.enlist({group:area,...open({x:0,z:1.4,fz:-1,health:400,opening:.2,rest:2,power:20,patterns:[{far:1.9,steps:[{fragment:'greatsword.gsweep'}]}]})});
+  c.command('equip',0,'sword',[preset(get('sword.slash'))]);let through=false,struck=0;
+  world(c,200,()=>{
+   const e=c.state(k),s=c.state(0);
+   if(!through&&e.id&&byKey[e.id].release-e.time<.05){c.command('action',0,3);through=true;}
+   if(s.answer>0&&!s.dodge)c.command('action',0,1);
+   struck+=c.hits().filter(h=>h.source===0&&h.damage>0).length;
+  });
+  assert(through&&struck>0,'The answer missed');
+ }
+ {
+  // Full momentum starts by itself, holds five seconds, cows the lesser and is then spent.
+  const a=await createSession({solo:true,flow:true}),group=a.territory({x0:-50,z0:-50,x1:50,z1:50},3);a.command('anchor',0,0,0,0,1);
+  const small=a.enlist({group,...open({x:1.2,z:1.4,fz:-1,health:900,opening:90})}),great=a.enlist({group,...open({x:-1.2,z:1.4,fz:-1,health:3000,opening:90,wits:'boss'})});
+  a.command('equip',0,'sword',[preset(get('sword.slash'))]);let on=0,most=0,k=0;
+  for(;k<2400&&!on;k++){if(k%6===0)a.command('action',0,1);world(a,1);on=a.state(0).surge;}
+  assert(k<2000,"Momentum "+a.state(0).momentum+" hp "+a.state(0).hp+" hits "+a.state(0).hits);assert(a.state(small).stage>=2);assert.equal(a.state(great).stage,0);
+  const kept=a.save();a.restore(kept);assert.equal(a.save(),kept);
+  let ticks=0;for(;a.state(0).surge>0&&ticks<900;ticks++){world(a,1);most=Math.max(most,Math.hypot(a.state(small).x,a.state(small).z));}
+  assert(Math.abs(ticks-300)<=12,'Surge '+ticks);assert.equal(a.state(0).momentum,0);assert(most>2.4,'Not cowed '+most);
+  console.log('full momentum after',(k/60).toFixed(1)+'s of string');
+ }
+ {
+  // The user's rhythm. Totals never change; a gathered blow is not interrupted.
+  const run=async(over,repeat=1,f='sword.slash')=>{
+   const x=get(f),{a}=await make('sword',[{health:900}],[{...preset(x),manaPerRepeat:8,repeat,...over}]);a.command('action',0,2);const mp=a.state(0).mp;let end=0;const hits=[];
+   for(let k=0;k<400;k++){world(a,1);hits.push(...a.hits());if(!end&&!a.state(0).id)end=k;}
+   return {end,hits,mp};
+  };
+  const steady=await run({}),quick=await run({tempo:'quick'}),gathered=await run({tempo:'gathered'});
+  assert(quick.end<steady.end*.8&&gathered.end>steady.end+20);assert(quick.hits[0].damage<steady.hits[0].damage&&gathered.hits[0].damage>steady.hits[0].damage*1.4);
+  assert.equal(gathered.hits[0].reaction,'blast');
+  const even=await run({},3),last=await run({focused:true},3);
+  assert.equal(even.mp,last.mp);assert.deepEqual(even.hits.map(h=>h.paid),[8,8,8]);assert.deepEqual(last.hits.map(h=>h.paid),[4,4,16]);
+  const {a}=await make('sword',[],[{...preset(get('sword.slash')),manaPerRepeat:8,repeat:3,focused:true}]);
+  a.command('action',0,2);assert.equal(a.state(0).mp,76);world(a,3);a.command('stun',0,.1);assert.equal(a.state(0).mp,100);
+  a.command('anchor',0,0,0,0,1);world(a,30);a.command('action',0,2);world(a,14);assert.equal(a.state(0).releases,1);a.command('stun',0,.1);assert.equal(a.state(0).mp,96);
+ }
+ {
+  // A dive waits for the ground, then lands its blow.
+  const {a}=await make('greatsword',[{}]);a.command('grounded',0,false);assert.equal(a.command('action',0,5),0);world(a,60);assert.equal(a.state(0).releases,0);
+  a.command('grounded',0,true);world(a,14);assert.equal(a.state(0).releases,1);
+  const b=(await make('bow')).a;b.command('grounded',0,false);assert.equal(b.command('action',0,5),3);
+ }
+}
+console.log('PASS strings, early presses, taking over, tosses, pursuit, parry, reflection, answers, full momentum, own rhythm, dive');
