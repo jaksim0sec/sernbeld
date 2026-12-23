@@ -3,6 +3,7 @@ import {buildShirt,buildShirtCollar} from './shirt.js';
 import {buildPants} from './pants.js';
 import {buildBakerBoyCap} from './baker-boy-cap.js';
 import {loadBakerBoyCap} from './baker-boy-cap-source.js';
+import {loadUniform,buildUniform} from './uniform.js';
 
 // One independently equipped item per slot. Existing character bodies and appearance remain untouched.
 export const CLOTHING_SLOTS=Object.freeze({
@@ -96,3 +97,21 @@ registerClothing({id:'pants.basic-trousers',slot:CLOTHING_SLOTS.PANTS,name:'기�
 
 registerClothingAsset({id:'hat.baker-boy-cap',slot:CLOTHING_SLOTS.HAT,name:'빵모자',status:'runtime',manifest:'assets/models/clothing/baker-boy-cap-v1/manifest.json'});
 registerClothing({id:'hat.baker-boy-cap',slot:CLOTHING_SLOTS.HAT,name:'빵모자',prepare:loadBakerBoyCap,build:buildBakerBoyCap});
+// A complete outfit: it takes the place of shirt, collar and trousers and brings
+// its own cap and shoes. Load the asset first, then call wearUniform.
+const uniforms=new Map();
+export async function prepareUniform(id='officer-v1'){
+ const asset=await loadUniform(id);
+ if(!uniforms.has(id)){uniforms.set(id,asset);registerClothing({id:'uniform.'+id,slot:CLOTHING_SLOTS.TOP,name:'경관 근무복',build:(T,actor)=>buildUniform(T,actor,uniforms.get(id))});}
+ return asset;
+}
+export function wearUniform(actor,id='officer-v1'){
+ const asset=uniforms.get(id);if(!asset)throw Error('Uniform is not loaded: '+id);
+ for(const slot of ['collar','pants','shoes','hat'])actor.clothing.unequip(slot);
+ actor.clothing.equip('uniform.'+id);
+ actor.hat=asset.outfits[actor.profile.body].hat;actor.hair?.setHatCoverage(actor.hat);
+}
+export function wearDefaults(actor){
+ if(actor.clothing.getEquipped('top')?.startsWith('uniform.')){actor.clothing.unequip('top');actor.hat=null;actor.hair?.setHatCoverage(null);}
+ actor.clothing.equipDefaults();
+}

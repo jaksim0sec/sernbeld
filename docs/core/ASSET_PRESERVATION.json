@@ -1890,7 +1890,8 @@
       "bytes": 9497,
       "kind": "source-candidate",
       "disposition": "retain",
-      "currentPath": "src/entities/character/appearance.js"
+      "currentPath": "src/entities/character/appearance.js",
+      "currentBlob": "501392a22cbd202a59fc68fb8ab700d1c17dd8cf"
     },
     {
       "path": "src/entities/character/attention-pose.js",
@@ -1906,7 +1907,8 @@
       "bytes": 16545,
       "kind": "source-candidate",
       "disposition": "retain",
-      "currentPath": "src/entities/character/avatar-motion.js"
+      "currentPath": "src/entities/character/avatar-motion.js",
+      "currentBlob": "9d1bf916817ea2b32c311be5cbc8426a49be8fae"
     },
     {
       "path": "src/entities/character/claude-motion-reference.js",
@@ -1962,7 +1964,8 @@
       "bytes": 26121,
       "kind": "source-candidate",
       "disposition": "retain",
-      "currentPath": "src/entities/character/clothing/garment-binding.js"
+      "currentPath": "src/entities/character/clothing/garment-binding.js",
+      "currentBlob": "84d9e36d587cf77ba11bdaefc77451a9693d1546"
     },
     {
       "path": "src/entities/character/clothing/garment-pose.js",
@@ -2002,7 +2005,8 @@
       "bytes": 6418,
       "kind": "source-candidate",
       "disposition": "retain",
-      "currentPath": "src/entities/character/clothing/registry.js"
+      "currentPath": "src/entities/character/clothing/registry.js",
+      "currentBlob": "a113c2a17234a35e8993cc3e86d9b1d83cfcc7e6"
     },
     {
       "path": "src/entities/character/clothing/shirt-binding.js",
@@ -2026,7 +2030,8 @@
       "bytes": 4298,
       "kind": "source-candidate",
       "disposition": "retain",
-      "currentPath": "src/entities/character/clothing/shirt.js"
+      "currentPath": "src/entities/character/clothing/shirt.js",
+      "currentBlob": "f3b993112c30d616081f371c4c88d04bf63c4fd6"
     },
     {
       "path": "src/entities/character/combat-reaction.js",
@@ -2220,7 +2225,8 @@
       "bytes": 18353,
       "kind": "source-candidate",
       "disposition": "retain",
-      "currentPath": "src/entities/character/schoolyard-motion.js"
+      "currentPath": "src/entities/character/schoolyard-motion.js",
+      "currentBlob": "5f96ec83e215a80078370e35060df7f38113da48"
     },
     {
       "path": "src/entities/character/schoolyard-reference-clips.js",
@@ -2268,7 +2274,8 @@
       "bytes": 2281,
       "kind": "source-candidate",
       "disposition": "retain",
-      "currentPath": "src/entities/character/studio-source.js"
+      "currentPath": "src/entities/character/studio-source.js",
+      "currentBlob": "8fb35eecca510528b1cc4670d9dea54ff9432421"
     },
     {
       "path": "src/entities/character/studio-ui.css",
@@ -2373,7 +2380,8 @@
       "bytes": 4720,
       "kind": "source-candidate",
       "disposition": "retain",
-      "currentPath": "src/ui/entity-health-arcs.js"
+      "currentPath": "src/ui/entity-health-arcs.js",
+      "currentBlob": "5fdd7d2b02500a5ea2b377e4423d38836d434500"
     },
     {
       "path": "src/ui/screen-orientation.js",
@@ -2550,7 +2558,8 @@
       "bytes": 13774,
       "kind": "source-candidate",
       "disposition": "retain",
-      "currentPath": "sw.js"
+      "currentPath": "sw.js",
+      "currentBlob": "e9331354dc5885ca5acc63125e153ed39053cd63"
     },
     {
       "path": "tools/bake-garments.mjs",

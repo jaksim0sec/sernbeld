@@ -48,7 +48,7 @@ function region(x,y,z,cx,cy,cz,rx,ry,rz) {
   const squared=((x-cx)/rx)**2+((y-cy)/ry)**2+((z-cz)/rz)**2;
   return Math.max(0,1-squared*.57)**3;
 }
-function buildFields(vertices, anchors) {
+export function buildFields(vertices, anchors) {
   const a=Object.fromEntries(anchors.filter(p=>p.side===1).map(p=>[p.id,p.p]));
   const fields=controls.map(()=>new Float32Array(vertices.length));
   for(let j=0;j<vertices.length;j+=3){
@@ -243,6 +243,7 @@ function makeIntegratedFace(data,position,normal,indices) {
 const HEIGHT=1428,UNIT=32*HEIGHT;
 const identity=[1,0,0,0,1,0,0,0,1],origin=[0,0,0];
 function unpack(encoded,Type){
+ if(typeof encoded!=='string')return encoded; // composed bodies are already typed
  const binary=atob(encoded),bytes=new Uint8Array(binary.length);
  for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
  return new Type(bytes.buffer);
@@ -443,6 +444,8 @@ const anchors=source.bodies.female.face.anchors;
 const featureObjects=createFaceFeatures(source);
 function visible(object){
  const e=object.extra;
+ // A living face draws its own eyes, brows and mouth.
+ if(source.sharedFace&&(e.eyeStyle||e.feature==='brow'||e.feature==='mouth'))return false;
  if(e.feature==='nose'||e.feature==='ear')return true;
  if(e.feature==='glasses')return e.variant===state.glasses;
  if(e.feature==='moustache')return e.variant===state.moustache;
@@ -481,7 +484,7 @@ function updateGeometry(){
   }
  }
 
- 
+
  return body;
 }
 function updateColors(){
@@ -528,6 +531,9 @@ export function assembleStudioAsset(built,lod,profile){
   if(i===data.parts.length-1)bodyVertexCount=vertexCount;
   return remap;
  });
+ // Where each drawn body vertex came from, for tools that reshape a body live.
+ const bodySource=new Uint32Array(bodyVertexCount);
+ for(let s=0;s<data.parts.length;s++)marks[s].forEach((v,id)=>{if(v>=0)bodySource[v]=id;});
  const position=new Float32Array(vertexCount*3),normal=new Float32Array(vertexCount*3),color=new Float32Array(vertexCount*3);
  // Preserve the original 8-bit studio weights exactly. The normalized vertex
  // attribute restores weight/255 on the GPU without 32-bit weight buffers.
@@ -580,5 +586,5 @@ export function assembleStudioAsset(built,lod,profile){
   material:{palette,blush,cheek,headOffset:data.headOffset.map(x=>x/HEIGHT),headScale:data.face.scale.map(x=>x/UNIT)},
   features:features.map(f=>({key:f.key,name:f.name,extra:f.extra,material:f.material}))
  }));
- return {version:1,body:profile.body,coordinateSpace:'studio-rest',attributes:{position,normal,color,skinWeight,skinIndex,aSkin,aArm},indices:lodIndex,firstIndex,bodyVertexCount,head:studioHeadSurface(body),...metadata};
+ return {version:1,body:profile.body,coordinateSpace:'studio-rest',attributes:{position,normal,color,skinWeight,skinIndex,aSkin,aArm},indices:lodIndex,firstIndex,bodyVertexCount,bodySource,head:studioHeadSurface(body),...metadata};
 }

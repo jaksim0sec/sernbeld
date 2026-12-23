@@ -1,3 +1,4 @@
+import {characterFiles} from '../../../tools/character-files.mjs';
 import {readFileSync,writeFileSync} from 'node:fs';
 import {resolve,relative,dirname} from 'node:path';
 import {createRequire} from 'node:module';
@@ -10,14 +11,7 @@ const bundle=await build({entryPoints:[root+'lab.mjs'],bundle:true,write:false,f
  b.onResolve({filter:/^\.\/src\//},a=>({path:resolve(a.path)}));
  b.onLoad({filter:/\.(?:js|mjs)$/},a=>({contents:read(a.path).replace(/\bimport\.meta\.url\b/g,JSON.stringify('https://offline.invalid/'+relative(process.cwd(),a.path))),resolveDir:dirname(a.path)}));
 }}]});
-const files={},add=p=>files[p]=readFileSync(p).toString('base64');
-for(const p of ['characters/studio-v1.json.gz','characters/studio-v1.lod.json.gz','clothing/runtime-bindings-v1.json.gz'])add('assets/models/'+p);
-for(const body of ['male','female']){
- add('assets/models/clothing/pants-v1/pants_'+body+'.json.gz');
- const base='assets/models/clothing/shirt-v1/'+body+'/';
- add(base+'runtime.json');
- for(const p of JSON.parse(read(base+'runtime.json')).parts)add(base+p);
-}
+const files=Object.fromEntries(characterFiles().map(([p,bytes])=>[p,bytes.toString('base64')]));
 writeFileSync('native/shared-runtime/build/sparring/sernbeld-sparring.html',read(root+'lab.html')+
 `<script type=module>
 const embedded=${JSON.stringify(files)},nativeFetch=window.fetch.bind(window);

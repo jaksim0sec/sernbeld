@@ -27,18 +27,26 @@ export function attachStudioHair(T,factory,getHeadFit,profile,bone){
  }
  shared.users++;
  const material=new T.ShaderMaterial({
-  uniforms:{uHair:{value:new T.Color(hair.color)},uRibbon:{value:new T.Color(RIBBON_COLOR)},uHatCoverage:{value:new T.Vector4(0,0,0,0)}},
+  uniforms:{uHair:{value:new T.Color(hair.color)},uRibbon:{value:new T.Color(RIBBON_COLOR)},uHatCoverage:{value:new T.Vector4(0,0,0,0)},uHatRing:{value:new T.Vector3()}},
   vertexShader:`
    attribute vec3 aHairSurface;
    attribute vec4 aHairFlow;
    varying vec4 vHairFlow;
-   varying vec3 vHairNormal,vHairSurface,vHairPosition;
+   varying vec3 vHairNormal,vHairSurface,vHairPosition;varying float vHatWide;
+   uniform vec4 uHatCoverage;uniform vec3 uHatRing;
    void main(){
-    vHairPosition=position;
+    vHairPosition=position;vHatWide=0.;vec3 lie=position;
+    // Hair is pressed in under a hat band instead of standing out round it.
+    // What is tied behind the head hangs free of the hat.
+    if(uHatCoverage.x>.5&&uHatRing.x>0.){
+     vec2 from=vec2(0.,uHatCoverage.w),out2=position.xz-from;float cut=uHatCoverage.y+uHatCoverage.z*(position.z-uHatCoverage.w);
+     float wide=length(out2/vec2(uHatRing.x,out2.y>0.?uHatRing.y:uHatRing.z));
+     vHatWide=wide;lie.xz=from+out2*mix(1.,min(1.,1./max(wide,1e-3)),smoothstep(cut-.030,cut-.002,position.y)*(1.-smoothstep(1.25,1.45,wide)));
+    }
     vHairNormal=normalMatrix*normal;
     vHairSurface=aHairSurface;
     vHairFlow=vec4(normalMatrix*aHairFlow.xyz,aHairFlow.w);
-    gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(lie,1.);
    }`,
   fragmentShader:`
    #define HAIR_SCREEN_DERIVATIVES
@@ -46,10 +54,10 @@ export function attachStudioHair(T,factory,getHeadFit,profile,bone){
    varying vec3 vHairNormal,vHairSurface;
    uniform vec3 uHair,uRibbon;
    uniform vec4 uHatCoverage;
-   varying vec3 vHairPosition;
+   varying vec3 vHairPosition;varying float vHatWide;
    ${HAIR_TONE_GLSL}
    void main(){
-    if(uHatCoverage.x>.5&&vHairPosition.y>uHatCoverage.y+uHatCoverage.z*(vHairPosition.z-uHatCoverage.w))discard;
+    if(uHatCoverage.x>.5&&vHatWide<1.35&&vHairPosition.y>uHatCoverage.y+uHatCoverage.z*(vHairPosition.z-uHatCoverage.w))discard;
     vec3 dye=mix(uHair,uRibbon,hairRibbon(vHairSurface.z));
     gl_FragColor=vec4(hairColor(dye,normalize(vHairNormal),vHairFlow.xyz,vHairSurface,vHairFlow.w),1.);
     #include <colorspace_fragment>
@@ -63,7 +71,7 @@ export function attachStudioHair(T,factory,getHeadFit,profile,bone){
  bone.add(mesh);
  return {
   mesh,
-  setHatCoverage(fit){material.uniforms.uHatCoverage.value.set(fit?1:0,fit?.y??0,fit?.slope??0,fit?.z??0);},
+  setHatCoverage(fit){material.uniforms.uHatCoverage.value.set(fit?1:0,fit?.y??0,fit?.slope??0,fit?.z??0);material.uniforms.uHatRing.value.fromArray(fit?.ring??[0,0,0]);},
   setLOD(lod){mesh.geometry=shared.levels[lod];},
   dispose(){
    mesh.removeFromParent();material.dispose();

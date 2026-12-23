@@ -174,7 +174,7 @@ export function createSourcePose(T,actor,host,player,{reachTrial=true}={}){
    // lower tread. Use actual rest-sole offsets, including foot pitch.
    // Also handle stopping on the boundary (no velocity required for exact
    // footprint clearance). Ordinary flat/continuous surfaces are untouched.
-   if(!player.slide&&pivot<.005){
+   if(!player.slide&&pivot<.005&&a.distanceLevel!==2){ // toes on a tread are not told apart from afar
     const samples=bodyAnchors().soleOffsets[side],scale=a.units*a.group.scale.x;
     for(let i=0;i<samples.rest.length;i++)samples.world[i].copy(samples.rest[i]).multiplyScalar(scale).applyQuaternion(footWorldQ);
     const edgeGuard=player.pos.y-surface>.06||Number.isFinite(treadFeet[side]);

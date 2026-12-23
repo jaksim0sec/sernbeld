@@ -5,6 +5,7 @@ import {createResidentGestureDriver} from './resident-gesture.js';
 import {createClothingController} from './clothing/registry.js';
 import {attachStudioHair} from './hair/runtime.js';
 import {fitStudioHead} from './hair/geometry.js';
+import {attachStudioFace} from './face/runtime.js';
 import {STUDIO_SKIN_TONE_GLSL,assembleStudioAsset} from './studio-geometry.js';
 // Immutable geometry attributes can be shared by identical character profiles.
 const geometryPools=new WeakMap();
@@ -42,7 +43,7 @@ export function createStudioModel(T, factory, profile, {scale=1,clothing=true,pa
  const asset=shared.asset,{palette,blush,cheek,headOffset,headScale}=asset.material;
  const data=factory.source.bodies[profile.body],rig=asset.rig;
  const getHeadFit=()=>shared.headFit??=fitStudioHead(asset.head);
- const group=new T.Group(),model=new T.Group();group.add(model);group.scale.setScalar(scale);
+ const group=new T.Group(),model=new T.Group();group.add(model);group.scale.setScalar(scale*(data.height??1.76)/1.76);
  group.name='SERNBELD Studio Character';group.userData.appearance=profile;
  const bones=rig.bones.map(b=>{const o=new T.Bone();o.name=b.id;return o;});
  const B=Object.fromEntries(bones.map(b=>[b.name,b]));
@@ -71,9 +72,10 @@ export function createStudioModel(T, factory, profile, {scale=1,clothing=true,pa
  attribute vec3 color;
  attribute float aSkin,aArm,aClothCover;
  varying vec3 vNormal,vWorldNormal,vLocal,vColor;
- varying float vSkin,vArm,vCovered;
+ varying float vSkin,vArm,vCovered,vHead;
  uniform vec3 uHeadOffset,uHeadScale;
  void main(){
+  vHead=dot(skinWeight,step(abs(skinIndex-${bones.findIndex(b=>b.name==='head')}.),vec4(.5)));
   vec3 objectNormal=normal;
   #include <skinbase_vertex>
   #include <skinnormal_vertex>
@@ -86,7 +88,7 @@ export function createStudioModel(T, factory, profile, {scale=1,clothing=true,pa
   gl_Position=projectionMatrix*modelViewMatrix*vec4(transformed,1.);
  }`,fragmentShader:`
  varying vec3 vNormal,vWorldNormal,vLocal,vColor;
- varying float vSkin,vArm,vCovered;
+ varying float vSkin,vArm,vCovered,vHead;
  uniform vec3 uSkinLight,uSkinShadow,uHeadForward,uCheekCenter,uBlushColor;
  uniform float uBlushStrength,uFirst,uClothCover;
  ${STUDIO_SKIN_TONE_GLSL}
@@ -101,6 +103,13 @@ export function createStudioModel(T, factory, profile, {scale=1,clothing=true,pa
   wn=normalize(mix(wn,uHeadForward,neckMask*.38));
   vec3 vn=normalize(mat3(viewMatrix)*wn);
   float tone=characterToneBand(dot(wn,normalize(uCharacterLight)),uCharacterTone);
+  // Head and neck carry no cast shade: like the reference viewer it is lit from
+  // beside the camera, so only the underside of the jaw and the far edge darken.
+  float faceMask=smoothstep(-.98,-.80,vLocal.y)*vSkin*(1.-smoothstep(.5,.9,vArm));
+  tone=mix(tone,smoothstep(-.23,-.17,dot(vn,normalize(vec3(.25,.62,.75)))),faceMask);
+  // The jaw's shadow on the neck keeps the two apart.
+  float underJaw=max(1.-smoothstep(.72,.90,vHead),(1.-smoothstep(-.12,-.05,vLocal.z))*(1.-smoothstep(-.47,-.43,vLocal.y)))*smoothstep(-.92,-.84,vLocal.y+.10*abs(vLocal.x));
+  tone=min(tone,1.-underJaw*vSkin);
   vec3 skin=mix(uSkinShadow,uSkinLight,tone);
   float chin=smoothstep(.14,.30,vLocal.z)*(1.-smoothstep(.16,.34,abs(vLocal.x)))*smoothstep(.14,.26,-vLocal.y)*(1.-smoothstep(.30,.46,-vLocal.y));
   float bridge=smoothstep(.18,.30,vLocal.z)*(1.-smoothstep(.24,.42,abs(vLocal.x)))*smoothstep(.34,.46,-vLocal.y)*(1.-smoothstep(.52,.66,-vLocal.y));
@@ -115,7 +124,8 @@ export function createStudioModel(T, factory, profile, {scale=1,clothing=true,pa
  const skeleton=new T.Skeleton(bones);
  mesh.bind(skeleton);mesh.frustumCulled=false;mesh.castShadow=true;mesh.receiveShadow=true;
  mesh.userData.studioFeatures=asset.features.map(f=>f.extra);mesh.userData.faceStrength=asset.morph.strength;
- mesh.onBeforeRender=()=>uniforms.uHeadForward.value.set(0,0,1).transformDirection(B.head.matrixWorld);
+ mesh.onBeforeRender=(renderer,scene,camera)=>{uniforms.uHeadForward.value.set(0,0,1).transformDirection(B.head.matrixWorld);if(face&&!firstPerson)face.tick(camera,renderer.info.render.frame);};
+ const face=factory.source.sharedFace?attachStudioFace(T,{B},factory.source.sharedFace,{profile,data,palette,strength:asset.morph.strength,setBlush:v=>{uniforms.uBlushStrength.value=Math.max(blush.strength,v*.75);}}):null;
  const rest=Object.fromEntries(bones.map(b=>[b.name,b.position.clone()]));
  // Rig axes never change. Allocate them once, not once per bone per animation frame.
  const axes=new Map(rig.bones.map(b=>[b.id,b.axes.map(a=>new T.Vector3(...a.d))]));
@@ -158,10 +168,17 @@ export function createStudioModel(T, factory, profile, {scale=1,clothing=true,pa
  // Coverage is mutable per actor; never share it through the immutable body pool.
  const coverAttribute=new T.BufferAttribute(new Uint8Array(geometry.attributes.position.count),1,true);
  geometry.setAttribute('aClothCover',coverAttribute);
- const hair=attachStudioHair(T,factory,getHeadFit,profile,B.head);
- const api={painterlyEnvironment,hair,group,model,mesh,B,bones,skeleton,data,rest,units,profile,asset,bodyVertexCount,getHeadFit,garmentBakes:factory.source.garmentBakes?.[profile.body],garmentLayers:factory.source.garmentLayers?.[profile.body],shirtAsset:factory.source.defaultShirts?.[profile.body],pantsAsset:factory.source.defaultPants?.[profile.body],speed:0,talk:0,phase:0,pose,grip,
-  setLOD(i){distanceLOD=Math.max(0,Math.min(2,i|0));applyIndex();api.clothing.setLOD(distanceLOD);hair?.setLOD(distanceLOD);},
+ let hairNear=false,hair=attachStudioHair(T,factory,getHeadFit,profile,B.head);
+ const api={painterlyEnvironment,hair,face,group,model,mesh,B,bones,skeleton,data,rest,units,profile,asset,bodyVertexCount,getHeadFit,garmentBakes:factory.source.garmentBakes?.[profile.body],garmentLayers:factory.source.garmentLayers?.[profile.body],shirtAsset:factory.source.defaultShirts?.[profile.body],pantsAsset:factory.source.defaultPants?.[profile.body],speed:0,talk:0,phase:0,pose,grip,
+  setLOD(i){distanceLOD=Math.max(0,Math.min(2,i|0));applyIndex();if(face)face.skinLevel=distanceLOD;api.clothing.setLOD(distanceLOD);if(!hairNear)hair?.setLOD(distanceLOD);},
+  get distanceLevel(){return distanceLOD;},
   get lodLevels(){return lodIndex.map(i=>i.count/3);},
+  // Swaps the hair of a living character; everything else stays as it is.
+  // near keeps the full hair whatever the body's detail, for the player.
+  setHair(next,{near=false}={}){
+   hair?.dispose();hairNear=near;hair=attachStudioHair(T,factory,getHeadFit,{...profile,hair:next??undefined},B.head);api.hair=hair;
+   if(hair){hair.setLOD(near?0:distanceLOD);hair.mesh.visible=!firstPerson;hair.mesh.castShadow=mesh.castShadow;if(api.hat)hair.setHatCoverage(api.hat);}
+  },
   setShadow(on){mesh.castShadow=on;if(hair)hair.mesh.castShadow=on;},
   setClothingCoverage(mask){
    const a=coverAttribute.array;let changed=false,active=false;
@@ -169,7 +186,7 @@ export function createStudioModel(T, factory, profile, {scale=1,clothing=true,pa
    if(changed)coverAttribute.needsUpdate=true;
    uniforms.uClothCover.value=active?1:0;
   },
-  setFirst(first){firstPerson=Boolean(first);uniforms.uFirst.value=firstPerson?1:0;applyIndex();api.clothing.setFirstPerson(firstPerson);if(hair)hair.mesh.visible=!firstPerson;},
+  setFirst(first){firstPerson=Boolean(first);uniforms.uFirst.value=firstPerson?1:0;applyIndex();api.clothing.setFirstPerson(firstPerson);if(hair)hair.mesh.visible=!firstPerson;if(face)face.visible=!firstPerson;},
   animate(dt,t,{turnRate=null,gazeYaw=0,sideStep=0}={}){
    // NPCs use the same joint-limit/spring pipeline as the player.
    // Their existing simulation and navigation keep authority over position.
@@ -184,7 +201,7 @@ export function createStudioModel(T, factory, profile, {scale=1,clothing=true,pa
    this.talk=Math.max(0,this.talk-dt);
   },
   dispose(){
-   api._residentGesture?.dispose();hair?.dispose();api.clothing.dispose();group.removeFromParent();material.dispose();skeleton.dispose();
+   api._residentGesture?.dispose();hair?.dispose();face?.dispose();api.clothing.dispose();group.removeFromParent();material.dispose();skeleton.dispose();
    // WebGL deletes shared VBOs during geometry.dispose(). Defer disposal until
    // every instance referencing these attributes has been removed.
    if(--shared.users===0){

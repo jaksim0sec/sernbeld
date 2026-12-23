@@ -30,13 +30,14 @@ function visibleGroup(group){
  for(let p=group;p;p=p.parent)if(!p.visible)return false;
  return true;
 }
-export function createEntityHealthArcs({root,registry,ray}){
+// `view` hands over a known page size; asking the page makes it lay itself out.
+export function createEntityHealthArcs({root,registry,ray,view=null}){
  if(!root)throw Error('Missing entity health overlay root');
  const nodes=new Map();
  const hide=()=>{for(const node of nodes.values())show(node,false);};
  function update(camera,region,enabled,now){
   if(!enabled){hide();return;}
-  const width=innerWidth,height=innerHeight,e=camera.matrixWorldInverse.elements,p=camera.projectionMatrix.elements;
+  const width=view?view.width:innerWidth,height=view?view.height:innerHeight,e=camera.matrixWorldInverse.elements,p=camera.projectionMatrix.elements;
   const seen=new Set();let rayBudget=4;
   for(const entry of registry.list({region,capability:'combat'})){
    if(entry.kind==='player')continue;

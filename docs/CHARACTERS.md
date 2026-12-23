@@ -7,6 +7,8 @@ B02/B04/E04/F01. 원본 남녀 studio-v1, 47본/30 얼굴 조절, 팔레트·피
 아래 원래 기록의 수치·승인·검증 범위는 그대로 계승한다. 기존 플랫폼 경로/API는 해당 환경의 비교 구현·증거에 한정한다. 위 공용 적용 경계가 신규 실행에 우선한다.
 
 
+**Shared body (2026-12-23).** Every player, resident and opponent now uses one shared body with the original topology, bones and face controls; see the [rig contract](contracts/CHARACTER_RIG.md#shared-body-2026-12-23-owner-instruction). Sections below that describe separate male and female studio-v1 surfaces are the history of the source data.
+
 Character resources are separate from world shaders and from the monolithic running `game.js`.
 
 For current player and NPC work start at [Active character runtime](#active-character-runtime) and the [rig contract](contracts/CHARACTER_RIG.md). The registered female asset below is the earlier standalone model.

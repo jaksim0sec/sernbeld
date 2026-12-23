@@ -2,7 +2,7 @@
  * Version changes force a clean install; network-first fetches also refresh unchanged-SW deployments.
  * Never serve cached HTML or JS while the network returns a successful newer response.
  */
-const VERSION = 'sernbeld-pwa-342';
+const VERSION = 'sernbeld-pwa-351';
 const PREFIX = 'sernbeld-pwa-';
 const SHELL = VERSION + '-shell';
 const RUNTIME = VERSION + '-runtime';
@@ -93,15 +93,9 @@ const OFFLINE_FILES = [
   './src/entities/character/clothing/shirt-source.js',
   './src/entities/character/clothing/pants-source.js',
   './src/entities/character/clothing/pants.js',
-  './assets/models/clothing/pants-v1/pants_male.json.gz',
   './assets/models/clothing/pants-v1/pants_female.json.gz',
   './assets/models/clothing/pants-v1/manifest.json',
   './assets/models/clothing/runtime-bindings-v1.json.gz',
-  './assets/models/clothing/shirt-v1/male/runtime.json',
-  './assets/models/clothing/shirt-v1/male/runtime.00.part',
-  './assets/models/clothing/shirt-v1/male/runtime.01.part',
-  './assets/models/clothing/shirt-v1/male/runtime.02.part',
-  './assets/models/clothing/shirt-v1/male/runtime.03.part',
   './assets/models/clothing/shirt-v1/female/runtime.json',
   './assets/models/clothing/shirt-v1/female/runtime.00.part',
   './assets/models/clothing/shirt-v1/female/runtime.01.part',
@@ -117,6 +111,9 @@ const OFFLINE_FILES = [
   './src/entities/character/studio-ui.css',
   './assets/models/characters/studio-v1.json.gz',
   './assets/models/characters/studio-v1.lod.json.gz',
+  './assets/models/characters/shared-body-v1.json.gz', './assets/models/clothing/shared-fit-v1.json.gz',
+  './src/entities/character/shared-body.js', './src/entities/character/clothing/shared-fit.js', './src/entities/character/clothing/uniform.js', './src/entities/character/clothing/uniform-fit.js',
+  './src/entities/character/face/eyes.js', './src/entities/character/face/expression.js', './src/entities/character/face/runtime.js', './src/entities/character/standing-pose.js',
   './assets/motions/claude-v1/manifest.json', './assets/motions/claude-v1/combat.json',
   './assets/motions/claude-v1/stances.json', './assets/motions/claude-v1/social.json',
   './assets/motions/claude-v1/carry.json', './assets/motions/claude-v1/life.json',

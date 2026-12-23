@@ -45,7 +45,7 @@ function buildPart(T,actor,fullIndex,id){
  const asset=actor.shirtAsset;if(!asset)throw Error('Shirt assets must be preloaded');
  const lease=acquireShirtBinding(T,actor,asset,fullIndex);
  // The authored folds read too sharply on the refitted female shirt.
- const wrinkleStrength=id==='top'&&actor.profile.body==='female' ? .55 : 1;
+ const wrinkleStrength=id==='top'&&(actor.profile.body==='female'||actor.data.shape) ? .55 : 1;
  const instance=createGarmentPart(T,actor,lease,id,(pose,skin)=>new T.ShaderMaterial({
   uniforms:{...pose,...characterToneUniforms(T,actor.painterlyEnvironment),uBend:{value:new T.Vector2()},uFirst:{value:0},uWrinkleStrength:{value:wrinkleStrength}},
   vertexShader:vertex(skin),fragmentShader:fragment,side:T.DoubleSide

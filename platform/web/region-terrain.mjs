@@ -37,7 +37,7 @@ export async function createRegionTerrain(T,model,sceneText,meta,far,createCoars
    for(const [key,m] of active)if(!wanted.has(key)){m.removeFromParent();active.delete(key);}
    for(const [size,x,z] of want){
     const key=[size,x,z].join(':');let m=cache.get(key);
-    if(!m){const g=coarseGeometry(size,x,z);m=new T.Mesh(g,old.material);m.receiveShadow=true;m.matrixAutoUpdate=false;m.userData.size=size;cache.set(key,m);}
+    if(!m){const g=coarseGeometry(size,x,z);m=new T.Mesh(g,old.material);m.receiveShadow=true;m.matrixAutoUpdate=false;m.renderOrder=2;m.userData.size=size;cache.set(key,m);}
     m.userData.used=frame;if(!active.has(key)){group.add(m);active.set(key,m);}
    }
    const cap=Math.max(limit,active.size+16);
@@ -60,7 +60,7 @@ export async function createRegionTerrain(T,model,sceneText,meta,far,createCoars
   }
   for(let z=0;z<side-1;z++)for(let x=0;x<side-1;x++){const a=z*side+x;indices[k++]=a;indices[k++]=a+side;indices[k++]=a+1;indices[k++]=a+1;indices[k++]=a+side;indices[k++]=a+side+1;}
   const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(p,3));g.setAttribute('normal',new T.BufferAttribute(normal,3));g.setAttribute('color',new T.BufferAttribute(color,3));g.setIndex(new T.BufferAttribute(indices,1));g.computeBoundingSphere();
-  const mesh=new T.Mesh(g,old.material);mesh.receiveShadow=true;group.add(mesh);return mesh;
+  const mesh=new T.Mesh(g,old.material);mesh.receiveShadow=true;mesh.renderOrder=2;group.add(mesh);return mesh;
  }
  let last='';
  function update(p){
@@ -75,7 +75,7 @@ export async function createRegionTerrain(T,model,sceneText,meta,far,createCoars
     const intersects=tx<=maxX&&tx+n-1>=minX&&tz<=maxZ&&tz+n-1>=minZ;
     if(intersects){if(n===1)return;const half=n/2;for(let z=0;z<2;z++)for(let x=0;x<2;x++)visit(tx+x*half,tz+z*half,half);return;}
     const id=[tx,tz,n].join(',');wanted.add(id);
-    if(!coarse.has(id)){const g=coarseGeometry(n*span,x0+tx*span,z0+tz*span),m=new T.Mesh(g,old.material);m.receiveShadow=true;m.matrixAutoUpdate=false;group.add(m);coarse.set(id,m);}
+    if(!coarse.has(id)){const g=coarseGeometry(n*span,x0+tx*span,z0+tz*span),m=new T.Mesh(g,old.material);m.receiveShadow=true;m.matrixAutoUpdate=false;m.renderOrder=2;group.add(m);coarse.set(id,m);}
    };
    for(let z=0;z<2;z++)for(let x=0;x<2;x++)visit(x*4,z*4,4);
    for(const [id,mesh] of coarse)if(!wanted.has(id)){mesh.removeFromParent();mesh.geometry.dispose();coarse.delete(id);}

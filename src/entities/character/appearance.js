@@ -24,9 +24,12 @@ const FACE_PRESET_OFFSETS=Object.freeze({
  round:{headWidth:.34,eyeHeight:-.18,jawWidth:.46,chinWidth:.24,chinY:-.38,cheek:.24},
  angular:{headWidth:.16,eyeHeight:-.18,jawWidth:.60,chinWidth:.51,chinY:-.11,cheek:-.12}
 });
-export function facePresetValues(id='slim'){
- const offsets=Object.hasOwn(FACE_PRESET_OFFSETS,id)?FACE_PRESET_OFFSETS[id]:FACE_PRESET_OFFSETS.slim;
- return FACE_KEYS.map(key=>Math.max(-1,Math.min(1,Math.round((DEFAULT_FACE_WEIGHTS[key]+(offsets[key]??0))*1000)/1000)));
+// Where men's faces start instead, and each body's own feature sizes (owner, 2026-12-23).
+const BODY_FACE=Object.freeze({male:Object.freeze({headWidth:-.02,headHeight:.16,skull:.25,zygoma:.07,jawWidth:.08,jawY:.24,chinY:.33,chinWidth:-.24,mouthZ:-.04})});
+export const BODY_FEATURES=Object.freeze({female:Object.freeze({eye:Object.freeze({scaleX:.98})}),male:Object.freeze({eye:Object.freeze({scaleX:.94,offsetX:-.004})})});
+export function facePresetValues(id='slim',body='female'){
+ const start=BODY_FACE[body]??{},offsets=Object.hasOwn(FACE_PRESET_OFFSETS,id)?FACE_PRESET_OFFSETS[id]:FACE_PRESET_OFFSETS.slim;
+ return FACE_KEYS.map(key=>Math.max(-1,Math.min(1,Math.round(((start[key]??DEFAULT_FACE_WEIGHTS[key])+(offsets[key]??0))*1000)/1000)));
 }
 export const PALETTES = Object.freeze({
  porcelain:[0.988,0.888,0.838],peach:[0.988,0.847,0.769],
@@ -128,7 +131,7 @@ export function normalizeStudioCharacter(data={}) {
  const body=source.body==='male'?'male':'female';
  const values=Array.isArray(source.values)&&source.values.length===FACE_KEYS.length?
   source.values.map(v=>Number.isFinite(v)?Math.max(-1,Math.min(1,v)):0):
-  facePresetValues();
+  facePresetValues('slim',body);
  const pick=(key,allowed,defaultValue)=>allowed.includes(source[key])?source[key]:defaultValue;
  const featureAdjustments=normalizeFeatureAdjustments(source.featureAdjustments),hair=normalizeHair(source.hair);
  return {
@@ -142,6 +145,19 @@ export function normalizeStudioCharacter(data={}) {
   ...(Object.keys(featureAdjustments).length?{featureAdjustments}:{})
  };
 }
+// How far a resident's face may leave the approved starting shape. Features sit
+// on that shape; pulling all thirty values at random tore them out of place.
+const NPC_FACE_RANGE=Object.freeze({
+ headWidth:.10,headHeight:.10,skull:.10,forehead:.08,foreheadHeight:.10,temple:.08,
+ brow:.08,socket:.06,eyeHeight:.10,eyeGap:.10,eyeSpan:.10,eyeTilt:.16,under:.06,
+ zygoma:.10,cheek:.16,cheekLift:.14,bridge:.08,bridgeW:.08,tip:.08,noseY:.10,wing:.05,
+ mouthY:.08,mouthZ:.05,mouthW:.12,philtrum:.06,jawWidth:.14,jawY:.12,chinY:.12,chinZ:.08,chinWidth:.14
+});
+const NPC_FACE_PRESETS=Object.freeze({female:['slim','slim','base','round'],male:['base','angular','slim','base']});
+// Mostly fair, rosy skin; the yellower and darker tones are the exception.
+const NPC_SKIN=Object.freeze([['porcelain',.45],['peach',.90],['ivory',.93],['warm',.975],['tan',.99],['deep',1]]);
+// A resting face keeps its mouth shut and its brows down; the rest is expression.
+const NPC_RESTING_MOUTH=Object.freeze({parted:'closed',frown:'closed'}),NPC_RESTING_BROW=Object.freeze({worried:'soft',raised:'thin'});
 export function resolveNpcAppearance(def) {
  const id=String(def.id??''),name=String(def.name??''),title=String(def.title??'');
  const key=id+'|'+name+'|'+title;
@@ -149,16 +165,18 @@ export function resolveNpcAppearance(def) {
  const gender=def.gender==='male'||def.gender==='female'?def.gender:
   NAMED[id]??RESIDENT_NAMES[name]??(rnd()<.5?'female':'male');
  // Appearance is stable across sessions. Role/title influences the seed, never imposes a gender.
- const values=FACE_KEYS.map((_,i)=>Math.round((rnd()*2-1)*((i===27||i===25)?0.48:0.65)*100)/100);
- const skin=Object.keys(PALETTES)[Math.floor(rnd()*6)];
- const eyes=NPC_EYES[Math.floor(rnd()*NPC_EYES.length)],brow=BROWS[Math.floor(rnd()*BROWS.length)];
+ const preset=facePresetValues(NPC_FACE_PRESETS[gender][(seed>>>9)%4],gender),slim=facePresetValues('slim',gender);
+ const values=FACE_KEYS.map((key,i)=>Math.max(-1,Math.min(1,Math.round((slim[i]+(preset[i]-slim[i])*.6+(rnd()*2-1)*NPC_FACE_RANGE[key])*1000)/1000)));
+ const tone=rnd(),skin=NPC_SKIN.find(([,upTo])=>tone<upTo)[0];
+ const eyes=NPC_EYES[Math.floor(rnd()*NPC_EYES.length)],brow=BROWS[Math.floor(rnd()*BROWS.length)],mouth=MOUTHS[Math.floor(rnd()*6)];
  return {
   id,name,title,gender,
   character:normalizeStudioCharacter({
-   body:gender,eye:eyes,brow,mouth:MOUTHS[Math.floor(rnd()*6)],skin,
+   body:gender,eye:eyes,brow:NPC_RESTING_BROW[brow]??brow,mouth:NPC_RESTING_MOUTH[mouth]??mouth,skin,
    iris:['#69554d','#9e71a4','#5d8571','#645f75'][Math.floor(rnd()*4)],
    glasses:rnd()<.13?GLASSES[1+Math.floor(rnd()*3)]:'none',
-   moustache:gender==='male'&&rnd()<.08?'pencil':'none',
+   moustache:gender==='male'&&rnd()<.08?'classic':'none', // a thin line reads as a second mouth
+
    blush:rnd()<.25?'natural':'none',values,pose:{},hair:def.hair
   })
  };

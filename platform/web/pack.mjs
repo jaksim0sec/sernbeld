@@ -1,3 +1,4 @@
+import {characterFiles} from '../../tools/character-files.mjs';
 import {stageRender} from './stage-render.mjs';
 import {fileURLToPath} from 'node:url';
 import {readdirSync,rmSync,mkdirSync,copyFileSync,cpSync,readFileSync,writeFileSync} from 'node:fs';
@@ -8,7 +9,7 @@ const productOnly=process.argv.includes('--product-only');
 const out=new URL(productOnly?'authority-product-web/':'authority-preview-web/',build);
 rmSync(out,{recursive:true,force:true});
 mkdirSync(new URL('generated/',out),{recursive:true});
-for(const f of ['game.html','region-hud.mjs','game-entry.mjs','preview.mjs','host.mjs','studio-preview.mjs','source-pose.mjs','traversal-pose.mjs','interior-preview.mjs','town-chunks.mjs','encounter-preview.mjs','world-presentation.mjs','town-surfaces.mjs','region-terrain.mjs','outer-terrain.mjs','triangle-partition.mjs'])copyFileSync(new URL(f,import.meta.url),new URL(f,out));
+for(const f of ['game.html','region-hud.mjs','game-entry.mjs','preview.mjs','host.mjs','studio-preview.mjs','player-look.mjs','camera-taste.mjs','dom.mjs','graphics-pace.mjs','source-pose.mjs','traversal-pose.mjs','interior-preview.mjs','town-chunks.mjs','encounter-preview.mjs','world-presentation.mjs','town-surfaces.mjs','region-terrain.mjs','outer-terrain.mjs','triangle-partition.mjs'])copyFileSync(new URL(f,import.meta.url),new URL(f,out));
 if(!productOnly)for(const f of ['index.html','preview-entry.mjs','diagnostic-entry.mjs'])copyFileSync(new URL(f,import.meta.url),new URL(f,out));
 for(const f of ['authority_preview.mjs','authority_preview.wasm'])copyFileSync(new URL('authority-wasm/'+f,build),new URL('generated/'+f,out));
 if(!productOnly){
@@ -56,15 +57,9 @@ cpSync(new URL('authority-content/world-presentation/',build),new URL('generated
 stageRender(fileURLToPath(root),fileURLToPath(out));
 // Keep ES modules loadable by the preview's HTTP server; assets remain raw gzip bytes.
 const copyAsset=p=>{const dest=new URL(p,out);mkdirSync(new URL('.',dest),{recursive:true});copyFileSync(new URL(p,root),dest);};
-for(const p of ['assets/models/characters/studio-v1.json.gz','assets/models/characters/studio-v1.lod.json.gz','assets/models/clothing/runtime-bindings-v1.json.gz','assets/models/clothing/pants-v1/pants_male.json.gz','assets/models/clothing/pants-v1/pants_female.json.gz'])copyAsset(p);
+for(const [p,bytes] of characterFiles(fileURLToPath(root))){const dest=new URL(p,out);mkdirSync(new URL('.',dest),{recursive:true});writeFileSync(dest,bytes);}
 for(const f of ['training_sword_v2.glb','training_greatsword_v3.glb','training_bow_v3.glb','training_staff_v3.glb','skeleton_soldier_sword.glb','skeleton_archer_bow.glb','skeleton_mage_staff.glb','skeleton_king_open_grimoire.glb'])copyAsset('assets/models/weapons/'+f);
 for(const family of ['wood','stone','plaster','tile','cloth','iron','brass','glass'])copyAsset('assets/textures/architecture/broken-color-v1/'+family+'.png');
-for(const body of ['male','female']){
- const base='assets/models/clothing/shirt-v1/'+body+'/';
- const manifest=JSON.parse(readFileSync(new URL(base+'runtime.json',root),'utf8'));
- copyAsset(base+'runtime.json');
- for(const file of manifest.parts){if(!/^runtime[.]\d+[.]part$/.test(file))throw Error('Invalid shirt part '+file);copyAsset(base+file);}
-}
 copyFileSync(new URL('content/worlds/encounter-player-pose.mjs',root),new URL('encounter-player-pose.mjs',out));
 // Keep the original HUD materials and icon symbols available offline.
 const source=p=>readFileSync(new URL(p,root),'utf8');

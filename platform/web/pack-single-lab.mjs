@@ -1,3 +1,4 @@
+import {characterFiles} from '../../tools/character-files.mjs';
 import {stageRender} from './stage-render.mjs';
 // A portable evaluation artifact, not a second simulation or a production host.
 import {readFileSync,writeFileSync,mkdirSync,cpSync,copyFileSync,mkdtempSync,rmSync,readdirSync} from 'node:fs';
@@ -15,18 +16,12 @@ const copy=(from,to)=>{mkdirSync(resolve(to,'..'),{recursive:true});copyFileSync
 const asset=p=>copy(resolve(root,p),resolve(stage,p));
 const sha=b=>createHash('sha256').update(b).digest('hex');
 try{
- for(const f of ['preview.mjs','diagnostic-entry.mjs','region-hud.mjs','host.mjs','studio-preview.mjs','source-pose.mjs','traversal-pose.mjs','interior-preview.mjs','town-chunks.mjs','encounter-preview.mjs','world-presentation.mjs','town-surfaces.mjs','region-terrain.mjs','outer-terrain.mjs','triangle-partition.mjs'])copy(resolve(source,f),resolve(stage,f));
+ for(const f of ['preview.mjs','diagnostic-entry.mjs','region-hud.mjs','host.mjs','studio-preview.mjs','player-look.mjs','camera-taste.mjs','dom.mjs','graphics-pace.mjs','source-pose.mjs','traversal-pose.mjs','interior-preview.mjs','town-chunks.mjs','encounter-preview.mjs','world-presentation.mjs','town-surfaces.mjs','region-terrain.mjs','outer-terrain.mjs','triangle-partition.mjs'])copy(resolve(source,f),resolve(stage,f));
  stageRender(root,stage);
  copy(resolve(root,'content/worlds/encounter-player-pose.mjs'),resolve(stage,'encounter-player-pose.mjs'));
  for(const f of ['authority_preview.mjs','authority_preview.wasm'])copy(resolve(build,'authority-wasm',f),resolve(stage,'generated',f));
  for(const f of ['scene.txt','world.glb','scene.json'])copy(resolve(build,'authority-content/lab',f),resolve(stage,'generated/lab',f));
- for(const p of ['assets/models/characters/studio-v1.json.gz','assets/models/characters/studio-v1.lod.json.gz','assets/models/clothing/runtime-bindings-v1.json.gz','assets/models/clothing/pants-v1/pants_male.json.gz','assets/models/clothing/pants-v1/pants_female.json.gz'])asset(p);
- for(const sex of ['male','female']){
-  const base='assets/models/clothing/shirt-v1/'+sex+'/';
-  const meta=JSON.parse(readFileSync(resolve(root,base,'runtime.json'),'utf8'));
-  asset(base+'runtime.json');
-  for(const f of meta.parts){if(!/^runtime[.]\d+[.]part$/.test(f))throw Error('Invalid shirt part '+f);asset(base+f);}
- }
+ for(const [p,bytes] of characterFiles(root)){const dest=resolve(stage,p);mkdirSync(dirname(dest),{recursive:true});writeFileSync(dest,bytes);}
  const list=[];
  function walk(dir){for(const e of readdirSync(dir,{withFileTypes:true})){const p=resolve(dir,e.name);if(e.isDirectory())walk(p);else list.push(p);}}
  walk(resolve(stage,'assets'));walk(resolve(stage,'generated'));

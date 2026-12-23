@@ -3,6 +3,7 @@ import {createTownChunks} from './town-chunks.mjs';
 import {createInteriorPreview} from './interior-preview.mjs';
 import {openAuthority} from './host.mjs';
 import factory from './generated/authority_preview.mjs';
+import {put,createReport,screenSize} from './dom.mjs';
 export const regionProfile=Object.freeze({
   "mode": "region",
   "starter": false,
@@ -21,7 +22,7 @@ export const regionProfile=Object.freeze({
   "saveKey": "sernbeld.authority.preview.v1.region.v6"
 });
 export async function startRuntime({profile,query=new URLSearchParams(),diagnostic=false,configureEntry=null,wasmBytes=null,saveStore=null}){
-const status=document.querySelector('#status');
+const status=document.querySelector('#status'),report=createReport(status,diagnostic);
 const storage=saveStore??{setItem:(k,v)=>localStorage.setItem(k,v),getItem:k=>localStorage.getItem(k)};
 try{
  const {mode,starter,outerRegion,region,town,wand,livePose,fullPose,pose,isolated,encounter,world,contentPath,label,saveKey}=profile;
@@ -32,7 +33,7 @@ try{
  const checked=async url=>{const r=await fetch(url);if(!r.ok)throw Error(url+' '+r.status);return r;};
  const [s,g]=await Promise.all([checked(new URL('scene.txt',content)).then(r=>r.text()),checked(new URL(world?'world.glb':'blacksmith.glb',assets)).then(r=>r.arrayBuffer())]);
  const host=await openAuthority(wasmBytes?()=>factory({wasmBinary:wasmBytes}):factory,s,g),scene=new T.Scene();scene.background=new T.Color('#a6b6b1');
- const render=new T.WebGLRenderer({antialias:true});render.setPixelRatio(Math.min(1.5,devicePixelRatio));document.body.prepend(render.domElement);
+ const render=new T.WebGLRenderer({antialias:true});render.debug.checkShaderErrors=diagnostic;render.setPixelRatio(Math.min(1.5,devicePixelRatio));document.body.prepend(render.domElement);
  const regionHorizon=region&&(outerRegion||query.get('render')!=='base');
  const camera=new T.PerspectiveCamera(52,1,regionHorizon?.2:.05,regionHorizon?14000:(starter||town)?320:100);
  const hemisphere=new T.HemisphereLight(0xffffff,0x8b8474,2);scene.add(hemisphere);const sun=new T.DirectionalLight(0xfff0d5,2);sun.position.set(6,10,5);scene.add(sun);
@@ -57,9 +58,9 @@ const kitContent=town&&presentation&&(kitMode==='source'||kitMode==='candidate'|
  if(townSurfaces){presentation.attachTown(townSurfaces);await townSurfaces.mountSmithyGrounding(scene,assets,townData,camera);}
  const chunks=town?createTownChunks(Loader,scene,host,kitContent??assets,kitManifest?.chunks??townData.renderChunks,render,townSurfaces?.apply,outerRegion?{T,camera,enabled:query.get('townCull')!=='baseline'}:null):null;
  const roads=roadManifest?createTownChunks(Loader,scene,host,roadContent,roadManifest.chunks,render,townSurfaces?.apply):null;
- const adaptive=outerRegion&&query.get('lod')!=='baseline',renderQuality=outerRegion?presentation.graphics(query.get('graphics')):null,quality=adaptive?renderQuality:null,adaptiveDpr=quality&&query.get('dpr')!=='baseline'?presentation.createAdaptiveDpr():null;
- if(renderQuality)presentation.applyGraphics(renderQuality);
- const dprCap=()=>Math.min(devicePixelRatio||1,quality?.dpr??1.5);let dprNow=dprCap(),viewWidth=0,viewHeight=0;render.setPixelRatio(dprNow);
+ const adaptive=outerRegion&&query.get('lod')!=='baseline',pace=outerRegion?(await import('./graphics-pace.mjs')).openGraphicsPace({storage,key:saveKey+'.graphics',phone:presentation.phone,preset:presentation.graphics,forced:query.get('graphics')}):null,quality=adaptive?pace.quality:null;
+ if(pace){presentation.applyGraphics(pace.quality);pace.watch(q=>presentation.applyGraphics(q));}
+ const paced=adaptive&&query.get('dpr')!=='baseline',dprCap=()=>Math.min(devicePixelRatio||1,adaptive?pace.quality.dpr:1.5);let dprNow=dprCap(),viewWidth=0,viewHeight=0;render.setPixelRatio(dprNow);
  const regionTerrain=region?await (await import('./region-terrain.mjs')).createRegionTerrain(T,model,s,townData,320,presentation?.createCoarseNode,quality):null;
  regionTerrain?.update(host.state());
  // Presentation-only markers and inventory. C++ owns every transaction.
@@ -102,7 +103,7 @@ const kitContent=town&&presentation&&(kitMode==='source'||kitMode==='candidate'|
  gatherButton.onclick=()=>{const e=host.gatherState();if(e?.gather){message=host.economyCommand(e.revision,1,e.gather)?'Gathered':'Gather rejected';refreshEconomy();}};
  let nextEconomyRefresh=0;
  const {resolveNpcAppearance}=town?await import('./src/entities/character/appearance.js'):{};
- const profiles=new Map(targets.filter(t=>t.kind===4).map(t=>{const def=townData.residents.find(n=>n.id===t.identity);return [t.id,{profile:resolveNpcAppearance(def.appearanceTitle?{...def,title:def.appearanceTitle}:def).character,scale:def.scale??1,resident:true}];}));
+ const profiles=new Map(targets.filter(t=>t.kind===4).map(t=>{const def=townData.residents.find(n=>n.id===t.identity);return [t.id,{profile:resolveNpcAppearance(def.appearanceTitle?{...def,title:def.appearanceTitle}:def).character,scale:def.scale??1,resident:true,seed:t.id,uniform:/경비|경관|순찰/.test(def.title??'')?'officer-v1':null}];}));
 
  const residentViews=new Map();let residentLoading=false,disposed=false;
  const studioModule=world?await import('./studio-preview.mjs'):null;
@@ -112,11 +113,34 @@ const kitContent=town&&presentation&&(kitMode==='source'||kitMode==='candidate'|
   const placed=t=>{const q=fight?.overlay(t.id);return q?{...t,visible:!q.hidden,position:[q.x,q.y,q.z],vx:q.vx,vz:q.vz,face:q.yaw}:t;};
   const nearby=host.targets().filter(t=>t.kind===4).map(placed).filter(t=>t.visible).filter(t=>Math.hypot(t.position[0]-p[0],t.position[2]-p[2])<(residentViews.has(t.id)?29:25)).sort((a,b)=>Math.hypot(a.position[0]-p[0],a.position[2]-p[2])-(residentViews.has(a.id)?3:0)-Math.hypot(b.position[0]-p[0],b.position[2]-p[2])+(residentViews.has(b.id)?3:0)).slice(0,4);
   for(const [id,v] of residentViews)if(!nearby.some(t=>t.id===id)){v.actor.dispose();v.actor.group.removeFromParent();residentViews.delete(id);}
-  for(const t of nearby){const v=residentViews.get(t.id);if(v)v.update([...t.position,p[3],0,t.vx,0,t.vz,1,100,0,0,0],dt,null,t.face??null);}
+  for(const t of nearby){const v=residentViews.get(t.id);if(!v)continue;
+   // Whoever is spoken to turns to face the player.
+   let face=t.face??null;if(t.id===speaker){const yaw=v.actor.group.rotation.y,to=Math.atan2(p[0]-t.position[0],p[2]-t.position[2])-yaw;face=yaw+Math.atan2(Math.sin(to),Math.cos(to))*(1-Math.exp(-5*dt));}
+   v.update([...t.position,p[3],0,t.vx,0,t.vz,1,100,0,0,0],dt,null,face);}
   if(!residentLoading){const t=nearby.find(t=>!residentViews.has(t.id));if(t){residentLoading=true;try{
     const v=await studioModule.openStudioPreview(T,scene,host,profiles.get(t.id));if(disposed){v.actor.dispose();return;}v.update([...t.position,p[3],0,t.vx,0,t.vz,1,100,0,0,0],0);residentViews.set(t.id,v);
    }finally{residentLoading=false;}}}
  }
+ // Whoever is spoken to talks, and people nearby look at whom they meet.
+ let speaker=null,speakUntil=0;const headAt=actor=>(actor.userHead??=new T.Vector3()).setFromMatrixPosition(actor.B.head.matrixWorld);
+ const turnTo=(p,x,z,dt)=>{const yaw=studio.actor.group.rotation.y,to=Math.atan2(x-p[0],z-p[2])-yaw;return yaw+Math.atan2(Math.sin(to),Math.cos(to))*(1-Math.exp(-6*dt));};
+ const faceViewer=(p,dt)=>hairMenu?.facing&&Math.hypot(p[5],p[7])<.12?turnTo(p,camera.position.x,camera.position.z,dt):null;
+ // The player turns to the person spoken to, unless walking away.
+ const facePartner=(p,dt)=>{
+  const at=speaker===null?null:residentViews.get(speaker)?.actor.group.position;if(!at||Math.hypot(p[5],p[7])>.12)return null;
+  return turnTo(p,at.x,at.z,dt);
+ };
+ const faces=(p,now,dt)=>{
+  if(speaker!==null&&document.querySelector('#speech')?.hidden!==false&&dialogue.style.display==='none')speaker=null;
+  let partner=null;
+  for(const [id,v] of residentViews){
+   const face=v.actor.face,q=v.actor.group.position,mine=id===speaker;if(!face)continue;
+   const d=Math.hypot(q.x-p[0],q.z-p[2]);face.lookAt(studio&&(mine||d<3.6)?headAt(studio.actor):null);face.talk(mine&&now<speakUntil);face.turn(dt);v.speak(mine&&now<speakUntil);
+   v.actor.setLOD(d<5?1:2);
+   const mood=mine?'미소':'기본';if(face.expression!==mood)face.express(mood);if(mine)partner=v.actor;
+  }
+  if(partner||faces.partner)studio?.actor.face?.lookAt(partner?headAt(partner):null);faces.partner=partner;
+ };
  const interaction=document.createElement('button');interaction.textContent='Interact';interaction.disabled=true;interaction.hidden=!town;document.querySelector('#actions').append(interaction);
  const dialogue=document.createElement('div');dialogue.id='town-dialogue';Object.assign(dialogue.style,{whiteSpace:'pre-line',background:'#17221dee',color:'white',position:'fixed',left:'12px',right:'12px',bottom:'145px',padding:'14px',display:'none'});document.body.append(dialogue);
  dialogue.onclick=()=>dialogue.style.display='none';
@@ -131,7 +155,8 @@ const kitContent=town&&presentation&&(kitMode==='source'||kitMode==='candidate'|
     if(!diagnostic){economyButton.click();return;}economyPanel.style.display='block';economyPanel.dataset.key='';refreshEconomy();return;
    }
   }
-  const result=converse(present());if(result&&outerRegion&&!diagnostic){
+  const spoken=present(),result=converse(spoken);if(result){speaker=spoken;speakUntil=performance.now()+Math.min(6000,900+result.length*70);}
+  if(result&&outerRegion&&!diagnostic){
    releaseInput();document.querySelector('#speech').hidden=false;
    document.querySelector('#speechName').textContent=interaction.textContent.replace('Interact · ','');
    for(const id of ['speechText','speechAnnouncement'])document.getElementById(id).textContent=result;
@@ -148,7 +173,7 @@ const kitContent=town&&presentation&&(kitMode==='source'||kitMode==='candidate'|
  }
  // Initial diagnostic heading matches the original Player's yaw=0.
  // Keep view direction out of persistent authority state.
- let orbitYaw=0,orbitPitch=-.4,drag=null,moveTouch=null,stickX=0,stickY=0;
+ let orbitYaw=0,restPitch=-.4,orbitPitch=restPitch,drag=null,moveTouch=null,stickX=0,stickY=0;
  const keys=new Set(),padPointers=new Map();let sprint=false,jump=false,message='',aimAssist=true,attackQueued=null,attackRequests=0,attackAccepted=0,lastAttackSource='';
  const held=(key,arrow)=>keys.has(key)||keys.has(arrow)||[...padPointers.values()].includes(key);
  const localMove=()=>[+held('d','arrowright')-+held('a','arrowleft')+stickX,+held('w','arrowup')-+held('s','arrowdown')+stickY];
@@ -183,7 +208,7 @@ const kitContent=town&&presentation&&(kitMode==='source'||kitMode==='candidate'|
   if(e.type==='pointerup'&&kind!=='touch'&&button===0&&travel+Math.abs(e.clientX-x)+Math.abs(e.clientY-y)<6&&performance.now()-started<350)queueAttack('mouse');
  };
  render.domElement.onpointerup=render.domElement.onpointercancel=render.domElement.onlostpointercapture=endPointer;
- function currentAim(held=true){const [x,z]=worldMove(),n=Math.hypot(x,z);if(held&&n>.3)return [x/n,0,z/n];const pitch=Math.max(-1.2,Math.min(1.2,orbitPitch+.4)),cp=Math.cos(pitch),[fx,fz]=host.viewDirection(orbitYaw,0,1);return [fx*cp,Math.sin(pitch),fz*cp];}
+ function currentAim(held=true){const [x,z]=worldMove(),n=Math.hypot(x,z);if(held&&n>.3)return [x/n,0,z/n];const pitch=Math.max(-1.2,Math.min(1.2,orbitPitch-restPitch)),cp=Math.cos(pitch),[fx,fz]=host.viewDirection(orbitYaw,0,1);return [fx*cp,Math.sin(pitch),fz*cp];}
  if(wand){for(const [fragment,name] of [[2,'Nova (25 MP)'],[3,'Thunder (25 MP)']]){const b=document.createElement('button');b.textContent=name;b.onclick=()=>{message=host.aimedSkillCommand({mana:25,blocks:[[fragment,100,1,4,4,0,0]],direction:currentAim(),assist:aimAssist})?name+' accepted':name+' rejected';};document.querySelector('#actions').append(b);}}
  if(isolated){const b=document.createElement('button');b.id='aimed-combo';b.textContent='Aimed combo';b.onclick=()=>{message=host.aimedSkillCommand({blocks:[[1,50,1,4,3,0,0],[1,50,1,3,5,1,0]],direction:currentAim(),assist:aimAssist})?'Aimed accepted':'Aimed rejected';};document.querySelector('#actions').append(b);const assist=document.createElement('button');assist.textContent='Aim assist: On';assist.onclick=()=>{aimAssist=!aimAssist;assist.textContent='Aim assist: '+(aimAssist?'On':'Off');host.aimInput(currentAim(false),aimAssist);};document.querySelector('#actions').append(assist);}
  const requestDodge=()=>{if(fight)return fight.action(3);let [x,z]=worldMove();if(Math.hypot(x,z)<=.3)[x,z]=host.viewDirection(orbitYaw,0,-1);return host.dodge(x,-z);};
@@ -206,6 +231,13 @@ const kitContent=town&&presentation&&(kitMode==='source'||kitMode==='candidate'|
   residents:targets.filter(t=>t.kind===4),profileOf:id=>profiles.get(id)
   });
  }
+ // The player's hair, and its choice in the product menu.
+ const travel=document.querySelector('#travel'),drawer=travel?.querySelector('.system-menu-body');let hairMenu=null,taste=null;
+ if(studio&&outerRegion&&!diagnostic){
+  const hair=(await import('./player-look.mjs')).openPlayerHair(storage,saveKey+'.hair');
+  studio.actor.setHair(hair.value,{near:true});hair.dress(studio.actor).catch(e=>console.warn('Outfit unavailable',e));if(drawer)hairMenu=Object.assign(hair,hair.mount(drawer,studio.actor,()=>!travel.hidden));
+  taste=(await import('./camera-taste.mjs')).openCameraTaste(storage,saveKey+'.camera');const tilt=by=>{restPitch-=by;orbitPitch-=by;};tilt(taste.value.pitch*Math.PI/180);if(drawer){taste.mount(drawer,tilt);pace?.mount(drawer);}
+ }
  let last=performance.now(),acc=0,previousSim=null;
  function frame(now){
   if(disposed)return;
@@ -218,28 +250,33 @@ const kitContent=town&&presentation&&(kitMode==='source'||kitMode==='candidate'|
    const nearbyEnemy=outerRegion&&c&&Math.hypot(c[5]-p[0],c[7]-p[2])<65;
    const evaluated=livePose||nearbyEnemy?host.encounterLivePose():null;
    if(c)combat.update(p,c,frameDt,roster,host.encounterFocus(),dodge,reaction,pose?host.encounterPoseHeading():null,support,evaluated);
-   if(livePose||outerRegion)status.dataset.livePoseParts=String(evaluated?.[0]??0);
-   if(fullPose)status.dataset.poseSupport=String(support);
-   const playerPose=studio?.update(p,frameDt,c&&c[8]>=0&&(!aim?.[0]||aim[7]===1)?combat.swing(c[8]):fight?.swing()??null,aim?.[0]?Math.atan2(aim[2],aim[4]):c&&c[8]>=0?Math.atan2(c[5]-p[0],c[7]-p[2]):fight?.face??null,previousSim,Math.min(1,acc*60))??0;
-   fight?.render(p,frameDt);
+   const telling=status.dataset.ready!=='true'||report.due(now,message);
+   if(telling&&(livePose||outerRegion))report.write({livePoseParts:evaluated?.[0]??0});
+   if(telling&&fullPose)report.write({poseSupport:support});
+   const playerPose=studio?.update(p,frameDt,c&&c[8]>=0&&(!aim?.[0]||aim[7]===1)?combat.swing(c[8]):fight?.swing()??null,aim?.[0]?Math.atan2(aim[2],aim[4]):c&&c[8]>=0?Math.atan2(c[5]-p[0],c[7]-p[2]):fight?.face??facePartner(p,frameDt)??faceViewer(p,frameDt),previousSim,Math.min(1,acc*60))??0;
+   hairMenu?.update();fight?.render(p,frameDt);
    marker.position.set(p[0],p[1]+.86,p[2]);
    if(assist){
-    const v=assist.update(frameDt,p,orbitYaw,fight?.focus(p)??null);orbitYaw=v.yaw;host.frameCamera(v.boom,v.pivot,v.fov);
-    if(Math.abs(camera.fov-v.fov)>1e-3){camera.fov=v.fov;camera.updateProjectionMatrix();}
+    const v=assist.update(frameDt,p,orbitYaw,fight?.focus(p)??null);orbitYaw=v.yaw;const f=taste?.frame(v)??v;host.frameCamera(f.boom,f.pivot,f.fov);
+    if(Math.abs(camera.fov-f.fov)>1e-3){camera.fov=f.fov;camera.updateProjectionMatrix();}
    }
-   const view=host.camera(orbitYaw,orbitPitch,innerWidth/Math.max(1,innerHeight),frameDt);camera.position.set(...view.slice(0,3));camera.lookAt(...view.slice(3,6));if(studio)studio.actor.group.visible=!view[7];marker.visible=!view[7]&&(!studio||showBounds);
-   const cap=dprCap(),nextDpr=adaptiveDpr?adaptiveDpr.update(frameDt,dprNow,quality.floor,cap):cap;
+   const view=host.camera(orbitYaw,orbitPitch,screenSize.width/Math.max(1,screenSize.height),frameDt);camera.position.set(...view.slice(0,3));camera.lookAt(...view.slice(3,6));if(studio)studio.actor.group.visible=!view[7];marker.visible=!view[7]&&(!studio||showBounds);
+   const nextDpr=paced?pace.update(frameDt):dprCap();
    if(nextDpr!==dprNow){dprNow=nextDpr;render.setPixelRatio(dprNow);viewWidth=0;}
-   if(viewWidth!==innerWidth||viewHeight!==innerHeight){viewWidth=innerWidth;viewHeight=innerHeight;render.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();}
-   if(town){updateResidents(p,frameDt).catch(e=>{message='Resident presentation: '+String(e);});const id=present(),target=targets.find(t=>t.id===id);interaction.disabled=!target;interaction.textContent=target?'Interact · '+target.name:'Interact';if(!target)dialogue.style.display='none';}
+   if(viewWidth!==screenSize.width||viewHeight!==screenSize.height){viewWidth=screenSize.width;viewHeight=screenSize.height;render.setSize(viewWidth,viewHeight);camera.aspect=viewWidth/viewHeight;camera.updateProjectionMatrix();}
+   if(town){updateResidents(p,frameDt).catch(e=>{message='Resident presentation: '+String(e);});faces(p,now,frameDt);const id=present(),target=targets.find(t=>t.id===id);put(interaction,'disabled',!target);put(interaction,'textContent',target?'Interact · '+target.name:'Interact');if(!target)put(dialogue.style,'display','none');}
    const interiorMode=interior?.update(now/1000)??0;
    if(town&&now>=nextEconomyRefresh){refreshEconomy();nextEconomyRefresh=now+200;}
    regionTerrain?.update(p);chunks?.update(p);roads?.update(p);if(chunks?.error||roads?.error)message=chunks?.error||roads?.error;
-   if(c){Object.assign(status.dataset,{attackRequests:String(attackRequests),attackAccepted:String(attackAccepted),attackSource:lastAttackSource,aimActive:String(aim?.[0]??0),aimTarget:String(aim?.[1]??0),aimStage:String(aim?.[5]??0),approach:String(aim?.[6]??0),fragment:String(aim?.[7]??0),enemyTotalHp:String(roster.reduce((n,r)=>n+r[1],0)),reaction:String(reaction?.[0]??0),reactionAge:String(reaction?.[1]??0),reactionLocked:String(reaction?.[3]??0),dodgeTicks:String(dodge?.[0]??0),evading:String(dodge?.[1]??0),dodgeCooldown:String(dodge?.[2]??0),dodgeBuffer:String(dodge?.[3]??0)});const drop=roster.find(r=>r[0]===host.encounterFocus(2));Object.assign(status.dataset,{actorCount:String(roster.length),livingCount:String(roster.filter(r=>r[1]>0).length),focusId:String(host.encounterFocus()),dropX:String(drop?.[3]??c[5]),dropZ:String(drop?.[5]??c[7]),pendingDrop:String(roster.filter(r=>r[1]===0&&!r[7]).length),hp:String(c[0]),mp:String(c[1]),enemyHp:String(c[3]),enemyX:String(c[5]),enemyZ:String(c[7]),playerPhase:String(c[8]),enemyPhase:String(c[9]),loot:String(c[10]),canAttack:String(c[11]),canMana:String(c[12]),canCollect:String(c[13]),enemyMeshes:String(combat.count)});}
+   if(c&&telling){report.write({attackRequests:String(attackRequests),attackAccepted:String(attackAccepted),attackSource:lastAttackSource,aimActive:String(aim?.[0]??0),aimTarget:String(aim?.[1]??0),aimStage:String(aim?.[5]??0),approach:String(aim?.[6]??0),fragment:String(aim?.[7]??0),enemyTotalHp:String(roster.reduce((n,r)=>n+r[1],0)),reaction:String(reaction?.[0]??0),reactionAge:String(reaction?.[1]??0),reactionLocked:String(reaction?.[3]??0),dodgeTicks:String(dodge?.[0]??0),evading:String(dodge?.[1]??0),dodgeCooldown:String(dodge?.[2]??0),dodgeBuffer:String(dodge?.[3]??0)});const drop=roster.find(r=>r[0]===host.encounterFocus(2));report.write({actorCount:String(roster.length),livingCount:String(roster.filter(r=>r[1]>0).length),focusId:String(host.encounterFocus()),dropX:String(drop?.[3]??c[5]),dropZ:String(drop?.[5]??c[7]),pendingDrop:String(roster.filter(r=>r[1]===0&&!r[7]).length),hp:String(c[0]),mp:String(c[1]),enemyHp:String(c[3]),enemyX:String(c[5]),enemyZ:String(c[7]),playerPhase:String(c[8]),enemyPhase:String(c[9]),loot:String(c[10]),canAttack:String(c[11]),canMana:String(c[12]),canCollect:String(c[13]),enemyMeshes:String(combat.count)});}
    hud?.update(p,fight?[fight.player().hp]:c,orbitYaw,message);
    presentation?.update(p,orbitYaw,(chunks?.count??0)+(roads?.count??0));
-   render.render(scene,camera);if(query.get('grade')!=='0')presentation?.finish();fight?.after();if(studio?.equipped){status.dataset.playerEquipment=studio.equipped.ids;status.dataset.playerEquipmentDraws=String(studio.equipped.draws);status.dataset.playerEquipmentChanges=String(studio.equipped.changes);status.dataset.playerEquipmentRecords=studio.equipped.records;status.dataset.playerEquipmentActiveDraws=String(studio.equipped.activeDraws);status.dataset.playerEquipmentActiveChanges=String(studio.equipped.activeChanges);}if(combat&&(livePose||outerRegion)){status.dataset.liveActionDraws=String(combat.liveActionDraws);status.dataset.liveActionChanges=String(combat.liveActionChanges);}
-   Object.assign(status.dataset,{outerTiles:String(presentation?.outer?.tiles??0),outerNear:String(presentation?.outer?.near??0),outerDraws:String(presentation?.outer?.draws??0),outerNearDraws:String(presentation?.outer?.nearDraws??0),outerSubmittedTriangles:String(presentation?.outer?.nearSubmittedTriangles??0),townSubmittedTriangles:String(chunks?.submittedTriangles??0),townSubmittedDraws:String(chunks?.submittedDraws??0),townSplitParts:String(chunks?.splitParts??0),cameraX:String(camera.position.x),cameraY:String(camera.position.y),cameraZ:String(camera.position.z),underwaterSurface:String(presentation?.underwaterSurface??-1e6),outerSeamTriangles:String(presentation?.outer?.seamTriangles??0),outerTriangles:String(presentation?.outer?.triangles??0),outerLoads:String(presentation?.outer?.loads??0),outerEvictions:String(presentation?.outer?.evictions??0),regionTiles:String(regionTerrain?.count??0),regionCoarseTiles:String(regionTerrain?.coarseCount??0),regionCoveredTiles:String(regionTerrain?.coveredTiles??0),regionTriangles:String(regionTerrain?.triangles??0),regionCached:String(regionTerrain?.cached??0),pixelRatio:String(render.getPixelRatio()),shadowResolution:String(presentation?.shadowResolution??0),sourceTreeRange:String(presentation?.treeRange??0),sourceRockRange:String(presentation?.rockRange??0),sourceFarTriangles:String(presentation?.farTriangles??0),riverMeshes:String(presentation?.riverMeshes??0),sourceTrees:String(presentation?.treeCount??0),nearTrees:String(presentation?.nearTrees??0),sourceRocks:String(presentation?.rockCount??0),highlandParts:String(presentation?.highlandParts??0),highlandMeshes:String(presentation?.highlandMeshes??0),highlandDraws:String(presentation?.highlandDraws??0),highlandMaterials:String(presentation?.highlandMaterials??0),grassBatches:String(presentation?.grassBatches??0),sourceRender:String(+!!presentation),sourceTextures:String(presentation?.textures??0),sourceTownMaterials:String(townSurfaces?.materialCount??0),smithyGroundingMeshes:String(townSurfaces?.groundingMeshes??0),smithyGroundingDraws:String(townSurfaces?.groundingDraws??0),sourceKitMaterials:String(townSurfaces?.kitMaterials??0),sourceKitTextures:String(townSurfaces?.kitTextures??0),sourceKitApplied:String(townSurfaces?.kitApplied??0),sourceKitDraws:String(townSurfaces?.kitDraws??0),sourceTownApplied:String(townSurfaces?.applied??0),roadChunks:String(roads?.count??0),roadChunkTotal:String(roads?.total??0),roadApplied:String(townSurfaces?.appliedExtra??0),worldLightSources:String(presentation?.lightSources??0),worldActiveLights:String(presentation?.lights??0),worldHour:String(presentation?.hour??0),worldDay:String(presentation?.day??0),ready:'true',rig:String(studio?.actor.bones.length??0),clothed:String(studio?1:0),pose:String(playerPose),visualY:String(studio?.diagnostics.visualY??p[1]),renderY:String(studio?.diagnostics.renderY??p[1]),wristGap:String(studio?.diagnostics.wristGap??0),plantedHands:String(studio?.diagnostics.plantedHands??0),tilt:String(studio?.diagnostics.tilt??0),traversalKind:studio?.diagnostics.kind??'',residents:String(residentViews.size),nearby:String(town?host.nearby():0),chunks:String(chunks?.count??0),chunkTotal:String(chunks?.total??0),chunkResidentBytes:String(chunks?.residentBytes??0),chunkWantedBytes:String(chunks?.wantedBytes??0),renderTriangles:String(render.info.render.triangles),gpuGeometries:String(render.info.memory.geometries),gpuTextures:String(render.info.memory.textures),chunkWanted:String(chunks?.wanted??0),chunkLoads:String(chunks?.loads??0),chunkEvictions:String(chunks?.evictions??0),chunkGpuGeometryReleases:String(chunks?.gpuGeometryReleases??0),chunkIds:chunks?.ids??'',interior:String(interiorMode),detailResident:String(+!!interior?.loaded),detailCount:String(interior?.count??0),ik:String(studio?.contactCount??0),meshes:String(meshes),tick:String(p[3]),x:String(p[0]),y:String(p[1]),z:String(p[2]),ground:String(p[8]),swim:String(p[10]),slide:String(p[11]),mantle:String(p[12]),sp:String(p[9]),fps:String(1/Math.max(frameDt,.000001)),drawCalls:String(render.info.render.calls),boom:String(view[6]),yaw:String(orbitYaw),message});status.textContent=label+' · C++/WASM · '+(p[12]===2?'climb':p[12]?'mantle':p[11]?'slide':p[10]?'swim':p[8]?'ground':'air')+'\n'+p.slice(0,3).map(n=>n.toFixed(2)).join(', ')+' | SP '+p[9].toFixed(1)+(mode==='lab'?' | FPS '+Math.round(1/Math.max(frameDt,.000001)):'')+' | tick '+p[3]+' | '+message;
+   render.render(scene,camera);if(query.get('grade')!=='0')presentation?.finish();fight?.after();
+   if(telling){
+    if(studio?.equipped)report.write({playerEquipment:studio.equipped.ids,playerEquipmentDraws:studio.equipped.draws,playerEquipmentChanges:studio.equipped.changes,playerEquipmentRecords:studio.equipped.records,playerEquipmentActiveDraws:studio.equipped.activeDraws,playerEquipmentActiveChanges:studio.equipped.activeChanges});
+    if(combat&&(livePose||outerRegion))report.write({liveActionDraws:combat.liveActionDraws,liveActionChanges:combat.liveActionChanges});
+    report.write({outerTiles:String(presentation?.outer?.tiles??0),outerNear:String(presentation?.outer?.near??0),outerDraws:String(presentation?.outer?.draws??0),outerNearDraws:String(presentation?.outer?.nearDraws??0),outerSubmittedTriangles:String(presentation?.outer?.nearSubmittedTriangles??0),townSubmittedTriangles:String(chunks?.submittedTriangles??0),townSubmittedDraws:String(chunks?.submittedDraws??0),townSplitParts:String(chunks?.splitParts??0),cameraX:String(camera.position.x),cameraY:String(camera.position.y),cameraZ:String(camera.position.z),underwaterSurface:String(presentation?.underwaterSurface??-1e6),outerSeamTriangles:String(presentation?.outer?.seamTriangles??0),outerTriangles:String(presentation?.outer?.triangles??0),outerLoads:String(presentation?.outer?.loads??0),outerEvictions:String(presentation?.outer?.evictions??0),regionTiles:String(regionTerrain?.count??0),regionCoarseTiles:String(regionTerrain?.coarseCount??0),regionCoveredTiles:String(regionTerrain?.coveredTiles??0),regionTriangles:String(regionTerrain?.triangles??0),regionCached:String(regionTerrain?.cached??0),pixelRatio:String(render.getPixelRatio()),shadowResolution:String(presentation?.shadowResolution??0),sourceTreeRange:String(presentation?.treeRange??0),sourceRockRange:String(presentation?.rockRange??0),sourceFarTriangles:String(presentation?.farTriangles??0),riverMeshes:String(presentation?.riverMeshes??0),sourceTrees:String(presentation?.treeCount??0),nearTrees:String(presentation?.nearTrees??0),sourceRocks:String(presentation?.rockCount??0),highlandParts:String(presentation?.highlandParts??0),highlandMeshes:String(presentation?.highlandMeshes??0),highlandDraws:String(presentation?.highlandDraws??0),highlandMaterials:String(presentation?.highlandMaterials??0),grassBatches:String(presentation?.grassBatches??0),sourceRender:String(+!!presentation),sourceTextures:String(presentation?.textures??0),sourceTownMaterials:String(townSurfaces?.materialCount??0),smithyGroundingMeshes:String(townSurfaces?.groundingMeshes??0),smithyGroundingDraws:String(townSurfaces?.groundingDraws??0),sourceKitMaterials:String(townSurfaces?.kitMaterials??0),sourceKitTextures:String(townSurfaces?.kitTextures??0),sourceKitApplied:String(townSurfaces?.kitApplied??0),sourceKitDraws:String(townSurfaces?.kitDraws??0),sourceTownApplied:String(townSurfaces?.applied??0),roadChunks:String(roads?.count??0),roadChunkTotal:String(roads?.total??0),roadApplied:String(townSurfaces?.appliedExtra??0),worldLightSources:String(presentation?.lightSources??0),worldActiveLights:String(presentation?.lights??0),worldHour:String(presentation?.hour??0),worldDay:String(presentation?.day??0),ready:'true',rig:String(studio?.actor.bones.length??0),clothed:String(studio?1:0),pose:String(playerPose),visualY:String(studio?.diagnostics.visualY??p[1]),renderY:String(studio?.diagnostics.renderY??p[1]),wristGap:String(studio?.diagnostics.wristGap??0),plantedHands:String(studio?.diagnostics.plantedHands??0),tilt:String(studio?.diagnostics.tilt??0),traversalKind:studio?.diagnostics.kind??'',residents:String(residentViews.size),nearby:String(town?host.nearby():0),chunks:String(chunks?.count??0),chunkTotal:String(chunks?.total??0),chunkResidentBytes:String(chunks?.residentBytes??0),chunkWantedBytes:String(chunks?.wantedBytes??0),renderTriangles:String(render.info.render.triangles),gpuGeometries:String(render.info.memory.geometries),gpuTextures:String(render.info.memory.textures),chunkWanted:String(chunks?.wanted??0),chunkLoads:String(chunks?.loads??0),chunkEvictions:String(chunks?.evictions??0),chunkGpuGeometryReleases:String(chunks?.gpuGeometryReleases??0),chunkIds:chunks?.ids??'',interior:String(interiorMode),detailResident:String(+!!interior?.loaded),detailCount:String(interior?.count??0),ik:String(studio?.contactCount??0),meshes:String(meshes),tick:String(p[3]),x:String(p[0]),y:String(p[1]),z:String(p[2]),ground:String(p[8]),swim:String(p[10]),slide:String(p[11]),mantle:String(p[12]),sp:String(p[9]),fps:String(1/Math.max(frameDt,.000001)),drawCalls:String(render.info.render.calls),boom:String(view[6]),yaw:String(orbitYaw),message});status.textContent=label+' · C++/WASM · '+(p[12]===2?'climb':p[12]?'mantle':p[11]?'slide':p[10]?'swim':p[8]?'ground':'air')+'\n'+p.slice(0,3).map(n=>n.toFixed(2)).join(', ')+' | SP '+p[9].toFixed(1)+(mode==='lab'?' | FPS '+Math.round(1/Math.max(frameDt,.000001)):'')+' | tick '+p[3]+' | '+message;
+   }
    requestAnimationFrame(frame);
   }catch(e){status.dataset.ready='false';status.textContent=String(e);host.close();}
  }

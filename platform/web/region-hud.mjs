@@ -1,6 +1,7 @@
 import {createTrainingDefinitions} from './src/entities/character/training-weapons.js';
 import {createSerneldItems} from './src/core/serneld-content.js';
 import {sourceMap} from './render/map.mjs';
+import {put} from './dom.mjs';
 
 const items={...createTrainingDefinitions(),...createSerneldItems()};
 
@@ -33,6 +34,9 @@ export function mountRegionHud({townData,regionTerrain,presentation,host,assets,
  #world-guide span{display:inline-block;margin-right:6px}
  #world-notice{position:fixed;top:16%;left:50%;transform:translateX(-50%);padding:7px 13px;pointer-events:none}
  #world-notice:empty{display:none}
+ /* Blurring what lies behind each button means blurring a moving picture again
+    every frame, eight times over. Phones get plain tinted glass. */
+ @media(pointer:coarse){:root{--ui-glass-filter:none;--ui-glass-wash:rgba(34,46,46,.34)}}
  #worldMap[hidden],#mapTravelBtn[hidden]{display:none!important}
  #travel[hidden],#bag[hidden],#skillWorkbench[hidden]{display:none!important}
  #economy-panel,#town-dialogue{z-index:6}
@@ -120,11 +124,11 @@ export function mountRegionHud({townData,regionTerrain,presentation,host,assets,
   map.target=product||!c?(destination?{x,z}:null):!destination&&c[10]?null:{x,z};
   map.update({pos:{x:p[0],z:p[2]},yaw},performance.now());
   const time=Math.floor(presentation.hour*60);
-  el('miniMapTime').textContent=[Math.floor(time/60),time%60].map(n=>String(n).padStart(2,'0')).join(':');
+  const clock=[Math.floor(time/60),time%60].map(n=>String(n).padStart(2,'0')).join(':');put(el('miniMapTime'),'textContent',clock);
   if(product){
    el('hudRail').classList.toggle('hud-rail--perf',!!destination);
-   el('clock').textContent=el('miniMapTime').textContent;
-   el('goal').textContent=destination?destination.name+' · '+Math.round(distance)+'m':'';
+   put(el('clock'),'textContent',clock);
+   put(el('goal'),'textContent',destination?destination.name+' · '+Math.round(distance)+'m':'');
   }else{
   guide.firstElementChild.style.transform='rotate('+(Math.atan2(dx,-dz)+yaw)+'rad)';
   guide.firstElementChild.style.display=map.target?'inline-block':'none';
@@ -137,8 +141,8 @@ export function mountRegionHud({townData,regionTerrain,presentation,host,assets,
    cells.forEach((cell,i)=>cell.style.setProperty('--f',Math.max(0,Math.min(100,c[0]*10-i*100))+'%'));
   }
   const action=c?.[13]?collect:!gatherButton.disabled?()=>gatherButton.click():!interaction.disabled?()=>interaction.click():null;
-  context.hidden=!action||product&&(!el('bag').hidden||!el('speech').hidden||!el('travel').hidden||!el('skillWorkbench').hidden);context.onclick=action;
-  if(action)context.textContent='E  '+(c?.[13]?'유골 조각 줍기':!gatherButton.disabled?'채집':interaction.textContent.replace('Interact · ','대화 · '));
+  put(context,'hidden',!!(!action||product&&(!el('bag').hidden||!el('speech').hidden||!el('travel').hidden||!el('skillWorkbench').hidden)));context.onclick=action;
+  if(action)put(context,'textContent','E  '+(c?.[13]?'유골 조각 줍기':!gatherButton.disabled?'채집':interaction.textContent.replace('Interact · ','대화 · ')));
   if(c?.[10]&&!looted)notice('유골 조각 × '+c?.[10]+' 획득');
   looted=!!c?.[10];
   if(message!==last){

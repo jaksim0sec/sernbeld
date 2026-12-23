@@ -46,7 +46,7 @@ export async function openOuterTerrain(T,scene,material,content,meta,checked,cam
  const root=new T.Group();root.name='registered-procedural-outer-ring';scene.add(root);
  const near=new Map();let far=null,key='',loads=0,evictions=0,draws=0,nearDraws=0,nearSubmittedTriangles=0,triangles=0;
  function geometry(t,n){const a=meshData(t,data.subarray(t.offset,t.normalOffset),n),g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(a.positions,3));g.setIndex(new T.BufferAttribute(a.indices,1));g.computeVertexNormals();const ns=g.attributes.normal.array;for(let i=0;i<a.edges.length;i++)for(let c=0;c<3;c++)ns[a.edges[i]*3+c]=data[t.normalOffset+i*3+c];g.computeBoundingSphere();return g;}
- function mark(g,name,parent=root){const mesh=new T.Mesh(g,material);mesh.name=name;mesh.receiveShadow=true;mesh.matrixAutoUpdate=false;mesh.onBeforeRender=(_r,_s,c)=>{if(c===camera){draws++;if(name.startsWith('outer:')){nearDraws++;nearSubmittedTriangles+=g.index.count/3;}}};parent.add(mesh);return mesh;}
+ function mark(g,name,parent=root){const mesh=new T.Mesh(g,material);mesh.name=name;mesh.receiveShadow=true;mesh.matrixAutoUpdate=false;mesh.renderOrder=3;mesh.onBeforeRender=(_r,_s,c)=>{if(c===camera){draws++;if(name.startsWith('outer:')){nearDraws++;nearSubmittedTriangles+=g.index.count/3;}}};parent.add(mesh);return mesh;}
  function detail(t){
   const g=geometry(t,t.detail),name='outer:'+t.id,total=g.index.count/3;
   let result;

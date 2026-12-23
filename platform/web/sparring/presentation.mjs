@@ -19,9 +19,9 @@ export function thrustPose(s,w,hand='right'){
 // intercept stops a drawn projectile where the authority would stop it. touch
 // tells when a thrown body strikes the ground, how fast and where.
 export function createCombatView(T,actor,plantFoot,camera,floor,{intercept=()=>null,touch=()=>{}}={}){
- let gear,key,cast,reaction,stance,previous,clock=0,ready=0,shake=1,aloft=0,tail=null,tumble=null,rig=null,flung,arch=0;
+ let gear,key,cast,reaction,stance,previous,clock=0,ready=0,shake=1,aloft=0,tail=null,tumble=null,rig=null,flung,arch=0,stride=0,at=null;
  const plane={y:0,x:0,z:0,dx:0,dz:0},under=(x,z)=>plane.y+(x-plane.x)*plane.dx+(z-plane.z)*plane.dz;
- function clear(){gear?.dispose();gear=cast=reaction=stance=key=previous=tail=tumble=null;flung=undefined;ready=0;}
+ function clear(){gear?.dispose();gear=cast=reaction=stance=key=previous=tail=tumble=null;flung=undefined;ready=0;if(actor.face&&actor.face.expression!=='기본')actor.face.express('기본');}
  // Off the ground the legs gather under the body instead of standing on air.
  const back=new T.Vector3();
  function solveFoot(a,side,target,...rest){
@@ -30,6 +30,11 @@ export function createCombatView(T,actor,plantFoot,camera,floor,{intercept=()=>n
    target.addScaledVector(back,aloft*(side==='left'?.2:.06));target.y+=aloft*(side==='left'?.26:.12);
   }
   return plantFoot(a,side,target,...rest);
+ }
+ // The guard is authored on a flat floor.
+ function level(a,side,target,...rest){
+  const y=actor.group.position.y,h=floor(target.x,target.z,y);if(Number.isFinite(h)&&Math.abs(h-y)<.4)target.y+=h-y;
+  return solveFoot(a,side,target,...rest);
  }
  // A thrown body flies by its own momentum, then gathers itself and rises with
  // the authored motion from wherever and however it came to lie.
@@ -55,6 +60,12 @@ export function createCombatView(T,actor,plantFoot,camera,floor,{intercept=()=>n
   g.rotation.y=reaction.lie+Math.atan2(Math.sin(to),Math.cos(to))*u*u*(3-2*u);
   poseCombatReaction(T,actor,reaction,solveFoot,{groundSurface:floor});
  }
+ // What the fight does to the face. Small and readable, never theatrical.
+ function feel(s,guard){
+  const face=actor.face;if(!face)return;
+  const mood=s.hp<=0?'기절':s.stage>=3?(s.lift>0||s.age<.5?'놀람':'슬픔'):s.stage?'당황':s.surge>0?'뿌듯':s.id?(s.act===2||s.paid>0||s.tempo===2?'외침':'화남'):s.answer>0?'뿌듯':guard?'의심':'기본';
+  if(face.expression!==mood)face.express(mood);
+ }
  function draw(s,dt,w,{actual=null,walking=false,guard=false,rest=!actual}={}){
   const g=actor.group,move=byKey[s.id],record=move?.record;
   const identity=actual??w;
@@ -69,11 +80,14 @@ export function createCombatView(T,actor,plantFoot,camera,floor,{intercept=()=>n
   aloft=Math.min(1,(s.lift||0)*2);
   if(s.lift>0){g.position.y+=s.lift;g.updateMatrixWorld(true);}
   ready+=((guard&&!s.stage?1:0)-ready)*(1-Math.exp(-8*dt));
+  if(at&&dt>0){const v=Math.hypot(g.position.x-at[0],g.position.z-at[1])/dt;stride+=((v>.25?1:0)-stride)*(1-Math.exp(-12*dt));}
+  at=[g.position.x,g.position.z];
   if(rest&&!thrustPose(s,w)&&!s.stage)applyGestureTargets(T,actor,stance.sample(clock),stance.record,solveFoot,{upperBodyOnly:walking});
   else if(ready>.02&&!record&&!thrustPose(s,w)&&!s.stage){
    // Keep the live gait underneath the authored weapon guard.
    const gait=captureGesturePose(actor);
-   applyGestureTargets(T,actor,stance.sample(clock),stance.record,solveFoot,{locomotion:.93});
+   // Standing, the whole authored guard shows; on the move only its arms.
+   applyGestureTargets(T,actor,stance.sample(clock),stance.record,level,{locomotion:.93*stride});
    blendGesturePose(actor,gait,1-ready);
   }
   const start=record&&(!cast||cast.record!==record||s.time<cast.elapsed||cast.remaining!==s.remaining);
@@ -121,7 +135,7 @@ export function createCombatView(T,actor,plantFoot,camera,floor,{intercept=()=>n
    poseCombatReaction(T,actor,reaction,solveFoot,{groundSurface:floor});
    }
   }else reaction=tumble=null;
-  flung=s.flung;
+  flung=s.flung;feel(s,guard);
   previous=captureGesturePose(actor);
   // The struck body trembles while contact is frozen. Drawn root only.
   if(s.hold>0&&s.stage){

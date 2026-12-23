@@ -209,10 +209,10 @@ main은 비교 기준이며 원본 자산과 규칙의 출처를 구분한다. �
 - 후속 변경 비용은 구조 개편 diff와 분리해 원본 입력 / 공용 규칙 / 저장 / Web / Android / 생성물·시험별로 적는다. 파일 수를 줄이기 위해 한 파일에 책임을 몰아넣지 않는다.
 - 인계는 아래 다섯 줄이면 된다. 기존 필수 기록 형식은 유지한다.
 
-> 기준 SHA와 현재 결과 조건  
-> 실제 제품에서 전보다 가능해진 행동  
-> 사라진 중복 또는 의존과 남은 수동 변경 위치  
-> 검증한 실행물과 실패·미실행·사용자 확인 범위  
+> 기준 SHA와 현재 결과 조건
+> 실제 제품에서 전보다 가능해진 행동
+> 사라진 중복 또는 의존과 남은 수동 변경 위치
+> 검증한 실행물과 실패·미실행·사용자 확인 범위
 > 다음 첫 미충족 조건과 그 증거가 있는 코드 위치
 
 #### 근거 위치
@@ -248,6 +248,11 @@ main은 비교 기준이며 원본 자산과 규칙의 출처를 구분한다. �
   - *Picture.* `view.mjs` widens for several opponents, frames between them and tightens on finishers. `render/flourish.mjs` draws the gold-to-orange state, clashes and dust in at most three draw calls. Basic swings show only a faint wake.
   - *Opponents.* Two light followers join the outskirts pair; the warden (poise 1) no longer flinches at light blows, so it has to be dodged or thrown back. The menu adds practice against three at once.
   - Deferred by the user: effects from the order of techniques.
+- **Shared body** (2026-12-23, user instruction). All characters use the supplied shared body; the contract is in [CHARACTER_RIG](../../contracts/CHARACTER_RIG.md). Body-dependent values affected: male joint positions, therefore male IK reach, grip and sole offsets, all derived from the loaded source rather than constants. The web host connects the living face: combat states choose an expression in `sparring/presentation.mjs`, opponents and the player look at each other in `sparring/world.mjs`, and residents look, smile and talk in `preview.mjs`. Two faces are updated per frame, the longest waiting first, within 13 m. After user review (2026-12-23): residents stand, fold their arms, clasp their hands and gesture with the authored motions and turn to whom they speak with; the head follows the gaze; walking and running keep the eyes ahead and the arms beside the body; a standing guard shows its whole authored stance; a wink closes in the middle of the eye. The player wears the registered reference hair (HAIR-11260710), chosen with its colour at the top of the menu and stored per profile (`platform/web/player-look.mjs`); residents and opponents have no hair yet. `tools/character-files.mjs` lists what a web build ships; the old male body and clothes are no longer downloaded. Check: `tests/shared-body.mjs`. Open: Android draws the new shape with a still face, and device frame rate is unmeasured.
+- **Clothing direction** (2026-12-23, user direction). The setting is a fantasy modern Korea: Western tailoring worn together with Korean dress, modern at first sight and traditional in its details. The first outfit is the police officer's daily uniform from the user's sheet (`officer-v1`): men in tunic and trousers, women in tunic and long skirt. Guards wear it, and the player can choose it in the menu, stored per profile. After user review (2026-12-23) it was tailored again from the correction brief: inky navy leads, leather is near black, red and brass stay small, and nothing dark is drawn to stand for a fold. Judge proportions through the follow camera (52°, 3.1 m, 23° down), which enlarges the head and shortens the legs. Avoid wide sashes, hakama pleats, knot buttons and mandarin collars, which read as Japanese or Chinese. Open: the sheet's cape, overcoat and summer dress; civilian clothes; Android.
+- **Camera taste** (2026-12-23, user request). `platform/web/camera-taste.mjs` lets the player shift the follow camera a little from the menu: angle, field of view, distance and height, stored per profile. The authored frame and combat framing stay the base; aiming measures from the chosen resting angle.
 - **Save.** Combat state version 6 is an exact snapshot with bounded size. Earlier states keep their techniques and restart combat rested.
 
 Build order is unchanged: authority_preview, `bash platform/web/sparring/build.sh`, then the product packers. `tests/shared-runtime/sparring.mjs` covers rules, timing, opponents and snapshots. Open: the original 20% silver loss on defeat, loot, combat HUD redesign, Android presentation and device frame rate.
+- 2026-12-23, user direction: Korean Empire. Red moves from piping to surfaces in two places: cap band and crown piping, and shoulder boards (brass edge, plum blossom). The waist keeps its plain leather belt; a red sash was tried and turned down. Cloth is near black. Under the uniform cap, hair close to the head is pressed inside the band (`uHatRing`); tied hair hangs free.
+- 2026-12-23, owner's values from the proportion editor: women 1.76 m, nape 1.03, trap .13; men nape 1.14, neck 1.1, trap .66, shoulder 1, torso .93, waist .85, hip .77, sline 1.2, face mouthZ -.04. Uniform and shared clothes refitted to them.

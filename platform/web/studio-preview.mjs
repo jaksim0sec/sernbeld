@@ -5,6 +5,8 @@ import {loadStudioSource,loadStudioLod} from './src/entities/character/studio-so
 import {createStudioGeometry} from './src/entities/character/studio-geometry.js';
 import {createStudioModel} from './src/entities/character/studio-model.js';
 import {normalizeStudioCharacter} from './src/entities/character/appearance.js';
+import {createStandingPose} from './src/entities/character/standing-pose.js';
+import {prepareUniform,wearUniform} from './src/entities/character/clothing/registry.js';
 import {traversalBase,mantleVisualY} from './traversal-pose.mjs';
 import {createSourcePose} from './source-pose.mjs';
 import {animatePlayer,poseSurfaceHand,fitSurfaceHandReach,mountWeapon,armTargets,poseGrip} from './src/entities/character/avatar-motion.js';
@@ -75,10 +77,11 @@ async function openPlayerEquipment(T,actor,host,{Loader,checked}){
  };
 }
 let geometryFactory;
-export async function openStudioPreview(T,scene,host,{profile,scale=1,resident=false,reachTrial=true,equipment=null}={}){
+export async function openStudioPreview(T,scene,host,{profile,scale=1,resident=false,reachTrial=true,equipment=null,seed=0,uniform=null}={}){
  if(!geometryFactory)geometryFactory=Promise.all([loadStudioSource(),loadStudioLod()]).then(([source,lod])=>{if(lod)source.lod=lod;return createStudioGeometry(source);});
  const actor=createStudioModel(T,await geometryFactory,profile??normalizeStudioCharacter(),{clothing:true,scale});
  if(actor.bones.length!==47||!actor.clothing.getEquipped('top')||!actor.clothing.getEquipped('pants')){actor.dispose();throw Error('Original clothed Studio rig unavailable');}
+ if(uniform){try{await prepareUniform(uniform);wearUniform(actor,uniform);}catch(error){console.warn('Uniform unavailable',error);}}
  actor.setLOD(resident?2:1);scene.add(actor.group);
  actor.group.updateMatrixWorld(true);
  const equipped=equipment?await openPlayerEquipment(T,actor,host,equipment):null;
@@ -100,8 +103,9 @@ export async function openStudioPreview(T,scene,host,{profile,scale=1,resident=f
    const orient=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(new T.Vector3().crossVectors(h.normal,fingers).normalize(),h.normal,fingers));foot.quaternion.slerp(foot.parent.getWorldQuaternion(new T.Quaternion()).invert().multiply(orient),h.weight);foot.updateWorldMatrix(false,true);}
  }
  const player={pos:new T.Vector3(),vel:{x:0,y:0,z:0},onGround:true,swimming:false,pitch:0,yaw:0,keyboardSteering:false,slide:null,stepRise:0};
- const sourcePose=createSourcePose(T,actor,host,player,{reachTrial});let diagnostics={};
- return {actor,equipped,solveFoot:sourcePose.solveFoot,get contactCount(){return contactCount;},get diagnostics(){return diagnostics;},reset(){previous=null;sourcePose.reset();equipped?.sync();},update(state,dt,swing=null,face=null,previousSim=null,alpha=1){
+ const sourcePose=createSourcePose(T,actor,host,player,{reachTrial});let diagnostics={},speaking=false;
+ const standing=createStandingPose(T,actor,sourcePose.solveFoot,resident?{seed}:{habit:['claude.life.idle','claude.life.idle']});
+ return {actor,equipped,solveFoot:sourcePose.solveFoot,standing,speak(on){speaking=on;},get contactCount(){return contactCount;},get diagnostics(){return diagnostics;},reset(){previous=null;sourcePose.reset();equipped?.sync();},update(state,dt,swing=null,face=null,previousSim=null,alpha=1){
    contactCount=0;
    const speed=Math.hypot(state[5],state[7]);dt=Math.max(0,Math.min(.05,dt));
    if(speed>.12){const target=Math.atan2(state[5],state[7]);yaw+=Math.atan2(Math.sin(target-yaw),Math.cos(target-yaw))*(1-Math.exp(-12*dt));}
@@ -109,7 +113,11 @@ export async function openStudioPreview(T,scene,host,{profile,scale=1,resident=f
    player.vel.x=state[5];player.vel.y=state[6];player.vel.z=state[7];player.onGround=!!state[8];player.swimming=!!state[10];
    player.yaw=yaw-Math.PI;player.slide=state[11]?{ux:0,uz:0,k:0}:null;
    player.stepRise=previous&&player.onGround?Math.max(0,state[1]-previous[1]):0;
-   const animate=gaitSpeed=>animatePlayer(actor,dt,state[3]/60,player,swing,equipped?.flags()??{}, {runSpeed:7.5,gaitSpeed});
+   const animate=gaitSpeed=>{
+    const motion=animatePlayer(actor,dt,state[3]/60,player,swing,equipped?.flags()??{}, {runSpeed:7.5,gaitSpeed});
+    standing.update(dt,!swing&&!!state[8]&&!state[10]&&!state[11]&&!state[12]&&speed<.15&&gaitSpeed<.3,speaking);
+    return motion;
+   };
    // Legacy action rows remain readable; new surface actions use the
    // original full pose and real support queries, not the old flat proxy.
    if(!resident&&(!state[12]||host.poseAction())){

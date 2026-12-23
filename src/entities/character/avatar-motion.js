@@ -11,7 +11,7 @@ export {SCHOOLYARD_CLIPS,sampleSchoolyardClip} from './schoolyard-motion.js';
 import {createSchoolyardMotion} from './schoolyard-motion.js';
 export function animatePlayer(actor,dt,t,player,swingPose,equip,{first=false,runSpeed=5,turnRate=null,turnStep=0,gazeYaw=0,gaitSpeed=Math.hypot(player.vel.x,player.vel.z)}={}){
  // A cylindrical handle needs a partially curled grasp, not the full bare fist.
- const fist=side=>equip?.[side] ? .82 : (swingPose&&(swingPose.side===1)===(side==='right')&&swingPose.weight>.05) ? 1 : first ? .35 : .15;
+ const fist=side=>equip?.[side] ? .82 : (swingPose&&(swingPose.side===1)===(side==='right')&&swingPose.weight>.05) ? 1 : first ? .35 : .26+.4*clamp((gaitSpeed-2)/4,0,1);
  const heading=player.facingYaw??player.yaw;
  const backpedal=player.keyboardSteering&&!player.swimming&&!player.slide&&
   player.vel.x*Math.sin(heading)+player.vel.z*Math.cos(heading)>.08;

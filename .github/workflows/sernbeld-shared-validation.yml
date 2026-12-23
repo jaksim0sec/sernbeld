@@ -195,6 +195,8 @@ jobs:
       - run: node tests/shared-runtime/catalog-session.mjs
       - run: bash platform/web/sparring/build.sh
       - run: node tests/shared-runtime/sparring.mjs
+      - run: node tests/shared-body.mjs && node tests/camera-taste.mjs && node tests/graphics-pace.mjs
+      - run: node tools/fit-shared-garments.mjs --check
       - run: node tests/shared-runtime/render-source-drift.mjs
       - run: node native/shared-runtime/slice/generate.mjs
       - run: node tests/shared-runtime/legacy-locomotion.mjs

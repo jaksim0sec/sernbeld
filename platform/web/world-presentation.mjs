@@ -2,9 +2,27 @@ import {environment} from './render/environment.mjs';
 import {applyMeadow,createMotes,createMeadowGrade,createPavingMask} from './render/meadow.mjs';
 // Reuse the source environment shaders verbatim on the registered C++ world.
 // No new physics, independently advancing clock, or change to the approved lab.
+import {createGrass,grassGround,windTexture} from './render/grass.mjs';
+import {createShadowCache} from './render/shadow-cache.mjs';
 import {openOuterTerrain,clipFar} from './outer-terrain.mjs';
 import {createTownLightPool} from './src/world/town-v14.js';
 import {PAINTERLY_GLSL,PAINTERLY_WATER_GLSL,PAINTERLY_PROFILES,createPainterlyEnvironment} from './src/render/materials/painterly-standard.js';
+// Phones: a soft shadow edge from four looks at the map instead of sixteen, on
+// every lit pixel of every material.
+export function lightShadowFilter(T){
+ const c=T.ShaderChunk,head='#elif defined( SHADOWMAP_TYPE_PCF_SOFT )',a=c.shadowmap_pars_fragment.indexOf(head),b=c.shadowmap_pars_fragment.indexOf('#elif defined( SHADOWMAP_TYPE_VSM )');
+ if(a<0||b<a)return;
+ c.shadowmap_pars_fragment=c.shadowmap_pars_fragment.slice(0,a)+head+`
+			vec2 texelSize = vec2( 1.0 ) / shadowMapSize;
+			vec2 uv = shadowCoord.xy * shadowMapSize - 0.5;
+			vec2 f = fract( uv );
+			uv = ( uv - f + 0.5 ) * texelSize;
+			f = f * f * ( 3.0 - 2.0 * f );
+			shadow = mix(
+				mix( texture2DCompare( shadowMap, uv, shadowCoord.z ), texture2DCompare( shadowMap, uv + vec2( texelSize.x, 0.0 ), shadowCoord.z ), f.x ),
+				mix( texture2DCompare( shadowMap, uv + vec2( 0.0, texelSize.y ), shadowCoord.z ), texture2DCompare( shadowMap, uv + texelSize, shadowCoord.z ), f.x ), f.y );
+		`+c.shadowmap_pars_fragment.slice(b);
+}
 export async function openWorldPresentation(T,scene,renderer,camera,model,host,content,checked,sun,hemisphere,splitOuter=true){
  const base=new URL('../world-presentation/',content);
  const [meta,world]=await Promise.all([
@@ -19,6 +37,7 @@ export async function openWorldPresentation(T,scene,renderer,camera,model,host,c
   if(hash!==expected.sha256)throw Error('World presentation texture digest '+file);
   return data;
  };
+ if(matchMedia('(pointer:coarse)').matches)lightShadowFilter(T);
  const [hb,mb,bb]=await Promise.all(['height.u16','mask.rgba','bake.rgba'].map(bytes));
  const {gridN,bakeN}=meta;
  if(hb.byteLength!==gridN*gridN*2||mb.byteLength!==gridN*gridN*4||bb.byteLength!==bakeN*bakeN*4)throw Error('Invalid source texture dimensions');
@@ -33,7 +52,7 @@ export async function openWorldPresentation(T,scene,renderer,camera,model,host,c
  shared.uHeight.value=texture(new Uint16Array(hb),gridN,T.RedFormat,T.HalfFloatType);shared.uHeight.value.unpackAlignment=2;
  shared.uMask.value=texture(new Uint8Array(mb),gridN,T.RGBAFormat,T.UnsignedByteType);
  shared.uBake.value=texture(new Uint8Array(bb),bakeN,T.RGBAFormat,T.UnsignedByteType);
- shared.uNoise.value=api.makeNoiseTexture();shared.uNatureNoise.value=api.makeNatureNoiseTexture();shared.uStroke.value=api.makeStrokeTexture();
+ shared.uNoise.value=api.makeNoiseTexture();shared.uNatureNoise.value=api.makeNatureNoiseTexture();shared.uWind.value=windTexture(T);shared.uStroke.value=api.makeStrokeTexture();
  const aniso=Math.min(4,renderer.capabilities.getMaxAnisotropy());
  for(const k of ['uNoise','uNatureNoise','uStroke'])shared[k].value.anisotropy=aniso;
  shared.uSunDir.value.fromArray(meta.sun).normalize();
@@ -46,7 +65,10 @@ export async function openWorldPresentation(T,scene,renderer,camera,model,host,c
  // Only terrain registered in the current authority tile is drawn. Stairs
  // belong to existing physical geometry; never clip a render-only passage.
  const terrainMaterial=api.makeTerrainMaterial({clipStairs:false});
- terrain.material=terrainMaterial;terrain.receiveShadow=true;terrain.castShadow=false;
+ // The ground is the dearest thing to shade, so it is drawn after whatever stands
+ // on it, and the far ground after that. Only near ground has paving to give way to.
+ const outerMaterial=api.makeTerrainMaterial({clipStairs:false,paved:false});
+ terrain.material=terrainMaterial;terrain.renderOrder=2;terrain.receiveShadow=true;terrain.castShadow=false;
  const sky=api.makeSky();sky.scale.setScalar(camera.far*.7/1e4);scene.add(sky);
  const ocean=api.makeOcean();
  const [x,z]=world.origin.map(v=>v/1000),nx=world.nx??world.size,nz=world.nz??world.size,cell=world.cell/1000;
@@ -62,10 +84,10 @@ export async function openWorldPresentation(T,scene,renderer,camera,model,host,c
   const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pos,3));g.setAttribute('normal',new T.BufferAttribute(normal,3));const drawIndices=world.version>=14?clipFar(pos,idx,world.outer.render.extent):idx;
    if(world.version>=14&&drawIndices.length/3!==world.outer.render.farTriangles)throw Error('Outer far cut registration');
    g.setIndex(new T.BufferAttribute(drawIndices,1));g.computeBoundingSphere();
-  farRing=new T.Mesh(g,terrainMaterial);farRing.name='original-far-ring';farRing.matrixAutoUpdate=false;scene.add(farRing);farTriangles=drawIndices.length/3;
+  farRing=new T.Mesh(g,outerMaterial);farRing.renderOrder=4;farRing.name='original-far-ring';farRing.matrixAutoUpdate=false;scene.add(farRing);farTriangles=drawIndices.length/3;
   ocean.scale.set(40000,1,40000);ocean.position.set(0,meta.config.seaLevel,0);
  }
- if(world.version>=14)outer=await openOuterTerrain(T,scene,terrainMaterial,content,world,checked,camera,splitOuter);
+ if(world.version>=14)outer=await openOuterTerrain(T,scene,outerMaterial,content,world,checked,camera,splitOuter);
  const rivers=world.riverPaths?.length?api.makeRivers():null;if(rivers)scene.add(rivers);
  let riverMeshCount=0;rivers?.traverse(o=>{if(o.isMesh)riverMeshCount++;});
  // Original instance/LOD classes, textures, grass coverage and materials.
@@ -75,7 +97,7 @@ export async function openWorldPresentation(T,scene,renderer,camera,model,host,c
  if(nature){
   natureGroup=new T.Group();natureGroup.name='source-region-vegetation';scene.add(natureGroup);
   leaf=api.makeLeafAtlas();forest=new api.Forest(natureGroup,renderer,nature.trees,leaf);
-  rocks=new api.Rocks(natureGroup,nature.rocks);grass=new api.Grass(natureGroup,nature.fields);
+  rocks=new api.Rocks(natureGroup,nature.rocks);grass=createGrass(T,natureGroup,shared,api.glsl,grassGround({height:shared.uHeight.value.image.data,mask:shared.uMask.value.image.data,noise:shared.uNatureNoise.value.image.data,gridN,cell:meta.config.cell,half:meta.config.half,fields:nature.fields}),api.GRAPHICS[api.phone?'medium':'high'],api.phone);
   if(nature.greatTree){landmark=api.buildGreatTree(nature.greatTree,leaf);natureGroup.add(landmark);}
  }
  // Recreate original source shapes and exact stonework shader; combine by
@@ -124,10 +146,10 @@ export async function openWorldPresentation(T,scene,renderer,camera,model,host,c
 
  renderer.toneMapping=T.NoToneMapping;renderer.shadowMap.enabled=true;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.type=T.PCFSoftShadowMap;
  const mobile=matchMedia('(pointer:coarse)').matches||Math.min(innerWidth,innerHeight)<600;
- const E=mobile?74:100,baseShadowSize=mobile?1024:2048;
+ const E=mobile?64:100,RECENTRE=mobile?10:16,baseShadowSize=mobile?1024:2048;
  sun.castShadow=true;sun.shadow.mapSize.setScalar(baseShadowSize);
  const sc=sun.shadow.camera;Object.assign(sc,{left:-E,right:E,top:E,bottom:-E,near:1,far:1050});sc.updateProjectionMatrix();
- sun.shadow.bias=-22e-5;sun.shadow.normalBias=mobile?.26:.16;scene.add(sun.target);
+ sun.shadow.bias=-22e-5;sun.shadow.normalBias=mobile?.26:.16;scene.add(sun.target);const shadows=createShadowCache(renderer,scene,sun);
  const motes=createMotes(T,shared),grade=createMeadowGrade(T,renderer),paving=createPavingMask(T,renderer,scene,shared);scene.add(motes.points);
  // Standard materials (town, props, equipment) fade into the same haze; the
  // colour is mixed after conversion, so it is stored as displayed.
@@ -137,12 +159,12 @@ export async function openWorldPresentation(T,scene,renderer,camera,model,host,c
  const dir=new T.Vector3(0,1,0),right=new T.Vector3(),up=new T.Vector3(),center=new T.Vector3(),key=new T.Vector3();
  // Shadows follow the light in small steps and never stretch past 3.2 times the height.
  const aimLight=v=>{key.fromArray(v);const flat=Math.hypot(key.x,key.z);key.y=Math.max(key.y,.28,flat/3.2);key.normalize();if(key.dot(dir)>.9992)return false;dir.copy(key);right.crossVectors(camera.up,dir).normalize();up.crossVectors(dir,right).normalize();return true;};
- const clock=new api.GameClock(1,8);let lastShadow=-Infinity,lastTick=-1,lastChunk=-1,dirty=true;
+ const clock=new api.GameClock(1,8);let lastShadow=-Infinity,lastTick=-1,lastChunk=-1,dirty=true,lastStep=-Infinity,at=[Infinity,Infinity];
  // Match the selected source graphics profile, not just its terrain/DPR.
  // No geometry/material/collision replacement. Keep the existing bounded
  // shadow refresh cadence; the original medium map is half-size per axis.
  function applyGraphics(q){
-  forest?.setQuality(q);grass?.setQuality(q);rocks?.setQuality(q);
+  forest?.setQuality(q);grass?.setQuality(q);rocks?.setQuality(q);grade.lean(q.grass<.85);
   const size=Math.max(256,Math.round(baseShadowSize*q.shadowScale));
   if(sun.shadow.mapSize.x!==size){sun.shadow.map?.dispose();sun.shadow.map=null;sun.shadow.mapSize.setScalar(size);}
   dirty=true;
@@ -176,24 +198,26 @@ export async function openWorldPresentation(T,scene,renderer,camera,model,host,c
   const water=(world.version===13||world.version>=14)?host.water(camera.position.x,camera.position.z):meta.config.seaLevel;
   shared.uUnderwaterSurface.value=water!==null&&camera.position.y<water?water:-1e6;
   if(tick<lastTick||chunkCount!==lastChunk)dirty=true;
-  if(dirty||tick-lastShadow>=15){
-   center.set(p[0]-Math.sin(yaw)*E*.55,p[1],p[2]-Math.cos(yaw)*E*.55);
+  if(Math.hypot(p[0]-at[0],p[2]-at[1])>RECENTRE)dirty=true;
+  // Now and then all of it anyway: trees change shape with distance, doors open.
+  if(dirty||tick-lastShadow>=600){
+   at=[p[0],p[2]];center.set(p[0],p[1],p[2]);
    const texel=2*E/sun.shadow.mapSize.x;
    const a=Math.round(center.dot(right)/texel)*texel,b=Math.round(center.dot(up)/texel)*texel,c=center.dot(dir);
    sun.target.position.copy(right).multiplyScalar(a).addScaledVector(up,b).addScaledVector(dir,c);
    sun.position.copy(sun.target.position).addScaledVector(dir,700);sun.target.updateMatrixWorld();
-   renderer.shadowMap.needsUpdate=true;lastShadow=tick;dirty=false;
-  }
+   shadows.refresh();lastShadow=lastStep=tick;dirty=false;
+  }else if(tick-lastStep>=4){shadows.move();lastStep=tick;}
   lastChunk=chunkCount;lastTick=tick;
  }
- return {finish(){if(palette)grade.render(shared.uTime.value);},mapMask:shared.uMask.value.image.data,mark,update,attachTown,outer,applyGraphics,get shadowResolution(){return sun.shadow.mapSize.x;},get treeRange(){return forest?.nearRange??0;},get rockRange(){return rocks?.range??0;},graphics(key){return api.GRAPHICS[api.graphicsKey(key)];},createAdaptiveDpr:api.createAdaptiveDpr,createCoarseNode(h){api.setNodeHeights(Float64Array.from(h,v=>v/1000));return (size,x,z)=>{const g=api.buildNodeGeometry(size,x,z);g.setIndex(g.index.clone());return g;};},get underwaterSurface(){return shared.uUnderwaterSurface.value;},get farTriangles(){return farTriangles;},get lights(){return slots.filter(l=>l.intensity>0).length;},get lightSources(){return candidates.length;},get hour(){return clock.hour;},get day(){return shared.uDay.value;},get textures(){return 6;},get riverMeshes(){return riverMeshCount;},get treeCount(){return nature?.trees.length??0;},get nearTrees(){return forest?.nearCount??0;},get rockCount(){return nature?.rocks.length??0;},get highlandParts(){return highland?.parts.length??0;},get highlandMeshes(){return highlandMeshes;},get highlandDraws(){return highlandDraws;},get highlandMaterials(){return highlandMaterials?Object.keys(highlandMaterials).length:0;},get grassBatches(){return grass?.meshes.filter(m=>m.visible).length??0;},dispose(){
-  motes.dispose();grade.dispose();paving.dispose();scene.fog=null;
-  outer?.dispose();terrain.material=oldTerrainMaterial;terrainMaterial.dispose();sky.removeFromParent();sky.geometry.dispose();sky.material.dispose();
+ return {finish(){if(palette)grade.render(shared.uTime.value);},mapMask:shared.uMask.value.image.data,mark,update,attachTown,outer,applyGraphics,get shadowResolution(){return sun.shadow.mapSize.x;},get treeRange(){return forest?.nearRange??0;},get rockRange(){return rocks?.range??0;},graphics(key){return api.GRAPHICS[api.graphicsKey(key)];},phone:api.phone,createCoarseNode(h){api.setNodeHeights(Float64Array.from(h,v=>v/1000));return (size,x,z)=>{const g=api.buildNodeGeometry(size,x,z);g.setIndex(g.index.clone());return g;};},get underwaterSurface(){return shared.uUnderwaterSurface.value;},get farTriangles(){return farTriangles;},get lights(){return slots.filter(l=>l.intensity>0).length;},get lightSources(){return candidates.length;},get hour(){return clock.hour;},get day(){return shared.uDay.value;},get textures(){return 6;},get riverMeshes(){return riverMeshCount;},get treeCount(){return nature?.trees.length??0;},get nearTrees(){return forest?.nearCount??0;},get rockCount(){return nature?.rocks.length??0;},get highlandParts(){return highland?.parts.length??0;},get highlandMeshes(){return highlandMeshes;},get highlandDraws(){return highlandDraws;},get highlandMaterials(){return highlandMaterials?Object.keys(highlandMaterials).length:0;},get grassBatches(){return grass?.batches??0;},dispose(){
+  motes.dispose();shadows.dispose();grade.dispose();paving.dispose();scene.fog=null;
+  outer?.dispose();terrain.material=oldTerrainMaterial;terrainMaterial.dispose();outerMaterial.dispose();sky.removeFromParent();sky.geometry.dispose();sky.material.dispose();
   ocean.removeFromParent();ocean.geometry.dispose();ocean.material.dispose();if(farRing){farRing.removeFromParent();farRing.geometry.dispose();}
   if(rivers){const materials=new Set(),textures=new Set();rivers.traverse(o=>{o.geometry?.dispose();if(o.material){materials.add(o.material);if(o.material.map)textures.add(o.material.map);}});for(const m of materials)m.dispose();for(const t of textures)t.dispose();rivers.removeFromParent();}
   if(highlandRoot){highlandRoot.traverse(o=>{o.geometry?.dispose();});for(const m of Object.values(highlandMaterials))m.dispose();highlandRoot.removeFromParent();}
   if(natureGroup){const gs=new Set(),ms=new Set();natureGroup.traverse(o=>{if(o.geometry)gs.add(o.geometry);if(o.material)ms.add(o.material);if(o.customDepthMaterial)ms.add(o.customDepthMaterial);});for(const g of gs)g.dispose();for(const m of ms)m.dispose();leaf?.dispose();forest?.bake.alb.dispose();forest?.bake.nrm.dispose();natureGroup.removeFromParent();}
-  for(const k of ['uHeight','uMask','uBake','uNoise','uNatureNoise','uStroke'])shared[k].value.dispose();
+  for(const k of ['uHeight','uMask','uBake','uNoise','uNatureNoise','uWind','uStroke'])shared[k].value.dispose();
   for(const l of slots)l.removeFromParent();lightPool.reset();sun.shadow.map?.dispose();
  }};
 }

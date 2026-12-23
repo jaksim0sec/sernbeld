@@ -1,14 +1,17 @@
-// Read-only canonical studio-v1 extraction. No alternate skeleton or edited source.
+// The rig the game draws: studio-v1 topology, weights and 47 bones with the shape
+// of the shared body. Read-only extraction, no alternate skeleton.
 import assert from 'node:assert/strict';
 import {readFileSync,mkdirSync,writeFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {createHash} from 'node:crypto';
+import {applySharedBody,decodeSharedBody} from '../../src/entities/character/shared-body.js';
 const root=new URL('../../',import.meta.url),out=new URL('native/shared-runtime/build/authority-rig/',root);
 mkdirSync(out,{recursive:true});
 const raw=readFileSync(new URL('assets/models/characters/studio-v1.json.gz',root));
-const source=JSON.parse(gunzipSync(raw)),sha=createHash('sha256').update(raw).digest('hex');
+const shape=readFileSync(new URL('assets/models/characters/shared-body-v1.json.gz',root));
+const source=applySharedBody(JSON.parse(gunzipSync(raw)),await decodeSharedBody(JSON.parse(gunzipSync(shape)))),sha=createHash('sha256').update(raw).update(shape).digest('hex');
 const T=new Function(readFileSync(new URL('src/vendor/three-gltf.part.js',root),'utf8')+';return three_module_exports;')();
-const unpack=(s,Type)=>{const a=Uint8Array.from(Buffer.from(s,'base64'));return new Type(a.buffer);};
+const unpack=(s,Type)=>{if(ArrayBuffer.isView(s))return s;const a=Uint8Array.from(Buffer.from(s,'base64'));return new Type(a.buffer);};
 for(const body of ['male','female']){
   const d=source.bodies[body],bones=d.bones;
   assert.equal(bones.length,47);
@@ -47,5 +50,5 @@ for(const body of ['male','female']){
   assert(sample.length>20);
   writeFileSync(new URL(body+'.rig',out),rig.join('\n')+'\n');
   writeFileSync(new URL(body+'.oracle',out),[...rows,String(sample.length),...sample].join('\n')+'\n');
-  console.log('Extracted original',body,bones.length,'bones,',sample.length,'source skin samples, sha256',sha);
+  console.log('Extracted',body,bones.length,'bones,',sample.length,'source skin samples, sha256',sha);
 }

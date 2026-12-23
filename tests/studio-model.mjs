@@ -15,7 +15,7 @@ import {createSchoolyardMotion} from '../src/entities/character/schoolyard-motio
 const uploadedDefault={"glasses":"none","moustache":"none","blush":"rose","body":"female","eye":"reference-basic","brow":"thin","mouth":"cat","skin":"porcelain","iris":"#775e64","values":[-0.153,0,0,-0.248,-0.575,0.012,-0.437,0.355,-0.456,-0.43,-0.411,0.164,-0.73,0,-0.184,0.418,-0.141,-0.334,-0.396,0.356,-0.987,-0.227,-0.554,-0.592,-0.698,-0.16,0.001,-0.116,-0.3,-0.511],"pose":{}};
 assert.deepEqual(normalizeStudioCharacter(),uploadedDefault,'Default must match the exported artist profile');
 assert.deepEqual(normalizeStudioCharacter({format:'SERNBELD-Character/1',character:uploadedDefault}),uploadedDefault);
-assert.deepEqual(normalizeStudioCharacter({body:'male'}),{...uploadedDefault,body:'male'});
+assert.deepEqual(normalizeStudioCharacter({body:'male'}),{...uploadedDefault,body:'male',values:facePresetValues('slim','male')});
 const originalSaved={...uploadedDefault,body:'male',brow:'soft',mouth:'smile',blush:'natural',iris:'#9e71a4',values:FACE_KEYS.map((_,i)=>i===0?-.16:0)};
 assert.deepEqual(normalizeStudioCharacter(originalSaved),originalSaved,'Existing explicit profiles must not be rebased');
 assert.deepEqual(facePresetValues('slim'),uploadedDefault.values);

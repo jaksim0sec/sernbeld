@@ -58,6 +58,7 @@ var shared = {
   uNoise: { value: null },
   uStroke: { value: null },
   uNatureNoise: { value: null },
+  uWind: { value: null },
   uNatureFade: { value: new Vector2(14,22) },
   uSunCol: { value: new Vector3(1.12, 1.06, 0.92) },
   uShade: { value: new Vector3(0.46, 0.66, 0.82) },
@@ -95,12 +96,13 @@ const vec2 NATURE_WD=vec2(.9439,.3304);
 float natureGust(vec2 p){return textureLod(uNatureNoise,p*.0042-NATURE_WD*uTime*.026,0.).b;}
 float natureWave(vec2 p,float g){return sin(dot(p,NATURE_WD)*.15-uTime*2.+g*6.)*.5+.5;}
 // Windfield functions, with the reference's own hashes and constants. windNoise
-// decides colours and placement; windGrain is its per-pixel texture.
-uniform float uCloudShade;
-float windHash(ivec2 c){uint h=uint(c.x)*374761393u+uint(c.y)*668265263u;h=(h^(h>>13u))*1274126177u;return float(h^(h>>16u))/4294967296.;}
-float windNoise(vec2 p){vec2 i=floor(p),f=p-i;ivec2 c=ivec2(i);f=f*f*(3.-2.*f);return mix(mix(windHash(c),windHash(c+ivec2(1,0)),f.x),mix(windHash(c+ivec2(0,1)),windHash(c+ivec2(1,1)),f.x),f.y);}
-float windRand(vec2 p){vec3 q=fract(p.xyx*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
-float windGrain(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(windRand(i),windRand(i+vec2(1,0)),f.x),mix(windRand(i+vec2(0,1)),windRand(i+1.),f.x),f.y);}
+// decides colours and placement; windGrain is its per-pixel texture. The lattice
+// values are stored (grass.mjs), so one filtered look replaces four hashes.
+uniform float uCloudShade;uniform sampler2D uWind;
+float windHash(ivec2 c){return texelFetch(uWind,c&511,0).r;}
+float windRand(vec2 p){return texelFetch(uWind,ivec2(p)&511,0).g;}
+float windNoise(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);return textureLod(uWind,(i+f+.5)/512.,0.).r;}
+float windGrain(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);return textureLod(uWind,(i+f+.5)/512.,0.).g;}
 float natureCloud(vec2 p){
  float far=smoothstep(120.,320.,distance(cameraPosition.xz,p));if(far>=1.)return mix(1.,.55,uCloudShade);
  float c=windGrain(p*.126+vec2(uTime*.026,0.))+.19*windGrain(p*.41)+.064*windGrain(p*2.)+.013;
@@ -397,7 +399,7 @@ function makeSky() {
   m.frustumCulled = false;
   return m;
 }
-function makeTerrainMaterial({clipStairs = true} = {}) {
+function makeTerrainMaterial({clipStairs = true, paved = true} = {}) {
   const stairClip=clipStairs ? STAIRS.map(s=>{
     const dx=s.b[0]-s.a[0],dz=s.b[1]-s.a[1],L=Math.hypot(dx,dz);
     const f=v=>Number(v).toFixed(6);
@@ -416,13 +418,13 @@ function makeTerrainMaterial({clipStairs = true} = {}) {
       /* glsl */
       `
       vec2 p=vWorld.xz; float slope=1.-N.y;
-      // Ground that would poke through paving laid over it. Only well inside the
+      ${paved?`// Ground that would poke through paving laid over it. Only well inside the
       // paving, near and from above, where the paving itself fills the gap.
       vec2 paved=(p-uPavingArea.xy)*uPavingArea.z;vec3 above=cameraPosition-vWorld;
       if(max(abs(paved.x),abs(paved.y))<.49&&dot(above,above)<1600.&&above.y>.06*length(above)){
         vec2 q=vec2(paved.x,-paved.y)+.5;const float e=1.6/512.;
         if(min(min(textureLod(uPaving,q+vec2(e,0.),0.).r,textureLod(uPaving,q-vec2(e,0.),0.).r),min(textureLod(uPaving,q+vec2(0.,e),0.).r,textureLod(uPaving,q-vec2(0.,e),0.).r))>.95)discard;
-      }
+      }`:''}
       ${stairClip}
       float nL=texture2D(uNoise,p*0.00055).r;
       float nM=texture2D(uNoise,p*0.0042+.37).g;
@@ -1451,7 +1453,8 @@ var Forest = class {
     this.impostors=[];
     const chunks=new Map();
     for(const t of trees){
-      const key=Math.floor(t.x/128)+":"+Math.floor(t.z/128);
+      // A far tree is two triangles; asking for a picture of it costs far more.
+      const key=Math.floor(t.x/512)+":"+Math.floor(t.z/512);
       if(!chunks.has(key))chunks.set(key,[]);
       chunks.get(key).push(t);
     }
@@ -1576,260 +1579,6 @@ function buildGreatTree(L, leafTex) {
   return group;
 }
 
-// Static world-space vegetation coverage fields. Radial falloff changes
-// patch occupancy, not blade height/density inside surviving patches.
-// Overlapping fields intersect; outside every field coverage is 1.
-function worldDensityFieldUniforms(fields=[]){
- const zones=[],profiles=[];
- for(const f of fields){
-  const [x,z]=f.center??[];
-  const inner=f.innerRadius,outer=f.outerRadius,size=f.patchSize,threshold=f.threshold;
-  if(![x,z,inner,outer,size,threshold].every(Number.isFinite)||inner<0||outer<=inner||size<=0||threshold<0||threshold>1)throw Error('Invalid world density field');
-  zones.push(new Vector4(x,z,inner,outer));
-  profiles.push(new Vector2(1/(8*size),threshold));
- }
- return {zones,profiles};
-}
-function worldDensityFieldGLSL(count){
- if(!count)return 'float worldDensityCoverage(vec2 p){return 1.;}';
- return `
- uniform vec4 uDensityZones[${count}];
- uniform vec2 uDensityProfiles[${count}];
- float worldDensityCoverage(vec2 p){
-  float coverage=1.;
-  for(int i=0;i<${count};i++){
-   vec4 zone=uDensityZones[i];vec2 profile=uDensityProfiles[i];
-   float d=length(p-zone.xy);
-   if(d>=zone.w)continue;
-   float influence=1.-smoothstep(zone.z,zone.w,d);
-   float cutoff=mix(-.06,profile.y,influence);
-   vec2 q=(p-zone.xy)*profile.x;
-   float noise=.78*textureLod(uNatureNoise,q+vec2(.17,.43),0.).r
-              +.22*textureLod(uNatureNoise,q*.371+vec2(.69,.11),0.).g;
-   coverage=min(coverage,smoothstep(cutoff-.035,cutoff+.035,noise));
-  }
-  return coverage;
- }`;
-}
-function grassMaterial(tile,flower=false,fields=[]){
- const {zones,profiles}=worldDensityFieldUniforms(fields);
- const mat=new ShaderMaterial({
-  lights:true,side:DoubleSide,
-  uniforms:UniformsUtils.merge([UniformsLib.lights,{uTile:{value:tile},uGrassCenter:{value:new Vector2()},uPlayer:{value:new Vector3(0,-1e4,0)},...(zones.length?{uDensityZones:{value:zones},uDensityProfiles:{value:profiles}}:{})}]),
-  vertexShader:`
-  #include <common>
-  #include <shadowmap_pars_vertex>
-  ${GLSL_WORLD}
-  uniform float uTime,uTile;uniform vec2 uGrassCenter;uniform vec3 uPlayer;uniform sampler2D uHeight,uMask;
-  ${GLSL_NATURE_FIELD}
-  ${worldDensityFieldGLSL(zones.length)}
-  attribute vec4 aInst;attribute float aRole;
-  varying vec3 vWP,vN,vCol;varying vec2 vXZ;varying float vT;
-  // Windfield meadow wind: two travelling breezes plus a soft push around the player.
-  vec2 meadowBend(vec2 xz){
-   float breeze=.42+.35*sin(dot(xz,vec2(1.6,.67))-uTime*2.25)+.2*sin(xz.x*2.8+xz.y*2.4-uTime*3.4);
-   vec2 r=xz-uPlayer.xz;
-   return (vec2(breeze,.24*sin(uTime+xz.x))+r*4.8*exp(-dot(r,r)*5.))*.42;
-  }
-  uniform sampler2D uPaving;uniform vec3 uPavingArea;
-  void main(){
-   vec2 c=uGrassCenter;
-   vec2 xz=c+mod(aInst.xy-c+.5*uTile,uTile)-.5*uTile;
-   float zoneCoverage=worldDensityCoverage(xz);
-   if(zoneCoverage<=0.||aInst.w>zoneCoverage){gl_Position=vec4(2.,2.,2.,1.);return;}
-   float hg=textureLod(uHeight,gridUV(xz),0.).r;
-   float dist=length(vec3(xz.x,hg,xz.y)-cameraPosition);
-   if(dist>=uNatureFade.y||inWorld(xz)<.5){gl_Position=vec4(2.,2.,2.,1.);return;}
-   vec4 m=textureLod(uMask,gridUV(xz),0.);
-   float cover=(1.-clamp(max(max(m.r*1.5,m.g*1.4),m.a*1.1),0.,1.))*smoothstep(.5,1.4,hg);
-   vec2 road=(xz-uPavingArea.xy)*uPavingArea.z;
-   if(max(abs(road.x),abs(road.y))<.498)cover*=1.-smoothstep(.15,.6,textureLod(uPaving,vec2(road.x,-road.y)+.5,0.).r);
-   if(aInst.z>cover){gl_Position=vec4(2.,2.,2.,1.);return;}
-   float hx0=textureLod(uHeight,gridUV(xz-vec2(W_CELL,0.)),0.).r,hx1=textureLod(uHeight,gridUV(xz+vec2(W_CELL,0.)),0.).r;
-   float hz0=textureLod(uHeight,gridUV(xz-vec2(0.,W_CELL)),0.).r,hz1=textureLod(uHeight,gridUV(xz+vec2(0.,W_CELL)),0.).r;
-   vec3 N=normalize(vec3(hx0-hx1,2.*W_CELL,hz0-hz1));
-   float density=cover*smoothstep(.64,.76,N.y);
-   float fadeH=1.-smoothstep(uNatureFade.x*.3,uNatureFade.y,dist);
-   float keep=step(aInst.z,density*mix(1.,.4,smoothstep(uNatureFade.x,uNatureFade.y,dist)));
-   vec3 p=vec3(xz.x,hg,xz.y);
-   float t=position.y;
-   ${flower ? `
-   keep=step(aInst.z,meadowFlowers(xz)*density)*(1.-smoothstep(uNatureFade.y*.9,uNatureFade.y,dist));
-   if(keep<=.001){gl_Position=vec4(2.,2.,2.,1.);return;}
-   // Meadow flower: stem plus a tilted 5-petal disc with a gold centre.
-   float soil=meadowSoil(xz),r1=fract(aInst.z*37.3+aInst.w*3.7),r2=aInst.w;
-   float R1=fract(r1*7.3+r2*3.1),h=(.14+.27*fract(r2*53.1))*(.7+.53*soil),sh=(h+.07+.12*r2)*keep;
-   float radius=(.099+.132*R1)*.47*keep;
-   float turn=fract(r1*17.3+r2*5.1)*6.2831853,tilt=(fract(r2*23.7)-.5)*.74,uu=.08*fract(r1*11.7);
-   vec3 petal=meadowPetal(xz,fract(r1*5.9),fract(r2*31.1));
-   float lift=0.;
-   if(aRole<1.5){
-    p.x+=position.x*.011+aRole*uu;lift=aRole*sh;
-    vCol=aRole<.5?vec3(.295,.52,.221):vec3(.514,.678,.286);
-   }else{
-    float c=cos(turn),sn=sin(turn);vec2 q=vec2(c*position.x-sn*position.z,sn*position.x+c*position.z)*radius;
-    p.x+=uu+q.x;p.z+=q.y;lift=sh+radius*position.y+tilt*q.y+(dot(position,position)<1e-6?.013:0.);
-    vCol=aRole<2.5?vec3(1.,.675,.094):petal*(aRole<3.5?.9:1.1);
-   }
-   p.y+=lift;
-   float bw=aRole<.5?0.:sh;
-   p.y-=bw*(1.-smoothstep(.5,1.9,dist));if(dist<.7){gl_Position=vec4(2.,2.,2.,1.);return;}
-   p.xz+=meadowBend(xz)*bw;
-   vec2 pr=xz-uPlayer.xz;p.y-=bw*.32*exp(-dot(pr,pr)*6.);
-   t=aRole<.5?0.:1.;
-   ` : `
-   if(keep<.5||fadeH<=.001){gl_Position=vec4(2.,2.,2.,1.);return;}
-   // Meadow tuft: three single-triangle blades. Template x=-1/+1 base, 0 tip; y=t; z=blade index.
-   float soil=meadowSoil(xz),slope=sqrt(max(1./(N.y*N.y)-1.,0.));
-   float h=(.14+.27*aInst.w)*(.7+.53*soil)*(1.-.4*smoothstep(.8,1.5,slope))*keep*smoothstep(0.,.3,density)*smoothstep(0.,.12,fadeH);
-   float j=position.z-1.,bi=position.z;
-   float rA=fract(aInst.w*13.7+aInst.z*7.1),rB=fract(aInst.w*29.3+bi*.37),rC=fract(aInst.z*41.9+bi*.61),rD=fract(aInst.z*17.3+bi*.29);
-   float ang=rA*6.2831853;
-   vec2 fd=vec2(cos(ang),sin(ang)),tc=normalize(cameraPosition.xz-xz+vec2(1e-3));
-   fd=normalize(mix(fd,tc,.72)+vec2(1e-4));vec2 rt=vec2(-fd.y,fd.x);
-   float sh=h*(.53+.58*rB),ww=.014+.026*rC,lean=.12*sin(xz.x*2.+xz.y)+.06;
-   if(t<.5){p.xz+=rt*(j*.06+position.x*ww)+fd*step(0.,position.x)*.015;p.y-=.035;}
-   else{
-    p.xz+=rt*(j*.06+sh*(lean+.48*j))+fd*.11*rD;p.y+=sh;
-    p.xz+=meadowBend(xz)*sh;
-    vec2 pr=xz-uPlayer.xz;p.y-=sh*.32*exp(-dot(pr,pr)*6.);
-    p.y-=sh*(1.-smoothstep(.36,1.6,dist));
-   }
-   vec3 tip=soil>.63?vec3(.835,.914,.455):soil>.43?vec3(.718,.898,.439):vec3(.522,.871,.439);
-   vCol=t<.5?vec3(.295,.52,.221):tip*(.82+.29*rB);
-   `}
-   vWP=p;vXZ=xz;vN=N;vT=t;
-   vec4 worldPosition=vec4(xz.x,hg+.25,xz.y,1.);
-   vec3 transformedNormal=(viewMatrix*vec4(N,0.)).xyz;
-   #include <shadowmap_vertex>
-   gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
-  }`,
-  fragmentShader:`
-  #include <common>
-  #include <packing>
-  #include <lights_pars_begin>
-  #include <shadowmap_pars_fragment>
-  #include <shadowmask_pars_fragment>
-  ${GLSL_WORLD}
-  ${GLSL_ATMOS}
-  ${GLSL_NATURE_FIELD}
-  ${GLSL_NATURE_LIGHT}
-  varying vec3 vWP,vN,vCol;varying vec2 vXZ;varying float vT;
-  void main(){
-   float sh=getShadowMask()*natureCloud(vWP.xz);
-   ${flower ? `
-   vec3 c=natureLight(vCol,normalize(vN),.09+.91*sh);
-   ` : `
-   float t=clamp(vT,0.,1.);
-   vec3 c=natureLight(vCol,normalize(vN),sh);
-   `}
-   gl_FragColor=vec4(clamp(natureAtmos(c,vWP),0.,1.),1.);
-  }`
- });
- return bindShared(mat);
-}
-// The reference's own density, 62 tufts and up to 14 flowers per square metre,
-// around the player; the ground and specks carry on beyond.
-var NATURE_GRASS_PRESETS=Object.freeze([
- {tile:34,count:42000,fade:[9,17],flowers:9000}, // low setting on a phone
- {tile:40,count:99500,fade:[11,20],flowers:22900},
- {tile:46,count:131600,fade:[13,23],flowers:30200},
- {tile:64,count:254700,fade:[19,32],flowers:58500}
-]);
-// A seed cell can cross the camera-relative torus seam. Return both wrapped
-// intervals rather than culling the part that moved to the opposite edge.
-function grassWrappedSpans(lo,hi,center,tile){
-  lo-=.02;hi+=.02; // conservative Float32/mod rounding at boundaries
-  const half=tile*.5,cut=center-half;
-  const a=Math.floor((lo-cut)/tile),b=Math.floor((hi-cut)/tile);
-  if(a===b)return [[lo-a*tile,hi-a*tile]];
-  if(b===a+1)return [[lo-a*tile,cut+tile],[cut,hi-b*tile]];
-  return [[cut,cut+tile]];
-}
-function grassSeedBuckets(tile,count,rand,divisions=5){
-  const buckets=Array.from({length:divisions*divisions},()=>[]);
-  // Exactly the original RNG stream, with the original Float32 seed values.
-  for(let i=0;i<count;i++){
-    const x=Math.fround((rand()-.5)*tile),z=Math.fround((rand()-.5)*tile),
-      a=Math.fround(rand()),b=Math.fround(rand());
-    const ix=Math.max(0,Math.min(divisions-1,Math.floor((x/tile+.5)*divisions)));
-    const iz=Math.max(0,Math.min(divisions-1,Math.floor((z/tile+.5)*divisions)));
-    buckets[iz*divisions+ix].push(x,z,a,b);
-  }
-  return buckets.filter(a=>a.length).map(a=>{
-    let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity;
-    for(let i=0;i<a.length;i+=4){x0=Math.min(x0,a[i]);x1=Math.max(x1,a[i]);z0=Math.min(z0,a[i+1]);z1=Math.max(z1,a[i+1]);}
-    return {data:new Float32Array(a),x0,x1,z0,z1};
-  });
-}
-var Grass=class{
- constructor(scene,fields=[]){
-  this.densityFields=fields;
-  this.scene=scene;this.meshes=[];this.materials=[];this.preset=null;this.forward=new Vector3();
-  this.frustum=new Frustum();this.viewProjection=new Matrix4();this.bounds=new Box3();
-  this.setQuality(GRAPHICS[IS_MOBILE?"medium":"high"]);
- }
- setQuality(q){
-  const index=(IS_MOBILE?0:1)+(q.grass>=1?2:q.grass>=.85?1:0);
-  const preset=NATURE_GRASS_PRESETS[index];if(this.preset===preset)return;
-  for(const m of this.meshes){this.scene.remove(m);m.geometry.dispose();}
-  for(const material of this.materials)material.dispose();
-  this.meshes=[];this.materials=[];this.preset=preset;shared.uNatureFade.value.set(...preset.fade);
-  for(const flower of [false,true]){
-   const tile=preset.tile,count=flower?preset.flowers:preset.count;
-   const P=[],R=[];
-   if(flower){
-    // Meadow flower template (non-indexed): stem, then per petal a gold inner triangle and a two-tone petal.
-    P.push(-1,0,0,1,0,0,0,0,0);R.push(0,0,1);
-    const ring=(a,f,lift)=>[f*Math.cos(a),f*lift,f*Math.sin(a)];
-    for(let k=0;k<5;k++){
-     const a=k*Math.PI*2/5,b=a+Math.PI*2/5,l=ring(a,.33,.14),mm=ring(b,.33,.14),e=ring(a+.12,1,.28),q=ring(b-.12,1,.28);
-     P.push(0,0,0,...l,...mm);R.push(2,2,2);
-     P.push(...l,...e,...q,...q,...mm,...l);R.push(3,4,4,4,3,3);
-    }
-   }else for(let j=0;j<3;j++){P.push(-1,0,j,1,0,j,0,1,j);R.push(0,0,1);}
-   const material=grassMaterial(tile,flower,this.densityFields);this.materials.push(material);
-   for(const bucket of grassSeedBuckets(tile,count,mulberry32(flower?77:11))){
-    const geo=new InstancedBufferGeometry();
-    geo.setAttribute("position",new Float32BufferAttribute(P,3));geo.setAttribute("aRole",new Float32BufferAttribute(R,1));
-    geo.setAttribute("aInst",new InstancedBufferAttribute(bucket.data,4));geo.instanceCount=bucket.data.length/4;
-    const m=new Mesh(geo,material);
-    // Bounds depend on the toroidal wrap; cull explicitly using all wrapped
-    // intervals and leave the original shader's exact per-blade masks intact.
-    m.frustumCulled=false;m.receiveShadow=true;m.matrixAutoUpdate=false;
-    m.userData.grassCell={x0:bucket.x0,x1:bucket.x1,z0:bucket.z0,z1:bucket.z1,tile,count:bucket.data.length/4};
-    this.scene.add(m);this.meshes.push(m);
-   }
-  }
- }
- update(camera,player){
-  if(player)for(const material of this.materials)material.uniforms.uPlayer.value.set(player[0],player[1],player[2]);
-  camera.getWorldDirection(this.forward);
-  this.frustum.setFromProjectionMatrix(this.viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
-  const f=this.forward,len=Math.hypot(f.x,f.z)||1,tile=this.preset.tile,p=camera.position;
-  const cx=p.x+f.x/len*tile*.15,cz=p.z+f.z/len*tile*.15,fade=this.preset.fade[1],pad=2;
-  for(const material of this.materials)material.uniforms.uGrassCenter.value.set(cx,cz);
-  for(const m of this.meshes){
-    const cell=m.userData.grassCell;
-    let visible=false,near=Infinity;
-    for(const [x0,x1] of grassWrappedSpans(cell.x0,cell.x1,cx,cell.tile)){
-      for(const [z0,z1] of grassWrappedSpans(cell.z0,cell.z1,cz,cell.tile)){
-        const dx=Math.max(0,x0-p.x,p.x-x1),dz=Math.max(0,z0-p.z,p.z-z1);
-        if(dx*dx+dz*dz>fade*fade)continue;
-        // Any root accepted by the shader lies within fade metres in 3D.
-        // Add conservative room for wind, height and billboard orientation.
-        this.bounds.min.set(x0-pad,p.y-fade-pad,z0-pad);
-        this.bounds.max.set(x1+pad,p.y+fade+pad,z1+pad);
-        if(this.frustum.intersectsBox(this.bounds)){visible=true;near=Math.min(near,Math.sqrt(dx*dx+dz*dz));}
-      }
-    }
-    m.visible=visible;
-    // Seeds are in random order: a far cell draws only a share of them.
-    const far=Math.max(0,Math.min(1,(near-this.preset.fade[0])/(fade-this.preset.fade[0])));
-    if(visible)m.geometry.instanceCount=Math.ceil(m.userData.grassCell.count*(1-.6*far*far*(3-2*far)));
-  }
- }
-};
 var RANGE = IS_MOBILE ? 140 : 200;
 function rockGeometry(seed) {
   const r = mulberry32(seed), g = new IcosahedronGeometry(1, 1), p = g.attributes.position, v = new Vector3();
@@ -2052,5 +1801,5 @@ function makeHighlandMaterials(){const stonework=(tint,course)=>makeLitMaterial(
     });
     const materials={'ruin-stone':stonework([.83,.79,.70],1.05),'ruin-trim':stonework([.91,.86,.77],.65),'ruin-floor':stonework([.72,.72,.61],.8)};
     return materials;}
-return {Forest,Rocks,Grass,makeLeafAtlas,buildGreatTree,shared,makeNoiseTexture,makeNatureNoiseTexture,makeStrokeTexture,makeTerrainMaterial,makeSky,makeOcean,makeRivers,GameClock,buildNodeGeometry,GRAPHICS,graphicsKey,createAdaptiveDpr,setNodeHeights:h=>{World.H=h;},worldPlacementGeometry,combineWorldPlacementVisuals,makeHighlandMaterials};
+return {Forest,Rocks,phone:IS_MOBILE,glsl:{atmos:GLSL_ATMOS,field:GLSL_NATURE_FIELD,light:GLSL_NATURE_LIGHT},makeLeafAtlas,buildGreatTree,shared,makeNoiseTexture,makeNatureNoiseTexture,makeStrokeTexture,makeTerrainMaterial,makeSky,makeOcean,makeRivers,GameClock,buildNodeGeometry,GRAPHICS,graphicsKey,createAdaptiveDpr,setNodeHeights:h=>{World.H=h;},worldPlacementGeometry,combineWorldPlacementVisuals,makeHighlandMaterials};
 }

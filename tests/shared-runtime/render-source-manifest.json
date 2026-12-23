@@ -20,7 +20,7 @@
   "shared": {
    "source": "src/render/world-render.part.js",
    "sourceHash": "59ebd85ba8e05eaa",
-   "verbatim": true
+   "verbatim": false
   },
   "GLSL_WORLD": {
    "source": "src/render/world-render.part.js",
@@ -100,12 +100,12 @@
   "makeSky": {
    "source": "src/render/world-render.part.js",
    "sourceHash": "ebec5824645251a9",
-   "verbatim": true
+   "verbatim": false
   },
   "makeTerrainMaterial": {
    "source": "src/render/world-render.part.js",
    "sourceHash": "0168833c6cc00073",
-   "verbatim": true
+   "verbatim": false
   },
   "SPLIT": {
    "source": "src/render/world-render.part.js",
@@ -135,7 +135,7 @@
   "WATER_COMMON": {
    "source": "src/render/world-render.part.js",
    "sourceHash": "c8989f96116ad21a",
-   "verbatim": true
+   "verbatim": false
   },
   "waterMaterial": {
    "source": "src/render/world-render.part.js",
@@ -145,12 +145,12 @@
   "makeOcean": {
    "source": "src/render/world-render.part.js",
    "sourceHash": "e2d87f667f178614",
-   "verbatim": true
+   "verbatim": false
   },
   "makeRivers": {
    "source": "src/render/world-render.part.js",
    "sourceHash": "697df637c71f761d",
-   "verbatim": true
+   "verbatim": false
   },
   "createRiverWaterSampler": {
    "source": "src/render/world-render.part.js",
@@ -320,7 +320,7 @@
   "makeLeafMaterial": {
    "source": "src/gameplay/gameplay.part.js",
    "sourceHash": "06ec3075baa61f76",
-   "verbatim": true
+   "verbatim": false
   },
   "leafDepthMaterial": {
    "source": "src/gameplay/gameplay.part.js",
@@ -350,7 +350,7 @@
   "impostorMaterial": {
    "source": "src/gameplay/gameplay.part.js",
    "sourceHash": "11efa74a5520f875",
-   "verbatim": true
+   "verbatim": false
   },
   "_m2": {
    "source": "src/gameplay/gameplay.part.js",
@@ -402,41 +402,6 @@
    "sourceHash": "c1c4229119a32884",
    "verbatim": false
   },
-  "worldDensityFieldUniforms": {
-   "source": "src/gameplay/gameplay.part.js",
-   "sourceHash": "a951e343b0e68f54",
-   "verbatim": true
-  },
-  "worldDensityFieldGLSL": {
-   "source": "src/gameplay/gameplay.part.js",
-   "sourceHash": "b7b0e09ef978de6f",
-   "verbatim": true
-  },
-  "grassMaterial": {
-   "source": "src/gameplay/gameplay.part.js",
-   "sourceHash": "a637b37bc172d868",
-   "verbatim": true
-  },
-  "NATURE_GRASS_PRESETS": {
-   "source": "src/gameplay/gameplay.part.js",
-   "sourceHash": "ff1aae0b3c836388",
-   "verbatim": true
-  },
-  "grassWrappedSpans": {
-   "source": "src/gameplay/gameplay.part.js",
-   "sourceHash": "ef7a487a9abb17eb",
-   "verbatim": true
-  },
-  "grassSeedBuckets": {
-   "source": "src/gameplay/gameplay.part.js",
-   "sourceHash": "38a44e41f225f5f3",
-   "verbatim": true
-  },
-  "Grass": {
-   "source": "src/gameplay/gameplay.part.js",
-   "sourceHash": "4d8763ff0590bb3d",
-   "verbatim": true
-  },
   "RANGE": {
    "source": "src/gameplay/gameplay.part.js",
    "sourceHash": "e2a06ae50f11c482",
@@ -450,7 +415,7 @@
   "rockMaterial": {
    "source": "src/gameplay/gameplay.part.js",
    "sourceHash": "860411ee7367ff24",
-   "verbatim": true
+   "verbatim": false
   },
   "_m32": {
    "source": "src/gameplay/gameplay.part.js",

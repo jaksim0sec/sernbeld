@@ -23,6 +23,8 @@ globalThis.fetch=async input=>{
 const {T,Loader}=new Function(readFileSync(new URL('src/vendor/three-gltf.part.js',root),'utf8')+';return {T:three_module_exports,Loader:GLTFLoader};')();
 const [source,lod]=await Promise.all([loadStudioSource(),loadStudioLod()]);
 assert(source.garmentBakes&&lod,'Canonical garment/LOD sidecars required');source.lod=lod;
+// Exported meshes keep their fixed features; the living face is drawn by the web host.
+Object.defineProperty(source,'sharedFace',{value:null});
 const factory=createStudioGeometry(source);
 const thrust=sourceThrustPoseFactory();
 const exportActor=(profile,actorScale,dir,filename,identity=null,equipped=false)=>{

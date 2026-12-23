@@ -6,12 +6,12 @@ import {fitGarmentLimbs,retargetedNormals} from './limb-fit.js';
 const STEP=.04;
 const key=(x,y,z)=>x*1048576+y*1024+z;
 const dot=(a,b,c,x,y,z)=>a*x+b*y+c*z;
-function blend(out,matrices,joints,weights,offset){
+export function blend(out,matrices,joints,weights,offset){
  const e=out.elements;e.fill(0);
  for(let k=0;k<4;k++){const w=weights[offset+k];if(!w)continue;const m=matrices[joints[offset+k]].elements;for(let j=0;j<16;j++)e[j]+=w*m[j];}
  return out;
 }
-function referenceSkin(T,actor){
+export function referenceSkin(T,actor){
  const rotations=attentionRotations(actor.data.bones);
  const frame=new T.Matrix4().compose(new T.Vector3(0,-actor.mesh.geometry.boundingBox.min.y*actor.units,0),new T.Quaternion(),new T.Vector3().setScalar(actor.units));
  // Evaluate the reference pose with the same Three Bone/Object3D transform
@@ -65,7 +65,7 @@ function closest(p,a,b,c,x,y,z,out){
  out[0]=1-t-s;out[1]=t;out[2]=s;out[3]=qx;out[4]=qy;out[5]=qz;
  return (x-qx)**2+(y-qy)**2+(z-qz)**2;
 }
-function surface(p,n,index,valid,regions=null,trackEdges=false){
+export function surface(p,n,index,valid,regions=null,trackEdges=false){
  const cells=new Map(),tri=[],edges=trackEdges?new Map():null;
  const stride=p.length/3;
  const edge=(a,b)=>Math.min(a,b)*stride+Math.max(a,b);
@@ -304,6 +304,7 @@ function assembleBinding(T,actor,asset,policy,record){
  return {...record,rest,bakeRest,geometry:g,parts,partLods,joints,boneIds,revision:policy.bakeRevision,poseLinearBlend:policy.poseLinearBlend??0,diagnostics:{...record.diagnostics,boneCount:boneIds.length}};
 }
 function unpackBake(text,Type,length){
+ if(typeof text!=='string'){if(!(text instanceof Type)||text.length!==length)throw Error('Invalid garment bake buffer');return text.slice();}
  const raw=atob(text),bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));
  if(bytes.byteLength!==length*Type.BYTES_PER_ELEMENT)throw Error('Invalid garment bake buffer size');
  return new Type(bytes.buffer);
@@ -316,8 +317,9 @@ export function hydrateGarmentBinding(T,actor,asset,policy,bake){
  if(rest.some(v=>!Number.isFinite(v))||actual.some(i=>i>=actor.bones.length)||skinWeight.some(w=>!Number.isFinite(w)||w<0||w>1.00001))throw Error('Invalid garment bake weights');
  for(let i=0;i<count;i++){let sum=0;for(let j=0;j<slots;j++)sum+=skinWeight[i*slots+j];if(Math.abs(sum-1)>1e-5)throw Error('Unnormalized garment bake weights');}
  const matrix=values=>{if(!Array.isArray(values)||values.length!==16||values.some(v=>!Number.isFinite(v)))throw Error('Invalid garment bake reference matrix');return new T.Matrix4().fromArray(values);};
- if(bake.inverseBones.length!==actor.bones.length)throw Error('Invalid garment bake bone count');
- const ref={frame:matrix(bake.frame),inverseBones:bake.inverseBones.map(matrix),pivots:bake.diagnostics.attentionJoints};
+ if(bake.frame&&bake.inverseBones.length!==actor.bones.length)throw Error('Invalid garment bake bone count');
+ // A garment carried over to another body shape takes the frame of that body.
+ const ref=bake.frame?{frame:matrix(bake.frame),inverseBones:bake.inverseBones.map(matrix),pivots:bake.diagnostics.attentionJoints}:referenceSkin(T,actor);
  if(!(ref.frame.elements[0]>0))throw Error('Invalid garment bake scale');
  const readMasks=entries=>new Map(Object.entries(entries).map(([id,data])=>[id,unpackBake(data,Uint8Array,n)]));
  const lod=new Map();

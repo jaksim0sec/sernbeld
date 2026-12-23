@@ -154,9 +154,10 @@ export function sourceMap(canvas,meta,heights,mask,host,player,onClose){
     ctx.stroke();ctx.restore();
   }
   update(player, now) {
-    const pixelSize=Math.min(384,Math.max(this.size,Math.round((this.canvas.clientWidth||this.size)*Math.min(2,globalThis.devicePixelRatio||1))));
+    if (now - this.lastDraw < 66) return;
+    if (!(now - this.measured < 1000)) {this.measured = now;this.shownWidth = this.canvas.clientWidth;}
+    const pixelSize=Math.min(384,Math.max(this.size,Math.round((this.shownWidth||this.size)*Math.min(2,globalThis.devicePixelRatio||1))));
     const resized=this.canvas.width!==pixelSize||this.canvas.height!==pixelSize;
-    if (!resized && now - this.lastDraw < 50) return;
     this.lastDraw = now;
     if(resized)this.canvas.width=this.canvas.height=pixelSize;
     const { x, z } = player.pos;

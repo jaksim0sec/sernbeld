@@ -14,8 +14,9 @@ import {createEntityHealthArcs} from '../../../src/ui/entity-health-arcs.js';
 import {trainingWeaponForType,createTrainingDefinitions} from '../../../src/entities/character/training-weapons.js';
 import {createWeaponDissolve} from '../../../src/entities/character/weapon-dissolve.js';
 import {normalizeStudioCharacter} from '../../../src/entities/character/appearance.js';
+import {dress,createReport,screenSize} from '../../../dom.mjs';
 
-const el=id=>document.getElementById(id),defs=createTrainingDefinitions();
+const found=new Map(),el=id=>{let n=found.get(id);if(!n?.isConnected)found.set(id,n=document.getElementById(id));return n;},defs=createTrainingDefinitions();
 const LOAD=70,UNLOAD=110,BODY=1.65,ASH=.85,lockTime=[0,.16,.5,Infinity,Infinity];
 const gameMinute=p=>480+p[3]/60,gameDay=p=>Math.floor(gameMinute(p)/1440);
 export async function openWorldCombat({T,scene,camera,host,studio,openStudioPreview,equipment,releaseInput,aim,storage,saveKey,mark=()=>{},notify=()=>{},residents=[],profileOf=()=>null}){
@@ -23,7 +24,8 @@ export async function openWorldCombat({T,scene,camera,host,studio,openStudioPrev
  // Original player profile: 4 HP/s, six seconds after the last hit.
  cmd('vital',0,{healthRate:4,healthWait:6});
  const floor=(x,z,y)=>host.floor(x,z,y+.48),impacts=openCombatImpacts(T,scene,camera),statuses=createStatusView(T,scene),flourish=createFlourish(T,scene,floor),soundKey=saveKey+'.sound';
- let quiet=false,graceAge=Infinity,punch=0,surging=false,held=0,dashing=false;try{quiet=storage.getItem(soundKey)==='off';}catch{}
+ let quiet=false,graceAge=Infinity,punch=0,surging=false,watching=false,held=0,dashing=false;try{quiet=storage.getItem(soundKey)==='off';}catch{}
+ const report=createReport(el('status'),document.body.dataset.entry==='diagnostic'),ringAt=new T.Vector3();let ringFill=null;
  const audio=createCombatAudio(camera,{enabled:!quiet}),released=new Map();
  const ray=(a,b)=>{
   const dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2],n=Math.hypot(dx,dy,dz);
@@ -113,7 +115,7 @@ export async function openWorldCombat({T,scene,camera,host,studio,openStudioPrev
    if(!library.equipCycle(id))return {ok:false,reason:'장비가 맞지 않아'};
    activeKey='';return {ok:sync()};
   },castCycle:()=>({ok:action(2),reason:'지금은 시전할 수 없어'})});
- const arcs=createEntityHealthArcs({root:el('labels'),ray:host.ray,registry:{list(){
+ const arcs=createEntityHealthArcs({root:el('labels'),ray:host.ray,view:screenSize,registry:{list(){
   return [...foes.values()].filter(f=>!f.gone&&!f.ally).map(f=>{
    const s=d.state(f.seat);
    return {id:f.id,ref:f.preview.actor,capabilities:{combat:{alive:()=>s.hp>0,body:()=>({x:s.x,y:s.y,z:s.z,height:1.75})},stats:{current:()=>s.hp,maximum:()=>s.hpMax}}};
@@ -379,16 +381,18 @@ export async function openWorldCombat({T,scene,camera,host,studio,openStudioPrev
   }
   return next;
  }
+ const headOf=actor=>(actor.userHead??=new T.Vector3()).setFromMatrixPosition(actor.B.head.matrixWorld);
  function drawFoe(f,p,dt){
   const s=d.state(f.seat),group=f.preview.actor.group,w=f.spec.weapon;
   if(f.gone){group.visible=false;return;}
-  group.visible=true;
+  group.visible=true;f.preview.actor.setLOD(Math.hypot(s.x-camera.position.x,s.z-camera.position.z)<6?1:2);
   const k=dt>0?1/dt:0,still=s.id||s.stage||f.seen==null;
   const vx=still?0:(s.x-f.seen[0])*k,vz=still?0:(s.z-f.seen[1])*k;
   f.vx=(f.vx??0)+(vx-(f.vx??0))*(1-Math.exp(-14*dt));f.vz=(f.vz??0)+(vz-(f.vz??0))*(1-Math.exp(-14*dt));f.seen=[s.x,s.z];
   const mode=MODES[s.mode];
   f.preview.update([s.x,s.y,s.z,p[3],0,still?0:f.vx,0,still?0:f.vz,1,100,0,0,0],dt,thrustPose(s,w),Math.atan2(s.fx,s.fz));
   f.view.draw(s,dt,w,{actual:f.preview.equipped.weapon()?.root,guard:!['idle','returning'].includes(mode)});
+  f.preview.actor.face?.lookAt(!s.stage&&!['idle','returning'].includes(mode)?headOf(studio.actor):null);f.preview.actor.face?.turn(dt,s.stage||s.hp<=0?0:s.id?.35:1);
   const cast=s.id*8+s.remaining;
   if(s.id&&f.windup!==cast){const m=byKey[s.id];if(!f.ally)impacts.windup(group.position,m.release,!m.speed&&!m.targeted,16);}
   if(f.flung!==undefined&&s.flung>f.flung&&s.lift<.1){flourish.launch(s.x,s.y,s.z);audio.play('toss',group.position);}
@@ -405,10 +409,13 @@ export async function openWorldCombat({T,scene,camera,host,studio,openStudioPrev
   const a=player(),item=gear.weapon(),w=item&&weapons.includes(item.model)?item.model:'none';
   if(!p[12]&&!p[10])view.draw(a,dt,w,{actual:item?.root,rest:false});
   else view.clear();
+  let facing=null,near=7;
+  for(const f of foes.values()){if(f.ally)continue;const s=d.state(f.seat),r=Math.hypot(s.x-a.x,s.z-a.z);if(!f.gone&&s.hp>0&&r<near&&!['idle','returning'].includes(MODES[s.mode])){near=r;facing=f;}}
+  if(facing||watching)studio.actor.face?.lookAt(facing?headOf(facing.preview.actor):null);watching=!!facing;studio.actor.face?.turn(dt,a.stage||p[12]||p[10]?0:a.id?.35:1);
   const strong=a.surge>0,body=studio.actor.group.position,power=strong?Math.min(1,a.surge/.7):0;
   if(strong&&!surging){flourish.ignite(body.x,body.y,body.z);audio.play('surge',body);punch=1;}
   if(strong!==surging)el('atk').classList.toggle('is-surging',strong);
-  surging=strong;radiance.style.opacity=(power*.9).toFixed(2);flourish.surge(dt,strong?body:null,power);
+  surging=strong;dress(radiance,'opacity',(power*.9).toFixed(2));flourish.surge(dt,strong?body:null,power);
   {
    const m=byKey[a.id],swinging=m&&item?.root&&w!=='bow'&&w!=='none'&&!m.speed&&a.time>m.release-.17&&a.time<m.end+.03;
    flourish.follow(swinging?view.edge(item.root):null,!swinging?0:strong?1:a.paid?0:a.link?.3:.5,strong?1:0);
@@ -425,7 +432,7 @@ export async function openWorldCombat({T,scene,camera,host,studio,openStudioPrev
     if(!seat&&s.act===5){flourish.dust(s.x+s.fx*.7,s.y,s.z+s.fz*.7,1.5);punch=1;}
    }
   }
-  graceAge+=dt;punch=Math.max(0,punch-dt/.3);el('atk').style.setProperty('--momentum',(a.momentum/100).toFixed(2));
+  graceAge+=dt;punch=Math.max(0,punch-dt/.3);dress(el('atk'),'--momentum',(a.momentum/100).toFixed(2));
   present(dirty);dirty=[];impacts.update(dt);flourish.update(dt);
   if(falling){
    falling.age+=dt;
@@ -434,14 +441,18 @@ export async function openWorldCombat({T,scene,camera,host,studio,openStudioPrev
   }
   book.refreshHud();
   const ring=el('staminaRing'),percent=p[9];
-  ring.classList.toggle('is-visible',percent<100&&!book.isOpen());
-  ring.setAttribute('aria-valuenow',Math.ceil(percent));ring.setAttribute('aria-hidden',String(percent>=100));
-  ring.querySelector('.stamina-fill').style.strokeDashoffset=100-percent;
-  const anchor=studio.actor.group.position.clone();anchor.y+=.95;anchor.project(camera);
-  ring.style.transform='translate3d('+((anchor.x*.5+.5)*innerWidth+48)+'px,'+((.5-anchor.y*.5)*innerHeight)+'px,0) translate(-50%,-50%)';
+  const tired=percent<100&&!book.isOpen();
+  if(tired!==ring.classList.contains('is-visible'))ring.classList.toggle('is-visible',tired);
+  dress(ring,'aria-valuenow',String(Math.ceil(percent)));dress(ring,'aria-hidden',String(percent>=100));
+  if(tired){
+   dress(ringFill??=ring.querySelector('.stamina-fill'),'strokeDashoffset',(100-percent).toFixed(1));
+   const anchor=ringAt.copy(studio.actor.group.position);anchor.y+=.95;anchor.project(camera);
+   dress(ring,'transform','translate3d('+((anchor.x*.5+.5)*screenSize.width+48).toFixed(1)+'px,'+((.5-anchor.y*.5)*screenSize.height).toFixed(1)+'px,0) translate(-50%,-50%)');
+  }
+  if(!report.due(performance.now()))return;
   const hostile=[...foes.values()].filter(f=>!f.ally),living=hostile.filter(f=>d.state(f.seat).hp>0);
   const threat=living.map(f=>d.state(f.seat)).find(q=>q.id&&q.time<byKey[q.id].end);
-  Object.assign(el('status').dataset,{threat:threat?byKey[threat.id].id+' '+(byKey[threat.id].release-threat.time).toFixed(3):'',skill:byKey[a.id]?.id??'',hits:a.hits,mana:a.mp,health:a.hp,momentum:a.momentum,hold:a.hold,reaction:a.stage,weapon:item?.model??'',partnerHp:practice.length?d.state(practice[0].seat).hp:'',surge:a.surge?a.surge.toFixed(2):'',act:a.act,link:a.link,lift:a.lift,flights:String(hostile.reduce((n,f)=>n+d.state(f.seat).flung,0)),airborne:String(living.filter(f=>d.state(f.seat).lift>0).length),
+  report.write({threat:threat?byKey[threat.id].id+' '+(byKey[threat.id].release-threat.time).toFixed(3):'',skill:byKey[a.id]?.id??'',hits:a.hits,mana:a.mp,health:a.hp,momentum:a.momentum,hold:a.hold,reaction:a.stage,weapon:item?.model??'',partnerHp:practice.length?d.state(practice[0].seat).hp:'',surge:a.surge?a.surge.toFixed(2):'',act:a.act,link:a.link,lift:a.lift,flights:String(hostile.reduce((n,f)=>n+d.state(f.seat).flung,0)),airborne:String(living.filter(f=>d.state(f.seat).lift>0).length),
    ally:ally?String(d.state(ally.seat).hp):'',guard:String(people.guard),status:['bind','flow','wear'].filter(k=>a[k]>0).join(' '),opponents:String(hostile.length),livingOpponents:String(living.length),lastHit:shown.length?JSON.stringify([shown.at(-1).source,shown.at(-1).target,shown.at(-1).skill.id,shown.at(-1).damage]):''});
  }
  // Camera framing reads the same authority state; it never feeds back.

@@ -90,3 +90,12 @@ BONE-001, HAIR-11260710, GARMENT-001 및 기타 관련 점유 조정 후, 실제
 - Human skin, hair and authored cloth shaders are untouched under the T3 protection rule, so characters stay bright at night.
 - A top-down mask of paving, dirt and tilled soil (64 m around the player) stops grass on roads and cuts terrain that poked through them. Render only; collision and saves are unchanged.
 - Checked in Chromium with software WebGL against the reference at the same lens: day and dusk; plus dawn, night, town, shore. Phone GPU frame time is not measured. Submitted plant vertices at the default phone setting are about 2.7 times the previous ones; the low setting uses under half of that.
+
+## 2026-12-23 — Frame cost on phones
+- User report: unplayable lag. Measured in Chromium with software WebGL at a phone viewport, so counts are exact and times only comparative; no phone frame rate has been measured.
+- Grass was the largest cost: 1.6 million vertices a frame, each looking up height, slope, cover, soil and flowers, most of them for tufts that turned out not to exist. `render/grass.mjs` now settles all of that once per patch of ground, on the CPU, from the same seeds and the same functions. Far tufts are fewer and wider. Same places, colours, wind and density near the eye.
+- The per-pixel lattice noise is read from one stored texture instead of four hashes per look; statistics of cloud shade are unchanged, the individual clouds are not. Ground is drawn after what stands on it. Phones filter shadows from 4 taps instead of 16.
+- `render/shadow-cache.mjs`: what stands still is drawn into the shadow map once and kept until the light, the place or the loaded chunks change; only characters are redrawn, 15 times a second instead of the whole town 4 times a second.
+- The final grade takes its glow from a quarter-size copy instead of a full mip chain. Far trees are drawn in 512 m groups.
+- The page: test attributes are written 4 times a second on the product page (`dom.mjs`), unchanged text is not rewritten, and phones no longer blur the moving picture behind eight HUD buttons.
+- `graphics-pace.mjs`: automatic quality lowers sharpness, then detail, while frames come late; 메뉴 → 화질 pins one. Kept per profile.

@@ -75,24 +75,29 @@ export function createMotes(T,uniforms,count=150){
 // Bloom, soft edges and grade over the finished frame. The frame is copied from
 // the canvas, so antialiasing and every material's own output stay as they are.
 export function createMeadowGrade(T,renderer,strength=.65){
- const gl=renderer.getContext(),size=new T.Vector2();let frame=null,palette=meadowPalette(8);
- const uniforms={uFrame:{value:null},uSize:{value:size},uTime:{value:0},uDream:{value:strength},uBloom:{value:0},uSat:{value:1},uExpo:{value:1},uLift:{value:new T.Vector3()},uHaze:{value:new T.Vector3()}};
+ const size=new T.Vector2();let frame=null,small=null,palette=meadowPalette(8);
+ const uniforms={uFrame:{value:null},uSoft:{value:null},uSize:{value:size},uTime:{value:0},uDream:{value:strength},uBloom:{value:0},uSat:{value:1},uExpo:{value:1},uLift:{value:new T.Vector3()},uHaze:{value:new T.Vector3()}};
  const material=new T.ShaderMaterial({uniforms,depthTest:false,depthWrite:false,toneMapped:false,
   vertexShader:'varying vec2 vUv;void main(){vUv=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}',
-  fragmentShader:`uniform sampler2D uFrame;uniform vec2 uSize;uniform float uTime,uDream,uBloom,uSat,uExpo;uniform vec3 uLift,uHaze;varying vec2 vUv;
-  vec3 tap(vec2 uv,float lod){return textureLod(uFrame,clamp(uv,0.,1.),lod).rgb;}
+  fragmentShader:`uniform sampler2D uFrame,uSoft;uniform vec2 uSize;uniform float uTime,uDream,uBloom,uSat,uExpo;uniform vec3 uLift,uHaze;varying vec2 vUv;
+  vec3 tap(vec2 uv){return textureLod(uFrame,clamp(uv,0.,1.),0.).rgb;}
+  vec3 soft(vec2 uv,float lod){return textureLod(uSoft,clamp(uv,0.,1.),lod).rgb;}
   float hash(vec2 p){vec3 q=fract(p.xyx*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
   void main(){
    vec2 d=vUv-.5,e=d*vec2(uSize.x/uSize.y,1.);float r2=dot(e,e),ca=.0022*uDream*(.25+r2*2.6);
-   vec3 col=vec3(tap(vUv-d*ca,0.).r,tap(vUv,0.).g,tap(vUv+d*ca,0.).b);
+   #ifdef LEAN
+   vec3 col=tap(vUv);float veil=1.-smoothstep(.48,.70,min(col.r,min(col.g,col.b)));
+   #else
+   vec3 col=vec3(tap(vUv-d*ca).r,tap(vUv).g,tap(vUv+d*ca).b);
    float edge=uDream*clamp(smoothstep(.28,.52,abs(d.y))*.9+smoothstep(.2,.55,r2)*.6,0.,1.);
-   if(edge>.02)col=mix(col,tap(vUv,1.7),edge*.75);
+   if(edge>.02)col=mix(col,soft(vUv,0.),edge*.75);
    vec2 a=16./uSize,b=a*3.5;
-   vec3 glow=(tap(vUv+a*.5,4.)+tap(vUv-a*.5,4.))*.25+(tap(vUv+b*vec2(.5,-.5),5.8)+tap(vUv-b*vec2(.5,-.5),5.8))*.25;
+   vec3 glow=(soft(vUv+a*.5,2.)+soft(vUv-a*.5,2.))*.25+(soft(vUv+b*vec2(.5,-.5),3.8)+soft(vUv-b*vec2(.5,-.5),3.8))*.25;
    // Surfaces that are already pale stay out of the veil: skin keeps its own colour.
    float veil=1.-smoothstep(.48,.70,min(col.r,min(col.g,col.b)));
    col+=max(glow-.5,0.)*2.4*uBloom*(.35+.65*uDream)*veil;
    col=mix(col,1.-(1.-col)*(1.-glow*.6),uDream*.22*veil);
+   #endif
    col*=mix(1.,uExpo,veil);float l=dot(col,vec3(.299,.587,.114));col=mix(vec3(l),col,uSat);col+=uLift*(1.-col);
    float vig=smoothstep(.2,1.05,r2*1.5);col=mix(col,col*.8,vig*.5);col=mix(col,uHaze,vig*.22*uDream);
    col+=(hash(gl_FragCoord.xy+fract(uTime*7.3)*917.)-.5)*.04*uDream;
@@ -100,23 +105,31 @@ export function createMeadowGrade(T,renderer,strength=.65){
    col=mix(col,.88+.12*(1.-exp(-(col-.88)/.12)),step(.88,col));
    gl_FragColor=vec4(col,1.);
   }`});
+ // The glow and the soft edges come from a quarter-size copy: four filtered looks
+ // cover its 4 x 4 pixels, and only that small picture needs a chain of mips.
+ const shrink=new T.ShaderMaterial({uniforms:{uFrame:uniforms.uFrame,uSize:uniforms.uSize},depthTest:false,depthWrite:false,toneMapped:false,vertexShader:material.vertexShader,
+  fragmentShader:'uniform sampler2D uFrame;uniform vec2 uSize;varying vec2 vUv;void main(){vec2 e=1./uSize;gl_FragColor=vec4((textureLod(uFrame,vUv-e,0.)+textureLod(uFrame,vUv+e,0.)+textureLod(uFrame,vUv+vec2(e.x,-e.y),0.)+textureLod(uFrame,vUv+vec2(-e.x,e.y),0.)).rgb*.25,1.);}'});
  const quad=new T.Mesh(new T.BufferGeometry(),material),scene=new T.Scene(),camera=new T.Camera();
  quad.geometry.setAttribute('position',new T.BufferAttribute(new Float32Array([-1,-1,0,3,-1,0,-1,3,0]),3));quad.frustumCulled=false;scene.add(quad);
  return {
   set(p){palette=p;},
+  // The lowest setting keeps the colours and leaves out the glow.
+  lean(on){if(on===!!material.defines?.LEAN)return;material.defines=on?{LEAN:1}:{};material.needsUpdate=true;},
   render(time){
    renderer.getDrawingBufferSize(size);
    if(frame?.image.width!==size.x||frame.image.height!==size.y){
-    frame?.dispose();frame=new T.FramebufferTexture(size.x,size.y);frame.minFilter=T.LinearMipmapLinearFilter;frame.magFilter=T.LinearFilter;uniforms.uFrame.value=frame;
+    frame?.dispose();frame=new T.FramebufferTexture(size.x,size.y);frame.minFilter=frame.magFilter=T.LinearFilter;frame.generateMipmaps=false;uniforms.uFrame.value=frame;
+    small?.dispose();small=new T.WebGLRenderTarget(Math.max(1,size.x>>2),Math.max(1,size.y>>2),{depthBuffer:false,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter});uniforms.uSoft.value=small.texture;
    }
    renderer.copyFramebufferToTexture(frame);
-   renderer.state.bindTexture(gl.TEXTURE_2D,renderer.properties.get(frame).__webglTexture);gl.generateMipmap(gl.TEXTURE_2D);renderer.state.unbindTexture();
    uniforms.uTime.value=time;uniforms.uBloom.value=palette.bloom;uniforms.uSat.value=1+(palette.saturation-1)*(.5+.5*strength);
    uniforms.uExpo.value=1+(palette.exposure-1)*strength;uniforms.uLift.value.fromArray(palette.lift).multiplyScalar(.4+strength);uniforms.uHaze.value.fromArray(palette.fog);
    // Keep the world's own draw counters readable after the extra pass.
-   const auto=renderer.info.autoReset;renderer.info.autoReset=false;renderer.render(scene,camera);renderer.info.autoReset=auto;
+   const auto=renderer.info.autoReset;renderer.info.autoReset=false;
+   if(!material.defines?.LEAN){quad.material=shrink;renderer.setRenderTarget(small);renderer.render(scene,camera);renderer.setRenderTarget(null);}
+   quad.material=material;renderer.render(scene,camera);renderer.info.autoReset=auto;
   },
-  dispose(){frame?.dispose();quad.geometry.dispose();material.dispose();}
+  dispose(){frame?.dispose();small?.dispose();quad.geometry.dispose();material.dispose();shrink.dispose();}
  };
 }
 // Where paving or tilled soil covers the terrain, seen from above. Grass reads it.

@@ -571,11 +571,13 @@ export function createSchoolyardMotion(actor){
    // Schoolyard V3 distributes gaze pitch along lumbar, thoracic, neck and
    // head joints (12/12/30/46%) so first-person view can follow the skull.
    const pitch=clamp((player.pitch||0)*rad,-75,75);
-   put('waist',pitch*.12-crouch*.78-(first?4:14)*run,-clamp(turn*.65,-9,9));
+   put('waist',pitch*.12-crouch*.78-(first?4:11)*run,-clamp(turn*.65,-9,9));
    const gaze=clamp(gazeYaw*rad,-55,55);
    put('ribcage',pitch*.12-crouch*.25+Math.sin(t*1.7)*.8,-(6+4*run)*s*moving+clamp(turn*.9,-13,13)+gaze*.32);
-   put('neck',pitch*.30+crouch*.16,0);
-   put('head',-clamp(turn*.75,-12,12)+gaze*.68,pitch*.46+crouch*.12);
+   // The body leans, the eyes stay on the way ahead: neck and head take the lean back.
+   const lean=first?0:crouch*1.03+11*run;
+   put('neck',pitch*.30+(first?crouch*.16:lean*.34),0);
+   put('head',-clamp(turn*.75,-12,12)+gaze*.68,pitch*.46+(first?crouch*.12:lean*.56));
    const swimDrive=player.swimming?ease(clamp(speed/1.7,0,1)):0;
    if(player.swimming){
     put('pelvis',-28*swimDrive,0);
@@ -629,8 +631,16 @@ export function createSchoolyardMotion(actor){
       put('shin_'+side,(knee+lift*22)*(1-pivotWeight)+pivotKnee*pivotWeight);
       put('foot_'+side,clamp(knee-hip,-35,30)*.65*(1-pivotWeight)+4*swingLift*pivotWeight);
      }
-     put('upper_arm_'+side,-(23+22*run)*moving*q+6*turnFlex,6);
-     put('forearm_'+side,18+14*moving+42*run+5*turnFlex,0);
+     if(first){
+      put('upper_arm_'+side,-(23+22*run)*moving*q+6*turnFlex,6);
+      put('forearm_'+side,18+14*moving+42*run+5*turnFlex,0);
+     }else{
+      // Arms hang beside the body and swing through it; the elbow folds on the
+      // way forward and opens on the way back.
+      const forward=-q*moving,ahead=.5+.5*forward;
+      put('upper_arm_'+side,(24+20*run)*forward-(4+9*run)*moving+6*turnFlex,2+5*run);
+      put('forearm_'+side,12+moving*(1-run)*(2+14*ahead)+run*(58+22*ahead)+5*turnFlex,0);
+     }
     }
    }
    // Preserve the NPC conversation nod that the old studio animator had.
