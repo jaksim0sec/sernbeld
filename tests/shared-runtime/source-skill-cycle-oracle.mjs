@@ -24,7 +24,7 @@ const pinned={
  'core/skill-library.js':'cda07611eeece6e71d080a375a33e00b0773ed83',
  'core/skill-runner.js':'5dc3de91409d0de1df4ce24a5f7ce5c92c4bd311',
  'core/entity-stats.js':'3d0ce6e88d6fcb122318f783fd82c61c896bb520',
- 'core/skill-fragments.js':'ac31f6e5602ab69e38f7a11c8a559d1a6a72d6e4',
+ 'core/skill-fragments.js':'829201e224a68478e14f6b3cd2dbb565ebdc2d78',
  'core/skill-engine.js':'00d9f5c831de60290b9ae2270d77a38a0c52f31c',
  'core/mana-natures.js':'223d87c0b652fbe60b766f7713346fffdd0aadb9',
  'core/shared-items.js':'24baaf43dfc0f2ab9cb91d9e4deaed84a1238f67',

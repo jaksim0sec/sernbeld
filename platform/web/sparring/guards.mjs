@@ -4,7 +4,7 @@
 // catch_   where the hands and the body give when a blow is caught
 const unit=v=>{const n=Math.hypot(...v)||1;return v.map(x=>x/n);};
 const hand=(p,a,b)=>[...p,...unit(a),...unit(b)];
-const guards={
+export const guards={
  // Blade across the body from the right hip up past the left shoulder, the
  // free hand behind it.
  sword:{hip:[0,-.12,-.05],yaw:[-12],pel:[7,1,0],wst:[5,-2,0],chest:[5,-4,0],neck:[-3,4,0],head:[-2,8,0],kp:[10,18],
@@ -15,11 +15,12 @@ const guards={
 const catch_={rh:[.02,.05,-.09],lh:[-.01,.03,-.08],hip:[0,-.03,-.07],chest:[-7,3,0],head:[5,0,0]};
 const smooth=x=>x*x*(3-2*x);
 // ch: the sampled stance. up: 0..1 how far the weapon is raised, jolt: 0..1.
-export function guardPose(ch,weapon,up,jolt=0){
- const g=guards[weapon];if(!g||up<=0)return ch;
+// own: a guard fitted as a stance of its own, for weapons that have one.
+export function guardPose(ch,weapon,up,jolt=0,own=null){
+ const g=own??guards[weapon];if(!g||up<=0)return ch;
  const u=smooth(Math.min(1,up)),out={...ch};
- for(const k in g)out[k]=ch[k].map((v,i)=>v+((g[k][i]??v)-v)*u);
- if(jolt>0)for(const k in catch_)if(k!=='lh'||weapon!=='greatsword')out[k]=out[k].map((v,i)=>v+(catch_[k][i]??0)*jolt*u);
+ for(const k in g)out[k]=ch[k]?ch[k].map((v,i)=>v+((g[k][i]??v)-v)*u):g[k];
+ if(jolt>0)for(const k in catch_)if(k!=='lh'||weapon==='sword')out[k]=out[k].map((v,i)=>v+(catch_[k][i]??0)*jolt*u);
  return out;
 }
-export const guarded=weapon=>Object.hasOwn(guards,weapon);
+export const guarded=weapon=>weapon==='hwando'||Object.hasOwn(guards,weapon);

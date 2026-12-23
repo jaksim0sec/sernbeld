@@ -15,15 +15,17 @@ function paint(T,mesh){
  if(name==='studio-face')return i=>c.setRGB(g.attributes.color.getX(i),g.attributes.color.getY(i),g.attributes.color.getZ(i));
  if(g.attributes.aCut||g.attributes.aSkirt)return i=>c.setRGB(...[0,1,2].map(k=>g.attributes.aColor.getComponent(i,k)**2.2));
  if(g.attributes.aColor)return i=>c.setRGB(g.attributes.aColor.getX(i),g.attributes.aColor.getY(i),g.attributes.aColor.getZ(i));
+ if(mesh.material.vertexColors&&g.attributes.color)return i=>c.setRGB(g.attributes.color.getX(i),g.attributes.color.getY(i),g.attributes.color.getZ(i));
  const one=u?.uColor?.value??u?.uHairBase?.value??u?.uBase?.value??Object.values(u??{}).find(v=>v?.value?.isColor)?.value??(mesh.material.map?new T.Color('#8b6038'):mesh.material.color)??new T.Color('#777');
  return ()=>one;
 }
-function merge(T,actor,CELL){
+function merge(T,actor,CELL,arm){
  const close=CELL<.05;
  actor.pose({});actor.group.position.set(0,0,0);actor.group.rotation.set(0,0,0);actor.group.updateMatrixWorld(true);
- const back=actor.group.matrixWorld.clone().invert(),bones=actor.bones,at=new T.Vector3(),n=new T.Vector3(),m=new T.Matrix4(),nm=new T.Matrix3();
+ actor.heldTurn=undefined;arm?.userData.worn?.hold(1,0);actor.group.updateMatrixWorld(true);
+ const back=actor.group.matrixWorld.clone().invert(),bones=[...actor.bones,...arm?arm.userData.worn?.parts??[arm]:[]],at=new T.Vector3(),n=new T.Vector3(),m=new T.Matrix4(),nm=new T.Matrix3();
  const body=actor.mesh,bp=body.geometry.attributes,skin=[];
- // Nearest skin tells cloth how to follow.
+ // Nearest skin tells cloth without joints of its own how to follow.
  const grid=new Map(),key=(x,y,z)=>Math.floor(x/.06)+','+Math.floor(y/.06)+','+Math.floor(z/.06);
  m.multiplyMatrices(back,body.matrixWorld);
  for(let i=0;i<bp.position.count;i++){
@@ -31,6 +33,12 @@ function merge(T,actor,CELL){
   const p={x:at.x,y:at.y,z:at.z,w};skin.push(p);const k=key(at.x,at.y,at.z);(grid.get(k)??grid.set(k,[]).get(k)).push(p);
  }
  const follow=(x,y,z)=>{let best=null,least=1e9;for(let r=0,wide=0;r<5&&wide<2;r++,best&&wide++)for(let a=-r;a<=r;a++)for(let b=-r;b<=r;b++)for(let c=-r;c<=r;c++){if(Math.max(Math.abs(a),Math.abs(b),Math.abs(c))!==r)continue;for(const p of grid.get(key(x+a*.06,y+b*.06,z+c*.06))??[]){const d=(p.x-x)**2+(p.y-y)**2+(p.z-z)**2+(p.x*x<0?.02:0);if(d<least){least=d;best=p;}}}return best?.w??[[0,1],[0,0]];}; // a trouser leg follows its own leg
+ const sleeve=b=>/upper_arm|forearm|hand/.test(bones[b].name),seen=new T.Vector3();
+ const palette=(p,m,J,W)=>{
+  const votes=new Map();
+  for(let i=0;i<p.count;i+=3){if(W.getX(i)<.7)continue;seen.fromBufferAttribute(p,i).applyMatrix4(m);const b=follow(seen.x,seen.y,seen.z)[0][0],j=J.getX(i);let v=votes.get(j);if(!v)votes.set(j,v=new Map());v.set(b,(v.get(b)??0)+1);}
+  return new Map([...votes].map(([j,v])=>[j,[...v].sort((a,b)=>b[1]-a[1])[0][0]]));
+ };
  const cells=new Map(),out={position:[],normal:[],color:[],bone:[],weight:[]},index=[];
  const trousers=!(actor.profile.body==='female'&&actor.clothing?.getEquipped('top')?.startsWith('uniform.')),leg=v=>{const n=out.position[v*3+1]<.8?bones[out.bone[v*2]].name:'';return !/thigh|shin|foot/.test(n)?0:n.endsWith('left')?1:-1;};
  const worn=!!actor.clothing?.getEquipped('top')||!!actor.uniform;
@@ -40,15 +48,20 @@ function merge(T,actor,CELL){
   const tone=paint(T,mesh),part=mesh===body?'b':mesh.name.startsWith('clothing')||g.attributes.aJoint?'c':mesh.id;
   let rigid=-1;if(part===mesh.id)for(let o=mesh.parent;o;o=o.parent){const k=bones.indexOf(o);if(k>=0){rigid=k;break;}}
   m.multiplyMatrices(back,mesh.matrixWorld);nm.getNormalMatrix(m);
-  const map=new Int32Array(p.count).fill(-1),fine=face?.003:CELL;
+  // Cloth that knows its joints keeps them: a sleeve hanging against the hip is
+  // still a sleeve. Which bone its palette means is read off the skin beneath.
+  const J=part==='c'&&g.attributes.aJoint,W=J&&g.attributes.aWeight,own=J?palette(p,m,J,W):null;
+  const joints=i=>[0,1,2,3].map(k=>[own.get(J.getComponent(i,k)),W.getComponent(i,k)]).filter(q=>q[0]!==undefined&&q[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,2);
+  const map=new Int32Array(p.count).fill(-1),fine=face?.003:rigid>=actor.bones.length&&arm.userData.worn?.011:mesh.material.vertexColors&&part===mesh.id?CELL*.4:CELL; // thin things keep their shape
   const vertex=i=>{
    if(map[i]>=0)return map[i];
    at.fromBufferAttribute(p,i).applyMatrix4(m);if(face)at.z+=.006;
-   const k=part+':'+Math.round(at.x/fine)+','+Math.round(at.y/fine)+','+Math.round(at.z/fine)+(at.y<.86?at.x>0?'l':'r':'');let v=cells.get(k);
+   let held=own?joints(i):null;if(held&&!held.length)held=null;
+   const k=part+(held&&sleeve(held[0][0])?'s:':':')+Math.round(at.x/fine)+','+Math.round(at.y/fine)+','+Math.round(at.z/fine)+(at.y<.86?at.x>0?'l':'r':'');let v=cells.get(k);
    if(v===undefined){
     v=out.position.length/3;cells.set(k,v);
     if(g.attributes.normal)n.fromBufferAttribute(g.attributes.normal,i).applyMatrix3(nm).normalize();else n.set(0,face?.6:1,face?.8:0);
-    const c=tone(i),w=rigid>=0?[[rigid,1],[0,0]]:part==='b'?skin[i].w:follow(at.x,at.y,at.z),sum=w[0][1]+w[1][1]||1;
+    const c=tone(i),w=rigid>=0?[[rigid,1],[0,0]]:part==='b'?skin[i].w:held?[held[0],held[1]??[0,0]]:follow(at.x,at.y,at.z),sum=w[0][1]+w[1][1]||1;
     out.position.push(at.x,at.y,at.z);out.normal.push(n.x,n.y,n.z);out.color.push(c.r,c.g,c.b);out.bone.push(w[0][0],w[1][0]);out.weight.push(w[0][1]/sum,w[1][1]/sum);
    }
    return map[i]=v;
@@ -89,9 +102,10 @@ const FRAGMENT=`varying vec3 vColor,vN;varying float vFade;uniform vec3 uCharact
  }`;
 // rig: {preview, view, weapon, size, moves} of a real opponent on level ground.
 export async function bakeKind(T,{preview,view,weapon,size,moves}){
- const {actor}=preview,bones=actor.bones;actor.setLOD(2);
- const meshes=CELLS.map(c=>merge(T,actor,c)),rest=bones.map(()=>new T.Matrix4()),rows=[],clips={},m=new T.Matrix4();
- actor.pose({});actor.group.updateMatrixWorld(true);
+ // A weapon that moves in the hand, and its scabbard, count as bones of their own.
+ const {actor}=preview,arm=preview.equipped.weapon()?.root,bones=[...actor.bones,...arm?arm.userData.worn?.parts??[arm]:[]];actor.setLOD(2);
+ const meshes=CELLS.map(c=>merge(T,actor,c,arm)),rest=bones.map(()=>new T.Matrix4()),rows=[],clips={},m=new T.Matrix4();
+ actor.pose({});actor.group.updateMatrixWorld(true);actor.heldTurn=undefined;arm?.userData.worn?.hold(1,0);actor.group.updateMatrixWorld(true);
  // Seen from the feet: a bone's move from the resting body, scale included.
  bones.forEach((b,i)=>rest[i].copy(actor.group.matrixWorld).invert().multiply(b.matrixWorld).invert());
  let way=0;

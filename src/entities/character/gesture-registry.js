@@ -1,7 +1,7 @@
 import {createReferenceSampler,findReferenceMotions} from './claude-motion-reference.js';
 
 const ROOT=new URL('../../../assets/motions/claude-v1/',import.meta.url);
-const FILES=['combat.json','stances.json','social.json','carry.json','life.json','reactions.json','overlays.json'];
+const FILES=['combat.json','stances.json','social.json','carry.json','life.json','reactions.json','overlays.json','eastern.json'];
 const CATEGORIES=new Set(['combat','stance','social','carry','life','reaction','emotion','food']);
 const CHANNELS=['hip','yaw','pel','wst','chest','neck','head','lf','rf','kp','lh','rh','lp','rp','g','hs','l2','fs'];
 const clamp=x=>Math.min(1,Math.max(0,x));

@@ -8,19 +8,22 @@ import {natureEffects,EFFECTS} from './natures.mjs';
 import {behaviour} from './behaviours.mjs';
 import {physique} from './grades.mjs';
 import {createBattle} from './battle.mjs';
-import {styles,cancels,lifts,blasts,tempoIndex} from './styles.mjs';
-import {createTrainingDefinitions,trainingWeaponForType} from '../../../src/entities/character/training-weapons.js';
+import {styles,cancels,lifts,blasts,spends,tempoIndex} from './styles.mjs';
+import {weaponForType,createWeaponDefinitions} from '../../../src/entities/character/eastern-arms.js';
+import eastern from '../../../assets/motions/claude-v1/eastern.json' with {type:'json'};
+import fitted from '../../../assets/motions/claude-v1/fitted.json' with {type:'json'};
 import attacks from '../../../assets/motions/claude-v1/combat.json' with {type:'json'};
 import reactions from '../../../assets/motions/claude-v1/reactions.json' with {type:'json'};
 import stances from '../../../assets/motions/claude-v1/stances.json' with {type:'json'};
-export const records=new Map([...attacks,...reactions,...stances].map(m=>[m.id,m]));
-export const weapons=Object.keys(trainingWeaponForType),natures=MANA_NATURES;
-const defs=createTrainingDefinitions(),wp=w=>defs[trainingWeaponForType[w]];
+export const records=new Map([...attacks,...reactions,...stances,...eastern,...fitted].map(m=>[m.id,m]));
+export const weapons=Object.keys(weaponForType),natures=MANA_NATURES;
+const defs=createWeaponDefinitions(),wp=w=>defs[weaponForType[w]];
 // Contact geometry and delivery from combat-actions and the authored effect
 // timelines in gesture-props. Damage lands when the visible blade, projectile
 // or falling volley does, never when the animation phase merely opens.
 const arrow={shape:1,range:13,radius:.06},bolt={shape:1,release:.31,range:6,radius:.025,growth:.03,speed:8,speedInverse:3,life:.55,lifeMana:.1};
 const instant={end:.02,multiple:true};
+const ball={shape:1,range:16,radius:.09,speed:62,life:.4};
 const shapes={
  'greatsword.gsweep':{dot:.15,multiple:true},'greatsword.gspin':{dot:-1,multiple:true},
  'greatsword.gslam':{shape:2,range:1.6,radius:1.4,growth:.9,release:.46,cue:.2,...instant},
@@ -28,13 +31,19 @@ const shapes={
  'bow.backstep':{...arrow,release:.35,speed:28,life:.55},
  'bow.rain':{shape:2,targeted:true,range:6,radius:1,growth:.4,release:.39,delay:.78,forward:3.6,forwardMana:.4,...instant},
  'wand.bolt':bolt,'wand.boltL':bolt,
+ 'hwando.hdraw':{dot:.1,multiple:true},'hwando.hturn':{dot:-1,multiple:true,reach:1.9},'hwando.hpass':{dot:.2,multiple:true,reach:1.7},
+ 'hwando.hflash':{shape:2,range:1.7,radius:1.9,growth:.35,release:.72,cue:.3,...instant},
+ 'jochong.jfire':{...ball,release:.44},'jochong.jkneel':{...ball,release:.88,range:24,life:.5,multiple:true},
+ 'jochong.jscatter':{dot:.72,multiple:true,reach:4.4},'jochong.jbash':{dot:.1,multiple:true,reach:1.5},'jochong.jheave':{reach:1.5},
+ 'jochong.jpowder':{shape:2,targeted:true,range:6.4,radius:1.5,growth:.45,release:.86,cue:.42,delay:.06,forward:4.2,forwardMana:.4,...instant},
  'wand.thunder':{shape:2,targeted:true,range:4.2,radius:1.2,growth:1,release:.42,cue:.04,forward:2.6,forwardMana:.3,...instant},
  'wand.nova':{shape:3,radius:1.6,growth:1.4,release:.41,...instant},
  'wand.bloomcast':{shape:2,targeted:true,range:4.8,radius:2.3*.8,growth:2.3*.3,release:.42,delay:.22,forward:3,forwardMana:.4,...instant}
 };
 // Contact freeze: authored c.stop values; effects without one use a near neighbour.
 const stops={'basic.unarmed':.03,'sword.cleave':.07,'sword.dash':.05,'greatsword.gsweep':.05,'greatsword.gspin':.05,'greatsword.gslam':.08,
- 'wand.bolt':.03,'wand.boltL':.03,'wand.thunder':.05,'wand.nova':.05,'wand.bloomcast':.06,'bow.shot':.03,'bow.pierce':.05,'bow.backstep':.03,'bow.rain':.04};
+ 'wand.bolt':.03,'wand.boltL':.03,'wand.thunder':.05,'wand.nova':.05,'wand.bloomcast':.06,'bow.shot':.03,'bow.pierce':.05,'bow.backstep':.03,'bow.rain':.04,
+ 'hwando.hdraw':.05,'hwando.hfold':.05,'hwando.hturn':.045,'hwando.hrooster':.075,'hwando.hpass':.07,'hwando.hflash':.09,'jochong.jfire':.05,'jochong.jbash':.05,'jochong.jheave':.06,'jochong.jkneel':.06,'jochong.jscatter':.06,'jochong.jpowder':.08};
 const delivery={multiple:false,targeted:false,speed:0,speedMana:0,speedInverse:0,life:0,lifeMana:0,delay:0,cue:-1,forward:0,forwardMana:0};
 export const skills=skillFragments.list().filter(f=>f.id!=='wand.reassemble').map((f,i)=>{
  const weapon=f.weaponTypes[0]??'sword',record=records.get(f.motionId),shape=shapes[f.id]??{};
@@ -62,7 +71,7 @@ export function rootCurve(r){
  }
  return curve;
 }
-const fields='x z fx fz hp mp sp cursor id time stage side age hits releases dodge damage nature paid tx tz delay remaining weapon buffer awayX awayZ stun y hpMax team target present radius mode mpMax ty hold momentum bind flow wear foe combo lift act link surge lull answer tempo gather juggle rate linger flung vx vy vz size brace strain shield jolt stance open armour'.split(' ');
+const fields='x z fx fz hp mp sp cursor id time stage side age hits releases dodge damage nature paid tx tz delay remaining weapon buffer awayX awayZ stun y hpMax team target present radius mode mpMax ty hold momentum bind flow wear foe combo lift act link surge lull answer tempo gather juggle rate linger flung vx vy vz size brace strain shield jolt stance open armour load'.split(' ');
 export const MODES=['idle','returning','pursuit','guard','casting','recovering','staggered','down','fleeing','regrouping'];
 const hitFields='source target stage damage x y z ox oy oz move paid nature serial link'.split(' ');
 export const ACTS=[null,'swing','technique','evade','rush','plunge'];
@@ -82,12 +91,12 @@ export async function createSession({seed=1,...config}={}){
   if(m._define(f.weaponTypes.length?weapons.indexOf(f.weapon)+1:0,f.shape,f.minMana,f.maxMana,f.maxRepeat,f.basePower??wp(f.weapon).dmg,f.staminaBase,f.reach??wp(f.weapon).reach,f.range,f.radius,f.growth,f.dot,duration,f.release,f.end,r?motionRecoveryStart(r):last,r?.referenceEnd[1]??0)!==f.key)throw Error('Invalid move catalog');
   m._deliver(f.key,+f.multiple,+f.targeted,f.speed,f.speedMana,f.speedInverse,f.life,f.lifeMana,f.delay,f.cue,f.forward,f.forwardMana,stops[f.id]??.035);
   const [lift,pop]=c.flow?lifts[f.id]??[0,0]:[0,0];
-  m._flow(f.key,cancels[f.id]??(r?motionRecoveryStart(r):f.end),lift,pop);m._blast(f.key,blasts.has(f.id)?2:0);
+  m._flow(f.key,cancels[f.id]??(r?motionRecoveryStart(r):f.end),lift,pop);m._blast(f.key,blasts.has(f.id)?2:0);m._spend(f.key,spends[f.id]??0);
   if(r)for(const p of rootCurve(r))m._rootSample(f.key,p);
  }
  // flow: strings, taking over, tosses, parries and full momentum. Without it a
  // session measures single techniques, as the lab does.
- if(c.flow)for(const [w,s] of Object.entries(styles))for(const [kind,list] of [s.string,[s.counter],[s.rush],[s.plunge]].entries())for(const b of list){
+ if(c.flow)for(const [w,s] of Object.entries(styles))for(const [kind,list] of [s.string,[s.counter],[s.rush],[s.plunge],s.spare??[]].entries())for(const b of list){
   if(b&&!m._style(weapons.indexOf(w)+1,kind,byKey.findIndex(f=>f?.id===b.move),b.power,b.rate,b.lift??0,b.pop??0,b.push??.5))throw Error('Invalid blow '+b.move);
  }
  natures.forEach((id,k)=>{
@@ -168,10 +177,10 @@ export async function createSession({seed=1,...config}={}){
   m._resolveHits();time++;
  }
  // The exact state, not an input history: size does not grow with play time.
- const save=()=>JSON.stringify({version:9,config:c,time,kits,state:Array.from({length:m._saveSize()},(_,k)=>m._saveValue(k))});
+ const save=()=>JSON.stringify({version:10,config:c,time,kits,state:Array.from({length:m._saveSize()},(_,k)=>m._saveValue(k))});
  function restore(data){
   const s=JSON.parse(data);
-  if(s.version!==9||JSON.stringify(s.config)!==JSON.stringify(c)||!Number.isSafeInteger(s.time)||s.time<0||!Array.isArray(s.kits)||!Array.isArray(s.state)||!s.state.every(Number.isFinite))throw Error('Incompatible combat state');
+  if(s.version!==10||JSON.stringify(s.config)!==JSON.stringify(c)||!Number.isSafeInteger(s.time)||s.time<0||!Array.isArray(s.kits)||!Array.isArray(s.state)||!s.state.every(Number.isFinite))throw Error('Incompatible combat state');
   m._loadBegin();for(const v of s.state)m._loadValue(v);
   if(!m._loadEnd())throw Error('Invalid combat state');
   m._clearHits();time=s.time;kits=s.kits;

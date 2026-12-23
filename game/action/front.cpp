@@ -144,7 +144,7 @@ void Front::begin(int i){
  const double chance=std::clamp(1/(1+std::exp(-(1.15*f.odds+.25)))+(open?.22:0)-(open?0:.25*o.evade),.08,.95),y=roll();
  f.verdict=y<chance?1:(*moves)[id].speed>0||roll()<.55?0:2;
  // Most blows are measured; now and then one is thrown with everything.
- f.blow=f.power*(.94+.12*roll())*(roll()<.17?2.1:.8);
+ f.blow=f.power*(.94+.12*roll())*(roll()<.17?2.1:.8)*((*moves)[id].spend>0?1.7:1);
 }
 // What the strike does, by the arena's own rules of health and build.
 void Front::land(int i){
@@ -194,7 +194,7 @@ void Front::exchange(int i){
   f.flight=m.speed>0?way/std::max(4.,m.speed+m.speedInverse):m.delay;
   if(f.flight<=dt&&f.foe>=0){f.flight=0;land(i);}
  }else if(f.flight>0&&(f.flight-=dt)<=0){f.flight=0;if(f.foe>=0)land(i);}
- if(f.id&&f.t>=m.duration){f.id=0;f.wait=(.9+1.5*roll())*std::exp(-.3*std::clamp(f.odds,-1.5,1.5));}
+ if(f.id&&f.t>=m.duration){f.id=0;f.wait=m.spend+(.9+1.5*roll())*std::exp(-.3*std::clamp(f.odds,-1.5,1.5));}
 }
 // Reactions, flight and the ground under a body: the arena's own numbers.
 void Front::body(int i){

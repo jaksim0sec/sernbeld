@@ -247,7 +247,7 @@ export function createSkillWorkbench({fragments=skillFragments.list().filter(f=>
       const all=fragments;
       const compatible=new Set(availableFragments().map(f=>f.id));
       const filters=el('div','skill-palette-filter'),filter=field('select','기술 분류');
-      for(const [value,label] of [['compatible','호환 기술'],['all','전체 기술'],['common','공통'],['sword','한손검'],['greatsword','대검'],['bow','활'],['wand','마법봉']])option(filter,value,label);
+      for(const [value,label] of [['compatible','호환 기술'],['all','전체 기술'],['common','공통'],['sword','한손검'],['greatsword','대검'],['bow','활'],['wand','마법봉'],['hwando','환도'],['jochong','조총']])option(filter,value,label);
       filter.value=paletteFilter;filter.onchange=()=>{paletteFilter=filter.value;renderMini();};
       const visible=all.filter(f=>paletteFilter==='compatible'?compatible.has(f.id):paletteFilter==='all'?true:paletteFilter==='common'?!f.weaponTypes.length:f.weaponTypes.includes(paletteFilter));
       filters.append(filter,el('span','skill-palette-count',visible.length+'개'));body.append(filters);
@@ -311,7 +311,7 @@ export function createSkillWorkbench({fragments=skillFragments.list().filter(f=>
   }
   function renderSummary(){
     const v=validate(),used=config.slots.reduce((n,s)=>n+(Number.isFinite(slotMana(s))?slotMana(s):0),0),cap=v.capacity??0;
-    const type=context()?.weaponType,types={sword:'한손검',greatsword:'대검',bow:'활',wand:'마법봉',spear:'장창',none:'맨손'};
+    const type=context()?.weaponType,types={sword:'한손검',greatsword:'대검',bow:'활',wand:'마법봉',hwando:'환도',jochong:'조총',spear:'장창',none:'맨손'};
     const weaponName=context()?.weaponName;
     weapon.replaceChildren(el('strong','',weaponName||types[type]||'무기'),...(weaponName&&types[type]&&weaponName!==types[type]?[el('small','',types[type])]:[]));
     core.querySelector('.skill-core-name').hidden=true;

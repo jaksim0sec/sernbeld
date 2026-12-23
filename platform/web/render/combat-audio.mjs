@@ -38,9 +38,22 @@ export function combatVoices(ctx,out){
   swing(at,weapon,heavy=false){
    if(weapon==='bow'){tone(at,{from:vary(235),to:150,length:.18,peak:.26,type:'triangle'});burst(at,{from:2600,to:900,length:.14,peak:.5});return;}
    if(weapon==='wand'){tone(at,{from:vary(340),to:880,length:.24,peak:.17,attack:.03});burst(at,{from:900,to:3200,q:1.4,length:.26,peak:.5,attack:.04});return;}
+   if(weapon==='hwando'){burst(at,{from:vary(900),to:3400,q:1.3,length:.2,peak:.95,attack:.05});tone(at+.03,{from:vary(2900,.03),to:2500,length:.22,peak:.05,attack:.03});return;}
    const large=weapon==='greatsword'||heavy;
    burst(at,{from:vary(large?330:620),to:large?1050:1900,q:1,length:large?.36:.24,peak:large?1.15:.85,attack:large?.08:.045});
   },
+  // The crack, the weight under it and the air it leaves behind.
+  shot(at,k=1){
+   burst(at,{kind:'highpass',from:2600,length:.05,peak:2.2*k,attack:.001});burst(at,{from:vary(1500),to:260,q:.5,length:.26,peak:3*k,attack:.001});
+   tone(at,{from:vary(190),to:46,length:.34,peak:.95*k,type:'triangle',attack:.001});tone(at,{from:vary(96),to:38,length:.5,peak:.6*k,attack:.002});
+   burst(at+.05,{from:620,to:170,q:.4,length:.95,peak:.75*k,attack:.03});
+  },
+  match(at){burst(at,{from:5200,to:2600,q:.8,length:.12,peak:.5,attack:.01});tone(at,{from:vary(1250),length:.03,peak:.2,type:'square'});},
+  unsheathe(at){for(const [f,p,l] of [[3300,.07,.5],[4720,.045,.42],[6400,.02,.3]])tone(at+.02,{from:vary(f,.02),to:f*1.03,length:l,peak:p,attack:.05});burst(at,{kind:'highpass',from:3000,to:6200,length:.17,peak:.5,attack:.05});},
+  sheathe(at){burst(at,{from:2200,to:1300,q:1.2,length:.1,peak:.4,attack:.03});knock(at+.07,vary(980,.03),.55);tone(at+.07,{from:vary(3900,.02),length:.12,peak:.06,attack:.001});},
+  ram(at){knock(at,vary(300),.4);burst(at,{from:900,to:420,length:.07,peak:.4});tone(at,{from:vary(1900),length:.08,peak:.035,type:'triangle'});},
+  pour(at){burst(at,{from:4200,to:5400,q:1.6,length:.26,peak:.2,attack:.05});},
+  breath(at){burst(at,{from:1100,to:700,q:.7,length:.34,peak:.32,attack:.09});},
   impact(at,{weapon,wood,magic,reaction}){
    const strong={hit:0,heavy:.5,blast:1,fatal:1}[reaction]??0,k=.8+.35*strong;
    if(magic){
@@ -99,12 +112,12 @@ export function createCombatAudio(camera,{enabled=true}={}){
   const delay=name==='fall'?args.shift():0;
   if(!enabled||ctx?.state!=='running'||voices>=10)return;
   const e=camera.matrixWorldInverse.elements,x=e[0]*point.x+e[4]*point.y+e[8]*point.z+e[12],y=e[1]*point.x+e[5]*point.y+e[9]*point.z+e[13],z=e[2]*point.x+e[6]*point.y+e[10]*point.z+e[14];
-  const distance=Math.hypot(x,y,z);if(distance>32)return;
+  const distance=Math.hypot(x,y,z);if(distance>(name==='shot'?90:32))return;
   const bus=ctx.createGain(),pan=ctx.createStereoPanner();
-  bus.gain.value=1/(1+Math.max(0,distance-5)*.16);pan.pan.value=Math.max(-.7,Math.min(.7,x/Math.max(3,distance)));
+  bus.gain.value=1/(1+Math.max(0,distance-5)*(name==='shot'?.05:.16));pan.pan.value=Math.max(-.7,Math.min(.7,x/Math.max(3,distance)));
   bus.connect(pan).connect(master);voices++;
   combatVoices(ctx,bus)[name](ctx.currentTime+.002+delay,...args);
-  setTimeout(()=>{voices--;bus.disconnect();pan.disconnect();},(delay+.8)*1000);
+  setTimeout(()=>{voices--;bus.disconnect();pan.disconnect();},(delay+(name==='shot'?1.2:.8))*1000);
  }
  return {unlock,play,get enabled(){return enabled;},set enabled(v){enabled=!!v;if(v)unlock();else ctx?.suspend();}};
 }

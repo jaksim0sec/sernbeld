@@ -39,7 +39,7 @@ export function townGuard(resident){
 }
 // Sparring partner: the weapon's basic attack, then each of its techniques.
 export function sparringPartner(weapon,skills){
- const own=skills.filter(f=>f.weapon===weapon&&f.record),ranged=weapon==='bow'||weapon==='wand';
+ const own=skills.filter(f=>f.weapon===weapon&&f.record),ranged=['bow','wand','jochong'].includes(weapon);
  const reach=f=>f.speed?6:f.targeted?f.range*.95:f.shape===3?f.radius+f.growth*.9:f.shape===2?1.75:(f.reach??1.4)+Math.max(0,f.record.referenceEnd[1])*.8;
  const [first,...rest]=own,basic=single({fragment:first.id,range:reach(first)}),patterns=[basic];
  for(const f of rest)patterns.push(single({fragment:f.id,mana:Math.min(40,f.minMana),range:reach(f)}),basic);

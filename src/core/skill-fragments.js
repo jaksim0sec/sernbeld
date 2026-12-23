@@ -24,6 +24,18 @@ const definitions = [
   {"id":"wand.bloomcast","grade":"heroic","name":"마력 개화","weaponTypes":["wand"],"motionId":"claude.combat.bloomcast","proceduralMotionId":null,"handlerId":"authored-combat","fxId":"claude.combat.bloomcast","availability":"production","unlock":{"type":"basic"},"timing":{"mode":"motion"},"staminaBase":8,"basePower":14,"legacyMotionAlias":true,"impactStyle":"burst","iconId":"wand.bloomcast","fieldTag":"magic","contactKinds":["area"],"minManaPerStep":1,"balanceState":"provisional"},
 
   {"id":"wand.reassemble","grade":"rare","name":"유골 재조립","weaponTypes":["wand"],"motionId":"serneld.combat.reassemble","proceduralMotionId":null,"handlerId":"authored-combat","fxId":"serneld.combat.reassemble","availability":"production","unlock":{"type":"basic"},"timing":{"mode":"motion"},"staminaBase":7,"basePower":1,"legacyMotionAlias":true,"impactStyle":"circulation","iconId":"wand.reassemble","fieldTag":"magic","contactKinds":["area"],"minManaPerStep":8,"balanceState":"provisional","effect":"reanimate"},
+  {"id":"hwando.hdraw","grade":"normal","name":"발도","weaponTypes":["hwando"],"motionId":"claude.combat.hdraw","proceduralMotionId":null,"handlerId":"authored-combat","fxId":"claude.combat.hdraw","availability":"production","unlock":{"type":"basic"},"timing":{"mode":"motion"},"staminaBase":8,"basePower":15,"legacyMotionAlias":true,"impactStyle":"focus","iconId":"hwando.hdraw","fieldTag":"physical","contactKinds":["melee"],"minManaPerStep":0,"balanceState":"provisional"},
+  {"id":"hwando.hfold","grade":"high","name":"되베기","weaponTypes":["hwando"],"motionId":"claude.combat.hfold","proceduralMotionId":null,"handlerId":"authored-combat","fxId":"claude.combat.hfold","availability":"production","unlock":{"type":"basic"},"timing":{"mode":"motion"},"staminaBase":8,"basePower":15,"legacyMotionAlias":true,"impactStyle":"focus","iconId":"hwando.hfold","fieldTag":"physical","contactKinds":["melee"],"minManaPerStep":0,"balanceState":"provisional"},
+  {"id":"hwando.hturn","grade":"high","name":"회신 베기","weaponTypes":["hwando"],"motionId":"claude.combat.hturn","proceduralMotionId":null,"handlerId":"authored-combat","fxId":"claude.combat.hturn","availability":"production","unlock":{"type":"basic"},"timing":{"mode":"motion"},"staminaBase":8,"basePower":15,"legacyMotionAlias":true,"impactStyle":"focus","iconId":"hwando.hturn","fieldTag":"physical","contactKinds":["melee"],"minManaPerStep":0,"balanceState":"provisional"},
+  {"id":"hwando.hrooster","grade":"high","name":"금계독립","weaponTypes":["hwando"],"motionId":"claude.combat.hrooster","proceduralMotionId":null,"handlerId":"authored-combat","fxId":"claude.combat.hrooster","availability":"production","unlock":{"type":"basic"},"timing":{"mode":"motion"},"staminaBase":8,"basePower":15,"legacyMotionAlias":true,"impactStyle":"focus","iconId":"hwando.hrooster","fieldTag":"physical","contactKinds":["melee"],"minManaPerStep":0,"balanceState":"provisional"},
+  {"id":"hwando.hpass","grade":"rare","name":"발초심사","weaponTypes":["hwando"],"motionId":"claude.combat.hpass","proceduralMotionId":null,"handlerId":"authored-combat","fxId":"claude.combat.hpass","availability":"production","unlock":{"type":"basic"},"timing":{"mode":"motion"},"staminaBase":8,"basePower":15,"legacyMotionAlias":true,"impactStyle":"focus","iconId":"hwando.hpass","fieldTag":"physical","contactKinds":["melee"],"minManaPerStep":0,"balanceState":"provisional"},
+  {"id":"hwando.hflash","grade":"rare","name":"납도참","weaponTypes":["hwando"],"motionId":"claude.combat.hflash","proceduralMotionId":null,"handlerId":"authored-combat","fxId":"claude.combat.hflash","availability":"production","unlock":{"type":"basic"},"timing":{"mode":"motion"},"staminaBase":8,"basePower":15,"legacyMotionAlias":true,"impactStyle":"focus","iconId":"hwando.hflash","fieldTag":"physical","contactKinds":["melee","area"],"minManaPerStep":0,"balanceState":"provisional"},
+  {"id":"jochong.jfire","grade":"normal","name":"방포","weaponTypes":["jochong"],"motionId":"claude.combat.jfire","proceduralMotionId":null,"handlerId":"authored-combat","fxId":"claude.combat.jfire","availability":"production","unlock":{"type":"basic"},"timing":{"mode":"motion"},"staminaBase":8,"basePower":12,"legacyMotionAlias":true,"impactStyle":"focus","iconId":"jochong.jfire","fieldTag":"physical","contactKinds":["segment"],"minManaPerStep":0,"balanceState":"provisional"},
+  {"id":"jochong.jbash","grade":"normal","name":"총대치기","weaponTypes":["jochong"],"motionId":"claude.combat.jbash","proceduralMotionId":null,"handlerId":"authored-combat","fxId":"claude.combat.jbash","availability":"production","unlock":{"type":"basic"},"timing":{"mode":"motion"},"staminaBase":8,"basePower":12,"legacyMotionAlias":true,"impactStyle":"focus","iconId":"jochong.jbash","fieldTag":"physical","contactKinds":["melee"],"minManaPerStep":0,"balanceState":"provisional"},
+  {"id":"jochong.jheave","grade":"high","name":"총대 올려치기","weaponTypes":["jochong"],"motionId":"claude.combat.jheave","proceduralMotionId":null,"handlerId":"authored-combat","fxId":"claude.combat.jheave","availability":"production","unlock":{"type":"basic"},"timing":{"mode":"motion"},"staminaBase":8,"basePower":12,"legacyMotionAlias":true,"impactStyle":"focus","iconId":"jochong.jheave","fieldTag":"physical","contactKinds":["melee"],"minManaPerStep":0,"balanceState":"provisional"},
+  {"id":"jochong.jkneel","grade":"high","name":"앉아쏴","weaponTypes":["jochong"],"motionId":"claude.combat.jkneel","proceduralMotionId":null,"handlerId":"authored-combat","fxId":"claude.combat.jkneel","availability":"production","unlock":{"type":"basic"},"timing":{"mode":"motion"},"staminaBase":8,"basePower":12,"legacyMotionAlias":true,"impactStyle":"focus","iconId":"jochong.jkneel","fieldTag":"physical","contactKinds":["segment"],"minManaPerStep":0,"balanceState":"provisional"},
+  {"id":"jochong.jscatter","grade":"rare","name":"조란환","weaponTypes":["jochong"],"motionId":"claude.combat.jscatter","proceduralMotionId":null,"handlerId":"authored-combat","fxId":"claude.combat.jscatter","availability":"production","unlock":{"type":"basic"},"timing":{"mode":"motion"},"staminaBase":8,"basePower":12,"legacyMotionAlias":true,"impactStyle":"burst","iconId":"jochong.jscatter","fieldTag":"physical","contactKinds":["melee"],"minManaPerStep":0,"balanceState":"provisional"},
+  {"id":"jochong.jpowder","grade":"rare","name":"화약통 폭파","weaponTypes":["jochong"],"motionId":"claude.combat.jpowder","proceduralMotionId":null,"handlerId":"authored-combat","fxId":"claude.combat.jpowder","availability":"production","unlock":{"type":"basic"},"timing":{"mode":"motion"},"staminaBase":8,"basePower":12,"legacyMotionAlias":true,"impactStyle":"burst","iconId":"jochong.jpowder","fieldTag":"physical","contactKinds":["area"],"minManaPerStep":0,"balanceState":"provisional"},
 
 
 ];
@@ -94,7 +106,20 @@ export const effectResources = Object.freeze({
   getByMotion:id=>effectDefinitions.find(e=>e.motionId===id)??null,
   resolve:id=>effectDefinitions.find(e=>e.id===id||e.motionId===id||e.legacyId===id)??null
 });
-const fragmentGlyphs=Object.freeze({'wand.reassemble':'M4 17v-4m-2 2 2-2 2 2M8 18a7 7 0 1 0-2-8m5 1 4 4m-1-6 2-1 1 2-2 2m-4 2-2 2 1 2 2-1',"thrust":"M7 17 17 7l4-4-2 7-10 9M5 15l4 4m-4 0 2 2M3 10l5-2M12 21l2-5","sword.slash":"M4 19C13 20 20 12 21 4M5 14l9-9 3-2-1 4-9 9M4 12l4 4","sword.backhand":"M20 19C11 20 4 12 3 4M19 14l-9-9-3-2 1 4 9 9M20 12l-4 4","sword.cleave":"M5 19 12 4l7 15M8 13l4-4 4 4M12 18v3","sword.dash":"M7 12h11l3-3-1 6H7m3-6v6M2 7h6M2 17h5","greatsword.gsweep":"M3 9C5 18 17 21 21 9M5 12l14-7M15 5h4v4","greatsword.gspin":"M18 5A8 8 0 1 0 20 15M18 2v5h-5M12 8v8m-4-4h8","greatsword.gslam":"M12 3v12m-4-4 4 4 4-4M3 20l4-4 5 4 5-4 4 4","wand.bolt":"M3 14h7M5 9h5M9 18h3M15 7l5 5-5 5-5-5Z","wand.boltL":"M2 12h4M12 4l8 8-8 8-8-8Z M12 8l4 4-4 4-4-4Z","wand.thunder":"M13 2 5 13h6l-1 9 9-13h-6l1-7Z","wand.nova":"M12 3v4m0 10v4M3 12h4m10 0h4M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0","bow.shot":"M4 12h17m-5-4 5 4-5 4M5 4q11 8 0 16l3-8Z","bow.pierce":"M3 12h18m-5-4 5 4-5 4M8 5v14M12 5v14","bow.backstep":"M10 7 5 12l5 5M5 12h8m4-6 4 6-4 6","bow.rain":"M5 3v13m-3-3 3 3 3-3M12 7v14m-3-3 3 3 3-3M19 3v13m-3-3 3 3 3-3","wand.bloomcast":"M12 12C2 12 4 3 9 6l3 6C12 2 21 4 18 9l-6 3C22 12 20 21 15 18l-3-6C12 22 3 20 6 15Z","fx.shield":"M12 3 20 6v6c0 4-4 7-8 9-4-2-8-5-8-9V6l8-3ZM9 12l2 2 4-4","fx.heal":"M12 6v12M6 12h12M4 7q-2 6 3 10m13-10q2 6-3 10"});
+const fragmentGlyphs=Object.freeze({
+ 'hwando.hdraw':'M3 17l6-2M9 15Q17 13 21 5M8 12l3 5M4 21q9 0 15-6',
+ 'hwando.hfold':'M19 3Q17 12 8 17M9 14l3 4M8 17l-4 3M5 5q9-2 14 6m0-4v4h-4',
+ 'hwando.hturn':'M20 12a8 8 0 1 1-4-7m0-3v4h-4M12 12l9-3M10 9l3 5',
+ 'hwando.hrooster':'M12 8v7l-3 6M12 13l5 1-1 4M12 5a1.5 1.5 0 1 0 0-.1M9 10l3-1 3-6m-2 4 4 1',
+ 'hwando.hpass':'M2 19h7M3 15h5M8 17Q17 16 22 7M10 13l3 5M13 21h8',
+ 'hwando.hflash':'M4 4l16 13M20 4 4 17M3 11h18M9 21h6M12 2v5',
+ 'jochong.jfire':'M3 18l4-2 9-7M5 19l-2-1M9 12l2 3M18 8l3-2m-3 4h3m-6-5V2',
+ 'jochong.jbash':'M4 5l10 9 4 1 2 4-4 2-3-4L3 7M19 8l2-3m-6 3V4m7 7h-3',
+ 'jochong.jheave':'M9 21l3-11 4-5 3 2-3 6-4 8M6 13V4m-3 3 3-3 3 3',
+ 'jochong.jkneel':'M4 14l14-5M7 13l1 4h5l1 4M8 17l-4 4M9 9a1.5 1.5 0 1 0 0-.1M20 8l2-1m-2 4 2 1',
+ 'jochong.jscatter':'M3 13l7-1M4 16l2-3M12 11l9-6M12 12h10M12 13l9 6M15 7l1-1m0 11 1 1',
+ 'jochong.jpowder':'M8 10a5 5 0 1 0 6 0V7H8v3M11 7V4q0-2 3-2M18 9l3-2m-2 6h3m-4 4 3 2',
+ 'wand.reassemble':'M4 17v-4m-2 2 2-2 2 2M8 18a7 7 0 1 0-2-8m5 1 4 4m-1-6 2-1 1 2-2 2m-4 2-2 2 1 2 2-1',"thrust":"M7 17 17 7l4-4-2 7-10 9M5 15l4 4m-4 0 2 2M3 10l5-2M12 21l2-5","sword.slash":"M4 19C13 20 20 12 21 4M5 14l9-9 3-2-1 4-9 9M4 12l4 4","sword.backhand":"M20 19C11 20 4 12 3 4M19 14l-9-9-3-2 1 4 9 9M20 12l-4 4","sword.cleave":"M5 19 12 4l7 15M8 13l4-4 4 4M12 18v3","sword.dash":"M7 12h11l3-3-1 6H7m3-6v6M2 7h6M2 17h5","greatsword.gsweep":"M3 9C5 18 17 21 21 9M5 12l14-7M15 5h4v4","greatsword.gspin":"M18 5A8 8 0 1 0 20 15M18 2v5h-5M12 8v8m-4-4h8","greatsword.gslam":"M12 3v12m-4-4 4 4 4-4M3 20l4-4 5 4 5-4 4 4","wand.bolt":"M3 14h7M5 9h5M9 18h3M15 7l5 5-5 5-5-5Z","wand.boltL":"M2 12h4M12 4l8 8-8 8-8-8Z M12 8l4 4-4 4-4-4Z","wand.thunder":"M13 2 5 13h6l-1 9 9-13h-6l1-7Z","wand.nova":"M12 3v4m0 10v4M3 12h4m10 0h4M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0","bow.shot":"M4 12h17m-5-4 5 4-5 4M5 4q11 8 0 16l3-8Z","bow.pierce":"M3 12h18m-5-4 5 4-5 4M8 5v14M12 5v14","bow.backstep":"M10 7 5 12l5 5M5 12h8m4-6 4 6-4 6","bow.rain":"M5 3v13m-3-3 3 3 3-3M12 7v14m-3-3 3 3 3-3M19 3v13m-3-3 3 3 3-3","wand.bloomcast":"M12 12C2 12 4 3 9 6l3 6C12 2 21 4 18 9l-6 3C22 12 20 21 15 18l-3-6C12 22 3 20 6 15Z","fx.shield":"M12 3 20 6v6c0 4-4 7-8 9-4-2-8-5-8-9V6l8-3ZM9 12l2 2 4-4","fx.heal":"M12 6v12M6 12h12M4 7q-2 6 3 10m13-10q2 6-3 10"});
 export function skillFragmentIcon(id) {
   const entry=skillFragments.get(id)??effectResources.get(id);
   const path=entry&&fragmentGlyphs[entry.iconId];
@@ -175,9 +200,21 @@ const cycleProfiles=new Map([
  ['wand.boltL',Object.freeze({minMana:14,maxMana:32,maxRepeat:1})],
  ['wand.thunder',Object.freeze({minMana:28,maxMana:55,maxRepeat:1})],
  ['wand.nova',Object.freeze({minMana:38,maxMana:65,maxRepeat:1})],
- ['wand.bloomcast',Object.freeze({minMana:48,maxMana:80,maxRepeat:1})]
+ ['wand.bloomcast',Object.freeze({minMana:48,maxMana:80,maxRepeat:1})],
+ ['hwando.hdraw',Object.freeze({minMana:4,maxMana:16,maxRepeat:3})],
+ ['hwando.hfold',Object.freeze({minMana:6,maxMana:20,maxRepeat:2})],
+ ['hwando.hturn',Object.freeze({minMana:12,maxMana:30,maxRepeat:2})],
+ ['hwando.hrooster',Object.freeze({minMana:12,maxMana:30,maxRepeat:1})],
+ ['hwando.hpass',Object.freeze({minMana:14,maxMana:32,maxRepeat:1})],
+ ['hwando.hflash',Object.freeze({minMana:34,maxMana:62,maxRepeat:1})],
+ ['jochong.jfire',Object.freeze({minMana:8,maxMana:22,maxRepeat:2})],
+ ['jochong.jbash',Object.freeze({minMana:4,maxMana:16,maxRepeat:2})],
+ ['jochong.jheave',Object.freeze({minMana:8,maxMana:22,maxRepeat:1})],
+ ['jochong.jkneel',Object.freeze({minMana:14,maxMana:36,maxRepeat:1})],
+ ['jochong.jscatter',Object.freeze({minMana:16,maxMana:36,maxRepeat:1})],
+ ['jochong.jpowder',Object.freeze({minMana:38,maxMana:65,maxRepeat:1})]
 ]);
 export const cycleFragmentProfile=id=>cycleProfiles.get(id)??null;
-const basicFragments=Object.freeze({sword:'sword.slash',greatsword:'greatsword.gsweep',bow:'bow.shot',wand:'wand.bolt'});
+const basicFragments=Object.freeze({sword:'sword.slash',greatsword:'greatsword.gsweep',bow:'bow.shot',wand:'wand.bolt',hwando:'hwando.hdraw',jochong:'jochong.jfire'});
 export const basicFragmentForWeapon=type=>Object.hasOwn(basicFragments,type)?basicFragments[type]:null;
 if(cycleProfiles.size!==skillFragments.list().length||skillFragments.list().some(f=>!cycleProfiles.has(f.id)))throw Error('Incomplete cycle profile');

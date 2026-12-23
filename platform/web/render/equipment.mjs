@@ -41,6 +41,8 @@ var MODELS = {
   greatsword: () => {const [b,t]=blade(1.04,.055,.012);return merge([[b,COL.steel],[t,COL.steel],[new BoxGeometry(.24,.03,.05),COL.brass],[new CylinderGeometry(.022,.024,.28,8),COL.dark,T(0,-.14,0)],[new SphereGeometry(.03,8,6),COL.brass,T(0,-.29,0)]]);},
   wand: () => merge([[new CylinderGeometry(.025,.018,.85,8),COL.wood,T(0,.35,0)],[new SphereGeometry(.075,10,8),COL.brass,T(0,.82,0)],[new CylinderGeometry(.024,.024,.13,8),COL.dark,T(0,-.065,0)]]),
   bow: () => {const pts=[[0,-.62],[.13,-.42],[.20,-.20],[.22,0],[.20,.20],[.13,.42],[0,.62]],parts=[];for(let i=1;i<pts.length;i++){const [ax,ay]=pts[i-1],[bx,by]=pts[i];parts.push([new CylinderGeometry(.025,.025,Math.hypot(bx-ax,by-ay),6),COL.wood,T((ax+bx)/2-.22,(ay+by)/2,0,0,0,-Math.atan2(bx-ax,by-ay))]);}parts.push([new CylinderGeometry(.004,.004,1.24,5),COL.steel,T(-.22,0,0)]);return merge(parts);},
+  hwando: () => {const [b,t]=blade(.72,.026,.007);return merge([[b,COL.steel,T(0,.11,0)],[t,COL.steel,T(0,.11,0)],[new CylinderGeometry(.04,.04,.008,10),COL.brass,T(0,.11,0)],[new CylinderGeometry(.015,.016,.25,8),COL.dark,T(0,-.01,0)]]);},
+  jochong: () => {const lean=28*Math.PI/180;return merge([[new CylinderGeometry(.014,.016,1,8),COL.dark,T(-.03+.5*Math.sin(lean),.035+.5*Math.cos(lean),0,0,0,-lean)],[new CylinderGeometry(.02,.02,.2,8),COL.wood,T(-.03,-.05,0)]]);},
   axe: () => merge([
     [new CylinderGeometry(0.017, 0.02, 0.5, 6), COL.wood, T(0, 0.12, 0)],
     [new BoxGeometry(0.03, 0.09, 0.05), COL.dark, T(0, 0.33, 0.01)],

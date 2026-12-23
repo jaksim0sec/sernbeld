@@ -10,7 +10,9 @@ import {prepareUniform,wearUniform} from './src/entities/character/clothing/regi
 import {traversalBase,mantleVisualY} from './traversal-pose.mjs';
 import {createSourcePose} from './source-pose.mjs';
 import {animatePlayer,poseSurfaceHand,fitSurfaceHandReach,mountWeapon,armTargets,poseGrip} from './src/entities/character/avatar-motion.js';
-import {createTrainingDefinitions,createTrainingPresentation} from './src/entities/character/training-weapons.js';
+import {createTrainingPresentation} from './src/entities/character/training-weapons.js';
+import {createWeaponDefinitions,weaponAssets} from './src/entities/character/eastern-arms.js';
+import {createWorn,slung} from './src/entities/character/worn-arms.js';
 import {createSerneldItems,serneldWeaponAssets} from './src/core/serneld-content.js';
 import {createCarryPresentation,applyWeaponCarry} from './src/entities/character/weapon-carry.js';
 import {createWeaponDissolve} from './src/entities/character/weapon-dissolve.js';
@@ -19,12 +21,12 @@ import {createWeaponDissolve} from './src/entities/character/weapon-dissolve.js'
 // may be displayed. Ownership and explicit fixture metadata come from C++.
 async function openPlayerEquipment(T,actor,host,{Loader,checked}){
  const models=equipmentModels(T);
- const defs={...createTrainingDefinitions(),...createSerneldItems()};
+ const defs={...createWeaponDefinitions(),...createSerneldItems()};
  const load=async url=>new Promise((resolve,reject)=>checked(url).then(r=>r.arrayBuffer()).then(bytes=>new Loader().parse(bytes,'',resolve,reject),reject));
- const training=createTrainingPresentation(T,load),serneld=createTrainingPresentation(T,load,serneldWeaponAssets);
+ const training=createTrainingPresentation(T,load,weaponAssets),serneld=createTrainingPresentation(T,load,serneldWeaponAssets);
  const material=new T.MeshBasicMaterial({visible:false});
  const slots=new Map();let key=null,generation=0,draws=0,changes=0,activeDraws=0,activeChanges=0,error=null,pending=Promise.resolve(),disposed=false;
- const remove=entry=>{entry.dissolve?.dispose?.();entry.root.removeFromParent();entry.root.geometry.dispose();};
+ const remove=entry=>{entry.worn?.dispose();entry.dissolve?.dispose?.();entry.root.removeFromParent();entry.root.geometry.dispose();};
  let loan=null;
  const sync=()=>{
   if(disposed)return pending;
@@ -36,13 +38,16 @@ async function openPlayerEquipment(T,actor,host,{Loader,checked}){
    const side=slot===1?'right':'left',def=defs[id],model=def?.model;
    if(!def||!models[model]||!def.asset)throw Error('Unregistered equipped visual '+id);
    const root=new T.Mesh(models[model](),material);
-   root.userData.handleY=({sword:-.08,dagger:-.055,greatsword:-.14,bow:0,wand:-.065})[model]??.06;
+   root.userData.handleY=({sword:-.08,dagger:-.055,greatsword:-.14,bow:0,wand:-.065,hwando:0,jochong:0})[model]??.06;
    root.castShadow=true;
    (serneldWeaponAssets[id]?serneld:training)(root,{...def,id});
    if(!await root.userData.assetReady){root.geometry.dispose();throw Error('Approved equipped GLB unavailable '+id);}
    if(disposed||epoch!==generation){root.geometry.dispose();return;}
    mountWeapon(T,actor,side,root);actor.B['hand_'+side].add(root);
-   const entry={root,id,record,fixture,model,carry:createCarryPresentation(),dissolve:createWeaponDissolve(T,root),active:false};
+   // What is worn on the body travels with the weapon, from the first frame.
+   const worn=slung(model)?await createWorn(T,actor,model,root,load):null;root.userData.worn=worn;
+   if(disposed||epoch!==generation){worn?.dispose();root.removeFromParent();root.geometry.dispose();return;}
+   const entry={root,worn,id,record,fixture,model,carry:createCarryPresentation(),dissolve:createWeaponDissolve(T,root),active:false};
    root.traverse(o=>{if(o===root||!o.isMesh)return;let last=null;o.onAfterRender=()=>{
     draws++;if(entry.active)activeDraws++;
     const m=o.matrixWorld.elements;
@@ -63,6 +68,8 @@ async function openPlayerEquipment(T,actor,host,{Loader,checked}){
    const speed=Math.hypot(state[5],state[7]),activity=state[12]?'climb':state[10]?'swim':state[11]?'both_hands':null;
    for(const [side,e] of slots){
     e.active=!!swing&&!activity;
+    if(e.worn){e.worn.rest();e.worn.ramrod(false);continue;}
+    mountWeapon(T,actor,side,e.root); // a fight may have turned it in the hand
     const f=e.carry.update(dt,activity,speed,7.5);e.dissolve.set(f.visible);
     if(activity)continue;
     if(!swing)applyWeaponCarry(T,actor,e.model,f,{side,spine:side==='right'||!slots.has('right')});

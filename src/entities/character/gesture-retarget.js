@@ -47,17 +47,32 @@ function frame(T,a,b){
  if(y.lengthSq()<1e-8){y.set(Math.abs(x.y)<.85?0:1,Math.abs(x.y)<.85?1:0,0);y.addScaledVector(x,-y.dot(x));}
  y.normalize();return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,new T.Vector3().crossVectors(x,y)));
 }
-function orientation(T,hd,a,b,mode){
- return frame(T,a,b).multiply(frame(T,mode==='grip'?hd.g:hd.h,mode==='grip'?hd.e:hd.pn).invert());
+// slack: how the hand lies on the handle, as a rotation vector in degrees in the
+// handle's own frame. A fist can close round a grip askew or turned; without
+// that every direction of a blade would have to come out of the wrist.
+function orientation(T,hd,a,b,mode,slack=null){
+ const q=frame(T,a,b);
+ if(slack){const v=new T.Vector3(...slack),n=v.length();if(n>1e-6)q.multiply(new T.Quaternion().setFromAxisAngle(v.divideScalar(n),n*DEG));}
+ return q.multiply(frame(T,mode==='grip'?hd.g:hd.h,mode==='grip'?hd.e:hd.pn).invert());
 }
+// heldTurn: the weapon's rotation in the right hand while it lies askew there.
 export function captureGesturePose(actor){
- return {actor,pelvis:actor.B.pelvis.position.clone(),rotations:actor.bones.map(b=>b.quaternion.clone())};
+ return {actor,pelvis:actor.B.pelvis.position.clone(),rotations:actor.bones.map(b=>b.quaternion.clone()),turn:actor.heldTurn?.clone()??null};
 }
 export function blendGesturePose(actor,from,weight){
  if(!from||from.actor!==actor)return;
  const w=clamp(weight);
  actor.B.pelvis.position.lerp(from.pelvis,w);
  actor.bones.forEach((b,i)=>b.quaternion.slerp(from.rotations[i],w));
+ if(actor.heldTurn&&from.turn)actor.heldTurn.slerp(from.turn,w);
+}
+// An object placed by a motion itself, in the same space as the hands.
+export function gestureObjectFrame(T,actor,ch,weight=1,key='wp'){
+ const m=info(T,actor),h=ch[key],g=actor.group;if(!h)return null;
+ const bodyQ=g.getWorldQuaternion(new T.Quaternion()).multiply(euler(T,0,ch.yaw[0],0)),v=a=>new T.Vector3(...a);
+ const position=v(h.slice(0,3)).sub(v(SOURCE_SHOULDER)).multiplyScalar(m.armK).add(m.shoulder).applyQuaternion(bodyQ).add(actor.B.pelvis.getWorldPosition(new T.Vector3()));
+ const y=v(h.slice(3,6)).applyQuaternion(bodyQ).normalize(),z=v(h.slice(6,9)).applyQuaternion(bodyQ);z.addScaledVector(y,-z.dot(y)).normalize();
+ return {position,weight,quaternion:new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(z,y,new T.Vector3().crossVectors(z,y)))};
 }
 // Reuse the game's actual arm solver and the caller's constrained foot solver.
 // Source yaw belongs to the visual pelvis; it never turns the player.
@@ -110,8 +125,8 @@ export function applyGestureTargets(T,actor,ch,record,solveFoot,{locomotion=0,up
   const pole=v(ch[i===0?'lp':'rp']).applyQuaternion(bodyQ).normalize();
   if(carryQ){p.sub(chestW).applyQuaternion(carryQ).add(carryChest);a.applyQuaternion(carryQ);b.applyQuaternion(carryQ);pole.applyQuaternion(carryQ);}
   a.normalize();b.normalize();
-  const q=orientation(T,hd,a,b,mode),offset=(mode==='grip'?hd.grip:hd.palm).clone().multiplyScalar(g.scale.x).applyQuaternion(q);
-  hands.push({side,hd,mode,p,a,b,q,wrist:p.clone().sub(offset),pole});
+  const q=orientation(T,hd,a,b,mode,ch[i===0?'gl':'gr']),offset=(mode==='grip'?hd.grip:hd.palm).clone().multiplyScalar(g.scale.x).applyQuaternion(q);
+  hands.push({side,hd,mode,p,a,b,q,slack:ch[i===0?'gl':'gr'],wrist:p.clone().sub(offset),pole});
  }
  const secondary=clamp(ch.l2?.[0]??0);
  // The second hand follows the actually reachable primary grip.
@@ -122,14 +137,24 @@ export function applyGestureTargets(T,actor,ch,record,solveFoot,{locomotion=0,up
  const l=hands[0],r=hands[1];solve(r,1);
  if(secondary>0){
   const right=actor.B.hand_right,actualQ=right.getWorldQuaternion(new T.Quaternion());
-  const a=r.hd.g.clone().applyQuaternion(actualQ),b=r.hd.e.clone().applyQuaternion(actualQ);
+  // The handle itself, however the first hand lies on it.
+  const a=r.slack?r.a.clone():r.hd.g.clone().applyQuaternion(actualQ),b=r.slack?r.b.clone().addScaledVector(r.a,-r.b.dot(r.a)).normalize():r.hd.e.clone().applyQuaternion(actualQ);
   const primary=right.localToWorld(r.hd.grip.clone().divideScalar(actor.units));
-  const q=orientation(T,l.hd,a,b,'grip');
-  const p=primary.addScaledVector(a,record.secondaryGripOffset??-.1);
+  // A long arm is not held along its handle: secondaryGrip places the second
+  // hand, and turns it, in the first one's own frame.
+  const other=record.secondaryGrip,c=new T.Vector3().crossVectors(a,b),there=p=>new T.Vector3().addScaledVector(a,p[0]).addScaledVector(b,p[1]).addScaledVector(c,p[2]);
+  const q=other?orientation(T,l.hd,there(other.a),there(other.b),'grip',l.slack):orientation(T,l.hd,a,b,'grip',l.slack);
+  const p=other?primary.add(there(other.at)):primary.addScaledVector(a,record.secondaryGripOffset??-.1);
   const wrist=p.sub(l.hd.grip.clone().multiplyScalar(g.scale.x).applyQuaternion(q));
   l.wrist.lerp(wrist,secondary);l.q.slerp(q,secondary);
  }
  solve(l,0);
+ if(r.slack||actor.heldTurn){
+  const y=r.a,x=r.b.clone().addScaledVector(y,-r.b.dot(y)).normalize(),hand=actor.B.hand_right.getWorldQuaternion(new T.Quaternion()).invert();
+  (actor.heldTurn??=new T.Quaternion());
+  if(r.slack)actor.heldTurn.copy(hand.multiply(new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,new T.Vector3().crossVectors(x,y)))));
+  else actor.heldTurn.copy(gripFrame(T,actor,'right').mount);
+ }
  // Only unoccupied arms regain their natural gait swing. For two-handed
  // weapons keep both solved grips, including the secondary hand constraint.
  if(gait)for(const h of hands){

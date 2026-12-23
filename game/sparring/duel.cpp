@@ -40,13 +40,15 @@ API void deliver(int id,int multiple,int targeted,double speed,double speedMana,
  m.delay=delay;m.cue=cue;m.forward=forward;m.forwardMana=forwardMana;m.stop=stop;
 }
 API void flow(int id,double cancel,int lift,double pop){auto& m=arena.moves.at(std::size_t(id));m.cancel=cancel;m.lift=lift;m.pop=pop;}
+API void spend(int id,double seconds){arena.moves.at(std::size_t(id)).spend=std::max(0.,seconds);}
 API void blast(int id,int kind){arena.moves.at(std::size_t(id)).blast=std::clamp(kind,0,2);}
-// kind: 0 next blow of the string, 1 answer after a perfect dodge, 2 running, 3 diving.
+// kind: 0 next blow of the string, 1 answer after a perfect dodge, 2 running, 3 diving,
+// 4 next blow with nothing loaded.
 API int style(int weapon,int kind,int id,double power,double rate,int lift,double pop,double push){
  if(weapon<0||weapon>15||id<=0||id>=int(arena.moves.size())||power<=0||rate<.5||rate>3||lift<0||pop<0||push<0)return 0;
  if(int(arena.styles.size())<=weapon)arena.styles.resize(std::size_t(weapon)+1);
  auto& s=arena.styles[std::size_t(weapon)];const Link l{id,power,rate,lift,pop,push};
- if(kind==0){if(s.string.size()>=8)return 0;s.string.push_back(l);}else (kind==1?s.counter:kind==2?s.rush:s.plunge)=l;
+ if(kind==0||kind==4){auto& line=kind?s.spare:s.string;if(line.size()>=8)return 0;line.push_back(l);}else (kind==1?s.counter:kind==2?s.rush:s.plunge)=l;
  return 1;
 }
 API void grounded(int i,int on){at(i).grounded=on;}
@@ -155,7 +157,7 @@ API int equip(int i,int weapon,int basic){
   if((m.weapon&&m.weapon!=weapon)||v.mp*v.count>s.mpMax)return 0;
   sum+=v.mp*v.count;if(sum>arena.capacity)return 0;
  }
- s.slots=arena.draft;s.weapon=weapon;s.basic=basic;s.cursor=0;return 1;
+ s.slots=arena.draft;if(s.weapon!=weapon)s.load=1;s.weapon=weapon;s.basic=basic;s.cursor=0;return 1;
 }
 API void steer(int i,double x,double z){at(i).input=Vec{x,z}.unit();}
 API void statusStun(int i,double duration){arena.stun(i,duration);}
@@ -196,7 +198,7 @@ API int loadEnd(){return arena.load(incoming);}
 API double value(int i,int field){
  const auto& s=at(i);
  const double row[]={s.pos.x,s.pos.z,s.face.x,s.face.z,s.hp,s.mp,s.sp,double(s.cursor),double(s.id),s.t,double(s.stage),double(s.side),s.age,double(s.hits),double(s.releases),s.dodge,s.damage,double(s.nature),double(s.paid),s.aim.x,s.aim.z,s.delay,double(s.remaining),double(s.weapon),s.buffer,s.away.x,s.away.z,s.stun,
-  s.y,s.hpMax,double(s.team),double(s.target),double(s.present),s.radius,s.brain.on?double(s.brain.mode):-1.,s.mpMax,s.aimY,s.hold,s.momentum,s.bind,s.flow,s.wear,double(s.brain.foe),double(s.brain.combo),s.lift,double(s.act),double(s.link),s.surge,s.lull,s.answer,double(s.tempo),s.gather,double(s.juggle),s.rate,s.linger,double(s.flung),s.fling.x,s.climb,s.fling.z,double(s.brain.wits.size),s.brain.wits.brace,s.strain,s.shield,s.jolt,s.stance,s.open,s.armour};
+  s.y,s.hpMax,double(s.team),double(s.target),double(s.present),s.radius,s.brain.on?double(s.brain.mode):-1.,s.mpMax,s.aimY,s.hold,s.momentum,s.bind,s.flow,s.wear,double(s.brain.foe),double(s.brain.combo),s.lift,double(s.act),double(s.link),s.surge,s.lull,s.answer,double(s.tempo),s.gather,double(s.juggle),s.rate,s.linger,double(s.flung),s.fling.x,s.climb,s.fling.z,double(s.brain.wits.size),s.brain.wits.brace,s.strain,s.shield,s.jolt,s.stance,s.open,s.armour,s.load};
  return row[field];
 }
 // The battle of many (action/front.hpp) beside the arena, on its rules.

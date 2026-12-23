@@ -63,6 +63,11 @@ export function createFlourish(T,scene,floor=()=>null){
    add({x:x+Math.cos(a)*.18,y:y+.1,z:z+Math.sin(a)*.18,vx:Math.cos(a)*v,vy:rand(.15,.5),vz:Math.sin(a)*v,drag:4.5,life:rand(.45,.75),size:rand(.28,.42)*(.7+.4*amount),grow:1.3,alpha:.3,tint:EARTH,kind:2});
   }
  }
+ // A shot far off: a blink of fire, then the cloud that hangs where it was.
+ function powder(x,y,z,fx,fz){
+  add({x,y,z,life:.1,size:1.1,alpha:1,tint:GOLD});
+  for(let i=0;i<5;i++)add({x:x+fx*i*.16,y,z:z+fz*i*.16,vx:fx*rand(.8,2.4)+rand(-.2,.2),vy:rand(-.05,.25),vz:fz*rand(.8,2.4)+rand(-.2,.2),drag:2.4,life:rand(1.1,2),size:rand(.35,.6),grow:1.5,alpha:.34,tint:[.86,.84,.8],kind:2});
+ }
  // A blow thrown back: one glint and a few sparks at the crossing.
  function clash(x,y,z,strong=true){
   add({x,y,z,life:.2,size:strong?1.5:.9,grow:-.35,alpha:1,tint:IVORY,kind:1});add({x,y,z,life:.26,size:strong?1.5:.9,grow:.5,alpha:.4,tint:GOLD});
@@ -128,5 +133,5 @@ export function createFlourish(T,scene,floor=()=>null){
   if(n)for(const a of Object.values(geometry.attributes))a.needsUpdate=true;
  }
  function clear(){live=[];trail=[];glow=0;wave=2;for(const o of [points,light,wake])o.visible=false;}
- return {dust,clash,ignite,launch,bolt,surge,follow,update,clear,get active(){return live.length+trail.length>0||light.visible;}};
+ return {dust,powder,clash,ignite,launch,bolt,surge,follow,update,clear,get active(){return live.length+trail.length>0||light.visible;}};
 }

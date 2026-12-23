@@ -58,7 +58,7 @@ stageRender(fileURLToPath(root),fileURLToPath(out));
 // Keep ES modules loadable by the preview's HTTP server; assets remain raw gzip bytes.
 const copyAsset=p=>{const dest=new URL(p,out);mkdirSync(new URL('.',dest),{recursive:true});copyFileSync(new URL(p,root),dest);};
 for(const [p,bytes] of characterFiles(fileURLToPath(root))){const dest=new URL(p,out);mkdirSync(new URL('.',dest),{recursive:true});writeFileSync(dest,bytes);}
-for(const f of ['training_sword_v2.glb','training_greatsword_v3.glb','training_bow_v3.glb','training_staff_v3.glb','skeleton_soldier_sword.glb','skeleton_archer_bow.glb','skeleton_mage_staff.glb','skeleton_king_open_grimoire.glb'])copyAsset('assets/models/weapons/'+f);
+for(const f of ['training_sword_v2.glb','training_greatsword_v3.glb','training_bow_v3.glb','training_staff_v3.glb','skeleton_soldier_sword.glb','skeleton_archer_bow.glb','skeleton_mage_staff.glb','skeleton_king_open_grimoire.glb','hwando_v1.glb','hwando_scabbard_v1.glb','jochong_v1.glb','jochong_ramrod_v1.glb','jochong_pouch_v1.glb'])copyAsset('assets/models/weapons/'+f);
 for(const family of ['wood','stone','plaster','tile','cloth','iron','brass','glass'])copyAsset('assets/textures/architecture/broken-color-v1/'+family+'.png');
 copyFileSync(new URL('content/worlds/encounter-player-pose.mjs',root),new URL('encounter-player-pose.mjs',out));
 // Keep the original HUD materials and icon symbols available offline.
@@ -70,7 +70,7 @@ const fragment=(from,to)=>{
  if(i<0||j<0)throw Error('Missing game markup '+from);
  return page.slice(i,j).replaceAll('./assets/ui-icons.svg#','#');
 };
-for(const f of ['combat','reactions','stances'])copyAsset('assets/motions/claude-v1/'+f+'.json');
+for(const f of ['combat','reactions','stances','eastern','fitted'])copyAsset('assets/motions/claude-v1/'+f+'.json');
 const thumbnails=Object.fromEntries(readdirSync(new URL('assets/ui/items/',root)).filter(p=>p.endsWith('.webp')).map(p=>[p.slice(0,-5),'data:image/webp;base64,'+readFileSync(new URL('assets/ui/items/'+p,root)).toString('base64')]));
 const controls=fragment('<svg class="stamina-ring"','<section class="world-map-screen"')+
  fragment('<button type="button" class="jump pill"','<div class="loading"')+

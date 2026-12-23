@@ -24,15 +24,16 @@ import {readFileSync} from 'node:fs';
 import {skillFragments,createSkillFragmentRegistry,validateSkillFragmentMotionBindings,productionSkillFragment,effectResources,skillFragmentIcon} from '../src/core/skill-fragments.js';
 import {labActionPolicy,createAuthoredContactHandler} from '../src/core/combat-actions.js';
 
-const authored=JSON.parse(readFileSync(new URL('../assets/motions/claude-v1/combat.json',import.meta.url),'utf8'));
+const read=f=>JSON.parse(readFileSync(new URL('../assets/motions/claude-v1/'+f,import.meta.url),'utf8'));
+const authored=[...read('combat.json'),...read('eastern.json').filter(m=>m.category==='combat')];
 const motionLookup=new Map(authored.map(m=>[m.id,m]));
 assert.equal(skillFragments.list().filter(f=>f.timing.mode==='motion').length+effectResources.list().length,authored.length);
 assert.equal(effectResources.list().length,2);
-assert.equal(new Set([...skillFragments.list(),...effectResources.list()].map(f=>skillFragmentIcon(f.id))).size,20);
+assert.equal(new Set([...skillFragments.list(),...effectResources.list()].map(f=>skillFragmentIcon(f.id))).size,32);
 for(const f of skillFragments.list())assert(skillFragmentIcon(f.id).includes('data-skill-icon="'+f.id+'"'));
 assert.equal(validateSkillFragmentMotionBindings(skillFragments,motionLookup),true);
-assert.equal(skillFragments.list().filter(f=>f.handlerId==='authored-combat').length,17);
-assert.equal(skillFragments.list().filter(f=>f.availability==='production'&&f.timing.mode==='motion').length,17);
+assert.equal(skillFragments.list().filter(f=>f.handlerId==='authored-combat').length,29);
+assert.equal(skillFragments.list().filter(f=>f.availability==='production'&&f.timing.mode==='motion').length,29);
 assert.equal(skillFragments.list().filter(f=>f.availability==='preview').length,0);
 for(const clip of authored){
  const fragment=skillFragments.getByMotion(clip.id);

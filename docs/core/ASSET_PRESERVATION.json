@@ -808,7 +808,8 @@
       "bytes": 2785,
       "kind": "asset-directory",
       "disposition": "retain",
-      "currentPath": "assets/motions/claude-v1/manifest.json"
+      "currentPath": "assets/motions/claude-v1/manifest.json",
+      "currentBlob": "c04fa224b2bc86f906b4b1d48021c159459b19c5"
     },
     {
       "path": "assets/motions/claude-v1/overlays.json",
@@ -1810,7 +1811,8 @@
       "bytes": 19934,
       "kind": "source-candidate",
       "disposition": "retain",
-      "currentPath": "src/core/skill-fragments.js"
+      "currentPath": "src/core/skill-fragments.js",
+      "currentBlob": "829201e224a68478e14f6b3cd2dbb565ebdc2d78"
     },
     {
       "path": "src/core/skill-library.js",
@@ -2065,7 +2067,7 @@
       "kind": "source-candidate",
       "disposition": "retain",
       "currentPath": "src/entities/character/gesture-lab.js",
-      "currentBlob": "6e72015b95182d9cae8380e603476c3c2e536ea2"
+      "currentBlob": "5fc80f8375143ba236045963f30a27adc475e121"
     },
     {
       "path": "src/entities/character/gesture-props.js",
@@ -2073,7 +2075,8 @@
       "bytes": 209179,
       "kind": "source-candidate",
       "disposition": "retain",
-      "currentPath": "src/entities/character/gesture-props.js"
+      "currentPath": "src/entities/character/gesture-props.js",
+      "currentBlob": "cf40be70f46444ed29442d8c06c4517a44b51337"
     },
     {
       "path": "src/entities/character/gesture-registry.js",
@@ -2081,7 +2084,8 @@
       "bytes": 6711,
       "kind": "source-candidate",
       "disposition": "retain",
-      "currentPath": "src/entities/character/gesture-registry.js"
+      "currentPath": "src/entities/character/gesture-registry.js",
+      "currentBlob": "61a244d7f8ab7125d9a4ed7224028f0bb000f298"
     },
     {
       "path": "src/entities/character/gesture-retarget.js",
@@ -2089,7 +2093,8 @@
       "bytes": 8342,
       "kind": "source-candidate",
       "disposition": "retain",
-      "currentPath": "src/entities/character/gesture-retarget.js"
+      "currentPath": "src/entities/character/gesture-retarget.js",
+      "currentBlob": "0951f20a13e5e19df67c773896cdd6726e184c43"
     },
     {
       "path": "src/entities/character/hair/README.md",
@@ -2408,7 +2413,7 @@
       "kind": "source-candidate",
       "disposition": "retain",
       "currentPath": "src/ui/skill-workbench.js",
-      "currentBlob": "5fc43bdc1844dd46102ee31e103a309185d9e178"
+      "currentBlob": "8a458006bef0af9eb183dfe5c9f5b383788b92c8"
     },
     {
       "path": "src/vendor/three-gltf.part.js",
@@ -2561,7 +2566,7 @@
       "kind": "source-candidate",
       "disposition": "retain",
       "currentPath": "sw.js",
-      "currentBlob": "67f309ceadeaa2bde164f7c4a2744e1753774a61"
+      "currentBlob": "e9e172e9866be6eb34f8450046fd367386e0cab9"
     },
     {
       "path": "tools/bake-garments.mjs",

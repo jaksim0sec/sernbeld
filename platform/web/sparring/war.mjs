@@ -35,7 +35,7 @@ export function createWar({T,scene,host,d,cmd,camera,openFoe,closeFoe,place,draw
   try{const k=await bakeKind(T,{preview:f.preview,view,weapon:spec.weapon,size:f.frame.size,moves});kinds.set(key,k);return k;}
   finally{parent?.add(f.preview.actor.group);closeFoe(f);}
  }
- async function start({name,sides,seed=1},p,aim){
+ async function start({name,sides,arm:lend,seed=1},p,aim){
   if(busy||war)return false;busy=true;
   try{
    const at=site(p,aim);if(!at){notify('여기는 전장을 펼치기에 좁아');return false;}
@@ -56,7 +56,7 @@ export function createWar({T,scene,host,d,cmd,camera,openFoe,closeFoe,place,draw
     }
    }
    const self=b.add(0,p[0],p[2],{health:100,basePower:13,speed:4,size:'human',grade:'high',wits:{},patterns:[{far:1.6,steps:[{fragment:'sword.slash'}]}]},true);
-   await arm();for(const [key,spec] of needs)await kind(key,spec);
+   await arm(lend);for(const [key,spec] of needs)await kind(key,spec);
    const pool=[];for(const [key,spec] of needs){const n=units.filter(u=>u?.key===key).length;for(let k=0;k<Math.min(n,spec.size==='large'?1:n>5?3:2);k++){const f=await openFoe({...spec,id:'war:'+key+':'+k},null);f.preview.actor.group.visible=false;f.key=key;f.unit=-1;pool.push(f);}}
    // Shown once far below, so that nothing has to be prepared in mid-fight.
    for(const f of pool){
@@ -115,6 +115,13 @@ export function createWar({T,scene,host,d,cmd,camera,openFoe,closeFoe,place,draw
    if(heard++<2)audio.play(h.stage?'impact':'parry',at,{weapon:w,wood:true,magic:w==='wand',reaction:['','hit','heavy','blast','fatal'][h.stage]});
    if(r<16){const q=war.rows[h.source];if(!h.stage)flourish.clash(h.x,h.y,h.z);else impacts.hit({quiet:true,damage:h.damage,share:h.damage/war.rows[h.target].hpMax,mana:0,skillId:byKey[h.move]?.id,nature:'',point:at,origin:{x:q.x,y:q.y+1,z:q.z},reaction:h.stage>2?'blast':'hit',castId:war.age});}
   }
+  // Shots carry: heard across the field, each with its cloud.
+  let volley=0;war.rows.forEach((r,i)=>{
+   const u=war.units[i],fired=!!r.released&&r.id>0&&byKey[r.id]?.id==='jochong.jfire';if(!u||fired===!!u.fired)return;u.fired=fired;
+   if(!fired||POSTS[r.post]==='away')return;const y=(u.ground?.y??r.y)+1.45;
+   if(volley++<2)audio.play('shot',{x:r.x,y,z:r.z},.7);
+   if(!war.pool.some(f=>f.unit===i))flourish.powder(r.x+r.fx*1.1,y,r.z+r.fz*1.1,r.fx,r.fz);
+  });
   if(b.over>=0&&!war.told){war.told=true;notify(war.name+' · '+war.sides[b.over].name+' 쪽이 이겼어');}
   if(war.told&&!(war.pool.some(f=>f.seat!==undefined&&d.state(f.seat).stage)))war.ended+=1/60;
   // Out of sight it goes on by itself; the news of it still arrives.

@@ -1,3 +1,4 @@
+import {easternMoves} from './gesture-eastern.js';
 import {REASSEMBLY_CHANNEL} from '../../core/skill-fragments.js';
 // Sernbeld combat motion lab.html: direct source transplant, visual-only.
 // Original ranges: 669–701, 887–1579, 1618–2597, 2601–2697, 2716–2821,
@@ -33,6 +34,9 @@ const worldEffects=persistent||record.category==='combat'||record.category==='re
  // The equipped weapon persists, but each authored stage owns its FX context.
  let castOwner=null,fxOwner=null,castAim=null,groundThreat=null,groundWindup=null,ritual=null,ritualFailed=false;
  const isNeutralEffect=()=>fxOwner?.neutral===true;
+ // Powder, smoke and splinters are no magic: what runs inside solid() shows
+ // whether or not mana was spent.
+ let matter=false;const solid=fn=>(...args)=>{const was=matter;matter=true;try{return fn(...args);}finally{matter=was;}};
  const isCurrentEffect=()=>!fxOwner||fxOwner===castOwner;
  const hideNeutralMesh=f=>{if(f.owner?.neutral&&f.mesh&&!['gesture-released-arrow','gesture-neutral-bolt'].includes(f.mesh.name))f.mesh.visible=false;};
  const actorOrigin=new THREE.Vector3(),actorHeading=new THREE.Quaternion();
@@ -622,7 +626,7 @@ function ring(pos, opts) {
 // ---------------- dynamic point lights (pooled) ----------------
 const LIGHTS = lights ?? Array.from({length:persistent?1:4}, () => { const l = new THREE.PointLight(0xffffff, 0, 8, 1.6); scene.add(l); return { l, t: 1, life: 1, peak: 0 }; });
 function flashLight(pos, col, peak, life, dist = 7) {
-  if(isNeutralEffect())return {l:{position:pos.clone()}};
+  if(isNeutralEffect()&&!matter)return {l:{position:pos.clone()}};
   // Brief local light remains at the source, while large flashes cannot
   // flatten other actors' silhouettes across the whole fight.
   if(fxOwner?.live){peak*=.5;life*=.55;dist*=.7;}
@@ -955,8 +959,8 @@ function setFxLevel(l) {
   const _c = new THREE.Color();
   const pe = Particles.prototype.emit;
   Particles.prototype.emit = function (o) {
-    if(isNeutralEffect())return;
-    if (FXQ.q < 1) { if (Math.random() > FXQ.q * 1.25) return; if (o.c && o.c.isColor) { o = Object.assign({}, o, { c: _c.copy(o.c).multiplyScalar(0.62) }); } }
+    if(isNeutralEffect()&&!matter)return;
+    if (FXQ.q < 1 && !matter) { if (Math.random() > FXQ.q * 1.25) return; if (o.c && o.c.isColor) { o = Object.assign({}, o, { c: _c.copy(o.c).multiplyScalar(0.62) }); } }
     return pe.call(this, o);
   };
   const af = addFx;
@@ -2053,6 +2057,17 @@ const REACT = {};
     ],
   });
 })();
+// Weapons and moves of the eastern arms; see gesture-eastern.js.
+Weapon.prototype.build_hwando = function () {
+  this.common(.88, '#dfe7f2', '#cfdcff', '#dfe8ff'); this.base = .14; this.tip = .88; this.color = '#dbe6ff';
+  const st = []; for (let i = 0; i <= 14; i++) { const t = i / 14; st.push([.118 + t * .72, .018 * (1 - t * .3), .012 * (1 - t * .3), .004, -.036 * t * t]); } st.push([.878, .0006, .0006, .0006, -.036]);
+  this.add(bladeGeo(st), this.steel); this.add(lathe([[0, -.146], [.018, -.14], [.0135, -.12], [.0135, .1], [.041, .108], [.041, .115], [0, .117]], 14), this.dark);
+};
+Weapon.prototype.build_jochong = function () {
+  this.common(1.05, '#8a92a0', '#ffb35c', '#ffd9a0'); this.base = .1; this.tip = 1.05; this.color = '#ffb35c';
+  this.add(lathe([[0, .03], [.015, .032], [.013, 1.04], [0, 1.05]], 8), this.steel); this.add(lathe([[0, -.18], [.02, -.17], [.02, .5], [0, .52]], 8), this.dark);
+};
+for (const [id, def] of Object.entries(easternMoves({ THREE, V, HDR, rand, PFX, SMOKE, burst, ring, flashLight, addFx, slashArc, smoothPts, swing: () => DIR.swing, groundDecal, rocks, dustRing, cone, shared, query: () => onCombatQuery, neutral: isNeutralEffect, solid }))) block(id, def);
 function smoothPts(pts) {
   const out = [];
   for (let i = 0; i < pts.length - 1; i++) {
@@ -2423,7 +2438,7 @@ function smoothPts(pts) {
   // Allocate the original three dash / two backstep snapshots at equip time.
   // A failed warm-up must not prevent equipment from being used.
   if(persistent&&actor.model&&quality>0&&!actualWeapon?.()){
-   const count=DIR.wpn?.kind==='sword'?3:DIR.wpn?.kind==='bow'?2:0;
+   const count=DIR.wpn?.kind==='sword'||DIR.wpn?.kind==='hwando'?3:DIR.wpn?.kind==='bow'?2:0;
    for(let i=0;i<count;i++){try{ghostPool.push(makeGhostSlot());}catch{break;}}
   }
  if(typeof document!=='undefined'&&(persistent||record.category==='combat'||record.category==='reaction')){

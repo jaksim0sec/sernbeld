@@ -11,7 +11,8 @@
     "carry": 8,
     "life": 14,
     "reactions": 60,
-    "overlays": 9
+    "overlays": 9,
+    "eastern": 17
   },
   "groups": [
     "combat.json",
@@ -20,7 +21,8 @@
     "carry.json",
     "life.json",
     "reactions.json",
-    "overlays.json"
+    "overlays.json",
+    "eastern.json"
   ],
   "sourceLineRanges": [
     [

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import {createSession,skills,preset,hz,byKey,MODES} from '../../platform/web/sparring/session.mjs';
+import {createSession,skills,preset,hz,byKey,MODES,records} from '../../platform/web/sparring/session.mjs';
+import {createReferenceSampler} from '../../src/entities/character/claude-motion-reference.js';
 import {styles} from '../../platform/web/sparring/styles.mjs';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
@@ -15,7 +16,7 @@ const equip=(f,slots=[preset(f)])=>cmd('equip',0,f.weapon,slots);
 const fire=()=>cmd('action',0,2);
 const rows=[[100,100,10,1],[100,100,15,2],[100,100,35,3],[100,8,10,4],[500,500,35,1],[100,50,12,2],[100,30,25,3],[500,30,25,1]];
 for(const [m,h,v,k] of rows)assert.equal(d.classify(m,h,v),k);
-assert.equal(skills.length,17);
+assert.equal(skills.length,29);
 for(const f of skills){
  d.reset();
  for(const [manaPerRepeat,repeat,ok] of [[f.minMana-1,1,0],[f.maxMana+1,1,0],[f.minMana,f.maxRepeat+1,0],[f.maxMana,1,+(f.maxMana<=60)],[f.minMana,f.maxRepeat,1]]){
@@ -355,7 +356,7 @@ console.log('PASS residents make room and return, guards help or come late, talk
   return {a,ids,log:[],hits:[]};
  };
  // Mashing plays the whole string, without a gap and without skipping.
- for(const weapon of ['sword','greatsword','bow','wand',null]){
+ for(const weapon of ['sword','greatsword','bow','wand','hwando',null]){
   const r=await make(weapon,[{z:weapon==='bow'||weapon==='wand'?3:1.3}]),{a}=r;let casts=-1,idle=0,start=0;
   const n=styles[weapon??'none'].string.length;
   for(let k=0;r.log.length<n+1&&k<900;k++){
@@ -484,7 +485,7 @@ console.log('PASS residents make room and return, guards help or come late, talk
  {
   // A perfect dodge slows only the others and turns the next tap into an answer.
   const {a,ids:[i]}=await make('sword',[{z:3}]);
-  a.command('wounded',0,60);const base=a.save(),q=JSON.parse(base);assert.equal(q.version,9);
+  a.command('wounded',0,60);const base=a.save(),q=JSON.parse(base);assert.equal(q.version,10);
   const b=await createSession({solo:true,flow:true}),group=b.territory({x0:-50,z0:-50,x1:50,z1:50});b.command('anchor',0,0,0,0,1);
   const j=b.enlist({group,...open({x:0,z:1.4,fz:-1,health:400,opening:.2,rest:2,power:20,patterns:[{far:1.9,steps:[{fragment:'greatsword.gsweep'}]}]})});
   b.command('equip',0,'sword',[preset(get('sword.slash'))]);let dodged=false,answer=null;
@@ -579,7 +580,42 @@ console.log('PASS residents make room and return, guards help or come late, talk
   for(let n=0;n<360;n++){x+=9/60;a.worldStep({move:(k,q)=>k?[q.x,0,q.z]:[0,0,x]});}
   assert(!a.engaged(g));for(let n=0;n<1500;n++)a.worldStep({move:(k,q)=>k?[q.x,0,q.z]:[0,0,x]});assert(Math.hypot(a.state(i).x,a.state(i).z)<.5,'Not home');
  }
+ {
+  // One shot, then loading: by itself, slower on the move, a step lost to a hit.
+  const {a}=await make('jochong',[{z:6}]),load=()=>a.state(0).load,shoot=()=>{assert.equal(a.command('action',0,1),0);world(a,60);assert(load()<.35);};
+  shoot();assert.equal(a.hits().filter(h=>h.stage).length,1,'The ball missed');
+  while(a.state(0).id)world(a,1);assert.equal(a.command('action',0,1),7,'Fired without loading');assert(!a.state(0).id);
+  const wait=(x=0)=>{let n=0;while(load()<1&&n<900){a.command('steer',0,x,0);world(a,1);n++;}return n/60;};
+  const still=wait();shoot();while(a.state(0).id)world(a,1);const moving=wait(1);assert(still>1.8&&still<2.7&&moving>still*1.6,still+' '+moving);
+  a.command('steer',0,0,0);shoot();while(a.state(0).id)world(a,1);while(load()<.9)world(a,1);
+  const kept=a.save();a.restore(kept);assert(load()>=.9&&load()<1);
+ }
+ {
+  // Close up and empty, the butt answers; a technique needs no ball.
+  const {a}=await make('jochong',[{z:1.3}],[preset(get('jochong.jscatter'))]);a.command('action',0,1);while(a.state(0).id)world(a,1);a.hits();
+  assert.equal(a.command('action',0,1),0);assert.equal(byKey[a.state(0).id].id,'jochong.jbash');world(a,24);assert(a.hits().some(h=>h.skill.id==='jochong.jbash'));
+  while(a.state(0).id)world(a,1);assert.equal(a.command('action',0,2),0);assert.equal(byKey[a.state(0).id].id,'jochong.jscatter');
+ }
+ {
+  // A raised blade stops a blade, not a ball. An opponent has to load as well.
+  for(const [weapon,through] of [['sword',false],['jochong',true]]){
+   const {a,ids:[i]}=await make(weapon,[{z:weapon==='sword'?1.3:3,weapon:'hwando',fz:-1,health:400,opening:60,rest:60,wits:{guard:1,stance:9,reaction:.05},patterns:[{far:1.6,steps:[{fragment:'hwando.hdraw'}]}]}]);
+   world(a,30);let block=0,full=0;for(let k=0;k<200;k++){if(k%40===0)a.command('action',0,1);world(a,1);for(const h of a.hits())if(h.target===i){block+=h.link==='block';full+=h.link==='none'&&h.damage>0;}}
+   if(through)assert(full>0&&!block,'Parried a ball');else assert(block>0,'Never guarded');
+  }
+  const a=await createSession({solo:true,flow:true}),g=a.territory({x0:-30,z0:-30,x1:30,z1:30});a.command('anchor',0,0,0,0,1);a.command('vital',0,{healthRate:900,healthWait:0});
+  const i=a.enlist({group:g,weapon:'jochong',x:0,y:0,z:7,fz:-1,health:80,speed:2,rest:.2,standby:6,power:8,wits:{},patterns:[{near:2,far:10,steps:[{fragment:'jochong.jfire',tell:1.5}]}]});
+  const at=[];let n=0;for(let k=0;k<60*14;k++){world(a,1);const q=a.state(i);if(q.releases>n){n=q.releases;at.push(k/60);}}
+  assert(at.length>=2&&at.slice(1).every((t,k)=>t-at[k]>2.6),'Shots '+at);
+ }
+ // What belongs to the scabbard starts and ends in it.
+ for(const [id,t] of [['claude.combat.hdraw',0],['claude.combat.hpass',0],['claude.stance.hwando-sheathe',1.45],['claude.combat.hflash',.5],['claude.combat.hflash',2.3]]){
+  const r=records.get(id),sheathed=records.get('claude.stance.hwando').keys[0].rh,rh=createReferenceSampler(r)(t).rh;
+  // The scabbard slides a little in the belt to meet the hand; it does not turn to it.
+  assert(Math.hypot(...rh.slice(0,3).map((v,k)=>v-sheathed[k]))<.05&&Math.hypot(...rh.slice(3,6).map((v,k)=>v-sheathed[k+3]))<.12,id+' leaves the scabbard at '+t+' '+rh.map((v,k)=>(v-sheathed[k]).toFixed(3)));
+ }
 }
-console.log('PASS strings, early presses, taking over, tosses, pursuit, parry, reflection, answers, full momentum, own rhythm, dive, guard, explosions, leash');
+console.log('PASS strings, early presses, taking over, tosses, pursuit, parry, reflection, answers, full momentum, own rhythm, dive, guard, explosions, leash, shots and loading, scabbard');
 
 await import('./battle.mjs');
+await import('./eastern-arms.mjs');

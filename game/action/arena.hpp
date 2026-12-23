@@ -18,6 +18,7 @@ struct Move {
  double cancel=0; // from here another action may take over
  int lift=0;double pop=0; // strength and speed of an upward blow
  double stop=0; // contact freeze in seconds before mana scaling
+ double spend=0; // a shot: one at a time, and seconds to load the next. No weapon parries it
  int blast=0;   // 2: an explosion once mana is paid; nothing else takes a grown body off the ground
  double speed=0,speedMana=0,speedInverse=0,life=0,lifeMana=0,delay=0,cue=-1,forward=0,forwardMana=0;
  std::vector<double> curve;
@@ -29,8 +30,9 @@ struct Move {
 struct Slot {int id=0,mp=0,count=0,nature=0,tempo=0;bool focused=false;};
 // One blow of a weapon's own string. It reuses a move with its own weight.
 struct Link {int id=0;double power=1,rate=1;int lift=0;double pop=0,push=0;};
-// Everything a weapon does without a technique.
-struct Style {std::vector<Link> string;Link counter,rush,plunge;};
+// Everything a weapon does without a technique. spare: its blows while the shot
+// of the string is not loaded.
+struct Style {std::vector<Link> string,spare;Link counter,rush,plunge;};
 enum Intent:int {none,swing,technique,evade,rushing,plunging};
 struct Tuning {
  double dt=1/60.,magnet=0,nearby=0,meleeCos=0,rangedCos=0,rangedRange=0,roll=0,evade=0,distance=0,dodgeSP=0,buffer=0,cooldown=0,walk=0;
@@ -118,6 +120,9 @@ struct Seat {
  // Guard. shield: time the weapon stays up; jolt: a blow just caught; stance:
  // how far it is worn down; open: guard broken; armour: goes through light blows.
  double shield=0,jolt=0,stance=0,open=0,armour=0,press=0;int blows=0; // blows taken in a row, and how long they still count as one
+ // Loading goes on by itself between actions: faster standing still than on the
+ // move, and a hit undoes the step at hand.
+ double load=1,loading=0;
  Vec fling; // a thrown body's own ground velocity; flung counts the blows that gave it one
  double spDelay=0,hp=0,mp=0,sp=0,t=0,delay=0,dodge=0,buffer=0,cool=0,age=0,damage=0,stun=0,hpDelay=0;
  double hpMax=0,mpMax=0,spMax=0,mpRate=0,mpWait=0,spRate=0,spWait=0,hpRate=0,hpWait=0,power=0,reach=0;
@@ -220,8 +225,10 @@ private:
  void shuffle(int,Vec to,double distance,double off);
  const Pattern* pick(const Seat&)const;
  bool attackReady(const Seat&,double distance)const;
+ bool empty(const Seat& s,int id)const{return moves[id].spend>0&&s.load<1;}
  bool canStart(const Seat&,Vec offset)const;
- double force(const Seat& s)const{return (s.power>0?s.power:moves[s.id].power)*s.power_*(1+s.momentum/400)*(s.wear>0?1-s.worn:1);}
+ // A ball counts for more than its bearer's other blows.
+ double force(const Seat& s)const{return (s.power>0?s.power:moves[s.id].power)*s.power_*(s.brain.on&&moves[s.id].spend>0?1.7:1)*(1+s.momentum/400)*(s.wear>0?1-s.worn:1);}
  double damage(const Contact&);
  bool grace(int source,int target,int move,Vec from,double y);
  template<class V> void visit(V&);

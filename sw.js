@@ -2,7 +2,7 @@
  * Version changes force a clean install; network-first fetches also refresh unchanged-SW deployments.
  * Never serve cached HTML or JS while the network returns a successful newer response.
  */
-const VERSION = 'sernbeld-pwa-356';
+const VERSION = 'sernbeld-pwa-357';
 const PREFIX = 'sernbeld-pwa-';
 const SHELL = VERSION + '-shell';
 const RUNTIME = VERSION + '-runtime';
@@ -117,7 +117,7 @@ const OFFLINE_FILES = [
   './assets/motions/claude-v1/manifest.json', './assets/motions/claude-v1/combat.json',
   './assets/motions/claude-v1/stances.json', './assets/motions/claude-v1/social.json',
   './assets/motions/claude-v1/carry.json', './assets/motions/claude-v1/life.json',
-  './assets/motions/claude-v1/reactions.json', './assets/motions/claude-v1/overlays.json',
+  './assets/motions/claude-v1/reactions.json', './assets/motions/claude-v1/overlays.json', './assets/motions/claude-v1/eastern.json',
   './assets/pwa-icon.svg', './assets/pwa-icon-192.png',
   './assets/pwa-icon-512.png', './assets/ui-icons.svg',
   './styles/seed.css', './styles/tokens.css', './styles/hud.css', './styles/combat-hud.css', './src/ui/combat-hud-effects.js',

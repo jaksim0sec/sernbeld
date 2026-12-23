@@ -11,7 +11,7 @@ import {validManaNature,defaultManaNature} from '../../core/mana-natures.js';
 import {productionSkillFragment,skillFragments,fragmentMotionMatches,PLAYER_RECOVERY_RATE,motionRecoveryStart,playerMotionDuration,skillFragmentGrade,skillFragmentIcon,effectResources} from '../../core/skill-fragments.js';
 
 const CATS=[['combat','전투'],['stance','기본 자세'],['reaction','상태 반응'],['social','대화'],['carry','운반'],['life','생활'],['emotion','감정'],['food','식사']];
-const TYPES={none:'맨손',sword:'한손검',greatsword:'대검',spear:'장창',wand:'마법봉',bow:'활'};
+const TYPES={none:'맨손',sword:'한손검',greatsword:'대검',spear:'장창',wand:'마법봉',bow:'활',hwando:'환도',jochong:'조총'};
 const FIELDS={physical:'물리',magic:'마법',healing:'치유',defense:'방어'};
 const LABELS={slash:'검 모션 1',backhand:'검 모션 2',cleave:'검 모션 3',dash:'이동 연출',gsweep:'대검 모션 1',gspin:'대검 회전',gslam:'대검 모션 3',bolt:'마력 발현',boltL:'마력 발현 2',thunder:'번개 연출',nova:'마력 확산',shot:'활 모션 1',pierce:'활 모션 2',backstep:'후퇴 연출',rain:'활 연출',bloomcast:'마력 개화',aegis:'보호 마법',mend:'치유 마법',
  idle:'대기',crossed:'팔짱',crossedM:'팔짱 2',clasp:'손 모으기',talk1:'대화 1',talk2:'대화 2',shake:'고개 젓기',glance:'흘깃 보기',chuckle:'작은 웃음',
