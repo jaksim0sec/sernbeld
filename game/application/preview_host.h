@@ -24,6 +24,14 @@ const double* sb_state(void);
 const double* sb_contacts(void);
 // Raw action pose snapshot, 82 doubles. Null when no committed surface action.
 const double* sb_pose_action(void);
+// Bodies other than the player on the same movement solver. -1 when none is free.
+int sb_walker_open(double x,double y,double z,double mantle,double climb);
+void sb_walker_close(int id);
+void sb_walker_place(int id,double x,double y,double z);
+void sb_walker_release(int id);
+const double* sb_walker_step(int id,double x,double z,double speed,double rise);
+const double* sb_walker_contacts(int id);
+const double* sb_walker_pose(int id);
 double sb_presentation_floor(double x,double z,double maximum);
 // Read-only surface used by region underwater rendering; -infinity when dry.
 double sb_presentation_water(double x,double z);

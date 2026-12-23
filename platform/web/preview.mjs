@@ -110,15 +110,15 @@ const kitContent=town&&presentation&&(kitMode==='source'||kitMode==='candidate'|
  // At most four near-resident presentation rigs. Identity/position is owned by
  // C++; each named model uses the original stable appearance profile.
  async function updateResidents(p,dt){
-  const placed=t=>{const q=fight?.overlay(t.id);return q?{...t,visible:!q.hidden,position:[q.x,q.y,q.z],vx:q.vx,vz:q.vz,face:q.yaw}:t;};
+  const placed=t=>{const q=fight?.overlay(t.id);return q?{...t,visible:!q.hidden,position:[q.x,q.y,q.z],vx:q.vx,vz:q.vz,face:q.yaw,row:q.row}:t;};
   const nearby=host.targets().filter(t=>t.kind===4).map(placed).filter(t=>t.visible).filter(t=>Math.hypot(t.position[0]-p[0],t.position[2]-p[2])<(residentViews.has(t.id)?29:25)).sort((a,b)=>Math.hypot(a.position[0]-p[0],a.position[2]-p[2])-(residentViews.has(a.id)?3:0)-Math.hypot(b.position[0]-p[0],b.position[2]-p[2])+(residentViews.has(b.id)?3:0)).slice(0,4);
   for(const [id,v] of residentViews)if(!nearby.some(t=>t.id===id)){v.actor.dispose();v.actor.group.removeFromParent();residentViews.delete(id);}
   for(const t of nearby){const v=residentViews.get(t.id);if(!v)continue;
    // Whoever is spoken to turns to face the player.
    let face=t.face??null;if(t.id===speaker){const yaw=v.actor.group.rotation.y,to=Math.atan2(p[0]-t.position[0],p[2]-t.position[2])-yaw;face=yaw+Math.atan2(Math.sin(to),Math.cos(to))*(1-Math.exp(-5*dt));}
-   v.update([...t.position,p[3],0,t.vx,0,t.vz,1,100,0,0,0],dt,null,face);}
+   v.update([...t.position,p[3],0,t.vx,t.row?.[6]??0,t.vz,...(t.row?.slice(8)??[1,100,0,0,0])],dt,null,face);}
   if(!residentLoading){const t=nearby.find(t=>!residentViews.has(t.id));if(t){residentLoading=true;try{
-    const v=await studioModule.openStudioPreview(T,scene,host,profiles.get(t.id));if(disposed){v.actor.dispose();return;}v.update([...t.position,p[3],0,t.vx,0,t.vz,1,100,0,0,0],0);residentViews.set(t.id,v);
+    const v=await studioModule.openStudioPreview(T,scene,{...host,contacts:()=>fight?.overlay(t.id)?.surface?.contacts()??Array(34).fill(0),poseAction:()=>fight?.overlay(t.id)?.surface?.poseAction()??null},profiles.get(t.id));if(disposed){v.actor.dispose();return;}v.update([...t.position,p[3],0,t.vx,0,t.vz,1,100,0,0,0],0);residentViews.set(t.id,v);
    }finally{residentLoading=false;}}}
  }
  // Whoever is spoken to talks, and people nearby look at whom they meet.

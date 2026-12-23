@@ -1,7 +1,7 @@
 // Residents around a fight. The schedule and the economy keep running in the
 // world authority; this only decides where a body stands meanwhile and what it
-// remembers. Everyone walks through the same collision as any other actor.
-const RADIUS=.3,HEIGHT=1.65,SIGHT=45,HEARING=400;
+// remembers. Everyone moves over the ground by the same rules as the player.
+const BENDS=[.55,-.55,1.15,-1.15,1.7,-1.7],SIGHT=45,HEARING=400;
 const rules={
  fight:{near:9,safe:14,speed:3.6},
  // Sparring is recognisable: people only make room and watch.
@@ -35,18 +35,20 @@ export function createBystanders({host,residents,ray,visible=()=>true}){
  const byId=new Map(residents.map(r=>[r.id,r])),away=new Map();
  let news=[],guard=null,clock=0,rows=new Map(),quiet=0;
  const read=()=>{rows=new Map(host.targets().filter(t=>byId.has(t.id)).map(t=>[t.id,{x:t.position[0],y:t.position[1],z:t.position[2],visible:t.visible}]));};
- // One tick of walking; tries slight detours before giving up.
+ // One tick on foot. The ground decides how it gets over things; what stops it
+ // is walked round, a little further out each time.
+ const done=b=>{b?.body?.close();if(b)b.body=null;};
  function walk(b,dx,dz,speed,dt){
   const n=Math.hypot(dx,dz);if(n<1e-6)return false;
-  const length=Math.min(n,speed*dt);
-  for(const turn of [0,b.bend||.5,-(b.bend||.5),1.1,-1.1,1.65,-1.65]){
-   const c=Math.cos(turn),s=Math.sin(turn),ux=(dx*c+dz*s)/n,uz=(dz*c-dx*s)/n;
-   const q=host.moveActor(b.x,b.y,b.z,ux*length,uz*length,RADIUS,HEIGHT);
-   if(Math.hypot(q[0]-b.x,q[2]-b.z)<length*.35)continue;
-   b.vx=(q[0]-b.x)/dt;b.vz=(q[2]-b.z)/dt;[b.x,b.y,b.z]=q;if(turn)b.bend=turn;b.stuck=0;
-   return true;
-  }
-  b.vx=b.vz=0;b.stuck=(b.stuck??0)+dt;return false;
+  if(!b.body){b.body=host.walker(b.x,b.y,b.z,{mantle:1.2});if(!b.body)return false;b.pace=0;}
+  b.pace=Math.min(speed,(b.pace??0)+7*dt,n/dt);
+  const turn=(b.detour=(b.detour??0)-dt)>0?b.bend:0,c=Math.cos(turn),s=Math.sin(turn);
+  const q=b.body.walk((dx*c+dz*s)/n,(dz*c-dx*s)/n,b.pace),gone=Math.hypot(q[0]-b.x,q[2]-b.z);
+  b.vx=(q[0]-b.x)/dt;b.vz=(q[2]-b.z)/dt;[b.x,b.y,b.z]=q;b.row=q;
+  if(q[12]||gone>=b.pace*dt*.35){b.stuck=0;return true;}
+  b.stuck=(b.stuck??0)+dt;b.tries=(b.tries??0)+1;
+  if(b.tries%4===0){b.bend=BENDS[(b.tries/4+b.id)%BENDS.length|0];b.detour=.6;}
+  return b.stuck<.5;
  }
  // Out of the player's sight only the distance matters.
  function travel(b,to,speed,dt,p){
@@ -54,12 +56,12 @@ export function createBystanders({host,residents,ray,visible=()=>true}){
   if(n<1e-6)return;
   const seen=Math.hypot(b.x-p[0],b.z-p[2])<SIGHT;
   if(seen&&(b.stuck??0)<1.2){walk(b,dx,dz,speed,dt);return;}
-  const k=Math.min(1,speed*dt/n),x=b.x+dx*k,z=b.z+dz*k,y=host.floor(x,z,b.y+3)??host.floor(x,z,400)??b.y;
+  done(b);const k=Math.min(1,speed*dt/n),x=b.x+dx*k,z=b.z+dz*k,y=host.floor(x,z,b.y+3)??host.floor(x,z,400)??b.y;
   b.vx=dx/n*speed;b.vz=dz/n*speed;Object.assign(b,{x,y,z});
   if(seen&&(b.glide=(b.glide??0)+dt)>.6)b.stuck=b.glide=0;
  }
  const nearest=(b,danger)=>danger.reduce((best,q)=>{const d=flat(b,q);return !best||d<best.d?{q,d}:best;},null);
- const look=(b,q)=>{b.vx=b.vz=0;b.yaw=Math.atan2(q.x-b.x,q.z-b.z);};
+ const look=(b,q)=>{b.vx=b.vz=b.pace=0;b.yaw=Math.atan2(q.x-b.x,q.z-b.z);};
  function make(id,at){return {id,x:at.x,y:at.y,z:at.z,vx:0,vz:0,yaw:null,trail:[],wait:0};}
  function avoid(b,danger,dt,p){
   const at=nearest(b,danger);
@@ -119,7 +121,7 @@ export function createBystanders({host,residents,ray,visible=()=>true}){
    if((g.wait-=dt)<=0){g.phase='back';g.yaw=null;}else look(g,{x:p[0],z:p[2]});
   }else{
    const home=rows.get(g.id);
-   if(!home?.visible||flat(g,home)<.12){guard=null;return;}
+   if(!home?.visible||flat(g,home)<.12){done(guard);guard=null;return;}
    travel(g,home,Math.hypot(g.x-p[0],g.z-p[2])<SIGHT?2.4:7,dt,p);
   }
  }
@@ -134,7 +136,7 @@ export function createBystanders({host,residents,ray,visible=()=>true}){
     if(q&&q.d<rules[q.q.kind].near&&Math.abs(q.q.y-at.y)<2.5&&ray([at.x,at.y+1.4,at.z],[q.q.x,q.q.y+1,q.q.z])>.97)away.set(id,make(id,at));
    }
   }
-  for(const [id,b] of away)if(!avoid(b,danger,dt,p))away.delete(id);
+  for(const [id,b] of away)if(!avoid(b,danger,dt,p)){done(b);away.delete(id);}
   patrol(danger,dt,p);
  }
  // Who could see this place just now.
@@ -157,7 +159,7 @@ export function createBystanders({host,residents,ray,visible=()=>true}){
   // null: the scheduled body is right. hidden: another view draws this person.
   overlay(id){
    const b=guard?.id===id?guard:away.get(id);
-   return b?{x:b.x,y:b.y,z:b.z,vx:b.vx,vz:b.vz,yaw:b.yaw,hidden:b.phase==='fight'}:null;
+   return b?{x:b.x,y:b.y,z:b.z,vx:b.vx,vz:b.vz,yaw:b.yaw,row:b.body?b.row:null,surface:b.body?.host??null,hidden:b.phase==='fight'}:null;
   },
   // Nobody starts a conversation while blows are being exchanged.
   near(p,reach=2.4){
@@ -168,13 +170,13 @@ export function createBystanders({host,residents,ray,visible=()=>true}){
    return best?.id??0;
   },
   get joining(){return guard?.phase==='join'?guard:null;},
-  joined(){if(guard)guard.phase='fight';},
+  joined(){if(guard){done(guard);guard.phase='fight';}},
   // The guard leaves the fight where its body stood.
   released(at){if(guard){Object.assign(guard,{x:at.x,y:at.y,z:at.z,vx:0,vz:0,phase:'look',wait:8,late:false});}},
   get guard(){return guard?.id??0;},
   save:()=>({news,guard:guard&&{id:guard.id,phase:guard.phase,late:guard.late,x:guard.x,y:guard.y,z:guard.z,wait:guard.wait,place:guard.place??null}}),
   restore(saved){
-   away.clear();news=structuredClone(saved?.news??[]);
+   for(const b of away.values())done(b);done(guard);away.clear();news=structuredClone(saved?.news??[]);
    const g=saved?.guard;guard=g&&byId.has(g.id)?{...make(g.id,g),...g}:null;clock=0;quiet=0;
   }};
 }

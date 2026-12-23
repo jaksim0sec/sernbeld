@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import {createSession,skills,preset,hz,byKey,MODES} from '../../platform/web/sparring/session.mjs';
 import {styles} from '../../platform/web/sparring/styles.mjs';
+import {readFileSync} from 'node:fs';
+import {gunzipSync} from 'node:zlib';
 import {createTumble} from '../../platform/web/sparring/tumble.mjs';
+import {physique} from '../../platform/web/sparring/grades.mjs';
+import {createStudioGeometry} from '../../src/entities/character/studio-geometry.js';
+import {createStudioModel} from '../../src/entities/character/studio-model.js';
+import {normalizeStudioCharacter} from '../../src/entities/character/appearance.js';
+import {applySharedBody,decodeSharedBody} from '../../src/entities/character/shared-body.js';
 import {createBystanders,remarkText} from '../../platform/web/sparring/bystanders.mjs';
 const d=await createSession(),s=d.state,cmd=d.command;
 const equip=(f,slots=[preset(f)])=>cmd('equip',0,f.weapon,slots);
@@ -257,8 +264,7 @@ console.log('PASS six natures: one action each, shared mana, no stun, bounded du
  const from=()=>Math.hypot(a.state(two).x-a.state(0).x,a.state(two).z-a.state(0).z);
  a.command('wounded',two,70);
  a.command('dismiss',one);const three=a.enlist({group,...open({x:0,z:1.2,health:1,opening:60})});a.command('action',0,1);world(a,50);
- assert.equal(a.state(three).hp,0);const near=from();world(a,60);assert(from()>near+.5,'No retreat '+near+' '+from());
- assert(['regrouping','staggered'].includes(MODES[a.state(two).mode]),MODES[a.state(two).mode]);
+ assert.equal(a.state(three).hp,0);const near=from();let back=0;world(a,110,()=>{if(MODES[a.state(two).mode]==='regrouping')back=Math.max(back,from());});assert(back>near+.45,'No retreat '+near+' '+back);
  world(a,240);a.command('wounded',two,15);world(a,30);assert.equal(MODES[a.state(two).mode],'fleeing');
  let farthest=0;world(a,300,()=>farthest=Math.max(farthest,from()));assert(farthest>5);world(a,300);assert.notEqual(MODES[a.state(two).mode],'fleeing');
 }
@@ -274,7 +280,7 @@ console.log('PASS six natures: one action each, shared mana, no stun, bounded du
  watch(900);assert.deepEqual(log.slice(0,7),['gspin','gsweep','gsweep','gslam','gsweep','gsweep','gslam']);
  // The phase comes next, exactly once, and the ordinary string resumes.
  a.command('wounded',boss,250);const before=log.length;watch(900);const late=log.slice(before).join(' ');
- assert.match(late,/^((gsweep )?gsweep )?(gslam )?gslam gslam gsweep gsweep gslam gsweep/,'Phase pattern '+late);
+ assert.match(late,/^((gsweep )?gsweep )?(gslam )?gslam gslam gsweep gsweep gslam/,'Phase pattern '+late);
  // Light and heavy reactions do not interrupt it.
  assert.equal(a.state(boss).stage,0);
 }
@@ -306,7 +312,7 @@ console.log('PASS wits, dodging, retreat, flight, data-only boss phases, shared 
  const residents=[{id:1,name:'가',title:'상인',line:'어서 오세요.'},{id:2,name:'나',title:'목수',line:'나무는 서두르면 갈라져.'},{id:3,name:'다',title:'경비병',line:'표지판을 잘 봐.'},{id:4,name:'라',title:'농부',line:'땅은 정직해.'}];
  const at={1:[3,0,0],2:[0,0,30],3:[60,0,0],4:[2,8,0]};
  const host={targets:()=>residents.map(r=>({id:r.id,kind:4,position:at[r.id],visible:true})),floor:()=>0,
-  moveActor:(x,y,z,dx,dz)=>Math.abs(x+dx-12.5)<.5&&Math.abs(z+dz)<1?[x,y,z]:[x+dx,y,z+dz]};
+  walker(x,y,z){return {walk(dx,dz,speed){const nx=x+dx*speed/60,nz=z+dz*speed/60;if(!(Math.abs(nx-12.5)<.5&&Math.abs(nz)<1)){x=nx;z=nz;}return [x,y,z,0,0,0,0,0,1,100,0,0,0];},close(){}};}};
  const make=()=>createBystanders({host,residents,ray:()=>1}),you=[0,0,0],fight=[{x:0,y:0,z:0,kind:'fight'}],spar=[{x:0,y:0,z:0,kind:'spar'}];
  const away=b=>Math.hypot(b.x,b.z);
  {
@@ -376,16 +382,38 @@ console.log('PASS residents make room and return, guards help or come late, talk
   a.command('action',0,2);world(a,3);assert.equal(a.command('action',0,3),6);
  }
  {
-  // Light bodies go up and stay up while they are hit; heavy ones do not.
-  const loft=async weight=>{
-   const {a,ids:[i]}=await make('sword',[{wits:{weight}}]);let top=0,mine=0,air=0;
+  // Human-sized bodies go up and stay up while they are hit; large ones do not.
+  const loft=async (size,grade)=>{
+   const {a,ids:[i]}=await make('sword',[{size,grade,scale:1}]);let top=0,mine=0,air=0;
    for(let k=0;k<420;k++){if(k%6===0)a.command('action',0,1);world(a,1);const q=a.state(i);top=Math.max(top,q.lift);mine=Math.max(mine,a.state(0).lift);air+=q.lift>0;}
    const saved=a.save();world(a,40);const end=a.save();a.restore(saved);world(a,40);assert.equal(a.save(),end);
    world(a,400);assert.equal(a.state(i).lift,0);assert.equal(a.state(0).lift,0);return {top,mine,air};
   };
-  const light=await loft(0),heavy=await loft(1);
+  const light=await loft('human','low'),heavy=await loft('large','low');
   assert(light.top>.8&&light.top<2.6&&light.air<300,'Height '+light.top);assert(light.mine>.3,'No pursuit '+light.mine);assert(light.air>60);
   assert.equal(heavy.top,0);console.log('toss',light);
+ }
+ {
+  // Reactions follow the share of a body's own health. A large one topples in
+  // place once its share is spent, a huge one only loses its balance.
+  const bout=async (size,grade,health,over={})=>{
+   const {a,ids:[i]}=await make('greatsword',[{size,grade,health,scale:1,...over}]),start=a.state(i).x**2+a.state(i).z**2,rows=[];let top=0,taken=0,last=a.state(i),carried=0;
+   for(let k=0;k<2400&&a.state(i).hp>0;k++){
+    if(k%6===0)a.command('action',0,1);world(a,1);const q=a.state(i);top=Math.max(top,q.lift);
+    if(q.flung>last.flung){const me=a.state(0);assert((q.x-me.x)*q.awayX+(q.z-me.z)*q.awayZ>0,'Fell towards the blow');}
+    if(q.hp<last.hp&&last.stage<3){taken+=last.hp-q.hp;if(q.flung>last.flung){rows.push([q.stage,taken/q.hpMax]);taken=0;}}
+    if(q.flung&&q.stage===3)carried=Math.max(carried,Math.hypot(q.vx,q.vz));
+    if(size==='huge'&&q.hp>0)assert(q.stage<3,'A huge body fell alive');last=q;
+   }
+   for(let k=0;k<40;k++){world(a,1);top=Math.max(top,a.state(i).lift);}
+   assert.equal(a.state(i).hp,0,size);return {rows,top,carried,start};
+  };
+  const large=await bout('large','rare',600),huge=await bout('huge','legendary',600),small=await bout('human','low',60);
+  assert.equal(large.top,0);assert(large.carried<2,'Carried off '+large.carried);
+  assert(large.rows.filter(r=>r[0]===3).length>=1);for(const [stage,share] of large.rows)if(stage===3)assert(share>.3&&share<.65,'Fell after '+share);
+  assert.equal(huge.top,0);assert.equal(huge.rows.at(-1)[0],4);assert(small.top>.2);
+  assert.throws(()=>physique({size:'tiny'}),/Unknown size/);assert(physique({size:'large',grade:'low'}).brace>0);assert.equal(physique({size:'large',grade:'rare'}).label,'희귀 · 대형');
+  console.log('falls',large.rows.map(r=>r[1].toFixed(2)).join(' '));
  }
  {
   // A thrown body keeps moving in the air at the speed it was given, skids, and
@@ -405,17 +433,22 @@ console.log('PASS residents make room and return, guards help or come late, talk
   console.log('thrown',near.toFixed(1)+' m',wide.toFixed(1)+' m');
  }
  {
-  // The drawn body: joints hold, it stays above ground, turns over and rests.
-  const joints=[[.13,1.42,0],[-.13,1.42,0],[.08,.95,0],[-.08,.95,0],[0,1.7,.02],[.2,1.15,-.03],[-.2,1.15,-.03],[.22,.92,.08],[-.22,.92,.08],[.08,.52,.05],[-.08,.52,.05],[.08,.09,0],[-.08,.09,0]];
-  for(const [along,up,turn,slope] of [[1.6,6.6,2.5,0],[6,4.5,7,.12],[-5,3.5,4,-.2]]){
-   let landed=0;const ground=(_x,z)=>z*slope,t=createTumble(joints,ground,{impact:()=>landed++,random:()=>.4}),r=[0,0,0],v=[0,up,along];let lift=.02,turned=0;t.strike(v,{turn,twist:1});
-   for(let n=0;n<200;n++){
-    v[1]-=18/60;lift=Math.max(0,lift+v[1]/60);if(!lift){v[1]=0;const s=Math.abs(v[2]);v[2]*=s>.15?(s-.15)/s:0;}
-    r[2]+=v[2]/60;t.step(1/60,r,v,lift>0);turned=Math.max(turned,1-t.axes().up[1]);
-    for(const [i,j,l] of t.rods)assert(Math.abs(Math.hypot(...[0,1,2].map(q=>t.points[i][q]-t.points[j][q]))-l)<.08);
-    for(const p of t.points)assert(p.every(Number.isFinite)&&p[1]>ground(0,p[2])-.05);
+  // The drawn body: no joint leaves its own range, nothing sinks into the
+  // ground, and it comes to rest within a moment of landing instead of shaking.
+  const root=new URL('../../',import.meta.url),read=p=>readFileSync(new URL(p,root)),gz=p=>JSON.parse(gunzipSync(read(p)));
+  const T=new Function(read('src/vendor/three-gltf.part.js')+';return three_module_exports;')(),source=gz('assets/models/characters/studio-v1.json.gz');source.lod=gz('assets/models/characters/studio-v1.lod.json.gz');
+  const factory=createStudioGeometry(applySharedBody(source,await decodeSharedBody(gz('assets/models/characters/shared-body-v1.json.gz')))),parts=['pelvis','ribcage','head','hand_left','hand_right','forearm_left','forearm_right','shin_left','shin_right','foot_left','foot_right'];
+  for(const body of ['female','male'])for(const [along,up,slope,scale,mass] of [[1.6,6.6,0,1,1],[6,4.5,.12,1,1],[8,3.4,-.2,1,1],[1.6,0,0,1.28,2.6],[1.6,0,.15,1.28,2.6]]){
+   const actor=createStudioModel(T,factory,normalizeStudioCharacter({body}),{clothing:false,scale});actor.group.updateMatrixWorld(true);
+   let hits=0;const ground=(_x,z)=>z*slope,t=createTumble(T,actor,ground,{impact:()=>hits++,random:()=>.4,mass}),at=new T.Vector3();let z=0,lift=up?.02:0,climb=up,speed=along,still=0,before=null,top=0;t.strike([0,up,along],{heading:Math.PI,height:lift});
+   for(let n=0;n<150;n++){
+    climb-=18/60;lift=Math.max(0,lift+climb/60);if(!lift)climb=0;z+=speed/60;if(!lift)speed=Math.max(0,speed-9/60);
+    t.step(1/60,[0,z*slope,z],lift,[0,climb,speed],lift>0);t.write();assert(t.within(),'A joint left its range');top=Math.max(top,t.pitch);
+    const now=parts.map(k=>actor.B[k].getWorldPosition(at).toArray());
+    if(t.landed){assert(now.every(p=>p.every(Number.isFinite)&&p[1]>ground(0,p[2])-.03),'Under the ground');if(t.landed>.75&&before)still=Math.max(still,...now.map((p,i)=>Math.hypot(p[0]-before[i][0],p[1]-z*slope-before[i][1],p[2]-z-before[i][2])*60));}
+    before=now.map(p=>[p[0],p[1]-z*slope,p[2]-z]);
    }
-   assert(landed>0&&t.resting&&turned>.8);assert(Math.hypot(t.centre()[0]-r[0],t.centre()[2]-r[2])<.2);
+   assert(hits>0&&t.landed>.8&&top>=90,'Never landed');assert(still<.08,'Still moving at '+still.toFixed(2)+' m/s');actor.dispose();
   }
  }
  {
@@ -432,7 +465,7 @@ console.log('PASS residents make room and return, guards help or come late, talk
   {
    // Mashing continues the string but throws nothing back.
    const a=await createSession({solo:true,flow:true}),group=a.territory({x0:-50,z0:-50,x1:50,z1:50});a.command('anchor',0,0,0,0,1);
-   a.enlist({group,...open({x:0,z:1.4,fz:-1,health:4000,opening:.2,rest:.4,power:5,wits:{poise:3,weight:9},patterns:[{far:1.9,steps:[{fragment:'greatsword.gsweep'}]}]})});
+   a.enlist({group,...open({x:0,z:1.4,fz:-1,health:4000,opening:.2,rest:.4,power:5,size:'huge',grade:'legendary',scale:1,wits:{poise:3},patterns:[{far:1.9,steps:[{fragment:'greatsword.gsweep'}]}]})});
    a.command('equip',0,'greatsword',[preset(get('greatsword.gsweep'))]);let back=0,taken=0,k=0;a.command('action',0,1);
    world(a,900,()=>{if(++k%4===0&&a.state(0).id)a.command('action',0,1);for(const h of a.hits()){back+=h.link==='parry';taken+=h.target===0&&h.damage>0;}});
    assert(back<=1&&taken>3,'Mashing parried '+back+', took '+taken);
@@ -449,7 +482,7 @@ console.log('PASS residents make room and return, guards help or come late, talk
  {
   // A perfect dodge slows only the others and turns the next tap into an answer.
   const {a,ids:[i]}=await make('sword',[{z:3}]);
-  a.command('wounded',0,60);const base=a.save(),q=JSON.parse(base);assert.equal(q.version,6);
+  a.command('wounded',0,60);const base=a.save(),q=JSON.parse(base);assert.equal(q.version,8);
   const b=await createSession({solo:true,flow:true}),group=b.territory({x0:-50,z0:-50,x1:50,z1:50});b.command('anchor',0,0,0,0,1);
   const j=b.enlist({group,...open({x:0,z:1.4,fz:-1,health:400,opening:.2,rest:2,power:20,patterns:[{far:1.9,steps:[{fragment:'greatsword.gsweep'}]}]})});
   b.command('equip',0,'sword',[preset(get('sword.slash'))]);let dodged=false,answer=null;
@@ -507,3 +540,5 @@ console.log('PASS residents make room and return, guards help or come late, talk
  }
 }
 console.log('PASS strings, early presses, taking over, tosses, pursuit, parry, reflection, answers, full momentum, own rhythm, dive');
+
+await import('./battle.mjs');

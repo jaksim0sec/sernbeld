@@ -1,8 +1,9 @@
 import {frontDepth,fringePanel,loft,scalpCap,studioHead} from './geometry.js';
 import {FRINGES} from './fringe.js';
+import {SHORT_CUTS,shortParts} from './short.js';
 
 const RAD=Math.PI/180;
-const materials={hair:0,ribbon:1,bob:2,bun:3,twins:4,coil:5,fringe:6};
+const materials={matte:-1,hair:0,ribbon:1,bob:2,bun:3,twins:4,coil:5,fringe:6};
 const clamp=(x,min=0,max=1)=>Math.max(min,Math.min(max,x));
 const smooth=x=>{const t=clamp(x);return t*t*(3-2*t);};
 function interpolate(keys,x){
@@ -56,6 +57,7 @@ const tailInner=[
 ];
 
 function buildParts(fit,hair,detail='full',lod=0){
+ if(Object.hasOwn(SHORT_CUTS,hair.style))return shortParts(fit,hair,lod).map(p=>({mirrored:false,contact:0,glint:0,...p,material:materials[p.material]}));
  const top=fit.anchor(0,0).position[1];
  const yShift=top*1000-222.7;
  const width=fit.anchor(75,90).position[0]/.0894;
@@ -265,6 +267,7 @@ export function buildHair(body,hair,{detail='full',lod=0}={}){
  return assembleHair(studioHead(body),hair,detail,lod);
 }
 
+export const buildHairLevel=(fit,hair,lod)=>assembleHair(fit,hair,'full',lod);
 export function buildHairLevels(fit,hair){
  return [0,1,2].map(lod=>assembleHair(fit,hair,'full',lod));
 }

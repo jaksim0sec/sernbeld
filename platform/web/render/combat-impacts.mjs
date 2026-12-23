@@ -61,7 +61,9 @@ function createCombatImpacts(scene,camera){
    const natureKey=event.mana>0?(getManaNature(event.nature)?.id??'focus'):'physical';
    const color=natureKey==='physical'?0xffe6bc:parseInt(getManaNature(natureKey).color.slice(1),16);
    const p={...profiles[key],color};
-   const power=1+Math.min(.42,Math.log2(1+event.damage/12)*.12)+(event.reaction==='blast'?.12:0);
+   // A blow looks as great as what it took from this body, on a body this size.
+   const share=Number.isFinite(event.share)?Math.sqrt(clamp2(event.share,0,1)):null;
+   const power=(share===null?1+Math.min(.42,Math.log2(1+event.damage/12)*.12):Math.min(1.75,.74+1.25*share)*(event.scale??1))+(event.reaction==='blast'?.12:0);
    const group=new T.Group();group.name='confirmed-combat-impact';group.userData.nature=natureKey;group.userData.impactShape=key;group.position.set(event.point.x,event.point.y,event.point.z);
    const n=new T.Vector3(event.point.x-event.origin.x,event.point.y-event.origin.y,event.point.z-event.origin.z);
    if(n.lengthSq()<1e-6)n.set(0,0,1);group.quaternion.setFromUnitVectors(Z,n.normalize());scene.add(group);
@@ -98,7 +100,8 @@ function createCombatImpacts(scene,camera){
        const geo=new T.BufferGeometry().setFromPoints(pts);dynamic.push(geo);const material=new T.LineBasicMaterial({color:i%2?p.color:tintMagicColor('#ffe9ff',{primary:getManaNature(natureKey).color,sourcePrimary:'#b88cff'}),transparent:true,opacity:1,depthWrite:false,blending:T.AdditiveBlending});materials.push(material);const line=new T.Line(geo,material);group.add(line);parts.push({mesh:line,pos:v(),scale:v(1,1,1),velocity:v(),grow:.5,spin:0});}
    }
    if(key==='erosion'){for(let i=0;i<3;i++){const a=i*2.1;add(orb,soft,v(Math.cos(a)*.12,Math.sin(a)*.12,.03),v(.11,.11,.055),v(Math.cos(a)*.1,Math.sin(a)*.1,0),1.1);}}
-   group.scale.setScalar(power);const number=damageSprite(event,key==='physical'?0xffffff:p.color);
+   group.scale.setScalar(power);const number=event.quiet?null:damageSprite(event,key==='physical'?0xffffff:p.color);
+   if(number&&share!==null)number.scale.multiplyScalar(.82+.62*share);
    const effect={group,number,materials,dynamic,parts,age:0,life:p.life,key,flash,pointY:event.point.y};effects.push(effect);
    if(effects.length>24)dispose(effects.shift());
  }

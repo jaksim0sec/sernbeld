@@ -18,8 +18,25 @@ function makeArc(root){
   for(const [k,v] of Object.entries({d:'M5 50 A45 45 0 0 1 95 50',pathLength:'100',fill:'none',stroke:'#fff','stroke-opacity':opacity,'stroke-width':'2.4','stroke-linecap':'round','vector-effect':'non-scaling-stroke'}))p.setAttribute(k,v);
   svg.append(p);return p;
  };
- path('.12');const fill=path('.95');root.append(svg);
- return {svg,fill,percent:null,width:null,pose:null,opacity:null,hidden:true};
+ const track=path('.12'),fill=path('.95');root.append(svg);
+ return {svg,fill,track,label:null,mark:null,percent:null,width:null,pose:null,opacity:null,hidden:true};
+}
+// Optional rating of a combatant: {color, label, weight}. The arc takes its
+// colour; the words stand above it once it is near enough to be read.
+function rate(node,mark){
+ if(node.mark!==mark){
+  node.mark=mark;node.fill.setAttribute('stroke',mark?.color??'#fff');
+  // Marked arcs lie on a dark edge, so that their colour holds over a meadow.
+  const weight=mark?.weight??2.4;node.fill.setAttribute('stroke-width',String(weight));
+  for(const [k,v] of mark?[['stroke','#12141c'],['stroke-opacity','.42'],['stroke-width',weight+1.8]]:[['stroke','#fff'],['stroke-opacity','.12'],['stroke-width',2.4]])node.track.setAttribute(k,String(v));
+  node.label?.remove();node.label=null;node.size=null;
+  if(mark?.label){
+   const t=node.label=document.createElementNS(NS,'text');t.textContent=mark.label;
+   for(const [k,v] of Object.entries({x:'50',y:'-3','text-anchor':'middle',fill:mark.color??'#fff',stroke:'rgba(18,20,28,.72)','stroke-width':'3','stroke-linejoin':'round','paint-order':'stroke','font-weight':'700','font-family':'inherit'}))t.setAttribute(k,v);
+   node.svg.append(t);
+  }
+ }
+ if(node.label&&node.size!==node.width){node.size=node.width;node.label.setAttribute('font-size',(1100/node.width).toFixed(1));node.label.style.display=node.width>=30?'':'none';}
 }
 function show(node,visible){
  if(node.hidden===!visible)return;
@@ -73,6 +90,7 @@ export function createEntityHealthArcs({root,registry,ray,view=null}){
     node.width=diameter;node.svg.style.width=diameter+'px';node.svg.style.height=diameter*.56+'px';
    }
    const pose='translate3d('+((cx*.5+.5)*width).toFixed(1)+'px,'+((.5-cy*.5)*height).toFixed(1)+'px,0) translate(-50%,-89.2857%)';
+   rate(node,entry.mark??null);
    if(pose!==node.pose){node.pose=pose;node.svg.style.transform=pose;}
    const opacity=clamp((24-depth)/8,0,1).toFixed(2);
    if(opacity!==node.opacity){node.opacity=opacity;node.svg.style.opacity=opacity;}

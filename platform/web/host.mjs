@@ -21,7 +21,7 @@ export async function openAuthority(factory,scene,glb,{seed=[42,0],secret}={}) {
     if(closed)throw Error('closed');
     const tick=wasm._sb_command_tick();if(tick<0)throw Error('authority unavailable');return tick;
   };
-  return {state,
+  const api={state,
     contacts(){if(closed)throw Error('closed');const p=wasm._sb_contacts();if(!p)throw Error('contacts unavailable');return Array.from(wasm.HEAPF64.subarray(p/8,p/8+34));},
     poseAction(){if(closed)throw Error('closed');const p=wasm._sb_pose_action();return p?Array.from(wasm.HEAPF64.subarray(p/8,p/8+82)):null;},
     floor(x,z,maximum){if(closed)throw Error('closed');const y=wasm._sb_presentation_floor(x,z,maximum);return Number.isFinite(y)?y:null;},
@@ -42,6 +42,22 @@ export async function openAuthority(factory,scene,glb,{seed=[42,0],secret}={}) {
     moveActor(x,y,z,dx,dz,radius,height){
       const p=wasm._sb_actor_move(x,y,z,dx,dz,radius,height);
       return p?Array.from(wasm.HEAPF64.subarray(p/8,p/8+3)):[x,y,z];
+    },
+    // Anybody else on the player's own movement solver: the ground decides
+    // whether it walks, steps, falls, mantles, climbs, slides or swims.
+    // `host` is this host seen from that body, for the shared surface poses.
+    walker(x,y,z,{mantle=1.6,climb=0}={}){
+      if(closed)throw Error('closed');
+      const id=wasm._sb_walker_open(x,y,z,mantle,climb);if(id<0)return null;
+      const read=p=>{if(!p)throw Error('Walker unavailable');return Array.from(wasm.HEAPF64.subarray(p/8,p/8+13));};
+      let row=[x,y,z,0,0,0,0,0,1,100,0,0,0],open=true;
+      const rows=(p,n)=>p?Array.from(wasm.HEAPF64.subarray(p/8,p/8+n)):null;
+      return {get row(){return row;},
+        walk(dx,dz,speed,rise=0){return row=read(wasm._sb_walker_step(id,dx,dz,Math.max(0,speed),rise));},
+        shove(dx,dz){return row=read(wasm._sb_walker_step(id,dx,dz,-1,0));},
+        place(x,y,z){wasm._sb_walker_place(id,x,y,z);row=[x,y,z,0,0,0,0,0,1,100,0,0,0];},
+        release(){wasm._sb_walker_release(id);},close(){if(open&&!closed)wasm._sb_walker_close(id);open=false;},
+        host:{...api,contacts:()=>rows(wasm._sb_walker_contacts(id),34),poseAction:()=>row[12]?rows(wasm._sb_walker_pose(id),82):null}};
     },
     respawn(){return !!wasm._sb_respawn(commandTick());},
     frameCamera(boom,pivot,fov){return !!wasm._sb_camera_frame(boom,pivot,fov);},
@@ -82,4 +98,5 @@ export async function openAuthority(factory,scene,glb,{seed=[42,0],secret}={}) {
     },
     close(){if(!closed){wasm._sb_close();closed=true;}}
   };
+  return api;
 }

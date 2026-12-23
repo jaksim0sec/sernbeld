@@ -10,7 +10,7 @@ import {STUDIO_SKIN_TONE_GLSL,assembleStudioAsset} from './studio-geometry.js';
 // Immutable geometry attributes can be shared by identical character profiles.
 const geometryPools=new WeakMap();
 // Native Three.js skinning of the supplied studio geometry. One material/draw per character.
-export function createStudioModel(T, factory, profile, {scale=1,clothing=true,painterlyEnvironment=null}={}){
+export function createStudioModel(T, factory, profile, {scale=1,clothing=true,painterlyEnvironment=null,lod=0}={}){
  // Typed-array assembly. Level 0 owns the vertex buffer; levels 1-2 and the
  // first-person arm list reference a subset of the same vertices.
  const pool=geometryPools.get(factory)??new Map();
@@ -42,7 +42,8 @@ export function createStudioModel(T, factory, profile, {scale=1,clothing=true,pa
  }
  const asset=shared.asset,{palette,blush,cheek,headOffset,headScale}=asset.material;
  const data=factory.source.bodies[profile.body],rig=asset.rig;
- const getHeadFit=()=>shared.headFit??=fitStudioHead(asset.head);
+ // The fitted head is large and quick to make again, so it is only kept while in use.
+ const getHeadFit=()=>{let fit=shared.headFit?.deref();if(!fit){fit=fitStudioHead(asset.head);shared.headFit=new WeakRef(fit);}return fit;};
  const group=new T.Group(),model=new T.Group();group.add(model);group.scale.setScalar(scale*(data.height??1.76)/1.76);
  group.name='SERNBELD Studio Character';group.userData.appearance=profile;
  const bones=rig.bones.map(b=>{const o=new T.Bone();o.name=b.id;return o;});
@@ -168,7 +169,7 @@ export function createStudioModel(T, factory, profile, {scale=1,clothing=true,pa
  // Coverage is mutable per actor; never share it through the immutable body pool.
  const coverAttribute=new T.BufferAttribute(new Uint8Array(geometry.attributes.position.count),1,true);
  geometry.setAttribute('aClothCover',coverAttribute);
- let hairNear=false,hair=attachStudioHair(T,factory,getHeadFit,profile,B.head);
+ let hairNear=false,hair=attachStudioHair(T,factory,getHeadFit,profile,B.head,lod);
  const api={painterlyEnvironment,hair,face,group,model,mesh,B,bones,skeleton,data,rest,units,profile,asset,bodyVertexCount,getHeadFit,garmentBakes:factory.source.garmentBakes?.[profile.body],garmentLayers:factory.source.garmentLayers?.[profile.body],shirtAsset:factory.source.defaultShirts?.[profile.body],pantsAsset:factory.source.defaultPants?.[profile.body],speed:0,talk:0,phase:0,pose,grip,
   setLOD(i){distanceLOD=Math.max(0,Math.min(2,i|0));applyIndex();if(face)face.skinLevel=distanceLOD;api.clothing.setLOD(distanceLOD);if(!hairNear)hair?.setLOD(distanceLOD);},
   get distanceLevel(){return distanceLOD;},
@@ -176,7 +177,7 @@ export function createStudioModel(T, factory, profile, {scale=1,clothing=true,pa
   // Swaps the hair of a living character; everything else stays as it is.
   // near keeps the full hair whatever the body's detail, for the player.
   setHair(next,{near=false}={}){
-   hair?.dispose();hairNear=near;hair=attachStudioHair(T,factory,getHeadFit,{...profile,hair:next??undefined},B.head);api.hair=hair;
+   hair?.dispose();hairNear=near;hair=attachStudioHair(T,factory,getHeadFit,{...profile,hair:next??undefined},B.head,near?0:distanceLOD);api.hair=hair;
    if(hair){hair.setLOD(near?0:distanceLOD);hair.mesh.visible=!firstPerson;hair.mesh.castShadow=mesh.castShadow;if(api.hat)hair.setHatCoverage(api.hat);}
   },
   setShadow(on){mesh.castShadow=on;if(hair)hair.mesh.castShadow=on;},

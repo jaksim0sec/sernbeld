@@ -99,6 +99,9 @@ vec3 hairColor(vec3 dye,vec3 n,vec3 tangent,vec3 surface,float occlusion){
  }else if(kind>=4.5)panels=hairCoil(t,u);
  else if(kind>=1.5)panels=hairCrown(t,u,kind);
  vec2 fiber=hairFiber(t,u,kind,facing,n.z,tangent,l);
+ // Short dry hair: next to no gloss, dark at the root and lighter where it thins.
+ float matte=step(kind,-.5);fiber*=mix(vec2(1.),vec2(.45,.30),matte);
+ panels*=mix(1.,(.80+.27*smoothstep(.05,.85,t))*(1.-.17*(1.-smoothstep(.05,.5,abs(sin(u*6.2831853))))),matte);
  float base=mix(.75,1.,smoothstep(-.16,.61,facing));
  vec3 shade=mix(vec3(.96,.91,1.),vec3(1.),max(0.,facing));
  vec3 gloss=mix(dye,sqrt(dye),.55)*vec3(1.,.96,.94);

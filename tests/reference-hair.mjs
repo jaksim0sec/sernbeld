@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {HAIR_COLOR,HAIR_STYLES,normalizeHair} from '../src/entities/character/hair/catalog.js';
 import {buildHairLevels} from '../src/entities/character/hair/styles.js';
+import {SHORT_CUTS} from '../src/entities/character/hair/short.js';
 import {studioHead} from '../src/entities/character/hair/geometry.js';
 import {FACE_KEYS,normalizeStudioCharacter,resolveNpcAppearance} from '../src/entities/character/appearance.js';
 import {createStudioGeometry} from '../src/entities/character/studio-geometry.js';
@@ -15,7 +16,9 @@ assert.equal(normalizeHair({version:1,style:'toString'}),undefined);
 assert.equal(normalizeHair({version:2,style:'bob-01'}),undefined);
 assert.deepEqual(normalizeHair({version:1,style:'bob-01',front:'unsupported',color:['#000000']}),
  {version:1,style:'bob-01',front:'swept',color:HAIR_COLOR,flyaway:true});
-assert.equal(resolveNpcAppearance({id:'existing'}).character.hair,undefined);
+const resident=resolveNpcAppearance({id:'existing'}).character;
+assert(normalizeHair(resident.hair),'residents have hair');assert.deepEqual(resolveNpcAppearance({id:'existing'}).character.hair,resident.hair);
+for(let i=0;i<60;i++)for(const gender of ['male','female'])assert.equal(Object.hasOwn(SHORT_CUTS,resolveNpcAppearance({id:'h'+i,gender}).character.hair.style),gender==='male');
 assert.equal(resolveNpcAppearance({id:'authored',hair:{version:1,style:'bun-07'}}).character.hair.style,'bun-07');
 
 for(const body of ['female','male']){
@@ -44,7 +47,7 @@ for(const body of ['female','male']){
     }
     assert(g.indices.every(v=>v<g.positions.length/3));
     assert(g.indices.length/3<=[6800,3400,1450][lod]);
-    if(style!=='bob-01')assert(g.surface.some((v,i)=>i%3===2&&v===1),'Ribbon dye must remain independent');
+    const short=Object.hasOwn(SHORT_CUTS,style);if(style!=='bob-01'&&!short)assert(g.surface.some((v,i)=>i%3===2&&v===1),'Ribbon dye must remain independent');
     // The cap center is emitted after its ring and shares the lock phase.
     const fringeTips=new Map();
     for(let i=0;i<g.surface.length;i+=3){
@@ -52,8 +55,8 @@ for(const body of ['female','male']){
       fringeTips.set(g.surface[i+2],[g.positions[i],g.positions[i+1],g.positions[i+2]]);
      }
     }
-    assert.equal(fringeTips.size,3,'Each reference has two side locks and a central fringe panel');
-    if(lod===0&&values===legacy.values)fringeProfiles.add(JSON.stringify([...fringeTips.values()]));
+    if(!short)assert.equal(fringeTips.size,3,'Each reference has two side locks and a central fringe panel');
+    if(!short&&lod===0&&values===legacy.values)fringeProfiles.add(JSON.stringify([...fringeTips.values()]));
    }
   }
   const profile={...legacy,hair};
@@ -83,7 +86,7 @@ for(const body of ['female','male']){
   assert(dyed.hair.mesh.geometry.index.count>0);
   dyed.dispose();
  }
- assert.equal(fringeProfiles.size,Object.keys(HAIR_STYLES).length,'Every style has its own fringe ends');
+ assert.equal(fringeProfiles.size,Object.keys(HAIR_STYLES).length-Object.keys(SHORT_CUTS).length,'Every style has its own fringe ends');
  plain.dispose();
 }
-console.log('PASS three reference hairstyles, both bodies and extreme head fits, preserved body, shared LOD, dye, attachment and legacy appearance');
+console.log('PASS three reference hairstyles and two short cuts, both bodies and extreme head fits, preserved body, shared LOD, dye, attachment and legacy appearance');

@@ -79,7 +79,7 @@ async function openPlayerEquipment(T,actor,host,{Loader,checked}){
 let geometryFactory;
 export async function openStudioPreview(T,scene,host,{profile,scale=1,resident=false,reachTrial=true,equipment=null,seed=0,uniform=null}={}){
  if(!geometryFactory)geometryFactory=Promise.all([loadStudioSource(),loadStudioLod()]).then(([source,lod])=>{if(lod)source.lod=lod;return createStudioGeometry(source);});
- const actor=createStudioModel(T,await geometryFactory,profile??normalizeStudioCharacter(),{clothing:true,scale});
+ const actor=createStudioModel(T,await geometryFactory,profile??normalizeStudioCharacter(),{clothing:true,scale,lod:resident?2:1});
  if(actor.bones.length!==47||!actor.clothing.getEquipped('top')||!actor.clothing.getEquipped('pants')){actor.dispose();throw Error('Original clothed Studio rig unavailable');}
  if(uniform){try{await prepareUniform(uniform);wearUniform(actor,uniform);}catch(error){console.warn('Uniform unavailable',error);}}
  actor.setLOD(resident?2:1);scene.add(actor.group);
@@ -120,7 +120,7 @@ export async function openStudioPreview(T,scene,host,{profile,scale=1,resident=f
    };
    // Legacy action rows remain readable; new surface actions use the
    // original full pose and real support queries, not the old flat proxy.
-   if(!resident&&(!state[12]||host.poseAction())){
+   if(state[12]?host.poseAction():!resident){
     diagnostics=sourcePose.update(state,previousSim,alpha,dt,yaw,animate);yaw=diagnostics.yaw;contactCount=diagnostics.contacts;
    }else{
     actor.group.position.set(state[0],state[1],state[2]);actor.group.rotation.set(0,yaw,0);

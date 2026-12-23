@@ -23,7 +23,8 @@ export function createStandingPose(T,actor,solveFoot,{seed=0,habit=null}={}){
  loadResidentGestureRegistry().then(value=>{library=value;}).catch(error=>console.warn('Standing motions unavailable',error));
  // In uniform one stands with the hands clasped; neither thick sleeves
  // nor long arms fold without the hands going through the elbows.
- const variant=id=>id==='claude.social.crossed'&&(actor.data?.shape?.reach>1.15||actor.clothing?.getEquipped('top')?.startsWith('uniform.'))?'claude.social.clasp':id==='claude.social.crossed'&&actor.profile.body==='male'?'claude.social.crossedM':id;
+ // Men carry two pouches on the belt, just where clasped arms would lie.
+ const variant=id=>/clasp|crossed/.test(id)&&actor.profile.body==='male'&&actor.clothing?.getEquipped('top')?.startsWith('uniform.')?'claude.social.idle':id==='claude.social.crossed'&&(actor.data?.shape?.reach>1.15||actor.clothing?.getEquipped('top')?.startsWith('uniform.'))?'claude.social.clasp':id==='claude.social.crossed'&&actor.profile.body==='male'?'claude.social.crossedM':id;
  function choose(speaking){
   if(asked)return asked;
   if(speaking)return TALK[turn++%2];
@@ -38,6 +39,7 @@ export function createStandingPose(T,actor,solveFoot,{seed=0,habit=null}={}){
    if(!library)return;
    weight=Math.max(0,Math.min(1,weight+(still?dt/.38:-dt/.16)));
    if(!weight){clip=null;from=null;return;}
+   if(clip&&!asked&&variant(clip)!==clip)since=Infinity; // changed clothes meanwhile
    clock+=dt;since+=dt;
    const record=clip&&library.get(clip),over=!clip||speaking!==talking||(record.loop?since>hold:since>record.duration+.15);
    if(over){

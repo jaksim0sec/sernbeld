@@ -6,6 +6,8 @@ import {TARGETING,DODGE} from '../../../src/core/combat-control.js';
 import {MANA_NATURES} from '../../../src/core/mana-natures.js';
 import {natureEffects,EFFECTS} from './natures.mjs';
 import {behaviour} from './behaviours.mjs';
+import {physique} from './grades.mjs';
+import {createBattle} from './battle.mjs';
 import {styles,cancels,lifts,tempoIndex} from './styles.mjs';
 import {createTrainingDefinitions,trainingWeaponForType} from '../../../src/entities/character/training-weapons.js';
 import attacks from '../../../assets/motions/claude-v1/combat.json' with {type:'json'};
@@ -60,7 +62,7 @@ export function rootCurve(r){
  }
  return curve;
 }
-const fields='x z fx fz hp mp sp cursor id time stage side age hits releases dodge damage nature paid tx tz delay remaining weapon buffer awayX awayZ stun y hpMax team target present radius mode mpMax ty hold momentum bind flow wear foe combo lift act link surge lull answer tempo gather juggle rate linger flung vx vy vz'.split(' ');
+const fields='x z fx fz hp mp sp cursor id time stage side age hits releases dodge damage nature paid tx tz delay remaining weapon buffer awayX awayZ stun y hpMax team target present radius mode mpMax ty hold momentum bind flow wear foe combo lift act link surge lull answer tempo gather juggle rate linger flung vx vy vz size brace strain'.split(' ');
 export const MODES=['idle','returning','pursuit','guard','casting','recovering','staggered','down','fleeing','regrouping'];
 const hitFields='source target stage damage x y z ox oy oz move paid nature serial link'.split(' ');
 export const ACTS=[null,'swing','technique','evade','rush','plunge'];
@@ -126,12 +128,12 @@ export async function createSession({seed=1,...config}={}){
   return methods[op](i,...args);
  }
  // Autonomous body. See behaviours.mjs; all timing and choice is authoritative.
- function enlist({group,team=1,weapon,x,y,z,fx=0,fz=1,health,radius=.33,standby,keep=.85,strafe=1,speed,rest,opening=0,power=0,reach=0,mana=40,healthRate=0,healthWait=0,wits,patterns}){
-  const mind=behaviour({wits,patterns}),i=m._enlist(team,x,y,z,fx,fz,radius,health,100);if(i<0)throw Error('Arena is full');
+ function enlist({group,team=1,weapon,x,y,z,fx=0,fz=1,health,radius=.33,standby,keep=.85,strafe=1,speed,rest,opening=0,power=0,reach=0,mana=40,healthRate=0,healthWait=0,size,grade,scale,wits,patterns}){
+  const mind=behaviour({wits,patterns}),frame=physique({size,grade,scale}),i=m._enlist(team,x,y,z,fx,fz,radius*frame.scale,health,100);if(i<0)throw Error('Arena is full');
   m._vital(i,mana,12,.4,18,.6,healthRate,healthWait);
-  m._command(i,group,standby,keep,strafe,speed,rest,opening,power,reach);
+  m._command(i,group,standby,keep,strafe,speed,rest,opening,power,reach*frame.scale);
   const w=mind.wits;
-  m._wits(i,w.reaction,w.evade,w.threat,w.courage,w.regroup,w.kite,w.poise,w.rank,+w.ordered);m._weight(i,w.weight);
+  m._wits(i,w.reaction,w.evade,w.threat,w.courage,w.regroup,w.kite,w.poise,w.rank,+w.ordered);m._physique(i,frame.size,frame.brace);
   for(const p of mind.patterns){
    const k=m._pattern(i,p.near,p.far,p.health[0],p.health[1],p.weight,p.rest,p.cost,+p.once);
    if(k<0)throw Error('Invalid pattern');
@@ -165,16 +167,25 @@ export async function createSession({seed=1,...config}={}){
   m._resolveHits();time++;
  }
  // The exact state, not an input history: size does not grow with play time.
- const save=()=>JSON.stringify({version:6,config:c,time,kits,state:Array.from({length:m._saveSize()},(_,k)=>m._saveValue(k))});
+ const save=()=>JSON.stringify({version:8,config:c,time,kits,state:Array.from({length:m._saveSize()},(_,k)=>m._saveValue(k))});
  function restore(data){
   const s=JSON.parse(data);
-  if(s.version!==6||JSON.stringify(s.config)!==JSON.stringify(c)||!Number.isSafeInteger(s.time)||s.time<0||!Array.isArray(s.kits)||!Array.isArray(s.state)||!s.state.every(Number.isFinite))throw Error('Incompatible combat state');
+  if(s.version!==8||JSON.stringify(s.config)!==JSON.stringify(c)||!Number.isSafeInteger(s.time)||s.time<0||!Array.isArray(s.kits)||!Array.isArray(s.state)||!s.state.every(Number.isFinite))throw Error('Incompatible combat state');
   m._loadBegin();for(const v of s.state)m._loadValue(v);
   if(!m._loadEnd())throw Error('Invalid combat state');
   m._clearHits();time=s.time;kits=s.kits;
  }
+ const battle=createBattle(m,{skills,moves:byKey});
  reset();
- return {state,step,worldStep,save,restore,reset,command,enlist,territory,hits,classify:m._classify,kit:i=>kits[i],
+ return {battle,state,step,worldStep,save,restore,reset,command,enlist,territory,hits,classify:m._classify,kit:i=>kits[i],
+  // Ground read by ground.mjs; steering, detours and higher places come from it.
+  survey(g){
+   const k=m._survey(g.x0,g.z0,g.cell,g.n,g.n);if(k<0)return -1;
+   for(let i=0;i<g.n*g.n;i++)m._surveyed(k,i,g.top[i],g.open[i],g.east[i],g.south[i]);
+   return k;
+  },
+  forget:()=>m._forget(),war:g=>m._war(g),
+  resume:(i,{id=0,time=0,stage=0,age=0,awayX=0,awayZ=0,vx=0,vz=0,strain=0})=>m._resume(i,id,time,stage,age,awayX,awayZ,vx,vz,strain),
   sees:(i,clear)=>m._sees(i,+clear),engaged:g=>!!m._engaged(g),disband:g=>m._disband(g),
   turned:()=>Array.from({length:m._count(1)},(_,k)=>k).filter(k=>m._shot(k,9)).map(k=>[3,4,5].map(f=>m._shot(k,f))),
   get count(){return m._count(0);},get projectiles(){return m._count(1);},get time(){return time;}};

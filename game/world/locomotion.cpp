@@ -1652,7 +1652,7 @@ void displace_combat(const Scene& s,Locomotion& m,double dx,double dz){
     commit_position(s,m,p);m.vx=quant(v.x);m.vy=quant(v.y);m.vz=quant(v.z);
     m.continuous=std::array<double,6>{p.x,p.y,p.z,v.x,v.y,v.z};
 }
-void advance_locomotion(const Scene& s,Locomotion& m,Move cmd,double forced_speed){
+void advance_locomotion(const Scene& s,Locomotion& m,Move cmd,double forced_speed,double pace){
     m.search_stats.begin_tick();
     const bool dodging=forced_speed>=0;
     if(cmd.jump||dodging)m.search.reset();
@@ -1684,9 +1684,9 @@ void advance_locomotion(const Scene& s,Locomotion& m,Move cmd,double forced_spee
     if(!legacy_control){if(m.auto_retry)--m.auto_retry;if(mag<=.24){m.auto_retry=0;m.auto_suppressed=false;m.search.reset();}}
     if(!dodging&&m.grab&&(legacy_control?(begin_mantle(s,m,p,rawx,-rawz,true)||latch(s,m,p,rawx,-rawz)):search_attempt(m,p,ts::grab,rawx/mag,-rawz/mag,cmd.tick,[&]{return mesh_entry(s,m,p,rawx/mag,-rawz/mag,false);} ))){m.grab=0;return;}
     const bool running=!dodging&&cmd.run&&mag>.1&&(m.swimming||!m.exhausted);
-    const double speed=m.swimming?(running?3.6:2.6):(running?7.5:2.6),n=std::max(1.,mag);
+    const double speed=pace>=0?pace:m.swimming?(running?3.6:2.6):(running?7.5:2.6),n=std::max(1.,mag);
     // 1-exp(-12/60) ground / 1-exp(-2.5/60) air, explicitly fixed at 60Hz.
-    const double blend=m.swimming?.06449301496838222:m.ground?.18126924692201818:.04081054289086181;
+    const double blend=m.swimming?.06449301496838222:m.ground?(pace>=0?1.:.18126924692201818):.04081054289086181;
     if(m.sliding){
         auto t=steep_at(s,p,p.y);const auto k=std::hypot(t.gx,t.gz);
         if(k>grade){

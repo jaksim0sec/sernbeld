@@ -1,139 +1,121 @@
-// A thrown body. The arena owns where it flies; this owns how it flies: joints
-// are point masses that keep their own momentum, so the struck part leads and
-// the limbs trail, turn, hit the ground and come to rest. Presentation only.
-const G=18,H=1/120;
-export const P=Object.freeze({shoulderL:0,shoulderR:1,hipL:2,hipR:3,head:4,elbowL:5,elbowR:6,wristL:7,wristR:8,kneeL:9,kneeR:10,ankleL:11,ankleR:12});
-const N=13,CORE=5;
-//             shoulders hips  head elbows wrists knees ankles
-const mass=    [5,5,       6,6,  4,  1.6,1.6, .9,.9, 3,3,  1.6,1.6];
-const size=    [.12,.12,   .12,.12,.13,.055,.055,.05,.05,.075,.075,.06,.06];
-const follow=  [1.06,1.06, .98,.98,.86,.62,.62,.3,.3,  .66,.66,.32,.32]; // share of the blow each part takes at once
-const total=mass.reduce((a,b)=>a+b);
-const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],len=a=>Math.hypot(a[0],a[1],a[2]);
-const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],unit=a=>{const n=len(a)||1;return [a[0]/n,a[1]/n,a[2]/n];},mid=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2];
-// joints: N world points of the pose the blow met. ground(x,z) gives height.
-export function createTumble(joints,ground,{impact=()=>{},random=Math.random}={}){
- const x=joints.map(p=>[...p]),v=x.map(()=>[0,0,0]),prev=x.map(()=>[0,0,0]);
- const d=(i,j)=>len(sub(x[i],x[j]));
- const rods=[[0,1],[2,3],[0,2],[1,3],[0,3],[1,2],[4,0],[4,1],[0,5],[1,6],[5,7],[6,8],[2,9],[3,10],[9,11],[10,12]].map(([i,j])=>[i,j,d(i,j),i<CORE&&j<CORE?1:1]);
- // The neck gives, within limits.
- const arm=Math.max(.4,(rods[8][2]+rods[10][2]+rods[9][2]+rods[11][2])/2),leg=(rods[12][2]+rods[14][2]+rods[13][2]+rods[15][2])/2,torso=len(sub(mid(x[0],x[1]),mid(x[2],x[3])));
- const limits=[[4,2,torso*1.08,9],[4,3,torso*1.08,9],[0,7,arm*.36,arm*.985],[1,8,arm*.36,arm*.985],[2,11,leg*.4,leg*.985],[3,12,leg*.4,leg*.985],[9,0,torso*.55,9],[10,1,torso*.55,9],[9,10,.17,9],[11,12,.15,9],[7,4,.2,9],[8,4,.2,9],[5,3,.2,9],[6,2,.2,9]];
- let owed=0,age=0,still=0,offset=null,tone=1,grounded=false,cool=0,asleep=false,landed=0;
- const centre=a=>{const c=[0,0,0];for(let i=0;i<N;i++)for(let k=0;k<3;k++)c[k]+=a[i][k]*mass[i]/total;return c;};
- function separate(i,j,low,high){
-  const e=sub(x[j],x[i]),n=len(e)||1e-6,want=n<low?low:n>high?high:0;if(!want)return;
-  const wi=1/mass[i],wj=1/mass[j],s=(n-want)/n/(wi+wj);
-  for(let k=0;k<3;k++){x[i][k]+=e[k]*s*wi;x[j][k]-=e[k]*s*wj;}
+// A thrown body. The arena owns where it flies; this owns how it flies.
+//
+// The trunk turns as one piece, timed so that it comes down on its back. Every
+// joint is an angle about the rig's own axis, within the rig's own limits, on a
+// spring: it lags behind a blow, whips at the landing and comes to rest. Knees
+// and elbows therefore only ever bend the way they can, and nothing pushes back
+// and forth against the floor. Presentation only.
+const G=18,H=1/120,DEG=Math.PI/180;
+const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),mix=(a,b,t)=>a+(b-a)*t,smooth=x=>{const t=clamp(x);return t*t*(3-2*t);};
+// joint, axis, springiness (Hz), damping. Positive spine angles arch backwards,
+// positive arm and thigh angles lift forwards, positive elbows and knees fold.
+const JOINTS=[['waist',0,3.4,.75],['waist',1,3.4,.8],['ribcage',0,3.4,.75],['ribcage',1,3.4,.8],['neck',0,3,.6],['neck',1,3,.7],['head',0,2.6,.7],['head',1,3,.6],
+ ...['left','right'].flatMap(s=>[['upper_arm_'+s,0,1.7,.5],['upper_arm_'+s,1,1.7,.5],['forearm_'+s,0,2,.55],['hand_'+s,0,2.4,.5],['hand_'+s,1,1.8,.8],['hand_'+s,2,1.8,.8],['thigh_'+s,0,2,.6],['thigh_'+s,1,2.2,.7],['shin_'+s,0,1.9,.55],['foot_'+s,0,2.6,.6]])];
+const AT=Object.fromEntries(JOINTS.map(([b,k],i)=>[b+k,i])),N=JOINTS.length;
+// Folded round the blow; stretched out in flight; ready to land; lying.
+const spread=(spine,neck,arms,legs)=>{const o=new Float64Array(N),put=(k,v)=>{o[AT[k]]=v;};put('waist0',spine[0]);put('ribcage0',spine[1]);put('neck0',neck);put('head1',neck*.8);
+ for(const [i,s] of ['left','right'].entries()){const a=arms[i],l=legs[i];put('upper_arm_'+s+'0',a[0]);put('upper_arm_'+s+'1',a[1]);put('forearm_'+s+'0',a[2]);put('hand_'+s+'0',a[3]??8);put('thigh_'+s+'0',l[0]);put('thigh_'+s+'1',l[1]);put('shin_'+s+'0',l[2]);put('foot_'+s+'0',l[3]??-12);}return o;};
+const FOLD=spread([-14,-12],-14,[[52,26,30],[46,30,38]],[[38,8,30],[26,10,44]]),
+ LONG=spread([9,8],8,[[66,58,24],[52,66,32]],[[22,10,34],[8,13,52]]),
+ BRACE=spread([-6,-7],-18,[[22,56,34],[16,60,28]],[[34,10,44],[24,13,58]]),
+ LIE=spread([-1,-2],-3,[[-14,46,6,0],[-13,55,12,0]],[[6,9,10],[17,14,34]]);
+// Lying, the wrists turn over so that a held weapon rests flat on the ground.
+const TURN=new Float64Array(N);for(const s of ['left','right']){TURN[AT['hand_'+s+'1']]=28;TURN[AT['hand_'+s+'2']]=s==='left'?50:-50;}
+// The same poses with left and right exchanged.
+const swap=JOINTS.map(([b,k])=>AT[(b.endsWith('_left')?b.slice(0,-4)+'right':b.endsWith('_right')?b.slice(0,-5)+'left':b)+k]);
+// Contact points of the trunk: joint and the flesh around it.
+const TRUNK=[['upper_arm_left',.082],['upper_arm_right',.082],['thigh_left',.105],['thigh_right',.105],['ribcage',.11],['head',.095]];
+export function createTumble(T,actor,ground,{impact=()=>{},random=Math.random,mass=1}={}){
+ const B=actor.B,group=actor.group,size=()=>group.scale.y,limits=new Map(actor.data.bones.map(b=>[b.id,b.axes]));
+ const low=JOINTS.map(([b,k])=>limits.get(b)[k].min),high=JOINTS.map(([b,k])=>limits.get(b)[k].max);
+ const angle=new Float64Array(N),speed=new Float64Array(N),goal=new Float64Array(N),prop=new Float64Array(N);
+ const axes=JOINTS.map(([b,k])=>new T.Vector3(...limits.get(b)[k].d)),q=new T.Quaternion(),e=new T.Euler(0,0,0,'YXZ'),v=new T.Vector3(),w=new T.Vector3();
+ let yaw=0,pitch=0,from=0,to=90,roll=0,spin=0,whirl=0,time=0,span=1,topple=false,flying=false,landed=0,owed=0,age=0,hop=0,rise=0,hops=0,rock=0,rockSpeed=0,root=[0,0,0],lift=0,fall=0,lazy=1,uneven=null,drift=0,mirror=false;
+ const kick=(name,amount)=>{speed[AT[name]]+=amount;};
+ // velocity: the arena's. heading: where the body looked when it was struck.
+ function strike(velocity,{heading=yaw,height=lift}={}){
+  const [vx,vy,vz]=velocity,flat=Math.hypot(vx,vz),again=age>0,flight=(vy+Math.sqrt(Math.max(0,vy*vy+2*G*Math.max(0,height))))/G;
+  if(!again)yaw=heading;
+  lift=height;from=pitch;time=0;landed=0;flying=true;hop=rise=hops=0;
+  // A heavy body that hardly leaves the ground falls over like a tree.
+  topple=!again&&(mass>=2||flight<.2);span=topple?.52+.16*Math.sqrt(size()):Math.max(.12,flight);
+  to=pitch>200?450:90;if(!topple&&span>1.05&&pitch<120)to=450;
+  const lean=random()<.5?-1:1,force=clamp(Math.hypot(flat,vy)/8,.2,1.3)/Math.sqrt(mass);
+  // Leaves its line a little and finds it again by the time it lands.
+  mirror=lean<0;spin=lean*(8+14*random())*force;whirl=lean*(10+16*random())*force;fall=0;
+  // Flung limbs stay behind: arms and legs reach back to where the blow came from.
+  kick('neck0',-240*force);kick('head1',-170*force);kick('waist0',-150*force);kick('ribcage0',-130*force);kick('ribcage1',lean*120*force);
+  for(const [i,s] of ['left','right'].entries()){const k=force*(1+(i?1:-1)*lean*.22);
+   kick('upper_arm_'+s+'0',330*k);kick('upper_arm_'+s+'1',210*k);kick('forearm_'+s+'0',-60*k);kick('thigh_'+s+'0',260*k);kick('shin_'+s+'0',130*k);kick('hand_'+s+'0',-160*k);}
+  lazy=mix(.85,1.15,random());
  }
- // Body axes: right of the character is -x of the rig, so left points along +x.
- function axes(){
-  const left=unit(sub(mid(x[0],x[2]),mid(x[1],x[3]))),up0=sub(mid(x[0],x[1]),mid(x[2],x[3])),front=unit(cross(left,up0)),up=cross(front,left);
-  return {left,up,front};
+ function land(hit){
+  landed=1e-6;flying=false;prop.fill(-180);pitch=to%360;from=to=pitch;const f=clamp(hit/6,.25,1.25)/Math.sqrt(mass);
+  impact(hit,[root[0],root[1],root[2]]);
+  rise=clamp(hit*.27,.3,2.05)/Math.sqrt(mass);hop=1e-4;hops=0;rockSpeed+=95*f;
+  // The back stops, the rest does not.
+  kick('neck0',190*f);kick('head1',120*f);kick('waist0',90*f);kick('ribcage0',70*f);
+  for(const [i,s] of ['left','right'].entries()){const k=f*(i?1.15:.85);kick('thigh_'+s+'0',300*k);kick('shin_'+s+'0',-150*k);kick('upper_arm_'+s+'0',240*k);kick('upper_arm_'+s+'1',150*k);kick('forearm_'+s+'0',140*k);kick('foot_'+s+'0',150*k);}
  }
- const push=(i,a,s)=>{for(let k=0;k<3;k++)x[i][k]+=a[k]*s;};
- function anatomy(){
-  const {left,front}=axes();
-  for(const [hip,knee,ankle,side] of [[2,9,11,1],[3,10,12,-1]]){
-   // Knees open forward only; thighs neither far behind nor across.
-   const out=dot(sub(x[knee],mid(x[hip],x[ankle])),front);if(out<.035){push(knee,front,(.035-out)*.5);push(hip,front,(out-.035)*.12);push(ankle,front,(out-.035)*.3);}
-   const t=sub(x[knee],x[hip]),n=len(t),behind=dot(t,front)+n*.4;if(behind<0)push(knee,front,-behind*.6);
-   const side_=dot(t,left)*side;if(side_<-n*.12)push(knee,left,side*(-n*.12-side_)*.6);else if(side_>n*.7)push(knee,left,side*(n*.7-side_)*.6);
+ function substep(airborne){
+  age+=H;time+=H;
+  if(flying){
+   const u=clamp(time/span);
+   pitch=mix(from,to,topple?Math.pow(u,1.9):u<.12?u*u/.24*1.06:Math.min(1,(u-.06)*1.0638));
+   // Folded first, then long, then gathered for the ground.
+   const open=smooth((time-.05)/.2),ready=smooth((u-.55)/.4);
+   for(let i=0;i<N;i++){const j=mirror?swap[i]:i;goal[i]=mix(mix(FOLD[j],LONG[j],open),BRACE[j],ready);}
+   if(topple){const k=smooth(u*1.4);for(let i=0;i<N;i++)goal[i]=mix(FOLD[i]*.5,BRACE[i],k)*(JOINTS[i][0].startsWith('thigh')||JOINTS[i][0].startsWith('shin')?mix(.35,1,ready):1);}
+   roll=spin*Math.sin(Math.PI*u)*lazy;drift=whirl*Math.sin(Math.PI*u);
+   if(u>=1&&(topple||!airborne)||!topple&&!airborne&&time>.05)land(topple?3.4*Math.sqrt(size()):Math.max(2.2,fall));
+  }else{
+   landed+=H;for(let i=0;i<N;i++)goal[i]=Math.max(LIE[mirror?swap[i]:i]+TURN[i],prop[i]);
+   if(hop>0||rise>0){rise-=G*H;hop+=rise*H;if(hop<=0){hop=0;const back=-rise*.34;if(++hops<3&&back>.32){rise=back;hop=1e-5;impact(back*2.2,[root[0],root[1],root[2]]);for(const s of ['left','right']){kick('thigh_'+s+'0',70*back);kick('upper_arm_'+s+'0',50*back);}}else rise=0;}}
+   rockSpeed+=(-rock*150-rockSpeed*17)*H;rock+=rockSpeed*H;roll*=1-9*H;drift*=1-9*H;
   }
-  for(const [shoulder,elbow,wrist,side] of [[0,5,7,1],[1,6,8,-1]]){
-   const out=dot(sub(x[elbow],mid(x[shoulder],x[wrist])),front);if(out>-.02)push(elbow,front,(-.02-out)*.4);
-   const across=dot(sub(x[elbow],x[shoulder]),left)*side;if(across<-.06)push(elbow,left,side*(-.06-across)*.6);
-  }
- }
- // What is left of the will: arms and legs are drawn a little towards the body.
- function hold(){
-  if(tone<.02)return;const {left,up,front}=axes(),k=.035*tone;
-  for(const [root,joint,end,side,a,b] of [[0,5,7,1,[.5,-.5,.35],[.35,.15,.85]],[1,6,8,-1,[.5,-.5,.35],[.35,.15,.85]],[2,9,11,1,[.16,-.72,.6],[.05,-.9,-.42]],[3,10,12,-1,[.22,-.85,.3],[.08,-.85,-.5]]]){
-   const l1=d(root,joint),l2=d(joint,end),dir=q=>unit([0,1,2].map(i=>left[i]*q[0]*side+up[i]*q[1]+front[i]*q[2])),p=dir(a),q=dir(b);
-   for(let i=0;i<3;i++){const j=x[root][i]+p[i]*l1;x[joint][i]+=(j-x[joint][i])*k;x[end][i]+=(j+q[i]*l2-x[end][i])*k;}
-  }
- }
- // velocity: the arena's. turn: backward somersault, twist: about the spine (rad/s).
- function strike(velocity,{turn=0,twist=0}={}){
-  asleep=false;still=0;landed=0;tone=.55;grounded=false;
-  const c=centre(x),flat=Math.hypot(velocity[0],velocity[2]),away=flat>.05?[velocity[0]/flat,0,velocity[2]/flat]:[0,0,0],w=cross([0,1,0],away).map((q,k)=>q*turn+(k===1?twist:0));
+  // Springs, stopped softly at the joints' own limits.
+  const slack=flying?1:1+.9*smooth(landed/.5);
   for(let i=0;i<N;i++){
-   const spin=cross(w,sub(x[i],c)),jitter=i>=CORE?.5:0;
-   for(let k=0;k<3;k++)v[i][k]=v[i][k]*.35+velocity[k]*follow[i]+spin[k]*(i<CORE?1:.75)+(random()-.5)*jitter;
+   const [, ,hz,zeta]=JOINTS[i],k=2*Math.PI*hz*slack/lazy;
+   speed[i]=(speed[i]+k*k*(goal[i]-angle[i])*H)/(1+2*(flying?zeta:mix(zeta,1.05,smooth(landed/.12)))*k*H);angle[i]+=speed[i]*H;
+   if(angle[i]<low[i]){angle[i]=low[i];if(speed[i]<0)speed[i]*=-.12;}else if(angle[i]>high[i]){angle[i]=high[i];if(speed[i]>0)speed[i]*=-.12;}
   }
-  offset=[c[0],c[1],c[2]];
  }
- function substep(root,velocity,airborne){
-  for(let i=0;i<N;i++){v[i][1]-=G*H;const drag=i<CORE?.9995:.996;for(let k=0;k<3;k++){v[i][k]*=drag;prev[i][k]=x[i][k];x[i][k]+=v[i][k]*H;}}
-  hold();
-  const touching=[];
-  for(let n=0;n<7;n++){
-   for(const [i,j,l] of rods)separate(i,j,l,l);
-   for(const [i,j,a,b] of limits)separate(i,j,a,b);
-   if(n%2===0)anatomy();
-   for(let i=0;i<N;i++){const y=ground(x[i][0],x[i][2])+size[i];if(x[i][1]<y){x[i][1]=y;touching[i]=true;}}
-  }
-  let hit=0,at=null;
-  for(let i=0;i<N;i++){
-   const fall=v[i][1];
-   for(let k=0;k<3;k++)v[i][k]=(x[i][k]-prev[i][k])/H;
-   if(!touching[i])continue;
-   if(i<CORE&&fall<-2.4){v[i][1]=Math.max(v[i][1],-fall*.34);if(-fall>hit){hit=-fall;at=x[i];}}
-   else v[i][1]=Math.min(v[i][1],.6);
-   // Skin and cloth drag; the turn that follows is the roll.
-   const grip=i<CORE?.93:.9;v[i][0]*=grip;v[i][2]*=grip;
-   if(i<CORE)grounded=true;
-  }
-  cool-=H;if(hit&&cool<=0){cool=.18;landed||=1e-6;impact(hit,at);}
-  // The whole keeps to the arena's flight; only the parts are free.
-  const c=centre(x),m=centre(v),k=airborne&&!grounded?1:.35;
-  offset[0]+=(root[0]-offset[0])*.03;offset[2]+=(root[2]-offset[2])*.03;
-  const dx=(root[0]-c[0])*.22,dz=(root[2]-c[2])*.22,ux=(velocity[0]-m[0])*k,uz=(velocity[2]-m[2])*k,uy=airborne&&!grounded?(velocity[1]-m[1])*.5:0;
-  for(let i=0;i<N;i++){x[i][0]+=dx;x[i][2]+=dz;v[i][0]+=ux;v[i][2]+=uz;v[i][1]+=uy;}
-  if(landed)landed+=H;
-  tone=grounded?Math.max(0,tone-H*2.5):tone;
+ // position: the arena's, on the ground; height above it, and its fall speed.
+ function step(dt,position,height,velocity,airborne){
+  root=[...position];if(airborne){lift=height;fall=Math.max(0,-velocity[1]);}else lift=0;
+  owed=Math.min(.1,owed+dt);for(;owed>=H-1e-9;owed-=H)substep(airborne);
  }
- function step(dt,root,velocity,airborne){
-  age+=dt;if(asleep){for(const p of x){p[0]+=root[0]-asleep[0];p[2]+=root[2]-asleep[2];}asleep=[...root];return;}
-  owed=Math.min(.1,owed+dt);
-  for(;owed>=H-1e-9;owed-=H)substep(root,velocity,airborne);
-  const quick=Math.max(...v.map(len));still=grounded&&landed>.35&&quick<.35?still+dt:0;if(still>.15)asleep=[...root];
+ function bones(){
+  for(const [i,[b,k]] of JOINTS.entries()){if(!k||JOINTS[i-1]?.[0]!==b)B[b].quaternion.identity();if(angle[i])B[b].quaternion.multiply(q.setFromAxisAngle(axes[i],angle[i]*DEG));}
  }
- return {points:x,velocities:v,step,strike,axes,centre:()=>centre(x),get landed(){return landed;},get resting(){return !!asleep;},rods};
-}
-// Fit the studio rig to the points. The rig's rest pose has no bone rotations,
-// so an offset between two joints is also the bone's direction.
-export function createRagRig(T,actor){
- const B=actor.B,Q=()=>new T.Quaternion(),V=()=>new T.Vector3(),names={shoulderL:'upper_arm_left',shoulderR:'upper_arm_right',hipL:'thigh_left',hipR:'thigh_right',elbowL:'forearm_left',elbowR:'forearm_right',wristL:'hand_left',wristR:'hand_right',kneeL:'shin_left',kneeR:'shin_right',ankleL:'foot_left',ankleR:'foot_right'};
- const crown=V(),m=new T.Matrix4(),world=new Map(),a=V(),b=V(),p=Q();
- const read=()=>{
-  actor.group.updateWorldMatrix(true,true);
-  return Object.keys(P).map(k=>{if(k==='head')return B.head.localToWorld(crown.set(0,.085,.012)).toArray();return B[names[k]].getWorldPosition(V()).toArray();});
- };
- const set=(bone,q)=>{const parent=world.get(bone.parent)??bone.parent.getWorldQuaternion(Q());world.set(bone,q);bone.quaternion.copy(p.copy(parent).invert().multiply(q));};
- function swing(bone,rest,from,to,weight=1){
-  const base=world.get(bone.parent).clone(),q=Q().setFromUnitVectors(a.copy(rest).normalize().applyQuaternion(base),b.fromArray(to).sub(V().fromArray(from)).normalize());
-  if(weight<1)q.slerp(Q(),1-weight);
-  set(bone,q.multiply(base));
+ // Poses the body for this frame; `ease` 1..0 leaves the pose it was struck in.
+ function write(){
+  const k=size(),floor=ground(root[0],root[2])??root[1];
+  group.position.set(root[0],root[1],root[2]);group.rotation.y=yaw+drift*DEG;bones();
+  // Lying, the trunk follows the slope from head to foot.
+  const back=[-Math.sin(group.rotation.y),-Math.cos(group.rotation.y)],flat=clamp((pitch%360)/90)*(pitch%360>180?0:1),a=ground(root[0]+back[0]*.6*k,root[2]+back[1]*.6*k)??floor,b=ground(root[0]-back[0]*.6*k,root[2]-back[1]*.6*k)??floor;
+  const slope=Math.abs(a-b)<.9*k?Math.atan2(a-b,1.2*k)/DEG*flat:0;uneven=uneven===null?slope:mix(uneven,slope,.25);
+  B.pelvis.position.copy(actor.rest.pelvis);B.pelvis.quaternion.setFromEuler(e.set(-(pitch+rock+uneven)*DEG,0,roll*DEG));
+  group.updateMatrixWorld(true);
+  const unit=actor.units*k,stand=B.pelvis.getWorldPosition(v).y-root[1];
+  // Hips sink as the body tips; the trunk then rests on what is under it.
+  const tip=clamp((pitch%360)/90,0,1),above=flying?(topple?stand*Math.cos(tip*Math.PI/2)+.02*k:mix(stand,.30*k,smooth(tip))+lift):.14*k+hop;
+  B.pelvis.position.y+=(above-stand)/unit;group.updateMatrixWorld(true);
+  let need=-Infinity;for(const [bone,r] of TRUNK){B[bone].getWorldPosition(w);need=Math.max(need,(ground(w.x,w.z)??floor)+r*k+(flying?0:hop)-w.y);}
+  if(!flying||need>0){B.pelvis.position.y+=need/unit;group.updateMatrixWorld(true);}
+  // A limb under the floor lifts at its own joint. Lying on the back, forward is up.
+  let moved=false;const over=(bone,r)=>{B[bone].getWorldPosition(w);return (ground(w.x,w.z)??floor)+r*k-w.y;},raise=(name,by,len)=>{const i=AT[name],add=clamp(by/(len*k),0,.9)/DEG;angle[i]=Math.min(high[i],angle[i]+add);if(speed[i]<0)speed[i]=0;
+   // Once the body lies, the ground keeps holding what it has lifted.
+   if(landed>.3)prop[i]=angle[i];moved=true;};
+  if(!flying||pitch%360>45)for(let n=0;n<2;n++){moved=false;
+   for(const s of ['left','right']){
+    const elbow=over('forearm_'+s,.045);if(elbow>.004)raise('upper_arm_'+s+'0',elbow,.26);
+    const wrist=over('hand_'+s,.04);if(wrist>.004)raise(elbow>.004?'upper_arm_'+s+'0':'forearm_'+s+'0',wrist,.24);
+    const knee=over('shin_'+s,.06);if(knee>.004)raise('thigh_'+s+'0',knee,.42);
+    const ankle=over('foot_'+s,.05);if(ankle>.004)raise('thigh_'+s+'0',ankle,.85);
+   }
+   if(!moved)break;bones();B.pelvis.updateMatrixWorld(true);}
  }
- const bendAxis=new T.Vector3(1,0,0);
- // arch < 0 bends the spine backwards.
- function write(tumble,arch=0){
-  world.clear();const x=tumble.points,{left,up,front}=tumble.axes();
-  const q=Q().setFromRotationMatrix(m.makeBasis(V().fromArray(left),V().fromArray(up),V().fromArray(front)));
-  const parent=B.pelvis.parent;parent.updateWorldMatrix(true,false);world.set(parent,parent.getWorldQuaternion(Q()));
-  set(B.pelvis,q);
-  const scale=parent.getWorldScale(V()).x,hips=V().copy(B.thigh_left.position).add(B.thigh_right.position).multiplyScalar(-.5*scale).applyQuaternion(q);
-  B.pelvis.position.copy(parent.worldToLocal(hips.add(V().fromArray(mid(x[2],x[3])))));
-  for(const [bone,k] of [[B.waist,.45],[B.ribcage,.55]])set(bone,world.get(bone.parent).clone().multiply(p.setFromAxisAngle(bendAxis,arch*k).clone()));
-  const throat=mid(x[0],x[1]);
-  swing(B.neck,V().copy(B.head.position).add(crown.set(0,.085,.012)),throat,x[4],.45);swing(B.head,crown.set(0,.085,.012),throat,x[4],.6);
-  for(const [side,s,e,w,h,k,f] of [['left',0,5,7,2,9,11],['right',1,6,8,3,10,12]]){
-   swing(B['upper_arm_'+side],B['forearm_'+side].position,x[s],x[e]);swing(B['forearm_'+side],B['hand_'+side].position,x[e],x[w]);
-   swing(B['thigh_'+side],B['shin_'+side].position,x[h],x[k]);swing(B['shin_'+side],B['foot_'+side].position,x[k],x[f]);
-   B['foot_'+side].quaternion.setFromAxisAngle(bendAxis,.42);
-  }
-  actor.group.updateMatrixWorld(true);
- }
- return {read,write};
+ return {strike,step,write,get landed(){return landed;},get pitch(){return pitch;},get flying(){return flying;},get yaw(){return yaw;},angles:()=>Object.fromEntries(JOINTS.map(([b,k],i)=>[b+k,angle[i]])),within:()=>JOINTS.every((_,i)=>angle[i]>=low[i]-1e-6&&angle[i]<=high[i]+1e-6)};
 }

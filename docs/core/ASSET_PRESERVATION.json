@@ -1891,7 +1891,7 @@
       "kind": "source-candidate",
       "disposition": "retain",
       "currentPath": "src/entities/character/appearance.js",
-      "currentBlob": "501392a22cbd202a59fc68fb8ab700d1c17dd8cf"
+      "currentBlob": "07115bb7888ed86113ab903af889634f130570cb"
     },
     {
       "path": "src/entities/character/attention-pose.js",
@@ -2105,7 +2105,8 @@
       "bytes": 574,
       "kind": "source-candidate",
       "disposition": "retain",
-      "currentPath": "src/entities/character/hair/catalog.js"
+      "currentPath": "src/entities/character/hair/catalog.js",
+      "currentBlob": "5477ab7a3a3abdf7aa2b3c53489a7fed42ceb091"
     },
     {
       "path": "src/entities/character/hair/fringe.js",
@@ -2129,7 +2130,8 @@
       "bytes": 8410,
       "kind": "source-candidate",
       "disposition": "retain",
-      "currentPath": "src/entities/character/hair/material.js"
+      "currentPath": "src/entities/character/hair/material.js",
+      "currentBlob": "9bf53bbae9725e85879f533b21bdbf5494ed9e18"
     },
     {
       "path": "src/entities/character/hair/preview-materials.js",
@@ -2381,7 +2383,7 @@
       "kind": "source-candidate",
       "disposition": "retain",
       "currentPath": "src/ui/entity-health-arcs.js",
-      "currentBlob": "5fdd7d2b02500a5ea2b377e4423d38836d434500"
+      "currentBlob": "725297e4028f7009d9450e9c17cce4aa54fdbfeb"
     },
     {
       "path": "src/ui/screen-orientation.js",
@@ -2559,7 +2561,7 @@
       "kind": "source-candidate",
       "disposition": "retain",
       "currentPath": "sw.js",
-      "currentBlob": "e9331354dc5885ca5acc63125e153ed39053cd63"
+      "currentBlob": "67f309ceadeaa2bde164f7c4a2744e1753774a61"
     },
     {
       "path": "tools/bake-garments.mjs",

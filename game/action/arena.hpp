@@ -3,19 +3,11 @@
 // travelling projectiles and exact snapshots. No renderer, asset name, platform
 // header or world geometry. The host moves bodies through its own collision
 // and reports accepted positions, sight lines and projectile obstruction.
+#include "game/action/field.hpp"
 #include <cmath>
 #include <cstdint>
 #include <vector>
 namespace sb::action {
-struct Vec {
- double x=0,z=0;
- Vec operator+(Vec b)const{return {x+b.x,z+b.z};}
- Vec operator-(Vec b)const{return {x-b.x,z-b.z};}
- Vec operator*(double k)const{return {x*k,z*k};}
- double dot(Vec b)const{return x*b.x+z*b.z;}
- double length()const{return std::hypot(x,z);}
- Vec unit()const{const double n=length();return n>0?*this*(1/n):Vec{};}
-};
 enum Shape:int {arc,ray,ground,radial};
 struct Move {
  int weapon=0,shape=0,lo=0,hi=0,limit=0;
@@ -48,6 +40,8 @@ struct Tuning {
  // Flow: how long an early press waits, how long a string stays open, the
  // answer after a perfect dodge, the overwhelming state at full momentum.
  double patience=.4,open=.9,answer=1.2,surge=5,gravity=18,skid=9;
+ // Left alone this long, a body stands firm again at this share per second.
+ double respite=5,composure=.08;
 };
 struct Response {double duration=0,lock=0,shove=0,time=0,momentum=0;};
 // Representative action of one mana nature. Mana spent on a spread is taken from
@@ -63,13 +57,24 @@ struct Pattern {
  bool once=false,used=false;
  std::vector<Step> steps;
 };
+// Small and human-sized bodies are thrown. A large one falls over where it
+// stands; a huge one never falls while it lives, it only loses its balance.
+enum Size:int {small,human,large,huge};
 struct Wits {
  double reaction=.3,evade=0,threat=12; // seconds to notice, chance to dodge, mana worth dodging
  double courage=0,regroup=0,kite=0;    // flee below, retreat after an ally falls, preferred gap
  int poise=0,rank=0;                   // reactions shrugged off; leaders take precedence
- int weight=0;                         // an upward blow must be stronger than this
+ int size=1;                           // Size: whether blows throw, topple or only shake it
+ double brace=0;                       // share of its own health it takes before it falls; 0 falls at any great blow
  bool ordered=false;                   // cycle patterns instead of choosing
 };
+// How a body moves on foot: speed is built up and shed, never switched. The
+// pull itself takes a moment, so starts and turns have weight.
+struct Stride {Vec vel,pull;void glide(Vec want,double agility,double dt);void halt(){vel=pull={};}};
+// A wind-up is drawn quickly, held high and let go: only the hold gets longer.
+double windup(double release,double t,double tell);
+// What a blow of this share does to a body of this build; see Wits.
+int withstand(int stage,double share,const Wits&,double& strain,bool& broke,bool& full);
 enum Mode:int {idle,returning,pursuit,guard,casting,recovering,staggered,down,fleeing,regrouping};
 struct Brain {
  bool on=false,slotted=false,spent=false,sees=true;
@@ -78,6 +83,8 @@ struct Brain {
  double gap=0,tell=1,replan=0,waited=0,flee=0,shaken=0,alert=0;
  Wits wits;
  Vec home,homeFace{0,1},drive,asked;
+ // On foot: the way being taken, the present step of the footwork, turning.
+ Stride stride;Vec way;double wayTime=0,beat=0,sway=1,turning=0;int foot=0;
  double standby=0,keep=.85,strafe=1,speed=0,rest=0,opening=0,wait=0,lease=0,yaw=0,heading=0,probeTime=0;
  bool steering=false;
  std::vector<Pattern> patterns;
@@ -85,6 +92,7 @@ struct Brain {
 struct Seat {
  bool present=true;
  int team=0;
+ Vec pos0; // where this tick began; not part of a save
  Vec pos,face{0,1},input,aim,slide,away,left; // left: where the dodge began
  double y=0,aimY=0,radius=.35;
  std::vector<Slot> slots;
@@ -99,6 +107,7 @@ struct Seat {
  double linger=0,wantTime=0,power_=1,rate=1,pop=0,push=0,gather=0;
  double lift=0,climb=0,soar=0,thrown=1; // height, vertical speed, pursuit height, shove factor
  double answer=0,lull=0,surge=0,fall=0;
+ double strain=0,calm=0; // share of its health taken since it last fell; time left unhurt before it recovers
  Vec fling; // a thrown body's own ground velocity; flung counts the blows that gave it one
  double spDelay=0,hp=0,mp=0,sp=0,t=0,delay=0,dodge=0,buffer=0,cool=0,age=0,damage=0,stun=0,hpDelay=0;
  double hpMax=0,mpMax=0,spMax=0,mpRate=0,mpWait=0,spRate=0,spWait=0,hpRate=0,hpWait=0,power=0,reach=0;
@@ -118,6 +127,7 @@ struct Group {
  double x0=0,z0=0,x1=0,z1=0,outside=0,wait=0;
  int limit=2,next=0;
  bool on=false,engaged=false;
+ bool war=false; // two hosts: fights whoever is hostile, wherever
 };
 // Stage 0 dealt no damage: a perfect dodge, or link parry/reflect. Other links
 // name a spread effect.
@@ -131,6 +141,8 @@ public:
  std::vector<Seat> seats;
  std::vector<Shot> shots;
  std::vector<Group> groups;
+ std::vector<Field> grounds; // surveyed ground, provided again by the host after a load
+ const Field* field(Vec)const;
  std::vector<Hit> hits;
  Response responses[5];
  std::vector<Nature> natures;
@@ -188,7 +200,8 @@ private:
  void linger(const Contact&,double dealt);
  void think(int,bool turn,bool may);
  void coordinate();
- void steer(Seat&,Vec,double maximum);
+ void steer(int,Vec,double maximum);
+ void shuffle(int,Vec to,double distance,double off);
  const Pattern* pick(const Seat&)const;
  bool attackReady(const Seat&,double distance)const;
  bool canStart(const Seat&,Vec offset)const;

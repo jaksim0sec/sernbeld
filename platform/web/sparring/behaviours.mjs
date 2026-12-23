@@ -9,7 +9,6 @@
 //   kite      distance it wants to keep while waiting
 //   poise     heaviest reaction it shrugs off (0 none, 1 light, 2 heavy, 3 launch)
 //   rank      others hold their attacks while a higher rank acts
-//   weight    only stronger upward blows lift it (0 light, 1 sturdy, 2 heavy, 9 never)
 //   ordered   cycle the patterns in order instead of choosing by situation
 // patterns  what it can do; each is a string of attacks thrown in one turn
 //   near/far  usable distance          health    [low, high] share, low excluded
@@ -26,12 +25,12 @@ export const wits=Object.freeze({
  // Sees big techniques coming about half the time and minds its own life.
  soldier:{reaction:.26,evade:.45,threat:20,courage:.2,regroup:1.6},
  // Keeps away and leaves early.
- caster:{reaction:.22,evade:.6,threat:14,courage:.28,regroup:2.4,kite:3,weight:1},
+ caster:{reaction:.22,evade:.6,threat:14,courage:.28,regroup:2.4,kite:3},
  // Trained and composed: never runs.
  veteran:{reaction:.18,evade:.7,threat:12,regroup:.8},
- boss:{reaction:.3,evade:0,poise:2,rank:2,weight:9}
+ boss:{reaction:.3,evade:0,poise:2,rank:2}
 });
-export const defaultWits=Object.freeze({reaction:.3,evade:0,threat:12,courage:0,regroup:0,kite:0,poise:0,rank:0,weight:0,ordered:false});
+export const defaultWits=Object.freeze({reaction:.3,evade:0,threat:12,courage:0,regroup:0,kite:0,poise:0,rank:0,ordered:false});
 const pattern=Object.freeze({near:0,far:1.6,health:[0,1],weight:1,rest:0,cost:1,once:false});
 const step=Object.freeze({mana:0,tell:1,gap:.18,turn:true});
 export function behaviour({wits:own='mindless',patterns}){

@@ -158,6 +158,14 @@ const NPC_FACE_PRESETS=Object.freeze({female:['slim','slim','base','round'],male
 const NPC_SKIN=Object.freeze([['porcelain',.45],['peach',.90],['ivory',.93],['warm',.975],['tan',.99],['deep',1]]);
 // A resting face keeps its mouth shut and its brows down; the rest is expression.
 const NPC_RESTING_MOUTH=Object.freeze({parted:'closed',frown:'closed'}),NPC_RESTING_BROW=Object.freeze({worried:'soft',raised:'thin'});
+// Hair of the people of this place: black and dark browns, some grey. Drawn from its
+// own dice, so nobody's face changed when hair was given out.
+const NPC_HAIR=Object.freeze({male:['part-11','crop-12','part-11','crop-12'],female:['bob-01','bun-07','bob-01','bun-07','twins-08']});
+const NPC_HAIR_COLOR=Object.freeze([['#302b2e',.42],['#3d3330',.68],['#54423a',.86],['#6d4a3f',.94],['#8b8787',1]]);
+export function residentHair(gender,key){
+ const rnd=random32(hash('hair|'+key)),styles=NPC_HAIR[gender]??NPC_HAIR.female,style=styles[Math.floor(rnd()*styles.length)],tone=rnd();
+ return {version:1,style,front:rnd()<.5?'mirrored':'swept',flyaway:rnd()<.6,color:NPC_HAIR_COLOR.find(([,upTo])=>tone<upTo)[0]};
+}
 export function resolveNpcAppearance(def) {
  const id=String(def.id??''),name=String(def.name??''),title=String(def.title??'');
  const key=id+'|'+name+'|'+title;
@@ -177,7 +185,7 @@ export function resolveNpcAppearance(def) {
    glasses:rnd()<.13?GLASSES[1+Math.floor(rnd()*3)]:'none',
    moustache:gender==='male'&&rnd()<.08?'classic':'none', // a thin line reads as a second mouth
 
-   blush:rnd()<.25?'natural':'none',values,pose:{},hair:def.hair
+   blush:rnd()<.25?'natural':'none',values,pose:{},hair:def.hair??residentHair(gender,key)
   })
  };
 }

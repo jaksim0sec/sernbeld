@@ -1,5 +1,6 @@
 // WebAssembly binding of the shared combat authority. Rules live in game/action.
 #include "game/action/arena.hpp"
+#include "game/action/front.hpp"
 #include <algorithm>
 #ifdef __EMSCRIPTEN__
 #include <emscripten/emscripten.h>
@@ -10,6 +11,10 @@
 using namespace sb::action;
 namespace {
 Arena arena;
+Front front;
+std::vector<double> field_rows,field_saved,field_incoming;
+std::vector<int> field_stirred;
+Fighter& fighter(int i){return front.fighters.at(std::size_t(i));}
 std::vector<double> saved,incoming;
 Seat& at(int i){return arena.seats.at(std::size_t(i));}
 bool ready(int i,int basic){
@@ -44,7 +49,27 @@ API int style(int weapon,int kind,int id,double power,double rate,int lift,doubl
  return 1;
 }
 API void grounded(int i,int on){at(i).grounded=on;}
-API void weight(int i,int value){at(i).brain.wits.weight=value;}
+API void physique(int i,int size,double brace){auto& w=at(i).brain.wits;w.size=std::clamp(size,int(small),int(huge));w.brace=std::clamp(brace,0.,1.);}
+// Surveyed ground: cells by row, height, standing room and links to +x and +z.
+API int survey(double x0,double z0,double cell,int nx,int nz){
+ if(!(cell>.2&&cell<8)||nx<2||nz<2||nx*nz>16384||arena.grounds.size()>=8)return -1;
+ Field f;f.x0=x0;f.z0=z0;f.cell=cell;f.nx=nx;f.nz=nz;const auto n=std::size_t(nx*nz);
+ f.top.assign(n,0);f.open.assign(n,0);f.east.assign(n,0);f.south.assign(n,0);arena.grounds.push_back(std::move(f));return int(arena.grounds.size())-1;
+}
+API void surveyed(int k,int i,double top,int open,int east,int south){
+ auto& f=arena.grounds.at(std::size_t(k));const auto at=std::size_t(i);
+ f.top.at(at)=float(top);f.open.at(at)=open!=0;f.east.at(at)=std::uint8_t(std::clamp(east,0,2));f.south.at(at)=std::uint8_t(std::clamp(south,0,2));
+}
+API void forget(){arena.grounds.clear();}
+API double standing(double x,double z){const auto* f=arena.field({x,z});return f?f->height({x,z}):-1e9;}
+API void war(int g){arena.groups.at(std::size_t(g)).war=true;}
+// A body that was fighting elsewhere goes on where it was.
+API void resume(int i,int id,double t,int stage,double age,double ax,double az,double vx,double vz,double strain){
+ auto& s=at(i);if(id<0||id>=int(arena.moves.size())||stage<0||stage>4)return;
+ if(stage){s.stage=stage;s.age=age;s.away=Vec{ax,az}.unit();}
+ else if(id){s.id=id;s.remaining=s.remainingAll=1;s.t=t;s.released=t>=arena.moves[std::size_t(id)].release;s.struck=s.released?~0u:0u;++s.casts;s.brain.spent=true;}
+ s.brain.stride.vel={vx,vz};s.strain=strain;s.brain.yaw=std::atan2(s.face.x,s.face.z);
+}
 API void rootSample(int id,double progress){auto& m=arena.moves.at(std::size_t(id));m.curve.push_back(progress);m.curveStep=arena.tuning.dt;}
 API void reset(double I,double R,int control){
  arena.intellect=I;arena.recovery=R;arena.mastery=control;arena.capacity=std::floor(40+2*I);
@@ -86,7 +111,7 @@ API void nature(int i,int effect,int jumps,double share,double radius,double rad
 }
 API void seed(unsigned value){arena.seed(value);}
 API void wits(int i,double reaction,double evade,double threat,double courage,double regroup,double kite,int poise,int rank,int ordered){
- at(i).brain.wits={reaction,evade,threat,courage,regroup,kite,poise,rank,0,ordered!=0};
+ at(i).brain.wits={reaction,evade,threat,courage,regroup,kite,poise,rank,human,0,ordered!=0};
 }
 API int pattern(int i,double near,double far,double low,double high,double weight,double rest,int cost,int once){
  auto& b=at(i).brain;
@@ -166,6 +191,51 @@ API int loadEnd(){return arena.load(incoming);}
 API double value(int i,int field){
  const auto& s=at(i);
  const double row[]={s.pos.x,s.pos.z,s.face.x,s.face.z,s.hp,s.mp,s.sp,double(s.cursor),double(s.id),s.t,double(s.stage),double(s.side),s.age,double(s.hits),double(s.releases),s.dodge,s.damage,double(s.nature),double(s.paid),s.aim.x,s.aim.z,s.delay,double(s.remaining),double(s.weapon),s.buffer,s.away.x,s.away.z,s.stun,
-  s.y,s.hpMax,double(s.team),double(s.target),double(s.present),s.radius,s.brain.on?double(s.brain.mode):-1.,s.mpMax,s.aimY,s.hold,s.momentum,s.bind,s.flow,s.wear,double(s.brain.foe),double(s.brain.combo),s.lift,double(s.act),double(s.link),s.surge,s.lull,s.answer,double(s.tempo),s.gather,double(s.juggle),s.rate,s.linger,double(s.flung),s.fling.x,s.climb,s.fling.z};
+  s.y,s.hpMax,double(s.team),double(s.target),double(s.present),s.radius,s.brain.on?double(s.brain.mode):-1.,s.mpMax,s.aimY,s.hold,s.momentum,s.bind,s.flow,s.wear,double(s.brain.foe),double(s.brain.combo),s.lift,double(s.act),double(s.link),s.surge,s.lull,s.answer,double(s.tempo),s.gather,double(s.juggle),s.rate,s.linger,double(s.flung),s.fling.x,s.climb,s.fling.z,double(s.brain.wits.size),s.brain.wits.brace,s.strain};
  return row[field];
 }
+// The battle of many (action/front.hpp) beside the arena, on its rules.
+API int battle(unsigned seed,double x,double z,double ax,double az,int ground){
+ if(ground<0||ground>=int(arena.grounds.size()))return 0;
+ front.moves=&arena.moves;front.responses=arena.responses;front.tuning=&arena.tuning;
+ front.ground=arena.grounds[std::size_t(ground)];front.open(seed,{x,z},{ax,az});return 1;
+}
+API int muster(int side,int grade,double hp,double power,double speed,double radius,int size,double brace,double poise,double evade,double courage,double x,double z,int outside){
+ if(side<0||side>1||front.fighters.size()>=256||!(hp>0&&power>0))return -1;
+ Fighter f;f.side=side;f.grade=grade;f.hp=f.hpMax=hp;f.power=power;f.speed=speed;f.radius=radius;f.poise=poise;f.evade=evade;f.courage=courage;
+ f.build.size=std::clamp(size,0,3);f.build.brace=brace;f.pos=f.home={x,z};f.outside=outside!=0;if(outside)f.post=Post::away;
+ f.y=front.ground.height(f.pos);front.fighters.push_back(f);return int(front.fighters.size())-1;
+}
+API int armed(int i,int move,double weight,double near,double far){
+ if(move<=0||move>=int(arena.moves.size())||!(weight>0&&far>near))return 0;
+ fighter(i).kit.push_back({move,weight,near,far});return 1;
+}
+API void battleFace(int i,double fx,double fz){auto& f=fighter(i);f.face=Vec{fx,fz}.unit();f.yaw=std::atan2(fx,fz);}
+API void battleStep(){front.step();}
+API int battleCount(int what){return what==0?int(front.fighters.size()):what==1?int(front.blows.size()):front.over;}
+API double battleStanding(int side){return front.standing(side);}
+// 28 numbers a fighter.
+API const double* battleRows(){
+ field_rows.clear();
+ for(const auto& f:front.fighters)for(double v:{f.pos.x,f.y,f.pos.z,f.face.x,f.face.z,f.stride.vel.x,f.stride.vel.z,double(f.id),f.t,double(f.stage),f.age,f.away.x,f.away.z,double(f.side_),f.lift,f.hp,f.hpMax,f.dodge,double(int(f.post)),double(f.flung),double(f.foe),f.fling.x,f.climb,f.fling.z,f.hold,f.strain,f.quiet,double(f.released)})field_rows.push_back(v);
+ return field_rows.data();
+}
+API int battleStir(int self,double near,double range){field_stirred=front.stirred(self,near,range);return int(field_stirred.size());}
+API int battleStirred(int k){return field_stirred.at(std::size_t(k));}
+// Out into the arena; what happens to it there is copied back every tick.
+API void battleAway(int i){auto& f=fighter(i);f.post=Post::away;f.id=f.stage=0;f.stride.halt();f.lift=f.climb=f.dodge=0;}
+API void battleMirror(int i,double x,double y,double z,double fx,double fz,double hp,int stage,int id,double power){
+ auto& f=fighter(i);f.pos={x,z};f.y=y;f.face=Vec{fx,fz}.unit();f.hp=std::clamp(hp,0.,f.hpMax);f.stage=stage;f.id=id;f.released=false;if(power>0)f.power=power;
+}
+API void battleBack(int i,double vx,double vz,double strain,double age){
+ auto& f=fighter(i);f.post=Post::march;f.id=0;f.yaw=std::atan2(f.face.x,f.face.z);f.turning=0;f.stride.vel={vx,vz};f.strain=strain;f.age=age;f.think=f.wait=0;f.foe=-1;
+ if(f.hp<=0){f.stage=4;}else f.stage=0;
+}
+API double battleBlow(int k,int field){const auto& b=front.blows.at(std::size_t(k));const double row[]={double(b.source),double(b.target),double(b.stage),double(b.move),b.damage,b.x,b.y,b.z};return row[field];}
+API void battleClear(){front.blows.clear();}
+API void battleEnd(){front.fighters.clear();front.blows.clear();front.over=-1;}
+API int battleSaveSize(){field_saved=front.save();return int(field_saved.size());}
+API double battleSaveValue(int k){return field_saved.at(std::size_t(k));}
+API void battleLoadBegin(){field_incoming.clear();}
+API void battleLoadValue(double v){field_incoming.push_back(v);}
+API int battleLoadEnd(){return front.load(field_incoming);}

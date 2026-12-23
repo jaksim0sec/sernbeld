@@ -4,7 +4,7 @@ import {createGestureProps} from '../../../src/entities/character/gesture-props.
 import {poseAuthoredGesture} from '../../../src/entities/character/gesture-lab.js';
 import {startCombatReaction,poseCombatReaction} from '../../../src/entities/character/combat-reaction.js';
 import {applyGestureTargets,captureGesturePose,blendGesturePose} from '../../../src/entities/character/gesture-retarget.js';
-import {createTumble,createRagRig} from './tumble.mjs';
+import {createTumble} from './tumble.mjs';
 import {maktwoAttackPose,maktwoAttackSpec} from '../../../src/entities/character/attack-pose.js';
 import {motionRecoveryStart} from '../../../src/core/skill-fragments.js';
 
@@ -19,7 +19,7 @@ export function thrustPose(s,w,hand='right'){
 // intercept stops a drawn projectile where the authority would stop it. touch
 // tells when a thrown body strikes the ground, how fast and where.
 export function createCombatView(T,actor,plantFoot,camera,floor,{intercept=()=>null,touch=()=>{}}={}){
- let gear,key,cast,reaction,stance,previous,clock=0,ready=0,shake=1,aloft=0,tail=null,tumble=null,rig=null,flung,arch=0,stride=0,at=null;
+ let gear,key,cast,reaction,stance,previous,clock=0,ready=0,shake=1,aloft=0,tail=null,tumble=null,struck=null,flung,stride=0,at=null;
  const plane={y:0,x:0,z:0,dx:0,dz:0},under=(x,z)=>plane.y+(x-plane.x)*plane.dx+(z-plane.z)*plane.dz;
  function clear(){gear?.dispose();gear=cast=reaction=stance=key=previous=tail=tumble=null;flung=undefined;ready=0;if(actor.face&&actor.face.expression!=='기본')actor.face.express('기본');}
  // Off the ground the legs gather under the body instead of standing on air.
@@ -37,22 +37,28 @@ export function createCombatView(T,actor,plantFoot,camera,floor,{intercept=()=>n
   return solveFoot(a,side,target,...rest);
  }
  // A thrown body flies by its own momentum, then gathers itself and rises with
- // the authored motion from wherever and however it came to lie.
+ // the authored motion from where it came to lie.
+ const masses=[.75,1,2.6,5];
+ // The pose it was struck in gives way to the flight.
+ function fly(){
+  tumble.write();if(!struck)return;
+  const u=Math.min(1,struck.age/.11);if(u>=1||!struck.from){struck=null;return;}
+  const y=actor.B.pelvis.position.y;blendGesturePose(actor,struck.from,(1-u)*(1-u));actor.B.pelvis.position.y=y;actor.group.updateMatrixWorld(true);
+ }
  function thrown(s,dt){
   const g=actor.group,h=(x,z)=>floor(x,z,s.y)??s.y,fatal=reaction.fatal;
   Object.assign(plane,{y:h(s.x,s.z),x:s.x,z:s.z,dx:(h(s.x+.5,s.z)-h(s.x-.5,s.z)),dz:(h(s.x,s.z+.5)-h(s.x,s.z-.5))});
   if(s.flung!==flung){
-   rig??=createRagRig(T,actor);
-   if(!tumble){blendGesturePose(actor,previous,1);tumble=createTumble(rig.read(),under,{impact:touch});}
-   const fast=Math.hypot(s.vx,s.vz),side=s.flung%2?1:-1;
-   tumble.strike([s.vx,s.vy,s.vz],{turn:s.vy<0?1:s.hp<=0?Math.min(8,2+fast*.8):2.3+fast*.3,twist:side*(1+fast*.3)});arch=-.45;
+   if(!tumble){tumble=createTumble(T,actor,under,{impact:touch,mass:masses[s.size]??1});struck={from:previous,age:0};}
+   tumble.strike([s.vx,s.vy,s.vz],{heading:reaction.yaw,height:s.lift});
   }
-  if(s.hold<=0){tumble.step(dt,[s.x,s.y,s.z],[s.vx,s.vy,s.vz],s.lift>0);arch+=((tumble.landed?.06:.3)-arch)*(1-Math.exp(-7*dt));}
+  // Frozen at the contact, the body still stands where the arena has it.
+  const flow=s.hold>0?0:dt;tumble.step(flow,[s.x,s.y,s.z],s.lift,[s.vx,s.vy,s.vz],s.lift>0);if(struck)struck.age+=flow;
   const gather=reaction.downEnd-.42;
-  if(fatal||s.age<gather||s.lift>0){rig.write(tumble,arch);return;}
-  if(reaction.lie===undefined){const {up}=tumble.axes();reaction.lie=Math.atan2(-up[0],-up[2]);reaction.downPose=null;}
+  if(fatal||s.age<gather||s.lift>0||tumble.flying){fly();return;}
+  if(reaction.lie===undefined){reaction.lie=tumble.yaw;reaction.downPose=null;}
   if(s.age<=reaction.downEnd){
-   g.rotation.y=reaction.lie;rig.write(tumble,arch);const from=captureGesturePose(actor),age=reaction.age,u=(s.age-gather)/.42;
+   fly();g.rotation.y=reaction.lie;const from=captureGesturePose(actor),age=reaction.age,u=(s.age-gather)/.42;
    reaction.age=reaction.downEnd;poseCombatReaction(T,actor,reaction,solveFoot,{groundSurface:floor});reaction.age=age;
    blendGesturePose(actor,from,1-u*u*(3-2*u));actor.group.updateMatrixWorld(true);return;
   }

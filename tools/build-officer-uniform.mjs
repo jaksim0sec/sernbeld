@@ -18,7 +18,7 @@ const gz=p=>JSON.parse(gunzipSync(readFileSync(p))),OUT=process.env.OUT??'assets
 // Colours by rank: inky navy first, near-black leather second, then small dark red,
 // dull brass and a trace of ivory.
 const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
-const C={navy:hex('#25272c'),navyDeep:hex('#1b1c20'),seam:hex('#17181b'),red:hex('#8e2f31'),redDeep:hex('#5e2023'),brass:hex('#ac9566'),brassDeep:hex('#75633f'),belt:hex('#3a3230'),beltEdge:hex('#2a2423'),black:hex('#1f1e1f'),sole:hex('#161617'),white:hex('#d8d2c6'),hair:hex('#3a3230')};
+const C={navy:hex('#25272c'),navyDeep:hex('#1b1c20'),seam:hex('#17181b'),red:hex('#8e2f31'),redDeep:hex('#5e2023'),brass:hex('#ac9566'),brassDeep:hex('#75633f'),belt:hex('#3a3230'),beltEdge:hex('#2a2423'),black:hex('#1f1e1f'),sole:hex('#161617'),white:hex('#d8d2c6')};
 const add=(a,b,k=1)=>[a[0]+b[0]*k,a[1]+b[1]*k,a[2]+b[2]*k],sub=(a,b)=>add(a,b,-1),dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],unit=a=>{const l=Math.hypot(...a)||1;return a.map(x=>x/l);};
 const table=(rows,x)=>{if(x<=rows[0][0])return rows[0].slice(1);for(let i=1;i<rows.length;i++)if(x<=rows[i][0]){const t=(x-rows[i-1][0])/(rows[i][0]-rows[i-1][0]);return rows[i].slice(1).map((v,k)=>lerp(rows[i-1][k+1],v,t));}return rows.at(-1).slice(1);};
 
@@ -360,23 +360,17 @@ function finish(K,wear){
   // the five-petalled badge
   const F=t.frame(band,0,.92);F.o=add(F.o,F.n,.0022);const R=.0180;for(let i=0;i<5;i++){const a=i/5*2*Math.PI,at=[Math.sin(a)*R*.56,Math.cos(a)*R*.56];t.dome(F,R*.44,.0030,C.brass,{at,ring:14,rows:4,edge:C.brassDeep,upTo:2,lift:.0005});}
   t.dome(F,R*.24,.0048,C.brass,{ring:10,rows:3,edge:C.brassDeep,upTo:1});for(let i=0;i<5;i++){const a=(i+.5)/5*2*Math.PI;t.plate({...F,o:add(add(F.o,F.x,Math.sin(a)*R*.40),F.y,Math.cos(a)*R*.40)},rounded(.0012,.0012,.0005,1),.0024,C.brassDeep,{upTo:0,bevel:.0002});}
-  // cropped hair under the men's cap
-  if(wear.crop){const centre=[0,1.655,.025],skull=B.pick((k,p)=>k==='head'&&Math.abs(p[0])<.0955),hit=d=>{let r=.09;for(const f of skull){const [a,b,q]=f.map(i=>sub(B.p[i],centre)),e1=sub(b,a),e2=sub(q,a),h=cross(d,e2),det=dot(e1,h);if(Math.abs(det)<1e-12)continue;const s=a.map(x=>-x),u=dot(s,h)/det;if(u<0||u>1)continue;const Q=cross(s,e1),v=dot(d,Q)/det;if(v<0||u+v>1)continue;const k=dot(e2,Q)/det;if(k>0)r=Math.max(r,k);}return r;};
-   const line=table.bind(null,[[0,1.71],[.16,1.70],[.205,1.655],[.235,1.612],[.262,1.618],[.285,1.60],[.33,1.556],[.40,1.535],[.5,1.528]]);
-   const hair=new Piece(48,14,true,(u,v)=>{const a=u*2*Math.PI,m=u>.5?1-u:u,yl=line(m)[0],top=1.745,e0=Math.atan2(top-centre[1],.05),e1=Math.atan2(yl-centre[1],.088),e=lerp(e1,e0,v),d=[Math.sin(a)*Math.cos(e),Math.sin(e),Math.cos(a)*Math.cos(e)],r=hit(d)+.0075+.004*Math.sin(Math.min(1,v*2.4)*Math.PI/2);return add(centre,d,r);},()=>hp).relax(3,.4).bake();
-   t.cloth(hair,{color:C.hair,gloss:.12,shade:(u,v)=>.92+.08*Math.sin(u*150)});}
-  if(wear.crop)wear.scalp=(x,y,z)=>{const a=Math.atan2(x,z-.025),m=Math.abs(a)/(2*Math.PI),yl=table([[0,1.71],[.16,1.70],[.205,1.655],[.235,1.612],[.262,1.618],[.285,1.60],[.33,1.556],[.40,1.535],[.5,1.528]],m)[0];return y>yl+.012;};
   // Hair ends just inside the band; the ring is how wide it may be there.
   const at=q=>rb[Math.round(q*M)%M]+.0025;wear.hat={y:yb+.002-J.head[1],slope:.10,z:c[1]-J.head[2],ring:[at(.25),at(0),at(.5)]};
  }
 
  }
- const hide=B.p.map((p,i)=>{const k=B.parts[i],y=p[1];if(i>=B.n)return 0;if(k==='foot'||k==='trunk')return 1;if(k==='leg')return !wear.skirt||y<.30||y>.36?1:0;if(k==='arm')return y>K.R.hand_left[1]+.018?1:0;if(k==='neck'&&y<1.486)return 1;return wear.scalp?.(...p)&&(k==='head'||k==='neck')?1:0;});
+ const hide=B.p.map((p,i)=>{const k=B.parts[i],y=p[1];if(i>=B.n)return 0;if(k==='foot'||k==='trunk')return 1;if(k==='leg')return !wear.skirt||y<.30||y>.36?1:0;if(k==='arm')return y>K.R.hand_left[1]+.018?1:0;if(k==='neck'&&y<1.486)return 1;return 0;});
  return {hidden:enc(Uint8Array.from(hide,x=>x?255:0)),skirt,hat:wear.hat??null};
 }
 
 const enc=a=>Buffer.from(a.buffer,a.byteOffset,a.byteLength).toString('base64'),SCALE=16000,outfits={};
-const PLAN={male:{pouches:true,trousers:true,crop:true},female:{cord:true,skirt:true,boots:true}};
+const PLAN={male:{pouches:true,trousers:true},female:{cord:true,skirt:true,boots:true}};
 for(const [body,wear] of Object.entries(PLAN)){
  const K=dress(body,wear),{t}=K,made=finish(K,wear),names=t.names,bones=[...new Set(t.levels.flatMap(m=>m.w.flatMap(w=>w.map(x=>x[0]))))].sort((a,b)=>a-b);
  const levels=t.levels.map(m=>{

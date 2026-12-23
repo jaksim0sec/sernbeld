@@ -4,12 +4,14 @@
 #include "game/character/limb_ik.hpp"
 #include "game/world/surfaces.hpp"
 #include "game/world/world_collision.hpp"
+#include "game/world/walker.hpp"
 #include <cmath>
 #include <memory>
 #include <sstream>
 #include <iomanip>
 #include <streambuf>
 #include <chrono>
+#include <vector>
 namespace {
 std::unique_ptr<sb::Session> session;
 std::string save_buffer,interaction_buffer,open_error,economy_buffer;
@@ -17,7 +19,10 @@ double target_state[1+512*9]{};
 double state[SB_PLAYER_STATE_COUNT]{},camera_state[8]{},contacts_state[34]{},ik_state[9]{},pose_action_state[82]{};
 sb::CameraView camera;
 sb::CameraFrame camera_frame;
-double actor_state[4]{};
+double actor_state[4]{},walker_state[SB_PLAYER_STATE_COUNT]{};
+struct Lent {bool used=false;sb::Walker walker;};
+std::vector<Lent> lent;
+sb::Walker* lend(int id){return session&&id>=0&&id<int(lent.size())&&lent[std::size_t(id)].used?&lent[std::size_t(id)].walker:nullptr;}
 class MemoryInput:public std::streambuf {
 public:
     MemoryInput(const void* bytes,size_t length) {
@@ -59,7 +64,7 @@ extern "C" int sb_open(const char* scene,size_t scene_len,const void* glb,size_t
     if(!sb::read_scene(si,definition,&open_error))return 0;
     if(glb_len!=definition.asset_bytes||!sb::validate_glb(gi,definition.asset_bytes)){open_error="GLB length/container rejected";return 0;}
     session=std::make_unique<sb::Session>(std::move(definition),join(seed_lo,seed_hi),join(secret_lo,secret_hi));
-    camera={};camera_frame={};save_buffer.clear();return 1;
+    camera={};camera_frame={};save_buffer.clear();lent.clear();return 1;
 }
 extern "C" const char* sb_open_error(){return open_error.c_str();}
 extern "C" int sb_step(uint32_t actor,uint32_t tick,int32_t x,int32_t z,uint32_t flags) {
@@ -117,19 +122,21 @@ extern "C" const double* sb_state() {
     state[5]=velocity[0];state[6]=velocity[1];state[7]=velocity[2];state[8]=m.ground?1:0;state[9]=m.stamina/120.;state[10]=m.swimming?1:0;state[11]=m.sliding?1:0;state[12]=m.climb.source?2:m.mantle.source?1:0;
     return state;
 }
-extern "C" const double* sb_contacts(){
-    if(!session)return nullptr;
-    auto f=sb::traversal_frame(session->scene(),session->movement());
+namespace {
+void write_state(double* out,const sb::Locomotion& m){
+    const auto root=m.position_metres(),velocity=m.velocity_metres();
+    out[0]=root[0];out[1]=root[1];out[2]=root[2];out[3]=double(session->tick());out[4]=0;
+    out[5]=velocity[0];out[6]=velocity[1];out[7]=velocity[2];out[8]=m.ground?1:0;out[9]=m.stamina/120.;out[10]=m.swimming?1:0;out[11]=m.sliding?1:0;out[12]=m.climb.source?2:m.mantle.source?1:0;
+}
+const double* contacts_of(const sb::Locomotion& m){
+    auto f=sb::traversal_frame(session->scene(),m);
     contacts_state[0]=f.mode;contacts_state[1]=f.phase;contacts_state[2]=f.nx;contacts_state[3]=f.nz;
     for(int i=0;i<4;++i){for(int k=0;k<3;++k){contacts_state[4+i*7+k]=f.contacts[i].point[k];contacts_state[7+i*7+k]=f.contacts[i].normal[k];}contacts_state[10+i*7]=f.contacts[i].weight;}
     contacts_state[32]=f.from_y;contacts_state[33]=f.to_y;
     return contacts_state;
 }
-// Raw committed action, not a reconstructed pose from current body position.
-// Keep sb_contacts (34 doubles) ABI compatible with the existing Android host.
-extern "C" const double* sb_pose_action(){
-    if(!session)return nullptr;
-    const auto& m=session->movement();if(!m.mesh_action)return nullptr;
+const double* pose_of(const sb::Locomotion& m){
+    if(!m.mesh_action)return nullptr;
     const auto& a=*m.mesh_action;auto* v=pose_action_state;
     v[0]=a.kind;v[1]=sb::traversal_frame(session->scene(),m).phase;
     v[2]=a.nx;v[3]=a.nz;v[4]=a.tilt;v[5]=a.old_tilt;v[6]=a.moving;v[7]=a.pull;
@@ -143,6 +150,31 @@ extern "C" const double* sb_pose_action(){
     for(int i=0;i<3;++i){v[75+i]=a.approach?(*a.approach)[i]:a.from[i];v[78+i]=a.entry_via?(*a.entry_via)[i]:0;}
     v[81]=bool(a.entry_via);return v;
 }
+}
+extern "C" const double* sb_contacts(){return session?contacts_of(session->movement()):nullptr;}
+// Raw committed action, not a reconstructed pose from current body position.
+// Keep sb_contacts (34 doubles) ABI compatible with the existing Android host.
+extern "C" const double* sb_pose_action(){return session?pose_of(session->movement()):nullptr;}
+// Anybody else on the same ground, by the same solver (world/walker.hpp).
+extern "C" int sb_walker_open(double x,double y,double z,double mantle,double climb){
+    if(!session||!std::isfinite(x+y+z+mantle+climb)||mantle<0||climb<0)return -1;
+    std::size_t i=0;while(i<lent.size()&&lent[i].used)++i;
+    if(i==128)return -1;
+    if(i==lent.size())lent.emplace_back();
+    lent[i]={true,{}};lent[i].walker.build={mantle,climb};sb::place(lent[i].walker,x,y,z);return int(i);
+}
+extern "C" void sb_walker_close(int id){if(lend(id))lent[std::size_t(id)]={};}
+extern "C" void sb_walker_place(int id,double x,double y,double z){if(auto* w=lend(id);w&&std::isfinite(x+y+z))sb::place(*w,x,y,z);}
+extern "C" void sb_walker_release(int id){if(auto* w=lend(id))sb::release(*w);}
+// Same row as sb_state. speed<0 displaces the body by x/z instead of walking.
+extern "C" const double* sb_walker_step(int id,double x,double z,double speed,double rise){
+    auto* w=lend(id);if(!w||!std::isfinite(x+z+speed+rise)||std::hypot(x,z)>4)return nullptr;
+    if(speed<0)sb::shove(session->scene(),*w,x,z,session->tick());
+    else sb::walk(session->scene(),*w,{x,z,speed,rise},session->tick());
+    write_state(walker_state,w->body);return walker_state;
+}
+extern "C" const double* sb_walker_contacts(int id){auto* w=lend(id);return w?contacts_of(w->body):nullptr;}
+extern "C" const double* sb_walker_pose(int id){auto* w=lend(id);return w?pose_of(w->body):nullptr;}
 extern "C" double sb_presentation_floor(double x,double z,double maximum){
     if(!session||!std::isfinite(x)||!std::isfinite(z)||!std::isfinite(maximum))return -INFINITY;
     return sb::presentation_floor(session->scene(),x,z,maximum);

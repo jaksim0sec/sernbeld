@@ -79,7 +79,9 @@ TraversalFrame traversal_frame(const Scene&,const Locomotion&);
 // Exact point support for presentation; does not modify movement.
 double presentation_floor(const Scene&,double x,double z,double maximum);
 // Forced horizontal speed is an internal committed action, never host input.
-void advance_locomotion(const Scene&,Locomotion&,Move,double forced_speed=-1);
+// pace replaces the player's two speeds for a body whose own steering already
+// shapes its velocity; every surface rule stays the same.
+void advance_locomotion(const Scene&,Locomotion&,Move,double forced_speed=-1,double pace=-1);
 // Swept positional displacement, independent of ordinary velocity.
 void displace_combat(const Scene&,Locomotion&,double dx,double dz);
 bool valid_locomotion(const Locomotion&,bool active_dodge=false,std::int32_t horizontal_limit_mm=position_limit);

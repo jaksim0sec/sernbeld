@@ -70,21 +70,36 @@ function createHairKit(){
  }
  function surface(positions,indices,center){
   if(!validVec(center))throw Error('invalid center');
-  const triangles=[];
-  for(let k=0;k<indices.length;k+=3){const [i,j,l]=Array.from(indices.slice(k,k+3)),a=Array.from(positions.slice(i*3,i*3+3)),b=Array.from(positions.slice(j*3,j*3+3)),c=Array.from(positions.slice(l*3,l*3+3)),e=sub(b,a),f=sub(c,a);if(length(cross(e,f))>1e-12)triangles.push([sub(a,center),e,f]);}
-  if(!triangles.length)throw Error('empty scalp surface');
-  // Exact ray/triangle tests accelerated by a median-split AABB hierarchy.
-  // Bounds are relative to the same ray origin as the original brute-force code.
-  const entries=triangles.map(([a,e,f])=>{const b=add(a,e),c=add(a,f);return {a,e,f,lo:a.map((x,i)=>Math.min(x,b[i],c[i])-1e-8),hi:a.map((x,i)=>Math.max(x,b[i],c[i])+1e-8)};});
-  function build(items){const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];for(const item of items)for(let k=0;k<3;k++){lo[k]=Math.min(lo[k],item.lo[k]);hi[k]=Math.max(hi[k],item.hi[k]);}
-   if(items.length<=8)return {lo,hi,items};const axis=hi.map((x,i)=>x-lo[i]).reduce((best,x,i,a)=>x>a[best]?i:best,0);
-   items.sort((a,b)=>a.lo[axis]+a.hi[axis]-b.lo[axis]-b.hi[axis]);const mid=items.length>>1;return {lo,hi,left:build(items.slice(0,mid)),right:build(items.slice(mid))};
+  // Exact ray/triangle tests against a tree of boxes. A head has fifty thousand
+  // triangles, so everything lies in flat arrays: origin at the ray origin, then
+  // corner a and edges e, f of each triangle.
+  const T=new Float64Array(indices.length*3),B=new Float64Array(indices.length*2),order=new Uint32Array(indices.length/3);let count=0;
+  for(let k=0;k<indices.length;k+=3){
+   const o=count*9;for(let c=0;c<3;c++){const a=positions[indices[k]*3+c];T[o+c]=a-center[c];T[o+3+c]=positions[indices[k+1]*3+c]-a;T[o+6+c]=positions[indices[k+2]*3+c]-a;}
+   const [ex,ey,ez,fx,fy,fz]=[T[o+3],T[o+4],T[o+5],T[o+6],T[o+7],T[o+8]];if(Math.hypot(ey*fz-ez*fy,ez*fx-ex*fz,ex*fy-ey*fx)<=1e-12)continue;
+   for(let c=0;c<3;c++){const a=T[o+c],b=a+T[o+3+c],d=a+T[o+6+c];B[count*6+c]=Math.min(a,b,d)-1e-8;B[count*6+3+c]=Math.max(a,b,d)+1e-8;}
+   order[count]=count++;
   }
-  const tree=build(entries),cache=new Map();
-  function radius(dir){const d=norm(dir),key=d.join(',');if(cache.has(key))return cache.get(key);let max=0;
-   function visit(node){let near=0,far=Infinity;for(let k=0;k<3;k++){if(Math.abs(d[k])<1e-15){if(node.lo[k]>0||node.hi[k]<0)return;continue;}let a=node.lo[k]/d[k],b=node.hi[k]/d[k];if(a>b)[a,b]=[b,a];near=Math.max(near,a);far=Math.min(far,b);if(far<near||far<max)return;}
-    if(!node.items){visit(node.left);visit(node.right);return;}
-    for(const {a,e,f} of node.items){const h=cross(d,f),det=dot(e,h);if(Math.abs(det)<1e-12)continue;const s=mul(a,-1),u=dot(s,h)/det;if(u< -1e-7||u>1+1e-7)continue;const q=cross(s,e),v=dot(d,q)/det;if(v< -1e-7||u+v>1+1e-7)continue;const t=dot(f,q)/det;if(t>max)max=t;}
+  if(!count)throw Error('empty scalp surface');
+  function build(from,to){
+   const box=[Infinity,Infinity,Infinity,-Infinity,-Infinity,-Infinity];for(let i=from;i<to;i++)for(let c=0;c<3;c++){const at=order[i]*6+c;if(B[at]<box[c])box[c]=B[at];if(B[at+3]>box[c+3])box[c+3]=B[at+3];}
+   if(to-from<=8)return {box,from,to};
+   let axis=0;for(let c=1;c<3;c++)if(box[c+3]-box[c]>box[axis+3]-box[axis])axis=c;
+   // Split where the boxes' middles average out; halve the list if that fails.
+   let sum=0;for(let i=from;i<to;i++)sum+=B[order[i]*6+axis]+B[order[i]*6+axis+3];const cut=sum/(to-from);
+   let mid=from;for(let i=from;i<to;i++){const t=order[i];if(B[t*6+axis]+B[t*6+axis+3]<cut){order[i]=order[mid];order[mid++]=t;}}
+   if(mid===from||mid===to)mid=(from+to)>>1;
+   return {box,left:build(from,mid),right:build(mid,to)};
+  }
+  const tree=build(0,count),cache=new Map();
+  function radius(dir){const d=norm(dir),key=d.join(',');if(cache.has(key))return cache.get(key);const [dx,dy,dz]=d;let max=0;
+   function visit(node){let near=0,far=Infinity;const {box}=node;for(let k=0;k<3;k++){if(Math.abs(d[k])<1e-15){if(box[k]>0||box[k+3]<0)return;continue;}let a=box[k]/d[k],b=box[k+3]/d[k];if(a>b){const c=a;a=b;b=c;}if(a>near)near=a;if(b<far)far=b;if(far<near||far<max)return;}
+    if(node.left){visit(node.left);visit(node.right);return;}
+    for(let i=node.from;i<node.to;i++){const o=order[i]*9,ax=T[o],ay=T[o+1],az=T[o+2],ex=T[o+3],ey=T[o+4],ez=T[o+5],fx=T[o+6],fy=T[o+7],fz=T[o+8];
+     const hx=dy*fz-dz*fy,hy=dz*fx-dx*fz,hz=dx*fy-dy*fx,det=ex*hx+ey*hy+ez*hz;if(Math.abs(det)<1e-12)continue;
+     const u=-(ax*hx+ay*hy+az*hz)/det;if(u< -1e-7||u>1+1e-7)continue;
+     const qx=-(ay*ez-az*ey),qy=-(az*ex-ax*ez),qz=-(ax*ey-ay*ex),v=(dx*qx+dy*qy+dz*qz)/det;if(v< -1e-7||u+v>1+1e-7)continue;
+     const t=(fx*qx+fy*qy+fz*qz)/det;if(t>max)max=t;}
    }
    visit(tree);const result=max||null;if(cache.size<20000)cache.set(key,result);return result;
   }
@@ -96,9 +111,9 @@ function createHairKit(){
   const {data,worldPositions:p,indices:ix}=body;
   const pivot=data.bones.find(b=>b.id==='head')?.pivot?.map(v=>v/1428);if(!pivot)throw Error('missing head pivot');
   let lo=Infinity,hi=-Infinity,faceLo=Infinity,faceHi=-Infinity;for(let i=1;i<p.length;i+=3){lo=Math.min(lo,p[i]);hi=Math.max(hi,p[i]);if(i>=data.face.start*3){faceLo=Math.min(faceLo,p[i]);faceHi=Math.max(faceHi,p[i]);}}
-  const units=1.76/(hi-lo),cut=faceLo;const positions=[],normals=[],indices=[],map=new Map();
-  function vertex(i){if(!map.has(i)){map.set(i,positions.length/3);positions.push(...[0,1,2].map(a=>(p[i*3+a]-pivot[a])*units));if(body.normals)normals.push(...body.normals.subarray(i*3,i*3+3));}return map.get(i);}
-  for(let k=0;k<data.parts[0].count;k+=3){const ids=Array.from(ix.slice(k,k+3));if(ids.every(i=>p[i*3+1]>=cut-1e-6))indices.push(...ids.map(vertex));}
+  const units=1.76/(hi-lo),cut=faceLo;const positions=[],normals=[],indices=[],map=new Int32Array(p.length/3).fill(-1);
+  function vertex(i){if(map[i]<0){map[i]=positions.length/3;positions.push((p[i*3]-pivot[0])*units,(p[i*3+1]-pivot[1])*units,(p[i*3+2]-pivot[2])*units);if(body.normals)normals.push(body.normals[i*3],body.normals[i*3+1],body.normals[i*3+2]);}return map[i];}
+  for(let k=0;k<data.parts[0].count;k+=3){const a=ix[k],b=ix[k+1],c=ix[k+2],y=cut-1e-6;if(p[a*3+1]>=y&&p[b*3+1]>=y&&p[c*3+1]>=y)indices.push(vertex(a),vertex(b),vertex(c));}
   if(!positions.length)throw Error('no head triangles');
   const top=(faceHi-pivot[1])*units,bottom=(faceLo-pivot[1])*units;
   let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity;

@@ -1,6 +1,7 @@
 #include "game/application/session.hpp"
 #include "tests/shared-runtime/encounter_live_pose.hpp"
 #include "game/persistence/source_profile_import.hpp"
+#include "game/world/walker.hpp"
 #include "game/world/surfaces.hpp"
 #include "game/world/outer_source.hpp"
 #include <chrono>
@@ -2872,6 +2873,25 @@ int main(int argc,char** argv) {
         if(tall.movement().ground&&tall.find(1)->y==6000){crest=true;break;}
     }
     CHECK(grabbed&&crest&&tall.movement().stamina<12000);std::cout<<"PASS T2 tall wall latch, climb, crest "<<tall.save();
+    // Any other body on the same solver: its build decides what it may do.
+    auto lent=[](const Scene& s,Build build,double rise,int ticks,bool& gripped){
+        Walker w;const Session at(s,42,91);const auto p=at.movement().position_metres();
+        place(w,p[0],p[1],p[2]);w.build=build;gripped=false;
+        for(int i=0;i<ticks;++i){walk(s,w,{1,0,2.6,rise},std::uint64_t(i));gripped|=way(w)==Way::mantle||way(w)==Way::climb;if(gripped&&w.body.ground)break;}
+        return w;
+    };
+    bool gripped=false;
+    {const auto up=lent(ledge,{1.6,0},0,200,gripped);CHECK(gripped&&up.body.ground&&up.body.position_metres()[1]>.5);}
+    {const auto low=lent(ledge,{0,0},0,200,gripped);CHECK(!gripped&&low.body.ground&&low.body.position_metres()[1]<.1);}
+    {const auto stays=lent(wall,{1.6,0},6,400,gripped);CHECK(!gripped&&stays.body.position_metres()[1]<.1);}
+    {const auto level=lent(wall,{1.6,1.2},0,400,gripped);CHECK(!gripped&&level.body.position_metres()[1]<.1);}
+    {auto over=lent(wall,{1.6,1.2},6,900,gripped);CHECK(gripped&&over.body.position_metres()[1]>5.9);
+     // Shoved off the edge it falls; losing its hold it falls as well.
+     for(int i=0;i<240;++i)shove(wall,over,.05,0,std::uint64_t(i));CHECK(over.body.ground&&over.body.position_metres()[1]<.1);}
+    {Walker w;const auto p=Session(wall,42,91).movement().position_metres();place(w,p[0],p[1],p[2]);w.build={1.6,1.2};int i=0;
+     while(way(w)!=Way::climb&&i<400)walk(wall,w,{1,0,2.6,6},std::uint64_t(i++));for(int k=0;k<60;++k)walk(wall,w,{1,0,2.6,6},std::uint64_t(i++));
+     CHECK(way(w)==Way::climb);release(w);CHECK(way(w)==Way::air);for(int k=0;k<90;++k)shove(wall,w,0,0,std::uint64_t(i++));CHECK(w.body.ground);}
+    std::cout<<"PASS walkers: mantle, climb, build limits, fall, release\n";
     Session dropped(wall,42,91);for(int i=0;i<95;++i)CHECK(dropped.step({1,dropped.tick(),1000,0,false,i==5})==Result::accepted);
     CHECK(dropped.movement().climb.source);CHECK(dropped.step({1,dropped.tick(),-1000,0,false})==Result::accepted);CHECK(!dropped.movement().climb.source&&dropped.movement().vy<0);
     // Original third-person boom: compress immediately at a wall, recover
