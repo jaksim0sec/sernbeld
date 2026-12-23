@@ -9,7 +9,7 @@ const productOnly=process.argv.includes('--product-only');
 const out=new URL(productOnly?'authority-product-web/':'authority-preview-web/',build);
 rmSync(out,{recursive:true,force:true});
 mkdirSync(new URL('generated/',out),{recursive:true});
-for(const f of ['game.html','region-hud.mjs','game-entry.mjs','preview.mjs','host.mjs','studio-preview.mjs','player-look.mjs','camera-taste.mjs','dom.mjs','graphics-pace.mjs','source-pose.mjs','traversal-pose.mjs','interior-preview.mjs','town-chunks.mjs','encounter-preview.mjs','world-presentation.mjs','town-surfaces.mjs','region-terrain.mjs','outer-terrain.mjs','triangle-partition.mjs'])copyFileSync(new URL(f,import.meta.url),new URL(f,out));
+for(const f of ['game.html','region-hud.mjs','game-entry.mjs','preview.mjs','host.mjs','studio-preview.mjs','player-look.mjs','camera-taste.mjs','dom.mjs','graphics-pace.mjs','loading.mjs','source-pose.mjs','traversal-pose.mjs','interior-preview.mjs','town-chunks.mjs','encounter-preview.mjs','world-presentation.mjs','town-surfaces.mjs','region-terrain.mjs','outer-terrain.mjs','triangle-partition.mjs'])copyFileSync(new URL(f,import.meta.url),new URL(f,out));
 if(!productOnly)for(const f of ['index.html','preview-entry.mjs','diagnostic-entry.mjs'])copyFileSync(new URL(f,import.meta.url),new URL(f,out));
 for(const f of ['authority_preview.mjs','authority_preview.wasm'])copyFileSync(new URL('authority-wasm/'+f,build),new URL('generated/'+f,out));
 if(!productOnly){

@@ -12,7 +12,7 @@ double far(const Fighter& f){double most=0;for(const auto& k:f.kit)most=std::max
 }
 double Front::roll(){dice_^=dice_<<13;dice_^=dice_>>17;dice_^=dice_<<5;return dice_/4294967296.;}
 void Front::open(std::uint32_t seed,Vec centre,Vec axis){
- fighters.clear();blows.clear();clock=survey_=0;over=-1;centre_=centre;axis_=axis.unit();
+ fighters.clear();blows.clear();clock=survey_=still_=0;over=-1;centre_=centre;axis_=axis.unit();
  dice_=(seed*2654435761u)^2463534242u;if(!dice_)dice_=1;
 }
 double Front::might(const Fighter& f)const{
@@ -52,10 +52,13 @@ void Front::survey(){
   if(f.outside||f.post==Post::away||f.post==Post::flee)continue;
   // Dread grows where the line gives way, and with each of one's own who falls.
   const double hurt=1-f.hp/f.hpMax,lost=1-left[f.side&1];
-  const double push=-.5*f.edge+.7*lost+.35*hurt-.55-.22*f.grade-f.courage;
+  const double push=-.4*f.edge+.7*lost+.3*hurt-.74-.22*f.grade-f.courage;
   f.dread=std::clamp(f.dread+.5*push,0.,2.);
-  if(f.dread>=1||(left[f.side&1]<.16&&left[1-(f.side&1)]>.3&&f.grade<3)){f.post=Post::flee;f.foe=-1;f.id=0;f.beat=0;}
+  if(f.dread>=1||(left[f.side&1]<.17&&left[1-(f.side&1)]>.3&&f.grade<3)){f.post=Post::flee;f.quiet=0;f.wayTime=0;f.foe=-1;f.id=0;f.beat=0;}
  }
+ // Two remnants that cannot reach each other do not stand there for ever.
+ // Nor does an even one go on into the night.
+ if(over<0&&(still_>18||clock>150)){const int s=standing(0)<standing(1)?0:1;for(auto& f:fighters)if(f.side==s&&standing_(f)&&!f.outside&&f.post!=Post::away){f.post=Post::flee;f.quiet=0;f.wayTime=0;f.foe=-1;f.id=0;}still_=0;}
  if(over<0)for(int s=0;s<2;++s){
   bool any=false,other=false;
   for(const auto& f:fighters)if(standing_(f)&&!f.outside)(f.side==s?any:other)=true;
@@ -68,9 +71,12 @@ void Front::choose(int i){
  for(int j=0;j<int(fighters.size());++j){
   const auto& o=fighters[j];if(o.side==f.side||o.hp<=0||o.post==Post::gone||o.post==Post::flee)continue;
   double d=(o.pos-f.pos).length();
+  // Whoever fights in the arena is dealt with there; from here it can only be
+  // surrounded. Nobody waits beside it while somebody else is free.
+  if(o.outside||o.post==Post::away)d+=40;
   const int on=crowd_[j]-(f.foe==j);
   // Straight ahead before across, and somebody free before somebody pressed.
-  d+=std::abs((o.pos-f.pos).dot({axis_.z,-axis_.x}))*.5+(on>1?7+on:on*2.6);if(f.foe==j)d-=2.2;if(o.stage>=3)d+=1.5;
+  d+=std::abs((o.pos-f.pos).dot({axis_.z,-axis_.x}))*.5+(on>1?7+on:on*2.6);if(f.foe==j)d-=2.2;if(o.stage>=3)d+=1.5;if(f.shun==j)d+=25;
   if(d<least){least=d;best=j;}
  }
  if(best!=f.foe){if(f.foe>=0&&f.foe<int(crowd_.size()))--crowd_[f.foe];if(best>=0)++crowd_[best];f.foe=best;f.wait=std::max(f.wait,.25+.5*roll());}
@@ -82,12 +88,17 @@ void Front::move(int i){
  Vec want;double look=f.yaw,quick=1;
  if(f.post==Post::rest){look=f.yaw;}
  else if(f.post==Post::flee){
-  Vec out=f.home-centre_;out=(out.length()>.1?out.unit():axis_)*44+centre_-f.pos;want=out.unit()*(f.speed*1.9);look=heading(want);quick=1.1;
-  if((f.pos-centre_).length()>38)f.post=Post::gone;
+  Vec out=f.home-centre_;out=(out.length()>.1?out.unit():axis_)*44+centre_-f.pos;
+  // Round what is in the way like anybody else, and after a while just away.
+  f.quiet+=dt;f.wayTime-=dt;if(f.wayTime<=0||(f.way-f.pos).length()<.4){const Vec to=ground.inside(f.pos+out.unit()*11);if(!ground.route(f.pos,to,f.build.size>=large?1.1:1.5,f.way))f.way=to;f.wayTime=.6+.03*(i%9);}
+  if((f.way-f.pos).length()>.1)out=f.way-f.pos;
+  want=out.unit()*(f.speed*1.9);look=heading(want);quick=1.1;
+  // Out of the fight at the edge of the known ground, never beyond it.
+  if(f.quiet>9||(f.pos-centre_).length()>38||!ground.covers(f.pos+want.unit()*1.5))f.post=Post::gone;
  }else if(f.foe>=0){
   const auto& o=fighters[f.foe];const Vec v=o.pos-f.pos;const double d=v.length();
   // With enough on that one already, stand off as the second line and wait.
-  const bool spare=crowd_[f.foe]>2&&far(f)<3&&d>2.2;
+  const bool aside=o.outside||o.post==Post::away,spare=(aside||crowd_[f.foe]>2)&&far(f)<3&&(aside||d>2.2);
   const double hold=spare?4.6+.5*(i%3):std::max(f.radius+o.radius+.35,far(f)*(f.kit.empty()?1:f.kit[0].far>3?.8:.84));
   // Two lines first walk towards each other; whoever is close enough runs in.
   const bool charge=d<13||f.beat<0;
@@ -98,7 +109,7 @@ void Front::move(int i){
    if(!charge)to=f.pos+axis_*(f.side?-6:6); // keeps its place in the line
    if(ground.covers(f.pos)&&(to-f.pos).length()>.8){
     f.wayTime-=dt;
-    if(f.wayTime<=0||(f.way-f.pos).length()<.4){if(!ground.covers(to)||!ground.route(f.pos,to,f.build.size>=large?1.1:1.5,f.way))f.way=to;f.wayTime=.5+.03*(i%9);}
+    if(f.wayTime<=0||(f.way-f.pos).length()<.4){if(!ground.covers(to)||!ground.route(f.pos,to,f.build.size>=large?1.1:1.5,f.way)){f.way=to;f.shun=f.foe;f.think=0;}f.wayTime=.5+.03*(i%9);}
     if((f.way-f.pos).length()>.1)to=f.way;
    }
    const Vec go=to-f.pos;want=go.unit()*std::min(f.speed*run*std::clamp(1-.6*ground.grade(f.pos,go),.5,1.12),std::sqrt(9*std::max(.05,(d-hold))));
@@ -160,7 +171,8 @@ void Front::land(int i){
  if(stage>=3){
   o.age=.04;++o.flung;o.strain=0;
   if(o.build.size>=large){o.fling=away*1.6;o.climb=0;}
-  else{const double k=o.build.size==small?1.2:1;o.fling=away*((4.6+3.4*share)*k);o.climb=(3.4+2.2*share)*k;o.lift=std::max(o.lift,.02);}
+  else if(m.blast==2||o.build.size==small){const double k=o.build.size==small?1.25:1;o.fling=away*((3.2+2.2*share)*k);o.climb=(2.4+1.4*share)*k;o.lift=std::max(o.lift,.02);}
+  else{o.fling=away*(2.3+1.6*share);o.climb=0;}
  }
 }
 void Front::exchange(int i){
@@ -199,7 +211,8 @@ void Front::body(int i){
  else{f.age+=dt;if(f.age>=r.duration){f.stage=0;f.fling={};f.yaw=heading(f.face);}}
 }
 void Front::step(){
- const double dt=tuning->dt;clock+=dt;
+ const double dt=tuning->dt;clock+=dt;still_+=dt;
+ for(const auto& f:fighters)if(f.hp>0&&!f.outside&&(f.stage||f.id)){still_=0;break;}
  if((survey_-=dt)<=0||crowd_.size()!=fighters.size()){survey_=.5;survey();}
  for(int i=0;i<int(fighters.size());++i){
   auto& f=fighters[i];if(f.outside||f.post==Post::away||f.post==Post::gone)continue;
@@ -224,17 +237,19 @@ void Front::step(){
     }
    }
   }
-  // Closed ground stops a body or lets it slide along; a drop is taken.
-  if(ground.covers(f.pos)){
-   const int a=ground.cellAt(from),b=ground.cellAt(f.pos);
-   if(a>=0&&a!=b&&ground.open[a]&&!ground.open[b]){
-    const Vec x{f.pos.x,from.z},z{from.x,f.pos.z};const int cx=ground.cellAt(x),cz=ground.cellAt(z);
-    if(cx>=0&&ground.open[cx])f.pos=x;else if(cz>=0&&ground.open[cz])f.pos=z;else f.pos=from;
+  // Closed ground, a cliff and the edge of what is known stop a body or let it
+  // slide along; a drop is taken, a ledge only as high as it can pull up.
+  if(!ground.covers(from))f.pos=ground.inside(f.pos);
+  else{
+   const double manage=f.stage||f.lift>0?.3:f.build.size>=huge?.3:f.build.size>=large?1.1:1.5;
+   if(!ground.passes(from,f.pos,manage)){
+    const Vec x{f.pos.x,from.z},z{from.x,f.pos.z};
+    if(ground.passes(from,x,manage))f.pos=x;else if(ground.passes(from,z,manage))f.pos=z;else f.pos=from;
     f.fling=f.fling*.5;f.wayTime=0;
    }
-   const double floor=ground.height(f.pos),rise=floor-f.y;
-   f.y+=rise*(1-std::exp(-(std::abs(rise)>.45?9:22)*dt));
   }
+  const double floor=ground.height(f.pos),rise=floor-f.y;
+  f.y+=rise*(1-std::exp(-(std::abs(rise)>.45?9:22)*dt));
  }
 }
 std::vector<int> Front::stirred(int self,double near,double range)const{
@@ -243,20 +258,25 @@ std::vector<int> Front::stirred(int self,double near,double range)const{
  for(int i=0;i<int(fighters.size());++i){
   const auto& f=fighters[i];if(i==self||f.outside||f.hp<=0||f.post==Post::gone)continue;
   const Vec v=f.pos-p.pos;const double d=v.length();
+  // One's own only while there is somebody to fight: the battle leads the rest on.
+  if(f.side==p.side){bool met=false;for(const auto& o:fighters)met|=o.side!=f.side&&!o.outside&&o.hp>0&&o.post!=Post::gone&&o.post!=Post::flee&&(o.pos-f.pos).length()<7;if(!met)continue;}
   // Close by, or in the line of a far weapon.
   if(d<near)take(i,d);
   else if(f.side!=p.side&&d<range&&v.dot(p.face)>.9*d)take(i,near+d);
  }
- // Whoever an awake body is fighting has to be awake as well.
+ // Whoever an awake body is fighting has to be awake as well, as long as the
+ // player is anywhere near: beyond that the battle goes on by itself.
  for(int i=0;i<int(fighters.size());++i){
-  const auto& f=fighters[i];if(f.post!=Post::away||f.outside)continue;
-  for(int j=0;j<int(fighters.size());++j){const auto& o=fighters[j];if(o.side!=f.side&&!o.outside&&o.hp>0&&o.post!=Post::gone&&o.post!=Post::flee&&(o.pos-f.pos).length()<(o.foe==i?4.5:2.6))take(j,near+(o.pos-f.pos).length()*.5+(o.pos-p.pos).length()*.3);}
+  const auto& f=fighters[i];if(f.post!=Post::away||f.outside||f.hp<=0||(f.pos-p.pos).length()>near+2)continue;
+  int one=-1;double least=4.5;
+  for(int j=0;j<int(fighters.size());++j){const auto& o=fighters[j];if(o.side==f.side||o.outside||o.hp<=0||o.post==Post::gone||o.post==Post::flee)continue;const double d=(o.pos-f.pos).length();if(d<least){least=d;one=j;}}
+  if(one>=0)take(one,near+least*.5+(fighters[one].pos-p.pos).length()*.3);
  }
  std::sort(found.begin(),found.end());std::vector<int> out;for(auto& q:found)out.push_back(q.second);return out;
 }
 namespace {
 template<class V> void fields(V& f,Fighter& s){
- for(int* v:{&s.side,&s.grade,&s.build.size,&s.foe,&s.id,&s.verdict,&s.stage,&s.side_,&s.flung,&s.foot,&s.hits})f(*v);
+ for(int* v:{&s.shun,&s.side,&s.grade,&s.build.size,&s.foe,&s.id,&s.verdict,&s.stage,&s.side_,&s.flung,&s.foot,&s.hits})f(*v);
  int post=int(s.post);f(post);s.post=Post(std::clamp(post,0,5));f(s.outside);f(s.released);
  for(Vec* v:{&s.pos,&s.face,&s.home,&s.stride.vel,&s.stride.pull,&s.away,&s.fling,&s.slip,&s.way})sb::action::fields(f,*v);
  for(double* v:{&s.power,&s.speed,&s.radius,&s.poise,&s.evade,&s.courage,&s.build.brace,&s.y,&s.yaw,&s.turning,&s.hp,&s.hpMax,&s.t,&s.tell,&s.blow,&s.flight,&s.age,&s.lift,&s.climb,&s.strain,&s.calm,&s.hold,&s.dodge,&s.wait,&s.think,&s.beat,&s.sway,&s.edge,&s.odds,&s.dread,&s.quiet,&s.wayTime})f(*v);
@@ -264,7 +284,7 @@ template<class V> void fields(V& f,Fighter& s){
 }
 }
 template<class V> void Front::visit(V& f){
- f(dice_);f(clock);f(survey_);f(over);sb::action::fields(f,centre_);sb::action::fields(f,axis_);
+ f(dice_);f(clock);f(survey_);f(still_);f(over);sb::action::fields(f,centre_);sb::action::fields(f,axis_);
  f.list(crowd_);for(auto& n:crowd_)f(n);
  f.list(fighters);for(auto& s:fighters)fields(f,s);
 }
@@ -274,7 +294,7 @@ bool Front::load(const std::vector<double>& data){
  if(!r.good||r.at!=data.size()||!next.dice_)return false;
  const int n=int(next.fighters.size()),m=int(moves->size());
  for(const auto& f:next.fighters){
-  if(f.foe<-1||f.foe>=n||f.id<0||f.id>=m||f.stage<0||f.stage>4||!(f.hpMax>0)||f.hp<0||f.hp>f.hpMax||f.side<0||f.side>1||f.build.size<0||f.build.size>3)return false;
+  if(f.shun<-1||f.shun>=n||f.foe<-1||f.foe>=n||f.id<0||f.id>=m||f.stage<0||f.stage>4||!(f.hpMax>0)||f.hp<0||f.hp>f.hpMax||f.side<0||f.side>1||f.build.size<0||f.build.size>3)return false;
   for(const auto& k:f.kit)if(k.move<=0||k.move>=m)return false;
  }
  *this=std::move(next);return true;

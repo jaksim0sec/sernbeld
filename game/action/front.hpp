@@ -27,6 +27,7 @@ struct Fighter {
  Vec pos,face{0,1},home;
  Stride stride;
  double y=0,yaw=0,turning=0,hp=1,hpMax=1;
+ int shun=-1; // no way led to this one
  int foe=-1,id=0,verdict=0,stage=0,side_=0,flung=0,foot=0,hits=0;
  bool released=false;
  double t=0,tell=1,blow=0,flight=0,age=0,lift=0,climb=0,strain=0,calm=0,hold=0,dodge=0,wait=0,think=0,beat=0,sway=1,edge=0,odds=0,dread=0,quiet=0;
@@ -57,7 +58,7 @@ public:
 private:
  Vec centre_,axis_{0,1};
  std::uint32_t dice_=2463534242u;
- double survey_=0;
+ double survey_=0,still_=0; // time since anybody was struck
  std::vector<int> crowd_; // how many press each fighter
  double roll();
  void survey();

@@ -6,7 +6,7 @@ import {createSurvey} from './ground.mjs';
 import {bakeKind,createCrowd,playhead} from './crowd.mjs';
 import {byKey,skills} from './session.mjs';
 // Awake at once; real bodies drawn at once; how near counts as near.
-const AWAKE=8,CLOSE=9,REAL=10,NEAR=6.5,CALM=1.6;
+const AWAKE=8,CLOSE=9,REAL=10,NEAR=6.5,CALM=.8;
 const names=['x','y','z','fx','fz','vx','vz','id','time','stage','age','awayX','awayZ','side','lift','hp','hpMax','dodge','flung','hold'];
 export function createWar({T,scene,host,d,cmd,camera,openFoe,closeFoe,place,drawFoe,makeView,foes,audio,impacts,flourish,notify,player,arm=async()=>{},disarm=()=>{}}){
  let war=null,busy=false;const spare={...host,floor:()=>0,water:()=>null,contacts:()=>Array(34).fill(0),poseAction:()=>null};
@@ -40,8 +40,8 @@ export function createWar({T,scene,host,d,cmd,camera,openFoe,closeFoe,place,draw
   try{
    const at=site(p,aim);if(!at){notify('여기는 전장을 펼치기에 좁아');return false;}
    notify('전장을 준비하는 중…');
-   const survey=createSurvey(host,{x:at.x,y:at.y,z:at.z,half:31,cell:1});
-   while(!survey.read(160))await new Promise(r=>setTimeout(r));
+   const survey=createSurvey(host,{x:at.x,y:at.y,z:at.z,half:42,cell:1});
+   while(!survey.read(320))await new Promise(r=>setTimeout(r));
    const index=d.claim(survey);if(index<0)throw Error('No ground');
    const flank=Math.atan2(p[0]-at.x,p[2]-at.z),ax=Math.cos(flank),az=-Math.sin(flank),b=d.battle;
    if(!b.open({seed,x:at.x,z:at.z,ax,az,ground:index}))throw Error('Invalid field');
@@ -51,7 +51,7 @@ export function createWar({T,scene,host,d,cmd,camera,openFoe,closeFoe,place,draw
     for(const [spec,n] of s.troops)for(let q=0;q<n;q++,k++){
      const across=((k%wide)-(wide-1)/2)*2+((k*37)%10-4.5)*.07,deep=14+Math.floor(k/wide)*2.3+((k*53)%10)*.08;
      const i=b.add(side,at.x+ax*sign*deep-az*across,at.z+az*sign*deep+ax*across,spec);b.face(i,-ax*sign,-az*sign);
-     units[i]={spec,key:spec.id,side,memory:{air:0,beat:((i*61)%40)/10,step:0,dt:0},row:0,last:0,mix:0,fade:1,calm:0};
+     units[i]={spec,key:spec.id,side,memory:{air:0,beat:((i*61)%40)/10,step:0,dt:0},ground:null,row:0,last:0,mix:0,fade:1,calm:0};
      needs.set(spec.id,spec);
     }
    }
@@ -77,14 +77,19 @@ export function createWar({T,scene,host,d,cmd,camera,openFoe,closeFoe,place,draw
   const r=war.rows[i],u=war.units[i];let f=war.pool.find(f=>f.unit===i);
   if(!f){f=free(u.key)??war.pool.filter(f=>f.key===u.key&&f.seat===undefined).sort((a,b)=>distance(b.unit)-distance(a.unit))[0];if(!f)return false;take(f,i);}
   f.ally=!u.side;f.group=war.groups[u.side];f.war=true;f.id='war:'+i;f.down=0;
-  try{place(f,r.x,r.y,r.z,r.fx,r.fz);}catch{f.seat=undefined;return false;}
-  cmd('wounded',f.seat,Math.max(1,r.hp));d.resume(f.seat,r);d.battle.away(i);u.calm=0;return true;
+  // On the ground, never inside it: a body that starts below the surface falls
+  // through the world.
+  const y=host.floor(r.x,r.z,Math.max(r.y,u.ground?.to??r.y)+1.2)??host.floor(r.x,r.z,400)??r.y;
+  try{place(f,r.x,y,r.z,r.fx,r.fz);}catch{f.seat=undefined;return false;}
+  cmd('wounded',f.seat,Math.max(1,r.hp));d.resume(f.seat,r);d.battle.away(i);u.calm=u.idle=0;return true;
  }
  function sleep(f){
   const s=d.state(f.seat),i=f.unit;d.battle.mirror(i,{...s,id:0,stage:s.hp<=0?4:0});
   d.battle.back(i,{vx:f.vx,vz:f.vz,strain:s.strain,age:s.hp<=0?s.age:0});
   cmd('dismiss',f.seat);foes.delete(f.id);f.seat=undefined;f.war=false;
  }
+ // Beside the player, or only on the other side of a wall?
+ const open=i=>{const r=war.rows[i],a=player(),dx=r.x-a.x,dy=r.y-a.y,dz=r.z-a.z,n=Math.hypot(dx,dy,dz);return n<.4||host.ray({x:a.x,y:a.y+1,z:a.z},{x:dx/n,y:dy/n,z:dz/n},n)>n*.95;};
  const distance=i=>i<0?1e9:Math.hypot(war.rows[i].x-player().x,war.rows[i].z-player().z);
  function step(){
   if(!war)return;
@@ -96,11 +101,13 @@ export function createWar({T,scene,host,d,cmd,camera,openFoe,closeFoe,place,draw
    const reach=a.weapon===3||a.weapon===4?15:0,near=a.hp>0?NEAR:0,list=b.stirred(war.self,near,reach).filter(i=>i!==war.self).slice(0,AWAKE),on=new Set(list);
    for(const f of [...war.pool]){
     if(f.seat===undefined)continue;const s=d.state(f.seat),u=war.units[f.unit];
-    u.calm=on.has(f.unit)?0:u.calm+.1;
-    if(s.hp<=0?s.age>=1.45:u.calm>CALM&&!s.stage&&!s.id&&!s.dodge&&!s.lift&&f.footed!==false)sleep(f);
+    u.calm=on.has(f.unit)&&s.foe>=0?0:u.calm+.1;
+    // Nothing has come of it: the battle finds it somebody else.
+    u.idle=s.id||s.stage||s.shield>0||distance(f.unit)<3&&open(f.unit)?0:(u.idle??0)+.1;const vain=u.idle>5;if(vain)u.rest=war.age+12;
+    if(s.hp<=0?s.age>=1.45:(vain||u.calm>CALM)&&!s.stage&&!s.id&&!s.dodge&&!s.lift&&f.footed!==false)sleep(f);
    }
    let awake=war.pool.filter(f=>f.seat!==undefined).length;
-   for(const i of list)if(awake<AWAKE&&POSTS[war.rows[i].post]!=='away'&&war.rows[i].hp>0&&!war.rows[i].lift&&wake(i))awake++;
+   for(const i of list)if(awake<AWAKE&&POSTS[war.rows[i].post]!=='away'&&war.rows[i].hp>0&&!war.rows[i].lift&&!(war.units[i].rest>war.age)&&wake(i))awake++;
   }
   let heard=0;
   for(const h of b.blows()){
@@ -113,6 +120,18 @@ export function createWar({T,scene,host,d,cmd,camera,openFoe,closeFoe,place,draw
   // Out of sight it goes on by itself; the news of it still arrives.
   if(war.ended>9)end();
  }
+ // The battle knows the ground by the metre. What is drawn stands on the real
+ // one, asked again only after a step.
+ function level(r,u,dt){
+  const g=u.ground??={x:Infinity,z:0,to:r.y,y:null,sx:0,sz:0};
+  if(Math.abs(r.x-g.x)+Math.abs(r.z-g.z)>.1){
+   g.x=r.x;g.z=r.z;g.to=host.floor(r.x,r.z,r.y+1)??r.y;
+   const h=(x,z)=>{const v=d.standing(r.x+x,r.z+z);return v>-1e8?v:r.y;};
+   g.sx=Math.max(-.8,Math.min(.8,(h(.5,0)-h(-.5,0))));g.sz=Math.max(-.8,Math.min(.8,(h(0,.5)-h(0,-.5))));
+  }
+  g.y=g.y===null||Math.abs(g.to-g.y)>2.5?g.to:g.y+(g.to-g.y)*(1-Math.exp(-(g.to>g.y?26:18)*dt));return g;
+ }
+ const EDGE=33;
  function render(p,dt){
   if(!war)return;
   const rows=war.rows,eye=camera.position,ahead=camera.getWorldDirection(sight);war.beat=(war.beat??0)+1;
@@ -126,13 +145,16 @@ export function createWar({T,scene,host,d,cmd,camera,openFoe,closeFoe,place,draw
   for(const [far,i] of near){
    const r=rows[i],u=war.units[i],f=real.get(i);
    // The fallen fade away after a while.
-   u.fade=r.hp<=0?Math.max(0,1-Math.max(0,r.quiet-7)/1.2):1;
+   // Whoever runs is lost from sight before the field ends.
+   u.fade=r.hp<=0?Math.max(0,1-Math.max(0,r.quiet-7)/1.2):POSTS[r.post]==='flee'?Math.max(0,Math.min(1,1-(Math.hypot(r.x-war.at.x,r.z-war.at.z)-EDGE)/4.5,(9-r.quiet)/1.5)):1;
+   const g=f?.seat===undefined?level(r,u,dt):null;
    if(f){
     if(f.seat===undefined){
      if(u.fade<=0){drop(f);continue;}
      const s={side:0,remaining:r.id?1:0,paid:0,nature:0,target:r.foe,mode:r.id?4:r.stage?6:r.hp<=0?7:2,team:u.side,stun:0,surge:0,act:0,tempo:0,answer:0,size:f.frame.size};for(const k of names)s[k]=r[k];
+     s.y=g.y;
      const q=rows[r.foe]??r;Object.assign(s,{tx:q.x,ty:q.y,tz:q.z,vy:r.climb});if(r.stage>=3){s.vx=r.flingX;s.vz=r.flingZ;}
-     f.preview.actor.group.visible=true;f.x=r.x;f.y=r.y;f.z=r.z;
+     f.preview.actor.group.visible=true;f.x=r.x;f.y=g.y;f.z=r.z;
      // A little further off every other frame is enough.
      f.owed=(f.owed??0)+dt;if(far<6||(war.beat+i)%2){drawFoe(f,p,f.owed,s);f.owed=0;}f.dissolve.set(u.fade);
     }
@@ -143,7 +165,7 @@ export function createWar({T,scene,host,d,cmd,camera,openFoe,closeFoe,place,draw
    const {clip,row}=playhead(c.kind.clips,{...r,size:c.kind.size??0},m);
    if(clip!==u.clip){u.last=u.row;u.mix=u.clip?1:0;u.clip=clip;}
    u.row=row;u.mix=Math.max(0,u.mix-dt/.16);
-   c.add(far,r.x,r.y+(r.stage>=3?0:r.lift),r.z,r.stage>=3||r.hp<=0?Math.atan2(-r.awayX,-r.awayZ):Math.atan2(r.fx,r.fz),row,u.last,u.mix,u.fade);
+   c.add(far,r.x,g.y+(r.stage>=3?0:r.lift),r.z,r.stage>=3||r.hp<=0?Math.atan2(-r.awayX,-r.awayZ):Math.atan2(r.fx,r.fz),row,u.last,u.mix,u.fade,g.sx,g.sz);
   }
   for(const c of war.crowds.values())c.end();
  }

@@ -19,6 +19,10 @@ struct Field {
  Pass link(int from,int side)const; // sides 0 +x, 1 -x, 2 +z, 3 -z
  // Straight line on foot, without a ledge or anything closed on it.
  bool clear(Vec from,Vec to)const;
+ // One small step: may a body that pulls itself up this far take it?
+ bool passes(Vec from,Vec to,double mantle)const;
+ // The nearest point that is still known.
+ Vec inside(Vec)const;
  // Next point towards a goal for a body that manages this ledge: the goal
  // itself in the open, a corner on the way round, or the far side of a ledge.
  // False when there is no way at all.

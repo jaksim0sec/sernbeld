@@ -10,6 +10,12 @@
 //   poise     heaviest reaction it shrugs off (0 none, 1 light, 2 heavy, 3 launch)
 //   rank      others hold their attacks while a higher rank acts
 //   ordered   cycle the patterns in order instead of choosing by situation
+//   guard     chance (0-1) to put its weapon in the way of a swing it sees; it
+//             grows while it is being struck. Explosions go through, and
+//             nobody guards its back
+//   stance    how much its guard takes before it is torn open (1: a whole string)
+//   riposte   chance to strike back right after a caught blow
+//   nerve     light blows in a row before it breaks away with a dodge, 0 never
 // patterns  what it can do; each is a string of attacks thrown in one turn
 //   near/far  usable distance          health    [low, high] share, low excluded
 //   weight    preference               rest      seconds before it may repeat
@@ -23,14 +29,14 @@ export const wits=Object.freeze({
  // Fights on without reading the opponent.
  mindless:{},
  // Sees big techniques coming about half the time and minds its own life.
- soldier:{reaction:.26,evade:.45,threat:20,courage:.2,regroup:1.6},
+ soldier:{reaction:.26,evade:.45,threat:20,courage:.2,regroup:1.2,guard:.5,stance:1,riposte:.45,nerve:4},
  // Keeps away and leaves early.
- caster:{reaction:.22,evade:.6,threat:14,courage:.28,regroup:2.4,kite:3},
+ caster:{reaction:.22,evade:.6,threat:14,courage:.28,regroup:1.6,kite:3,nerve:2},
  // Trained and composed: never runs.
- veteran:{reaction:.18,evade:.7,threat:12,regroup:.8},
+ veteran:{reaction:.18,evade:.7,threat:12,regroup:.8,guard:.78,stance:1.5,riposte:.5,nerve:3},
  boss:{reaction:.3,evade:0,poise:2,rank:2}
 });
-export const defaultWits=Object.freeze({reaction:.3,evade:0,threat:12,courage:0,regroup:0,kite:0,poise:0,rank:0,ordered:false});
+export const defaultWits=Object.freeze({reaction:.3,evade:0,threat:12,courage:0,regroup:0,kite:0,poise:0,rank:0,ordered:false,guard:0,stance:1,riposte:0,nerve:0});
 const pattern=Object.freeze({near:0,far:1.6,health:[0,1],weight:1,rest:0,cost:1,once:false});
 const step=Object.freeze({mana:0,tell:1,gap:.18,turn:true});
 export function behaviour({wits:own='mindless',patterns}){

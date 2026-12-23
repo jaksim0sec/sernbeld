@@ -44,6 +44,18 @@ bool Field::clear(Vec a,Vec b)const{
  }
  return true;
 }
+Vec Field::inside(Vec p)const{const double m=cell*.05;return {std::clamp(p.x,x0+m,x0+nx*cell-m),std::clamp(p.z,z0+m,z0+nz*cell-m)};}
+bool Field::passes(Vec a,Vec b,double mantle)const{
+ const int from=cellAt(a),to=cellAt(b);if(from==to)return true;if(to<0)return false;
+ // Out of a closed cell anywhere that is not closed as well.
+ if(from<0||!open[from])return from<0||open[to];
+ if(!open[to])return false;
+ auto step=[&](int i,int side){const Pass l=link(i,side);const int j=i+dx[side]+dz[side]*nx;return l==Pass::walk||(l==Pass::ledge&&top[j]-top[i]<=mantle);};
+ const int x=to%nx-from%nx,z=to/nx-from/nx;if(std::abs(x)>1||std::abs(z)>1)return clear(a,b);
+ const int sx=x>0?0:1,sz=z>0?2:3;
+ if(!z)return step(from,sx);if(!x)return step(from,sz);
+ return (step(from,sx)&&step(from+x,sz))||(step(from,sz)&&step(from+z*nx,sx));
+}
 bool Field::route(Vec a,Vec b,double mantle,Vec& next)const{
  next=b;if(clear(a,b))return true;
  int start=cellAt(a),goal=cellAt(b);if(start<0||goal<0)return false;

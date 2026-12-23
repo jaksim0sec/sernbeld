@@ -50,6 +50,7 @@ jobs:
         run: |
           node platform/web/pack.mjs --product-only
           cp "$SITE/game.html" "$SITE/index.html"
+          node platform/web/finish-site.mjs "$SITE"
           printf '{"commit":"%s"}\n' "$GITHUB_SHA" > "$SITE/version.json"
       - name: Open it once under the project subpath
         run: |

@@ -40,6 +40,7 @@ API void deliver(int id,int multiple,int targeted,double speed,double speedMana,
  m.delay=delay;m.cue=cue;m.forward=forward;m.forwardMana=forwardMana;m.stop=stop;
 }
 API void flow(int id,double cancel,int lift,double pop){auto& m=arena.moves.at(std::size_t(id));m.cancel=cancel;m.lift=lift;m.pop=pop;}
+API void blast(int id,int kind){arena.moves.at(std::size_t(id)).blast=std::clamp(kind,0,2);}
 // kind: 0 next blow of the string, 1 answer after a perfect dodge, 2 running, 3 diving.
 API int style(int weapon,int kind,int id,double power,double rate,int lift,double pop,double push){
  if(weapon<0||weapon>15||id<=0||id>=int(arena.moves.size())||power<=0||rate<.5||rate>3||lift<0||pop<0||push<0)return 0;
@@ -113,6 +114,10 @@ API void seed(unsigned value){arena.seed(value);}
 API void wits(int i,double reaction,double evade,double threat,double courage,double regroup,double kite,int poise,int rank,int ordered){
  at(i).brain.wits={reaction,evade,threat,courage,regroup,kite,poise,rank,human,0,ordered!=0};
 }
+API void defence(int i,double guard,double stance,double riposte,int nerve){
+ auto& w=at(i).brain.wits;w.guard=std::clamp(guard,0.,1.);w.stance=std::clamp(stance,.1,20.);w.riposte=std::clamp(riposte,0.,1.);w.nerve=std::max(0,nerve);
+}
+API void leash(int g,double metres){arena.groups.at(std::size_t(g)).leash=std::clamp(metres,0.,200.);}
 API int pattern(int i,double near,double far,double low,double high,double weight,double rest,int cost,int once){
  auto& b=at(i).brain;
  if(!b.on||b.patterns.size()>=24||near<0||far<=near||low<0||high<=low||weight<=0||rest<0||cost<1)return -1;
@@ -191,7 +196,7 @@ API int loadEnd(){return arena.load(incoming);}
 API double value(int i,int field){
  const auto& s=at(i);
  const double row[]={s.pos.x,s.pos.z,s.face.x,s.face.z,s.hp,s.mp,s.sp,double(s.cursor),double(s.id),s.t,double(s.stage),double(s.side),s.age,double(s.hits),double(s.releases),s.dodge,s.damage,double(s.nature),double(s.paid),s.aim.x,s.aim.z,s.delay,double(s.remaining),double(s.weapon),s.buffer,s.away.x,s.away.z,s.stun,
-  s.y,s.hpMax,double(s.team),double(s.target),double(s.present),s.radius,s.brain.on?double(s.brain.mode):-1.,s.mpMax,s.aimY,s.hold,s.momentum,s.bind,s.flow,s.wear,double(s.brain.foe),double(s.brain.combo),s.lift,double(s.act),double(s.link),s.surge,s.lull,s.answer,double(s.tempo),s.gather,double(s.juggle),s.rate,s.linger,double(s.flung),s.fling.x,s.climb,s.fling.z,double(s.brain.wits.size),s.brain.wits.brace,s.strain};
+  s.y,s.hpMax,double(s.team),double(s.target),double(s.present),s.radius,s.brain.on?double(s.brain.mode):-1.,s.mpMax,s.aimY,s.hold,s.momentum,s.bind,s.flow,s.wear,double(s.brain.foe),double(s.brain.combo),s.lift,double(s.act),double(s.link),s.surge,s.lull,s.answer,double(s.tempo),s.gather,double(s.juggle),s.rate,s.linger,double(s.flung),s.fling.x,s.climb,s.fling.z,double(s.brain.wits.size),s.brain.wits.brace,s.strain,s.shield,s.jolt,s.stance,s.open,s.armour};
  return row[field];
 }
 // The battle of many (action/front.hpp) beside the arena, on its rules.

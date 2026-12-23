@@ -67,14 +67,16 @@ function merge(T,actor,CELL){
  return {...out,index};
 }
 const VERTEX=`precision highp sampler2D;
- attribute vec3 aTint;attribute vec2 aBone,aWeight;attribute vec4 iAt,iPlay;
+ attribute vec3 aTint;attribute vec2 aBone,aWeight;attribute vec4 iAt,iPlay;attribute vec2 iSlope;
  uniform sampler2D uPoses;varying vec3 vColor,vN;varying float vFade;
  mat4 row(float r,float b){int x=int(b)*3,y=int(r);vec4 p=texelFetch(uPoses,ivec2(x,y),0),q=texelFetch(uPoses,ivec2(x+1,y),0),s=texelFetch(uPoses,ivec2(x+2,y),0);return transpose(mat4(p,q,s,vec4(0.,0.,0.,1.)));}
  mat4 pose(float b){mat4 a=row(iPlay.x,b);return iPlay.z>.01?a*(1.-iPlay.z)+row(iPlay.y,b)*iPlay.z:a;}
  void main(){
   mat4 skin=pose(aBone.x)*aWeight.x;if(aWeight.y>.01)skin+=pose(aBone.y)*aWeight.y;
   vec3 p=(skin*vec4(position,1.)).xyz,n=mat3(skin)*normal;float c=cos(iAt.w),s=sin(iAt.w);
-  p=vec3(p.x*c+p.z*s,p.y,p.z*c-p.x*s)+iAt.xyz;vN=vec3(n.x*c+n.z*s,n.y,n.z*c-n.x*s);
+  p=vec3(p.x*c+p.z*s,p.y,p.z*c-p.x*s);
+  // Feet and whoever lies there follow the slope; the head stays above them.
+  p.y+=clamp(dot(p.xz,iSlope),-.4,.4)*(1.-smoothstep(.15,.95,p.y));p+=iAt.xyz;vN=vec3(n.x*c+n.z*s,n.y,n.z*c-n.x*s);
   vColor=aTint;vFade=iPlay.w;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
  }`;
 const FRAGMENT=`varying vec3 vColor,vN;varying float vFade;uniform vec3 uCharacterLight;uniform float uCharacterTone;
@@ -122,13 +124,15 @@ export async function bakeKind(T,{preview,view,weapon,size,moves}){
  }
  {
   // Thrown, or toppling: down, lying, and up again.
-  for(let k=0;k<16;k++)act({});const list=[],big=size>=2;let age=.04,lift=big?0:.02,climb=big?0:4.2,z=0;
+  for(const [name,big] of size>=2?[['topple',true]]:[['topple',true],['fly',false]]){
+  for(let k=0;k<24;k++)act({});const list=[];let age=.04,lift=big?0:.02,climb=big?0:3.2;
   for(let t=0;t<3.7;t+=1/60){
    if(lift>0||climb>0){climb-=18/60;lift=Math.max(0,lift+climb/60);if(lift<=0){lift=climb=0;age=Math.max(age,.55);}age=Math.min(age+1/60,.36);if(!lift)age=.55;}else age+=1/60;
    if(age>=3.25)break;
-   act({stage:3,age,flung:1,lift,vy:climb,vz:lift>0?-3:0});if(Math.round(t*60)%2===0)list.push(shot());
+   act({stage:3,age,flung:1,lift,vy:climb,vz:lift>0?-3:big&&t<.2?-1.8:0});if(Math.round(t*60)%2===0)list.push(shot());
   }
-  keep('fall',list,false);clips.fall.land=big?.85:.467;await next();
+  keep(name,list,false);clips[name].land=big?.85:.356;await next();
+  }
  }
  const h=rows.length,w=bones.length*3,data=new Uint16Array(w*h*4);
  rows.forEach((r,y)=>{for(let k=0;k<r.length;k++)data[y*w*4+k]=T.DataUtils.toHalfFloat(r[k]);});
@@ -146,20 +150,25 @@ export function createCrowd(T,scene,kind,most=128){
  const levels=kind.geometries.map(source=>{
   const g=source.clone(),at=new T.InstancedBufferAttribute(new Float32Array(most*4),4),play=new T.InstancedBufferAttribute(new Float32Array(most*4),4);
   for(const a of [at,play])a.setUsage(T.DynamicDrawUsage);
-  g.setAttribute('iAt',at);g.setAttribute('iPlay',play);g.instanceCount=0;
-  const mesh=new T.Mesh(g,material);mesh.name='battle-crowd';mesh.frustumCulled=false;scene.add(mesh);return {g,at,play,mesh,n:0};
+  g.setAttribute('iAt',at);g.setAttribute('iPlay',play);const slope=new T.InstancedBufferAttribute(new Float32Array(most*2),2).setUsage(T.DynamicDrawUsage);g.setAttribute('iSlope',slope);g.instanceCount=0;
+  const mesh=new T.Mesh(g,material);mesh.name='battle-crowd';mesh.frustumCulled=false;scene.add(mesh);return {g,at,play,slope,mesh,n:0};
  });
  return {kind,begin(){for(const l of levels)l.n=0;},
-  add(far,x,y,z,yaw,a,b,mix,fade){const l=levels[far>FAR?1:0];if(l.n>=most)return;l.at.setXYZW(l.n,x,y,z,yaw);l.play.setXYZW(l.n++,a,b,mix,fade);},
-  end(){for(const l of levels){l.g.instanceCount=l.n;l.mesh.visible=l.n>0;if(l.n)l.at.needsUpdate=l.play.needsUpdate=true;}},
+  add(far,x,y,z,yaw,a,b,mix,fade,sx=0,sz=0){const l=levels[far>FAR?1:0];if(l.n>=most)return;l.at.setXYZW(l.n,x,y,z,yaw);l.slope.setXY(l.n,sx,sz);l.play.setXYZW(l.n++,a,b,mix,fade);},
+  end(){for(const l of levels){l.g.instanceCount=l.n;l.mesh.visible=l.n>0;if(l.n)l.at.needsUpdate=l.play.needsUpdate=l.slope.needsUpdate=true;}},
   dispose(){for(const l of levels){l.mesh.removeFromParent();l.g.dispose();}kind.poses.dispose();material.dispose();}};
 }
 // Which frame of which motion shows this fighter now.
 export function playhead(clips,f,memory){
  let clip,t;
- if(f.stage>=3||f.hp<=0){clip=clips.fall;t=f.lift>0?Math.min(memory.air+=memory.dt,clip.land-.03):f.hp<=0?Math.min(clip.land+Math.max(0,f.age-(f.size>=2?.85:.55)),clip.land+.8):f.size>=2?f.age-.04:clip.land+Math.max(0,f.age-.55);}
+ if(f.stage>=3||f.hp<=0){
+  // Off the ground at any moment of it: a flight. Otherwise it goes down where it stands.
+  if(f.lift>0)memory.flown=true;const flown=memory.flown&&clips.fly;clip=flown?clips.fly:clips.topple;
+  t=f.lift>0&&flown?Math.min(memory.air+=memory.dt,clip.land-.03):f.hp<=0?Math.min(clip.land+Math.max(0,f.age-(flown?.55:.85)),clip.land+.8):flown?clip.land+Math.max(0,f.age-.55):f.age-.04;
+  if(!flown&&f.hp<=0&&f.age<.85)t=Math.max(0,f.age-.04);
+ }
  else{
-  memory.air=0;
+  memory.air=0;memory.flown=false;
   if(f.stage){clip=clips[f.stage>1?'heavy':'hit'];t=f.age;}
   else if(f.id&&clips['move'+f.id]){clip=clips['move'+f.id];t=f.time;}
   else{

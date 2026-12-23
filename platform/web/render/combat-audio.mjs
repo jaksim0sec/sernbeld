@@ -61,7 +61,9 @@ export function combatVoices(ctx,out){
   },
   fall(at,k=.7){tone(at,{from:240,to:70,length:.16+.1*k,peak:.14+.2*k,type:'triangle'});burst(at,{from:620,to:240,q:.6,length:.2+.12*k,peak:.4+.8*k});},
   // A blow thrown back: two edges ringing, or a bright knock for bare hands.
-  parry(at,{weapon='sword'}={}){
+  // soft: caught by a guard, short and dull beside a true parry.
+  parry(at,{weapon='sword',soft=false}={}){
+   if(soft){knock(at,vary(weapon==='none'?430:760),.7);tone(at,{from:vary(1720,.05),length:.13,peak:.09,attack:.001});burst(at,{from:1500,to:600,length:.07,peak:.5});return;}
    if(weapon==='none')knock(at,vary(620),1);else for(const [f,p,l] of [[2350,.2,.62],[3120,.14,.5],[4410,.08,.36]])tone(at,{from:vary(f,.02),length:l,peak:p,attack:.001});
    burst(at,{kind:'highpass',from:4200,length:.09,peak:.7});tone(at,{from:360,to:120,length:.18,peak:.36,type:'triangle'});
   },

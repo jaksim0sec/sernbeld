@@ -60,6 +60,22 @@ async function war({n=20,extra=0,hill=0,seed=1,hero=0,spec=null}={}){
  const on=new Map();for(const r of rows)if(r.foe>=0&&r.hp>0)on.set(r.foe,(on.get(r.foe)??0)+1);assert(Math.max(...on.values())<=6);
 }
 {
+ // A cliff across the field with one way through: nobody passes the face of it,
+ // nobody leaves the known ground, and it still comes to an end.
+ const d=await createSession({solo:true,flow:true}),g=plain(),b=d.battle;
+ for(let z=0;z<N;z++)for(let x=0;x<N;x++){g.top[z*N+x]=z>=30?4:0;if(z===29&&(x<26||x>33))g.south[z*N+x]=0;if(x>=26&&x<=33&&z>=22&&z<30)g.top[z*N+x]=(z-22)*.5;}
+ for(let z=22;z<30;z++){g.east[z*N+25]=0;g.east[z*N+33]=0;}
+ assert(b.open({seed:11,x:0,z:0,ax:0,az:1,ground:d.survey(g)}));
+ for(const side of [0,1])for(let k=0;k<14;k++)b.face(b.add(side,(k%7-3)*2,(side?1:-1)*(13+Math.floor(k/7)*2.2),k%2?follower:follower2),0,side?-1:1);
+ let last=b.rows(),t=0,met=0;
+ for(;b.over<0&&t<60*240;t++){
+  b.step();met+=b.blows().length;const now=b.rows();
+  now.forEach((r,i)=>{const q=last[i];assert(Math.abs(r.x)<=30&&Math.abs(r.z)<=30,'Left the field');
+   if(q.z<0&&r.z>=0||q.z>=0&&r.z<0)if(q.z<0)assert(r.x>-4.1&&r.x<4.1,'Up through the cliff at '+r.x);});last=now;
+ }
+ assert(b.over>=0&&met>10,'No end after '+t+' '+met);
+}
+{
  // The player is one of them, and brings the arena along.
  const w=await war({n:14,seed:3}),{d,b}=w,self=b.add(0,0,-9,{health:100,basePower:14,speed:4,size:'human',grade:'high',wits:{},patterns:[{far:1.6,steps:[{fragment:'sword.slash'}]}]},true);
  for(let t=0;t<420;t++){b.mirror(self,{...d.state(0),x:0,z:-3,y:0,fx:0,fz:1});b.step();}

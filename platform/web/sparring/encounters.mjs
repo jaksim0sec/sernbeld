@@ -10,30 +10,31 @@ const human=(source,id,dx,dz,mind,side)=>Object.freeze({...source,id,dx,dz,weapo
  patterns:[{...single({...source,range:source.attackRange}),weight:3},...side]});
 const outskirts=site('southwest-outskirts');
 function follower(id,dx,dz,gender,strafe){
- return {id,name:'추종자',gender,dx,dz,weapon:'sword',health:62,size:'human',grade:'low',basePower:6,speed:2.1,strafe,cooldown:1.5,opening:.8,standby:2.6,keep:.86,wits:'soldier',
-  patterns:[{far:1.45,weight:2,steps:[{fragment:'sword.slash',tell:1.25}]},{far:1.45,steps:[{fragment:'sword.backhand',tell:1.25}]},{near:1.7,far:2.6,rest:7,steps:[{fragment:'sword.dash',tell:1.3}]}]};
+ return {id,name:'추종자',gender,dx,dz,weapon:'sword',health:92,size:'human',grade:'low',basePower:7.5,speed:2.3,strafe,cooldown:1.2,opening:.6,standby:2.5,keep:.86,wits:'soldier',
+  patterns:[{far:1.45,weight:2,steps:[{fragment:'sword.slash',tell:1.2}]},{far:1.45,steps:[{fragment:'sword.backhand',tell:1.2}]},
+   {far:1.5,weight:1.4,rest:4,steps:[{fragment:'sword.slash',tell:1.2},{fragment:'sword.backhand',gap:.12}]},{near:1.7,far:2.8,weight:1.3,rest:5,steps:[{fragment:'sword.dash',tell:1.3}]}]};
 }
 export const encounters=Object.freeze([
  {id:outskirts.id,name:'남서부 외곽',x:outskirts.x,z:outskirts.z,half:14,
   opponents:[
    // Large and stubborn: light blows do not stop it, and it topples only after
    // about a third of its health. Cornered, it sweeps before the slam and takes the whole turn.
-   human({...warden,size:'large',grade:'rare',health:180},'outskirts:rust-warden',-4,-3,{...wits.soldier,evade:.3,courage:0,poise:1},[
+   human({...warden,size:'large',grade:'rare',health:230,basePower:13},'outskirts:rust-warden',-4,-3,{...wits.soldier,evade:.3,courage:0,poise:1,guard:.4,stance:1.8,riposte:.4,nerve:0},[
     {far:1.9,weight:1.4,steps:[{fragment:'greatsword.gsweep',tell:1.25}]},
     {far:1.9,health:[0,.5],weight:2,rest:7,cost:2,steps:[{fragment:'greatsword.gsweep',tell:1.2},{fragment:'greatsword.gslam',mana:10,nature:'burst',gap:.25,tell:1.15}]}]),
    // Stays behind the warden; pushes away whoever comes close.
-   human({...weaver,size:'human',grade:'high',health:84},'outskirts:storm-weaver',4,-4,'caster',[
+   human({...weaver,size:'human',grade:'high',health:84,basePower:8},'outskirts:storm-weaver',4,-4,'caster',[
     {near:1.6,far:5.4,weight:2,steps:[{fragment:'wand.bolt',tell:1.2}]},
     {far:1.5,weight:2.5,rest:6,steps:[{fragment:'wand.nova',mana:10,nature:'conduction',tell:1.5}]}]),
    // Two light followers: the ones a finisher sends flying.
    follower('outskirts:follower-1',-1,-5.5,'male',1),follower('outskirts:follower-2',2,-2,'female',-1)]}
 ]);
 // Practice against several at once: light bodies that come from all sides.
-export const crowd=Object.freeze([['male',1,.6],['female',-1,1.3],['male',-1,2]].map(([gender,strafe,opening],i)=>({...follower('crowd:'+i,0,0,gender,strafe),health:55,opening,name:'대련 상대'})));
+export const crowd=Object.freeze([['male',1,.6],['female',-1,1.3],['male',-1,2]].map(([gender,strafe,opening],i)=>({...follower('crowd:'+i,0,0,gender,strafe),health:70,opening,name:'대련 상대'})));
 // A town guard who comes to help: plain sword work, no techniques of his own.
 export function townGuard(resident){
  const at=(fragment,range,over={})=>({far:range,steps:[{fragment}],...over});
- return {id:'guard:'+resident.id,name:resident.name,weapon:'sword',health:140,size:'human',grade:'high',speed:2.3,strafe:-1,cooldown:.9,opening:.35,standby:2.3,keep:.85,wits:'veteran',
+ return {id:'guard:'+resident.id,name:resident.name,weapon:'sword',health:150,size:'human',grade:'high',basePower:11,speed:2.3,strafe:-1,cooldown:.9,opening:.35,standby:2.3,keep:.85,wits:'veteran',
   patterns:[at('sword.slash',1.45,{weight:2}),at('sword.backhand',1.45),{far:1.5,rest:5,steps:[{fragment:'sword.slash'},{fragment:'sword.backhand',gap:.08}]}]};
 }
 // Sparring partner: the weapon's basic attack, then each of its techniques.

@@ -7,7 +7,21 @@ import {mountWeapon} from './avatar-motion.js';
 import {gesturePalmFrame} from './gesture-retarget.js';
 import {resolveManaNature,tintMagicColor} from '../../core/mana-natures.js';
 
-export function createGestureProps(THREE,actor,record,{getCamera,quality=2,mana=1,persistent=false,getOrigin,getGround,actualWeapon,presentationWeapon}={}){
+// A shader is forgotten with the last material that uses it, and building it
+// again stops the picture. One retired material of each kind therefore stays.
+const retired=new Map();
+const programOf=m=>[m.type,m.side,m.transparent,m.blending,!!m.map,m.customProgramCacheKey?.()??'',m.vertexShader??'',m.fragmentShader??''].join('|');
+function retire(m,persistent){
+ if(!persistent){m.dispose();return;}
+ // built: its shader exists. One that was never drawn holds nothing.
+ const key=programOf(m),old=retired.get(key);if(old===m)return;
+ if(old&&(old.userData.built||!m.userData.built)){m.dispose();return;}
+ old?.dispose();retired.set(key,m);
+}
+// lights: a pool shared by several of these. A light more or less in the scene
+// makes every lit surface build its shader anew.
+export const createGestureLights=(THREE,parent,count=2)=>Array.from({length:count},()=>{const l=new THREE.PointLight(0xffffff,0,8,1.6);parent.add(l);return {l,t:1,life:1,peak:0,shared:true,owner:null};});
+export function createGestureProps(THREE,actor,record,{getCamera,quality=2,mana=1,persistent=false,getOrigin,getGround,actualWeapon,presentationWeapon,lights=null}={}){
 // Validate capabilities before allocating a scene or touching the actor.
 const missing=["BoxGeometry","BufferAttribute","BufferGeometry","CanvasTexture","CatmullRomCurve3","CircleGeometry","Color","ConeGeometry","CylinderGeometry","DataTexture","Euler","ExtrudeGeometry","Float32BufferAttribute","Group","IcosahedronGeometry","InstancedBufferAttribute","InstancedBufferGeometry","InstancedMesh","LatheGeometry","Matrix4","Mesh","MeshBasicMaterial","MeshLambertMaterial","MeshToonMaterial","OctahedronGeometry","PlaneGeometry","PointLight","Quaternion","RingGeometry","ShaderMaterial","Shape","Skeleton","SphereGeometry","TorusGeometry","TubeGeometry","Vector2","Vector3","Vector4"].filter(k=>typeof THREE[k]!=='function');
 if(missing.length)throw Error('Incomplete gesture visual Three.js namespace: '+missing.join(', '));
@@ -464,7 +478,7 @@ function removeFx(f) {
     f.mesh.removeFromParent();
     f.mesh.traverse(o=>{
       if(o.geometry&&!o.geometry.userData.keep)o.geometry.dispose();
-      if(o.material&&!o.material.userData.keep)o.material.dispose();
+      if(o.material&&!o.material.userData.keep)retire(o.material,persistent);
     });
   }
   f.dispose?.();
@@ -606,17 +620,18 @@ function ring(pos, opts) {
 }
 
 // ---------------- dynamic point lights (pooled) ----------------
-const LIGHTS = Array.from({length:persistent?1:4}, () => { const l = new THREE.PointLight(0xffffff, 0, 8, 1.6); scene.add(l); return { l, t: 1, life: 1, peak: 0 }; });
+const LIGHTS = lights ?? Array.from({length:persistent?1:4}, () => { const l = new THREE.PointLight(0xffffff, 0, 8, 1.6); scene.add(l); return { l, t: 1, life: 1, peak: 0 }; });
 function flashLight(pos, col, peak, life, dist = 7) {
   if(isNeutralEffect())return {l:{position:pos.clone()}};
   // Brief local light remains at the source, while large flashes cannot
   // flatten other actors' silhouettes across the whole fight.
   if(fxOwner?.live){peak*=.5;life*=.55;dist*=.7;}
   const L = LIGHTS.reduce((a, b) => (a.t / a.life > b.t / b.life ? a : b));
-  L.l.position.copy(pos); L.l.color.set(tintMagicColor(col,fxPalette)); L.l.distance = dist; L.t = 0; L.life = life; L.peak = peak;
+  if(L.shared){L.owner=scene;scene.localToWorld(L.l.position.copy(pos));}else L.l.position.copy(pos);
+  L.l.color.set(tintMagicColor(col,fxPalette)); L.l.distance = dist; L.t = 0; L.life = life; L.peak = peak;
   return L;
 }
-function updateLights(dt) { for (const L of LIGHTS) { L.t += dt; const k = Math.min(L.t / L.life, 1); L.l.intensity = L.peak * (k < 0.08 ? k / 0.08 : Math.pow(1 - (k - 0.08) / 0.92, 2)); } }
+function updateLights(dt) { for (const L of LIGHTS) { if(L.shared&&L.owner!==scene)continue; L.t += dt; const k = Math.min(L.t / L.life, 1); L.l.intensity = L.peak * (k < 0.08 ? k / 0.08 : Math.pow(1 - (k - 0.08) / 0.92, 2)); } }
 
 // ---------------- screen effects ----------------
 const SCREEN = { flash: 0, flashCol: new THREE.Color(1, 1, 1), aber: 0, hitstop: 0, slow: 0, slowK: 1, tint: 0 };
@@ -911,7 +926,7 @@ function orb(pos, vel, o) {
     const impact=query?.({kind:'segment',from,to:grp.position.clone(),radius:o.r*.5});if(impact){grp.position.copy(impact.point);o.onHit?.(grp.position.clone());return false;}
     const pulse = 1 + Math.sin(t * 40) * 0.08;
     grp.scale.setScalar(k * pulse);
-    if(halo)halo.rotation.y = t * 8; L.l.position.copy(grp.position);
+    if(halo)halo.rotation.y = t * 8; if(!L.shared)L.l.position.copy(grp.position);else if(L.owner===scene)scene.localToWorld(L.l.position.copy(grp.position));
     for (let i = 0; i < o.trail; i++) PFX.emit({ p: grp.position.clone().add(new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(o.r * 0.6)),
       v: v.clone().multiplyScalar(-rand(0.05, 0.2)).add(new THREE.Vector3(rand(-0.3, 0.3), rand(-0.3, 0.3), rand(-0.3, 0.3))), c: HDR(Math.random() < 0.3 ? o.core : o.col, 2.4),
       life: rand(0.15, 0.35), size: rand(0.6, 1.1) * o.r * 0.28, type: 1, drag: 2, stretch: 0.03 });
@@ -2146,7 +2161,7 @@ function smoothPts(pts) {
   camera.quaternion.copy(scene.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(c.getWorldQuaternion(new THREE.Quaternion())));
  }
  PFX.mesh.onBeforeRender=(r,s,c)=>updateCamera(c);
- function disposeOne(o){if(!o||disposed.has(o))return;disposed.add(o);o.dispose?.();}
+ function disposeOne(o){if(!o||disposed.has(o))return;disposed.add(o);if(o.isMaterial)retire(o,persistent);else o.dispose?.();}
  function disposeGroup(g){if(!g)return;g.removeFromParent();g.traverse(o=>{if(o.isMesh){disposeOne(o.geometry);for(const m of [].concat(o.material??[]))disposeOne(m);if(o.isSkinnedMesh&&o.userData.previewSkeleton)disposeOne(o.skeleton);}});}
  function hold(g,side){g.userData.handleY=0;mountWeapon(THREE,actor,side,g);actor.B['hand_'+side].add(g);attached.push(g);return g;}
  let equippedPresentation=null,equippedDissolve=null;
@@ -2166,9 +2181,14 @@ function smoothPts(pts) {
  // including visible clothing meshes, rather than instantiating the source body.
  const ghostPool=[];
  function makeGhostSlot(){
-  const model=actor.model,copy=model.clone(true),map=new Map(),a=[],b=[];
-  model.traverse(o=>a.push(o));copy.traverse(o=>b.push(o));a.forEach((o,i)=>map.set(o,b[i]));
-  const u={uCol:{value:HDR('#ffffff',1)},uA:{value:1}};
+  const model=actor.model,map=new Map(),a=[],b=[];
+  model.traverse(o=>a.push(o));
+  // Cloning writes userData out as text and reads it back. Clothes keep their
+  // whole fitting there, tens of megabytes: leave it out of a picture.
+  const notes=a.map(o=>o.userData);let copy;
+  try{for(const o of a)o.userData={};copy=model.clone(true);}finally{a.forEach((o,i)=>{o.userData=notes[i];});}
+  copy.traverse(o=>b.push(o));a.forEach((o,i)=>map.set(o,b[i]));
+  const u={uCol:{value:HDR('#ffffff',1)},uA:{value:1}},drawable=new Set();
   const mat=new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending});
   mat.onBeforeCompile=sh=>{Object.assign(sh.uniforms,u);
    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vGN; varying vec3 vGV;').replace('#include <project_vertex>','#include <project_vertex>\n#ifdef USE_SKINNING\nvGN = normalize(normalMatrix * objectNormal);\n#else\nvGN = normalize(normalMatrix * normal);\n#endif\nvGV = -mvPosition.xyz;');
@@ -2183,12 +2203,16 @@ function smoothPts(pts) {
     let sk=rebound.get(o.skeleton);
     if(!sk){sk=new THREE.Skeleton(bones,o.skeleton.boneInverses.map(x=>x.clone()));rebound.set(o.skeleton,sk);skeletons.push(sk);}
     p.bind(sk,o.bindMatrix);}
+   // Cloth is bent by its own shader and would stand there unbent; the body
+   // under it has the same outline.
+   else if(o.geometry.attributes.aJoint||o.name==='studio-face'){p.visible=false;continue;}
+   drawable.add(p);
   }
   copy.name='gesture-afterimage';
-  return {model,copy,a,b,u,mat,skeletons,sourceSkeletons:a.map(o=>o.skeleton),busy:false};
+  return {model,copy,a,b,u,mat,skeletons,drawable,sourceSkeletons:a.map(o=>o.skeleton),busy:false};
  }
  function destroyGhostSlot(slot){
-  slot.copy.removeFromParent();slot.mat.dispose();slot.skeletons.forEach(x=>x.dispose());
+  slot.copy.removeFromParent();retire(slot.mat,persistent);slot.skeletons.forEach(x=>x.dispose());
  }
  function validGhostSlots(){
   const model=actor.model,nodes=[];model.traverse(o=>nodes.push(o));
@@ -2212,12 +2236,13 @@ function smoothPts(pts) {
   let slot=validGhostSlots().find(x=>!x.busy);
   if(!slot){slot=makeGhostSlot();ghostPool.push(slot);}
   const {copy,a,b,u}=slot;slot.busy=true;
-  u.uCol.value.copy(HDR(col,k));u.uA.value=1;
+  // Several lie over one another at first; together they must not turn white.
+  u.uCol.value.copy(HDR(col,k)).multiplyScalar(fxOwner?.live?.16:1);u.uA.value=1;
   for(let i=0;i<a.length;i++){
    const src=a[i],dst=b[i];
    dst.position.copy(src.position);dst.quaternion.copy(src.quaternion);dst.scale.copy(src.scale);
    dst.matrix.copy(src.matrix);dst.matrixAutoUpdate=src.matrixAutoUpdate;
-   dst.visible=src.visible&&(!src.isSkinnedMesh||dst.skeleton!==src.skeleton);
+   dst.visible=src.visible&&(!src.isMesh||slot.drawable.has(dst));
    if(src.morphTargetInfluences&&dst.morphTargetInfluences)
     for(let j=0;j<src.morphTargetInfluences.length;j++)dst.morphTargetInfluences[j]=src.morphTargetInfluences[j];
   }
@@ -2402,10 +2427,12 @@ function smoothPts(pts) {
    for(let i=0;i<count;i++){try{ghostPool.push(makeGhostSlot());}catch{break;}}
   }
  if(typeof document!=='undefined'&&(persistent||record.category==='combat'||record.category==='reaction')){
-  overlay=document.createElement('div');overlay.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:8;opacity:0;mix-blend-mode:screen';document.body.append(overlay);
+  // A blended layer over the whole page costs a phone dearly, even empty: only
+  // while something flashes.
+  overlay=document.createElement('div');overlay.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:8;opacity:0;mix-blend-mode:screen';
  }
  }catch(error){dispose();throw error;}
- function flashFrame(dt){updateScreen(dt);if(overlay){overlay.style.background='#'+SCREEN.flashCol.getHexString();overlay.style.opacity=String(quality>0||neutralFx?Math.min(.75,SCREEN.flash):0);}shake*=Math.exp(-dt*12);}
+ function flashFrame(dt){updateScreen(dt);if(overlay&&!overlay.isConnected&&SCREEN.flash>.005&&(quality>0||neutralFx))document.body.append(overlay);else if(overlay?.isConnected&&SCREEN.flash<=.005)overlay.remove();if(overlay?.isConnected){overlay.style.background='#'+SCREEN.flashCol.getHexString();overlay.style.opacity=String(quality>0||neutralFx?Math.min(.75,SCREEN.flash):0);}shake*=Math.exp(-dt*12);}
  function frameFx(dt){updateFx(dt);updateLights(dt);flashFrame(dt);if(DIR.wpn)DIR.wpn.u.uTime.value=FX.time;if(DIR.trail)DIR.trail.update(FX.time);if(neutralFx&&DIR.wpn)DIR.wpn.u.uWGlow.value=0;}
  function begin(next,options={}){
   if(!persistent||next.category!=='combat'||next.weaponTypes[0]!==DIR.wpn?.kind)return false;
@@ -2505,12 +2532,12 @@ function smoothPts(pts) {
   if(!persistent)return;
   if(settling){syncEffectAnchors();frameFx(dt);settling=hasEffects();}
  }
- function hasEffects(){return !!(FX.list.length||PFX.n||SMOKE.n||DIR.trail?.samples.length||SCREEN.flash>.005||LIGHTS.some(L=>L.t<L.life));}
+ function hasEffects(){return !!(FX.list.length||PFX.n||SMOKE.n||DIR.trail?.samples.length||SCREEN.flash>.005||LIGHTS.some(L=>L.t<L.life&&(!L.shared||L.owner===scene)));}
  function clearEffects(){
   for(const fx of FX.list)removeFx(fx);
   FX.list.length=0;
   for(const particles of [PFX,SMOKE]){particles.n=0;particles.mesh.geometry.instanceCount=0;}
-  for(const light of LIGHTS){light.t=light.life;light.l.intensity=0;}
+  for(const light of LIGHTS){if(light.shared&&light.owner!==scene)continue;light.t=light.life;light.l.intensity=0;light.owner=null;}
   if(DIR.trail){DIR.trail.stop();DIR.trail.samples.length=0;DIR.trail.mesh.geometry.setDrawRange(0,0);}
   SCREEN.hitstop=SCREEN.flash=0;
   if(overlay)overlay.style.opacity='0';
@@ -2540,5 +2567,5 @@ function smoothPts(pts) {
   overlay?.remove();if(equippedPresentation){equippedPresentation.removeFromParent();equippedPresentation.geometry.dispose();equippedPresentation=null;}for(const g of attached)disposeGroup(g);for(const g of owned)disposeGroup(g);disposeGroup(scene);
   for(const x of [TOON_GRAD,ROCK_GEO,ROCK_MAT,SPIKE_GEO,ICE_MAT,ICE_CORE,ORB_GEO,...shared,...Object.values(CRACK_TEX)])disposeOne(x);
  }
- return {update,advance,change,begin,finish,idle,setVisible,setCarryVisibility,tickTail,hasEffects,clearEffects,dispose,actor,get weapon(){return DIR.wpn?.group??null;},get ritualFailed(){return ritualFailed;},get impactTime(){return MOVES[id]?.hit;},stats:()=>({sourceEvents:events.length,fired:fired.size,effects:FX.list.length,particles:PFX.n+SMOKE.n,weapon:DIR.wpn?.kind??null})};
+ return {get effects(){return scene;},update,advance,change,begin,finish,idle,setVisible,setCarryVisibility,tickTail,hasEffects,clearEffects,dispose,actor,get weapon(){return DIR.wpn?.group??null;},get ritualFailed(){return ritualFailed;},get impactTime(){return MOVES[id]?.hit;},stats:()=>({sourceEvents:events.length,fired:fired.size,effects:FX.list.length,particles:PFX.n+SMOKE.n,weapon:DIR.wpn?.kind??null})};
 }

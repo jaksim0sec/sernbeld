@@ -1,7 +1,7 @@
 // Reads the ground of one place once, so that steering never has to ask the
 // scene again: standing room and what joins each cell to the next, a walk or a
 // ledge. The work is spread over ticks.
-const RADIUS=.33,HEIGHT=1.65;
+const RADIUS=.33,HEIGHT=1.65,STEEP=1.15;
 export function createSurvey(host,{x,z,y,half,cell=1,mantle=1.6,drop=3}){
  const n=Math.max(4,Math.round(half*2/cell)),x0=x-n*cell/2,z0=z-n*cell/2,size=n*n;
  const top=new Float64Array(size).fill(NaN),open=new Uint8Array(size),east=new Uint8Array(size),south=new Uint8Array(size);
@@ -11,6 +11,9 @@ export function createSurvey(host,{x,z,y,half,cell=1,mantle=1.6,drop=3}){
  const queue=[start],seen=new Uint8Array(size);seen[start]=1;top[start]=y;let next=0,links=0;
  const room=(i)=>{
   const [px,pz]=at(i),water=host.water(px,pz);if(water!==null&&water-top[i]>.6)return 0;
+  // Too steep to stand on is as good as closed.
+  const by=(dx,dz)=>host.floor(px+dx,pz+dz,top[i]+.6)??top[i]+1;
+  if(Math.hypot(by(.25,0)-by(-.25,0),by(0,.25)-by(0,-.25))>.5*STEEP)return 0;
   const q=host.moveActor(px,top[i],pz,.012,0,RADIUS,HEIGHT);return +(q[0]-px>.006);
  };
  function look(i){
@@ -42,6 +45,21 @@ export function createSurvey(host,{x,z,y,half,cell=1,mantle=1.6,drop=3}){
   },
   // Share of the place one can stand on.
   get room(){let k=0;for(const v of open)k+=v;return k/size;}};
+}
+// The nearest place to stand for a body that is wedged between steep faces or
+// hangs somewhere without getting on; towards `goal` if that is equally near.
+export function foothold(host,{x,y,z},goal=null){
+ let best=null,least=Infinity;
+ for(const r of [.7,1.2,1.8,2.5,3.3])for(let k=0;k<12;k++){
+  const a=k*Math.PI/6,px=x+Math.cos(a)*r,pz=z+Math.sin(a)*r,h=host.floor(px,pz,y+1.9);
+  if(h===null||Math.abs(h-y)>2.2)continue;
+  const w=host.water(px,pz);if(w!==null&&w-h>.6)continue;
+  const at=(dx,dz)=>host.floor(px+dx,pz+dz,h+.6)??h+1;
+  if(Math.hypot(at(.25,0)-at(-.25,0),at(0,.25)-at(0,-.25))>.42)continue;
+  if(host.moveActor(px,h,pz,.012,0,RADIUS,HEIGHT)[0]-px<.006)continue;
+  const score=r+.4*Math.abs(h-y)+(goal?.25*Math.hypot(goal.x-px,goal.z-pz):0);if(score<least){least=score;best={x:px,y:h,z:pz,r};}
+ }
+ return best;
 }
 // One body on the shared movement solver, driven by where the fight wants it.
 //   shape   small and ordinary bodies pull themselves up; the bigger ones not

@@ -3,7 +3,7 @@ import {createCombatView,thrustPose} from './presentation.mjs';
 import {encounters,sparringPartner,townGuard,crowd} from './encounters.mjs';
 import {createBystanders} from './bystanders.mjs';
 import {physique} from './grades.mjs';
-import {createSurvey,shapes} from './ground.mjs';
+import {createSurvey,shapes,foothold} from './ground.mjs';
 import {createWar} from './war.mjs';
 import {battles} from './battles.mjs';
 import {createStatusView} from './statuses.mjs';
@@ -19,11 +19,13 @@ import {trainingWeaponForType,createTrainingDefinitions} from '../../../src/enti
 import {createWeaponDissolve} from '../../../src/entities/character/weapon-dissolve.js';
 import {normalizeStudioCharacter,residentHair} from '../../../src/entities/character/appearance.js';
 import {dress,createReport,screenSize} from '../../../dom.mjs';
+import {createGestureLights} from '../../../src/entities/character/gesture-props.js';
+import {createRehearsal} from './rehearsal.mjs';
 
 const found=new Map(),el=id=>{let n=found.get(id);if(!n?.isConnected)found.set(id,n=document.getElementById(id));return n;},defs=createTrainingDefinitions();
 const LOAD=70,UNLOAD=110,ASH=.85,lockTime=[0,.16,.5,Infinity,Infinity];
 const gameMinute=p=>480+p[3]/60,gameDay=p=>Math.floor(gameMinute(p)/1440);
-export async function openWorldCombat({T,scene,camera,host,studio,openStudioPreview,equipment,releaseInput,aim,storage,saveKey,mark=()=>{},notify=()=>{},residents=[],profileOf=()=>null}){
+export async function openWorldCombat({T,render:renderer,scene,camera,host,studio,openStudioPreview,equipment,releaseInput,aim,storage,saveKey,mark=()=>{},notify=()=>{},residents=[],profileOf=()=>null}){
  const d=await createSession({solo:true,flow:true,seed:Date.now()}),cmd=d.command,player=()=>d.state(0),gear=studio.equipped;
  // Original player profile: 4 HP/s, six seconds after the last hit.
  cmd('vital',0,{healthRate:4,healthWait:6});
@@ -51,7 +53,9 @@ export async function openWorldCombat({T,scene,camera,host,studio,openStudioPrev
   flourish.dust(x,floor(x,z,y)??y-.1,z,Math.min(1.7,speed/4.6));
   audio.play('fall',{x,y,z},0,Math.min(1,speed/7));if(speed>6)punch=Math.max(punch,.35);
  };
- const makeView=(v,level=floor)=>createCombatView(T,v.actor,v.solveFoot,camera,level,{intercept,touch:level===floor?touch:()=>{}});
+ // One pair of lights for everybody's effects, there from the beginning.
+ const flashes=createGestureLights(T,scene,2);
+ const makeView=(v,level=floor)=>createCombatView(T,v.actor,v.solveFoot,camera,level,{intercept,lights:flashes,touch:level===floor?touch:()=>{}});
  const view=makeView(studio);
  let loan=null,lentForWar=false,activeKey='',lastWeapon='',pending=false,epoch=0,practice=[],practiceWait=0,falling=null,opening=false,generation=0,dirty=[];
  const data={data:{},write(){storage.setItem(saveKey+'.skills',JSON.stringify(this.data));}};
@@ -94,13 +98,14 @@ export async function openWorldCombat({T,scene,camera,host,studio,openStudioPrev
   const p=host.state(),a=[p[0],p[1]+1,p[2]];
   for(const f of foes.values()){
    if(!all&&(d.time+f.seat*2)%6)continue;
-   const s=d.state(f.seat);if(s.hp<=0||Math.hypot(s.x-p[0],s.z-p[2])>24)continue;
-   const clear=ray(a,[s.x,s.y+.95,s.z])>.97;
-   cmd('occlude',0,f.seat,!clear);cmd('occlude',f.seat,0,!clear);
+   const s=d.state(f.seat);if(s.hp<=0)continue;
+   // Whoever stands far from the player still has to see its own opponent.
+   const close=Math.hypot(s.x-p[0],s.z-p[2])<=24,clear=close&&ray(a,[s.x,s.y+.95,s.z])>.97;
+   if(close){cmd('occlude',0,f.seat,!clear);cmd('occlude',f.seat,0,!clear);}
    if(s.foe>0){
     const q=d.state(s.foe),open=ray([s.x,s.y+.95,s.z],[q.x,q.y+.95,q.z])>.97;
-    cmd('occlude',f.seat,s.foe,!open);d.sees(f.seat,open&&Math.abs(s.y-q.y)<1.2);
-   }else d.sees(f.seat,clear&&Math.abs(s.y-p[1])<1.2);
+    cmd('occlude',f.seat,s.foe,!open);d.sees(f.seat,open&&Math.abs(s.y-q.y)<1.2+.45*Math.hypot(s.x-q.x,s.z-q.z));
+   }else d.sees(f.seat,clear&&Math.abs(s.y-p[1])<1.2+.45*Math.hypot(s.x-p[0],s.z-p[2]));
   }
  }
  function action(k){
@@ -135,7 +140,7 @@ export async function openWorldCombat({T,scene,camera,host,studio,openStudioPrev
   const preview=await openStudioPreview(T,scene,own,{scale:frame.scale,...(spec.look??{profile:normalizeStudioCharacter({body:spec.gender,hair:residentHair(spec.gender,spec.id)}),uniform:spec.uniform??null}),equipment});
   await preview.equipped.loan(trainingWeaponForType[spec.weapon]);
   const f={id:spec.id,spec,site,preview,frame,mark:{color:lesser?'#fff':frame.color,label:frame.label,weight:2.1+.5*frame.size},view:makeView(preview),dissolve:createWeaponDissolve(T,preview.actor.group),group,get body(){return body;},stand(x,y,z){if(body)body.place(x,y,z);else body=host.walker(x,y,z,shapes[frame.size]);},ash:0,gone:false,windup:0,x:0,y:0,z:0};
-  preview.actor.group.visible=false;
+  preview.actor.group.visible=false;rehearsal.order(preview.actor.group);
   return f;
  }
  function closeFoe(f){
@@ -160,7 +165,7 @@ export async function openWorldCombat({T,scene,camera,host,studio,openStudioPrev
     try{
      const loaded=await Promise.all(site.opponents.map(spec=>openFoe(spec,site.id)));
      if(token!==generation){for(const f of loaded)closeFoe(f);return;}
-     const group=d.territory({x0:site.x-site.half,z0:site.z-site.half,x1:site.x+site.half,z1:site.z+site.half});
+     const group=d.territory({x0:site.x-site.half,z0:site.z-site.half,x1:site.x+site.half,z1:site.z+site.half},2,24);
      sites.set(site.id,{group});
      for(const f of loaded){
       const x=site.x+f.spec.dx,z=site.z+f.spec.dz,y=ground(x,z,host.state()[1]);
@@ -237,6 +242,13 @@ export async function openWorldCombat({T,scene,camera,host,studio,openStudioPrev
    else if(ally.rest>1.6&&!d.state(ally.seat).stage)leave();
   }
  }
+ // Contacts and techniques are drawn once out of sight before they are needed.
+ const rehearsal=createRehearsal({T,render:renderer,scene,camera,actor:studio.actor,extra:[order=>{
+  const before=new Set(scene.children),y=studio.actor.group.position.y-900;let n=0;
+  for(const [skillId,mana] of [['sword.slash',0],['sword.dash',14],['greatsword.gslam',14],['wand.thunder',14]])for(const nature of ['focus','burst','anchor','circulation','erosion','conduction'])if(mana||!n)impacts.hit({quiet:n>1,damage:10,share:.2,mana,skillId,nature,point:{x:0,y,z:0},origin:{x:0,y,z:1},reaction:'heavy',castId:n++});
+  for(const o of scene.children)if(!before.has(o)||/^combat-/.test(o.name))order(o);
+ }]});
+ for(const w of weapons)rehearsal.ask(w);
  const spread=[[0,1],[.6,.8],[-.6,.8],[1,0],[-1,0],[0,-1]];
  const partner=id=>id==='partner'?sparringPartner(loan,skills):crowd.find(o=>o.id===id);
  // w: weapon to borrow, null to stop, or 'crowd' to face several as you are.
@@ -251,6 +263,7 @@ export async function openWorldCombat({T,scene,camera,host,studio,openStudioPrev
    view.clear();activeKey='';
    if(!many){loan=w;await gear.loan(w?trainingWeaponForType[w]:null);}
    sync();
+   await rehearsal.finish(many?null:w??undefined);
    if(w){
     const opened=await Promise.all((many?crowd:[sparringPartner(w,skills)]).map(o=>openFoe(o,null))),group=d.territory({x0:-1e6,z0:-1e6,x1:1e6,z1:1e6},many?2:1),taken=[],p=host.state(),[ax,,az]=aim(),n=Math.hypot(ax,az)||1,fx=ax/n,fz=az/n;
     for(const f of opened){
@@ -314,6 +327,14 @@ export async function openWorldCombat({T,scene,camera,host,studio,openStudioPrev
   for(const h of rows){
    const body=d.state(h.target),frame=h.target?[...foes.values()].find(f=>f.seat===h.target)?.frame:null;
    const point={x:h.x,y:h.y,z:h.z};
+   if(h.link==='block'){
+    // Caught by the weapon: steel on steel, and hardly a number.
+    audio.play('parry',point,{weapon:lastWeapon??'none',soft:true});flourish.clash(h.x,h.y,h.z,false);if(!h.target)hurt(h,player());continue;
+   }
+   if(h.link==='shatter'){
+    audio.play('parry',point,{weapon:lastWeapon??'none'});audio.play('impact',point,{weapon:lastWeapon??'none',wood:false,magic:false,reaction:'heavy'});flourish.clash(h.x,h.y,h.z);flourish.dust(body.x,body.y,body.z,.8);if(!h.source)punch=1;
+    impacts.hit({damage:h.damage,share:h.damage/body.hpMax,scale:Math.sqrt(frame?.scale??1),mana:0,skillId:h.skill.id,nature:h.nature,point,origin:{x:h.ox,y:h.oy,z:h.oz},reaction:'heavy',critical:true,castId:h.serial});continue;
+   }
    if(h.link==='parry'||h.link==='reflect'){
     audio.play('parry',point,{weapon:lastWeapon??'none'});flourish.clash(h.x,h.y,h.z);if(!h.source||!h.target)punch=1;continue;
    }
@@ -338,10 +359,25 @@ export async function openWorldCombat({T,scene,camera,host,studio,openStudioPrev
  // pull up or drop off as the place demands, a blow only pushes it.
  function travel(f,s){
   const b=f.body,dx=s.x-f.x,dz=s.z-f.z,n=Math.hypot(dx,dz);let row;
+  if(f.hop){
+   // Out of a gap it cannot walk out of: one jump to where there is footing.
+   const h=f.hop,u=Math.min(1,(h.t+=1/60)/h.time),k=u*u*(3-2*u),at=[h.from[0]+(h.x-h.from[0])*k,h.from[1]+(h.y-h.from[1])*u+Math.sin(Math.PI*u)*h.up,h.from[2]+(h.z-h.from[2])*k];
+   if(u<1&&!s.stage)return at;f.hop=null;b.place(h.x,h.y,h.z);return [h.x,h.y,h.z];
+  }
   if(s.stage||s.stun||s.id||s.dodge>0){if(s.stage>1&&b.row[12])b.release();row=b.shove(dx,dz);}
   else{
    const goal=s.foe>=0?d.state(s.foe).y-f.y:0;
    row=n>1e-5?b.walk(dx/n,dz/n,n*60,goal):b.walk(0,0,0);
+  }
+  // No floor anywhere below: it has slipped under the ground. Put it back on top.
+  if(!row[12]&&!row[10]&&(d.time+f.seat*3)%10===0&&host.floor(row[0],row[2],row[1]+.8)===null){
+   const y=host.floor(row[0],row[2],400);if(y!==null){b.place(row[0],y,row[2]);row=[...row];row[1]=y;row[8]=1;}
+  }
+  if(!row[8]&&!s.lift&&!row[10]&&Math.hypot(row[0]-f.x,row[1]-f.y,row[2]-f.z)<.012)f.held=(f.held??0)+1;else f.held=0;
+  if(f.held>40){
+   f.held=0;const to=foothold(host,{x:row[0],y:row[1],z:row[2]},s.foe>=0?d.state(s.foe):null);
+   if(to){b.release();f.hop={...to,from:[row[0],row[1],row[2]],t:0,time:.3+.1*to.r,up:.25+.12*to.r+Math.max(0,to.y-row[1])*.35};}
+   else{const y=host.floor(row[0],row[2],row[1]+.8);if(y!==null)b.place(row[0],y,row[2]);}
   }
   const free=!!row[8]&&!row[12];if(free!==f.footed)cmd('grounded',f.seat,f.footed=free);
   return row;
@@ -351,7 +387,7 @@ export async function openWorldCombat({T,scene,camera,host,studio,openStudioPrev
  function claim(g){if(known.length>=7){d.forget();known.length=0;}const k=d.survey(g);if(k>=0)known.push(g);return k;}
  const war=createWar({T,scene,host,d:Object.assign(d,{claim}),cmd,camera,openFoe,closeFoe,place,drawFoe,makeView,foes,audio,impacts,flourish,notify,player,
   // Nobody goes to war with bare hands.
-  async arm(){if(weapons.includes(gear.weapon()?.model))return;loan='sword';lentForWar=true;await gear.loan(trainingWeaponForType.sword);activeKey='';sync();},
+  async arm(){await rehearsal.finish();if(weapons.includes(gear.weapon()?.model))return;loan='sword';lentForWar=true;await gear.loan(trainingWeaponForType.sword);activeKey='';sync();},
   disarm(){if(!lentForWar)return;lentForWar=false;if(loan==='sword'){loan=null;gear.loan(null).then(()=>{activeKey='';});}}});
  function readGround(){
   if(reading&&reading.read()){claim(reading);reading=null;}
@@ -453,6 +489,7 @@ export async function openWorldCombat({T,scene,camera,host,studio,openStudioPrev
  }
  function render(p,dt){
   if(pending)return;
+  rehearsal.tick(d.state(0).id||[...foes.values()].some(f=>!f.gone&&d.state(f.seat).mode>1)?1:4);
   const a=player(),item=gear.weapon(),w=item&&weapons.includes(item.model)?item.model:'none';
   if(!p[12]&&!p[10])view.draw(a,dt,w,{actual:item?.root,rest:false});
   else view.clear();
@@ -513,7 +550,7 @@ export async function openWorldCombat({T,scene,camera,host,studio,openStudioPrev
  }
  function snapshot(){
   for(const f of foes.values())if(f.site)remember(f);
-  return {version:8,people:people.save(),loan,activeKey,lastWeapon,sites:[...sites].map(([id,s])=>[id,s.group]),state:d.save(),library:data.data,
+  return {version:9,people:people.save(),loan,activeKey,lastWeapon,sites:[...sites].map(([id,s])=>[id,s.group]),state:d.save(),library:data.data,
    roster:[...foes.values()].filter(f=>!f.war).map(f=>({id:f.id,ally:f.ally?people.guard:0,site:f.site,seat:f.seat,group:f.group,ash:f.ash})),records:[...records_]};
  }
  async function restore(saved){
@@ -524,7 +561,7 @@ export async function openWorldCombat({T,scene,camera,host,studio,openStudioPrev
    practice=[];ally=null;held=0;surging=false;flourish.clear();el('atk').classList.remove('is-surging');statuses.clear();people.restore(null);falling=null;fade.classList.remove('on');sites.clear();records_.clear();dirty=[];shown.length=0;released.clear();graceAge=Infinity;view.clear();d.reset();cmd('vital',0,{healthRate:4,healthWait:6});activeKey='';
    if(saved?.library){data.data=saved.library;data.write();}
    // Older saves held an input recording; keep their techniques, start rested.
-   if(saved?.version!==8){loan=null;await gear.loan(null);return;}
+   if(saved?.version!==9){loan=null;await gear.loan(null);return;}
    loan=saved.loan;await gear.loan(loan?trainingWeaponForType[loan]:null);
    for(const [id,r] of saved.records)records_.set(id,r);
    const opened=[];
@@ -542,6 +579,6 @@ export async function openWorldCombat({T,scene,camera,host,studio,openStudioPrev
    activeKey=saved.activeKey;lastWeapon=saved.lastWeapon;
   }finally{pending=false;epoch++;}
  }
- return {step,render,book,overlay:people.overlay,near:people.near,remark:id=>people.remark(id,gameMinute(host.state())),action,player,snapshot,restore,focus,after:()=>arcs.update(camera,'region',!book.isOpen(),performance.now()),
+ return {step,render,book,prepare:()=>rehearsal.finish(weapons.includes(gear.weapon()?.model)?gear.weapon().model:'sword'),overlay:people.overlay,near:people.near,remark:id=>people.remark(id,gameMinute(host.state())),action,player,snapshot,restore,focus,after:()=>arcs.update(camera,'region',!book.isOpen(),performance.now()),
   swing:()=>thrustPose(player(),lastWeapon),get face(){const s=player();return s.id||s.stage?Math.atan2(s.fx,s.fz):null;}};
 }

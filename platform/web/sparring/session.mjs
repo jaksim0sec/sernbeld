@@ -8,7 +8,7 @@ import {natureEffects,EFFECTS} from './natures.mjs';
 import {behaviour} from './behaviours.mjs';
 import {physique} from './grades.mjs';
 import {createBattle} from './battle.mjs';
-import {styles,cancels,lifts,tempoIndex} from './styles.mjs';
+import {styles,cancels,lifts,blasts,tempoIndex} from './styles.mjs';
 import {createTrainingDefinitions,trainingWeaponForType} from '../../../src/entities/character/training-weapons.js';
 import attacks from '../../../assets/motions/claude-v1/combat.json' with {type:'json'};
 import reactions from '../../../assets/motions/claude-v1/reactions.json' with {type:'json'};
@@ -62,7 +62,7 @@ export function rootCurve(r){
  }
  return curve;
 }
-const fields='x z fx fz hp mp sp cursor id time stage side age hits releases dodge damage nature paid tx tz delay remaining weapon buffer awayX awayZ stun y hpMax team target present radius mode mpMax ty hold momentum bind flow wear foe combo lift act link surge lull answer tempo gather juggle rate linger flung vx vy vz size brace strain'.split(' ');
+const fields='x z fx fz hp mp sp cursor id time stage side age hits releases dodge damage nature paid tx tz delay remaining weapon buffer awayX awayZ stun y hpMax team target present radius mode mpMax ty hold momentum bind flow wear foe combo lift act link surge lull answer tempo gather juggle rate linger flung vx vy vz size brace strain shield jolt stance open armour'.split(' ');
 export const MODES=['idle','returning','pursuit','guard','casting','recovering','staggered','down','fleeing','regrouping'];
 const hitFields='source target stage damage x y z ox oy oz move paid nature serial link'.split(' ');
 export const ACTS=[null,'swing','technique','evade','rush','plunge'];
@@ -82,7 +82,7 @@ export async function createSession({seed=1,...config}={}){
   if(m._define(f.weaponTypes.length?weapons.indexOf(f.weapon)+1:0,f.shape,f.minMana,f.maxMana,f.maxRepeat,f.basePower??wp(f.weapon).dmg,f.staminaBase,f.reach??wp(f.weapon).reach,f.range,f.radius,f.growth,f.dot,duration,f.release,f.end,r?motionRecoveryStart(r):last,r?.referenceEnd[1]??0)!==f.key)throw Error('Invalid move catalog');
   m._deliver(f.key,+f.multiple,+f.targeted,f.speed,f.speedMana,f.speedInverse,f.life,f.lifeMana,f.delay,f.cue,f.forward,f.forwardMana,stops[f.id]??.035);
   const [lift,pop]=c.flow?lifts[f.id]??[0,0]:[0,0];
-  m._flow(f.key,cancels[f.id]??(r?motionRecoveryStart(r):f.end),lift,pop);
+  m._flow(f.key,cancels[f.id]??(r?motionRecoveryStart(r):f.end),lift,pop);m._blast(f.key,blasts.has(f.id)?2:0);
   if(r)for(const p of rootCurve(r))m._rootSample(f.key,p);
  }
  // flow: strings, taking over, tosses, parries and full momentum. Without it a
@@ -133,7 +133,7 @@ export async function createSession({seed=1,...config}={}){
   m._vital(i,mana,12,.4,18,.6,healthRate,healthWait);
   m._command(i,group,standby,keep,strafe,speed,rest,opening,power,reach*frame.scale);
   const w=mind.wits;
-  m._wits(i,w.reaction,w.evade,w.threat,w.courage,w.regroup,w.kite,w.poise,w.rank,+w.ordered);m._physique(i,frame.size,frame.brace);
+  m._wits(i,w.reaction,w.evade,w.threat,w.courage,w.regroup,w.kite,w.poise,w.rank,+w.ordered);m._defence(i,w.guard,w.stance,w.riposte,w.nerve);m._physique(i,frame.size,frame.brace);
   for(const p of mind.patterns){
    const k=m._pattern(i,p.near,p.far,p.health[0],p.health[1],p.weight,p.rest,p.cost,+p.once);
    if(k<0)throw Error('Invalid pattern');
@@ -145,11 +145,12 @@ export async function createSession({seed=1,...config}={}){
   kits[i]={w:weapon,slots:[]};
   return i;
  }
- const territory=({x0,z0,x1,z1},limit=2)=>m._territory(x0,z0,x1,z1,limit);
+ // leash: how far beyond the ground a fight is followed, in metres.
+ const territory=({x0,z0,x1,z1},limit=2,leash=0)=>{const g=m._territory(x0,z0,x1,z1,limit);if(leash)m._leash(g,leash);return g;};
  function hits(){
   const rows=Array.from({length:m._count(2)},(_,k)=>Object.fromEntries(hitFields.map((name,f)=>[name,m._hit(k,f)])));
   m._clearHits();
-  return rows.map(h=>({...h,reaction:REACTIONS[h.stage],skill:byKey[h.move],link:EFFECTS[h.link]??{7:'parry',8:'reflect'}[h.link],nature:h.paid?natures[h.nature]:null}));
+  return rows.map(h=>({...h,reaction:REACTIONS[h.stage],skill:byKey[h.move],link:EFFECTS[h.link]??{7:'parry',8:'reflect',9:'block',10:'shatter'}[h.link],nature:h.paid?natures[h.nature]:null}));
  }
  function step(n=1){while(n-->0){m._tick();time++;}}
  // World collision resolves every body and projectile before contact.
@@ -167,10 +168,10 @@ export async function createSession({seed=1,...config}={}){
   m._resolveHits();time++;
  }
  // The exact state, not an input history: size does not grow with play time.
- const save=()=>JSON.stringify({version:8,config:c,time,kits,state:Array.from({length:m._saveSize()},(_,k)=>m._saveValue(k))});
+ const save=()=>JSON.stringify({version:9,config:c,time,kits,state:Array.from({length:m._saveSize()},(_,k)=>m._saveValue(k))});
  function restore(data){
   const s=JSON.parse(data);
-  if(s.version!==8||JSON.stringify(s.config)!==JSON.stringify(c)||!Number.isSafeInteger(s.time)||s.time<0||!Array.isArray(s.kits)||!Array.isArray(s.state)||!s.state.every(Number.isFinite))throw Error('Incompatible combat state');
+  if(s.version!==9||JSON.stringify(s.config)!==JSON.stringify(c)||!Number.isSafeInteger(s.time)||s.time<0||!Array.isArray(s.kits)||!Array.isArray(s.state)||!s.state.every(Number.isFinite))throw Error('Incompatible combat state');
   m._loadBegin();for(const v of s.state)m._loadValue(v);
   if(!m._loadEnd())throw Error('Invalid combat state');
   m._clearHits();time=s.time;kits=s.kits;
@@ -184,7 +185,7 @@ export async function createSession({seed=1,...config}={}){
    for(let i=0;i<g.n*g.n;i++)m._surveyed(k,i,g.top[i],g.open[i],g.east[i],g.south[i]);
    return k;
   },
-  forget:()=>m._forget(),war:g=>m._war(g),
+  forget:()=>m._forget(),standing:(x,z)=>m._standing(x,z),war:g=>m._war(g),
   resume:(i,{id=0,time=0,stage=0,age=0,awayX=0,awayZ=0,vx=0,vz=0,strain=0})=>m._resume(i,id,time,stage,age,awayX,awayZ,vx,vz,strain),
   sees:(i,clear)=>m._sees(i,+clear),engaged:g=>!!m._engaged(g),disband:g=>m._disband(g),
   turned:()=>Array.from({length:m._count(1)},(_,k)=>k).filter(k=>m._shot(k,9)).map(k=>[3,4,5].map(f=>m._shot(k,f))),

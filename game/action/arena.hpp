@@ -18,6 +18,7 @@ struct Move {
  double cancel=0; // from here another action may take over
  int lift=0;double pop=0; // strength and speed of an upward blow
  double stop=0; // contact freeze in seconds before mana scaling
+ int blast=0;   // 2: an explosion once mana is paid; nothing else takes a grown body off the ground
  double speed=0,speedMana=0,speedInverse=0,life=0,lifeMana=0,delay=0,cue=-1,forward=0,forwardMana=0;
  std::vector<double> curve;
  double curveStep=1;
@@ -42,6 +43,9 @@ struct Tuning {
  double patience=.4,open=.9,answer=1.2,surge=5,gravity=18,skid=9;
  // Left alone this long, a body stands firm again at this share per second.
  double respite=5,composure=.08;
+ // Guard: how long a raised weapon stays up, what a blow costs it at least,
+ // how fast footing returns, and how long a broken guard leaves a body open.
+ double shield=.62,toll=.16,footing=.3,opened=1.5;
 };
 struct Response {double duration=0,lock=0,shove=0,time=0,momentum=0;};
 // Representative action of one mana nature. Mana spent on a spread is taken from
@@ -67,6 +71,8 @@ struct Wits {
  int size=1;                           // Size: whether blows throw, topple or only shake it
  double brace=0;                       // share of its own health it takes before it falls; 0 falls at any great blow
  bool ordered=false;                   // cycle patterns instead of choosing
+ double guard=0,stance=1,riposte=0;    // chance to put its weapon in the way, how much that takes, chance to answer
+ int nerve=0;                          // light blows in a row before it breaks away; 0 never does
 };
 // How a body moves on foot: speed is built up and shed, never switched. The
 // pull itself takes a moment, so starts and turns have weight.
@@ -81,6 +87,7 @@ struct Brain {
  int group=0,mode=idle,order=0,probe=0,chosen=0,foe=-1,plan=-1,step=0,judged=-1,judgedCast=0,turn=1;
  bool combo=false,fled=false;
  double gap=0,tell=1,replan=0,waited=0,flee=0,shaken=0,alert=0;
+ int readFoe=-1,readCast=0;double riposte=0,backoff=0; // the swing it last read; an answer about to come; rest between hops
  Wits wits;
  Vec home,homeFace{0,1},drive,asked;
  // On foot: the way being taken, the present step of the footwork, turning.
@@ -108,6 +115,9 @@ struct Seat {
  double lift=0,climb=0,soar=0,thrown=1; // height, vertical speed, pursuit height, shove factor
  double answer=0,lull=0,surge=0,fall=0;
  double strain=0,calm=0; // share of its health taken since it last fell; time left unhurt before it recovers
+ // Guard. shield: time the weapon stays up; jolt: a blow just caught; stance:
+ // how far it is worn down; open: guard broken; armour: goes through light blows.
+ double shield=0,jolt=0,stance=0,open=0,armour=0,press=0;int blows=0; // blows taken in a row, and how long they still count as one
  Vec fling; // a thrown body's own ground velocity; flung counts the blows that gave it one
  double spDelay=0,hp=0,mp=0,sp=0,t=0,delay=0,dodge=0,buffer=0,cool=0,age=0,damage=0,stun=0,hpDelay=0;
  double hpMax=0,mpMax=0,spMax=0,mpRate=0,mpWait=0,spRate=0,spWait=0,hpRate=0,hpWait=0,power=0,reach=0;
@@ -128,10 +138,11 @@ struct Group {
  int limit=2,next=0;
  bool on=false,engaged=false;
  bool war=false; // two hosts: fights whoever is hostile, wherever
+ double leash=0; // follows a fight this far beyond its ground while it is close to it
 };
-// Stage 0 dealt no damage: a perfect dodge, or link parry/reflect. Other links
-// name a spread effect.
-enum Clash:int {parry=7,reflect=8};
+// Stage 0 dealt no damage: a perfect dodge, or link parry/reflect. A block lets
+// a little through, a broken guard more. Other links name a spread effect.
+enum Clash:int {parry=7,reflect=8,block=9,shatter=10};
 struct Hit {int source=0,target=0,stage=0,move=0,paid=0,nature=0,serial=0,link=0;double damage=0,x=0,y=0,z=0,ox=0,oy=0,oz=0;};
 int classify(double maximum,double hp,double damage);
 class Arena {
@@ -181,6 +192,7 @@ private:
  bool cancels(const Seat&,int intent)const;
  void ignite(int);
  void hurl(Seat&,Vec away,double along,double up);
+ void topple(Seat&,Vec away,double share);
  void bowl();
  void toss(Seat&,int source,double pop,double push);
  bool deflect(int source,int target,Vec from);
@@ -193,6 +205,10 @@ private:
  int quarry(int)const;
  void choose(int,double distance);
  bool react(int);
+ void ward(int);
+ bool answer(int,double distance);
+ int impact(const Contact&)const;
+ double block(const Contact&,double amount);
  void perform(int);
  void conclude(Seat&);
  bool effect(int nature,int paid,int kind)const{return paid>0&&nature>=0&&nature<int(natures.size())&&natures[nature].effect==kind;}

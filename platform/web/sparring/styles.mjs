@@ -50,5 +50,9 @@ export const styles=Object.freeze({
 export const cancels=Object.freeze({'sword.cleave':.92,'greatsword.gspin':1.16,'greatsword.gslam':.84,'bow.backstep':.68,'bow.rain':.72,'wand.bloomcast':.62});
 // Techniques that throw light bodies up whatever their mana.
 export const lifts=Object.freeze({'sword.cleave':[1,5],'greatsword.gspin':[1,3.8],'greatsword.gslam':[2,5.8],'wand.nova':[2,5.2],'wand.bloomcast':[2,4.8],'wand.thunder':[1,4.2]});
+// Techniques that go off like a charge. Only these, and any technique given the
+// burst nature with 14 mana or more, throw a grown body through the air;
+// a blade or a fist staggers it or knocks it down where it stands.
+export const blasts=Object.freeze(new Set(['greatsword.gslam','wand.nova','wand.bloomcast','wand.thunder']));
 export const TEMPOS=Object.freeze(['steady','quick','gathered']);
 export const tempoIndex=id=>Math.max(0,TEMPOS.indexOf(id));

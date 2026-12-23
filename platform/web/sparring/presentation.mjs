@@ -5,6 +5,7 @@ import {poseAuthoredGesture} from '../../../src/entities/character/gesture-lab.j
 import {startCombatReaction,poseCombatReaction} from '../../../src/entities/character/combat-reaction.js';
 import {applyGestureTargets,captureGesturePose,blendGesturePose} from '../../../src/entities/character/gesture-retarget.js';
 import {createTumble} from './tumble.mjs';
+import {guardPose,guarded} from './guards.mjs';
 import {maktwoAttackPose,maktwoAttackSpec} from '../../../src/entities/character/attack-pose.js';
 import {motionRecoveryStart} from '../../../src/core/skill-fragments.js';
 
@@ -18,10 +19,10 @@ export function thrustPose(s,w,hand='right'){
 }
 // intercept stops a drawn projectile where the authority would stop it. touch
 // tells when a thrown body strikes the ground, how fast and where.
-export function createCombatView(T,actor,plantFoot,camera,floor,{intercept=()=>null,touch=()=>{}}={}){
- let gear,key,cast,reaction,stance,previous,clock=0,ready=0,shake=1,aloft=0,tail=null,tumble=null,struck=null,flung,stride=0,at=null;
+export function createCombatView(T,actor,plantFoot,camera,floor,{intercept=()=>null,touch=()=>{},lights=null}={}){
+ let gear,key,cast,reaction,stance,previous,clock=0,ready=0,shake=1,aloft=0,tail=null,tumble=null,struck=null,flung,stride=0,at=null,raise=0;
  const plane={y:0,x:0,z:0,dx:0,dz:0},under=(x,z)=>plane.y+(x-plane.x)*plane.dx+(z-plane.z)*plane.dz;
- function clear(){gear?.dispose();gear=cast=reaction=stance=key=previous=tail=tumble=null;flung=undefined;ready=0;if(actor.face&&actor.face.expression!=='기본')actor.face.express('기본');}
+ function clear(){gear?.dispose();gear=cast=reaction=stance=key=previous=tail=tumble=null;flung=undefined;ready=raise=0;if(actor.face&&actor.face.expression!=='기본')actor.face.express('기본');}
  // Off the ground the legs gather under the body instead of standing on air.
  const back=new T.Vector3();
  function solveFoot(a,side,target,...rest){
@@ -80,12 +81,15 @@ export function createCombatView(T,actor,plantFoot,camera,floor,{intercept=()=>n
    const r=motions.get('claude.stance.'+w);
    stance={record:r,sample:motions.sample(r.id)};
    gear=createGestureProps(T,actor,r,{quality:2,mana:1,persistent:true,getOrigin:()=>g.position,
-    getGround:p=>floor(p.x,p.z,p.y),getCamera:()=>camera,...(actual?{actualWeapon:()=>actual}:{})});
+    getGround:p=>floor(p.x,p.z,p.y),getCamera:()=>camera,lights,...(actual?{actualWeapon:()=>actual}:{})});
   }
   clock+=dt;
   aloft=Math.min(1,(s.lift||0)*2);
   if(s.lift>0){g.position.y+=s.lift;g.updateMatrixWorld(true);}
-  ready+=((guard&&!s.stage?1:0)-ready)*(1-Math.exp(-8*dt));
+  // A guard goes up in a moment and comes down slowly.
+  const shield=guarded(w)&&!s.stage&&!s.id&&(s.shield>0||s.jolt>0)?1:0;
+  raise+=(shield-raise)*(1-Math.exp(-(shield?34:9)*dt));if(s.id||s.stage)raise=0;
+  ready+=((guard&&!s.stage?1:0)-ready)*(1-Math.exp(-8*dt));if(raise>ready)ready=raise;
   if(at&&dt>0){const v=Math.hypot(g.position.x-at[0],g.position.z-at[1])/dt;stride+=((v>.25?1:0)-stride)*(1-Math.exp(-12*dt));}
   at=[g.position.x,g.position.z];
   if(rest&&!thrustPose(s,w)&&!s.stage)applyGestureTargets(T,actor,stance.sample(clock),stance.record,solveFoot,{upperBodyOnly:walking});
@@ -93,7 +97,8 @@ export function createCombatView(T,actor,plantFoot,camera,floor,{intercept=()=>n
    // Keep the live gait underneath the authored weapon guard.
    const gait=captureGesturePose(actor);
    // Standing, the whole authored guard shows; on the move only its arms.
-   applyGestureTargets(T,actor,stance.sample(clock),stance.record,level,{locomotion:.93*stride});
+   const held=stance.sample(clock);
+   applyGestureTargets(T,actor,raise>.01?guardPose(held,w,raise,Math.min(1,(s.jolt||0)/.24)):held,stance.record,level,{locomotion:.93*stride*(1-.6*raise)});
    blendGesturePose(actor,gait,1-ready);
   }
   const start=record&&(!cast||cast.record!==record||s.time<cast.elapsed||cast.remaining!==s.remaining);
@@ -144,7 +149,7 @@ export function createCombatView(T,actor,plantFoot,camera,floor,{intercept=()=>n
   flung=s.flung;feel(s,guard);
   previous=captureGesturePose(actor);
   // The struck body trembles while contact is frozen. Drawn root only.
-  if(s.hold>0&&s.stage){
+  if(s.hold>0&&(s.stage||s.jolt>0)){
    shake=-shake;const n=shake*Math.min(.022,s.hold*.4);
    g.position.x+=s.awayZ*n;g.position.z-=s.awayX*n;g.updateMatrixWorld(true);
   }
